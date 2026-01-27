@@ -865,6 +865,7 @@ pub fn apply_transaction<Host: Runtime>(
                 .to_little_endian(&mut chain_id_bytes);
             match tezos_execution::validate_and_apply_operation(
                 host,
+                registry,
                 &context,
                 op.hash().map_err(|e| {
                     Error::InvalidRunTransaction(revm_etherlink::Error::Custom(

@@ -42,6 +42,7 @@ use tezos_tezlink::{
         RevealSuccess, TransferError, TransferSuccess, UpdateOrigin,
     },
 };
+use tezosx_interfaces::Registry;
 
 use crate::account_storage::{TezosImplicitAccount, TezosOriginatedAccount};
 use crate::address::OriginationNonce;
@@ -374,6 +375,7 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
 fn transfer<'a, Host: Runtime, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
+    registry: &impl Registry,
     sender_account: &impl TezlinkAccount,
     amount: &Narith,
     dest_contract: &Contract,
@@ -438,7 +440,7 @@ fn transfer<'a, Host: Runtime, C: Context>(
                 operation_ctx,
             };
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx,
+                code, storage, entrypoint, param, parser, &mut ctx, registry,
             )?;
             dest_account
                 .set_storage(ctx.host(), &new_storage)
@@ -514,6 +516,7 @@ fn get_contract_entrypoint<C: Context>(
 fn transfer_external<'a, Host: Runtime, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
+    registry: &impl Registry,
     amount: &Narith,
     dest: &Contract,
     parameters: &Parameters,
@@ -532,6 +535,7 @@ fn transfer_external<'a, Host: Runtime, C: Context>(
     transfer(
         tc_ctx,
         operation_ctx,
+        registry,
         operation_ctx.source,
         amount,
         dest,
@@ -847,6 +851,7 @@ fn execute_smart_contract<'a>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut impl CtxTrait<'a>,
+    registry: &impl Registry,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     match code {
         Code::Code(code) => {
@@ -859,7 +864,7 @@ fn execute_smart_contract<'a>(
         Code::Enshrined(contract) => {
             // TODO POC
             enshrined_contracts::execute_enshrined_contract(
-                contract, entrypoint, value, ctx,
+                contract, entrypoint, value, ctx, registry,
             )?;
             Ok((InternalOperationIterator::<_>::Empty, vec![]))
         }
@@ -868,6 +873,7 @@ fn execute_smart_contract<'a>(
 
 pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
     host: &mut Host,
+    registry: &impl Registry,
     context: &C,
     hash: OperationHash,
     operation: Operation,
@@ -910,6 +916,7 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
     let mut origination_nonce = OriginationNonce::initial(hash);
     let (receipts, applied) = apply_batch(
         &mut safe_host,
+        registry,
         context,
         &mut origination_nonce,
         validation_info,
@@ -939,6 +946,7 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
 
 fn apply_batch<Host: Runtime, C: Context>(
     host: &mut Host,
+    registry: &impl Registry,
     context: &C,
     origination_nonce: &mut OriginationNonce,
     validation_info: validate::ValidatedBatch<C::ImplicitAccountType>,
@@ -971,6 +979,7 @@ fn apply_batch<Host: Runtime, C: Context>(
         } else {
             apply_operation(
                 host,
+                registry,
                 context,
                 origination_nonce,
                 &source_account,
@@ -1010,6 +1019,7 @@ fn apply_batch<Host: Runtime, C: Context>(
 
 fn apply_operation<Host: Runtime, C: Context>(
     host: &mut Host,
+    registry: &impl Registry,
     context: &C,
     origination_nonce: &mut OriginationNonce,
     source_account: &C::ImplicitAccountType,
@@ -1061,6 +1071,7 @@ fn apply_operation<Host: Runtime, C: Context>(
             let transfer_result = transfer_external(
                 &mut tc_ctx,
                 &mut operation_ctx,
+                registry,
                 amount,
                 destination,
                 parameters,
