@@ -337,12 +337,6 @@ let jobs pipeline_type =
         |> enable_networked_cargo
       in
       let job_compile_sources_build_deps () =
-        let debian_image_name =
-          Format.sprintf "debian:trixie-%s" Images.Base_images.debian_version
-        in
-        let ubuntu_image_name =
-          Format.sprintf "ubuntu:noble-%s" Images.Base_images.debian_version
-        in
         job
           ~__POS__
           ~name:"oc.compile_sources_doc_deps"
@@ -351,7 +345,20 @@ let jobs pipeline_type =
             (Image.mk_external
                ~image_path:(Images.Base_images.path_prefix ^ "/$IMAGE"))
           ~parallel:
-            (Matrix [[("IMAGE", [debian_image_name; ubuntu_image_name])]])
+            (Matrix
+               [
+                 [
+                   ( "IMAGE",
+                     [
+                       Format.sprintf
+                         "debian:trixie-%s"
+                         Images.Base_images.debian_version;
+                       Format.sprintf
+                         "ubuntu:noble-%s"
+                         Images.Base_images.debian_version;
+                     ] );
+                 ];
+               ])
           ~dependencies:dependencies_needs_start
           ~rules:compile_octez_rules
           ~stage:Stages.test
