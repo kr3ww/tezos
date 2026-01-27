@@ -743,34 +743,6 @@ oc.install_opam_noble:
   variables:
     CARGO_NET_OFFLINE: "false"
 
-oc.compile_sources_doc_deps:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE
-  stage: test
-  tags:
-  - gcp_very_high_cpu
-  rules:
-  - when: always
-  needs: []
-  dependencies: []
-  timeout: 60 minutes
-  interruptible: false
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - ./docs/introduction/compile-sources-setup.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  variables:
-    CARGO_NET_OFFLINE: "false"
-  parallel:
-    matrix:
-    - IMAGE:
-      - debian:trixie-master-07a4c8c9
-      - ubuntu:noble-master-07a4c8c9
-
 oc.compile_sources_doc:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$IMAGE
   stage: test
@@ -788,6 +760,7 @@ oc.compile_sources_doc:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
+  - ./docs/introduction/compile-sources-setup.sh
   - ./docs/introduction/compile-sources.sh tezos/tezos latest-release
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:

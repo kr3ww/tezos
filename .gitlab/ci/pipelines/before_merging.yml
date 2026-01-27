@@ -1057,6 +1057,7 @@ oc.compile_sources_doc_master:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
+  - ./docs/introduction/compile-sources-setup.sh
   - ./docs/introduction/compile-sources.sh ${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}
     ${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true

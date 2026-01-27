@@ -380,7 +380,10 @@ let jobs pipeline_type =
           ~dependencies:dependencies_needs_start
           ~rules:compile_octez_rules
           ~stage:Stages.test
-          [sf "./docs/introduction/compile-sources.sh %s %s" project branch]
+          [
+            "./docs/introduction/compile-sources-setup.sh";
+            sf "./docs/introduction/compile-sources.sh %s %s" project branch;
+          ]
         |> enable_networked_cargo |> enable_sccache
       in
 
@@ -390,8 +393,8 @@ let jobs pipeline_type =
       (* These tests make sure that the compilation instructions
          in master are still valid for the latest-release branch *)
       | Schedule_extended_test ->
+          ignore (job_compile_sources_build_deps ()) ;
           [
-            job_compile_sources_build_deps ();
             job_compile_sources
               ~__POS__
               ~name:"oc.compile_sources_doc"
