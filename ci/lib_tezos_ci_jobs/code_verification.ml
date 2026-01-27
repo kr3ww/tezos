@@ -463,7 +463,9 @@ let jobs pipeline_type =
           [job_debian_repository_trigger_auto; job_homebrew_trigger_auto]
       | Schedule_extended_test -> []
     in
-    jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_install_octez
+    ignore
+      (jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_install_octez) ;
+    jobs_install_octez
   in
 
   (* Manual jobs *)
@@ -580,4 +582,5 @@ let jobs pipeline_type =
     (* No manual jobs on the scheduled pipeline *)
     | Schedule_extended_test -> []
   in
-  start_stage @ build @ test @ manual
+  ignore (start_stage @ build @ test @ manual) ;
+  start_stage @ test
