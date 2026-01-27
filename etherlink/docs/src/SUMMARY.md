@@ -14,4 +14,4 @@
 
 # Node Internals
 
-- [Evm_context state management](./evm_context_state.md)
+- [The Evm_context worker](./evm_context.md)

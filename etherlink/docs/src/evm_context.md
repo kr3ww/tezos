@@ -1,10 +1,15 @@
-# Evm_context State Management
+# The Evm_context Worker
 
-The `Evm_context` module manages the EVM node's state using a transaction-based
-mutability model. This document explains how state is managed and why direct
-mutation is safe within transactions.
+The `Evm_context` module is the central worker of the EVM node. It owns the
+node's state and processes requests sequentially.
 
-## The Transaction Module
+## State Management
+
+`Evm_context` manages state using a transaction-based mutability model. This
+section explains how state is managed and why direct mutation is safe within
+transactions.
+
+### The Transaction Module
 
 All state modifications in `Evm_context` happen within `State.Transaction.run`.
 This function provides atomicity guarantees:
@@ -27,7 +32,7 @@ let run ctxt k =
       err  (* original session unchanged *)
 ```
 
-## Session Fields
+### Session Fields
 
 The `session_state` record contains mutable fields that represent the current
 state:
@@ -40,7 +45,7 @@ state:
 - `pending_sequencer_upgrade`: Pending sequencer upgrade, if any
 - `context`: The Irmin context for persistence
 
-## State Mutation Pattern
+### State Mutation Pattern
 
 Functions that modify state follow a consistent pattern:
 
@@ -63,7 +68,7 @@ let on_new_delayed_transaction ctxt ~delayed_transaction =
   return_unit  (* no state in return *)
 ```
 
-## Why Direct Mutation is Safe
+### Why Direct Mutation is Safe
 
 Direct mutation within a transaction is safe because:
 
@@ -75,7 +80,7 @@ This model eliminates the error-prone pattern of threading state through
 function parameters and return values, where forgetting to propagate a change
 leads to subtle bugs.
 
-## Related Concepts
+### Related Concepts
 
 - **Irmin context**: The persistent storage layer, committed via
   `State.commit`
