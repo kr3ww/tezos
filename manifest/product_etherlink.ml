@@ -781,3 +781,12 @@ let _fa_bridge_watchtower =
             ];
           ];
         ]
+
+let _test_tailcall_leak =
+  private_exe
+    "test_tailcall_leak"
+    ~path:"test_tailcall"
+    ~opam:""
+    ~bisect_ppx:No
+    ~release_status:Unreleased
+    ~deps:[lwt_unix; opentelemetry; opentelemetry_lwt]

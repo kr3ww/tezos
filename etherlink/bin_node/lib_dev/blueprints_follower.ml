@@ -313,7 +313,7 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
   match instrumented_message with
   | Ok (Some instrumented_message) -> (
       match instrumented_message.Octez_telemetry.Traceparent.data with
-      | Broadcast.Finalized_levels {l1_level; start_l2_level; end_l2_level} ->
+      | Finalized_levels {l1_level; start_l2_level; end_l2_level} ->
           let* () =
             Octez_telemetry.Traceparent.propagate
               ~service_name
@@ -332,7 +332,7 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
             (Qty next_blueprint_number)
             params
             monitor
-      | Broadcast.Blueprint blueprint -> (
+      | Blueprint blueprint -> (
           let* r =
             Octez_telemetry.Traceparent.propagate
               ~attrs:(fun _ ->
@@ -368,7 +368,7 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
              no need to wait. *)
                   true
                 params)
-      | Broadcast.Next_block_info {timestamp; number} ->
+      | Next_block_info {timestamp; number} ->
           let* () =
             if sbl_callbacks_activated.sbl_callbacks_activated then
               Octez_telemetry.Traceparent.propagate
@@ -388,7 +388,7 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
             (Qty next_blueprint_number)
             params
             monitor
-      | Broadcast.Included_transaction {tx; hash} ->
+      | Included_transaction {tx; hash} ->
           let* () =
             if sbl_callbacks_activated.sbl_callbacks_activated then
               Octez_telemetry.Traceparent.propagate
@@ -413,7 +413,7 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
             (Qty next_blueprint_number)
             params
             monitor
-      | Broadcast.Dropped_transaction {hash; reason} ->
+      | Dropped_transaction {hash; reason} ->
           let* () =
             if sbl_callbacks_activated.sbl_callbacks_activated then
               Octez_telemetry.Traceparent.propagate
@@ -438,7 +438,7 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
             (Qty next_blueprint_number)
             params
             monitor
-      | Broadcast.Block_hash hash ->
+      | Block_hash hash ->
           (stream_loop [@tailcall])
             ~multichain
             ~sbl_callbacks_activated
