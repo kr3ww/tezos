@@ -7,7 +7,7 @@
 
 (** Module holding types related to handling [link_deps] of targets. *)
 module LinkTypes : sig
-  type rust_dep = Rustzcash | Wasmer | Riscv_pvm | Etherlink_wasm_runtime
+  type rust_dep = Wasmer | Riscv_pvm | Etherlink_wasm_runtime
 
   type t = RustDep of rust_dep
 end

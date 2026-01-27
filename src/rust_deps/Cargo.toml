@@ -12,9 +12,6 @@ path = "wasmer-3.3.0/lib/c-api"
 default-features = false
 features = ["singlepass", "cranelift", "wat", "middlewares"]
 
-[dependencies.librustzcash]
-path = "../rustzcash_deps"
-
 [dependencies.octez-riscv-api]
 path = "../riscv/api"
 

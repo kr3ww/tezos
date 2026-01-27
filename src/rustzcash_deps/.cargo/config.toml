@@ -1,5 +1,12 @@
 [build]
-rustflags = ["-Awarnings"]
+rustflags = ["-A", "warnings", "-C", "lto=off"]
 
 [target.'cfg(target_os = "macos")']
-rustflags = ["-C", "link-args=-Wl,-undefined,dynamic_lookup"]
+rustflags = [
+	"-A",
+	"warnings",
+	"-C",
+	"lto=off",
+	"-C",
+	"link-args=-Wl,-undefined,dynamic_lookup",
+]

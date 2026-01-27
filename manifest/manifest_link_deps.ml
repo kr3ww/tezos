@@ -6,9 +6,9 @@
 (*****************************************************************************)
 
 module LinkTypes = struct
-  type rust_dep = Rustzcash | Wasmer | Riscv_pvm | Etherlink_wasm_runtime
+  type rust_dep = Wasmer | Riscv_pvm | Etherlink_wasm_runtime
 
-  type archive = Rustzcash_deps | Rust_deps | Etherlink_wasm_runtime
+  type archive = Rust_deps | Etherlink_wasm_runtime
 
   (* A sum type was chosen to signal currently only rust deps are supported. *)
   type t = RustDep of rust_dep
@@ -17,7 +17,6 @@ module LinkTypes = struct
       to avoid managing them explicitly in manifest targets *)
   let rust_lib_of_path path =
     match path with
-    | "src/rustzcash_deps" -> Some Rustzcash_deps
     | "src/rust_deps" -> Some Rust_deps
     | "etherlink/lib_wasm_runtime" -> Some Etherlink_wasm_runtime
     | _ -> None
@@ -26,7 +25,6 @@ module LinkTypes = struct
     match link_dep with
     | RustDep dep -> (
         match dep with
-        | Rustzcash -> 1
         | Wasmer -> 2
         | Riscv_pvm -> 3
         | Etherlink_wasm_runtime -> 4)
