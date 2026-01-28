@@ -241,24 +241,30 @@ module Accountability = struct
   type attested_slots = t
 
   module SlotMap = Dal_slot_index_repr.Map
-  module LevelMap = Raw_level_repr.Map (* the keys represent published levels *)
+  module PublishedLevelMap = Raw_level_repr.Map
+  (* the keys represent published levels *)
 
   type t = {
     shard_attestations :
-      (Signature.Public_key_hash.Set.t * int) SlotMap.t LevelMap.t;
+      (Signature.Public_key_hash.Set.t * int) SlotMap.t PublishedLevelMap.t;
     number_of_slots : int;
     number_of_lags : int;
   }
 
   let init ~number_of_slots ~number_of_lags =
-    {shard_attestations = LevelMap.empty; number_of_slots; number_of_lags}
+    {
+      shard_attestations = PublishedLevelMap.empty;
+      number_of_slots;
+      number_of_lags;
+    }
 
   let get_shard_attestations t = t.shard_attestations
 
   let record_number_of_attested_shards t ~number_of_slots ~attestation_lag ~lags
       ~delegate ~attested_level baker_attested_slots dal_powers =
-    let update level_map ~published_level ~slot_index number_of_baker_shards =
-      LevelMap.update
+    let update published_level_map ~published_level ~slot_index
+        number_of_baker_shards =
+      PublishedLevelMap.update
         published_level
         (function
           | None ->
@@ -291,22 +297,22 @@ module Accountability = struct
                                old_number_of_attested_shards
                                + number_of_baker_shards ))
                    slot_map))
-        level_map
+        published_level_map
     in
     let number_of_lags = List.length lags in
-    let _number_of_lags, level_map =
+    let _number_of_lags, published_level_map =
       List.fold_left
-        (fun (lag_index, level_map) lag ->
+        (fun (lag_index, published_level_map) lag ->
           let published_level_opt = Raw_level_repr.sub attested_level lag in
           match published_level_opt with
-          | None -> (lag_index + 1, level_map)
+          | None -> (lag_index + 1, published_level_map)
           | Some published_level ->
               let committee_level =
                 Raw_level_repr.add published_level (attestation_lag - 1)
               in
-              let level_map =
+              let published_level_map =
                 List.fold_left
-                  (fun level_map slot_index ->
+                  (fun published_level_map slot_index ->
                     let attested =
                       is_attested
                         baker_attested_slots
@@ -324,19 +330,19 @@ module Accountability = struct
                     in
                     if attested && Compare.Int.(number_of_baker_shards > 0) then
                       update
-                        level_map
+                        published_level_map
                         ~published_level
                         ~slot_index
                         number_of_baker_shards
-                    else level_map)
-                  level_map
+                    else published_level_map)
+                  published_level_map
                   (Dal_slot_index_repr.all_slots ~number_of_slots)
               in
-              (lag_index + 1, level_map))
+              (lag_index + 1, published_level_map))
         (0, t.shard_attestations)
         lags
     in
-    {t with shard_attestations = level_map}
+    {t with shard_attestations = published_level_map}
 
   (* Given a slot encoded as [number_of_shards] shards and for which
      [number_of_attested_shards] are attested by the bakers. The slot is
