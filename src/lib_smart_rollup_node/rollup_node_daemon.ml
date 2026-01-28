@@ -124,6 +124,17 @@ let register_outbox_messages (module Plugin : Protocol_plugin_sig.S) node_ctxt
   let indexes = List.map fst outbox_messages in
   Node_context.register_outbox_messages node_ctxt ~outbox_level:level ~indexes
 
+let set_blueprints_metric state ctxt =
+  let open Lwt_result_syntax in
+  when_ state.configuration.etherlink @@ fun () ->
+  Metrics.wrap_lwt @@ fun () ->
+  let module Plugin = (val state.plugin) in
+  let*! blueprints =
+    Etherlink_specific.blueprints_nb (module Plugin.Pvm) ctxt
+  in
+  Metrics.Kernel.set_blueprints_nb blueprints ;
+  return_unit
+
 (* Process a L1 that we have never seen and for which we have processed the
    predecessor. *)
 let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
@@ -219,6 +230,7 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
   Metrics.wrap (fun () ->
       Metrics.Inbox.set_process_time process_time ;
       Metrics.Inbox.set_total_time total_time) ;
+  let* () = set_blueprints_metric state ctxt in
   return l2_block
 
 let rec process_l1_block ({node_ctxt; _} as state) ~catching_up ~finalized

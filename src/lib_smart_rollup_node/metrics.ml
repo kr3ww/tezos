@@ -411,6 +411,14 @@ module DAL_batcher = struct
       Int.to_float
 end
 
+module Kernel = struct
+  let set_blueprints_nb =
+    set_gauge
+      "Number of blueprints to be processed for the Etherlink kernel"
+      "etherlink_blueprints_nb"
+      Int.to_float
+end
+
 module Performance_metrics_config = struct
   open Octez_performance_metrics
 

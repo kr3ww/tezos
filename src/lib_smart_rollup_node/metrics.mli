@@ -141,6 +141,11 @@ module DAL_batcher : sig
   val set_dal_injections_queue_length : int -> unit
 end
 
+module Kernel : sig
+  (** Set the number of blueprints to be processed for the Etherlink kernel. *)
+  val set_blueprints_nb : int -> unit
+end
+
 module GC : sig
   (** Set the time to process a GC *)
   val set_process_time : Ptime.span -> unit
