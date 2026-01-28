@@ -1066,11 +1066,18 @@ module Read = struct
 
      Each physical file may have a different layout.
   *)
-  type ('file, 'key, 'value) t = {
+  type ('file, 'key, 'value) directory = {
     files : 'value Files.t;
     root_dir : string;
     lockfile : Lwt_unix.file_descr;
   }
+
+  (* TODO: Implement archive-based storage *)
+  type ('file, 'key, 'value) archive
+
+  type[@warning "-37"] ('file, 'key, 'value) t =
+    | Directory of ('file, 'key, 'value) directory
+    | Archive of ('file, 'key, 'value) archive
 
   let read_value : type file key value.
       (file, key, value) t ->
@@ -1078,9 +1085,14 @@ module Read = struct
       file ->
       key ->
       value tzresult Lwt.t =
-   fun {files; root_dir; _} file_layout file key ->
-    let layout = file_layout ~root_dir file in
-    Files.read files layout key
+   fun t file_layout file key ->
+    match t with
+    | Directory {files; root_dir; _} ->
+        let layout = file_layout ~root_dir file in
+        Files.read files layout key
+    | Archive _ ->
+        (* TODO *)
+        failwith "Key_value_store.read_value: Archive not implemented"
 
   let value_exists : type file key value.
       (file, key, value) t ->
@@ -1088,18 +1100,28 @@ module Read = struct
       file ->
       key ->
       bool tzresult Lwt.t =
-   fun {files; root_dir; _} file_layout file key ->
-    let layout = file_layout ~root_dir file in
-    Files.value_exists files layout key
+   fun t file_layout file key ->
+    match t with
+    | Directory {files; root_dir; _} ->
+        let layout = file_layout ~root_dir file in
+        Files.value_exists files layout key
+    | Archive _ ->
+        (* TODO *)
+        failwith "Key_value_store.value_exists: Archive not implemented"
 
   let count_values : type file key value.
       (file, key, value) t ->
       (file, key, value) file_layout ->
       file ->
       int tzresult Lwt.t =
-   fun {files; root_dir; _} file_layout file ->
-    let layout = file_layout ~root_dir file in
-    Files.count_values files layout
+   fun t file_layout file ->
+    match t with
+    | Directory {files; root_dir; _} ->
+        let layout = file_layout ~root_dir file in
+        Files.count_values files layout
+    | Archive _ ->
+        (* TODO *)
+        failwith "Key_value_store.count_values: Archive not implemented"
 
   let read_values t file_layout seq =
     let open Lwt_syntax in
@@ -1134,12 +1156,18 @@ module Read = struct
           Filename.temp_file ((Unix.getpid () |> string_of_int) ^ ".") ".lock"
     in
     with_lockfile_lock lockfile @@ fun fd ->
-    Lwt.return_ok {files = Files.init ~lru_size; root_dir; lockfile = fd}
+    Lwt.return_ok
+      (Directory {files = Files.init ~lru_size; root_dir; lockfile = fd})
 
   let close t =
     let open Lwt_result_syntax in
-    let*! () = Files.close t.files in
-    lockfile_unlock t.lockfile
+    match t with
+    | Directory {files; lockfile; _} ->
+        let*! () = Files.close files in
+        lockfile_unlock lockfile
+    | Archive _ ->
+        (* TODO *)
+        failwith "Key_value_store.Read.close: Archive not implemented"
 end
 
 include Read
@@ -1153,7 +1181,11 @@ let init ~lru_size ~root_dir =
   let lockfile = Filename.concat root_dir ".lock" in
   init ~lockfile ~lru_size root_dir
 
-let root_dir t = t.root_dir
+let root_dir t =
+  match t with
+  | Directory {root_dir; _} -> root_dir
+  | Archive _ ->
+      Stdlib.failwith "Key_value_store.root_dir: Archive not implemented"
 
 let write_value : type file key value.
     ?override:bool ->
@@ -1163,9 +1195,14 @@ let write_value : type file key value.
     key ->
     value ->
     unit tzresult Lwt.t =
- fun ?override {files; root_dir; _} file_layout file key value ->
-  let layout = file_layout ~root_dir file in
-  Files.write ?override files layout key value
+ fun ?override t file_layout file key value ->
+  match t with
+  | Directory {files; root_dir; _} ->
+      let layout = file_layout ~root_dir file in
+      Files.write ?override files layout key value
+  | Archive _ ->
+      (* TODO *)
+      failwith "Key_value_store.write_value: Archive not implemented"
 
 let write_values ?override t file_layout seq =
   Seq.ES.iter
@@ -1173,14 +1210,31 @@ let write_values ?override t file_layout seq =
       write_value ?override t file_layout file key value)
     seq
 
-let remove_file {files; root_dir; _} file_layout file =
-  let layout = file_layout ~root_dir file in
-  Files.remove files layout
+let remove_file t file_layout file =
+  match t with
+  | Directory {files; root_dir; _} ->
+      let layout = file_layout ~root_dir file in
+      Files.remove files layout
+  | Archive _ ->
+      (* TODO *)
+      failwith "Key_value_store.remove_file: Archive not implemented"
 
 module View = struct
-  let opened_files {files; _} = Files.View.opened_files files
+  let opened_files t =
+    match t with
+    | Directory {files; _} -> Files.View.opened_files files
+    | Archive _ ->
+        (* TODO *)
+        Stdlib.failwith
+          "Key_value_store.View.opened_files: Archive not implemented"
 
-  let ongoing_actions {files; _} = Files.View.ongoing_actions files
+  let ongoing_actions t =
+    match t with
+    | Directory {files; _} -> Files.View.ongoing_actions files
+    | Archive _ ->
+        (* TODO *)
+        Stdlib.failwith
+          "Key_value_store.View.ongoing_actions: Archive not implemented"
 end
 
 module Internal_for_tests = struct
@@ -1191,5 +1245,6 @@ module Internal_for_tests = struct
       else Lwt.return_unit
     in
     with_lockfile_lock (Format.sprintf "%s/.%s.lock" root_dir lockfile_prefix)
-    @@ fun fd -> return {files = Files.init ~lru_size; root_dir; lockfile = fd}
+    @@ fun fd ->
+    return (Directory {files = Files.init ~lru_size; root_dir; lockfile = fd})
 end
