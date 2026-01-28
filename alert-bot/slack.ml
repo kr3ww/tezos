@@ -97,7 +97,7 @@ let parse_response (response: HTTP.Client.response) decode =
                   warnings;
                   response =
                     Error [
-                      "failed to decode Slack response: " ^ JSON.show_error error
+                      "failed to decode Slack response: " ^ show_json_error error
                     ];
                 }
             | value ->

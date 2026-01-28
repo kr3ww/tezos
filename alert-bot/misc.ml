@@ -93,3 +93,12 @@ let return = Lwt.return
 let unit = return ()
 let encode_string x = `String x
 let default x = function None -> x | Some x -> x
+
+(* Removes the JSON itself, only keep the error. *)
+let show_json_error error =
+  let error = JSON.show_error error in
+  match String.rindex_opt error '\n' with
+    | None ->
+        error
+    | Some index ->
+        String.sub error (index + 1) (String.length error - index - 1)

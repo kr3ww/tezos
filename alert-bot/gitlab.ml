@@ -117,18 +117,7 @@ struct
   let catch_json_errors f x =
     match f x with
       | exception JSON.Error error ->
-          let error = JSON.show_error error in
-          let last_line =
-            match
-              String.split_on_char '\n' error
-              |> List.map String.trim
-              |> List.filter ((<>) "")
-              |> List.rev
-            with
-              | [] -> ""
-              | last :: _ -> last
-          in
-          Error last_line
+          Error (show_json_error error)
       | value ->
           Ok value
 

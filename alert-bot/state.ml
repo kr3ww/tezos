@@ -112,6 +112,7 @@ let encode_via: via -> JSON.u = function
 let decode_via (json: JSON.t): via =
   match JSON.as_string json with
     | "slack" -> Slack
+    | "gitlab" -> GitLab
     | "api" -> API
     | _ -> JSON.error json "invalid via"
 
@@ -207,7 +208,7 @@ let load () =
       state.state <- state';
       `ok
     with JSON.Error error ->
-      `failed (JSON.show_error error)
+      `failed (show_json_error error)
 
 (********************************** LOGIC *************************************)
 

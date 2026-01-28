@@ -263,14 +263,7 @@ struct
                   | json -> (
                       match decode json with
                         | exception JSON.Error error ->
-                            let error =
-                              match
-                                List.rev (String.split_on_char '\n' (JSON.show_error error))
-                              with
-                                | error :: _ -> error
-                                | _ -> "invalid request body"
-                            in
-                            failwith error
+                            failwith (show_json_error error)
                         | json ->
                             json
                     )
