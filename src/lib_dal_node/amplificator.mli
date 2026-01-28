@@ -46,4 +46,6 @@ val try_amplification :
   unit tzresult Lwt.t
 
 (** Creates a new amplificator process *)
-val make : Node_context.t -> t tzresult Lwt.t
+val make : Node_context.t -> t ref tzresult Lwt.t
+
+val restart_amplificator : t ref -> t tzresult Lwt.t

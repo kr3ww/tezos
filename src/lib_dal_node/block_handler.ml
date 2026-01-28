@@ -727,8 +727,9 @@ let new_finalized_payload_level ctxt cctxt block_level =
    Tenderbake. However, plugin registration is based on the latest L1 head not
    on the finalized block. This ensures new plugins are registered
    immediately after migration, rather than waiting for finalization. *)
-let new_finalized_head ctxt cctxt l1_crawler _amplificator cryptobox
-    finalized_block_hash finalized_shell_header ~launch_time =
+let new_finalized_head ctxt cctxt l1_crawler
+    (amplificator : Amplificator.t option ref) cryptobox finalized_block_hash
+    finalized_shell_header ~launch_time =
   let open Lwt_result_syntax in
   let level = finalized_shell_header.Block_header.level in
   let () = Node_context.set_last_finalized_level ctxt level in
@@ -738,7 +739,7 @@ let new_finalized_head ctxt cctxt l1_crawler _amplificator cryptobox
     | Some (_, current_head) ->
         Node_context.set_l1_current_head_level ctxt current_head.level
   in
-  let* _new_plugin_added =
+  let* new_plugin_added =
     let block_level, proto_level =
       match Crawler.last_seen_head l1_crawler with
       | Some (_hash, head) -> Block_header.(head.level, head.proto_level)
@@ -753,6 +754,18 @@ let new_finalized_head ctxt cctxt l1_crawler _amplificator cryptobox
 
   let*? proto_parameters =
     Node_context.get_proto_parameters ctxt ~level:(`Level level)
+  in
+  let* () =
+    if new_plugin_added then
+      match !amplificator with
+      | Some old_amplificator ->
+          let* new_amplificator =
+            Amplificator.restart_amplificator (ref old_amplificator)
+          in
+          amplificator := Some new_amplificator ;
+          return_unit
+      | None -> return_unit
+    else return_unit
   in
   (* At each potential published_level [level], we prefetch the
      committee for its corresponding committee_level (that is:

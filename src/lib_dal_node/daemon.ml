@@ -831,7 +831,7 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
       transport_layer
       shards_store
       ctxt
-      amplificator
+      !amplificator
       ~verbose:config.verbose
   in
   let*! () =

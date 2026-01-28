@@ -31,6 +31,7 @@ module Query_store = Stdlib.Hashtbl
 type t = {
   node_ctxt : Node_context.t;
   process : Process_worker.t;
+  mutable stopped_promise : unit Lwt.u option;
   query_pipe : query_msg Lwt_pipe.Unbounded.t;
   mutable query_id : int;
   query_lock : Lwt_mutex.t;
@@ -198,6 +199,17 @@ end = struct
     let () = Process_worker.write_message output proved_shards_encoded in
     ()
 
+  (* Utility function to reply on stop query. *)
+  let reply_stop ~output ~query_id =
+    (* Sends back the proved_shards_encoded to the main DAL process. *)
+    let () =
+      Tezos_bees.Hive.async_lwt (fun () ->
+          Event.emit_crypto_process_sending_reply ~query_id)
+    in
+    let () = Eio.Stream.add output (Bytes.of_string (Int.to_string query_id)) in
+    let () = Process_worker.write_message output (Bytes.of_string "STOPPED") in
+    ()
+
   (* Utility function to reply on unsuccessful validated shard. *)
   let reply_error_query ~output ~query_id ~error =
     (* Sends back the proved_shards_encoded to the main DAL process. *)
@@ -210,6 +222,8 @@ end = struct
     let bytes = Bytes.of_string error in
     let () = Process_worker.write_message output bytes in
     ()
+
+  type query_success_tag = Reconstruction of bytes | Stopped
 
   (* Utility function to trigger a shard reconstruction. *)
   let process_query ~query_id ~input cryptobox shards_proofs_precomputation =
@@ -239,8 +253,8 @@ end = struct
         let* proved_shards_encoded =
           reconstruct cryptobox shards_proofs_precomputation shards
         in
-        return proved_shards_encoded
-    | tag when tag = query_stop_tag -> assert false
+        return (Reconstruction proved_shards_encoded)
+    | tag when tag = query_stop_tag -> return Stopped
     | _ -> assert false
 
   (* The main function that is run in the [Process_worker.t].
@@ -274,9 +288,10 @@ end = struct
           process_query ~query_id ~input cryptobox shards_proofs_precomputation
         in
         match r with
-        | Ok proved_shards_encoded ->
+        | Ok (Reconstruction proved_shards_encoded) ->
             let () = reply_success ~query_id ~proved_shards_encoded ~output in
             loop ()
+        | Ok Stopped -> reply_stop ~query_id ~output
         | Error err ->
             let (`Other err) = err in
             let error = Format.asprintf "%a" Error_monad.pp_print_trace err in
@@ -361,30 +376,36 @@ let query_sender_job {query_pipe; process; _} =
 
 (* This job aims to read the responses (completed jobs) sent by the amplificator
    process. This function aims to be run by the main DAL node process. *)
-let reply_receiver_job {process; query_store; _} node_context =
+let reply_receiver_job (amplificator : t ref) node_context =
   let open Lwt_result_syntax in
+  let {process; query_store; _} = !amplificator in
   let process_output = Process_worker.output_channel process in
   let gs_worker = Node_context.get_gs_worker node_context in
   let node_store = Node_context.get_store node_context in
   let rec loop () =
+    Format.printf "%s@." __LOC__ ;
     let*! query_id =
       Lwt_eio.run_eio (fun () ->
           Eio.Stream.take process_output |> Bytes.to_string |> int_of_string)
     in
+    Format.printf "%s@." __LOC__ ;
     let (Query
            {slot_id; commitment; proto_parameters; reconstruction_start_time}) =
       Query_store.find query_store query_id
     in
+    Format.printf "%s@." __LOC__ ;
     (* Messages queue is unbounded *)
     Query_store.remove query_store query_id ;
     let length = Query_store.length query_store in
     let () = Dal_metrics.update_amplification_queue_length length in
+    Format.printf "%s@." __LOC__ ;
     (* The first message should be a OK | ERR *)
     let*! msg =
       Lwt_eio.run_eio (fun () -> Process_worker.read_message process_output)
     in
     match Bytes.to_string msg with
     | "ERR" ->
+        Format.printf "%s@." __LOC__ ;
         let*! msg =
           Lwt_eio.run_eio (fun () -> Process_worker.read_message process_output)
         in
@@ -395,6 +416,7 @@ let reply_receiver_job {process; query_store; _} node_context =
         in
         loop ()
     | "OK" ->
+        Format.printf "%s@." __LOC__ ;
         let*! msg =
           Lwt_eio.run_eio (fun () -> Process_worker.read_message process_output)
         in
@@ -436,11 +458,23 @@ let reply_receiver_job {process; query_store; _} node_context =
         Dal_metrics.update_amplification_complete_duration duration ;
         Dal_metrics.reconstruction_done () ;
         loop ()
+    | "STOPPED" ->
+        Format.printf "%s@." __LOC__ ;
+        (match !amplificator.stopped_promise with
+        | Some u ->
+            Format.printf "%s@." __LOC__ ;
+            Lwt.wakeup u ()
+        | None ->
+            Format.printf "%s@." __LOC__ ;
+            ()) ;
+        loop ()
     | _ ->
+        Format.printf "%s@." __LOC__ ;
         let*! () = Event.emit_crypto_process_error ~msg:"Unexpected message" in
         fail [Amplification_reply_receiver_job "Unexpected message"]
   in
   Lwt.catch loop (function exn ->
+      Format.printf "%s@." __LOC__ ;
       (* Unknown exception *)
       let err = [error_of_exn exn] in
       Lwt.return (Error err))
@@ -468,7 +502,7 @@ let determine_amplification_delays node_ctxt =
   let amplification_random_delay_max = 2. *. amplification_period in
   (amplification_random_delay_min, amplification_random_delay_max)
 
-let start_amplificator node_ctxt =
+let start_amplificator ?query_pipe node_ctxt =
   let open Lwt_result_syntax in
   let*? amplification_random_delay_min, amplification_random_delay_max =
     determine_amplification_delays node_ctxt
@@ -490,7 +524,9 @@ let start_amplificator node_ctxt =
           Reconstruction_process_worker.reconstruct_process_worker
           (cryptobox, shards_proofs_precomputation))
   in
-  let query_pipe = Lwt_pipe.Unbounded.create () in
+  let query_pipe =
+    Option.value ~default:(Lwt_pipe.Unbounded.create ()) query_pipe
+  in
   let query_store = Query_store.create 23 in
   let queue_length = Query_store.length query_store in
   let () = Dal_metrics.update_amplification_queue_length queue_length in
@@ -498,6 +534,7 @@ let start_amplificator node_ctxt =
     {
       node_ctxt;
       process;
+      stopped_promise = None;
       query_pipe;
       query_store;
       query_id = 0;
@@ -517,11 +554,18 @@ let make node_ctxt =
   let* amplificator = start_amplificator node_ctxt in
   (* Run a job enqueueing all shards calculation tasks *)
   let amplificator_query_sender_job =
+    Format.printf "%s@." __LOC__ ;
     let*! r = query_sender_job amplificator in
     match r with
-    | Ok () -> return_unit
-    | Error [Exn Lwt.Canceled] -> (* Graceful cancellation *) return_unit
+    | Ok () ->
+        Format.printf "%s@." __LOC__ ;
+        return_unit
+    | Error [Exn Lwt.Canceled] ->
+        (* Graceful cancellation *)
+        Format.printf "%s@." __LOC__ ;
+        return_unit
     | Error e ->
+        Format.printf "%s@." __LOC__ ;
         let msg =
           Format.asprintf "Unexpected error: %a" Error_monad.pp_print_trace e
         in
@@ -533,9 +577,15 @@ let make node_ctxt =
   let amplificator_reply_receiver_job =
     let*! r = reply_receiver_job amplificator node_ctxt in
     match r with
-    | Ok () -> return_unit
-    | Error [Exn Lwt.Canceled] -> (* Graceful cancellation *) return_unit
+    | Ok () ->
+        Format.printf "%s@." __LOC__ ;
+        return_unit
+    | Error [Exn Lwt.Canceled] ->
+        (* Graceful cancellation *)
+        Format.printf "%s@." __LOC__ ;
+        return_unit
     | Error e ->
+        Format.printf "%s@." __LOC__ ;
         let msg =
           Format.asprintf "Unexpected error: %a" Error_monad.pp_print_trace e
         in
@@ -588,13 +638,48 @@ let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
   in
   return_unit
 
-let stop_amplificator amplificator =
+let stop_amplificator (amplificator : t ref) =
   let open Lwt_result_syntax in
-  let*! query_id = safe_incr_query_id amplificator in
+  Format.printf "Let's stop amplificator@." ;
+  let*! query_id = safe_incr_query_id !amplificator in
+  Format.printf "%s@." __LOC__ ;
+  let t, u = Lwt.task () in
+  Format.printf "%s@." __LOC__ ;
+  !amplificator.stopped_promise <- Some u ;
   let () =
-    Lwt_pipe.Unbounded.push amplificator.query_pipe (Query_stop {query_id})
+    Query_store.add
+      !amplificator.query_store
+      query_id
+      (Query
+         {
+           slot_id = Obj.magic ();
+           commitment = Obj.magic ();
+           proto_parameters = Obj.magic ();
+           reconstruction_start_time = Obj.magic ();
+         })
   in
+  Format.printf "%s@." __LOC__ ;
+  let () =
+    Lwt_pipe.Unbounded.push !amplificator.query_pipe (Query_stop {query_id})
+  in
+  Format.printf "%s@." __LOC__ ;
+  let*! () = t in
+  Format.printf "%s@." __LOC__ ;
   return_unit
+
+let restart_amplificator (former_amplificator : t ref) =
+  let open Lwt_result_syntax in
+  Format.printf "Let's restart amplificator@." ;
+  let former_query_pipe = !former_amplificator.query_pipe in
+  let* () = stop_amplificator former_amplificator in
+  Format.printf "%s@." __LOC__ ;
+  let* amplificator =
+    start_amplificator
+      ~query_pipe:former_query_pipe
+      !former_amplificator.node_ctxt
+  in
+  Format.printf "%s@." __LOC__ ;
+  return amplificator
 
 let amplify node_store commitment (slot_id : Types.slot_id)
     ~number_of_already_stored_shards ~number_of_shards ~number_of_needed_shards
