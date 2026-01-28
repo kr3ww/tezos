@@ -354,12 +354,8 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         let addr = AddressHash::Kt1(contract);
         let contract_view = self.views.get(&addr)?.get(view_name)?;
         let view = MichelineView {
-            input_type: contract_view
-                .input_type
-                .into_micheline_optimized_legacy(arena),
-            output_type: contract_view
-                .output_type
-                .into_micheline_optimized_legacy(arena),
+            input_type: (&contract_view.input_type).into_micheline_optimized_legacy(arena),
+            output_type: (&contract_view.output_type).into_micheline_optimized_legacy(arena),
             code: contract_view.code.clone(),
         };
         let (storage_ty, storage) = self.storage.get(&addr)?;

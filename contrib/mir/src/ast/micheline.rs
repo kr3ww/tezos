@@ -165,7 +165,7 @@ pub trait IntoMicheline<'a> {
     /// However, note that a right-comb `pair` type is represented as a
     /// sequence, for consistency with `PACK`.
     fn into_micheline_optimized_legacy(
-        self,
+        &self,
         arena: &'a typed_arena::Arena<Micheline<'a>>,
     ) -> Micheline<'a>;
 }

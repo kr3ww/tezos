@@ -1900,7 +1900,7 @@ fn interpret_one<'a>(
             let storage_ty = storage_ty.parse_ty(ctx.gas())?;
 
             let storage = Micheline::decode_raw(arena, &storage)?
-                .typecheck_value(ctx, &storage_ty.into_micheline_optimized_legacy(arena))?;
+                .typecheck_value(ctx, &(&storage_ty).into_micheline_optimized_legacy(arena))?;
 
             let input_type = view.input_type.parse_ty(ctx.gas())?;
             let output_type = view.output_type.parse_ty(ctx.gas())?;
