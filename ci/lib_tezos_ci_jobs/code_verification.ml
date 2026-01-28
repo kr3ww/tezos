@@ -574,3 +574,8 @@ let jobs pipeline_type =
     | Schedule_extended_test -> []
   in
   start_stage @ build @ test @ manual
+  @
+  (* base image build jobs *)
+  match pipeline_type with
+  | Before_merging | Merge_train -> Base_images.jobs
+  | Schedule_extended_test -> []

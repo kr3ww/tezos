@@ -120,11 +120,7 @@ let jobs =
       ~name
       ~stage:Stages.images
       ~variables
-      ~rules:
-        [
-          job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
-          job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
-        ]
+      ~rules:[job_rule ~changes:(Changeset.encode changes) ~when_:On_success ()]
       ~parallel:(Matrix [matrix @ tags])
       ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
       ?dependencies
@@ -172,10 +168,11 @@ let jobs =
       "images/base-images/Dockerfile.rpm"
   in
   let job_rust_based_images, job_rust_based_images_merge =
+    let changes = Changeset.make ["images/base-images/Dockerfile.rust"] in
     let images =
       (* the changeset here and an under approximation. When adding
          these pipelines to the merge trains, these should be refactored.
-       
+
 FIXME: remove changesets from [base_images.daily] which is a branch pipeline
 cf. https://gitlab.com/tezos/tezos/-/issues/8221 *)
       let changes =
@@ -202,6 +199,11 @@ cf. https://gitlab.com/tezos/tezos/-/issues/8221 *)
         ~name:"oc.base-images.rust.merge"
         ~stage:Stages.images
         ~dependencies:(Dependent [Job images])
+        ~rules:
+          [
+            job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
+            job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
+          ]
         ~variables:
           [
             ("RELEASE", "trixie");

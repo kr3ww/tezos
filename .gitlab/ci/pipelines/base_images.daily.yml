@@ -36,8 +36,6 @@ oc.base-images.debian:
   - changes:
     - images/base-images/Dockerfile.debian
     when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -73,8 +71,6 @@ oc.base-images.ubuntu:
   rules:
   - changes:
     - images/base-images/Dockerfile.debian
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -115,8 +111,6 @@ oc.base-images.fedora:
   - changes:
     - images/base-images/Dockerfile.rpm
     when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -152,8 +146,6 @@ oc.base-images.rockylinux:
   rules:
   - changes:
     - images/base-images/Dockerfile.rpm
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -191,8 +183,6 @@ oc.base-images.rust:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.rust
     when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
   needs:
   - oc.base-images.debian
   dependencies: []
@@ -228,6 +218,12 @@ oc.base-images.rust.merge:
   stage: images
   tags:
   - gcp
+  rules:
+  - changes:
+    - images/base-images/Dockerfile.rust
+    when: on_success
+  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
+    when: on_success
   needs:
   - oc.base-images.rust
   dependencies: []
@@ -259,8 +255,6 @@ oc.base-images.debian-homebrew:
   - changes:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-homebrew
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
   - oc.base-images.debian
