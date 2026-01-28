@@ -20,8 +20,14 @@ type query =
 
 type query_msg =
   | Query_msg of {query_id : int; shards : bytes; slot_level : Int32.t}
+  | Crypto_msg of {
+      cryptobox_parameters : Cryptobox.parameters;
+      shards_proofs_precomputation : Cryptobox.shards_proofs_precomputation;
+    }
 
 let query_msg_tag = 0
+
+let query_crypto_tag = 1
 
 module Query_store = Stdlib.Hashtbl
 
@@ -236,6 +242,7 @@ end = struct
           reconstruct cryptobox shards_proofs_precomputation shards
         in
         return proved_shards_encoded
+    | tag when tag = query_crypto_tag -> (*TODO*) assert false
     | _ -> assert false
 
   (* The main function that is run in the [Process_worker.t].
@@ -331,6 +338,28 @@ let query_sender_job {query_pipe; process; _} =
         let*! () =
           Lwt_eio.run_eio (fun () ->
               Process_worker.write_message process_input slot_level_bytes)
+        in
+        loop ()
+    | Crypto_msg {cryptobox_parameters; shards_proofs_precomputation} ->
+        let cp_bytes =
+          Data_encoding.(
+            Binary.to_bytes_exn
+              Cryptobox.parameters_encoding
+              cryptobox_parameters)
+        in
+        let*! () =
+          Lwt_eio.run_eio (fun () ->
+              Process_worker.write_message process_input cp_bytes)
+        in
+        let spp_bytes =
+          Data_encoding.(
+            Binary.to_bytes_exn
+              Cryptobox.shards_proofs_precomputation_encoding
+              shards_proofs_precomputation)
+        in
+        let*! () =
+          Lwt_eio.run_eio (fun () ->
+              Process_worker.write_message process_input spp_bytes)
         in
         loop ()
   in
