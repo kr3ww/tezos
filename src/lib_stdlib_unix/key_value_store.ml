@@ -1159,6 +1159,9 @@ module Read = struct
     Lwt.return_ok
       (Directory {files = Files.init ~lru_size; root_dir; lockfile = fd})
 
+  let init_archive ?lockfile:_ _filename =
+    failwith "Key_value_store.Read.init_archive: not implemented"
+
   let close t =
     let open Lwt_result_syntax in
     match t with
@@ -1180,6 +1183,9 @@ let init ~lru_size ~root_dir =
   in
   let lockfile = Filename.concat root_dir ".lock" in
   init ~lockfile ~lru_size root_dir
+
+let init_archive ?lockfile:_ _filename =
+  failwith "Key_value_store.init_archive: not implemented"
 
 let root_dir t =
   match t with

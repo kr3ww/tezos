@@ -191,6 +191,11 @@ module Read : sig
     string ->
     ('file, 'key, 'value) t tzresult Lwt.t
 
+  (** [init_archive ?lockfile filename] initialises a read-only archive-based
+      key-value store. Not yet implemented. *)
+  val init_archive :
+    ?lockfile:string -> string -> ('file, 'key, 'value) t tzresult Lwt.t
+
   (** [close kvs] waits until all pending reads and writes are completed
       and closes the key-value store. *)
   val close : ('file, 'key, 'value) t -> unit tzresult Lwt.t
@@ -206,6 +211,11 @@ include module type of Read
 *)
 val init :
   lru_size:int -> root_dir:string -> ('file, 'key, 'value) t tzresult Lwt.t
+
+(** [init_archive ?lockfile filename] initialises an archive-based
+    key-value store. Not yet implemented. *)
+val init_archive :
+  ?lockfile:string -> string -> ('file, 'key, 'value) t tzresult Lwt.t
 
 (** [root_dir t] returns the [root_dir] directory used to create [t]. *)
 val root_dir : ('file, 'key, 'value) t -> string
