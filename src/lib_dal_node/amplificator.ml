@@ -8,7 +8,7 @@
 (* Welcome message for ipc between main process and crypto process *)
 let welcome = Bytes.of_string "0 Ready"
 
-(* A Lwt worker maintening a queue of calculation jobs to send to the crypto process *)
+(* A Lwt worker maintaining a queue of calculation jobs to send to the crypto process *)
 type query =
   | Query of {
       slot_id : Types.slot_id;
@@ -291,31 +291,31 @@ let query_sender_job {query_pipe; process; _} =
   let open Lwt_result_syntax in
   let process_input = Process_worker.input_channel process in
   let rec loop () =
-    let*! (Query_msg {query_id; shards; slot_level}) =
-      Lwt_pipe.Unbounded.pop query_pipe
-    in
-    let*! () =
-      Event.emit_main_process_sending_query ~query_id ~level:slot_level
-    in
-    (* Serialization: query_id, then shards *)
-    let*! () =
-      Lwt_eio.run_eio (fun () ->
-          Eio.Stream.add
-            process_input
-            (Bytes.of_string (Int.to_string query_id)))
-    in
-    let*! () =
-      Lwt_eio.run_eio (fun () ->
-          Process_worker.write_message process_input shards)
-    in
-    let slot_level_bytes =
-      Data_encoding.(Binary.to_bytes_exn int32 slot_level)
-    in
-    let*! () =
-      Lwt_eio.run_eio (fun () ->
-          Process_worker.write_message process_input slot_level_bytes)
-    in
-    loop ()
+    let*! request = Lwt_pipe.Unbounded.pop query_pipe in
+    match request with
+    | Query_msg {query_id; shards; slot_level} ->
+        let*! () =
+          Event.emit_main_process_sending_query ~query_id ~level:slot_level
+        in
+        (* Serialization: query_id, then shards *)
+        let*! () =
+          Lwt_eio.run_eio (fun () ->
+              Eio.Stream.add
+                process_input
+                (Bytes.of_string (Int.to_string query_id)))
+        in
+        let*! () =
+          Lwt_eio.run_eio (fun () ->
+              Process_worker.write_message process_input shards)
+        in
+        let slot_level_bytes =
+          Data_encoding.(Binary.to_bytes_exn int32 slot_level)
+        in
+        let*! () =
+          Lwt_eio.run_eio (fun () ->
+              Process_worker.write_message process_input slot_level_bytes)
+        in
+        loop ()
   in
   Lwt.catch loop (function exn ->
       (* Unknown exception *)
