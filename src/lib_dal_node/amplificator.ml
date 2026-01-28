@@ -30,6 +30,7 @@ type t = {
   process : Process_worker.t;
   query_pipe : query_msg Lwt_pipe.Unbounded.t;
   mutable query_id : int;
+  query_lock : Lwt_mutex.t;
   query_store : (int, query) Query_store.t;
   amplification_random_delay_min : float;
   amplification_random_delay_max : float;
@@ -481,6 +482,7 @@ let start_amplificator node_ctxt =
       query_pipe;
       query_store;
       query_id = 0;
+      query_lock = Lwt_mutex.create ();
       amplification_random_delay_min;
       amplification_random_delay_max;
     }
@@ -531,6 +533,15 @@ let make node_ctxt =
   let*! () = welcome_handshake amplificator in
   return amplificator
 
+let safe_incr_query_id amplificator =
+  let open Lwt_syntax in
+  (* Critical section to get lwt-safe query_id get/set. *)
+  let* () = Lwt_mutex.lock amplificator.query_lock in
+  let query_id = amplificator.query_id in
+  amplificator.query_id <- amplificator.query_id + 1 ;
+  let () = Lwt_mutex.unlock amplificator.query_lock in
+  return query_id
+
 let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
     shards reconstruction_start_time =
   let open Lwt_result_syntax in
@@ -538,10 +549,7 @@ let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
   let shards =
     Data_encoding.(Binary.to_bytes_exn (list Cryptobox.shard_encoding)) shards
   in
-  (* Should be atomic incr in the context of a lwt concurrency
-   * Could overflow some day on 32 bits machines, more difficult on 64 *)
-  let query_id = amplificator.query_id in
-  amplificator.query_id <- amplificator.query_id + 1 ;
+  let*! query_id = safe_incr_query_id amplificator in
   (* Store some arguments in a query table, because they are necessary to publish, but not to calculate,
      so avoid the cost of serializing them *)
   let () =
