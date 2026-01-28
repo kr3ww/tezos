@@ -61,7 +61,7 @@ mod prefix_bytes {
     pub const ENCRYPTED_SECRET_KEY_P256: [u8; 5] = [9, 48, 57, 115, 171];
     pub const ENCRYPTED_SECRET_KEY_BLS: [u8; 5] = [2, 5, 30, 53, 25];
     pub const GENERIC_SIGNATURE_HASH: [u8; 3] = [4, 130, 43];
-    pub const ED22519_SIGNATURE_HASH: [u8; 5] = [9, 245, 205, 134, 18];
+    pub const ED25519_SIGNATURE_HASH: [u8; 5] = [9, 245, 205, 134, 18];
     pub const SECP256K1_SIGNATURE_HASH: [u8; 5] = [13, 115, 101, 19, 63];
     pub const P256_SIGNATURE_HASH: [u8; 4] = [54, 240, 44, 52];
     pub const BLS_SIGNATURE_HASH: [u8; 4] = [40, 171, 64, 207];
@@ -471,7 +471,7 @@ impl HashType {
             HashType::EncryptedSecretKeyP256 => &ENCRYPTED_SECRET_KEY_P256,
             HashType::EncryptedSecretKeyBls => &ENCRYPTED_SECRET_KEY_BLS,
             HashType::UnknownSignature => &GENERIC_SIGNATURE_HASH,
-            HashType::Ed25519Signature => &ED22519_SIGNATURE_HASH,
+            HashType::Ed25519Signature => &ED25519_SIGNATURE_HASH,
             HashType::Secp256k1Signature => &SECP256K1_SIGNATURE_HASH,
             HashType::P256Signature => &P256_SIGNATURE_HASH,
             HashType::BlsSignature => &BLS_SIGNATURE_HASH,
