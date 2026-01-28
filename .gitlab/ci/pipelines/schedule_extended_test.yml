@@ -615,7 +615,7 @@ build-layer1-profiling:
     - ./octez-binaries/x86_64/telemetry/octez-client
 
 test_sdk_rust:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
   stage: test
   tags:
   - gcp
@@ -778,7 +778,7 @@ oc.compile_sources_doc:
       - build-ubuntu-noble:master
 
 check_riscv_kernels:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
   stage: test
   tags:
   - gcp
@@ -816,7 +816,7 @@ check_riscv_kernels:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 audit_riscv_deps:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
   stage: test
   tags:
   - gcp
@@ -853,7 +853,7 @@ audit_riscv_deps:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 test_kernels:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
   stage: test
   tags:
   - gcp
@@ -891,7 +891,7 @@ test_kernels:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.build_kernels:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -1060,7 +1060,7 @@ check_jsonnet:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 check_rust_fmt:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
   stage: sanity
   tags:
   - gcp

@@ -1555,6 +1555,10 @@ module Images = struct
     let make_img distro version =
       Image.mk_external ~image_path:(sf "%s/%s-%s" path_prefix distro version)
 
+    let make_img_unprotected distro version =
+      Image.mk_external
+        ~image_path:(sf "${GCP_REGISTRY}/tezos/tezos/%s-%s" distro version)
+
     (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2273908328 pipeline. *)
     let common_version = "master-07a4c8c9"
 
@@ -1592,7 +1596,7 @@ module Images = struct
     let rust_toolchain_version = "8199-debian-rust-add-crates"
 
     let rust_toolchain_trixie =
-      make_img "debian-rust:trixie" rust_toolchain_version
+      make_img_unprotected "debian-rust:trixie" rust_toolchain_version
   end
 
   (* Internal images are built in the stage {!Stages.images}. *)
