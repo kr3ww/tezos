@@ -252,7 +252,8 @@ end = struct
     in
     let rec loop () =
       let query_id =
-        Eio.Stream.take input |> Bytes.to_string |> int_of_string
+        let b = Eio.Stream.take input in
+        Data_encoding.(Binary.of_bytes_exn int31 b)
       in
       try
         let r =
@@ -302,7 +303,7 @@ let query_sender_job {query_pipe; process; _} =
           Lwt_eio.run_eio (fun () ->
               Eio.Stream.add
                 process_input
-                (Bytes.of_string (Int.to_string query_id)))
+                Data_encoding.(Binary.to_bytes_exn int31 query_id))
         in
         let*! () =
           Lwt_eio.run_eio (fun () ->
