@@ -20,34 +20,37 @@ This function provides atomicity guarantees:
 3. **Application**: On success, changes are applied to the original session
 4. **Rollback**: On failure, the original session remains unchanged
 
+Every request handler wraps its state-modifying logic in `Transaction.run`:
+
 ```ocaml
-let run ctxt k =
-  let ctxt' = {ctxt with session = dup ctxt.session} in
-  (* k operates on ctxt', mutating ctxt'.session *)
-  match k ctxt' with
-  | Ok result ->
-      apply ctxt.session ctxt'.session ;  (* commit changes *)
-      Ok result
-  | Error _ as err ->
-      err  (* original session unchanged *)
+| Apply_evm_events {finalized_level; events} ->
+    protect @@ fun () ->
+    let ctxt = Worker.state self in
+    State.Transaction.run ctxt @@ fun ctxt conn ->
+    State.apply_evm_events ?finalized_level conn ctxt events
+
+| Finalized_levels {l1_level; start_l2_level; end_l2_level} ->
+    protect @@ fun () ->
+    let ctxt = Worker.state self in
+    State.Transaction.run ctxt @@ fun ctxt conn ->
+    ctxt.session.finalized_number <- end_l2_level ;
+    State.store_finalized_levels ctxt conn ~l1_level ~start_l2_level ~end_l2_level
 ```
 
-### Session Fields
+Direct mutation within a transaction is safe because:
+
+1. **Isolation**: Each transaction operates on a duplicated session
+2. **Atomicity**: Either all changes apply (on success) or none do (on failure)
+3. **Single writer**: The worker processes requests sequentially
+
+### Session State
 
 The `session_state` record contains mutable fields that represent the current
-state:
-
-- `evm_state`: The EVM execution state
-- `finalized_number`: The latest finalized L2 block number
-- `next_blueprint_number`: The next blueprint to be applied
-- `current_block_hash`: Hash of the current block
-- `pending_upgrade`: Pending kernel upgrade, if any
-- `pending_sequencer_upgrade`: Pending sequencer upgrade, if any
-- `context`: The Irmin context for persistence
+state.
 
 ### State Mutation Pattern
 
-Functions that modify state follow a consistent pattern:
+Functions that modify the session state **must** follow a consistent pattern:
 
 1. **Read from session**: Access current state via `ctxt.session.<field>`
 2. **Compute new state**: Perform the necessary computation
@@ -68,21 +71,6 @@ let on_new_delayed_transaction ctxt ~delayed_transaction =
   return_unit  (* no state in return *)
 ```
 
-### Why Direct Mutation is Safe
-
-Direct mutation within a transaction is safe because:
-
-1. **Isolation**: Each transaction operates on a duplicated session
-2. **Atomicity**: Either all changes apply (on success) or none do (on failure)
-3. **Single writer**: The worker processes requests sequentially
-
 This model eliminates the error-prone pattern of threading state through
 function parameters and return values, where forgetting to propagate a change
 leads to subtle bugs.
-
-### Related Concepts
-
-- **Irmin context**: The persistent storage layer, committed via
-  `State.commit`
-- **SQLite store**: Stores blocks, transactions, and metadata
-- **Head watcher**: Notifies subscribers when the head changes
