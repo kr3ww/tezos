@@ -55,7 +55,7 @@ impl Registry for RegistryImpl {
     ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
         match runtime_id {
             tezosx_interfaces::RuntimeId::Tezos => {
-                self.ethereum.generate_alias(self, host, native_address)
+                self.tezos.generate_alias(self, host, native_address)
             }
             tezosx_interfaces::RuntimeId::Ethereum => {
                 self.ethereum.generate_alias(self, host, native_address)
@@ -68,25 +68,13 @@ impl Registry for RegistryImpl {
         address_str: &str,
         runtime_id: tezosx_interfaces::RuntimeId,
     ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
-        todo!()
-    }
-
-    #[cfg(feature = "testing")]
-    fn string_from_address(
-        &self,
-        address: &[u8],
-        runtime_id: tezosx_interfaces::RuntimeId,
-    ) -> Result<String, tezosx_interfaces::TezosXRuntimeError> {
-        todo!()
-    }
-
-    #[cfg(feature = "testing")]
-    fn get_balance<Host: Runtime>(
-        &self,
-        host: &mut Host,
-        address: &[u8],
-        runtime_id: tezosx_interfaces::RuntimeId,
-    ) -> Result<U256, tezosx_interfaces::TezosXRuntimeError> {
-        todo!()
+        match runtime_id {
+            tezosx_interfaces::RuntimeId::Tezos => {
+                self.tezos.address_from_string(address_str)
+            }
+            tezosx_interfaces::RuntimeId::Ethereum => {
+                self.ethereum.address_from_string(address_str)
+            }
+        }
     }
 }

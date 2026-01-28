@@ -29,7 +29,6 @@ use std::{
 use structopt::StructOpt;
 use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_evm_runtime::runtime::Runtime;
-use tezosx_interfaces::Registry;
 
 mod deserializer;
 mod evalhost;

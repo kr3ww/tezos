@@ -45,21 +45,6 @@ pub trait Registry {
         address_str: &str,
         runtime_id: RuntimeId,
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
-
-    #[cfg(feature = "testing")]
-    fn string_from_address(
-        &self,
-        address: &[u8],
-        runtime_id: RuntimeId,
-    ) -> Result<String, TezosXRuntimeError>;
-
-    #[cfg(feature = "testing")]
-    fn get_balance<Host: Runtime>(
-        &self,
-        host: &mut Host,
-        address: &[u8],
-        runtime_id: RuntimeId,
-    ) -> Result<U256, TezosXRuntimeError>;
 }
 
 pub trait RuntimeInterface {

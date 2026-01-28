@@ -675,6 +675,7 @@ mod tests {
     use tezos_ethereum::{block::BlockConstants, tx_signature::TxSignature};
     use tezos_evm_runtime::runtime::MockKernelHost;
 
+    use crate::registry_impl::RegistryImpl;
     use crate::{retrieve_block_fees, retrieve_chain_id};
 
     use super::*;
@@ -778,7 +779,7 @@ mod tests {
         let gas_limit = 300_000;
         let gas_price = block.base_fee_per_gas() + 1;
         // create contract
-        let registry = Registry::new();
+        let registry = RegistryImpl::new();
         let outcome = run_transaction(
             host,
             &registry,
@@ -811,7 +812,7 @@ mod tests {
     fn simulation_result() {
         // setup
         let mut host = MockKernelHost::default();
-        let registry = Registry::new();
+        let registry = RegistryImpl::new();
         let new_address = create_contract(&mut host);
 
         // run evaluation num
@@ -870,7 +871,7 @@ mod tests {
     fn evaluation_result_no_gas() {
         // setup
         let mut host = MockKernelHost::default();
-        let registry = Registry::new();
+        let registry = RegistryImpl::new();
         let new_address = create_contract(&mut host);
 
         // run evaluation num

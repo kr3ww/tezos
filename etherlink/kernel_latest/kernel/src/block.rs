@@ -38,9 +38,7 @@ use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{OwnedPath, Path};
 use tezos_tracing::trace_kernel;
-use tezosx_ethereum_runtime::EthereumRuntime;
-use tezosx_interfaces::{Registry, RuntimeId};
-use tezosx_tezos_runtime::TezosRuntime;
+use tezosx_interfaces::Registry;
 
 pub const GENESIS_PARENT_HASH: H256 = H256([0xff; 32]);
 
@@ -466,7 +464,7 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let mut registry = RegistryImpl::new();
+    let registry = RegistryImpl::new();
 
     // Check if there's a BIP in storage to resume its execution
     let (block_in_progress_provenance, block_in_progress) =
@@ -1703,7 +1701,7 @@ mod tests {
     fn test_stop_computation() {
         // init host
         let mut host = MockKernelHost::default();
-        let registry = Registry::new();
+        let registry = RegistryImpl::new();
         let block_constants = first_block(&mut host);
 
         //provision sender account

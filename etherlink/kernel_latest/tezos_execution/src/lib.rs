@@ -1195,6 +1195,41 @@ mod tests {
         context, validate_and_apply_operation, OperationError,
     };
     use crate::{make_default_ctx, COST_PER_BYTES};
+    use tezosx_interfaces::{Registry, RuntimeId, TezosXRuntimeError};
+
+    // Mock Registry for tests that don't need cross-runtime functionality
+    struct MockRegistry;
+
+    impl Registry for MockRegistry {
+        fn bridge<Host: Runtime>(
+            &self,
+            _host: &mut Host,
+            destination_runtime: RuntimeId,
+            _destination_address: &[u8],
+            _source_address: &[u8],
+            _amount: primitive_types::U256,
+            _data: &[u8],
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::RuntimeNotFound(destination_runtime))
+        }
+
+        fn generate_alias<Host: Runtime>(
+            &self,
+            _host: &mut Host,
+            _native_address: &[u8],
+            runtime_id: RuntimeId,
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
+        }
+
+        fn address_from_string(
+            &self,
+            _address_str: &str,
+            runtime_id: RuntimeId,
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
+        }
+    }
 
     macro_rules! block_ctx {
         () => {
@@ -1567,6 +1602,7 @@ mod tests {
 
         let result = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation,
@@ -1600,6 +1636,7 @@ mod tests {
 
         let result = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation,
@@ -1633,6 +1670,7 @@ mod tests {
 
         let result = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation,
@@ -1680,6 +1718,7 @@ mod tests {
         let operation = make_reveal_operation(15, 1, 1000, 5, source.clone());
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -1745,6 +1784,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -1805,6 +1845,7 @@ mod tests {
 
         let result = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation,
@@ -1847,6 +1888,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -1922,6 +1964,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -2001,6 +2044,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -2093,6 +2137,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -2210,6 +2255,7 @@ mod tests {
         );
         let res = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation.clone(),
@@ -2344,6 +2390,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -2459,6 +2506,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -2540,6 +2588,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -2606,6 +2655,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             operation.clone(),
@@ -2689,6 +2739,7 @@ mod tests {
 
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &ctx,
             OperationHash(H256::zero()),
             batch.clone(),
@@ -2871,6 +2922,7 @@ mod tests {
 
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &ctx,
             OperationHash(H256::zero()),
             batch,
@@ -2965,6 +3017,7 @@ mod tests {
 
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             OperationHash(H256::zero()),
             batch,
@@ -3079,6 +3132,7 @@ mod tests {
 
         let receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation.clone(),
@@ -3301,6 +3355,7 @@ mod tests {
         let context = context::TezlinkContext::init_context();
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation,
@@ -3464,6 +3519,7 @@ mod tests {
 
         let _receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
@@ -3527,6 +3583,7 @@ mod tests {
 
         let _receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
@@ -3594,6 +3651,7 @@ mod tests {
 
         let _receipt = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
@@ -3672,6 +3730,7 @@ mod tests {
         );
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation.clone(),
@@ -3868,6 +3927,7 @@ mod tests {
         );
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation.clone(),
@@ -4094,6 +4154,7 @@ mod tests {
 
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &ctx,
             OperationHash(H256::zero()),
             batch.clone(),
@@ -4370,6 +4431,7 @@ mod tests {
         );
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation,
@@ -4445,6 +4507,7 @@ mod tests {
         );
         let receipts1 = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation,
@@ -4486,6 +4549,7 @@ mod tests {
         );
         let receipts2 = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation,
@@ -4528,6 +4592,7 @@ mod tests {
         );
         let receipts3 = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation,
@@ -4578,6 +4643,7 @@ mod tests {
         );
         let receipts4 = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation,
@@ -4671,6 +4737,7 @@ mod tests {
 
         let receipts = validate_and_apply_operation(
             &mut host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation,
@@ -4773,6 +4840,7 @@ mod tests {
 
         let receipts = validate_and_apply_operation(
             ctx.host,
+            &MockRegistry,
             ctx.context,
             OperationHash(H256::zero()),
             operation,
@@ -5070,6 +5138,7 @@ mod tests {
 
         let receipts = validate_and_apply_operation(
             ctx.host,
+            &MockRegistry,
             &context,
             OperationHash(H256::zero()),
             operation,
@@ -5315,6 +5384,7 @@ mod tests {
         // as the big_map passed in argument doesn't have the key "d"
         let receipts = validate_and_apply_operation(
             ctx.host,
+            &MockRegistry,
             ctx.context,
             OperationHash(H256::zero()),
             operation,

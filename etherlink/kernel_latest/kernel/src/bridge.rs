@@ -553,6 +553,7 @@ pub fn execute_tezlink_deposit<Host: Runtime, C: Context>(
 
 #[cfg(test)]
 mod tests {
+    use crate::registry_impl::RegistryImpl;
     use alloy_sol_types::SolEvent;
     use num_bigint::BigInt;
     use primitive_types::{H160, U256};
@@ -571,7 +572,6 @@ mod tests {
         ticket::FA2_1Ticket, MichelsonNat, MichelsonOption, MichelsonPair,
     };
     use tezos_smart_rollup_encoding::michelson::MichelsonBytes;
-    use tezosx_interfaces::Registry;
 
     use crate::{
         apply::{ExecutionResult, TransactionResult},
@@ -777,7 +777,7 @@ mod tests {
     #[test]
     fn deposit_execution_outcome_contains_event() {
         let mut host = MockKernelHost::default();
-        let registry = &Registry::new();
+        let registry = &RegistryImpl::new();
         init_precompile_bytecodes(&mut host).unwrap();
 
         let deposit = dummy_deposit();
@@ -830,7 +830,7 @@ mod tests {
     #[test]
     fn deposit_execution_fails_due_to_balance_overflow() {
         let mut host = MockKernelHost::default();
-        let registry = &Registry::new();
+        let registry = &RegistryImpl::new();
         init_precompile_bytecodes(&mut host).unwrap();
 
         let mut deposit = dummy_deposit();

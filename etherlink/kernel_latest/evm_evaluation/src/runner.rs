@@ -14,7 +14,6 @@ use revm_etherlink::{run_transaction, Error, ExecutionOutcome, GasData};
 use tezos_ethereum::access_list::AccessList;
 use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::{BlockConstants, BlockFees};
-use tezosx_interfaces::Registry;
 use thiserror::Error;
 
 use hex_literal::hex;

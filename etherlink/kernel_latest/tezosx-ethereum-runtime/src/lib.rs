@@ -80,7 +80,7 @@ impl RuntimeInterface for EthereumRuntime {
 
     // Need to implement this only for IDE. Not needed in compilation or tests.
     #[cfg(feature = "testing")]
-    fn get_balance(
+    fn get_balance<Host: Runtime>(
         &self,
         _host: &mut Host,
         _address: &[u8],

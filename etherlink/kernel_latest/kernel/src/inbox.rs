@@ -40,7 +40,6 @@ use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
-use tezosx_interfaces::Registry;
 
 #[derive(Debug, PartialEq)]
 pub struct ProxyInboxContent {
