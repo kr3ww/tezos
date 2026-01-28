@@ -20,8 +20,11 @@ type query =
 
 type query_msg =
   | Query_msg of {query_id : int; shards : bytes; slot_level : Int32.t}
+  | Query_stop of {query_id : int}
 
 let query_msg_tag = 0
+
+let query_stop_tag = 1
 
 module Query_store = Stdlib.Hashtbl
 
@@ -237,6 +240,7 @@ end = struct
           reconstruct cryptobox shards_proofs_precomputation shards
         in
         return proved_shards_encoded
+    | tag when tag = query_stop_tag -> assert false
     | _ -> assert false
 
   (* The main function that is run in the [Process_worker.t].
@@ -332,6 +336,21 @@ let query_sender_job {query_pipe; process; _} =
         let*! () =
           Lwt_eio.run_eio (fun () ->
               Process_worker.write_message process_input slot_level_bytes)
+        in
+        loop ()
+    | Query_stop {query_id} ->
+        let*! () = Event.emit_amplificator_stopped () in
+        let*! () =
+          Lwt_eio.run_eio (fun () ->
+              Process_worker.write_message
+                process_input
+                Data_encoding.(Binary.to_bytes_exn int31 query_id))
+        in
+        let*! () =
+          Lwt_eio.run_eio (fun () ->
+              Process_worker.write_message
+                process_input
+                Data_encoding.(Binary.to_bytes_exn int31 query_stop_tag))
         in
         loop ()
   in
@@ -566,6 +585,14 @@ let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
     Lwt_pipe.Unbounded.push
       amplificator.query_pipe
       (Query_msg {query_id; shards; slot_level})
+  in
+  return_unit
+
+let stop_amplificator amplificator =
+  let open Lwt_result_syntax in
+  let*! query_id = safe_incr_query_id amplificator in
+  let () =
+    Lwt_pipe.Unbounded.push amplificator.query_pipe (Query_stop {query_id})
   in
   return_unit
 
