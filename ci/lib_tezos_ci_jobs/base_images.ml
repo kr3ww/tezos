@@ -150,6 +150,7 @@ let jobs =
       "images/base-images/Dockerfile.rpm"
   in
   let job_rust_based_images, job_rust_based_images_merge =
+    let changes = Changeset.make ["images/base-images/Dockerfile.rust"] in
     let images =
       make_job_base_images
         ~__POS__
@@ -157,6 +158,7 @@ let jobs =
         ~image_name:"debian-rust"
         ~base_name:"debian"
         ~matrix:[("RELEASE", ["trixie"])]
+        ~changes
         ~compilation:Native
         "images/base-images/Dockerfile.rust"
     in
@@ -166,6 +168,11 @@ let jobs =
         ~name:"oc.base-images.rust.merge"
         ~stage:Stages.images
         ~dependencies:(Dependent [Job images])
+        ~rules:
+          [
+            job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
+            job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
+          ]
         ~variables:
           [
             ("RELEASE", "trixie");

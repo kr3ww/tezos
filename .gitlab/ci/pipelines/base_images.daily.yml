@@ -184,7 +184,8 @@ oc.base-images.rust:
   tags:
   - $TAGS
   rules:
-  - changes: []
+  - changes:
+    - images/base-images/Dockerfile.rust
     when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
@@ -221,6 +222,12 @@ oc.base-images.rust.merge:
   stage: images
   tags:
   - gcp
+  rules:
+  - changes:
+    - images/base-images/Dockerfile.rust
+    when: on_success
+  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
+    when: on_success
   needs:
   - oc.base-images.rust
   dependencies: []

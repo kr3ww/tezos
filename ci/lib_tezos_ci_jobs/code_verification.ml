@@ -460,7 +460,9 @@ let jobs pipeline_type =
           [job_debian_repository_trigger_auto; job_homebrew_trigger_auto]
       | Schedule_extended_test -> []
     in
+    let base_images_jobs = Base_images.jobs in
     jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_install_octez
+    @ base_images_jobs
   in
 
   (* Manual jobs *)
