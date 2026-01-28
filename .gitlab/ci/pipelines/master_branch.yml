@@ -427,7 +427,7 @@ docker:merge_manifests:
   retry: 0
 
 publish_kernel_sdk:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-07a4c8c9
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-8199-debian-rust-add-crates
   stage: manual
   tags:
   - gcp

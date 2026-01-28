@@ -1588,7 +1588,8 @@ module Images = struct
 
     let homebrew = make_img "debian-homebrew:trixie" homebrew_version
 
-    let rust_toolchain_version = common_version
+    (* https://gitlab.com/tezos/tezos/-/jobs/12898778521 *)
+    let rust_toolchain_version = "8199-debian-rust-add-crates"
 
     let rust_toolchain_trixie =
       make_img "debian-rust:trixie" rust_toolchain_version
