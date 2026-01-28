@@ -51,7 +51,7 @@ let[@warning "-32"] may_start_profiler data_dir =
   | None -> ()
 
 (* Monitor and process finalized heads. *)
-let on_new_finalized_head ctxt cctxt crawler =
+let on_new_finalized_head ctxt cctxt crawler amplificator =
   let open Lwt_result_syntax in
   let stream = Crawler.finalized_heads_stream crawler in
   let rec loop () =
@@ -72,6 +72,7 @@ let on_new_finalized_head ctxt cctxt crawler =
              ctxt
              cctxt
              crawler
+             amplificator
              cryptobox
              finalized_block_hash
              finalized_shell_header
@@ -191,7 +192,7 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
                 ~number_of_expected_shards:total_number_of_shards
                 ()
             in
-            match amplificator with
+            match !amplificator with
             | None ->
                 let*! () =
                   if not disable_amplification then
@@ -731,8 +732,8 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   let* amplificator =
     if is_prover_profile && not config.disable_amplification then
       let* amplificator = Amplificator.make ctxt in
-      return_some amplificator
-    else return_none
+      return (ref (Some amplificator))
+    else return (ref None)
   in
   (* Starts the metrics *after* the amplificator fork, to avoid forked opened
      sockets *)
@@ -846,6 +847,9 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   () [@profiler.overwrite may_start_profiler data_dir] ;
   let* _ =
     Lwt.pick
-      [Lwt.bind gs return; daemonize [on_new_finalized_head ctxt cctxt crawler]]
+      [
+        Lwt.bind gs return;
+        daemonize [on_new_finalized_head ctxt cctxt crawler amplificator];
+      ]
   in
   return_unit

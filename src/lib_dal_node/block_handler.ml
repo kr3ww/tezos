@@ -727,8 +727,8 @@ let new_finalized_payload_level ctxt cctxt block_level =
    Tenderbake. However, plugin registration is based on the latest L1 head not
    on the finalized block. This ensures new plugins are registered
    immediately after migration, rather than waiting for finalization. *)
-let new_finalized_head ctxt cctxt l1_crawler cryptobox finalized_block_hash
-    finalized_shell_header ~launch_time =
+let new_finalized_head ctxt cctxt l1_crawler _amplificator cryptobox
+    finalized_block_hash finalized_shell_header ~launch_time =
   let open Lwt_result_syntax in
   let level = finalized_shell_header.Block_header.level in
   let () = Node_context.set_last_finalized_level ctxt level in
@@ -738,7 +738,7 @@ let new_finalized_head ctxt cctxt l1_crawler cryptobox finalized_block_hash
     | Some (_, current_head) ->
         Node_context.set_l1_current_head_level ctxt current_head.level
   in
-  let* () =
+  let* _new_plugin_added =
     let block_level, proto_level =
       match Crawler.last_seen_head l1_crawler with
       | Some (_hash, head) -> Block_header.(head.level, head.proto_level)
