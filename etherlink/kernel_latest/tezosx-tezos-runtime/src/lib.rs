@@ -12,7 +12,7 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_execution::{account_storage::TezlinkAccount, context::Context};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
-use tezosx_interfaces::TezosXRuntimeError;
+use tezosx_interfaces::{AliasCreationContext, TezosXRuntimeError};
 
 use crate::{
     account::{
@@ -32,6 +32,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
         &self,
         _host: &mut Host,
         native_address: &[u8],
+        _context: AliasCreationContext,
     ) -> Result<Vec<u8>, TezosXRuntimeError> {
         let digest = blake2b::digest(native_address, ContractKt1Hash::hash_size())
             .map_err(|err| {
@@ -104,7 +105,6 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
         })
     }
 
-    // Need to implement this only for IDE. Not needed in compilation or tests.
     #[cfg(feature = "testing")]
     fn get_balance<Host: Runtime>(
         &self,
@@ -114,7 +114,6 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
         unimplemented!("Use mocks if you are in tests")
     }
 
-    // Need to implement this only for IDE. Not needed in compilation or tests.
     #[cfg(feature = "testing")]
     fn string_from_address(&self, _address: &[u8]) -> Result<String, TezosXRuntimeError> {
         unimplemented!("Use mocks if you are in tests")

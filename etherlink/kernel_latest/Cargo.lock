@@ -3504,10 +3504,12 @@ dependencies = [
  "alloy-primitives",
  "nom",
  "primitive-types",
+ "revm",
  "revm-etherlink",
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
  "tezos_data_encoding",
+ "tezos_ethereum_latest",
  "tezosx-interfaces",
  "thiserror 1.0.69",
 ]
