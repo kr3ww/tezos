@@ -21,6 +21,8 @@ type query =
 type query_msg =
   | Query_msg of {query_id : int; shards : bytes; slot_level : Int32.t}
 
+let query_msg_tag = 0
+
 module Query_store = Stdlib.Hashtbl
 
 type t = {
@@ -208,26 +210,33 @@ end = struct
   (* Utility function to trigger a shard reconstruction. *)
   let process_query ~query_id ~input cryptobox shards_proofs_precomputation =
     let open Result_syntax in
-    (* Read query from main dal process *)
-    let bytes_shards = Process_worker.read_message input in
-    let shards =
-      Data_encoding.(
-        Binary.of_bytes_exn (list Cryptobox.shard_encoding) bytes_shards)
-      |> List.to_seq
-    in
-    let bytes_slot_level = Process_worker.read_message input in
-    let slot_level =
-      Data_encoding.(Binary.of_bytes_exn int32 bytes_slot_level)
-    in
-    let () =
-      Tezos_bees.Hive.async_lwt (fun () ->
-          Event.emit_crypto_process_received_query ~query_id ~level:slot_level)
-    in
-    (* crypto computation *)
-    let* proved_shards_encoded =
-      reconstruct cryptobox shards_proofs_precomputation shards
-    in
-    return proved_shards_encoded
+    let query_tag_bytes = Process_worker.read_message input in
+    let query_tag = Data_encoding.(Binary.of_bytes_exn int31 query_tag_bytes) in
+    match query_tag with
+    | tag when tag = query_msg_tag ->
+        (* Read query from main dal process *)
+        let bytes_shards = Process_worker.read_message input in
+        let shards =
+          Data_encoding.(
+            Binary.of_bytes_exn (list Cryptobox.shard_encoding) bytes_shards)
+          |> List.to_seq
+        in
+        let bytes_slot_level = Process_worker.read_message input in
+        let slot_level =
+          Data_encoding.(Binary.of_bytes_exn int32 bytes_slot_level)
+        in
+        let () =
+          Tezos_bees.Hive.async_lwt (fun () ->
+              Event.emit_crypto_process_received_query
+                ~query_id
+                ~level:slot_level)
+        in
+        (* crypto computation *)
+        let* proved_shards_encoded =
+          reconstruct cryptobox shards_proofs_precomputation shards
+        in
+        return proved_shards_encoded
+    | _ -> assert false
 
   (* The main function that is run in the [Process_worker.t].
      [input] is the stream on which the apmlificator will read requests from the
@@ -290,6 +299,7 @@ end
    run by the main DAL node process. *)
 let query_sender_job {query_pipe; process; _} =
   let open Lwt_result_syntax in
+  (* Simple way of identifying query kinds. *)
   let process_input = Process_worker.input_channel process in
   let rec loop () =
     let*! request = Lwt_pipe.Unbounded.pop query_pipe in
@@ -301,9 +311,15 @@ let query_sender_job {query_pipe; process; _} =
         (* Serialization: query_id, then shards *)
         let*! () =
           Lwt_eio.run_eio (fun () ->
-              Eio.Stream.add
+              Process_worker.write_message
                 process_input
                 Data_encoding.(Binary.to_bytes_exn int31 query_id))
+        in
+        let*! () =
+          Lwt_eio.run_eio (fun () ->
+              Process_worker.write_message
+                process_input
+                Data_encoding.(Binary.to_bytes_exn int31 query_msg_tag))
         in
         let*! () =
           Lwt_eio.run_eio (fun () ->
