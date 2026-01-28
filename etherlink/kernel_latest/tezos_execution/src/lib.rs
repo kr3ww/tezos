@@ -159,6 +159,7 @@ fn burn_tez(
 fn execute_internal_operations<'a, Host: Runtime, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
+    registry: &impl Registry,
     internal_operations: impl Iterator<Item = OperationInfo<'a>>,
     sender_account: &C::OriginatedAccountType,
     parser: &'a Parser<'a>,
@@ -215,6 +216,7 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
                     let receipt = transfer(
                         tc_ctx,
                         operation_ctx,
+                        registry,
                         sender_account,
                         &content.amount,
                         &content.destination,
@@ -455,6 +457,7 @@ fn transfer<'a, Host: Runtime, C: Context>(
             execute_internal_operations(
                 ctx.tc_ctx,
                 ctx.operation_ctx,
+                registry,
                 internal_operations,
                 &dest_account,
                 parser,

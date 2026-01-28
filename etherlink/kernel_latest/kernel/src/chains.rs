@@ -541,7 +541,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
     fn compute_bip<Host: Runtime>(
         &self,
         host: &mut Host,
-        _registry: &impl Registry,
+        registry: &impl Registry,
         _outbox_queue: &OutboxQueue<'_, impl Path>,
         mut block_in_progress: BlockInProgress<
             Self::Transaction,
@@ -591,6 +591,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                     let processed_operations =
                         match tezos_execution::validate_and_apply_operation(
                             host,
+                            registry,
                             &context,
                             hash.clone(),
                             operation,
@@ -693,7 +694,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
     fn start_simulation_mode<Host: Runtime>(
         &self,
         host: &mut Host,
-        _registry: &impl Registry,
+        registry: &impl Registry,
     ) -> anyhow::Result<()> {
         fn read_inbox_message(
             host: &mut impl Runtime,
@@ -757,6 +758,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         let signature = operation.signature.clone();
         let operations = tezos_execution::validate_and_apply_operation(
             host,
+            registry,
             &context,
             hash.clone(),
             operation.clone(),
