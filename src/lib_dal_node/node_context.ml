@@ -163,8 +163,9 @@ let may_add_plugin ctxt cctxt ~block_level ~proto_level =
          (Proto_plugins.current_proto_level new_proto_plugins)
   then (
     ctxt.last_migration_level <- block_level ;
-    ctxt.proto_plugins <- new_proto_plugins) ;
-  return_unit
+    ctxt.proto_plugins <- new_proto_plugins ;
+    return_true)
+  else return_false
 
 let get_plugin_and_parameters_for_level ctxt ~level =
   Proto_plugins.get_plugin_and_parameters_for_level ctxt.proto_plugins ~level
