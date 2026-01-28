@@ -11,7 +11,7 @@ transactions.
 
 ### The Transaction Module
 
-All state modifications in `Evm_context` happen within `State.Transaction.run`.
+All state modifications in `Evm_context` must happen within `State.Transaction.run`.
 This function provides atomicity guarantees:
 
 1. **Duplication**: Before executing any operations, the session state is
@@ -43,10 +43,8 @@ Direct mutation within a transaction is safe because:
 2. **Atomicity**: Either all changes apply (on success) or none do (on failure)
 3. **Single writer**: The worker processes requests sequentially
 
-### Session State
-
-The `session_state` record contains mutable fields that represent the current
-state.
+**Important:** `Transaction.run` does not support reentrance. Never call
+`Transaction.run` from within a continuation passed to `Transaction.run`.
 
 ### State Mutation Pattern
 
