@@ -682,3 +682,11 @@ val enable_kernels : tezos_job -> tezos_job
 
 (** Get the number of times the [job] function was called. *)
 val get_number_of_declared_jobs : unit -> int
+
+(** extract a list of files mentioned in all COPY and ADD
+    statements in a dockerfile.
+
+    This list can then be used to automatically populate a
+    changeset.
+*)
+val docker_files_dependencies : string -> string list

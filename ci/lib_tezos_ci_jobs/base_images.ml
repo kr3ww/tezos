@@ -66,7 +66,7 @@ let jobs =
      a native runner. In this case we also must add a merge manifest job.
      *)
   let make_job_base_images ~__POS__ ~name ~matrix ~image_name ?base_name
-      ?(changes = Changeset.make []) ?(compilation = Emulated) dockerfile =
+      ?(compilation = Emulated) dockerfile =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
     in
@@ -94,6 +94,10 @@ let jobs =
         ("PLATFORM", platform);
       ]
     in
+    let changes =
+      Changeset.make
+        (dockerfile :: Tezos_ci.docker_files_dependencies dockerfile)
+    in
     job_docker_authenticated
       ~__POS__
       ~name
@@ -109,48 +113,40 @@ let jobs =
       [script]
   in
   let job_debian_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.debian"
       ~image_name:"debian"
       ~matrix:debian_matrix
-      ~changes
       "images/base-images/Dockerfile.debian"
   in
   let job_ubuntu_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.ubuntu"
       ~image_name:"ubuntu"
       ~matrix:ubuntu_matrix
-      ~changes
       "images/base-images/Dockerfile.debian"
   in
   let job_fedora_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rpm"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.fedora"
       ~image_name:"fedora"
       ~matrix:fedora_matrix
-      ~changes
       "images/base-images/Dockerfile.rpm"
   in
   let job_rockylinux_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rpm"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.rockylinux"
       ~image_name:"rockylinux"
       ~base_name:"rockylinux/rockylinux"
       ~matrix:rockylinux_matrix
-      ~changes
       "images/base-images/Dockerfile.rpm"
   in
   let job_rust_based_images, job_rust_based_images_merge =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rust"] in
+    let dockerfile = "images/base-images/Dockerfile.rust" in
     let images =
       make_job_base_images
         ~__POS__
@@ -158,9 +154,12 @@ let jobs =
         ~image_name:"debian-rust"
         ~base_name:"debian"
         ~matrix:[("RELEASE", ["trixie"])]
-        ~changes
         ~compilation:Native
-        "images/base-images/Dockerfile.rust"
+        dockerfile
+    in
+    let changes =
+      Changeset.make
+        (dockerfile :: Tezos_ci.docker_files_dependencies dockerfile)
     in
     let merge =
       job_docker_authenticated
@@ -183,9 +182,6 @@ let jobs =
     (images, merge)
   in
   let job_debian_homebrew_base_images =
-    let changes =
-      Changeset.make ["images/base-images/Dockerfile.debian-homebrew"]
-    in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.debian-homebrew"
@@ -193,7 +189,6 @@ let jobs =
       ~base_name:"debian"
       ~matrix:[("RELEASE", ["trixie"])]
       ~compilation:Amd64_only
-      ~changes
       "images/base-images/Dockerfile.debian-homebrew"
   in
   [
