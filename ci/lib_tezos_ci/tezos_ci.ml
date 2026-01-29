@@ -1853,3 +1853,33 @@ let job_datadog_pipeline_trace : tezos_job =
 let enable_kernels =
   append_variables
     [("CC", "clang"); ("NATIVE_TARGET", "x86_64-unknown-linux-musl")]
+
+let docker_files_dependencies filename =
+  let read_lines path =
+    In_channel.with_open_text path (fun ic ->
+        In_channel.input_all ic |> String.split_on_char '\n')
+  in
+  let rec process_multiline acc = function
+    | [] -> List.rev acc
+    | h :: t ->
+        let line = String.trim h in
+        if String.ends_with ~suffix:"\\" line then
+          let stripped = String.sub line 0 (String.length line - 1) in
+          match t with
+          | next :: rest ->
+              process_multiline acc ((stripped ^ " " ^ next) :: rest)
+          | [] -> List.rev (stripped :: acc)
+        else process_multiline (line :: acc) t
+  in
+  read_lines filename |> process_multiline []
+  |> List.filter_map (fun line ->
+         let parts =
+           String.split_on_char ' ' line
+           |> List.filter (fun s ->
+                  s <> "" && not (String.starts_with ~prefix:"--" s))
+         in
+         match parts with
+         | ("COPY" | "ADD") :: args when List.length args >= 2 ->
+             Some (List.rev args |> List.tl |> List.rev)
+         | _ -> None)
+  |> List.flatten

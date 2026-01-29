@@ -45,7 +45,20 @@ type compilation =
    must be added to create one multi-arch image. Both images are suffixed,
    repesctively, with -amd64 or -arm64 *)
 
-type upstream_image = Pipeline_dep of string | Upstream of string
+type base_images_job = {
+  job : tezos_job;
+  image_name : string;
+  changeset : Changeset.t;
+}
+(* Datatype to organise all the components associated to a build image.
+   - the [job] that is used to create the image
+   - the [image_name] that is used to identify the image in the registry
+     and as dependency
+   - the [changeset] associated to this job and it is used to complement
+     the changeset of dependant images
+*)
+
+type upstream_image = Pipeline_dep of base_images_job | Upstream of string
 (* Datatype to differenciate between variable passed with IMAGE_PATH to the
    dockerfile via --build-arg IMAGE=IMAGE_PATH.
    Upstream is the name of an upstream image ( eg. debian:trixie )
@@ -82,12 +95,13 @@ let jobs =
      a native runner. In this case we also must add a merge manifest job.
      *)
   let make_job_base_images ~__POS__ ~name ~matrix ~image_name
-      ?(base_name = Upstream image_name) ?(changes = Changeset.make [])
-      ?(compilation = Emulated) ?dependencies dockerfile =
+      ?(base_name = Upstream image_name) ?(compilation = Emulated) ?dependencies
+      dockerfile =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
     in
-    (* cf. [scripts/ci/build-base-images.sh] for more details on the coupling between $PLATFORM and $TAGS *)
+    (* cf. [scripts/ci/build-base-images.sh] for more details on
+       the coupling between $PLATFORM and $TAGS *)
     let platform, tags =
       match compilation with
       | Amd64_only -> ("linux/amd64", [])
@@ -111,140 +125,162 @@ let jobs =
         ( "IMAGE_PATH",
           match base_name with
           | Upstream name -> Format.asprintf "%s:$RELEASE" name
-          | Pipeline_dep name -> base_dep_img_name name );
+          | Pipeline_dep job -> base_dep_img_name job.image_name );
         ("PLATFORM", platform);
       ]
     in
-    job_docker_authenticated
-      ~__POS__
-      ~name
-      ~stage:Stages.images
-      ~variables
-      ~rules:
-        [
-          job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
-          job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
-        ]
-      ~parallel:(Matrix [matrix @ tags])
-      ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
-      ?dependencies
-      [script]
+    let changes =
+      (* we assemble the changeset for each job automatically.
+         we consider the dockerfile, all files used in the dockerfile
+         with a ADD/COPY statement, the build script used to generate
+         this image, and optionally the changeset associated to the
+         image the we depend upon *)
+      let build_scripts = ["scripts/ci/build-base-images.sh"] in
+      let merge_scripts =
+        if compilation = Native then ["scripts/ci/docker-merge-base-images.sh"]
+        else []
+      in
+      let base_changeset =
+        match base_name with
+        | Pipeline_dep {changeset; _} -> changeset
+        | _ -> Changeset.make []
+      in
+      Changeset.union
+        base_changeset
+        (Changeset.make
+           (dockerfile
+           :: (build_scripts @ merge_scripts
+              @ Tezos_ci.docker_files_dependencies dockerfile)))
+    in
+    {
+      job =
+        job_docker_authenticated
+          ~__POS__
+          ~name
+          ~stage:Stages.images
+          ~variables
+          ~rules:
+            [
+              job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
+              job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
+            ]
+          ~parallel:(Matrix [matrix @ tags])
+          ~tag:(if emulated then Gcp_very_high_cpu else Dynamic)
+          ?dependencies
+          [script];
+      changeset = changes;
+      image_name;
+    }
   in
   let job_debian_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.debian"
       ~image_name:"debian"
       ~matrix:debian_matrix
-      ~changes
       "images/base-images/Dockerfile.debian"
   in
   let job_ubuntu_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.debian"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.ubuntu"
       ~image_name:"ubuntu"
       ~matrix:ubuntu_matrix
-      ~changes
       "images/base-images/Dockerfile.debian"
   in
   let job_fedora_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rpm"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.fedora"
       ~image_name:"fedora"
       ~matrix:fedora_matrix
-      ~changes
       "images/base-images/Dockerfile.rpm"
   in
   let job_rockylinux_based_images =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rpm"] in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.rockylinux"
       ~image_name:"rockylinux"
       ~base_name:(Upstream "rockylinux/rockylinux")
       ~matrix:rockylinux_matrix
-      ~changes
       "images/base-images/Dockerfile.rpm"
   in
   let job_rust_based_images, job_rust_based_images_merge =
-    let changes = Changeset.make ["images/base-images/Dockerfile.rust"] in
-    let images =
-      (* the changeset here and an under approximation. When adding
-         these pipelines to the merge trains, these should be refactored.
-
-FIXME: remove changesets from [base_images.daily] which is a branch pipeline
-cf. https://gitlab.com/tezos/tezos/-/issues/8221 *)
-      let changes =
-        Changeset.make
-          [
-            "images/base-images/Dockerfile.debian";
-            "images/base-images/Dockerfile.rust";
-          ]
-      in
+    let dockerfile = "images/base-images/Dockerfile.rust" in
+    let rust_image =
       make_job_base_images
         ~__POS__
         ~name:"oc.base-images.rust"
         ~image_name:"debian-rust"
-        ~base_name:(Pipeline_dep "debian")
+        ~base_name:(Pipeline_dep job_debian_based_images)
         ~matrix:[("RELEASE", ["trixie"])]
-        ~dependencies:(Dependent [Job job_debian_based_images])
+        ~dependencies:(Dependent [Job job_debian_based_images.job])
         ~compilation:Native
-        ~changes
-        "images/base-images/Dockerfile.rust"
+        dockerfile
+    in
+    let changeset =
+      Changeset.union
+        rust_image.changeset
+        (Changeset.make
+           ([
+              dockerfile;
+              "scripts/ci/docker-merge-base-images.sh";
+              (* this must to be here as well because it's in the
+              changeset of the 'images' job *)
+              "scripts/ci/build-base-images.sh";
+            ]
+           @ Tezos_ci.docker_files_dependencies dockerfile))
     in
     let merge =
-      job_docker_authenticated
-        ~__POS__
-        ~name:"oc.base-images.rust.merge"
-        ~stage:Stages.images
-        ~dependencies:(Dependent [Job images])
-        ~rules:
-          [
-            job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
-            job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
-          ]
-        ~variables:
-          [
-            ("RELEASE", "trixie");
-            ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-rust");
-          ]
-        ["scripts/ci/docker-merge-base-images.sh"]
+      {
+        changeset;
+        image_name = "debian-rust";
+        job =
+          job_docker_authenticated
+            ~__POS__
+            ~name:"oc.base-images.rust.merge"
+            ~stage:Stages.images
+            ~dependencies:(Dependent [Job rust_image.job])
+            ~rules:
+              [
+                job_rule
+                  ~changes:(Changeset.encode changeset)
+                  ~when_:On_success
+                  ();
+                job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
+              ]
+            ~variables:
+              [
+                ("RELEASE", "trixie");
+                ("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-rust");
+              ]
+            ["scripts/ci/docker-merge-base-images.sh"];
+      }
     in
-    (images, merge)
+    (rust_image, merge)
   in
   let job_debian_homebrew_base_images =
-    let changes =
-      Changeset.make
-        [
-          "images/base-images/Dockerfile.debian";
-          "images/base-images/Dockerfile.debian-homebrew";
-        ]
-    in
     make_job_base_images
       ~__POS__
       ~name:"oc.base-images.debian-homebrew"
       ~image_name:"debian-homebrew"
-      ~base_name:(Pipeline_dep "debian")
-      ~dependencies:(Dependent [Job job_debian_based_images])
+      ~base_name:(Pipeline_dep job_debian_based_images)
+      ~dependencies:(Dependent [Job job_debian_based_images.job])
       ~matrix:[("RELEASE", ["trixie"])]
       ~compilation:Amd64_only
-      ~changes
       "images/base-images/Dockerfile.debian-homebrew"
   in
-  [
-    job_debian_based_images;
-    job_ubuntu_based_images;
-    job_fedora_based_images;
-    job_rockylinux_based_images;
-    job_rust_based_images;
-    job_rust_based_images_merge;
-    job_debian_homebrew_base_images;
-  ]
+  List.map
+    (fun j -> j.job)
+    [
+      job_debian_based_images;
+      job_ubuntu_based_images;
+      job_fedora_based_images;
+      job_rockylinux_based_images;
+      job_rust_based_images;
+      job_rust_based_images_merge;
+      job_debian_homebrew_base_images;
+    ]
 
 let child_pipeline =
   Pipeline.register_child
