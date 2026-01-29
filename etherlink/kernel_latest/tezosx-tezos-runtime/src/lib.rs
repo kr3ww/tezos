@@ -12,7 +12,7 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_execution::{account_storage::TezlinkAccount, context::Context};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
-use tezosx_interfaces::TezosXRuntimeError;
+use tezosx_interfaces::{AliasCreationContext, Registry, TezosXRuntimeError};
 
 use crate::{
     account::{
@@ -30,8 +30,10 @@ pub mod context;
 impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
     fn generate_alias<Host: Runtime>(
         &self,
+        _registry: &impl Registry,
         _host: &mut Host,
         native_address: &[u8],
+        _context: AliasCreationContext,
     ) -> Result<Vec<u8>, TezosXRuntimeError> {
         let digest = blake2b::digest(native_address, ContractKt1Hash::hash_size())
             .map_err(|err| {

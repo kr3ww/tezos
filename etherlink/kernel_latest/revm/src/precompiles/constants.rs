@@ -47,6 +47,11 @@ pub const ALWAYS_REVERT_SOL_CONTRACT: PredeployedContract = PredeployedContract 
     ]),
 };
 
+/// Init code (creation bytecode) for the AlwaysRevert contract.
+/// This is used for deploying the contract via EVM CREATE.
+pub const ALWAYS_REVERT_INIT_CODE: &[u8] =
+    include_bytes!("../../contracts/predeployed/always_revert_init.bin");
+
 pub const SYSTEM_SOL_ADDR: Address = Address::ZERO;
 
 pub const XTZ_BRIDGE_SOL_ADDR: Address = Address(FixedBytes::new([

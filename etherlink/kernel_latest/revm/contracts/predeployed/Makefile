@@ -22,5 +22,13 @@ $(FORGE_WITNESS): check-forge $(SRC) Makefile
 		| xxd -r -p \
 		> $@
 
+# Init code (creation bytecode) for contracts that need to be deployed via EVM
+always_revert_init.bin: always_revert.sol $(FORGE_WITNESS)
+	@cat _build/$</*.json \
+		| jq '.bytecode.object' -r \
+		| sed 's/^0x//' \
+		| xxd -r -p \
+		> $@
+
 .PHONY: bytecode
-bytecode: $(BYTECODE)
+bytecode: $(BYTECODE) always_revert_init.bin

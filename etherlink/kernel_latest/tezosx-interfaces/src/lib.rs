@@ -7,6 +7,21 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use thiserror::Error;
 
+/// Context needed to create an alias with proper EVM execution.
+/// This contains the minimal information needed without depending on
+/// tezos_ethereum's BlockConstants type.
+#[derive(Debug, Clone)]
+pub struct AliasCreationContext {
+    /// Gas limit for the alias creation transaction
+    pub gas_limit: u64,
+    /// Chain ID for the EVM execution
+    pub chain_id: u64,
+    /// Current block timestamp
+    pub timestamp: U256,
+    /// Current block number
+    pub block_number: U256,
+}
+
 #[derive(Eq, PartialEq, Debug, Error)]
 pub enum TezosXRuntimeError {
     #[error("RuntimeId not in registry")]
@@ -22,6 +37,7 @@ pub enum TezosXRuntimeError {
     #[error("Custom error: {0}")]
     Custom(String),
 }
+
 pub trait Registry {
     fn bridge<Host: Runtime>(
         &self,
@@ -38,6 +54,7 @@ pub trait Registry {
         host: &mut Host,
         native_address: &[u8],
         runtime_id: RuntimeId,
+        context: AliasCreationContext,
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
 
     fn address_from_string(
@@ -48,12 +65,14 @@ pub trait Registry {
 }
 
 pub trait RuntimeInterface {
-    // TODO: Probably need to pass more data to initialize
-    // a real operation when creating an alias.
+    /// Generate an alias (derived address) for a native address from another runtime.
+    /// This creates a contract that can receive assets on behalf of the native address.
     fn generate_alias<Host: Runtime>(
         &self,
+        registry: &impl Registry,
         host: &mut Host,
         native_address: &[u8],
+        context: AliasCreationContext,
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
 
     // This is a just a placeholder for now to show how the
@@ -88,7 +107,7 @@ pub trait RuntimeInterface {
     ) -> Result<U256, TezosXRuntimeError>;
 }
 
-#[derive(Eq, PartialEq, Hash, Debug)]
+#[derive(Eq, PartialEq, Hash, Debug, Clone, Copy)]
 pub enum RuntimeId {
     Tezos = 0,
     Ethereum = 1,

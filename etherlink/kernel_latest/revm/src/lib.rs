@@ -453,7 +453,7 @@ mod test {
     use tezos_data_encoding::enc::BinWriter;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::runtime::Runtime;
-    use tezosx_interfaces::Registry as RegistryTrait;
+    use tezosx_interfaces::{AliasCreationContext, Registry as RegistryTrait};
 
     use utilities::{
         block_constants_with_fees, block_constants_with_no_fees, Registry,
@@ -570,11 +570,15 @@ mod test {
                 host: &mut Host,
                 native_address: &[u8],
                 runtime_id: RuntimeId,
+                context: tezosx_interfaces::AliasCreationContext,
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
                 match runtime_id {
-                    RuntimeId::Tezos => {
-                        self.mock_tezos.generate_alias(host, native_address)
-                    }
+                    RuntimeId::Tezos => self.mock_tezos.generate_alias(
+                        self,
+                        host,
+                        native_address,
+                        context,
+                    ),
                     RuntimeId::Ethereum => {
                         Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
                     }
@@ -627,8 +631,10 @@ mod test {
         impl RuntimeInterface for MockTezosRuntime {
             fn generate_alias<Host: Runtime>(
                 &self,
+                _registry: &impl RegistryTrait,
                 _host: &mut Host,
                 native_address: &[u8],
+                _context: tezosx_interfaces::AliasCreationContext,
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
                 // Simple mock: prefix with "tz1_" marker and return a hash-like alias
                 let mut alias = vec![0u8; 22]; // tz1 address size
@@ -720,6 +726,15 @@ mod test {
         sol!(FABridge, "contracts/predeployed/abi/fa_bridge.abi");
     }
 
+    fn default_alias_context() -> AliasCreationContext {
+        AliasCreationContext {
+            gas_limit: GAS_LIMIT,
+            chain_id: 42793,
+            timestamp: primitive_types::U256::one(),
+            block_number: primitive_types::U256::one(),
+        }
+    }
+
     const GAS_LIMIT: u64 = 30_000_000;
 
     #[test]
@@ -808,6 +823,7 @@ mod test {
                 &mut host,
                 &destination.0 .0,
                 tezosx_interfaces::RuntimeId::Tezos,
+                default_alias_context(),
             )
             .unwrap();
         store_alias(
@@ -884,6 +900,7 @@ mod test {
                 &mut host,
                 &destination.0 .0,
                 tezosx_interfaces::RuntimeId::Tezos,
+                default_alias_context(),
             )
             .unwrap();
         store_alias(
