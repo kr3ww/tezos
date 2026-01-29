@@ -156,6 +156,12 @@ impl From<&str> for Micheline<'_> {
 
 /// Trait for types that can be converted into [Micheline].
 pub trait IntoMicheline<'a> {
+    /// Borrowing variant of [`Self::into_micheline_optimized_legacy`].
+    fn ref_into_micheline_optimized_legacy(
+        &self,
+        arena: &'a typed_arena::Arena<Micheline<'a>>,
+    ) -> Micheline<'a>;
+
     /// Untypes a value using optimized representation in legacy mode.
     ///
     /// This differs from plain optimized representation in that it always
@@ -167,7 +173,12 @@ pub trait IntoMicheline<'a> {
     fn into_micheline_optimized_legacy(
         self,
         arena: &'a typed_arena::Arena<Micheline<'a>>,
-    ) -> Micheline<'a>;
+    ) -> Micheline<'a>
+    where
+        Self: Sized,
+    {
+        self.ref_into_micheline_optimized_legacy(arena)
+    }
 }
 
 /// Pattern synonym matching all types which are not yet

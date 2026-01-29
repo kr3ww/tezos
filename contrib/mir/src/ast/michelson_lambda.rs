@@ -64,6 +64,63 @@ pub enum Closure<'a> {
 }
 
 impl<'a> IntoMicheline<'a> for Closure<'a> {
+    fn ref_into_micheline_optimized_legacy(
+        &self,
+        arena: &'a typed_arena::Arena<Micheline<'a>>,
+    ) -> Micheline<'a> {
+        match self {
+            Closure::Lambda(Lambda::Lambda { micheline_code, .. }) => micheline_code.clone(),
+            Closure::Lambda(Lambda::LambdaRec { micheline_code, .. }) => {
+                Micheline::prim1(arena, Prim::Lambda_rec, micheline_code.clone())
+            }
+            Closure::Apply {
+                arg_ty,
+                arg_val,
+                closure,
+            } => match closure.as_ref() {
+                Closure::Lambda(Lambda::LambdaRec {
+                    in_ty,
+                    out_ty,
+                    micheline_code,
+                    ..
+                }) => Micheline::seq(
+                    arena,
+                    [
+                        Micheline::prim2(
+                            arena,
+                            Prim::PUSH,
+                            arg_ty.ref_into_micheline_optimized_legacy(arena),
+                            arg_val.as_ref().ref_into_micheline_optimized_legacy(arena),
+                        ),
+                        Micheline::prim0(Prim::PAIR),
+                        Micheline::prim3(
+                            arena,
+                            Prim::LAMBDA_REC,
+                            in_ty.ref_into_micheline_optimized_legacy(arena),
+                            out_ty.ref_into_micheline_optimized_legacy(arena),
+                            micheline_code.clone(),
+                        ),
+                        Micheline::App(Prim::SWAP, &[], NO_ANNS),
+                        Micheline::App(Prim::EXEC, &[], NO_ANNS),
+                    ],
+                ),
+                Closure::Apply { .. } | Closure::Lambda(Lambda::Lambda { .. }) => Micheline::seq(
+                    arena,
+                    [
+                        Micheline::prim2(
+                            arena,
+                            Prim::PUSH,
+                            arg_ty.ref_into_micheline_optimized_legacy(arena),
+                            arg_val.as_ref().ref_into_micheline_optimized_legacy(arena),
+                        ),
+                        Micheline::App(Prim::PAIR, &[], NO_ANNS),
+                        closure.as_ref().ref_into_micheline_optimized_legacy(arena),
+                    ],
+                ),
+            },
+        }
+    }
+
     fn into_micheline_optimized_legacy(
         self,
         arena: &'a typed_arena::Arena<Micheline<'a>>,

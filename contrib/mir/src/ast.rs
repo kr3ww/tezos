@@ -176,6 +176,13 @@ impl Type {
 }
 
 impl<'a> IntoMicheline<'a> for &'_ Type {
+    fn ref_into_micheline_optimized_legacy(
+        &self,
+        arena: &'a Arena<Micheline<'a>>,
+    ) -> Micheline<'a> {
+        (*self).into_micheline_optimized_legacy(arena)
+    }
+
     fn into_micheline_optimized_legacy(self, arena: &'a Arena<Micheline<'a>>) -> Micheline<'a> {
         use Type::*;
 
@@ -343,11 +350,167 @@ pub enum TypedValue<'a> {
 }
 
 impl<'a> IntoMicheline<'a> for TypedValue<'a> {
+    fn ref_into_micheline_optimized_legacy(
+        &self,
+        arena: &'a Arena<Micheline<'a>>,
+    ) -> Micheline<'a> {
+        use Micheline as V;
+        use TypedValue as TV;
+        let go = |x: &Self| x.ref_into_micheline_optimized_legacy(arena);
+        let go_rc = |x: Rc<Self>| x.as_ref().ref_into_micheline_optimized_legacy(arena);
+        let option_into_micheline = |x: &Option<Self>| match x {
+            None => V::prim0(Prim::None),
+            Some(x) => V::prim1(arena, Prim::Some, go(x)),
+        };
+        let option_into_micheline_rc = |x: &Option<Rc<Self>>| match x {
+            None => V::prim0(Prim::None),
+            Some(x) => V::prim1(arena, Prim::Some, go_rc(Rc::clone(x))),
+        };
+        match self {
+            TV::Int(i) => V::Int(i.clone()),
+            TV::Nat(u) => V::Int(u.clone().into()),
+            TV::Mutez(u) => V::Int((*u).into()),
+            TV::Bool(true) => V::prim0(Prim::True),
+            TV::Bool(false) => V::prim0(Prim::False),
+            TV::String(s) => V::String(s.clone()),
+            TV::Unit => V::prim0(Prim::Unit),
+            // This transformation for pairs deviates from the optimized representation of the
+            // reference implementation, because reference implementation optimizes the size of combs
+            // and uses an untyped representation that is the shortest.
+            TV::Pair(l, r) => V::prim2(arena, Prim::Pair, go(l.as_ref()), go(r.as_ref())),
+            TV::List(l) => V::Seq(V::alloc_iter(arena, l.iter().map(|item| go(item.as_ref())))),
+            TV::Set(s) => V::Seq(V::alloc_iter(arena, s.iter().map(|item| go(item.as_ref())))),
+            TV::Map(m) => V::Seq(V::alloc_iter(
+                arena,
+                m.iter().map(|(key, val)| {
+                    V::prim2(arena, Prim::Elt, go(key.as_ref()), go(val.as_ref()))
+                }),
+            )),
+            TV::BigMap(m) => match &m.content {
+                big_map::BigMapContent::InMemory(m) => V::Seq(V::alloc_iter(
+                    arena,
+                    m.iter()
+                        .map(|(key, val)| V::prim2(arena, Prim::Elt, go(key), go(val))),
+                )),
+                big_map::BigMapContent::FromId(m) => {
+                    let id_part = V::Int(m.id.value.clone().into());
+                    let overlay_empty = m.overlay.is_empty();
+                    let map_part = V::Seq(V::alloc_iter(
+                        arena,
+                        m.overlay.iter().map(|(key, val)| {
+                            V::prim2(arena, Prim::Elt, go(key), option_into_micheline(val))
+                        }),
+                    ));
+                    if overlay_empty {
+                        id_part
+                    } else {
+                        V::prim2(arena, Prim::Pair, id_part, map_part)
+                    }
+                }
+            },
+            TV::Option(x) => option_into_micheline_rc(x),
+            TV::Or(or) => match or {
+                Or::Left(x) => V::prim1(arena, Prim::Left, go(x.as_ref())),
+                Or::Right(x) => V::prim1(arena, Prim::Right, go(x.as_ref())),
+            },
+            TV::Address(x) => V::Bytes(x.to_bytes_vec()),
+            TV::ChainId(x) => V::Bytes(x.clone().into()),
+            TV::Bytes(x) => V::Bytes(x.clone()),
+            TV::Key(k) => V::Bytes(k.to_bytes().unwrap()),
+            TV::Signature(s) => V::Bytes(s.clone().into()),
+            TV::Lambda(lam) => lam.ref_into_micheline_optimized_legacy(arena),
+            TV::KeyHash(s) => V::Bytes(s.to_bytes().unwrap()),
+            TV::Timestamp(s) => V::Int(s.clone()),
+            TV::Contract(x) => V::Bytes(x.to_bytes_vec()),
+            TV::Operation(operation_info) => match &operation_info.operation {
+                Operation::TransferTokens(tt) => Micheline::prim3(
+                    arena,
+                    Prim::Transfer_tokens,
+                    go(&tt.param),
+                    V::Bytes(tt.destination_address.to_bytes_vec()),
+                    V::Int(tt.amount.into()),
+                ),
+                Operation::SetDelegate(sd) => Micheline::prim1(
+                    arena,
+                    Prim::Set_delegate,
+                    match &sd.0 {
+                        Some(kh) => V::prim1(arena, Prim::Some, V::Bytes(kh.to_bytes().unwrap())),
+                        None => V::prim0(Prim::None),
+                    },
+                ),
+                Operation::Emit(em) => Micheline::App(
+                    Prim::Emit,
+                    Micheline::alloc_seq(
+                        arena,
+                        [
+                            go(&em.value),
+                            match &em.arg_ty {
+                                Or::Right(mich) => mich.clone(),
+                                Or::Left(typ) => typ.ref_into_micheline_optimized_legacy(arena),
+                            },
+                        ],
+                    ),
+                    match &em.tag {
+                        Some(tag) => [Annotation::Field(tag.clone().into_cow())].into(),
+                        None => annotations::NO_ANNS,
+                    },
+                ),
+                Operation::CreateContract(cc) => {
+                    let delegate = match &cc.delegate {
+                        Some(kh) => {
+                            let addr = Address {
+                                hash: AddressHash::from(kh.clone()),
+                                entrypoint: Entrypoint::default(),
+                            };
+                            V::prim1(arena, Prim::Some, V::Bytes(addr.to_bytes_vec()))
+                        }
+                        None => V::prim0(Prim::None),
+                    };
+                    Micheline::App(
+                        Prim::Create_contract,
+                        Micheline::alloc_seq(
+                            arena,
+                            [
+                                cc.micheline_code.clone(),
+                                delegate,
+                                V::Int(cc.amount.into()),
+                                go(&cc.storage),
+                            ],
+                        ),
+                        annotations::NO_ANNS,
+                    )
+                }
+            },
+            TV::Ticket(t) => {
+                let ticketer = Address {
+                    hash: t.ticketer.clone(),
+                    entrypoint: Entrypoint::default(),
+                };
+                let inner = V::prim2(
+                    arena,
+                    Prim::Pair,
+                    go(&t.content),
+                    V::Int(t.amount.clone().into()),
+                );
+                V::prim2(arena, Prim::Pair, V::Bytes(ticketer.to_bytes_vec()), inner)
+            }
+            #[cfg(feature = "bls")]
+            TV::Bls12381Fr(x) => V::Bytes(x.to_bytes().to_vec()),
+            #[cfg(feature = "bls")]
+            TV::Bls12381G1(x) => V::Bytes(x.to_bytes().to_vec()),
+            #[cfg(feature = "bls")]
+            TV::Bls12381G2(x) => V::Bytes(x.to_bytes().to_vec()),
+        }
+    }
+
     fn into_micheline_optimized_legacy(self, arena: &'a Arena<Micheline<'a>>) -> Micheline<'a> {
         use Micheline as V;
         use TypedValue as TV;
         let go = |x: Self| x.into_micheline_optimized_legacy(arena);
-        let go_rc = |x: Rc<Self>| go(TypedValue::unwrap_rc(x));
+        let go_rc = |x: Rc<Self>| match Rc::try_unwrap(x) {
+            Ok(v) => go(v),
+            Err(rc) => rc.as_ref().ref_into_micheline_optimized_legacy(arena),
+        };
         let option_into_micheline = |x: Option<Self>| match x {
             None => V::prim0(Prim::None),
             Some(x) => V::prim1(arena, Prim::Some, go(x)),
@@ -406,7 +569,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
             TV::Lambda(lam) => lam.into_micheline_optimized_legacy(arena),
             TV::KeyHash(s) => V::Bytes(s.to_bytes().unwrap()),
             TV::Timestamp(s) => V::Int(s),
-            TV::Contract(x) => go(TV::Address(x)),
+            TV::Contract(x) => V::Bytes(x.to_bytes_vec()),
             TV::Operation(operation_info) => match operation_info.operation {
                 Operation::TransferTokens(tt) => Micheline::prim3(
                     arena,
@@ -459,7 +622,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
                     annotations::NO_ANNS,
                 ),
             },
-            TV::Ticket(t) => go(unwrap_ticket(t.as_ref().clone())),
+            TV::Ticket(t) => go(unwrap_ticket(*t)),
             #[cfg(feature = "bls")]
             TV::Bls12381Fr(x) => V::Bytes(x.to_bytes().to_vec()),
             #[cfg(feature = "bls")]
@@ -1017,7 +1180,7 @@ mod test_untypers {
         fn value_typecheck_untype_roundtrip(typed in TS::typed_value_and_type()) {
             let arena = Arena::new();
             let mut ctx = Ctx::default();
-            let untyped = typed.val.clone().into_micheline_optimized_legacy(&arena);
+            let untyped = typed.val.ref_into_micheline_optimized_legacy(&arena);
             let typed_ = typecheck_value(&untyped, &mut ctx, &typed.ty);
             assert_eq!(typed_, Ok(typed.val))
         }

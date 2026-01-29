@@ -364,7 +364,7 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         };
         let (storage_ty, storage) = self.storage.get(&addr)?;
         let mich_storage_ty = storage_ty.into_micheline_optimized_legacy(arena);
-        let mich_storage = storage.clone().into_micheline_optimized_legacy(arena);
+        let mich_storage = storage.ref_into_micheline_optimized_legacy(arena);
         Some((view, (mich_storage_ty, mich_storage.encode())))
     }
 }
