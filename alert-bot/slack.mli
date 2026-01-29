@@ -69,7 +69,9 @@ module Recipient:
 sig
   (** Message recipients for {!Chat.post_message}. *)
 
-  (** Message recipients. *)
+  (** Message recipients.
+
+      Channel names can include the ['#'] symbol, or not. *)
   type t =
     | Channel_name of string
     | Channel_ID of Channel_ID.t
@@ -80,6 +82,12 @@ sig
 
   (** Decode a message recipient from a JSON object. *)
   val decode: JSON.t -> t
+
+  (** Convert a string into a message recipient.
+
+      The recipient type is decided from the first character.
+      Returns [None] if it does not look like a valid recipient. *)
+  val parse: string -> t option
 
   (** Convert a message recipient into a string for display purposes. *)
   val show: t -> string

@@ -169,6 +169,37 @@ struct
       | _ ->
           JSON.error json "invalid recipient"
 
+  let parse string =
+    if String.length string <= 0 then
+      None
+    else
+      let check f continue =
+        (* Not checking the first character because we already match on it below,
+           and it may not obey the same rules. *)
+        let exception Invalid in
+        match
+          for i = 1 to String.length string - 1 do
+            if not (f string.[i]) then raise Invalid
+          done
+        with
+          | exception Invalid ->
+              None
+          | () ->
+              Some (continue ())
+      in
+      match string.[0] with
+        | 'U' ->
+            check (function 'a'..'z' | 'A'..'Z' | '0'..'9' -> true | _ -> false) @@ fun () ->
+            User_ID (User_ID.parse string)
+        | 'C' ->
+            check (function 'a'..'z' | 'A'..'Z' | '0'..'9' -> true | _ -> false) @@ fun () ->
+            Channel_ID (Channel_ID.parse string)
+        | 'a'..'z' | '#' ->
+            check (function 'a'..'z' | '0'..'9' | '-' | '_' -> true | _ -> false) @@ fun () ->
+            Channel_name string
+        | _ ->
+            None
+
   let show = function
     | Channel_name x -> x
     | Channel_ID x -> Channel_ID.show x

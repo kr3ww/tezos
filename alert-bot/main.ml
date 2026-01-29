@@ -869,7 +869,7 @@ let emit_pipeline_failed_alert ~cid ~sender (pipeline: Gitlab.Pipeline.t) =
       in
       let pipeline =
         if url_looks_safe then
-          sf "[%s](%s)" pipeline_type pipeline.url
+          sf "<%s|`%s`>" pipeline.url pipeline_type
         else
           sf "`%s`" pipeline_type
       in
@@ -1102,6 +1102,28 @@ let yes =
     ~description: "Automatically answer yes when the command-line asks questions."
     false
 
+let recipient_type =
+  Clap.typ
+    ~name: "recipient"
+    ~dummy: (Slack.Recipient.Channel_name "")
+    ~parse: Slack.Recipient.parse
+    ~show: Slack.Recipient.show
+
+let hello_to =
+  Clap.optional recipient_type
+    ~long: "hello-to"
+    ~description:
+      "If set, send a Slack message (see --hello) to RECIPIENT on \
+       startup. RECIPIENT can be a Slack user name, a Slack user ID, \
+       or a channel name (with or without the # symbol)."
+    ()
+
+let hello =
+  Clap.default_string
+    ~long: "hello"
+    ~description: "The message to send if --hello-to is specified."
+    "I am starting."
+
 let command =
   Clap.subcommand [
     (
@@ -1277,7 +1299,43 @@ let () =
   );
 
   load ();
-  Lwt_main.run @@ HTTP.Server.run
+  Lwt_main.run @@
+  let* () =
+    match hello_to with
+      | None ->
+          unit
+      | Some recipient ->
+          let send () =
+            let* response =
+              Slack.Chat.post_message recipient @@
+              Slack.Chat.Blocks {
+                fallback_text = Some "I have just restarted.";
+                blocks = [
+                  Slack.Chat.markdown_section hello
+                ]
+              }
+            in
+            (
+              Fun.flip List.iter response.warnings @@ fun warning ->
+              Log.warn "Slack warning while saying hello" [ "warning", S warning ]
+            );
+            (
+              match response.response with
+                | Error [] ->
+                    Log.error "Slack error while saying hello" []
+                | Error errors ->
+                    Fun.flip List.iter errors @@ fun error ->
+                    Log.error "Slack error while saying hello" [ "error", S error ]
+                | Ok _ ->
+                    Log.info "successfully said hello" []
+            );
+            unit
+          in
+          Lwt.catch send @@ fun exn ->
+          Log.error "failed to say hello" [ "error", S (Printexc.to_string exn) ];
+          unit
+  in
+  HTTP.Server.run
     ~address: listen_address
     ~port
     ~max_pending_connections
