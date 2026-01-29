@@ -511,6 +511,16 @@ val append_after_script : string list -> tezos_job -> tezos_job
     Has no effect on {!trigger_job}s. *)
 val with_interruptible : bool -> tezos_job -> tezos_job
 
+(** apply the function ~f to all jobs in the ~name_list *)
+val map_job_names :
+  name_list:string list ->
+  f:(tezos_job -> tezos_job) ->
+  tezos_job list ->
+  tezos_job list
+
+(** add a dependency to a job *)
+val add_dependency : dependencies:dependencies -> tezos_job -> tezos_job
+
 val job_docker_authenticated :
   ?skip_docker_initialization:bool ->
   ?ci_docker_hub:bool ->
