@@ -80,7 +80,7 @@ val may_add_plugin_and_cryptobox :
   Rpc_context.t ->
   block_level:int32 ->
   proto_level:int ->
-  unit tzresult Lwt.t
+  bool tzresult Lwt.t
 
 (** Set the protocol plugins to the given value. *)
 val set_proto_plugins : t -> Proto_plugins.t -> unit
