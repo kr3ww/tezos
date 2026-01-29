@@ -1114,6 +1114,30 @@ let map_non_trigger_job ?error_on_trigger (tezos_job : tezos_job)
       | None -> tezos_job
       | Some error_on_trigger -> failwith "%s" error_on_trigger)
 
+let add_dependency ~dependencies (tezos_job : tezos_job) =
+  map_non_trigger_job
+    ~error_on_trigger:
+      (sf
+         "[add_dependency] attempting to add dependency to trigger job '%s'"
+         (name_of_tezos_job tezos_job))
+    tezos_job
+  @@ fun (job : Gitlab_ci.Types.job) ->
+  let new_needs, new_dependencies =
+    resolve_dependencies job.name dependencies
+  in
+  let job =
+    match job.dependencies with
+    | None when new_dependencies <> [] ->
+        {job with dependencies = Some new_dependencies}
+    | None -> job
+    | Some dependencies ->
+        {job with dependencies = Some (new_dependencies @ dependencies)}
+  in
+  match (job.needs, new_needs) with
+  | _, None -> job
+  | None, Some new_needs -> {job with needs = Some new_needs}
+  | Some needs, Some new_needs -> {job with needs = Some (new_needs @ needs)}
+
 let add_artifacts ?name ?expose_as ?reports ?expire_in ?when_ paths
     (tezos_job : tezos_job) =
   map_non_trigger_job

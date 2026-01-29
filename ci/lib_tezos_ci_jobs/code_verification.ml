@@ -456,7 +456,14 @@ let jobs pipeline_type =
           [job_debian_repository_trigger_auto; job_homebrew_trigger_auto]
       | Schedule_extended_test -> []
     in
-    let base_images_jobs = Base_images.jobs in
+    let base_images_jobs =
+      match pipeline_type with
+      | Before_merging | Merge_train ->
+          List.map
+            (add_dependency ~dependencies:dependencies_needs_start)
+            Base_images.jobs
+      | Schedule_extended_test -> []
+    in
     jobs_packaging @ jobs_sdk_rust @ jobs_sdk_bindings @ jobs_install_octez
     @ base_images_jobs
   in
