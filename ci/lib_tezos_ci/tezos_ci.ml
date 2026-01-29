@@ -1146,6 +1146,27 @@ let add_dependency ~dependencies (tezos_job : tezos_job) =
   | None, Some new_needs -> {job with needs = Some new_needs}
   | Some needs, Some new_needs -> {job with needs = Some (new_needs @ needs)}
 
+let remove_changesets (tezos_job : tezos_job) =
+  map_non_trigger_job
+    ~error_on_trigger:
+      (sf
+         "[remove_changeset] attempting to remove changeset to trigger job '%s'"
+         (name_of_tezos_job tezos_job))
+    tezos_job
+  @@ fun (job : Gitlab_ci.Types.job) ->
+  match job.rules with
+  | None -> job
+  | Some rule_list ->
+      {
+        job with
+        rules =
+          Some
+            (List.map
+               (fun (rule : Gitlab_ci.Types.job_rule) ->
+                 {rule with changes = None})
+               rule_list);
+      }
+
 let add_artifacts ?name ?expose_as ?reports ?expire_in ?when_ paths
     (tezos_job : tezos_job) =
   map_non_trigger_job

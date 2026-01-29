@@ -521,6 +521,9 @@ val map_job_names :
 (** add a dependency to a job *)
 val add_dependency : dependencies:dependencies -> tezos_job -> tezos_job
 
+(** remove the changeset for a job. *)
+val remove_changesets : tezos_job -> tezos_job
+
 val job_docker_authenticated :
   ?skip_docker_initialization:bool ->
   ?ci_docker_hub:bool ->

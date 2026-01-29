@@ -33,12 +33,7 @@ oc.base-images.debian:
   tags:
   - gcp_very_high_cpu
   rules:
-  - changes:
-    - images/base-images/Dockerfile.debian
-    - images/scripts/install-gcloud-apt.sh
-    - images/scripts/install_datadog_static.sh
-    - scripts/kiss-fetch.sh
-    when: on_success
+  - when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
@@ -74,12 +69,7 @@ oc.base-images.ubuntu:
   tags:
   - gcp_very_high_cpu
   rules:
-  - changes:
-    - images/base-images/Dockerfile.debian
-    - images/scripts/install-gcloud-apt.sh
-    - images/scripts/install_datadog_static.sh
-    - scripts/kiss-fetch.sh
-    when: on_success
+  - when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
@@ -115,13 +105,7 @@ oc.base-images.fedora:
   tags:
   - gcp_very_high_cpu
   rules:
-  - changes:
-    - images/base-images/Dockerfile.rpm
-    - images/scripts/configure_rpm_proxy.sh
-    - images/scripts/install-gcloud-dnf.sh
-    - images/scripts/install_datadog_static.sh
-    - scripts/kiss-fetch.sh
-    when: on_success
+  - when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
@@ -157,13 +141,7 @@ oc.base-images.rockylinux:
   tags:
   - gcp_very_high_cpu
   rules:
-  - changes:
-    - images/base-images/Dockerfile.rpm
-    - images/scripts/configure_rpm_proxy.sh
-    - images/scripts/install-gcloud-dnf.sh
-    - images/scripts/install_datadog_static.sh
-    - scripts/kiss-fetch.sh
-    when: on_success
+  - when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
@@ -198,13 +176,7 @@ oc.base-images.rust:
   tags:
   - $TAGS
   rules:
-  - changes:
-    - images/base-images/Dockerfile.rust
-    - images/scripts/install-gcloud-apt.sh
-    - images/scripts/install_datadog_static.sh
-    - images/scripts/install_sccache_static.sh
-    - scripts/kiss-fetch.sh
-    when: on_success
+  - when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
@@ -241,13 +213,7 @@ oc.base-images.rust.merge:
   tags:
   - gcp
   rules:
-  - changes:
-    - images/base-images/Dockerfile.rust
-    - images/scripts/install-gcloud-apt.sh
-    - images/scripts/install_datadog_static.sh
-    - images/scripts/install_sccache_static.sh
-    - scripts/kiss-fetch.sh
-    when: on_success
+  - when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
@@ -278,13 +244,7 @@ oc.base-images.debian-homebrew:
   tags:
   - gcp_very_high_cpu
   rules:
-  - changes:
-    - images/base-images/Dockerfile.debian-homebrew
-    - images/scripts/install-gcloud-apt.sh
-    - images/scripts/install_datadog_static.sh
-    - scripts/kiss-fetch.sh
-    - scripts/packaging/homebrew_install.sh
-    when: on_success
+  - when: on_success
   - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
