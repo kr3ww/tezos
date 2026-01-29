@@ -22,9 +22,14 @@ contract AliasForwarder {
     event Forwarded(string nativeAddress, uint256 amount);
 
     /// @notice Initializes the contract with the native address
+    /// @dev Also forwards any pre-existing balance at this address to unlock
+    ///      assets that were sent before the alias was created.
     /// @param _nativeAddress The native address to forward funds to
     constructor(string memory _nativeAddress) {
         nativeAddress = _nativeAddress;
+        // Forward any pre-existing balance that was sent to this address
+        // before the alias contract was deployed
+        _forwardBalance(address(this).balance);
     }
 
     /// @notice Forwards received ETH to the native address via the gateway
@@ -37,9 +42,14 @@ contract AliasForwarder {
         _forward();
     }
 
-    /// @notice Internal function to forward funds to the gateway
+    /// @notice Internal function to forward msg.value to the gateway
     function _forward() internal {
-        uint256 amount = msg.value;
+        _forwardBalance(msg.value);
+    }
+
+    /// @notice Internal function to forward a specific amount to the gateway
+    /// @param amount The amount to forward
+    function _forwardBalance(uint256 amount) internal {
         if (amount > 0) {
             IRuntimeGateway(RUNTIME_GATEWAY).transfer{value: amount}(nativeAddress);
             emit Forwarded(nativeAddress, amount);

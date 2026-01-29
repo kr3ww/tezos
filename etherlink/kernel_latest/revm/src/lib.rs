@@ -446,9 +446,9 @@ pub fn run_transaction<'a, Host: Runtime, R: Registry>(
 /// (destination = None). Using it for regular calls will not change the behavior.
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
-pub fn run_transaction_at_address<'a, Host: Runtime>(
+pub fn run_transaction_at_address<'a, Host: Runtime, R: Registry>(
     host: &'a mut Host,
-    registry: &'a Registry<Host>,
+    registry: &'a R,
     spec_id: SpecId,
     block_constants: &'a BlockConstants,
     caller: Address,
@@ -534,7 +534,7 @@ mod test {
     use tezos_data_encoding::enc::BinWriter;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::runtime::Runtime;
-    use tezosx_interfaces::Registry as RegistryTrait;
+    use tezosx_interfaces::{AliasCreationContext, Registry as RegistryTrait};
 
     use utilities::{
         block_constants_with_fees, block_constants_with_no_fees, Registry,
@@ -588,7 +588,8 @@ mod test {
         use tezos_evm_runtime::runtime::Runtime;
         use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
         use tezosx_interfaces::{
-            Registry as RegistryTrait, RuntimeId, RuntimeInterface, TezosXRuntimeError,
+            AliasCreationContext, Registry as RegistryTrait, RuntimeId, RuntimeInterface,
+            TezosXRuntimeError,
         };
 
         use crate::test::GAS_LIMIT;
@@ -651,10 +652,11 @@ mod test {
                 host: &mut Host,
                 native_address: &[u8],
                 runtime_id: RuntimeId,
+                context: tezosx_interfaces::AliasCreationContext,
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
                 match runtime_id {
                     RuntimeId::Tezos => {
-                        self.mock_tezos.generate_alias(host, native_address)
+                        self.mock_tezos.generate_alias(host, native_address, context)
                     }
                     RuntimeId::Ethereum => {
                         Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
@@ -710,6 +712,7 @@ mod test {
                 &self,
                 _host: &mut Host,
                 native_address: &[u8],
+                _context: AliasCreationContext,
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
                 // Simple mock: prefix with "tz1_" marker and return a hash-like alias
                 let mut alias = vec![0u8; 22]; // tz1 address size
@@ -884,11 +887,20 @@ mod test {
         let destination =
             Address::from_hex("2222222222222222222222222222222222222222").unwrap();
         let registry = Registry::new();
+        let context = AliasCreationContext {
+            gas_limit: GAS_LIMIT,
+            chain_id: block_constants.chain_id.as_u64(),
+            timestamp: block_constants.timestamp,
+            block_number: block_constants.number,
+            base_fee_per_gas: block_constants.block_fees.base_fee_per_gas(),
+            value: primitive_types::U256::zero(),
+        };
         let alias = registry
             .generate_alias(
                 &mut host,
                 &destination.0 .0,
                 tezosx_interfaces::RuntimeId::Tezos,
+                context,
             )
             .unwrap();
         store_alias(
@@ -960,11 +972,20 @@ mod test {
         let caller = Address::from(&[1; 20]);
         let destination = Address::from(&[2; 20]);
         let registry = Registry::new();
+        let context = AliasCreationContext {
+            gas_limit: GAS_LIMIT,
+            chain_id: block_constants.chain_id.as_u64(),
+            timestamp: block_constants.timestamp,
+            block_number: block_constants.number,
+            base_fee_per_gas: block_constants.block_fees.base_fee_per_gas(),
+            value: primitive_types::U256::zero(),
+        };
         let alias = registry
             .generate_alias(
                 &mut host,
                 &destination.0 .0,
                 tezosx_interfaces::RuntimeId::Tezos,
+                context,
             )
             .unwrap();
         store_alias(

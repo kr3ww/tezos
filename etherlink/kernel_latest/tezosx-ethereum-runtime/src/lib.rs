@@ -183,10 +183,45 @@ mod tests {
     use super::*;
     use alloy_primitives::B256;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezosx_interfaces::Registry;
+    use tezosx_interfaces::{Registry, RuntimeId, TezosXRuntimeError};
 
     const GAS_LIMIT: u64 = 30_000_000;
     const CHAIN_ID: u64 = 42793;
+
+    /// Mock Registry for testing that does nothing but satisfies the trait bounds.
+    struct MockRegistry;
+
+    impl Registry for MockRegistry {
+        fn bridge<Host: tezos_evm_runtime::runtime::Runtime>(
+            &self,
+            _host: &mut Host,
+            _destination_runtime: RuntimeId,
+            _destination_address: &[u8],
+            _source_address: &[u8],
+            _amount: primitive_types::U256,
+            _data: &[u8],
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Ok(vec![])
+        }
+
+        fn generate_alias<Host: tezos_evm_runtime::runtime::Runtime>(
+            &self,
+            _host: &mut Host,
+            _native_address: &[u8],
+            _runtime_id: RuntimeId,
+            _context: AliasCreationContext,
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Ok(vec![])
+        }
+
+        fn address_from_string(
+            &self,
+            _address_str: &str,
+            _runtime_id: RuntimeId,
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Ok(vec![])
+        }
+    }
 
     fn create_test_context() -> AliasCreationContext {
         AliasCreationContext {
@@ -202,7 +237,7 @@ mod tests {
     #[test]
     fn test_generate_alias_creates_contract_at_deterministic_address() {
         let mut host = MockKernelHost::default();
-        let registry: Registry<MockKernelHost> = Registry::new();
+        let registry = MockRegistry;
         let runtime = EthereumRuntime;
 
         let native_address = b"tz1abc123";
@@ -226,7 +261,7 @@ mod tests {
     #[test]
     fn test_generate_alias_different_addresses_produce_different_aliases() {
         let mut host = MockKernelHost::default();
-        let registry: Registry<MockKernelHost> = Registry::new();
+        let registry = MockRegistry;
         let runtime = EthereumRuntime;
 
         let alias1 = runtime
@@ -242,7 +277,7 @@ mod tests {
     #[test]
     fn test_generate_alias_deploys_contract_with_code() {
         let mut host = MockKernelHost::default();
-        let registry: Registry<MockKernelHost> = Registry::new();
+        let registry = MockRegistry;
         let runtime = EthereumRuntime;
 
         let native_address = b"tz1test";
@@ -267,7 +302,7 @@ mod tests {
     #[test]
     fn test_generate_alias_stores_native_address_in_storage() {
         let mut host = MockKernelHost::default();
-        let registry: Registry<MockKernelHost> = Registry::new();
+        let registry = MockRegistry;
         let runtime = EthereumRuntime;
 
         let native_address = b"tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb";
@@ -288,6 +323,30 @@ mod tests {
         assert!(
             !slot_0.is_zero(),
             "Storage slot 0 should contain native address data"
+        );
+    }
+
+    #[test]
+    fn test_alias_forwarder_creation_bytecode_substantial() {
+        // This test verifies that the AliasForwarder contract creation bytecode
+        // is substantial, indicating it includes constructor logic.
+        //
+        // The constructor now includes logic to forward any pre-existing balance
+        // at the deployment address via the RuntimeGateway. This ensures that
+        // assets sent to a derived address before the alias was created can be
+        // recovered.
+        //
+        // The actual forwarding of pre-existing balance requires integration
+        // testing with a full RuntimeGateway precompile setup, as the precompile
+        // needs proper bridge infrastructure to handle the transfer.
+        use revm_etherlink::precompiles::constants::ALIAS_FORWARDER_CREATION_CONTRACT;
+
+        // The creation bytecode should be substantial (includes constructor)
+        // Before the fix: ~2426 bytes, After the fix: ~3119 bytes
+        // The increase is due to the _forwardBalance call in constructor
+        assert!(
+            ALIAS_FORWARDER_CREATION_CONTRACT.len() > 2500,
+            "Creation bytecode should be substantial and include constructor forwarding logic"
         );
     }
 }

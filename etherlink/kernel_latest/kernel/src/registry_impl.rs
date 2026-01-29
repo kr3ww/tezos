@@ -21,7 +21,7 @@ impl RegistryImpl {
 use primitive_types::U256;
 use tezos_evm_runtime::runtime::Runtime;
 use tezosx_ethereum_runtime::EthereumRuntime;
-use tezosx_interfaces::{Registry, RuntimeInterface};
+use tezosx_interfaces::{AliasCreationContext, Registry, RuntimeInterface};
 use tezosx_tezos_runtime::TezosRuntime;
 impl Registry for RegistryImpl {
     fn bridge<Host: Runtime>(
@@ -58,13 +58,14 @@ impl Registry for RegistryImpl {
         host: &mut Host,
         native_address: &[u8],
         runtime_id: tezosx_interfaces::RuntimeId,
+        context: AliasCreationContext,
     ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
         match runtime_id {
             tezosx_interfaces::RuntimeId::Tezos => {
-                self.tezos.generate_alias(host, native_address)
+                self.tezos.generate_alias(host, native_address, context)
             }
             tezosx_interfaces::RuntimeId::Ethereum => {
-                self.ethereum.generate_alias(host, native_address)
+                self.ethereum.generate_alias(host, native_address, context)
             }
         }
     }
