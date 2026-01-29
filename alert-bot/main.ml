@@ -484,6 +484,8 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
         respond Slash_command.Help.emit
     | Help_list ->
         respond Slash_command.Help.list
+    | Help_list_config ->
+        respond Slash_command.Help.list_config
     | Create alert_id ->
         if State.is_alert_configured alert_id then
           respondp [
@@ -748,7 +750,11 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
       )
     | List { config = false; filter } -> (
         compile_filter filter @@ fun filter ->
-        let alerts, there_is_more = State.get_outgoing_alerts ~filter ~limit: 20 () in
+        let alerts, there_is_more =
+          State.get_outgoing_alerts ()
+            ~filter: (And (filter, Not Fixed))
+            ~limit: 20
+        in
         let items =
           List.concat_map' alerts @@
           fun (alert_id, _alert_config, last_outgoing_alert) ->

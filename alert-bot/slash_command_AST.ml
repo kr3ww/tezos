@@ -43,6 +43,7 @@ type t =
   | Help_unsubscribe
   | Help_emit
   | Help_list
+  | Help_list_config
   (* Actual commands *)
   | Create of State.Alert_ID.t
   | Set_cooldown of State.Alert_ID.t * Time.seconds

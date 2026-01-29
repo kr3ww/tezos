@@ -41,6 +41,8 @@ let parse command =
                     Help_emit
                 | Ok ("list", _) ->
                     Help_list
+                | Ok ("list-config", _) ->
+                    Help_list_config
                 | Ok (name, _) | Error (`invalid name) ->
                     Invalid_command_name name
             )
@@ -402,13 +404,166 @@ struct
          This is mostly useful for testing purposes, since alerts are usually sent \
          through other means.";
       header "Example";
-      rich_paragraph [ code "/alert emit ci.master_failed 12 jobs failed on `master`" ];
+      rich_paragraph [ code "/alert emit ci.master_failed 12 jobs failed on master" ];
+    ]
+
+  let filters ~with_fixed =
+    [
+      header "Filters";
+      list (
+        [
+          [
+            code "<alert_id>";
+            text " (e.g. ";
+            code "ci.master_failed";
+            text "): alert has this Alert ID.";
+          ];
+          [
+            code "@user";
+            text ": alert has this user subscribed to it.";
+          ];
+          [
+            code "me";
+            text ": alert has you (the user running the command) subscribed to it.";
+          ];
+          [
+            code "#channel";
+            text ": alert has this channel subscribed to it.";
+          ];
+          [
+            code "here";
+            text
+              ": alert has the current channel (the one in which this command is run) \
+               subscribed to it.";
+          ];
+          [
+            code "silenced";
+            text ": alert is currently on cooldown.";
+          ];
+        ] @
+        (
+          if with_fixed then [
+            [
+              code "fixed";
+              text ": alert was marked as fixed.";
+            ];
+            [
+              code "fixed by @user";
+              text ": alert was warked as fixed by this user."
+            ];
+            [
+              code "fixed by me";
+              text ": alert was warked as fixed by you (the user running the command)."
+            ];
+          ]
+          else
+            []
+        ) @
+        [
+          [
+            code "assigned";
+            text ": alert is assigned to someone.";
+          ];
+          [
+            code "assigned to @user";
+            text
+              ": alert was assigned to this user \
+               (and possibly assigned to someone else after that)."
+          ];
+          [
+            code "assigned to me";
+            text
+              ": alert was assigned to you (the user running the command) \
+               (and possibly assigned to someone else after that)."
+          ];
+          [
+            code "true";
+            text ": always true for all alerts.";
+          ];
+          [
+            code "false";
+            text ": always false for all alerts.";
+          ];
+          [
+            code "<filter> and <filter>";
+            text ": conjunction. True if both filters are true.";
+          ];
+          [
+            code "<filter> or <filter>";
+            text ": disjunction. True if one of the filters is true.";
+          ];
+          [
+            code "not <filter>";
+            text ": negation. True if the filter is false.";
+          ];
+          [
+            code "(<filter>)";
+            text ": use parentheses to disambiguate operator precedence.";
+          ];
+        ]
+      );
     ]
 
   let list =
     [
+      header "List active alerts";
       rich_paragraph [ code "/alert list [<filter>]" ];
-      paragraph "TODO";
+      rich_paragraph [
+        text
+          "Use this command to get a list of active alerts. \
+           An alert is active if its last occurrence has not been mark as fixed. \
+           Alerts that have never been emitted are not active. \
+           To see inactive alerts, use ";
+        code "/alert list-config";
+        text " instead.";
+      ];
+    ] @
+    filters ~with_fixed: false @
+    [
+      header "Examples";
+      rich_paragraph [
+        code "/alert list assigned to me";
+        text " — list alerts that are assigned to you.";
+      ];
+      rich_paragraph [
+        code "/alert list here";
+        text " — list alerts to which the current channel is subscribed.";
+      ];
+      rich_paragraph [
+        code "/alert list here and not assigned";
+        text
+          " — list alerts to which the current channel is subscribed \
+           and which have no assignee.";
+      ];
+    ]
+
+  let list_config =
+    [
+      header "List configured alerts";
+      rich_paragraph [ code "/alert list-config [<filter>]" ];
+      rich_paragraph [
+        text
+          "Use this command to get a list of configured alerts. \
+           See also ";
+        code "/alert help list";
+        text ".";
+      ];
+    ] @
+    filters ~with_fixed: true @
+    [
+      header "Examples";
+      rich_paragraph [
+        code "/alert list-config me";
+        text " — list alerts to which you are subscribed.";
+      ];
+      rich_paragraph [
+        code "/alert list-config here";
+        text " — list alerts to which the current channel is subscribed.";
+      ];
+      rich_paragraph [
+        code "/alert list-config me and not here";
+        text " — list alerts to which you are subscribed, but not the current channel.";
+      ];
     ]
 
 end
