@@ -25,7 +25,8 @@
   uri
   progress
   camlp-streams
-  octez-lwt-domain)
+  octez-lwt-domain
+  camlzip)
  (flags
   (:standard)
   -open Tezos_error_monad

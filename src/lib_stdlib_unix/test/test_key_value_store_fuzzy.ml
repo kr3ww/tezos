@@ -103,6 +103,9 @@ module type S = sig
   val init :
     lru_size:int -> root_dir:string -> ('file, 'key, 'value) t tzresult Lwt.t
 
+  val init_archive :
+    ?lockfile:string -> string -> ('file, 'key, 'value) t tzresult Lwt.t
+
   val close : ('file, 'key, 'value) t -> unit tzresult Lwt.t
 
   val write_value :
@@ -152,6 +155,8 @@ module R : S = struct
   type ('file, 'key, 'value) t = ('file * 'key, 'value) Stdlib.Hashtbl.t
 
   let init ~lru_size:_ ~root_dir:_ = Lwt.return_ok @@ Stdlib.Hashtbl.create 100
+
+  let init_archive ?lockfile:_ _ = failwith "Not supported"
 
   let close _ = Lwt_syntax.return_ok_unit
 
@@ -278,7 +283,14 @@ module Helpers = struct
     | Read_values of key list
   [@@deriving hash]
 
-  let gen_action =
+  type directory_config = {lru_size : int} [@@deriving hash]
+
+  type archive_config = {lockfile : string} [@@deriving hash]
+
+  type backend = Directory of directory_config | Archive of archive_config
+  [@@deriving hash]
+
+  let gen_action_for_backend backend =
     let open Bam.Std in
     let count_values =
       let* filename = gen_filename in
@@ -300,7 +312,13 @@ module Helpers = struct
       let* keys = list ~size:(int ~max:5 ()) gen_key in
       return (Read_values keys)
     in
-    oneofg [count_values; read_value; write_value; remove_file; read_values]
+    let base_actions = [count_values; read_value; write_value; read_values] in
+    let actions =
+      match backend with
+      | Directory _ -> remove_file :: base_actions
+      | Archive _ -> base_actions (* Remove_file not supported for Archive *)
+    in
+    oneofg actions
 
   let pp_action fmt = function
     | Write_value payload -> Format.fprintf fmt "W%a" pp_write_payload payload
@@ -327,20 +345,19 @@ module Helpers = struct
     number_of_files : int;
     number_of_keys_per_file : int;
     read_values_seq_size : int;
-    lru_size : int;
+    backend : backend;
     value_size : int; (* in bytes *)
     values : (key, value) Stdlib.Hashtbl.t; [@hash.ignore]
     overwritten : (key, value) Stdlib.Hashtbl.t; [@hash.ignore]
   }
   [@@deriving hash]
 
-  let gen_parameters =
+  let gen_parameters_with_backend backend =
     let* number_of_files =
       int ~min:number_of_files_max ~max:number_of_files_max ()
     in
     let* number_of_keys_per_file = int ~min:key_max ~max:key_max () in
     let* read_values_seq_size = int ~min:1 ~max:key_max () in
-    let lru_size = max 0 (number_of_files - 2) in
     let all_keys =
       Stdlib.List.init number_of_files (fun file ->
           Stdlib.List.init number_of_keys_per_file (fun key ->
@@ -361,7 +378,7 @@ module Helpers = struct
         number_of_files;
         number_of_keys_per_file;
         read_values_seq_size;
-        lru_size;
+        backend;
         value_size;
         values;
         overwritten;
@@ -377,7 +394,7 @@ module Helpers = struct
         number_of_files;
         number_of_keys_per_file;
         read_values_seq_size;
-        lru_size;
+        backend;
         value_size;
         values;
         overwritten;
@@ -391,7 +408,11 @@ module Helpers = struct
     Format.fprintf fmt "number of files = %d@." number_of_files ;
     Format.fprintf fmt "number of keys per file = %d@." number_of_keys_per_file ;
     Format.fprintf fmt "sequence length for reads  = %d@." read_values_seq_size ;
-    Format.fprintf fmt "lru size = %d@." lru_size ;
+    (match backend with
+    | Directory {lru_size} ->
+        Format.fprintf fmt "backend = Directory (lru size = %d)@." lru_size
+    | Archive {lockfile} ->
+        Format.fprintf fmt "backend = Archive (lockfile = %s)@." lockfile) ;
     Format.fprintf fmt "value size = %d (in bytes)@." value_size ;
     Format.fprintf fmt "default values = %s@." (string_of_values values) ;
     Format.fprintf fmt "override values = %s@." (string_of_values overwritten)
@@ -402,8 +423,16 @@ module Helpers = struct
      group of parallel actions though. *)
   type scenario = action * (bind * action) list [@@deriving hash]
 
-  let gen_scenario =
+  let gen_scenario_for_backend backend =
     let open Bam.Std in
+    let gen_action = gen_action_for_backend backend in
+    (* For Archive backend, we only use Sequential bindings because
+       the archive implementation doesn't support concurrent operations. *)
+    let gen_bind_for_backend =
+      match backend with
+      | Directory _ -> gen_bind
+      | Archive _ -> return Sequential
+    in
     let bind_list =
       (* The default shrinking strategy for list is [Prefix], this
          means the shrinking will always tries to shrink to a prefix
@@ -422,7 +451,7 @@ module Helpers = struct
              may not detect issues that are detected with higher
              values. *)
         ~size:(int ~min:1 ~max:50 ())
-        (pair gen_bind gen_action)
+        (pair gen_bind_for_backend gen_action)
     in
     pair gen_action bind_list
 
@@ -445,7 +474,7 @@ end
 include Helpers
 
 let run_scenario
-    {lru_size; values; overwritten; number_of_files; number_of_keys_per_file; _}
+    {backend; values; overwritten; number_of_files; number_of_keys_per_file; _}
     scenario =
   let open Lwt_result_syntax in
   let pid = Unix.getpid () in
@@ -457,6 +486,7 @@ let run_scenario
   in
   (* To avoid any conflict with previous runs of this test. *)
   Unix.system @@ Format.asprintf "rm -rf %s" root_dir |> ignore ;
+  Unix.system @@ Format.asprintf "mkdir -p %s" root_dir |> ignore ;
   let file_layout ~root_dir file =
     let filepath = Filename.concat root_dir file in
     Key_value_store.layout
@@ -467,8 +497,19 @@ let run_scenario
       ~number_of_keys_per_file:4096
       ()
   in
-  let* left = L.init ~lru_size ~root_dir in
-  let* right = R.init ~lru_size ~root_dir in
+  let* left =
+    match backend with
+    | Directory {lru_size} -> L.init ~lru_size ~root_dir
+    | Archive {lockfile} ->
+        let archive_path = Filename.concat root_dir "archive.zip" in
+        L.init_archive ~lockfile archive_path
+  in
+  let* right =
+    let lru_size =
+      match backend with Directory {lru_size} -> lru_size | Archive _ -> 0
+    in
+    R.init ~lru_size ~root_dir
+  in
   let action, next_actions = scenario in
   let compare_tzresult finalization pp_while pp_val left_result right_result =
     let pp_result fmt = function
@@ -571,7 +612,13 @@ let run_scenario
             right_result
     in
     let finalize () =
-      let* left = L.init ~lru_size:number_of_files ~root_dir in
+      let* left =
+        match backend with
+        | Directory _ -> L.init ~lru_size:number_of_files ~root_dir
+        | Archive {lockfile} ->
+            let archive_path = Filename.concat root_dir "archive.zip" in
+            L.init_archive ~lockfile archive_path
+      in
       let* () =
         Seq.ES.iter
           (fun (file, key) ->
@@ -596,7 +643,7 @@ let run_scenario
         in
         let* _ = finalize () in
         return (left, right)
-    | (Sequential, action) :: next_actions ->
+    | (Sequential, action) :: next_actions -> (
         let* () = promise in
         let* () =
           Seq_s.ES.iter
@@ -605,24 +652,34 @@ let run_scenario
         in
         (* After waiting for all the promises to be executed, the
            number of opened files in theory should not exceed the
-           number of files in the LRU. *)
-        if L.View.opened_files left <= lru_size then
-          if L.View.ongoing_actions left <= lru_size then
-            run_actions action next_actions Seq_s.empty
-          else
-            failwith
-              "Expected size of actions table to be at most %d. Got %d \
-               (remaining actions: %d)."
-              lru_size
-              (L.View.ongoing_actions left)
-              (List.length next_actions + 1)
-        else
-          failwith
-            "Expected size of files table to be at most %d. Got %d (remaining \
-             actions: %d)."
-            lru_size
-            (L.View.opened_files left)
-            (List.length next_actions + 1)
+           number of files in the LRU. This check only applies to
+           Directory backend, not Archive. *)
+        let check_lru_invariants =
+          match backend with
+          | Directory {lru_size} ->
+              if L.View.opened_files left <= lru_size then
+                if L.View.ongoing_actions left <= lru_size then Ok ()
+                else
+                  Error
+                    (Format.asprintf
+                       "Expected size of actions table to be at most %d. Got \
+                        %d (remaining actions: %d)."
+                       lru_size
+                       (L.View.ongoing_actions left)
+                       (List.length next_actions + 1))
+              else
+                Error
+                  (Format.asprintf
+                     "Expected size of files table to be at most %d. Got %d \
+                      (remaining actions: %d)."
+                     lru_size
+                     (L.View.opened_files left)
+                     (List.length next_actions + 1))
+          | Archive _ -> Ok ()
+        in
+        match check_lru_invariants with
+        | Ok () -> run_actions action next_actions Seq_s.empty
+        | Error msg -> failwith "%s" msg)
     | (Parallel, action) :: next_actions ->
         (* We do not wait for promises to end and append them to the
            list of promises on-going. *)
@@ -665,13 +722,34 @@ let sequential_test =
     | Error err ->
         Error (`Fail (Format.asprintf "%a" Error_monad.pp_print_trace err))
   in
+  let lru_size = max 0 (number_of_files_max - 2) in
+  let directory_backend = Directory {lru_size} in
+  let archive_backend = Archive {lockfile = "lockfile"} in
+  let () =
+    Pbt.register
+      ~pp
+      ~hash:[%hash: scenario * parameters]
+      ~stop_after:(`Timeout 20.)
+      ~title:"key-value store sequential writes/reads (Directory)"
+      ~__FILE__
+      ~tags:["kvs"; "directory"]
+      ~gen:
+        (Bam.Std.pair
+           (gen_scenario_for_backend directory_backend)
+           (gen_parameters_with_backend directory_backend))
+      ~property
+      ()
+  in
   Pbt.register
     ~pp
     ~hash:[%hash: scenario * parameters]
     ~stop_after:(`Timeout 20.)
-    ~title:"key-value store sequential writes/reads"
+    ~title:"key-value store sequential writes/reads (Archive)"
     ~__FILE__
-    ~tags:["kvs"]
-    ~gen:(Bam.Std.pair gen_scenario gen_parameters)
+    ~tags:["kvs"; "archive"]
+    ~gen:
+      (Bam.Std.pair
+         (gen_scenario_for_backend archive_backend)
+         (gen_parameters_with_backend archive_backend))
     ~property
     ()

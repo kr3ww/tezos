@@ -192,7 +192,15 @@ module Read : sig
     ('file, 'key, 'value) t tzresult Lwt.t
 
   (** [init_archive ?lockfile filename] initialises a read-only archive-based
-      key-value store. Not yet implemented. *)
+      key-value store from a zip archive file.
+
+      The archive file must already exist. Each virtual file is stored as a
+      zip entry with the same binary format as Directory mode (4096-byte
+      bitset prefix followed by fixed-size value slots).
+
+      Uses DEFLATE compression (level 1) for entries since empty/zero-padded
+      slots compress very well.
+  *)
   val init_archive :
     ?lockfile:string -> string -> ('file, 'key, 'value) t tzresult Lwt.t
 
@@ -213,7 +221,24 @@ val init :
   lru_size:int -> root_dir:string -> ('file, 'key, 'value) t tzresult Lwt.t
 
 (** [init_archive ?lockfile filename] initialises an archive-based
-    key-value store. Not yet implemented. *)
+    key-value store with read-write access using a zip archive file.
+
+    If the archive file does not exist, it is created as an empty archive.
+    The archive is opened with exclusive access via a lockfile.
+
+    Each virtual file is stored as a zip entry with the same binary format
+    as Directory mode (4096-byte bitset prefix followed by fixed-size value
+    slots). Uses DEFLATE compression (level 1) since empty/zero-padded
+    slots compress very well.
+
+    Write operations work by:
+    1. Reading the existing entry (if any)
+    2. Modifying it in memory
+    3. Adding the modified entry back (old version becomes inaccessible)
+
+    Note: [remove_file] is not supported for archives as camlzip does not
+    support entry removal without rewriting the entire archive.
+*)
 val init_archive :
   ?lockfile:string -> string -> ('file, 'key, 'value) t tzresult Lwt.t
 
