@@ -45,6 +45,7 @@ let commit t ~lag_index slot_index =
     ~number_of_slots
     ~number_of_lags
     ~lag_index
+    ~assert_singleton:()
     (slot_index_of_int slot_index)
 
 (** Test the example from the interface documentation:
@@ -87,7 +88,9 @@ let test_example_encoding () =
       (fun lag_idx ->
         List.iter_es
           (fun slot_idx ->
-            let attested = is_attested t ~lag_index:lag_idx slot_idx in
+            let attested =
+              is_attested t ~lag_index:lag_idx slot_idx ~assert_singleton:()
+            in
             assert_equal_bool
               ~loc:__LOC__
               (Printf.sprintf "Lag %d, slot %d attestation" lag_idx slot_idx)
@@ -110,7 +113,9 @@ let test_empty () =
       (fun lag_idx ->
         List.iter_es
           (fun slot_idx ->
-            let attested = is_attested t ~lag_index:lag_idx slot_idx in
+            let attested =
+              is_attested t ~lag_index:lag_idx slot_idx ~assert_singleton:()
+            in
             assert_equal_bool
               ~loc:__LOC__
               (Printf.sprintf
@@ -137,7 +142,7 @@ let test_commit_idempotent () =
   let t = commit t ~lag_index:2 5 in
 
   (* Check that slot 5 at lag 2 is attested *)
-  let attested = is_attested t ~lag_index:2 5 in
+  let attested = is_attested t ~lag_index:2 ~assert_singleton:() 5 in
   let* () =
     assert_equal_bool ~loc:__LOC__ "Slot 5 at lag 2 attestation" true attested
   in
@@ -147,7 +152,9 @@ let test_commit_idempotent () =
     List.iter_es
       (fun slot_idx ->
         if slot_idx <> 5 then
-          let attested = is_attested t ~lag_index:2 slot_idx in
+          let attested =
+            is_attested t ~lag_index:2 slot_idx ~assert_singleton:()
+          in
           assert_equal_bool
             ~loc:__LOC__
             (Printf.sprintf "Slot %d at lag 2 attestation" slot_idx)
@@ -179,8 +186,12 @@ let test_encoding_roundtrip () =
 
   (* Check that the decoded value has the same attestations *)
   let check_attestation lag_idx slot_idx expected =
-    let attested_original = is_attested t ~lag_index:lag_idx slot_idx in
-    let attested_decoded = is_attested decoded ~lag_index:lag_idx slot_idx in
+    let attested_original =
+      is_attested t ~lag_index:lag_idx slot_idx ~assert_singleton:()
+    in
+    let attested_decoded =
+      is_attested decoded ~lag_index:lag_idx slot_idx ~assert_singleton:()
+    in
     let* () =
       assert_equal_bool
         ~loc:__LOC__
@@ -214,6 +225,8 @@ let test_update_existing_attestation () =
   (* Create an attestation at lag 1 with slot 5 *)
   let t = Dal_attestations_repr.empty in
   let t = commit t ~lag_index:1 5 in
+
+  let is_attested = is_attested ~assert_singleton:() in
 
   (* Verify slot 5 is attested *)
   let* () =
@@ -279,6 +292,8 @@ let test_multiple_lag_attestations () =
   let t = commit t ~lag_index:2 2 in
   let t = commit t ~lag_index:3 3 in
 
+  let is_attested = is_attested ~assert_singleton:() in
+
   (* Verify each lag has only its attested slot *)
   let* () =
     assert_equal_bool
@@ -322,6 +337,8 @@ let test_multiple_lag_attestations () =
 let test_edge_cases () =
   let open Lwt_result_wrap_syntax in
   let t = Dal_attestations_repr.empty in
+
+  let is_attested = is_attested ~assert_singleton:() in
 
   (* Test first lag, first slot *)
   let t = commit t ~lag_index:0 0 in
@@ -369,6 +386,8 @@ let test_edge_cases () =
 let test_many_slots_same_lag () =
   let open Lwt_result_wrap_syntax in
   let t = Dal_attestations_repr.empty in
+
+  let is_attested = is_attested ~assert_singleton:() in
 
   (* Attest slots 0, 2, 4, 6, ... (even slots) at lag 2 *)
   let t =
@@ -430,6 +449,7 @@ let test_size_calculation () =
     Dal_attestations_repr.expected_max_size_in_bits
       ~number_of_slots
       ~number_of_lags
+      ~assert_singleton:()
   in
   let* () =
     Assert.equal
@@ -473,6 +493,8 @@ let test_size_calculation () =
 let test_complex_pattern () =
   let open Lwt_result_wrap_syntax in
   let t = Dal_attestations_repr.empty in
+
+  let is_attested = is_attested ~assert_singleton:() in
 
   (* Build a complex pattern:
      - Lag 0: slots 1, 3, 5
@@ -542,6 +564,7 @@ let test_intersection_basic () =
           ~number_of_slots
           ~number_of_lags
           ~lag_index
+          ~assert_singleton:()
           (slot_index_of slot))
       sa
       slots
@@ -555,6 +578,7 @@ let test_intersection_basic () =
           ~number_of_slots
           ~number_of_lags
           ~lag_index
+          ~assert_singleton:()
           (slot_index_of slot))
       att
       slots
@@ -567,6 +591,7 @@ let test_intersection_basic () =
         ~number_of_slots
         ~number_of_lags
         ~lag_index
+        ~assert_singleton:()
         (slot_index_of slot)
     in
     let all_slots = Misc.(0 --> (number_of_slots - 1)) in
@@ -599,6 +624,7 @@ let test_intersection_basic () =
     Dal_attestations_repr.Slot_availability.number_of_attested_slots
       sa
       ~number_of_lags
+      ~assert_singleton:()
   in
   let* () =
     Assert.equal
@@ -622,6 +648,7 @@ let test_intersection_basic () =
       att
       ~number_of_slots
       ~attestation_lags
+      ~assert_singleton:()
   in
 
   let* () = check_slots result ~lag_index:0 [] in
@@ -633,6 +660,7 @@ let test_intersection_basic () =
     Dal_attestations_repr.Slot_availability.number_of_attested_slots
       result
       ~number_of_lags
+      ~assert_singleton:()
   in
   let* () =
     Assert.equal
@@ -666,6 +694,7 @@ let test_intersection_empty () =
       ~number_of_slots
       ~number_of_lags
       ~lag_index:0
+      ~assert_singleton:()
       (slot_index_of 5)
   in
 
@@ -676,6 +705,7 @@ let test_intersection_empty () =
       ~number_of_slots
       ~number_of_lags
       ~lag_index:1
+      ~assert_singleton:()
       (slot_index_of 10)
   in
 
@@ -685,6 +715,7 @@ let test_intersection_empty () =
       att
       ~number_of_slots
       ~attestation_lags
+      ~assert_singleton:()
   in
 
   if result <> Dal_attestations_repr.Slot_availability.empty then
@@ -694,6 +725,7 @@ let test_intersection_empty () =
     Dal_attestations_repr.Slot_availability.number_of_attested_slots
       result
       ~number_of_lags
+      ~assert_singleton:()
   in
   let* () =
     Assert.equal

@@ -424,6 +424,7 @@ module Plugin = struct
           ~number_of_slots
           ~number_of_lags
           ~lag_index
+          ~assert_singleton:()
           slot_index
 
   let is_protocol_attested slot_availability ~number_of_slots ~number_of_lags
@@ -436,6 +437,7 @@ module Plugin = struct
           ~number_of_slots
           ~number_of_lags
           ~lag_index
+          ~assert_singleton:()
           slot_index
 
   let is_delegate ctxt ~pkh =

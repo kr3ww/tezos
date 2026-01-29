@@ -2488,6 +2488,7 @@ module Anonymous = struct
                 ~number_of_lags
                   (* TODO: https://gitlab.com/tezos/tezos/-/issues/8218 *)
                 ~lag_index:0
+                ~assert_singleton:()
                 slot_index
           in
           fail_unless

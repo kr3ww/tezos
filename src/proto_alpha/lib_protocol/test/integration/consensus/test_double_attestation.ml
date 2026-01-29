@@ -675,6 +675,7 @@ let test_invalid_double_attestation_duplicate_in_committee () =
               ~number_of_slots
               ~number_of_lags
               ~lag_index:(number_of_lags - 1)
+              ~assert_singleton:()
               slot_index);
       }
     in

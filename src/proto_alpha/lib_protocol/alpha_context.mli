@@ -2985,6 +2985,7 @@ module Dal : sig
       number_of_slots:int ->
       number_of_lags:int ->
       lag_index:int ->
+      assert_singleton:unit ->
       Slot_index.t ->
       t
 
@@ -2993,13 +2994,14 @@ module Dal : sig
       number_of_slots:int ->
       number_of_lags:int ->
       lag_index:int ->
+      assert_singleton:unit ->
       Slot_index.t ->
       bool
 
     val occupied_size_in_bits : t -> int
 
     val expected_max_size_in_bits :
-      number_of_slots:int -> number_of_lags:int -> int
+      number_of_slots:int -> number_of_lags:int -> assert_singleton:unit -> int
 
     val weight : t -> int
 
@@ -3007,6 +3009,7 @@ module Dal : sig
       context ->
       delegate:Signature.public_key_hash ->
       attested_level:Raw_level.t ->
+      assert_singleton:unit ->
       t ->
       int Raw_level.Map.t ->
       context
@@ -3074,6 +3077,7 @@ module Dal : sig
       number_of_slots:int ->
       number_of_lags:int ->
       lag_index:int ->
+      assert_singleton:unit ->
       Slot_index.t ->
       bool
 
@@ -3082,16 +3086,19 @@ module Dal : sig
       number_of_slots:int ->
       number_of_lags:int ->
       lag_index:int ->
+      assert_singleton:unit ->
       Slot_index.t ->
       t
 
-    val number_of_attested_slots : t -> number_of_lags:int -> int
+    val number_of_attested_slots :
+      t -> number_of_lags:int -> assert_singleton:unit -> int
 
     val intersection :
       t ->
       Attestations.t ->
       number_of_slots:int ->
       attestation_lags:int list ->
+      assert_singleton:unit ->
       t
   end
 

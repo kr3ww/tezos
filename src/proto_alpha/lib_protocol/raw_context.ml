@@ -2252,7 +2252,7 @@ module Dal = struct
             tzfail (Dal_errors_repr.Dal_cryptobox_error {explanation}))
 
   let record_number_of_attested_shards ctxt ~delegate ~attested_level
-      attestation dal_powers =
+      ~assert_singleton attestation dal_powers =
     let dal = dal ctxt in
     let c = (constants ctxt).dal in
     let slot_accountability =
@@ -2263,6 +2263,7 @@ module Dal = struct
         ~lags:c.attestation_lags
         ~delegate
         ~attested_level
+        ~assert_singleton
         attestation
         dal_powers
     in

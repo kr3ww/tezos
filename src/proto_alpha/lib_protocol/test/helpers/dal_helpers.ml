@@ -84,6 +84,7 @@ let dal_attestations slot_indexes =
         ~number_of_slots
         ~number_of_lags
         ~lag_index:(number_of_lags - 1)
+        ~assert_singleton:()
         slot_index)
     Attestations.empty
     slot_indexes
@@ -353,6 +354,7 @@ let dal_content_of_int_list
               ~number_of_slots
               ~number_of_lags
               ~lag_index:(number_of_lags - 1)
+              ~assert_singleton:()
               slot_index
         | Error err ->
             Test.fail ~__LOC__ "%a" Environment.Error_monad.pp_trace err)

@@ -510,6 +510,7 @@ module Dal : sig
     t ->
     delegate:Signature.public_key_hash ->
     attested_level:Raw_level_repr.t ->
+    assert_singleton:unit ->
     Dal_attestations_repr.t ->
     int Raw_level_repr.Map.t ->
     t

@@ -186,6 +186,7 @@ let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
               ~number_of_slots
               ~number_of_lags
               ~lag_index:(number_of_lags - 1)
+              ~assert_singleton:()
               dal_slot_index)
         else
           Dal.Attestations.(
@@ -194,6 +195,7 @@ let test_accusation_injection ?initial_blocks_to_bake ?expect_failure
               ~number_of_slots
               ~number_of_lags
               ~lag_index:(number_of_lags - 1)
+              ~assert_singleton:()
               other_slot_index)
       in
       Some {attestations}

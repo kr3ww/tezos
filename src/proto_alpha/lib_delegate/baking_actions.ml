@@ -527,6 +527,7 @@ let process_dal_rpc_result state ~number_of_lags = function
                 ~number_of_slots
                 ~number_of_lags
                 ~lag_index:(number_of_lags - 1)
+                ~assert_singleton:()
                 index
           | None | Some _ -> acc)
         Dal.Attestations.empty

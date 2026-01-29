@@ -40,7 +40,10 @@ let validate_attestations ctxt level slot consensus_key attestations =
   let number_of_slots = Constants.dal_number_of_slots ctxt in
   let number_of_lags = Constants.dal_number_of_lags ctxt in
   let maximum_size =
-    Dal.Attestations.expected_max_size_in_bits ~number_of_slots ~number_of_lags
+    Dal.Attestations.expected_max_size_in_bits
+      ~number_of_slots
+      ~number_of_lags
+      ~assert_singleton:()
   in
   let size = Dal.Attestations.occupied_size_in_bits attestations in
   let*? () =
@@ -72,6 +75,7 @@ let apply_attestations ctxt ~delegate ~attested_level attestations ~tb_slot
        ctxt
        ~delegate
        ~attested_level
+       ~assert_singleton:()
        attestations
        powers)
 
@@ -135,12 +139,14 @@ let record_participation ctxt delegate tb_slot ~dal_power slot_availability =
                   delegate_attestations
                   ~number_of_slots
                   ~attestation_lags
-                |> number_of_attested_slots ~number_of_lags)
+                  ~assert_singleton:()
+                |> number_of_attested_slots ~number_of_lags ~assert_singleton:())
         in
         let number_of_protocol_attested_slots =
           Dal.Slot_availability.number_of_attested_slots
             slot_availability
             ~number_of_lags
+            ~assert_singleton:()
         in
         (* TODO: https://gitlab.com/tezos/tezos/-/issues/8218
            Similarly to the above, [number_of_protocol_attested_slots] may

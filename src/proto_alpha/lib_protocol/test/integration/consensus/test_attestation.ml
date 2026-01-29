@@ -714,6 +714,7 @@ let test_attester_with_no_assigned_shards () =
             ~number_of_slots:dal.number_of_slots
             ~number_of_lags:(List.length dal.attestation_lags)
             ~lag_index:0
+            ~assert_singleton:()
             slot_index)
       in
       let dal_content = {attestations} in
@@ -804,6 +805,7 @@ let test_dal_attestation_threshold () =
             ~number_of_slots
             ~number_of_lags
             ~lag_index:(number_of_lags - 1)
+            ~assert_singleton:()
             slot_index
         in
         Log.info "With %d power, the slot is attested: %b " power attested ;

@@ -98,6 +98,7 @@ val is_attested :
   number_of_slots:int ->
   number_of_lags:int ->
   lag_index:int ->
+  assert_singleton:unit ->
   Dal_slot_index_repr.t ->
   bool
 
@@ -110,6 +111,7 @@ val commit :
   number_of_slots:int ->
   number_of_lags:int ->
   lag_index:int ->
+  assert_singleton:unit ->
   Dal_slot_index_repr.t ->
   t
 
@@ -118,7 +120,8 @@ val occupied_size_in_bits : t -> int
 
 (** [expected_max_size_in_bits ~number_of_slots ~number_of_lags] returns the
     maximum size (in bits) of a [t] value. *)
-val expected_max_size_in_bits : number_of_slots:int -> number_of_lags:int -> int
+val expected_max_size_in_bits :
+  number_of_slots:int -> number_of_lags:int -> assert_singleton:unit -> int
 
 val weight : t -> int
 
@@ -150,6 +153,7 @@ module Slot_availability : sig
     number_of_slots:int ->
     number_of_lags:int ->
     lag_index:int ->
+    assert_singleton:unit ->
     Dal_slot_index_repr.t ->
     bool
 
@@ -162,17 +166,24 @@ module Slot_availability : sig
     number_of_slots:int ->
     number_of_lags:int ->
     lag_index:int ->
+    assert_singleton:unit ->
     Dal_slot_index_repr.t ->
     t
 
   (** [number_of_attested_slots t ~number_of_lags] returns the number of
       attested slots in the given attestations. *)
-  val number_of_attested_slots : t -> number_of_lags:int -> int
+  val number_of_attested_slots :
+    t -> number_of_lags:int -> assert_singleton:unit -> int
 
   (** [intersection sa attestations ~number_of_slots ~attestation_lags] returns
       the slots attested in both [sa] and [attestations]. *)
   val intersection :
-    t -> attestation -> number_of_slots:int -> attestation_lags:int list -> t
+    t ->
+    attestation ->
+    number_of_slots:int ->
+    attestation_lags:int list ->
+    assert_singleton:unit ->
+    t
 end
 
 (** This module is used to record the shard attestations.
@@ -215,6 +226,7 @@ module Accountability : sig
     number_of_slots:int ->
     attestation_lag:int ->
     lags:int list ->
+    assert_singleton:unit ->
     delegate:Signature.public_key_hash ->
     attested_level:Raw_level_repr.t ->
     attested_slots ->

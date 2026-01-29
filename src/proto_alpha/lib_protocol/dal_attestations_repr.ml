@@ -44,7 +44,8 @@ let compute_data_bit_position t ~number_of_slots ~number_of_lags ~lag_index
   | None -> None
   | Some offset -> Some (offset + Dal_slot_index_repr.to_int slot_index)
 
-let is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index =
+let is_attested t ~number_of_slots ~number_of_lags ~lag_index
+    ~assert_singleton:_ slot_index =
   assert (Compare.Int.(lag_index >= 0 && lag_index < number_of_lags)) ;
   assert (Compare.Int.(Dal_slot_index_repr.to_int slot_index < number_of_slots)) ;
   match
@@ -69,7 +70,8 @@ let is_attested t ~number_of_slots ~number_of_lags ~lag_index slot_index =
    This only sets bits (never clears them), so transitions are:
    - Empty -> Non-empty (slow path: inserts attestation data)
    - Non-empty -> Non-empty (fast path: sets bit in place) *)
-let commit bitset ~number_of_slots ~number_of_lags ~lag_index slot_index =
+let commit bitset ~number_of_slots ~number_of_lags ~lag_index
+    ~assert_singleton:_ slot_index =
   assert (Compare.Int.(lag_index >= 0 && lag_index < number_of_lags)) ;
   assert (Compare.Int.(Dal_slot_index_repr.to_int slot_index < number_of_slots)) ;
 
@@ -113,14 +115,15 @@ let commit bitset ~number_of_slots ~number_of_lags ~lag_index slot_index =
 
 let occupied_size_in_bits = Bitset.occupied_size_in_bits
 
-let expected_max_size_in_bits ~number_of_slots ~number_of_lags =
+let expected_max_size_in_bits ~number_of_slots ~number_of_lags
+    ~assert_singleton:_ =
   (* [number_of_lags] for the prefix and [number_of_lags * number_of_slots] for
      the data section. *)
   number_of_lags * (1 + number_of_slots)
 
 let weight t = Bitset.cardinal t
 
-let number_of_attested_slots t ~number_of_lags =
+let number_of_attested_slots t ~number_of_lags ~assert_singleton:_ =
   (* Count all 1 bits and subtract the prefix bits (which are 1 for non-empty lags) *)
   let total_bits = Bitset.cardinal t in
   (* Count prefix 1s: how many of the first number_of_lags bits are set *)
@@ -150,7 +153,8 @@ module Slot_availability = struct
 
   let number_of_attested_slots = number_of_attested_slots
 
-  let intersection sa attestations ~number_of_slots ~attestation_lags =
+  let intersection sa attestations ~number_of_slots ~attestation_lags
+      ~assert_singleton:_ =
     (* Compute intersection of two attestation bitsets.
 
        Strategy: AND the prefix bits to find common lags, then for each
@@ -261,7 +265,8 @@ module Accountability = struct
   let get_shard_attestations t = t.shard_attestations
 
   let record_number_of_attested_shards t ~number_of_slots ~attestation_lag ~lags
-      ~delegate ~attested_level baker_attested_slots dal_powers =
+      ~assert_singleton ~delegate ~attested_level baker_attested_slots
+      dal_powers =
     let update published_level_map ~published_level ~slot_index
         number_of_baker_shards =
       PublishedLevelMap.update
@@ -319,6 +324,7 @@ module Accountability = struct
                         ~number_of_slots
                         ~number_of_lags
                         ~lag_index
+                        ~assert_singleton
                         slot_index
                     in
                     let number_of_baker_shards =
