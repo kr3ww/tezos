@@ -47,3 +47,5 @@ val try_amplification :
 
 (** Creates a new amplificator process *)
 val make : Node_context.t -> t tzresult Lwt.t
+
+val relaunch_amplificator_fiber : t -> unit tzresult Lwt.t

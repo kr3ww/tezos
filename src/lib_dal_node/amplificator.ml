@@ -24,7 +24,7 @@ module Query_store = Stdlib.Hashtbl
 
 type t = {
   node_ctxt : Node_context.t;
-  process : Process_worker.t;
+  mutable process : Process_worker.t Lwt.t;
   query_pipe : query_msg Lwt_pipe.Unbounded.t;
   mutable query_id : int;
   query_store : (int, query) Query_store.t;
@@ -284,6 +284,7 @@ end
    run by the main DAL node process. *)
 let query_sender_job {query_pipe; process; _} =
   let open Lwt_result_syntax in
+  let*! process in
   let process_input = Process_worker.input_channel process in
   let rec loop () =
     let*! (Query_msg {query_id; shards; _}) =
@@ -312,6 +313,7 @@ let query_sender_job {query_pipe; process; _} =
    process. This function aims to be run by the main DAL node process. *)
 let reply_receiver_job {process; query_store; _} node_context =
   let open Lwt_result_syntax in
+  let*! process in
   let process_output = Process_worker.output_channel process in
   let gs_worker = Node_context.get_gs_worker node_context in
   let node_store = Node_context.get_store node_context in
@@ -433,7 +435,7 @@ let start_amplificator node_ctxt =
   in
   (* Offload cryptographic calculations into a dedicated Eio domain using the
      [Process_worker]. *)
-  let*! process =
+  let process =
     Lwt_eio.run_eio (fun () ->
         Process_worker.run
           Reconstruction_process_worker.reconstruct_process_worker
@@ -456,8 +458,33 @@ let start_amplificator node_ctxt =
   in
   return amplificator
 
+let relaunch_amplificator_fiber amplificator =
+  let open Lwt_result_syntax in
+  (* This is not great, since the amplificator should not run forever with the same cryptobox. *)
+  let*? cryptobox, shards_proofs_precomputation =
+    Node_context.get_cryptobox_and_precomputations amplificator.node_ctxt
+  in
+  let* shards_proofs_precomputation =
+    match shards_proofs_precomputation with
+    | None -> fail [Errors.Amplificator_initialization_failed]
+    | Some v -> return v
+  in
+  (* Offload cryptographic calculations into a dedicated Eio domain using the
+     [Process_worker]. *)
+  let process =
+    Lwt_eio.run_eio (fun () ->
+        Process_worker.run
+          Reconstruction_process_worker.reconstruct_process_worker
+          (cryptobox, shards_proofs_precomputation))
+  in
+  Lwt.cancel amplificator.process ;
+  amplificator.process <- process ;
+  return_unit
+
 let welcome_handshake amplificator =
-  let ic = Process_worker.input_channel amplificator.process in
+  let open Lwt_syntax in
+  let* process = amplificator.process in
+  let ic = Process_worker.input_channel process in
   Lwt_eio.run_eio (fun () -> Process_worker.write_message ic welcome)
 
 let make node_ctxt =
