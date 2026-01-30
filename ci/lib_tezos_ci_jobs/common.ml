@@ -331,13 +331,6 @@ module Docker = struct
       | Release | Octez_evm_node_release | Experimental -> true
       | Test | Test_manual -> false
     in
-    (* Whether to include evm artifacts.
-     Including these artifacts requires the rust-toolchain image. *)
-    let with_evm_artifacts =
-      match (arch, docker_build_type) with
-      | Amd64, (Test_manual | Experimental) -> true
-      | _ -> false
-    in
     let image_dependencies =
       (* TODO: https://gitlab.com/tezos/tezos/-/issues/7293
 
@@ -348,13 +341,9 @@ module Docker = struct
        a duplicated dependency on that single job, which GitLab CI
        does not allow. This should be somehow handled by CIAO. *)
       [Images.CI.runtime]
-      @ if with_evm_artifacts then [Images.rust_toolchain] else []
     in
     let variables =
       [
-        ( "DOCKER_BUILD_TARGET",
-          if with_evm_artifacts then "with-evm-artifacts"
-          else "without-evm-artifacts" );
         ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
         ( "EXECUTABLE_FILES",
           match docker_build_type with
