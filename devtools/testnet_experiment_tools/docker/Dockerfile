@@ -14,6 +14,7 @@ COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/bin /home/tezos/bin
 # Add parameters for active protocols
 COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/parameters /home/tezos/scripts/
 # Add EVM kernel artifacts
+# TODO rm?
 RUN mkdir -p /home/tezos/scripts/evm_kernel
 COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/evm_installer.wasm* /home/tezos/evm_kernel/_evm_installer_preimages* /home/tezos/scripts/evm_kernel/
 COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/evm_unstripped_installer.wasm* /home/tezos/evm_kernel/_evm_unstripped_installer_preimages* /home/tezos/scripts/evm_kernel/
