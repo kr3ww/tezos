@@ -20,7 +20,6 @@ ci_image_version=${arch}--$(./images/image_tag.sh images/ci)
 executables=$(cat script-inputs/released-executables)
 commit_short_sha=$(git rev-parse --short HEAD)
 variants="debug bare minimal"
-docker_target="without-evm-artifacts"
 rust_toolchain_image_name="us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/rust-toolchain"
 rust_toolchain_image_tag="master"
 commit_datetime=$(git show -s --pretty=format:%ci HEAD)
@@ -35,7 +34,6 @@ Usage:  $(basename "$0") [-h|--help]
   [--ci-image-name <IMAGE_NAME> ]
   [--ci-image-version <IMAGE_TAG> ]
   [--variants VARIANTS]
-  [--docker-target <TARGET> ]
   [--rust-toolchain-image-name <IMAGE_NAME> ]
   [--rust-toolchain-image-tag <IMAGE_TAG> ]
   [--executables <EXECUTABLES> ]
@@ -114,9 +112,6 @@ OPTIONS
             minimal". The minimal variant is tagged IMAGE_NAME:IMAGE_TAG
             whereas the others are tagged IMAGE_NAME-VARIANT:IMAGE_TAG.
 
-        --docker-target TARGET
-            'without-evm-artifacts' (default) or 'with-evm-artifacts'.
-
     Image metadata
         --commit-short-sha COMMIT_SHA
             Git commit short SHA for the Octez version string.
@@ -131,7 +126,6 @@ CURRENT VALUES
     CI_IMAGE_NAME: $ci_image_name
     CI_IMAGE_VERSION: $ci_image_version
     VARIANTS: $variants
-    DOCKER_TARGET: $docker_target
     RUST_TOOLCHAIN_IMAGE_NAME: $rust_toolchain_image_name
     RUST_TOOLCHAIN_IMAGE_TAG: $rust_toolchain_image_tag
     EXECUTABLES: $(echo "$executables" | tr "\n" " ")
@@ -146,7 +140,7 @@ EOF
 }
 
 options=$(getopt -o h \
-  -l help,image-name:,image-version:,ci-image-name:,ci-image-version:,executables:,commit-short-sha:,variants:,docker-target:,rust-toolchain-image-name:,rust-toolchain-image-tag:,commit-datetime:,commit-tag: -- "$@")
+  -l help,image-name:,image-version:,ci-image-name:,ci-image-version:,executables:,commit-short-sha:,variants:,rust-toolchain-image-name:,rust-toolchain-image-tag:,commit-datetime:,commit-tag: -- "$@")
 eval set - "$options"
 # parse options and flags
 while true; do
@@ -188,10 +182,6 @@ while true; do
       esac
     done
 
-    ;;
-  --docker-target)
-    shift
-    docker_target="$1"
     ;;
   --rust-toolchain-image-name)
     shift
@@ -257,7 +247,6 @@ docker build \
   --network host \
   -t "$build_image_name:$image_version" \
   -f build.Dockerfile \
-  --target "$docker_target" \
   --cache-from "$build_image_name:$image_version" \
   --build-arg "BASE_IMAGE=$ci_image_name" \
   --build-arg "BASE_IMAGE_VERSION=build:$ci_image_version" \
