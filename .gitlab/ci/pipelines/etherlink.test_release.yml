@@ -230,7 +230,6 @@ etherlink.docker:arm64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_BUILD_TARGET: without-evm-artifacts
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
     IMAGE_ARCH_PREFIX: arm64_
@@ -260,7 +259,6 @@ etherlink.docker:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_BUILD_TARGET: without-evm-artifacts
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
     IMAGE_ARCH_PREFIX: amd64_
