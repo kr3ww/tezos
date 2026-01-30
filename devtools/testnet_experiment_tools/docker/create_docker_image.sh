@@ -28,10 +28,8 @@ ci_image_name=${3:-$ci_image_name}
 ci_image_version=${4:-${arch}--$(./images/image_tag.sh images/ci)}
 executables=${5:-$(cat "$devtools_docker_dir"/executables)}
 commit_short_sha="${6:-$(git rev-parse --short HEAD)}"
-rust_toolchain_image_name="$7"
-rust_toolchain_image_tag="$8"
-commit_datetime="${9:-$(git show -s --pretty=format:%ci HEAD)}"
-commit_tag="${10:-$(git describe --tags --always)}"
+commit_datetime="${7:-$(git show -s --pretty=format:%ci HEAD)}"
+commit_tag="${8:-$(git describe --tags --always)}"
 
 build_image_name="${image_name}build"
 
@@ -52,8 +50,6 @@ docker build \
   --build-arg "GIT_SHORTREF=${commit_short_sha}" \
   --build-arg "GIT_DATETIME=${commit_datetime}" \
   --build-arg "GIT_VERSION=${commit_tag}" \
-  --build-arg "RUST_TOOLCHAIN_IMAGE_NAME=$rust_toolchain_image_name" \
-  --build-arg "RUST_TOOLCHAIN_IMAGE_TAG=$rust_toolchain_image_tag" \
   "$src_dir"
 
 echo "### Successfully built docker image: $build_image_name:$image_version"
