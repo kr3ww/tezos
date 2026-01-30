@@ -20,8 +20,6 @@ ci_image_version=${arch}--$(./images/image_tag.sh images/ci)
 executables=$(cat script-inputs/released-executables)
 commit_short_sha=$(git rev-parse --short HEAD)
 variants="debug bare minimal"
-rust_toolchain_image_name="us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/rust-toolchain"
-rust_toolchain_image_tag="master"
 commit_datetime=$(git show -s --pretty=format:%ci HEAD)
 commit_tag=$(git describe --tags --always)
 
@@ -34,8 +32,6 @@ Usage:  $(basename "$0") [-h|--help]
   [--ci-image-name <IMAGE_NAME> ]
   [--ci-image-version <IMAGE_TAG> ]
   [--variants VARIANTS]
-  [--rust-toolchain-image-name <IMAGE_NAME> ]
-  [--rust-toolchain-image-tag <IMAGE_TAG> ]
   [--executables <EXECUTABLES> ]
   [--commit-short-sha <COMMIT_SHA> ]
   [--commit-datetime <DATETIME> ]
@@ -62,15 +58,6 @@ DESCRIPTION
     images/image_tag.sh such that a version corresponding to the local checkout
     is used.
 
-    If TARGET is 'with-evm-artifacts' then EVM artifacts are
-    included. The image rust-toolchain is used to build these
-    artifacts, and is pulled from
-    RUST_TOOLCHAIN_IMAGE_NAME:RUST_TOOLCHAIN_IMAGE_TAG. By default,
-    RUST_TOOLCHAIN_IMAGE_NAME:RUST_TOOLCHAIN_IMAGE_TAG points to a
-    rust-toolchain image built from the latest commit on master. To
-    rebuild the rust-toolchain image locally, see ./images/README.md
-    and ./images/create_rust_toolchain_image.sh.
-
     The built distribution includes the set of executables defined by
     EXECUTABLES: for a set of valid values, see
     script-inputs/{released,experimental,dev}-executables. By default,
@@ -93,12 +80,6 @@ OPTIONS
 
         --ci-image-version CI_IMAGE_VERSION
             Version of the CI image.
-
-        --rust-toolchain-image-name RUST_TOOLCHAIN_IMAGE_NAME
-            Name of the rust-toolchain image.
-
-        --rust-toolchain-image-tag RUST_TOOLCHAIN_IMAGE_TAG
-            Tag of the rust-toolchain image.
 
     Image contents
         --executables EXECUTABLES
@@ -126,8 +107,6 @@ CURRENT VALUES
     CI_IMAGE_NAME: $ci_image_name
     CI_IMAGE_VERSION: $ci_image_version
     VARIANTS: $variants
-    RUST_TOOLCHAIN_IMAGE_NAME: $rust_toolchain_image_name
-    RUST_TOOLCHAIN_IMAGE_TAG: $rust_toolchain_image_tag
     EXECUTABLES: $(echo "$executables" | tr "\n" " ")
     COMMIT_SHORT_SHA: $commit_short_sha
     COMMIT_DATETIME: $commit_datetime
@@ -182,14 +161,6 @@ while true; do
       esac
     done
 
-    ;;
-  --rust-toolchain-image-name)
-    shift
-    rust_toolchain_image_name="$1"
-    ;;
-  --rust-toolchain-image-tag)
-    shift
-    rust_toolchain_image_tag="$1"
     ;;
   --commit-datetime)
     shift
@@ -254,8 +225,6 @@ docker build \
   --build-arg "GIT_SHORTREF=${commit_short_sha}" \
   --build-arg "GIT_DATETIME=${commit_datetime}" \
   --build-arg "GIT_VERSION=${commit_tag}" \
-  --build-arg "RUST_TOOLCHAIN_IMAGE_NAME=$rust_toolchain_image_name" \
-  --build-arg "RUST_TOOLCHAIN_IMAGE_TAG=$rust_toolchain_image_tag" \
   "$src_dir"
 
 echo "### Successfully built docker image: $build_image_name:$image_version"
