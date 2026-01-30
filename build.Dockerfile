@@ -1,7 +1,5 @@
 ARG BASE_IMAGE
 ARG BASE_IMAGE_VERSION
-ARG RUST_TOOLCHAIN_IMAGE_NAME
-ARG RUST_TOOLCHAIN_IMAGE_TAG
 
 # hadolint ignore=DL3006
 FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as without-evm-artifacts
@@ -56,24 +54,3 @@ RUN while read -r protocol; do \
     mkdir -p tezos/parameters/"$protocol"-parameters && \
     cp tezos/src/proto_"$(echo "$protocol" | tr - _)"/parameters/*.json tezos/parameters/"$protocol"-parameters; \
     done < tezos/script-inputs/active_protocol_versions
-
-FROM ${RUST_TOOLCHAIN_IMAGE_NAME}:${RUST_TOOLCHAIN_IMAGE_TAG} AS layer2-builder
-WORKDIR /home/tezos/
-RUN mkdir -p /home/tezos/evm_kernel
-COPY --chown=tezos:nogroup kernels.mk etherlink.mk evm_kernel/
-COPY --chown=tezos:nogroup src evm_kernel/src
-COPY --chown=tezos:nogroup sdk/rust evm_kernel/sdk/rust
-COPY --chown=tezos:nogroup etherlink evm_kernel/etherlink
-COPY --chown=tezos:nogroup contrib evm_kernel/contrib
-RUN make -C evm_kernel -f etherlink.mk build-deps \
-  && make -C evm_kernel -f etherlink.mk EVM_KERNEL_SKIP_BYTECODE=yes EVM_CONFIG=etherlink/config/dailynet.yaml evm_installer.wasm \
-  && make -C evm_kernel -f etherlink.mk EVM_KERNEL_SKIP_BYTECODE=yes evm_benchmark_kernel.wasm
-
-# We move the EVM kernel in the final image in a dedicated stage to parallelize
-# the two builder stages.
-FROM without-evm-artifacts as with-evm-artifacts
-COPY --from=layer2-builder --chown=tezos:nogroup /home/tezos/evm_kernel/evm_installer.wasm evm_kernel
-COPY --from=layer2-builder --chown=tezos:nogroup /home/tezos/evm_kernel/_evm_installer_preimages/ evm_kernel/_evm_installer_preimages
-COPY --from=layer2-builder --chown=tezos:nogroup /home/tezos/evm_kernel/evm_benchmark_kernel.wasm evm_kernel
-COPY --from=layer2-builder --chown=tezos:nogroup /home/tezos/evm_kernel/etherlink/config/benchmarking.yaml evm_kernel
-COPY --from=layer2-builder --chown=tezos:nogroup /home/tezos/evm_kernel/etherlink/config/benchmarking_sequencer.yaml evm_kernel
