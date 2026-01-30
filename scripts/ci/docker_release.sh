@@ -35,7 +35,7 @@ OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
   --ci-image-version "${ci_image_version}" \
   --executables "${OCTEZ_EXECUTABLES}" \
   --commit-short-sha "${CI_COMMIT_SHORT_SHA}" \
-  --docker-target "${DOCKER_BUILD_TARGET}"
+  --docker-target "without-evm-artifacts"
 
 # auth gitlab or dockerhub registry
 # notice the different namespace for gitlab and that we remove the `-`
