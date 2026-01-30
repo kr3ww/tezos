@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Prometheus
+open Octez_telemetry.Metrics.Compat
 
 (* The registry and the callback needs to be redefined because
    Prometheus always use the {!CollectRegistry.default}. However, if
@@ -46,7 +46,7 @@ type metrics_body = {body : string; content_type : string}
 let get_metrics () =
   let open Lwt_syntax in
   let+ data = CollectorRegistry.collect registry in
-  let body = Fmt.to_to_string Prometheus_app.TextFormat_0_0_4.output data in
+  let body = Fmt.to_to_string TextFormat_0_0_4.output data in
   {body; content_type = "text/plain; version=0.0.4"}
 
 module Cohttp (Server : Cohttp_lwt.S.Server) = struct
@@ -430,19 +430,19 @@ let record_blueprint_chunks_sent_on_inbox chunks =
 
 let inc_rpc_method ~name = Counter.inc_one (Rpc.method_ name)
 
-module Performance_metrics_config = struct
-  open Octez_performance_metrics
-
+module Performance_metrics_config : PerformanceMetrics.CONFIG = struct
   let registry = registry
 
   let subsystem = "evm_node"
 
   let directories =
     [
-      data_dir_element ~metrics_suffix:"store_sqlite" "store.sqlite";
-      data_dir_element ~metrics_suffix:"store_irmin" "store";
-      data_dir_element ~metrics_suffix:"wasm" "wasm_2_0_0";
-      data_dir_element ~metrics_suffix:"logs" "daily_logs";
+      PerformanceMetrics.data_dir_element
+        ~metrics_suffix:"store_sqlite"
+        "store.sqlite";
+      PerformanceMetrics.data_dir_element ~metrics_suffix:"store_irmin" "store";
+      PerformanceMetrics.data_dir_element ~metrics_suffix:"wasm" "wasm_2_0_0";
+      PerformanceMetrics.data_dir_element ~metrics_suffix:"logs" "daily_logs";
     ]
 end
 
@@ -452,18 +452,17 @@ end
 
 let performance_metrics : (module PERFORMANCE) Lazy.t =
   lazy
-    (let module M =
-       Octez_performance_metrics.Unix.Make (Performance_metrics_config) in
+    (let module M = PerformanceMetrics.Unix.Make (Performance_metrics_config) in
     (module M : PERFORMANCE))
 
 let listing () =
   let open Lwt_syntax in
-  let* support = Octez_performance_metrics.supports_performance_metrics () in
+  let* support = PerformanceMetrics.supports_performance_metrics () in
   (* If the host provides the necessary utils, we get performance metrics.
      To list them, we need to force the evaluation of the Performance module. *)
   if support then ignore (Lazy.force performance_metrics) ;
   let+ data = CollectorRegistry.(collect registry) in
-  let body = Fmt.to_to_string Prometheus_app.TextFormat_0_0_4.output data in
+  let body = Fmt.to_to_string TextFormat_0_0_4.output data in
   let metrics =
     String.split_on_char '\n' body
     |> List.filter (String.starts_with ~prefix:"#")

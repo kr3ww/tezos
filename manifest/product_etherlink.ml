@@ -362,11 +362,9 @@ let evm_node_lib_dev =
         octez_smart_rollup_lib |> open_;
         octez_smart_rollup_node_store_lib;
         evm_node_migrations;
-        prometheus_app;
         octez_dal_node_services;
         supported_installers;
         wasm_runtime;
-        performance_metrics;
         opentelemetry_lwt;
         octez_telemetry;
         lwt_domain;
