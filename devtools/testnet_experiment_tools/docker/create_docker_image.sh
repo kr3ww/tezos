@@ -28,11 +28,10 @@ ci_image_name=${3:-$ci_image_name}
 ci_image_version=${4:-${arch}--$(./images/image_tag.sh images/ci)}
 executables=${5:-$(cat "$devtools_docker_dir"/executables)}
 commit_short_sha="${6:-$(git rev-parse --short HEAD)}"
-docker_target="${7:-without-evm-artifacts}"
-rust_toolchain_image_name="$8"
-rust_toolchain_image_tag="$9"
-commit_datetime="${10:-$(git show -s --pretty=format:%ci HEAD)}"
-commit_tag="${11:-$(git describe --tags --always)}"
+rust_toolchain_image_name="$7"
+rust_toolchain_image_tag="$8"
+commit_datetime="${9:-$(git show -s --pretty=format:%ci HEAD)}"
+commit_tag="${10:-$(git describe --tags --always)}"
 
 build_image_name="${image_name}build"
 
@@ -46,7 +45,6 @@ echo "### Building tezos..."
 docker build \
   -t "$build_image_name:$image_version" \
   -f "$dockerfile" \
-  --target "$docker_target" \
   --cache-from "$build_image_name:$image_version" \
   --build-arg "BASE_IMAGE=$ci_image_name" \
   --build-arg "BASE_IMAGE_VERSION=build:$ci_image_version" \

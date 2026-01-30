@@ -4,7 +4,7 @@ ARG RUST_TOOLCHAIN_IMAGE_NAME
 ARG RUST_TOOLCHAIN_IMAGE_TAG
 
 # hadolint ignore=DL3006
-FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as without-evm-artifacts
+FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION}
 # use alpine /bin/ash and set pipefail.
 # see https://docs.docker.com/develop/develop-images/dockerfile_best-practices/#run
 SHELL ["/bin/ash", "-o", "pipefail", "-c"]
@@ -38,8 +38,10 @@ ENV GIT_DATETIME=${GIT_DATETIME}
 ENV GIT_VERSION=${GIT_VERSION}
 RUN opam exec -- make -j 20 -C tezos release OCTEZ_EXECUTABLES="${OCTEZ_EXECUTABLES}" OCTEZ_BIN_DIR=bin
 # Build the simulation-scenario tool
+# hadolint ignore=DL3059
 RUN opam exec -- make -j 20 -C tezos build-simulation-scenario OCTEZ_BIN_DIR=bin
 # Gather the parameters of all active protocols in 1 place
+# hadolint ignore=DL3059
 RUN while read -r protocol; do \
   mkdir -p tezos/parameters/"$protocol"-parameters && \
   cp tezos/src/proto_"$(echo "$protocol" | tr - _)"/parameters/*.json tezos/parameters/"$protocol"-parameters; \
