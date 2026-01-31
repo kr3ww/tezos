@@ -84,6 +84,10 @@ export COVERAGE_OUTPUT=_coverage_output
 export GCP_REGISTRY="${GCP_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry}"
 export GCP_PROTECTED_REGISTRY="us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry"
 
+# GCP registries for ci-docker, ci-release and Octez/Etherlink EVM node distribution images.
+export GCP_CI_REGISTRY="${GCP_CI_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/ci-registry}"
+export GCP_PROTECTED_CI_REGISTRY="${GCP_PROTECTED_CI_REGISTRY:-us-central1-docker.pkg.dev/nl-gitlab-runner/protected-ci-registry}"
+
 # Unprotected GCP Artifact Registry
 export GCP_PUBLIC_REGISTRY='us-central1-docker.pkg.dev/nl-gitlab-runner/registry'
 
