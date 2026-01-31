@@ -2,9 +2,18 @@
 
 set -eu
 
+current_dir=$(cd "$(dirname "${0}")" && pwd)
+
+# shellcheck source=scripts/ci/docker_registry.inc.sh
+. "$current_dir"/docker_registry.inc.sh
+
 # Read environment variables written by 'docker_registry_auth.sh' in
 # 'before_script'.
 . scripts/ci/docker.env
+
+# Apply registry transformation if applicable
+DOCKER_IMAGE_NAME=$(ensure_correct_image_registry "${DOCKER_IMAGE_NAME}")
+export DOCKER_IMAGE_NAME
 
 # Note: 'ci_image_name' is set in the variables section
 # of the top-level .gitlab-ci.yml.
