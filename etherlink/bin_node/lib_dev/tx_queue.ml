@@ -897,7 +897,7 @@ struct
               Tx_queue_events.injecting_transactions (List.length batch)
             in
             let* responses =
-              List.map_ep
+              List.map_es
                 (fun req ->
                   let*! response =
                     Websocket_client.send_jsonrpc_request ~timeout ws_client req
