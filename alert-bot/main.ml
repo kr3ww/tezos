@@ -21,21 +21,19 @@ let server_request_body_as_json (body: string HTTP.Server.body) =
 let () =
   (* This is dangerous because body could contain sensitive data.
      Hopefully, sensitive data is in the headers instead; we don't log headers. *)
-  if Log.verbose then (
-    (
-      HTTP.Client.on_request @@ fun { url; verb; headers = _; body } ->
-      Log.debug "send HTTP request" [ "url", S url; "verb", S (HTTP.show_verb verb) ]
-        ?extra: (
-          match body with
-            | "" -> None
-            | _ -> Some (body_as_json body)
-        )
-    );
-    (
-      HTTP.Client.on_response @@ fun { code; status = _; headers = _; body } ->
-      Log.debug "receive HTTP response" [ "code", I code ]
-        ~extra: (body_as_json body)
-    )
+  (
+    HTTP.Client.on_request @@ fun { url; verb; headers = _; body } ->
+    Log.debug "send HTTP request" [ "url", S url; "verb", S (HTTP.show_verb verb) ]
+      ?extra: (
+        match body with
+          | "" -> None
+          | _ -> Some (body_as_json body)
+      )
+  );
+  (
+    HTTP.Client.on_response @@ fun { code; status = _; headers = _; body } ->
+    Log.debug "receive HTTP response" [ "code", I code ]
+      ~extra: (body_as_json body)
   )
 
 let respond_ok json =
@@ -65,6 +63,20 @@ let check_slack_response ~cid (response: _ Slack.response) =
           Log.error "Slack error" [ "cid", I cid; "error", S error ]
         );
         respond_error 500 "internal server error" []
+    | Ok x ->
+        x
+
+let check_slack_response_only_log ~cid (response: _ Slack.response) =
+  (
+    Fun.flip List.iter response.warnings @@ fun warning ->
+    Log.warn "Slack warning" [ "cid", I cid; "warning", S warning ]
+  );
+  match response.response with
+    | Error [] ->
+        Log.error "Slack error" [ "cid", I cid ]
+    | Error errors ->
+        Fun.flip List.iter errors @@ fun error ->
+        Log.error "Slack error" [ "cid", I cid; "error", S error ]
     | Ok x ->
         x
 
@@ -302,16 +314,24 @@ let respond_to_post_slack_interactivity_mark_as_fixed
   with
     | `no_such_alert ->
         log ~level: Warning "no such alert";
-        respond_error 400 "no such alert" [
-          "alert_id", State.Alert_ID.encode alert_id;
-        ]
+        return @@ Some (
+          let open Slack.Simple_blocks in
+          [
+            rich_paragraph [
+              text "Sorry, alert ID ";
+              code (State.Alert_ID.show alert_id);
+              text " does not exist. Maybe it has been deleted.";
+            ]
+          ]
+        )
     | `already_fixed ->
         log "already fixed";
-        unit
+        return None
     | `ok ->
         log "ok";
         save ();
-        update_slack_messages ~cid alert_id
+        let* () = update_slack_messages ~cid alert_id in
+        return None
 
 let respond_to_post_slack_interactivity_assign
     ~cid ~alert_id ~triggered_by ~assignee ~channel =
@@ -329,16 +349,44 @@ let respond_to_post_slack_interactivity_assign
   match State.add_assignee alert_id ~triggered_by ~assignee with
     | `no_such_alert ->
         log ~level: Warning "no such alert";
-        respond_error 400 "no such alert" [
-          "alert_id", State.Alert_ID.encode alert_id;
-        ]
+        return @@ Some (
+          let open Slack.Simple_blocks in
+          [
+            rich_paragraph [
+              text "Sorry, alert ID ";
+              code (State.Alert_ID.show alert_id);
+              text " does not exist. Maybe it has been deleted.";
+            ]
+          ]
+        )
     | `already_assigned ->
         log "already assigned";
-        unit
+        return @@ Some (
+          let open Slack.Simple_blocks in
+          [
+            rich_paragraph [
+              user assignee;
+              text " is already assigned to this alert (alert ID: ";
+              code (State.Alert_ID.show alert_id);
+              text "). I will not send them a message to remind them."
+            ]
+          ]
+        )
     | `ok ->
         log "ok";
         save ();
-        update_slack_messages ~cid alert_id
+        let* () = update_slack_messages ~cid alert_id in
+        return @@ Some (
+          let open Slack.Simple_blocks in
+          [
+            rich_paragraph [
+              user assignee;
+              text " is now assigned to this alert (alert ID: ";
+              code (State.Alert_ID.show alert_id);
+              text "). I will tell them you think they should have a look.";
+            ]
+          ]
+        )
 
 let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
   match request.body with
@@ -380,21 +428,40 @@ let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
                           "channel", S name;
                         ]
                 in
-                match action_id, action with
-                  | "mark_as_fixed", Button { value; _ } ->
-                      let alert_id = State.Alert_ID.parse value in
-                      respond_to_post_slack_interactivity_mark_as_fixed ~cid
-                        ~alert_id ~triggered_by ~channel
-                  | "assign", Users_select { selected_user = assignee; _ } ->
-                      let alert_id =
-                        match action_parameters with
-                          | [ alert_id ] -> State.Alert_ID.parse alert_id
-                          | _ -> unrecognized_action_id ()
-                      in
-                      respond_to_post_slack_interactivity_assign ~cid
-                        ~alert_id ~triggered_by ~assignee ~channel
-                  | _ ->
-                      unrecognized_action_id ()
+                let* response_to_make =
+                  match action_id, action with
+                    | "mark_as_fixed", Button { value; _ } ->
+                        let alert_id = State.Alert_ID.parse value in
+                        respond_to_post_slack_interactivity_mark_as_fixed ~cid
+                          ~alert_id ~triggered_by ~channel
+                    | "assign", Users_select { selected_user = assignee; _ } ->
+                        let alert_id =
+                          match action_parameters with
+                            | [ alert_id ] -> State.Alert_ID.parse alert_id
+                            | _ -> unrecognized_action_id ()
+                        in
+                        respond_to_post_slack_interactivity_assign ~cid
+                          ~alert_id ~triggered_by ~assignee ~channel
+                    | _ ->
+                        unrecognized_action_id ()
+                in
+                match response_to_make with
+                  | None ->
+                      unit
+                  | Some response_to_make ->
+                      match payload.response_url with
+                        | None ->
+                            Log.warn "no response URL" [ "cid", I cid ];
+                            unit
+                        | Some response_url ->
+                            let* response_to_response =
+                              Slack.Interactivity.respond response_url {
+                                fallback_text = None;
+                                blocks = response_to_make;
+                              }
+                            in
+                            check_slack_response_only_log ~cid response_to_response;
+                            unit
               in
               respond_ok @@ `O []
 

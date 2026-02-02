@@ -5,6 +5,13 @@
 
 open Misc
 
+(** Whether to show a response to everyone or not.
+
+    See: https://docs.slack.dev/interactivity/implementing-slash-commands/#responding_to_commands *)
+type response_type =
+  | Ephemeral (** Only show to the user that typed the slash command. *)
+  | In_channel (** Show the slash command and the response to everyone. *)
+
 module TS:
 sig
   (** Slack timestamps.
@@ -381,6 +388,9 @@ sig
   (** Get the [action_id] field of an {!action}. *)
   val action_id: action -> string
 
+  (** URLs where one can send responses to interactions. *)
+  type response_url
+
   (** Interaction payloads. *)
   type payload =
     {
@@ -390,6 +400,7 @@ sig
       token: string;
       channel: channel option;
       actions: action list;
+      response_url: response_url option;
     }
 
   (** Decode the body received on the request URL.
@@ -400,6 +411,19 @@ sig
       Warning: interaction payloads contain the application verification token.
       You should thus probably not log them. Although, those tokens are deprecated. *)
   val decode_body: string -> (payload, string) result
+
+  (** Send a response to an interaction.
+
+      If [replace_original] is set to [true], Slack will modify the original message
+      instead of creating a new one. This is actually the default behavior of the Slack API;
+      but this function uses a default value of [false].
+
+      [response_type] defaults to [Ephemeral].
+
+      One has 30 minutes to send a response.
+      Sending a response is not mandatory. *)
+  val respond: ?replace_original: bool -> ?response_type: response_type ->
+    response_url -> Chat.blocks -> unit response Lwt.t
 end
 
 module Slash:
@@ -430,13 +454,6 @@ sig
       Warning: interaction payloads contain the application verification token.
       You should thus probably not log them. Although, those tokens are deprecated. *)
   val decode_body: string -> [> `ok of command | `missing_key of string ]
-
-  (** Whether to show a response to everyone or not.
-
-      See: https://docs.slack.dev/interactivity/implementing-slash-commands/#responding_to_commands *)
-  type response_type =
-    | Ephemeral (** Only show to the user that typed the slash command. *)
-    | In_channel (** Show the slash command and the response to everyone. *)
 
   (** Encode a response.
 
@@ -496,6 +513,12 @@ sig
 
   (** Same as {!code} but using format strings. *)
   val codef: ('a, unit, string, Rich_text.element) format4 -> 'a
+
+  (** Make a channel link. *)
+  val channel: Channel_ID.t -> Rich_text.element
+
+  (** Make a user link. *)
+  val user: User_ID.t -> Rich_text.element
 end
 
 (** Verify an HTTP request that is supposed to come from Slack. *)

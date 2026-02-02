@@ -103,6 +103,14 @@ let parse_response (response: HTTP.Client.response) decode =
             | value ->
                 { warnings; response = Ok value }
 
+type response_type =
+  | Ephemeral
+  | In_channel
+
+let encode_response_type = function
+  | Ephemeral -> `String "ephemeral"
+  | In_channel -> `String "in_channel"
+
 module TS =
 struct
   type t = TS of string [@@unboxed]
@@ -807,6 +815,8 @@ struct
     | Button { action_id; _ }
     | Users_select { action_id; _ } -> action_id
 
+  type response_url = Response_URL of string [@@unboxed]
+
   type payload =
     {
       type_: string;
@@ -815,6 +825,7 @@ struct
       token: string;
       channel: channel option;
       actions: action list;
+      response_url: response_url option;
     }
 
   let decode_payload json =
@@ -829,6 +840,11 @@ struct
           | None -> []
           | Some json -> json |> JSON.as_list |> List.map decode_action
       );
+      response_url =
+        JSON.(
+          json |-> "response_url" |> as_opt
+          |> Option.map (fun x -> Response_URL (as_string x))
+        );
     }
 
   let decode_body body =
@@ -842,6 +858,20 @@ struct
                 Error "payload is not valid JSON"
             | json ->
                 Ok (decode_payload json)
+
+  let respond ?(replace_original = false) ?(response_type = Ephemeral)
+      (Response_URL response_url) blocks =
+    let body: JSON.u =
+      `O (
+        ("replace_original", `Bool replace_original) ::
+        ("response_type", encode_response_type response_type) ::
+        Chat.encode_blocks blocks
+      )
+    in
+    let* response =
+      HTTP.Client.post_json ~url: response_url ~body ()
+    in
+    return (parse_response response (fun _ -> ()))
 
 end
 
@@ -880,14 +910,6 @@ struct
     with Missing key ->
       `missing_key key
 
-  type response_type =
-    | Ephemeral
-    | In_channel
-
-  let encode_response_type = function
-    | Ephemeral -> `String "ephemeral"
-    | In_channel -> `String "in_channel"
-
   (* For now we only support blocks, because the documentation is not very clear.
      Ideally we would reuse type [message_contents],
      but the only clear examples in the documentation use either
@@ -918,6 +940,8 @@ struct
   let emphf x = Printf.ksprintf emph x
   let code x = Rich_text.text x ~code: true
   let codef x = Printf.ksprintf code x
+  let channel x = Rich_text.channel x
+  let user x = Rich_text.user x
 end
 
 let hmac_sha256_hex ~secret plaintext =
