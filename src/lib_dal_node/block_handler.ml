@@ -605,7 +605,6 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
   let* () =
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/8218
        Generalize for multiple lags *)
-    let*? () = Node_context.assert_single_lag ctxt in
     (check_attesters_attested
        ctxt
        committees
