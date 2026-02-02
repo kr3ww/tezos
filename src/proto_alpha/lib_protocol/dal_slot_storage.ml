@@ -237,6 +237,7 @@ let newly_attested_to_bitset ~number_of_slots ~attestation_lags ~current_level
             ~number_of_slots
             ~number_of_lags
             ~lag_index
+            ~assert_singleton:()
             slot_index)
         bitset
         slot_indices)
