@@ -4508,108 +4508,110 @@ let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
         Node.RPC.call node
         @@ RPC.get_chain_block_metadata ~block:(string_of_int attested_level) ()
       in
-      (if attested_level <= migration_level then (
-         let number_of_lags = List.length dal_parameters.attestation_lags in
-         log_step
-           "Checking that level %d which is before migration is considered as \
-            attested"
-           attested_level ;
-         Check.is_true
-           ((function
-              | None -> false
-              | Some str ->
-                  let vec =
-                    (Dal.Slot_availability.decode
-                       migrate_from
-                       dal_parameters
-                       str).(number_of_lags - 1)
-                  in
-                  Array.length vec > slot_index && vec.(slot_index))
-              metadata.RPC.dal_attestation)
-           ~__LOC__
-           ~error_msg:"Slot before migration is expected to be attested")
-       else if attested_level = migration_level + 1 then (
-         let number_of_lags = List.length dal_parameters.attestation_lags in
-         log_step
-           "Checking that migration level %d is not considered as DAL attested \
-            (as it is not attested at all)"
-           attested_level ;
-         Check.is_false
-           ((function
-              | None -> false
-              | Some str ->
-                  let vec =
-                    (Dal.Slot_availability.decode
-                       migrate_from
-                       dal_parameters
-                       str).(number_of_lags - 1)
-                  in
-                  Array.fold_left ( || ) false vec)
-              metadata.dal_attestation)
-           ~__LOC__
-           ~error_msg:"The migration level block is not supposed to be attested")
-       else if attested_level <= migration_level + new_lag then (
-         let number_of_lags = List.length new_dal_parameters.attestation_lags in
-         log_step
-           "Checking that level %d which is after migration but refers to a \
-            publication before is attested only if the attestation_level did \
-            not change between the 2 protocols."
-           attested_level ;
-         if new_lag = old_lag then
-           Check.is_true
-             ((function
-                | None -> false
-                | Some str ->
-                    let vec =
-                      (Dal.Slot_availability.decode
-                         migrate_to
-                         new_dal_parameters
-                         str).(number_of_lags - 1)
-                    in
-                    Array.length vec > slot_index && vec.(slot_index))
-                metadata.dal_attestation)
-             ~__LOC__
-             ~error_msg:
-               "Slot published before migration is expected to be attested \
-                after migration"
-         else
-           Check.is_false
-             ((function
-                | None -> true
-                | Some str ->
-                    let vec =
-                      (Dal.Slot_availability.decode
-                         migrate_to
-                         dal_parameters
-                         str).(number_of_lags - 1)
-                    in
-                    Array.fold_left ( || ) false vec)
-                metadata.dal_attestation)
-             ~__LOC__
-             ~error_msg:
-               "Slot published before migration is expected to not be attested \
-                after migration")
-       else
-         let number_of_lags = List.length new_dal_parameters.attestation_lags in
-         log_step
-           "Checking that level %d which is after migration and refers to a \
-            publication after migration is considered as attested"
-           attested_level ;
-         Check.is_true
-           ((function
-              | None -> false
-              | Some str ->
-                  let vec =
-                    (Dal.Slot_availability.decode
-                       migrate_to
-                       new_dal_parameters
-                       str).(number_of_lags - 1)
-                  in
-                  vec.(slot_index))
-              metadata.dal_attestation)
-           ~__LOC__
-           ~error_msg:
-             "Slot published after migration is expected to be attested") ;
+      let protocol, dal_parameters =
+        if attested_level > migration_level then (migrate_to, new_dal_parameters)
+        else (migrate_from, dal_parameters)
+      in
+      if attested_level <= migration_level then (
+        log_step
+          "Checking that level %d which is before migration is considered as \
+           attested"
+          attested_level ;
+        Check.is_true
+          ((function
+             | None -> false
+             | Some str ->
+                 let attestation_array =
+                   Dal.Slot_availability.decode protocol dal_parameters str
+                 in
+                 Array.exists
+                   (fun vec ->
+                     Array.length vec > slot_index && vec.(slot_index))
+                   attestation_array)
+             metadata.RPC.dal_attestation)
+          ~__LOC__
+          ~error_msg:
+            "Slot before migration is expected to be attested at some lag")
+      else if attested_level = migration_level + 1 then (
+        log_step
+          "Checking that migration level %d is not considered as DAL attested \
+           (as it is not attested at all)"
+          attested_level ;
+        Check.is_false
+          ((function
+             | None -> false
+             | Some str ->
+                 let attestation_array =
+                   Dal.Slot_availability.decode protocol dal_parameters str
+                 in
+                 Array.exists
+                   (fun vec -> Array.fold_left ( || ) false vec)
+                   attestation_array)
+             metadata.dal_attestation)
+          ~__LOC__
+          ~error_msg:
+            "The migration level block is not supposed to be attested at any \
+             lag")
+      else if attested_level <= migration_level + new_lag then (
+        log_step
+          "Checking that level %d which is after migration but refers to a \
+           publication before is attested only if the attestation_level did \
+           not change between the 2 protocols."
+          attested_level ;
+        if new_lag = old_lag then
+          Check.is_true
+            ((function
+               | None -> false
+               | Some str ->
+                   let attestation_array =
+                     Dal.Slot_availability.decode protocol dal_parameters str
+                   in
+                   Array.exists
+                     (fun vec ->
+                       Array.length vec > slot_index && vec.(slot_index))
+                     attestation_array)
+               metadata.dal_attestation)
+            ~__LOC__
+            ~error_msg:
+              "Slot published before migration is expected to be attested \
+               after migration at some lag"
+        else
+          Check.is_false
+            ((function
+               | None -> true
+               | Some str ->
+                   let attestation_array =
+                     Dal.Slot_availability.decode protocol dal_parameters str
+                   in
+                   Array.exists
+                     (fun vec -> Array.fold_left ( || ) false vec)
+                     attestation_array)
+               metadata.dal_attestation)
+            ~__LOC__
+            ~error_msg:
+              "Slot published before migration is expected to not be attested \
+               after migration at any lag")
+      else (
+        log_step
+          "Checking that level %d which is after migration and refers to a \
+           publication after migration is considered as attested"
+          attested_level ;
+        Check.is_true
+          ((function
+             | None -> false
+             | Some str ->
+                 let attestation_array =
+                   Dal.Slot_availability.decode protocol dal_parameters str
+                 in
+                 Array.exists
+                   (fun vec ->
+                     Array.length vec > slot_index && vec.(slot_index))
+                   attestation_array)
+             metadata.dal_attestation)
+          ~__LOC__
+          ~error_msg:
+            "Slot published after migration is expected to be attested at some \
+             lag") ;
       unit
     in
     let rec loop attested_level =
