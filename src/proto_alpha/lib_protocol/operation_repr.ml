@@ -1503,7 +1503,7 @@ module Encoding = struct
                (dynamic_size inlined_consensus_operation_encoding))
             (req "consensus_slot" Slot_repr.encoding)
             (req "slot_index" Dal_slot_index_repr.encoding)
-            (req "lag_index" Data_encoding.uint8)
+            (opt "lag_index" Data_encoding.uint8)
             (req "shard_with_proof" Dal_slot_repr.Shard_with_proof.encoding);
         select =
           (function
@@ -1522,23 +1522,36 @@ module Encoding = struct
             ( Consensus_op attestation,
               consensus_slot,
               slot_index,
-              lag_index,
+              Some lag_index,
               shard_with_proof ));
         inj =
-          (fun ( Consensus_op attestation,
-                 consensus_slot,
-                 slot_index,
-                 lag_index,
-                 shard_with_proof )
-             ->
-            Dal_entrapment_evidence
-              {
-                attestation;
-                consensus_slot;
-                slot_index;
-                lag_index;
-                shard_with_proof;
-              });
+          (function
+          | ( Consensus_op attestation,
+              consensus_slot,
+              slot_index,
+              Some lag_index,
+              shard_with_proof ) ->
+              Dal_entrapment_evidence
+                {
+                  attestation;
+                  consensus_slot;
+                  slot_index;
+                  lag_index;
+                  shard_with_proof;
+                }
+          | ( Consensus_op attestation,
+              consensus_slot,
+              slot_index,
+              None,
+              shard_with_proof ) ->
+              Dal_entrapment_evidence
+                {
+                  attestation;
+                  consensus_slot;
+                  slot_index;
+                  lag_index = 4 (* `attestation_lag - 1` *);
+                  shard_with_proof;
+                });
       }
 
   let manager_encoding =
