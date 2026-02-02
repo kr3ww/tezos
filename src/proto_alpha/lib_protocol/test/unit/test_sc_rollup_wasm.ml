@@ -213,7 +213,7 @@ let test_output () =
 
   let*! dummy = Context.init "/tmp" in
   let dummy_context = Context.empty dummy in
-  let (empty_tree : Wasm.tree) = Context.Tree.empty dummy_context in
+  let (empty_tree : Wasm.state) = Context.Tree.empty dummy_context in
   let parsed = Parse.string_to_module modul in
   let parsed =
     match parsed.it with Script.Textual m -> m | _ -> assert false
