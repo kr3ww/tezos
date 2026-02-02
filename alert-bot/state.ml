@@ -38,6 +38,14 @@ type config =
 
 type via = Slack | GitLab | API
 
+type recommendation =
+  {
+    timestamp: Time.stamp;
+    recommender: Slack.User_ID.t;
+    recommendee: Slack.User_ID.t;
+    message_id: Slack.Message_ID.t;
+  }
+
 type outgoing_alert =
   {
     timestamp: Time.stamp;
@@ -45,6 +53,7 @@ type outgoing_alert =
     via: via;
     text: string;
     messages: Slack.Message_ID.t list;
+    recommendations: recommendation list;
     assignees: metadata Slack.User_ID.Map.t;
     fixed_by: metadata Slack.User_ID.Map.t;
   }
@@ -116,14 +125,31 @@ let decode_via (json: JSON.t): via =
     | "api" -> API
     | _ -> JSON.error json "invalid via"
 
+let encode_recommendation { timestamp; recommender; recommendee; message_id }: JSON.u =
+  `O [
+    "timestamp", Time.encode_stamp timestamp;
+    "recommender", Slack.User_ID.encode recommender;
+    "recommendee", Slack.User_ID.encode recommendee;
+    "message_id", Slack.Message_ID.encode message_id;
+  ]
+
+let decode_recommendation (json: JSON.t) =
+  {
+    timestamp = JSON.(json |-> "timestamp" |> Time.decode_stamp);
+    recommender = JSON.(json |-> "recommender" |> Slack.User_ID.decode);
+    recommendee = JSON.(json |-> "recommendee" |> Slack.User_ID.decode);
+    message_id = JSON.(json |-> "message_id" |> Slack.Message_ID.decode);
+  }
+
 let encode_outgoing_alert
-    { timestamp; sender; via; text; messages; assignees; fixed_by }: JSON.u =
+    { timestamp; sender; via; text; messages; recommendations; assignees; fixed_by }: JSON.u =
   `O [
     "timestamp", Time.encode_stamp timestamp;
     "sender", Slack.User_ID.encode sender;
     "via", encode_via via;
     "text", `String text;
     "messages", `A (List.map Slack.Message_ID.encode messages);
+    "recommendation", `A (List.map encode_recommendation recommendations);
     "assignees", Slack.User_ID.Map.encode encode_metadata assignees;
     "fixed_by", Slack.User_ID.Map.encode encode_metadata fixed_by;
   ]
@@ -135,6 +161,8 @@ let decode_outgoing_alert json =
     via = JSON.(json |-> "via" |> decode_via);
     text = JSON.(json |-> "text" |> as_string);
     messages = JSON.(json |-> "messages" |> as_list |> List.map Slack.Message_ID.decode);
+    recommendations =
+      JSON.(json |-> "recommendations" |> as_list |> List.map decode_recommendation);
     assignees = JSON.(json |-> "assignees" |> Slack.User_ID.Map.decode decode_metadata);
     fixed_by = JSON.(json |-> "fixed_by" |> Slack.User_ID.Map.decode decode_metadata);
   }
@@ -212,6 +240,15 @@ let load () =
 
 (********************************** LOGIC *************************************)
 
+module Recommendation =
+struct
+  type t = recommendation
+  let timestamp (recommendation: t) = recommendation.timestamp
+  let recommender (recommendation: t) = recommendation.recommender
+  let recommendee (recommendation: t) = recommendation.recommendee
+  let message_id (recommendation: t) = recommendation.message_id
+end
+
 module Outgoing_alert =
 struct
   type t = outgoing_alert
@@ -220,6 +257,7 @@ struct
   let via alert = alert.via
   let text alert = alert.text
   let messages alert = alert.messages
+  let recommendations alert = alert.recommendations
 
   let assignees alert =
     List.sort' (Slack.User_ID.Map.bindings alert.assignees) @@ fun (_, a) (_, b) ->
@@ -439,6 +477,7 @@ let alert alert_id ~sender ~via ~text =
               via;
               text;
               messages = [];
+              recommendations = [];
               assignees = Slack.User_ID.Map.empty;
               fixed_by = Slack.User_ID.Map.empty;
             }
@@ -464,29 +503,64 @@ let add_message alert_id message_id =
         `ok
 
 let add_assignee alert_id ~triggered_by ~assignee =
+  match Alert_ID.Map.find_opt alert_id state.config.alerts with
+    | None ->
+        `no_such_alert
+    | Some _alert_config ->
+        match Alert_ID.Map.find_opt alert_id state.state.last_sent with
+          | None ->
+              `no_such_alert
+          | Some alert ->
+              if not (Slack.User_ID.Map.is_empty alert.fixed_by) then
+                `already_fixed
+              else
+                match Slack.User_ID.Map.find_opt assignee alert.assignees with
+                  | Some _ ->
+                      `already_assigned
+                  | None ->
+                      let now = Time.now () in
+                      let alert =
+                        {
+                          alert with
+                            assignees =
+                              Slack.User_ID.Map.add assignee
+                                { timestamp = now; user = triggered_by }
+                                alert.assignees
+                        }
+                      in
+                      state.state <- {
+                        state.state with
+                          last_sent =
+                            Alert_ID.Map.add alert_id
+                              alert
+                              state.state.last_sent
+                      };
+                      `ok_recommend alert
+
+let add_recommendation alert_id ~recommender ~recommendee message_id =
   match Alert_ID.Map.find_opt alert_id state.state.last_sent with
     | None ->
         `no_such_alert
-    | Some alert ->
-        match Slack.User_ID.Map.find_opt assignee alert.assignees with
-          | Some _ ->
-              `already_assigned
-          | None ->
-              let now = Time.now () in
-              state.state <- {
-                state.state with
-                  last_sent =
-                    Alert_ID.Map.add alert_id
-                      {
-                        alert with
-                          assignees =
-                            Slack.User_ID.Map.add assignee
-                              { timestamp = now; user = triggered_by }
-                              alert.assignees
-                      }
-                      state.state.last_sent
-              };
-              `ok
+    | Some outgoing_alert ->
+        let recommendation =
+          {
+            timestamp = Time.now ();
+            recommender;
+            recommendee;
+            message_id;
+          }
+        in
+        let outgoing_alert =
+          {
+            outgoing_alert with
+              recommendations = recommendation :: outgoing_alert.recommendations
+          }
+        in
+        state.state <- {
+          state.state with
+            last_sent = Alert_ID.Map.add alert_id outgoing_alert state.state.last_sent
+        };
+        `ok
 
 let mark_as_fixed alert_id ~triggered_by ~fixed_by =
   match Alert_ID.Map.find_opt alert_id state.state.last_sent with

@@ -936,8 +936,11 @@ struct
   let list l = Chat.Rich_text (Rich_text.make [ Rich_text.list l ])
   let text x = Rich_text.text x
   let textf x = Printf.ksprintf text x
-  let emph x = Rich_text.text x ~italic: true
-  let emphf x = Printf.ksprintf emph x
+  let emoji x = Rich_text.emoji x
+  let italic x = Rich_text.text x ~italic: true
+  let italicf x = Printf.ksprintf italic x
+  let bold x = Rich_text.text x ~bold: true
+  let boldf x = Printf.ksprintf bold x
   let code x = Rich_text.text x ~code: true
   let codef x = Printf.ksprintf code x
   let channel x = Rich_text.channel x

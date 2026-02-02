@@ -23,6 +23,15 @@ type metadata =
 
 type via = Slack | GitLab | API
 
+module Recommendation:
+sig
+  type t
+  val timestamp: t -> Time.stamp
+  val recommender: t -> Slack.User_ID.t
+  val recommendee: t -> Slack.User_ID.t
+  val message_id: t -> Slack.Message_ID.t
+end
+
 module Outgoing_alert:
 sig
   type t
@@ -31,6 +40,7 @@ sig
   val via: t -> via
   val text: t -> string
   val messages: t -> Slack.Message_ID.t list
+  val recommendations: t -> Recommendation.t list
   val assignees: t -> (Slack.User_ID.t * metadata) list
   val last_assignee: t -> Slack.User_ID.t option
   val fixed_by: t -> (Slack.User_ID.t * metadata) list
@@ -96,7 +106,16 @@ val alert: Alert_ID.t -> sender: Slack.User_ID.t -> via: via -> text: string ->
 val add_message: Alert_ID.t -> Slack.Message_ID.t -> [> `no_such_alert | `ok ]
 
 val add_assignee: Alert_ID.t -> triggered_by: Slack.User_ID.t -> assignee: Slack.User_ID.t ->
-  [> `already_assigned | `no_such_alert | `ok ]
+  [> `already_fixed
+  | `already_assigned
+  | `no_such_alert
+  | `ok_recommend of Outgoing_alert.t ]
+
+val add_recommendation:
+  Alert_ID.t ->
+  recommender: Slack.User_ID.t ->
+  recommendee: Slack.User_ID.t ->
+  Slack.Message_ID.t -> [> `no_such_alert | `ok ]
 
 val mark_as_fixed: Alert_ID.t -> triggered_by: Slack.User_ID.t -> fixed_by: Slack.User_ID.t ->
   [> `already_fixed | `no_such_alert | `ok ]

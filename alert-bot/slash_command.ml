@@ -287,7 +287,7 @@ struct
           "Alerts will not be posted on Slack if another alert \
            with the same Alert ID was already posted on Slack recently \
            and was not marked as fixed. The ";
-        emph "cooldown";
+        italic "cooldown";
         text
           " determines how recently the previous alert must be \
            for an alert to be ignored. To avoid alert fatigue, \

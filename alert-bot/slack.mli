@@ -502,11 +502,22 @@ sig
   (** Same as {!text} but using format strings. *)
   val textf: ('a, unit, string, Rich_text.element) format4 -> 'a
 
-  (** Make italic text. *)
-  val emph: string -> Rich_text.element
+  (** Make an emoji.
 
-  (** Same as {!emph} but using format strings. *)
-  val emphf: ('a, unit, string, Rich_text.element) format4 -> 'a
+      Example: [emoji "wave::skin-tone-2"] *)
+  val emoji: string -> Rich_text.element
+
+  (** Make italic text. *)
+  val italic: string -> Rich_text.element
+
+  (** Same as {!italic} but using format strings. *)
+  val italicf: ('a, unit, string, Rich_text.element) format4 -> 'a
+
+  (** Make bold text. *)
+  val bold: string -> Rich_text.element
+
+  (** Same as {!bold} but using format strings. *)
+  val boldf: ('a, unit, string, Rich_text.element) format4 -> 'a
 
   (** Make monospace text. *)
   val code: string -> Rich_text.element

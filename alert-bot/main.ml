@@ -73,21 +73,25 @@ let check_slack_response_only_log ~cid (response: _ Slack.response) =
   );
   match response.response with
     | Error [] ->
-        Log.error "Slack error" [ "cid", I cid ]
+        Log.error "Slack error" [ "cid", I cid ];
+        Error ()
     | Error errors ->
-        Fun.flip List.iter errors @@ fun error ->
-        Log.error "Slack error" [ "cid", I cid; "error", S error ]
+        (
+          Fun.flip List.iter errors @@ fun error ->
+          Log.error "Slack error" [ "cid", I cid; "error", S error ]
+        );
+        Error ()
     | Ok x ->
-        x
+        Ok x
 
-let comma_and list =
-  match List.rev list with
-    | [] ->
-        ""
-    | [ solo ] ->
-        solo
-    | last :: penultimate :: firsts_rev ->
-        String.concat ", " (List.rev_append firsts_rev [ penultimate ^ " and " ^ last ])
+(* let comma_and list = *)
+(*   match List.rev list with *)
+(*     | [] -> *)
+(*         "" *)
+(*     | [ solo ] -> *)
+(*         solo *)
+(*     | last :: penultimate :: firsts_rev -> *)
+(*         String.concat ", " (List.rev_append firsts_rev [ penultimate ^ " and " ^ last ]) *)
 
 let rich_comma_and list =
   match List.rev list with
@@ -113,42 +117,56 @@ let rich_comma_and_recipients (list: Slack.Recipient.t list) =
   | Channel_ID channel_id -> RT.channel channel_id
   | User_ID user_id -> RT.user user_id
 
-let make_slack_alert_message_blocks
+let make_slack_alert_message_blocks ?recommender
     (alert_id: State.Alert_ID.t) (alert: State.Outgoing_alert.t) =
-  let fixed_by =
-    State.Outgoing_alert.fixed_by alert
-    |> List.map fst
-    |> List.map Slack.User_ID.show
-    |> List.map (Printf.sprintf "<@%s>")
-  in
+  let fixed_by = State.Outgoing_alert.fixed_by alert |> List.map fst in
   let text = State.Outgoing_alert.text alert in
-  let announcement = sf "*Alert* (_%s_): %s" (State.Alert_ID.show alert_id) text in
-  [
-    Slack.Chat.markdown_section announcement;
-    (
-      match fixed_by with
-        | [] ->
-            Slack.Chat.actions [
-              Slack.Chat.plain_text_button "Mark as Fixed"
-                ~value: (State.Alert_ID.show alert_id)
-                ~action_id: "mark_as_fixed";
-              Slack.Chat.users_select ()
-                ~placeholder: "Select assignee"
-                ~action_id: ("assign|" ^ State.Alert_ID.show alert_id)
-                ?initial_user: (State.Outgoing_alert.last_assignee alert)
+  let recommender_section: Slack.Chat.block list =
+    match recommender with
+      | None ->
+          []
+      | Some recommender ->
+          [
+            SB.rich_paragraph [
+              SB.user recommender;
+              SB.text " thinks you should have a look at the following alert.";
             ]
-        | _ :: _ ->
-            (* Slack needs a space before the dot to detect the username correctly.
-               Not before commas though. *)
-            Slack.Chat.markdown_section
-              (":large_green_circle: Marked as fixed by " ^ comma_and fixed_by ^ " .")
-    );
-  ]
+          ]
+  in
+  let text_section: Slack.Chat.block =
+    SB.rich_paragraph [
+      SB.bold "Alert";
+      SB.text " (";
+      SB.italic (State.Alert_ID.show alert_id);
+      (* TODO: parse markdown? At least links. *)
+      SB.textf "): %s" text;
+    ]
+  in
+  let button_section: Slack.Chat.block =
+    match fixed_by with
+      | [] ->
+          Slack.Chat.actions [
+            Slack.Chat.plain_text_button "Mark as Fixed"
+              ~value: (State.Alert_ID.show alert_id)
+              ~action_id: "mark_as_fixed";
+            Slack.Chat.users_select ()
+              ~placeholder: "Select assignee"
+              ~action_id: ("assign|" ^ State.Alert_ID.show alert_id)
+              ?initial_user: (State.Outgoing_alert.last_assignee alert)
+          ]
+      | _ :: _ ->
+          SB.rich_paragraph [
+            SB.emoji "large_green_circle";
+            SB.text " Marked as fixed by ";
+            rich_comma_and (List.map SB.user fixed_by);
+          ]
+  in
+  recommender_section @ text_section :: button_section :: []
 
-let make_slack_alert_message alert_id alert =
+let make_slack_alert_message ?recommender alert_id alert =
   Slack.Chat.Blocks {
     fallback_text = Some (State.Outgoing_alert.text alert);
-    blocks = make_slack_alert_message_blocks alert_id alert;
+    blocks = make_slack_alert_message_blocks ?recommender alert_id alert;
   }
 
 let update_slack_messages ~cid alert_id =
@@ -158,8 +176,20 @@ let update_slack_messages ~cid alert_id =
           [ "cid", I cid; "alert_id", S (State.Alert_ID.show alert_id) ];
         unit
     | Some alert ->
-        let message_contents = make_slack_alert_message alert_id alert in
-        Fun.flip Lwt_list.iter_s (State.Outgoing_alert.messages alert) @@ fun message_id ->
+        (* Update regular messages. *)
+        let* () =
+          let message_contents = make_slack_alert_message alert_id alert in
+          Fun.flip Lwt_list.iter_s (State.Outgoing_alert.messages alert) @@ fun message_id ->
+          let* response = Slack.Chat.update message_id message_contents in
+          check_slack_response ~cid response;
+          unit
+        in
+        (* Update recommendations. *)
+        Fun.flip Lwt_list.iter_s (State.Outgoing_alert.recommendations alert)
+        @@ fun recommendation ->
+        let recommender = State.Recommendation.recommender recommendation in
+        let message_id = State.Recommendation.message_id recommendation in
+        let message_contents = make_slack_alert_message ~recommender alert_id alert in
         let* response = Slack.Chat.update message_id message_contents in
         check_slack_response ~cid response;
         unit
@@ -359,6 +389,18 @@ let respond_to_post_slack_interactivity_assign
             ]
           ]
         )
+    | `already_fixed ->
+        log ~level: Warning "already fixed";
+        return @@ Some (
+          let open Slack.Simple_blocks in
+          [
+            rich_paragraph [
+              text "Sorry, alert ID ";
+              code (State.Alert_ID.show alert_id);
+              text " is already fixed. Maybe I failed to update the message.";
+            ]
+          ]
+        )
     | `already_assigned ->
         log "already assigned";
         return @@ Some (
@@ -366,27 +408,59 @@ let respond_to_post_slack_interactivity_assign
           [
             rich_paragraph [
               user assignee;
-              text " is already assigned to this alert (alert ID: ";
+              text " is already assigned to this alert (";
               code (State.Alert_ID.show alert_id);
               text "). I will not send them a message to remind them."
             ]
           ]
         )
-    | `ok ->
-        log "ok";
+    | `ok_recommend alert -> (
+        log "assigned alert, recommend";
         save ();
         let* () = update_slack_messages ~cid alert_id in
-        return @@ Some (
-          let open Slack.Simple_blocks in
-          [
-            rich_paragraph [
-              user assignee;
-              text " is now assigned to this alert (alert ID: ";
-              code (State.Alert_ID.show alert_id);
-              text "). I will tell them you think they should have a look.";
-            ]
-          ]
-        )
+        let* response_to_recommendation =
+          Slack.Chat.post_message (User_ID assignee) @@
+          make_slack_alert_message ~recommender: triggered_by
+            alert_id alert
+        in
+        match check_slack_response_only_log ~cid response_to_recommendation with
+          | Error () ->
+              return @@ Some (
+                let open Slack.Simple_blocks in
+                [
+                  rich_paragraph [
+                    (* TODO: emoji :warn: *)
+                    user assignee;
+                    text " is now assigned to this alert (";
+                    code (State.Alert_ID.show alert_id);
+                    text "), but I failed to send them a message.";
+                  ]
+                ]
+              )
+          | Ok message_id ->
+              (
+                match
+                  State.add_recommendation alert_id
+                    ~recommender: triggered_by ~recommendee: assignee
+                    message_id
+                with
+                  | `no_such_alert ->
+                      log ~level: Error "failed to add recommendation: no such alert"
+                  | `ok ->
+                      ()
+              );
+              return @@ Some (
+                let open Slack.Simple_blocks in
+                [
+                  rich_paragraph [
+                    user assignee;
+                    text " is now assigned to this alert (";
+                    code (State.Alert_ID.show alert_id);
+                    text "). I have told them you think they should have a look.";
+                  ]
+                ]
+              )
+      )
 
 let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
   match request.body with
@@ -460,7 +534,9 @@ let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
                                 blocks = response_to_make;
                               }
                             in
-                            check_slack_response_only_log ~cid response_to_response;
+                            let _: (unit, unit) result =
+                              check_slack_response_only_log ~cid response_to_response
+                            in
                             unit
               in
               respond_ok @@ `O []
@@ -888,39 +964,41 @@ let respond_to_post_slack_slash ~cid (request: HTTP.Server.request) =
               in
               respond_ok response
 
-let emit_pipeline_failed_alert ~cid ~sender (pipeline: Gitlab.Pipeline.t) =
-  let pipeline_type =
-    let name =
-      match pipeline.name with
-        | None -> ""
-        | Some name -> String.trim name
-    in
-    if name = "" || name.[0] <> '[' then
-      ""
-    else match String.index_opt name ']' with
+let get_pipeline_type_from_name name =
+  let name =
+    match name with
       | None ->
           ""
-      | Some lbracket ->
-          (* Sanitize the name. *)
-          let extracted = String.sub name 1 (lbracket - 1) in
-          let buffer = Buffer.create (String.length extracted) in
-          let last = ref '\000' in
-          let add c = last := c; Buffer.add_char buffer c in
-          for i = 0 to min 128 (String.length extracted - 1) do
-            let c = extracted.[i] in
-            match c with
-              | 'a'..'z' | '0'..'9' ->
-                  add c
-              | 'A'..'Z' ->
-                  add (Char.lowercase_ascii c)
-              | '_' | '-' | '.' ->
-                  (* Don't duplicate those symbols. *)
-                  if c <> !last then add c
-              | _ ->
-                  if !last <> '_' then add '_'
-          done;
-          Buffer.contents buffer
+      | Some name ->
+          String.trim name
   in
+  if name = "" || name.[0] <> '[' then
+    ""
+  else match String.index_opt name ']' with
+    | None ->
+        ""
+    | Some lbracket ->
+        (* Sanitize the name. *)
+        let extracted = String.sub name 1 (lbracket - 1) in
+        let buffer = Buffer.create (String.length extracted) in
+        let last = ref '\000' in
+        let add c = last := c; Buffer.add_char buffer c in
+        for i = 0 to min 128 (String.length extracted - 1) do
+          let c = extracted.[i] in
+          match c with
+            | 'a'..'z' | '0'..'9' ->
+                add c
+            | 'A'..'Z' ->
+                add (Char.lowercase_ascii c)
+            | '_' | '-' | '.' ->
+                (* Don't duplicate those symbols. *)
+                if c <> !last then add c
+            | _ ->
+                if !last <> '_' then add '_'
+        done;
+        Buffer.contents buffer
+
+let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pipeline.t) =
   if pipeline_type = "" then (
     Log.warn "pipeline failed but it has no type" [
       "cid", I cid;
@@ -1005,9 +1083,11 @@ let check_gitlab_pipeline_status ~cid ~sender (pipeline: Gitlab.Pipeline.t) =
       | _ ->
           ()
   );
-  match pipeline.source, pipeline.status with
-    | Schedule, Failed ->
-        emit_pipeline_failed_alert ~cid ~sender pipeline
+  let pipeline_type = get_pipeline_type_from_name pipeline.name in
+  match pipeline.source, pipeline_type, pipeline.status with
+    | Push, "master_branch", Failed
+    | Schedule, _, Failed ->
+        emit_pipeline_failed_alert ~cid ~sender ~pipeline_type pipeline
     | _ ->
         Log.info "uninteresting pipeline event" [
           "cid", I cid;
