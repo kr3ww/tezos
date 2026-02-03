@@ -133,14 +133,16 @@ let make_slack_alert_message_blocks ?recommender
             ]
           ]
   in
-  let text_section: Slack.Chat.block =
-    SB.rich_paragraph [
-      SB.bold "Alert";
-      SB.text " (";
-      SB.italic (State.Alert_ID.show alert_id);
-      (* TODO: parse markdown? At least links. *)
-      SB.textf "): %s" text;
-    ]
+  let text_section: Slack.Chat.block list =
+    Message.convert @@ Paragraph (
+      Seq [
+        Bold (Text "Alert");
+        Text " (";
+        Italic (Text (State.Alert_ID.show alert_id));
+        Text "): ";
+        text;
+      ]
+    )
   in
   let button_section: Slack.Chat.block =
     match fixed_by with
@@ -161,11 +163,11 @@ let make_slack_alert_message_blocks ?recommender
             rich_comma_and (List.map SB.user fixed_by);
           ]
   in
-  recommender_section @ text_section :: button_section :: []
+  recommender_section @ text_section @ button_section :: []
 
 let make_slack_alert_message ?recommender alert_id alert =
   Slack.Chat.Blocks {
-    fallback_text = Some (State.Outgoing_alert.text alert);
+    fallback_text = None;
     blocks = make_slack_alert_message_blocks ?recommender alert_id alert;
   }
 
@@ -284,7 +286,7 @@ let respond_to_post_alert ~cid ~sender (request: HTTP.Server.request) =
   let alert_id, text =
     parse_json_content request @@ fun json ->
     JSON.(json |-> "alert_id" |> State.Alert_ID.decode),
-    JSON.(json |-> "text" |> as_string)
+    JSON.(json |-> "text" |> Message.decode)
   in
   Log.info "received alert via API" [
     "cid", I cid;
@@ -790,6 +792,7 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
           "alert_id", S (State.Alert_ID.show alert_id);
           "sender", S (Slack.User_ID.show triggered_by);
         ];
+        let text = Message.Text text in
         match State.alert alert_id ~sender: triggered_by ~via: Slack ~text with
           | `no_such_alert ->
               sorry_alert_id_does_not_exist ~propose_to_create: true alert_id
@@ -1011,21 +1014,11 @@ let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pip
   else
     let alert_id = State.Alert_ID.parse (pipeline_type ^ ".pipeline.failed") in
     let text =
-      let url_looks_safe =
-        (* We just want to avoid URLs that would break the markdown. *)
-        String.length pipeline.url < 500 &&
-        String.for_all' pipeline.url @@ function
-        | 'a'..'z' | 'A'..'Z' | '0'..'9' | '.' | '_' | '-' | ':' | '/' -> true
-        | _ -> false
-      in
-      let pipeline =
-        if url_looks_safe then
-          sf "<%s|`%s`>" pipeline.url pipeline_type
-        else
-          sf "`%s`" pipeline_type
-      in
-      (* TODO: links to failing jobs? *)
-      sf "Pipeline %s failed." pipeline
+      Message.Seq [
+        Text "Pipeline ";
+        Link { url = pipeline.url; text = Some pipeline_type };
+        Text " failed.";
+      ]
     in
     match State.alert alert_id ~sender ~via: GitLab ~text with
       | `no_such_alert ->

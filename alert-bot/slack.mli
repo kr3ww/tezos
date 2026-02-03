@@ -480,6 +480,7 @@ sig
   val markdown_response: ?response_type: response_type -> ?verbatim: bool -> string -> JSON.u
 end
 
+(* TODO: Remove and use the Message module instead. *)
 module Simple_blocks:
 sig
   (** Short-hands to make message contents using blocks. *)

@@ -51,7 +51,7 @@ type outgoing_alert =
     timestamp: Time.stamp;
     sender: Slack.User_ID.t;
     via: via;
-    text: string;
+    text: Message.t;
     messages: Slack.Message_ID.t list;
     recommendations: recommendation list;
     assignees: metadata Slack.User_ID.Map.t;
@@ -147,7 +147,7 @@ let encode_outgoing_alert
     "timestamp", Time.encode_stamp timestamp;
     "sender", Slack.User_ID.encode sender;
     "via", encode_via via;
-    "text", `String text;
+    "text", Message.encode text;
     "messages", `A (List.map Slack.Message_ID.encode messages);
     "recommendation", `A (List.map encode_recommendation recommendations);
     "assignees", Slack.User_ID.Map.encode encode_metadata assignees;
@@ -159,7 +159,7 @@ let decode_outgoing_alert json =
     timestamp = JSON.(json |-> "timestamp" |> Time.decode_stamp);
     sender = JSON.(json |-> "sender" |> Slack.User_ID.decode);
     via = JSON.(json |-> "via" |> decode_via);
-    text = JSON.(json |-> "text" |> as_string);
+    text = JSON.(json |-> "text" |> Message.decode);
     messages = JSON.(json |-> "messages" |> as_list |> List.map Slack.Message_ID.decode);
     recommendations =
       JSON.(json |-> "recommendations" |> as_list |> List.map decode_recommendation);

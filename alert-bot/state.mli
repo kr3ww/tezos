@@ -38,7 +38,7 @@ sig
   val timestamp: t -> Time.stamp
   val sender: t -> Slack.User_ID.t
   val via: t -> via
-  val text: t -> string
+  val text: t -> Message.t
   val messages: t -> Slack.Message_ID.t list
   val recommendations: t -> Recommendation.t list
   val assignees: t -> (Slack.User_ID.t * metadata) list
@@ -97,7 +97,7 @@ val get_alerts: ?filter: filter -> limit: int -> unit ->
 val get_outgoing_alerts: ?filter: filter -> limit: int -> unit ->
   (Alert_ID.t * alert_config * Outgoing_alert.t) list * bool
 
-val alert: Alert_ID.t -> sender: Slack.User_ID.t -> via: via -> text: string ->
+val alert: Alert_ID.t -> sender: Slack.User_ID.t -> via: via -> text: Message.t ->
   [> `no_such_alert
   | `alert_is_disabled
   | `rate_limited of Slack.Message_ID.t list
