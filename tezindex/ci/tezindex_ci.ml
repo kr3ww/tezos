@@ -6,9 +6,9 @@
 (*****************************************************************************)
 
 module CI = Cacio.Make (struct
-  let name = "teztale"
+  let name = "tezindex"
 
-  let paths = ["teztale/**/*"]
+  let paths = ["tezindex/**/*"]
 end)
 
 let job_build =
@@ -26,13 +26,13 @@ let job_build =
     ~description:"Build Teztale."
     ~artifacts:
       (Gitlab_ci.Util.artifacts
-         ~name:"teztale-binaries"
+         ~name:"tezindex-binaries"
          ~expire_in:
            (match mode with
            | `test -> Gitlab_ci.Types.(Duration (Days 1))
            | `release -> Gitlab_ci.Types.Never)
          ~when_:On_success
-         ["teztale-binaries/" ^ arch_string ^ "/octez-teztale-*"])
+         ["tezindex-binaries/" ^ arch_string ^ "/octez-tezindex-*"])
     ~variables:[("PROFILE", "static")]
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
@@ -40,9 +40,9 @@ let job_build =
       "./scripts/ci/take_ownership.sh";
       ". ./scripts/version.sh";
       "eval $(opam env)";
-      "make teztale";
-      "mkdir -p ./teztale-binaries/" ^ arch_string;
-      "mv octez-teztale-* ./teztale-binaries/" ^ arch_string ^ "/";
+      "make tezindex";
+      "mkdir -p ./tezindex-binaries/" ^ arch_string;
+      "mv octez-tezindex-* ./tezindex-binaries/" ^ arch_string ^ "/";
     ]
 
 let job_gitlab_release =
@@ -57,7 +57,7 @@ let job_gitlab_release =
         (Artifacts, job_build `release Amd64);
         (Artifacts, job_build `release Arm64);
       ]
-    ["./teztale/scripts/releases/create_gitlab_release.sh"]
+    ["./tezindex/scripts/releases/create_gitlab_release.sh"]
 
 let job_release_page =
   Cacio.parameterize @@ fun pipeline_type ->
@@ -100,7 +100,7 @@ let job_release_page =
             ("BUCKET_PATH", "/releases");
             ("DISTRIBUTION_ID", "${CLOUDFRONT_DISTRIBUTION_ID}");
           ])
-    ["eval $(opam env)"; "./teztale/scripts/releases/publish_release_page.sh"]
+    ["eval $(opam env)"; "./tezindex/scripts/releases/publish_release_page.sh"]
 
 let register () =
   CI.register_merge_request_jobs

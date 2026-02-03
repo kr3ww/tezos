@@ -21,7 +21,7 @@ let parse_block_row ((level, hash, predecessor, delegate), (round, timestamp))
   let blocks =
     Tezos_crypto.Hashed.Block_hash.Map.add
       hash
-      Lib_teztale_base.Data.Block.
+      Lib_tezindex_base.Data.Block.
         {
           hash;
           predecessor;
@@ -47,7 +47,7 @@ let parse_block_reception_row
       hash
       (function
         | Some
-            Lib_teztale_base.Data.Block.
+            Lib_tezindex_base.Data.Block.
               {
                 hash;
                 predecessor;
@@ -58,7 +58,7 @@ let parse_block_reception_row
                 nonce;
               } ->
             Some
-              Lib_teztale_base.Data.Block.
+              Lib_tezindex_base.Data.Block.
                 {
                   hash;
                   predecessor;
@@ -210,15 +210,15 @@ let select_blocks conf db_pool boundaries =
     db_pool
 
 type op_info = {
-  kind : Lib_teztale_base.Consensus_ops.operation_kind;
+  kind : Lib_tezindex_base.Consensus_ops.operation_kind;
   round : Int32.t option;
   included : Tezos_crypto.Hashed.Block_hash.t list;
-  received : Lib_teztale_base.Data.Delegate_operations.reception list;
+  received : Lib_tezindex_base.Data.Delegate_operations.reception list;
 }
 
 let kind_of_bool = function
-  | false -> Lib_teztale_base.Consensus_ops.Preattestation
-  | true -> Lib_teztale_base.Consensus_ops.Attestation
+  | false -> Lib_tezindex_base.Consensus_ops.Preattestation
+  | true -> Lib_tezindex_base.Consensus_ops.Attestation
 
 let select_ops conf db_pool boundaries =
   (* We make 3 queries:
@@ -316,7 +316,7 @@ let select_ops conf db_pool boundaries =
     in
     let kind = kind_of_bool attestation in
     let received_info =
-      Lib_teztale_base.Data.Delegate_operations.{source; reception_time; errors}
+      Lib_tezindex_base.Data.Delegate_operations.{source; reception_time; errors}
     in
     let ops =
       Ops.update
@@ -358,7 +358,7 @@ let select_ops conf db_pool boundaries =
               Some (first_slot, power, op_map, assigned_shard_indices)
           | None ->
               let logger = Log.logger () in
-              Lib_teztale_base.Log.warning logger (fun () ->
+              Lib_tezindex_base.Log.warning logger (fun () ->
                   Format.asprintf
                     "DAL: received shard index %d for delegate %a at level \
                      %ld, but no rights were recorded for that delegate, level \
@@ -403,7 +403,7 @@ let translate_ops info =
   let translate pkh_ops =
     Tezos_crypto.Hashed.Operation_hash.Map.fold
       (fun hash {kind; round; included; received} acc ->
-        Lib_teztale_base.Data.Delegate_operations.
+        Lib_tezindex_base.Data.Delegate_operations.
           {
             hash;
             kind;
@@ -419,7 +419,7 @@ let translate_ops info =
     (fun info ->
       Tezos_crypto.Signature.Public_key_hash.Map.fold
         (fun pkh (first_slot, power, pkh_ops, assigned_shard_indices) acc ->
-          Lib_teztale_base.Data.Delegate_operations.
+          Lib_tezindex_base.Data.Delegate_operations.
             {
               delegate = pkh;
               first_slot;
@@ -479,7 +479,7 @@ let data_at_level_range conf db_pool boundaries =
           with
           | Some (cycle_id, cycle_level, cycle_size) ->
               Some
-                Lib_teztale_base.Data.
+                Lib_tezindex_base.Data.
                   {
                     cycle = cycle_id;
                     cycle_position = Int32.sub level cycle_level;
@@ -493,17 +493,17 @@ let data_at_level_range conf db_pool boundaries =
           | Some missing_blocks ->
               RoundBakerMap.fold
                 (fun (round, delegate) sources acc ->
-                  Lib_teztale_base.Data.
+                  Lib_tezindex_base.Data.
                     {baking_right = {round; delegate}; sources}
                   :: acc)
                 missing_blocks
                 []
         in
-        Lib_teztale_base.Data.
+        Lib_tezindex_base.Data.
           {
             level;
             data =
-              Lib_teztale_base.Data.
+              Lib_tezindex_base.Data.
                 {cycle_info; blocks; delegate_operations; missing_blocks};
           }
         :: acc)

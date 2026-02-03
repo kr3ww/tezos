@@ -1,12 +1,12 @@
-# `teztale`
+# `tezindex`
 
-`teztale` is a tool that gathers information on arrival times of
+`tezindex` is a tool that gathers information on arrival times of
 tezos blocks and consensus operations.
 
 It is splitted in 2 parts:
 
-- `octez-teztale-archiver` that monitors an octez node and feed the server
-- `octez-teztale-server` which aggregates and delivers data gathered by
+- `octez-tezindex-archiver` that monitors an octez node and feed the server
+- `octez-tezindex-server` which aggregates and delivers data gathered by
   archiver(s)
 
 ## Running
@@ -67,7 +67,7 @@ curl -X DELETE 'http://admin:zzz@localhost:8080/user' -d '{ "login" : "michmuch"
 You can launch the server by giving your config file as argument like
 
 ```
-octez-teztale-server ./config.json
+octez-tezindex-server ./config.json
 ```
 
 ### Archiver
@@ -75,14 +75,14 @@ octez-teztale-server ./config.json
 Run an octez node, with a RPC server open on localhost:8732 and do
 
 ```
-octez-teztale-archiver [--endpoint OCTEZ_NODE_URL:OCTEZ_NODE_RPC_PORT] feed ARCHIVER_LOGIN:ARCHIVER_PASSWORD@SERVER_URL:SERVER_PORT
+octez-tezindex-archiver [--endpoint OCTEZ_NODE_URL:OCTEZ_NODE_RPC_PORT] feed ARCHIVER_LOGIN:ARCHIVER_PASSWORD@SERVER_URL:SERVER_PORT
 ```
 
 For example:
 
 ```
-octez-teztale-archiver --endpoint http://127.0.0.1:8732 feed http://alice:secret@127.0.0.1:8443
+octez-tezindex-archiver --endpoint http://127.0.0.1:8732 feed http://alice:secret@127.0.0.1:8443
 ```
 
-`octez-teztale-archiver` is an octez client, it thus accepts the same global
+`octez-tezindex-archiver` is an octez client, it thus accepts the same global
 options and default values as the client (especially the `--endpoint` option).

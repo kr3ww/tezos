@@ -6,7 +6,7 @@
 (*****************************************************************************)
 
 module Metrics = struct
-  let namespace = "teztale"
+  let namespace = "tezindex"
 
   let durations =
     Prometheus.Summary.v_label

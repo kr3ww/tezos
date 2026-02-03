@@ -7,9 +7,9 @@
 
 (* These variables are defined by CI *)
 
-let teztale_version = ""
+let tezindex_version = ""
 
-let teztale_commit_ref = ""
+let tezindex_commit_ref = ""
 
 let tezos_branch = ""
 

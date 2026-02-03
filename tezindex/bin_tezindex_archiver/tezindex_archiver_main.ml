@@ -8,7 +8,7 @@ open Lwt_result_syntax
 
 let group =
   {
-    Tezos_clic.name = "teztale";
+    Tezos_clic.name = "tezindex";
     Tezos_clic.title = "A delegate operation monitor";
   }
 
@@ -108,7 +108,7 @@ let select_commands _ctxt Client_config.{chain; _} =
         (fun () prefix cctxt -> main_json cctxt prefix);
       Tezos_clic.command
         ~group
-        ~desc:"upload a file hierarchy to a teztale_server"
+        ~desc:"upload a file hierarchy to a tezindex_server"
         Tezos_clic.no_options
         (Tezos_clic.prefixes ["convert"; "from"]
         @@ Tezos_clic.string ~name:"archive_path" ~desc:"folder where files are"
@@ -125,7 +125,7 @@ let select_commands _ctxt Client_config.{chain; _} =
           Converter.main source pass endpoint prefix);
       Tezos_clic.command
         ~group
-        ~desc:"inject endorsing rights in a teztale_server"
+        ~desc:"inject endorsing rights in a tezindex_server"
         (Tezos_clic.args1 starting_block_arg)
         (Tezos_clic.prefixes ["insert"; "rights"; "in"]
         @@ endpoint_param @@ Tezos_clic.stop)
@@ -156,7 +156,7 @@ let select_commands _ctxt Client_config.{chain; _} =
           return out);
       Tezos_clic.command
         ~group
-        ~desc:"inject past blocks in a teztale_server"
+        ~desc:"inject past blocks in a tezindex_server"
         (Tezos_clic.args1 starting_block_arg)
         (Tezos_clic.prefixes ["insert"; "blocks"; "in"]
         @@ endpoint_param @@ Tezos_clic.stop)
@@ -187,7 +187,7 @@ let select_commands _ctxt Client_config.{chain; _} =
           return out);
       Tezos_clic.command
         ~group
-        ~desc:"run the archiver to a teztale_server"
+        ~desc:"run the archiver to a tezindex_server"
         (Tezos_clic.args2
            (Tezos_clic.arg
               ~doc:"dump failed post data"

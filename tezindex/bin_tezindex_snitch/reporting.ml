@@ -53,7 +53,7 @@ type 'a partitioned = {preattestation : 'a; attestation : 'a}
 
     Note that it is likely to lead to false results unless you filter out
     [ops] according to their [source] because it mixes times from
-    different teztale archivers.
+    different tezindex archivers.
 
     Let's imagine the worst kind of error that can be produced:
 

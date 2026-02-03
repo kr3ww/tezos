@@ -7,7 +7,7 @@
 
 (** [data_at_level_range conf db_pool boundaries] *)
 val data_at_level_range :
-  Config.t (* teztale server config *) ->
+  Config.t (* tezindex server config *) ->
   ( Caqti_lwt.connection,
     ([> Caqti_error.call_or_retrieve] as 'a) )
   Caqti_lwt_unix.Pool.t

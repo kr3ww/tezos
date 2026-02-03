@@ -1,7 +1,7 @@
 #!/bin/bash
 
 # Configuration
-CONFIG_FILE="${TEZTALE_CONFIG:-/nomadic/conf/teztale-config.json}"
+CONFIG_FILE="${TEZTALE_CONFIG:-/nomadic/conf/tezindex-config.json}"
 if [ ! -f "$CONFIG_FILE" ]; then
   echo "Error: Config file not found at $CONFIG_FILE"
   exit 1

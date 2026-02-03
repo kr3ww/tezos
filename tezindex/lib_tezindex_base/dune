@@ -2,7 +2,7 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name lib_teztale_base)
+ (name lib_tezindex_base)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base

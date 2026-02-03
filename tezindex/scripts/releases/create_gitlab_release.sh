@@ -7,8 +7,8 @@ if [ -z "${CI_COMMIT_TAG:-}" ]; then
   exit 1
 fi
 
-# shellcheck source=./teztale/scripts/releases/release.sh
-. ./teztale/scripts/releases/release.sh
+# shellcheck source=./tezindex/scripts/releases/release.sh
+. ./tezindex/scripts/releases/release.sh
 
 set -eu
 
@@ -61,17 +61,17 @@ for architecture in ${architectures}; do
 
   # Loop over binaries
   for binary in ${binaries}; do
-    gitlab_upload "teztale-binaries/${architecture}/${binary}" "${architecture}-${binary}"
+    gitlab_upload "tezindex-binaries/${architecture}/${binary}" "${architecture}-${binary}"
   done
 
   echo "Upload tarball with all binaries (${architecture})"
 
-  mkdir -pv "teztale-binaries/teztale-${architecture}"
-  cp -a teztale-binaries/"${architecture}"/* "teztale-binaries/teztale-${architecture}/"
+  mkdir -pv "tezindex-binaries/tezindex-${architecture}"
+  cp -a tezindex-binaries/"${architecture}"/* "tezindex-binaries/tezindex-${architecture}/"
 
-  cd teztale-binaries/
-  tar -czf "teztale-${architecture}.tar.gz" "teztale-${architecture}/"
-  gitlab_upload "teztale-${architecture}.tar.gz" "${gitlab_package_name}-linux-${architecture}.tar.gz"
+  cd tezindex-binaries/
+  tar -czf "tezindex-${architecture}.tar.gz" "tezindex-${architecture}/"
+  gitlab_upload "tezindex-${architecture}.tar.gz" "${gitlab_package_name}-linux-${architecture}.tar.gz"
   cd ..
 done
 
@@ -102,7 +102,7 @@ release-cli create \
 
 This GitLab release page is deprecated. Please use our new dedicated release page for the latest releases and information.
 
-🔗 **New Release Page: https://octez.tezos.com/releases/teztale/**
+🔗 **New Release Page: https://octez.tezos.com/releases/tezindex/**
 
 This page will no longer be updated. All future releases and updates will be available on the new release page." \
   --assets-link="{\"name\":\"NEW RELEASE PAGE (Use This Instead)\",\"url\":\"https://octez.tezos.com/releases/\",\"link_type\":\"other\"}" \

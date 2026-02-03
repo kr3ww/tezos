@@ -298,7 +298,7 @@ let alert_cmd =
       $ pre_attestation_only $ attestation_only)
   in
   let url =
-    let doc = "The teztale server URL" in
+    let doc = "The tezindex server URL" in
     Arg.(required & pos 0 (some string) None & info [] ~docv:"URL" ~doc)
   in
   let refresh_rate =
@@ -348,7 +348,7 @@ let alert_cmd =
   in
   let section_synopsis = "SYNOPSIS" in
   let paragraph_synopsis =
-    "octez-teztale-snitch alert [--network=NETWORK] [--delay=SECONDS] \
+    "octez-tezindex-snitch alert [--network=NETWORK] [--delay=SECONDS] \
      [THRESHOLD]… [OPTION]… URL"
   in
   let man =
@@ -369,9 +369,9 @@ let alert_cmd =
 let main =
   let open Cmdliner in
   let version = Tezos_version_value.Bin_version.octez_version_string in
-  let doc = "Monitor report chain health using data from teztale server" in
+  let doc = "Monitor report chain health using data from tezindex server" in
   let section_synopsis = "SYNOPSIS" in
-  let paragraph_synopsis = "octez-teztale-snitch [COMMAND]" in
+  let paragraph_synopsis = "octez-tezindex-snitch [COMMAND]" in
   let man =
     [
       `S section_synopsis;

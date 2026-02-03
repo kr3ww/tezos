@@ -51,7 +51,7 @@ let strings_of_alert =
       int "Number of delegates that pre-attested but didn't attest" t
   | Attestation_only t ->
       int "Number of delegates that attested but didn't pre-attest" t
-  | No_data -> ("No data available in teztale", "")
+  | No_data -> ("No data available in tezindex", "")
 
 (** [gen_alerts ?prev r t]
     Produce alerts from a report and some thresholds.
@@ -108,9 +108,9 @@ type vigie = Slack of string * string
 (* FIXME: Find a way not to include preview in message *)
 let _tzkt network level = sf "https://%s.tzkt.io/%ld" network level
 
-let teztale network level =
+let tezindex network level =
   sf
-    "https://nomadic-labs.gitlab.io/teztale-dataviz/Level#server=https%%253A%%252F%%252Fteztale-%s.obs.nomadic-labs.cloud%%252F&block=%ld"
+    "https://nomadic-labs.gitlab.io/tezindex-dataviz/Level#server=https%%253A%%252F%%252Ftezindex-%s.obs.nomadic-labs.cloud%%252F&block=%ld"
     network
     level
 
@@ -133,7 +133,7 @@ let slack_blocks ~source ~network ~level alerts =
       alerts
     |> String.concat "\n" |> sf "```%s```" |> mrkdwn |> section
   in
-  let links = sf "<%s|Teztale>" (teztale network level) |> mrkdwn |> section in
+  let links = sf "<%s|Teztale>" (tezindex network level) |> mrkdwn |> section in
   [divider; header; report; links; divider]
 
 (** [slack token body]

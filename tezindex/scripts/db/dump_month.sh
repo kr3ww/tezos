@@ -9,7 +9,7 @@ if [ "$#" -ne 2 ]; then
 fi
 
 # Configuration
-CONFIG_FILE="${TEZTALE_CONFIG:-/nomadic/conf/teztale-config.json}"
+CONFIG_FILE="${TEZTALE_CONFIG:-/nomadic/conf/tezindex-config.json}"
 if [ ! -f "$CONFIG_FILE" ]; then
   echo "Error: Config file not found at $CONFIG_FILE"
   exit 1
@@ -27,7 +27,7 @@ DATE=$1
 OUTPUT_DIR=$2
 mkdir -p "$OUTPUT_DIR"
 
-DUMP_FILE_PREFIX="teztale_${DATABASE}_dump"
+DUMP_FILE_PREFIX="tezindex_${DATABASE}_dump"
 
 # Convert date to start and end timestamps (epoch)
 # Use GNU date if available (gdate on macOS), otherwise plain date

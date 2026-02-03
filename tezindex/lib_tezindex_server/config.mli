@@ -9,7 +9,7 @@ type tls_conf = {crt : string; key : string}
 
 type connection = {source : string option; port : int; tls : tls_conf option}
 
-(** Define the way teztale server use SQL transactions or not.
+(** Define the way tezindex server use SQL transactions or not.
 
   - NONE: No transaction used
   - SAFE: Transaction are used for batch insertions that are specific

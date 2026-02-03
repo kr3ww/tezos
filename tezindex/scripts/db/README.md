@@ -24,7 +24,7 @@ Output from list_months can be used to feed dump_month.sh, cf. examples below.
     - `<YYYY-MM>` — required month identifier (format used by the project).
     - `[output-dir]` — path where to write the dump;
 - Output: a consistent database dump for the given month.
-- Notes: make executable with `chmod +x dump_month.sh`. The script uses the teztale configuration file to determine the DB connection string.
+- Notes: make executable with `chmod +x dump_month.sh`. The script uses the tezindex configuration file to determine the DB connection string.
 
 Examples:
 ```

@@ -123,7 +123,7 @@ let with_caqti_error ~logger x f =
     | Ok x -> f x
     | Error e ->
         let body = Caqti_error.show e in
-        Lib_teztale_base.Log.error logger (fun () -> body) ;
+        Lib_tezindex_base.Log.error logger (fun () -> body) ;
         Cohttp_lwt_unix.Server.respond_error ~body ())
 
 let reply_json0 ?(status = `OK) ?headers:(headers_arg = []) body =
@@ -188,8 +188,8 @@ let get_stats ~logger db_pool =
   let version_encoding =
     Data_encoding.(
       obj4
-        (req "teztale_version" string)
-        (req "teztale_commit_ref" string)
+        (req "tezindex_version" string)
+        (req "tezindex_commit_ref" string)
         (req "tezos_branch" string)
         (req "tezos_commit_ref" string))
   in
@@ -198,8 +198,8 @@ let get_stats ~logger db_pool =
       obj3 (req "level" int32) (req "round" int32) (req "timestamp" string))
   in
   let version =
-    Lib_teztale_base.Version.
-      (teztale_version, teztale_commit_ref, tezos_branch, tezos_commit_ref)
+    Lib_tezindex_base.Version.
+      (tezindex_version, tezindex_commit_ref, tezos_branch, tezos_commit_ref)
   in
   with_caqti_error
     ~logger
@@ -368,7 +368,7 @@ let refresh_users conf db_pool users =
       in
       users := users_from_db)
 
-(** Insert a new user (i.e. a teztale archiver) into the database.
+(** Insert a new user (i.e. a tezindex archiver) into the database.
     If the user already exists, password is updated.
   *)
 let upsert_user conf db_pool login password =
@@ -503,7 +503,7 @@ let may_insert_operations =
     (fun x -> Cache.add cache @@ hash x)
 
 let format_block_op level delegate
-    (op : Lib_teztale_base.Consensus_ops.operation) =
+    (op : Lib_tezindex_base.Consensus_ops.operation) =
   ((level, op.hash, op.kind = Attestation, op.round), delegate)
 
 let attesting_rights_callback =
@@ -525,7 +525,7 @@ let attesting_rights_callback =
       let+ () =
         if Cache.mem cache level then
           let () =
-            Lib_teztale_base.Log.debug logger (fun () ->
+            Lib_tezindex_base.Log.debug logger (fun () ->
                 Format.asprintf "(%ld) CACHE.mem Level rights" level)
           in
           return_unit
@@ -538,7 +538,7 @@ let attesting_rights_callback =
                 let* () =
                   let delegates =
                     List.map
-                      (fun {Lib_teztale_base.Consensus_ops.address; _} ->
+                      (fun {Lib_tezindex_base.Consensus_ops.address; _} ->
                         address)
                       rights
                   in
@@ -546,7 +546,7 @@ let attesting_rights_callback =
                 in
                 let rights =
                   List.map
-                    (fun Lib_teztale_base.Consensus_ops.
+                    (fun Lib_tezindex_base.Consensus_ops.
                            {address; first_slot; power}
                        -> (level, first_slot, power, address))
                     rights
@@ -560,7 +560,7 @@ let attesting_rights_callback =
               db_pool
           in
           let () =
-            Lib_teztale_base.Log.debug logger (fun () ->
+            Lib_tezindex_base.Log.debug logger (fun () ->
                 Format.asprintf "(%ld) CACHE.add Level rights" level)
           in
           return_unit
@@ -581,7 +581,7 @@ let insert_operations_from_block (module Db : Caqti_lwt.CONNECTION) conf level
   let* () =
     let operations =
       List.map
-        (fun {Lib_teztale_base.Consensus_ops.delegate; op; _} ->
+        (fun {Lib_tezindex_base.Consensus_ops.delegate; op; _} ->
           format_block_op level delegate op)
         operations
     in
@@ -590,7 +590,7 @@ let insert_operations_from_block (module Db : Caqti_lwt.CONNECTION) conf level
   let operation_inclusion =
     List.map
       (fun op ->
-        ( Lib_teztale_base.Consensus_ops.
+        ( Lib_tezindex_base.Consensus_ops.
             (op.delegate, op.op.kind = Attestation, op.op.round),
           (block_hash, level) ))
       operations
@@ -615,7 +615,7 @@ let block_callback =
       db_pool
       g
       source
-      ( Lib_teztale_base.Data.Block.
+      ( Lib_tezindex_base.Data.Block.
           {delegate; timestamp; reception_times; round; hash; predecessor; _},
         cycle_info,
         (attestations, preattestations),
@@ -632,7 +632,7 @@ let block_callback =
             let+ () =
               if Block_lru_cache.mem block_cache hash then
                 let () =
-                  Lib_teztale_base.Log.debug logger (fun () ->
+                  Lib_tezindex_base.Log.debug logger (fun () ->
                       Format.asprintf
                         "(%ld) CACHE.mem %a"
                         level
@@ -654,7 +654,7 @@ let block_callback =
                 let* () =
                   match cycle_info with
                   | Some
-                      Lib_teztale_base.Data.{cycle; cycle_position; cycle_size}
+                      Lib_tezindex_base.Data.{cycle; cycle_position; cycle_size}
                     ->
                       maybe_with_metrics conf "maybe_insert_cycle" @@ fun () ->
                       without_cache
@@ -665,7 +665,7 @@ let block_callback =
                         [(cycle, Int32.sub level cycle_position, cycle_size)]
                   | _ -> Lwt.return_ok ()
                 in
-                Lib_teztale_base.Log.debug logger (fun () ->
+                Lib_tezindex_base.Log.debug logger (fun () ->
                     Format.asprintf
                       "(%ld) CACHE.add (block) %a"
                       level
@@ -700,7 +700,7 @@ let block_callback =
                     hash
                     preattestations
                 in
-                Lib_teztale_base.Log.debug logger (fun () ->
+                Lib_tezindex_base.Log.debug logger (fun () ->
                     Format.asprintf
                       "(%ld) CACHE.add (block operations) %a"
                       level
@@ -717,7 +717,7 @@ let block_callback =
             maybe_with_transaction conf (module Db) @@ fun () ->
             Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
               (fun r ->
-                let open Lib_teztale_base.Data.Block in
+                let open Lib_tezindex_base.Data.Block in
                 Db.exec
                   Sql_requests.insert_received_block
                   (r.application_time, r.validation_time, hash, source))
@@ -726,7 +726,7 @@ let block_callback =
           let* () =
             match
               List.filter
-                (fun x -> x.Lib_teztale_base.Data.round <> round)
+                (fun x -> x.Lib_tezindex_base.Data.round <> round)
                 baking_rights
             with
             | [] -> return_unit
@@ -740,8 +740,8 @@ let block_callback =
                       Sql_requests.insert_missing_block
                       ( source,
                         level,
-                        r.Lib_teztale_base.Data.round,
-                        r.Lib_teztale_base.Data.delegate ))
+                        r.Lib_tezindex_base.Data.round,
+                        r.Lib_tezindex_base.Data.delegate ))
                   baking_rights
           in
           let* () =
@@ -749,7 +749,7 @@ let block_callback =
             maybe_with_transaction conf (module Db) @@ fun () ->
             Db.exec Sql_requests.delete_missing_block (source, level, round)
           in
-          Lib_teztale_base.Log.debug logger (fun () ->
+          Lib_tezindex_base.Log.debug logger (fun () ->
               Format.asprintf
                 "(%ld) OK Block reception times for %a"
                 level
@@ -779,12 +779,12 @@ let operations_callback ~logger conf db_pool g source operations =
         let* () =
           let delegates =
             List.map
-              (fun ({Lib_teztale_base.Consensus_ops.address; _}, _) -> address)
+              (fun ({Lib_tezindex_base.Consensus_ops.address; _}, _) -> address)
               operations
           in
           may_insert_delegates (module Db) conf delegates
         in
-        Lib_teztale_base.Log.debug logger (fun () ->
+        Lib_tezindex_base.Log.debug logger (fun () ->
             Printf.sprintf "(%ld) OK Delegates" level) ;
         let* () =
           let operations =
@@ -792,18 +792,18 @@ let operations_callback ~logger conf db_pool g source operations =
             @@ List.map
                  (fun (rights, operations) ->
                    let delegate =
-                     rights.Lib_teztale_base.Consensus_ops.address
+                     rights.Lib_tezindex_base.Consensus_ops.address
                    in
                    List.map
                      (fun (op :
-                            Lib_teztale_base.Consensus_ops.received_operation)
+                            Lib_tezindex_base.Consensus_ops.received_operation)
                         -> format_block_op level delegate op.op)
                      operations)
                  operations
           in
           may_insert_operations (module Db) conf operations
         in
-        Lib_teztale_base.Log.debug logger (fun () ->
+        Lib_tezindex_base.Log.debug logger (fun () ->
             Printf.sprintf "(%ld) OK Operations" level) ;
         let* () =
           maybe_with_metrics conf "insert_received_operation__list" @@ fun () ->
@@ -814,16 +814,16 @@ let operations_callback ~logger conf db_pool g source operations =
                 (fun op ->
                   Db.exec
                     Sql_requests.insert_received_operation
-                    Lib_teztale_base.Consensus_ops.
+                    Lib_tezindex_base.Consensus_ops.
                       ( ( op.reception_time,
                           op.errors,
-                          right.Lib_teztale_base.Consensus_ops.address,
+                          right.Lib_tezindex_base.Consensus_ops.address,
                           op.op.kind = Attestation ),
                         (op.op.round, source, level) ))
                 ops)
             operations
         in
-        Lib_teztale_base.Log.debug logger (fun () ->
+        Lib_tezindex_base.Log.debug logger (fun () ->
             Printf.sprintf "(%ld) OK Operations reception times" level) ;
         Lwt.return_ok ())
       db_pool
@@ -846,14 +846,14 @@ let import_callback ~logger conf db_pool g data =
         let* () =
           let delegates =
             List.rev_map
-              (fun {Lib_teztale_base.Data.Delegate_operations.delegate; _} ->
+              (fun {Lib_tezindex_base.Data.Delegate_operations.delegate; _} ->
                 delegate)
-              data.Lib_teztale_base.Data.delegate_operations
+              data.Lib_tezindex_base.Data.delegate_operations
           in
           let delegates' =
             List.rev_map
-              (fun {Lib_teztale_base.Data.Block.delegate; _} -> delegate)
-              data.Lib_teztale_base.Data.blocks
+              (fun {Lib_tezindex_base.Data.Block.delegate; _} -> delegate)
+              data.Lib_tezindex_base.Data.blocks
           in
           may_insert_delegates
             (module Db)
@@ -870,37 +870,37 @@ let import_callback ~logger conf db_pool g data =
                     (fun inc ->
                       Db.exec
                         Sql_requests.maybe_insert_source
-                        inc.Lib_teztale_base.Data.Delegate_operations.source)
+                        inc.Lib_tezindex_base.Data.Delegate_operations.source)
                     op
-                      .Lib_teztale_base.Data.Delegate_operations
+                      .Lib_tezindex_base.Data.Delegate_operations
                        .mempool_inclusion)
-                slot.Lib_teztale_base.Data.Delegate_operations.operations)
-            data.Lib_teztale_base.Data.delegate_operations
+                slot.Lib_tezindex_base.Data.Delegate_operations.operations)
+            data.Lib_tezindex_base.Data.delegate_operations
         in
         let* () =
           Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
             (fun block ->
               Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-                (fun Lib_teztale_base.Data.Block.{source; _} ->
+                (fun Lib_tezindex_base.Data.Block.{source; _} ->
                   Db.exec Sql_requests.maybe_insert_source source)
-                block.Lib_teztale_base.Data.Block.reception_times)
-            data.Lib_teztale_base.Data.blocks
+                block.Lib_tezindex_base.Data.Block.reception_times)
+            data.Lib_tezindex_base.Data.blocks
         in
         (* rights *)
         let* () =
           Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-            (fun Lib_teztale_base.Data.Delegate_operations.
+            (fun Lib_tezindex_base.Data.Delegate_operations.
                    {delegate; first_slot; attesting_power; _}
                ->
               Db.exec
                 Sql_requests.maybe_insert_attesting_right
                 (level, first_slot, attesting_power, delegate))
-            data.Lib_teztale_base.Data.delegate_operations
+            data.Lib_tezindex_base.Data.delegate_operations
         in
         (* DAL shard assignments *)
         let* () =
           Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-            (fun Lib_teztale_base.Data.Delegate_operations.
+            (fun Lib_tezindex_base.Data.Delegate_operations.
                    {delegate; assigned_shard_indices; _}
                ->
               Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
@@ -909,7 +909,7 @@ let import_callback ~logger conf db_pool g data =
                     Sql_requests.insert_dal_shard_assignment
                     (level, delegate, shard_index))
                 assigned_shard_indices)
-            data.Lib_teztale_base.Data.delegate_operations
+            data.Lib_tezindex_base.Data.delegate_operations
         in
         (* blocks *)
         let* () =
@@ -917,60 +917,60 @@ let import_callback ~logger conf db_pool g data =
             (fun block ->
               Db.exec
                 Sql_requests.maybe_insert_block
-                Lib_teztale_base.Data.Block.
+                Lib_tezindex_base.Data.Block.
                   ( (level, block.timestamp, block.hash, block.round),
                     (block.predecessor, block.delegate) ))
-            data.Lib_teztale_base.Data.blocks
+            data.Lib_tezindex_base.Data.blocks
         in
         (* operations *)
         let* () =
           Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-            (fun Lib_teztale_base.Data.Delegate_operations.
+            (fun Lib_tezindex_base.Data.Delegate_operations.
                    {delegate; operations; _}
                ->
               Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-                (fun Lib_teztale_base.Data.Delegate_operations.
+                (fun Lib_tezindex_base.Data.Delegate_operations.
                        {hash; kind; round; _}
                    ->
                   Db.exec
                     Sql_requests.maybe_insert_operation
                     ( ( level,
                         hash,
-                        kind = Lib_teztale_base.Consensus_ops.Attestation,
+                        kind = Lib_tezindex_base.Consensus_ops.Attestation,
                         round ),
                       delegate ))
                 operations)
-            data.Lib_teztale_base.Data.delegate_operations
+            data.Lib_tezindex_base.Data.delegate_operations
         in
         (* block reception *)
         let* () =
           Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
             (fun block ->
               Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-                (fun Lib_teztale_base.Data.Block.
+                (fun Lib_tezindex_base.Data.Block.
                        {source; application_time; validation_time}
                    ->
                   Db.exec
                     Sql_requests.insert_received_block
                     ( application_time,
                       validation_time,
-                      block.Lib_teztale_base.Data.Block.hash,
+                      block.Lib_tezindex_base.Data.Block.hash,
                       source ))
-                block.Lib_teztale_base.Data.Block.reception_times)
-            data.Lib_teztale_base.Data.blocks
+                block.Lib_tezindex_base.Data.Block.reception_times)
+            data.Lib_tezindex_base.Data.blocks
         in
         (* operation reception *)
         let* () =
           Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-            (fun Lib_teztale_base.Data.Delegate_operations.
+            (fun Lib_tezindex_base.Data.Delegate_operations.
                    {delegate; operations; _}
                ->
               Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-                (fun Lib_teztale_base.Data.Delegate_operations.
+                (fun Lib_tezindex_base.Data.Delegate_operations.
                        {kind; round; mempool_inclusion; _}
                    ->
                   Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-                    (fun Lib_teztale_base.Data.Delegate_operations.
+                    (fun Lib_tezindex_base.Data.Delegate_operations.
                            {source; reception_time; errors}
                        ->
                       Db.exec
@@ -978,20 +978,20 @@ let import_callback ~logger conf db_pool g data =
                         ( ( reception_time,
                             errors,
                             delegate,
-                            kind = Lib_teztale_base.Consensus_ops.Attestation ),
+                            kind = Lib_tezindex_base.Consensus_ops.Attestation ),
                           (round, source, level) ))
                     mempool_inclusion)
                 operations)
-            data.Lib_teztale_base.Data.delegate_operations
+            data.Lib_tezindex_base.Data.delegate_operations
         in
         (* operation inclusion *)
         let* () =
           Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-            (fun Lib_teztale_base.Data.Delegate_operations.
+            (fun Lib_tezindex_base.Data.Delegate_operations.
                    {delegate; operations; _}
                ->
               Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
-                (fun Lib_teztale_base.Data.Delegate_operations.
+                (fun Lib_tezindex_base.Data.Delegate_operations.
                        {kind; round; block_inclusion; _}
                    ->
                   Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
@@ -999,12 +999,12 @@ let import_callback ~logger conf db_pool g data =
                       Db.exec
                         Sql_requests.insert_included_operation
                         ( ( delegate,
-                            kind = Lib_teztale_base.Consensus_ops.Attestation,
+                            kind = Lib_tezindex_base.Consensus_ops.Attestation,
                             round ),
                           (block_hash, level) ))
                     block_inclusion)
                 operations)
-            data.Lib_teztale_base.Data.delegate_operations
+            data.Lib_tezindex_base.Data.delegate_operations
         in
         return_unit)
       db_pool
@@ -1026,14 +1026,14 @@ let dal_shards_callback ~logger conf db_pool g shard_assignments =
         let* () =
           let delegates =
             List.map
-              (fun Lib_teztale_base.Data.Dal.{delegate; _} -> delegate)
+              (fun Lib_tezindex_base.Data.Dal.{delegate; _} -> delegate)
               shard_assignments
           in
           may_insert_delegates (module Db) conf delegates
         in
         let rows =
           List.concat_map
-            (fun Lib_teztale_base.Data.Dal.{delegate; assigned_shard_indices} ->
+            (fun Lib_tezindex_base.Data.Dal.{delegate; assigned_shard_indices} ->
               List.map
                 (fun shard_index -> (level, delegate, shard_index))
                 assigned_shard_indices)
@@ -1098,7 +1098,7 @@ let extract_boundaries g =
 let routes :
     (Re.re
     * (Re.Group.t ->
-      logger:Lib_teztale_base.Log.t ->
+      logger:Lib_tezindex_base.Log.t ->
       conf:Config.t ->
       admins:(string * Bcrypt.hash) list ->
       users:(string * Bcrypt.hash) list ref ->
@@ -1113,35 +1113,35 @@ let routes :
       fun g ~logger ~conf ~admins:_ ~users db_pool header meth body ->
         post_only_endpoint !users header meth (fun _source ->
             with_data
-              Lib_teztale_base.Consensus_ops.rights_encoding
+              Lib_tezindex_base.Consensus_ops.rights_encoding
               body
               (attesting_rights_callback ~logger conf db_pool g)) );
     ( Re.seq [Re.str "/"; Re.group (Re.rep1 Re.digit); Re.str "/block"],
       fun g ~logger ~conf ~admins:_ ~users db_pool header meth body ->
         post_only_endpoint !users header meth (fun source ->
             with_data
-              Lib_teztale_base.Data.Archiver.raw_block_data_encoding
+              Lib_tezindex_base.Data.Archiver.raw_block_data_encoding
               body
               (block_callback ~logger conf db_pool g source)) );
     ( Re.seq [Re.str "/"; Re.group (Re.rep1 Re.digit); Re.str "/mempool"],
       fun g ~logger ~conf ~admins:_ ~users db_pool header meth body ->
         post_only_endpoint !users header meth (fun source ->
             with_data
-              Lib_teztale_base.Consensus_ops.delegate_ops_encoding
+              Lib_tezindex_base.Consensus_ops.delegate_ops_encoding
               body
               (operations_callback ~logger conf db_pool g source)) );
     ( Re.seq [Re.str "/"; Re.group (Re.rep1 Re.digit); Re.str "/import"],
       fun g ~logger ~conf ~admins ~users:_ db_pool header meth body ->
         post_only_endpoint admins header meth (fun _source ->
             with_data
-              Lib_teztale_base.Data.encoding
+              Lib_tezindex_base.Data.encoding
               body
               (import_callback ~logger conf db_pool g)) );
     ( Re.seq [Re.str "/"; Re.group (Re.rep1 Re.digit); Re.str "/dal_shards"],
       fun g ~logger ~conf ~admins:_ ~users db_pool header meth body ->
         post_only_endpoint !users header meth (fun _source ->
             with_data
-              Lib_teztale_base.Data.Dal.shard_assignments_encoding
+              Lib_tezindex_base.Data.Dal.shard_assignments_encoding
               body
               (dal_shards_callback ~logger conf db_pool g)) );
     ( Re.seq [Re.str "/timestamp/"; Re.group (Re.rep1 Re.digit)],
@@ -1152,7 +1152,7 @@ let routes :
               ~logger
               (get_levels_at_timestamp db_pool level)
               (reply_public_json
-                 Lib_teztale_base.Data.surrounding_levels_encoding)) );
+                 Lib_tezindex_base.Data.surrounding_levels_encoding)) );
     ( Re.str "/ping",
       fun _g ~logger:_ ~conf:_ ~admins:_ ~users:_ _db_pool _header meth _body ->
         get_only_endpoint meth (fun () ->
@@ -1168,7 +1168,7 @@ let routes :
               (Exporter.data_at_level_range conf db_pool (level, level))
               (fun data ->
                 reply_public_json
-                  Lib_teztale_base.Data.encoding
+                  Lib_tezindex_base.Data.encoding
                   (List.hd data).data)) );
     ( Re.seq
         [
@@ -1191,7 +1191,7 @@ let routes :
                 (fun data ->
                   reply_public_compressed_json
                     header
-                    Lib_teztale_base.Data.batch_encoding
+                    Lib_tezindex_base.Data.batch_encoding
                     data)) );
     ( Re.str "/user",
       fun _g ~logger ~conf ~admins ~users db_pool header meth body ->
@@ -1280,12 +1280,12 @@ let routes :
   |> List.map (fun (r, fn) -> (r |> Re.whole_string |> Re.compile, fn))
 
 let callback ~conf ~admins ~users db_pool _connection request body =
-  let logger = Lib_teztale_base.Log.logger () in
+  let logger = Lib_tezindex_base.Log.logger () in
   let header = Cohttp.Request.headers request in
   let meth = Cohttp.Request.meth request in
   let uri = Cohttp.Request.uri request in
   let path = Uri.path uri in
-  Lib_teztale_base.Log.info logger (fun () ->
+  Lib_tezindex_base.Log.info logger (fun () ->
       Printf.sprintf "%s %s" (Cohttp.Code.string_of_method meth) path) ;
   match
     List.find_map
@@ -1359,8 +1359,8 @@ let parse_conf file =
 
 let run (conf : Config.t) =
   let open Lwt.Syntax in
-  Lib_teztale_base.Log.verbosity := conf.Config.verbosity ;
-  let logger = Lib_teztale_base.Log.logger () in
+  Lib_tezindex_base.Log.verbosity := conf.Config.verbosity ;
+  let logger = Lib_tezindex_base.Log.logger () in
   let uri = Uri.of_string conf.Config.db_uri in
   let users = ref [] in
   let admins = List.map (fun (u, p) -> (u, Bcrypt.hash p)) conf.Config.admins in
@@ -1417,7 +1417,7 @@ let run (conf : Config.t) =
                       ~callback:(callback ~conf ~admins ~users pool)
                       ())
                in
-               Lib_teztale_base.Log.info logger (fun () ->
+               Lib_tezindex_base.Log.info logger (fun () ->
                    Printf.sprintf
                      "Server listening at %s:%d."
                      (match con.Config.source with
@@ -1433,7 +1433,7 @@ let run (conf : Config.t) =
 let () =
   let open Cmdliner in
   let version = Tezos_version_value.Bin_version.octez_version_string in
-  let doc = "The teztale archivers' aggregator/formatter" in
+  let doc = "The tezindex archivers' aggregator/formatter" in
   let config =
     let doc = "The configuration file" in
     Arg.(

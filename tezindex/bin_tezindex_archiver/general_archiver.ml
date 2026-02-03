@@ -271,7 +271,7 @@ module Loops (Archiver : Archiver.S) = struct
         | None -> return_unit)
 
   (** [past_blocks chain starting cctx]
-      allows you to inject blocks from past level (in case of teztale shortage for instance) *)
+      allows you to inject blocks from past level (in case of tezindex shortage for instance) *)
   let past_blocks chain starting cctx =
     mecanism chain starting cctx (fun {current_protocol; next_protocol} level ->
         if Protocol_hash.equal current_protocol next_protocol then

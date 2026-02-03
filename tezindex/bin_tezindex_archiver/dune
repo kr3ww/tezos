@@ -2,9 +2,9 @@
 ; Edit file manifest/main.ml instead.
 
 (executable
- (name teztale_archiver_main)
- (public_name octez-teztale-archiver)
- (package octez-teztale)
+ (name tezindex_archiver_main)
+ (public_name octez-tezindex-archiver)
+ (package octez-tezindex)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-rust-deps
@@ -19,7 +19,7 @@
   octez-version.value
   tls-lwt
   conduit-lwt-unix
-  lib_teztale_base
+  lib_tezindex_base
   x509
   (select PtCJ7pwo_machine.ml from
    (octez-protocol-001-PtCJ7pwo-libs.client -> PtCJ7pwo_machine.real.ml)
@@ -99,7 +99,7 @@
  (link_flags
   (:standard)
   (:include %{workspace_root}/macos-link-flags.sexp)
-  (:include %{workspace_root}/static-link-flags-teztale.sexp))
+  (:include %{workspace_root}/static-link-flags-tezindex.sexp))
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
@@ -109,7 +109,7 @@
   -open Tezos_client_base_unix
   -open Tezos_rpc_http_client_unix
   -open Tezos_rpc_http
-  -open Lib_teztale_base))
+  -open Lib_tezindex_base))
 
 (rule
  (target PtTALLiN_machine.real.ml)

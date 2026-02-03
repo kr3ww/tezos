@@ -2,7 +2,7 @@
 ; Edit file manifest/main.ml instead.
 
 (library
- (name teztale_ci)
+ (name tezindex_ci)
  (libraries
   gitlab_ci
   tezos_ci
