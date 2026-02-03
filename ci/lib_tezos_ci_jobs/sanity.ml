@@ -72,6 +72,20 @@ let job_oc_ocaml_fmt =
       "scripts/ci/dune.sh build --profile=dev @fmt";
     ]
 
+let job_oc_gpg_verify =
+  CI.job
+    "oc.gpg-verify"
+    ~__POS__
+    ~description:"Verify that all commits signed and valid"
+    ~image:Tezos_ci.Images.Base_images.debian_trixie
+    ~stage:Test
+    ~force:true
+    [
+      "apt-get update";
+      "apt-get install -y git";
+      "scripts/ci/git-verify-commits.sh";
+    ]
+
 let job_semgrep =
   CI.job
     "oc.semgrep"
@@ -223,6 +237,7 @@ let register () =
       (Immediate, job_check_jsonnet);
       (Immediate, job_check_rust_fmt);
       (Immediate, job_nix);
+      (Immediate, job_oc_gpg_verify);
     ] ;
   CI.register_before_merging_jobs [(Immediate, job_commit_titles `lenient)] ;
   CI.register_merge_train_jobs [(Immediate, job_commit_titles `strict)] ;
