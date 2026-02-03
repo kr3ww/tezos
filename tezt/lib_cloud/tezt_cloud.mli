@@ -330,4 +330,26 @@ module Gcloud : sig
     [~name], associated to the value [~value]. The value being an ip *)
     val add_subdomain : zone:string -> name:string -> value:string -> unit Lwt.t
   end
+
+  module Storage : sig
+    val object_exists :
+      runner:Runner.t option ->
+      bucket:string ->
+      object_path:string ->
+      bool Lwt.t
+
+    val download :
+      runner:Runner.t option ->
+      bucket:string ->
+      object_path:string ->
+      destination:string ->
+      unit Lwt.t
+
+    val upload :
+      runner:Runner.t option ->
+      bucket:string ->
+      source:string ->
+      object_path:string ->
+      unit Lwt.t
+  end
 end

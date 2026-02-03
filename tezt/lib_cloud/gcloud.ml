@@ -345,3 +345,31 @@ module DNS = struct
         in
         Lwt.return_unit
 end
+
+module Storage = struct
+  let object_uri ~bucket ~object_path =
+    Format.asprintf "gs://%s/%s" bucket object_path
+
+  let object_exists ~runner ~bucket ~object_path =
+    let uri = object_uri ~bucket ~object_path in
+    let process =
+      Process.spawn ?runner ~name ~color "gcloud" ["storage"; "ls"; uri]
+    in
+    let* status = Process.wait process in
+    match status with Unix.WEXITED 0 -> Lwt.return_true | _ -> Lwt.return_false
+
+  let download ~runner ~bucket ~object_path ~destination =
+    let uri = object_uri ~bucket ~object_path in
+    Process.spawn
+      ?runner
+      ~name
+      ~color
+      "gcloud"
+      ["storage"; "cp"; uri; destination]
+    |> Process.check
+
+  let upload ~runner ~bucket ~source ~object_path =
+    let uri = object_uri ~bucket ~object_path in
+    Process.spawn ?runner ~name ~color "gcloud" ["storage"; "cp"; source; uri]
+    |> Process.check
+end
