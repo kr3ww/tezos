@@ -191,10 +191,10 @@ let load_sampler_for_cycle ctxt cycle =
 let stake_info_for_cycle ctxt cycle =
   let open Lwt_result_syntax in
   let read ctxt =
-    let* total_stake = Stake_storage.get_total_active_stake ctxt cycle in
-    let total_stake = Stake_repr.staking_weight total_stake in
+    let* total_stake = Stake_storage.get_total_active_stake ctxt cycle [@profiler.record_s {verbosity = Notice} "get total active stake"] in
+    let total_stake = Stake_repr.staking_weight total_stake [@profiler.record_f {verbosity = Notice} "staking weight"] in
     let* ctxt, stakes_pkh =
-      Stake_storage.get_selected_distribution ctxt cycle
+      Stake_storage.get_selected_distribution ctxt cycle [@profiler.record_s {verbosity = Notice} "get selected distribution"]
     in
     let* stakes_pk =
       List.rev_map_es
@@ -203,7 +203,7 @@ let stake_info_for_cycle ctxt cycle =
             Delegate_consensus_key.active_pubkey_for_cycle ctxt pkh cycle
           in
           (pk, Stake_repr.staking_weight stake))
-        stakes_pkh
+        stakes_pkh [@profiler.record_s {verbosity = Notice} "active pubkeys for cycles"]
     in
     return (ctxt, total_stake, stakes_pk)
   in

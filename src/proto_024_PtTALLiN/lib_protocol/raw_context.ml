@@ -2088,9 +2088,9 @@ let stake_info_for_cycle ~read ctxt cycle =
   | Some (total_stake, stakes_pk) -> return (ctxt, total_stake, stakes_pk)
   | None ->
       let* ctxt, total_stake, stakes_pk = read ctxt in
-      let stakes_pk = sort_stakes_pk_for_stake_info stakes_pk in
-      let map = Cycle_repr.Map.add cycle (total_stake, stakes_pk) map in
-      let ctxt = update_stake_info ctxt map in
+      let stakes_pk = sort_stakes_pk_for_stake_info stakes_pk [@profiler.record_f {verbosity = Notice} "sort stakes pk for stake info"] in
+      let map = Cycle_repr.Map.add cycle (total_stake, stakes_pk) map [@profiler.record_f {verbosity = Notice} "add"] in
+      let ctxt = update_stake_info ctxt map [@profiler.record_f {verbosity = Notice} "update stake info"] in
       return (ctxt, total_stake, stakes_pk)
 
 let find_stake_distribution_for_current_cycle ctxt =
