@@ -1030,6 +1030,7 @@ module Anonymous = struct
     | Too_early_dal_denunciation of {level : Raw_level.t; current : Raw_level.t}
     | Outdated_dal_denunciation of {level : Raw_level.t; last_cycle : Cycle.t}
     | Invalid_shard_index of {given : int; min : int; max : int}
+    | Invalid_lag_index of {given : int; min : int; max : int}
     | Dal_already_denounced of {
         delegate : Signature.Public_key_hash.t;
         level : Raw_level.t;
@@ -1165,6 +1166,25 @@ module Anonymous = struct
         | Invalid_shard_index {given; min; max} -> Some (given, min, max)
         | _ -> None)
       (fun (given, min, max) -> Invalid_shard_index {given; min; max}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.block.invalid_dal_lag_index"
+      ~title:"Invalid DAL lag index"
+      ~description:
+        "The given lag index is out of range of representable lag indices"
+      ~pp:(fun ppf (given, min, max) ->
+        Format.fprintf
+          ppf
+          "The given lag index %d is out of range of representable lag indices \
+           [%d, %d]"
+          given
+          min
+          max)
+      (obj3 (req "given" int31) (req "min" int31) (req "max" int31))
+      (function
+        | Invalid_lag_index {given; min; max} -> Some (given, min, max)
+        | _ -> None)
+      (fun (given, min, max) -> Invalid_lag_index {given; min; max}) ;
     register_error_kind
       `Branch
       ~id:"validate.operation.already_dal_denounced"

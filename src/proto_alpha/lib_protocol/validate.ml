@@ -2389,13 +2389,18 @@ module Anonymous = struct
       (Invalid_shard_index
          {given = shard_index; min = 0; max = number_of_shards - 1})
 
+  let check_lag_index_is_in_range ~number_of_lags lag_index =
+    error_unless
+      Compare.Int.(lag_index >= 0 && lag_index < number_of_lags)
+      (Invalid_lag_index {given = lag_index; min = 0; max = number_of_lags - 1})
+
   (* This function validates an entrapment evidence by doing the following checks:
      - the included attestation is either a standalone attestation for
        the included consensus_slot, or an attestations_aggregate whose
        committee contains the included consensus_slot
      - the included attestation contains a dal_content for
        consensus_slot, in which the included slot index is attested
-     - the included slot index and shard index are within bounds
+     - the included slot index, lag_index, and shard index are within bounds
      - the level of the faulty attestation is within the slashing period
      - the included shard is a trap
      - the delegate has not already been denounced for the same level and slot index
@@ -2481,6 +2486,8 @@ module Anonymous = struct
         let*? () =
           check_shard_index_is_in_range ~number_of_shards shard_index
         in
+        let number_of_lags = List.length dal_params.attestation_lags in
+        let*? () = check_lag_index_is_in_range ~number_of_lags lag_index in
         let* () =
           let* protocol_activation_level =
             Protocol_activation_level.get vi.ctxt
@@ -2492,7 +2499,6 @@ module Anonymous = struct
               in
               Dal.Attestation.is_attested attestation slot_index
             else
-              let number_of_lags = List.length dal_params.attestation_lags in
               Dal.Attestations.is_attested
                 dal_content.attestations
                 ~number_of_slots
