@@ -28,12 +28,37 @@ let query_stop_tag = 1
 
 module Query_store = Stdlib.Hashtbl
 
-type t = {
-  node_ctxt : Node_context.t;
+type query_response = Reply_ok of bytes | Reply_error of string
+
+type command =
+  | Enqueue_query of {
+      commitment : Cryptobox.commitment;
+      slot_id : Types.slot_id;
+      proto_parameters : Types.proto_parameters;
+      shards : bytes;
+      reconstruction_start_time : float;
+      resolver : unit tzresult Lwt.u;
+    }
+  | Restart of {resolver : unit tzresult Lwt.u}
+  | Process_reply of {
+      generation : int;
+      query_id : int;
+      response : query_response;
+    }
+
+type controller_state = {
   mutable process : Process_worker.t;
   mutable query_pipe : query_msg Lwt_pipe.Unbounded.t;
   mutable query_id : int;
   query_store : (int, query) Query_store.t;
+  mutable generation : int;
+  mutable query_sender_job : unit tzresult Lwt.t option;
+  mutable reply_receiver_job : unit tzresult Lwt.t option;
+}
+
+type t = {
+  node_ctxt : Node_context.t;
+  command_pipe : command Lwt_pipe.Unbounded.t;
   amplification_random_delay_min : float;
   amplification_random_delay_max : float;
       (* When receiving shards from the network, the DAL node does not
@@ -42,8 +67,7 @@ type t = {
          received from the network. The duration of the delay is picked at
          random between [amplification_random_delay_min] and
          [amplification_random_delay_max]. *)
-  mutable query_sender_job : unit tzresult Lwt.t option;
-  mutable reply_receiver_job : unit tzresult Lwt.t option;
+  mutable controller_job : unit Lwt.t option;
 }
 
 type error +=
@@ -306,7 +330,7 @@ end
 (* Serialize queries to crypto worker process while the query queue is not
    empty. Wait until the query queue contains anything. This function aims to be
    run by the main DAL node process. *)
-let query_sender_job {query_pipe; process; _} =
+let query_sender_job ~query_pipe ~process =
   let open Lwt_result_syntax in
   let process_input = Process_worker.input_channel process in
   let rec loop () =
@@ -364,24 +388,14 @@ let query_sender_job {query_pipe; process; _} =
 
 (* This job aims to read the responses (completed jobs) sent by the amplificator
    process. This function aims to be run by the main DAL node process. *)
-let reply_receiver_job {process; query_store; _} node_context =
+let reply_receiver_job ~process ~command_pipe ~generation =
   let open Lwt_result_syntax in
   let process_output = Process_worker.output_channel process in
-  let gs_worker = Node_context.get_gs_worker node_context in
-  let node_store = Node_context.get_store node_context in
   let rec loop () =
     let*! query_id =
       Lwt_eio.run_eio (fun () ->
           Eio.Stream.take process_output |> Bytes.to_string |> int_of_string)
     in
-    let (Query
-           {slot_id; commitment; proto_parameters; reconstruction_start_time}) =
-      Query_store.find query_store query_id
-    in
-    (* Messages queue is unbounded *)
-    Query_store.remove query_store query_id ;
-    let length = Query_store.length query_store in
-    let () = Dal_metrics.update_amplification_queue_length length in
     (* The first message should be a OK | ERR *)
     let*! msg =
       Lwt_eio.run_eio (fun () -> Process_worker.read_message process_output)
@@ -393,51 +407,21 @@ let reply_receiver_job {process; query_store; _} node_context =
         in
         (* The error message *)
         let msg = Bytes.to_string msg in
-        let*! () =
-          Event.emit_main_process_received_reply_error ~query_id ~msg
+        let () =
+          Lwt_pipe.Unbounded.push
+            command_pipe
+            (Process_reply {generation; query_id; response = Reply_error msg})
         in
         loop ()
     | "OK" ->
         let*! msg =
           Lwt_eio.run_eio (fun () -> Process_worker.read_message process_output)
         in
-        let*! () = Event.emit_main_process_received_reply ~query_id in
-        let shards, shard_proofs =
-          Data_encoding.Binary.of_bytes_exn proved_shards_encoding msg
+        let () =
+          Lwt_pipe.Unbounded.push
+            command_pipe
+            (Process_reply {generation; query_id; response = Reply_ok msg})
         in
-        let shards = List.to_seq shards in
-        let* () =
-          Store.Shards.write_all (Store.shards node_store) slot_id shards
-          |> Errors.to_tzresult
-        in
-        let* () =
-          Attestable_slots.may_notify_attestable_slot_or_trap
-            node_context
-            ~slot_id
-        in
-        let level_committee ~level =
-          let* res = Node_context.fetch_committees node_context ~level in
-          return (Signature.Public_key_hash.Map.map fst res)
-        in
-        let* () =
-          Slot_manager.publish_proved_shards
-            node_context
-            slot_id
-            ~level_committee
-            proto_parameters
-            commitment
-            shards
-            shard_proofs
-            gs_worker
-        in
-        let*! () =
-          Event.emit_reconstruct_finished
-            ~level:slot_id.slot_level
-            ~slot_index:slot_id.slot_index
-        in
-        let duration = Unix.gettimeofday () -. reconstruction_start_time in
-        Dal_metrics.update_amplification_complete_duration duration ;
-        Dal_metrics.reconstruction_done () ;
         loop ()
     | _ ->
         let*! () = Event.emit_crypto_process_error ~msg:"Unexpected message" in
@@ -472,7 +456,7 @@ let determine_amplification_delays node_ctxt =
   (amplification_random_delay_min, amplification_random_delay_max)
 
 let write_welcome_handshake amplificator =
-  let ic = Process_worker.input_channel amplificator.process in
+  let ic = Process_worker.input_channel amplificator in
   Lwt_eio.run_eio (fun () -> Process_worker.write_message ic welcome)
 
 let start_process node_ctxt =
@@ -499,10 +483,12 @@ let start_process node_ctxt =
   in
   return process
 
-let start_jobs amplificator =
+let start_jobs t state =
   let open Lwt_result_syntax in
   let amplificator_query_sender_job =
-    let*! r = query_sender_job amplificator in
+    let*! r =
+      query_sender_job ~query_pipe:state.query_pipe ~process:state.process
+    in
     match r with
     | Ok () -> return_unit
     | Error [Exn Lwt.Canceled] -> (* Graceful cancellation *) return_unit
@@ -515,7 +501,12 @@ let start_jobs amplificator =
           (Amplification_query_sender_job "Error running query sender job" :: e)
   in
   let amplificator_reply_receiver_job =
-    let*! r = reply_receiver_job amplificator amplificator.node_ctxt in
+    let*! r =
+      reply_receiver_job
+        ~process:state.process
+        ~command_pipe:t.command_pipe
+        ~generation:state.generation
+    in
     match r with
     | Ok () -> return_unit
     | Error [Exn Lwt.Canceled] -> (* Graceful cancellation *) return_unit
@@ -527,25 +518,190 @@ let start_jobs amplificator =
         Lwt_result_syntax.fail
           (Amplification_reply_receiver_job "Error in reply receiver job" :: e)
   in
-  amplificator.query_sender_job <- Some amplificator_query_sender_job ;
-  amplificator.reply_receiver_job <- Some amplificator_reply_receiver_job
+  state.query_sender_job <- Some amplificator_query_sender_job ;
+  state.reply_receiver_job <- Some amplificator_reply_receiver_job
 
-let stop_jobs amplificator =
-  Option.iter Lwt.cancel amplificator.query_sender_job ;
-  Option.iter Lwt.cancel amplificator.reply_receiver_job ;
-  amplificator.query_sender_job <- None ;
-  amplificator.reply_receiver_job <- None
+let stop_jobs state =
+  Option.iter Lwt.cancel state.query_sender_job ;
+  Option.iter Lwt.cancel state.reply_receiver_job ;
+  state.query_sender_job <- None ;
+  state.reply_receiver_job <- None
 
-let stop_process amplificator =
-  let query_id = amplificator.query_id in
-  amplificator.query_id <- query_id + 1 ;
-  Lwt_pipe.Unbounded.push amplificator.query_pipe (Query_stop {query_id})
-
-let reset_query_state amplificator =
-  amplificator.query_pipe <- Lwt_pipe.Unbounded.create () ;
-  Query_store.clear amplificator.query_store ;
-  amplificator.query_id <- 0 ;
+let reset_query_state state =
+  state.query_pipe <- Lwt_pipe.Unbounded.create () ;
+  Query_store.clear state.query_store ;
+  state.query_id <- 0 ;
   Dal_metrics.update_amplification_queue_length 0
+
+let process_reply t state ~generation ~query_id ~response =
+  let open Lwt_result_syntax in
+  if generation <> state.generation then
+    let*! () =
+      Event.emit_crypto_process_error
+        ~msg:
+          (Format.asprintf
+             "Ignoring stale reply for query_id=%d generation=%d \
+              current_generation=%d"
+             query_id
+             generation
+             state.generation)
+    in
+    return_unit
+  else
+    match Query_store.find_opt state.query_store query_id with
+    | None ->
+        let*! () =
+          Event.emit_crypto_process_error
+            ~msg:
+              (Format.asprintf
+                 "Missing query metadata for query_id=%d generation=%d"
+                 query_id
+                 generation)
+        in
+        return_unit
+    | Some
+        (Query
+           {slot_id; commitment; proto_parameters; reconstruction_start_time})
+      -> (
+        Query_store.remove state.query_store query_id ;
+        let length = Query_store.length state.query_store in
+        let () = Dal_metrics.update_amplification_queue_length length in
+        match response with
+        | Reply_error msg ->
+            let*! () =
+              Event.emit_main_process_received_reply_error ~query_id ~msg
+            in
+            return_unit
+        | Reply_ok msg ->
+            let node_context = t.node_ctxt in
+            let gs_worker = Node_context.get_gs_worker node_context in
+            let node_store = Node_context.get_store node_context in
+            let*! () = Event.emit_main_process_received_reply ~query_id in
+            let shards, shard_proofs =
+              Data_encoding.Binary.of_bytes_exn proved_shards_encoding msg
+            in
+            let shards = List.to_seq shards in
+            let* () =
+              Store.Shards.write_all (Store.shards node_store) slot_id shards
+              |> Errors.to_tzresult
+            in
+            let* () =
+              Attestable_slots.may_notify_attestable_slot_or_trap
+                node_context
+                ~slot_id
+            in
+            let level_committee ~level =
+              let* res = Node_context.fetch_committees node_context ~level in
+              return (Signature.Public_key_hash.Map.map fst res)
+            in
+            let* () =
+              Slot_manager.publish_proved_shards
+                node_context
+                slot_id
+                ~level_committee
+                proto_parameters
+                commitment
+                shards
+                shard_proofs
+                gs_worker
+            in
+            let*! () =
+              Event.emit_reconstruct_finished
+                ~level:slot_id.slot_level
+                ~slot_index:slot_id.slot_index
+            in
+            let duration = Unix.gettimeofday () -. reconstruction_start_time in
+            Dal_metrics.update_amplification_complete_duration duration ;
+            Dal_metrics.reconstruction_done () ;
+            return_unit)
+
+let stop_process state =
+  let query_id = state.query_id in
+  state.query_id <- state.query_id + 1 ;
+  Lwt_pipe.Unbounded.push state.query_pipe (Query_stop {query_id})
+
+let restart_state t state =
+  let open Lwt_result_syntax in
+  let () = stop_process state in
+  let* () =
+    match state.query_sender_job with Some job -> job | None -> return_unit
+  in
+  Option.iter Lwt.cancel state.reply_receiver_job ;
+  state.query_sender_job <- None ;
+  state.reply_receiver_job <- None ;
+  let () = reset_query_state state in
+  state.generation <- state.generation + 1 ;
+  let* process = start_process t.node_ctxt in
+  state.process <- process ;
+  let*! () = write_welcome_handshake state.process in
+  let () = start_jobs t state in
+  return_unit
+
+let enqueue_query state ~commitment ~slot_id ~proto_parameters ~shards
+    ~reconstruction_start_time =
+  let query_id = state.query_id in
+  state.query_id <- state.query_id + 1 ;
+  let () =
+    Query_store.add
+      state.query_store
+      query_id
+      (Query {slot_id; commitment; proto_parameters; reconstruction_start_time})
+  in
+  let length = Query_store.length state.query_store in
+  let slot_level = slot_id.slot_level in
+  let () = Dal_metrics.update_amplification_queue_length length in
+  let () =
+    Lwt_pipe.Unbounded.push
+      state.query_pipe
+      (Query_msg {query_id; shards; slot_level})
+  in
+  query_id
+
+let rec controller_loop t state =
+  let open Lwt_result_syntax in
+  let fulfill resolver work =
+    Lwt.catch
+      (fun () ->
+        let*! result = work in
+        let () = Lwt.wakeup_later resolver result in
+        Lwt.return_unit)
+      (fun exn ->
+        let () = Lwt.wakeup_later resolver (Error [error_of_exn exn]) in
+        Lwt.return_unit)
+  in
+  let*! cmd = Lwt_pipe.Unbounded.pop t.command_pipe in
+  match cmd with
+  | Enqueue_query
+      {
+        commitment;
+        slot_id;
+        proto_parameters;
+        shards;
+        reconstruction_start_time;
+        resolver;
+      } ->
+      let*! () =
+        fulfill
+          resolver
+          (let query_id =
+             enqueue_query
+               state
+               ~commitment
+               ~slot_id
+               ~proto_parameters
+               ~shards
+               ~reconstruction_start_time
+           in
+           let*! () = Event.emit_main_process_enqueue_query ~query_id in
+           return_unit)
+      in
+      controller_loop t state
+  | Restart {resolver} ->
+      let*! () = fulfill resolver (restart_state t state) in
+      controller_loop t state
+  | Process_reply {generation; query_id; response} ->
+      let* () = process_reply t state ~generation ~query_id ~response in
+      controller_loop t state
 
 let start_amplificator node_ctxt =
   let open Lwt_result_syntax in
@@ -553,57 +709,58 @@ let start_amplificator node_ctxt =
     determine_amplification_delays node_ctxt
   in
   let* process = start_process node_ctxt in
+  let command_pipe = Lwt_pipe.Unbounded.create () in
   let query_pipe = Lwt_pipe.Unbounded.create () in
   let query_store = Query_store.create 23 in
   let queue_length = Query_store.length query_store in
   let () = Dal_metrics.update_amplification_queue_length queue_length in
-  let amplificator : t =
+  let state : controller_state =
     {
-      node_ctxt;
       process;
       query_pipe;
       query_store;
       query_id = 0;
-      amplification_random_delay_min;
-      amplification_random_delay_max;
+      generation = 0;
       query_sender_job = None;
       reply_receiver_job = None;
     }
   in
-  let*! () = write_welcome_handshake amplificator in
-  let () = start_jobs amplificator in
-  return amplificator
+  let t : t =
+    {
+      node_ctxt;
+      command_pipe;
+      amplification_random_delay_min;
+      amplification_random_delay_max;
+      controller_job = None;
+    }
+  in
+  let*! () = write_welcome_handshake state.process in
+  let () = start_jobs t state in
+  let controller_job =
+    Lwt.finalize
+      (fun () ->
+        let*! _res = controller_loop t state in
+        Lwt.return_unit)
+      (fun () ->
+        stop_jobs state ;
+        Lwt.return_unit)
+  in
+  t.controller_job <- Some controller_job ;
+  return t
 
 let restart amplificator =
-  let open Lwt_result_syntax in
-  (* Enqueue a stop message in the query pipe. The query_sender_job will
-     forward it to the child process and then exit (return Ok ()). *)
-  let () = stop_process amplificator in
-  (* Wait for the query_sender_job to finish, ensuring the stop signal has
-     been delivered to the child process before we tear anything down. *)
-  let* () =
-    match amplificator.query_sender_job with
-    | Some job -> job
-    | None -> return_unit
+  let waiter, resolver = Lwt.wait () in
+  let () =
+    Lwt_pipe.Unbounded.push amplificator.command_pipe (Restart {resolver})
   in
-  (* Cancel the reply_receiver_job which is waiting on the old process output
-     stream. The child process is stopping so no more replies will come. *)
-  Option.iter Lwt.cancel amplificator.reply_receiver_job ;
-  amplificator.query_sender_job <- None ;
-  amplificator.reply_receiver_job <- None ;
-  let () = reset_query_state amplificator in
-  let* process = start_process amplificator.node_ctxt in
-  amplificator.process <- process ;
-  let*! () = write_welcome_handshake amplificator in
-  let () = start_jobs amplificator in
-  return_unit
+  waiter
 
 let make node_ctxt =
   let open Lwt_result_syntax in
   let* amplificator = start_amplificator node_ctxt in
   let (_ : Lwt_exit.clean_up_callback_id) =
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_code ->
-        stop_jobs amplificator ;
+        Option.iter Lwt.cancel amplificator.controller_job ;
         Lwt.return_unit)
   in
   return amplificator
@@ -615,31 +772,21 @@ let enqueue_job_shards_proof amplificator commitment slot_id proto_parameters
   let shards =
     Data_encoding.(Binary.to_bytes_exn (list Cryptobox.shard_encoding)) shards
   in
-  (* This get/set is safe with the current cooperative Lwt execution model:
-     there is no yield point in this critical section.
-     If this path becomes truly parallel in the future (e.g. multi-domain shared
-     state), this code can race and should be replaced by serialized ownership
-     of the state (or a proper synchronization strategy). *)
-  let query_id = amplificator.query_id in
-  amplificator.query_id <- amplificator.query_id + 1 ;
-  (* Store some arguments in a query table, because they are necessary to publish, but not to calculate,
-     so avoid the cost of serializing them *)
-  let () =
-    Query_store.add
-      amplificator.query_store
-      query_id
-      (Query {slot_id; commitment; proto_parameters; reconstruction_start_time})
-  in
-  let length = Query_store.length amplificator.query_store in
-  let slot_level = slot_id.slot_level in
-  let () = Dal_metrics.update_amplification_queue_length length in
-  let*! () = Event.emit_main_process_enqueue_query ~query_id in
+  let waiter, resolver = Lwt.wait () in
   let () =
     Lwt_pipe.Unbounded.push
-      amplificator.query_pipe
-      (Query_msg {query_id; shards; slot_level})
+      amplificator.command_pipe
+      (Enqueue_query
+         {
+           commitment;
+           slot_id;
+           proto_parameters;
+           shards;
+           reconstruction_start_time;
+           resolver;
+         })
   in
-  return_unit
+  waiter
 
 let amplify node_store commitment (slot_id : Types.slot_id)
     ~number_of_already_stored_shards ~number_of_shards ~number_of_needed_shards
