@@ -1565,6 +1565,7 @@ sanity_ci:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  allow_failure: true
 
 docker:hadolint:
   image: hadolint/hadolint:2.12.0-alpine

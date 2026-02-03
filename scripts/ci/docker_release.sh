@@ -12,8 +12,8 @@ current_dir=$(cd "$(dirname "${0}")" && pwd)
 . scripts/ci/docker.env
 
 # Apply registry transformation if applicable
-DOCKER_IMAGE_NAME=$(ensure_correct_image_registry "${DOCKER_IMAGE_NAME}")
-export DOCKER_IMAGE_NAME
+#DOCKER_IMAGE_NAME=$(ensure_correct_image_registry "${DOCKER_IMAGE_NAME}")
+#export DOCKER_IMAGE_NAME
 
 # Note: 'ci_image_name' is set in the variables section
 # of the top-level .gitlab-ci.yml.
