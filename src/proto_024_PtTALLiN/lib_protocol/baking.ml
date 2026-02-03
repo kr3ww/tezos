@@ -279,13 +279,13 @@ let attesting_rights_by_first_slot ctxt ~attested_level :
         in
         (ctxt, (delegates_map, slots_map)))
       (ctxt, (Signature.Public_key_hash.Map.empty, Slot.Map.empty))
-      slots
+      slots [@profiler.record_s {verbosity = Notice} "fold slot and create maps"]
   in
   let all_bakers_attest_enabled =
     Attesting_power.check_all_bakers_attest_at_level ctxt ~attested_level
   in
   let* ctxt, _, stake_info_list =
-    Stake_distribution.stake_info ctxt attested_level
+    Stake_distribution.stake_info ctxt attested_level [@profiler.record_s {verbosity = Notice} "stake info"]
   in
   let* slots_map, _ =
     List.fold_left_es
@@ -331,6 +331,6 @@ let attesting_rights_by_first_slot ctxt ~attested_level :
                   return (Slot.Map.add i v acc, succ_i)
                 else return (Slot.Map.add slot v acc, i)))
       (Slot.Map.empty, Slot.zero)
-      stake_info_list
+      stake_info_list [@profiler.record_s {verbosity = Notice} "fold on slot map"]
   in
   return (ctxt, slots_map)

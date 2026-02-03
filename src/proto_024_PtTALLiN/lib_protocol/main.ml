@@ -130,7 +130,7 @@ let init_consensus_rights_for_block ctxt mode ~predecessor_level =
   let open Lwt_result_syntax in
   let open Alpha_context in
   let* ctxt, attestations_map =
-    Baking.attesting_rights_by_first_slot ctxt ~attested_level:predecessor_level
+    Baking.attesting_rights_by_first_slot ctxt ~attested_level:predecessor_level [@profiler.record_s {verbosity = Notice} "attesting rights by first slot pred level"]
   in
   let*? can_contain_preattestations = can_contain_preattestations mode in
   let* ctxt, allowed_preattestations =
@@ -138,7 +138,7 @@ let init_consensus_rights_for_block ctxt mode ~predecessor_level =
       let* ctxt, preattestations_map =
         Baking.attesting_rights_by_first_slot
           ctxt
-          ~attested_level:(Level.current ctxt)
+          ~attested_level:(Level.current ctxt) [@profiler.record_s {verbosity = Notice} "attesting rights by first slot curr level"]
       in
       return (ctxt, Some preattestations_map)
     else return (ctxt, None)
