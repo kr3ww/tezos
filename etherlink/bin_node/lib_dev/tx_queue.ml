@@ -163,7 +163,7 @@ module Batch_injector = struct
     type ('a, 'b) t =
       | Forward_batch : {
           batch : Rpc_encodings.JSONRPC.request list;
-          base : Uri.t;
+          evm_node_endpoint : Services_backend_sig.endpoint;
         }
           (* -> (Rpc_encodings.JSONRPC.response Batch.batched_request, tztrace) t *)
           -> (Rpc_encodings.JSONRPC.response list, tztrace) t
@@ -177,7 +177,13 @@ module Batch_injector = struct
 
     let endpoint_encoding =
       let open Data_encoding in
-      conv (function uri -> Uri.to_string uri) (fun _ -> assert false) string
+      conv
+        (function
+          | Services_backend_sig.Rpc uri -> Uri.to_string uri
+          | Websocket _ -> "[websocket]"
+          | Block_producer -> "[block_producer]")
+        (fun _ -> assert false)
+        string
 
     let encoding =
       let open Data_encoding in
@@ -189,20 +195,19 @@ module Batch_injector = struct
             (obj3
                (req "request" (constant "forward_batch"))
                (req "batch" (list Rpc_encodings.JSONRPC.request_encoding))
-               (req "base" endpoint_encoding))
+               (req "evm_node_endpoint" endpoint_encoding))
             (function
-              | View (Forward_batch {batch; base}) -> Some ((), batch, base))
+              | View (Forward_batch {batch; evm_node_endpoint}) ->
+                  Some ((), batch, evm_node_endpoint))
             (fun _ -> assert false);
         ]
 
     let pp fmt (View r) =
       match r with
-      | Forward_batch {batch; base} ->
+      | Forward_batch {batch; _} ->
           Format.fprintf
             fmt
-            "Forward_batch to %a with %d requests"
-            Uri.pp
-            base
+            "Forward_batch with %d requests"
             (List.length batch)
   end
 
@@ -220,25 +225,51 @@ module Batch_injector = struct
      fun w request ->
       let state = Worker.state w in
       match request with
-      | Request.Forward_batch {batch; base} ->
+      | Request.Forward_batch {batch; evm_node_endpoint} -> (
           protect @@ fun () ->
           let open Lwt_result_syntax in
-          let* batch_response =
-            Rollup_services.call_service
-              ~keep_alive:state.keep_alive
-              ~base
-              ~timeout:state.timeout
-              (Batch.dispatch_batch_service ~path:Resto.Path.root)
-              ()
-              ()
-              (Batch batch)
-          in
-          let responses =
-            match batch_response with
-            | Batch.Singleton r -> [r]
-            | Batch rs -> rs
-          in
-          return responses
+          match evm_node_endpoint with
+          | Services_backend_sig.Block_producer ->
+              failwith "Block_producer endpoint not supported in Batch_injector"
+          | Rpc base ->
+              let* batch_response =
+                Rollup_services.call_service
+                  ~keep_alive:state.keep_alive
+                  ~base
+                  ~timeout:state.timeout
+                  (Batch.dispatch_batch_service ~path:Resto.Path.root)
+                  ()
+                  ()
+                  (Batch batch)
+              in
+              let responses =
+                match batch_response with
+                | Batch.Singleton r -> [r]
+                | Batch rs -> rs
+              in
+              return responses
+          | Websocket ws_client ->
+              let timeout =
+                Websocket_client.
+                  {
+                    timeout = state.timeout;
+                    on_timeout =
+                      (if state.keep_alive then `Retry_forever else `Fail);
+                  }
+              in
+              let* responses =
+                List.map_ep
+                  (fun req ->
+                    let*! response =
+                      Websocket_client.send_jsonrpc_request
+                        ~timeout
+                        ws_client
+                        req
+                    in
+                    return Rpc_encodings.JSONRPC.{value = response; id = req.id})
+                  batch
+              in
+              return responses)
 
     type launch_error = tztrace
 
@@ -291,12 +322,13 @@ module Batch_injector = struct
     Lwt.wakeup worker_waker worker
 
   (** Forward a batch to the injector *)
-  let forward_batch ~base (batch : Rpc_encodings.JSONRPC.request list) =
+  let forward_batch ~evm_node_endpoint
+      (batch : Rpc_encodings.JSONRPC.request list) =
     let open Lwt_result_syntax in
     let*? worker = Lazy.force worker in
     Worker.Queue.push_request_and_wait
       worker
-      (Request.Forward_batch {batch; base})
+      (Request.Forward_batch {batch; evm_node_endpoint})
     |> handle_request_error
 
   (** Shutdown the injector worker *)
@@ -871,42 +903,12 @@ struct
       let* rev_hashes, rev_selected = select [] [] seq in
       return (List.rev rev_hashes, List.rev rev_selected)
 
-    let send_transactions_batch ~evm_node_endpoint ~timeout ~keep_alive ~state
-        self transactions =
+    let send_transactions_batch ~evm_node_endpoint ~state self transactions =
       let open Lwt_result_syntax in
       if Seq.is_empty transactions then return_unit
       else
         match evm_node_endpoint with
-        | Services_backend_sig.Rpc base ->
-            let batch, hashes = build_batch transactions in
-            let*! () =
-              Tx_queue_events.injecting_transactions (List.length batch)
-            in
-            let* responses = Batch_injector.forward_batch ~base batch in
-            check_missed_transactions ~self ~hashes ~responses
-        | Websocket ws_client ->
-            let timeout =
-              Websocket_client.
-                {
-                  timeout;
-                  on_timeout = (if keep_alive then `Retry_forever else `Fail);
-                }
-            in
-            let batch, hashes = build_batch transactions in
-            let*! () =
-              Tx_queue_events.injecting_transactions (List.length batch)
-            in
-            let* responses =
-              List.map_ep
-                (fun req ->
-                  let*! response =
-                    Websocket_client.send_jsonrpc_request ~timeout ws_client req
-                  in
-                  return Rpc_encodings.JSONRPC.{value = response; id = req.id})
-                batch
-            in
-            check_missed_transactions ~self ~hashes ~responses
-        | Block_producer -> (
+        | Services_backend_sig.Block_producer -> (
             let* hashes, transactions =
               build_sequencer_batch ~state transactions
             in
@@ -941,6 +943,15 @@ struct
                 let*! () = inject_status `Refused hashes in
                 return_unit
             | Error err -> fail err)
+        | Rpc _ | Websocket _ ->
+            let batch, hashes = build_batch transactions in
+            let*! () =
+              Tx_queue_events.injecting_transactions (List.length batch)
+            in
+            let* responses =
+              Batch_injector.forward_batch ~evm_node_endpoint batch
+            in
+            check_missed_transactions ~self ~hashes ~responses
 
     (** clear values and keep the allocated space *)
     let clear
@@ -1269,8 +1280,6 @@ struct
               let* send_result =
                 protect @@ fun () ->
                 send_transactions_batch
-                  ~keep_alive:state.keep_alive
-                  ~timeout:state.timeout
                   ~evm_node_endpoint
                   ~state
                   self
