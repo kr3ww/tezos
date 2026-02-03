@@ -21,6 +21,25 @@ type t =
   (* Concatenation *)
   | Seq of t list
 
+module Make =
+struct
+  let text x = Text x
+  let emoji x = Emoji x
+  let user x = User x
+  let channel x = Channel x
+  let link ?text url = Link { url; text }
+  let color x = Color x
+  let code l = Code (Seq l)
+  let bold l = Code (Seq l)
+  let italic l = Code (Seq l)
+  let strike l = Code (Seq l)
+  let paragraph l = Code (Seq l)
+  let preformatted l = Code (Seq l)
+  let quote l = Code (Seq l)
+  let list l = List l
+  let empty = Text ""
+end
+
 let encode_color (color: int): JSON.u =
   `String (Printf.sprintf "%06x" color)
 

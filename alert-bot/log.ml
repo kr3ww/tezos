@@ -11,14 +11,54 @@ let color =
             with Unix.Unix_error _ -> false
     )
 
+type level =
+  | Debug
+  | Info
+  | Warning
+  | Error
+
+let level_type =
+  Clap.enum "log level" [
+    "debug", Debug;
+    "info", Info;
+    "warning", Warning;
+    "error", Error;
+  ]
+
+let log_level =
+  Clap.default level_type
+    ~long: "log-level"
+    ~placeholder: "LEVEL"
+    ~description: "On stdout, only output log messages with at least this level."
+    Info
+
+let log_extra =
+  Clap.flag
+    ~set_long: "log-extra"
+    ~description: "Output extra information when log messages have some."
+    false
+
 let verbose =
   Clap.flag
     ~set_short: 'v'
     ~set_long: "verbose"
-    ~description:
-      "If set, output debug messages to stdout, as well as extra \
-       information for messages that have some."
+    ~description: "Same as '--log-level debug --log-extra'. Overrides --log-level."
     false
+
+let log_level = if verbose then Debug else log_level
+let log_extra = log_extra || verbose
+
+let log_dir =
+  Clap.optional_string
+    ~long: "log-dir"
+    ~placeholder: "PATH"
+    ~description:
+      "If specified, messages are logged to files in directory PATH. \
+       For instance, if PATH is '/var/log/alertbot', \
+       logs will be stored in files with names like \
+       '/var/log/alertbot/2026-01-22T11:39:17Z.log'. \
+       The date corresponds to the timestamp of the first message in the file."
+    ()
 
 module File:
 sig
@@ -38,18 +78,6 @@ sig
   val append: (unit -> string) -> unit
 end =
 struct
-
-  let log_dir =
-    Clap.optional_string
-      ~long: "log-dir"
-      ~placeholder: "PATH"
-      ~description:
-        "If specified, messages are logged to files in directory PATH. \
-         For instance, if PATH is '/var/log/alertbot', \
-         logs will be stored in files with names like \
-         '/var/log/alertbot/2026-01-22T11:39:17Z.log'. \
-         The date corresponds to the timestamp of the first message in the file."
-      ()
 
   let positive_int =
     Clap.typ
@@ -205,12 +233,6 @@ struct
 
 end
 
-type level =
-  | Debug
-  | Info
-  | Warning
-  | Error
-
 type value =
   | B of bool
   | C of char
@@ -219,33 +241,75 @@ type value =
   | S of string
   | L of value list
 
-let rec print_value = function
-  | B false -> Printf.printf "false"
-  | B true -> Printf.printf "true"
-  | C char -> Printf.printf "%C" char
-  | I int -> Printf.printf "%d" int
-  | F float -> Printf.printf "%g" float
-  | S string -> Printf.printf "%S" string
-  | L [] -> print_string "[]"
+let rec output_value_to_buffer buffer = function
+  | B false -> Buffer.add_string buffer "false"
+  | B true -> Buffer.add_string buffer "true"
+  | C char -> Buffer.add_string buffer (Printf.sprintf "%C" char)
+  | I int -> Buffer.add_string buffer (string_of_int int)
+  | F float -> Buffer.add_string buffer (Printf.sprintf "%g" float)
+  | S string -> Buffer.add_string buffer (Printf.sprintf "%S" string)
+  | L [] -> Buffer.add_string buffer "[]"
   | L (head :: tail) ->
-      print_char '[';
-      print_value head;
-      List.iter (fun v -> print_char ';'; print_value v) tail;
-      print_char ']'
+      Buffer.add_char buffer '[';
+      output_value_to_buffer buffer head;
+      List.iter (fun v -> Buffer.add_char buffer ';'; output_value_to_buffer buffer v) tail;
+      Buffer.add_char buffer ']'
 
-(* TODO: should we use `String for numbers, since `Float potentially loses precision? *)
+let buffer = Buffer.create 128
+
+let output_value ch value =
+  output_value_to_buffer buffer value;
+  let s = Buffer.contents buffer in
+  Buffer.clear buffer;
+  output_string ch s
+
+let rec output_value_to_buffer_no_quotes buffer = function
+  | B false -> Buffer.add_string buffer "false"
+  | B true -> Buffer.add_string buffer "true"
+  | C char -> Buffer.add_string buffer (Printf.sprintf "%c" char)
+  | I int -> Buffer.add_string buffer (string_of_int int)
+  | F float -> Buffer.add_string buffer (Printf.sprintf "%g" float)
+  | S string -> Buffer.add_string buffer (Printf.sprintf "%s" string)
+  | L [] -> Buffer.add_string buffer "[]"
+  | L (head :: tail) ->
+      Buffer.add_char buffer '[';
+      output_value_to_buffer_no_quotes buffer head;
+      List.iter
+        (fun v -> Buffer.add_char buffer ';'; output_value_to_buffer_no_quotes buffer v)
+        tail;
+      Buffer.add_char buffer ']'
+
+let buffer = Buffer.create 128
+
+let show_value ?(quotes = false) value =
+  if quotes then
+    output_value_to_buffer buffer value
+  else
+    output_value_to_buffer_no_quotes buffer value;
+  let s = Buffer.contents buffer in
+  Buffer.clear buffer;
+  s
+
 let rec encode_value: value -> JSON.u = function
   | B x -> `Bool x
   | C x -> `String (String.make 1 x)
-  | I x -> `Float (float x)
+  | I x -> `String (string_of_int x)
   | F x -> `Float x
   | S x -> `String x
   | L x -> `A (List.map encode_value x)
 
-let print_key key =
-  if color then print_string "\027[34m\027[1m";
-  print_string key;
-  if color then print_string "\027[0m"
+let rec decode_value (json: JSON.t) =
+  match JSON.unannotate json with
+    | `Bool b -> B b
+    | `String s -> S s
+    | `Float f -> F f
+    | `A _ -> L (List.map decode_value (JSON.as_list json))
+    | `Null | `O _ -> JSON.error json "invalid value"
+
+let output_key ch key =
+  if color then output_string ch "\027[34m\027[1m";
+  output_string ch key;
+  if color then output_string ch "\027[0m"
 
 let encode_level =
   (* Avoid reallocating the `String everytime. *)
@@ -259,56 +323,71 @@ let encode_level =
     | Warning -> warning
     | Error -> error
 
-let message level ?extra message values =
-  if verbose || (match level with Debug -> false | Info | Warning | Error -> true) then (
-    print_string (
-      match level, color with
-        | Debug, false -> "[DBUG] "
-        | Debug, true -> "[\027[2mDBUG\027[0m] "
-        | Info, _ -> "[INFO] "
-        | Warning, false -> "[WARN] "
-        | Warning, true -> "[\027[33mWARN\027[0m] "
-        | Error, false -> "[EROR] "
-        | Error, true -> "[\027[31m\027[1mEROR\027[0m] "
-    );
-    print_string message;
-    (
-      match values with
-        | [] ->
-            ()
-        | (head_key, head_value) :: tail ->
-            print_string " (";
-            print_key head_key;
-            print_char '=';
-            print_value head_value;
-            (
-              Fun.flip List.iter tail @@ fun (key, value) ->
-              print_string ", ";
-              print_key key;
-              print_char '=';
-              print_value value
-            );
-            Printf.printf ")"
-    );
-    Printf.printf "\n%!";
-    if verbose then
-      match extra with
-        | None ->
-            ()
-        | Some extra ->
-            let lines =
-              (
-                match extra with
-                  | `String s -> s
-                  | _ -> JSON.encode_u extra
-              )
-              |> String.split_on_char '\n'
-              |> List.filter ((<>) "")
-            in
-            Fun.flip List.iter lines @@ fun line ->
-            print_string "       ";
-            print_endline line
+let decode_level (json: JSON.t) =
+  match JSON.as_string json with
+    | "debug" -> Debug
+    | "info" -> Info
+    | "warning" -> Warning
+    | "error" -> Error
+    | s -> JSON.error json "invalid log level: %S" s
+
+let output ch ~level ~message ~values ~extra =
+  let print_string = output_string ch in
+  let print_char = output_char ch in
+  print_string (
+    match level, color with
+      | Debug, false -> "[DBUG] "
+      | Debug, true -> "[\027[2mDBUG\027[0m] "
+      | Info, _ -> "[INFO] "
+      | Warning, false -> "[WARN] "
+      | Warning, true -> "[\027[33mWARN\027[0m] "
+      | Error, false -> "[EROR] "
+      | Error, true -> "[\027[31m\027[1mEROR\027[0m] "
   );
+  print_string message;
+  (
+    match values with
+      | [] ->
+          ()
+      | (head_key, head_value) :: tail ->
+          print_string " (";
+          output_key ch head_key;
+          print_char '=';
+          output_value ch head_value;
+          (
+            Fun.flip List.iter tail @@ fun (key, value) ->
+            print_string ", ";
+            output_key ch key;
+            print_char '=';
+            output_value ch value
+          );
+          print_char ')'
+  );
+  print_char '\n';
+  (
+    match extra with
+      | None ->
+          ()
+      | Some extra ->
+          let lines =
+            (
+              match extra with
+                | `String s -> s
+                | _ -> JSON.encode_u extra
+            )
+            |> String.split_on_char '\n'
+            |> List.filter ((<>) "")
+          in
+          Fun.flip List.iter lines @@ fun line ->
+          print_string "       ";
+          print_string line;
+          print_char '\n'
+  );
+  flush ch
+
+let message level ?extra message values =
+  if level >= log_level then
+    output stdout ~level ~message ~values ~extra: (if log_extra then extra else None);
   File.append @@ fun () ->
   let json =
     `O (
@@ -337,3 +416,42 @@ let debug = message Debug
 let info = message Info
 let warn = message Warning
 let error = message Error
+
+type message =
+  {
+    timestamp: Time.stamp;
+    level: level;
+    message: string;
+    values: (string * value) list;
+    extra: JSON.t option;
+  }
+
+let decode (json: JSON.t) =
+  {
+    timestamp = JSON.(json |-> "t" |> Time.decode_stamp);
+    level = JSON.(json |-> "l" |> decode_level);
+    message = JSON.(json |-> "m" |> as_string);
+    values = JSON.(json |-> "v" |> as_object |> List.map (fun (k, v) -> k, decode_value v));
+    extra = JSON.(json |-> "x" |> as_opt);
+  }
+
+let parse_file path =
+  let ch = open_in path in
+  Fun.protect ~finally: (fun () -> close_in ch) @@ fun () ->
+  let[@tail_mod_cons] rec loop () =
+    match input_line ch with
+      | exception End_of_file ->
+          []
+      | line ->
+          match JSON.parse ~origin: path line |> decode with
+            | exception JSON.Error _ ->
+                (loop[@tailcall]) ()
+            | log_message ->
+                log_message :: (loop[@tailcall]) ()
+  in
+  loop ()
+
+let output_message ch { timestamp = _; level; message; values; extra } =
+  if level >= log_level then
+    output ch ~level ~message ~values
+      ~extra: (if log_extra then Option.map JSON.unannotate extra else None)

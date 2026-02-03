@@ -15,6 +15,9 @@ type value =
   | S of string
   | L of value list
 
+(** Convert a value into a human-readable string. *)
+val show_value: ?quotes: bool -> value -> string
+
 (** Emit a message.
 
     Usage: [message level text values]
@@ -41,3 +44,27 @@ val warn: ?extra: JSON.u -> string -> (string * value) list -> unit
 
 (** Same as [message Error]. *)
 val error: ?extra: JSON.u -> string -> (string * value) list -> unit
+
+(** {2 Configuration} *)
+
+val log_dir: string option
+
+(** {2 Parsing Log Files} *)
+
+(** Log messages. *)
+type message =
+  {
+    timestamp: Time.stamp;
+    level: level;
+    message: string;
+    values: (string * value) list;
+    extra: JSON.t option;
+  }
+
+(** Output a {!message} in human-readable format. *)
+val output_message: out_channel -> message -> unit
+
+(** Parse a log file.
+
+    If a message cannot be parsed, it is ignored. *)
+val parse_file: string -> message list

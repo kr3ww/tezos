@@ -2,12 +2,12 @@ let digits = ['0'-'9']+
 
 rule rfc3339_seconds_utc = parse
   | (digits as year)
-    '-' (digits as month)
-    '-' (digits as day)
-    'T' (digits as hour)
-    ':' (digits as minute)
-    ':' (digits as second)
-    'Z' eof
+    ('-' (digits as month)
+    ('-' (digits as day)
+    ('T' (digits as hour)
+    (':' (digits as minute)
+    (':' (digits as second))?)?)?)?)?
+    'Z'? eof
     {
       let int s f =
         match int_of_string_opt s with
@@ -16,12 +16,19 @@ rule rfc3339_seconds_utc = parse
           | Some i ->
               f i
       in
+      let int_def o default f =
+        match o with
+          | None ->
+              f default
+          | Some s ->
+              int s f
+      in
       int year @@ fun year ->
-      int month @@ fun month ->
-      int day @@ fun day ->
-      int hour @@ fun hour ->
-      int minute @@ fun minute ->
-      int second @@ fun second ->
+      int_def month 1 @@ fun month ->
+      int_def day 1 @@ fun day ->
+      int_def hour 0 @@ fun hour ->
+      int_def minute 0 @@ fun minute ->
+      int_def second 0 @@ fun second ->
       Some (year, month, day, hour, minute, second)
     }
   | _

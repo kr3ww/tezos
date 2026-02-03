@@ -1,6 +1,6 @@
 (executables
- (names main slack_mockup)
- (libraries cohttp-lwt-unix cohttp-server-lwt-unix ezjsonm tezt.json clap cryptokit))
+ (names main slack_mockup log_reader)
+ (libraries cohttp-lwt-unix cohttp-server-lwt-unix ezjsonm tezt.json clap cryptokit re))
 
 (ocamllex time)
 (ocamllex slash_command_lexer)

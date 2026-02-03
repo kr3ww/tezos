@@ -4,11 +4,13 @@
 module List =
 struct
   include List
+  let iter' l f = List.iter f l
   let map' l f = List.map f l
   let rev_map' l f = List.rev_map f l
   let fold' a l f = List.fold_left f a l
   let sort' l f = List.sort f l
   let exists' l f = List.exists f l
+  let for_all' l f = List.for_all f l
   let concat_map' l f = List.concat_map f l
   let find_map' l f = List.find_map f l
   let filter' l f = List.filter f l
