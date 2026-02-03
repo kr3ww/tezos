@@ -294,9 +294,10 @@ let fetch_and_store_skip_list_cells ctxt cctxt proto_params ~attested_level
   in
   store_skip_list_cells ctxt ~attested_level skip_list_cells
 
-(* This functions counts, for each slot, the number of shards attested by the bakers. *)
+(* This function checks, for each slot at each lag, the number of shards 
+   attested by the bakers. *)
 let attested_shards_per_slot attestations slot_to_committee ~number_of_slots
-    is_attested tb_slot_to_int =
+    ~is_attested tb_slot_to_int =
   let count_per_slot = Array.make number_of_slots 0 in
   List.iter
     (fun (tb_slot, _, dal_attestation_opt) ->
@@ -319,7 +320,7 @@ let attested_shards_per_slot attestations slot_to_committee ~number_of_slots
   count_per_slot
 
 let check_attesters_attested node_ctxt committee slot_to_committee parameters
-    ~block_level attestations is_attested tb_slot_to_int =
+    ~block_level attestations ~is_baker_attested tb_slot_to_int =
   let open Lwt_result_syntax in
   let tracked_attesters =
     match
@@ -330,136 +331,181 @@ let check_attesters_attested node_ctxt committee slot_to_committee parameters
   in
   if Signature.Public_key_hash.Set.is_empty tracked_attesters then return_unit
   else
-    let attested_shards_per_slot =
-      attested_shards_per_slot
-        attestations
-        slot_to_committee
-        ~number_of_slots:parameters.Types.number_of_slots
-        is_attested
-        tb_slot_to_int
+    let number_of_slots = parameters.Types.number_of_slots in
+    let number_of_lags = List.length parameters.attestation_lags in
+    let store = Node_context.get_store node_ctxt in
+    let traps_store = Store.traps store in
+
+    (* Accumulate results across all lags for final metrics *)
+    let attester_stats =
+      Signature.Public_key_hash.Table.create
+        (Signature.Public_key_hash.Set.cardinal tracked_attesters)
     in
-    let threshold =
-      parameters.cryptobox_parameters.number_of_shards
-      / parameters.cryptobox_parameters.redundancy_factor
-    in
-    let are_slots_protocol_attested =
-      Array.map
-        (fun num_attested_shards -> num_attested_shards >= threshold)
-        attested_shards_per_slot
-    in
-    let should_be_attested index = are_slots_protocol_attested.(index) in
-    let number_of_attested_slots =
-      Array.fold_left
-        (fun counter is_attested ->
-          if is_attested then counter + 1 else counter)
-        0
-        are_slots_protocol_attested
-    in
-    let contains_traps =
-      let store = Node_context.get_store node_ctxt in
-      let traps_store = Store.traps store in
-      let published_level =
-        Int32.(sub block_level (of_int parameters.attestation_lag))
-      in
-      fun pkh index ->
-        if published_level <= 1l then false
-        else
-          Store.Traps.find traps_store ~level:published_level
-          |> List.exists (fun Types.{delegate; slot_index; _} ->
-                 index = slot_index
-                 && Signature.Public_key_hash.equal delegate pkh)
-    in
-    let check_attester attester proto_tb_slot =
-      let attestation_opt =
-        List.find
-          (fun (tb_slot, _attestation_op, _dal_attestation_opt) ->
-            tb_slot_to_int tb_slot = proto_tb_slot)
-          attestations
-      in
-      match attestation_opt with
-      | None ->
-          Dal_metrics.attested_slots_for_baker_per_level_ratio
-            ~delegate:attester
-            0. ;
-          Event.emit_warn_no_attestation ~attester ~attested_level:block_level
-      | Some (_tb_slot, _attestation_op, dal_attestation_opt) -> (
-          match dal_attestation_opt with
-          | None ->
-              Dal_metrics.attested_slots_for_baker_per_level_ratio
-                ~delegate:attester
-                0. ;
-              Event.emit_warn_attester_not_dal_attesting
-                ~attester
-                ~attested_level:block_level
-          | Some bitset ->
-              let attested, not_attested, not_attested_with_traps =
-                List.fold_left
-                  (fun (attested, not_attested, not_attested_with_traps)
-                       index
-                     ->
-                    if should_be_attested index then
-                      if is_attested bitset index then
-                        ( index :: attested,
-                          not_attested,
-                          not_attested_with_traps )
-                      else if
-                        parameters.incentives_enable
-                        && contains_traps attester index
-                      then
-                        ( attested,
-                          not_attested,
-                          index :: not_attested_with_traps )
-                      else
-                        ( attested,
-                          index :: not_attested,
-                          not_attested_with_traps )
-                    else (attested, not_attested, not_attested_with_traps))
-                  ([], [], [])
-                  (parameters.number_of_slots - 1 --- 0)
+    let* () =
+      List.iteri_es
+        (fun lag_index attestation_lag ->
+          let published_level =
+            Int32.(sub block_level (of_int attestation_lag))
+          in
+          if published_level <= 1l then return_unit
+          else
+            let is_attested_for_lag bitset slot_index =
+              is_baker_attested
+                bitset
+                ~number_of_slots
+                ~number_of_lags
+                ~lag_index
+                slot_index
+            in
+            let attested_shards_per_slot =
+              attested_shards_per_slot
+                attestations
+                slot_to_committee
+                ~number_of_slots
+                ~is_attested:is_attested_for_lag
+                tb_slot_to_int
+            in
+            let threshold =
+              parameters.cryptobox_parameters.number_of_shards
+              / parameters.cryptobox_parameters.redundancy_factor
+            in
+            let are_slots_protocol_attested =
+              Array.map
+                (fun num_attested_shards -> num_attested_shards >= threshold)
+                attested_shards_per_slot
+            in
+            let should_be_attested index =
+              are_slots_protocol_attested.(index)
+            in
+            let number_of_attested_slots_for_lag =
+              Array.fold_left
+                (fun counter is_attested ->
+                  if is_attested then counter + 1 else counter)
+                0
+                are_slots_protocol_attested
+            in
+            let contains_traps pkh index =
+              Store.Traps.find traps_store ~level:published_level
+              |> List.exists (fun Types.{delegate; slot_index; _} ->
+                     index = slot_index
+                     && Signature.Public_key_hash.equal delegate pkh)
+            in
+            let check_attester attester proto_tb_slot =
+              let attestation_opt =
+                List.find
+                  (fun (tb_slot, _attestation_op, _dal_attestation_opt) ->
+                    tb_slot_to_int tb_slot = proto_tb_slot)
+                  attestations
               in
-              let baker_attested_slot =
-                List.length attested + List.length not_attested_with_traps
-              in
-              let ratio =
-                try
-                  float_of_int baker_attested_slot
-                  /. float_of_int number_of_attested_slots
-                with _ -> 1.
-              in
-              Dal_metrics.attested_slots_for_baker_per_level_ratio
-                ~delegate:attester
-                ratio ;
-              let*! () =
-                if attested <> [] then
-                  Event.emit_attester_attested
-                    ~attester
-                    ~attested_level:block_level
-                    ~slot_indexes:attested
-                else Lwt.return_unit
-              in
-              let*! () =
-                if not_attested <> [] then
-                  Event.emit_warn_attester_did_not_attest
-                    ~attester
-                    ~attested_level:block_level
-                    ~slot_indexes:not_attested
-                else Lwt.return_unit
-              in
-              if not_attested_with_traps <> [] then
-                Event.emit_attester_did_not_attest_because_of_traps
-                  ~attester
-                  ~attested_level:block_level
-                  ~slot_indexes:not_attested_with_traps
-              else Lwt.return_unit)
+              match attestation_opt with
+              | None ->
+                  (* Only emit this warning once, not for each lag *)
+                  if lag_index = 0 then
+                    Event.emit_warn_no_attestation
+                      ~attester
+                      ~attested_level:block_level
+                  else Lwt.return_unit
+              | Some (_tb_slot, _attestation_op, dal_attestation_opt) -> (
+                  match dal_attestation_opt with
+                  | None ->
+                      (* Only emit this warning once, not for each lag *)
+                      if lag_index = 0 then
+                        Event.emit_warn_attester_not_dal_attesting
+                          ~attester
+                          ~attested_level:block_level
+                      else Lwt.return_unit
+                  | Some bitset ->
+                      let attested, not_attested, not_attested_with_traps =
+                        List.fold_left
+                          (fun (attested, not_attested, not_attested_with_traps)
+                               index
+                             ->
+                            if should_be_attested index then
+                              if is_attested_for_lag bitset index then
+                                ( index :: attested,
+                                  not_attested,
+                                  not_attested_with_traps )
+                              else if
+                                parameters.incentives_enable
+                                && contains_traps attester index
+                              then
+                                ( attested,
+                                  not_attested,
+                                  index :: not_attested_with_traps )
+                              else
+                                ( attested,
+                                  index :: not_attested,
+                                  not_attested_with_traps )
+                            else
+                              (attested, not_attested, not_attested_with_traps))
+                          ([], [], [])
+                          (parameters.number_of_slots - 1 --- 0)
+                      in
+                      (* Accumulate stats for this attester across all lags *)
+                      let baker_attested_for_lag =
+                        List.length attested
+                        + List.length not_attested_with_traps
+                      in
+                      let prev_attested, prev_total =
+                        Signature.Public_key_hash.Table.find_opt
+                          attester_stats
+                          attester
+                        |> Option.value ~default:(0, 0)
+                      in
+                      Signature.Public_key_hash.Table.replace
+                        attester_stats
+                        attester
+                        ( prev_attested + baker_attested_for_lag,
+                          prev_total + number_of_attested_slots_for_lag ) ;
+                      (* Emit per-lag events *)
+                      let*! () =
+                        if attested <> [] then
+                          Event.emit_attester_attested
+                            ~attester
+                            ~attested_level:block_level
+                            ~slot_indexes:attested
+                        else Lwt.return_unit
+                      in
+                      let*! () =
+                        if not_attested <> [] then
+                          Event.emit_warn_attester_did_not_attest
+                            ~attester
+                            ~attested_level:block_level
+                            ~slot_indexes:not_attested
+                        else Lwt.return_unit
+                      in
+                      if not_attested_with_traps <> [] then
+                        Event.emit_attester_did_not_attest_because_of_traps
+                          ~attester
+                          ~attested_level:block_level
+                          ~slot_indexes:not_attested_with_traps
+                      else Lwt.return_unit)
+            in
+            let*! () =
+              Signature.Public_key_hash.Set.iter_s
+                (fun attester ->
+                  match
+                    Signature.Public_key_hash.Map.find attester committee
+                  with
+                  | None -> Lwt.return_unit
+                  | Some (_dal_slots, tb_slot) ->
+                      check_attester attester tb_slot)
+                tracked_attesters
+            in
+            return_unit)
+        parameters.attestation_lags
     in
-    let*! () =
-      Signature.Public_key_hash.Set.iter_s
-        (fun attester ->
-          match Signature.Public_key_hash.Map.find attester committee with
-          | None -> Lwt.return_unit
-          | Some (_dal_slots, tb_slot) -> check_attester attester tb_slot)
-        tracked_attesters
-    in
+    (* Emit final aggregated metrics per attester *)
+    Signature.Public_key_hash.Table.iter
+      (fun attester (attested_count, total_count) ->
+        let ratio =
+          if total_count = 0 then 1.
+          else float_of_int attested_count /. float_of_int total_count
+        in
+        Dal_metrics.attested_slots_for_baker_per_level_ratio
+          ~delegate:attester
+          ratio)
+      attester_stats ;
     return_unit
 
 let process_commitments ctxt cctxt store proto_parameters block_level
@@ -593,9 +639,6 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
       []
   in
   let* () =
-    (* TODO: https://gitlab.com/tezos/tezos/-/issues/8218
-       Generalize for multiple lags *)
-    let*? () = Node_context.assert_single_lag ctxt in
     (check_attesters_attested
        ctxt
        committees
@@ -603,10 +646,7 @@ let process_finalized_block_data ctxt cctxt store ~prev_proto_parameters
        proto_parameters
        ~block_level
        attestations
-       (Plugin.is_baker_attested
-          ~number_of_slots:proto_parameters.Types.number_of_slots
-          ~number_of_lags
-          ~lag_index:(number_of_lags - 1))
+       ~is_baker_attested:Plugin.is_baker_attested
        Plugin.tb_slot_to_int
      [@profiler.record_s {verbosity = Notice} "check_attesters_attested"])
   in
