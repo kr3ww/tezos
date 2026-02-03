@@ -63,6 +63,16 @@ rule rfc3339_seconds_utc = parse
       tm.tm_min
       tm.tm_sec
 
+  let show_stamp_for_humans timestamp =
+    let tm = Unix.gmtime timestamp in
+    Printf.sprintf "%04d-%02d-%02d %02d:%02d:%02d"
+      (tm.tm_year + 1900)
+      (tm.tm_mon + 1)
+      tm.tm_mday
+      tm.tm_hour
+      tm.tm_min
+      tm.tm_sec
+
   let parse_stamp string =
     match rfc3339_seconds_utc (Lexing.from_string string) with
       | None ->

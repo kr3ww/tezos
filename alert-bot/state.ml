@@ -343,7 +343,7 @@ let get_silenced_until alert_id =
                 None
 
 type filter =
-  | Has_alert_ID of Alert_ID.t
+  | Alert_ID_matches_glob of string
   | Has_recipient of Slack.Recipient.t
   | Silenced
   | Fixed
@@ -358,8 +358,10 @@ type filter =
 
 let rec matches_filter filter ((alert_id, alert_config, last_outgoing) as alert) =
   match filter with
-    | Has_alert_ID id ->
-        Alert_ID.equal alert_id id
+    | Alert_ID_matches_glob pattern ->
+        let rex = Re.Glob.glob ~anchored: true ~pathname: false ~period: false pattern in
+        let rex = Re.compile rex in
+        Re.execp rex (Alert_ID.show alert_id)
     | Has_recipient recipient ->
         Slack.Recipient.Set.mem recipient alert_config.send_to
     | Silenced -> (

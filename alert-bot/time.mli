@@ -14,6 +14,8 @@ val subtract: stamp -> stamp -> seconds
 val show_stamp: stamp -> string
 val parse_stamp: string -> stamp option
 
+val show_stamp_for_humans: stamp -> string
+
 val encode_stamp: stamp -> JSON.u
 val decode_stamp: JSON.t -> stamp
 

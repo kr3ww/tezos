@@ -29,7 +29,7 @@ filter_eof:
 
 filter:
 | WORD
-  { Has_alert_ID (State.Alert_ID.parse $1) }
+  { Alert_ID_matches_glob $1 }
 | USER_ID
   { Has_recipient (User (User_ID $1)) }
 | ME

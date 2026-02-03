@@ -15,6 +15,8 @@ let not_blank = [^' ' '\012' '\t' '\r' '\n']
 (* Note: identifiers must at least include Slack IDs, and must be valid alert IDs. *)
 let identifier = ['a'-'z' 'A'-'Z' '0'-'9' '.' '_' '-']+
 
+let glob = ['a'-'z' 'A'-'Z' '0'-'9' '.' '_' '-' '*' '?' '[' '^' ']' '{' '}' ',']+
+
 rule extract_identifier = parse
   | blank* (identifier as name) (blank+ (_* as remainder))? eof
       { Ok (name, rem remainder) }
@@ -103,9 +105,9 @@ and token = parse
       { USER_ID (Slack.User_ID.parse id) }
   | "<#" (identifier as id) ('|' identifier)? '>'
       { CHANNEL_ID (Slack.Channel_ID.parse id) }
-  | '"' (identifier as x) '"'
+  | '"' (glob as x) '"'
       { WORD x }
-  | identifier as x
+  | glob as x
       {
         match String.lowercase_ascii x with
           | "not" -> NOT

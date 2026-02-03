@@ -78,7 +78,7 @@ val get_all_last_outgoing_alerts: unit -> (Alert_ID.t * Outgoing_alert.t) list
 val get_silenced_until: Alert_ID.t -> Time.stamp option
 
 type filter =
-  | Has_alert_ID of Alert_ID.t
+  | Alert_ID_matches_glob of string
   | Has_recipient of Slack.Recipient.t
   | Silenced
   | Fixed

@@ -179,8 +179,8 @@ let rec compile_filter ?me ?here (filter: Slash_command_AST.filter) =
   let open State in
   let (let*) = Result.bind in
   match filter with
-    | Has_alert_ID x ->
-        Ok (Has_alert_ID x)
+    | Alert_ID_matches_glob x ->
+        Ok (Alert_ID_matches_glob x)
     | Has_recipient x ->
         let* x = eval_recipient ?me ?here x in Ok (Has_recipient x)
     | Silenced ->
@@ -416,7 +416,9 @@ struct
             code "<alert_id>";
             text " (e.g. ";
             code "ci.master_failed";
-            text "): alert has this Alert ID.";
+            text "): alert has this Alert ID. Glob patterns are supported, e.g. ";
+            code "*.pipeline.failed";
+            text ".";
           ];
           [
             code "@user";

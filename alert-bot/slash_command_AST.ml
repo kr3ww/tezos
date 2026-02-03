@@ -11,7 +11,7 @@ type recipient =
   | Channel of channel
 
 type filter =
-  | Has_alert_ID of State.Alert_ID.t
+  | Alert_ID_matches_glob of string
   | Has_recipient of recipient
   | Silenced
   | Fixed
@@ -77,8 +77,8 @@ let show_filter filter =
     | Here -> adds "here"
   in
   let rec add ctx = function
-    | Has_alert_ID alert_id -> (
-        match State.Alert_ID.show alert_id with
+    | Alert_ID_matches_glob pattern -> (
+        match pattern with
           | "not" | "and" | "or" | "here" | "me"
           | "silenced" | "fixed" | "by" | "assigned" | "to" as id ->
               addc '"';

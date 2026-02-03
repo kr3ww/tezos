@@ -178,6 +178,30 @@ let read_file path =
   then
     Log.output_message stdout message
 
+let[@tail_mod_cons] rec add_time_intervals = function
+  | [] ->
+      []
+  | [ filename, timestamp ] ->
+      [ filename, timestamp, None ]
+  | (filename1, timestamp1) :: ((_, timestamp2) :: _ as tail) ->
+      (filename1, timestamp1, timestamp2) :: (add_time_intervals[@tailcall]) tail
+
+let time_interval_could_match_filter (_, first, last) =
+  (
+    match last, since with
+      | Some last, Some since ->
+          Time.compare_stamp since last <= 0
+      | _ ->
+          true
+  ) &&
+  (
+    match first, until with
+      | Some first, Some until ->
+          Time.compare_stamp until first >= 0
+      | _ ->
+          true
+  )
+
 let () =
   Clap.close ();
   let files =
@@ -185,5 +209,10 @@ let () =
     |> Array.to_list
     |> List.filter (fun filename -> Filename.extension filename = ".log")
     |> List.sort String.compare
+    |> List.map
+      (fun filename -> filename, Time.parse_stamp (Filename.remove_extension filename))
+    |> add_time_intervals
+    |> List.filter time_interval_could_match_filter
+    |> List.map (fun (x, _, _) -> x)
   in
   List.iter (fun filename -> read_file (Filename.concat log_dir filename)) files

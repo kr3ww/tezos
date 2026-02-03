@@ -38,6 +38,12 @@ let log_extra =
     ~description: "Output extra information when log messages have some."
     false
 
+let log_timestamp =
+  Clap.flag
+    ~set_long: "log-timestamp"
+    ~description: "Output timestamps for log messages even on stdout."
+    false
+
 let verbose =
   Clap.flag
     ~set_short: 'v'
@@ -331,9 +337,21 @@ let decode_level (json: JSON.t) =
     | "error" -> Error
     | s -> JSON.error json "invalid log level: %S" s
 
-let output ch ~level ~message ~values ~extra =
+let output ch ~timestamp ~level ~message ~values ~extra =
   let print_string = output_string ch in
   let print_char = output_char ch in
+  let timestamp_size =
+    match timestamp with
+      | None ->
+          0
+      | Some timestamp ->
+          if color then print_string "\027[2m";
+          print_char '[';
+          print_string timestamp;
+          print_string "] ";
+          if color then print_string "\027[0m";
+          String.length timestamp + 3
+  in
   print_string (
     match level, color with
       | Debug, false -> "[DBUG] "
@@ -379,19 +397,22 @@ let output ch ~level ~message ~values ~extra =
             |> List.filter ((<>) "")
           in
           Fun.flip List.iter lines @@ fun line ->
-          print_string "       ";
+          print_string (String.make (timestamp_size + 7) ' ');
           print_string line;
           print_char '\n'
   );
   flush ch
 
 let message level ?extra message values =
+  let timestamp = Time.(show_stamp_for_humans (now ())) in
   if level >= log_level then
-    output stdout ~level ~message ~values ~extra: (if log_extra then extra else None);
+    output stdout ~level ~message ~values
+      ~timestamp: (if log_timestamp then Some timestamp else None)
+      ~extra: (if log_extra then extra else None);
   File.append @@ fun () ->
   let json =
     `O (
-      ("t", `String (Time.(show_stamp (now ())))) ::
+      ("t", `String timestamp) ::
       ("l", encode_level level) ::
       ("m", `String message) ::
       (
@@ -451,7 +472,9 @@ let parse_file path =
   in
   loop ()
 
-let output_message ch { timestamp = _; level; message; values; extra } =
+let output_message ch { timestamp; level; message; values; extra } =
   if level >= log_level then
     output ch ~level ~message ~values
+      ~timestamp:
+        (if log_timestamp then Some (Time.show_stamp_for_humans timestamp) else None)
       ~extra: (if log_extra then Option.map JSON.unannotate extra else None)
