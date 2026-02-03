@@ -224,22 +224,38 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
         (* Start of T024 stitching. Comment used for automatic snapshot *)
     | T024 ->
         let* ctxt =
-          Storage.Tenderbake.First_level_of_protocol.update ctxt level
+          (Storage.Tenderbake.First_level_of_protocol.update
+             ctxt
+             level
+           [@profiler.record_s
+             {verbosity = Notice} "Tenderbake.First_level_of_protocol.update"])
         in
         (* Migration of refutation games needs to be kept for each protocol. *)
         let* ctxt =
-          Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
+          (Sc_rollup_refutation_storage.migrate_clean_refutation_games
+             ctxt
+           [@profiler.record_s
+             {verbosity = Notice}
+               "Sc_rollup_refutation_storage.migrate_clean_refutation_games"])
         in
         return (ctxt, [])
         (* End of T024 stitching. Comment used for automatic snapshot *)
         (* Start of alpha predecessor stitching. Comment used for automatic snapshot *)
     | S023 ->
         let* ctxt =
-          Storage.Tenderbake.First_level_of_protocol.update ctxt level
+          (Storage.Tenderbake.First_level_of_protocol.update
+            ctxt
+            level
+           [@profiler.record_s
+             {verbosity = Notice} "Tenderbake.First_level_of_protocol.update"])
         in
         (* Migration of refutation games needs to be kept for each protocol. *)
         let* ctxt =
-          Sc_rollup_refutation_storage.migrate_clean_refutation_games ctxt
+          (Sc_rollup_refutation_storage.migrate_clean_refutation_games
+            ctxt
+           [@profiler.record_s
+             {verbosity = Notice}
+               "Sc_rollup_refutation_storage.migrate_clean_refutation_games"])
         in
         let*! ctxt =
           (* Decrease the voting period to one cycle on Shadownet *)
@@ -254,10 +270,17 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
     (* End of alpha predecessor stitching. Comment used for automatic snapshot *)
   in
   let* ctxt =
-    List.fold_left_es patch_script ctxt Legacy_script_patches.addresses_to_patch
+    (List.fold_left_es
+       patch_script ctxt
+       Legacy_script_patches.addresses_to_patch
+     [@profiler.record_s {verbosity = Notice} "patch_script"])
   in
   let*? balance_updates = Receipt_repr.group_balance_updates balance_updates in
   let*! ctxt =
-    Storage.Pending_migration.Balance_updates.add ctxt balance_updates
+    (Storage.Pending_migration.Balance_updates.add
+       ctxt
+       balance_updates
+     [@profiler.record_s
+       {verbosity = Notice} "Storage.Pending_migration.Balance_updates.add"])
   in
   return ctxt

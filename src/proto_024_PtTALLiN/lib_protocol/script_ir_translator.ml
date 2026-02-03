@@ -5217,10 +5217,15 @@ let parse_script :
     let* ( Ex_code
              (Code {code; arg_type; storage_type; views; entrypoints; code_size}),
            ctxt ) =
-      parse_code ~unparse_code_rec ~elab_conf ctxt ~code
+      (parse_code
+         ~unparse_code_rec
+         ~elab_conf
+         ctxt
+         ~code
+       [@profiler.record_s {verbosity = Notice} "parse_code"])
     in
     let+ storage, ctxt =
-      parse_storage
+      (parse_storage
         ~unparse_code_rec
         ~elab_conf
         ctxt
@@ -5228,6 +5233,7 @@ let parse_script :
         ~allow_forged_lazy_storage_id:allow_forged_lazy_storage_id_in_storage
         storage_type
         ~storage
+      [@profiler.record_s {verbosity = Notice} "parse_storage"])
     in
     ( Ex_script
         (Script
@@ -5934,7 +5940,7 @@ let parse_data ~elab_conf ctxt ~allow_forged_tickets
     ~stack_depth:0
     ctxt
     ty
-    t
+    t [@profiler.record_s {verbosity = Notice} "parse_data"]
 
 let parse_view ~elab_conf ctxt ty view =
   parse_view ~unparse_code_rec ~elab_conf ctxt ty view

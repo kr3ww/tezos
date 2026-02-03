@@ -202,17 +202,17 @@ let prepare_ctxt ctxt mode ~(predecessor : Block_header.shell_header) =
         (Int32.succ predecessor.level, timestamp)
   in
   let* ctxt, migration_balance_updates, migration_operation_results =
-    prepare ctxt ~level ~predecessor_timestamp:predecessor.timestamp ~timestamp
+    prepare ctxt ~level ~predecessor_timestamp:predecessor.timestamp ~timestamp [@profiler.record_s {verbosity = Notice} "prepare"]
   in
   let*? predecessor_raw_level = Raw_level.of_int32 predecessor.level in
   let predecessor_level = Level.from_raw ctxt predecessor_raw_level in
-  let* ctxt = Delegate.prepare_stake_distribution ctxt in
+  let* ctxt = Delegate.prepare_stake_distribution ctxt [@profiler.record_s {verbosity = Notice} "prepare stake distribution"] in
   let* ctxt =
     match mode with
     | Application _ | Partial_validation _ | Construction _ ->
-        init_consensus_rights_for_block ctxt mode ~predecessor_level
+        init_consensus_rights_for_block ctxt mode ~predecessor_level [@profiler.record_s {verbosity = Notice} "init consensus rights for block"]
     | Partial_construction _ ->
-        init_consensus_rights_for_mempool ctxt ~predecessor_level
+        init_consensus_rights_for_mempool ctxt ~predecessor_level [@profiler.record_s {verbosity = Notice} "init consensus rights for mempool"]
   in
   return
     ( ctxt,
@@ -227,7 +227,7 @@ let begin_validation ctxt chain_id mode ~predecessor =
          _migration_balance_updates,
          _migration_operation_results,
          predecessor_level ) =
-    prepare_ctxt ctxt ~predecessor mode
+    prepare_ctxt ctxt ~predecessor mode [@profiler.record_s {verbosity = Notice} "prepare context"]
   in
   let predecessor_timestamp = predecessor.timestamp in
   let predecessor_fitness = predecessor.fitness in

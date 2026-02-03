@@ -114,7 +114,7 @@ type ordered_slots = {
 (* Slots returned by this function are assumed by consumers to be in increasing
    order, hence the use of [Slot.Range.rev_fold_es]. *)
 let attesting_rights (ctxt : t) ~attested_level =
-  let consensus_committee_size = Constants.consensus_committee_size ctxt in
+  (let consensus_committee_size = Constants.consensus_committee_size ctxt in
   let all_bakers_attest_enabled =
     Attesting_power.check_all_bakers_attest_at_level ctxt ~attested_level
   in
@@ -214,7 +214,7 @@ let attesting_rights (ctxt : t) ~attested_level =
         map
     else map
   in
-  return (ctxt, map)
+  return (ctxt, map)) [@profiler.record_s {verbosity = Notice} "attesting_rights"]
 
 let incr_slot att_rights =
   let one = Attesting_power.make ~slots:1 ~baking_power:0L in

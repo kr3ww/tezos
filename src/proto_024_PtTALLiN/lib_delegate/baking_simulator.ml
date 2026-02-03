@@ -9,6 +9,7 @@
 open Protocol
 open Alpha_context
 open Baking_errors
+module Profiler = Baking_profiler.Baker_profiler
 
 type incremental = {
   predecessor : Baking_state_types.block_info;
@@ -48,7 +49,9 @@ let begin_construction ~timestamp ~protocol_data ~force_apply
         pred_block
       in
       let*! context_opt =
-        abstract_index.checkout_fun pred_resulting_context_hash
+        (abstract_index.checkout_fun
+           pred_resulting_context_hash
+         [@profiler.record_s {verbosity = Debug} "checkout context"])
       in
       match context_opt with
       | None -> tzfail Failed_to_checkout_context
@@ -76,22 +79,24 @@ let begin_construction ~timestamp ~protocol_data ~force_apply
               }
           in
           let* validation_state =
-            Lifted_protocol.begin_validation
-              context
-              chain_id
-              mode
-              ~predecessor:pred_shell
-              ~cache:`Lazy
+            (Lifted_protocol.begin_validation
+               context
+               chain_id
+               mode
+               ~predecessor:pred_shell
+               ~cache:`Lazy
+             [@profiler.record_s {verbosity = Debug} "begin validation"])
           in
           let* application_state =
             if force_apply then
               let* application_state =
-                Lifted_protocol.begin_application
-                  context
-                  chain_id
-                  mode
-                  ~predecessor:pred_shell
-                  ~cache:`Lazy
+                (Lifted_protocol.begin_application
+                   context
+                   chain_id
+                   mode
+                   ~predecessor:pred_shell
+                   ~cache:`Lazy
+                 [@profiler.record_s {verbosity = Debug} "begin application"])
               in
               return_some application_state
             else return_none
@@ -118,21 +123,24 @@ let add_operation st (op : Operation.packed) =
       let validation_state, application_state = st.state in
       let oph = Operation.hash_packed op in
       let** validation_state =
-        Protocol.validate_operation
-          ~check_signature:false
-            (* We assume that the operation has already been validated in the
+        (Protocol.validate_operation
+           ~check_signature:false
+             (* We assume that the operation has already been validated in the
                node, therefore the signature has already been checked, but we
                still need to validate it again because the context may be
                different. *)
-          validation_state
-          oph
-          op
+           validation_state
+           oph
+           op [@profiler.record_s {verbosity = Debug} "validate operation"])
       in
       let** application_state, receipt =
         match application_state with
         | Some application_state ->
             let* application_state, receipt =
-              Protocol.apply_operation application_state oph op
+              (Protocol.apply_operation
+                 application_state
+                 oph
+                 op [@profiler.record_s {verbosity = Debug} "apply operation"])
             in
             return (Some application_state, Some receipt)
         | None -> return (None, None)
@@ -144,12 +152,19 @@ let finalize_construction inc =
   let open Lwt_result_syntax in
   protect (fun () ->
       let validation_state, application_state = inc.state in
-      let** () = Protocol.finalize_validation validation_state in
+      let** () =
+        (Protocol.finalize_validation
+           validation_state
+         [@profiler.record_s {verbosity = Debug} "finalize validation"])
+      in
       let** result =
         match application_state with
         | Some application_state ->
             let* result =
-              Protocol.finalize_application application_state (Some inc.header)
+              (Protocol.finalize_application
+                 application_state
+                 (Some inc.header)
+               [@profiler.record_s {verbosity = Debug} "finalize application"])
             in
             return_some result
         | None -> return_none

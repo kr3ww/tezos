@@ -1876,6 +1876,7 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
     trace
       (Runtime_contract_error step_constants.self)
       (interp logger (ctxt, step_constants) code (arg, old_storage))
+    [@profiler.record_s {verbosity = Notice} "interprete"]
   in
   let* storage, lazy_storage_diff, ctxt =
     Script_ir_translator.extract_lazy_storage_diff
@@ -1944,6 +1945,19 @@ let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
         address_registry_diff;
       },
       ctxt )
+
+let execute_any_arg logger ctxt mode step_constants ~entrypoint ~internal
+    unparsed_script cached_script arg =
+  execute_any_arg
+    logger
+    ctxt
+    mode
+    step_constants
+    ~entrypoint
+    ~internal
+    unparsed_script
+    cached_script
+    arg [@profiler.record_s {verbosity = Notice} "execute"]
 
 let execute_with_typed_parameter ?logger ctxt ~cached_script mode step_constants
     ~script ~entrypoint ~parameter_ty ~location ~parameter ~internal =

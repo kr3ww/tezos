@@ -3564,7 +3564,7 @@ let begin_full_construction ctxt chain_id ~predecessor_level ~predecessor_round
   in
   let current_level = Level.current ctxt in
   let* ctxt, _slot, block_producer =
-    Stake_distribution.baking_rights_owner ctxt current_level ~round
+    Stake_distribution.baking_rights_owner ctxt current_level ~round [@profiler.record_s {verbosity = Notice} "baking right owner round"]
   in
   let* () =
     Consensus.check_delegate_is_not_forbidden ctxt block_producer.delegate
@@ -3574,7 +3574,7 @@ let begin_full_construction ctxt chain_id ~predecessor_level ~predecessor_round
     Stake_distribution.baking_rights_owner
       ctxt
       current_level
-      ~round:header_contents.payload_round
+      ~round:header_contents.payload_round [@profiler.record_s {verbosity = Notice} "baking right owner payload round"]
   in
   let validation_state =
     init_validation_state
@@ -3583,6 +3583,7 @@ let begin_full_construction ctxt chain_id ~predecessor_level ~predecessor_round
       chain_id
       ~predecessor_level_and_round:
         (Some (predecessor_level.Level.level, predecessor_round))
+      [@profiler.record_f {verbosity = Notice} "init validation state"]
   in
   return validation_state
 
