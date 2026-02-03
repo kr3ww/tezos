@@ -116,11 +116,11 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
      We only add shards from attesters who haven't attested before (to avoid
      double-counting). For each new attester, we look up their shard count
      using [get_attester_shards]. *)
-  let merge_slot ~shard_assignment_level ~published_level:_ slot_index
-      (current_attesters, _current_shards) (level_history, newly_attested_slots)
-      =
+  let merge_slot ~shard_assignment_level slot_index
+      (attesters_in_block, _assigned_shard_count)
+      (history_of_level, newly_attested_slots) =
     let stored_status =
-      match Dal_slot_index_repr.Map.find slot_index level_history with
+      match Dal_slot_index_repr.Map.find slot_index history_of_level with
       | Some status -> status
       | None ->
           {
@@ -133,12 +133,12 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
     (* Find attesters who are new (attested this block but not in previous blocks) *)
     let new_attesters =
       Signature.Public_key_hash.Set.diff
-        current_attesters
+        attesters_in_block
         stored_status.attesters
     in
     if Signature.Public_key_hash.Set.is_empty new_attesters then
-      (* All current attesters already attested before; nothing to add *)
-      (level_history, newly_attested_slots)
+      (* All attesters in block already attested before; nothing to add *)
+      (history_of_level, newly_attested_slots)
     else
       (* Sum up shards from new attesters using the lookup function. *)
       let shards_to_add =
@@ -166,8 +166,8 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
           is_proto_attested = is_attested_now;
         }
       in
-      let level_history =
-        Dal_slot_index_repr.Map.add slot_index merged_status level_history
+      let history_of_level =
+        Dal_slot_index_repr.Map.add slot_index merged_status history_of_level
       in
       let was_attested_before = stored_status.is_proto_attested in
       let newly_attested_slots =
@@ -175,33 +175,33 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
           slot_index :: newly_attested_slots
         else newly_attested_slots
       in
-      (level_history, newly_attested_slots)
+      (history_of_level, newly_attested_slots)
   in
   (* Merge all slots for a single published level.
-     - [current_slot_map]: attestation data from THIS block for this level
+     - [block_slot_map]: attestation data from THIS block for this level
      - Returns updated history and newly attested slots map *)
-  let merge_level published_level current_slot_map (history, newly_attested) =
+  let merge_level published_level block_slot_map_for_level
+      (history, newly_attested) =
     (* shard_assignment_level = published_level + attestation_lag - 1 *)
     let shard_assignment_level =
       Raw_level_repr.add published_level (attestation_lag - 1)
     in
-    let stored_level_history =
+    let stored_history_of_level =
       match Raw_level_repr.Map.find published_level history with
       | Some lh -> lh
       | None -> Dal_slot_index_repr.Map.empty
     in
     let merged_level_history, level_newly_attested_slots =
       Dal_slot_index_repr.Map.fold
-        (merge_slot ~shard_assignment_level ~published_level)
-        current_slot_map
-        (stored_level_history, [])
+        (merge_slot ~shard_assignment_level)
+        block_slot_map_for_level
+        (stored_history_of_level, [])
     in
     let history =
       Raw_level_repr.Map.add published_level merged_level_history history
     in
     let newly_attested =
-      if Compare.List_length_with.(level_newly_attested_slots = 0) then
-        newly_attested
+      if List.is_empty level_newly_attested_slots then newly_attested
       else
         Raw_level_repr.Map.add
           published_level
