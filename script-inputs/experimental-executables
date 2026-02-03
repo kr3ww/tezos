@@ -5,6 +5,7 @@ octez-accuser-alpha
 octez-baker-alpha
 octez-tezindex-snitch
 octez-tezindex-archiver
+octez-tezindex
 octez-tezindex-server
 octez-teztale-snitch
 octez-teztale-archiver

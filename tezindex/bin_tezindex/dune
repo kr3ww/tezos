@@ -1,0 +1,29 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(executable
+ (name tezindex_main)
+ (public_name octez-tezindex)
+ (package octez-tezindex)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  bls12-381.archive
+  aches
+  caqti-driver-postgresql
+  caqti-driver-sqlite3
+  caqti-lwt.unix
+  cohttp-lwt-unix
+  ezgzip
+  safepass
+  octez-version.value
+  lib_tezindex_base
+  lib_tezindex
+  cmdliner)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp)
+  (:include %{workspace_root}/static-link-flags-tezindex.sexp))
+ (flags
+  (:standard)
+  -open Lib_tezindex_base
+  -open Lib_tezindex))

@@ -69,6 +69,46 @@ let _tezindex_server =
       ]
     ~release_status
 
+let tezindex_library =
+  private_lib
+    "lib_tezindex"
+    ~path:"tezindex/lib_tezindex"
+    ~opam:""
+    ~deps:
+      [
+        prometheus_app;
+        octez_base |> open_ |> open_ ~m:"TzPervasives";
+        lwt_unix;
+        tezindex_library_base |> open_;
+      ]
+
+let _tezindex =
+  public_exe
+    (sf "octez-tezindex")
+    ~internal_name:(sf "tezindex_main")
+    ~path:"tezindex/bin_tezindex"
+    ~opam:"octez-tezindex"
+    ~synopsis:"Tezos: tezindex, a delegate operations monitor"
+    ~with_macos_security_framework:true
+    ~static:false
+    ~link_flags
+    ~deps:
+      [
+        bls12_381_archive;
+        aches;
+        caqti_postgresql;
+        caqti_sqlite;
+        caqti_lwt_unix;
+        cohttp_lwt_unix;
+        ezgzip;
+        safepass;
+        octez_version_value;
+        tezindex_library_base |> open_;
+        tezindex_library |> open_;
+        cmdliner;
+      ]
+    ~release_status
+
 let protocols =
   List.filter_map
     (fun protocol ->
