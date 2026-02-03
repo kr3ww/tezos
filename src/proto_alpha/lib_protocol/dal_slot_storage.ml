@@ -200,8 +200,7 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
       Raw_level_repr.Map.add published_level merged_level_history history
     in
     let newly_attested =
-      if Compare.List_length_with.(level_newly_attested_slots = 0) then
-        newly_attested
+      if List.is_empty level_newly_attested_slots then newly_attested
       else
         Raw_level_repr.Map.add
           published_level
