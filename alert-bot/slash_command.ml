@@ -222,45 +222,49 @@ let rec compile_filter ?me ?here (filter: Slash_command_AST.filter) =
 module Help =
 struct
 
-  open Slack.Simple_blocks
+  open Message.Make
+
+  let code x = code [ text x ]
 
   let main =
-    [
-      paragraph
-        "I am Alert Bot. My role is to let you configure and emit alerts, \
-         which I will relay to specific channels or users, while preventing alert spam.";
+    seq [
+      paragraph [
+        text
+          "I am Alert Bot. My role is to let you configure and emit alerts, \
+           which I will relay to specific channels or users, while preventing alert spam.";
+      ];
       header "Available commands";
       list [
-        [
+        seq [
           code "/alert create";
           text ": register a new Alert ID";
         ];
-        [
+        seq [
           code "/alert set_cooldown";
           text ": set the cooldown duration of an Alert ID";
         ];
-        [
+        seq [
           code "/alert subscribe";
           text ": add some channels and/or users to the recipients of an Alert ID";
         ];
-        [
+        seq [
           code "/alert unsubscribe";
           text ": remove some channels and/or users from the recipients of an Alert ID";
         ];
-        [
+        seq [
           code "/alert emit";
           text ": send an alert";
         ];
-        [
+        seq [
           code "/alert list";
           text ": get the list of alerts and their status";
         ];
-        [
+        seq [
           code "/alert list-config";
           text ": get the list of configured alerts and their configuration";
         ];
       ];
-      rich_paragraph [
+      paragraph [
         text "To get help on a specific command, use ";
         code "/alert help <command>";
         text " (e.g. ";
@@ -270,34 +274,36 @@ struct
     ]
 
   let create =
-    [
+    seq [
       header "Register a new Alert ID";
-      rich_paragraph [ code "/alert create <alert_id>" ];
+      paragraph [ code "/alert create <alert_id>" ];
       header "Alert IDs";
-      paragraph
-        "Alert IDs are used to group alerts together. \
-         Alerts will not be posted on Slack if another alert \
-         with the same Alert ID was already posted on Slack recently \
-         and was not marked as fixed.";
-      rich_paragraph [
+      paragraph [
+        text
+          "Alert IDs are used to group alerts together. \
+           Alerts will not be posted on Slack if another alert \
+           with the same Alert ID was already posted on Slack recently \
+           and was not marked as fixed.";
+      ];
+      paragraph [
         text "Alert IDs can contain letters, digits, and the symbols ";
         code "._-";
         text ". They should be short but clear.";
       ];
       header "Example";
-      rich_paragraph [ code "/alert create ci.master_failed" ]
+      paragraph [ code "/alert create ci.master_failed" ]
     ]
 
   let set_cooldown =
-    [
+    seq [
       header "Configure the cooldown of an Alert ID";
-      rich_paragraph [ code "/alert set_cooldown <alert_id> <duration>" ];
-      rich_paragraph [
+      paragraph [ code "/alert set_cooldown <alert_id> <duration>" ];
+      paragraph [
         text
           "Alerts will not be posted on Slack if another alert \
            with the same Alert ID was already posted on Slack recently \
            and was not marked as fixed. The ";
-        italic "cooldown";
+        italic [ text "cooldown" ];
         text
           " determines how recently the previous alert must be \
            for an alert to be ignored. To avoid alert fatigue, \
@@ -306,50 +312,54 @@ struct
            and to mark alerts as fixed to unsilence them instead.";
       ];
       header "Durations";
-      paragraph "Durations are numbers followed by a unit of time. Valid units of time are:";
+      paragraph [
+        text "Durations are numbers followed by a unit of time. Valid units of time are:";
+      ];
       list [
-        [
+        seq [
           code "s"; text ", "; code "sec"; text ", ";
           code "second"; text ", or "; code "seconds";
         ];
-        [
+        seq [
           code "min"; text ", "; code "minute"; text ", or "; code "minutes";
           text " (a minute is 60 seconds)";
         ];
-        [
+        seq [
           code "h"; text ", "; code "hour"; text ", or "; code "hours";
           text " (an hour is 60 minutes)";
         ];
-        [
+        seq [
           code "d"; text ", "; code "day"; text ", or "; code "days";
           text " (a day is 24 hours)";
         ];
-        [
+        seq [
           code "w"; text ", "; code "week"; text ", or "; code "weeks";
           text " (a week is 7 days)";
         ];
-        [
+        seq [
           code "mon"; text ", "; code "month"; text ", or "; code "months";
           text " (a month is 30 days)";
         ];
-        [
+        seq [
           code "y"; text ", "; code "year"; text ", or "; code "years";
           text " (a year is 365 days)";
         ];
       ];
       header "Examples";
-      rich_paragraph [ code "/alert set_cooldown ci.master_failed 3 weeks" ];
-      rich_paragraph [ code "/alert set_cooldown out_of_memory 1h" ];
+      paragraph [ code "/alert set_cooldown ci.master_failed 3 weeks" ];
+      paragraph [ code "/alert set_cooldown out_of_memory 1h" ];
     ]
 
   let recipients =
-    [
+    seq [
       header "Recipients";
-      paragraph
-        "Recipients can be Slack User IDs or Slack Channel IDs. \
-         User IDs and Channel IDs must look like links when you send them. \
-         Just write @ or # and let Slack help you auto-complete the name.";
-      rich_paragraph [
+      paragraph [
+        text
+          "Recipients can be Slack User IDs or Slack Channel IDs. \
+           User IDs and Channel IDs must look like links when you send them. \
+           Just write @ or # and let Slack help you auto-complete the name.";
+      ];
+      paragraph [
         text "Recipients can also be ";
         code "here";
         text ", which denotes the current channel, or ";
@@ -361,68 +371,70 @@ struct
     ]
 
   let subscribe =
-    [
+    seq [
       header "Subscribe a user or a channel to an Alert ID";
-      rich_paragraph [ code "/alert subscribe <alert_id> <recipient..>" ];
-      paragraph
-        "When an alert is posted on Slack, it is posted to all recipients currently \
-         configured for its Alert ID. This command allows to add new recipients \
-         to this configuration. Existing recipients are not removed.";
-    ] @
-    recipients @
-    [
+      paragraph [ code "/alert subscribe <alert_id> <recipient..>" ];
+      paragraph [
+        text
+          "When an alert is posted on Slack, it is posted to all recipients currently \
+           configured for its Alert ID. This command allows to add new recipients \
+           to this configuration. Existing recipients are not removed.";
+      ];
+      recipients;
       header "Examples";
-      rich_paragraph [
+      paragraph [
         text "Subscribe a channel: ";
         code "/alert subscribe ci.master_failed #ci-gurus";
       ];
-      rich_paragraph [
+      paragraph [
         text "Subscribe the current channel: ";
         code "/alert subscribe ci.master_failed here";
       ];
-      rich_paragraph [
+      paragraph [
         text "Subscribe a channel and two users, including yourself: ";
         code "/alert subscribe out_of_memory #more-ram me @Gerberge"
       ];
     ]
 
   let unsubscribe =
-    [
+    seq [
       header "Unsubscribe a user or a channel from an Alert ID";
-      rich_paragraph [ code "/alert unsubscribe <alert_id> <recipient..>" ];
-      paragraph
-        "When an alert is posted on Slack, it is posted to all recipients currently \
-         configured for its Alert ID. This command allows to remove specific recipients \
-         from this configuration.";
-    ] @
-    recipients @
-    [
+      paragraph [ code "/alert unsubscribe <alert_id> <recipient..>" ];
+      paragraph [
+        text
+          "When an alert is posted on Slack, it is posted to all recipients currently \
+           configured for its Alert ID. This command allows to remove specific recipients \
+           from this configuration.";
+      ];
+      recipients;
       header "Examples";
-      rich_paragraph [ code "/alert unsubscribe ci.master_failed #ci-gurus" ];
-      rich_paragraph [ code "/alert unsubscribe ci.master_failed here" ];
-      rich_paragraph [ code "/alert unsubscribe out_of_memory #more-ram me @Gerberge" ];
+      paragraph [ code "/alert unsubscribe ci.master_failed #ci-gurus" ];
+      paragraph [ code "/alert unsubscribe ci.master_failed here" ];
+      paragraph [ code "/alert unsubscribe out_of_memory #more-ram me @Gerberge" ];
     ]
 
   let emit =
-    [
+    seq [
       header "Emit an alert";
-      rich_paragraph [ code "/alert emit <alert_id> <text>" ];
-      paragraph
-        "This command emits an alert for the specified Alert ID and with the given text. \
-         If the specified Alert ID is not on cooldown and has configured recipients, \
-         those recipients will receive the alert. \
-         This is mostly useful for testing purposes, since alerts are usually sent \
-         through other means.";
+      paragraph [ code "/alert emit <alert_id> <text>" ];
+      paragraph [
+        text
+          "This command emits an alert for the specified Alert ID and with the given text. \
+           If the specified Alert ID is not on cooldown and has configured recipients, \
+           those recipients will receive the alert. \
+           This is mostly useful for testing purposes, since alerts are usually sent \
+           through other means.";
+      ];
       header "Example";
-      rich_paragraph [ code "/alert emit ci.master_failed 12 jobs failed on master" ];
+      paragraph [ code "/alert emit ci.master_failed 12 jobs failed on master" ];
     ]
 
   let filters ~with_fixed =
-    [
+    seq [
       header "Filters";
       list (
         [
-          [
+          seq [
             code "<alert_id>";
             text " (e.g. ";
             code "ci.master_failed";
@@ -430,40 +442,40 @@ struct
             code "*.pipeline.failed";
             text ".";
           ];
-          [
+          seq [
             code "@user";
             text ": alert has this user subscribed to it.";
           ];
-          [
+          seq [
             code "me";
             text ": alert has you (the user running the command) subscribed to it.";
           ];
-          [
+          seq [
             code "#channel";
             text ": alert has this channel subscribed to it.";
           ];
-          [
+          seq [
             code "here";
             text
               ": alert has the current channel (the one in which this command is run) \
                subscribed to it.";
           ];
-          [
+          seq [
             code "silenced";
             text ": alert is currently on cooldown.";
           ];
         ] @
         (
           if with_fixed then [
-            [
+            seq [
               code "fixed";
               text ": alert was marked as fixed.";
             ];
-            [
+            seq [
               code "fixed by @user";
               text ": alert was warked as fixed by this user."
             ];
-            [
+            seq [
               code "fixed by me";
               text ": alert was warked as fixed by you (the user running the command)."
             ];
@@ -472,43 +484,43 @@ struct
             []
         ) @
         [
-          [
+          seq [
             code "assigned";
             text ": alert is assigned to someone.";
           ];
-          [
+          seq [
             code "assigned to @user";
             text
               ": alert was assigned to this user \
                (and possibly assigned to someone else after that)."
           ];
-          [
+          seq [
             code "assigned to me";
             text
               ": alert was assigned to you (the user running the command) \
                (and possibly assigned to someone else after that)."
           ];
-          [
+          seq [
             code "true";
             text ": always true for all alerts.";
           ];
-          [
+          seq [
             code "false";
             text ": always false for all alerts.";
           ];
-          [
+          seq [
             code "<filter> and <filter>";
             text ": conjunction. True if both filters are true.";
           ];
-          [
+          seq [
             code "<filter> or <filter>";
             text ": disjunction. True if one of the filters is true.";
           ];
-          [
+          seq [
             code "not <filter>";
             text ": negation. True if the filter is false.";
           ];
-          [
+          seq [
             code "(<filter>)";
             text ": use parentheses to disambiguate operator precedence.";
           ];
@@ -517,10 +529,10 @@ struct
     ]
 
   let list =
-    [
+    seq [
       header "List active alerts";
-      rich_paragraph [ code "/alert list [<filter>]" ];
-      rich_paragraph [
+      paragraph [ code "/alert list [<filter>]" ];
+      paragraph [
         text
           "Use this command to get a list of active alerts. \
            An alert is active if its last occurrence has not been mark as fixed. \
@@ -529,25 +541,23 @@ struct
         code "/alert list-config";
         text " instead.";
       ];
-    ] @
-    filters ~with_fixed: false @
-    [
+      filters ~with_fixed: false;
       header "Examples";
-      rich_paragraph [
+      paragraph [
         code "/alert list assigned to me";
         text " — list alerts that are assigned to you.";
       ];
-      rich_paragraph [
+      paragraph [
         code "/alert list here";
         text " — list alerts to which the current channel is subscribed.";
       ];
-      rich_paragraph [
+      paragraph [
         code "/alert list here and not assigned";
         text
           " — list alerts to which the current channel is subscribed \
            and which have no assignee.";
       ];
-      rich_paragraph [
+      paragraph [
         code "/alert list *.pipeline.failed";
         text
           " — list alerts for which the Alert ID ends with ";
@@ -557,33 +567,31 @@ struct
     ]
 
   let list_config =
-    [
+    seq [
       header "List configured alerts";
-      rich_paragraph [ code "/alert list-config [<filter>]" ];
-      rich_paragraph [
+      paragraph [ code "/alert list-config [<filter>]" ];
+      paragraph [
         text
           "Use this command to get a list of configured alerts. \
            See also ";
         code "/alert help list";
         text ".";
       ];
-    ] @
-    filters ~with_fixed: true @
-    [
+      filters ~with_fixed: false;
       header "Examples";
-      rich_paragraph [
+      paragraph [
         code "/alert list-config me";
         text " — list alerts to which you are subscribed.";
       ];
-      rich_paragraph [
+      paragraph [
         code "/alert list-config here";
         text " — list alerts to which the current channel is subscribed.";
       ];
-      rich_paragraph [
+      paragraph [
         code "/alert list-config me and not here";
         text " — list alerts to which you are subscribed, but not the current channel.";
       ];
-      rich_paragraph [
+      paragraph [
         code "/alert list *.pipeline.failed";
         text
           " — list alerts for which the Alert ID ends with ";

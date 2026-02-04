@@ -563,6 +563,7 @@ let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
 let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
   let command = Slash_command.parse text in
   let respond blocks = Lwt.return @@ Slack.Slash.response { fallback_text = None; blocks } in
+  let respondm x = respond (Message.convert x) in
   let respondp x = respond [ SB.rich_paragraph x ] in
   let sorry_i_dont_understand ~command_name error =
     respondp [
@@ -633,21 +634,21 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
     | Not_enough_arguments { command_name } ->
         sorry_i_dont_understand "not enough arguments" ~command_name
     | Help ->
-        respond Slash_command.Help.main
+        respondm Slash_command.Help.main
     | Help_create ->
-        respond Slash_command.Help.create
+        respondm Slash_command.Help.create
     | Help_set_cooldown ->
-        respond Slash_command.Help.set_cooldown
+        respondm Slash_command.Help.set_cooldown
     | Help_subscribe ->
-        respond Slash_command.Help.subscribe
+        respondm Slash_command.Help.subscribe
     | Help_unsubscribe ->
-        respond Slash_command.Help.unsubscribe
+        respondm Slash_command.Help.unsubscribe
     | Help_emit ->
-        respond Slash_command.Help.emit
+        respondm Slash_command.Help.emit
     | Help_list ->
-        respond Slash_command.Help.list
+        respondm Slash_command.Help.list
     | Help_list_config ->
-        respond Slash_command.Help.list_config
+        respondm Slash_command.Help.list_config
     | Create alert_id ->
         if State.is_alert_configured alert_id then
           respondp [
