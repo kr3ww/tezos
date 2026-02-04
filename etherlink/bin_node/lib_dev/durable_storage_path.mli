@@ -64,14 +64,15 @@ end
 
 (** Paths related to accounts. *)
 module Accounts : sig
-  (** Path to the account's info. Should be used in place of `balance`, `nonce` and `code` *)
-  val info : address -> path
+  (** Path to the account's info. Should be used in place of `balance`, `nonce` and `code`.
+      Optional [root] parameter allows using a different root path (e.g., [etherlink_safe_root]). *)
+  val info : ?root:path -> address -> path
 
   (** Path to the account's balance. DEPRECATED use `info` *)
-  val balance : address -> path
+  val balance : ?root:path -> address -> path
 
   (** Path to the account's nonce. DEPRECATED use `info` *)
-  val nonce : address -> path
+  val nonce : ?root:path -> address -> path
 
   (** Path to the account's code. *)
   val code : address -> path

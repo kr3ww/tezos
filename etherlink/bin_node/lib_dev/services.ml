@@ -233,13 +233,7 @@ let get_block_by_number ~full_transaction_object block_param
 
 let get_block_receipts block_param
     (module Rollup_node_rpc : Services_backend_sig.S) =
-  let open Lwt_result_syntax in
-  let* (Ethereum_types.Qty n) =
-    Rollup_node_rpc.block_param_to_block_number
-      ~chain_family:L2_types.EVM
-      (Block_parameter block_param)
-  in
-  Rollup_node_rpc.Etherlink_block_storage.block_receipts n
+  Rollup_node_rpc.Etherlink_block_storage.block_receipts block_param
 
 let get_transaction_from_index block index
     (module Rollup_node_rpc : Services_backend_sig.S) =
@@ -1238,7 +1232,9 @@ let dispatch_request (type f) ~websocket
                   Telemetry.Attributes.[Transaction.hash tx_hash]) ;
 
               let* receipt =
-                Backend_rpc.Etherlink_block_storage.transaction_receipt tx_hash
+                Backend_rpc.Etherlink_block_storage.transaction_receipt
+                  ~block_param:Pending
+                  tx_hash
               in
               rpc_ok receipt
             in

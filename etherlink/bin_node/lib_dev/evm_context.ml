@@ -178,6 +178,8 @@ let init_status, init_status_waker = Lwt.task ()
 
 let execution_config, execution_config_waker = Lwt.task ()
 
+let pending_evm_state, pending_evm_state_waker = Lwt.task ()
+
 let lock_data_dir ~data_dir = Data_dir.lock ~data_dir
 
 let head_watcher :
@@ -210,6 +212,8 @@ module State = struct
     val run : t -> (t -> Sqlite.conn -> 'a tzresult Lwt.t) -> 'a tzresult Lwt.t
 
     val initialize_head_info : t -> unit
+
+    val initialize_pending_evm_state : unit -> unit
   end = struct
     let with_store_transaction ctxt k =
       Evm_store.use ctxt.store @@ fun conn ->
@@ -318,7 +322,17 @@ module State = struct
     let initialize_head_info ctxt =
       let first_head = ref (session_to_head_info ctxt.session) in
       Lwt.wakeup head_info_waker first_head
+
+    let initialize_pending_evm_state () =
+      let first_pending = ref None in
+      Lwt.wakeup pending_evm_state_waker first_pending
   end
+
+  let update_pending_evm_state evm_state =
+    let open Lwt_syntax in
+    let* pending_evm_state in
+    pending_evm_state := Some evm_state ;
+    return_unit
 
   let execute_in_place ctxt ?wasm_entrypoint ?execution_timestamp
       ~native_execution ~data_dir ~config inbox =
@@ -1052,7 +1066,7 @@ module State = struct
         (* TODO: Update computation for Michelson case *)
         gas_used
 
-  let execute_single_transaction ctxt (tx : Broadcast.transaction) hash =
+  let execute_single_transaction ctxt conn (tx : Broadcast.transaction) hash =
     let open Lwt_result_syntax in
     match ctxt.session.future_block_info with
     | Executing
@@ -1086,11 +1100,13 @@ module State = struct
                 ~gas_used
             in
             [Telemetry.Attributes.Transaction.execution_gas execution_gas]) ;
+        let*! () = update_pending_evm_state evm_state in
         ctxt.session.evm_state <- evm_state ;
         ctxt.session.future_block_info <-
           Executing
             {future_block_info with next_tx_index = Int32.succ next_tx_index} ;
         let*! () = Events.single_tx_execution_done hash in
+        let* () = Evm_store.Pending_receipts.store conn receipt in
         return_some receipt
     | Disabled -> return_none
     | Awaiting_next_block_info ->
@@ -1230,6 +1246,8 @@ module State = struct
       if ctxt.session.storage_version >= 43 then return evm_state
       else Lwt_result.ok (Evm_state.clear_events evm_state)
     in
+
+    let* () = Evm_store.Pending_receipts.clear conn in
 
     return
       (evm_state, context, applied_kernel_upgrade, split_info, execution_gas)
@@ -2397,6 +2415,7 @@ module Handlers = struct
     @@ (ctxt.configuration.data_dir, pvm_config ctxt) ;
     Lwt.wakeup init_status_waker status ;
     State.Transaction.initialize_head_info ctxt ;
+    State.Transaction.initialize_pending_evm_state () ;
     return ctxt
 
   let on_request : type r request_error.
@@ -2529,8 +2548,8 @@ module Handlers = struct
         State.set_next_block_info ctxt conn timestamp number
     | Execute_single_transaction {tx; hash} ->
         let ctxt = Worker.state self in
-        State.Transaction.run ctxt @@ fun ctxt _conn ->
-        State.execute_single_transaction ctxt tx hash
+        State.Transaction.run ctxt @@ fun ctxt conn ->
+        State.execute_single_transaction ctxt conn tx hash
 
   let on_completion (type a err) _self (_r : (a, err) Request.t) (_res : a) _st
       =
@@ -3080,6 +3099,11 @@ let next_block_info timestamp number =
 
 let execute_single_transaction tx hash =
   worker_wait_for_request (Execute_single_transaction {tx; hash})
+
+let pending_state () =
+  let open Lwt_syntax in
+  let+ pending_evm_state in
+  !pending_evm_state
 
 let shutdown () =
   let open Lwt_result_syntax in
