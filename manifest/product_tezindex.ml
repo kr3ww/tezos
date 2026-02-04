@@ -78,6 +78,10 @@ let tezindex_library =
       [
         prometheus_app;
         octez_base |> open_ |> open_ ~m:"TzPervasives";
+        octez_client_base |> open_;
+        octez_client_base_unix |> open_;
+        octez_rpc_http_client_unix |> open_;
+        octez_rpc_http |> open_;
         lwt_unix;
         tezindex_library_base |> open_;
       ]
@@ -100,6 +104,11 @@ let _tezindex =
         caqti_sqlite;
         caqti_lwt_unix;
         cohttp_lwt_unix;
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_client_base |> open_;
+        octez_client_base_unix |> open_;
+        octez_stdlib_unix |> open_;
+        octez_shell_services |> open_;
         ezgzip;
         safepass;
         octez_version_value;

@@ -281,6 +281,8 @@ module Client_config = struct
   include Client_config
 
   let default_media_type = Media_type.Command_line.Binary
+
+  let clic_commands = clic_commands
 end
 
 let () = Client_main_run.run (module Client_config) ~select_commands

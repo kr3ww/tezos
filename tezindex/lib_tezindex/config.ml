@@ -5,55 +5,60 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type tls_conf = {crt : string; key : string}
+include Client_config
 
-type connection = {source : string option; port : int; tls : tls_conf option}
+type t =
+  string option
+  * string option
+  * Uri.t option
+  * Media_type.Command_line.t option
+  * bool
+  * bool
+  * bool
+  * bool option
 
-type t = {
-  db_uri : string;
-  endpoint : connection;
-  with_metrics : bool;
-  verbosity : Log.level;
-}
+let default_media_type = Media_type.Command_line.Binary
 
-let tls_conf_encoding =
-  let open Data_encoding in
-  conv
-    (fun {crt; key} -> (crt, key))
-    (fun (crt, key) -> {crt; key})
-    (obj2 (req "certfile" string) (req "keyfile" string))
+let base_dir_env_name = "OCTEZ_INDEXER_DIR"
 
-let connection_encoding =
-  let open Data_encoding in
-  conv
-    (fun {source; port; tls} -> (source, port, tls))
-    (fun (source, port, tls) -> {source; port; tls})
-    (obj3
-       (opt
-          ~description:"network interface address to bind to"
-          "address"
-          string)
-       (req ~description:"tcp port on which listen" "port" int31)
-       (opt
-          ~description:"serve in https using the given certificate"
-          "tls"
-          tls_conf_encoding))
+let default_base_dir =
+  try Sys.getenv base_dir_env_name
+  with Not_found -> Filename.concat home ".octez-indexer"
 
-let default_endpoint = {source = Some "localhost"; port = 8732; tls = None}
+let base_dir_arg () =
+  Tezos_clic.arg
+    ~long:"base-dir"
+    ~short:'d'
+    ~placeholder:"path"
+    ~doc:
+      (Format.asprintf
+         "@[<v>@[<2>indexer data directory (absent: %s env)@,\
+          The directory where the Octez indexer will store all its data.@,\
+          If absent, its value is the value of the %s@,\
+          environment variable. If %s is itself not specified,@,\
+          defaults to %s@]@]@."
+         base_dir_env_name
+         base_dir_env_name
+         base_dir_env_name
+         default_base_dir)
+    (string_parameter ())
 
-let encoding =
-  let open Data_encoding in
-  conv
-    (fun {db_uri; endpoint; with_metrics; verbosity} ->
-      (db_uri, endpoint, with_metrics, verbosity))
-    (fun (db_uri, endpoint, with_metrics, verbosity) ->
-      {db_uri; endpoint; with_metrics; verbosity})
-    (obj4
-       (req
-          ~description:
-            "Uri to reach the database: sqlite3:path or postgresql://host:port"
-          "db"
-          string)
-       (dft "endpoint" connection_encoding default_endpoint)
-       (dft "with_metrics" bool false)
-       (dft "verbosity" Log.level_encoding ERROR))
+let global_options () =
+  Tezos_clic.args8
+    (base_dir_arg ())
+    (config_file_arg ())
+    (endpoint_arg ())
+    (media_type_arg ())
+    (timings_switch ())
+    (better_errors ())
+    (log_requests_switch ())
+    (log_coloring ())
+
+let clic_commands ~base_dir ~config_commands ~builtin_commands:_ ~other_commands
+    ~require_auth =
+  clic_commands
+    ~base_dir
+    ~config_commands
+    ~builtin_commands:[]
+    ~other_commands
+    ~require_auth

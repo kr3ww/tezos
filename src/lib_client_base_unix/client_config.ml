@@ -971,6 +971,9 @@ let global_options () =
     (log_coloring ())
     (allow_fixed_random_seed ())
 
+let minimal_options () =
+  Tezos_clic.args2 (base_dir_arg ()) (no_base_dir_warnings_switch ())
+
 type parsed_config_args = {
   parsed_config_file : Cfg_file.t option;
   parsed_args : cli_args option;
