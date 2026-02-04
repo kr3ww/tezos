@@ -69,55 +69,6 @@ let _tezindex_server =
       ]
     ~release_status
 
-let tezindex_library =
-  private_lib
-    "lib_tezindex"
-    ~path:"tezindex/lib_tezindex"
-    ~opam:""
-    ~deps:
-      [
-        prometheus_app;
-        octez_base |> open_ |> open_ ~m:"TzPervasives";
-        octez_client_base |> open_;
-        octez_client_base_unix |> open_;
-        octez_rpc_http_client_unix |> open_;
-        octez_rpc_http |> open_;
-        lwt_unix;
-        tezindex_library_base |> open_;
-      ]
-
-let _tezindex =
-  public_exe
-    (sf "octez-tezindex")
-    ~internal_name:(sf "tezindex_main")
-    ~path:"tezindex/bin_tezindex"
-    ~opam:"octez-tezindex"
-    ~synopsis:"Tezos: tezindex, a delegate operations monitor"
-    ~with_macos_security_framework:true
-    ~static:false
-    ~link_flags
-    ~deps:
-      [
-        bls12_381_archive;
-        aches;
-        caqti_postgresql;
-        caqti_sqlite;
-        caqti_lwt_unix;
-        cohttp_lwt_unix;
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_client_base |> open_;
-        octez_client_base_unix |> open_;
-        octez_stdlib_unix |> open_;
-        octez_shell_services |> open_;
-        ezgzip;
-        safepass;
-        octez_version_value;
-        tezindex_library_base |> open_;
-        tezindex_library |> open_;
-        cmdliner;
-      ]
-    ~release_status
-
 let protocols =
   List.filter_map
     (fun protocol ->
@@ -253,5 +204,70 @@ let _tezindex_snitch =
         cmdliner;
       ]
     ~release_status
+
+let tezindex_library =
+  private_lib
+    "lib_tezindex"
+    ~path:"tezindex/lib_tezindex"
+    ~opam:""
+    ~deps:
+      [
+        prometheus_app;
+        octez_base |> open_ |> open_ ~m:"TzPervasives";
+        octez_client_base |> open_;
+        octez_client_base_unix |> open_;
+        octez_rpc_http_client_unix |> open_;
+        octez_rpc_http |> open_;
+        lwt_unix;
+        tezindex_library_base |> open_;
+      ]
+
+let _tezindex =
+  let protocol_deps =
+    let deps_for_protocol (protocol, package) =
+      let source_if_present = Printf.sprintf "%s_machine.real.ml" protocol in
+      let source_if_absent = Printf.sprintf "%s_machine.no.ml" protocol in
+      let target = Printf.sprintf "%s_machine.ml" protocol in
+      select ~package ~source_if_present ~source_if_absent ~target
+    in
+    List.map deps_for_protocol protocols
+  in
+  public_exe
+    (sf "octez-tezindex")
+    ~internal_name:(sf "tezindex_main")
+    ~path:"tezindex/bin_tezindex"
+    ~opam:"octez-tezindex"
+    ~synopsis:"Tezos: tezindex, a delegate operations monitor"
+    ~with_macos_security_framework:true
+    ~static:false
+    ~link_flags
+    ~deps:
+      ([
+         bls12_381_archive;
+         aches;
+         caqti_postgresql;
+         caqti_sqlite;
+         caqti_lwt_unix;
+         cohttp_lwt_unix;
+         octez_base |> open_ ~m:"TzPervasives";
+         octez_client_base |> open_;
+         octez_client_base_unix |> open_;
+         octez_stdlib_unix |> open_;
+         octez_shell_services |> open_;
+         octez_rpc_http_client_unix |> open_;
+         octez_rpc_http |> open_;
+         tls_lwt;
+         ezgzip;
+         safepass;
+         octez_version_value;
+         tezindex_library_base |> open_;
+         tezindex_library |> open_;
+         conduit_lwt_unix;
+         x509;
+         cmdliner;
+       ]
+      @ protocol_deps)
+    ~release_status
+    ~dune:generated_machines
 
 let () = generate_content_input ()

@@ -17,7 +17,8 @@ type t =
   * bool
   * bool option
 
-let default_media_type = Media_type.Command_line.Binary
+let default_media_type =
+  Media_type.Command_line.Json (* Media_type.Command_line.Binary *)
 
 let base_dir_env_name = "OCTEZ_INDEXER_DIR"
 
@@ -54,11 +55,11 @@ let global_options () =
     (log_requests_switch ())
     (log_coloring ())
 
-let clic_commands ~base_dir ~config_commands ~builtin_commands:_ ~other_commands
+let clic_commands ~base_dir ~config_commands ~builtin_commands ~other_commands
     ~require_auth =
   clic_commands
     ~base_dir
     ~config_commands
-    ~builtin_commands:[]
+    ~builtin_commands
     ~other_commands
     ~require_auth

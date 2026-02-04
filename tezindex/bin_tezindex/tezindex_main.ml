@@ -7,64 +7,62 @@
 
 open Lwt_result_syntax
 
-(* (\* Must exists somewhere but where ! *\) *)
-(* let print_location f ((fl, fc), (tl, tc)) = *)
-(*   if Int.equal fl tl then *)
-(*     if Int.equal fc tc then Format.fprintf f "line %i character %i" fl fc *)
-(*     else Format.fprintf f "line %i characters %i-%i" fl fc tc *)
-(*   else Format.fprintf f "lines %i-%i characters %i-%i" fl tl fc tc *)
+let _print_error logger e =
+  let () =
+    Log.error logger (fun () ->
+        Format.asprintf "%a@." Error_monad.pp_print_trace e)
+  in
+  Lwt.return_unit
 
-(* let _parse_conf file = *)
-(*   (\* [non_dir_file] from [Cmdliner] already checks that the file exists. *\) *)
-(*   let ic = open_in file in *)
-(*   match Ezjsonm.from_channel_result ic with *)
-(*   | Error err -> *)
-(*       Format.eprintf *)
-(*         "Error in %s: %a:@ %s@." *)
-(*         file *)
-(*         (Format.pp_print_option print_location) *)
-(*         (Ezjsonm.read_error_location err) *)
-(*         (Ezjsonm.read_error_description err) ; *)
-(*       exit 1 *)
-(*   | Ok json -> ( *)
-(*       try Data_encoding.Json.destruct Config.encoding json *)
-(*       with e -> *)
-(*         let () = *)
-(*           Format.eprintf *)
-(*             "@[<v>@[Invalid configuration in %s:@ @[%a@]@]@ Configuration file \ *)
-(*              format is@ @[%a@]@]@." *)
-(*             file *)
-(*             (Data_encoding.Json.print_error ?print_unknown:None) *)
-(*             e *)
-(*             Json_schema.pp *)
-(*             (Data_encoding.Json.schema Config.encoding) *)
-(*         in *)
-(*         exit 1) *)
+let run cctxt =
+  let logger = Log.logger () in
+  let* () = Client_confirmations.wait_for_bootstrapped cctxt in
+  let () = Log.info logger (fun () -> "Node bootstrapped") in
+  let main =
+    let*! () =
+      Lwt.join [General_archiver.Server_loops.balance_update_loop cctxt]
+    in
+    let () = Server_archiver.stop () in
+    Lwt.return_unit
+  in
+  let*! out = Lwt.join [main] in
+  return out
 
-(* let run (conf : Config.t) = *)
-(*   (\* let open Lwt.Syntax in *\) *)
-(*   Lib_tezindex_base.Log.verbosity := conf.Config.verbosity ; *)
-(*   let _logger = Lib_tezindex_base.Log.logger () in *)
-(*   let _uri = Uri.of_string conf.Config.db_uri in *)
-(*   0 *)
-
-(* let () = *)
-(*   let open Cmdliner in *)
-(*   let version = Tezos_version_value.Bin_version.octez_version_string in *)
-(*   let doc = "The tezindex indexer" in *)
-(*   let config = *)
-(*     let doc = "The configuration file" in *)
-(*     Arg.( *)
-(*       required & pos 0 (some non_dir_file) None & info [] ~docv:"CONFIG" ~doc) *)
-(*   in *)
-(*   let action config = run (parse_conf config) in *)
-(*   let info = Cmd.info Sys.executable_name ~version ~doc in *)
-(*   let term = Term.(const action $ config) in *)
-(*   exit @@ Cmd.eval' @@ Cmd.v info term *)
-
-let group = {Tezos_clic.name = "tezindex"; Tezos_clic.title = "A Tezos indexer"}
+(* let _ = General_archiver.Server_loops.blocks_loop in *)
+(* let*! head_stream = Shell_services.Monitor.heads cctxt cctxt#chain in *)
+(* Log.warning logger (fun () -> "Head stream started") ; *)
+(* let*! _ = *)
+(*   match head_stream with *)
+(*   | Error e -> *)
+(*       Log.fatal logger (fun () -> "Head stream error") ; *)
+(*       print_error logger e *)
+(*   | Ok (head_stream, _stopper) -> *)
+(*       Lwt_stream.iter_s *)
+(*         (fun (_hash, header) -> *)
+(*           Log.info logger (fun () -> *)
+(*               Format.sprintf "Level %ld" header.Block_header.shell.level) ; *)
+(*           let*! metadata = *)
+(*             PtTALLiN_machine.Block_services.metadata cctxt () *)
+(*             (\* Shell_services.Blocks.metadata ~block:(`Hash (hash, 0)) cctxt () *\) *)
+(*             (\* Shell_services.Blocks.header *\) *)
+(*             (\*   ~chain:cctxt#chain *\) *)
+(*             (\*   ~block:(`Head 0) *\) *)
+(*             (\*   cctxt *\) *)
+(*             (\*   () *\) *)
+(*           in *)
+(*           match metadata with *)
+(*           | Error e -> *)
+(*               Log.fatal logger (fun () -> "Metadata error") ; *)
+(*               print_error logger e *)
+(*           | Ok _metadata -> Lwt.return_unit) *)
+(*         head_stream *)
+(* in *)
+(* return_unit *)
 
 let select_commands _ctxt Config.{chain = _; _} =
+  let group =
+    {Tezos_clic.name = "tezindex"; Tezos_clic.title = "A Tezos indexer"}
+  in
   return
     [
       Tezos_clic.command
@@ -72,9 +70,39 @@ let select_commands _ctxt Config.{chain = _; _} =
         ~desc:"run the Octez indexer"
         Tezos_clic.no_options
         (Tezos_clic.fixed ["run"])
-        (fun _ _cctxt ->
-          let _logger = Log.logger () in
-          return_unit);
+        (fun () cctxt ->
+          Log.verbosity := DEBUG ;
+          let logger = Log.logger () in
+          List.iter
+            (fun h -> Log.info logger (fun () -> Protocol_hash.to_b58check h))
+            !General_archiver.supported_protocols ;
+          run cctxt);
     ]
+
+(* module M001 = PtCJ7pwo_machine.M *)
+(* module M002 = PsYLVpVv_machine.M *)
+(* module M003 = PsddFKi3_machine.M *)
+(* module M004 = Pt24m4xi_machine.M *)
+(* module M005 = PsBabyM1_machine.M *)
+(* module M006 = PsCARTHA_machine.M *)
+(* module M007 = PsDELPH1_machine.M *)
+(* module M008 = PtEdo2Zk_machine.M *)
+(* module M009 = PsFLoren_machine.M *)
+(* module M010 = PtGRANAD_machine.M *)
+(* module M011 = PtHangz2_machine.M *)
+(* module M012 = Psithaca_machine.M *)
+(* module M013 = PtJakart_machine.M *)
+(* module M014 = PtKathma_machine.M *)
+(* module M015 = PtLimaPt_machine.M *)
+(* module M016 = PtMumbai_machine.M *)
+(* module M017 = PtNairob_machine.M *)
+(* module M018 = Proxford_machine.M *)
+(* module M019 = PtParisB_machine.M *)
+(* module M020 = PsParisC_machine.M *)
+(* module M021 = PsQuebec_machine.M *)
+(* module M022 = PsRiotum_machine.M *)
+(* module M023 = PtSeouLo_machine.M *)
+module M024 = PtTALLiN_machine.M
+(* module Malpha = Alpha_machine.M *)
 
 let () = Client_main_run.run (module Config) ~select_commands
