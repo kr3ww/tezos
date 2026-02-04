@@ -84,6 +84,12 @@ impl TezBlock {
         self.rlp_bytes().to_vec()
     }
 
+    /// Compute block hash from raw encoded bytes (used when operations are pre-encoded)
+    fn hash_from_raw_bytes(bytes: &[u8]) -> BlockHash {
+        let hashed_data = digest_256(bytes);
+        BlockHash(H256::from_slice(&hashed_data))
+    }
+
     pub fn new(
         number: BlockNumber,
         timestamp: Timestamp,
@@ -101,6 +107,83 @@ impl TezBlock {
             hash: block.hash()?,
             ..block
         })
+    }
+}
+
+/// A TezBlock that stores operations as pre-encoded bytes.
+/// This avoids the need to decode AppliedOperation when creating blocks
+/// from accumulated operation bytes.
+#[derive(PartialEq, Debug)]
+pub struct TezBlockRaw {
+    pub hash: BlockHash,
+    pub number: BlockNumber,
+    pub previous_hash: BlockHash,
+    pub timestamp: Timestamp,
+    /// Pre-encoded operation bytes (each Vec<u8> is an encoded AppliedOperation)
+    pub raw_operations: Vec<Vec<u8>>,
+}
+
+impl TezBlockRaw {
+    pub fn new(
+        number: BlockNumber,
+        timestamp: Timestamp,
+        previous_hash: H256,
+        raw_operations: Vec<Vec<u8>>,
+    ) -> Self {
+        // Build the raw bytes with placeholder hash to compute the actual hash
+        let mut block = Self {
+            hash: BlockHash(H256::zero()),
+            number,
+            timestamp,
+            previous_hash: BlockHash(previous_hash),
+            raw_operations,
+        };
+        // Compute hash from the encoded block
+        let encoded = block.to_bytes_internal();
+        block.hash = TezBlock::hash_from_raw_bytes(&encoded);
+        block
+    }
+
+    fn to_bytes_internal(&self) -> Vec<u8> {
+        let mut data = Vec::new();
+        // Encode hash (32 bytes)
+        data.extend_from_slice(&self.hash.0.to_fixed_bytes());
+        // Encode block number (4 bytes, big-endian per BinWriter for BlockNumber)
+        data.extend_from_slice(&self.number.block_number.to_be_bytes());
+        // Encode previous_hash (32 bytes)
+        data.extend_from_slice(&self.previous_hash.0.to_fixed_bytes());
+        // Encode timestamp (8 bytes, i64)
+        data.extend_from_slice(&self.timestamp.i64().to_be_bytes());
+        // Encode operations as dynamic list:
+        // First compute total size of all operations
+        let ops_size: usize = self.raw_operations.iter().map(|op| op.len()).sum();
+        // Write 4-byte length prefix for the dynamic list
+        data.extend_from_slice(&(ops_size as u32).to_be_bytes());
+        // Write each operation (they are already encoded with their dynamic prefix)
+        for op in &self.raw_operations {
+            data.extend_from_slice(op);
+        }
+        data
+    }
+
+    pub fn to_bytes(&self) -> Vec<u8> {
+        self.to_bytes_internal()
+    }
+
+    pub fn hash(&self) -> H256 {
+        self.hash.0
+    }
+
+    pub fn number(&self) -> BlockNumber {
+        self.number
+    }
+
+    pub fn timestamp(&self) -> Timestamp {
+        self.timestamp
+    }
+
+    pub fn operations_count(&self) -> usize {
+        self.raw_operations.len()
     }
 }
 

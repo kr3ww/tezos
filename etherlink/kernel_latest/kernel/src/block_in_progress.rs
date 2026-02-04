@@ -7,7 +7,9 @@
 
 use crate::apply::{ExecutionInfo, TransactionReceiptInfo};
 use crate::block_storage;
-use crate::chains::{TransactionTrait, ETHERLINK_SAFE_STORAGE_ROOT_PATH};
+use crate::chains::{
+    TransactionTrait, ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZLINK_SAFE_STORAGE_ROOT_PATH,
+};
 use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
 use crate::gas_price::base_fee_per_gas;
@@ -33,6 +35,8 @@ use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::RefPath;
+use tezos_tezlink::block::TezBlockRaw;
+use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezosx_interfaces::RuntimeId;
 
 #[derive(Debug, PartialEq, Clone)]
@@ -425,6 +429,7 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
             tx_object,
             estimated_ticks_used,
             runtime,
+            tezos_operation_bytes,
         } = execution_info;
         let execution_gas_used = receipt_info.execution_outcome.result.gas_used();
         // account for gas
@@ -456,7 +461,12 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
                 self.cumulative_receipts.push(receipt);
                 self.cumulative_tx_objects.push(tx_object);
             }
-            RuntimeId::Tezos => (),
+            RuntimeId::Tezos => {
+                // Accumulate Tezos operation for TezBlock creation
+                if let Some(bytes) = tezos_operation_bytes {
+                    self.tezos_operations.push(bytes);
+                }
+            }
         };
         Ok(())
     }
@@ -537,6 +547,26 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
         let new_block = L2Block::Etherlink(Box::new(new_block));
         block_storage::store_current(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH, &new_block)
             .context("Failed to store the current block")?;
+
+        // Create and store TezBlock if there are Tezos operations
+        if !self.tezos_operations.is_empty() {
+            let block_number = BlockNumber::try_from(self.number)
+                .map_err(|e| anyhow::anyhow!("Block number overflow: {}", e))?;
+            let tez_block = TezBlockRaw::new(
+                block_number,
+                self.timestamp,
+                self.tezos_parent_hash,
+                self.tezos_operations,
+            );
+            let tez_block = L2Block::TezlinkRaw(tez_block);
+            block_storage::store_current(
+                host,
+                &TEZLINK_SAFE_STORAGE_ROOT_PATH,
+                &tez_block,
+            )
+            .context("Failed to store the TezBlock")?;
+        }
+
         Ok(new_block)
     }
 

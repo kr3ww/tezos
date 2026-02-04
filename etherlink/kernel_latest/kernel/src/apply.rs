@@ -30,6 +30,7 @@ use revm_etherlink::{
     ExecutionOutcome,
 };
 use tezos_crypto_rs::hash::HashTrait;
+use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::access_list::{AccessList, AccessListItem};
 use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_ethereum::transaction::{
@@ -45,8 +46,11 @@ use tezos_execution::mir_ctx::BlockCtx;
 use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{Path, RefPath};
+use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::enc_wrappers::BlockNumber;
-use tezos_tezlink::operation_result::OperationError;
+use tezos_tezlink::operation_result::{
+    OperationBatchWithMetadata, OperationDataAndMetadata, OperationError,
+};
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
@@ -223,6 +227,8 @@ pub struct TransactionResult {
     pub execution_outcome: ExecutionOutcome,
     pub estimated_ticks_used: u64,
     pub runtime: RuntimeId,
+    /// Encoded AppliedOperation bytes for Tezos operations
+    pub tezos_operation_bytes: Option<Vec<u8>>,
 }
 
 /// Technically incorrect: it is possible to do a call without sending any data,
@@ -420,6 +426,7 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
         execution_outcome,
         estimated_ticks_used: 0,
         runtime: RuntimeId::Ethereum,
+        tezos_operation_bytes: None,
     };
 
     Ok(ExecutionResult::Valid(transaction_result))
@@ -647,6 +654,7 @@ fn apply_fa_deposit<Host: Runtime>(
         execution_outcome,
         estimated_ticks_used: 0,
         runtime: RuntimeId::Ethereum,
+        tezos_operation_bytes: None,
     };
 
     Ok(ExecutionResult::Valid(transaction_result))
@@ -660,6 +668,8 @@ pub struct ExecutionInfo {
     pub tx_object: TransactionObject,
     pub estimated_ticks_used: u64,
     pub runtime: RuntimeId,
+    /// Encoded AppliedOperation bytes for Tezos operations
+    pub tezos_operation_bytes: Option<Vec<u8>>,
 }
 
 pub enum ExecutionResult<T> {
@@ -693,6 +703,7 @@ pub fn handle_transaction_result<Host: Runtime>(
         mut execution_outcome,
         estimated_ticks_used: ticks_used,
         runtime,
+        tezos_operation_bytes,
     } = transaction_result;
 
     let to = transaction.to()?;
@@ -754,6 +765,7 @@ pub fn handle_transaction_result<Host: Runtime>(
         tx_object,
         estimated_ticks_used: ticks_used,
         runtime,
+        tezos_operation_bytes,
     })
 }
 
@@ -840,15 +852,19 @@ pub fn apply_transaction<Host: Runtime>(
             block_constants
                 .chain_id
                 .to_little_endian(&mut chain_id_bytes);
+
+            // Capture operation metadata before execution
+            let op_hash = op.hash().map_err(|e| {
+                Error::InvalidRunTransaction(revm_etherlink::Error::Custom(e.to_string()))
+            })?;
+            let branch = op.branch.clone();
+            let signature = op.signature.clone();
+
             match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
                 &context,
-                op.hash().map_err(|e| {
-                    Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
-                        e.to_string(),
-                    ))
-                })?,
+                op_hash.clone(),
                 // TODO: !20198 avoid this clone.
                 op.clone(),
                 &BlockCtx {
@@ -864,13 +880,31 @@ pub fn apply_transaction<Host: Runtime>(
                 },
                 skip_signature_check,
             ) {
-                Ok(res) => {
+                Ok(processed_operations) => {
                     log!(
                         host,
                         Debug,
                         "Delayed Tezos operation status: SUCCESS - {:?}",
-                        res
+                        processed_operations
                     );
+
+                    // Build the AppliedOperation and encode it
+                    let applied_operation = AppliedOperation {
+                        hash: op_hash,
+                        branch,
+                        op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
+                            OperationBatchWithMetadata {
+                                operations: processed_operations,
+                                signature,
+                            },
+                        ),
+                    };
+
+                    let mut tezos_bytes = Vec::new();
+                    applied_operation
+                        .bin_write(&mut tezos_bytes)
+                        .map_err(|e| anyhow!("Failed to encode AppliedOperation: {e}"))?;
+
                     Ok::<_, anyhow::Error>(ExecutionResult::Valid(TransactionResult {
                         caller: H160::zero(),
                         execution_outcome: ExecutionOutcome {
@@ -886,6 +920,7 @@ pub fn apply_transaction<Host: Runtime>(
                         },
                         estimated_ticks_used: 0,
                         runtime: RuntimeId::Tezos,
+                        tezos_operation_bytes: Some(tezos_bytes),
                     }))
                 }
                 Err(OperationError::Validation(err)) => {

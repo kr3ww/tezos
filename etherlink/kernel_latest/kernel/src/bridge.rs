@@ -419,6 +419,7 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
                 execution_outcome,
                 estimated_ticks_used: TICKS_FOR_DEPOSIT,
                 runtime: RuntimeId::Ethereum,
+                tezos_operation_bytes: None,
             };
 
             Ok(ExecutionResult::Valid(transaction_result))
@@ -449,6 +450,7 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
                         execution_outcome,
                         estimated_ticks_used: TICKS_FOR_DEPOSIT,
                         runtime: RuntimeId::Tezos,
+                        tezos_operation_bytes: None,
                     };
 
                     Ok(ExecutionResult::Valid(transaction_result))
@@ -468,6 +470,7 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
                         execution_outcome,
                         estimated_ticks_used: TICKS_FOR_DEPOSIT,
                         runtime: RuntimeId::Tezos,
+                        tezos_operation_bytes: None,
                     };
 
                     Ok(ExecutionResult::Valid(transaction_result))

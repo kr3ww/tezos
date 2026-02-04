@@ -1,7 +1,8 @@
 use primitive_types::{H256, U256};
+use tezos_data_encoding::enc::BinError;
 use tezos_ethereum::{block::EthBlock, rlp_helpers::VersionedEncoding};
 use tezos_smart_rollup::types::Timestamp;
-use tezos_tezlink::block::TezBlock;
+use tezos_tezlink::block::{TezBlock, TezBlockRaw};
 
 use crate::blueprint_storage::{BlockHeader, ChainHeader};
 
@@ -13,6 +14,8 @@ pub enum L2Block {
     // box the whole L2Block structure enum instead
     Etherlink(Box<EthBlock>),
     Tezlink(TezBlock),
+    /// TezBlock built from raw pre-encoded operation bytes
+    TezlinkRaw(TezBlockRaw),
 }
 
 impl L2Block {
@@ -20,6 +23,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.number,
             Self::Tezlink(block) => block.number.into(),
+            Self::TezlinkRaw(block) => block.number().into(),
         }
     }
 
@@ -27,6 +31,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.timestamp,
             Self::Tezlink(block) => block.timestamp,
+            Self::TezlinkRaw(block) => block.timestamp(),
         }
     }
 
@@ -34,13 +39,14 @@ impl L2Block {
         match &self {
             Self::Etherlink(block) => block.transactions.len(),
             Self::Tezlink(block) => block.operations.list.len(),
+            Self::TezlinkRaw(block) => block.operations_count(),
         }
     }
 
     pub fn gas_used(&self) -> U256 {
         match self {
             Self::Etherlink(block) => block.gas_used,
-            Self::Tezlink(_) => U256::zero(),
+            Self::Tezlink(_) | Self::TezlinkRaw(_) => U256::zero(),
         }
     }
 
@@ -48,6 +54,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => (*block).into(),
             Self::Tezlink(block) => block.into(),
+            Self::TezlinkRaw(block) => block.into(),
         }
     }
 
@@ -55,6 +62,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.hash,
             Self::Tezlink(block) => block.hash.0,
+            Self::TezlinkRaw(block) => block.hash(),
         }
     }
 
@@ -62,6 +70,7 @@ impl L2Block {
         match self {
             Self::Etherlink(block) => block.to_bytes(),
             Self::Tezlink(block) => block.to_bytes(),
+            Self::TezlinkRaw(block) => block.to_bytes(),
         }
     }
 }

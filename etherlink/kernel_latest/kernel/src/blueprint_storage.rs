@@ -33,7 +33,7 @@ use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
-use tezos_tezlink::block::TezBlock;
+use tezos_tezlink::block::{TezBlock, TezBlockRaw};
 
 pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
 
@@ -168,11 +168,24 @@ impl From<TezBlock> for BlockHeader<ChainHeader> {
     }
 }
 
+impl From<TezBlockRaw> for BlockHeader<ChainHeader> {
+    fn from(block: TezBlockRaw) -> Self {
+        Self {
+            blueprint_header: BlueprintHeader {
+                number: block.number().into(),
+                timestamp: block.timestamp(),
+            },
+            chain_header: ChainHeader::Tez(TezBlockHeader { hash: block.hash() }),
+        }
+    }
+}
+
 impl From<L2Block> for BlockHeader<ChainHeader> {
     fn from(value: L2Block) -> Self {
         match value {
             L2Block::Etherlink(block) => (*block).into(),
             L2Block::Tezlink(block) => block.into(),
+            L2Block::TezlinkRaw(block) => block.into(),
         }
     }
 }
