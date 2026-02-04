@@ -2,11 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
-use tezos_ethereum::transaction::IndexedLog;
-
-use crate::transaction::Transaction;
-
 use self::constants::TICKS_FOR_CRYPTO;
+use tezos_ethereum::transaction::IndexedLog;
 
 /// Tick model constants
 ///
@@ -99,18 +96,16 @@ pub fn ticks_of_invalid_transaction(tx_data_size: u64) -> u64 {
 /// the transaction. Transaction evaluation (the interpreter) accounts for the
 /// ticks itself [resulting_ticks].
 pub fn ticks_of_valid_transaction(
-    transaction: &Transaction,
+    tx_data_size: u64,
+    tx_is_valid_ethereum: bool,
     resulting_ticks: u64,
 ) -> u64 {
-    use crate::transaction::TransactionContent::*;
-
-    match &transaction.content {
-        Ethereum(_) | EthereumDelayed(_) => {
-            ticks_of_valid_transaction_ethereum(resulting_ticks, transaction.data_size())
-        }
+    if tx_is_valid_ethereum {
         // Ticks are already spent during the validation of the transaction (see
         // apply.rs).
-        Deposit(_) | FaDeposit(_) | TezosDelayed(_) => resulting_ticks,
+        ticks_of_valid_transaction_ethereum(resulting_ticks, tx_data_size)
+    } else {
+        resulting_ticks
     }
 }
 

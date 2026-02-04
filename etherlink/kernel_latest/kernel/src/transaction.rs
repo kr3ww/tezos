@@ -134,6 +134,17 @@ impl Transaction {
         }
     }
 
+    pub fn is_ethereum(&self) -> bool {
+        match &self.content {
+            TransactionContent::Ethereum(_) | TransactionContent::EthereumDelayed(_) => {
+                true
+            }
+            TransactionContent::Deposit(_)
+            | TransactionContent::FaDeposit(_)
+            | TransactionContent::TezosDelayed(_) => false,
+        }
+    }
+
     pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, Error> {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(XTZ_DEPOSIT_EXECUTION_COST),
@@ -163,13 +174,11 @@ impl Transaction {
         })
     }
 
-    pub fn data(&self) -> Vec<u8> {
-        match &self.content {
+    pub fn data(self) -> Vec<u8> {
+        match self.content {
             TransactionContent::Deposit(_) | TransactionContent::FaDeposit(_) => vec![],
             TransactionContent::Ethereum(transaction)
-            | TransactionContent::EthereumDelayed(transaction) => {
-                transaction.data.clone()
-            }
+            | TransactionContent::EthereumDelayed(transaction) => transaction.data,
             TransactionContent::TezosDelayed(_) => vec![],
         }
     }
