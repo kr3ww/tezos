@@ -14,6 +14,20 @@ struct
   let concat_map' l f = List.concat_map f l
   let find_map' l f = List.find_map f l
   let filter' l f = List.filter f l
+
+  (* Same as [List.take] but also returns whether there is more. *)
+  let limit limit list =
+    let rec take acc n l =
+      if n <= 0 then
+        List.rev acc, not (List.is_empty l)
+      else
+        match l with
+          | [] ->
+              list, false
+          | head :: tail ->
+              take (head :: acc) (n - 1) tail
+    in
+    take [] limit list
 end
 
 module Option =

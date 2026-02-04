@@ -1,5 +1,104 @@
 open Misc
 
+module Project =
+struct
+
+  type t =
+    {
+      id: int;
+      name: string;
+      web_url: string;
+      namespace: string;
+      path_with_namespace: string;
+      default_branch: string;
+    }
+
+  let decode (json: JSON.t) =
+    {
+      id = JSON.(json |-> "id" |> as_int);
+      name = JSON.(json |-> "name" |> as_string);
+      web_url = JSON.(json |-> "web_url" |> as_string);
+      namespace = JSON.(json |-> "namespace" |> as_string);
+      path_with_namespace = JSON.(json |-> "path_with_namespace" |> as_string);
+      default_branch = JSON.(json |-> "default_branch" |> as_string);
+    }
+
+end
+
+module Job =
+struct
+
+  type status =
+    | Canceled
+    | Canceling
+    | Created
+    | Failed
+    | Manual
+    | Pending
+    | Running
+    | Skipped
+    | Success
+    | Other of string
+
+  let show_status = function
+    | Canceled -> "canceled"
+    | Canceling -> "canceling"
+    | Created -> "created"
+    | Failed -> "failed"
+    | Manual -> "manual"
+    | Pending -> "pending"
+    | Running -> "running"
+    | Skipped -> "skipped"
+    | Success -> "success"
+    | Other x -> x
+
+  type t =
+    {
+      id: int;
+      stage: string;
+      name: string;
+      created_at: Time.stamp option;
+      started_at: Time.stamp option;
+      finished_at: Time.stamp option;
+      status: status;
+      manual: bool;
+    }
+
+  let decode_status (json: JSON.t) =
+    match json |> JSON.as_opt |> Option.map JSON.as_string with
+      | Some "canceled" -> Canceled
+      | Some "canceling" -> Canceling
+      | Some "created" -> Created
+      | Some "failed" -> Failed
+      | Some "manual" -> Manual
+      | Some "pending" -> Pending
+      | Some "running" -> Running
+      | Some "skipped" -> Skipped
+      | Some "success" -> Success
+      | Some x -> Other x
+      | None -> Other ""
+
+  let decode_optional_timestamp (json: JSON.t) =
+    match JSON.as_string_opt json with
+      | None ->
+          None
+      | Some s ->
+          Time.parse_stamp s
+
+  let decode (json: JSON.t) =
+    {
+      id = JSON.(json |-> "id" |> as_int);
+      stage = JSON.(json |-> "stage" |> as_string);
+      name = JSON.(json |-> "name" |> as_string);
+      created_at = JSON.(json |-> "created_at" |> decode_optional_timestamp);
+      started_at = JSON.(json |-> "started_at" |> decode_optional_timestamp);
+      finished_at = JSON.(json |-> "finished_at" |> decode_optional_timestamp);
+      status = JSON.(json |-> "status" |> decode_status);
+      manual = JSON.(json |-> "manual" |> as_bool);
+    }
+
+end
+
 module Pipeline =
 struct
 
@@ -48,6 +147,8 @@ struct
       source: source;
       status: status;
       url: string;
+      project: Project.t;
+      jobs: Job.t list;
     }
 
   let decode_source (json: JSON.t) =
@@ -73,13 +174,16 @@ struct
       | Some x -> Other x
       | None -> Other ""
 
-  let decode_from_object_attributes (json: JSON.t) =
+  let decode (json: JSON.t) =
+    let object_attributes = JSON.(json |-> "object_attributes") in
     {
-      id = JSON.(json |-> "id" |> as_int);
-      name = JSON.(json |-> "name" |> as_opt |> Option.map as_string);
-      source = JSON.(json |-> "source" |> decode_source);
-      status = JSON.(json |-> "status" |> decode_status);
-      url = JSON.(json |-> "url" |> as_string);
+      id = JSON.(object_attributes |-> "id" |> as_int);
+      name = JSON.(object_attributes |-> "name" |> as_opt |> Option.map as_string);
+      source = JSON.(object_attributes |-> "source" |> decode_source);
+      status = JSON.(object_attributes |-> "status" |> decode_status);
+      url = JSON.(object_attributes |-> "url" |> as_string);
+      project = JSON.(json |-> "project" |> Project.decode);
+      jobs = JSON.(json |-> "builds" |> as_list |> List.map Job.decode);
     }
 
 end
@@ -109,8 +213,7 @@ struct
     let json = JSON.parse ~origin: "request body" body in
     match JSON.(json |-> "object_kind" |> as_string) with
       | "pipeline" ->
-          Pipeline
-            JSON.(json |-> "object_attributes" |> Pipeline.decode_from_object_attributes)
+          Pipeline (Pipeline.decode json)
       | _ ->
           Other
 

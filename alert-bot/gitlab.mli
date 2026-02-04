@@ -1,3 +1,49 @@
+module Project:
+sig
+
+  type t =
+    {
+      id: int;
+      name: string;
+      web_url: string;
+      namespace: string;
+      path_with_namespace: string;
+      default_branch: string;
+    }
+
+end
+
+module Job:
+sig
+
+  type status =
+    | Canceled
+    | Canceling
+    | Created
+    | Failed
+    | Manual
+    | Pending
+    | Running
+    | Skipped
+    | Success
+    | Other of string
+
+  val show_status: status -> string
+
+  type t =
+    {
+      id: int;
+      stage: string;
+      name: string;
+      created_at: Time.stamp option;
+      started_at: Time.stamp option;
+      finished_at: Time.stamp option;
+      status: status;
+      manual: bool;
+    }
+
+end
+
 module Pipeline:
 sig
 
@@ -31,6 +77,8 @@ sig
       source: source;
       status: status;
       url: string;
+      project: Project.t;
+      jobs: Job.t list;
     }
 
 end

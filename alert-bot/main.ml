@@ -110,6 +110,23 @@ let rich_comma_and list =
           last;
         ]
 
+let message_comma_and list =
+  match List.rev list with
+    | [] ->
+        Message.Text ""
+    | [ solo ] ->
+        solo
+    | last :: penultimate :: firsts_rev ->
+        Message.Seq [
+          Message.Seq (
+            List.rev_map' firsts_rev @@ fun item ->
+            Message.Seq [ item; Message.Text ", " ];
+          );
+          penultimate;
+          Message.Text " and ";
+          last;
+        ]
+
 let rich_comma_and_recipients (list: Slack.Recipient.t list) =
   rich_comma_and @@ List.map' list @@
   function
@@ -832,10 +849,10 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
       )
     | List { config = true; filter } -> (
         compile_filter filter @@ fun filter ->
-        let green text = RT.seq [ RT.emoji "large_green_circle"; RT.text text ] in
-        let yellow text = RT.seq [ RT.emoji "large_yellow_circle"; RT.text text ] in
-        let orange text = RT.seq [ RT.emoji "large_orange_circle"; RT.text text ] in
-        let red text = RT.seq [ RT.emoji "red_circle"; RT.text text ] in
+        let green text = RT.seq [ RT.emoji "large_green_circle"; RT.text (" " ^ text) ] in
+        let yellow text = RT.seq [ RT.emoji "large_yellow_circle"; RT.text (" " ^ text) ] in
+        let orange text = RT.seq [ RT.emoji "large_orange_circle"; RT.text (" " ^ text) ] in
+        let red text = RT.seq [ RT.emoji "red_circle"; RT.text (" " ^ text) ] in
         let alerts, there_is_more = State.get_alerts ~filter ~limit: 20 () in
         let items =
           List.map' alerts @@
@@ -1014,10 +1031,73 @@ let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pip
   else
     let alert_id = State.Alert_ID.parse (pipeline_type ^ ".pipeline.failed") in
     let text =
+      let failed_jobs =
+        List.filter' pipeline.jobs @@ fun job ->
+        match job.status with
+          | Failed ->
+              true
+          | Other status ->
+              Log.warn "unknown job status" [
+                "cid", I cid;
+                "status", S status;
+              ];
+              false
+          | _ ->
+              false
+      in
+      let failed_jobs =
+        List.sort' failed_jobs @@ fun a b ->
+        match a.started_at, b.started_at with
+          | Some a, Some b ->
+              (* Jobs that started first come first. *)
+              Time.compare_stamp a b
+          | Some _, None ->
+              (* Started jobs come first. *)
+              -1
+          | None, Some _ ->
+              (* Started jobs come first. *)
+              1
+          | None, None ->
+              (* If neither job started, sort by name instead. *)
+              String.compare a.name b.name
+      in
+      let failed_jobs_count = List.length failed_jobs in
+      let failed_jobs, there_are_more_jobs = List.limit 5 failed_jobs in
       Message.Seq [
         Text "Pipeline ";
         Link { url = pipeline.url; text = Some (pipeline.name |> default pipeline_type) };
         Text " failed.";
+        if failed_jobs_count > 0 then
+          Text ""
+        else
+          Seq [
+            Text " Failed jobs: ";
+            message_comma_and (
+              (
+                List.map' failed_jobs @@ fun job ->
+                Message.Link {
+                  url =
+                    "https://gitlab.com/" ^
+                    pipeline.project.path_with_namespace ^
+                    "/-/jobs/" ^
+                    string_of_int job.id;
+                  text = Some job.name;
+                }
+              ) @
+              (
+                if there_are_more_jobs then
+                  [
+                    Text (
+                      string_of_int (failed_jobs_count - List.length failed_jobs) ^
+                      " more"
+                    )
+                  ]
+                else
+                  []
+              )
+            );
+            Text ".";
+          ]
       ]
     in
     match State.alert alert_id ~sender ~via: GitLab ~text with
