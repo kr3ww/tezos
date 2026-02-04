@@ -15,6 +15,24 @@ let parse_recipients ~command_name string f =
     | Ok recipients ->
         f recipients
 
+let help_for_command = function
+  | "create" ->
+      Help_create
+  | "set_cooldown" ->
+      Help_set_cooldown
+  | "subscribe" ->
+      Help_subscribe
+  | "unsubscribe" ->
+      Help_unsubscribe
+  | "emit" ->
+      Help_emit
+  | "list" ->
+      Help_list
+  | "list-config" ->
+      Help_list_config
+  | name ->
+      Invalid_command_name name
+
 let parse command =
   match extract_identifier command with
     | Error `absent ->
@@ -22,115 +40,107 @@ let parse command =
     | Error (`invalid name) ->
         Invalid_command_name name
     | Ok (command_name, remainder) ->
-        match command_name with
-          | "help" -> (
-              match extract_identifier remainder with
-                | Error `absent ->
-                    Help
-                | Ok ("help", _) ->
-                    Help
-                | Ok ("create", _) ->
-                    Help_create
-                | Ok ("set_cooldown", _) ->
-                    Help_set_cooldown
-                | Ok ("subscribe", _) ->
-                    Help_subscribe
-                | Ok ("unsubscribe", _) ->
-                    Help_unsubscribe
-                | Ok ("emit", _) ->
-                    Help_emit
-                | Ok ("list", _) ->
-                    Help_list
-                | Ok ("list-config", _) ->
-                    Help_list_config
-                | Ok (name, _) | Error (`invalid name) ->
-                    Invalid_command_name name
-            )
-          | "create" -> (
-              match extract_identifier remainder with
-                | Error (`invalid value) ->
-                    Invalid_alert_id { command_name; value }
-                | Error `absent ->
-                    Not_enough_arguments { command_name }
-                | Ok (alert_id, "") ->
-                    Create (State.Alert_ID.parse alert_id)
-                | Ok _ ->
-                    Too_many_arguments { command_name }
-            )
-          | "set_cooldown" -> (
-              match extract_identifier remainder with
-                | Error (`invalid value) ->
-                    Invalid_alert_id { command_name; value }
-                | Error `absent ->
-                    Not_enough_arguments { command_name }
-                | Ok (alert_id, remainder) ->
-                    match extract_duration remainder with
-                      | Error (`invalid_unit value) ->
-                          Invalid_time_unit { command_name; value }
-                      | Error `missing_unit ->
-                          Missing_time_unit { command_name }
-                      | Error (`invalid_number value) ->
-                          Invalid_number { command_name; value }
-                      | Error `absent ->
-                          Not_enough_arguments { command_name }
-                      | Ok (duration, "") ->
-                          Set_cooldown (State.Alert_ID.parse alert_id, duration)
-                      | Ok _ ->
-                          Too_many_arguments { command_name }
-            )
-          | "subscribe" -> (
-              match extract_identifier remainder with
-                | Error (`invalid value) ->
-                    Invalid_alert_id { command_name; value }
-                | Error `absent ->
-                    Not_enough_arguments { command_name }
-                | Ok (alert_id, remainder) ->
-                    parse_recipients ~command_name remainder @@ fun recipients ->
-                    Subscribe (State.Alert_ID.parse alert_id, recipients)
-            )
-          | "unsubscribe" -> (
-              match extract_identifier remainder with
-                | Error (`invalid value) ->
-                    Invalid_alert_id { command_name; value }
-                | Error `absent ->
-                    Not_enough_arguments { command_name }
-                | Ok (alert_id, remainder) ->
-                    parse_recipients ~command_name remainder @@ fun recipients ->
-                    Unsubscribe (State.Alert_ID.parse alert_id, recipients)
-            )
-          | "emit" -> (
-              match extract_identifier remainder with
-                | Error (`invalid value) ->
-                    Invalid_alert_id { command_name; value }
-                | Error `absent ->
-                    Not_enough_arguments { command_name }
-                | Ok (_, "") ->
-                    Not_enough_arguments { command_name }
-                | Ok (alert_id, remainder) ->
-                    Emit (State.Alert_ID.parse alert_id, String.trim remainder)
-            )
-          | "list" -> (
-              match
-                Slash_command_parser.filter_eof Slash_command_lexer.token
-                  (Lexing.from_string remainder)
-              with
-                | exception (Parsing.Parse_error | Failure _) ->
-                    Invalid_filter { command_name }
-                | filter ->
-                    List { config = false; filter }
-            )
-          | "list-config" -> (
-              match
-                Slash_command_parser.filter_eof Slash_command_lexer.token
-                  (Lexing.from_string remainder)
-              with
-                | exception (Parsing.Parse_error | Failure _) ->
-                    Invalid_filter { command_name }
-                | filter ->
-                    List { config = true; filter }
-            )
-          | _ ->
-              Invalid_command_name command_name
+        if
+          String.trim remainder = "help" ||
+          String.trim remainder = "--help"
+        then
+          help_for_command command_name
+        else
+          match command_name with
+            | "help" -> (
+                match extract_identifier remainder with
+                  | Error `absent ->
+                      Help
+                  | Error (`invalid name) ->
+                      Invalid_command_name name
+                  | Ok (name, _) ->
+                      help_for_command name
+              )
+            | "create" -> (
+                match extract_identifier remainder with
+                  | Error (`invalid value) ->
+                      Invalid_alert_id { command_name; value }
+                  | Error `absent ->
+                      Not_enough_arguments { command_name }
+                  | Ok (alert_id, "") ->
+                      Create (State.Alert_ID.parse alert_id)
+                  | Ok _ ->
+                      Too_many_arguments { command_name }
+              )
+            | "set_cooldown" -> (
+                match extract_identifier remainder with
+                  | Error (`invalid value) ->
+                      Invalid_alert_id { command_name; value }
+                  | Error `absent ->
+                      Not_enough_arguments { command_name }
+                  | Ok (alert_id, remainder) ->
+                      match extract_duration remainder with
+                        | Error (`invalid_unit value) ->
+                            Invalid_time_unit { command_name; value }
+                        | Error `missing_unit ->
+                            Missing_time_unit { command_name }
+                        | Error (`invalid_number value) ->
+                            Invalid_number { command_name; value }
+                        | Error `absent ->
+                            Not_enough_arguments { command_name }
+                        | Ok (duration, "") ->
+                            Set_cooldown (State.Alert_ID.parse alert_id, duration)
+                        | Ok _ ->
+                            Too_many_arguments { command_name }
+              )
+            | "subscribe" -> (
+                match extract_identifier remainder with
+                  | Error (`invalid value) ->
+                      Invalid_alert_id { command_name; value }
+                  | Error `absent ->
+                      Not_enough_arguments { command_name }
+                  | Ok (alert_id, remainder) ->
+                      parse_recipients ~command_name remainder @@ fun recipients ->
+                      Subscribe (State.Alert_ID.parse alert_id, recipients)
+              )
+            | "unsubscribe" -> (
+                match extract_identifier remainder with
+                  | Error (`invalid value) ->
+                      Invalid_alert_id { command_name; value }
+                  | Error `absent ->
+                      Not_enough_arguments { command_name }
+                  | Ok (alert_id, remainder) ->
+                      parse_recipients ~command_name remainder @@ fun recipients ->
+                      Unsubscribe (State.Alert_ID.parse alert_id, recipients)
+              )
+            | "emit" -> (
+                match extract_identifier remainder with
+                  | Error (`invalid value) ->
+                      Invalid_alert_id { command_name; value }
+                  | Error `absent ->
+                      Not_enough_arguments { command_name }
+                  | Ok (_, "") ->
+                      Not_enough_arguments { command_name }
+                  | Ok (alert_id, remainder) ->
+                      Emit (State.Alert_ID.parse alert_id, String.trim remainder)
+              )
+            | "list" -> (
+                match
+                  Slash_command_parser.filter_eof Slash_command_lexer.token
+                    (Lexing.from_string remainder)
+                with
+                  | exception (Parsing.Parse_error | Failure _) ->
+                      Invalid_filter { command_name }
+                  | filter ->
+                      List { config = false; filter }
+              )
+            | "list-config" -> (
+                match
+                  Slash_command_parser.filter_eof Slash_command_lexer.token
+                    (Lexing.from_string remainder)
+                with
+                  | exception (Parsing.Parse_error | Failure _) ->
+                      Invalid_filter { command_name }
+                  | filter ->
+                      List { config = true; filter }
+              )
+            | _ ->
+                Invalid_command_name command_name
 
 let eval_user ?me (user: Slash_command_AST.user) =
   match user with
