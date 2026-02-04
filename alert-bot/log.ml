@@ -404,15 +404,15 @@ let output ch ~timestamp ~level ~message ~values ~extra =
   flush ch
 
 let message level ?extra message values =
-  let timestamp = Time.(show_stamp_for_humans (now ())) in
+  let now = Time.now () in
   if level >= log_level then
     output stdout ~level ~message ~values
-      ~timestamp: (if log_timestamp then Some timestamp else None)
+      ~timestamp: (if log_timestamp then Some (Time.show_stamp_for_humans now) else None)
       ~extra: (if log_extra then extra else None);
   File.append @@ fun () ->
   let json =
     `O (
-      ("t", `String timestamp) ::
+      ("t", `String (Time.show_stamp now)) ::
       ("l", encode_level level) ::
       ("m", `String message) ::
       (

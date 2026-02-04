@@ -1,10 +1,12 @@
 let digits = ['0'-'9']+
 
+(* Not exactly RFC3339, more like a subset (only supports the Z prefix, for UTC)
+   and extended a bit to be a bit more accepting. *)
 rule rfc3339_seconds_utc = parse
   | (digits as year)
     ('-' (digits as month)
     ('-' (digits as day)
-    ('T' (digits as hour)
+    (['T' ' '] (digits as hour)
     (':' (digits as minute)
     (':' (digits as second))?)?)?)?)?
     'Z'? eof

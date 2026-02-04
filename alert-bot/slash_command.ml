@@ -537,6 +537,13 @@ struct
           " — list alerts to which the current channel is subscribed \
            and which have no assignee.";
       ];
+      rich_paragraph [
+        code "/alert list *.pipeline.failed";
+        text
+          " — list alerts for which the Alert ID ends with ";
+        code ".pipeline.failed";
+        text ".";
+      ];
     ]
 
   let list_config =
@@ -565,6 +572,13 @@ struct
       rich_paragraph [
         code "/alert list-config me and not here";
         text " — list alerts to which you are subscribed, but not the current channel.";
+      ];
+      rich_paragraph [
+        code "/alert list *.pipeline.failed";
+        text
+          " — list alerts for which the Alert ID ends with ";
+        code ".pipeline.failed";
+        text ".";
       ];
     ]
 

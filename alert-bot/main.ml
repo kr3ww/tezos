@@ -1016,7 +1016,7 @@ let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pip
     let text =
       Message.Seq [
         Text "Pipeline ";
-        Link { url = pipeline.url; text = Some pipeline_type };
+        Link { url = pipeline.url; text = Some (pipeline.name |> default pipeline_type) };
         Text " failed.";
       ]
     in
@@ -1079,6 +1079,7 @@ let check_gitlab_pipeline_status ~cid ~sender (pipeline: Gitlab.Pipeline.t) =
   let pipeline_type = get_pipeline_type_from_name pipeline.name in
   match pipeline.source, pipeline_type, pipeline.status with
     | Push, "master_branch", Failed
+    | Merge_request_event, "merge_train", Failed
     | Schedule, _, Failed ->
         emit_pipeline_failed_alert ~cid ~sender ~pipeline_type pipeline
     | _ ->
