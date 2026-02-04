@@ -907,51 +907,73 @@ struct
       let open Lwt_result_syntax in
       if Seq.is_empty transactions then return_unit
       else
-        match evm_node_endpoint with
-        | Services_backend_sig.Block_producer -> (
-            let* hashes, transactions =
-              build_sequencer_batch ~state transactions
-            in
-            let*! hashes_and_status =
-              Block_producer.preconfirm_transactions ~transactions
-            in
-            let inject_status status =
-              List.iter_p (fun txn_hash ->
-                  let open Lwt_syntax in
-                  let*! _added =
-                    Worker.Queue.push_request
-                      self
-                      (Injection_confirmation {txn_hash; status})
+        let*! send_result =
+          protect @@ fun () ->
+          match evm_node_endpoint with
+          | Services_backend_sig.Block_producer -> (
+              let* hashes, transactions =
+                build_sequencer_batch ~state transactions
+              in
+              let*! hashes_and_status =
+                Block_producer.preconfirm_transactions ~transactions
+              in
+              let inject_status status =
+                List.iter_p (fun txn_hash ->
+                    let open Lwt_syntax in
+                    let*! _added =
+                      Worker.Queue.push_request
+                        self
+                        (Injection_confirmation {txn_hash; status})
+                    in
+                    return_unit)
+              in
+              match hashes_and_status with
+              | Ok {accepted; refused; dropped} ->
+                  let*! () =
+                    Lwt.join
+                      [
+                        inject_status `Accepted accepted;
+                        inject_status `Refused refused;
+                        inject_status `Refused dropped;
+                      ]
                   in
-                  return_unit)
-            in
-            match hashes_and_status with
-            | Ok {accepted; refused; dropped} ->
-                let*! () =
-                  Lwt.join
-                    [
-                      inject_status `Accepted accepted;
-                      inject_status `Refused refused;
-                      inject_status `Refused dropped;
-                    ]
-                in
-                return_unit
-            | Error [Block_producer.IC_disabled] ->
-                (* This case should not happens, it means the
+                  return_unit
+              | Error [Block_producer.IC_disabled] ->
+                  (* This case should not happens, it means the
                      block_producer worker has ic deactivated and so
                      we should not call it. *)
-                let*! () = inject_status `Refused hashes in
-                return_unit
-            | Error err -> fail err)
-        | Rpc _ | Websocket _ ->
-            let batch, hashes = build_batch transactions in
-            let*! () =
-              Tx_queue_events.injecting_transactions (List.length batch)
-            in
-            let* responses =
-              Batch_injector.forward_batch ~evm_node_endpoint batch
-            in
-            check_missed_transactions ~self ~hashes ~responses
+                  let*! () = inject_status `Refused hashes in
+                  return_unit
+              | Error err -> fail err)
+          | Rpc _ | Websocket _ ->
+              let batch, hashes = build_batch transactions in
+              let*! () =
+                Tx_queue_events.injecting_transactions (List.length batch)
+              in
+              let* responses =
+                Batch_injector.forward_batch ~evm_node_endpoint batch
+              in
+              check_missed_transactions ~self ~hashes ~responses
+        in
+        let*! () =
+          match send_result with
+          | Ok () -> Lwt.return_unit
+          | Error error ->
+              let open Lwt_syntax in
+              let* () = Tx_queue_events.injecting_transactions_failed error in
+              (* Something went wrong, we confirm all transactions as refused *)
+              Seq.S.iter
+                (fun {hash; _} ->
+                  let* _pushed =
+                    Worker.Queue.push_request
+                      self
+                      (Injection_confirmation
+                         {txn_hash = hash; status = `Refused})
+                  in
+                  return_unit)
+                transactions
+        in
+        return_unit
 
     (** clear values and keep the allocated space *)
     let clear
@@ -1273,38 +1295,11 @@ struct
                     (fun ({hash; _} as txn : queue_request) -> (hash, txn))
                     transactions_to_inject)) ;
           state.queue <- Queue.of_seq remaining_transactions ;
-
-          Lwt.dont_wait
-            (fun () ->
-              let open Lwt_syntax in
-              let* send_result =
-                protect @@ fun () ->
-                send_transactions_batch
-                  ~evm_node_endpoint
-                  ~state
-                  self
-                  transactions_to_inject
-              in
-              match send_result with
-              | Ok () -> return_unit
-              | Error error ->
-                  let* () =
-                    Tx_queue_events.injecting_transactions_failed error
-                  in
-                  (* Something went wrong, we confirm all transactions as refused *)
-                  Seq.S.iter
-                    (fun {hash; _} ->
-                      let* _pushed =
-                        Worker.Queue.push_request
-                          self
-                          (Injection_confirmation
-                             {txn_hash = hash; status = `Refused})
-                      in
-                      return_unit)
-                    transactions_to_inject)
-            ignore ;
-
-          return_unit
+          send_transactions_batch
+            ~evm_node_endpoint
+            ~state
+            self
+            transactions_to_inject
       | Injection_confirmation {txn_hash; status} ->
           Lwt_result.ok (injection_confirmation state txn_hash status)
       | Size_info ->
