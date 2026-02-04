@@ -9,6 +9,7 @@ type t =
   | Bold of t
   | Italic of t
   | Strike of t
+  | Header of string
   | Paragraph of t
   | Preformatted of t
   | Quote of t
@@ -27,15 +28,17 @@ sig
   val emoji: string -> t
   val user: Slack.User_ID.t -> t
   val channel: Slack.Channel_ID.t -> t
-  val link: ?text:string -> string -> t
+  val link: ?text: string -> string -> t
   val color: int -> t
   val code: t list -> t
   val bold: t list -> t
   val italic: t list -> t
   val strike: t list -> t
+  val header: string -> t
   val paragraph: t list -> t
   val preformatted: t list -> t
   val quote: t list -> t
   val list: t list -> t
   val empty: t
+  val seq: t list -> t
 end

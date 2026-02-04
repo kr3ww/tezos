@@ -1067,7 +1067,7 @@ let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pip
         Text "Pipeline ";
         Link { url = pipeline.url; text = Some (pipeline.name |> default pipeline_type) };
         Text " failed.";
-        if failed_jobs_count > 0 then
+        if failed_jobs_count = 0 then
           Text ""
         else
           Seq [
