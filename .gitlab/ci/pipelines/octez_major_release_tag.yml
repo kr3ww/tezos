@@ -377,7 +377,7 @@ oc.docker-build-debian-dependencies:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-debian
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-debian
-    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:$RELEASE-master-bcfcb772
+    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:$RELEASE-master-bcfcb772
   parallel:
     matrix:
     - RELEASE:
@@ -547,7 +547,7 @@ oc.docker-build-ubuntu-dependencies:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-ubuntu
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-ubuntu
-    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:$RELEASE-master-bcfcb772
+    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:$RELEASE-master-bcfcb772
   parallel:
     matrix:
     - RELEASE:

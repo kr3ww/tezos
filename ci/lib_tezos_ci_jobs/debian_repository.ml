@@ -128,6 +128,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
            images/packages/debian-systemd-tests.Dockerfile";
         ]
   in
+  (*
   let make_job_docker_build_debian_dependencies =
     make_docker_build_dependencies
       ?rules:
@@ -141,21 +142,39 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
           "./scripts/ci/build-packages-dependencies.sh \
            images/packages/debian-deps-build.Dockerfile";
         ]
-  in
+  in *)
   let job_docker_build_debian_dependencies : tezos_job =
-    make_job_docker_build_debian_dependencies
+    make_docker_build_dependencies
       ~__POS__
       ~name:"oc.docker-build-debian-dependencies"
       ~distribution:"debian"
+      ~version:Images.Base_images.debian_version
       ~matrix:(debian_package_release_matrix pipeline_type)
+      ?rules:
+        (if manual then Some [Gitlab_ci.Util.job_rule ~when_:Manual ()]
+         else None)
+      ~script:
+        [
+          "./scripts/ci/build-packages-dependencies.sh \
+           images/packages/debian-deps-build.Dockerfile";
+        ]
       ()
   in
   let job_docker_build_ubuntu_dependencies : tezos_job =
-    make_job_docker_build_debian_dependencies
+    make_docker_build_dependencies
       ~__POS__
       ~name:"oc.docker-build-ubuntu-dependencies"
       ~distribution:"ubuntu"
+      ~version:Images.Base_images.debian_version
       ~matrix:(ubuntu_package_release_matrix pipeline_type)
+      ?rules:
+        (if manual then Some [Gitlab_ci.Util.job_rule ~when_:Manual ()]
+         else None)
+      ~script:
+        [
+          "./scripts/ci/build-packages-dependencies.sh \
+           images/packages/debian-deps-build.Dockerfile";
+        ]
       ()
   in
   let make_job_build_debian_packages =

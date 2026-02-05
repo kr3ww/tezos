@@ -54,7 +54,7 @@ oc.docker-build-rockylinux-dependencies:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-rockylinux
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-rockylinux
-    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}-master-bcfcb772
+    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/rockylinux:$RELEASE-master-bcfcb772
   parallel:
     matrix:
     - RELEASE:
@@ -243,7 +243,7 @@ oc.docker-build-fedora-dependencies:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/build-fedora
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/build-fedora
-    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}-master-bcfcb772
+    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/fedora:$RELEASE-master-bcfcb772
   parallel:
     matrix:
     - RELEASE:

@@ -110,32 +110,32 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
            images/packages/rpm-systemd-tests.Dockerfile";
         ]
   in
-
-  let make_job_docker_build_dependencies =
+  let job_docker_build_rockylinux_dependencies : tezos_job =
     make_docker_build_dependencies
-      ~base_image:
-        Images.Base_images.(
-          sf "%s/${DISTRIBUTION}:${RELEASE}-%s" path_prefix rpm_version)
+      ~__POS__
+      ~name:"oc.docker-build-rockylinux-dependencies"
+      ~distribution:"rockylinux"
+      ~version:Images.Base_images.rpm_version
+      ~matrix:(rockylinux_package_release_matrix pipeline_type)
       ~script:
         [
           "./scripts/ci/build-packages-dependencies.sh \
            images/packages/rpm-deps-build.Dockerfile";
         ]
-  in
-  let job_docker_build_rockylinux_dependencies : tezos_job =
-    make_job_docker_build_dependencies
-      ~__POS__
-      ~name:"oc.docker-build-rockylinux-dependencies"
-      ~distribution:"rockylinux"
-      ~matrix:(rockylinux_package_release_matrix pipeline_type)
       ()
   in
   let job_docker_build_fedora_dependencies : tezos_job =
-    make_job_docker_build_dependencies
+    make_docker_build_dependencies
       ~__POS__
       ~name:"oc.docker-build-fedora-dependencies"
       ~distribution:"fedora"
+      ~version:Images.Base_images.rpm_version
       ~matrix:(fedora_package_release_matrix pipeline_type)
+      ~script:
+        [
+          "./scripts/ci/build-packages-dependencies.sh \
+           images/packages/rpm-deps-build.Dockerfile";
+        ]
       ()
   in
 

@@ -506,7 +506,11 @@ module Packaging = struct
       script
 
   let make_docker_build_dependencies ~__POS__ ?rules ~name ~matrix ~distribution
-      ~base_image ~script () =
+      ~version ~script () =
+    let base_image =
+      Images.Base_images.(
+        sf "%s/%s:$RELEASE-%s" path_prefix distribution version)
+    in
     job_docker_authenticated
       ~__POS__
       ~name
