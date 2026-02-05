@@ -199,8 +199,8 @@ module VM = struct
     Process.run ~name ~color "terraform" (chdir Path.terraform_vm @ ["init"])
 
   let deploy ~auto_approve ~max_run_duration ~machine_type ~disk_type
-      ~disk_size_gb ~base_port ~ports_per_vm ~number_of_vms ~docker_image ~os
-      ~prometheus_port =
+      ~disk_size_gb ~base_port ~ports_per_vm ~number_of_vms ~docker_image
+      ~dockerfile_alias ~os ~prometheus_port =
     let* project_id = Gcloud.project_id () in
     let max_run_duration =
       match max_run_duration with
@@ -232,6 +232,8 @@ module VM = struct
           Format.asprintf "machine_type=%s" machine_type;
           "--var";
           Format.asprintf "docker_image=%s" docker_image;
+          "--var";
+          Format.asprintf "dockerfile_alias=%s" dockerfile_alias;
           "--var";
           Format.asprintf "os=%s" (Os.to_string os);
           "--var";

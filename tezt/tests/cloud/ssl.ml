@@ -20,121 +20,158 @@ let strip_trailing_dot domain =
     String.sub domain 0 (String.length domain - 1)
   else domain
 
-let host_cert_dir domain =
-  let domain = strip_trailing_dot domain in
-  Path.tmp_dir // "tezt-cloud-certs" // Tezt_cloud_cli.tezt_cloud // domain
-
-let host_cert_paths domain =
-  let host_dir = host_cert_dir domain in
-  let host_certificate = host_dir // "fullchain.pem" in
-  let host_key = host_dir // "privkey.pem" in
-  (host_dir, host_certificate, host_key)
-
 let bucket_object_path domain filename =
   let domain = strip_trailing_dot domain in
   Format.asprintf "%s/%s/%s" Tezt_cloud_cli.tezt_cloud domain filename
 
-let copy_to_host agent ~domain ~certificate ~key =
-  let host_dir, host_certificate, host_key = host_cert_paths domain in
-  let* () = Process.spawn "mkdir" ["-p"; host_dir] |> Process.check in
-  let* () =
-    Agent.scp
-      agent
-      ~is_directory:false
-      ~source:certificate
-      ~destination:host_certificate
-      `FromRunner
+let service_account_email agent =
+  let runner = Agent.runner agent in
+  let* output_opt =
+    Lwt.catch
+      (fun () ->
+        Process.spawn
+          ?runner
+          "curl"
+          [
+            "-fsS";
+            "-H";
+            "Metadata-Flavor: Google";
+            "http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/email";
+          ]
+        |> Process.check_and_read_stdout
+        |> Lwt.map (fun output -> Some (String.trim output)))
+      (fun _exn -> Lwt.return_none)
   in
-  let* () =
-    Agent.scp
-      agent
-      ~is_directory:false
-      ~source:key
-      ~destination:host_key
-      `FromRunner
-  in
-  Lwt.return (host_certificate, host_key)
-
-let download_to_host _agent domain =
-  let host_dir, host_certificate, host_key = host_cert_paths domain in
-  let* () = Process.spawn "mkdir" ["-p"; host_dir] |> Process.check in
-  let cert_object = bucket_object_path domain "fullchain.pem" in
-  let key_object = bucket_object_path domain "privkey.pem" in
-  let* () =
-    Gcloud.Storage.download
-      ~runner:None
-      ~bucket:certificate_bucket
-      ~object_path:cert_object
-      ~destination:host_certificate
-  in
-  let* () =
-    Gcloud.Storage.download
-      ~runner:None
-      ~bucket:certificate_bucket
-      ~object_path:key_object
-      ~destination:host_key
-  in
-  Lwt.return (host_certificate, host_key)
+  Lwt.return output_opt
 
 (* Generate a SSL certificate for [endpoint].
    [endpoint] must be a name, not an IP. This means you need to know or decide
    the name of the machine beforehand, i.e. the one you'll configure in DNS. *)
 let generate agent endpoint =
+  let endpoint = strip_trailing_dot endpoint in
+  let runner = Agent.runner agent in
   (* Default output files. *)
   let certificate = sf "/etc/letsencrypt/live/%s/fullchain.pem" endpoint in
   let key = sf "/etc/letsencrypt/live/%s/privkey.pem" endpoint in
   let cert_object = bucket_object_path endpoint "fullchain.pem" in
   let key_object = bucket_object_path endpoint "privkey.pem" in
-  let* has_cert =
-    Gcloud.Storage.object_exists
-      ~runner:None
-      ~bucket:certificate_bucket
-      ~object_path:cert_object
+
+  let ensure_letsencrypt_dir () =
+    let dir = Filename.dirname certificate in
+    Process.spawn ?runner "mkdir" ["-p"; dir] |> Process.check
   in
-  let* has_key =
-    Gcloud.Storage.object_exists
-      ~runner:None
-      ~bucket:certificate_bucket
-      ~object_path:key_object
-  in
-  if has_cert && has_key then
-    let* host_certificate, host_key = download_to_host agent endpoint in
-    let* _ =
-      Agent.copy agent ~source:host_certificate ~destination:certificate
-    in
-    let* _ = Agent.copy agent ~source:host_key ~destination:key in
-    return {certificate; key}
-  else
+
+  let download_from_bucket () =
+    let* () = ensure_letsencrypt_dir () in
     let* () =
-      Agent.docker_run_command
-        ~name:"certbot"
-        agent
-        "certbot"
-        [
-          "certonly";
-          "--standalone";
-          "--non-interactive";
-          "--agree-tos";
-          "-d";
-          endpoint;
-        ]
-      |> Process.check
+      Gcloud.Storage.download
+        ~runner
+        ~bucket:certificate_bucket
+        ~object_path:cert_object
+        ~destination:certificate
     in
-    let* host_certificate, host_key =
-      copy_to_host agent ~domain:endpoint ~certificate ~key
+    let* () =
+      Gcloud.Storage.download
+        ~runner
+        ~bucket:certificate_bucket
+        ~object_path:key_object
+        ~destination:key
     in
+    return {certificate; key}
+  in
+
+  let generate_with_certbot () =
+    Agent.docker_run_command
+      ~name:"certbot"
+      agent
+      "certbot"
+      [
+        "certonly";
+        "--standalone";
+        "--non-interactive";
+        "--agree-tos";
+        "-d";
+        endpoint;
+      ]
+    |> Process.check
+  in
+
+  let upload_to_bucket () =
     let* () =
       Gcloud.Storage.upload
-        ~runner:None
+        ~runner
         ~bucket:certificate_bucket
-        ~source:host_certificate
+        ~source:certificate
         ~object_path:cert_object
     in
-    let* () =
-      Gcloud.Storage.upload
-        ~runner:None
-        ~bucket:certificate_bucket
-        ~source:host_key
-        ~object_path:key_object
+    Gcloud.Storage.upload
+      ~runner
+      ~bucket:certificate_bucket
+      ~source:key
+      ~object_path:key_object
+  in
+
+  if Tezt_cloud_cli.localhost then (
+    let* () = generate_with_certbot () in
+    return {certificate; key})
+  else
+    let* maybe_cached =
+      Lwt.catch
+        (fun () ->
+          let* has_cert =
+            Gcloud.Storage.object_exists
+              ~runner
+              ~bucket:certificate_bucket
+              ~object_path:cert_object
+          in
+          let* has_key =
+            Gcloud.Storage.object_exists
+              ~runner
+              ~bucket:certificate_bucket
+              ~object_path:key_object
+          in
+          if has_cert && has_key then (
+            Log.report
+              "Reusing SSL certificates for '%s' from bucket '%s'"
+              endpoint
+              certificate_bucket ;
+            let* ssl = download_from_bucket () in
+            Lwt.return_some ssl)
+          else Lwt.return_none)
+        (fun exn ->
+          Log.warn
+            "Failed to check the SSL certificate cache in bucket '%s' for '%s' \
+             (%s). Falling back to generating a new certificate."
+            certificate_bucket
+            endpoint
+            (Printexc.to_string exn) ;
+          Lwt.return_none)
     in
-    return {certificate; key}
+    match maybe_cached with
+    | Some ssl -> Lwt.return ssl
+    | None ->
+        let* () = generate_with_certbot () in
+        let* () =
+          Lwt.catch
+            (fun () -> upload_to_bucket ())
+            (fun exn ->
+              let* email_opt = service_account_email agent in
+              Log.warn
+                "Failed to upload SSL certificates for '%s' to bucket '%s' \
+                 (%s)."
+                endpoint
+                certificate_bucket
+                (Printexc.to_string exn) ;
+              Option.iter
+                (fun email ->
+                  Log.warn
+                    "To grant access to the Tezlink certificate bucket, run: \
+                     gcloud storage buckets add-iam-policy-binding \
+                     gs://%s --member=serviceAccount:%s \
+                     --role=roles/storage.objectUser"
+                    certificate_bucket
+                    email)
+                email_opt ;
+              Lwt.return_unit)
+        in
+        return {certificate; key}

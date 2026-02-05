@@ -353,7 +353,12 @@ module Storage = struct
   let object_exists ~runner ~bucket ~object_path =
     let uri = object_uri ~bucket ~object_path in
     let process =
-      Process.spawn ?runner ~name ~color "gcloud" ["storage"; "ls"; uri]
+      Process.spawn
+        ?runner
+        ~name
+        ~color
+        "gcloud"
+        ["storage"; "objects"; "describe"; uri]
     in
     let* status = Process.wait process in
     match status with Unix.WEXITED 0 -> Lwt.return_true | _ -> Lwt.return_false

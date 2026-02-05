@@ -11,6 +11,8 @@ RUN apt-get update && apt-get install -y \
     netbase \
     # openssh-server is needed for sshd
     openssh-server \
+    # Needed to install GCloud SDK from Google's apt repository
+    gnupg \
     # Tezos dependencies
     libgmp-dev curl libev-dev libhidapi-dev \
     # Teztale dependencies
@@ -48,6 +50,19 @@ RUN apt-get update && apt-get install -y \
     nodejs \
     # DL3015: Use --no-install-recommends
     --no-install-recommends
+
+# Install the Google Cloud CLI (gcloud) to access GCS (e.g. for SSL certificates).
+# hadolint ignore=DL3008,DL3009
+RUN mkdir -p /usr/share/keyrings && \
+    curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg \
+      | gpg --dearmor -o /usr/share/keyrings/cloud.google.gpg && \
+    echo "deb [signed-by=/usr/share/keyrings/cloud.google.gpg] https://packages.cloud.google.com/apt cloud-sdk main" \
+      > /etc/apt/sources.list.d/google-cloud-sdk.list && \
+    apt-get update && apt-get install -y \
+      google-cloud-cli \
+      --no-install-recommends
+
+ENV CLOUDSDK_CORE_DISABLE_PROMPTS=1
 
 # Install dotnet SDK without relying on Microsoft apt repositories (which can
 # fail signature verification on newer Debian releases).

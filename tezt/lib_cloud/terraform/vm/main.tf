@@ -57,6 +57,12 @@ variable "docker_image" {
   default     = null
 }
 
+variable "dockerfile_alias" {
+  type        = string
+  description = "Tezt-cloud dockerfile alias used to build the VM image"
+  default     = ""
+}
+
 variable "max_run_duration" {
   type        = number
   description = "Default maximum duration of a VM (seconds)"
@@ -126,6 +132,14 @@ resource "google_project_iam_member" "artifact_registry_reader" {
   project = var.project_id
   role    = "roles/artifactregistry.reader"
   member  = "serviceAccount:${google_service_account.default.email}"
+}
+
+# Tezlink uses a shared GCS bucket to cache SSL certificates.
+resource "google_storage_bucket_iam_member" "tezlink_ssl_certificates_object_user" {
+  count  = var.dockerfile_alias == "tezlink" ? 1 : 0
+  bucket = "tezlink-ssl-certificates"
+  role   = "roles/storage.objectUser"
+  member = "serviceAccount:${google_service_account.default.email}"
 }
 
 # This is an helper that enables to run the docker image once the

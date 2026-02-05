@@ -91,6 +91,11 @@ module Remote = struct
     let auto_approve = Env.auto_approve in
     let prometheus_port = Env.prometheus_port in
     let artifacts_dir = Env.artifacts_dir in
+    let dockerfile_alias =
+      match vm_configuration.Agent.Configuration.docker_image with
+      | Agent.Configuration.Gcp {alias} -> alias
+      | Agent.Configuration.Octez_release _ -> ""
+    in
     let* () =
       Terraform.VM.deploy
         ~auto_approve
@@ -102,6 +107,7 @@ module Remote = struct
         ~ports_per_vm
         ~number_of_vms
         ~docker_image
+        ~dockerfile_alias
         ~prometheus_port
         ~os
     in
