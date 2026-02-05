@@ -13,7 +13,10 @@ use crate::{
     },
     block_in_progress::BlockInProgress,
     block_storage,
-    chains::{ChainConfigTrait, EvmChainConfig, ETHERLINK_SAFE_STORAGE_ROOT_PATH},
+    chains::{
+        ChainConfigTrait, EvmChainConfig, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+        TEZLINK_SAFE_STORAGE_ROOT_PATH,
+    },
     configuration::{fetch_configuration, fetch_pure_evm_config},
     error::{Error, StorageError},
     gas_price::base_fee_per_gas,
@@ -38,6 +41,7 @@ use tezos_evm_logging::__trace_kernel_add_attrs;
 use tezos_evm_runtime::{runtime::Runtime, safe_storage::SafeStorage};
 use tezos_smart_rollup::{host::RuntimeError, outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{OwnedPath, RefPath};
+use tezos_tezlink::block::TezBlock;
 use tezos_tracing::trace_kernel;
 
 const SINGLE_TX_EXECUTION_INPUT: RefPath =
@@ -215,6 +219,11 @@ pub fn handle_run_transaction<Host: Runtime>(
         None => {
             safe_host.start()?;
 
+            let tezos_parent_hash = block_storage::read_current_hash(
+                &safe_host,
+                &TEZLINK_SAFE_STORAGE_ROOT_PATH,
+            )
+            .unwrap_or_else(|_| TezBlock::genesis_block_hash());
             BlockInProgress {
                 number: input_data.block_number,
                 tx_queue: VecDeque::new(),
@@ -232,6 +241,8 @@ pub fn handle_run_transaction<Host: Runtime>(
                 cumulative_execution_gas: U256::zero(),
                 cumulative_receipts: Vec::new(),
                 cumulative_tx_objects: Vec::new(),
+                tezos_operations: Vec::new(),
+                tezos_parent_hash,
             }
         }
     };

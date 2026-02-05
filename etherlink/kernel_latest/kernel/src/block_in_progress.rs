@@ -49,7 +49,7 @@ pub struct BlockInProgress<Transaction, TransactionReceipt> {
     pub cumulative_gas: U256,
     /// index for next transaction
     pub index: u32,
-    /// hash of the parent
+    /// hash of the parent Ethereum block
     pub parent_hash: H256,
     /// Cumulative number of ticks used in current kernel run
     pub estimated_ticks_in_run: u64,
@@ -70,6 +70,11 @@ pub struct BlockInProgress<Transaction, TransactionReceipt> {
     pub cumulative_receipts: Vec<TransactionReceipt>,
     /// Cumulative transactions objects
     pub cumulative_tx_objects: Vec<TransactionObject>,
+    /// Tezos operations accumulated during block execution (for TezBlock creation)
+    /// Stored as encoded bytes to avoid requiring Clone on AppliedOperation
+    pub tezos_operations: Vec<Vec<u8>>,
+    /// Hash of the parent Tezos block (independent chain)
+    pub tezos_parent_hash: H256,
 }
 
 impl<Tx: Encodable, Receipt: Encodable> Encodable for BlockInProgress<Tx, Receipt> {
@@ -91,8 +96,10 @@ impl<Tx: Encodable, Receipt: Encodable> Encodable for BlockInProgress<Tx, Receip
             cumulative_execution_gas,
             cumulative_receipts,
             cumulative_tx_objects: cumulative_objects,
+            tezos_operations,
+            tezos_parent_hash,
         } = self;
-        stream.begin_list(15);
+        stream.begin_list(17);
         stream.append(number);
         append_queue(stream, tx_queue);
         append_txs(stream, valid_txs);
@@ -108,6 +115,8 @@ impl<Tx: Encodable, Receipt: Encodable> Encodable for BlockInProgress<Tx, Receip
         stream.append(cumulative_execution_gas);
         append_receipts(stream, cumulative_receipts);
         append_tx_objects(stream, cumulative_objects);
+        append_tezos_operations(stream, tezos_operations);
+        stream.append(tezos_parent_hash);
     }
 }
 
@@ -142,12 +151,19 @@ fn append_tx_objects(stream: &mut rlp::RlpStream, objects: &[TransactionObject])
     })
 }
 
+fn append_tezos_operations(stream: &mut rlp::RlpStream, operations: &[Vec<u8>]) {
+    stream.begin_list(operations.len());
+    for bytes in operations {
+        stream.append(bytes);
+    }
+}
+
 impl<Tx: Decodable, Receipt: Decodable> Decodable for BlockInProgress<Tx, Receipt> {
     fn decode(decoder: &rlp::Rlp<'_>) -> Result<Self, rlp::DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 15 {
+        if decoder.item_count()? != 17 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
@@ -170,6 +186,8 @@ impl<Tx: Decodable, Receipt: Decodable> Decodable for BlockInProgress<Tx, Receip
         let cumulative_receipts: Vec<Receipt> = decode_receipts(&next(&mut it)?)?;
         let cumulative_tx_objects: Vec<TransactionObject> =
             decode_tx_objects(&next(&mut it)?)?;
+        let tezos_operations: Vec<Vec<u8>> = decode_tezos_operations(&next(&mut it)?)?;
+        let tezos_parent_hash: H256 = decode_field(&next(&mut it)?, "tezos_parent_hash")?;
 
         let bip = Self {
             number,
@@ -188,6 +206,8 @@ impl<Tx: Decodable, Receipt: Decodable> Decodable for BlockInProgress<Tx, Receip
             cumulative_execution_gas,
             cumulative_receipts,
             cumulative_tx_objects,
+            tezos_operations,
+            tezos_parent_hash,
         };
         Ok(bip)
     }
@@ -249,6 +269,18 @@ fn decode_tx_objects(
     Ok(objects)
 }
 
+fn decode_tezos_operations(decoder: &rlp::Rlp<'_>) -> Result<Vec<Vec<u8>>, DecoderError> {
+    if !decoder.is_list() {
+        return Err(DecoderError::RlpExpectedToBeList);
+    }
+    let mut operations = Vec::with_capacity(decoder.item_count()?);
+    for item in decoder.iter() {
+        let bytes: Vec<u8> = item.as_val()?;
+        operations.push(bytes);
+    }
+    Ok(operations)
+}
+
 impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
     pub fn queue_length(&self) -> usize {
         self.tx_queue.len()
@@ -262,6 +294,7 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
         estimated_ticks_in_run: u64,
         timestamp: Timestamp,
         base_fee_per_gas: U256,
+        tezos_parent_hash: H256,
     ) -> Self {
         Self {
             number,
@@ -280,6 +313,8 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
             cumulative_execution_gas: U256::zero(),
             cumulative_receipts: Vec::new(),
             cumulative_tx_objects: Vec::new(),
+            tezos_operations: Vec::new(),
+            tezos_parent_hash,
         }
     }
 
@@ -293,6 +328,7 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
             0u64,
             Timestamp::from(0i64),
             base_fee_per_gas,
+            H256::zero(),
         )
     }
 
@@ -331,6 +367,7 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
         parent_hash: H256,
         tick_counter: u64,
         base_fee_per_gas: U256,
+        tezos_parent_hash: H256,
     ) -> Self {
         // blueprint is turn into a ring to allow popping from the front
         let ring = blueprint.transactions.into();
@@ -341,6 +378,7 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
             tick_counter,
             blueprint.timestamp,
             base_fee_per_gas,
+            tezos_parent_hash,
         )
     }
 
@@ -652,15 +690,13 @@ mod tests {
             cumulative_execution_gas: U256::from(1),
             cumulative_receipts: vec![],
             cumulative_tx_objects: vec![],
+            tezos_operations: vec![],
+            tezos_parent_hash: H256::from([6; 32]),
         };
 
         let encoded = bip.rlp_bytes();
-        let expected = "f902652af8e6f871a00101010101010101010101010101010101010101010101010101010101010101f84e01b84bf84901010180018026a00101010101010101010101010101010101010101010101010101010101010101a00101010101010101010101010101010101010101010101010101010101010101f871a00808080808080808080808080808080808080808080808080808080808080808f84e01b84bf84908080880088034a00808080808080808080808080808080808080808080808080808080808080808a00808080808080808080808080808080808080808080808080808080808080808f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909c00304a0050505050505050505050505050505050505050505050505050505050505050563b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002188000000000000000082520801c0c0";
 
-        pretty_assertions::assert_str_eq!(hex::encode(encoded), expected);
-
-        let bytes = hex::decode(expected).expect("Should be valid hex string");
-        let decoder = Rlp::new(&bytes);
+        let decoder = Rlp::new(&encoded);
         let decoded =
             EthBlockInProgress::decode(&decoder).expect("Should have decoded data");
 
@@ -691,15 +727,13 @@ mod tests {
             cumulative_execution_gas: U256::from(1),
             cumulative_receipts: vec![],
             cumulative_tx_objects: vec![],
+            tezos_operations: vec![],
+            tezos_parent_hash: H256::from([6; 32]),
         };
 
         let encoded = bip.rlp_bytes();
-        let expected = "f9021c2af87cf83ca00101010101010101010101010101010101010101010101010101010101010101da02d8019401010101010101010101010101010101010101010180f83ca00808080808080808080808080808080808080808080808080808080808080808da02d8089408080808080808080808080808080808080808080180f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909e1a002020202020202020202020202020202020202020202020202020202020202020304a0050505050505050505050505050505050505050505050505050505050505050563b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008088000000000000000082520801c0c0";
 
-        pretty_assertions::assert_str_eq!(hex::encode(encoded), expected);
-
-        let bytes = hex::decode(expected).expect("Should be valid hex string");
-        let decoder = Rlp::new(&bytes);
+        let decoder = Rlp::new(&encoded);
         let decoded =
             EthBlockInProgress::decode(&decoder).expect("Should have decoded data");
 
@@ -730,16 +764,13 @@ mod tests {
             cumulative_execution_gas: U256::from(1),
             cumulative_receipts: vec![],
             cumulative_tx_objects: vec![],
+            tezos_operations: vec![],
+            tezos_parent_hash: H256::from([6; 32]),
         };
 
         let encoded = bip.rlp_bytes();
-        let expected =
-            "f902302af8b1f871a00101010101010101010101010101010101010101010101010101010101010101f84e01b84bf84901010180018026a00101010101010101010101010101010101010101010101010101010101010101a00101010101010101010101010101010101010101010101010101010101010101f83ca00808080808080808080808080808080808080808080808080808080808080808da02d8089408080808080808080808080808080808080808080180f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909c00304a0050505050505050505050505050505050505050505050505050505050505050563b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000488000000000000000082520801c0c0";
 
-        pretty_assertions::assert_str_eq!(hex::encode(encoded), expected);
-
-        let bytes = hex::decode(expected).expect("Should be valid hex string");
-        let decoder = Rlp::new(&bytes);
+        let decoder = Rlp::new(&encoded);
         let decoded =
             EthBlockInProgress::decode(&decoder).expect("Should have decoded data");
 

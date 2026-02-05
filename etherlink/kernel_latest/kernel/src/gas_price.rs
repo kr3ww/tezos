@@ -214,6 +214,7 @@ mod test {
             0,
             timestamp.into(),
             U256::zero(),
+            Default::default(),
         );
         bip.cumulative_execution_gas = U256::from(TOLERANCE);
 

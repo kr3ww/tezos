@@ -11,6 +11,7 @@ use crate::blueprint_storage::{
     drop_blueprint, read_blueprint, read_current_block_header,
     store_current_block_header, BlockHeader, ChainHeader,
 };
+use crate::chains::TEZLINK_SAFE_STORAGE_ROOT_PATH;
 use crate::chains::{ChainConfigTrait, ChainHeaderTrait, EvmLimits, TransactionTrait};
 use crate::configuration::ConfigurationMode;
 use crate::delayed_inbox::DelayedInbox;
@@ -23,7 +24,7 @@ use crate::transaction::Transaction;
 use crate::upgrade;
 use crate::upgrade::KernelUpgrade;
 use crate::Configuration;
-use crate::{block_in_progress, tick_model};
+use crate::{block_in_progress, block_storage, tick_model};
 use anyhow::Context;
 use block_in_progress::BlockInProgress;
 use primitive_types::{H160, H256, U256};
@@ -37,6 +38,7 @@ use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{OwnedPath, Path};
+use tezos_tezlink::block::TezBlock;
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::Registry;
 
@@ -223,6 +225,7 @@ pub fn bip_from_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
     next_bip_number: U256,
     hash: H256,
     blueprint: Blueprint<ChainConfig::Transaction>,
+    tezos_parent_hash: H256,
 ) -> BlockInProgress<ChainConfig::Transaction, ChainConfig::TransactionReceipt> {
     let gas_price = chain_config.base_fee_per_gas(host, blueprint.timestamp);
 
@@ -232,6 +235,7 @@ pub fn bip_from_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
         hash,
         tick_counter.c,
         gas_price,
+        tezos_parent_hash,
     );
 
     tezos_evm_logging::log!(host, tezos_evm_logging::Level::Debug, "bip: {bip:?}");
@@ -285,6 +289,10 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
                     return Ok(BlueprintParsing::None);
                 }
             }
+            // Read the current Tezos block hash to use as parent for the TezBlock chain
+            let tezos_parent_hash =
+                block_storage::read_current_hash(host, &TEZLINK_SAFE_STORAGE_ROOT_PATH)
+                    .unwrap_or_else(|_| TezBlock::genesis_block_hash());
             let bip: BlockInProgress<
                 ChainConfig::Transaction,
                 ChainConfig::TransactionReceipt,
@@ -295,6 +303,7 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 next_bip_number,
                 chain_header.hash(),
                 blueprint,
+                tezos_parent_hash,
             );
             Ok(BlueprintParsing::Next(Box::new(bip)))
         }
