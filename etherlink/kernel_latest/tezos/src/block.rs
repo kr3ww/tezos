@@ -22,7 +22,7 @@ pub struct AppliedOperation {
     pub op_and_receipt: OperationDataAndMetadata,
 }
 
-#[derive(PartialEq, Debug, BinWriter, NomReader)]
+#[derive(PartialEq, Debug, Default, BinWriter, NomReader)]
 pub struct OperationsWithReceipts {
     pub list: Vec<AppliedOperation>,
 }

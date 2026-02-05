@@ -33,11 +33,12 @@ use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::RefPath;
+use tezos_tezlink::block::OperationsWithReceipts;
 use tezosx_interfaces::RuntimeId;
 
-#[derive(Debug, PartialEq, Clone)]
+#[derive(Debug, PartialEq)]
 /// Container for all data needed during block computation
-pub struct BlockInProgress<Transaction, TransactionReceipt> {
+pub struct BlockInProgress<Transaction> {
     /// block number
     pub number: U256,
     /// queue containing the transactions to execute
@@ -51,10 +52,6 @@ pub struct BlockInProgress<Transaction, TransactionReceipt> {
     pub index: u32,
     /// hash of the parent
     pub parent_hash: H256,
-    /// Cumulative number of ticks used in current kernel run
-    pub estimated_ticks_in_run: u64,
-    /// Cumulative number of ticks used in the block
-    pub estimated_ticks_in_block: u64,
     /// logs bloom filter
     pub logs_bloom: Bloom,
     /// offset for the first log of the next transaction
@@ -70,9 +67,11 @@ pub struct BlockInProgress<Transaction, TransactionReceipt> {
     pub cumulative_receipts: Vec<TransactionReceipt>,
     /// Cumulative transactions objects
     pub cumulative_tx_objects: Vec<TransactionObject>,
+    /// Cumulative Tezos operation receipts
+    pub cumulative_tezos_operation_receipts: OperationsWithReceipts,
 }
 
-impl<Tx: Encodable, Receipt: Encodable> Encodable for BlockInProgress<Tx, Receipt> {
+impl<Tx: Encodable> Encodable for BlockInProgress<Tx> {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
         let BlockInProgress {
             number,
@@ -82,8 +81,6 @@ impl<Tx: Encodable, Receipt: Encodable> Encodable for BlockInProgress<Tx, Receip
             cumulative_gas,
             index,
             parent_hash,
-            estimated_ticks_in_run: _,
-            estimated_ticks_in_block,
             logs_bloom,
             logs_offset,
             timestamp,
@@ -91,6 +88,7 @@ impl<Tx: Encodable, Receipt: Encodable> Encodable for BlockInProgress<Tx, Receip
             cumulative_execution_gas,
             cumulative_receipts,
             cumulative_tx_objects: cumulative_objects,
+            cumulative_tezos_operation_receipts,
         } = self;
         stream.begin_list(15);
         stream.append(number);
@@ -100,7 +98,6 @@ impl<Tx: Encodable, Receipt: Encodable> Encodable for BlockInProgress<Tx, Receip
         stream.append(cumulative_gas);
         stream.append(index);
         stream.append(parent_hash);
-        stream.append(estimated_ticks_in_block);
         stream.append(logs_bloom);
         stream.append(logs_offset);
         append_timestamp(stream, *timestamp);
@@ -108,6 +105,7 @@ impl<Tx: Encodable, Receipt: Encodable> Encodable for BlockInProgress<Tx, Receip
         stream.append(cumulative_execution_gas);
         append_receipts(stream, cumulative_receipts);
         append_tx_objects(stream, cumulative_objects);
+        stream.append(cumulative_tezos_operation_receipts);
     }
 }
 
@@ -125,10 +123,7 @@ fn append_txs(stream: &mut rlp::RlpStream, valid_txs: &[[u8; TRANSACTION_HASH_SI
     })
 }
 
-fn append_receipts<Receipt: Encodable>(
-    stream: &mut rlp::RlpStream,
-    receipts: &[Receipt],
-) {
+fn append_receipts(stream: &mut rlp::RlpStream, receipts: &[TransactionReceipt]) {
     stream.begin_list(receipts.len());
     receipts.iter().for_each(|receipt| {
         stream.append(receipt);
@@ -142,7 +137,7 @@ fn append_tx_objects(stream: &mut rlp::RlpStream, objects: &[TransactionObject])
     })
 }
 
-impl<Tx: Decodable, Receipt: Decodable> Decodable for BlockInProgress<Tx, Receipt> {
+impl<Tx: Decodable> Decodable for BlockInProgress<Tx> {
     fn decode(decoder: &rlp::Rlp<'_>) -> Result<Self, rlp::DecoderError> {
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
@@ -159,17 +154,18 @@ impl<Tx: Decodable, Receipt: Decodable> Decodable for BlockInProgress<Tx, Receip
         let cumulative_gas: U256 = decode_field(&next(&mut it)?, "cumulative_gas")?;
         let index: u32 = decode_field(&next(&mut it)?, "index")?;
         let parent_hash: H256 = decode_field(&next(&mut it)?, "parent_hash")?;
-        let estimated_ticks_in_block: u64 =
-            decode_field(&next(&mut it)?, "estimated_ticks_in_block")?;
         let logs_bloom: Bloom = decode_field(&next(&mut it)?, "logs_bloom")?;
         let logs_offset: u64 = decode_field(&next(&mut it)?, "logs_offset")?;
         let timestamp = decode_timestamp(&next(&mut it)?)?;
         let base_fee_per_gas = decode_field(&next(&mut it)?, "base_fee_per_gas")?;
         let cumulative_execution_gas: U256 =
             decode_field(&next(&mut it)?, "cumulative_execution_gas")?;
-        let cumulative_receipts: Vec<Receipt> = decode_receipts(&next(&mut it)?)?;
+        let cumulative_receipts: Vec<TransactionReceipt> =
+            decode_receipts(&next(&mut it)?)?;
         let cumulative_tx_objects: Vec<TransactionObject> =
             decode_tx_objects(&next(&mut it)?)?;
+        let cumulative_tezos_operation_receipts: OperationsWithReceipts =
+            decode_field(&next(&mut it)?, "cumulative_tezos_operation_receipts")?;
 
         let bip = Self {
             number,
@@ -179,8 +175,6 @@ impl<Tx: Decodable, Receipt: Decodable> Decodable for BlockInProgress<Tx, Receip
             cumulative_gas,
             index,
             parent_hash,
-            estimated_ticks_in_run: 0,
-            estimated_ticks_in_block,
             logs_bloom,
             logs_offset,
             timestamp,
@@ -188,6 +182,7 @@ impl<Tx: Decodable, Receipt: Decodable> Decodable for BlockInProgress<Tx, Receip
             cumulative_execution_gas,
             cumulative_receipts,
             cumulative_tx_objects,
+            cumulative_tezos_operation_receipts,
         };
         Ok(bip)
     }
@@ -249,7 +244,7 @@ fn decode_tx_objects(
     Ok(objects)
 }
 
-impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
+impl<Tx: TransactionTrait> BlockInProgress<Tx> {
     pub fn queue_length(&self) -> usize {
         self.tx_queue.len()
     }
@@ -259,7 +254,6 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
         number: U256,
         parent_hash: H256,
         transactions: VecDeque<Tx>,
-        estimated_ticks_in_run: u64,
         timestamp: Timestamp,
         base_fee_per_gas: U256,
     ) -> Self {
@@ -271,8 +265,6 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
             cumulative_gas: U256::zero(),
             index: 0,
             parent_hash,
-            estimated_ticks_in_block: 0,
-            estimated_ticks_in_run,
             logs_bloom: Bloom::default(),
             logs_offset: 0,
             timestamp,
@@ -280,6 +272,7 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
             cumulative_execution_gas: U256::zero(),
             cumulative_receipts: Vec::new(),
             cumulative_tx_objects: Vec::new(),
+            cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
         }
     }
 
@@ -290,7 +283,6 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
             number,
             H256::zero(),
             transactions,
-            0u64,
             Timestamp::from(0i64),
             base_fee_per_gas,
         )
@@ -329,7 +321,6 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
         blueprint: crate::blueprint::Blueprint<Tx>,
         number: U256,
         parent_hash: H256,
-        tick_counter: u64,
         base_fee_per_gas: U256,
     ) -> Self {
         // blueprint is turn into a ring to allow popping from the front
@@ -338,7 +329,6 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
             number,
             parent_hash,
             ring,
-            tick_counter,
             blueprint.timestamp,
             base_fee_per_gas,
         )
@@ -352,17 +342,8 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
         Ok(())
     }
 
-    fn add_ticks(&mut self, ticks: u64) {
-        self.estimated_ticks_in_run += ticks;
-        self.estimated_ticks_in_block += ticks;
-    }
-
     pub fn register_delayed_transaction(&mut self, hash: TransactionHash) {
         self.delayed_txs.push(hash);
-    }
-
-    pub fn account_for_invalid_transaction(&mut self, tx_data_size: u64) {
-        self.add_ticks(tick_model::ticks_of_invalid_transaction(tx_data_size));
     }
 
     pub fn pop_tx(&mut self) -> Option<Tx> {
@@ -374,7 +355,7 @@ impl<Tx: TransactionTrait, Receipt> BlockInProgress<Tx, Receipt> {
     }
 }
 
-impl BlockInProgress<Transaction, TransactionReceipt> {
+impl BlockInProgress<Transaction> {
     #[instrument(skip_all)]
     pub fn register_valid_transaction<Host: Runtime>(
         &mut self,
@@ -385,7 +366,6 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
         let ExecutionInfo {
             receipt_info,
             tx_object,
-            estimated_ticks_used,
             runtime,
         } = execution_info;
         let execution_gas_used = receipt_info.execution_outcome.result.gas_used();
@@ -394,11 +374,6 @@ impl BlockInProgress<Transaction, TransactionReceipt> {
 
         self.add_gas(receipt_info.overall_gas_used)?;
 
-        // account for transaction ticks
-        self.add_ticks(tick_model::ticks_of_valid_transaction(
-            transaction,
-            estimated_ticks_used,
-        ));
         // keep track of execution gas used
         self.cumulative_execution_gas += execution_gas_used.into();
         match runtime {
@@ -584,9 +559,9 @@ mod tests {
         Bloom,
     };
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
+    use tezos_tezlink::block::OperationsWithReceipts;
 
-    type EthBlockInProgress =
-        BlockInProgress<Transaction, tezos_ethereum::transaction::TransactionReceipt>;
+    type EthBlockInProgress = BlockInProgress<Transaction>;
 
     fn new_sig_unsafe(v: u64, r: H256, s: H256) -> TxSignature {
         TxSignature::new(U256::from(v), r, s).unwrap()
@@ -643,8 +618,6 @@ mod tests {
             cumulative_gas: U256::from(3),
             index: 4,
             parent_hash: H256::from([5; 32]),
-            estimated_ticks_in_block: 99,
-            estimated_ticks_in_run: 199,
             logs_bloom: Bloom::default(),
             logs_offset: 33,
             timestamp: Timestamp::from(0i64),
@@ -652,10 +625,11 @@ mod tests {
             cumulative_execution_gas: U256::from(1),
             cumulative_receipts: vec![],
             cumulative_tx_objects: vec![],
+            cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
         };
 
         let encoded = bip.rlp_bytes();
-        let expected = "f902652af8e6f871a00101010101010101010101010101010101010101010101010101010101010101f84e01b84bf84901010180018026a00101010101010101010101010101010101010101010101010101010101010101a00101010101010101010101010101010101010101010101010101010101010101f871a00808080808080808080808080808080808080808080808080808080808080808f84e01b84bf84908080880088034a00808080808080808080808080808080808080808080808080808080808080808a00808080808080808080808080808080808080808080808080808080808080808f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909c00304a0050505050505050505050505050505050505050505050505050505050505050563b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002188000000000000000082520801c0c0";
+        let expected = "f902652af8e6f871a00101010101010101010101010101010101010101010101010101010101010101f84e01b84bf84901010180018026a00101010101010101010101010101010101010101010101010101010101010101a00101010101010101010101010101010101010101010101010101010101010101f871a00808080808080808080808080808080808080808080808080808080808080808f84e01b84bf84908080880088034a00808080808080808080808080808080808080808080808080808080808080808a00808080808080808080808080808080808080808080808080808080808080808f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909c00304a00505050505050505050505050505050505050505050505050505050505050505b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000002188000000000000000082520801c0c080";
 
         pretty_assertions::assert_str_eq!(hex::encode(encoded), expected);
 
@@ -663,13 +637,7 @@ mod tests {
         let decoder = Rlp::new(&bytes);
         let decoded =
             EthBlockInProgress::decode(&decoder).expect("Should have decoded data");
-
-        // the estimated ticks in the current run are not stored
-        let fresh_bip = EthBlockInProgress {
-            estimated_ticks_in_run: 0,
-            ..bip
-        };
-        assert_eq!(decoded, fresh_bip);
+        assert_eq!(decoded, bip);
     }
 
     #[test]
@@ -682,8 +650,6 @@ mod tests {
             cumulative_gas: U256::from(3),
             index: 4,
             parent_hash: H256::from([5; 32]),
-            estimated_ticks_in_block: 99,
-            estimated_ticks_in_run: 199,
             logs_bloom: Bloom::default(),
             logs_offset: 0,
             timestamp: Timestamp::from(0i64),
@@ -691,10 +657,11 @@ mod tests {
             cumulative_execution_gas: U256::from(1),
             cumulative_receipts: vec![],
             cumulative_tx_objects: vec![],
+            cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
         };
 
         let encoded = bip.rlp_bytes();
-        let expected = "f9021c2af87cf83ca00101010101010101010101010101010101010101010101010101010101010101da02d8019401010101010101010101010101010101010101010180f83ca00808080808080808080808080808080808080808080808080808080808080808da02d8089408080808080808080808080808080808080808080180f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909e1a002020202020202020202020202020202020202020202020202020202020202020304a0050505050505050505050505050505050505050505050505050505050505050563b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008088000000000000000082520801c0c0";
+        let expected = "f9021c2af87cf83ca00101010101010101010101010101010101010101010101010101010101010101da02d8019401010101010101010101010101010101010101010180f83ca00808080808080808080808080808080808080808080808080808080808080808da02d8089408080808080808080808080808080808080808080180f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909e1a002020202020202020202020202020202020202020202020202020202020202020304a00505050505050505050505050505050505050505050505050505050505050505b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008088000000000000000082520801c0c080";
 
         pretty_assertions::assert_str_eq!(hex::encode(encoded), expected);
 
@@ -702,13 +669,7 @@ mod tests {
         let decoder = Rlp::new(&bytes);
         let decoded =
             EthBlockInProgress::decode(&decoder).expect("Should have decoded data");
-
-        // the estimated ticks in the current run are not stored
-        let fresh_bip = EthBlockInProgress {
-            estimated_ticks_in_run: 0,
-            ..bip
-        };
-        assert_eq!(decoded, fresh_bip);
+        assert_eq!(decoded, bip);
     }
 
     #[test]
@@ -721,8 +682,6 @@ mod tests {
             cumulative_gas: U256::from(3),
             index: 4,
             parent_hash: H256::from([5; 32]),
-            estimated_ticks_in_block: 99,
-            estimated_ticks_in_run: 199,
             logs_bloom: Bloom::default(),
             logs_offset: 4,
             timestamp: Timestamp::from(0i64),
@@ -730,11 +689,12 @@ mod tests {
             cumulative_execution_gas: U256::from(1),
             cumulative_receipts: vec![],
             cumulative_tx_objects: vec![],
+            cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
         };
 
         let encoded = bip.rlp_bytes();
         let expected =
-            "f902302af8b1f871a00101010101010101010101010101010101010101010101010101010101010101f84e01b84bf84901010180018026a00101010101010101010101010101010101010101010101010101010101010101a00101010101010101010101010101010101010101010101010101010101010101f83ca00808080808080808080808080808080808080808080808080808080808080808da02d8089408080808080808080808080808080808080808080180f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909c00304a0050505050505050505050505050505050505050505050505050505050505050563b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000488000000000000000082520801c0c0";
+            "f902302af8b1f871a00101010101010101010101010101010101010101010101010101010101010101f84e01b84bf84901010180018026a00101010101010101010101010101010101010101010101010101010101010101a00101010101010101010101010101010101010101010101010101010101010101f83ca00808080808080808080808080808080808080808080808080808080808080808da02d8089408080808080808080808080808080808080808080180f842a00202020202020202020202020202020202020202020202020202020202020202a00909090909090909090909090909090909090909090909090909090909090909c00304a00505050505050505050505050505050505050505050505050505050505050505b90100000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000488000000000000000082520801c0c080";
 
         pretty_assertions::assert_str_eq!(hex::encode(encoded), expected);
 
@@ -742,12 +702,6 @@ mod tests {
         let decoder = Rlp::new(&bytes);
         let decoded =
             EthBlockInProgress::decode(&decoder).expect("Should have decoded data");
-
-        // the estimated ticks in the run are not stored
-        let fresh_bip = EthBlockInProgress {
-            estimated_ticks_in_run: 0,
-            ..bip
-        };
-        assert_eq!(decoded, fresh_bip);
+        assert_eq!(decoded, bip);
     }
 }

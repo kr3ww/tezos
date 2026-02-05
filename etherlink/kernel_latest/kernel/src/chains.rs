@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::{
-    block::{BlockComputationResult, TickCounter},
+    block::BlockComputationResult,
     block_in_progress::BlockInProgress,
     blueprint_storage::{
         read_current_blueprint_header, BlueprintHeader, DelayedTransactionFetchingResult,
@@ -265,8 +265,6 @@ impl ChainHeaderTrait for crate::blueprint_storage::TezBlockHeader {
 pub trait ChainConfigTrait: Debug {
     type Transaction: TransactionTrait + Encodable + Decodable + Debug;
 
-    type TransactionReceipt: Debug;
-
     type ChainHeader: ChainHeaderTrait + Decodable;
 
     fn get_chain_id(&self) -> U256;
@@ -295,9 +293,7 @@ pub trait ChainConfigTrait: Debug {
 
     fn read_block_in_progress(
         host: &impl Runtime,
-    ) -> anyhow::Result<
-        Option<BlockInProgress<Self::Transaction, Self::TransactionReceipt>>,
-    >;
+    ) -> anyhow::Result<Option<BlockInProgress<Self::Transaction>>>;
 
     #[allow(clippy::too_many_arguments)]
     fn compute_bip<Host: Runtime>(
@@ -305,8 +301,7 @@ pub trait ChainConfigTrait: Debug {
         host: &mut Host,
         registry: &impl Registry,
         outbox_queue: &OutboxQueue<'_, impl Path>,
-        block_in_progress: BlockInProgress<Self::Transaction, Self::TransactionReceipt>,
-        tick_counter: &mut TickCounter,
+        block_in_progress: BlockInProgress<Self::Transaction>,
         sequencer_pool_address: Option<H160>,
         maximum_allowed_ticks: u64,
         tracer_input: Option<TracerInput>,
@@ -323,8 +318,6 @@ pub trait ChainConfigTrait: Debug {
 
 impl ChainConfigTrait for EvmChainConfig {
     type Transaction = crate::transaction::Transaction;
-
-    type TransactionReceipt = tezos_ethereum::transaction::TransactionReceipt;
 
     type ChainHeader = crate::blueprint_storage::EVMBlockHeader;
 
@@ -367,9 +360,7 @@ impl ChainConfigTrait for EvmChainConfig {
 
     fn read_block_in_progress(
         host: &impl Runtime,
-    ) -> anyhow::Result<
-        Option<BlockInProgress<Self::Transaction, Self::TransactionReceipt>>,
-    > {
+    ) -> anyhow::Result<Option<BlockInProgress<Self::Transaction>>> {
         crate::storage::read_block_in_progress(host)
     }
 
@@ -378,8 +369,7 @@ impl ChainConfigTrait for EvmChainConfig {
         host: &mut Host,
         registry: &impl Registry,
         outbox_queue: &OutboxQueue<'_, impl Path>,
-        block_in_progress: BlockInProgress<Self::Transaction, Self::TransactionReceipt>,
-        tick_counter: &mut TickCounter,
+        block_in_progress: BlockInProgress<Self::Transaction>,
         sequencer_pool_address: Option<H160>,
         _maximum_allowed_ticks: u64,
         tracer_input: Option<TracerInput>,
@@ -393,7 +383,6 @@ impl ChainConfigTrait for EvmChainConfig {
             registry,
             outbox_queue,
             block_in_progress,
-            tick_counter,
             sequencer_pool_address,
             &self.limits,
             tracer_input,
@@ -451,7 +440,6 @@ const TEZLINK_SIMULATION_RESULT_PATH: RefPath =
 
 impl ChainConfigTrait for MichelsonChainConfig {
     type Transaction = TezlinkOperation;
-    type TransactionReceipt = AppliedOperation;
     type ChainHeader = TezBlockHeader;
 
     fn get_chain_id(&self) -> U256 {
@@ -532,9 +520,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
 
     fn read_block_in_progress(
         _host: &impl Runtime,
-    ) -> anyhow::Result<
-        Option<BlockInProgress<Self::Transaction, Self::TransactionReceipt>>,
-    > {
+    ) -> anyhow::Result<Option<BlockInProgress<Self::Transaction>>> {
         Ok(None)
     }
 
@@ -543,11 +529,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         host: &mut Host,
         registry: &impl Registry,
         _outbox_queue: &OutboxQueue<'_, impl Path>,
-        mut block_in_progress: BlockInProgress<
-            Self::Transaction,
-            Self::TransactionReceipt,
-        >,
-        _tick_counter: &mut TickCounter,
+        mut block_in_progress: BlockInProgress<Self::Transaction>,
         _sequencer_pool_address: Option<H160>,
         _maximum_allowed_ticks: u64,
         _tracer_input: Option<TracerInput>,
@@ -625,7 +607,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
                         ),
                     };
                     block_in_progress
-                        .cumulative_receipts
+                        .cumulative_tezos_operation_receipts
+                        .list
                         .push(applied_operation);
                 }
                 TezlinkContent::Deposit(deposit) => {
@@ -667,7 +650,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
                         ),
                     };
                     block_in_progress
-                        .cumulative_receipts
+                        .cumulative_tezos_operation_receipts
+                        .list
                         .push(applied_operation);
                     included_delayed_transactions.push(operation.tx_hash);
                 }
@@ -679,7 +663,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             level,
             block_in_progress.timestamp,
             block_in_progress.parent_hash,
-            block_in_progress.cumulative_receipts,
+            block_in_progress.cumulative_tezos_operation_receipts.list,
         )?;
         let new_block = L2Block::Tezlink(tezblock);
         let root = self.storage_root_path();
