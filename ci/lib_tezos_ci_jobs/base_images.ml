@@ -200,10 +200,7 @@ cf. https://gitlab.com/tezos/tezos/-/issues/8221 *)
         ~stage:Stages.images
         ~dependencies:(Dependent [Job images])
         ~rules:
-          [
-            job_rule ~changes:(Changeset.encode changes) ~when_:On_success ();
-            job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
-          ]
+          [job_rule ~changes:(Changeset.encode changes) ~when_:On_success ()]
         ~variables:
           [
             ("RELEASE", "trixie");
