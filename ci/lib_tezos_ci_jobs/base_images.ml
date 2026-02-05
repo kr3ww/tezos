@@ -87,10 +87,18 @@ let jobs ?start_job () =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
     in
+    (* if provided, add [start_job] to the dependencies. *)
     let dependencies =
       match start_job with
       | None -> dependencies
-      | Some _job -> dependencies (* TODO *)
+      | Some job -> (
+          match dependencies with
+          | None -> Some (Dependent [Job job])
+          | Some (Dependent lst) -> Some (Dependent (Job job :: lst))
+          | Some (Staged _) ->
+              failwith
+                "Only job dependencies in base_image jobs. Stage dependencies \
+                 are not allowed.")
     in
     (* cf. [scripts/ci/build-base-images.sh] for more details on the coupling between $PLATFORM and $TAGS *)
     let platform, tags =
@@ -203,6 +211,10 @@ cf. https://gitlab.com/tezos/tezos/-/issues/8221 *)
         ~__POS__
         ~name:"oc.base-images.rust.merge"
         ~stage:Stages.images
+          (* No need to add dependency to [start_job] for now.
+
+           TODO if migrated to Cacio, do add the [start_job]
+           dependency to it.  *)
         ~dependencies:(Dependent [Job images])
         ~rules:
           [job_rule ~changes:(Changeset.encode changes) ~when_:On_success ()]

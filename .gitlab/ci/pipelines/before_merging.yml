@@ -1269,6 +1269,8 @@ oc.base-images.debian:
   - changes:
     - images/base-images/Dockerfile.debian
     when: on_success
+  needs:
+  - trigger
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1304,6 +1306,8 @@ oc.base-images.ubuntu:
   - changes:
     - images/base-images/Dockerfile.debian
     when: on_success
+  needs:
+  - trigger
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1342,6 +1346,8 @@ oc.base-images.fedora:
   - changes:
     - images/base-images/Dockerfile.rpm
     when: on_success
+  needs:
+  - trigger
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1377,6 +1383,8 @@ oc.base-images.rockylinux:
   - changes:
     - images/base-images/Dockerfile.rpm
     when: on_success
+  needs:
+  - trigger
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -1413,6 +1421,7 @@ oc.base-images.rust:
     - images/base-images/Dockerfile.rust
     when: on_success
   needs:
+  - trigger
   - oc.base-images.debian
   dependencies: []
   timeout: 60 minutes
@@ -1482,6 +1491,7 @@ oc.base-images.debian-homebrew:
     - images/base-images/Dockerfile.debian-homebrew
     when: on_success
   needs:
+  - trigger
   - oc.base-images.debian
   dependencies: []
   timeout: 60 minutes
