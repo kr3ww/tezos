@@ -135,7 +135,8 @@ val create_loop_state :
   loop_state
 
 (** [create_initial_state context ?synchronize chain baking_configuration
-    operation_worker dal_attestable_slots_worker current_proposal ?constants consensus_keys]
+    operation_worker dal_attestable_slots_worker current_proposal ?constants
+    ?dal_included_attestations_cache consensus_keys]
     creates an initial {!Baking_state.t} by initializing a
     {!type-Baking_state.global_state}, a {!type-Baking_state.level_state}
     and a {!type-Baking_state.round_state}.
@@ -162,6 +163,7 @@ val create_initial_state :
   Round.round_durations ->
   current_proposal:proposal ->
   ?constants:Constants.t ->
+  ?dal_included_attestations_cache:Dal_included_attestations_cache.t ->
   Baking_state_types.Key.t list ->
   state tzresult Lwt.t
 

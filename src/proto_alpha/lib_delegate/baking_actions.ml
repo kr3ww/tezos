@@ -513,8 +513,10 @@ let only_if_dal_feature_enabled state ~default_value f =
   else return default_value
 
 (** [process_and_accumulate_dal_rpc_result state acc slots] processes
-    attestable [slots] and adds them to the accumulator [acc]. *)
-let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index acc =
+    attestable [slots] and adds them to the accumulator [acc] only if they
+    haven't been attested already. *)
+let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
+    ~published_level ~current_level ~predecessor_hash ~delegate_id acc =
   function
   | None -> acc
   | Some slots ->
@@ -525,18 +527,37 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index acc =
         (fun i acc' flag ->
           match Dal.Slot_index.of_int_opt ~number_of_slots i with
           | Some index when flag ->
-              Dal.Attestations.commit
-                acc'
-                ~number_of_slots
-                ~number_of_lags
-                ~lag_index
-                index
+              if
+                Dal_included_attestations_cache.should_attest
+                  state.global_state.dal_included_attestations_cache
+                  ~delegate_id
+                  ~published_level
+                  ~slot_index:i
+                  ~current_level
+                  ~predecessor_hash
+                [@profiler.record_f
+                  {verbosity = Debug}
+                    (Format.asprintf
+                       "should_attest - PL : %ld, slot_index : %d lag_index : \
+                        %d"
+                       published_level
+                       i
+                       lag_index)]
+              then
+                Dal.Attestations.commit
+                  acc'
+                  ~number_of_slots
+                  ~number_of_lags
+                  ~lag_index
+                  index
+              else acc'
           | None | Some _ -> acc')
         acc
         slots
 
 let may_get_dal_content state consensus_vote =
   let open Lwt_syntax in
+  let predecessor_hash = state.level_state.latest_proposal.predecessor.hash in
   let {delegate; vote_consensus_content; _} = consensus_vote in
   let level, round =
     ( Raw_level.to_int32 vote_consensus_content.level,
@@ -592,6 +613,10 @@ let may_get_dal_content state consensus_vote =
               acc
               ~number_of_lags
               ~lag_index
+              ~published_level
+              ~current_level:level
+              ~predecessor_hash
+              ~delegate_id
               dal_attestable_slots)
           Dal.Attestations.empty
           published_levels

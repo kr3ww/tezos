@@ -504,6 +504,7 @@ type global_state = {
   delegates : Baking_state_types.Key.t list;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
+  dal_included_attestations_cache : Dal_included_attestations_cache.t;
 }
 
 type state = {

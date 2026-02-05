@@ -617,7 +617,8 @@ let create_round_durations constants =
 
 let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
     config operation_worker dal_attestable_slots_worker round_durations
-    ~(current_proposal : proposal) ?constants delegates =
+    ~(current_proposal : proposal) ?constants ?dal_included_attestations_cache
+    delegates =
   let open Lwt_result_syntax in
   (* FIXME: https://gitlab.com/tezos/tezos/-/issues/7391
      consider saved attestable value *)
@@ -638,6 +639,14 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       | ContextIndex index -> return (Local index))
   in
   let cache = Baking_state.create_cache () in
+  let dal_included_attestations_cache =
+    match dal_included_attestations_cache with
+    | Some dal_included_attestations_cache -> dal_included_attestations_cache
+    | None ->
+        Dal_included_attestations_cache.create
+          ~attestation_lags:constants.parametric.dal.attestation_lags
+          ~number_of_slots:constants.parametric.dal.number_of_slots
+  in
   let global_state =
     {
       cctxt;
@@ -657,6 +666,7 @@ let create_initial_state cctxt ?dal_node_rpc_ctxt ?(synchronize = true) ~chain
       delegates;
       cache;
       dal_node_rpc_ctxt;
+      dal_included_attestations_cache;
     }
   in
   (* Trick to provide the global state to the forge worker without
@@ -995,8 +1005,18 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
   in
   let* () = perform_sanity_check cctxt ~chain_id in
   let cache = Baking_cache.Block_cache.create 10 in
+  let dal_included_attestations_cache =
+    Dal_included_attestations_cache.create
+      ~attestation_lags:constants.parametric.dal.attestation_lags
+      ~number_of_slots:constants.parametric.dal.number_of_slots
+  in
   let* heads_stream, _block_stream_stopper =
-    Node_rpc.monitor_heads cctxt ~cache ~chain ()
+    Node_rpc.monitor_heads
+      cctxt
+      ~cache
+      ~dal_included_attestations_cache
+      ~chain
+      ()
   in
   let* current_proposal =
     let*! proposal = Lwt_stream.get heads_stream in
@@ -1033,6 +1053,7 @@ let run cctxt ?dal_node_rpc_ctxt ?canceler ?(stop_on_event = fun _ -> false)
       round_durations
       ~current_proposal
       ~constants
+      ~dal_included_attestations_cache
       delegates
   in
   let _promise =

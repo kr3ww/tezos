@@ -216,8 +216,10 @@ let raw_header cctxt ~chain ?(block = `Head 0) () =
   warn_on_stalling_rpc ~rpc_name:"raw_header"
   @@ Shell_services.Blocks.raw_header cctxt ~chain ~block ()
 
-let proposal cctxt ?(cache : block_info Block_cache.t option) ?operations ~chain
-    block_hash (block_header : Tezos_base.Block_header.t) =
+let proposal cctxt ?(cache : block_info Block_cache.t option)
+    ?(dal_included_attestations_cache :
+       Dal_included_attestations_cache.t option) ?operations ~chain block_hash
+    (block_header : Tezos_base.Block_header.t) =
   let open Lwt_result_syntax in
   let predecessor_hash = block_header.shell.predecessor in
   let pred_block = `Hash (predecessor_hash, 0) in
@@ -339,11 +341,46 @@ let proposal cctxt ?(cache : block_info Block_cache.t option) ?operations ~chain
         Option.iter (fun cache -> Block_cache.replace cache block_hash pi) cache ;
         return pi
   in
+  let*! () =
+    match dal_included_attestations_cache with
+    | None -> Lwt.return_unit
+    | Some dal_cache -> (
+        let*! operations_result =
+          Protocol_client_context.Alpha_block_services.Operations.operations
+            cctxt
+            ~chain
+            ~block:(`Hash (block_hash, 0))
+            ~metadata:`Always
+            ()
+        in
+        match operations_result with
+        | Ok ops ->
+            Dal_included_attestations_cache.update_from_proposal
+              dal_cache
+              ~attested_level:block.shell.level
+              ~block_hash
+              ~operations:ops
+            [@profiler.record_f
+              {verbosity = Debug}
+                (Format.asprintf
+                   "update_from_proposal - attested_level : %ld"
+                   block.shell.level)] ;
+            Lwt.return_unit
+        | Error _err -> Lwt.return_unit)
+  in
   return {block; predecessor}
 
-let proposal cctxt ?cache ?operations ~chain block_hash block_header =
+let proposal cctxt ?cache ?dal_included_attestations_cache ?operations ~chain
+    block_hash block_header =
   (protect @@ fun () ->
-  proposal cctxt ?cache ?operations ~chain block_hash block_header)
+  proposal
+    cctxt
+    ?cache
+    ?dal_included_attestations_cache
+    ?operations
+    ~chain
+    block_hash
+    block_header)
   [@profiler.record_s {verbosity = Notice} "proposal_computation"]
 
 let monitor_valid_proposals cctxt ~chain ?cache () =
@@ -372,7 +409,7 @@ let monitor_valid_proposals cctxt ~chain ?cache () =
   in
   return (stream, stopper)
 
-let monitor_heads cctxt ~chain ?cache () =
+let monitor_heads cctxt ~chain ?cache ?dal_included_attestations_cache () =
   let open Lwt_result_syntax in
   let next_protocols = [Protocol.hash] in
   let* block_stream, stopper =
@@ -382,7 +419,13 @@ let monitor_heads cctxt ~chain ?cache () =
     let map (block_hash, block_header) =
       () [@profiler.overwrite Profiler.reset_block_section (block_hash, [])] ;
       (let*! map_result =
-         proposal cctxt ?cache ~chain block_hash block_header
+         proposal
+           cctxt
+           ?cache
+           ?dal_included_attestations_cache
+           ~chain
+           block_hash
+           block_header
        in
        match map_result with
        | Ok proposal -> Lwt.return_some proposal
