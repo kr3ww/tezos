@@ -577,5 +577,6 @@ let jobs pipeline_type =
   @
   (* base image build jobs *)
   match pipeline_type with
-  | Before_merging | Merge_train -> Base_images.jobs
+  | Before_merging -> Base_images.jobs ~start_job:job_start ()
+  | Merge_train -> Base_images.jobs ()
   | Schedule_extended_test -> []

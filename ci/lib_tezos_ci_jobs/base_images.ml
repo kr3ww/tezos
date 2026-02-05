@@ -53,7 +53,7 @@ type upstream_image = Pipeline_dep of string | Upstream of string
    ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:trixie-$COMMIT_REF_SLUG )
 *)
 
-let jobs =
+let jobs ?start_job () =
   (* This function can build docker images both in an emulated environment using
      qemu or natively. The advantage of choosing emulated vs native depends on
      the build time associated with the image. Small images are more efficiently
@@ -86,6 +86,11 @@ let jobs =
       ?(compilation = Emulated) ?dependencies dockerfile =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
+    in
+    let dependencies =
+      match start_job with
+      | None -> dependencies
+      | Some _job -> dependencies (* TODO *)
     in
     (* cf. [scripts/ci/build-base-images.sh] for more details on the coupling between $PLATFORM and $TAGS *)
     let platform, tags =
@@ -243,4 +248,4 @@ let child_pipeline =
   Pipeline.register_child
     "base_images"
     ~description:"Build CI base images"
-    ~jobs:(job_datadog_pipeline_trace :: jobs)
+    ~jobs:(job_datadog_pipeline_trace :: jobs ())
