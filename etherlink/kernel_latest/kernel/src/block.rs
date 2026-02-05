@@ -517,7 +517,7 @@ mod tests {
     use crate::chains::TezlinkContent;
     use crate::chains::TezlinkOperation;
     use crate::chains::{
-        EvmChainConfig, ExperimentalFeatures, MichelsonChainConfig,
+        EvmChainConfig, ExperimentalFeatures, MichelsonChainConfig, TEZLINK_BLOCKS_PATH,
         TEZLINK_SAFE_STORAGE_ROOT_PATH,
     };
     use crate::fees::DA_FEE_PER_BYTE;
@@ -1060,6 +1060,60 @@ mod tests {
             .expect("Retrieve manager should have succeeded");
 
         assert_eq!(Manager::Revealed(pk), manager);
+    }
+
+    #[test]
+    // Test that a TezBlock is created and stored when Tezos operations are executed via EVM chain config
+    fn test_tezblock_stored_after_tezos_operation() {
+        use tezosx_tezos_runtime::account::{set_tezos_account_info, TezosAccountInfo};
+
+        let mut host = MockKernelHost::default();
+
+        let chain_config = dummy_evm_config(SpecId::default());
+        let mut config = dummy_configuration();
+
+        let bootstrap = bootstrap1();
+
+        // Initialize the Tezos account in the TezosX storage path
+        // (used by TezosRuntimeContext in apply.rs for TezosDelayed operations)
+        let account_info = TezosAccountInfo {
+            balance: U256::from(10),
+            nonce: 0,
+            pub_key: None,
+        };
+        set_tezos_account_info(&mut host, &bootstrap.pkh, account_info)
+            .expect("Should have set account info");
+
+        // Create a Tezos reveal operation wrapped as TezosDelayed for EVM chain
+        let reveal = make_reveal_operation(1, 1, 500, 0, bootstrap);
+        let tx_hash = reveal.hash().unwrap().0 .0;
+        let tezos_tx = Transaction {
+            tx_hash,
+            content: TransactionContent::TezosDelayed(reveal),
+        };
+
+        store_blueprints::<_, EvmChainConfig>(&mut host, vec![blueprint(vec![tezos_tx])]);
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        // Produce the block
+        produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::Finished, computation);
+
+        // Verify that a TezBlock was stored (at TEZLINK_BLOCKS_PATH which is under /evm/world_state)
+        let tez_block_number =
+            block_storage::read_current_number(&host, &TEZLINK_BLOCKS_PATH)
+                .expect("TezBlock number should be readable");
+        // Block number is 0 for the first block (same as EVM block numbering)
+        assert_eq!(U256::from(0), tez_block_number);
+
+        let tez_block_hash =
+            block_storage::read_current_hash(&host, &TEZLINK_BLOCKS_PATH)
+                .expect("TezBlock hash should be readable");
+        // The hash should not be zero (it's computed from the block content)
+        assert_ne!(H256::zero(), tez_block_hash);
     }
 
     #[test]
