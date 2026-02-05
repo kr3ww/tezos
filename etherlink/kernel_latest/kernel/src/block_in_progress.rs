@@ -10,7 +10,9 @@ use crate::apply::{
     TransactionReceiptInfo,
 };
 use crate::block_storage;
-use crate::chains::{TransactionTrait, ETHERLINK_SAFE_STORAGE_ROOT_PATH};
+use crate::chains::{
+    TransactionTrait, ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZLINK_BLOCKS_PATH,
+};
 use crate::error::Error;
 use crate::error::TransferError::CumulativeGasUsedOverflow;
 use crate::gas_price::base_fee_per_gas;
@@ -36,7 +38,8 @@ use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 use tezos_smart_rollup_host::path::RefPath;
-use tezos_tezlink::block::OperationsWithReceipts;
+use tezos_tezlink::block::{OperationsWithReceipts, TezBlock};
+use tezos_tezlink::enc_wrappers::BlockNumber;
 
 #[derive(Debug, PartialEq)]
 /// Container for all data needed during block computation
@@ -463,6 +466,19 @@ impl BlockInProgress<Transaction> {
             self.timestamp,
             block_constants.block_fees.minimum_base_fee_per_gas(),
         );
+
+        // Create and store a TezBlock if there are Tezos operations.
+        // This must be done before consuming self.valid_txs for the Ethereum block.
+        let tez_block = Self::create_tez_block(
+            host,
+            self.number,
+            self.timestamp,
+            self.cumulative_tezos_operation_receipts.list,
+        )?;
+        let tez_block = L2Block::Tezlink(tez_block);
+        block_storage::store_current(host, &TEZLINK_BLOCKS_PATH, &tez_block)
+            .context("Failed to store the Tezos block")?;
+
         let new_block = EthBlock::new(
             self.number,
             self.valid_txs,
@@ -479,7 +495,27 @@ impl BlockInProgress<Transaction> {
         let new_block = L2Block::Etherlink(Box::new(new_block));
         block_storage::store_current(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH, &new_block)
             .context("Failed to store the current block")?;
+
         Ok(new_block)
+    }
+
+    /// Creates a TezBlock from the accumulated Tezos operations.
+    fn create_tez_block<Host: Runtime>(
+        host: &mut Host,
+        block_number: U256,
+        timestamp: Timestamp,
+        operations: Vec<tezos_tezlink::block::AppliedOperation>,
+    ) -> Result<TezBlock, anyhow::Error> {
+        // Get the previous TezBlock hash, or use genesis hash if none exists
+        let previous_hash = block_storage::read_current_hash(host, &TEZLINK_BLOCKS_PATH)
+            .unwrap_or_else(|_| TezBlock::genesis_block_hash());
+
+        let block_number: BlockNumber = block_number
+            .try_into()
+            .context("Block number overflow when converting to Tezos block number")?;
+
+        TezBlock::new(block_number, timestamp, previous_hash, operations)
+            .context("Failed to create TezBlock")
     }
 
     pub fn repush_tx(&mut self, tx: Transaction) {
