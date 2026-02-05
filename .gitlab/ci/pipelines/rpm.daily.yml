@@ -432,7 +432,7 @@ oc.docker-systemd-tests-rpm-fedora:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/systemd-tests-fedora
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/systemd-tests-fedora
-    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}-master-bcfcb772
+    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/fedora:$RELEASE-master-bcfcb772
   parallel:
     matrix:
     - RELEASE:
@@ -553,7 +553,7 @@ oc.docker-systemd-tests-rpm-rockylinux:
     DOCKER_VERSION: 24.0.7
     DEP_IMAGE: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/systemd-tests-rockylinux
     DEP_IMAGE_PROTECTED: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/systemd-tests-rockylinux
-    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/${DISTRIBUTION}:${RELEASE}-master-bcfcb772
+    BASE_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/rockylinux:$RELEASE-master-bcfcb772
   parallel:
     matrix:
     - RELEASE:

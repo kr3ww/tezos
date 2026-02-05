@@ -102,30 +102,31 @@ let make_job_apt_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
    the list of all jobs, the second is the job building ubuntu packages artifats
    and the third debian packages artifacts *)
 let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
-  let make_job_docker_systemd_tests =
+  let job_docker_systemd_test_debian_dependencies : tezos_job =
     make_job_docker_systemd_tests
-      ~base_image:
-        Images.Base_images.(
-          sf "%s/$DISTRIBUTION:$RELEASE-%s" path_prefix debian_version)
+      ~__POS__
+      ~name:"oc.docker-systemd_tests_debian"
+      ~distribution:"debian"
+      ~version:Images.Base_images.debian_version
+      ~matrix:(debian_package_release_matrix pipeline_type)
       ~script:
         [
           "./scripts/ci/build-packages-dependencies.sh \
            images/packages/debian-systemd-tests.Dockerfile";
         ]
   in
-  let job_docker_systemd_test_debian_dependencies : tezos_job =
-    make_job_docker_systemd_tests
-      ~__POS__
-      ~name:"oc.docker-systemd_tests_debian"
-      ~distribution:"debian"
-      ~matrix:(debian_package_release_matrix pipeline_type)
-  in
   let job_docker_systemd_test_ubuntu_dependencies : tezos_job =
     make_job_docker_systemd_tests
       ~__POS__
       ~name:"oc.docker-systemd_tests_ubuntu"
       ~distribution:"ubuntu"
+      ~version:Images.Base_images.debian_version
       ~matrix:(ubuntu_package_release_matrix pipeline_type)
+      ~script:
+        [
+          "./scripts/ci/build-packages-dependencies.sh \
+           images/packages/debian-systemd-tests.Dockerfile";
+        ]
   in
   let make_job_docker_build_debian_dependencies =
     make_docker_build_dependencies

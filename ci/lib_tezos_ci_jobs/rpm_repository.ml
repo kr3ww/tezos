@@ -84,30 +84,31 @@ let make_job_repo ?rules ~__POS__ ~name ?(stage = Stages.publish)
    the list of all jobs, the second is the job building fedora packages artifats
    and the third rockylinux packages artifacts *)
 let jobs ?(limit_dune_build_jobs = false) pipeline_type =
-  let make_job_docker_systemd_tests =
+  let job_docker_systemd_test_rockylinux_dependencies : tezos_job =
     make_job_docker_systemd_tests
-      ~base_image:
-        Images.Base_images.(
-          sf "%s/${DISTRIBUTION}:${RELEASE}-%s" path_prefix rpm_version)
+      ~__POS__
+      ~name:"oc.docker-systemd-tests-rpm-rockylinux"
+      ~distribution:"rockylinux"
+      ~version:Images.Base_images.rpm_version
+      ~matrix:(rockylinux_package_release_matrix pipeline_type)
       ~script:
         [
           "./scripts/ci/build-packages-dependencies.sh \
            images/packages/rpm-systemd-tests.Dockerfile";
         ]
   in
-  let job_docker_systemd_test_rockylinux_dependencies : tezos_job =
-    make_job_docker_systemd_tests
-      ~__POS__
-      ~name:"oc.docker-systemd-tests-rpm-rockylinux"
-      ~distribution:"rockylinux"
-      ~matrix:(rockylinux_package_release_matrix pipeline_type)
-  in
   let job_docker_systemd_test_fedora_dependencies : tezos_job =
     make_job_docker_systemd_tests
       ~__POS__
       ~name:"oc.docker-systemd-tests-rpm-fedora"
       ~distribution:"fedora"
+      ~version:Images.Base_images.rpm_version
       ~matrix:(fedora_package_release_matrix pipeline_type)
+      ~script:
+        [
+          "./scripts/ci/build-packages-dependencies.sh \
+           images/packages/rpm-systemd-tests.Dockerfile";
+        ]
   in
 
   let make_job_docker_build_dependencies =

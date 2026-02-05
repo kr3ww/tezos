@@ -486,8 +486,12 @@ module Packaging = struct
       ]
     |> enable_sccache
 
-  let make_job_docker_systemd_tests ~__POS__ ~name ~matrix ~distribution ~script
-      ~base_image =
+  let make_job_docker_systemd_tests ~__POS__ ~name ~matrix ~distribution
+      ~version ~script =
+    let base_image =
+      Images.Base_images.(
+        sf "%s/%s:$RELEASE-%s" path_prefix distribution version)
+    in
     job_docker_authenticated
       ~__POS__
       ~name
