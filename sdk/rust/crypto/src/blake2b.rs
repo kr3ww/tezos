@@ -15,59 +15,158 @@ pub enum Blake2bError {
 }
 
 /// Generate digest of length 256 bits (32bytes) from arbitrary binary data
-pub fn digest_256(data: &[u8]) -> Vec<u8> {
-    digest(data, 32).unwrap()
+pub fn digest_256(data: &[u8]) -> [u8; 32] {
+    digest(data)
 }
 
 // Generate digest of length 160 bits (20bytes) from arbitrary binary data
-pub fn digest_160(data: &[u8]) -> Vec<u8> {
-    digest(data, 20).unwrap()
+pub fn digest_160(data: &[u8]) -> [u8; 20] {
+    digest(data)
 }
 
 /// Generate digest of length 128 bits (16bytes) from arbitrary binary data
-pub fn digest_128(data: &[u8]) -> Vec<u8> {
-    digest(data, 16).unwrap()
+pub fn digest_128(data: &[u8]) -> [u8; 16] {
+    digest(data)
 }
 
-/// Arbitrary Blake2b digest generation from generic data.
-// Should be noted, that base Blake2b supports arbitrary digest length from 16 to 64 bytes
-pub fn digest(data: &[u8], out_len: usize) -> Result<Vec<u8>, Blake2bError> {
-    if !(16..=64).contains(&out_len) {
-        return Err(Blake2bError::InvalidLength);
+/// Marker type for output length validation at compile time.
+/// Use in where clauses: `where Out<N>: ValidOutputLen`
+pub struct Out<const N: usize>;
+
+/// Trait bound for valid BLAKE2b output lengths (16-64 bytes).
+/// Cannot be implemented outside this crate (sealed).
+///
+/// # Example
+/// ```
+/// use tezos_crypto_rs::blake2b::{Out, ValidOutputLen, digest};
+///
+/// fn hash<const N: usize>(data: &[u8]) -> [u8; N]
+/// where
+///     Out<N>: ValidOutputLen,
+/// {
+///     digest(data)
+/// }
+/// ```
+pub trait ValidOutputLen: sealed::Sealed {}
+
+mod sealed {
+    pub trait Sealed {}
+
+    macro_rules! impl_valid {
+        ($($n:expr),*) => {$(
+            impl Sealed for super::Out<$n> {}
+            impl super::ValidOutputLen for super::Out<$n> {}
+        )*};
     }
 
-    let mut hasher = Blake2b::new(out_len);
-
-    hasher.input(data);
-
-    let mut result = vec![0; hasher.output_bytes()];
-
-    hasher.result(result.as_mut_slice());
-
-    Ok(result)
+    impl_valid!(
+        16, 17, 18, 19, 20, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38,
+        39, 40, 41, 42, 43, 44, 45, 46, 47, 48, 49, 50, 51, 52, 53, 54, 55, 56, 57, 58, 59, 60, 61,
+        62, 63, 64
+    );
 }
 
-/// Arbitrary Blake2b digest generation from pieces of generic data.
-// Should be noted, that base Blake2b supports arbitrary digest length from 16 to 64 bytes
-pub fn digest_all<T, I>(data: T, out_len: usize) -> Result<Vec<u8>, Blake2bError>
+/// Computes a BLAKE2b digest of the given data with a specified output length.
+///
+/// # Type Parameters
+/// * `N` - The output length in bytes (must be between 16 and 64 inclusive)
+///
+/// # Arguments
+/// * `data` - The input data to hash
+///
+/// # Returns
+/// A fixed-size array containing the hash digest
+///
+/// # Examples
+/// ```
+/// use tezos_crypto_rs::blake2b::digest;
+///
+/// let hash = digest::<32>(b"hello world");
+/// assert_eq!(hash.len(), 32);
+/// ```
+///
+/// # Compile-time checks
+///
+/// Values outside the valid range will fail to compile:
+///
+/// ```compile_fail
+/// use tezos_crypto_rs::blake2b::digest;
+///
+/// // This should fail: blake2b does not support hashes shorter than 16 bytes
+/// let _ = digest::<15>(b"hello world");
+/// ```
+///
+/// ```compile_fail
+/// use tezos_crypto_rs::blake2b::digest;
+///
+/// // This should fail: blake2b does not support hashes longer than 64 bytes
+/// let _ = digest::<65>(b"hello world");
+/// ```
+pub fn digest<const N: usize>(data: &[u8]) -> [u8; N]
 where
+    Out<N>: ValidOutputLen,
+{
+    compute_hash(|hasher| hasher.input(data))
+}
+
+/// Computes a BLAKE2b digest of multiple data chunks with a specified output length.
+///
+/// This function hashes all provided data items sequentially, which is useful for
+/// hashing compound data structures without manually concatenating them.
+///
+/// # Type Parameters
+/// * `N` - The output length in bytes (must be between 16 and 64 inclusive)
+/// * `T` - An iterable collection of data items
+/// * `I` - Items that can be converted to byte slices
+///
+/// # Arguments
+/// * `data` - An iterable of items to hash sequentially
+///
+/// # Returns
+/// A fixed-size array containing the hash digest
+///
+/// # Examples
+/// ```
+/// use tezos_crypto_rs::blake2b::digest_all;
+///
+/// let parts = vec![b"hello", b"     ", b"world"];
+/// let hash = digest_all::<32, _, _>(parts);
+/// assert_eq!(hash.len(), 32);
+/// ```
+pub fn digest_all<const N: usize, T, I>(data: T) -> [u8; N]
+where
+    Out<N>: ValidOutputLen,
     T: IntoIterator<Item = I>,
     I: AsRef<[u8]>,
 {
-    if !(16..=64).contains(&out_len) {
-        return Err(Blake2bError::InvalidLength);
-    }
+    compute_hash(|hasher| {
+        for chunk in data {
+            hasher.input(chunk.as_ref());
+        }
+    })
+}
 
-    let mut hasher = Blake2b::new(out_len);
-    for d in data.into_iter() {
-        hasher.input(d.as_ref());
-    }
+/// Internal helper function to reduce code duplication between digest functions.
+///
+/// # Type Parameters
+/// * `N` - The output length in bytes
+/// * `F` - A closure that feeds data into the hasher
+///
+/// # Arguments
+/// * `feed_data` - A closure that takes a mutable hasher reference and feeds it data
+///
+/// # Returns
+/// A fixed-size array containing the hash digest
+fn compute_hash<const N: usize, F>(feed_data: F) -> [u8; N]
+where
+    F: FnOnce(&mut Blake2b),
+{
+    let mut hasher = Blake2b::new(N);
+    feed_data(&mut hasher);
 
-    let mut result = vec![0; hasher.output_bytes()];
-
-    hasher.result(result.as_mut_slice());
-
-    Ok(result)
+    let mut output = [0u8; N];
+    hasher.result(&mut output);
+    output
 }
 
 /// Computes a full binary tree from the list [xs].
@@ -90,7 +189,7 @@ where
 //
 // TODO: optimize it,
 // this implementation will calculate the same hash [5, 5] two times.
-pub fn merkle_tree<Leaf>(list: &[Leaf]) -> Vec<u8>
+pub fn merkle_tree<Leaf>(list: &[Leaf]) -> [u8; 32]
 where
     Leaf: AsRef<[u8]>,
 {
@@ -142,7 +241,7 @@ where
         }
     }
 
-    fn merkle_tree_inner<Leaf>(list: &RepeatingSlice<Leaf>, degree: u32) -> Vec<u8>
+    fn merkle_tree_inner<Leaf>(list: &RepeatingSlice<Leaf>, degree: u32) -> [u8; 32]
     where
         Leaf: AsRef<[u8]>,
     {
@@ -150,14 +249,10 @@ where
             0 => digest_256(list[0].as_ref()),
             d => {
                 let middle = 1 << (d - 1);
-                digest_all(
-                    [
-                        merkle_tree_inner(&RepeatingSlice(&list[..middle]), d - 1),
-                        merkle_tree_inner(&RepeatingSlice(&list[middle..]), d - 1),
-                    ],
-                    32,
-                )
-                .unwrap() // we know length is within bounds, and that's the only error possible
+                digest_all([
+                    merkle_tree_inner(&RepeatingSlice(&list[..middle]), d - 1),
+                    merkle_tree_inner(&RepeatingSlice(&list[middle..]), d - 1),
+                ])
             }
         }
     }
@@ -190,22 +285,10 @@ mod tests {
     }
 
     #[test]
-    fn blake2b_less_than_128() {
-        // This should fail, as blake2b does not support hashes shorter than 16 bytes.
-        assert!(digest(b"hello world", 15).is_err())
-    }
-
-    #[test]
-    fn blake2b_more_than_512() {
-        // This should fail, as blake2b does not support hashes longer than 64 bytes.
-        assert!(digest(b"hello world", 65).is_err())
-    }
-
-    #[test]
     fn blake2b_digest() {
-        let hash = digest(b"hello world", 32).unwrap();
+        let hash = digest_256(b"hello world");
         assert_eq!(
-            hash,
+            hash.to_vec(),
             hex::decode("256c83b297114d201b30179f3f0ef0cace9783622da5974326b436178aeef610")
                 .unwrap()
         );
@@ -213,9 +296,9 @@ mod tests {
 
     #[test]
     fn blake2b_digest_all() {
-        let hash = digest_all(["hello", " ", "world"], 32).unwrap();
+        let hash: [u8; 32] = digest_all(["hello", " ", "world"]);
         assert_eq!(
-            hash,
+            hash.to_vec(),
             hex::decode("256c83b297114d201b30179f3f0ef0cace9783622da5974326b436178aeef610")
                 .unwrap()
         );
