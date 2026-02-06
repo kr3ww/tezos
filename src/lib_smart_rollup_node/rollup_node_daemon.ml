@@ -31,6 +31,7 @@ type state = {
   configuration : Configuration.t;
   node_ctxt : Node_context.rw;
   current_ctxt : Access_mode.rw Node_context.context_state option Reference.rw;
+  rwlock : Lwt_rwlock.t;
 }
 
 let is_before_origination (node_ctxt : _ Node_context.t)
@@ -158,7 +159,6 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
   let* () = Node_context.save_protocol_info node_ctxt head ~predecessor in
   let* () = handle_protocol_migration ~catching_up state head in
   let* ctxt = context_of_block ~set_current:true state predecessor in
-  start_block_evaluation state head ctxt ;
   let module Plugin = (val state.plugin) in
   let start_timestamp = Time.System.now () in
   let* inbox_hash, inbox, inbox_witness, messages =
@@ -180,6 +180,8 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
   (* Avoid triggering the pvm execution if this has been done before for
      this head. *)
   let* _num_messages, num_ticks, initial_tick =
+    Lwt_rwlock.with_write_lock state.rwlock @@ fun () ->
+    start_block_evaluation state head ctxt ;
     Interpreter.process_head
       (module Plugin)
       node_ctxt
@@ -982,8 +984,9 @@ let run ~data_dir ~irmin_cache_size (configuration : Configuration.t)
       current_protocol
       configuration
   in
+  let rwlock = Lwt_rwlock.create () in
   let current_ctxt = Reference.new_ None in
-  let rpc_ctxt = Rpc_context.make node_ctxt current_ctxt in
+  let rpc_ctxt = Rpc_context.make node_ctxt current_ctxt rwlock in
   let dir = Rpc_directory.directory rpc_ctxt in
   let* rpc_server =
     Rpc_server.start
@@ -993,7 +996,9 @@ let run ~data_dir ~irmin_cache_size (configuration : Configuration.t)
       ~cors:configuration.cors
       dir
   in
-  let state = {node_ctxt; rpc_server; configuration; plugin; current_ctxt} in
+  let state =
+    {node_ctxt; rpc_server; configuration; plugin; current_ctxt; rwlock}
+  in
   let* () = check_operator_balance state in
   let* () = Node_context.save_protocols_from_l1 node_ctxt in
   let (_ : Lwt_exit.clean_up_callback_id) =

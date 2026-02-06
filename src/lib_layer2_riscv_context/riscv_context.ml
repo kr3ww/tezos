@@ -21,6 +21,8 @@ type rw_index = [`Read | `Write] index
 
 let impl_name = "RISC-V"
 
+let on_read_dirty = `Wait
+
 type mut_state = Storage.Mutable_state.t
 
 let from_imm = Backend.Mutable_state.from_imm

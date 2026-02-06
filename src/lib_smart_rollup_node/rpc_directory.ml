@@ -82,16 +82,17 @@ module Make_block_directory (X : sig end) = Make_sub_directory (struct
 
   type context = Rpc_context.rw
 
-  type subcontext = Rpc_context.ro * Block_hash.t
+  type subcontext =
+    Rpc_context.ro * Rollup_node_services.Arg.block_id * Block_hash.t
 
-  let context_of_prefix rpc_ctxt (((), block) : prefix) =
+  let context_of_prefix rpc_ctxt (((), block_id) : prefix) =
     let open Lwt_result_syntax in
-    let+ block =
+    let+ block_hash =
       Block_directory_helpers.block_of_prefix
         (Rpc_context.node_ctxt rpc_ctxt)
-        block
+        block_id
     in
-    (Rpc_context.readonly rpc_ctxt, block)
+    (Rpc_context.readonly rpc_ctxt, block_id, block_hash)
 end)
 
 (* The block directory needs to be registered in the protocol plugin. *)
@@ -106,16 +107,17 @@ module Make_block_helpers_directory (X : sig end) = Make_sub_directory (struct
 
   (* The context needs to be accessed with write permissions because we need to
      commit on disk to generate the proofs. *)
-  type subcontext = Rpc_context.rw * Block_hash.t
+  type subcontext =
+    Rpc_context.rw * Rollup_node_services.Arg.block_id * Block_hash.t
 
-  let context_of_prefix rpc_ctxt (((), block) : prefix) =
+  let context_of_prefix rpc_ctxt (((), block_id) : prefix) =
     let open Lwt_result_syntax in
     let+ block_hash =
       Block_directory_helpers.block_of_prefix
         (Rpc_context.node_ctxt rpc_ctxt)
-        block
+        block_id
     in
-    (rpc_ctxt, block_hash)
+    (rpc_ctxt, block_id, block_hash)
 end)
 
 (* The block helpers directory needs to be registered in the protocol plugin. *)
@@ -325,25 +327,25 @@ let () =
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.block
-  @@ fun (rpc_ctxt, block) outbox () ->
+  @@ fun (rpc_ctxt, _block_id, block_hash) outbox () ->
   let open Lwt_result_syntax in
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let* get_outbox_messages =
     if not outbox then return_none
     else
       let+ (module Plugin) =
-        Protocol_plugins.proto_plugin_for_block node_ctxt block
+        Protocol_plugins.proto_plugin_for_block node_ctxt block_hash
       in
       Some Plugin.Pvm.get_outbox_messages
   in
-  Node_context.get_full_l2_block ?get_outbox_messages node_ctxt block
+  Node_context.get_full_l2_block ?get_outbox_messages node_ctxt block_hash
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.num_messages
-  @@ fun (rpc_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, _block_id, block_hash) () () ->
   let open Lwt_result_syntax in
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
-  let* l2_block = Node_context.get_l2_block node_ctxt block in
+  let* l2_block = Node_context.get_l2_block node_ctxt block_hash in
   let+ num_messages =
     Node_context.get_num_messages node_ctxt l2_block.header.inbox_witness
   in
@@ -352,70 +354,70 @@ let () =
 let () =
   let open Lwt_result_syntax in
   Block_directory.register0 Rollup_node_services.Block.hash
-  @@ fun (_, block) () () -> return block
+  @@ fun (_, _block_id, block_hash) () () -> return block_hash
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.level
-  @@ fun (rpc_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, _block_id, block_hash) () () ->
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
-  Node_context.level_of_hash node_ctxt block
+  Node_context.level_of_hash node_ctxt block_hash
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.inbox
-  @@ fun (rpc_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, _block_id, block_hash) () () ->
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
-  Node_context.get_inbox_by_block_hash node_ctxt block
+  Node_context.get_inbox_by_block_hash node_ctxt block_hash
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.ticks
-  @@ fun (rpc_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, _block_id, block_hash) () () ->
   let open Lwt_result_syntax in
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
-  let+ l2_block = Node_context.get_l2_block node_ctxt block in
+  let+ l2_block = Node_context.get_l2_block node_ctxt block_hash in
   Z.of_int64 l2_block.num_ticks
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.total_ticks
-  @@ fun (rpc_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, block_id, block_hash) () () ->
   let open Lwt_result_syntax in
-  let* state = Rpc_context.get_pvm_state rpc_ctxt block in
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let* (module Plugin) =
-    Protocol_plugins.proto_plugin_for_block node_ctxt block
+    Protocol_plugins.proto_plugin_for_block node_ctxt block_hash
   in
+  Rpc_context.with_pvm_state rpc_ctxt block_id block_hash @@ fun state ->
   let*! tick = Plugin.Pvm.get_tick node_ctxt.kind state in
   return tick
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.state_hash
-  @@ fun (rpc_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, block_id, block_hash) () () ->
   let open Lwt_result_syntax in
-  let* state = Rpc_context.get_pvm_state rpc_ctxt block in
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let* (module Plugin) =
-    Protocol_plugins.proto_plugin_for_block node_ctxt block
+    Protocol_plugins.proto_plugin_for_block node_ctxt block_hash
   in
+  Rpc_context.with_pvm_state rpc_ctxt block_id block_hash @@ fun state ->
   let*! hash = Plugin.Pvm.state_hash node_ctxt.kind state in
   return hash
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.state_current_level
-  @@ fun (rpc_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, block_id, block_hash) () () ->
   let open Lwt_result_syntax in
-  let* state = Rpc_context.get_pvm_state rpc_ctxt block in
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
   let* (module Plugin) =
-    Protocol_plugins.proto_plugin_for_block node_ctxt block
+    Protocol_plugins.proto_plugin_for_block node_ctxt block_hash
   in
+  Rpc_context.with_pvm_state rpc_ctxt block_id block_hash @@ fun state ->
   let*! current_level = Plugin.Pvm.get_current_level node_ctxt.kind state in
   return current_level
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.state_value
-  @@ fun (rpc_ctxt, block) {key} () ->
+  @@ fun (rpc_ctxt, block_id, block_hash) {key} () ->
   let open Lwt_result_syntax in
-  let* ctx = Rpc_context.get_pvm_state rpc_ctxt block in
   let path = String.split_on_char '/' key in
+  Rpc_context.with_pvm_state rpc_ctxt block_id block_hash @@ fun ctx ->
   let*! value = Context.PVMState.lookup ctx path in
   match value with
   | None -> failwith "No such key in PVM state"
@@ -425,10 +427,10 @@ let () =
 
 let () =
   Block_directory.register0 Rollup_node_services.Block.committed_status
-  @@ fun (rpc_ctxt, block) () () ->
+  @@ fun (rpc_ctxt, _block_id, block_hash) () () ->
   let open Lwt_result_syntax in
   let node_ctxt = Rpc_context.node_ctxt rpc_ctxt in
-  let* block = Node_context.get_l2_block node_ctxt block in
+  let* block = Node_context.get_l2_block node_ctxt block_hash in
   Publisher.Helpers.committed_status node_ctxt block
 
 let () =
@@ -1025,7 +1027,7 @@ let generate_openapi ?protocol cctxt =
   in
   let _, dir =
     build_protocol_directory
-      (Rpc_context.make node_ctxt (Reference.new_ None))
+      (Rpc_context.make node_ctxt (Reference.new_ None) (Lwt_rwlock.create ()))
       protocol
   in
   generate_openapi dir protocol

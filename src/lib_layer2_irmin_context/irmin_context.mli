@@ -71,6 +71,8 @@ type commit
 
 val impl_name : string
 
+val on_read_dirty : [`Checkout | `Wait]
+
 val equality_witness : (repo, state, mut_state) Context_sigs.equality_witness
 
 val from_imm : state -> mut_state

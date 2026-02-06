@@ -43,15 +43,17 @@ type t = {
   plugin : (module Protocol_plugin_sig.S);
 }
 
-(** [start_simulation rpc_ctxt ~reveal_map ?log_kernel_debug_file block] starts
-    a new simulation {e on top} of [block], i.e. for an hypothetical new inbox
-    (level). If [log_kernel_debug_file] is provided, kernel logs will be written
-    to [node_ctxt.data_dir/simulation_kernel_logs/log_kernel_debug_file]. *)
+(** [start_simulation rpc_ctxt ~reveal_map ?log_kernel_debug_file block
+    block_id] starts a new simulation {e on top} of [block], i.e. for an
+    hypothetical new inbox (level). If [log_kernel_debug_file] is provided,
+    kernel logs will be written to
+    [node_ctxt.data_dir/simulation_kernel_logs/log_kernel_debug_file]. *)
 val start_simulation :
   Rpc_context.ro ->
   reveal_map:string Utils.Reveal_hash_map.t option ->
   ?log_kernel_debug_file:string ->
   Layer1.head ->
+  Rollup_node_services.Arg.block_id ->
   t tzresult Lwt.t
 
 (** [simulate_messages sim messages] runs a simulation of new [messages] in the

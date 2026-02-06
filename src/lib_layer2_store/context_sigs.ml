@@ -85,6 +85,11 @@ module type S = sig
 
   val impl_name : string
 
+  (** Behavior when RPC reads a dirty (being computed) context.
+      - [`Checkout]: perform a checkout (cheap for Irmin)
+      - [`Wait]: wait for context to become valid (for expensive checkouts) *)
+  val on_read_dirty : [`Checkout | `Wait]
+
   val equality_witness : (repo, state, mut_state) equality_witness
 
   type nonrec 'a t = ('a, repo, mut_state) t

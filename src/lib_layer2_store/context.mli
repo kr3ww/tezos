@@ -82,6 +82,11 @@ val close : 'a index -> unit Lwt.t
 (** [readonly index] returns a read-only version of the index. *)
 val readonly : _ index -> [`Read] index
 
+(** Behavior when RPC reads a dirty (being computed) context.
+    - [`Checkout]: perform a checkout (cheap for Irmin)
+    - [`Wait]: wait for context to become valid (for expensive checkouts like RISCV) *)
+val on_read_dirty : _ index -> [`Checkout | `Wait]
+
 val readonly_context : _ t -> ro
 
 val readonly_index :

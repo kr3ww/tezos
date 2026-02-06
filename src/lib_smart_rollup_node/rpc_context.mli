@@ -26,11 +26,12 @@ type rw = < context : [`Read | `Write] ; store : [`Read | `Write] > t
 (** A read-only RPC context. *)
 type ro = < context : [`Read] ; store : [`Read] > t
 
-(** [make node_ctxt context_state] creates a new RPC context from a node
-    context and a reference to the current context state. *)
+(** [make node_ctxt context_state rwlock] creates a new RPC context from a node
+    context, a reference to the current context state, and a read-write lock. *)
 val make :
   'a Node_context.t ->
   (_, _ Node_context.context_state option) Reference.t ->
+  Lwt_rwlock.t ->
   'a t
 
 (** [node_ctxt rpc_ctxt] returns the node context of the RPC context. *)
@@ -39,7 +40,28 @@ val node_ctxt : 'a t -> 'a Node_context.t
 (** [readonly rpc_ctxt] returns a read-only version of the RPC context. *)
 val readonly : _ t -> ro
 
-(** [get_pvm_state rpc_ctxt block_hash] returns the read-only PVM state for the
-    given block hash. *)
-val get_pvm_state :
-  _ t -> Block_hash.t -> Access_mode.ro Context.pvmstate tzresult Lwt.t
+(** [with_pvm_state rpc_ctxt block_id block_hash f] calls [f] with the PVM
+    state for the given block. The read lock is held during the execution of [f]
+    ONLY if:
+    - [block_id = `Head] (user explicitly requested head)
+    - AND the backend has [on_read_dirty = `Wait]
+
+    If the user requested a specific block (hash, level, finalized, cemented),
+    checkout is always used even if it matches the current head hash, because
+    the user asked for a specific block state, not "the latest head state".
+
+    [block_hash] is the already-resolved hash of [block_id].
+
+    Returns the result of [f]. *)
+val with_pvm_state :
+  _ t ->
+  Rollup_node_services.Arg.block_id ->
+  Block_hash.t ->
+  (Access_mode.ro Context.pvmstate -> 'b tzresult Lwt.t) ->
+  'b tzresult Lwt.t
+
+val checkout_context_rw :
+  _ t ->
+  Rollup_node_services.Arg.block_id ->
+  Block_hash.t ->
+  < index : Access_mode.ro ; state : Access_mode.rw > Context.t tzresult Lwt.t

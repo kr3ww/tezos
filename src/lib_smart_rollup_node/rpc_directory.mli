@@ -47,10 +47,12 @@ module Make_block_directory (X : sig end) :
   Rpc_directory_helpers.SUBDIRECTORY
     with type prefix := unit * Rollup_node_services.Arg.block_id
      and type context := Rpc_context.rw
-     and type subcontext := Rpc_context.ro * Block_hash.t
+     and type subcontext :=
+      Rpc_context.ro * Rollup_node_services.Arg.block_id * Block_hash.t
 
 module Make_block_helpers_directory (X : sig end) :
   Rpc_directory_helpers.SUBDIRECTORY
     with type prefix := unit * Rollup_node_services.Arg.block_id
      and type context := Rpc_context.rw
-     and type subcontext := Rpc_context.rw * Block_hash.t
+     and type subcontext :=
+      Rpc_context.rw * Rollup_node_services.Arg.block_id * Block_hash.t

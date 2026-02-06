@@ -101,6 +101,10 @@ type rw_index = [`Read | `Write] index
 let make_index ~index ~pvm_context_impl ~equality_witness ~impl_name =
   Index {index; pvm_context_impl; equality_witness; impl_name}
 
+let on_read_dirty : type a. a index -> [`Checkout | `Wait] =
+ fun (Index {pvm_context_impl = (module Pvm_Context_Impl); _}) ->
+  Pvm_Context_Impl.on_read_dirty
+
 let load : type state mut_state repo.
     (repo, state, mut_state) pvm_context_impl ->
     cache_size:int ->

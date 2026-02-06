@@ -92,6 +92,8 @@ let () = assert (Context_hash.size = IStore.Hash.hash_size)
 
 let impl_name = "Irmin"
 
+let on_read_dirty = `Checkout
+
 let equality_witness : (repo, tree, mut_state) Context_sigs.equality_witness =
   ( Context_sigs.Equality_witness.make (),
     Context_sigs.Equality_witness.make (),
