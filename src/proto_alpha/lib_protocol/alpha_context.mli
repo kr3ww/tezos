@@ -4676,6 +4676,26 @@ module Clst : sig
     staker:Contract.t ->
     (context * Receipt.balance_updates * Tez.t) tzresult Lwt.t
 
+  module Delegates : sig
+    val of_delegate :
+      context ->
+      Signature.Public_key_hash.t ->
+      Clst_delegates_parameters_repr.t option tzresult Lwt.t
+
+    val pending_updates :
+      context ->
+      Signature.Public_key_hash.t ->
+      (Cycle.t * Clst_delegates_parameters_repr.t) list tzresult Lwt.t
+
+    val register_update :
+      context ->
+      Signature.Public_key_hash.t ->
+      Clst_delegates_parameters_repr.t ->
+      context tzresult Lwt.t
+
+    val activate : context -> new_cycle:Cycle.t -> context Lwt.t
+  end
+
   module For_RPC : sig
     (** [get_finalizable_redeemed_balance ctxt contract] returns the
         finalizable tez redeemed by [contract]. *)
