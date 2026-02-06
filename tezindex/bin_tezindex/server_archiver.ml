@@ -20,6 +20,8 @@ type chunk =
   | Mempool of Int32.t (* level *) * Consensus_ops.delegate_ops
   | Rights of (Int32.t (* level *) * Consensus_ops.rights)
   | Dal_shards of Int32.t (* level *) * Data.Dal.shard_assignment list
+  | Balance_updates of
+      Int32.t (* level *) * Data.Balance_update.balance_update list
 
 type ctx = {
   cohttp_ctx : Cohttp_lwt_unix.Net.ctx;
@@ -111,6 +113,17 @@ let send_dal_shards ctx level shard_assignments =
   let path = Int32.to_string level ^ "/dal_shards" in
   send_something ctx path body
 
+let send_balance_updates ctx level balance_updates =
+  let body =
+    `String
+      (Ezjsonm.value_to_string
+         (Data_encoding.Json.construct
+            Data.Balance_update.balance_updates_encoding
+            balance_updates))
+  in
+  let path = Int32.to_string level ^ "/balance_updates" in
+  send_something ctx path body
+
 let chunk_stream, chunk_feeder = Lwt_stream.create ()
 
 let send actx = function
@@ -119,6 +132,8 @@ let send actx = function
   | Rights (level, rights) -> send_rights actx level rights
   | Dal_shards (level, shard_assignments) ->
       send_dal_shards actx level shard_assignments
+  | Balance_updates (level, balance_updates) ->
+      send_balance_updates actx level balance_updates
 
 let launch actx _source =
   Lwt_stream.iter_p
@@ -137,3 +152,6 @@ let add_rights ~level rights = chunk_feeder (Some (Rights (level, rights)))
 
 let add_dal_shards ~level shard_assignments =
   chunk_feeder (Some (Dal_shards (level, shard_assignments)))
+
+let add_balance_updates ~level balance_updates =
+  chunk_feeder (Some (Balance_updates (level, balance_updates)))

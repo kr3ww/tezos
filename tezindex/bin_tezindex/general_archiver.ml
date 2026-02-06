@@ -589,7 +589,70 @@ module Loops (Archiver : Archiver.S) = struct
         in
         Lwt.return_unit
 
-  let balance_update_loop cctx =
+  let with_cache _mutex request mem add (module Db : Caqti_lwt.CONNECTION) list
+      =
+    let open Lwt_result.Syntax in
+    (* Note: even if data is already in cache,
+     we add it again at the end in order to mark it as recent. *)
+    Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
+      (fun x ->
+        let+ () =
+          if mem x then
+            Tezos_lwt_result_stdlib.Lwtreslib.Bare.Monad.Lwt_result_syntax
+            .return_unit
+          else Db.exec request x
+        in
+        add x)
+      list
+
+  let without_cache mutex request =
+    (* We don't use the cache feature here,
+     but we want to reuse the mutex and transactions handling from above.
+     Typically used by functions when you need to process multiple requests
+     before marking the key as done in an external cache,
+     or when it is relevant to use a cache the whole list as single item.
+     (e.g. use the level as cache key instead of one key for each list element) *)
+    with_cache mutex request (fun _ -> false) (fun _ -> ())
+
+  let with_caqti_error ~logger x f =
+    Lwt.bind x (function
+      | Ok x -> f x
+      | Error e ->
+          let body = Caqti_error.show e in
+          Lib_tezindex_base.Log.error logger (fun () -> body) ;
+          Cohttp_lwt_unix.Server.respond_error ~body ())
+
+  let maybe_add_balance_updates logger pool level
+      (balance_updates : Data.Balance_update.balance_update list) =
+    let rows =
+      List.map
+        (fun (balance_update : Data.Balance_update.balance_update) ->
+          ( level,
+            balance_update.address,
+            "category_todo",
+            "result_todo",
+            balance_update.value ))
+        balance_updates
+    in
+    let out =
+      Caqti_lwt_unix.Pool.use
+        (fun (module Db : Caqti_lwt.CONNECTION) ->
+          without_cache
+            Sql_requests.Mutex.dal_shard_assignments
+            Sql_requests.insert_block_balance_update
+            (module Db)
+            rows)
+        pool
+    in
+    with_caqti_error ~logger out (fun () ->
+        Cohttp_lwt_unix.Server.respond_string
+          ~headers:
+            (Cohttp.Header.init_with "content-type" "text/plain; charset=UTF-8")
+          ~status:`OK
+          ~body:"Block balance updates"
+          ())
+
+  let balance_update_loop cctx pool =
     let logger = Log.logger () in
     let*! head_stream = Shell_services.Monitor.heads cctx cctx#chain in
     match head_stream with
@@ -642,19 +705,25 @@ module Loops (Archiver : Archiver.S) = struct
                                       .Block_header.proto_level ) )))
               in
               let block_level = header.Block_header.shell.Block_header.level in
-              let _res = balance_updates_recorder cctx block_level in
-              (* let*! _ = print_failures logger b in *)
-              Lwt.return acc')
+              let*! res = balance_updates_recorder cctx block_level in
+              match res with
+              | Error _ -> assert false
+              | Ok (level, _block_hash, _time, balance_updates) ->
+                  let*! _ =
+                    maybe_add_balance_updates logger pool level balance_updates
+                  in
+                  (* let*! _ = print_failures logger b in *)
+                  Lwt.return acc')
             head_stream
             None
         in
         Lwt.return_unit
 
-  let blocks_loop cctx =
+  let blocks_loop cctx pool =
     Lwt.join
       [
         (* reception_blocks_loop cctx; validation_blocks_loop cctx *)
-        balance_update_loop cctx;
+        balance_update_loop cctx pool;
       ]
 end
 

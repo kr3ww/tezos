@@ -20,6 +20,8 @@ type chunk =
   | Mempool of Int32.t (* level *) * Consensus_ops.delegate_ops
   | Rights of (Int32.t (* level *) * Consensus_ops.rights)
   | Dal_shards of Int32.t (* level *) * Data.Dal.shard_assignment list
+  | Balance_updates of
+      Int32.t (* level *) * Data.Balance_update.balance_update list
 
 type ctx = {
   cohttp_ctx : Cohttp_lwt_unix.Net.ctx;

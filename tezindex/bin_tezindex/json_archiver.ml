@@ -532,3 +532,5 @@ let add_rights ~level:_ _rights = ()
 
 (* not used *)
 let add_dal_shards ~level:_ _shard_assignments = ()
+
+let add_balance_updates ~level:_ _ = ()
