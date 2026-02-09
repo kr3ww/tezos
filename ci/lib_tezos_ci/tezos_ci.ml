@@ -1562,7 +1562,7 @@ module Images = struct
       Image.mk_external ~image_path:(sf "%s/%s-%s" path_prefix distro version)
 
     (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2300621337 *)
-    let common_version = "master-03271731"
+    let common_version = "${BASE_IMAGES_REF:-master-03271731}"
 
     let debian_version = common_version
 
