@@ -250,12 +250,15 @@ let _tezindex =
          caqti_lwt_unix;
          cohttp_lwt_unix;
          octez_base |> open_ ~m:"TzPervasives";
+         octez_base_unix |> open_;
          octez_client_base |> open_;
          octez_client_base_unix |> open_;
          octez_stdlib_unix |> open_;
          octez_shell_services |> open_;
          octez_rpc_http_client_unix |> open_;
          octez_rpc_http |> open_;
+         octez_rpc_http_server |> open_;
+         octez_rpc_process |> open_;
          tls_lwt;
          ezgzip;
          safepass;

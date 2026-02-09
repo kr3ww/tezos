@@ -38,7 +38,11 @@ let init_pool _ =
       let* () = maybe_create_tables pool in
       return pool
 
-let run cctxt =
+let _init_rpc_server cctxt config = Rpc_server.init cctxt config
+
+let _get_config _config = assert false
+
+let run cctxt _config =
   let logger = Log.logger () in
   let*! pool = init_pool () in
   let pool = match pool with Error _ -> assert false | Ok pool -> pool in
@@ -51,10 +55,12 @@ let run cctxt =
     let () = Server_archiver.stop () in
     Lwt.return_unit
   in
+  (* let config = get_config config in *)
+  (* let* _rpc_server = init_rpc_server config cctxt in *)
   let*! out = Lwt.join [main] in
   return out
 
-let select_commands _ctxt Config.{chain = _; _} =
+let select_commands _http_ctxt (config : Config.cli_args) =
   let group =
     {Tezos_clic.name = "tezindex"; Tezos_clic.title = "A Tezos indexer"}
   in
@@ -71,7 +77,11 @@ let select_commands _ctxt Config.{chain = _; _} =
           List.iter
             (fun h -> Log.info logger (fun () -> Protocol_hash.to_b58check h))
             !General_archiver.supported_protocols ;
-          run cctxt);
+          (* let () = *)
+          (*   Log.info logger (fun () -> *)
+          (*       Format.asprintf "BASE DIR %s" cctxt#get_base_dir) *)
+          (* in *)
+          run cctxt config);
     ]
 
 module M024 = PtTALLiN_machine.M
