@@ -69,9 +69,9 @@ let default_l2_setup ~l2_chain_id =
     tez_bootstrap_accounts = Some tez_default_bootstrap_accounts;
     tez_bootstrap_contracts = None;
     sequencer_pool_address = None;
-    minimum_base_fee_per_gas = None;
-    da_fee_per_byte = None;
-    maximum_gas_per_transaction = None;
+    minimum_base_fee_per_gas = Some (Wei.of_gwei_string "1");
+    da_fee_per_byte = Some Wei.zero;
+    maximum_gas_per_transaction = Some 30_000_000L;
   }
 
 type mode =

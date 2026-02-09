@@ -37,7 +37,7 @@ type parameters = {
   store_perm : Sqlite.perm;
   signer : Signer.map option;
   snapshot_source : snapshot_source option;
-  tx_container : Services_backend_sig.ex_tx_container;
+  tx_container : Services_backend_sig.tx_container;
 }
 
 type future_block_info = {
@@ -84,7 +84,7 @@ type t = {
   store : Evm_store.t;
   session : session_state;
   signer : Signer.map option;
-  tx_container : Services_backend_sig.ex_tx_container;
+  tx_container : Services_backend_sig.tx_container;
   execution_pool : Lwt_domain.pool;
 }
 
@@ -590,10 +590,7 @@ module State = struct
     let* storage_version = Evm_state.storage_version evm_state in
     (* Clear the TX queue if needed, to preserve its invariants about nonces always increasing. *)
     let* () =
-      let (Ex_tx_container tx_container) = ctxt.tx_container in
-      let (module Tx_container) =
-        Services_backend_sig.tx_container_module tx_container
-      in
+      let (module Tx_container) = ctxt.tx_container in
       Tx_container.clear ()
     in
     (* Clear the store. *)
@@ -1932,7 +1929,7 @@ module State = struct
 
   let init ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
       ~store_perm ?signer ?snapshot_source
-      ~(tx_container : _ Services_backend_sig.tx_container) () =
+      ~(tx_container : Services_backend_sig.tx_container) () =
     let open Lwt_result_syntax in
     let pool =
       (* All interactions of the Evm_context worker with the kernel are purely
@@ -2104,7 +2101,7 @@ module State = struct
           };
         store;
         signer;
-        tx_container = Ex_tx_container tx_container;
+        tx_container;
         execution_pool = pool;
       }
     in
@@ -2379,7 +2376,7 @@ module Handlers = struct
         store_perm;
         signer;
         snapshot_source;
-        tx_container = Ex_tx_container tx_container;
+        tx_container;
       } =
     let open Lwt_result_syntax in
     let* ctxt, status =
@@ -2642,7 +2639,7 @@ let worker_wait_for_request req =
 
 let start ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
     ~store_perm ?signer ?snapshot_source
-    ~(tx_container : _ Services_backend_sig.tx_container) () =
+    ~(tx_container : Services_backend_sig.tx_container) () =
   let open Lwt_result_syntax in
   let* () = lock_data_dir ~data_dir:configuration.data_dir in
   let* worker =
@@ -2656,7 +2653,7 @@ let start ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
         store_perm;
         signer;
         snapshot_source;
-        tx_container = Ex_tx_container tx_container;
+        tx_container;
       }
       (module Handlers)
   in

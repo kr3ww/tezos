@@ -21,15 +21,12 @@ open Ethereum_types
     into a forced blueprint. The sequencer has performed a reorganization and
     starts submitting blocks from the new branch.
 *)
-let on_new_blueprint (type f)
-    (tx_container : f Services_backend_sig.tx_container) evm_node_endpoint
-    next_blueprint_number
+let on_new_blueprint (tx_container : Services_backend_sig.tx_container)
+    evm_node_endpoint next_blueprint_number
     (({delayed_transactions; blueprint; _} : Blueprint_types.with_events) as
      blueprint_with_events) ~expected_block_hash =
   let open Lwt_result_syntax in
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
-  in
+  let (module Tx_container) = tx_container in
   let (Qty level) = blueprint.number in
   let (Qty number) = next_blueprint_number in
   if Z.(equal level number) then
@@ -135,13 +132,10 @@ let on_inclusion (txn : Broadcast.transaction) hash =
   return_unit
 
 let install_finalizer_observer ~rollup_node_tracking
-    ~(tx_container : _ Services_backend_sig.tx_container)
-    finalizer_public_server finalizer_private_server finalizer_rpc_process
-    telemetry_cleanup =
+    ~(tx_container : Services_backend_sig.tx_container) finalizer_public_server
+    finalizer_private_server finalizer_rpc_process telemetry_cleanup =
   let open Lwt_syntax in
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
-  in
+  let (module Tx_container) = tx_container in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = telemetry_cleanup () in
   let* () = Events.shutdown_node ~exit_status in
@@ -217,7 +211,7 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
   in
 
   let* tx_container =
-    let start, tx_container = Tx_queue.tx_container ~chain_family in
+    let start, tx_container = Tx_queue.tx_container in
     let* () =
       start
         ~config:config.tx_queue
@@ -275,9 +269,7 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
     Rpc_backend.single_chain_id_and_family ~config ~enable_multichain
   in
 
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
-  in
+  let (module Tx_container) = tx_container in
   Metrics.init
     ~mode:"observer"
     ~tx_pool_size_info:Tx_container.size_info

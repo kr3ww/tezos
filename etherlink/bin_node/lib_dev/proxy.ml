@@ -7,12 +7,10 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let install_finalizer ~(tx_container : _ Services_backend_sig.tx_container)
+let install_finalizer ~(tx_container : Services_backend_sig.tx_container)
     server_finalizer =
   let open Lwt_syntax in
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
-  in
+  let (module Tx_container) = tx_container in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
   let* () = server_finalizer () in
@@ -21,111 +19,111 @@ let install_finalizer ~(tx_container : _ Services_backend_sig.tx_container)
   let* () = Tx_container.shutdown () in
   Evm_context.shutdown ()
 
-let container_forward_tx (type f) ~(chain_family : f L2_types.chain_family)
-    ~evm_node_endpoint ~keep_alive ~timeout :
-    f Services_backend_sig.tx_container tzresult =
-  let (module Tx_container) =
-    (module struct
-      type address = Ethereum_types.address
+let container_forward_tx ~evm_node_endpoint ~keep_alive ~timeout :
+    Services_backend_sig.tx_container =
+  (module struct
+    type address = Tx_queue_types.unified_address
 
-      type transaction_object = Transaction_object.t
+    type transaction_object = Tx_queue_types.transaction_object_t
 
-      let nonce ~next_nonce _address = Lwt_result.return next_nonce
+    type nonce = Tx_queue_types.unified_nonce
 
-      let add_pending_callback _ ~callback:_ = Lwt_result_syntax.return_unit
+    let nonce ~next_nonce _address = Lwt_result.return next_nonce
 
-      let add ?callback:_ ~next_nonce:_ _tx_object ~raw_tx =
-        match evm_node_endpoint with
-        | Some evm_node_endpoint ->
-            Injector.send_raw_transaction
-              ~keep_alive
-              ~timeout
-              ~base:evm_node_endpoint
-              ~raw_tx:(Ethereum_types.hex_to_bytes raw_tx)
-        | None ->
-            Lwt.return_ok
-            @@ Error
-                 "the node is in read-only mode, it doesn't accept transactions"
+    let add_pending_callback _ ~callback:_ = Lwt_result_syntax.return_unit
 
-      let find _hash = Lwt_result.return None
+    let add ?callback:_ ~next_nonce:_ _tx_object ~raw_tx =
+      match evm_node_endpoint with
+      | Some evm_node_endpoint ->
+          Injector.send_raw_transaction
+            ~keep_alive
+            ~timeout
+            ~base:evm_node_endpoint
+            ~raw_tx:(Ethereum_types.hex_to_bytes raw_tx)
+      | None ->
+          Lwt.return_ok
+          @@ Error
+               "the node is in read-only mode, it doesn't accept transactions"
 
-      let content () =
-        Lwt_result.return
-          Transaction_object.
-            {
-              pending = Ethereum_types.AddressMap.empty;
-              queued = Ethereum_types.AddressMap.empty;
-            }
+    let find _hash = Lwt_result.return None
 
-      let shutdown () = Lwt_result_syntax.return_unit
+    let content () =
+      Lwt_result.return
+        Transaction_object.
+          {
+            pending = Ethereum_types.AddressMap.empty;
+            queued = Ethereum_types.AddressMap.empty;
+          }
 
-      let clear () = Lwt_result_syntax.return_unit
+    let shutdown () = Lwt_result_syntax.return_unit
 
-      let tx_queue_tick ~evm_node_endpoint:_ = Lwt_result_syntax.return_unit
+    let clear () = Lwt_result_syntax.return_unit
 
-      let tx_queue_beacon ~evm_node_endpoint:_ ~tick_interval:_ =
-        Lwt_result_syntax.return_unit
+    let tx_queue_tick ~evm_node_endpoint:_ = Lwt_result_syntax.return_unit
 
-      let lock_transactions () = Lwt_result_syntax.return_unit
+    let tx_queue_beacon ~evm_node_endpoint:_ ~tick_interval:_ =
+      Lwt_result_syntax.return_unit
 
-      let unlock_transactions () = Lwt_result_syntax.return_unit
+    let lock_transactions () = Lwt_result_syntax.return_unit
 
-      let is_locked () = Lwt_result_syntax.return_false
+    let unlock_transactions () = Lwt_result_syntax.return_unit
 
-      let pop_transactions ~maximum_cumulative_size:_ ~validate_tx:_
-          ~initial_validation_state:_ =
-        Lwt_result_syntax.return_nil
+    let is_locked () = Lwt_result_syntax.return_false
 
-      let size_info () =
-        Lwt_result.return
-          Metrics.Tx_pool.{number_of_addresses = 0; number_of_transactions = 0}
+    let pop_transactions ~maximum_cumulative_size:_ ~validate_tx:_
+        ~initial_validation_state:_ =
+      Lwt_result_syntax.return_nil
 
-      let confirm_transactions ~clear_pending_queue_after:_ ~confirmed_txs:_ =
-        Lwt_result_syntax.return_unit
+    let size_info () =
+      Lwt_result.return
+        Metrics.Tx_pool.{number_of_addresses = 0; number_of_transactions = 0}
 
-      let dropped_transaction ~dropped_tx:_ ~reason:_ =
-        Lwt_result_syntax.return_unit
-    end : Services_backend_sig.Tx_container
-      with type address = Ethereum_types.address
-       and type transaction_object = Transaction_object.t)
-  in
-  let open Result_syntax in
-  match chain_family with
-  | EVM -> return @@ Services_backend_sig.Evm_tx_container (module Tx_container)
-  | Michelson ->
-      error_with "Proxy.container_forward_tx not implemented for Tezlink"
+    let confirm_transactions ~clear_pending_queue_after:_ ~confirmed_txs:_ =
+      Lwt_result_syntax.return_unit
 
-let tx_queue_pop_and_inject (type f)
-    (module Rollup_node_rpc : Services_backend_sig.S)
-    ~(tx_container : f Services_backend_sig.tx_container) ~smart_rollup_address
-    =
+    let dropped_transaction ~dropped_tx:_ ~reason:_ =
+      Lwt_result_syntax.return_unit
+  end)
+
+let tx_queue_pop_and_inject (module Rollup_node_rpc : Services_backend_sig.S)
+    ~(tx_container : Services_backend_sig.tx_container) ~smart_rollup_address =
   let open Lwt_result_syntax in
-  match tx_container with
-  | Evm_tx_container m -> (
-      let (module Tx_container) = m in
-      let maximum_cumulative_size =
-        Sequencer_blueprint.maximum_usable_space_in_blueprint
-          Sequencer_blueprint.maximum_chunks_per_l1_level
-      in
-      let initial_validation_state = 0 in
-      let validate_tx current_size raw_tx _tx_object =
-        let new_size = current_size + String.length raw_tx in
-        if new_size >= maximum_cumulative_size then return `Stop
-        else return (`Keep new_size)
-      in
-      let* popped_txs =
-        Tx_container.pop_transactions
-          ~maximum_cumulative_size
-          ~initial_validation_state
-          ~validate_tx
-      in
+  let (module Tx_container) = tx_container in
+  let maximum_cumulative_size =
+    Sequencer_blueprint.maximum_usable_space_in_blueprint
+      Sequencer_blueprint.maximum_chunks_per_l1_level
+  in
+  let initial_validation_state = 0 in
+  let validate_tx current_size raw_tx _tx_object =
+    let new_size = current_size + String.length raw_tx in
+    if new_size >= maximum_cumulative_size then return `Stop
+    else return (`Keep new_size)
+  in
+  let* popped_txs =
+    Tx_container.pop_transactions
+      ~maximum_cumulative_size
+      ~initial_validation_state
+      ~validate_tx
+  in
+  if popped_txs = [] then return_unit
+  else
+    (* Convert unified tx objects to (string * Transaction_object.t) for injection.
+       Only EVM transactions are injected to the rollup node. *)
+    let evm_txs =
+      List.filter_map
+        (fun (raw, tx_obj) ->
+          match tx_obj with
+          | Tx_queue_types.Evm t -> Some (raw, t)
+          | Tx_queue_types.Michelson _ -> None)
+        popped_txs
+    in
+    if evm_txs = [] then return_unit
+    else
       let*! hashes =
         Rollup_node_rpc.Etherlink.inject_transactions
-        (* The timestamp is ignored in observer and proxy mode, it's just for
-       compatibility with sequencer mode. *)
           ~timestamp:(Misc.now ())
           ~smart_rollup_address
-          ~transactions:popped_txs
+          ~transactions:evm_txs
       in
       match hashes with
       | Error trace ->
@@ -142,8 +140,7 @@ let tx_queue_pop_and_inject (type f)
               (fun hash -> Tx_pool_events.transaction_injected ~hash)
               hashes
           in
-          return_unit)
-  | Michelson_tx_container _ -> return_unit
+          return_unit
 
 let main
     ({
@@ -215,7 +212,7 @@ let main
         config.proxy.evm_node_endpoint )
     with
     | true, None ->
-        let start, tx_container = Tx_queue.tx_container ~chain_family in
+        let start, tx_container = Tx_queue.tx_container in
         let* () =
           start
             ~config:config.tx_queue
@@ -236,9 +233,8 @@ let main
         let evm_node_endpoint =
           if enable_send_raw_transaction then evm_node_endpoint else None
         in
-        let*? tx_container =
+        let tx_container =
           container_forward_tx
-            ~chain_family
             ~evm_node_endpoint
             ~keep_alive
             ~timeout:config.rpc_timeout

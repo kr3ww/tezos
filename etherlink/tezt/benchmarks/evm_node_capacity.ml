@@ -13,8 +13,7 @@ open Floodgate_lib
 open Evm_node_lib_dev_encoding
 
 type env = {
-  container :
-    L2_types.evm_chain_family Evm_node_lib_dev.Services_backend_sig.tx_container;
+  container : Evm_node_lib_dev.Services_backend_sig.tx_container;
   sequencer : Evm_node.t;
   rpc_node : Evm_node.t;
   infos : Network_info.t;
@@ -207,9 +206,7 @@ let test_erc20_capacity () =
   let*? infos =
     Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:100.
   in
-  let start_container, container =
-    Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
-  in
+  let start_container, container = Evm_node_lib_dev.Tx_queue.tx_container in
   let env =
     {
       container;
@@ -222,10 +219,7 @@ let test_erc20_capacity () =
     }
   in
 
-  let (Evm_node_lib_dev.Services_backend_sig.Evm_tx_container
-         (module Tx_container)) =
-    container
-  in
+  let (module Tx_container) = container in
 
   let max_size = 999_999 in
   let tx_per_addr_limit = Int64.of_int 999_999 in

@@ -152,9 +152,8 @@ let start_blueprint_follower ~container ~relay_endpoint ~rpc_endpoint =
       ~timeout:Network_info.timeout
       ()
   in
-  let (Evm_node_lib_dev.Services_backend_sig.Evm_tx_container
-         (module Tx_container)) =
-    container
+  let (module Tx_container) =
+    (container : Evm_node_lib_dev.Services_backend_sig.tx_container)
   in
   Blueprints_follower.start
     ~multichain:false
@@ -187,9 +186,8 @@ let withdraw_data receiver =
 
 let withdraw ~container ~endpoint ~infos value from receiver =
   let open Lwt_result_syntax in
-  let (Evm_node_lib_dev.Services_backend_sig.Evm_tx_container
-         (module Tx_container)) =
-    container
+  let (module Tx_container) =
+    (container : Evm_node_lib_dev.Services_backend_sig.tx_container)
   in
   let result, rwaker = Lwt.task () in
   let gas_limit = Z.of_int 16_150_912 in
@@ -225,7 +223,11 @@ let withdraw ~container ~endpoint ~infos value from receiver =
   in
   let next_nonce = Ethereum_types.quantity_of_z from.nonce in
   let* add_res =
-    Tx_container.add ~callback ~next_nonce transaction_object ~raw_tx
+    Tx_container.add
+      ~callback
+      ~next_nonce:(Tx_queue_types.Eth_nonce next_nonce)
+      (Tx_queue_types.Evm transaction_object)
+      ~raw_tx
   in
   let* () =
     match add_res with
@@ -275,12 +277,9 @@ let command =
     @@ stop)
     (fun network amount signer receiver _ ->
       let open Lwt_result_syntax in
-      let start_container, container =
-        Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
-      in
-      let (Evm_node_lib_dev.Services_backend_sig.Evm_tx_container
-             (module Tx_container)) =
-        container
+      let start_container, container = Evm_node_lib_dev.Tx_queue.tx_container in
+      let (module Tx_container) =
+        (container : Evm_node_lib_dev.Services_backend_sig.tx_container)
       in
       let max_size = 999_999 in
       let tx_per_addr_limit = Int64.of_int 999_999 in

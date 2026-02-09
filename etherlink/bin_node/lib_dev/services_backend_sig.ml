@@ -222,19 +222,18 @@ module type Tx_container = sig
 
   type transaction_object
 
+  type nonce
+
   (** [nonce ~next_nonce address] must returns the next gap nonce
       available. *)
-  val nonce :
-    next_nonce:Ethereum_types.quantity ->
-    address ->
-    Ethereum_types.quantity tzresult Lwt.t
+  val nonce : next_nonce:nonce -> address -> nonce tzresult Lwt.t
 
   (** [add ~next_nonce tx_object raw_tx] returns the next gap nonce
       available based on the pending transaction of the tx_container.
       [next_nonce] is the next expected nonce found in the backend. *)
   val add :
     ?callback:callback ->
-    next_nonce:Ethereum_types.quantity ->
+    next_nonce:nonce ->
     transaction_object ->
     raw_tx:Ethereum_types.hex ->
     (Ethereum_types.hash, string) result tzresult Lwt.t
@@ -328,49 +327,11 @@ module type Tx_container = sig
   val size_info : unit -> Metrics.Tx_pool.size_info tzresult Lwt.t
 end
 
-(** ['f tx_container] is a GADT parametrized by the same type argument
-    as [L2_types.chain_family]. It is useful to statically guarantee
-    that the launched tx-container uses types compatible with the
-    chain's chain family. *)
-
-type 'f tx_container =
-  | Evm_tx_container :
-      (module Tx_container
-         with type address = Ethereum_types.address
-          and type transaction_object = Transaction_object.t)
-      -> L2_types.evm_chain_family tx_container
-  | Michelson_tx_container :
-      (module Tx_container
-         with type transaction_object = Tezos_types.Operation.t)
-      -> L2_types.michelson_chain_family tx_container
-
-(** Some functions of the Tx_container module, such as [add], have
-    interfaces which actually depend on the chain family but many
-    others, such as [clear] don't.
-
-    In the former case, we usually know statically the type of the
-    chain family and hence of the tx-container and we can for example
-    invoke [add] as follows:
-
-    {[
-      let Evm_tx_container (module Tx_container) = tx_container in
-      let** hash = Tx_container.add ~next_nonce ~raw_tx tx_obj in
-    ]}
-
-    In the latter case, statically knowing the type of the chain
-    family is not required and the following [tx_container_module]
-    function can be used to get a [Tx_container] module:
-
-    {[
-      let (module Tx_container) = Services_backend_sig.tx_container_module tx_container in
-      let* () = Tx_container.clear () in
-    ]}
-
-
-*)
-let tx_container_module (type f) (tx_container : f tx_container) =
-  match tx_container with
-  | Evm_tx_container m -> (m :> (module Tx_container))
-  | Michelson_tx_container m -> (m :> (module Tx_container))
-
-type ex_tx_container = Ex_tx_container : _ tx_container -> ex_tx_container
+(** [tx_container] is a first-class module implementing the
+    {!Tx_container} signature for the unified transaction queue that
+    handles both EVM and Michelson transactions. *)
+type tx_container =
+  (module Tx_container
+     with type address = Tx_queue_types.unified_address
+      and type transaction_object = Tx_queue_types.transaction_object_t
+      and type nonce = Tx_queue_types.unified_nonce)

@@ -22,13 +22,11 @@ type sandbox_config = {
   tezlink : tezlink_sandbox option;
 }
 
-let install_finalizer_seq ~(tx_container : _ Services_backend_sig.tx_container)
+let install_finalizer_seq ~(tx_container : Services_backend_sig.tx_container)
     server_public_finalizer server_private_finalizer finalizer_rpc_process
     telemetry_cleanup =
   let open Lwt_syntax in
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
-  in
+  let (module Tx_container) = tx_container in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = telemetry_cleanup () in
   let* () = Events.shutdown_node ~exit_status in
@@ -43,52 +41,49 @@ let install_finalizer_seq ~(tx_container : _ Services_backend_sig.tx_container)
   let* () = Signals_publisher.shutdown () in
   return_unit
 
-let validate_and_add_etherlink_tx
-    ~(tx_container :
-       L2_types.evm_chain_family Services_backend_sig.tx_container) raw_tx =
+let validate_and_add_tx ~(tx_container : Services_backend_sig.tx_container)
+    raw_tx =
   let open Lwt_result_syntax in
-  let (Evm_tx_container (module Tx_container)) = tx_container in
-  let* res = Prevalidator.prevalidate_raw_transaction raw_tx in
-  match res with
+  let (module Tx_container) = tx_container in
+  (* Try EVM prevalidation first, then Michelson *)
+  let* evm_res = Prevalidator.prevalidate_raw_transaction raw_tx in
+  match evm_res with
   | Ok {next_nonce; transaction_object} ->
       let raw_tx = Ethereum_types.hex_of_utf8 raw_tx in
-      let* _ = Tx_container.add ~next_nonce transaction_object ~raw_tx in
+      let tx_obj = Tx_queue_types.Evm transaction_object in
+      let* _ =
+        Tx_container.add
+          ~next_nonce:(Tx_queue_types.Eth_nonce next_nonce)
+          tx_obj
+          ~raw_tx
+      in
       return_unit
-  | Error reason ->
-      let hash = Ethereum_types.hash_raw_tx raw_tx in
-      let*! () = Events.replicate_transaction_dropped hash reason in
-      return_unit
+  | Error _evm_reason -> (
+      (* Try Michelson prevalidation *)
+      let* tez_res = Prevalidator.prevalidate_raw_transaction_tezlink raw_tx in
+      match tez_res with
+      | Ok Prevalidator.{next_nonce = _; transaction_object} ->
+          let raw_tx = Ethereum_types.hex_of_utf8 raw_tx in
+          let tx_obj = Tx_queue_types.Michelson transaction_object in
+          let* _ =
+            Tx_container.add
+              ~next_nonce:
+                (Tx_queue_types.Tez_nonce
+                   {
+                     first = transaction_object.first_counter;
+                     length = transaction_object.length;
+                   })
+              tx_obj
+              ~raw_tx
+          in
+          return_unit
+      | Error reason ->
+          let hash = Ethereum_types.hash_raw_tx raw_tx in
+          let*! () = Events.replicate_transaction_dropped hash reason in
+          return_unit)
 
-(* TODO: https://gitlab.com/tezos/tezos/-/issues/8007
-   Validate Tezlink operations before adding them to the queue. *)
-let validate_and_add_tezlink_operation
-    ~(tx_container :
-       L2_types.michelson_chain_family Services_backend_sig.tx_container) raw_tx
-    =
-  let open Lwt_result_syntax in
-  let (Michelson_tx_container (module Tx_container)) = tx_container in
-  let* res = Prevalidator.prevalidate_raw_transaction_tezlink raw_tx in
-  match res with
-  | Ok Prevalidator.{next_nonce; transaction_object} ->
-      let raw_tx = Ethereum_types.hex_of_utf8 raw_tx in
-      let* _ = Tx_container.add ~next_nonce transaction_object ~raw_tx in
-      return_unit
-  | Error reason ->
-      let hash = Operation_hash.hash_string [raw_tx] in
-      let*! () = Events.replicate_operation_dropped hash reason in
-      return_unit
-
-let validate_and_add_tx (type f)
-    ~(tx_container : f Services_backend_sig.tx_container) :
-    string -> unit tzresult Lwt.t =
-  match tx_container with
-  | Evm_tx_container _ as tx_container ->
-      validate_and_add_etherlink_tx ~tx_container
-  | Michelson_tx_container _ as tx_container ->
-      validate_and_add_tezlink_operation ~tx_container
-
-let loop_sequencer (type f) multichain
-    ~(tx_container : f Services_backend_sig.tx_container) ?sandbox_config
+let loop_sequencer multichain
+    ~(tx_container : Services_backend_sig.tx_container) ?sandbox_config
     ~rpc_timeout ~instant_confirmations time_between_blocks =
   let open Lwt_result_syntax in
   match sandbox_config with
@@ -251,7 +246,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
   in
 
   let* tx_container =
-    let start, tx_container = Tx_queue.tx_container ~chain_family in
+    let start, tx_container = Tx_queue.tx_container in
     let* () =
       start
         ~config:configuration.tx_queue
@@ -262,9 +257,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
     in
     return tx_container
   in
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
-  in
+  let (module Tx_container) = tx_container in
 
   let* signer =
     Signer.of_sequencer_keys configuration cctxt sequencer_config.sequencer
@@ -465,7 +458,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       {
         signer;
         maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
-        tx_container = Ex_tx_container tx_container;
+        tx_container;
         sequencer_sunset_sec = sequencer_config.sunset_sec;
         preconfirmation_stream_enabled =
           configuration.experimental_features.preconfirmation_stream_enabled;

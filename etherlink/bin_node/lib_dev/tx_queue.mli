@@ -7,24 +7,24 @@
 (*****************************************************************************)
 
 (** The Tx_queue is a worker allowing to batch raw transactions in a single
-    [eth_sendRawTransaction] at a regular interval. It provides a non-blocking
-    interface based on the use of callbacks. *)
+    request at a regular interval. It provides a non-blocking
+    interface based on the use of callbacks. The unified queue handles
+    both EVM and Michelson transactions. *)
 
-(** [tx_container ~chain_family] is a pair [(start, container)] where
+(** [tx_container] is a pair [(start, container)] where
     [start ~config ~keep_alive ~timeout ~start_injector_worker ()] starts the
     worker, meaning it is possible to call {!inject}, {!confirm} and
     {!beacon}, [~start_injector_worker] starts a second worker that ensures
     batch are injected sequentially. And [container] is a wrapper of the
     Tx_queue to be compatible with the Tx_container signature for the services. *)
 val tx_container :
-  chain_family:'f L2_types.chain_family ->
   (config:Configuration.tx_queue ->
   keep_alive:bool ->
   timeout:float ->
   start_injector_worker:bool ->
   unit ->
   unit tzresult Lwt.t)
-  * 'f Services_backend_sig.tx_container
+  * Services_backend_sig.tx_container
 
 (**/*)
 

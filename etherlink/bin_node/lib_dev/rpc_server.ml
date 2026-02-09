@@ -145,8 +145,8 @@ let monitor_performances ~data_dir =
   (* Run in background *)
   ignore domain
 
-let start_public_server (type f) ~(mode : f Mode.t)
-    ~(rpc_server_family : f Rpc_types.rpc_server_family) ~l2_chain_id ~tick
+let start_public_server ~(mode : Mode.t)
+    ~(rpc_server_family : _ Rpc_types.rpc_server_family) ~l2_chain_id ~tick
     ?evm_services (config : Configuration.t) ctxt =
   let open Lwt_result_syntax in
   let can_start_performance_metrics =
@@ -168,97 +168,107 @@ let start_public_server (type f) ~(mode : f Mode.t)
   let*? () = Rpc_types.check_rpc_server_config rpc_server_family config in
   let* register_tezos_services =
     let (module Backend : Services_backend_sig.S), _ = ctxt in
-    match rpc_server_family with
-    | Rpc_types.Single_chain_node_rpc_server Michelson ->
-        let add_transaction ~next_nonce transaction_object ~raw_op =
-          match mode with
-          | Observer (Michelson_tx_container (module Tx_container))
-          | Proxy (Michelson_tx_container (module Tx_container))
-          | Sequencer (Michelson_tx_container (module Tx_container)) ->
-              Tx_container.add
-                ~next_nonce
-                transaction_object
-                ~raw_tx:(Ethereum_types.hex_of_bytes raw_op)
-          | Rpc {evm_node_private_endpoint; _} ->
-              Injector.inject_tezlink_operation
-                ~keep_alive:config.keep_alive
-                ~timeout:config.rpc_timeout
-                ~base:evm_node_private_endpoint
-                ~op:transaction_object
-                ~raw_op
-        in
-        let* l2_chain_id =
-          match l2_chain_id with
-          | Some l2_chain_id -> return l2_chain_id
-          | None -> Backend.chain_id ()
-        in
-        return @@ Evm_directory.init_from_resto_directory
-        @@ Tezlink_directory.register_tezlink_services
-             ~l2_chain_id
-             (module Backend.Tezlink)
-             ~add_operation:(fun raw ->
-               (* TODO: https://gitlab.com/tezos/tezos/-/issues/8007
+    let dispatch (type f) (rpc_server_family : f Rpc_types.rpc_server_family) =
+      match rpc_server_family with
+      | Rpc_types.Single_chain_node_rpc_server Michelson ->
+          let add_transaction ~next_nonce:_ transaction_object ~raw_op =
+            match mode with
+            | Observer tx_container
+            | Proxy tx_container
+            | Sequencer tx_container ->
+                let (module Tx_container) = tx_container in
+                let tx_obj = Tx_queue_types.Michelson transaction_object in
+                Tx_container.add
+                  ~next_nonce:
+                    (Tx_queue_types.Tez_nonce
+                       {
+                         first = transaction_object.first_counter;
+                         length = transaction_object.length;
+                       })
+                  tx_obj
+                  ~raw_tx:(Ethereum_types.hex_of_bytes raw_op)
+            | Rpc {evm_node_private_endpoint; _} ->
+                Injector.inject_tezlink_operation
+                  ~keep_alive:config.keep_alive
+                  ~timeout:config.rpc_timeout
+                  ~base:evm_node_private_endpoint
+                  ~op:transaction_object
+                  ~raw_op
+          in
+          let* l2_chain_id =
+            match l2_chain_id with
+            | Some l2_chain_id -> return l2_chain_id
+            | None -> Backend.chain_id ()
+          in
+          return @@ Evm_directory.init_from_resto_directory
+          @@ Tezlink_directory.register_tezlink_services
+               ~l2_chain_id
+               (module Backend.Tezlink)
+               ~add_operation:(fun raw ->
+                 (* TODO: https://gitlab.com/tezos/tezos/-/issues/8007
                   Validate the operation and use the resulting "next_nonce" *)
-               let raw_str = Bytes.to_string raw in
-               let raw_hex = Ethereum_types.hex_of_bytes raw in
-               let* res =
-                 Prevalidator.prevalidate_raw_transaction_tezlink raw_str
-               in
-               match res with
-               | Error err ->
-                   let*! () =
-                     Tx_pool_events.invalid_transaction ~transaction:raw_hex
-                   in
-                   failwith
-                     "Prevalidation of operation %s failed with error: %s"
-                     raw_str
-                     err
-               | Ok {next_nonce; transaction_object} ->
-                   let* hash_res =
-                     add_transaction
-                       ~next_nonce
-                       transaction_object
-                       ~raw_op:(Bytes.of_string raw_str)
-                   in
-                   let* hash =
-                     match hash_res with
-                     | Ok hash -> return hash
-                     | Error s -> failwith "%s" s
-                   in
-                   return hash)
-    | Single_chain_node_rpc_server EVM | Multichain_sequencer_rpc_server -> (
-        let*! runtimes = Backend.list_runtimes () in
-        match runtimes with
-        | Ok [] ->
-            return
-            @@ Evm_directory.empty config.experimental_features.rpc_server
-        | Ok runtimes ->
-            let*! _ = List.map_p Tezosx_events.runtime_activated runtimes in
-            let* l2_chain_id =
-              match l2_chain_id with
-              | Some l2_chain_id -> return l2_chain_id
-              | None -> Backend.chain_id ()
-            in
-            let* () =
-              (* we use Resto for some runtimes, so we can _only_ use resto. *)
-              if config.experimental_features.rpc_server = Dream then
-                failwith "Dream RPC server is not supported for TezosX"
-              else return_unit
-            in
-            return @@ Evm_directory.init_from_resto_directory
-            @@ List.fold_left
-                 (Tezosx_rpc.add_rpc_directory (module Backend) ~l2_chain_id)
-                 Tezos_rpc.Directory.empty
-                 runtimes
-        | Error e ->
-            (* FIXME: added during TezosX POC
+                 let raw_str = Bytes.to_string raw in
+                 let raw_hex = Ethereum_types.hex_of_bytes raw in
+                 let* res =
+                   Prevalidator.prevalidate_raw_transaction_tezlink raw_str
+                 in
+                 match res with
+                 | Error err ->
+                     let*! () =
+                       Tx_pool_events.invalid_transaction ~transaction:raw_hex
+                     in
+                     failwith
+                       "Prevalidation of operation %s failed with error: %s"
+                       raw_str
+                       err
+                 | Ok {next_nonce; transaction_object} ->
+                     let* hash_res =
+                       add_transaction
+                         ~next_nonce
+                         transaction_object
+                         ~raw_op:(Bytes.of_string raw_str)
+                     in
+                     let* hash =
+                       match hash_res with
+                       | Ok hash -> return hash
+                       | Error s -> failwith "%s" s
+                     in
+                     return hash)
+      | Single_chain_node_rpc_server EVM | Multichain_sequencer_rpc_server -> (
+          let*! runtimes = Backend.list_runtimes () in
+          match runtimes with
+          | Ok [] ->
+              return
+              @@ Evm_directory.empty config.experimental_features.rpc_server
+          | Ok runtimes ->
+              let*! _ = List.map_p Tezosx_events.runtime_activated runtimes in
+              let* l2_chain_id =
+                match l2_chain_id with
+                | Some l2_chain_id -> return l2_chain_id
+                | None -> Backend.chain_id ()
+              in
+              let* () =
+                (* we use Resto for some runtimes, so we can _only_ use resto. *)
+                if config.experimental_features.rpc_server = Dream then
+                  failwith "Dream RPC server is not supported for TezosX"
+                else return_unit
+              in
+              return @@ Evm_directory.init_from_resto_directory
+              @@ List.fold_left
+                   (Tezosx_rpc.add_rpc_directory (module Backend) ~l2_chain_id)
+                   Tezos_rpc.Directory.empty
+                   runtimes
+          | Error e ->
+              (* FIXME: added during TezosX POC
 
                This branch is taken by the observer on some tests. It's not
                clear if it's a pb in the test setup or a pb with the observer.
                To be explored when the POC is a bit more advanced. *)
-            let*! () = Tezosx_events.list_runtime_failed e in
-            return
-            @@ Evm_directory.empty config.experimental_features.rpc_server)
+              let*! () = Tezosx_events.list_runtime_failed e in
+              return
+              @@ Evm_directory.empty config.experimental_features.rpc_server)
+    in
+    dispatch rpc_server_family
   in
   (* If spawn_rpc is defined, use it as intermediate *)
   let rpc =

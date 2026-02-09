@@ -8,7 +8,7 @@
 type parameters = {
   signer : Signer.map;
   maximum_number_of_chunks : int;
-  tx_container : Services_backend_sig.ex_tx_container;
+  tx_container : Services_backend_sig.tx_container;
   sequencer_sunset_sec : int64;
   preconfirmation_stream_enabled : bool;
 }
@@ -42,7 +42,7 @@ let maximum_delayed_transaction_size = 4096
    where `up to` start at 0, and encoded as the empty byte for the 0 value
    according to RLP specification.
 *)
-let minimum_ethereum_transaction_size =
+let _minimum_ethereum_transaction_size =
   Rlp.(
     List
       [
@@ -83,7 +83,7 @@ module Types = struct
   type state = {
     signer : Signer.map;
     maximum_number_of_chunks : int;
-    tx_container : Services_backend_sig.ex_tx_container;
+    tx_container : Services_backend_sig.tx_container;
     sequencer_sunset_sec : int64;
     mutable sunset : bool;
     mutable preconfirmation_state : preconfirmation;
@@ -341,83 +341,73 @@ let validate_tezlink_op ~maximum_cumulative_size
         let*! () = Block_producer_events.operation_rejected hash msg in
         return (`Drop msg)
 
-let pop_valid_tx (type f) ~(tx_container : f Services_backend_sig.tx_container)
+let validate_unified_tx ~maximum_cumulative_size validation_state raw_tx
+    tx_object =
+  match tx_object with
+  | Tx_queue_types.Evm t ->
+      validate_etherlink_tx ~maximum_cumulative_size validation_state raw_tx t
+  | Tx_queue_types.Michelson t ->
+      validate_tezlink_op ~maximum_cumulative_size validation_state raw_tx t
+
+(* TODO: This is a temporary workaround. On Tezlink kernels, no EVM block
+   exists yet so reading base_fee_per_gas from the block header raises
+   Invalid_block_structure. Once the kernel writes an initial EVM block for
+   all chain families, this fallback can be removed. *)
+let base_fee_per_gas_with_default read =
+  let open Lwt_result_syntax in
+  Lwt.catch
+    (fun () -> Etherlink_durable_storage.base_fee_per_gas read)
+    (function
+      | Durable_storage.Invalid_block_structure _ ->
+          return (Ethereum_types.Qty Z.zero)
+      | exn -> Lwt.reraise exn)
+
+let pop_valid_tx ~(tx_container : Services_backend_sig.tx_container)
     (head_info : Evm_context.head) ~maximum_cumulative_size =
   let open Lwt_result_syntax in
-  (* Skip validation if chain_family is Michelson. *)
-  match tx_container with
-  | Michelson_tx_container (module Tx_container) ->
-      if maximum_cumulative_size <= Tezos_types.Operation.minimum_operation_size
-      then return_nil
-      else
-        let read = Evm_state.read head_info.evm_state in
-        let initial_validation_state =
-          Tezlink_prevalidation.init_blueprint_validation read ()
-        in
-        let* l =
-          Tx_container.pop_transactions
-            ~maximum_cumulative_size
-            ~validate_tx:(validate_tezlink_op ~maximum_cumulative_size)
-            ~initial_validation_state
-        in
-        let l =
-          List.map
-            (fun (raw, tx) ->
-              (raw, Tx_queue_types.Tezlink_operation.hash_of_tx_object tx))
-            l
-        in
-        return l
-  | Evm_tx_container (module Tx_container) ->
-      (* Low key optimization to avoid even checking the txpool if there is not
-         enough space for the smallest transaction. *)
-      if maximum_cumulative_size <= minimum_ethereum_transaction_size then
-        return_nil
-      else
-        let read = Evm_state.read head_info.evm_state in
-        let* minimum_base_fee_per_gas =
-          Etherlink_durable_storage.minimum_base_fee_per_gas read
-        in
-        let* base_fee_per_gas =
-          Etherlink_durable_storage.base_fee_per_gas read
-        in
-        let* maximum_gas_limit =
-          Etherlink_durable_storage.maximum_gas_per_transaction read
-        in
-        let* da_fee_per_byte = Etherlink_durable_storage.da_fee_per_byte read in
-        let evm_config =
-          Validation_types.
-            {
-              minimum_base_fee_per_gas = Qty minimum_base_fee_per_gas;
-              base_fee_per_gas;
-              maximum_gas_limit;
-              da_fee_per_byte;
-              next_nonce =
-                (fun addr -> Etherlink_durable_storage.nonce read addr);
-              balance =
-                (fun addr -> Etherlink_durable_storage.balance read addr);
-            }
-        in
-        let initial_validation_state =
-          Validation_types.empty_validation_state
-            ~michelson_config:Validation_types.dummy_michelson_config
-            ~evm_config
-        in
-        let* l =
-          Tx_container.pop_transactions
-            ~maximum_cumulative_size
-            ~validate_tx:(validate_etherlink_tx ~maximum_cumulative_size)
-            ~initial_validation_state
-        in
-        let l =
-          List.map (fun (raw, tx) -> (raw, Transaction_object.hash tx)) l
-        in
-        return l
+  let (module Tx_container) = tx_container in
+  let read = Evm_state.read head_info.evm_state in
+  let* minimum_base_fee_per_gas =
+    Etherlink_durable_storage.minimum_base_fee_per_gas read
+  in
+  let* base_fee_per_gas = base_fee_per_gas_with_default read in
+  let* maximum_gas_limit =
+    Etherlink_durable_storage.maximum_gas_per_transaction read
+  in
+  let* da_fee_per_byte = Etherlink_durable_storage.da_fee_per_byte read in
+  let evm_config =
+    Validation_types.
+      {
+        minimum_base_fee_per_gas = Qty minimum_base_fee_per_gas;
+        base_fee_per_gas;
+        maximum_gas_limit;
+        da_fee_per_byte;
+        next_nonce = (fun addr -> Etherlink_durable_storage.nonce read addr);
+        balance = (fun addr -> Etherlink_durable_storage.balance read addr);
+      }
+  in
+  let michelson_config =
+    Tezlink_prevalidation.init_blueprint_validation read ()
+  in
+  let initial_validation_state =
+    {michelson_config with Validation_types.evm_config; current_size = 0}
+  in
+  let* l =
+    Tx_container.pop_transactions
+      ~maximum_cumulative_size
+      ~validate_tx:(validate_unified_tx ~maximum_cumulative_size)
+      ~initial_validation_state
+  in
+  let l =
+    List.map (fun (raw, tx) -> (raw, Tx_queue_types.hash_of_tx_object tx)) l
+  in
+  return l
 
 (** Produces a block if we find at least one valid transaction in the
     transaction pool. *)
-let produce_block_if_needed (type f) ~signer ~timestamp ~delayed_hashes
+let produce_block_if_needed ~signer ~timestamp ~delayed_hashes
     ~transactions_and_objects
-    ~(tx_container : f Services_backend_sig.tx_container)
+    ~(tx_container : Services_backend_sig.tx_container)
     ~clear_pending_queue_after head_info =
   let open Lwt_result_syntax in
   let n = List.length transactions_and_objects + List.length delayed_hashes in
@@ -430,9 +420,7 @@ let produce_block_if_needed (type f) ~signer ~timestamp ~delayed_hashes
         ~delayed_hashes
         head_info
     in
-    let (module Tx_container) =
-      Services_backend_sig.tx_container_module tx_container
-    in
+    let (module Tx_container) = tx_container in
     let* () =
       Tx_container.confirm_transactions
         ~clear_pending_queue_after
@@ -458,21 +446,14 @@ let head_info_and_delayed_transactions ~with_delayed_transactions evm_state
   in
   return (delayed_hashes, remaining_cumulative_size)
 
-let init_michelson_validation_state () =
-  let open Lwt_result_syntax in
-  return
-    (Validation_types.empty_validation_state
-       ~michelson_config:Validation_types.dummy_michelson_config
-       ~evm_config:Validation_types.dummy_evm_config)
-
-let init_evm_validation_state () =
+let init_validation_state () =
   let open Lwt_result_syntax in
   let*! head_info = Evm_context.head_info () in
   let read = Evm_state.read head_info.evm_state in
   let* minimum_base_fee_per_gas =
     Etherlink_durable_storage.minimum_base_fee_per_gas read
   in
-  let* base_fee_per_gas = Etherlink_durable_storage.base_fee_per_gas read in
+  let* base_fee_per_gas = base_fee_per_gas_with_default read in
   let* maximum_gas_limit =
     Etherlink_durable_storage.maximum_gas_per_transaction read
   in
@@ -488,18 +469,10 @@ let init_evm_validation_state () =
         balance = (fun addr -> Etherlink_durable_storage.balance read addr);
       }
   in
-  return
-    (Validation_types.empty_validation_state
-       ~michelson_config:Validation_types.dummy_michelson_config
-       ~evm_config)
-
-let init_validation_state ~(tx_container : Services_backend_sig.ex_tx_container)
-    =
-  match tx_container with
-  | Ex_tx_container tx_container -> (
-      match tx_container with
-      | Evm_tx_container _ -> init_evm_validation_state ()
-      | Michelson_tx_container _ -> init_michelson_validation_state ())
+  let michelson_config =
+    Tezlink_prevalidation.init_blueprint_validation read ()
+  in
+  return {michelson_config with Validation_types.evm_config; current_size = 0}
 
 (* [now] is the timestamp of the previously created block.
    We compute [next] as the maximum between:
@@ -655,10 +628,8 @@ let choose_block_timestamp preconfirmation_state (force : force) =
 
 let produce_block (state : Types.state) ~force ~with_delayed_transactions =
   let open Lwt_result_syntax in
-  let (Ex_tx_container tx_container) = state.tx_container in
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
-  in
+  let tx_container = state.tx_container in
+  let (module Tx_container) = tx_container in
   (* now and timestamp serve distinct but complementary purposes:
      - now: taken at the start of the request, used to predict the next timestamp
        and keep it aligned with real time.
@@ -817,7 +788,7 @@ let preconfirm_transaction ~maximum_cumulative_size validation_state ~raw_tx
 
 let preconfirm_transactions
     (preconfirmation_state : Types.preconfirmation_state)
-    ~maximum_number_of_chunks ~transactions ~tx_container =
+    ~maximum_number_of_chunks ~transactions =
   let open Lwt_result_syntax in
   let maximum_cumulative_size =
     Sequencer_blueprint.maximum_usable_space_in_blueprint
@@ -835,7 +806,7 @@ let preconfirm_transactions
             (head_info : Evm_context.head)
             ~maximum_number_of_chunks
         in
-        let* validation_state = init_validation_state ~tx_container in
+        let* validation_state = init_validation_state () in
         return
           ( {
               validation_state with
@@ -844,7 +815,7 @@ let preconfirm_transactions
             },
             preconfirmation_state )
     | Selecting_delayed_txs {current_size; _} ->
-        let* validation_state = init_validation_state ~tx_container in
+        let* validation_state = init_validation_state () in
         return ({validation_state with current_size}, preconfirmation_state)
     | Validating_txs {validation_state; _} ->
         return (validation_state, preconfirmation_state)
@@ -937,7 +908,6 @@ module Handlers = struct
               preconfirm_transactions
                 ~maximum_number_of_chunks:state.maximum_number_of_chunks
                 ~transactions
-                ~tx_container:state.tx_container
                 preconfirmation_state
             in
             set_preconfirmation_state state preconfirmation_state ;

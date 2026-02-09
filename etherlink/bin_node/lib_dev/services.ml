@@ -564,7 +564,7 @@ let eth_subscribe_rpc_mode ~timeout ~(kind : Ethereum_types.Subscription.kind)
   proxied.subscribers <- proxied.subscribers + 1 ;
   return (stream, unsubscribe)
 
-let eth_subscribe (config : Configuration.t) (mode : 'f Mode.t) ~kind backend =
+let eth_subscribe (config : Configuration.t) (mode : Mode.t) ~kind backend =
   let open Lwt_result_syntax in
   let id = make_id ~id:(generate_id ()) in
   let* stream, stopper =
@@ -815,18 +815,11 @@ let inject_rpc_call (config : Configuration.t) request method_
   | Ok output -> rpc_ok output
   | Error reason -> rpc_error (Rpc_errors.internal_error reason)
 
-let process_based_on_mode (type f) (mode : f Mode.t) ~on_rpc ~on_stateful_evm
-    ~on_stateful_michelson =
+let process_based_on_mode (mode : Mode.t) ~on_rpc ~on_stateful =
   match mode with
   | Mode.Rpc rpc -> on_rpc rpc
-  | Proxy (Evm_tx_container tx_container)
-  | Sequencer (Evm_tx_container tx_container)
-  | Observer (Evm_tx_container tx_container) ->
-      on_stateful_evm tx_container
-  | Proxy (Michelson_tx_container tx_container)
-  | Sequencer (Michelson_tx_container tx_container)
-  | Observer (Michelson_tx_container tx_container) ->
-      on_stateful_michelson tx_container
+  | Proxy tx_container | Sequencer tx_container | Observer tx_container ->
+      on_stateful tx_container
 
 let wait_confirmation_callback wait_confirmation_wakener =
  fun status ->
@@ -881,7 +874,7 @@ let inject_on_rpc (config : Configuration.t) ~evm_node_private_endpoint
       rpc_ok hash
   | Error reason -> rpc_error (Rpc_errors.internal_error reason)
 
-let send_raw_transaction (type f) (config : Configuration.t) (mode : f Mode.t)
+let send_raw_transaction (config : Configuration.t) (mode : Mode.t)
     ?wait_confirmation_wakener =
   let open Lwt_result_syntax in
   let on_rpc raw_tx transaction_object Mode.{evm_node_private_endpoint; _} =
@@ -912,20 +905,26 @@ let send_raw_transaction (type f) (config : Configuration.t) (mode : f Mode.t)
           add_attrs (fun () ->
               Telemetry.Attributes.
                 [Transaction.hash @@ Transaction_object.hash transaction_object])) ;
+        let tx_object = Tx_queue_types.Evm transaction_object in
         process_based_on_mode
           mode
           ~on_rpc:(on_rpc raw_tx transaction_object)
-          ~on_stateful_evm:(fun (module Tx_container) ->
+          ~on_stateful:(fun tx_container ->
+            let (module Tx_container) = tx_container in
             let* tx_hash =
               match wait_confirmation_wakener with
-              | None -> Tx_container.add ~next_nonce transaction_object ~raw_tx
+              | None ->
+                  Tx_container.add
+                    ~next_nonce:(Tx_queue_types.Eth_nonce next_nonce)
+                    tx_object
+                    ~raw_tx
               | Some wait_confirmation_wakener ->
                   let callback =
                     wait_confirmation_callback wait_confirmation_wakener
                   in
                   Tx_container.add
-                    ~next_nonce
-                    transaction_object
+                    ~next_nonce:(Tx_queue_types.Eth_nonce next_nonce)
+                    tx_object
                     ~raw_tx
                     ~callback
             in
@@ -933,14 +932,11 @@ let send_raw_transaction (type f) (config : Configuration.t) (mode : f Mode.t)
             | Ok tx_hash -> rpc_ok tx_hash
             | Error reason ->
                 rpc_error (Rpc_errors.transaction_rejected reason None))
-          ~on_stateful_michelson:(fun _ ->
-            failwith
-              "Unsupported JSONRPC method in Tezlink: eth_sendRawTransaction")
   in
   f
 
-let send_raw_tezlink_operation (type f) (config : Configuration.t)
-    (mode : f Mode.t) ?wait_confirmation_wakener =
+let send_raw_tezlink_operation (config : Configuration.t) (mode : Mode.t)
+    ?wait_confirmation_wakener =
   let open Lwt_result_syntax in
   let on_rpc raw_op op Mode.{evm_node_private_endpoint; _} =
     let inject ~keep_alive ~timeout ~base =
@@ -964,7 +960,7 @@ let send_raw_tezlink_operation (type f) (config : Configuration.t)
     | Error err ->
         let*! () = Tx_pool_events.invalid_transaction ~transaction:raw_tx in
         rpc_error (Rpc_errors.transaction_rejected err None)
-    | Ok {next_nonce; transaction_object} ->
+    | Ok {next_nonce = _; transaction_object} ->
         Octez_telemetry.Trace.(
           add_attrs (fun () ->
               Telemetry.Attributes.
@@ -972,23 +968,36 @@ let send_raw_tezlink_operation (type f) (config : Configuration.t)
                   Transaction.hash
                   @@ Tezos_types.Operation.hash_operation transaction_object;
                 ])) ;
+        let tx_object = Tx_queue_types.Michelson transaction_object in
         process_based_on_mode
           mode
           ~on_rpc:(on_rpc raw_tx transaction_object)
-          ~on_stateful_evm:(fun _ ->
-            failwith
-              "Unsupported JSONRPC method in Etherlink: tez_sendRawTransaction")
-          ~on_stateful_michelson:(fun (module Tx_container) ->
+          ~on_stateful:(fun tx_container ->
+            let (module Tx_container) = tx_container in
             let* tx_hash =
               match wait_confirmation_wakener with
-              | None -> Tx_container.add ~next_nonce transaction_object ~raw_tx
+              | None ->
+                  Tx_container.add
+                    ~next_nonce:
+                      (Tx_queue_types.Tez_nonce
+                         {
+                           first = transaction_object.first_counter;
+                           length = transaction_object.length;
+                         })
+                    tx_object
+                    ~raw_tx
               | Some wait_confirmation_wakener ->
                   let callback =
                     wait_confirmation_callback wait_confirmation_wakener
                   in
                   Tx_container.add
-                    ~next_nonce
-                    transaction_object
+                    ~next_nonce:
+                      (Tx_queue_types.Tez_nonce
+                         {
+                           first = transaction_object.first_counter;
+                           length = transaction_object.length;
+                         })
+                    tx_object
                     ~raw_tx
                     ~callback
             in
@@ -999,9 +1008,9 @@ let send_raw_tezlink_operation (type f) (config : Configuration.t)
   in
   f
 
-let dispatch_request (type f) ~websocket
-    (rpc_server_family : f Rpc_types.rpc_server_family)
-    (rpc : Configuration.rpc) (config : Configuration.t) (mode : f Mode.t)
+let dispatch_request ~websocket
+    (rpc_server_family : _ Rpc_types.rpc_server_family)
+    (rpc : Configuration.rpc) (config : Configuration.t) (mode : Mode.t)
     ((module Backend_rpc : Services_backend_sig.S), _)
     ({method_; parameters; id} as request : JSONRPC.request) :
     JSONRPC.return_response Lwt.t =
@@ -1184,19 +1193,24 @@ let dispatch_request (type f) ~websocket
                   process_based_on_mode
                     mode
                     ~on_rpc:(inject_rpc_call config request module_)
-                    ~on_stateful_michelson:(fun _ ->
-                      failwith
-                        "Unsupported JSONRPC method in Tezlink: \
-                         getTransactionCount")
-                    ~on_stateful_evm:(fun (module Tx_container) ->
+                    ~on_stateful:(fun tx_container ->
+                      let (module Tx_container) = tx_container in
                       let* next_nonce =
                         Backend_rpc.Etherlink.nonce address block_param
                       in
                       let next_nonce =
                         Option.value ~default:Qty.zero next_nonce
                       in
-                      let* nonce = Tx_container.nonce ~next_nonce address in
-                      rpc_ok nonce)
+                      let* nonce =
+                        Tx_container.nonce
+                          ~next_nonce:(Tx_queue_types.Eth_nonce next_nonce)
+                          (Tx_queue_types.Eth_addr address)
+                      in
+                      match nonce with
+                      | Tx_queue_types.Eth_nonce qty -> rpc_ok qty
+                      | Tx_queue_types.Tez_nonce _ ->
+                          (* GetTransactionCount is EVM-only *)
+                          rpc_ok Qty.zero)
               | _ ->
                   let* nonce =
                     Backend_rpc.Etherlink.nonce address block_param
@@ -1302,15 +1316,12 @@ let dispatch_request (type f) ~websocket
               process_based_on_mode
                 mode
                 ~on_rpc:(inject_rpc_call config request module_)
-                ~on_stateful_michelson:(fun _ ->
-                  failwith
-                    "Unsupported JSONRPC method in Tezlink: \
-                     GetTransactionByHash")
-                ~on_stateful_evm:(fun (module Tx_container) ->
-                  let* transaction_object = Tx_container.find tx_hash in
-                  match transaction_object with
-                  | Some transaction_object -> rpc_ok (Some transaction_object)
-                  | None ->
+                ~on_stateful:(fun (module Tx_container) ->
+                  let* tx_obj = Tx_container.find tx_hash in
+                  match tx_obj with
+                  | Some (Tx_queue_types.Evm transaction_object) ->
+                      rpc_ok (Some transaction_object)
+                  | Some (Tx_queue_types.Michelson _) | None ->
                       let* transaction_object =
                         Backend_rpc.Etherlink_block_storage.transaction_object
                           tx_hash
@@ -1564,10 +1575,7 @@ let dispatch_request (type f) ~websocket
               process_based_on_mode
                 mode
                 ~on_rpc:(inject_rpc_call config request module_)
-                ~on_stateful_michelson:(fun _ ->
-                  failwith
-                    "Unsupported JSONRPC method in Tezlink: txpoolContent")
-                ~on_stateful_evm:(fun (module Tx_container) ->
+                ~on_stateful:(fun (module Tx_container) ->
                   let* txpool_content = Tx_container.content () in
                   rpc_ok txpool_content)
             in
@@ -1700,9 +1708,9 @@ let dispatch_request (type f) ~websocket
   in
   Lwt.return JSONRPC.{return_value; id}
 
-let dispatch_private_request (type f) ~websocket
-    (rpc_server_family : f Rpc_types.rpc_server_family)
-    (rpc : Configuration.rpc) (_config : Configuration.t) (mode : f Mode.t)
+let dispatch_private_request ~websocket
+    (rpc_server_family : _ Rpc_types.rpc_server_family)
+    (rpc : Configuration.rpc) (_config : Configuration.t) (mode : Mode.t)
     ((module Backend_rpc : Services_backend_sig.S), _) ~block_production
     ({method_; parameters; id} : JSONRPC.request) :
     JSONRPC.return_response Lwt.t =
@@ -1801,7 +1809,8 @@ let dispatch_private_request (type f) ~websocket
             add_attrs (fun () -> Telemetry.Attributes.[Transaction.hash hash])) ;
           process_based_on_mode
             mode
-            ~on_stateful_evm:(fun (module Tx_container) ->
+            ~on_stateful:(fun tx_container ->
+              let (module Tx_container) = tx_container in
               let wait_confirmation, wait_confirmation_wakener = Lwt.wait () in
               let callback = function
                 | `Missing ->
@@ -1833,11 +1842,6 @@ let dispatch_private_request (type f) ~websocket
                       (Rpc_errors.transaction_rejected reason (Some hash))
               in
               return (wait_on_confirmation ()))
-            ~on_stateful_michelson:(fun _ ->
-              return
-              @@ failwith
-                   "Unsupported JSONRPC method in Tezlink: \
-                    Wait_transaction_confirmation")
             ~on_rpc:(fun _ ->
               return
               @@ failwith
@@ -1875,7 +1879,9 @@ let dispatch_private_request (type f) ~websocket
           let transaction = Ethereum_types.hex_encode_string raw_txn in
           process_based_on_mode
             mode
-            ~on_stateful_evm:(fun (module Tx_container) ->
+            ~on_stateful:(fun tx_container ->
+              let (module Tx_container) = tx_container in
+              let tx_obj = Tx_queue_types.Evm transaction_object in
               if wait_confirmation then
                 let wait_confirmation, wait_confirmation_wakener =
                   Lwt.wait ()
@@ -1885,8 +1891,8 @@ let dispatch_private_request (type f) ~websocket
                 in
                 let* tx_hash_res =
                   Tx_container.add
-                    ~next_nonce
-                    transaction_object
+                    ~next_nonce:(Tx_queue_types.Eth_nonce next_nonce)
+                    tx_obj
                     ~raw_tx:transaction
                     ~callback
                 in
@@ -1907,8 +1913,8 @@ let dispatch_private_request (type f) ~websocket
               else
                 let* tx_hash_res =
                   Tx_container.add
-                    ~next_nonce
-                    transaction_object
+                    ~next_nonce:(Tx_queue_types.Eth_nonce next_nonce)
+                    tx_obj
                     ~raw_tx:transaction
                 in
                 return
@@ -1920,10 +1926,6 @@ let dispatch_private_request (type f) ~websocket
             ~on_rpc:(fun _ ->
               return
               @@ failwith "Unsupported JSONRPC method in Rpc: injectTransaction")
-            ~on_stateful_michelson:(fun _ ->
-              return
-              @@ failwith
-                   "Unsupported JSONRPC method in Tezlink: injectTransaction")
         in
         build_with_input_and_lazy_output ~f module_ parameters
     | Method (Inject_tezlink_operation.Method, module_) ->
@@ -1938,16 +1940,10 @@ let dispatch_private_request (type f) ~websocket
                 Telemetry.Attributes.
                   [Transaction.hash (Tezos_types.Operation.hash_operation op)])) ;
           let* hash =
-            let* (module Tx_container) =
+            let* tx_container =
               match mode with
-              | Observer (Michelson_tx_container m)
-              | Sequencer (Michelson_tx_container m) ->
-                  return m
-              | Observer (Evm_tx_container _m) | Sequencer (Evm_tx_container _m)
-                ->
-                  failwith
-                    "Unsupported JSONRPC method in Etherlink: \
-                     injectTezlinkOperation"
+              | Observer tx_container | Sequencer tx_container ->
+                  return tx_container
               | Proxy _ ->
                   failwith
                     "Unsupported JSONRPC method in proxy: \
@@ -1956,9 +1952,13 @@ let dispatch_private_request (type f) ~websocket
                   failwith
                     "Unsupported JSONRPC method in Rpc: injectTezlinkOperation"
             in
+            let (module Tx_container) = tx_container in
+            let tx_obj = Tx_queue_types.Michelson op in
             Tx_container.add
-              ~next_nonce:(Ethereum_types.Qty op.first_counter)
-              op
+              ~next_nonce:
+                (Tx_queue_types.Tez_nonce
+                   {first = op.first_counter; length = op.length})
+              tx_obj
               ~raw_tx:(Ethereum_types.hex_of_bytes raw_op)
           in
           match hash with
@@ -2164,8 +2164,8 @@ let generic_dispatch ~service_name (rpc : Configuration.rpc) ctx dir path ~tick
       dispatch_handler ~service_name rpc ctx ~tick dispatch_request input
       |> Lwt_result.ok)
 
-let dispatch_public (type f) (rpc_server_family : f Rpc_types.rpc_server_family)
-    (rpc : Configuration.rpc) config (mode : f Mode.t) ctx dir ~tick =
+let dispatch_public (rpc_server_family : _ Rpc_types.rpc_server_family)
+    (rpc : Configuration.rpc) config (mode : Mode.t) ctx dir ~tick =
   generic_dispatch
     ~service_name:"public_rpc"
     rpc
@@ -2175,9 +2175,8 @@ let dispatch_public (type f) (rpc_server_family : f Rpc_types.rpc_server_family)
     ~tick
     (dispatch_request ~websocket:false rpc_server_family rpc config mode)
 
-let dispatch_private (type f)
-    (rpc_server_family : _ Rpc_types.rpc_server_family)
-    (rpc : Configuration.rpc) ~block_production config (mode : f Mode.t) ctx dir
+let dispatch_private (rpc_server_family : _ Rpc_types.rpc_server_family)
+    (rpc : Configuration.rpc) ~block_production config (mode : Mode.t) ctx dir
     ~tick =
   generic_dispatch
     ~service_name:"private_rpc"
@@ -2228,23 +2227,22 @@ let dispatch_websocket_private
     "/private/ws"
     (dispatch_private_websocket rpc_server_family ~block_production rpc)
 
-let directory (type f) ~(rpc_server_family : f Rpc_types.rpc_server_family)
-    (mode : f Mode.t) rpc config backend dir ~tick =
+let directory ~(rpc_server_family : _ Rpc_types.rpc_server_family)
+    (mode : Mode.t) rpc config backend dir ~tick =
   let db_liveness_check () =
     let open Lwt_result_syntax in
     let (module Backend : Services_backend_sig.S) = fst backend in
-    match rpc_server_family with
-    | Rpc_types.Multichain_sequencer_rpc_server -> return_unit
-    | Rpc_types.Single_chain_node_rpc_server f -> (
-        match f with
-        | EVM ->
-            let* _ = Backend.Etherlink_block_storage.current_block_number () in
-            return_unit
-        | Michelson ->
-            let* _ =
-              Backend.Tezlink.current_level `Main (`Head 0l) ~offset:0l
-            in
-            return_unit)
+    let check (type f) (rpc_server_family : f Rpc_types.rpc_server_family) =
+      match rpc_server_family with
+      | Rpc_types.Multichain_sequencer_rpc_server -> return_unit
+      | Rpc_types.Single_chain_node_rpc_server EVM ->
+          let* _ = Backend.Etherlink_block_storage.current_block_number () in
+          return_unit
+      | Rpc_types.Single_chain_node_rpc_server Michelson ->
+          let* _ = Backend.Tezlink.current_level `Main (`Head 0l) ~offset:0l in
+          return_unit
+    in
+    check rpc_server_family
   in
 
   dir |> version |> configuration config |> evm_mode config mode

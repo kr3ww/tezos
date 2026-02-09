@@ -63,8 +63,7 @@ end
 module Tx_queue = struct
   include Tx_queue
 
-  let start, Services_backend_sig.Evm_tx_container tx_container =
-    tx_container ~chain_family:EVM
+  let start, (tx_container : Services_backend_sig.tx_container) = tx_container
 
   let ( let**? ) v f =
     let open Lwt_result_syntax in
@@ -78,7 +77,12 @@ module Tx_queue = struct
     let txn = Craft.transfer ctx ~nonce ?to_ ~value ~data () in
     let tx_raw = Ethereum_types.hex_to_bytes txn in
     let*? tx_object = Transaction_object.decode tx_raw in
-    let+ res = Tx_container.add tx_object ~raw_tx:txn ~next_nonce:qnonce in
+    let+ res =
+      Tx_container.add
+        (Tx_queue_types.Evm tx_object)
+        ~raw_tx:txn
+        ~next_nonce:(Tx_queue_types.Eth_nonce qnonce)
+    in
     match res with
     | Ok _hash ->
         ctx.nonce <- Ethereum_types.Qty.next ctx.nonce ;

@@ -415,12 +415,15 @@ let call ~container infos rpc_node contract sender ?gas_limit ?nonce
         unit
   in
   let next_nonce = quantity_of_z sender.nonce in
-  let (Evm_node_lib_dev.Services_backend_sig.Evm_tx_container
-         (module Tx_container)) =
-    container
+  let (module Tx_container) =
+    (container : Evm_node_lib_dev.Services_backend_sig.tx_container)
   in
   let*? add_res =
-    Tx_container.add ~callback ~next_nonce transaction_object ~raw_tx
+    Tx_container.add
+      ~callback
+      ~next_nonce:(Evm_node_lib_dev.Tx_queue_types.Eth_nonce next_nonce)
+      (Evm_node_lib_dev.Tx_queue_types.Evm transaction_object)
+      ~raw_tx
   in
   let* () =
     match add_res with

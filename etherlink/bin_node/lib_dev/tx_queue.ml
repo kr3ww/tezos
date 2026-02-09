@@ -309,22 +309,17 @@ module Batch_injector = struct
     return_ok ()
 end
 
-module Tx_container
-    (Tx : Tx_queue_types.L2_transaction)
-    (ChainName : sig
-      val chain_name : string
-    end) =
-struct
+module Tx_queue = struct
   module Transaction_objects = struct
     open Ethereum_types
     module S = String.Hashtbl
 
-    type t = Tx.t S.t
+    type t = Tx_queue_types.transaction_object_t S.t
 
     let empty ~start_size = S.create start_size
 
     let add htbl tx_object =
-      let (Hash (Hex hash)) = Tx.hash_of_tx_object tx_object in
+      let (Hash (Hex hash)) = Tx_queue_types.hash_of_tx_object tx_object in
       S.replace htbl hash tx_object
 
     let mem htbl (Hash (Hex hash)) = S.mem htbl hash
@@ -427,11 +422,11 @@ struct
 
     let empty ~start_size = S.create start_size
 
-    let remove s a = S.remove s (Tx.address_to_string a)
+    let remove s a = S.remove s (Tx_queue_types.address_to_string a)
 
-    let find s a = S.find s (Tx.address_to_string a)
+    let find s a = S.find s (Tx_queue_types.address_to_string a)
 
-    let add s a i = S.replace s (Tx.address_to_string a) i
+    let add s a i = S.replace s (Tx_queue_types.address_to_string a) i
 
     let decrement s address =
       let current = find s address in
@@ -487,7 +482,7 @@ struct
 
     let encoding = Data_encoding.unit
 
-    let base = ["evm_node_worker"; "tx_queue"; ChainName.chain_name]
+    let base = ["evm_node_worker"; "tx_queue"; "l2"]
 
     let pp _fmt () = ()
 
@@ -496,9 +491,9 @@ struct
 
   module Request = struct
     type request = {
-      next_nonce : Ethereum_types.quantity;
+      next_nonce : Tx_queue_types.unified_nonce;
       payload : Ethereum_types.hex;
-      tx_object : Tx.t;
+      tx_object : Tx_queue_types.transaction_object_t;
       callback : callback;
     }
 
@@ -507,12 +502,15 @@ struct
       | Add_pending_callback :
           Ethereum_types.hash * [pending_variant | `Missing] variant_callback
           -> (unit, tztrace) t
-      | Find : {txn_hash : Ethereum_types.hash} -> (Tx.t option, tztrace) t
-      | Nonce : {
-          next_nonce : Ethereum_types.quantity;
-          address : Tx.address;
+      | Find : {
+          txn_hash : Ethereum_types.hash;
         }
-          -> (Ethereum_types.quantity, tztrace) t
+          -> (Tx_queue_types.transaction_object_t option, tztrace) t
+      | Nonce : {
+          next_nonce : Tx_queue_types.unified_nonce;
+          address : Tx_queue_types.unified_address;
+        }
+          -> (Tx_queue_types.unified_nonce, tztrace) t
       | Tick : {
           evm_node_endpoint : Services_backend_sig.endpoint;
         }
@@ -533,10 +531,10 @@ struct
           validate_tx :
             'a ->
             string ->
-            Tx.t ->
+            Tx_queue_types.transaction_object_t ->
             [`Keep of 'a | `Drop of string | `Stop] tzresult Lwt.t;
         }
-          -> ((string * Tx.t) list, tztrace) t
+          -> ((string * Tx_queue_types.transaction_object_t) list, tztrace) t
       | Confirm_transactions : {
           confirmed_txs : Ethereum_types.hash Seq.t;
           clear_pending_queue_after : bool;
@@ -650,11 +648,11 @@ struct
             ~title:"Nonce"
             (obj3
                (req "request" (constant "nonce"))
-               (req "next_nonce" Ethereum_types.quantity_encoding)
-               (req "address" Tx.address_encoding))
+               (req "next_nonce" Data_encoding.z)
+               (req "address" Tx_queue_types.address_encoding))
             (function
               | View (Nonce {next_nonce; address}) ->
-                  Some ((), next_nonce, address)
+                  Some ((), Tx_queue_types.nonce_to_z next_nonce, address)
               | _ -> None)
             (fun _ -> assert false);
           case
@@ -750,7 +748,7 @@ struct
             | `Refused -> "refused")
       | Clear -> fprintf fmt "Clear"
       | Nonce {next_nonce = _; address} ->
-          fprintf fmt "Nonce %s" (Tx.address_to_string address)
+          fprintf fmt "Nonce %s" (Tx_queue_types.address_to_string address)
       | Lock_transactions -> Format.fprintf fmt "Locking the transactions"
       | Unlock_transactions -> Format.fprintf fmt "Unlocking the transactions"
       | Is_locked -> Format.fprintf fmt "Checking if the tx queue is locked"
@@ -779,9 +777,15 @@ struct
 
     let uuid_seed = Random.get_state ()
 
-    let build_batch transactions =
+    let method_for_tx_object (state : Types.state) hash =
+      match Transaction_objects.find state.tx_object hash with
+      | Some tx_obj -> Tx_queue_types.forward_method tx_obj
+      | None ->
+          (* Fallback to the default forward batch method *)
+          Rpc_encodings.Send_raw_transaction.method_
+
+    let build_batch ~(state : Types.state) transactions =
       let module M = Map.Make (String) in
-      let module Fb = Tx.Forward_batch in
       let rev_batch, hashes =
         Seq.fold_left
           (fun (rev_batch, hashes) {hash; payload; _} ->
@@ -792,13 +796,16 @@ struct
             let req_id =
               Uuidm.(v4_gen uuid_seed () |> to_string ~upper:false)
             in
+            let method_ = method_for_tx_object state hash in
             let txn =
               Rpc_encodings.JSONRPC.
                 {
-                  method_ = Fb.method_;
+                  method_;
                   parameters =
                     Some
-                      (Data_encoding.Json.construct Fb.input_encoding payload);
+                      (Data_encoding.Json.construct
+                         Rpc_encodings.Send_raw_transaction.input_encoding
+                         payload);
                   id = Some (Id_string req_id);
                 }
             in
@@ -864,8 +871,7 @@ struct
             | Some tx_object ->
                 select
                   (hash :: rev_hashes)
-                  ((raw_tx, Tx.to_transaction_object_t tx_object)
-                  :: rev_selected)
+                  ((raw_tx, tx_object) :: rev_selected)
                   rest)
       in
       let* rev_hashes, rev_selected = select [] [] seq in
@@ -878,7 +884,7 @@ struct
       else
         match evm_node_endpoint with
         | Services_backend_sig.Rpc base ->
-            let batch, hashes = build_batch transactions in
+            let batch, hashes = build_batch ~state transactions in
             let*! () =
               Tx_queue_events.injecting_transactions (List.length batch)
             in
@@ -892,7 +898,7 @@ struct
                   on_timeout = (if keep_alive then `Retry_forever else `Fail);
                 }
             in
-            let batch, hashes = build_batch transactions in
+            let batch, hashes = build_batch ~state transactions in
             let*! () =
               Tx_queue_events.injecting_transactions (List.length batch)
             in
@@ -1020,25 +1026,25 @@ struct
         | `Dropped ->
             let* () =
               Tx_queue_events.transaction_dropped
-                (Tx.hash_of_tx_object tx_object)
+                (Tx_queue_types.hash_of_tx_object tx_object)
             in
             return
             @@ Address_nonce.remove
                  state.address_nonce
                  ~addr
                  ~nonce:tx_nonce
-                 ~rm:Tx.bitset_remove_nonce
+                 ~rm:Tx_queue_types.bitset_remove_nonce
         | `Confirmed ->
             let* () =
               Tx_queue_events.transaction_confirmed
-                (Tx.hash_of_tx_object tx_object)
+                (Tx_queue_types.hash_of_tx_object tx_object)
             in
             return
             @@ Address_nonce.confirm_nonce
                  state.address_nonce
                  ~addr
                  ~nonce:tx_nonce
-                 ~next:Tx.next_nonce
+                 ~next:Tx_queue_types.next_nonce
       in
       let* () =
         match res with
@@ -1047,10 +1053,10 @@ struct
       in
       Transactions_per_addr.decrement
         state.tx_per_address
-        (Tx.from_address_of_tx_object tx_object) ;
+        (Tx_queue_types.from_address_of_tx_object tx_object) ;
       Transaction_objects.remove
         state.tx_object
-        (Tx.hash_of_tx_object tx_object) ;
+        (Tx_queue_types.hash_of_tx_object tx_object) ;
       Lwt.dont_wait
         (fun () -> caller_callback (reason :> all_variant))
         (fun exn ->
@@ -1067,22 +1073,22 @@ struct
         | `Accepted ->
             Pending_transactions.add
               state.pending
-              (Tx.hash_of_tx_object tx_object)
+              (Tx_queue_types.hash_of_tx_object tx_object)
               pending_callback ;
             return_ok_unit
         | `Refused ->
             Transactions_per_addr.decrement
               state.tx_per_address
-              (Tx.from_address_of_tx_object tx_object) ;
+              (Tx_queue_types.from_address_of_tx_object tx_object) ;
             Transaction_objects.remove
               state.tx_object
-              (Tx.hash_of_tx_object tx_object) ;
+              (Tx_queue_types.hash_of_tx_object tx_object) ;
             return
             @@ Address_nonce.remove
                  state.address_nonce
                  ~addr
                  ~nonce:tx_nonce
-                 ~rm:Tx.bitset_remove_nonce
+                 ~rm:Tx_queue_types.bitset_remove_nonce
       in
       let* () =
         match res with
@@ -1099,11 +1105,12 @@ struct
     let add_tx_to_queue state
         {next_nonce; payload; tx_object; callback = caller_callback} =
       let open Lwt_result_syntax in
-      Tx_watcher.notify (Tx.hash_of_tx_object tx_object) ;
+      Tx_watcher.notify (Tx_queue_types.hash_of_tx_object tx_object) ;
       let addr =
-        Tx.address_to_string (Tx.from_address_of_tx_object tx_object)
+        Tx_queue_types.address_to_string
+          (Tx_queue_types.from_address_of_tx_object tx_object)
       in
-      let tx_nonce = Tx.nonce_of_tx_object tx_object in
+      let tx_nonce = Tx_queue_types.nonce_of_tx_object tx_object in
       let pending_callback =
         pending_callback state ~tx_nonce ~addr ~tx_object ~caller_callback
       in
@@ -1117,30 +1124,35 @@ struct
           ~caller_callback
       in
       let*! () =
-        Tx_queue_events.add_transaction (Tx.hash_of_tx_object tx_object)
+        Tx_queue_events.add_transaction
+          (Tx_queue_types.hash_of_tx_object tx_object)
       in
       Transactions_per_addr.increment
         state.tx_per_address
-        (Tx.from_address_of_tx_object tx_object) ;
+        (Tx_queue_types.from_address_of_tx_object tx_object) ;
       Transaction_objects.add state.tx_object tx_object ;
-      let (Qty next_nonce) = next_nonce in
+      let next_nonce_z = Tx_queue_types.nonce_to_z next_nonce in
       let*? () =
         Address_nonce.add
           state.address_nonce
           ~addr
-          ~next_nonce
+          ~next_nonce:next_nonce_z
           ~nonce:tx_nonce
-          ~add:Tx.bitset_add_nonce
+          ~add:Tx_queue_types.bitset_add_nonce
       in
       Queue.add
-        {hash = Tx.hash_of_tx_object tx_object; payload; queue_callback}
+        {
+          hash = Tx_queue_types.hash_of_tx_object tx_object;
+          payload;
+          queue_callback;
+        }
         state.queue ;
       return_unit
 
     let inject (state : state)
         {next_nonce; payload; tx_object; callback = caller_callback} =
       let open Lwt_result_syntax in
-      let hash = Tx.hash_of_tx_object tx_object in
+      let hash = Tx_queue_types.hash_of_tx_object tx_object in
       if Transaction_objects.mem state.tx_object hash then
         (* The transaction object is already known, we have nothing to do *)
         let*! () = Tx_queue_events.transaction_already_present hash in
@@ -1151,7 +1163,7 @@ struct
         let nb_txs_in_queue =
           Transactions_per_addr.find
             state.tx_per_address
-            (Tx.from_address_of_tx_object tx_object)
+            (Tx_queue_types.from_address_of_tx_object tx_object)
         in
         match nb_txs_in_queue with
         | Some i when i >= state.config.tx_per_addr_limit ->
@@ -1160,8 +1172,8 @@ struct
                 ~address:
                   (Ethereum_types.hex_to_string
                      (Ethereum_types.Hex
-                        (Tx.address_to_string
-                           (Tx.from_address_of_tx_object tx_object))))
+                        (Tx_queue_types.address_to_string
+                           (Tx_queue_types.from_address_of_tx_object tx_object))))
             in
             return
               (Error
@@ -1315,14 +1327,14 @@ struct
           return_unit
       | Nonce {next_nonce; address} ->
           protect @@ fun () ->
-          let (Qty next_nonce) = next_nonce in
+          let next_nonce_z = Tx_queue_types.nonce_to_z next_nonce in
           let*? next_gap =
             Address_nonce.next_gap
               state.address_nonce
-              ~addr:(Tx.address_to_string address)
-              ~next_nonce
+              ~addr:(Tx_queue_types.address_to_string address)
+              ~next_nonce:next_nonce_z
           in
-          return @@ Ethereum_types.Qty next_gap
+          return @@ Tx_queue_types.nonce_of_z next_gap
       | Lock_transactions ->
           protect @@ fun () -> return (lock_transactions state)
       | Unlock_transactions ->
@@ -1334,15 +1346,16 @@ struct
             String.Hashtbl.fold
               (fun hash value acc ->
                 match lookup_fn hash value with
-                | Some (obj : Tx.t) ->
+                | Some (obj : Tx_queue_types.transaction_object_t) ->
                     let existing_nonce_map =
-                      Tx.AddressMap.find_opt
-                        (Tx.from_address_of_tx_object obj)
+                      Tx_queue_types.AddressMap.find_opt
+                        (Tx_queue_types.from_address_of_tx_object obj)
                         acc
                       |> Option.value ~default:Ethereum_types.NonceMap.empty
                     in
                     let tx_nonce_opt =
-                      Tx.nonce_of_tx_object obj |> Tx.nonce_to_z_opt
+                      Tx_queue_types.nonce_of_tx_object obj
+                      |> Tx_queue_types.nonce_to_z_opt
                     in
                     let updated_nonce_map =
                       match tx_nonce_opt with
@@ -1353,8 +1366,8 @@ struct
                             existing_nonce_map
                       | None -> existing_nonce_map
                     in
-                    Tx.AddressMap.add
-                      (Tx.from_address_of_tx_object obj)
+                    Tx_queue_types.AddressMap.add
+                      (Tx_queue_types.from_address_of_tx_object obj)
                       updated_nonce_map
                       acc
                 | None -> acc)
@@ -1367,7 +1380,7 @@ struct
             process_transactions
               state.pending
               (fun hash _v -> String.Hashtbl.find_opt state.tx_object hash)
-              Tx.AddressMap.empty
+              Tx_queue_types.AddressMap.empty
           in
 
           (* Process tx_object separately to collect the queued (unmatched) transactions *)
@@ -1376,10 +1389,10 @@ struct
               state.tx_object
               (fun hash obj ->
                 if String.Hashtbl.mem state.pending hash then None else Some obj)
-              Tx.AddressMap.empty
+              Tx_queue_types.AddressMap.empty
           in
 
-          return (Tx.make_txpool ~pending ~queued)
+          return (Tx_queue_types.make_txpool ~pending ~queued)
       | Pop_transactions {validation_state; validate_tx} ->
           protect @@ fun () ->
           if is_locked state then return []
@@ -1469,9 +1482,11 @@ struct
     let on_close _ = Lwt.return_unit
   end
 
-  type address = Tx.address
+  type address = Tx_queue_types.unified_address
 
-  type transaction_object = Tx.t
+  type transaction_object = Tx_queue_types.transaction_object_t
+
+  type nonce = Tx_queue_types.unified_nonce
 
   let table = Worker.create_table Queue
 
@@ -1484,7 +1499,7 @@ struct
   let () =
     register_error_kind
       `Permanent
-      ~id:(Format.sprintf "tx_queue_%s_is_closed" ChainName.chain_name)
+      ~id:"tx_queue_l2_is_closed"
       ~title:"Tx_queue_is_closed"
       ~description:"Failed to add a request to the Tx queue, it's closed."
       Data_encoding.unit
@@ -1542,7 +1557,7 @@ struct
     let open Lwt_result_syntax in
     let* res = inject ?callback ~next_nonce tx_object raw_tx in
     match res with
-    | Ok () -> return (Ok (Tx.hash_of_tx_object tx_object))
+    | Ok () -> return (Ok (Tx_queue_types.hash_of_tx_object tx_object))
     | Error errs -> return (Error errs)
 
   let add_pending_callback hash ~callback =
@@ -1654,30 +1669,15 @@ struct
     return_unit
 end
 
-module Eth_tx_container =
-  Tx_container
-    (Tx_queue_types.Eth_transaction_object)
-    (struct
-      let chain_name = "etherlink"
-    end)
-
-module Tezlink_tx_container =
-  Tx_container
-    (Tx_queue_types.Tezlink_operation)
-    (struct
-      let chain_name = "tezlink"
-    end)
-
-let tx_container (type f) ~(chain_family : f L2_types.chain_family) :
-    _ * f Services_backend_sig.tx_container =
-  match chain_family with
-  | EVM ->
-      ( Eth_tx_container.start,
-        Services_backend_sig.Evm_tx_container (module Eth_tx_container) )
-  | Michelson ->
-      ( Tezlink_tx_container.start,
-        Services_backend_sig.Michelson_tx_container
-          (module Tezlink_tx_container) )
+let tx_container :
+    (config:Configuration.tx_queue ->
+    keep_alive:bool ->
+    timeout:float ->
+    start_injector_worker:bool ->
+    unit ->
+    unit tzresult Lwt.t)
+    * Services_backend_sig.tx_container =
+  (Tx_queue.start, (module Tx_queue))
 
 module Internal_for_tests = struct
   module Nonce_bitset = Nonce_bitset

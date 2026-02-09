@@ -13,8 +13,8 @@ type local_node_info = {
 }
 
 (** Available modes. *)
-type 'f t =
-  | Sequencer : 'a Services_backend_sig.tx_container -> 'a t
-  | Observer : 'a Services_backend_sig.tx_container -> 'a t
-  | Proxy : 'a Services_backend_sig.tx_container -> 'a t
-  | Rpc : local_node_info -> 'a t
+type t =
+  | Sequencer of Services_backend_sig.tx_container
+  | Observer of Services_backend_sig.tx_container
+  | Proxy of Services_backend_sig.tx_container
+  | Rpc of local_node_info
