@@ -38,7 +38,13 @@ module CLST_types : sig
 
   type finalize = unit
 
-  type clst_entrypoints = ((deposit, redeem) or_, finalize) or_
+  type staker_entrypoints = ((deposit, redeem) or_, finalize) or_
+
+  type register_delegate = nat * nat
+
+  type delegate_entrypoints = register_delegate
+
+  type clst_entrypoints = (staker_entrypoints, delegate_entrypoints) or_
 
   type transfer =
     ( address (* from_ *),
@@ -115,6 +121,7 @@ module CLST_types : sig
     | Deposit of deposit
     | Redeem of redeem
     | Finalize of finalize
+    | Register_delegate of register_delegate
     | Transfer of transfer
     | Approve of approve
     | Update_operators of update_operators
