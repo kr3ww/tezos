@@ -873,6 +873,7 @@ let test_dal_attestations_skip_list_insertion_bug () =
       ~number_of_slots
       ~number_of_lags
       ~lag_index:0
+      ~assert_singleton:()
       slot_index
   in
   let dal_content = {attestations} in
@@ -890,6 +891,7 @@ let test_dal_attestations_skip_list_insertion_bug () =
       ~number_of_slots
       ~number_of_lags
       ~lag_index:0
+      ~assert_singleton:()
       slot_index
   in
   let* () =
