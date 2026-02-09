@@ -16,13 +16,10 @@ set up the needed infrastructure, (s)he can use :ref:`delegation
 <staking_coins>`. Indeed, in Tezos, it is the :ref:`delegates<def_delegate_tallinn>`
 that may participate in consensus.
 However, at each level, not all delegates necessarily participate, and their participation weight may differ.
-The selection of the delegates' participation rights at a level is done by running a
-PRNG (pseudo-random number generator).
-The PRNG's :ref:`seeds <random_seed_tallinn>` are obtained from random
-data that are regularly produced and stored on the blockchain. Thus,
-the procedure is deterministic in that delegates' rights are uniquely
-determined from the seed; and it is random, in that its seed (and hence its results) cannot
-be predicted too much in advance.
+The selection of the delegates' participation rights at a level is done using the SWRR 
+(Smooth Weighted Round Robin) algorithm, which deterministically assigns rights based on stake. 
+Thus, the procedure is deterministic in that delegates' rights are uniquely
+determined from the stale distribution; the results are reproducible across all nodes.
 
 
 Delegation and Staking
@@ -134,8 +131,8 @@ during that time.
 Delegates' rights selection
 ---------------------------
 
-Tezos being proof-of-stake, the delegates' rights are selected at
-random based on their :doc:`baking power<baking_power>`. Let us detail
+Tezos being proof-of-stake, the delegates' rights are selected 
+based on their :doc:`baking power<baking_power>`. Let us detail
 the selection mechanism used in Tezos.
 
 .. _random_seed:
@@ -146,7 +143,8 @@ Random seed
 
 To each cycle is associated a random number called the
 seed. This seed is used within its cycle to generate pseudo-random
-values in the protocol, in particular for selecting delegates to participate in consensus.
+values for protocol features that require randomnes. The selection 
+of baking slot proposers, however, is deterministic and does not rely on the cycle seed.
 
 For more information on randomness generation, see :doc:`randomness-generation<randomness_generation>`.
 
@@ -158,30 +156,31 @@ For more information on randomness generation, see :doc:`randomness-generation<r
 Slot selection
 ^^^^^^^^^^^^^^
 
-Delegates' rights to participate are determined using the `alias
-method <https://en.wikipedia.org/wiki/Alias_method>`_, more precisely
-using `Vose's algorithm
-<https://web.archive.org/web/20131029203736/http://web.eecs.utk.edu/~vose/Publications/random.pdf>`_
-(see also `this more pedagogic description
-<https://www.keithschwarz.com/darts-dice-coins/>`_; the algorithm is the last one listed there).
-This algorithm samples from a discrete probability distribution, which is given by
-the :ref:`stakes<active_stake_tallinn>` of a specific cycle: the probability to sample a
-particular delegate is its stake in the cycle over the total stake
-in that cycle.
+Delegates' rights to participate are determined using SWRR (Smooth Weighted Round Robin), 
+a deterministic scheduling algorithm that ensures stake-proportional allocation with minimal variance.
 
-Concretely, the delegates' rights at a given level are expressed in terms of
-the (quantity of) *slots* that the delegate owns at that level.
-This quantity represents the delegate's weight in consensus.
-We note that, in the long run (that is, on average over many levels), the number of slots is proportional to its stake.
-The owner of a slot is obtained by sampling using the algorithm
-mentioned above.
-More precisely, given a level and a slot (which is just a non-negative integer),
-the mentioned algorithm is invoked to assign a delegate to the given slot.
-Its input is the probability distribution given by the stakes retained for the cycle to which the level belongs.
-And whenever the algorithm needs to draw a random value, this is obtained using a
-simple procedure which has as its initial state: the level, the
-:ref:`random seed<random_seed_tallinn>` for the cycle to which the
-level belongs, and the slot.
+SWRR maintains a credit system for each delegate and distributes baking rights fairly across cycles.
+
+The algorithm precomputes the proposer sequence for ``round 0`` of all levels in a cycle as follows. 
+For each delegate, a credit value is maintained and initialized to zero for newly activated delegates. 
+For each level in the cycle, every delegate's credit is incremented by its stake. The delegate 
+with the highest credit is selected as the proposer for that level's ``round 0``, and its credit 
+is decremented by the total stake of all delegates. This process is repeated for all levels in 
+the cycle, producing the complete ``round 0`` proposer sequence.
+
+For rounds higher than 0, the proposer is obtained by applying a deterministic cyclic shift 
+to the ``round 0`` sequence. Specifically, the proposer at ``(level, round r)`` is derived by shifting 
+the ``round 0`` sequence forward by ``3 * r`` positions.
+
+This approach ensures that, over a cycle, each delegate receives a number of ``round 0`` baking 
+rights that closely tracks their stake share, with deviation bounded to within ±1 of the 
+ideal allocation. Unlike random sampling methods, SWRR distributes rights evenly throughout 
+the cycle, reducing clustering and providing more predictable allocation, particularly for 
+delegates with smaller stakes.
+
+State is preserved across cycle boundaries. Delegates who were under-allocated in one cycle 
+retain their accumulated credits and are compensated in subsequent cycles, while new delegates 
+start with zero credit.
 
 
 .. _ps_constants:
