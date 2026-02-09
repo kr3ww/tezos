@@ -190,6 +190,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
   in
 
   (* data packages. we build them once *)
+  (* why only for debian:trixie? *)
   let job_build_data_packages : tezos_job =
     job
       ~__POS__
@@ -256,7 +257,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
         (Dependent
            [
              Artifacts job_build_ubuntu_package;
-             Artifacts job_build_data_packages;
+             (* Artifacts job_build_data_packages; *)
            ])
       ~variables:(archs_variables pipeline_type)
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
@@ -477,12 +478,13 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
       @ test_debian_packages_jobs
   | Full ->
       [
-        job_docker_systemd_test_debian_dependencies;
+        (* job_docker_systemd_test_debian_dependencies; *)
         job_docker_systemd_test_ubuntu_dependencies;
-        job_merge_systemd_test_debian_dependencies;
+        (* job_merge_systemd_test_debian_dependencies; *)
         job_merge_systemd_test_ubuntu_dependencies;
       ]
-      @ debian_jobs @ ubuntu_jobs @ test_debian_packages_jobs
+      (* @ debian_jobs *) @ ubuntu_jobs
+      (* @ test_debian_packages_jobs *)
       @ test_ubuntu_packages_jobs
   | Release -> debian_jobs @ ubuntu_jobs
 

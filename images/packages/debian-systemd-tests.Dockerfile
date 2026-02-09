@@ -23,3 +23,5 @@ RUN chown root:root /entrypoint.sh \
     && chmod 644 /etc/systemd/system/bash.service \
     && systemctl enable bash.service
 ENTRYPOINT ["/entrypoint.sh"]
+
+# apt-get install -y sudo gpg curl apt-utils debconf-utils procps jq in upgrade-systemd-test.sh

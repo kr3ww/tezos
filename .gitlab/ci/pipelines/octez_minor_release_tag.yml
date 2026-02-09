@@ -622,10 +622,8 @@ apt_repo_ubuntu:
   - gcp_not_interruptible
   needs:
   - oc.build-ubuntu
-  - oc.build-data_packages
   dependencies:
   - oc.build-ubuntu
-  - oc.build-data_packages
   timeout: 60 minutes
   before_script:
   - SCRIPT_STEP_BEGIN=$(date +%s)
