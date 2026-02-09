@@ -13,7 +13,14 @@ RELEASE=$2
 # For the upgrade script in the CI, we do not want debconf to ask questions
 export DEBIAN_FRONTEND=noninteractive
 
+# Notes
+# the apt-get below might be the one breaking the job
 apt-get update
+# all these apt packages should already be available
+# gpg curl jq in Dockerfile.debian
+# maybe sudo apt-utils debconf-utils procps can be installed in
+# images/packages/debian-systemd-tests.Dockerfile
+# is [sudo] really needed? we do install packages w/o it...
 apt-get install -y sudo gpg curl apt-utils debconf-utils procps jq
 
 # [preseed debconf]
