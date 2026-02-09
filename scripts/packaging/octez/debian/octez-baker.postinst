@@ -21,11 +21,14 @@ configure)
     chown tezos:tezos /var/tezos/.tezos-client
   else
     echoerr "Upgrading octez-baker from version $2 ( postinst )"
+    echoerr "[DEBUG baker postinst] daemon-reload next, then DEBHELPER"
   fi
 
   # Reload systemd if unit files changed during upgrade
   if [ -d /run/systemd/system ]; then
+    echoerr "[DEBUG baker postinst] about to daemon-reload"
     systemctl daemon-reload || true
+    echoerr "[DEBUG baker postinst] daemon-reload done"
   fi
   ;;
 *)
@@ -33,4 +36,6 @@ configure)
   ;;
 esac
 
+echoerr "[DEBUG baker postinst] about to run DEBHELPER block"
 #DEBHELPER#
+echoerr "[DEBUG baker postinst] DEBHELPER block completed successfully"

@@ -12,7 +12,11 @@ mkdir -p /var/run/octez-dal-node
 
 # Reload systemd if unit files changed during upgrade
 if [ -d /run/systemd/system ]; then
+  echo "[DEBUG dal-node postinst] about to daemon-reload"
   systemctl daemon-reload || true
+  echo "[DEBUG dal-node postinst] daemon-reload done"
 fi
 
+echo "[DEBUG dal-node postinst] about to run DEBHELPER block"
 #DEBHELPER#
+echo "[DEBUG dal-node postinst] DEBHELPER block completed successfully"

@@ -39,6 +39,7 @@ configure)
     fi
   else
     echo "Upgrading octez-node from version $2 ( postinst )"
+    echo "[DEBUG node postinst] daemon-reload next, then DEBHELPER"
   fi
 
   # setup log directory (on fresh install AND upgrade)
@@ -49,7 +50,9 @@ configure)
 
   # Reload systemd if unit files changed during upgrade
   if [ -d /run/systemd/system ]; then
+    echo "[DEBUG node postinst] about to daemon-reload"
     systemctl daemon-reload || true
+    echo "[DEBUG node postinst] daemon-reload done"
   fi
   ;;
 *)
@@ -57,4 +60,6 @@ configure)
   ;;
 esac
 
+echo "[DEBUG node postinst] about to run DEBHELPER block"
 #DEBHELPER#
+echo "[DEBUG node postinst] DEBHELPER block completed successfully"
