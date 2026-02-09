@@ -30,6 +30,7 @@ module CLST_contract = struct
     | Balance_too_low of Destination.t * nat * nat
     | Amount_too_large of Destination.t * nat
     | Only_owner_can_change_operator of Destination.t * Destination.t
+    | Contract_is_not_a_delegate of Destination.t
 
   let is_implicit : Destination.t -> bool = function
     | Destination.Contract (Contract.Implicit _) -> true
@@ -527,13 +528,41 @@ module CLST_contract = struct
     let ctxt = Local_gas_counter.update_context gas_counter outdated_ctxt in
     return (Script_list.of_list [op], storage, [], ctxt)
 
+  let execute_register_delegate (ctxt, (step_constants : step_constants))
+      ( edge_of_clst_staking_over_baking_millionth,
+        ratio_of_clst_staking_over_direct_staking_billionth )
+      (storage : Clst_contract_storage.t) :
+      entrypoint_execution_result tzresult Lwt.t =
+    let open Lwt_result_syntax in
+    let* pkh =
+      match step_constants.sender with
+      | Contract (Implicit pkh) ->
+          let* is_delegate = Contract.is_delegate ctxt pkh in
+          let*? () =
+            error_unless
+              is_delegate
+              (Contract_is_not_a_delegate step_constants.sender)
+          in
+          return pkh
+      | sender -> tzfail (Non_implicit_contract sender)
+    in
+    let* ctxt =
+      Clst_contract_storage.register_delegate
+        ctxt
+        ~delegate:pkh
+        ~edge_of_clst_staking_over_baking_millionth
+        ~ratio_of_clst_staking_over_direct_staking_billionth
+    in
+    return (Script_list.empty, storage, [], ctxt)
+
   let execute_with_wrapped_storage (ctxt, (step_constants : step_constants))
       (value : arg) (storage : Clst_contract_storage.t) =
     match entrypoint_from_arg value with
     | Deposit () -> execute_deposit (ctxt, step_constants) () storage
     | Redeem amount -> execute_redeem (ctxt, step_constants) amount storage
     | Finalize () -> execute_finalize (ctxt, step_constants) () storage
-    | Register_delegate _parameters -> assert false
+    | Register_delegate parameters ->
+        execute_register_delegate (ctxt, step_constants) parameters storage
     | Transfer transfer ->
         execute_transfer (ctxt, step_constants) transfer storage
     | Approve approvals ->
@@ -825,4 +854,20 @@ let () =
           Some (sender, owner)
       | _ -> None)
     (fun (sender, owner) ->
-      CLST_contract.Only_owner_can_change_operator (sender, owner))
+      CLST_contract.Only_owner_can_change_operator (sender, owner)) ;
+  register_error_kind
+    `Branch
+    ~id:"clst.contract_is_not_a_delegate"
+    ~title:"Contract is not a delegate"
+    ~description:"A non-delegate contract cannot register on CLST contract"
+    ~pp:(fun ppf address ->
+      Format.fprintf
+        ppf
+        "Contract %a is not a delegate, it cannot register to CLST"
+        Destination.pp
+        address)
+    Data_encoding.(obj1 (req "address" Destination.encoding))
+    (function
+      | CLST_contract.Contract_is_not_a_delegate address -> Some address
+      | _ -> None)
+    (fun address -> CLST_contract.Contract_is_not_a_delegate address)

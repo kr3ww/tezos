@@ -161,3 +161,29 @@ let set_account_operator_allowance context storage ~owner ~spender new_allowance
       storage.operators_table
   in
   return ({storage with operators_table}, context)
+
+let register_delegate ctxt ~delegate ~edge_of_clst_staking_over_baking_millionth
+    ~ratio_of_clst_staking_over_direct_staking_billionth =
+  let open Lwt_result_syntax in
+  let edge_of_clst_staking_over_baking_millionth =
+    Script_int.to_zint edge_of_clst_staking_over_baking_millionth
+  in
+  let ratio_of_clst_staking_over_direct_staking_billionth =
+    Script_int.to_zint ratio_of_clst_staking_over_direct_staking_billionth
+  in
+  let*? parameters =
+    if
+      not
+        (Z.fits_int32 edge_of_clst_staking_over_baking_millionth
+        || Z.fits_int32 ratio_of_clst_staking_over_direct_staking_billionth)
+    then
+      Result_syntax.tzfail
+        Clst_delegates_parameters_repr.Invalid_clst_delegates_parameters
+    else
+      Clst_delegates_parameters_repr.make
+        ~edge_of_clst_staking_over_baking_millionth:
+          (Z.to_int32 edge_of_clst_staking_over_baking_millionth)
+        ~ratio_of_clst_staking_over_direct_staking_billionth:
+          (Z.to_int32 ratio_of_clst_staking_over_direct_staking_billionth)
+  in
+  Alpha_context.Clst.Delegates.register_update ctxt delegate parameters
