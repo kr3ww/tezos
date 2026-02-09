@@ -5,7 +5,15 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* A compact representation of multiple DAL attestations at different lags. *)
+(* A compact representation of multiple DAL attestations at different lags.
+
+┌──────────────────────┬─────────────────────────────────────────────────┐
+│   PREFIX             │            DATA SECTION                         │
+│  (n_lags)            │   (variable, only non-empty lags)               │
+│  non-empty lags flag │   a chunk of [nb slots] bits per non-empty lag  │
+└──────────────────────┴─────────────────────────────────────────────────┘
+
+*)
 type t = Bitset.t
 
 let encoding = Bitset.encoding
