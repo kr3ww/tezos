@@ -12,10 +12,6 @@ type t =
   * string option
   * Uri.t option
   * Media_type.Command_line.t option
-  * bool
-  * bool
-  * bool
-  * bool option
 
 let default_media_type =
   Media_type.Command_line.Json (* Media_type.Command_line.Binary *)
@@ -44,16 +40,46 @@ let base_dir_arg () =
          default_base_dir)
     (string_parameter ())
 
+let rpc_listen_addr_arg () =
+  Tezos_clic.arg
+    ~long:"rpc-addr"
+    ~placeholder:"ADDR:PORT"
+    ~doc:
+      "The URL at which this RPC server instance can be reached. Note that: as \
+       a local RPC server is handled by the node itself, calling computational \
+       intensive RPCs can affect the performances of the node."
+    (string_parameter ())
+
+let external_rpc_listen_addr_arg () =
+  Tezos_clic.arg
+    ~long:"external-rpc-addr"
+    ~placeholder:"ADDR:PORT"
+    ~doc:"The URL at which this external RPC server instance can be reached."
+    (string_parameter ())
+
+let db_name_arg () =
+  Tezos_clic.default_arg
+    ~long:"db-name"
+    ~placeholder:"name"
+    ~doc:"name of the db prefixed by the db scheme such as <sqlit3:db.sqlite>"
+    ~default:"db.sqlite"
+    (string_parameter ())
+
+let watched_address_arg () =
+  Tezos_clic.multiple_arg
+    ~long:"watched-address"
+    ~placeholder:"PKH"
+    ~doc:
+      "Public key hash of the account to index, also index delegator and \
+       staker accounts if any. May be used multiple times"
+    (string_parameter ())
+
 let global_options () =
-  Tezos_clic.args8
+  Tezos_clic.args4
     (base_dir_arg ())
     (config_file_arg ())
     (endpoint_arg ())
     (media_type_arg ())
-    (timings_switch ())
-    (better_errors ())
-    (log_requests_switch ())
-    (log_coloring ())
 
 let clic_commands ~base_dir ~config_commands ~builtin_commands ~other_commands
     ~require_auth =
@@ -63,3 +89,29 @@ let clic_commands ~base_dir ~config_commands ~builtin_commands ~other_commands
     ~builtin_commands
     ~other_commands
     ~require_auth
+
+type config = {
+  basedir : string;
+  rpc_addr : Uri.t option;
+  db_name : string;
+  watched_addresses : Signature.Public_key_hash.Set.t;
+}
+
+let get_config basedir rpc_listen_addr external__rpc_listen_addr db_name
+    watched_addresses : config =
+  let rpc_addr =
+    match (rpc_listen_addr, external__rpc_listen_addr) with _ -> None
+  in
+  let watched_addresses =
+    match watched_addresses with
+    | None -> Signature.Public_key_hash.Set.empty
+    | Some watched_addresses ->
+        List.fold_left
+          (fun acc address ->
+            match Signature.Public_key_hash.of_b58check_opt address with
+            | Some pkh -> Signature.Public_key_hash.Set.add pkh acc
+            | None -> acc)
+          Signature.Public_key_hash.Set.empty
+          watched_addresses
+  in
+  {basedir; rpc_addr; db_name; watched_addresses}
