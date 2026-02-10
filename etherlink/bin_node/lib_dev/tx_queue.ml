@@ -1262,7 +1262,14 @@ struct
                     (fun ({hash; _} as txn : queue_request) -> (hash, txn))
                     transactions_to_inject)) ;
           state.queue <- Queue.of_seq remaining_transactions ;
-
+          let*! _ =
+            if not (Seq.is_empty remaining_transactions) then
+              let*! _pushed =
+                Worker.Queue.push_request self (Tick {evm_node_endpoint})
+              in
+              return_unit
+            else return_unit
+          in
           Lwt.dont_wait
             (fun () ->
               let open Lwt_syntax in
@@ -1294,7 +1301,6 @@ struct
                       return_unit)
                     transactions_to_inject)
             ignore ;
-
           return_unit
       | Injection_confirmation {txn_hash; status} ->
           Lwt_result.ok (injection_confirmation state txn_hash status)

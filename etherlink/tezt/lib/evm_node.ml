@@ -608,6 +608,11 @@ let wait_for_tx_queue_add_transaction ?timeout ?hash evm_node =
   | Some hash -> if found_hash = hash then Some found_hash else None
   | None -> Some found_hash
 
+let wait_for_tx_queue_add_n_transactions ?timeout evm_node n =
+  wait_for_event ?timeout evm_node ~event:"tx_queue_add_transaction.v0"
+  @@ Daemon.n_events n
+  @@ fun json -> Some JSON.(json |> as_string)
+
 let wait_for_tx_queue_transaction_confirmed ?timeout ?hash evm_node =
   wait_for_event ?timeout evm_node ~event:"tx_queue_transaction_confirmed.v0"
   @@ fun json ->
@@ -626,6 +631,11 @@ let wait_for_tx_queue_transaction_dropped ?timeout ?hash evm_node =
 
 let wait_for_tx_queue_injecting_transaction ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"tx_queue_injecting_transaction.v0"
+  @@ fun json -> JSON.(json |> as_int |> Option.some)
+
+let wait_for_tx_queue_injecting_n_tx_batch ?timeout evm_node n =
+  wait_for_event ?timeout evm_node ~event:"tx_queue_injecting_transaction.v0"
+  @@ Daemon.n_events n
   @@ fun json -> JSON.(json |> as_int |> Option.some)
 
 let wait_for_tx_queue_cleared ?timeout evm_node =

@@ -609,6 +609,21 @@ let send_raw_transaction ?websocket ~raw_tx evm_node =
        (fun response -> Evm_node.extract_result response |> JSON.as_string)
        response
 
+let send_raw_transaction_batch ?websocket ~raw_tx_list evm_node =
+  let* response_list =
+    Evm_node.batch_jsonrpc ?websocket evm_node
+    @@ List.map
+         (fun raw_tx -> Request.eth_sendRawTransaction ~raw_tx)
+         raw_tx_list
+  in
+  let result_list =
+    List.map
+      (decode_or_error (fun response ->
+           Evm_node.extract_result response |> JSON.as_string))
+      response_list
+  in
+  return @@ List.map (fun result -> return result) result_list
+
 let eth_send_raw_transaction_sync ?websocket ~raw_tx ?(timeout = 0)
     ?(block = Latest) evm_node =
   let* response =

@@ -247,6 +247,14 @@ val send_raw_transaction :
   Evm_node.t ->
   (string, error) result Lwt.t
 
+(** [send_raw_transaction_batch ~raw_tx_list evm_node] calls [eth_sendRawTransaction]
+    with each [raw_tx_list] elements as argument. *)
+val send_raw_transaction_batch :
+  ?websocket:Websocket.t ->
+  raw_tx_list:string list ->
+  Evm_node.t ->
+  (string, error) result Lwt.t list Lwt.t
+
 (** [eth_send_raw_transaction_sync ~raw_tx evm_node] calls
     [eth_sendRawTransactionSync] with [raw_tx] as argument. *)
 val eth_send_raw_transaction_sync :
