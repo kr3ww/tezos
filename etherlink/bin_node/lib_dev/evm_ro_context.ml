@@ -215,8 +215,17 @@ struct
     let get_state
         ?(block = Ethereum_types.Block_parameter.Block_parameter Latest) () =
       let open Lwt_result_syntax in
-      let* hash = find_irmin_hash Ctxt.ctxt block in
-      get_evm_state Ctxt.ctxt hash
+      match block with
+      | Block_parameter Pending -> (
+          let*! pending_state = Evm_context.pending_state () in
+          match pending_state with
+          | Some state -> return state
+          | None ->
+              let* hash = find_irmin_hash Ctxt.ctxt (Block_parameter Latest) in
+              get_evm_state Ctxt.ctxt hash)
+      | _ ->
+          let* hash = find_irmin_hash Ctxt.ctxt block in
+          get_evm_state Ctxt.ctxt hash
 
     let read = read
 
@@ -714,7 +723,7 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
             failwith "Block %a not found" Ethereum_types.pp_block_hash hash
         | Some block -> return block
 
-      let block_receipts level =
+      let block_receipts_of_level level =
         let open Lwt_result_syntax in
         Evm_store.use ctxt.store @@ fun conn ->
         let* found = Evm_store.Blocks.find_hash_of_number conn (Qty level) in
@@ -741,13 +750,39 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
         | _ ->
             Evm_store.Transactions.receipts_of_block_range ?mask conn start len
 
-      let transaction_receipt hash =
+      let find_receipt_in_store hash =
         Evm_store.use ctxt.store @@ fun conn ->
         Evm_store.Transactions.find_receipt conn hash
 
       let transaction_object hash =
         Evm_store.use ctxt.store @@ fun conn ->
         Evm_store.Transactions.find_object conn hash
+
+      let block_receipts block_param =
+        let open Lwt_result_syntax in
+        match block_param with
+        | Ethereum_types.Block_parameter.Pending ->
+            Evm_store.use ctxt.store Evm_store.Pending_receipts.find_all
+        | Latest | Finalized | Earliest | Number _ ->
+            let* (Ethereum_types.Qty n) =
+              block_param_to_block_number
+                ~chain_family:L2_types.EVM
+                (Block_parameter block_param)
+            in
+            block_receipts_of_level n
+
+      let transaction_receipt ?block_param tx_hash =
+        let open Lwt_result_syntax in
+        match block_param with
+        | Some Ethereum_types.Block_parameter.Pending -> (
+            let* pending =
+              Evm_store.use ctxt.store @@ fun conn ->
+              Evm_store.Pending_receipts.find_receipt conn tx_hash
+            in
+            match pending with
+            | Some receipt -> return (Some receipt)
+            | None -> find_receipt_in_store tx_hash)
+        | _ -> find_receipt_in_store tx_hash
     end
 
     (* Overwrite Etherlink Tracer using the new Etherlink_block_storage *)

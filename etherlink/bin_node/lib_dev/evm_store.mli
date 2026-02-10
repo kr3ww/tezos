@@ -293,6 +293,17 @@ module Pending_confirmations : sig
   val is_empty : conn -> bool tzresult Lwt.t
 end
 
+module Pending_receipts : sig
+  val store : conn -> Transaction_receipt.t -> unit tzresult Lwt.t
+
+  val find_all : conn -> Transaction_receipt.t list tzresult Lwt.t
+
+  val find_receipt :
+    conn -> Ethereum_types.hash -> Transaction_receipt.t option tzresult Lwt.t
+
+  val clear : conn -> unit tzresult Lwt.t
+end
+
 module L1_l2_levels_relationships : sig
   type t = {l1_level : int32; current_number : Ethereum_types.quantity}
 

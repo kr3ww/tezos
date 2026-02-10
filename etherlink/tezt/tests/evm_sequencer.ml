@@ -14827,6 +14827,102 @@ let test_evm_events_cleanup () =
             pp_print_string)
         l
 
+let test_pending_block_param_with_instant_confirmations () =
+  register_sandbox_with_observer
+    ~patch_config:
+      (Evm_node.patch_config_with_experimental_feature
+         ~preconfirmation_stream_enabled:true
+         ())
+    ~__FILE__
+    ~tags:["evm"; "pending"; "instant_confirmations"]
+    ~title:"Pending block parameter with instant confirmations"
+  @@ fun {sandbox; observer} ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let receiver = Eth_account.bootstrap_accounts.(1) in
+  let* gas_price = Rpc.get_gas_price sandbox in
+  let gas_price = Int32.to_int gas_price in
+  let*@ sender_balance_before =
+    Rpc.get_balance ~address:sender.address observer
+  in
+  let*@ receiver_balance_before =
+    Rpc.get_balance ~address:receiver.address observer
+  in
+  let*@ sender_nonce_before =
+    Rpc.get_transaction_count ~address:sender.address observer
+  in
+  let inclusion_promise = Evm_node.wait_for_inclusion observer in
+  let transfer_amount = Wei.of_eth_int 1 in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:sender.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int sender_nonce_before)
+      ~gas_price
+      ~gas:21_000
+      ~value:transfer_amount
+      ~address:receiver.address
+      ()
+  in
+  let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx observer in
+  let* _included_hash = inclusion_promise in
+  let*@ receiver_balance_pending =
+    Rpc.get_balance ~address:receiver.address ~block:Pending observer
+  in
+  Check.(
+    (Wei.to_string receiver_balance_pending
+    = Wei.to_string (Wei.( + ) receiver_balance_before transfer_amount))
+      string
+      ~error_msg:
+        "Receiver pending balance should reflect the transfer: expected %R, \
+         got %L") ;
+  let*@ sender_nonce_pending =
+    Rpc.get_transaction_count ~block:"pending" ~address:sender.address observer
+  in
+  Check.(
+    (sender_nonce_pending = Int64.add sender_nonce_before 1L)
+      int64
+      ~error_msg:
+        "Sender pending nonce should be incremented: expected %R, got %L") ;
+  let*@ receipt_opt = Rpc.get_transaction_receipt ~tx_hash observer in
+  let receipt =
+    match receipt_opt with
+    | Some r -> r
+    | None -> Test.fail "Expected pending receipt to be available"
+  in
+  Check.((receipt.status = true) bool ~error_msg:"Transaction should succeed") ;
+  let*@ _logs = Rpc.get_logs ~to_block:Pending observer in
+  let*@ _call_result =
+    Rpc.call ~to_:receiver.address ~data:"0x" ~block:Pending observer
+  in
+  let*@ _estimate =
+    Rpc.estimate_gas
+      [("from", `String sender.address); ("to", `String receiver.address)]
+      ~block:Pending
+      observer
+  in
+  let*@ sender_balance_latest =
+    Rpc.get_balance ~address:sender.address ~block:Latest observer
+  in
+  Check.(
+    (Wei.to_string sender_balance_latest = Wei.to_string sender_balance_before)
+      string
+      ~error_msg:
+        "Sender latest balance should be unchanged before block production: \
+         expected %R, got %L") ;
+  let*@ _ = produce_block sandbox in
+  let* () = Evm_node.wait_for_blueprint_applied observer 1 in
+  let*@ receiver_balance_final =
+    Rpc.get_balance ~address:receiver.address ~block:Latest observer
+  in
+  Check.(
+    (Wei.to_string receiver_balance_final
+    = Wei.to_string (Wei.( + ) receiver_balance_before transfer_amount))
+      string
+      ~error_msg:
+        "Receiver final balance should match pending balance: expected %R, got \
+         %L") ;
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -15011,4 +15107,5 @@ let () =
   test_eip3607_disabled_for_simulation [Alpha] ;
   test_fa_deposit_watchtower [Alpha] ;
   test_xtz_deposit_watchtower [Alpha] ;
-  test_evm_events_cleanup ()
+  test_evm_events_cleanup () ;
+  test_pending_block_param_with_instant_confirmations ()

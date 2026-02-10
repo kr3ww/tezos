@@ -84,7 +84,9 @@ let sequencer_key = EVM.make "/sequencer"
 let maximum_gas_per_transaction = EVM.make "/maximum_gas_per_transaction"
 
 module Accounts = struct
-  let accounts_path = World_state.make "/eth_accounts"
+  let accounts_subpath = "/eth_accounts"
+
+  let accounts_path = World_state.make accounts_subpath
 
   let info_path = "/info"
 
@@ -98,13 +100,14 @@ module Accounts = struct
 
   let storage_path = "/storage"
 
-  let account (Address (Hex s)) = accounts_path ^ "/" ^ s
+  let account ?(root = etherlink_root) (Address (Hex s)) =
+    root ^ accounts_subpath ^ "/" ^ s
 
-  let info address = account address ^ info_path
+  let info ?root address = account ?root address ^ info_path
 
-  let balance address = account address ^ balance_path
+  let balance ?root address = account ?root address ^ balance_path
 
-  let nonce address = account address ^ nonce_path
+  let nonce ?root address = account ?root address ^ nonce_path
 
   let code address = account address ^ code_path
 

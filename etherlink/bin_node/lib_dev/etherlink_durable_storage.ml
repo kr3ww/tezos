@@ -48,33 +48,33 @@ module AccountInfo = struct
         @@ Bytes.to_string b
 end
 
-let inspect_and_decode_opt_account read address =
+let inspect_and_decode_opt_account ?root read address =
   inspect_durable_and_decode_opt
     read
-    (Durable_storage_path.Accounts.info address)
+    (Durable_storage_path.Accounts.info ?root address)
     AccountInfo.decode_exn
 
-let balance read address =
+let balance ?root read address =
   let open Lwt_result_syntax in
-  let* answer = inspect_and_decode_opt_account read address in
+  let* answer = inspect_and_decode_opt_account ?root read address in
   match answer with
   | Some info -> return info.balance
   | None ->
       inspect_durable_and_decode_default
         ~default:(Ethereum_types.Qty Z.zero)
         read
-        (Durable_storage_path.Accounts.balance address)
+        (Durable_storage_path.Accounts.balance ?root address)
         decode_number_le
 
-let nonce read address =
+let nonce ?root read address =
   let open Lwt_result_syntax in
-  let* answer = inspect_and_decode_opt_account read address in
+  let* answer = inspect_and_decode_opt_account ?root read address in
   match answer with
   | Some info -> return @@ Some info.nonce
   | None ->
       inspect_durable_and_decode_opt
         read
-        (Durable_storage_path.Accounts.nonce address)
+        (Durable_storage_path.Accounts.nonce ?root address)
         decode_number_le
 
 let code read address =
@@ -514,12 +514,34 @@ module Make (Reader : READER) = struct
   let balance address block =
     let open Lwt_result_syntax in
     let* read = read_with_state ~block () in
-    balance read address
+    match block with
+    | Ethereum_types.Block_parameter.(Block_parameter Pending) -> (
+        let* answer =
+          inspect_and_decode_opt_account
+            ~root:Durable_storage_path.etherlink_safe_root
+            read
+            address
+        in
+        match answer with
+        | Some info -> return info.balance
+        | None -> balance read address)
+    | _ -> balance read address
 
   let nonce address block =
     let open Lwt_result_syntax in
     let* read = read_with_state ~block () in
-    nonce read address
+    match block with
+    | Ethereum_types.Block_parameter.(Block_parameter Pending) -> (
+        let* answer =
+          inspect_and_decode_opt_account
+            ~root:Durable_storage_path.etherlink_safe_root
+            read
+            address
+        in
+        match answer with
+        | Some info -> return @@ Some info.nonce
+        | None -> nonce read address)
+    | _ -> nonce read address
 
   let code address block =
     let open Lwt_result_syntax in
@@ -570,7 +592,7 @@ module Make_block_storage (Reader : READER) = struct
     let* state = Reader.get_state () in
     return (Reader.read state)
 
-  let transaction_receipt tx_hash =
+  let transaction_receipt ?block_param:_ tx_hash =
     let open Lwt_result_syntax in
     let* read = read_with_state () in
     transaction_receipt read tx_hash
@@ -592,10 +614,7 @@ module Make_block_storage (Reader : READER) = struct
     let+ block = block_by_hash read ~full_transaction_object block_hash in
     Transaction_object.block_from_legacy block
 
-  let block_receipts n =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    block_receipts read n
+  let block_receipts _block_param = failwith "Not supported"
 
   let block_range_receipts ?mask:_ _n _len = failwith "Not supported"
 

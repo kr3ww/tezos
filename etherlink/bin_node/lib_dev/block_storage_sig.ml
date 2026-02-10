@@ -32,19 +32,26 @@ module type S = sig
     Ethereum_types.block_hash ->
     Transaction_object.t Ethereum_types.block tzresult Lwt.t
 
-  (** [block_receipts n] returns the receipts of the [n]th
-      processed and stored block.
+  (** [block_receipts block_param] returns the receipts of the block
+      identified by [block_param]. When [block_param] is [Pending], returns
+      pending receipts from the pending_receipts table.
     *)
-  val block_receipts : Z.t -> Transaction_receipt.t list tzresult Lwt.t
+  val block_receipts :
+    Ethereum_types.Block_parameter.t ->
+    Transaction_receipt.t list tzresult Lwt.t
 
   (** [block_range_receipts n len] returns the receipts of [len] blocks,
       starting from level [n]. *)
   val block_range_receipts :
     ?mask:Ethbloom.t -> Z.t -> int -> Transaction_receipt.t list tzresult Lwt.t
 
-  (** [transaction_receipt tx_hash] returns the receipt of [tx_hash]. *)
+  (** [transaction_receipt ?block_param tx_hash] returns the receipt of [tx_hash].
+      When [block_param] is [Pending], searches pending receipts first, then
+      falls back to finalized receipts. *)
   val transaction_receipt :
-    Ethereum_types.hash -> Transaction_receipt.t option tzresult Lwt.t
+    ?block_param:Ethereum_types.Block_parameter.t ->
+    Ethereum_types.hash ->
+    Transaction_receipt.t option tzresult Lwt.t
 
   (** [transaction_object tx_hash] returns the informations of [tx_hash]. *)
   val transaction_object :

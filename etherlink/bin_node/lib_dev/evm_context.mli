@@ -202,6 +202,11 @@ val execute_single_transaction :
   Ethereum_types.hash ->
   (Transaction_receipt.t option, tztrace) result Lwt.t
 
+(** Returns the current pending evm_state if instant confirmations are active.
+    Returns None if future_block_info is not set (stream not started or diverged).
+    Used for eth_call and eth_estimateGas with pending block parameter. *)
+val pending_state : unit -> Evm_state.t option Lwt.t
+
 (** Watcher that gets notified each time a new block is produced. *)
 val head_watcher :
   ( Transaction_object.t,

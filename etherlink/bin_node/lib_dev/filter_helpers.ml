@@ -48,6 +48,7 @@ type valid_filter = {
   bloom : Ethbloom.t option;
   topics : Filter.topic option list;
   address : address list;
+  includes_pending : bool;
 }
 
 type bloom_filter = {
@@ -73,7 +74,9 @@ let emit_and_return_none event arg =
   let*! () = Internal_event.Simple.emit event arg in
   return_none
 
-(* Parses the [from_block] and [to_block] fields, as described before.  *)
+(* Parses the [from_block] and [to_block] fields, as described before.
+   Returns (from_block, to_block, includes_pending) where includes_pending
+   is true if the original to_block was Pending. *)
 let validate_range log_filter_config
     (module Rollup_node_rpc : Services_backend_sig.S) (filter : Filter.t) =
   let open Lwt_result_syntax in
@@ -87,8 +90,11 @@ let validate_range log_filter_config
           ~full_transaction_object:false
           block_hash
       in
-      return_some (block.number, block.number)
+      return_some (block.number, block.number, false)
   | {from_block; to_block; _} ->
+      let includes_pending =
+        match to_block with Some Block_parameter.Pending -> true | _ -> false
+      in
       let get_block_number block_param =
         Rollup_node_rpc.block_param_to_block_number
           ~chain_family:L2_types.EVM
@@ -99,7 +105,7 @@ let validate_range log_filter_config
       let* to_block = get_block_number to_block in
       if from_block > to_block then return_none
       else if valid_range log_filter_config from_block to_block then
-        return_some (from_block, to_block)
+        return_some (from_block, to_block, includes_pending)
       else
         tzfail (Block_range_too_large {limit = log_filter_config.max_nb_blocks})
 
@@ -153,7 +159,7 @@ let validate_filter log_filter_config
   in
   match range with
   | None -> return_none
-  | Some (from_block, to_block) ->
+  | Some (from_block, to_block, includes_pending) ->
       let* () = validate_topics filter in
       let bloom = make_bloom filter in
       let address =
@@ -169,6 +175,7 @@ let validate_filter log_filter_config
           bloom;
           topics = Option.value ~default:[] filter.topics;
           address;
+          includes_pending;
         }
 
 let hex_to_bytes h = hex_to_bytes h |> Bytes.of_string
@@ -261,6 +268,15 @@ let get_logs (log_filter_config : Configuration.log_filter_config)
           from
           length
       in
+      let* all_receipts =
+        if filter.includes_pending then
+          let* pending =
+            Rollup_node_rpc.Etherlink_block_storage.block_receipts
+              Ethereum_types.Block_parameter.Pending
+          in
+          return (receipts @ pending)
+        else return receipts
+      in
       Octez_telemetry.Trace.with_tzresult
         ~service_name:"get_logs"
         "filter_and_encode_logs"
@@ -287,7 +303,7 @@ let get_logs (log_filter_config : Configuration.log_filter_config)
                      Ethereum_types.transaction_log_encoding
                      log)
                  logs)
-        receipts
+        all_receipts
 
 (* Errors registration *)
 

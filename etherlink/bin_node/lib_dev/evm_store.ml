@@ -437,7 +437,7 @@ module Q = struct
       You can review the result at
       [etherlink/tezt/tests/expected/evm_sequencer.ml/EVM Node- debug print store schemas.out].
     *)
-    let version = 22
+    let version = 23
 
     let all : Evm_node_migrations.migration list =
       Evm_node_migrations.migrations version
@@ -1012,6 +1012,26 @@ DO UPDATE SET value = excluded.value
     let count =
       (unit ->! level) ~name:__FUNCTION__ ~table
       @@ {|SELECT COUNT(*) FROM pending_confirmations|}
+  end
+
+  module Pending_receipts = struct
+    let table = "pending_receipts" (* For opentelemetry *)
+
+    let insert =
+      (t2 string string ->. unit) ~name:__FUNCTION__ ~table
+      @@ {|INSERT OR REPLACE INTO pending_receipts (hash, receipt) VALUES (?, ?)|}
+
+    let select_all =
+      (unit ->* string) ~name:__FUNCTION__ ~table
+      @@ {|SELECT receipt FROM pending_receipts|}
+
+    let select_by_hash =
+      (string ->? string) ~name:__FUNCTION__ ~table
+      @@ {|SELECT receipt FROM pending_receipts WHERE hash = ?|}
+
+    let clear =
+      (unit ->. unit) ~name:__FUNCTION__ ~table
+      @@ {|DELETE FROM pending_receipts|}
   end
 end
 
@@ -1958,6 +1978,40 @@ module Pending_confirmations = struct
     with_connection store @@ fun conn ->
     let* (Qty count) = Db.find conn Q.Pending_confirmations.count () in
     return Z.(equal zero count)
+end
+
+module Pending_receipts = struct
+  let encode_receipt (receipt : Transaction_receipt.t) : string =
+    Data_encoding.Json.construct Transaction_receipt.encoding receipt
+    |> Data_encoding.Json.to_string
+
+  let decode_receipt (s : string) : Transaction_receipt.t =
+    match Data_encoding.Json.from_string s with
+    | Ok json -> Data_encoding.Json.destruct Transaction_receipt.encoding json
+    | Error _ ->
+        raise (Invalid_argument "Failed to decode pending receipt JSON")
+
+  let store store (receipt : Transaction_receipt.t) =
+    with_connection store @@ fun conn ->
+    let (Ethereum_types.Hash (Hex hash)) = receipt.transactionHash in
+    let receipt_json = encode_receipt receipt in
+    Db.exec conn Q.Pending_receipts.insert (hash, receipt_json)
+
+  let find_all store =
+    let open Lwt_result_syntax in
+    with_connection store @@ fun conn ->
+    let* rows = Db.collect_list conn Q.Pending_receipts.select_all () in
+    return (List.map decode_receipt rows)
+
+  let find_receipt store (Ethereum_types.Hash (Hex hash)) =
+    let open Lwt_result_syntax in
+    with_connection store @@ fun conn ->
+    let* row = Db.find_opt conn Q.Pending_receipts.select_by_hash hash in
+    return (Option.map decode_receipt row)
+
+  let clear store =
+    with_connection store @@ fun conn ->
+    Db.exec conn Q.Pending_receipts.clear ()
 end
 
 let context_hash_of_block_hash store hash =

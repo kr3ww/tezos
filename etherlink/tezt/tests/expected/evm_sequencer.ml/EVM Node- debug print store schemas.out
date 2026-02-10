@@ -98,4 +98,9 @@ CREATE TABLE sequencer_upgrades (
 CREATE UNIQUE INDEX unapplied_sequencer_upgrade
 ON sequencer_upgrades (
   COALESCE(applied_before, -1)
+);
+
+CREATE TABLE pending_receipts (
+    hash TEXT PRIMARY KEY NOT NULL,
+    receipt BLOB NOT NULL
 )
