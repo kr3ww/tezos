@@ -21,7 +21,6 @@ type shared_nonce =
   | Evm_nonce of Ethereum_types.quantity
   | Michelson_nonce of tezlink_batch_nonces
 
-module L2_transaction = struct
   type t = transaction_object_t
 
   type address = string
@@ -103,4 +102,3 @@ module L2_transaction = struct
 
   let make_txpool ~pending ~queued : Transaction_object.txqueue_content =
     {pending = fold_txpool pending; queued = fold_txpool queued}
-end
