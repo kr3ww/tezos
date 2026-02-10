@@ -16,6 +16,10 @@ open Alpha_context
 open Script_native_types
 open Script_typed_ir
 
+type error +=
+  | Total_supply_underflow
+  | Unregistered_delegate of Signature.Public_key_hash.t
+
 (** Type of the storage of the CLST contract.
     It contains the ledger and the total number of CLST tokens. *)
 type t
@@ -133,3 +137,6 @@ val register_delegate :
   edge_of_clst_staking_over_baking_millionth:CLST_types.nat ->
   ratio_of_clst_staking_over_direct_staking_billionth:CLST_types.nat ->
   (context, error trace) result Lwt.t
+
+val unregister_delegate :
+  context -> delegate:public_key_hash -> (context, error trace) result Lwt.t

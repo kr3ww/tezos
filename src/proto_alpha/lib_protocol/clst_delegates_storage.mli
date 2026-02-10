@@ -31,6 +31,11 @@ val register_update :
   Clst_delegates_parameters_repr.t ->
   Raw_context.t tzresult Lwt.t
 
+(** [unregister ctxt delegate] unregisters [delegate] after
+    {!Constant_storage.delegate_parameters_activation_delay} cycles. *)
+val unregister :
+  Raw_context.t -> Signature.Public_key_hash.t -> Raw_context.t tzresult Lwt.t
+
 (** [activate ctxt ~new_cycle] is the maintenance of staking parameters at the
     beginning of cycle [new_cycle]. This function iterates on all registered
     delegates. *)

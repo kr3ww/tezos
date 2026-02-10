@@ -9,7 +9,9 @@ open Alpha_context
 open Script_native_types
 open Script_typed_ir
 
-type error += Total_supply_underflow
+type error +=
+  | Total_supply_underflow
+  | Unregistered_delegate of Signature.Public_key_hash.t
 
 type t = {
   ledger : CLST_types.ledger;
@@ -187,3 +189,32 @@ let register_delegate ctxt ~delegate ~edge_of_clst_staking_over_baking_millionth
           (Z.to_int32 ratio_of_clst_staking_over_direct_staking_billionth)
   in
   Alpha_context.Clst.Delegates.register_update ctxt delegate parameters
+
+let unregister_delegate ctxt ~delegate =
+  let open Lwt_result_syntax in
+  let* is_active = Clst.Delegates.of_delegate ctxt delegate in
+  match is_active with
+  | Some _ -> Clst.Delegates.unregister ctxt delegate
+  | None -> (
+      let* pending_updates = Clst.Delegates.pending_updates ctxt delegate in
+      match pending_updates with
+      | _ :: _ -> Clst.Delegates.unregister ctxt delegate
+      | [] -> tzfail (Unregistered_delegate delegate))
+
+let () =
+  register_error_kind
+    `Permanent
+    ~id:"clst.unregistered_delegate"
+    ~title:"Unregistered delegate"
+    ~description:
+      "A delegate cannot be unregistered if it is not already registered"
+    ~pp:(fun ppf pkh ->
+      Format.fprintf
+        ppf
+        "Delegate %a cannot be unregistered from the CLST contract, as it is \
+         not already registered"
+        Signature.Public_key_hash.pp
+        pkh)
+    Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+    (function Unregistered_delegate pkh -> Some pkh | _ -> None)
+    (fun pkh -> Unregistered_delegate pkh)

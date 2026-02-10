@@ -555,6 +555,25 @@ module CLST_contract = struct
     in
     return (Script_list.empty, storage, [], ctxt)
 
+  let execute_unregister_delegate (ctxt, (step_constants : step_constants)) ()
+      (storage : Clst_contract_storage.t) :
+      entrypoint_execution_result tzresult Lwt.t =
+    let open Lwt_result_syntax in
+    let* pkh =
+      match step_constants.sender with
+      | Contract (Implicit pkh) ->
+          let* is_delegate = Contract.is_delegate ctxt pkh in
+          let*? () =
+            error_unless
+              is_delegate
+              (Contract_is_not_a_delegate step_constants.sender)
+          in
+          return pkh
+      | sender -> tzfail (Non_implicit_contract sender)
+    in
+    let* ctxt = Clst_contract_storage.unregister_delegate ctxt ~delegate:pkh in
+    return (Script_list.empty, storage, [], ctxt)
+
   let execute_with_wrapped_storage (ctxt, (step_constants : step_constants))
       (value : arg) (storage : Clst_contract_storage.t) =
     match entrypoint_from_arg value with
@@ -563,7 +582,8 @@ module CLST_contract = struct
     | Finalize () -> execute_finalize (ctxt, step_constants) () storage
     | Register_delegate parameters ->
         execute_register_delegate (ctxt, step_constants) parameters storage
-    | Unregister_delegate () -> assert false
+    | Unregister_delegate () ->
+        execute_unregister_delegate (ctxt, step_constants) () storage
     | Transfer transfer ->
         execute_transfer (ctxt, step_constants) transfer storage
     | Approve approvals ->

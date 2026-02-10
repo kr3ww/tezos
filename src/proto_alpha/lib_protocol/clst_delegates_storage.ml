@@ -46,6 +46,8 @@ let add_update ctxt delegate t =
 
 let register_update ctxt delegate t = add_update ctxt delegate (Update t)
 
+let unregister ctxt delegate = add_update ctxt delegate Unregister
+
 let activate ctxt ~new_cycle =
   let open Lwt_syntax in
   let* ctxt =
