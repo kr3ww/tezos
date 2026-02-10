@@ -27,7 +27,7 @@ let pending_updates ctxt delegate =
       Option.map (fun param -> (cycle, param)) param_opt)
     Cycle_repr.(current_cycle ---> to_cycle)
 
-let register_update ctxt delegate t =
+let add_update ctxt delegate t =
   let open Lwt_result_syntax in
   let update_cycle =
     let current_level = Raw_context.current_level ctxt in
@@ -44,6 +44,8 @@ let register_update ctxt delegate t =
   in
   return ctxt
 
+let register_update ctxt delegate t = add_update ctxt delegate (Update t)
+
 let activate ctxt ~new_cycle =
   let open Lwt_syntax in
   let* ctxt =
@@ -52,6 +54,8 @@ let activate ctxt ~new_cycle =
       ~order:`Undefined
       ~init:ctxt
       ~f:(fun delegate t ctxt ->
-        Storage.Clst.Registered_delegates.add ctxt delegate t)
+        match t with
+        | Update t -> Storage.Clst.Registered_delegates.add ctxt delegate t
+        | Unregister -> Storage.Clst.Registered_delegates.remove ctxt delegate)
   in
   Storage.Clst.Pending_registered_delegates.clear (ctxt, new_cycle)

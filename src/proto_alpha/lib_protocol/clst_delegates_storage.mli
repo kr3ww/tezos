@@ -20,7 +20,7 @@ val of_delegate :
 val pending_updates :
   Raw_context.t ->
   Signature.Public_key_hash.t ->
-  (Cycle_repr.t * Clst_delegates_parameters_repr.t) list tzresult Lwt.t
+  (Cycle_repr.t * Clst_delegates_parameters_repr.update) list tzresult Lwt.t
 
 (** [register_update ctxt delegate parameters] updates [delegate]'s [parameters]
     to be activated after

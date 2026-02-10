@@ -4685,7 +4685,7 @@ module Clst : sig
     val pending_updates :
       context ->
       Signature.Public_key_hash.t ->
-      (Cycle.t * Clst_delegates_parameters_repr.t) list tzresult Lwt.t
+      (Cycle.t * Clst_delegates_parameters_repr.update) list tzresult Lwt.t
 
     val register_update :
       context ->
