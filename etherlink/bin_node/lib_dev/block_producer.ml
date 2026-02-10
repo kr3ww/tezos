@@ -392,11 +392,9 @@ let pop_valid_tx (type f) ~(tx_container : f Services_backend_sig.tx_container)
       else
         let read = Evm_state.read head_info.evm_state in
         let* minimum_base_fee_per_gas =
-          Etherlink_durable_storage.minimum_base_fee_per_gas read
+          Etherlink_durable_storage.minimum_base_fee_per_gas_opt read
         in
-        let* base_fee_per_gas =
-          Etherlink_durable_storage.base_fee_per_gas read
-        in
+        let* base_fee_per_gas = Etherlink_durable_storage.base_fee_per_gas_opt read in
         let* maximum_gas_limit =
           Etherlink_durable_storage.maximum_gas_per_transaction read
         in
@@ -404,8 +402,13 @@ let pop_valid_tx (type f) ~(tx_container : f Services_backend_sig.tx_container)
         let evm_config =
           Validation_types.
             {
-              minimum_base_fee_per_gas = Qty minimum_base_fee_per_gas;
-              base_fee_per_gas;
+              minimum_base_fee_per_gas =
+                Ethereum_types.Qty
+                  (Option.value ~default:Z.zero minimum_base_fee_per_gas);
+              base_fee_per_gas =
+                Option.value
+                  ~default:(Ethereum_types.Qty Z.zero)
+                  base_fee_per_gas;
               maximum_gas_limit;
               da_fee_per_byte;
               next_nonce =
