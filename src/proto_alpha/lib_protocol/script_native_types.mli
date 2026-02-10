@@ -42,7 +42,9 @@ module CLST_types : sig
 
   type register_delegate = nat * nat
 
-  type delegate_entrypoints = register_delegate
+  type unregister_delegate = unit
+
+  type delegate_entrypoints = (register_delegate, unregister_delegate) or_
 
   type clst_entrypoints = (staker_entrypoints, delegate_entrypoints) or_
 
@@ -122,6 +124,7 @@ module CLST_types : sig
     | Redeem of redeem
     | Finalize of finalize
     | Register_delegate of register_delegate
+    | Unregister_delegate of unregister_delegate
     | Transfer of transfer
     | Approve of approve
     | Update_operators of update_operators

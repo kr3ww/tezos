@@ -563,6 +563,7 @@ module CLST_contract = struct
     | Finalize () -> execute_finalize (ctxt, step_constants) () storage
     | Register_delegate parameters ->
         execute_register_delegate (ctxt, step_constants) parameters storage
+    | Unregister_delegate () -> assert false
     | Transfer transfer ->
         execute_transfer (ctxt, step_constants) transfer storage
     | Approve approvals ->

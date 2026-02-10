@@ -213,7 +213,9 @@ module CLST_types = struct
 
   type register_delegate = nat * nat
 
-  type delegate_entrypoints = register_delegate
+  type unregister_delegate = unit
+
+  type delegate_entrypoints = (register_delegate, unregister_delegate) or_
 
   type clst_entrypoints = (staker_entrypoints, delegate_entrypoints) or_
 
@@ -270,6 +272,7 @@ module CLST_types = struct
     | Redeem of redeem
     | Finalize of finalize
     | Register_delegate of register_delegate
+    | Unregister_delegate of unregister_delegate
     | Transfer of transfer
     | Approve of approve
     | Update_operators of update_operators
@@ -279,7 +282,8 @@ module CLST_types = struct
     | L (L (L (L p))) -> Deposit p
     | L (L (L (R p))) -> Redeem p
     | L (L (R p)) -> Finalize p
-    | L (R p) -> Register_delegate p
+    | L (R (L p)) -> Register_delegate p
+    | L (R (R p)) -> Unregister_delegate p
     | R (L (L p)) -> Transfer p
     | R (L (R p)) -> Approve p
     | R (R (L p)) -> Update_operators p
@@ -289,7 +293,8 @@ module CLST_types = struct
     | Deposit p -> L (L (L (L p)))
     | Redeem p -> L (L (L (R p)))
     | Finalize p -> L (L (R p))
-    | Register_delegate p -> L (R p)
+    | Register_delegate p -> L (R (L p))
+    | Unregister_delegate p -> L (R (R p))
     | Transfer p -> R (L (L p))
     | Approve p -> R (L (R p))
     | Update_operators p -> R (R (L p))
@@ -323,6 +328,9 @@ module CLST_types = struct
     let open Result_syntax in
     let* param_ty = pair_ty nat_ty nat_ty in
     make_entrypoint_leaf "register_delegate" param_ty
+
+  let unregister_delegate_type =
+    make_entrypoint_leaf "unregister_delegate" unit_ty
 
   let approval_type : approval ty_node tzresult =
     let open Result_syntax in
@@ -385,6 +393,7 @@ module CLST_types = struct
     let* redeem_type in
     let* finalize_type in
     let* register_delegate_type in
+    let* unregister_delegate_type in
     let* transfer_type in
     let* approve_type in
     let* update_operators_type in
@@ -395,7 +404,9 @@ module CLST_types = struct
     let* clst_staker_entrypoints_type =
       make_entrypoint_node clst_staker_entrypoints_type_l finalize_type
     in
-    let clst_delegate_entrypoints_type = register_delegate_type in
+    let* clst_delegate_entrypoints_type =
+      make_entrypoint_node register_delegate_type unregister_delegate_type
+    in
     let* clst_entrypoints_type =
       make_entrypoint_node
         clst_staker_entrypoints_type
