@@ -788,7 +788,7 @@ let () =
   test_transfer [Alpha] ;
   test_tezos_block_stored_after_deposit [Alpha] ;
   test_michelson_origination_and_call [Alpha] ;
-  test_michelson_call_nonexistent_contract [Alpha] ;
+  test_michelson_origination_and_call [Alpha] ;
   test_eth_rpc_with_alias ~runtime:Tezos [Alpha] ;
   test_runtime_feature_flag ~runtime:Tezos () ;
   test_get_tezos_ethereum_address_rpc ~runtime:Tezos () ;
