@@ -36,6 +36,17 @@ module Setup = struct
       ~tags:(["tezosx"] @ runtime_tags with_runtimes @ tags)
       ~with_runtimes
 
+  let register_sandbox_with_oberver_test ?uses_client ~title ~tags
+      ~with_runtimes ?tez_bootstrap_accounts =
+    Test_helpers.register_sandbox_with_observer
+      ~__FILE__
+      ?uses_client
+      ?tez_bootstrap_accounts
+      ~kernel:Latest
+      ~title
+      ~tags:(["tezosx"] @ runtime_tags with_runtimes @ tags)
+      ~with_runtimes
+
   let register_fullstack_test ~title ~tags ~with_runtimes
       ?tez_bootstrap_accounts =
     Setup.register_test
@@ -1146,6 +1157,64 @@ let test_tezos_block_stored_after_deposit =
   Check.((level = 2) int ~error_msg:"Expected Tezos block level = 2 but got %L") ;
   unit
 
+let test_tx_queue_mixed_transaction_types ~runtime () =
+  Setup.register_sandbox_with_oberver_test
+    ~title:
+      "Tx queue accepts Ethereum transactions and Tezos operations together"
+    ~tags:["observer"; "tx_queue"; "mixed_types"]
+    ~with_runtimes:[runtime]
+  @@ fun {sandbox; observer} ->
+  let tezlink_endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record observer) with path = "/tezlink"})
+  in
+  let amount = Tez.one in
+  let fee = Tez.one in
+  let wait_for_eth_add = Evm_node.wait_for_tx_queue_add_transaction sandbox in
+  let* raw_eth_tx =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~chain_id:2937611481
+      ~nonce:0
+      ~gas_price:0
+      ~gas:23_300
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ~value:Wei.zero
+      ()
+  in
+  let* eth_hash =
+    let*@ hash = Rpc.send_raw_transaction ~raw_tx:raw_eth_tx observer in
+    return hash
+  and* eth_hash_added = wait_for_eth_add in
+  Check.((eth_hash = eth_hash_added) string)
+    ~error_msg:"Expected Ethereum transaction hash %R to be added, but got %L" ;
+  let wait_for_tezos_add = Evm_node.wait_for_tx_queue_add_transaction sandbox in
+  let* tezos_client = tezos_client sandbox in
+  let* () =
+    Client.transfer
+      ~amount
+      ~fee
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap:Tez.one
+      tezos_client
+  in
+  let* tezos_hash_added = wait_for_tezos_add in
+  Check.((tezos_hash_added <> eth_hash) string)
+    ~error_msg:
+      "Expected distinct hashes for Ethereum and Tezos queue additions, but \
+       both were %L" ;
+  let*@? error = Rpc.produce_block sandbox in
+  Check.(
+    (error.message =~ rex "could not apply a blueprint")
+      ~error_msg:"Expected \"%R\" but got \"%L\"") ;
+  Log.info
+    "Both Ethereum transaction and Tezlink operation reached the Tx queue; \
+     block production currently fails as expected on mixed batches." ;
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -1163,4 +1232,5 @@ let () =
   test_eth_rpc_with_alias ~runtime:Tezos [Alpha] ;
   test_runtime_feature_flag ~runtime:Tezos () ;
   test_get_tezos_ethereum_address_rpc ~runtime:Tezos () ;
-  test_get_ethereum_tezos_address_rpc ~runtime:Tezos ()
+  test_get_ethereum_tezos_address_rpc ~runtime:Tezos () ;
+  test_tx_queue_mixed_transaction_types ~runtime:Tezos ()
