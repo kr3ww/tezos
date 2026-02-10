@@ -32,43 +32,40 @@ module Make_RPC
 struct
   module Block_directory = Rpc_directory.Make_block_directory (struct end)
 
-  let get_state (node_ctxt : _ Node_context.t) block_hash =
-    let open Lwt_result_syntax in
-    let* ctxt = Node_context.checkout_context node_ctxt block_hash in
-    let*! state = Context.PVMState.find ctxt in
-    match state with None -> failwith "No state" | Some state -> return state
+  let with_pvm_state (rpc_ctxt, block_id, block_hash) =
+    Rpc_context.with_pvm_state rpc_ctxt block_id block_hash
 
   let register () =
     let open Protocol.Alpha_context.Sc_rollup in
     ( Block_directory.register0
         (Sc_rollup_services.Block.durable_state_value Kind.Wasm_2_0_0)
-    @@ fun (node_ctxt, block) {key} () ->
+    @@ fun rpc {key} () ->
       let open Lwt_result_syntax in
-      let* state = get_state node_ctxt block in
+      with_pvm_state rpc @@ fun state ->
       let*! value = Durable_state.lookup !(of_node_pvmstate state) key in
       return value ) ;
 
     ( Block_directory.register0
         (Sc_rollup_services.Block.durable_state_length Kind.Wasm_2_0_0)
-    @@ fun (node_ctxt, block) {key} () ->
+    @@ fun rpc {key} () ->
       let open Lwt_result_syntax in
-      let* state = get_state node_ctxt block in
+      with_pvm_state rpc @@ fun state ->
       let*! leng = Durable_state.value_length !(of_node_pvmstate state) key in
       return leng ) ;
 
     ( Block_directory.register0
         (Sc_rollup_services.Block.durable_state_subkeys Kind.Wasm_2_0_0)
-    @@ fun (node_ctxt, block) {key} () ->
+    @@ fun rpc {key} () ->
       let open Lwt_result_syntax in
-      let* state = get_state node_ctxt block in
+      with_pvm_state rpc @@ fun state ->
       let*! subkeys = Durable_state.list !(of_node_pvmstate state) key in
       return subkeys ) ;
 
     Block_directory.register0
       (Sc_rollup_services.Block.durable_state_values Kind.Wasm_2_0_0)
-    @@ fun (node_ctxt, block) {key} () ->
+    @@ fun rpc {key} () ->
     let open Lwt_result_syntax in
-    let* state = get_state node_ctxt block in
+    with_pvm_state rpc @@ fun state ->
     let tree = !(of_node_pvmstate state) in
     let*! subkeys = Durable_state.list tree key in
     let*! bindings =
