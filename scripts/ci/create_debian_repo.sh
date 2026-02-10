@@ -12,9 +12,13 @@ set -eu
 
 # expected env vars
 # - ARCHITECTURES
+# - GPG_DUAL_SIGNING
 # - GPG_KEY_ID
+# - GPG_KEY_ID_BIS
 # - GPG_PASSPHRASE
+# - GPG_PASSPHRASE_BIS
 # - GPG_PRIVATE_KEY
+# - GPG_PRIVATE_KEY_BIS
 # - GPG_PUBLIC_KEY
 # - GCP_LINUX_PACKAGES_BUCKET
 
@@ -83,6 +87,9 @@ esac
 . scripts/ci/repository-keys.sh
 
 echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import --
+if [ "$GPG_DUAL_SIGNING" ]; then
+  echo "$GPG_PRIVATE_KEY_BIS" | base64 --decode | gpg --batch --import --
+fi
 
 mkdir -p "$TARGETDIR/dists"
 
@@ -139,6 +146,26 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
       -u "$GPG_KEY_ID" --clearsign \
       -o "$TARGETDIR/dists/${release}/InRelease" \
       "$TARGETDIR/dists/${release}/Release"
+
+  # for dual signing, InRelease signature is not enough as it contains only the
+  # result from the newest GPG key. Therefore, detached signature will be use
+  # to sign with each keys.
+  # The results are valid signature and can be concatenated.
+  echo "$GPG_PASSPHRASE" |
+    gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
+      -u "$GPG_KEY_ID" --detach-sign \
+      -o "$TARGETDIR/dists/${release}/Release.gpg" \
+      "$TARGETDIR/dists/${release}/Release"
+  if [ "$GPG_DUAL_SIGNING" ]; then
+    echo "$GPG_PASSPHRASE_BIS" |
+      gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
+        -u "$GPG_KEY_ID_BIS" --detach-sign \
+        -o "$TARGETDIR/dists/${release}/Release.gpg.bis" \
+        "$TARGETDIR/dists/${release}/Release"
+    cat "$TARGETDIR/dists/${release}/Release.gpg.bis" \
+      >> "$TARGETDIR/dists/${release}/Release.gpg"
+    rm "$TARGETDIR/dists/${release}/Release.gpg.bis"
+  fi
 
   # back to base
   cd "$oldPWD"

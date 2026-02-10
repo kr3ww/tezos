@@ -11,10 +11,14 @@ set -eu
 
 # expected env vars
 # - ARCHITECTURES
-# - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_KEY_ID
-# - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE
-# - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY
-# - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY
+# - GPG_DUAL_SIGNING
+# - GPG_KEY_ID
+# - GPG_KEY_ID_BIS
+# - GPG_PASSPHRASE
+# - GPG_PASSPHRASE_BIS
+# - GPG_PRIVATE_KEY
+# - GPG_PRIVATE_KEY_BIS
+# - GPG_PUBLIC_KEY
 # - GCP_LINUX_PACKAGES_BUCKET
 
 if [ $# -lt 2 ]; then
@@ -85,6 +89,10 @@ esac
 export GPG_TTY=/dev/console
 echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import --
 rpm -v --import "$GPG_PUBLIC_KEY"
+if [ "$GPG_DUAL_SIGNING" ]; then
+  echo "$GPG_PRIVATE_KEY_BIS" | base64 --decode | gpg --batch --import --
+  rpm -v --import "$GPG_PRIVATE_KEY_BIS"
+fi
 
 mkdir -p "$TARGETDIR/dists"
 
@@ -115,17 +123,24 @@ for release in $RELEASES; do
       rpm --query --qf '%{NAME}-%{VERSION}-%{RELEASE}.rpm: %{SIGMD5}\n' "$file"
       printf "Sha256: %s\n" "$(sha256sum "$file")\n"
 
-      echo "$GPG_PASSPHRASE" |
-        gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
-          -u "$GPG_KEY_ID" --detach-sign --armor \
-          "$file" || {
-        echo "Error signing $file"
+      echo "$GPG_PASSPHRASE" | rpm --define "_gpg_name $GPG_KEY_ID" \
+        --define="__gpg_sign_cmd gpg --batch --passphrase-fd 0 --pinentry-mode loopback -u %{_gpg_name} --detach-sign" \
+        --addsign "$file" || {
+        echo "Error signing $file with key $GPG_KEY_ID"
         exit 1
       }
-      rpm --define "_gpg_name $GPG_KEY_ID" --resign "$file" || {
-        echo "Error resigning $file"
-        exit 1
-      }
+      # GPG dual signing
+      if [ "$GPG_DUAL_SIGNING" ]; then
+        echo "$GPG_PASSPHRASE_BIS" | rpm --define "_gpg_name $GPG_KEY_ID_BIS" \
+          --define="__gpg_sign_cmd gpg --batch --passphrase-fd 0 --pinentry-mode loopback -u %{_gpg_name} --detach-sign" \
+          --addsign "$file" || {
+          echo "Error signing $file with key $GPG_KEY_ID_BIS"
+          exit 1
+        }
+      fi
+      # Signing verification
+      echo "Verification:"
+      rpm -Kv "$file"
 
       rpm --query --qf '%{NAME}-%{VERSION}-%{RELEASE}.rpm: %{SIGMD5}\n' "$file"
       printf "Sha256: %s\n" "$(sha256sum "$file")\n"

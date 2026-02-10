@@ -8,6 +8,18 @@ set -eu
 # you should manually delete any previously created package, otherwise it will
 # reupload the files inside the same package, creating duplicates
 
+# expected env vars
+# - architectures
+# - GPG_DUAL_SIGNING
+# - GPG_KEY_ID
+# - GPG_KEY_ID_BIS
+# - GPG_PASSPHRASE
+# - GPG_PASSPHRASE_BIS
+# - GPG_PRIVATE_KEY
+# - GPG_PRIVATE_KEY_BIS
+# - GPG_PUBLIC_KEY
+# - GCP_LINUX_PACKAGES_BUCKET
+
 # shellcheck source=./scripts/releases/octez-release.sh
 . ./scripts/releases/octez-release.sh
 
@@ -101,7 +113,19 @@ for architecture in ${architectures}; do
     echo "$GPG_PASSPHRASE" |
       gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
         -u "$GPG_KEY_ID" \
+        -o "octez-binaries/${architecture}/${binary}.sig" \
         --detach-sign "octez-binaries/${architecture}/${binary}"
+    # GPG dual signing
+    if [ "$GPG_DUAL_SIGNING" ]; then
+      echo "$GPG_PASSPHRASE_BIS" |
+        gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
+          -u "$GPG_KEY_ID_BIS" \
+          -o "octez-binaries/${architecture}/${binary}.sig.bis" \
+          --detach-sign "octez-binaries/${architecture}/${binary}"
+      cat "octez-binaries/${architecture}/${binary}.sig.bis" \
+        >> "octez-binaries/${architecture}/${binary}.sig"
+      rm "octez-binaries/${architecture}/${binary}.sig.bis"
+    fi
     gitlab_upload "octez-binaries/${architecture}/${binary}.sig" "${architecture}-${binary}.sig"
   done
 
@@ -118,7 +142,19 @@ for architecture in ${architectures}; do
   echo "$GPG_PASSPHRASE" |
     gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
       -u "$GPG_KEY_ID" \
+      -o "octez-${architecture}.tar.gz.sig" \
       --detach-sign "octez-${architecture}.tar.gz"
+  # GPG dual signing
+  if [ "$GPG_DUAL_SIGNING" ]; then
+    echo "$GPG_PASSPHRASE_BIS" |
+      gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
+        -u "$GPG_KEY_ID_BIS" \
+        -o "octez-${architecture}.tar.gz.sig.bis" \
+        --detach-sign "octez-${architecture}.tar.gz"
+    cat "octez-${architecture}.tar.gz.sig.bis" \
+      >> "octez-${architecture}.tar.gz.sig"
+    rm "octez-${architecture}.tar.gz.sig.bis"
+  fi
   gitlab_upload "octez-${architecture}.tar.gz.sig" "${gitlab_octez_binaries_package_name}-linux-${architecture}.tar.gz.sig"
   cd ..
 done
@@ -151,7 +187,19 @@ sha512sum "${source_tarball}" > "${source_tarball}.sha512"
 echo "$GPG_PASSPHRASE" |
   gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
     -u "$GPG_KEY_ID" \
+    -o "${source_tarball}.sig" \
     --detach-sign "${source_tarball}"
+# GPG dual signing
+if [ "$GPG_DUAL_SIGNING" ]; then
+  echo "$GPG_PASSPHRASE_BIS" |
+    gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
+      -u "$GPG_KEY_ID_BIS" \
+      -o "${source_tarball}.sig.bis" \
+      --detach-sign "${source_tarball}"
+  cat "${source_tarball}.sig.bis" \
+    >> "${source_tarball}.sig"
+  rm "${source_tarball}.sig.bis"
+fi
 
 gitlab_upload "${source_tarball}" "${source_tarball}" "${gitlab_octez_source_package_url}"
 gitlab_upload "${source_tarball}.sha256" "${source_tarball}.sha256" "${gitlab_octez_source_package_url}"
