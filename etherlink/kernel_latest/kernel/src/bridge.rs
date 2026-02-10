@@ -37,9 +37,10 @@ use tezos_tezlink::operation::{
     ManagerOperation, ManagerOperationContent, Parameters, TransferContent,
 };
 use tezos_tezlink::operation_result::{
-    ApplyOperationErrors, BalanceUpdate, ContentResult, OperationBatchWithMetadata,
-    OperationDataAndMetadata, OperationResult, OperationResultSum, OperationWithMetadata,
-    TransferError, TransferSuccess, TransferTarget,
+    ApplyOperationError, ApplyOperationErrors, BalanceUpdate, ContentResult,
+    OperationBatchWithMetadata, OperationDataAndMetadata, OperationResult,
+    OperationResultSum, OperationWithMetadata, TransferError, TransferSuccess,
+    TransferTarget,
 };
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::{Registry, RuntimeId};
@@ -541,9 +542,7 @@ pub fn execute_tezlink_deposit<Host: Runtime, C: Context>(
 
     let result = match tezlink_deposit(host, context, amount, receiver) {
         Ok(success) => ContentResult::Applied(TransferTarget::ToContrat(success)),
-        Err(err) => ContentResult::Failed(ApplyOperationErrors {
-            errors: vec![err.into()],
-        }),
+        Err(err) => ContentResult::Failed(ApplyOperationError::Transfer(err).into()),
     };
 
     let result = DepositResult {

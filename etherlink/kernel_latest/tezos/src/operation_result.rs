@@ -285,31 +285,32 @@ fn elements_to_bson(elts: &[(&[u8], &[u8])]) -> Vec<u8> {
 // { "kind": "permanent", "id": "tezlink_error", "error_message": "<error>" }
 // This is a temporary solution while waiting for better error support.
 // TODO https://linear.app/tezos/issue/L2-363/l1tzkt-compatible-errors
-impl BinWriter for ApplyOperationError {
-    fn bin_write(&self, output: &mut Vec<u8>) -> tezos_enc::BinResult {
-        tezos_enc::dynamic(|error, out: &mut Vec<u8>| {
-            let str_error = format!("{error:?}");
-            let encoded_str_error = str_error.as_bytes();
-            let bson = elements_to_bson(&[
-                (b"kind", b"permanent"),
-                (b"id", b"tezlink_error"),
-                (b"error_message", encoded_str_error),
-            ]);
-            tezos_enc::bytes(bson, out)?;
-            Ok(())
-        })(self, output)
-    }
+fn encode_apply_operation_error(error: ApplyOperationError) -> Vec<u8> {
+    let mut encoded = Vec::new();
+    tezos_enc::dynamic(|error, out: &mut Vec<u8>| {
+        let str_error = format!("{error:?}");
+        let encoded_str_error = str_error.as_bytes();
+        let bson = elements_to_bson(&[
+            (b"kind", b"permanent"),
+            (b"id", b"tezlink_error"),
+            (b"error_message", encoded_str_error),
+        ]);
+        tezos_enc::bytes(bson, out)?;
+        Ok(())
+    })(&error, &mut encoded)
+    .expect("BSON error encoding should not fail");
+    encoded
 }
 
-// As we're encoding the OperationError with a single String, the NomReader function is broken.
-// This is not an issue TODO: https://linear.app/tezos/issue/L2-834/errors-are-dropped-in-tezos-blocks
-impl NomReader<'_> for OperationError {
-    fn nom_read(input: &'_ [u8]) -> tezos_nom::NomResult<'_, Self> {
-        Err(nom::Err::Error(DecodeError::from_error_kind(
-            input,
-            nom::error::ErrorKind::Fail,
-        )))
+fn encode_apply_operation_errors(
+    errors: Vec<ApplyOperationError>,
+) -> ApplyOperationErrors {
+    let mut encoded = Vec::new();
+    for error in errors {
+        let error_bytes = encode_apply_operation_error(error);
+        encoded.extend_from_slice(&error_bytes);
     }
+    ApplyOperationErrors { errors: encoded }
 }
 
 pub trait OperationKind {
@@ -474,20 +475,18 @@ impl Default for TransferSuccess {
 #[derive(PartialEq, Debug, BinWriter, NomReader)]
 pub struct ApplyOperationErrors {
     #[encoding(dynamic, list)]
-    pub errors: Vec<ApplyOperationError>,
+    pub errors: Vec<u8>,
 }
 
 impl From<Vec<ApplyOperationError>> for ApplyOperationErrors {
     fn from(value: Vec<ApplyOperationError>) -> Self {
-        ApplyOperationErrors { errors: value }
+        encode_apply_operation_errors(value)
     }
 }
 
 impl From<ApplyOperationError> for ApplyOperationErrors {
     fn from(value: ApplyOperationError) -> Self {
-        ApplyOperationErrors {
-            errors: vec![value],
-        }
+        encode_apply_operation_errors(vec![value])
     }
 }
 
