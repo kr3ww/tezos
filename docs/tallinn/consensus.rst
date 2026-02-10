@@ -101,11 +101,13 @@ We also say that block ``b'`` confirms block ``b``.
 
 The validator's whose turn is to inject a candidate block at a given round is
 called the *proposer* at that round. Proposers in Tenderbake are selected
-similarly to bakers in Emmy*: the proposer at round ``r`` is the
-validator who has the validator slot ``r``. A proposer who has observed a
-preattestation quorum for a candidate block in a previous round, is required to propose a block with
-the same *payload* as
-the initial block. We talk about a *re-proposal* in this case.
+using a deterministic schedule derived from stake, as defined by the
+proof-of-stake mechanism. The proposer for ``round 0`` at each level is
+determined in advance, while proposers for higher rounds are obtained
+through deterministic cyclic shifts of this schedule. A proposer who has
+observed a preattestation quorum for a candidate block in a previous round
+is required to propose a block with the same *payload* as the initial
+block. We talk about a *re-proposal* in this case.
 
 
 .. _finality:

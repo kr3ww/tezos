@@ -145,13 +145,15 @@ _`Attesting`
     Beyond serving in the L1 consensus protocol for attesting block_\ s, attestation operations provide specific fields used in the DAL_ for attesting available shard_\ s.
 
 _`Attesting rights`
-    See `baking rights`_.
+    The right of a delegate to emit attestation operations for a given
+    block level and round, based on its inclusion in an attestation
+    committee selected using stake-weighted random sampling.
 
 _`Baker`
     When a delegate_ creates a new block_, it is called the baker of this block.
     `Baking rights`_ are distributed to different delegates based on their
-    `baking power`_. Only a delegate with baking rights
-    is allowed to bake.
+    `baking power`_. Only a delegate selected as proposer for a given level and round is
+    allowed to bake.
     The baker selects transactions from the mempool_ to be included in the block it bakes.
 
     When using :ref:`Octez <octez>`, baking and other consensus actions are handled by the baker
@@ -163,16 +165,16 @@ _`Baking`
 
 _`Baking power`
     The amount of tokens that determines a delegate_'s weight
-    in the selection of its baking and
+    in the proposer schedule and in the selection of its
     `attesting rights`_. A delegate's baking power is computed from the
     delegate's own tokens and the sums of tokens delegated and staked to
     it (where staked tokens weigh more than tokens just delegated). See
     :doc:`./baking_power` for details.
 
 _`Baking rights`
-    Baking_/attesting_ a block_ can only be done by a delegate_ who holds the
-    baking/attesting right for that block level_ and round_. At the start of a cycle_,
-    baking and attesting rights are computed for all the block_ levels and rounds in the
+    Baking_ a block_ can only be done by a delegate_ who is eligible for
+    the corresponding block level_ and round_. At the start of a cycle_, 
+    the proposer schedule is determined for all the block_ levels and rounds in the
     cycle_, based on the `baking power`_ of each delegate_.
 
     For each block_ level and round_, there is exactly one account that is allowed to bake, but several accounts are allowed to attest.
@@ -384,7 +386,7 @@ _`Round`
     An attempt to reach consensus on a block at a given level.
     A round is represented by an index, starting with 0.
     Each round corresponds to a time span.
-    A baker_ with `baking rights`_ at a given round is only allowed to bake during
+    A baker_ selected as proposer for a given round is only allowed to bake during
     the round's corresponding time span. Baking_ outside of one's designated
     round results in an invalid block_.
 

@@ -41,12 +41,17 @@ Overview
 --------
 
 At the end of :ref:`cycle<def_cycle_tallinn>` ``n`` (that is, the
-beginning of cycle ``n + 1``), the protocol :doc:`randomly
-generates<randomness_generation>` the baking rights for cycle ``n +
-1 + CONSENSUS_RIGHTS_DELAY = n + 3``, using the **current baking
-power** as the weight for each delegate that meets the
-:ref:`requirements<minimal_baking_power_tallinn>`. (``CONSENSUS_RIGHTS_DELAY
-= 2`` is a :ref:`protocol constant<cs_constants_tallinn>`.)
+beginning of cycle ``n + 1``), the protocol determines the consensus
+rights for cycle ``n + 1 + CONSENSUS_RIGHTS_DELAY = n + 3``.
+The proposer schedule is derived deterministically from the current
+baking power of each delegate that meets the
+:ref:`requirements<minimal_baking_power_tallinn>`,
+while attestation committee rights are selected using stake-weighted
+random sampling derived from the cycle seed
+(see :doc:`randomness_generation`).
+(``CONSENSUS_RIGHTS_DELAY = 2`` is a
+:ref:`protocol constant<cs_constants_tallinn>`.)
+
 
 The ``.../delegates/<delegate_pkh>/baking_power`` RPC can be used to
 retrieve the current baking power of a delegate, that is, its baking

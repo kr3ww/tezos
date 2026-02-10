@@ -3,9 +3,11 @@ Randomness generation
 
 Overview
 --------
-This document presents the randomness generation protocol, used to select the
-delegates to participate in the consensus, as well as the cryptographic
-primitives used.
+This document presents the randomness generation protocol, used to derive
+pseudo-randomness for protocol features that require unpredictability,
+in particular for selecting attestation committees, as well as the
+cryptographic primitives used.
+
 
 Cryptographic primitives
 ------------------------
