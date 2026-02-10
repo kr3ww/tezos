@@ -1348,6 +1348,65 @@ let test_tezlink_observer_transfer =
     ~error_msg:"Wrong balance for bootstrap2: expected %R, actual %L" ;
   unit
 
+let test_tx_queue_mixed_transaction_types =
+  register_tezlink_test
+    ~title:"Tx queue accepts Etherlink and Tezlink transaction types together"
+    ~tags:["observer"; "tx_queue"; "mixed_types"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; observer; client; _} _protocol ->
+  let tezlink_endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record observer) with path = "/tezlink"})
+  in
+  let amount = Tez.one in
+  let fee = Tez.one in
+  let wait_for_eth_add = Evm_node.wait_for_tx_queue_add_transaction sequencer in
+  let* raw_eth_tx =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~chain_id:2937611481
+      ~nonce:0
+      ~gas_price:0
+      ~gas:23_300
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ~value:Wei.zero
+      ()
+  in
+  let* eth_hash =
+    let*@ hash = Rpc.send_raw_transaction ~raw_tx:raw_eth_tx observer in
+    return hash
+  and* eth_hash_added = wait_for_eth_add in
+  Check.((eth_hash = eth_hash_added) string)
+    ~error_msg:"Expected Etherlink transaction hash %R to be added, but got %L" ;
+  let wait_for_tezlink_add =
+    Evm_node.wait_for_tx_queue_add_transaction sequencer
+  in
+  let* () =
+    Client.transfer
+      ~endpoint:tezlink_endpoint
+      ~amount
+      ~fee
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap:Tez.one
+      client
+  in
+  let* tezlink_hash_added = wait_for_tezlink_add in
+  Check.((tezlink_hash_added <> eth_hash) string)
+    ~error_msg:
+      "Expected distinct hashes for Etherlink and Tezlink queue additions, but \
+       both were %L" ;
+  let*@? error = produce_block sequencer in
+  Check.(
+    (error.message =~ rex "could not apply a blueprint")
+      ~error_msg:"Expected \"%R\" but got \"%L\"") ;
+  Log.info
+    "Both Etherlink and Tezlink transactions reached the Tx queue; block \
+     production currently fails as expected on mixed batches." ;
+  unit
+
 let test_tezlink_transfer_and_wait =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
   register_tezlink_test
@@ -3911,6 +3970,7 @@ let () =
   test_tezlink_bootstrapped [Alpha] ;
   test_tezlink_transfer [Alpha] ;
   test_tezlink_observer_transfer [Alpha] ;
+  test_tx_queue_mixed_transaction_types [Alpha] ;
   test_tezlink_transfer_and_wait [Alpha] ;
   test_tezlink_reveal [Alpha] ;
   test_tezlink_block_info [Alpha] ;
