@@ -39,6 +39,8 @@ impl Cost {
     /// Currently can be found in Tezos source code at: src/proto_023_PtSeouLo/lib_protocol/michelson_v1_gas.ml
     const GAS_COST_MANAGER_OPERATION: u32 = 100_000;
     const GAS_COST_TRANSACTION: u32 = 2_000_000;
+    const GAS_COST_STORAGE_WRITE_PER_BYTE: u32 = 0;
+    const GAS_COST_STORAGE_READ_PER_BYTE: u32 = 0;
 
     /// Cost for a manager operation in gas units.
     pub fn manager_operation() -> Self {
@@ -53,6 +55,14 @@ impl Cost {
     /// Returns the gas cost of checking a signature for the given payload.
     pub fn check_signature(k: &PublicKey, msg: &[u8]) -> Result<Self, CryptoError> {
         mir::gas::interpret_cost::check_signature(k, msg).map(Cost)
+    }
+
+    pub fn storage_write_per_byte(bytes: &&[u8]) -> Self {
+        Cost(Self::GAS_COST_STORAGE_WRITE_PER_BYTE * bytes.len() as u32)
+    }
+
+    pub fn storage_read_per_byte(bytes: &usize) -> Self {
+        Cost(Self::GAS_COST_STORAGE_READ_PER_BYTE * *bytes as u32)
     }
 }
 
@@ -131,6 +141,19 @@ impl TezlinkOperationGas {
     pub fn consume(&mut self, cost: Cost) -> Result<(), gas::OutOfGas> {
         self.remaining.consume(cost.0)
     }
+
+    pub fn consume_and_execute<I, T, E>(
+        &mut self,
+        input: I,
+        estimate: fn(&I) -> Cost,
+        op: impl FnOnce(I) -> Result<T, E>,
+    ) -> Result<T, E>
+    where
+        E: From<gas::OutOfGas>,
+    {
+        self.consume(estimate(&input))?;
+        op(input)
+    }
 }
 
 #[cfg(test)]
@@ -140,6 +163,96 @@ impl Default for TezlinkOperationGas {
         Self {
             limit: Self::MAX_LIMIT,
             remaining: gas::Gas::new(Self::MAX_LIMIT),
+        }
+    }
+}
+
+pub mod carbonated_storage {
+    use mir::gas;
+    use tezos_data_encoding::{
+        enc::{BinError, BinWriter},
+        nom::{error::DecodeError, NomReader},
+    };
+    use tezos_smart_rollup::host::{Runtime, RuntimeError, ValueType};
+    use tezos_smart_rollup_host::path::Path;
+    use thiserror::Error;
+
+    use crate::gas::{Cost, TezlinkOperationGas};
+
+    #[derive(Debug, PartialEq, Error)]
+    pub enum CarbonatedStorageError {
+        #[error(transparent)]
+        StorageError(#[from] RuntimeError),
+        #[error(transparent)]
+        OutOfGas(#[from] gas::OutOfGas),
+        #[error(transparent)]
+        BinWriteError(#[from] BinError),
+        #[error("{0}")]
+        NomReaderError(String),
+    }
+
+    impl From<DecodeError<&[u8]>> for CarbonatedStorageError {
+        fn from(e: DecodeError<&[u8]>) -> Self {
+            CarbonatedStorageError::NomReaderError(format!("NomReader error: {e:?}"))
+        }
+    }
+
+    pub fn store_write_all(
+        host: &mut impl Runtime,
+        buffer: &[u8],
+        path: &impl Path,
+        gas: &mut TezlinkOperationGas,
+    ) -> Result<(), CarbonatedStorageError> {
+        gas.consume_and_execute(buffer, Cost::storage_write_per_byte, |buf| {
+            Ok(host.store_write_all(path, buf)?)
+        })
+    }
+
+    pub fn store_read_all(
+        host: &impl Runtime,
+        path: &impl Path,
+        gas: &mut TezlinkOperationGas,
+    ) -> Result<Vec<u8>, CarbonatedStorageError> {
+        let byte_length = host.store_value_size(path)?;
+        gas.consume_and_execute(byte_length, Cost::storage_read_per_byte, |_size| {
+            Ok(host.store_read_all(path)?)
+        })
+    }
+
+    pub fn store_bin(
+        value: &impl BinWriter,
+        host: &mut impl Runtime,
+        path: &impl Path,
+        gas: &mut TezlinkOperationGas,
+    ) -> Result<(), CarbonatedStorageError> {
+        let mut buffer = vec![];
+        value.bin_write(&mut buffer)?;
+        store_write_all(host, &buffer, path, gas)
+    }
+
+    /// Return a potential decoded value using NomReader
+    /// at the given `path`
+    pub fn read_nom_value<T: for<'a> NomReader<'a>>(
+        host: &impl Runtime,
+        path: &impl Path,
+        gas: &mut TezlinkOperationGas,
+    ) -> Result<T, CarbonatedStorageError> {
+        let bytes = store_read_all(host, path, gas)?;
+        T::nom_read_exact(&bytes).map_err(|e| e.into())
+    }
+
+    /// Return an optional decoded value using NomReader
+    /// at the given `path`
+    pub fn read_optional_nom_value<T: for<'a> NomReader<'a>>(
+        host: &impl Runtime,
+        path: &impl Path,
+        gas: &mut TezlinkOperationGas,
+    ) -> Result<Option<T>, CarbonatedStorageError> {
+        if let Some(ValueType::Value) = host.store_has(path)? {
+            let value = read_nom_value(host, path, gas)?;
+            Ok(Some(value))
+        } else {
+            Ok(None)
         }
     }
 }
