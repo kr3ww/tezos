@@ -60,8 +60,6 @@ oc.base-images.debian:
     - scripts/kiss-fetch.sh
     - scripts/packaging/homebrew_install.sh
     when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -100,8 +98,6 @@ oc.base-images.ubuntu:
     - images/scripts/install_datadog_static.sh
     - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -146,8 +142,6 @@ oc.base-images.fedora:
     - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
     when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
-    when: on_success
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -187,8 +181,6 @@ oc.base-images.rockylinux:
     - images/scripts/install_datadog_static.sh
     - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   dependencies: []
   timeout: 60 minutes
@@ -230,8 +222,6 @@ oc.base-images.rust:
     - scripts/ci/build-base-images.sh
     - scripts/ci/docker-merge-base-images.sh
     - scripts/kiss-fetch.sh
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
   - oc.base-images.debian
@@ -313,8 +303,6 @@ oc.base-images.debian-homebrew:
     - scripts/ci/build-base-images.sh
     - scripts/kiss-fetch.sh
     - scripts/packaging/homebrew_install.sh
-    when: on_success
-  - if: $DOCKER_FORCE_BUILD == "true" || $DOCKER_FORCE_BUILD == "True"
     when: on_success
   needs:
   - oc.base-images.debian
