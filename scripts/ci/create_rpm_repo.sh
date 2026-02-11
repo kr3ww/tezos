@@ -81,11 +81,11 @@ esac
 # Retrieve and import GPG keys (keyring is ready after this)
 . scripts/ci/repository-keys.sh
 
+mkdir -p "$TARGETDIR/dists"
+
 # Import public key into RPM's own keyring (RPM-specific)
 echo "$GPG_PUBLIC_KEY" > "$TARGETDIR/octez.asc"
 rpm -v --import "$TARGETDIR/octez.asc"
-
-mkdir -p "$TARGETDIR/dists"
 
 # Copying files
 for release in $RELEASES; do

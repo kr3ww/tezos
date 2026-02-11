@@ -8,6 +8,7 @@
 #   3. Determine if both subkeys share the same master key.
 #   4. Fetch passphrase(s): one if same master, two if different masters.
 #   5. Fetch and merge the last two public keys into one file.
+#   If any GCP step fails, fall back to pre-configured GitLab CI/CD variables.
 #
 # On non-protected branches:
 #   Embedded test keys from ./scripts/packaging/ are used.
@@ -16,6 +17,9 @@
 #   - GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY  (projects/PROJECT/secrets/NAME)
 #   - GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE   (projects/PROJECT/secrets/NAME)
 #   - GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY    (projects/PROJECT/secrets/NAME)
+#   - GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE
+#   - GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY
+#   - GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY
 #
 # Exports:
 #   GPG_KEY_ID, GPG_KEY_ID_BIS,
@@ -106,6 +110,137 @@ get_master_fingerprint() {
     awk -F: '/^fpr/ { print $10; exit }'
 }
 
+# Fetch all secrets from GCP Secret Manager.
+# Sets GPG_* variables and imports keys into the GPG keyring.
+# Args: $1=access_token
+# Returns: 0 on success, 1 on any failure
+fetch_gcp_secrets() {
+  local token="$1"
+
+  ##############################################
+  # Step 1: Retrieve and import private keys   #
+  ##############################################
+
+  echo "Fetching private key versions..." >&2
+
+  local -a priv_versions
+  mapfile -t priv_versions < <(
+    list_latest_versions "${token}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" 2
+  )
+
+  if [[ ${#priv_versions[@]} -eq 0 ]]; then
+    echo "ERROR: No enabled private key versions found." >&2
+    return 1
+  fi
+
+  # Fetch and import primary key
+  GPG_PRIVATE_KEY=$(fetch_secret "${token}" \
+    "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[0]}") || return 1
+  GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}") || return 1
+  echo "Imported private key version ${priv_versions[0]} — key ID: ${GPG_KEY_ID}" >&2
+
+  # Fetch and import second key if available
+  local has_second_key=false
+  if [[ ${#priv_versions[@]} -ge 2 ]]; then
+    GPG_PRIVATE_KEY_BIS=$(fetch_secret "${token}" \
+      "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[1]}") || return 1
+    GPG_KEY_ID_BIS=$(import_gpg_key "${GPG_PRIVATE_KEY_BIS}") || return 1
+    echo "Imported private key version ${priv_versions[1]} — key ID: ${GPG_KEY_ID_BIS}" >&2
+    has_second_key=true
+  else
+    echo "Only one private key version available — dual signing disabled." >&2
+  fi
+
+  ##############################################
+  # Step 2: Determine master key relationship  #
+  ##############################################
+
+  local same_master=false
+  if [[ "${has_second_key}" == "true" ]]; then
+    local master_fpr_1 master_fpr_2
+    master_fpr_1=$(get_master_fingerprint "${GPG_KEY_ID}")
+    master_fpr_2=$(get_master_fingerprint "${GPG_KEY_ID_BIS}")
+
+    if [[ "${master_fpr_1}" == "${master_fpr_2}" ]]; then
+      same_master=true
+      echo "Both subkeys share the same master key." >&2
+    else
+      echo "Subkeys have different master keys." >&2
+    fi
+
+    GPG_DUAL_SIGNING="true"
+  fi
+
+  ##############################################
+  # Step 3: Retrieve passphrases               #
+  ##############################################
+
+  echo "Fetching passphrases..." >&2
+
+  GPG_PASSPHRASE=$(fetch_secret "${token}" \
+    "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" "latest") || return 1
+
+  if [[ "${has_second_key}" == "true" ]]; then
+    if [[ "${same_master}" == "true" ]]; then
+      GPG_PASSPHRASE_BIS="${GPG_PASSPHRASE}"
+      echo "Same master key — reusing latest passphrase for both keys." >&2
+    else
+      local -a pass_versions
+      mapfile -t pass_versions < <(
+        list_latest_versions "${token}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" 2
+      )
+      if [[ ${#pass_versions[@]} -lt 2 ]]; then
+        echo "WARNING: Different master keys but only one passphrase version — falling back to single signing." >&2
+        GPG_PRIVATE_KEY_BIS=""
+        GPG_KEY_ID_BIS=""
+        GPG_PASSPHRASE_BIS=""
+        GPG_DUAL_SIGNING="false"
+      else
+        GPG_PASSPHRASE_BIS=$(fetch_secret "${token}" \
+          "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" "${pass_versions[1]}") || return 1
+        echo "Different master keys — fetched previous passphrase (version ${pass_versions[1]})." >&2
+      fi
+    fi
+  fi
+
+  ##############################################
+  # Step 4: Retrieve and merge public keys     #
+  ##############################################
+
+  echo "Fetching and merging public keys..." >&2
+
+  local -a pub_versions
+  mapfile -t pub_versions < <(
+    list_latest_versions "${token}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" 2
+  )
+
+  if [[ ${#pub_versions[@]} -eq 0 ]]; then
+    echo "ERROR: No enabled public key versions found." >&2
+    return 1
+  fi
+
+  local pub_key_latest
+  pub_key_latest=$(fetch_secret "${token}" \
+    "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" "${pub_versions[0]}") || return 1
+
+  local merged="${pub_key_latest}"
+
+  if [[ ${#pub_versions[@]} -ge 2 ]]; then
+    local pub_key_prev
+    pub_key_prev=$(fetch_secret "${token}" \
+      "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" "${pub_versions[1]}") || return 1
+    merged="${merged}
+${pub_key_prev}"
+    echo "Merged public keys from versions ${pub_versions[0]} and ${pub_versions[1]}." >&2
+  else
+    echo "Only one public key version available." >&2
+  fi
+
+  GPG_PUBLIC_KEY="${merged}"
+
+  return 0
+}
+
 ##############################################
 # Initialize exports                         #
 ##############################################
@@ -142,127 +277,41 @@ if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}"
 
   export GPG_TTY=/dev/console
 
-  # --- Authenticate via WIF ---
-  ACCESS_TOKEN=$(./scripts/ci/gcp_get_access_token.sh) || {
-    echo "ERROR: Failed to obtain GCP access token." >&2
-    exit 1
-  }
+  # --- Authenticate via WIF and fetch secrets ---
+  # If any step fails, fall back to GitLab CI/CD variables.
+  GCP_AVAILABLE=false
 
-  ##############################################
-  # Step 1: Retrieve and import private keys   #
-  ##############################################
-
-  echo "Fetching private key versions..." >&2
-
-  mapfile -t PRIV_VERSIONS < <(
-    list_latest_versions "${ACCESS_TOKEN}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" 2
-  )
-
-  if [[ ${#PRIV_VERSIONS[@]} -eq 0 ]]; then
-    echo "ERROR: No enabled private key versions found." >&2
-    exit 1
-  fi
-
-  # Fetch and import primary key
-  GPG_PRIVATE_KEY=$(fetch_secret "${ACCESS_TOKEN}" \
-    "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" "${PRIV_VERSIONS[0]}")
-  GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}")
-  echo "Imported private key version ${PRIV_VERSIONS[0]} — key ID: ${GPG_KEY_ID}" >&2
-
-  # Fetch and import second key if available
-  HAS_SECOND_KEY=false
-  if [[ ${#PRIV_VERSIONS[@]} -ge 2 ]]; then
-    GPG_PRIVATE_KEY_BIS=$(fetch_secret "${ACCESS_TOKEN}" \
-      "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" "${PRIV_VERSIONS[1]}")
-    GPG_KEY_ID_BIS=$(import_gpg_key "${GPG_PRIVATE_KEY_BIS}")
-    echo "Imported private key version ${PRIV_VERSIONS[1]} — key ID: ${GPG_KEY_ID_BIS}" >&2
-    HAS_SECOND_KEY=true
-  else
-    echo "Only one private key version available — dual signing disabled." >&2
-  fi
-
-  ##############################################
-  # Step 2: Determine master key relationship  #
-  ##############################################
-
-  SAME_MASTER=false
-  if [[ "${HAS_SECOND_KEY}" == "true" ]]; then
-    MASTER_FPR_1=$(get_master_fingerprint "${GPG_KEY_ID}")
-    MASTER_FPR_2=$(get_master_fingerprint "${GPG_KEY_ID_BIS}")
-
-    if [[ "${MASTER_FPR_1}" == "${MASTER_FPR_2}" ]]; then
-      SAME_MASTER=true
-      echo "Both subkeys share the same master key." >&2
-    else
-      echo "Subkeys have different master keys." >&2
+  if ACCESS_TOKEN=$(./scripts/ci/gcp_get_access_token.sh); then
+    if fetch_gcp_secrets "${ACCESS_TOKEN}"; then
+      GCP_AVAILABLE=true
     fi
-
-    GPG_DUAL_SIGNING="true"
   fi
 
-  ##############################################
-  # Step 3: Retrieve passphrases               #
-  ##############################################
+  if [[ "${GCP_AVAILABLE}" == "true" ]]; then
+    echo "GPG keys successfully retrieved from GCP Secret Manager." >&2
+  else
+    #######################################################
+    # Fallback: use pre-configured GitLab CI/CD variables #
+    #######################################################
 
-  echo "Fetching passphrases..." >&2
+    echo "/!\\ WARNING: GCP Secret Manager is NOT available, fallback keys will be used. /!\\" >&2
 
-  GPG_PASSPHRASE=$(fetch_secret "${ACCESS_TOKEN}" \
-    "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" "latest")
-
-  if [[ "${HAS_SECOND_KEY}" == "true" ]]; then
-    if [[ "${SAME_MASTER}" == "true" ]]; then
-      GPG_PASSPHRASE_BIS="${GPG_PASSPHRASE}"
-      echo "Same master key — reusing latest passphrase for both keys." >&2
-    else
-      mapfile -t PASS_VERSIONS < <(
-        list_latest_versions "${ACCESS_TOKEN}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" 2
-      )
-      if [[ ${#PASS_VERSIONS[@]} -lt 2 ]]; then
-        echo "WARNING: Different master keys but only one passphrase version — falling back to single signing." >&2
-        GPG_PRIVATE_KEY_BIS=""
-        GPG_KEY_ID_BIS=""
-        GPG_PASSPHRASE_BIS=""
-        HAS_SECOND_KEY=false
-        GPG_DUAL_SIGNING="false"
-      else
-        GPG_PASSPHRASE_BIS=$(fetch_secret "${ACCESS_TOKEN}" \
-          "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" "${PASS_VERSIONS[1]}")
-        echo "Different master keys — fetched previous passphrase (version ${PASS_VERSIONS[1]})." >&2
+    for var in GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE \
+      GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY \
+      GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY; do
+      if [[ -z "${!var:-}" ]]; then
+        echo "ERROR: Fallback variable '${var}' is not set. Cannot proceed." >&2
+        exit 1
       fi
-    fi
+    done
+
+    GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY}"
+    GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}")
+    GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE}"
+    GPG_PUBLIC_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY}"
+
+    echo "Fallback key imported — key ID: ${GPG_KEY_ID}" >&2
   fi
-
-  ##############################################
-  # Step 4: Retrieve and merge public keys     #
-  ##############################################
-
-  echo "Fetching and merging public keys..." >&2
-
-  mapfile -t PUB_VERSIONS < <(
-    list_latest_versions "${ACCESS_TOKEN}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" 2
-  )
-
-  if [[ ${#PUB_VERSIONS[@]} -eq 0 ]]; then
-    echo "ERROR: No enabled public key versions found." >&2
-    exit 1
-  fi
-
-  PUB_KEY_LATEST=$(fetch_secret "${ACCESS_TOKEN}" \
-    "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" "${PUB_VERSIONS[0]}")
-
-  GPG_MERGED_PUBLIC_KEYS="${PUB_KEY_LATEST}"
-
-  if [[ ${#PUB_VERSIONS[@]} -ge 2 ]]; then
-    PUB_KEY_PREV=$(fetch_secret "${ACCESS_TOKEN}" \
-      "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" "${PUB_VERSIONS[1]}")
-    GPG_MERGED_PUBLIC_KEYS="${GPG_MERGED_PUBLIC_KEYS}
-${PUB_KEY_PREV}"
-    echo "Merged public keys from versions ${PUB_VERSIONS[0]} and ${PUB_VERSIONS[1]}." >&2
-  else
-    echo "Only one public key version available." >&2
-  fi
-
-  GPG_PUBLIC_KEY="${GPG_MERGED_PUBLIC_KEYS}"
 
 ##############################################
 # Non-protected branch: test keys            #
