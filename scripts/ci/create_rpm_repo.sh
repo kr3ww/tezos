@@ -6,9 +6,6 @@ set -eu
 # the private key available as ENV variable for production repository
 # and using the file test_repo_private.key for test repositories.
 
-# uses :
-# - scripts/packaging/key.asc as the repository pub key
-
 # expected env vars
 # - ARCHITECTURES
 # - GPG_DUAL_SIGNING
@@ -16,8 +13,6 @@ set -eu
 # - GPG_KEY_ID_BIS
 # - GPG_PASSPHRASE
 # - GPG_PASSPHRASE_BIS
-# - GPG_PRIVATE_KEY
-# - GPG_PRIVATE_KEY_BIS
 # - GPG_PUBLIC_KEY
 # - GCP_LINUX_PACKAGES_BUCKET
 
@@ -83,16 +78,12 @@ TestBranch | TestProtectedBranch)
   ;;
 esac
 
-# Retrieve GPG keys for repository
+# Retrieve and import GPG keys (keyring is ready after this)
 . scripts/ci/repository-keys.sh
 
-export GPG_TTY=/dev/console
-echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import --
-rpm -v --import "$GPG_PUBLIC_KEY"
-if [ "$GPG_DUAL_SIGNING" ]; then
-  echo "$GPG_PRIVATE_KEY_BIS" | base64 --decode | gpg --batch --import --
-  rpm -v --import "$GPG_PRIVATE_KEY_BIS"
-fi
+# Import public key into RPM's own keyring (RPM-specific)
+echo "$GPG_PUBLIC_KEY" > "$TARGETDIR/octez.asc"
+rpm -v --import "$TARGETDIR/octez.asc"
 
 mkdir -p "$TARGETDIR/dists"
 
@@ -112,9 +103,6 @@ for release in $RELEASES; do
     echo "Setting up RPM repository for $DISTRIBUTION / $release / $architecture"
     echo "targetdir: $TARGETDIR"
 
-    # Create the rpm repository root directory and copy the public key
-    cp "$GPG_PUBLIC_KEY" "$TARGETDIR/octez.asc"
-
     target="dists/${release}"
 
     mkdir -p "$TARGETDIR/${target}/"
@@ -130,7 +118,7 @@ for release in $RELEASES; do
         exit 1
       }
       # GPG dual signing
-      if [ "$GPG_DUAL_SIGNING" ]; then
+      if [ "$GPG_DUAL_SIGNING" = "true" ]; then
         echo "$GPG_PASSPHRASE_BIS" | rpm --define "_gpg_name $GPG_KEY_ID_BIS" \
           --define="__gpg_sign_cmd gpg --batch --passphrase-fd 0 --pinentry-mode loopback -u %{_gpg_name} --detach-sign" \
           --addsign "$file" || {

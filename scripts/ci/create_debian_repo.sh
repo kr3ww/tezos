@@ -8,7 +8,6 @@ set -eu
 
 # uses :
 # - scripts/packaging/Release.conf for release metadata
-# - scripts/packaging/key.asc as the repository pub key
 
 # expected env vars
 # - ARCHITECTURES
@@ -17,8 +16,6 @@ set -eu
 # - GPG_KEY_ID_BIS
 # - GPG_PASSPHRASE
 # - GPG_PASSPHRASE_BIS
-# - GPG_PRIVATE_KEY
-# - GPG_PRIVATE_KEY_BIS
 # - GPG_PUBLIC_KEY
 # - GCP_LINUX_PACKAGES_BUCKET
 
@@ -83,13 +80,8 @@ TestBranch | TestProtectedBranch)
   ;;
 esac
 
-# Retrieve GPG keys for repository
+# Retrieve and import GPG keys (keyring is ready after this)
 . scripts/ci/repository-keys.sh
-
-echo "$GPG_PRIVATE_KEY" | base64 --decode | gpg --batch --import --
-if [ "$GPG_DUAL_SIGNING" ]; then
-  echo "$GPG_PRIVATE_KEY_BIS" | base64 --decode | gpg --batch --import --
-fi
 
 mkdir -p "$TARGETDIR/dists"
 
@@ -99,8 +91,8 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
     echo "Setting up APT repository for $DISTRIBUTION / $release / $architecture"
     echo "targetdir: $TARGETDIR"
 
-    # create the apt repository root directory and copy the public key
-    cp "$GPG_PUBLIC_KEY" "$TARGETDIR/octez.asc"
+    # Create the apt repository root directory and copy the public key
+    echo "$GPG_PUBLIC_KEY" > "$TARGETDIR/octez.asc"
 
     target="dists/${release}/main/binary-${architecture}"
 
@@ -156,7 +148,7 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
       -u "$GPG_KEY_ID" --detach-sign \
       -o "$TARGETDIR/dists/${release}/Release.gpg" \
       "$TARGETDIR/dists/${release}/Release"
-  if [ "$GPG_DUAL_SIGNING" ]; then
+  if [ "$GPG_DUAL_SIGNING" = "true" ]; then
     echo "$GPG_PASSPHRASE_BIS" |
       gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
         -u "$GPG_KEY_ID_BIS" --detach-sign \
