@@ -3,6 +3,8 @@ set -eu
 
 DOCKERFILE=${1:?"Dockerfile missing"}
 
+. scripts/version.sh
+
 BINFMT_VERSION=9.2.2-52
 
 LATEST_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
@@ -82,6 +84,7 @@ docker buildx build --push \
   --build-arg APT_PROXY="${APT_PROXY_DEB:-}" \
   --build-arg NPM_REGISTRY_DOMAIN="${NPM_REGISTRY_DOMAIN:-}" \
   --build-arg NPM_REGISTRY="${NPM_REGISTRY:-}" \
+  --build-arg OPAM_VERSION="${opam_version}" \
   --tag "${gcp}" \
   --tag "${gcp_generic}" \
   $(if [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then echo "--tag=${protected_gcp}"; fi) \

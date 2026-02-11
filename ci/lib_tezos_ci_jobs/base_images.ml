@@ -262,6 +262,70 @@ let jobs =
     in
     (images, merge)
   in
+  let job_build_based_images, job_build_based_images_merge =
+    let debian_images =
+      let changes =
+        Changeset.make
+          [
+            "images/base-images/Dockerfile.debian-runtime-build";
+            "images/base-images/Dockerfile.debian";
+          ]
+      in
+      make_job_base_images
+        ~__POS__
+        ~name:"oc.base-images.debian-runtime-build"
+        ~image_name:"debian-runtime-build"
+        ~base_name:(Pipeline_dep "debian")
+        ~matrix:debian_matrix
+        ~dependencies:(Dependent [Job job_debian_based_images])
+        ~compilation:Native
+        ~changes
+        "images/base-images/Dockerfile.debian-runtime-build"
+    in
+    let ubuntu_images =
+      let changes =
+        Changeset.make
+          [
+            "images/base-images/Dockerfile.debian-runtime-build";
+            "images/base-images/Dockerfile.debian";
+          ]
+      in
+      make_job_base_images
+        ~__POS__
+        ~name:"oc.base-images.ubuntu-runtime-build"
+        ~image_name:"debian-runtime-build"
+        ~base_name:(Pipeline_dep "ubuntu")
+        ~matrix:ubuntu_matrix
+        ~dependencies:(Dependent [Job job_ubuntu_based_images])
+        ~compilation:Native
+        ~changes
+        "images/base-images/Dockerfile.debian-runtime-build"
+    in
+    let debian_merge =
+      job_docker_authenticated
+        ~__POS__
+        ~name:(sf "oc.base-images.debian-runtime-build.merge")
+        ~stage:Stages.images
+        ~dependencies:(Dependent [Job debian_images])
+        ~parallel:(Matrix [debian_matrix])
+        ~variables:
+          [("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/debian-runtime-build")]
+        ["scripts/ci/docker-merge-base-images.sh"]
+    in
+    let ubuntu_merge =
+      job_docker_authenticated
+        ~__POS__
+        ~name:(sf "oc.base-images.ubuntu-runtime-build.merge")
+        ~stage:Stages.images
+        ~dependencies:(Dependent [Job ubuntu_images])
+        ~parallel:(Matrix [ubuntu_matrix])
+        ~variables:
+          [("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/ubuntu-runtime-build")]
+        ["scripts/ci/docker-merge-base-images.sh"]
+    in
+
+    ([debian_images; ubuntu_images], [debian_merge; ubuntu_merge])
+  in
   let job_debian_homebrew_base_images =
     let changes =
       Changeset.make
@@ -295,6 +359,7 @@ let jobs =
     job_rust_based_images_merge;
     job_debian_homebrew_base_images;
   ]
+  @ job_build_based_images @ job_build_based_images_merge
 
 let child_pipeline =
   Pipeline.register_child
