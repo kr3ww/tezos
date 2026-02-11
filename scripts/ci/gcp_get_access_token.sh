@@ -35,7 +35,7 @@ for var in "${REQUIRED_VARS[@]}"; do
   fi
 done
 
-echo "GCP WIF access token generation..."
+echo "GCP WIF access token generation..." >&2
 
 ####################################################
 # Generate the payload asking for the access token #
