@@ -14,9 +14,11 @@
 #   Embedded test keys from ./scripts/packaging/ are used.
 #
 # Expected environment variables (protected branch):
-#   - GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY  (projects/PROJECT/secrets/NAME)
-#   - GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE   (projects/PROJECT/secrets/NAME)
-#   - GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY    (projects/PROJECT/secrets/NAME)
+#   - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY  (projects/PROJECT/secrets/NAME)
+#   - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE   (projects/PROJECT/secrets/NAME)
+#   - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY    (projects/PROJECT/secrets/NAME)
+#   Note: legacy format with /versions/latest suffix is also accepted
+#         but the version will be ignored.
 #   - GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE
 #   - GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY
 #   - GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY
@@ -116,6 +118,12 @@ get_master_fingerprint() {
 fetch_gcp_secrets() {
   local token="$1"
 
+  # Strip trailing /versions/* from secret paths if present (legacy format).
+  # The functions below append their own /versions/<version>.
+  GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY="${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY%/versions/*}"
+  GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE="${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE%/versions/*}"
+  GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY="${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY%/versions/*}"
+
   ##############################################
   # Step 1: Retrieve and import private keys   #
   ##############################################
@@ -124,7 +132,7 @@ fetch_gcp_secrets() {
 
   local -a priv_versions
   mapfile -t priv_versions < <(
-    list_latest_versions "${token}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" 2
+    list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" 2
   )
 
   if [[ ${#priv_versions[@]} -eq 0 ]]; then
@@ -134,7 +142,7 @@ fetch_gcp_secrets() {
 
   # Fetch and import primary key
   GPG_PRIVATE_KEY=$(fetch_secret "${token}" \
-    "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[0]}") || return 1
+    "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[0]}") || return 1
   GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}") || return 1
   echo "Imported private key version ${priv_versions[0]} - key ID: ${GPG_KEY_ID}" >&2
 
@@ -142,7 +150,7 @@ fetch_gcp_secrets() {
   local has_second_key=false
   if [[ ${#priv_versions[@]} -ge 2 ]]; then
     GPG_PRIVATE_KEY_BIS=$(fetch_secret "${token}" \
-      "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[1]}") || return 1
+      "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[1]}") || return 1
     GPG_KEY_ID_BIS=$(import_gpg_key "${GPG_PRIVATE_KEY_BIS}") || return 1
     echo "Imported private key version ${priv_versions[1]} - key ID: ${GPG_KEY_ID_BIS}" >&2
     has_second_key=true
@@ -177,7 +185,7 @@ fetch_gcp_secrets() {
   echo "Fetching passphrases..." >&2
 
   GPG_PASSPHRASE=$(fetch_secret "${token}" \
-    "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" "latest") || return 1
+    "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "latest") || return 1
 
   if [[ "${has_second_key}" == "true" ]]; then
     if [[ "${same_master}" == "true" ]]; then
@@ -186,7 +194,7 @@ fetch_gcp_secrets() {
     else
       local -a pass_versions
       mapfile -t pass_versions < <(
-        list_latest_versions "${token}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" 2
+        list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" 2
       )
       if [[ ${#pass_versions[@]} -lt 2 ]]; then
         echo "WARNING: Different master keys but only one passphrase version - falling back to single signing." >&2
@@ -196,7 +204,7 @@ fetch_gcp_secrets() {
         GPG_DUAL_SIGNING="false"
       else
         GPG_PASSPHRASE_BIS=$(fetch_secret "${token}" \
-          "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" "${pass_versions[1]}") || return 1
+          "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "${pass_versions[1]}") || return 1
         echo "Different master keys - fetched previous passphrase (version ${pass_versions[1]})." >&2
       fi
     fi
@@ -210,7 +218,7 @@ fetch_gcp_secrets() {
 
   local -a pub_versions
   mapfile -t pub_versions < <(
-    list_latest_versions "${token}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" 2
+    list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY}" 2
   )
 
   if [[ ${#pub_versions[@]} -eq 0 ]]; then
@@ -220,14 +228,14 @@ fetch_gcp_secrets() {
 
   local pub_key_latest
   pub_key_latest=$(fetch_secret "${token}" \
-    "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" "${pub_versions[0]}") || return 1
+    "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY}" "${pub_versions[0]}") || return 1
 
   local merged="${pub_key_latest}"
 
   if [[ ${#pub_versions[@]} -ge 2 ]]; then
     local pub_key_prev
     pub_key_prev=$(fetch_secret "${token}" \
-      "${GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY}" "${pub_versions[1]}") || return 1
+      "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY}" "${pub_versions[1]}") || return 1
     merged="${merged}
 ${pub_key_prev}"
     echo "Merged public keys from versions ${pub_versions[0]} and ${pub_versions[1]}." >&2
@@ -260,9 +268,9 @@ if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}"
   echo "Protected branch - fetching GPG keys from GCP Secret Manager..." >&2
 
   # Validate required secret paths
-  for var in GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY \
-    GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE \
-    GCP_SECRET_PATH_LINUX_PACKAGES_PUBLIC_KEY; do
+  for var in GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
+    GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE \
+    GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY; do
     if [[ -z "${!var:-}" ]]; then
       echo "ERROR: Required variable '${var}' is not set." >&2
       exit 1
