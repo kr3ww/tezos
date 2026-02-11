@@ -15,8 +15,6 @@ set -eu
 # - GPG_KEY_ID_BIS
 # - GPG_PASSPHRASE
 # - GPG_PASSPHRASE_BIS
-# - GPG_PRIVATE_KEY
-# - GPG_PRIVATE_KEY_BIS
 # - GPG_PUBLIC_KEY
 # - GCP_LINUX_PACKAGES_BUCKET
 
@@ -78,14 +76,12 @@ gitlab_upload() {
   fi
 }
 
-# Retrieve GPG keys for repository
+# Retrieve and import GPG keys (keyring is ready after this)
 . scripts/ci/repository-keys.sh
-# GPG Signatures
-echo "$GPG_PRIVATE_KEY" | base64 -d | gpg --batch --import --
 
-# create the apt repository root directory and copy the public key
+# Create the repository root directory and copy the public key
 mkdir -p public
-cp "$GPG_PUBLIC_KEY" "public/octez.asc"
+echo "$GPG_PUBLIC_KEY" > "public/octez.asc"
 
 # If it's a protected branch the value of $BUCKET will
 # be set accordingly by the CI.
@@ -116,7 +112,7 @@ for architecture in ${architectures}; do
         -o "octez-binaries/${architecture}/${binary}.sig" \
         --detach-sign "octez-binaries/${architecture}/${binary}"
     # GPG dual signing
-    if [ "$GPG_DUAL_SIGNING" ]; then
+    if [ "$GPG_DUAL_SIGNING" = "true" ]; then
       echo "$GPG_PASSPHRASE_BIS" |
         gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
           -u "$GPG_KEY_ID_BIS" \
@@ -145,7 +141,7 @@ for architecture in ${architectures}; do
       -o "octez-${architecture}.tar.gz.sig" \
       --detach-sign "octez-${architecture}.tar.gz"
   # GPG dual signing
-  if [ "$GPG_DUAL_SIGNING" ]; then
+  if [ "$GPG_DUAL_SIGNING" = "true" ]; then
     echo "$GPG_PASSPHRASE_BIS" |
       gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
         -u "$GPG_KEY_ID_BIS" \
@@ -190,7 +186,7 @@ echo "$GPG_PASSPHRASE" |
     -o "${source_tarball}.sig" \
     --detach-sign "${source_tarball}"
 # GPG dual signing
-if [ "$GPG_DUAL_SIGNING" ]; then
+if [ "$GPG_DUAL_SIGNING" = "true" ]; then
   echo "$GPG_PASSPHRASE_BIS" |
     gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
       -u "$GPG_KEY_ID_BIS" \
