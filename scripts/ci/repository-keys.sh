@@ -24,7 +24,6 @@
 # Exports:
 #   GPG_KEY_ID, GPG_KEY_ID_BIS,
 #   GPG_PASSPHRASE, GPG_PASSPHRASE_BIS,
-#   GPG_PRIVATE_KEY, GPG_PRIVATE_KEY_BIS,
 #   GPG_PUBLIC_KEY (merged public key content),
 #   GPG_DUAL_SIGNING ("true" or "false")
 #
@@ -33,7 +32,7 @@
 
 set -euo pipefail
 
-readonly SM_BASE_URL="https://secretmanager.googleapis.com/v1"
+readonly GCP_SM_BASE_URL="https://secretmanager.googleapis.com/v1"
 readonly CURL_MAX_TIME=30
 readonly CURL_RETRIES=3
 
@@ -53,7 +52,7 @@ list_latest_versions() {
       --max-time "${CURL_MAX_TIME}" \
       --retry "${CURL_RETRIES}" \
       --header "Authorization: Bearer ${token}" \
-      "${SM_BASE_URL}/${path}/versions?filter=state:ENABLED"
+      "${GCP_SM_BASE_URL}/${path}/versions?filter=state:ENABLED"
   ) || {
     echo "ERROR: Failed to list versions for ${path}." >&2
     return 1
@@ -137,7 +136,7 @@ fetch_gcp_secrets() {
   GPG_PRIVATE_KEY=$(fetch_secret "${token}" \
     "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[0]}") || return 1
   GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}") || return 1
-  echo "Imported private key version ${priv_versions[0]} — key ID: ${GPG_KEY_ID}" >&2
+  echo "Imported private key version ${priv_versions[0]} - key ID: ${GPG_KEY_ID}" >&2
 
   # Fetch and import second key if available
   local has_second_key=false
@@ -145,10 +144,10 @@ fetch_gcp_secrets() {
     GPG_PRIVATE_KEY_BIS=$(fetch_secret "${token}" \
       "${GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[1]}") || return 1
     GPG_KEY_ID_BIS=$(import_gpg_key "${GPG_PRIVATE_KEY_BIS}") || return 1
-    echo "Imported private key version ${priv_versions[1]} — key ID: ${GPG_KEY_ID_BIS}" >&2
+    echo "Imported private key version ${priv_versions[1]} - key ID: ${GPG_KEY_ID_BIS}" >&2
     has_second_key=true
   else
-    echo "Only one private key version available — dual signing disabled." >&2
+    echo "Only one private key version available - dual signing disabled." >&2
   fi
 
   ##############################################
@@ -183,14 +182,14 @@ fetch_gcp_secrets() {
   if [[ "${has_second_key}" == "true" ]]; then
     if [[ "${same_master}" == "true" ]]; then
       GPG_PASSPHRASE_BIS="${GPG_PASSPHRASE}"
-      echo "Same master key — reusing latest passphrase for both keys." >&2
+      echo "Same master key - reusing latest passphrase for both keys." >&2
     else
       local -a pass_versions
       mapfile -t pass_versions < <(
         list_latest_versions "${token}" "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" 2
       )
       if [[ ${#pass_versions[@]} -lt 2 ]]; then
-        echo "WARNING: Different master keys but only one passphrase version — falling back to single signing." >&2
+        echo "WARNING: Different master keys but only one passphrase version - falling back to single signing." >&2
         GPG_PRIVATE_KEY_BIS=""
         GPG_KEY_ID_BIS=""
         GPG_PASSPHRASE_BIS=""
@@ -198,7 +197,7 @@ fetch_gcp_secrets() {
       else
         GPG_PASSPHRASE_BIS=$(fetch_secret "${token}" \
           "${GCP_SECRET_PATH_LINUX_PACKAGES_PASSPHRASE}" "${pass_versions[1]}") || return 1
-        echo "Different master keys — fetched previous passphrase (version ${pass_versions[1]})." >&2
+        echo "Different master keys - fetched previous passphrase (version ${pass_versions[1]})." >&2
       fi
     fi
   fi
@@ -249,8 +248,6 @@ export GPG_KEY_ID=""
 export GPG_KEY_ID_BIS=""
 export GPG_PASSPHRASE=""
 export GPG_PASSPHRASE_BIS=""
-export GPG_PRIVATE_KEY=""
-export GPG_PRIVATE_KEY_BIS=""
 export GPG_PUBLIC_KEY=""
 export GPG_DUAL_SIGNING="false"
 
@@ -260,7 +257,7 @@ export GPG_DUAL_SIGNING="false"
 
 if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}" == "true" ]]; then
 
-  echo "Protected branch — fetching GPG keys from GCP Secret Manager..." >&2
+  echo "Protected branch - fetching GPG keys from GCP Secret Manager..." >&2
 
   # Validate required secret paths
   for var in GCP_SECRET_PATH_LINUX_PACKAGES_PRIVATE_KEY \
@@ -310,7 +307,7 @@ if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}"
     GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE}"
     GPG_PUBLIC_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY}"
 
-    echo "Fallback key imported — key ID: ${GPG_KEY_ID}" >&2
+    echo "Fallback key imported - key ID: ${GPG_KEY_ID}" >&2
   fi
 
 ##############################################
@@ -318,7 +315,7 @@ if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}"
 ##############################################
 
 else
-  echo "Non-protected branch — using embedded test keys." >&2
+  echo "Non-protected branch - using embedded test keys." >&2
 
   export GPG_TTY=/dev/console
 
@@ -340,8 +337,6 @@ export GPG_KEY_ID
 export GPG_KEY_ID_BIS
 export GPG_PASSPHRASE
 export GPG_PASSPHRASE_BIS
-export GPG_PRIVATE_KEY
-export GPG_PRIVATE_KEY_BIS
 export GPG_PUBLIC_KEY
 export GPG_DUAL_SIGNING
 
