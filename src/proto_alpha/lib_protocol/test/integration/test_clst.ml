@@ -1238,3 +1238,103 @@ let () =
   | None -> Test.fail ~loc:__LOC__ "Delegate has no active parameters"
   | Some active_parameters ->
       check_expected_parameters ~loc:__LOC__ next_parameters active_parameters
+
+let () =
+  register_test ~title:"Test baker unregistration with active parameters"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* Ensures that neither storage cost nor issuance will modify the balance,
+     making it easier to check. *)
+  let* b, delegate =
+    Context.init1
+      ~consensus_threshold_size:0
+      ~cost_per_byte:Tez.zero
+      ~issuance_weights:
+        {
+          Default_parameters.constants_test.issuance_weights with
+          base_total_issued_per_minute = Tez.zero;
+        }
+      ()
+  in
+  let delegate_pkh =
+    match delegate with
+    | Contract.Implicit pkh -> pkh
+    | Contract.Originated _ -> assert false
+  in
+  let* registered =
+    Delegate_services.clst_registered Block.rpc_ctxt b delegate_pkh
+  in
+  let* () = Assert.is_true ~loc:__LOC__ (not registered) in
+  let open Lwt_result_wrap_syntax in
+  (* Ensures that neither storage cost nor issuance will modify the balance,
+     making it easier to check. *)
+  let* b, delegate =
+    Context.init1
+      ~consensus_threshold_size:0
+      ~cost_per_byte:Tez.zero
+      ~issuance_weights:
+        {
+          Default_parameters.constants_test.issuance_weights with
+          base_total_issued_per_minute = Tez.zero;
+        }
+      ()
+  in
+  let delegate_pkh =
+    match delegate with
+    | Contract.Implicit pkh -> pkh
+    | Contract.Originated _ -> assert false
+  in
+  let* b, parameters = register_delegate_and_bake b delegate in
+
+  (* Check that the pending parameters are the only parameters registered, and
+     bake until the cycle where these parameters will be activated. *)
+  let* activation_cycle =
+    check_pending_parameters_and_return_next_activation_cycle
+      ~loc:__LOC__
+      b
+      delegate_pkh
+      [Clst_delegates_parameters_repr.Update parameters]
+  in
+  let activation_cycle =
+    Option.value_f ~default:(fun _ -> assert false) activation_cycle
+  in
+  let* b = Block.bake_until_cycle activation_cycle b in
+
+  (* Parameters should have been activated. *)
+  let* active_parameters =
+    Delegate_services.active_clst_staking_parameters
+      Block.rpc_ctxt
+      b
+      delegate_pkh
+  in
+  let* () =
+    match active_parameters with
+    | None -> Test.fail ~loc:__LOC__ "Delegate has no active parameters"
+    | Some _ -> return_unit
+  in
+
+  (* Let's send an unregister operation *)
+  let* unregister_tx = Op.clst_unregister_delegate (Context.B b) delegate in
+  let* b = Block.bake ~operation:unregister_tx b in
+  let* unregister_activation_cycle =
+    check_pending_parameters_and_return_next_activation_cycle
+      ~loc:__LOC__
+      b
+      delegate_pkh
+      [Clst_delegates_parameters_repr.Unregister]
+  in
+  let unregister_activation_cycle =
+    Option.value_f ~default:(fun _ -> assert false) unregister_activation_cycle
+  in
+  let* b = Block.bake_until_cycle unregister_activation_cycle b in
+
+  (* Parameters should be unregistered by now, so it doesn't have parameters anymore. *)
+  let* active_parameters =
+    Delegate_services.active_clst_staking_parameters
+      Block.rpc_ctxt
+      b
+      delegate_pkh
+  in
+  match active_parameters with
+  | None -> return_unit
+  | Some _ -> Test.fail ~loc:__LOC__ "Delegate shouldn't have parameters"
