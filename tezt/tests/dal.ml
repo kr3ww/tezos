@@ -12610,6 +12610,112 @@ let test_attestations_encode_decode_multiple_lags =
   Log.info "Multi-lag encode/decode succeeded" ;
   unit
 
+(** Check that bakers do not reattest the same DAL content, with the introduction
+    of multiple lags. *)
+let test_no_redundant_dal_attestations protocol parameters _cryptobox node
+    client dal_node =
+  let client = Client.with_dal_node client ~dal_node in
+  let attestation_lags = parameters.Dal.Parameters.attestation_lags in
+  let max_lag = parameters.attestation_lag in
+  let all_delegates =
+    Account.Bootstrap.keys |> Array.to_list
+    |> List.map (fun key -> key.Account.alias)
+  in
+  let slot_size = parameters.Dal.Parameters.cryptobox.slot_size in
+  let slot_index = 0 in
+
+  let* baker =
+    let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint dal_node in
+    Agnostic_baker.init
+      ~event_sections_levels:[(Protocol.name protocol ^ ".baker", `Debug)]
+      ~dal_node_rpc_endpoint
+      ~delegates:all_delegates
+      ~state_recorder:true
+      node
+      client
+  in
+
+  let* first_level = next_level node in
+  let max_level = first_level + 3 in
+  let rec publish_slots level =
+    if level > max_level then unit
+    else
+      let slot_content = generate_dummy_slot slot_size in
+      let* _ =
+        Helpers.publish_and_store_slot
+          client
+          dal_node
+          Account.Bootstrap.keys.(level mod Array.length Account.Bootstrap.keys)
+          ~index:slot_index
+          (Helpers.make_slot ~slot_size slot_content)
+      in
+      let* _ = Node.wait_for_level node level in
+      publish_slots (level + 1)
+  in
+  let* () = publish_slots first_level in
+
+  let last_level = max_level + max_lag + 1 in
+  let* _ = Node.wait_for_level node last_level in
+  let* () = Agnostic_baker.terminate baker in
+
+  (* Maps (published_level, slot_index) -> (first_consensus_level, first_lag_index). *)
+  let first_seen : (int * int, int * int) Hashtbl.t = Hashtbl.create 64 in
+  let rec check_level level =
+    if level > last_level then unit
+    else
+      let* ops =
+        Node.RPC.call node
+        @@ RPC.get_chain_block_operations_validation_pass
+             ~validation_pass:0
+             ~block:(string_of_int level)
+             ()
+      in
+      List.iter
+        (fun op ->
+          let contents = JSON.(op |-> "contents" |> as_list) |> List.hd in
+          let kind = JSON.(contents |-> "kind" |> as_string) in
+          let delegate =
+            JSON.(contents |-> "metadata" |-> "delegate" |> as_string)
+          in
+          if
+            String.equal kind "attestation_with_dal"
+            && String.equal delegate Constant.bootstrap1.public_key_hash
+          then
+            let dal_str = JSON.(contents |-> "dal_attestation" |> as_string) in
+            let decoded = Dal.Attestations.decode protocol parameters dal_str in
+            List.iteri
+              (fun lag_index lag ->
+                let published_level = level - lag in
+                if
+                  published_level >= first_level
+                  && published_level <= max_level
+                  && lag_index < Array.length decoded
+                  && slot_index < Array.length decoded.(lag_index)
+                  && decoded.(lag_index).(slot_index)
+                then
+                  let key = (published_level, slot_index) in
+                  match Hashtbl.find_opt first_seen key with
+                  | None -> Hashtbl.add first_seen key (level, lag_index)
+                  | Some (first_level, first_lag_index)
+                    when lag_index <> first_lag_index ->
+                      Test.fail
+                        "Slot %d published at level %d:\n\
+                         - First attested at level=%d (lag=%d)\n\
+                         - Re-attested at level=%d (lag=%d)"
+                        slot_index
+                        published_level
+                        first_level
+                        (List.nth attestation_lags first_lag_index)
+                        level
+                        lag
+                  | Some _ -> ())
+              attestation_lags)
+        (JSON.as_list ops) ;
+      check_level (level + 1)
+  in
+  let* () = check_level (first_level + 1) in
+  unit
+
 let register ~protocols =
   (* Tests with Layer1 node only *)
   scenario_with_layer1_node
@@ -12782,6 +12888,14 @@ let register ~protocols =
     "dal node snapshot export/import"
     (test_dal_node_snapshot ~operators:[0; 3])
     protocols ;
+  scenario_with_layer1_and_dal_nodes
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+    ~tags:["baker"; "dal"; "attestation"; "redundant"; "multi_lag"]
+    ~operator_profiles:[0]
+    ~activation_timestamp:Now
+    "No redundant DAL attestations with multi-lag"
+    test_no_redundant_dal_attestations
+    (List.filter (fun p -> Protocol.number p >= 025) protocols) ;
 
   (* Tests with layer1 and dal nodes (with p2p/GS) *)
   scenario_with_layer1_and_dal_nodes
