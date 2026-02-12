@@ -434,8 +434,7 @@ let pop_valid_tx (head_info : Evm_context.head) ~maximum_cumulative_size =
 (** Produces a block if we find at least one valid transaction in the
     transaction pool. *)
 let produce_block_if_needed ~signer ~timestamp ~delayed_hashes
-    ~transactions_and_objects
-    ~clear_pending_queue_after head_info =
+    ~transactions_and_objects ~clear_pending_queue_after head_info =
   let open Lwt_result_syntax in
   let n = List.length transactions_and_objects + List.length delayed_hashes in
   if n > 0 then
@@ -448,9 +447,7 @@ let produce_block_if_needed ~signer ~timestamp ~delayed_hashes
         head_info
     in
     let* () =
-      Tx_queue.confirm_transactions
-        ~clear_pending_queue_after
-        ~confirmed_txs
+      Tx_queue.confirm_transactions ~clear_pending_queue_after ~confirmed_txs
     in
     return (`Block_produced n)
   else return `No_block

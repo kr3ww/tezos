@@ -587,9 +587,7 @@ module State = struct
     let*! evm_state = Pvm.State.get context in
     let* storage_version = Evm_state.storage_version evm_state in
     (* Clear the TX queue if needed, to preserve its invariants about nonces always increasing. *)
-    let* () =
-      Tx_queue.clear ()
-    in
+    let* () = Tx_queue.clear () in
     (* Clear the store. *)
     let* () = Evm_store.reset_after conn ~l2_level in
     let* pending_upgrade = Evm_store.Kernel_upgrades.find_latest_pending conn in
@@ -1954,8 +1952,7 @@ module State = struct
   let on_disk_kernel = function Pvm_types.On_disk _ -> true | _ -> false
 
   let init ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
-      ~store_perm ?signer ?snapshot_source
-      () =
+      ~store_perm ?signer ?snapshot_source () =
     let open Lwt_result_syntax in
     let pool =
       (* All interactions of the Evm_context worker with the kernel are purely
@@ -2661,8 +2658,7 @@ let worker_wait_for_request req =
   return_ res
 
 let start ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
-    ~store_perm ?signer ?snapshot_source
-    () =
+    ~store_perm ?signer ?snapshot_source () =
   let open Lwt_result_syntax in
   let* () = lock_data_dir ~data_dir:configuration.data_dir in
   let* worker =
@@ -2870,11 +2866,7 @@ let init_from_rollup_node ~(configuration : Configuration.t)
     rollup_node_metadata ~rollup_node_data_dir
   in
   let* _loaded =
-    start
-      ~configuration
-      ~smart_rollup_address
-      ~store_perm:Read_write
-      ()
+    start ~configuration ~smart_rollup_address ~store_perm:Read_write ()
   in
   worker_wait_for_request
     (Apply_evm_events

@@ -58,6 +58,7 @@ val make_txpool :
   pending:t Ethereum_types.NonceMap.t AddressMap.t ->
   queued:t Ethereum_types.NonceMap.t AddressMap.t ->
   Transaction_object.txqueue_content
+
 type tezlink_batch_nonces = {first : Z.t; length : int}
 
 type shared_nonce =

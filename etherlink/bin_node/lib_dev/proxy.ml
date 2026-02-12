@@ -7,8 +7,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let install_finalizer
-    server_finalizer =
+let install_finalizer server_finalizer =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = Events.shutdown_node ~exit_status in
@@ -18,27 +17,25 @@ let install_finalizer
   let* () = Tx_queue.shutdown () in
   Evm_context.shutdown ()
 
-let tx_queue_pop_and_inject
-    (module Rollup_node_rpc : Services_backend_sig.S)
-    ~smart_rollup_address
-    =
+let tx_queue_pop_and_inject (module Rollup_node_rpc : Services_backend_sig.S)
+    ~smart_rollup_address =
   let open Lwt_result_syntax in
-      let maximum_cumulative_size =
-        Sequencer_blueprint.maximum_usable_space_in_blueprint
-          Sequencer_blueprint.maximum_chunks_per_l1_level
-      in
-      let initial_validation_state = 0 in
-      let validate_tx current_size raw_tx _tx_object =
-        let new_size = current_size + String.length raw_tx in
-        if new_size >= maximum_cumulative_size then return `Stop
-        else return (`Keep new_size)
-      in
+  let maximum_cumulative_size =
+    Sequencer_blueprint.maximum_usable_space_in_blueprint
+      Sequencer_blueprint.maximum_chunks_per_l1_level
+  in
+  let initial_validation_state = 0 in
+  let validate_tx current_size raw_tx _tx_object =
+    let new_size = current_size + String.length raw_tx in
+    if new_size >= maximum_cumulative_size then return `Stop
+    else return (`Keep new_size)
+  in
   let* popped_txs =
     Tx_queue.pop_transactions
-          ~maximum_cumulative_size
-          ~initial_validation_state
-          ~validate_tx
-      in
+      ~maximum_cumulative_size
+      ~initial_validation_state
+      ~validate_tx
+  in
   (* The rollup-node injection endpoint only accepts Etherlink transactions. *)
   let popped_txs =
     List.filter_map
@@ -50,29 +47,29 @@ let tx_queue_pop_and_inject
   in
   if List.is_empty popped_txs then return_unit
   else
-      let*! hashes =
-        Rollup_node_rpc.Etherlink.inject_transactions
-        (* The timestamp is ignored in observer and proxy mode, it's just for
+    let*! hashes =
+      Rollup_node_rpc.Etherlink.inject_transactions
+      (* The timestamp is ignored in observer and proxy mode, it's just for
        compatibility with sequencer mode. *)
-          ~timestamp:(Misc.now ())
-          ~smart_rollup_address
-          ~transactions:popped_txs
-      in
-      match hashes with
-      | Error trace ->
-          let*! () = Tx_pool_events.transaction_injection_failed trace in
-          return_unit
-      | Ok hashes ->
-          let* () =
+        ~timestamp:(Misc.now ())
+        ~smart_rollup_address
+        ~transactions:popped_txs
+    in
+    match hashes with
+    | Error trace ->
+        let*! () = Tx_pool_events.transaction_injection_failed trace in
+        return_unit
+    | Ok hashes ->
+        let* () =
           Tx_queue.confirm_transactions
-              ~clear_pending_queue_after:true
-              ~confirmed_txs:(List.to_seq hashes)
-          in
-          let*! () =
-            List.iter_s
-              (fun hash -> Tx_pool_events.transaction_injected ~hash)
-              hashes
-          in
+            ~clear_pending_queue_after:true
+            ~confirmed_txs:(List.to_seq hashes)
+        in
+        let*! () =
+          List.iter_s
+            (fun hash -> Tx_pool_events.transaction_injected ~hash)
+            hashes
+        in
         return_unit
 
 let main
@@ -169,8 +166,7 @@ let main
       ()
   in
   let () =
-    match config.proxy.evm_node_endpoint 
-    with
+    match config.proxy.evm_node_endpoint with
     | Some evm_node_endpoint ->
         Misc.background_task ~name:"tx_queue_beacon" (fun () ->
             Tx_queue.tx_queue_beacon

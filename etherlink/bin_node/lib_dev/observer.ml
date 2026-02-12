@@ -206,14 +206,14 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
       ~l2_chains:config.experimental_features.l2_chains
   in
 
-    let* () =
+  let* () =
     Tx_queue.start
-        ~config:config.tx_queue
-        ~keep_alive:config.keep_alive
-        ~timeout:config.rpc_timeout
-        ~start_injector_worker:true
-        ()
-    in
+      ~config:config.tx_queue
+      ~keep_alive:config.keep_alive
+      ~timeout:config.rpc_timeout
+      ~start_injector_worker:true
+      ()
+  in
 
   let* _loaded =
     Evm_context.start

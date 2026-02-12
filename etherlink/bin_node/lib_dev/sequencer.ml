@@ -242,14 +242,14 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       ~l2_chains:configuration.experimental_features.l2_chains
   in
 
-    let* () =
+  let* () =
     Tx_queue.start
-        ~config:configuration.tx_queue
-        ~keep_alive
-        ~timeout:rpc_timeout
-        ~start_injector_worker:false
-        ()
-    in
+      ~config:configuration.tx_queue
+      ~keep_alive
+      ~timeout:rpc_timeout
+      ~start_injector_worker:false
+      ()
+  in
 
   let* signer =
     Signer.of_sequencer_keys configuration cctxt sequencer_config.sequencer
