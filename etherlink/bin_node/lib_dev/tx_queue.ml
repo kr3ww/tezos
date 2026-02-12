@@ -751,12 +751,14 @@ struct
 
     let uuid_seed = Random.get_state ()
 
-    let build_batch transactions =
+    let build_batch ~(state : Types.state) transactions =
       let module M = Map.Make (String) in
-      let module Fb = Tx.Forward_batch in
-      let rev_batch, hashes =
+      let rev_batch, hashes, rev_missing_hashes =
         Seq.fold_left
-          (fun (rev_batch, hashes) {hash; payload; _} ->
+          (fun (rev_batch, hashes, rev_missing_hashes) {hash; payload; _} ->
+            match Transaction_objects.find state.tx_object hash with
+            | None -> (rev_batch, hashes, hash :: rev_missing_hashes)
+            | Some tx_object ->
             Octez_telemetry.Trace.add_event (fun () ->
                 tx_queue_event
                   ~attrs:Telemetry.Attributes.[Transaction.hash hash]
@@ -767,19 +769,21 @@ struct
             let txn =
               Rpc_encodings.JSONRPC.
                 {
-                  method_ = Fb.method_;
+                  method_ = Tx.forward_batch_method tx_object;
                   parameters =
                     Some
-                      (Data_encoding.Json.construct Fb.input_encoding payload);
+                      (Data_encoding.Json.construct
+                         Data_encoding.(tup1 Ethereum_types.hex_encoding)
+                         payload);
                   id = Some (Id_string req_id);
                 }
             in
 
-            (txn :: rev_batch, M.add req_id hash hashes))
-          ([], M.empty)
+            (txn :: rev_batch, M.add req_id hash hashes, rev_missing_hashes))
+          ([], M.empty, [])
           transactions
       in
-      (List.rev rev_batch, hashes)
+      (List.rev rev_batch, hashes, List.rev rev_missing_hashes)
 
     let check_missed_transactions ~self ~hashes ~responses =
       let open Lwt_result_syntax in
@@ -846,16 +850,34 @@ struct
     let send_transactions_batch ~evm_node_endpoint ~timeout ~keep_alive ~state
         self transactions =
       let open Lwt_result_syntax in
+      let reject_missing_tx_objects missing_hashes =
+        List.iter_p (fun txn_hash ->
+            let open Lwt_syntax in
+            let*! () = Tx_queue_events.missing_tx_object txn_hash in
+            let*! _pushed =
+              Worker.Queue.push_request
+                self
+                (Injection_confirmation {txn_hash; status = `Refused})
+            in
+            return_unit)
+          missing_hashes
+      in
       if Seq.is_empty transactions then return_unit
       else
         match evm_node_endpoint with
         | Services_backend_sig.Rpc base ->
-            let batch, hashes = build_batch transactions in
-            let*! () =
-              Tx_queue_events.injecting_transactions (List.length batch)
+            let batch, hashes, missing_hashes =
+              build_batch ~state transactions
             in
-            let* responses = Batch_injector.forward_batch ~base batch in
-            check_missed_transactions ~self ~hashes ~responses
+            let*! () = reject_missing_tx_objects missing_hashes in
+            (match batch with
+            | [] -> return_unit
+            | _ ->
+                let*! () =
+                  Tx_queue_events.injecting_transactions (List.length batch)
+                in
+                let* responses = Batch_injector.forward_batch ~base batch in
+                check_missed_transactions ~self ~hashes ~responses)
         | Websocket ws_client ->
             let timeout =
               Websocket_client.
@@ -864,20 +886,30 @@ struct
                   on_timeout = (if keep_alive then `Retry_forever else `Fail);
                 }
             in
-            let batch, hashes = build_batch transactions in
-            let*! () =
-              Tx_queue_events.injecting_transactions (List.length batch)
+            let batch, hashes, missing_hashes =
+              build_batch ~state transactions
             in
-            let* responses =
-              List.map_ep
-                (fun req ->
-                  let*! response =
-                    Websocket_client.send_jsonrpc_request ~timeout ws_client req
-                  in
-                  return Rpc_encodings.JSONRPC.{value = response; id = req.id})
-                batch
-            in
-            check_missed_transactions ~self ~hashes ~responses
+            let*! () = reject_missing_tx_objects missing_hashes in
+            (match batch with
+            | [] -> return_unit
+            | _ ->
+                let*! () =
+                  Tx_queue_events.injecting_transactions (List.length batch)
+                in
+                let* responses =
+                  List.map_ep
+                    (fun req ->
+                      let*! response =
+                        Websocket_client.send_jsonrpc_request
+                          ~timeout
+                          ws_client
+                          req
+                      in
+                      return
+                        Rpc_encodings.JSONRPC.{value = response; id = req.id})
+                    batch
+                in
+                check_missed_transactions ~self ~hashes ~responses)
         | Block_producer -> (
             let* hashes, transactions =
               build_sequencer_batch ~state transactions

@@ -43,6 +43,8 @@ module type L2_transaction = sig
       with type input = Ethereum_types.hex
        and type output = Ethereum_types.hash
 
+  val forward_batch_method : t -> string
+
   val make_txpool :
     pending:t Ethereum_types.NonceMap.t AddressMap.t ->
     queued:t Ethereum_types.NonceMap.t AddressMap.t ->
@@ -87,6 +89,8 @@ module Eth_transaction_object :
   module AddressMap = AddressMap
   module Forward_batch = Rpc_encodings.Send_raw_transaction
 
+  let forward_batch_method (_tx_object : t) = Forward_batch.method_
+
   let make_txpool ~pending ~queued : Transaction_object.txqueue_content =
     {pending; queued}
 end
@@ -130,6 +134,8 @@ module Tezlink_operation :
 
   module AddressMap = Map.Make (Signature.V2.Public_key_hash)
   module Forward_batch = Rpc_encodings.Send_raw_tezlink_operation
+
+  let forward_batch_method (_op : t) = Forward_batch.method_
 
   let make_txpool ~pending:_ ~queued:_ : Transaction_object.txqueue_content =
     {

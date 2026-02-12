@@ -44,6 +44,8 @@ module type L2_transaction = sig
       with type input = Ethereum_types.hex
        and type output = Ethereum_types.hash
 
+  val forward_batch_method : t -> string
+
   val make_txpool :
     pending:t Ethereum_types.NonceMap.t AddressMap.t ->
     queued:t Ethereum_types.NonceMap.t AddressMap.t ->
