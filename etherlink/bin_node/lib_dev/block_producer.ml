@@ -386,8 +386,7 @@ let init_validation_state (head_info : Evm_context.head) =
         balance = (fun addr -> Etherlink_durable_storage.balance read addr);
       }
   in
-  return
-    (Validation_types.empty_validation_state ~michelson_config ~evm_config)
+  return (Validation_types.empty_validation_state ~michelson_config ~evm_config)
 
 let pop_valid_tx (head_info : Evm_context.head) ~maximum_cumulative_size =
   let open Lwt_result_syntax in
@@ -822,9 +821,7 @@ let preconfirm_transactions
             (head_info : Evm_context.head)
             ~maximum_number_of_chunks
         in
-        let* validation_state =
-          init_validation_state head_info
-        in
+        let* validation_state = init_validation_state head_info in
         return
           ( {
               validation_state with
@@ -833,9 +830,7 @@ let preconfirm_transactions
             },
             preconfirmation_state )
     | Selecting_delayed_txs {current_size; _} ->
-        let* validation_state =
-          init_validation_state head_info
-        in
+        let* validation_state = init_validation_state head_info in
         return ({validation_state with current_size}, preconfirmation_state)
     | Validating_txs {validation_state; _} ->
         return (validation_state, preconfirmation_state)

@@ -1945,11 +1945,11 @@ let dispatch_private_request (type f) ~websocket
             process_based_on_mode
               mode
               ~on_rpc:(fun _ ->
-                  failwith
+                failwith
                   "Unsupported JSONRPC method in Rpc: injectTezlinkOperation")
               ~on_stateful:(fun () ->
                 Tx_queue.add
-              ~next_nonce:(Ethereum_types.Qty op.first_counter)
+                  ~next_nonce:(Ethereum_types.Qty op.first_counter)
                   (Tx_queue_types.Michelson op)
                   ~raw_tx:(Ethereum_types.hex_of_bytes raw_op))
           in

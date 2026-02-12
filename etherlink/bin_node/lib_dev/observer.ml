@@ -21,8 +21,7 @@ open Ethereum_types
     into a forced blueprint. The sequencer has performed a reorganization and
     starts submitting blocks from the new branch.
 *)
-let on_new_blueprint evm_node_endpoint
-    next_blueprint_number
+let on_new_blueprint evm_node_endpoint next_blueprint_number
     (({delayed_transactions; blueprint; _} : Blueprint_types.with_events) as
      blueprint_with_events) ~expected_block_hash =
   let open Lwt_result_syntax in
@@ -130,9 +129,8 @@ let on_inclusion (txn : Broadcast.transaction) hash =
     opt_receipt ;
   return_unit
 
-let install_finalizer_observer ~rollup_node_tracking
-    finalizer_public_server finalizer_private_server finalizer_rpc_process
-    telemetry_cleanup =
+let install_finalizer_observer ~rollup_node_tracking finalizer_public_server
+    finalizer_private_server finalizer_rpc_process telemetry_cleanup =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = telemetry_cleanup () in

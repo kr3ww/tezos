@@ -22,9 +22,8 @@ type sandbox_config = {
   tezlink : tezlink_sandbox option;
 }
 
-let install_finalizer_seq
-    server_public_finalizer server_private_finalizer finalizer_rpc_process
-    telemetry_cleanup =
+let install_finalizer_seq server_public_finalizer server_private_finalizer
+    finalizer_rpc_process telemetry_cleanup =
   let open Lwt_syntax in
   Lwt_exit.register_clean_up_callback ~loc:__LOC__ @@ fun exit_status ->
   let* () = telemetry_cleanup () in
@@ -498,7 +497,8 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
 
   let tick () =
     when_ configuration.experimental_features.preconfirmation_stream_enabled
-    @@ fun () -> Tx_queue.tx_queue_tick ~evm_node_endpoint:block_producer_endpoint
+    @@ fun () ->
+    Tx_queue.tx_queue_tick ~evm_node_endpoint:block_producer_endpoint
   in
 
   let* finalizer_public_server =

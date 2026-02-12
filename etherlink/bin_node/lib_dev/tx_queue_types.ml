@@ -41,7 +41,7 @@ module L2_transaction = struct
   let from_address_of_tx_object = function
     | Evm tx_object ->
         let (Ethereum_types.Address (Ethereum_types.Hex sender)) =
-    Transaction_object.sender tx_object
+          Transaction_object.sender tx_object
         in
         sender
     | Michelson operation ->
@@ -50,12 +50,12 @@ module L2_transaction = struct
   let bitset_add_nonce bitset = function
     | Evm_nonce (Ethereum_types.Qty nonce) -> Nonce_bitset.add bitset ~nonce
     | Michelson_nonce {first; length} ->
-    Nonce_bitset.add_many bitset ~nonce:first ~length
+        Nonce_bitset.add_many bitset ~nonce:first ~length
 
   let bitset_remove_nonce bitset = function
     | Evm_nonce (Ethereum_types.Qty nonce) -> Nonce_bitset.remove bitset ~nonce
     | Michelson_nonce {first; length} ->
-    Nonce_bitset.remove_many bitset ~nonce:first ~length
+        Nonce_bitset.remove_many bitset ~nonce:first ~length
 
   let next_nonce = function
     | Evm_nonce (Ethereum_types.Qty nonce) -> Z.succ nonce

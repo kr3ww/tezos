@@ -210,7 +210,7 @@ type endpoint =
   | Websocket of Websocket_client.t
     (* Use an active websocket client to push transactions in real time *)
   | Block_producer of preconfirm_transactions
-    (* Inject transactions directly into the block producer.
+(* Inject transactions directly into the block producer.
        Callback form avoids a Tx_queue -> Block_producer dependency cycle. *)
 
 type callback_status = [`Accepted | `Confirmed | `Dropped | `Refused]
