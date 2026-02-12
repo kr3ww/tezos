@@ -9,6 +9,12 @@ type transaction_object_t =
   | Evm of Transaction_object.t
   | Michelson of Tezos_types.Operation.t
 
+type preconfirmed_transactions_result = {
+  accepted : Ethereum_types.hash list;
+  refused : Ethereum_types.hash list;
+  dropped : Ethereum_types.hash list;
+}
+
 type tezlink_batch_nonces = {first : Z.t; length : int}
 
 type shared_nonce =

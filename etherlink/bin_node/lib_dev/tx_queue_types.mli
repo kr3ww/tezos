@@ -9,6 +9,18 @@ type transaction_object_t =
   | Evm of Transaction_object.t
   | Michelson of Tezos_types.Operation.t
 
+type preconfirmed_transactions_result = {
+  accepted : Ethereum_types.hash list;
+      (** Transactions that were validated by the
+          preconfirm_transactions request. *)
+  refused : Ethereum_types.hash list;
+      (** Transactions that were invalidated by the preconfirm_transactions request. *)
+  dropped : Ethereum_types.hash list;
+      (** Transactions that were dropped by the
+          preconfirm_transactions request when there is already too
+          many transaction. *)
+}
+
 module L2_transaction : sig
   type t = transaction_object_t
 
