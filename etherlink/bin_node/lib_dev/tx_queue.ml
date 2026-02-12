@@ -309,12 +309,8 @@ module Batch_injector = struct
     return_ok ()
 end
 
-module Tx_container
-    (Tx : Tx_queue_types.L2_transaction)
-    (ChainName : sig
-      val chain_name : string
-    end) =
-struct
+  module Tx = Tx_queue_types.L2_transaction
+
   module Transaction_objects = struct
     open Ethereum_types
     module S = String.Hashtbl
@@ -486,7 +482,7 @@ struct
 
     let encoding = Data_encoding.unit
 
-    let base = ["evm_node_worker"; "tx_queue"; ChainName.chain_name]
+    let base = ["evm_node_worker"; "tx_queue"]
 
     let pp _fmt () = ()
 
@@ -830,7 +826,7 @@ struct
       let rec select rev_hashes rev_selected seq =
         match seq () with
         | Seq.Nil -> return (rev_hashes, rev_selected)
-        | Seq.Cons ({hash; payload; queue_callback}, rest) -> (
+        | Seq.Cons ({hash; payload; queue_callback; _}, rest) -> (
             let raw_tx = Ethereum_types.hex_to_bytes payload in
             match Transaction_objects.find state.tx_object hash with
             | None ->
@@ -1130,7 +1126,11 @@ struct
           ~add:Tx.bitset_add_nonce
       in
       Queue.add
-        {hash = Tx.hash_of_tx_object tx_object; payload; queue_callback}
+        {
+          hash = Tx.hash_of_tx_object tx_object;
+          payload;
+          queue_callback;
+        }
         state.queue ;
       return_unit
 
@@ -1459,10 +1459,6 @@ struct
     let on_close _ = Lwt.return_unit
   end
 
-  type address = Tx.address
-
-  type transaction_object = Tx.t
-
   let table = Worker.create_table Queue
 
   let worker_promise, worker_waker = Lwt.task ()
@@ -1474,7 +1470,7 @@ struct
   let () =
     register_error_kind
       `Permanent
-      ~id:(Format.sprintf "tx_queue_%s_is_closed" ChainName.chain_name)
+      ~id:"tx_queue_is_closed"
       ~title:"Tx_queue_is_closed"
       ~description:"Failed to add a request to the Tx queue, it's closed."
       Data_encoding.unit
@@ -1516,7 +1512,9 @@ struct
   let nonce ~next_nonce address =
     let open Lwt_result_syntax in
     let*? w = Lazy.force worker in
-    Worker.Queue.push_request_and_wait w (Nonce {next_nonce; address})
+    Worker.Queue.push_request_and_wait
+      w
+      (Nonce {next_nonce; address = Tx.address_of_string address})
     |> handle_request_error
 
   let inject ?(callback = fun _ -> Lwt_syntax.return_unit) ~next_nonce tx_object
@@ -1631,32 +1629,155 @@ struct
     in
     let*! () = Tx_queue_events.is_ready () in
     return_unit
+
+(* This is a temporary module so this commit compiles, it will be dropped *)
+module Evm_tx_container : Services_backend_sig.Tx_container with type address = Ethereum_types.address and type transaction_object = Transaction_object.t = struct
+  type address = Ethereum_types.address
+
+  type transaction_object = Transaction_object.t
+
+  let nonce ~next_nonce address =
+    let (Ethereum_types.Address (Ethereum_types.Hex address)) = address in
+    nonce ~next_nonce address
+
+  let add ?callback ~next_nonce transaction_object ~raw_tx =
+    add
+      ?callback
+      ~next_nonce
+      (Tx_queue_types.Evm transaction_object)
+      ~raw_tx
+
+  let find txn_hash =
+    let open Lwt_result_syntax in
+    let* tx_object = find txn_hash in
+    return
+      (match tx_object with
+      | Some (Tx_queue_types.Evm tx_object) -> Some tx_object
+      | Some (Tx_queue_types.Michelson _) | None -> None)
+
+  let content = content
+
+  let shutdown = shutdown
+
+  let clear = clear
+
+  let tx_queue_tick = tx_queue_tick
+
+  let tx_queue_beacon = tx_queue_beacon
+
+  let confirm_transactions = confirm_transactions
+
+  let dropped_transaction = dropped_transaction
+
+  let add_pending_callback = add_pending_callback
+
+  let pop_transactions ~maximum_cumulative_size ~validate_tx
+      ~initial_validation_state =
+    let open Lwt_result_syntax in
+    let validate_tx validation_state raw_tx tx_object =
+      match tx_object with
+      | Tx_queue_types.Evm tx_object ->
+          validate_tx validation_state raw_tx tx_object
+      | Tx_queue_types.Michelson _ ->
+          return (`Drop "Unexpected Tezlink operation in Etherlink tx_queue")
+    in
+    let* transactions =
+      pop_transactions
+        ~maximum_cumulative_size
+        ~validate_tx
+        ~initial_validation_state
+    in
+    return
+      (List.filter_map
+         (function
+           | raw_tx, Tx_queue_types.Evm tx_object -> Some (raw_tx, tx_object)
+           | _ -> None)
+         transactions)
+
+  let size_info = size_info
 end
+ 
+(* This is a temporary module so this commit compiles, it will be dropped *)
+module Michelson_tx_container : Services_backend_sig.Tx_container with type transaction_object = Tezos_types.Operation.t = struct
+  type address = Signature.V2.public_key_hash
 
-module Eth_tx_container =
-  Tx_container
-    (Tx_queue_types.Eth_transaction_object)
-    (struct
-      let chain_name = "etherlink"
-    end)
+  type transaction_object = Tezos_types.Operation.t
 
-module Tezlink_tx_container =
-  Tx_container
-    (Tx_queue_types.Tezlink_operation)
-    (struct
-      let chain_name = "tezlink"
-    end)
+  let nonce ~next_nonce address =
+    nonce
+      ~next_nonce
+      (Signature.V2.Public_key_hash.to_string address)
+
+  let add ?callback ~next_nonce transaction_object ~raw_tx =
+    add
+      ?callback
+      ~next_nonce
+      (Tx_queue_types.Michelson transaction_object)
+      ~raw_tx
+
+  let find txn_hash =
+    let open Lwt_result_syntax in
+    let* tx_object = find txn_hash in
+    return
+      (match tx_object with
+      | Some (Tx_queue_types.Michelson tx_object) -> Some tx_object
+      | Some (Tx_queue_types.Evm _) | None -> None)
+
+  let content = content
+
+  let shutdown = shutdown
+
+  let clear = clear
+
+  let tx_queue_tick = tx_queue_tick
+
+  let tx_queue_beacon = tx_queue_beacon
+
+  let confirm_transactions = confirm_transactions
+
+  let dropped_transaction = dropped_transaction
+
+  let add_pending_callback = add_pending_callback
+
+  let pop_transactions ~maximum_cumulative_size ~validate_tx
+      ~initial_validation_state =
+    let open Lwt_result_syntax in
+    let validate_tx validation_state raw_tx tx_object =
+      match tx_object with
+      | Tx_queue_types.Michelson tx_object ->
+          validate_tx validation_state raw_tx tx_object
+      | Tx_queue_types.Evm _ ->
+          return (`Drop "Unexpected Etherlink transaction in Tezlink tx_queue")
+    in
+    let* transactions =
+      pop_transactions
+        ~maximum_cumulative_size
+        ~validate_tx
+        ~initial_validation_state
+    in
+    return
+      (List.filter_map
+         (function
+           | raw_tx, Tx_queue_types.Michelson tx_object ->
+               Some (raw_tx, tx_object)
+           | _ -> None)
+         transactions)
+
+  let size_info = size_info
+end
 
 let tx_container (type f) ~(chain_family : f L2_types.chain_family) :
     _ * f Services_backend_sig.tx_container =
+  let start ~config ~keep_alive ~timeout ~start_injector_worker () =
+    start ~config ~keep_alive ~timeout ~start_injector_worker ()
+  in
   match chain_family with
   | EVM ->
-      ( Eth_tx_container.start,
-        Services_backend_sig.Evm_tx_container (module Eth_tx_container) )
+      (start, Services_backend_sig.Evm_tx_container (module Evm_tx_container))
   | Michelson ->
-      ( Tezlink_tx_container.start,
+      ( start,
         Services_backend_sig.Michelson_tx_container
-          (module Tezlink_tx_container) )
+          (module Michelson_tx_container) )
 
 module Internal_for_tests = struct
   module Nonce_bitset = Nonce_bitset
