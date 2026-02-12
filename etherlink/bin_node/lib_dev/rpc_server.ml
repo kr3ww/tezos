@@ -172,12 +172,10 @@ let start_public_server (type f) ~(mode : f Mode.t)
     | Rpc_types.Single_chain_node_rpc_server Michelson ->
         let add_transaction ~next_nonce transaction_object ~raw_op =
           match mode with
-          | Observer (Michelson_tx_container (module Tx_container))
-          | Proxy (Michelson_tx_container (module Tx_container))
-          | Sequencer (Michelson_tx_container (module Tx_container)) ->
-              Tx_container.add
+          | Observer | Proxy | Sequencer ->
+              Tx_queue.add
                 ~next_nonce
-                transaction_object
+                (Tx_queue_types.Michelson transaction_object)
                 ~raw_tx:(Ethereum_types.hex_of_bytes raw_op)
           | Rpc {evm_node_private_endpoint; _} ->
               Injector.inject_tezlink_operation
