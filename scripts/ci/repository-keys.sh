@@ -7,7 +7,7 @@
 #   2. Import them into the GPG keyring and extract key IDs.
 #   3. Determine if both subkeys share the same master key.
 #   4. Fetch passphrase(s): one if same master, two if different masters.
-#   5. Fetch and merge the last two public keys into one file.
+#   5. Fetch and merge the last two public key versions from a GCS bucket.
 #   If any GCP step fails, fall back to pre-configured GitLab CI/CD variables.
 #
 # On non-protected branches:
@@ -16,9 +16,9 @@
 # Expected environment variables (protected branch):
 #   - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY  (projects/PROJECT/secrets/NAME)
 #   - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE   (projects/PROJECT/secrets/NAME)
-#   - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY    (projects/PROJECT/secrets/NAME)
 #   Note: legacy format with /versions/latest suffix is also accepted
 #         but the version will be ignored.
+#   - GCP_BUCKET_GPG_PUBLIC_KEY_URL  (gs://bucket/path/to/key.asc)
 #   - GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE
 #   - GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY
 #   - GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY
@@ -35,6 +35,7 @@
 set -euo pipefail
 
 readonly GCP_SM_BASE_URL="https://secretmanager.googleapis.com/v1"
+readonly GCP_STORAGE_BASE_URL="https://storage.googleapis.com/storage/v1"
 readonly CURL_MAX_TIME=30
 readonly CURL_RETRIES=3
 
@@ -75,6 +76,114 @@ fetch_secret() {
   "./scripts/ci/gcp_sm_get_secret.sh" "${token}" "${path}/versions/${version}"
 }
 
+# Parse a gs:// URI into bucket and object components.
+# Args: $1=gs_uri (gs://bucket/object/path)
+# Output: two lines — bucket then object
+parse_gs_uri() {
+  local gs_uri="$1"
+  local stripped="${gs_uri#gs://}"
+  local bucket="${stripped%%/*}"
+  local object="${stripped#*/}"
+
+  if [[ -z "${bucket}" || -z "${object}" || "${bucket}" == "${stripped}" ]]; then
+    echo "ERROR: Invalid GCS URI '${gs_uri}'. Expected gs://bucket/object." >&2
+    return 1
+  fi
+
+  echo "${bucket}"
+  echo "${object}"
+}
+
+# Download a GCS object, optionally at a specific generation.
+# Args: $1=access_token, $2=bucket, $3=object, $4=generation (optional)
+# Output: object content on stdout
+fetch_gcs_object() {
+  local token="$1" bucket="$2" object="$3" generation="${4:-}"
+  local encoded_object="${object//\//%2F}"
+  local url="${GCP_STORAGE_BASE_URL}/b/${bucket}/o/${encoded_object}?alt=media"
+
+  if [[ -n "${generation}" ]]; then
+    url="${url}&generation=${generation}"
+  fi
+
+  curl --silent --fail --show-error \
+    --max-time "${CURL_MAX_TIME}" \
+    --retry "${CURL_RETRIES}" \
+    --header "Authorization: Bearer ${token}" \
+    "${url}" || {
+    echo "ERROR: Failed to download gs://${bucket}/${object} (generation=${generation:-latest})." >&2
+    return 1
+  }
+}
+
+# List the N most recent generations of a GCS object (newest first).
+# Requires object versioning to be enabled on the bucket.
+# Args: $1=access_token, $2=bucket, $3=object, $4=count (default 2)
+# Output: generation numbers, one per line
+list_gcs_generations() {
+  local token="$1" bucket="$2" object="$3" count="${4:-2}"
+  local encoded_object="${object//\//%2F}"
+
+  local response
+  response=$(
+    curl --silent --fail --show-error \
+      --max-time "${CURL_MAX_TIME}" \
+      --retry "${CURL_RETRIES}" \
+      --header "Authorization: Bearer ${token}" \
+      "${GCP_STORAGE_BASE_URL}/b/${bucket}/o?versions=true&matchGlob=${encoded_object}"
+  ) || {
+    echo "ERROR: Failed to list versions for gs://${bucket}/${object}." >&2
+    return 1
+  }
+
+  echo "${response}" | jq -r --argjson n "${count}" \
+    '[.items // []
+      | .[]
+      | select(.timeDeleted == null)
+      | .generation
+     ] | sort | reverse | .[:$n] | .[]'
+}
+
+# Download the public key(s) from a GCS bucket, merging up to 2 generations.
+# Args: $1=access_token, $2=gs_uri (gs://bucket/object/path)
+# Sets: GPG_PUBLIC_KEY
+# Returns: 0 on success, 1 on failure
+fetch_public_key_from_bucket() {
+  local token="$1" gs_uri="$2"
+
+  local parsed bucket object
+  parsed=$(parse_gs_uri "${gs_uri}") || return 1
+  bucket=$(echo "${parsed}" | sed -n '1p')
+  object=$(echo "${parsed}" | sed -n '2p')
+
+  # Try to list available generations (requires versioning on the bucket)
+  local -a generations
+  mapfile -t generations < <(list_gcs_generations "${token}" "${bucket}" "${object}" 2 2> /dev/null) || true
+
+  if [[ ${#generations[@]} -ge 2 ]]; then
+    echo "Found ${#generations[@]} generations in bucket — merging latest two." >&2
+
+    local key_latest key_prev
+    key_latest=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${generations[0]}") || return 1
+    key_prev=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${generations[1]}") || return 1
+
+    GPG_PUBLIC_KEY="${key_latest}
+${key_prev}"
+    echo "Merged public keys from generations ${generations[0]} and ${generations[1]}." >&2
+
+  elif [[ ${#generations[@]} -eq 1 ]]; then
+    echo "Only one generation in bucket." >&2
+    GPG_PUBLIC_KEY=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${generations[0]}") || return 1
+
+  else
+    # Versioning may be disabled — fetch the live object directly
+    echo "No generations listed (versioning may be disabled) — fetching live object." >&2
+    GPG_PUBLIC_KEY=$(fetch_gcs_object "${token}" "${bucket}" "${object}") || return 1
+  fi
+
+  return 0
+}
+
 # Import a base64-encoded GPG private key and return the signing subkey ID.
 # Args: $1=base64_encoded_key
 # Output: subkey ID (or primary key ID if no subkey)
@@ -111,7 +220,7 @@ get_master_fingerprint() {
     awk -F: '/^fpr/ { print $10; exit }'
 }
 
-# Fetch all secrets from GCP Secret Manager.
+# Fetch all secrets from GCP (Secret Manager + GCS bucket).
 # Sets GPG_* variables and imports keys into the GPG keyring.
 # Args: $1=access_token
 # Returns: 0 on success, 1 on any failure
@@ -122,7 +231,6 @@ fetch_gcp_secrets() {
   # The functions below append their own /versions/<version>.
   GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY="${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY%/versions/*}"
   GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE="${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE%/versions/*}"
-  GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY="${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY%/versions/*}"
 
   ##############################################
   # Step 1: Retrieve and import private keys   #
@@ -211,39 +319,11 @@ fetch_gcp_secrets() {
   fi
 
   ##############################################
-  # Step 4: Retrieve and merge public keys     #
+  # Step 4: Retrieve public key from bucket    #
   ##############################################
 
-  echo "Fetching and merging public keys..." >&2
-
-  local -a pub_versions
-  mapfile -t pub_versions < <(
-    list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY}" 2
-  )
-
-  if [[ ${#pub_versions[@]} -eq 0 ]]; then
-    echo "ERROR: No enabled public key versions found." >&2
-    return 1
-  fi
-
-  local pub_key_latest
-  pub_key_latest=$(fetch_secret "${token}" \
-    "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY}" "${pub_versions[0]}") || return 1
-
-  local merged="${pub_key_latest}"
-
-  if [[ ${#pub_versions[@]} -ge 2 ]]; then
-    local pub_key_prev
-    pub_key_prev=$(fetch_secret "${token}" \
-      "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY}" "${pub_versions[1]}") || return 1
-    merged="${merged}
-${pub_key_prev}"
-    echo "Merged public keys from versions ${pub_versions[0]} and ${pub_versions[1]}." >&2
-  else
-    echo "Only one public key version available." >&2
-  fi
-
-  GPG_PUBLIC_KEY="${merged}"
+  echo "Fetching public key from GCS bucket..." >&2
+  fetch_public_key_from_bucket "${token}" "${GCP_BUCKET_GPG_PUBLIC_KEY_URL}" || return 1
 
   return 0
 }
@@ -265,12 +345,12 @@ export GPG_DUAL_SIGNING="false"
 
 if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}" == "true" ]]; then
 
-  echo "Protected branch - fetching GPG keys from GCP Secret Manager..." >&2
+  echo "Protected branch - fetching GPG keys from GCP..." >&2
 
-  # Validate required secret paths
+  # Validate required variables
   for var in GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
     GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE \
-    GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PUBLIC_KEY; do
+    GCP_BUCKET_GPG_PUBLIC_KEY_URL; do
     if [[ -z "${!var:-}" ]]; then
       echo "ERROR: Required variable '${var}' is not set." >&2
       exit 1
@@ -293,13 +373,13 @@ if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}"
   fi
 
   if [[ "${GCP_AVAILABLE}" == "true" ]]; then
-    echo "GPG keys successfully retrieved from GCP Secret Manager." >&2
+    echo "GPG keys successfully retrieved from GCP." >&2
   else
     #######################################################
     # Fallback: use pre-configured GitLab CI/CD variables #
     #######################################################
 
-    echo "/!\\ WARNING: GCP Secret Manager is NOT available, fallback keys will be used. /!\\" >&2
+    echo "/!\\ WARNING: GCP is NOT available, fallback keys will be used. /!\\" >&2
 
     for var in GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE \
       GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY \
