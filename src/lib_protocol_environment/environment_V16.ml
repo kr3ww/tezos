@@ -1267,6 +1267,8 @@ struct
 
     let v5 = Tezos_scoru_wasm.Wasm_pvm_state.V5
 
+    let active_version = Tezos_scoru_wasm.Wasm_pvm_state.V5
+
     module type WASM_PVM_MACHINE = sig
       type state
 

@@ -12809,6 +12809,8 @@ type version
 
 val v5 : version
 
+val active_version : version
+
 type input = {inbox_level : Bounded.Non_negative_int32.t; message_counter : Z.t}
 
 type output = {outbox_level : Bounded.Non_negative_int32.t; message_index : Z.t}
