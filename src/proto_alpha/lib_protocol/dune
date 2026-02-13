@@ -174,7 +174,6 @@
   Nonce_storage
   Seed_storage
   Contract_manager_storage
-  Authenticator_storage
   Sapling_storage_costs_generated
   Sapling_storage_costs
   Sapling_storage
@@ -306,6 +305,7 @@
   Zk_rollup_apply
   Baking
   Validate_errors
+  Authenticator
   Amendment
   Validate
   Mempool_validation
@@ -492,7 +492,6 @@
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
-  authenticator_storage.ml
   sapling_storage_costs_generated.ml
   sapling_storage_costs.ml
   sapling_storage.ml
@@ -626,6 +625,7 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -813,7 +813,6 @@
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
-  authenticator_storage.ml
   sapling_storage_costs_generated.ml
   sapling_storage_costs.ml
   sapling_storage.ml
@@ -947,6 +946,7 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -1118,7 +1118,6 @@
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
-  authenticator_storage.ml
   sapling_storage_costs_generated.ml
   sapling_storage_costs.ml
   sapling_storage.ml
@@ -1252,6 +1251,7 @@
   zk_rollup_apply.ml zk_rollup_apply.mli
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
+  authenticator.ml
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli

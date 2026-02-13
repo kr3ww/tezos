@@ -228,6 +228,8 @@ end
 
 let of_pkh pkh = Public_key_hash pkh
 
+let of_tzx_hash x = Tzx_id x
+
 let pkh_of_implicit_hash_when_pkh_backed = function
   | Public_key_hash pkh -> pkh
   | Tzx_id _ -> assert false

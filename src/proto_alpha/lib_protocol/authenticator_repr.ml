@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = Single_pk of Signature.Public_key.t
+type t = Single_pk of Signature.Public_key.t (* | Custom of code * storage *)
 
 let encoding =
   let open Data_encoding in
@@ -18,3 +18,7 @@ let encoding =
         (function Single_pk pk -> Some pk)
         (fun pk -> Single_pk pk);
     ]
+
+let to_bytes t = Data_encoding.Binary.to_bytes_exn encoding t
+
+let hash t ~vanity = Tzx_hash.hash_bytes [to_bytes t; vanity]

@@ -73,6 +73,14 @@ val pkh_of_implicit_hash_when_pkh_backed : implicit_hash -> public_key_hash
 
 type authenticator = Authenticator_repr.t = Single_pk of public_key
 
+module Internal_for_authenticator : sig
+  val find_authenticator :
+    context -> implicit_hash -> authenticator option tzresult Lwt.t
+
+  val find_key :
+    context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
+end
+
 (** This module re-exports definitions from {!Slot_repr}. *)
 module Slot : sig
   type t
@@ -4973,6 +4981,8 @@ module Kind : sig
 
   type reveal = Reveal_kind
 
+  type update_authenticator = Update_authenticator_kind
+
   type transaction = Transaction_kind
 
   type origination = Origination_kind
@@ -5022,6 +5032,7 @@ module Kind : sig
 
   type 'a manager =
     | Reveal_manager_kind : reveal manager
+    | Update_authenticator_manager_kind : update_authenticator manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
     | Delegation_manager_kind : delegation manager
@@ -5077,6 +5088,10 @@ val consensus_content_encoding : consensus_content Data_encoding.t
 val pp_consensus_content : Format.formatter -> consensus_content -> unit
 
 type dal_content = {attestations : Dal.Attestations.t}
+
+type reveal =
+  | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
+  | Tzx_reveal of {auth : authenticator; vanity : bytes}
 
 type 'kind operation = {
   shell : Operation.shell_header;
@@ -5175,11 +5190,10 @@ and _ contents =
       -> 'kind Kind.manager contents
 
 and _ manager_operation =
-  | Reveal : {
-      public_key : Signature.Public_key.t;
-      proof : Bls.t option;
-    }
-      -> Kind.reveal manager_operation
+  | Reveal : reveal -> Kind.reveal manager_operation
+  | Update_authenticator :
+      Authenticator_repr.t
+      -> Kind.update_authenticator manager_operation
   | Transaction : {
       amount : Tez.t;
       parameters : Script.lazy_expr;
@@ -5376,6 +5390,9 @@ module Operation : sig
   val check_signature :
     context -> public_key -> Chain_id.t -> _ operation -> unit tzresult
 
+  val check_manager_op_signature :
+    public_key -> 'kind Kind.manager operation -> signature -> unit tzresult
+
   val pack : 'kind operation -> packed_operation
 
   val compare :
@@ -5430,7 +5447,11 @@ module Operation : sig
 
     val failing_noop_case : Kind.failing_noop case
 
-    val reveal_case : Kind.reveal Kind.manager case
+    val old_reveal_case : Kind.reveal Kind.manager case
+
+    val tzx_reveal_case : Kind.reveal Kind.manager case
+
+    val update_authenticator_case : Kind.update_authenticator Kind.manager case
 
     val transaction_case : Kind.transaction Kind.manager case
 
@@ -5493,7 +5514,11 @@ module Operation : sig
           }
             -> 'kind case
 
-      val reveal_case : Kind.reveal case
+      val old_reveal_case : Kind.reveal case
+
+      val tzx_reveal_case : Kind.reveal case
+
+      val update_authenticator_case : Kind.update_authenticator case
 
       val transaction_case : Kind.transaction case
 
@@ -6044,15 +6069,4 @@ module Fees : sig
   type error += Storage_limit_too_high (* `Permanent *)
 
   val check_storage_limit : context -> storage_limit:Z.t -> unit tzresult
-end
-
-module Authenticator : sig
-  type t = authenticator = Single_pk of public_key
-
-  val get_for_validate :
-    context -> implicit_hash -> authenticator tzresult Lwt.t
-
-  val global_gas_limit : Gas.cost
-
-  val check : authenticator -> 'kind Kind.manager operation -> unit tzresult
 end
