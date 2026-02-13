@@ -120,7 +120,7 @@ fn generate_number_nom_read(num: &str, span: Span) -> TokenStream {
 }
 
 fn generate_bytes_nom_read(span: Span) -> TokenStream {
-    quote_spanned!(span=> tezos_data_encoding::nom::bytes)
+    quote_spanned!(span=> tezos_data_encoding::nom::bytes::<Vec<u8>>)
 }
 
 fn generate_struct_nom_read(encoding: &StructEncoding) -> TokenStreamWithConstraints {

@@ -259,10 +259,10 @@ pub fn boolean(input: NomInput) -> NomResult<bool> {
     ))(input)
 }
 
-/// Reads all available bytes into a [Vec]. Used in conjunction with [sized].
+/// Reads all available bytes. Used in conjunction with [sized].
 #[inline(always)]
-pub fn bytes(input: NomInput) -> NomResult<Vec<u8>> {
-    map(rest, Vec::from)(input)
+pub fn bytes<T: for<'a> From<&'a [u8]>>(input: NomInput) -> NomResult<T> {
+    map(rest, T::from)(input)
 }
 
 /// Reads size encoded as 4-bytes big-endian unsigned.

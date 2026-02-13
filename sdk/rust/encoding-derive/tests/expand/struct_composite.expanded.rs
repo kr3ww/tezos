@@ -189,12 +189,14 @@ where
                 ),
                 tezos_data_encoding::nom::field(
                     "StructComposite::d",
-                    tezos_data_encoding::nom::dynamic(tezos_data_encoding::nom::bytes),
+                    tezos_data_encoding::nom::dynamic(
+                        tezos_data_encoding::nom::bytes::<Vec<u8>>,
+                    ),
                 ),
                 tezos_data_encoding::nom::field(
                     "StructComposite::e",
                     tezos_data_encoding::nom::short_dynamic(
-                        tezos_data_encoding::nom::bytes,
+                        tezos_data_encoding::nom::bytes::<Vec<u8>>,
                     ),
                 ),
                 tezos_data_encoding::nom::field(
