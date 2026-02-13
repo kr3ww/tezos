@@ -447,6 +447,7 @@ let run (cctxt : Protocol_client_context.full) ?dal_node_rpc_ctxt ?canceler
   in
   protect
     ~on_error:(fun err ->
+      Format.printf "Baking_scheduling.protect ~on_error@." ;
       let*! _ = Option.iter_es Lwt_canceler.cancel canceler in
       Lwt.return_error err)
     (fun () ->

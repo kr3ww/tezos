@@ -43,8 +43,8 @@ module Events = struct
       ~name:"node_unreachable_crash"
       ~level:Error
       ~msg:
-        "Node unreachable via the monitor_operations RPC. Unable to monitor \
-         quorum. Shutting down baker..."
+        "Node is unreachable via the monitor_operations RPC.\n\
+         Shutting down the operation_worker as it's unable to monitor quorums."
       ()
 
   let monitor_operations_retry =
@@ -331,6 +331,7 @@ type t = {
   qc_event_stream : quorum_event_stream;
   lock : Lwt_mutex.t;
   monitor_node_operations : bool; (* Keep on monitoring node operations *)
+  global_canceler : Lwt_canceler.t;
 }
 
 let monitor_operations (cctxt : #Protocol_client_context.full) =
@@ -379,6 +380,7 @@ let make_initial_state ?(monitor_node_operations = true) () =
     qc_event_stream;
     lock;
     monitor_node_operations;
+    global_canceler = Lwt_canceler.create ();
   }
 
 let is_eligible (candidate : candidate) branch consensus_content =
@@ -697,8 +699,10 @@ let monitor_attestation_quorum state ~consensus_threshold ~consensus_committee
   monitor_quorum state new_proposal
 
 let shutdown_worker state =
+  Format.printf "Operation_worker.shutdown_worker call@." ;
   let open Lwt_result_syntax in
   let*! () = Events.(emit shutting_down ()) in
+  let* () = Lwt_canceler.cancel state.global_canceler in
   Lwt_canceler.cancel state.canceler
 
 (* Each time a new head is received, the operation_pool field of the state is
@@ -756,37 +760,51 @@ let run ?(monitor_node_operations = true) ~round_durations
        ~monitor_node_operations
        () [@profiler.record_f {verbosity = Notice} "make initial state"])
   in
+  let shutdown_signal =
+    let* () = Lwt_canceler.when_canceling state.global_canceler in
+    return `Shutdown
+  in
   let rec worker_loop () =
     let* result =
-      (* If the call to [monitor_operations] RPC fails, retry 5 times during 25
+      let monitor_operations =
+        (* If the call to [monitor_operations] RPC fails, retry 5 times during 25
          seconds before crashing the worker . *)
-      Utils.retry
-        ~emit:Events.(emit monitor_operations_retry)
-        ~max_delay:10.
-        ~delay:1.
-        ~factor:2.
-        ~tries:10
-        ~is_error:(function _ -> true)
-        ~msg:(fun errs ->
-          Format.asprintf
-            "Failed to reach the node via the monitor_operations RPC@,%a"
-            pp_print_trace
-            errs)
-        (fun () ->
-          (monitor_operations
-             cctxt
-           [@profiler.record_s {verbosity = Notice} "monitor operations"]))
-        ()
+        Utils.retry
+          ~emit:Events.(emit monitor_operations_retry)
+          ~max_delay:10.
+          ~delay:1.
+          ~factor:2.
+          ~tries:10
+          ~is_error:(function _ -> true)
+          ~msg:(fun errs ->
+            Format.asprintf
+              "Failed to reach the node via the monitor_operations RPC@,%a"
+              pp_print_trace
+              errs)
+          (fun () ->
+            (monitor_operations
+               cctxt
+             [@profiler.record_s {verbosity = Notice} "monitor operations"]))
+          ()
+      in
+      Lwt.pick
+        [
+          (let* r = monitor_operations in
+           return (`Result r));
+          shutdown_signal;
+        ]
     in
     match result with
-    | Error _ ->
+    | `Shutdown -> return_unit
+    | `Result (Error _) ->
         (* The baker failed to reach the node via the monitor_operations
            RPC after multiple retries. Because it can no longer monitor the
            consensus, it is unable to attest or bake. Rather than remain in this
            degraded state or retry indefinitely, we shut it down explicitly. *)
         let* () = Events.(emit node_unreachable_crash ()) in
         Lwt_exit.exit_and_raise (*ECONNREFUSED*) 111
-    | Ok (((_, round) as head), operation_stream, op_stream_stopper) ->
+    | `Result (Ok (((_, round) as head), operation_stream, op_stream_stopper))
+      ->
         () [@profiler.stop] ;
         ()
         [@profiler.record
@@ -821,9 +839,14 @@ let run ?(monitor_node_operations = true) ~round_durations
                  return (`Stream ops));
                 (let* () = Lwt_unix.sleep stream_timeout in
                  return `Timeout);
+                shutdown_signal;
               ]
           in
           match result with
+          | `Shutdown ->
+              op_stream_stopper () ;
+              cancel_monitoring state ;
+              return_unit
           | `Timeout ->
               (* The monitor_operations RPC has neither produced new data nor
                  closed the stream for some time. This can occur naturally, but
