@@ -16,7 +16,7 @@ keywords = ["tezos"]
 
 
 [tool.poetry.dependencies]
-python = "~3.12"
+python = ">=3.12"
 
 # developer tools
 mypy = "0.942"
@@ -40,7 +40,7 @@ sphinxcontrib-mermaid = "1.0.0"
 
 # scripts/b58_prefix dependencies
 base58 = "2.1.0"
-fire = "0.4.0"
+fire = "0.7.1"
 
 # scripts/ci/coverage.py dependencies
 python-gitlab = "2.10.1"

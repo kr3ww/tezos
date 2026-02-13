@@ -73,8 +73,7 @@ type internal_inbox_message =
       number_of_slots : int;
       slot_size : int;
       page_size : int;
-      slots_by_publisher :
-        Dal_slot_index_repr.t list Signature.Public_key_hash.Map.t;
+      slots_by_publisher : Dal_slot_index_repr.t list Implicit_hash.Map.t;
     }
 
 let internal_inbox_message_encoding =
@@ -139,8 +138,7 @@ let internal_inbox_message_encoding =
            (req "page_size" uint16)
            (req
               "slots_by_publisher"
-              (Signature.Public_key_hash.Map.encoding
-                 Dal_attestation_repr.encoding)))
+              (Implicit_hash.Map.encoding Dal_attestation_repr.encoding)))
         (function
           | Dal_attested_slots
               {
@@ -152,7 +150,7 @@ let internal_inbox_message_encoding =
               } ->
               (* Convert list to bitset for compact encoding *)
               let slots_by_publisher =
-                Signature.Public_key_hash.Map.map
+                Implicit_hash.Map.map
                   (List.fold_left
                      Dal_attestation_repr.commit
                      Dal_attestation_repr.empty)
@@ -175,7 +173,7 @@ let internal_inbox_message_encoding =
            ->
           (* Convert bitset back to list for internal representation *)
           let slots_by_publisher =
-            Signature.Public_key_hash.Map.map
+            Implicit_hash.Map.map
               (fun bitset ->
                 (* Iterate through possible slot indices and collect attested ones *)
                 let rec collect acc i =
@@ -324,7 +322,7 @@ let dal_attested_slots_serialized ~published_level ~number_of_slots ~slot_size
 let dal_attested_slots_messages_of_cells fetch_dal_params cells =
   let open Lwt_result_syntax in
   let open Dal_slot_repr.History in
-  let module Pkh_map = Signature.Public_key_hash.Map in
+  let module Pkh_map = Implicit_hash.Map in
   let module Level_map = Raw_level_repr.Map in
   (* Group cells by [published_level] *)
   let by_level =
@@ -394,4 +392,4 @@ let (_dummy_serialized_dal_attested_slots : serialized) =
     ~number_of_slots:32
     ~slot_size:126944
     ~page_size:3967
-    ~slots_by_publisher:Signature.Public_key_hash.Map.empty
+    ~slots_by_publisher:Implicit_hash.Map.empty

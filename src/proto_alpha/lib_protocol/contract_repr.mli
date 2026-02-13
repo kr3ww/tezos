@@ -27,7 +27,7 @@
     specifies how to compute originated contract's hash from origination
     nonce. *)
 
-(** A contract is simply an account on the blockchain ledger. There are two
+(** A contract is simply an account on the blockchain ledger. There are three
     types of contracts:
     - implicit contracts represent accounts of users of the blockchain;
     hence, they are commonly called "user accounts" in the documentation;
@@ -36,14 +36,16 @@
     associated script is run in order to trigger some action in response.
     These scripted accounts are commonly called "smart contracts" in the
     documentation.
+    - saucisse are even more special accounts, they are user accounts
+    with a Michelson script attached to them. They're called
+    "Programmable User Accounts" in the documentation.
 
     An implicit account is identified by the hash of the public key which was
     used to create it. The owner of the corresponding private key is the
     holder of the account. An originated contract's hash is derived from its
     origination nonce (see below). *)
-type t =
-  | Implicit of Signature.Public_key_hash.t
-  | Originated of Contract_hash.t
+
+type t = Implicit of Implicit_hash.t | Originated of Contract_hash.t
 
 include Compare.S with type t := t
 
@@ -83,7 +85,7 @@ val encoding : t Data_encoding.t
 (** [implicit_encoding] is an encoding for public key hashes
     compatible with the [encoding] of contracts in the specific case
     of implicit accounts. *)
-val implicit_encoding : Signature.Public_key_hash.t Data_encoding.t
+val implicit_encoding : Implicit_hash.t Data_encoding.t
 
 (** [originated_encoding] is an encoding for contract hashes that is
     compatible with the [encoding] of contracts in the specific case

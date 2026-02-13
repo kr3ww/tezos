@@ -74,8 +74,7 @@ type internal_inbox_message =
       number_of_slots : int;
       slot_size : int;
       page_size : int;
-      slots_by_publisher :
-        Dal_slot_index_repr.t list Signature.Public_key_hash.Map.t;
+      slots_by_publisher : Dal_slot_index_repr.t list Implicit_hash.Map.t;
     }
       (** Internal message communicating the attested slots for the given
           [published_level]. Attested slots are grouped by
@@ -126,7 +125,7 @@ val dal_attested_slots_serialized :
   number_of_slots:int ->
   slot_size:int ->
   page_size:int ->
-  slots_by_publisher:Dal_slot_index_repr.t list Signature.Public_key_hash.Map.t ->
+  slots_by_publisher:Dal_slot_index_repr.t list Implicit_hash.Map.t ->
   serialized
 
 (** [dal_attested_slots_messages_of_cells ~number_of_slots ~slot_size ~page_size

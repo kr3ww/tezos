@@ -1766,7 +1766,7 @@ end
 (** This module re-exports definitions from {!Contract_repr} and
     {!Contract_storage}. *)
 module Contract : sig
-  type t = Implicit of public_key_hash | Originated of Contract_hash.t
+  type t = Implicit of Implicit_hash.t | Originated of Contract_hash.t
 
   (** Functions related to contracts address. *)
 
@@ -2048,7 +2048,7 @@ module Zk_rollup : sig
     type t = {
       op_code : int;
       price : price;
-      l1_dst : Signature.Public_key_hash.t;
+      l1_dst : Implicit_hash.t;
       rollup_id : Address.t;
       payload : scalar array;
     }
@@ -5061,8 +5061,8 @@ and _ contents =
       -> Kind.ballot contents
   | Drain_delegate : {
       consensus_key : Signature.Public_key_hash.t;
-      delegate : Signature.Public_key_hash.t;
-      destination : Signature.Public_key_hash.t;
+      delegate : Implicit_hash.t;
+      destination : Implicit_hash.t;
     }
       -> Kind.drain_delegate contents
   | Failing_noop : string -> Kind.failing_noop contents

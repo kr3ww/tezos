@@ -241,7 +241,7 @@ module Unstake_request = struct
 
   type requests = request list
 
-  type t = {delegate : Signature.Public_key_hash.t; requests : requests}
+  type t = {delegate : Implicit_hash.t; requests : requests}
 
   let request_encoding =
     let open Data_encoding in

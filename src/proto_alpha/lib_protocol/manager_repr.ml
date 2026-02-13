@@ -37,9 +37,9 @@
    and member of [Public_key] are considered revealed.
 *)
 type manager_key_storage_type =
-  | Hash of Signature.Public_key_hash.t
-  | Public_key_before_S of Signature.Public_key.t
-  | Public_key_after_S of Signature.Public_key.t
+  | Hash of Implicit_hash.t
+  | Public_key_before_S of Public_key_handler.t
+  | Public_key_after_S of Public_key_handler.t
 
 open Data_encoding
 
@@ -47,7 +47,7 @@ let hash_case tag =
   case
     tag
     ~title:"Public_key_hash"
-    Signature.Public_key_hash.encoding
+    Implicit_hash.encoding
     (function Hash hash -> Some hash | _ -> None)
     (fun hash -> Hash hash)
 
@@ -55,7 +55,7 @@ let pubkey_case tag =
   case
     tag
     ~title:"Public_key"
-    Signature.Public_key.encoding
+    Public_key_handler.encoding
     (function Public_key_before_S pk -> Some pk | _ -> None)
     (fun pk -> Public_key_before_S pk)
 
@@ -63,7 +63,7 @@ let pubkey_ok_case tag =
   case
     tag
     ~title:"Public_key_after_S"
-    Signature.Public_key.encoding
+    Public_key_handler.encoding
     (function Public_key_after_S pk -> Some pk | _ -> None)
     (fun pk -> Public_key_after_S pk)
 
@@ -71,8 +71,8 @@ let encoding_legacy =
   union [hash_case (Tag 0); pubkey_case (Tag 1); pubkey_ok_case (Tag 2)]
 
 type manager_key =
-  | Hash of Signature.Public_key_hash.t
-  | Public_key of Signature.Public_key.t
+  | Hash of Implicit_hash.t
+  | Public_key of Public_key_handler.t
 
 type t = manager_key
 
@@ -85,7 +85,8 @@ let encoding =
       | Public_key pk -> Public_key_after_S pk)
     (function
       | Hash hash -> Hash hash
-      | Public_key_before_S (Bls _ as pk) -> Hash (Signature.Public_key.hash pk)
+      | Public_key_before_S pk when Public_key_handler.is_bls pk ->
+          Hash (Public_key_handler.hash pk)
       | Public_key_before_S pk -> Public_key pk
       | Public_key_after_S pk -> Public_key pk)
     encoding_legacy

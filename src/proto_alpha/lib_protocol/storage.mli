@@ -95,7 +95,7 @@ module Unstake_request : sig
       list. *)
   type requests = request list
 
-  type t = {delegate : Signature.Public_key_hash.t; requests : requests}
+  type t = {delegate : Implicit_hash.t; requests : requests}
 
   (** [add cycle amount requests] adds [amount] to the tez value
       associated with [cycle].
