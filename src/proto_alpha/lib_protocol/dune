@@ -41,6 +41,7 @@
   Script_expr_hash
   Origination_nonce
   Contract_hash
+  Saucisse_hash
   Blinded_public_key_hash
   Block_payload_hash
   Sc_rollup_reveal_hash
@@ -75,6 +76,7 @@
   Script_repr
   Script_native_repr
   Cache_memory_helpers
+  Implicit_hash
   Seed_repr
   Sampler
   Voting_period_repr
@@ -137,6 +139,7 @@
   Script_int
   Ticket_amount
   Operation_repr
+  Public_key_handler
   Manager_repr
   Commitment_repr
   Parameters_repr
@@ -347,6 +350,7 @@
   script_expr_hash.ml script_expr_hash.mli
   origination_nonce.ml origination_nonce.mli
   contract_hash.ml contract_hash.mli
+  saucisse_hash.ml saucisse_hash.mli
   blinded_public_key_hash.ml blinded_public_key_hash.mli
   block_payload_hash.ml block_payload_hash.mli
   sc_rollup_reveal_hash.ml sc_rollup_reveal_hash.mli
@@ -382,6 +386,7 @@
   script_repr.ml script_repr.mli
   script_native_repr.ml script_native_repr.mli
   cache_memory_helpers.ml
+  implicit_hash.ml implicit_hash.mli
   seed_repr.ml seed_repr.mli
   sampler.ml sampler.mli
   voting_period_repr.ml voting_period_repr.mli
@@ -446,6 +451,7 @@
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
   operation_repr.ml operation_repr.mli
+  public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
   commitment_repr.ml commitment_repr.mli
   parameters_repr.ml parameters_repr.mli
@@ -659,6 +665,7 @@
   script_expr_hash.ml script_expr_hash.mli
   origination_nonce.ml origination_nonce.mli
   contract_hash.ml contract_hash.mli
+  saucisse_hash.ml saucisse_hash.mli
   blinded_public_key_hash.ml blinded_public_key_hash.mli
   block_payload_hash.ml block_payload_hash.mli
   sc_rollup_reveal_hash.ml sc_rollup_reveal_hash.mli
@@ -694,6 +701,7 @@
   script_repr.ml script_repr.mli
   script_native_repr.ml script_native_repr.mli
   cache_memory_helpers.ml
+  implicit_hash.ml implicit_hash.mli
   seed_repr.ml seed_repr.mli
   sampler.ml sampler.mli
   voting_period_repr.ml voting_period_repr.mli
@@ -758,6 +766,7 @@
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
   operation_repr.ml operation_repr.mli
+  public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
   commitment_repr.ml commitment_repr.mli
   parameters_repr.ml parameters_repr.mli
@@ -955,6 +964,7 @@
   script_expr_hash.ml script_expr_hash.mli
   origination_nonce.ml origination_nonce.mli
   contract_hash.ml contract_hash.mli
+  saucisse_hash.ml saucisse_hash.mli
   blinded_public_key_hash.ml blinded_public_key_hash.mli
   block_payload_hash.ml block_payload_hash.mli
   sc_rollup_reveal_hash.ml sc_rollup_reveal_hash.mli
@@ -990,6 +1000,7 @@
   script_repr.ml script_repr.mli
   script_native_repr.ml script_native_repr.mli
   cache_memory_helpers.ml
+  implicit_hash.ml implicit_hash.mli
   seed_repr.ml seed_repr.mli
   sampler.ml sampler.mli
   voting_period_repr.ml voting_period_repr.mli
@@ -1054,6 +1065,7 @@
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
   operation_repr.ml operation_repr.mli
+  public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
   commitment_repr.ml commitment_repr.mli
   parameters_repr.ml parameters_repr.mli
