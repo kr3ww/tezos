@@ -39,7 +39,7 @@ fn generate_bin_write(encoding: &Encoding) -> TokenStreamWithConstraints {
         Encoding::Primitive(primitive, span) => {
             generate_primitive_bin_write(*primitive, *span).into()
         }
-        Encoding::Bytes(span) => generate_bytes_bin_write(*span).into(),
+        Encoding::Bytes(path, span) => generate_bytes_bin_write(path, *span),
         Encoding::Path(path) => {
             let mut constraints = Punctuated::new();
             constraints.push(parse_quote!(#path : tezos_data_encoding::enc::BinWriter));
@@ -66,8 +66,13 @@ fn generate_bin_write(encoding: &Encoding) -> TokenStreamWithConstraints {
     }
 }
 
-fn generate_bytes_bin_write(span: Span) -> TokenStream {
-    quote_spanned!(span=> tezos_data_encoding::enc::bytes)
+fn generate_bytes_bin_write(path: &syn::Path, span: Span) -> TokenStreamWithConstraints {
+    let mut constraints = Punctuated::new();
+    constraints.push(parse_quote!(for<'__a> &'__a #path : AsRef<[u8]>));
+    TokenStreamWithConstraints {
+        stream: quote_spanned!(span=> tezos_data_encoding::enc::bytes),
+        constraints,
+    }
 }
 
 fn generate_unit_bin_write(span: Span) -> TokenStream {

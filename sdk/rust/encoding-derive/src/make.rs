@@ -104,6 +104,14 @@ fn make_type_path_encoding<'a>(
     path: &'a syn::Path,
     meta: &mut Vec<syn::Meta>,
 ) -> Result<Encoding<'a>> {
+    // `#[encoding(bytes)]` on any type: produce Bytes encoding with the type
+    // path attached so codegen can add proper trait constraints.
+    if let Some(bytes_attr) = get_attribute_no_param(meta, &symbol::BYTES)? {
+        let encoding = Encoding::Bytes(path, bytes_attr.span);
+        let encoding = make_bounded_encoding(meta, encoding)?;
+        return Ok(encoding);
+    }
+
     let segment = path.segments.last().unwrap();
     match &segment.arguments {
         syn::PathArguments::None => make_basic_encoding_from_type(path, meta),
@@ -177,9 +185,14 @@ fn make_basic_encoding_from_type<'a>(
 }
 
 /// Consumes the rightmost meta attribute to make basic encoding.
-fn get_basic_encoding_from_meta<'a>(meta: &mut Vec<syn::Meta>) -> Result<Option<Encoding<'a>>> {
+/// The type path `ty` is attached to `Bytes` encoding for trait
+/// constraint generation in NomReader/BinWriter codegen.
+fn get_basic_encoding_from_meta<'a>(
+    ty: &'a syn::Path,
+    meta: &mut Vec<syn::Meta>,
+) -> Result<Option<Encoding<'a>>> {
     let encoding = if let Some(bytes) = get_attribute_no_param(meta, &symbol::STRING)? {
-        Encoding::Bytes(bytes.span)
+        Encoding::Bytes(ty, bytes.span)
     } else if let Some(string) = get_attribute_with_option(meta, &symbol::STRING, true)? {
         Encoding::String(string.param, string.span)
     } else if let Some(zarith) = get_attribute_no_param(meta, &symbol::Z_ARITH)? {
@@ -201,7 +214,7 @@ fn make_basic_encoding_from_meta<'a>(
     ty: &'a syn::Path,
     meta: &mut Vec<syn::Meta>,
 ) -> Result<Encoding<'a>> {
-    get_basic_encoding_from_meta(meta)?
+    get_basic_encoding_from_meta(ty, meta)?
         .ok_or_else(|| error_spanned(ty, "No basic encoding specified"))
 }
 
@@ -250,7 +263,10 @@ fn assert_builtin_encoding(meta: &mut Vec<syn::Meta>, kind: &PrimitiveEncoding) 
 }
 
 /// Constructs encoding from the content of the `composite` meta attribute.
-fn make_composite_encoding(ty: &syn::Path, mut meta: Vec<syn::Meta>) -> Result<Encoding> {
+fn make_composite_encoding<'a>(
+    ty: &'a syn::Path,
+    mut meta: Vec<syn::Meta>,
+) -> Result<Encoding<'a>> {
     let meta = &mut meta;
     let mut encoding = make_basic_encoding_from_meta(ty, meta)?;
     loop {
@@ -284,13 +300,7 @@ fn make_list_encoding_from_type<'a>(
     meta: &mut Vec<syn::Meta>,
     encoding: Encoding<'a>,
 ) -> Result<Encoding<'a>> {
-    let encoding = if let Some(bytes_meta) = get_attribute_no_param(meta, &symbol::BYTES)? {
-        if let Encoding::Primitive(PrimitiveEncoding::Uint8, _) = encoding {
-            Encoding::Bytes(bytes_meta.span)
-        } else {
-            return Err(error_spanned(ty, "Incompatible type for `bytes` encoding"));
-        }
-    } else if let Some(list_meta) = get_attribute_with_option(meta, &symbol::LIST, true)? {
+    let encoding = if let Some(list_meta) = get_attribute_with_option(meta, &symbol::LIST, true)? {
         Encoding::List(list_meta.param, Box::new(encoding), list_meta.span)
     } else {
         Encoding::List(None, Box::new(encoding), ty.span())
