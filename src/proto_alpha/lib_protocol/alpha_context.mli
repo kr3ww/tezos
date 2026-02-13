@@ -66,6 +66,14 @@ type public_key_hash = Signature.Public_key_hash.t
 
 type signature = Signature.t
 
+type implicit_hash = Implicit_hash.t
+
+val tmp_to_implicit_hash : public_key_hash -> implicit_hash
+
+val tmp_of_implicit_hash : implicit_hash -> public_key_hash
+
+type authenticator = Authenticator_repr.t = Single_pk of public_key
+
 (** This module re-exports definitions from {!Slot_repr}. *)
 module Slot : sig
   type t
@@ -5944,4 +5952,15 @@ module Fees : sig
   type error += Storage_limit_too_high (* `Permanent *)
 
   val check_storage_limit : context -> storage_limit:Z.t -> unit tzresult
+end
+
+module Authenticator : sig
+  type t = authenticator = Single_pk of public_key
+
+  val get_for_validate :
+    context -> implicit_hash -> authenticator tzresult Lwt.t
+
+  val global_gas_limit : Gas.cost
+
+  val check : authenticator -> 'kind Kind.manager operation -> unit tzresult
 end

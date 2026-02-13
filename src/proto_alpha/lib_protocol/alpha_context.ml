@@ -297,6 +297,19 @@ type public_key_hash = Signature.Public_key_hash.t
 
 type signature = Signature.t
 
+type implicit_hash = Implicit_hash.t
+
+let tmp_to_implicit_hash pkh = Implicit_hash.of_pkh pkh
+
+let tmp_of_implicit_hash = Implicit_hash.tmp_to_pkh
+
+module Authenticator = struct
+  include Authenticator_repr
+  include Authenticator_storage
+end
+
+type authenticator = Authenticator.t = Single_pk of public_key
+
 module Voting_period = struct
   include Voting_period_repr
   include Voting_period_storage

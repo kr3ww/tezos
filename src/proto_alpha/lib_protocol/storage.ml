@@ -340,6 +340,14 @@ module Contract = struct
       end)
       (Manager_repr)
 
+  module Authenticator =
+    Indexed_context.Make_map
+      (Registered)
+      (struct
+        let name = ["authenticator"]
+      end)
+      (Authenticator_repr)
+
   module Consensus_key =
     Indexed_context.Make_map
       (Registered)

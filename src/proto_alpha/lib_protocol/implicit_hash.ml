@@ -227,3 +227,7 @@ module Map = struct
 end
 
 let of_pkh pkh = Public_key_hash pkh
+
+let tmp_to_pkh = function
+  | Public_key_hash pkh -> pkh
+  | Saucisse _ -> assert false

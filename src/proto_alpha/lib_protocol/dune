@@ -138,6 +138,7 @@
   Destination_repr
   Script_int
   Ticket_amount
+  Authenticator_repr
   Operation_repr
   Public_key_handler
   Manager_repr
@@ -173,6 +174,7 @@
   Nonce_storage
   Seed_storage
   Contract_manager_storage
+  Authenticator_storage
   Sapling_storage_costs_generated
   Sapling_storage_costs
   Sapling_storage
@@ -450,6 +452,7 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
   public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
@@ -485,6 +488,7 @@
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
+  authenticator_storage.ml
   sapling_storage_costs_generated.ml
   sapling_storage_costs.ml
   sapling_storage.ml
@@ -765,6 +769,7 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
   public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
@@ -800,6 +805,7 @@
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
+  authenticator_storage.ml
   sapling_storage_costs_generated.ml
   sapling_storage_costs.ml
   sapling_storage.ml
@@ -1064,6 +1070,7 @@
   destination_repr.ml destination_repr.mli
   script_int.ml script_int.mli
   ticket_amount.ml ticket_amount.mli
+  authenticator_repr.ml
   operation_repr.ml operation_repr.mli
   public_key_handler.ml public_key_handler.mli
   manager_repr.ml manager_repr.mli
@@ -1099,6 +1106,7 @@
   nonce_storage.ml nonce_storage.mli
   seed_storage.ml seed_storage.mli
   contract_manager_storage.ml contract_manager_storage.mli
+  authenticator_storage.ml
   sapling_storage_costs_generated.ml
   sapling_storage_costs.ml
   sapling_storage.ml

@@ -36,6 +36,8 @@ val zero : t
 
 val of_pkh : Signature.Public_key_hash.t -> t
 
+val tmp_to_pkh : t -> Signature.Public_key_hash.t
+
 module Map : sig
   include Map.S with type key := t
 
