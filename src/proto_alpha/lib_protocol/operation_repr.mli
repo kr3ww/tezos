@@ -110,6 +110,8 @@ module Kind : sig
 
   type reveal = Reveal_kind
 
+  type update_authenticator = Update_authenticator_kind
+
   type transaction = Transaction_kind
 
   type origination = Origination_kind
@@ -159,6 +161,7 @@ module Kind : sig
 
   type 'a manager =
     | Reveal_manager_kind : reveal manager
+    | Update_authenticator_manager_kind : update_authenticator manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
     | Delegation_manager_kind : delegation manager
@@ -241,6 +244,25 @@ val public_key_kind_encoding : public_key_kind Data_encoding.t
 val pp_public_key_kind : Format.formatter -> public_key_kind -> unit
 
 val consensus_to_public_key_kind : consensus_key_kind -> public_key_kind
+
+type reveal =
+  (* [Old_reveal {public_key; proof}] for the revelation of a public
+     key [public_key]. To prevent rogue key attacks, a proof of
+     possession [proof] must be provided if and only if the new key is
+     a BLS key. The [proof] is a signature over the public key itself
+     (cf. the IETF BLS Signature V4 standard
+     https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3
+
+     Only possible for tz1-4 accounts (which may have a tzx alias though.) *)
+  | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
+  (* Revelation of an authenticator. Only possible for tzx
+     accounts. The [vanity] field's only purpose is to allow users to
+     produce different hashes without needing to artificially vary the
+     contents of the authenticator. *)
+  (* TODO: do we require a proof of possession here if the
+     authenticator has BLS keys, or only at self-delegation time if
+     the consensus key is BLS? *)
+  | Tzx_reveal of {auth : Authenticator_repr.t; vanity : bytes}
 
 type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
@@ -392,19 +414,14 @@ and _ contents =
 (** A [manager_operation] describes management and interactions
     between contracts (whether implicit or smart). *)
 and _ manager_operation =
-  (* [Reveal {public_key; proof}] for the revelation of a public key
-     [public_key], a one-time prerequisite to any signed operation, in
-     order to be able to check the sender’s signature. To prevent
-     rogue key attacks, a proof of possession [proof] must be provided
-     if and only if the new key is a BLS key. The [proof] is a
-     signature over the public key itself (cf. the IETF BLS Signature
-     V4 standard
-     https://datatracker.ietf.org/doc/html/draft-irtf-cfrg-bls-signature-04#section-3.3 *)
-  | Reveal : {
-      public_key : Signature.Public_key.t;
-      proof : Bls.t option;
-    }
-      -> Kind.reveal manager_operation
+  (* Revelation of either public key or authenticator, a one-time
+     prerequisite to any signed operation, in order to be able to
+     check the sender’s signature. See {!type-reveal}. *)
+  | Reveal : reveal -> Kind.reveal manager_operation
+  (* Sets a new authenticator for the user account. *)
+  | Update_authenticator :
+      Authenticator_repr.t
+      -> Kind.update_authenticator manager_operation
   (* [Transaction] of some amount to some destination contract. It can
      also be used to execute/call smart-contracts. *)
   | Transaction : {
@@ -789,7 +806,11 @@ module Encoding : sig
 
   val failing_noop_case : Kind.failing_noop case
 
-  val reveal_case : Kind.reveal Kind.manager case
+  val old_reveal_case : Kind.reveal Kind.manager case
+
+  val tzx_reveal_case : Kind.reveal Kind.manager case
+
+  val update_authenticator_case : Kind.update_authenticator Kind.manager case
 
   val transaction_case : Kind.transaction Kind.manager case
 
@@ -850,7 +871,11 @@ module Encoding : sig
         }
           -> 'kind case
 
-    val reveal_case : Kind.reveal case
+    val old_reveal_case : Kind.reveal case
+
+    val tzx_reveal_case : Kind.reveal case
+
+    val update_authenticator_case : Kind.update_authenticator case
 
     val transaction_case : Kind.transaction case
 

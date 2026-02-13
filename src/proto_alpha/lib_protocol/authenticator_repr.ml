@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = Single_pk of Signature.Public_key.t
+type t = Single_pk of Signature.Public_key.t (* | Custom of code * storage *)
 
 let encoding =
   let open Data_encoding in
