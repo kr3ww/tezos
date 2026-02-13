@@ -81,7 +81,7 @@ type 'token balance =
     }
       -> Staking_pseudotoken_repr.t balance
   | Staking_delegate_denominator : {
-      delegate : Signature.public_key_hash;
+      delegate : Implicit_hash.t;
     }
       -> Staking_pseudotoken_repr.t balance
 

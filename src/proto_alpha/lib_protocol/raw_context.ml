@@ -57,7 +57,7 @@ module Int_set = Set.Make (Compare.Int)
  *)
 
 type consensus_pk = {
-  delegate : Signature.Public_key_hash.t;
+  delegate : Implicit_hash.t;
   consensus_pk : Signature.Public_key.t;
   consensus_pkh : Signature.Public_key_hash.t;
   companion_pk : Bls.Public_key.t option;

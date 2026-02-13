@@ -27,9 +27,9 @@ type error +=
   | (* `Branch *) Unrevealed_manager_key of Contract_repr.t
   | (* `Permanent *)
       Inconsistent_hash of {
-      public_key : Signature.Public_key.t;
-      expected_hash : Signature.Public_key_hash.t;
-      provided_hash : Signature.Public_key_hash.t;
+      public_key : Public_key_handler.t;
+      expected_hash : Implicit_hash.t;
+      provided_hash : Implicit_hash.t;
     }
   | (* `Branch *) Previously_revealed_key of Contract_repr.t
   | (* `Branch *) Missing_manager_contract of Contract_repr.t
@@ -44,13 +44,12 @@ val init :
   Raw_context.t tzresult Lwt.t
 
 val is_manager_key_revealed :
-  Raw_context.t -> Signature.Public_key_hash.t -> bool tzresult Lwt.t
+  Raw_context.t -> Implicit_hash.t -> bool tzresult Lwt.t
 
 (** [check_publick_key pk pkh] asserts that the provided [pk] is
    consistent with the expected public key hash [pkh], otherwise
    fails with an [Inconsistent_hash] error. *)
-val check_public_key :
-  Signature.Public_key.t -> Signature.Public_key_hash.t -> unit tzresult
+val check_public_key : Public_key_handler.t -> Implicit_hash.t -> unit tzresult
 
 (** [reveal_manager_key ?check_consistency ctxt manager pk] reveals
    the public key [pk] for a given unrevealed [manager]. If the
@@ -65,8 +64,8 @@ val check_public_key :
 val reveal_manager_key :
   ?check_consistency:bool ->
   Raw_context.t ->
-  Signature.Public_key_hash.t ->
-  Signature.Public_key.t ->
+  Implicit_hash.t ->
+  Public_key_handler.t ->
   Raw_context.t tzresult Lwt.t
 
 (** [get_manager_key ?error ctxt pkh] returns the revealed manager key of the
@@ -78,8 +77,8 @@ val reveal_manager_key :
 val get_manager_key :
   ?error:error ->
   Raw_context.t ->
-  Signature.Public_key_hash.t ->
-  Signature.Public_key.t tzresult Lwt.t
+  Implicit_hash.t ->
+  Public_key_handler.t tzresult Lwt.t
 
 val remove_existing :
   Raw_context.t -> Contract_repr.t -> Raw_context.t tzresult Lwt.t

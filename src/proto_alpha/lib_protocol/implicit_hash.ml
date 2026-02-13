@@ -180,7 +180,6 @@ let rpc_arg =
     ~destruct
     ()
 
-(*
 module Index = struct
   type nonrec t = t
 
@@ -204,7 +203,6 @@ module Index = struct
 
   let compare = compare
 end
-               *)
 
 (* Renamed exports. *)
 
@@ -227,3 +225,9 @@ module Map = struct
 end
 
 let of_pkh pkh = Public_key_hash pkh
+
+let get_bls_pkh_opt = function
+  | Public_key_hash (Bls pkh) -> Some pkh
+  | _ -> None
+
+let is_tz5 = function Public_key_hash (Mldsa44 _) -> true | _ -> false

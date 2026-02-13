@@ -370,7 +370,7 @@ module Contract = struct
       (struct
         let name = ["delegate"]
       end)
-      (Signature.Public_key_hash)
+      (Implicit_hash)
 
   module Inactive_delegate =
     Indexed_context.Make_set
@@ -1195,6 +1195,7 @@ module Public_key_hash = struct
 end
 
 module Public_key_hash_index = Make_index (Public_key_hash)
+module Implicit_hash_index = Make_index (Implicit_hash.Index)
 
 module Protocol_hash_with_path_encoding = struct
   include Protocol_hash
@@ -1223,7 +1224,7 @@ module Pending_denunciations =
        (struct
          let name = ["denunciations"]
        end))
-       (Public_key_hash_index)
+       (Implicit_hash_index)
     (Denunciations_repr)
 
 module Slashed_deposits =
@@ -1232,7 +1233,7 @@ module Slashed_deposits =
        (struct
          let name = ["slashed_deposits"]
        end))
-       (Public_key_hash_index)
+       (Implicit_hash_index)
     (Slashed_deposits_history)
 
 (** Per cycle storage *)
@@ -1320,13 +1321,13 @@ module Cycle = struct
         let name = ["selected_stake_distribution"]
       end)
       (struct
-        type t = (Signature.Public_key_hash.t * Stake_repr.t) list
+        type t = (Implicit_hash.t * Stake_repr.t) list
 
         let encoding =
           Data_encoding.(
             Variable.list
               (obj2
-                 (req "baker" Signature.Public_key_hash.encoding)
+                 (req "baker" Implicit_hash.encoding)
                  (req "active_stake" Stake_repr.encoding)))
       end)
 
@@ -1523,7 +1524,7 @@ module Stake = struct
          (struct
            let name = ["staking_balance"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
       (Full_staking_balance_repr)
 
   module Active_delegates_with_minimal_stake =
@@ -1532,7 +1533,7 @@ module Stake = struct
          (struct
            let name = ["active_delegates_with_minimal_stake"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
 
   module Selected_distribution_for_cycle = Cycle.Selected_stake_distribution
   module Total_active_stake = Cycle.Total_active_stake
@@ -1643,7 +1644,7 @@ module Vote = struct
          (struct
            let name = ["listings"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
       (Encoding.Int64)
 
   module Proposals =
@@ -1655,7 +1656,7 @@ module Vote = struct
          (Pair
             (Make_index
                (Protocol_hash_with_path_encoding))
-               (Public_key_hash_index))
+               (Implicit_hash_index))
 
   module Proposals_count =
     Make_indexed_data_storage
@@ -1663,7 +1664,7 @@ module Vote = struct
          (struct
            let name = ["proposals_count"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
       (Encoding.UInt16)
 
   module Ballots =
@@ -1672,7 +1673,7 @@ module Vote = struct
          (struct
            let name = ["ballots"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
       (struct
         type t = Vote_repr.ballot
 
@@ -2481,7 +2482,7 @@ module Dal = struct
          (struct
            let name = ["dal_denounced_delegates"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
       (struct
         type t = unit
 

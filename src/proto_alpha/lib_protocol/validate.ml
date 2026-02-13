@@ -133,12 +133,12 @@ let empty_consensus_state =
   }
 
 type voting_state = {
-  proposals_seen : Operation_hash.t Signature.Public_key_hash.Map.t;
+  proposals_seen : Operation_hash.t Implicit_hash.Map.t;
       (** To each delegate that has submitted a Proposals operation in a
           previously validated operation, associates the hash of this
           operation. This includes Proposals from a potential Testnet
           Dictator. *)
-  ballots_seen : Operation_hash.t Signature.Public_key_hash.Map.t;
+  ballots_seen : Operation_hash.t Implicit_hash.Map.t;
       (** To each delegate that has submitted a ballot in a previously
           validated operation, associates the hash of this operation.  *)
 }
@@ -152,10 +152,10 @@ let voting_state_encoding =
        (obj2
           (req
              "proposals_seen"
-             (Signature.Public_key_hash.Map.encoding Operation_hash.encoding))
+             (Implicit_hash.Map.encoding Operation_hash.encoding))
           (req
              "ballots_seen"
-             (Signature.Public_key_hash.Map.encoding Operation_hash.encoding)))
+             (Implicit_hash.Map.encoding Operation_hash.encoding)))
 
 module Double_baking_evidence_map = struct
   include Map.Make (struct
@@ -324,7 +324,7 @@ let init_manager_info ctxt =
 
 (** State used and modified when validating manager operations. *)
 type manager_state = {
-  managers_seen : Operation_hash.t Signature.Public_key_hash.Map.t;
+  managers_seen : Operation_hash.t Implicit_hash.Map.t;
       (** To enforce the one-operation-per manager-per-block restriction
           (1M). The operation hash lets us indicate the conflicting
           operation in the {!Manager_restriction} error.
@@ -350,9 +350,9 @@ let manager_state_encoding =
        (obj1
           (req
              "managers_seen"
-             (Signature.Public_key_hash.Map.encoding Operation_hash.encoding)))
+             (Implicit_hash.Map.encoding Operation_hash.encoding)))
 
-let empty_manager_state = {managers_seen = Signature.Public_key_hash.Map.empty}
+let empty_manager_state = {managers_seen = Implicit_hash.Map.empty}
 
 (** Information needed to validate consensus operations and/or to
     finalize the block in both modes that handle a preexisting block:
@@ -464,8 +464,8 @@ let init_info ctxt mode chain_id ~predecessor_level_and_round =
 
 let empty_voting_state =
   {
-    proposals_seen = Signature.Public_key_hash.Map.empty;
-    ballots_seen = Signature.Public_key_hash.Map.empty;
+    proposals_seen = Implicit_hash.Map.empty;
+    ballots_seen = Implicit_hash.Map.empty;
   }
 
 let empty_operation_conflict_state =
@@ -697,7 +697,7 @@ module Consensus = struct
           (fun () ->
             Operation.check_signature
               vi.ctxt
-              consensus_key.consensus_pk
+              (Public_key_handler.of_pk consensus_key.consensus_pk)
               vi.chain_id
               operation);
         ]
@@ -861,7 +861,11 @@ module Consensus = struct
              still issue an attestation without DAL. *)
           return consensus_key.consensus_pk
     in
-    Operation.check_signature vi.ctxt dal_dependent_pk vi.chain_id operation
+    Operation.check_signature
+      vi.ctxt
+      (Public_key_handler.of_pk dal_dependent_pk)
+      vi.chain_id
+      operation
 
   let check_attestation vi ~check_signature
       (operation : Kind.attestation operation) =
@@ -1121,7 +1125,7 @@ module Consensus = struct
     in
     Operation.check_signature
       info.ctxt
-      (Bls aggregated_pk)
+      (Public_key_handler.of_pk (Bls aggregated_pk))
       info.chain_id
       attestation
 
@@ -1153,7 +1157,7 @@ module Consensus = struct
         let*? () =
           Operation.check_signature
             info.ctxt
-            (Bls public_keys_aggregate)
+            (Public_key_handler.of_pk (Bls public_keys_aggregate))
             info.chain_id
             preattestation
         in
@@ -1698,11 +1702,7 @@ module Voting = struct
   let check_proposals_conflict vs oph (operation : Kind.proposals operation) =
     let open Result_syntax in
     let (Single (Proposals {source; _})) = operation.protocol_data.contents in
-    match
-      Signature.Public_key_hash.Map.find_opt
-        source
-        vs.voting_state.proposals_seen
-    with
+    match Implicit_hash.Map.find_opt source vs.voting_state.proposals_seen with
     | None -> return_unit
     | Some existing ->
         Error (Operation_conflict {existing; new_operation = oph})
@@ -1715,10 +1715,7 @@ module Voting = struct
   let add_proposals vs oph (operation : Kind.proposals operation) =
     let (Single (Proposals {source; _})) = operation.protocol_data.contents in
     let proposals_seen =
-      Signature.Public_key_hash.Map.add
-        source
-        oph
-        vs.voting_state.proposals_seen
+      Implicit_hash.Map.add source oph vs.voting_state.proposals_seen
     in
     let voting_state = {vs.voting_state with proposals_seen} in
     {vs with voting_state}
@@ -1726,7 +1723,7 @@ module Voting = struct
   let remove_proposals vs (operation : Kind.proposals operation) =
     let (Single (Proposals {source; _})) = operation.protocol_data.contents in
     let proposals_seen =
-      Signature.Public_key_hash.Map.remove source vs.voting_state.proposals_seen
+      Implicit_hash.Map.remove source vs.voting_state.proposals_seen
     in
     {vs with voting_state = {vs.voting_state with proposals_seen}}
 
@@ -1822,9 +1819,7 @@ module Voting = struct
       already contains a Ballot operation from the same source. *)
   let check_ballot_conflict vs oph (operation : Kind.ballot operation) =
     let (Single (Ballot {source; _})) = operation.protocol_data.contents in
-    match
-      Signature.Public_key_hash.Map.find_opt source vs.voting_state.ballots_seen
-    with
+    match Implicit_hash.Map.find_opt source vs.voting_state.ballots_seen with
     | None -> ok_unit
     | Some existing ->
         Error (Operation_conflict {existing; new_operation = oph})
@@ -1836,7 +1831,7 @@ module Voting = struct
   let add_ballot vs oph (operation : Kind.ballot operation) =
     let (Single (Ballot {source; _})) = operation.protocol_data.contents in
     let ballots_seen =
-      Signature.Public_key_hash.Map.add source oph vs.voting_state.ballots_seen
+      Implicit_hash.Map.add source oph vs.voting_state.ballots_seen
     in
     let voting_state = {vs.voting_state with ballots_seen} in
     {vs with voting_state}
@@ -1844,7 +1839,7 @@ module Voting = struct
   let remove_ballot vs (operation : Kind.ballot operation) =
     let (Single (Ballot {source; _})) = operation.protocol_data.contents in
     let ballots_seen =
-      Signature.Public_key_hash.Map.remove source vs.voting_state.ballots_seen
+      Implicit_hash.Map.remove source vs.voting_state.ballots_seen
     in
     {vs with voting_state = {vs.voting_state with ballots_seen}}
 end
@@ -1954,7 +1949,7 @@ module Anonymous = struct
     | Single (Preattestation _) ->
         Operation.check_signature
           vi.ctxt
-          consensus_key.Consensus_key.consensus_pk
+          (Public_key_handler.of_pk consensus_key.Consensus_key.consensus_pk)
           vi.chain_id
           op
         |> Lwt.return
@@ -2679,13 +2674,13 @@ module Anonymous = struct
            })
     in
     let* () =
-      fail_when
-        (Signature.Public_key_hash.equal active_pk.consensus_pkh delegate)
+      fail_when (* TODO !!!! SUSPICIOUS !!!! *)
+        Implicit_hash.(equal (of_pkh active_pk.consensus_pkh) delegate)
         (Invalid_drain_delegate_no_consensus_key delegate)
     in
     let* () =
       fail_when
-        (Signature.Public_key_hash.equal destination delegate)
+        (Implicit_hash.equal destination delegate)
         (Invalid_drain_delegate_noop delegate)
     in
     let*! is_destination_allocated =
@@ -2718,7 +2713,7 @@ module Anonymous = struct
           (fun () ->
             Operation.check_signature
               info.ctxt
-              active_pk.consensus_pk
+              (Public_key_handler.of_pk active_pk.consensus_pk)
               info.chain_id
               operation);
         ]
@@ -2732,9 +2727,7 @@ module Anonymous = struct
       operation.protocol_data.contents
     in
     match
-      Signature.Public_key_hash.Map.find_opt
-        delegate
-        state.manager_state.managers_seen
+      Implicit_hash.Map.find_opt delegate state.manager_state.managers_seen
     with
     | None -> ok_unit
     | Some existing ->
@@ -2756,10 +2749,7 @@ module Anonymous = struct
       operation.protocol_data.contents
     in
     let managers_seen =
-      Signature.Public_key_hash.Map.add
-        delegate
-        oph
-        state.manager_state.managers_seen
+      Implicit_hash.Map.add delegate oph state.manager_state.managers_seen
     in
     {state with manager_state = {managers_seen}}
 
@@ -2769,9 +2759,7 @@ module Anonymous = struct
       operation.protocol_data.contents
     in
     let managers_seen =
-      Signature.Public_key_hash.Map.remove
-        delegate
-        state.manager_state.managers_seen
+      Implicit_hash.Map.remove delegate state.manager_state.managers_seen
     in
     {state with manager_state = {managers_seen}}
 
@@ -2896,8 +2884,8 @@ module Manager = struct
 
   let check_tz5_account_enabled ctxt (contract : Contract.t) =
     match contract with
-    | Implicit (Signature.Mldsa44 _)
-      when not (Constants.tz5_account_enable ctxt) ->
+    | Implicit ih
+      when Implicit_hash.is_tz5 ih && not (Constants.tz5_account_enable ctxt) ->
         result_error Tz5_account_disabled
     | _ -> Ok ()
 
@@ -2905,7 +2893,7 @@ module Manager = struct
     Option.iter_e
       (fun expected_source ->
         error_unless
-          (Signature.Public_key_hash.equal source expected_source)
+          (Implicit_hash.equal source expected_source)
           (Inconsistent_sources {expected_source; source}))
       expected_source
 
@@ -2919,7 +2907,7 @@ module Manager = struct
 
   (** Used in [check_consistency] below. *)
   type consistency_state = {
-    source : public_key_hash option;
+    source : Implicit_hash.t option;
         (** [None] while checking the first operation in the batch,
             then the source of the first operation in the batch. *)
     previous_counter : Manager_counter.t option;
@@ -3043,7 +3031,9 @@ module Manager = struct
          the new branch anymore, in which case
          {!Contract.get_manager_key} will return an error. *)
       match revealed_key with
-      | Some pk -> return pk
+      | Some pk ->
+          return (Public_key_handler.of_pk pk)
+          (* TODO: maybe it's the type of the operation that should be changed *)
       | None -> Contract.get_manager_key vi.ctxt source
     in
     let initial_batch_state =
@@ -3213,7 +3203,8 @@ module Manager = struct
                  {kind = Consensus_pk; source; public_key})
           else return_unit
 
-  let validate_sc_rollup_refute ctxt source rollup opponent refutation =
+  let validate_sc_rollup_refute ctxt (source : Implicit_hash.t) rollup opponent
+      refutation =
     let open Lwt_result_syntax in
     match refutation with
     | Sc_rollup.Game.Move _ -> return_unit
@@ -3260,7 +3251,9 @@ module Manager = struct
     in
     match operation with
     | Reveal {public_key; proof} ->
-        let*? () = Contract.check_public_key public_key source in
+        let*? () =
+          Contract.check_public_key (Public_key_handler.of_pk public_key) source
+        in
         let*? () =
           check_bls_proof_for_manager_pk remaining_gas source public_key proof
         in
@@ -3416,6 +3409,7 @@ module Manager = struct
           ~consume_gas_for_sig_check:None
           remaining_gas
 
+  (* TODO !!!! CRITICAL !!!! *)
   let check_manager_operation vi ~check_signature
       (operation : _ Kind.manager operation) remaining_block_gas =
     let open Lwt_result_syntax in
@@ -3425,7 +3419,8 @@ module Manager = struct
     in
     let signature_checking_gas_cost =
       Operation_costs.check_signature_cost
-        (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key source_pk)
+        (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key
+           (Public_key_handler.get_pk source_pk))
         operation
     in
     let* gas_used =
@@ -3455,11 +3450,7 @@ module Manager = struct
           source
     in
     (* One-operation-per-manager-per-block restriction (1M) *)
-    match
-      Signature.Public_key_hash.Map.find_opt
-        source
-        vs.manager_state.managers_seen
-    with
+    match Implicit_hash.Map.find_opt source vs.manager_state.managers_seen with
     | None -> ok_unit
     | Some existing ->
         Error (Operation_conflict {existing; new_operation = oph})
@@ -3485,10 +3476,7 @@ module Manager = struct
           source
     in
     let managers_seen =
-      Signature.Public_key_hash.Map.add
-        source
-        oph
-        vs.manager_state.managers_seen
+      Implicit_hash.Map.add source oph vs.manager_state.managers_seen
     in
     {vs with manager_state = {managers_seen}}
 
@@ -3520,7 +3508,7 @@ module Manager = struct
           source
     in
     let managers_seen =
-      Signature.Public_key_hash.Map.remove source vs.manager_state.managers_seen
+      Implicit_hash.Map.remove source vs.manager_state.managers_seen
     in
     {vs with manager_state = {managers_seen}}
 

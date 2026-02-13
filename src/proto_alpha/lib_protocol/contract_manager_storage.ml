@@ -27,9 +27,9 @@ type error +=
   | (* `Branch *) Unrevealed_manager_key of Contract_repr.t
   | (* `Permanent *)
       Inconsistent_hash of {
-      public_key : Signature.Public_key.t;
-      expected_hash : Signature.Public_key_hash.t;
-      provided_hash : Signature.Public_key_hash.t;
+      public_key : Public_key_handler.t;
+      expected_hash : Implicit_hash.t;
+      provided_hash : Implicit_hash.t;
     }
   | (* `Branch *) Previously_revealed_key of Contract_repr.t
   | (* `Branch *) Missing_manager_contract of Contract_repr.t
@@ -61,16 +61,16 @@ let () =
       Format.fprintf
         ppf
         "The hash of the manager public key %s is not %a as announced but %a"
-        (Signature.Public_key.to_b58check k)
-        Signature.Public_key_hash.pp
+        (Public_key_handler.to_b58check k)
+        Implicit_hash.pp
         ph
-        Signature.Public_key_hash.pp
+        Implicit_hash.pp
         eh)
     Data_encoding.(
       obj3
-        (req "public_key" Signature.Public_key.encoding)
-        (req "expected_hash" Signature.Public_key_hash.encoding)
-        (req "provided_hash" Signature.Public_key_hash.encoding))
+        (req "public_key" Public_key_handler.encoding)
+        (req "expected_hash" Implicit_hash.encoding)
+        (req "provided_hash" Implicit_hash.encoding))
     (function
       | Inconsistent_hash {public_key; expected_hash; provided_hash} ->
           Some (public_key, expected_hash, provided_hash)
@@ -118,9 +118,9 @@ let is_manager_key_revealed c manager =
   | Some (Manager_repr.Public_key _) -> return_true
 
 let check_public_key public_key expected_hash =
-  let provided_hash = Signature.Public_key.hash public_key in
+  let provided_hash = Public_key_handler.hash public_key in
   error_unless
-    (Signature.Public_key_hash.equal provided_hash expected_hash)
+    (Implicit_hash.equal provided_hash expected_hash)
     (Inconsistent_hash {public_key; expected_hash; provided_hash})
 
 let reveal_manager_key ?(check_consistency = true) c manager public_key =
@@ -133,7 +133,7 @@ let reveal_manager_key ?(check_consistency = true) c manager public_key =
       (* Ensure that the manager is equal to the retrieved hash. *)
       let*? () =
         error_unless
-          (Signature.Public_key_hash.equal manager expected_hash)
+          (Implicit_hash.equal manager expected_hash)
           (Inconsistent_hash
              {public_key; expected_hash; provided_hash = manager})
       in

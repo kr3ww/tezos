@@ -41,25 +41,23 @@ let () =
     (function Forbidden_tz4_delegate d -> Some d | _ -> None)
     (fun d -> Forbidden_tz4_delegate d)
 
-let check_not_tz4 : Signature.Public_key_hash.t -> unit tzresult =
+let check_not_tz4 : Implicit_hash.t -> unit tzresult =
   let open Result_syntax in
-  function
-  | Bls tz4 -> tzfail (Forbidden_tz4_delegate tz4)
-  | Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ -> return_unit
+  fun x ->
+    match Implicit_hash.get_bls_pkh_opt x with
+    | Some pkh -> tzfail (Forbidden_tz4_delegate pkh)
+    | None -> return_unit
 
 let find = Storage.Contract.Delegate.find
 
-type delegate_status =
-  | Delegate
-  | Delegated of Signature.Public_key_hash.t
-  | Undelegated
+type delegate_status = Delegate | Delegated of Implicit_hash.t | Undelegated
 
 let get_delegate_status ctxt pkh =
   let open Lwt_result_syntax in
   let+ delegate = find ctxt (Contract_repr.Implicit pkh) in
   match delegate with
   | None -> Undelegated
-  | Some delegate when Signature.Public_key_hash.(delegate = pkh) -> Delegate
+  | Some delegate when Implicit_hash.(delegate = pkh) -> Delegate
   | Some delegate -> Delegated delegate
 
 let is_delegate ctxt pkh =

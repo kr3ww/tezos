@@ -486,14 +486,14 @@ module Voting = struct
     | Too_many_proposals of {previous_count : int; operation_count : int}
     | Conflicting_proposals of operation_conflict
     | Testnet_dictator_multiple_proposals
-    | Proposals_from_unregistered_delegate of Signature.Public_key_hash.t
+    | Proposals_from_unregistered_delegate of Implicit_hash.t
     | (* Ballot errors *)
         Ballot_for_wrong_proposal of {
         current : Protocol_hash.t;
         submitted : Protocol_hash.t;
       }
     | Already_submitted_a_ballot
-    | Ballot_from_unregistered_delegate of Signature.Public_key_hash.t
+    | Ballot_from_unregistered_delegate of Implicit_hash.t
     | Conflicting_ballot of operation_conflict
 
   let () =
@@ -661,9 +661,9 @@ module Voting = struct
           ppf
           "Cannot submit proposals with public key hash %a (unregistered \
            delegate)."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           c)
-      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      Data_encoding.(obj1 (req "delegate" Implicit_hash.encoding))
       (function Proposals_from_unregistered_delegate c -> Some c | _ -> None)
       (fun c -> Proposals_from_unregistered_delegate c) ;
 
@@ -713,9 +713,9 @@ module Voting = struct
         Format.fprintf
           ppf
           "Cannot cast a ballot for public key hash %a (unregistered delegate)."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           c)
-      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      Data_encoding.(obj1 (req "delegate" Implicit_hash.encoding))
       (function Ballot_from_unregistered_delegate c -> Some c | _ -> None)
       (fun c -> Ballot_from_unregistered_delegate c) ;
     register_error_kind
@@ -1487,21 +1487,21 @@ module Anonymous = struct
       (fun conflict -> Conflicting_vdf_revelation conflict)
 
   type error +=
-    | Drain_delegate_on_unregistered_delegate of Signature.Public_key_hash.t
+    | Drain_delegate_on_unregistered_delegate of Implicit_hash.t
     | Invalid_drain_delegate_inactive_key of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         consensus_key : Signature.Public_key_hash.t;
         active_consensus_key : Signature.Public_key_hash.t;
       }
-    | Invalid_drain_delegate_no_consensus_key of Signature.Public_key_hash.t
-    | Invalid_drain_delegate_noop of Signature.Public_key_hash.t
+    | Invalid_drain_delegate_no_consensus_key of Implicit_hash.t
+    | Invalid_drain_delegate_noop of Implicit_hash.t
     | Invalid_drain_delegate_insufficient_funds_for_burn_or_fees of {
-        delegate : Signature.Public_key_hash.t;
-        destination : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
+        destination : Implicit_hash.t;
         min_amount : Tez.t;
       }
     | Conflicting_drain_delegate of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         conflict : operation_conflict;
       }
 
@@ -1515,9 +1515,9 @@ module Anonymous = struct
         Format.fprintf
           ppf
           "Cannot drain an unregistered delegate %a."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           c)
-      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      Data_encoding.(obj1 (req "delegate" Implicit_hash.encoding))
       (function
         | Drain_delegate_on_unregistered_delegate c -> Some c | _ -> None)
       (fun c -> Drain_delegate_on_unregistered_delegate c) ;
@@ -1533,13 +1533,13 @@ module Anonymous = struct
            The active consensus key is %a."
           Signature.Public_key_hash.pp
           consensus_key
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
           Signature.Public_key_hash.pp
           active_consensus_key)
       Data_encoding.(
         obj3
-          (req "delegate" Signature.Public_key_hash.encoding)
+          (req "delegate" Implicit_hash.encoding)
           (req "consensus_key" Signature.Public_key_hash.encoding)
           (req "active_consensus_key" Signature.Public_key_hash.encoding))
       (function
@@ -1559,9 +1559,9 @@ module Anonymous = struct
         Format.fprintf
           ppf
           "There is no active consensus key for delegate %a."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate)
-      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      Data_encoding.(obj1 (req "delegate" Implicit_hash.encoding))
       (function
         | Invalid_drain_delegate_no_consensus_key c -> Some c | _ -> None)
       (fun c -> Invalid_drain_delegate_no_consensus_key c) ;
@@ -1575,9 +1575,9 @@ module Anonymous = struct
           ppf
           "The destination of a drain operation cannot be the delegate itself \
            (%a)."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate)
-      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      Data_encoding.(obj1 (req "delegate" Implicit_hash.encoding))
       (function Invalid_drain_delegate_noop c -> Some c | _ -> None)
       (fun c -> Invalid_drain_delegate_noop c) ;
     register_error_kind
@@ -1592,16 +1592,16 @@ module Anonymous = struct
           ppf
           "Cannot drain delegate from %a to %a: not enough funds for the drain \
            fees in the delegate account (minimum balance required: %a)."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           destination
           Tez.pp
           min_amount)
       Data_encoding.(
         obj3
-          (req "delegate" Signature.Public_key_hash.encoding)
-          (req "destination" Signature.Public_key_hash.encoding)
+          (req "delegate" Implicit_hash.encoding)
+          (req "destination" Implicit_hash.encoding)
           (req "min_amount" Tez.encoding))
       (function
         | Invalid_drain_delegate_insufficient_funds_for_burn_or_fees
@@ -1623,11 +1623,11 @@ module Anonymous = struct
           "This drain operation conflicts with operation %a for the delegate %a"
           Operation_hash.pp
           existing
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate)
       Data_encoding.(
         obj2
-          (req "delegate" Signature.Public_key_hash.encoding)
+          (req "delegate" Implicit_hash.encoding)
           (req "conflict" operation_conflict_encoding))
       (function
         | Conflicting_drain_delegate {delegate; conflict} ->
@@ -1640,22 +1640,22 @@ end
 module Manager = struct
   type error +=
     | Manager_restriction of {
-        source : Signature.Public_key_hash.t;
+        source : Implicit_hash.t;
         conflict : operation_conflict;
       }
     | Inconsistent_sources of {
-        expected_source : public_key_hash;
-        source : public_key_hash;
+        expected_source : Implicit_hash.t;
+        source : Implicit_hash.t;
       }
     | Inconsistent_counters of {
-        source : public_key_hash;
+        source : Implicit_hash.t;
         previous_counter : Manager_counter.t;
         counter : Manager_counter.t;
       }
     | Incorrect_reveal_position
     | Missing_bls_proof of {
         kind : Operation_repr.public_key_kind;
-        source : public_key_hash;
+        source : Implicit_hash.t;
         public_key : public_key;
       }
     | Incorrect_bls_proof of {
@@ -1665,11 +1665,11 @@ module Manager = struct
       }
     | Unused_bls_proof of {
         kind : Operation_repr.public_key_kind;
-        source : public_key_hash;
+        source : Implicit_hash.t;
         public_key : public_key;
       }
     | Update_companion_key_not_tz4 of {
-        source : public_key_hash;
+        source : Implicit_hash.t;
         public_key : public_key;
       }
     | Insufficient_gas_for_manager
@@ -1697,13 +1697,13 @@ module Manager = struct
         Format.fprintf
           ppf
           "Manager %a already has the operation %a in the current block."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           source
           Operation_hash.pp
           existing)
       Data_encoding.(
         obj2
-          (req "source" Signature.Public_key_hash.encoding)
+          (req "source" Implicit_hash.encoding)
           (req "conflict" operation_conflict_encoding))
       (function
         | Manager_restriction {source; conflict} -> Some (source, conflict)
@@ -1718,8 +1718,8 @@ module Manager = struct
          must have the same source."
       Data_encoding.(
         obj2
-          (req "first_source" Signature.Public_key_hash.encoding)
-          (req "unexpected_source" Signature.Public_key_hash.encoding))
+          (req "first_source" Implicit_hash.encoding)
+          (req "unexpected_source" Implicit_hash.encoding))
       (function
         | Inconsistent_sources {expected_source; source} ->
             Some (expected_source, source)
@@ -1737,7 +1737,7 @@ module Manager = struct
         Format.fprintf
           ppf
           "Non-consecutive counters for source %a: jumped from %a to %a."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           source
           Manager_counter.pp
           previous_counter
@@ -1745,7 +1745,7 @@ module Manager = struct
           counter)
       Data_encoding.(
         obj3
-          (req "source" Signature.Public_key_hash.encoding)
+          (req "source" Implicit_hash.encoding)
           (req "previous_counter" Manager_counter.encoding_for_errors)
           (req "wrong_counter" Manager_counter.encoding_for_errors))
       (function
@@ -1785,12 +1785,12 @@ module Manager = struct
           kind
           Signature.Public_key.pp
           pk
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           source)
       Data_encoding.(
         obj3
           (req "kind" Operation_repr.public_key_kind_encoding)
-          (req "source" Signature.Public_key_hash.encoding)
+          (req "source" Implicit_hash.encoding)
           (req "public_key" Signature.Public_key.encoding))
       (function
         | Missing_bls_proof {kind; source; public_key} ->
@@ -1843,12 +1843,12 @@ module Manager = struct
           kind
           Signature.Public_key.pp
           pk
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           source)
       Data_encoding.(
         obj3
           (req "kind" Operation_repr.public_key_kind_encoding)
-          (req "source" Signature.Public_key_hash.encoding)
+          (req "source" Implicit_hash.encoding)
           (req "public_key" Signature.Public_key.encoding))
       (function
         | Unused_bls_proof {kind; source; public_key} ->
@@ -1866,13 +1866,13 @@ module Manager = struct
           ppf
           "Update to the BLS companion key of %a with key %a that should be a \
            tz4."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           source
           Signature.Public_key.pp
           pk)
       Data_encoding.(
         obj2
-          (req "source" Signature.Public_key_hash.encoding)
+          (req "source" Implicit_hash.encoding)
           (req "public_key" Signature.Public_key.encoding))
       (function
         | Update_companion_key_not_tz4 {source; public_key} ->

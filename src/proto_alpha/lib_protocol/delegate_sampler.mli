@@ -109,7 +109,7 @@ val attesting_power :
   all_bakers_attest_enabled:bool ->
   Raw_context.t ->
   Level_repr.t ->
-  (Raw_context.t * int64 Signature.Public_key_hash.Map.t) tzresult Lwt.t
+  (Raw_context.t * int64 Implicit_hash.Map.t) tzresult Lwt.t
 
 module For_RPC : sig
   (** The baking power for a given delegate computed from its current

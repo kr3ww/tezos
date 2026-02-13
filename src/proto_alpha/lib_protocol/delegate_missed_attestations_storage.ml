@@ -116,7 +116,7 @@ let record_attesting_participation ctxt ~delegate ~participation
           let stake_weight_info =
             List.find
               (fun (pk, _) ->
-                Signature.Public_key_hash.equal delegate pk.Raw_context.delegate)
+                Implicit_hash.equal delegate pk.Raw_context.delegate)
               stake_list
           in
           match stake_weight_info with
@@ -195,8 +195,8 @@ let record_baking_activity_and_pay_rewards_and_fees ctxt ~payload_producer
   let open Lwt_result_syntax in
   let* ctxt = Stake_storage.set_active ctxt payload_producer in
   let* ctxt =
-    if not (Signature.Public_key_hash.equal payload_producer block_producer)
-    then Stake_storage.set_active ctxt block_producer
+    if not (Implicit_hash.equal payload_producer block_producer) then
+      Stake_storage.set_active ctxt block_producer
     else return ctxt
   in
   let pay_payload_producer ctxt delegate =
@@ -301,10 +301,7 @@ module For_RPC = struct
       Stake_storage.get_selected_distribution ctxt level.cycle
     in
     match
-      List.assoc_opt
-        ~equal:Signature.Public_key_hash.equal
-        delegate
-        stake_distribution
+      List.assoc_opt ~equal:Implicit_hash.equal delegate stake_distribution
     with
     | None ->
         (* delegate does not have an active stake at the current cycle *)
@@ -398,10 +395,7 @@ module For_RPC = struct
       Stake_storage.get_selected_distribution ctxt level.cycle
     in
     match
-      List.assoc_opt
-        ~equal:Signature.Public_key_hash.equal
-        delegate
-        stake_distribution
+      List.assoc_opt ~equal:Implicit_hash.equal delegate stake_distribution
     with
     | None ->
         (* delegate does not have an active stake at the current cycle *)

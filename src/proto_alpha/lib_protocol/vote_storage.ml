@@ -103,10 +103,7 @@ let clear_ballots = Storage.Vote.Ballots.clear
 
 let listings_encoding =
   Data_encoding.(
-    list
-      (obj2
-         (req "pkh" Signature.Public_key_hash.encoding)
-         (req "voting_power" int64)))
+    list (obj2 (req "pkh" Implicit_hash.encoding) (req "voting_power" int64)))
 
 let get_current_voting_power_free ctxt delegate =
   let open Lwt_result_syntax in
@@ -214,8 +211,7 @@ let get_delegate_info ctxt delegate =
               ~order:`Undefined
               ~init:[]
               ~f:(fun (h, d) acc ->
-                if Signature.Public_key_hash.equal d delegate then
-                  Lwt.return (h :: acc)
+                if Implicit_hash.equal d delegate then Lwt.return (h :: acc)
                 else Lwt.return acc)
       in
       let remaining_proposals =

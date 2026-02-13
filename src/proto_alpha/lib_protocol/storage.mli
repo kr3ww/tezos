@@ -194,7 +194,7 @@ module Contract : sig
   module Delegate :
     Indexed_data_storage
       with type key = Contract_repr.t
-       and type value = Signature.Public_key_hash.t
+       and type value = Implicit_hash.t
        and type t := Raw_context.t
 
   module Staking_parameters :
@@ -536,7 +536,7 @@ module Pending_companion_keys :
 module Pending_denunciations :
   Indexed_data_storage
     with type t := Raw_context.t
-     and type key = Signature.public_key_hash
+     and type key = Implicit_hash.t
      and type value = Denunciations_repr.t
 
 (** History of slashed deposits: an associative list of cycles to slashed
@@ -558,7 +558,7 @@ module Pending_denunciations :
 module Slashed_deposits :
   Indexed_data_storage
     with type t := Raw_context.t
-     and type key = Signature.public_key_hash
+     and type key = Implicit_hash.t
      and type value = Slashed_deposits_history.t
 
 (** This type is used to track which denunciations have already been
@@ -600,21 +600,19 @@ module Stake : sig
       be large. *)
   module Staking_balance :
     Indexed_data_storage
-      with type key = Signature.Public_key_hash.t
+      with type key = Implicit_hash.t
        and type value = Full_staking_balance_repr.t
        and type t := Raw_context.t
 
   (** This should be fairly small compared to staking balance *)
   module Active_delegates_with_minimal_stake :
-    Data_set_storage
-      with type elt = Signature.Public_key_hash.t
-       and type t := Raw_context.t
+    Data_set_storage with type elt = Implicit_hash.t and type t := Raw_context.t
 
   (** List of active stake *)
   module Selected_distribution_for_cycle :
     Indexed_data_storage
       with type key = Cycle_repr.t
-       and type value = (Signature.Public_key_hash.t * Stake_repr.t) list
+       and type value = (Implicit_hash.t * Stake_repr.t) list
        and type t := Raw_context.t
 
   module Selected_bakers :
@@ -727,27 +725,27 @@ module Vote : sig
   (** Contains all delegates with their assigned voting weight. *)
   module Listings :
     Indexed_data_storage
-      with type key = Signature.Public_key_hash.t
+      with type key = Implicit_hash.t
        and type value = int64
        and type t := Raw_context.t
 
   (** Set of protocol proposal with corresponding proposer delegate *)
   module Proposals :
     Data_set_storage
-      with type elt = Protocol_hash.t * Signature.Public_key_hash.t
+      with type elt = Protocol_hash.t * Implicit_hash.t
        and type t := Raw_context.t
 
   (** Keeps for each delegate the number of proposed protocols *)
   module Proposals_count :
     Indexed_data_storage
-      with type key = Signature.Public_key_hash.t
+      with type key = Implicit_hash.t
        and type value = int
        and type t := Raw_context.t
 
   (** Contains for each delegate its ballot *)
   module Ballots :
     Indexed_data_storage
-      with type key = Signature.Public_key_hash.t
+      with type key = Implicit_hash.t
        and type value = Vote_repr.ballot
        and type t := Raw_context.t
 end
@@ -1203,7 +1201,7 @@ module Dal : sig
   module Denounced_delegates :
     Indexed_data_storage
       with type t := Raw_context.t
-       and type key = Signature.Public_key_hash.t
+       and type key = Implicit_hash.t
        and type value = unit
 
   (** This stores the value of Dal constants for each protocol.

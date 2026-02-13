@@ -107,7 +107,7 @@ type 'token balance =
     }
       -> Staking_pseudotoken_repr.t balance
   | Staking_delegate_denominator : {
-      delegate : Signature.public_key_hash;
+      delegate : Implicit_hash.t;
     }
       -> Staking_pseudotoken_repr.t balance
 
@@ -173,7 +173,7 @@ let compare_balance : type token1 token2.
       Contract_repr.compare ca cb
   | ( Staking_delegate_denominator {delegate = pkha},
       Staking_delegate_denominator {delegate = pkhb} ) ->
-      Signature.Public_key_hash.compare pkha pkhb
+      Implicit_hash.compare pkha pkhb
   | _, _ ->
       let index : type token. token balance -> int = function
         | Contract _ -> 0
@@ -476,7 +476,7 @@ let balance_and_update_encoding =
            (obj3
               (req "kind" (constant "staking"))
               (req "category" (constant "delegate_denominator"))
-              (req "delegate" Signature.Public_key_hash.encoding))
+              (req "delegate" Implicit_hash.encoding))
            (function
              | Staking_delegate_denominator {delegate} -> Some ((), (), delegate)
              | _ -> None)

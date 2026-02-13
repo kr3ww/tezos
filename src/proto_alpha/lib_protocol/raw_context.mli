@@ -261,7 +261,7 @@ val record_non_consensus_operation_hash : t -> Operation_hash.t -> t
 val non_consensus_operations : t -> Operation_hash.t list
 
 type consensus_pk = {
-  delegate : Signature.Public_key_hash.t;
+  delegate : Implicit_hash.t;
   consensus_pk : Signature.Public_key.t;
   consensus_pkh : Signature.Public_key_hash.t;
   companion_pk : Bls.Public_key.t option;
@@ -332,7 +332,7 @@ val find_stake_distribution_for_current_cycle :
   t -> Stake_repr.t Signature.Public_key_hash.Map.t option
 
 val init_stake_distribution_for_current_cycle :
-  t -> Stake_repr.t Signature.Public_key_hash.Map.t -> t
+  t -> Stake_repr.t Implicit_hash.Map.t -> t
 
 (** Returns the reward coefficient for the current cycle
     This value is equal to the value in {!Storage.Issuance_coeff} if it exists,

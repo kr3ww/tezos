@@ -1811,14 +1811,18 @@ module Contract : sig
 
   (** See {!Contract_manager_storage.get_manager_key}. *)
   val get_manager_key :
-    ?error:error -> context -> public_key_hash -> public_key tzresult Lwt.t
+    ?error:error ->
+    context ->
+    Implicit_hash.t ->
+    Public_key_handler.t tzresult Lwt.t
 
   (** See {!Contract_manager_storage.is_manager_key_revealed}. *)
   val is_manager_key_revealed :
     context -> public_key_hash -> bool tzresult Lwt.t
 
   (** See {!Contract_manager_storage.check_public_key}. *)
-  val check_public_key : public_key -> public_key_hash -> unit tzresult
+  val check_public_key :
+    Public_key_handler.t -> Implicit_hash.t -> unit tzresult
 
   (** See {!Contract_manager_storage.reveal_manager_key}. *)
   val reveal_manager_key :
@@ -1834,18 +1838,18 @@ module Contract : sig
   val increment_counter : context -> public_key_hash -> context tzresult Lwt.t
 
   val check_counter_increment :
-    context -> public_key_hash -> Manager_counter.t -> unit tzresult Lwt.t
+    context -> Implicit_hash.t -> Manager_counter.t -> unit tzresult Lwt.t
 
   (** See {!Contract_storage.check_allocated_and_get_balance}. *)
   val check_allocated_and_get_balance :
-    context -> public_key_hash -> Tez.t tzresult Lwt.t
+    context -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
   (** See {!Contract_storage.simulate_spending}. *)
   val simulate_spending :
     context ->
     balance:Tez.t ->
     amount:Tez.t ->
-    public_key_hash ->
+    Implicit_hash.t ->
     (Tez.t * bool) tzresult Lwt.t
 
   (** Functions related to smart contracts. *)
@@ -2469,9 +2473,9 @@ module Delegate : sig
   (** See {!Contract_delegate_storage.delegated_contracts}. *)
   val delegated_contracts : context -> public_key_hash -> Contract.t list Lwt.t
 
-  val registered : context -> public_key_hash -> bool Lwt.t
+  val registered : context -> Implicit_hash.t -> bool Lwt.t
 
-  val deactivated : context -> public_key_hash -> bool tzresult Lwt.t
+  val deactivated : context -> Implicit_hash.t -> bool tzresult Lwt.t
 
   (** See {!Forbidden_delegates_storage.is_forbidden}. *)
   val is_forbidden_delegate : t -> public_key_hash -> bool
@@ -2488,7 +2492,7 @@ module Delegate : sig
       Operation_repr.consensus_key_kind -> Signature.public_key -> unit tzresult
 
     val active_pubkey :
-      context -> public_key_hash -> Consensus_key.pk tzresult Lwt.t
+      context -> Implicit_hash.t -> Consensus_key.pk tzresult Lwt.t
 
     val pending_updates :
       context ->
@@ -2798,14 +2802,14 @@ module Vote : sig
 
   (** See {!Vote_storage.get_delegate_proposal_count}. *)
   val get_delegate_proposal_count :
-    context -> public_key_hash -> int tzresult Lwt.t
+    context -> Implicit_hash.t -> int tzresult Lwt.t
 
   (** See {!Vote_storage.set_delegate_proposal_count}. *)
   val set_delegate_proposal_count :
     context -> public_key_hash -> int -> context Lwt.t
 
   (** See {!Vote_storage.has_proposed}. *)
-  val has_proposed : context -> public_key_hash -> proposal -> bool Lwt.t
+  val has_proposed : context -> Implicit_hash.t -> proposal -> bool Lwt.t
 
   (** See {!Vote_storage.add_proposal}. *)
   val add_proposal : context -> public_key_hash -> proposal -> context Lwt.t
@@ -2818,7 +2822,7 @@ module Vote : sig
 
   val update_listings : context -> context tzresult Lwt.t
 
-  val in_listings : context -> public_key_hash -> bool Lwt.t
+  val in_listings : context -> Implicit_hash.t -> bool Lwt.t
 
   val get_listings : context -> (public_key_hash * int64) list Lwt.t
 
@@ -2870,7 +2874,7 @@ module Vote : sig
   (** See {!Vote_storage.pp_ballots}. *)
   val pp_ballots : Format.formatter -> ballots -> unit
 
-  val has_recorded_ballot : context -> public_key_hash -> bool Lwt.t
+  val has_recorded_ballot : context -> Implicit_hash.t -> bool Lwt.t
 
   val record_ballot :
     context -> public_key_hash -> ballot -> context tzresult Lwt.t
@@ -3448,7 +3452,7 @@ module Sc_rollup : sig
   end
 
   module Staker : sig
-    include S.SIGNATURE_PUBLIC_KEY_HASH with type t = public_key_hash
+    include S.SIGNATURE_PUBLIC_KEY_HASH with type t = Implicit_hash.t
 
     val rpc_arg_staker1 : t RPC_arg.t
 
@@ -5047,13 +5051,13 @@ and _ contents =
     }
       -> Kind.activate_account contents
   | Proposals : {
-      source : public_key_hash;
+      source : Implicit_hash.t;
       period : int32;
       proposals : Protocol_hash.t list;
     }
       -> Kind.proposals contents
   | Ballot : {
-      source : public_key_hash;
+      source : Implicit_hash.t;
       period : int32;
       proposal : Protocol_hash.t;
       ballot : Vote.ballot;
@@ -5067,7 +5071,7 @@ and _ contents =
       -> Kind.drain_delegate contents
   | Failing_noop : string -> Kind.failing_noop contents
   | Manager_operation : {
-      source : public_key_hash;
+      source : Implicit_hash.t;
       fee : Tez.t;
       counter : Manager_counter.t;
       operation : 'kind manager_operation;
@@ -5276,7 +5280,11 @@ module Operation : sig
   val bls_mode_unsigned_operation_length : _ operation -> int
 
   val check_signature :
-    context -> public_key -> Chain_id.t -> _ operation -> unit tzresult
+    context ->
+    Public_key_handler.t ->
+    Chain_id.t ->
+    _ operation ->
+    unit tzresult
 
   val pack : 'kind operation -> packed_operation
 

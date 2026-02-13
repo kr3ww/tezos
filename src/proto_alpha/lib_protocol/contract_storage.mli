@@ -51,7 +51,7 @@ type error +=
   | (* `Permanent *) Failure of string
   | (* `Branch *)
       Empty_implicit_contract of
-      Signature.Public_key_hash.t
+      Implicit_hash.t
   | (* `Branch *)
       Empty_implicit_delegated_contract of
       Signature.Public_key_hash.t

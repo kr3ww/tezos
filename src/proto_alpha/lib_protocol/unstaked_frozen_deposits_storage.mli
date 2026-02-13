@@ -61,16 +61,13 @@
     If [cycle] is an unslashable cycle, the returned amount is the squashed
     amount of all the unslashable cycles. *)
 val balance :
-  Raw_context.t ->
-  Signature.Public_key_hash.t ->
-  Cycle_repr.t ->
-  Tez_repr.t tzresult Lwt.t
+  Raw_context.t -> Implicit_hash.t -> Cycle_repr.t -> Tez_repr.t tzresult Lwt.t
 
 (** [get] acts like [balance] but returns both the initial amount and the
     current amount. *)
 val get :
   Raw_context.t ->
-  Signature.Public_key_hash.t ->
+  Implicit_hash.t ->
   Cycle_repr.t ->
   Deposits_repr.t tzresult Lwt.t
 
@@ -105,7 +102,7 @@ val spend_only_call_from_token :
 *)
 val decrease_initial_amount_only_for_stake_from_unstake :
   Raw_context.t ->
-  Signature.public_key_hash ->
+  Implicit_hash.t ->
   Cycle_repr.t ->
   Tez_repr.t ->
   Raw_context.t tzresult Lwt.t

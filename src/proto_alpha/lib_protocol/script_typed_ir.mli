@@ -1183,10 +1183,10 @@ and ('arg, 'ret) lambda =
       -> ('arg, 'ret) lambda
 
 and 'arg typed_contract =
-  | Typed_implicit : public_key_hash -> unit typed_contract
+  | Typed_implicit : Implicit_hash.t -> unit typed_contract
   | Typed_implicit_with_ticket : {
       ticket_ty : ('arg ticket, _) ty;
-      destination : public_key_hash;
+      destination : Implicit_hash.t;
     }
       -> 'arg ticket typed_contract
   | Typed_originated : {

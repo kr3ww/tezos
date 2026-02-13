@@ -29,12 +29,16 @@ val encoding : t Data_encoding.t
 
 val rpc_arg : t RPC_arg.arg
 
-(* module Index : Storage_description.INDEX with type t = t *)
+module Index : Storage_description.INDEX with type t = t
 
 (** A value [zero] for type {!t}. *)
 val zero : t
 
 val of_pkh : Signature.Public_key_hash.t -> t
+
+val get_bls_pkh_opt : t -> Bls.Public_key_hash.t option
+
+val is_tz5 : t -> bool
 
 module Map : sig
   include Map.S with type key := t
