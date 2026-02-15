@@ -1,0 +1,4 @@
+(library
+ (name clst_model)
+ (wrapped false)
+ (modules clst_model clst_full_model clst_model_shims))

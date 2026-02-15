@@ -1,0 +1,9 @@
+(executable
+ (name test_clst_model)
+ (modules test_clst_model clst_adapter)
+ (libraries clst_model qcheck qcheck-core))
+
+(executable
+ (name test_clst_full_model)
+ (modules test_clst_full_model clst_full_adapter)
+ (libraries clst_model qcheck qcheck-core))
