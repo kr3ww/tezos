@@ -90,7 +90,7 @@ module Contract : sig
   val set :
     Raw_context.t ->
     Contract_repr.t ->
-    Implicit_hash.t option ->
+    Signature.Public_key_hash.t option ->
     Raw_context.t tzresult Lwt.t
 end
 

@@ -316,8 +316,8 @@ val initial :
   start_level:Raw_level_repr.t ->
   parent_commitment:Sc_rollup_commitment_repr.t ->
   defender_commitment:Sc_rollup_commitment_repr.t ->
-  refuter:Signature.public_key_hash ->
-  defender:Signature.public_key_hash ->
+  refuter:Staker.t ->
+  defender:Staker.t ->
   default_number_of_sections:int ->
   t
 

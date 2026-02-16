@@ -17,6 +17,8 @@ val to_b58check : t -> string
 
 val of_b58check : string -> t tzresult
 
+val of_b58check_opt : string -> t option
+
 val of_b58data : Base58.data -> t option
 
 val pp : Format.formatter -> t -> unit
@@ -44,4 +46,15 @@ module Map : sig
   include Map.S with type key := t
 
   val encoding : 'a Data_encoding.t -> 'a t Data_encoding.t
+end
+
+module Set : sig
+  include Set.S with type elt := t
+
+  val encoding : t Data_encoding.t
+end
+
+module Internal_for_tests : sig
+  (* Best effort, fails if can't *)
+  val to_pkh : t -> Signature.Public_key_hash.t
 end

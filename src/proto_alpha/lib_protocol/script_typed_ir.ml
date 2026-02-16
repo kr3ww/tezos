@@ -42,7 +42,7 @@ open Dependent_bool
 type step_constants = {
   sender : Destination.t;
       (** The address calling this contract, as returned by SENDER. *)
-  payer : Signature.public_key_hash;
+  payer : Implicit_hash.t;
       (** The address of the implicit account that initiated the chain of contract calls, as returned by SOURCE. *)
   self : Contract_hash.t;
       (** The address of the contract being executed, as returned by SELF and SELF_ADDRESS.
@@ -1442,12 +1442,12 @@ and ('input, 'output) view_signature =
 
 and 'kind internal_operation_contents =
   | Transaction_to_implicit : {
-      destination : Signature.Public_key_hash.t;
+      destination : Implicit_hash.t;
       amount : Tez.t;
     }
       -> Kind.transaction internal_operation_contents
   | Transaction_to_implicit_with_ticket : {
-      destination : Signature.Public_key_hash.t;
+      destination : Implicit_hash.t;
       ticket_ty : ('content ticket, _) ty;
       ticket : 'content ticket;
       unparsed_ticket : Script.lazy_expr;
@@ -1486,7 +1486,7 @@ and 'kind internal_operation_contents =
     }
       -> Kind.transaction internal_operation_contents
   | Origination : {
-      delegate : Signature.Public_key_hash.t option;
+      delegate : Implicit_hash.t option;
       code : Script.expr;
       unparsed_storage : Script.expr;
       credit : Tez.t;
@@ -1496,7 +1496,7 @@ and 'kind internal_operation_contents =
     }
       -> Kind.origination internal_operation_contents
   | Delegation :
-      Signature.Public_key_hash.t option
+      Implicit_hash.t option
       -> Kind.delegation internal_operation_contents
 
 and 'kind internal_operation = {
@@ -2426,9 +2426,10 @@ let stack_top_ty : type a b s. (a, b * s) stack_ty -> a ty_ex_c = function
 
 module Typed_contract = struct
   let destination : type a. a typed_contract -> Destination.t = function
-    | Typed_implicit pkh -> Destination.Contract (Implicit pkh)
+    | Typed_implicit pkh ->
+        Destination.Contract (Implicit (Implicit_hash.of_pkh pkh))
     | Typed_implicit_with_ticket {destination; _} ->
-        Destination.Contract (Implicit destination)
+        Destination.Contract (Implicit (Implicit_hash.of_pkh destination))
     | Typed_originated {contract_hash; _} ->
         Destination.Contract (Originated contract_hash)
     | Typed_sc_rollup {sc_rollup; _} -> Destination.Sc_rollup sc_rollup
@@ -2452,7 +2453,8 @@ module Typed_contract = struct
         (a, ac) ty -> Destination.t -> Entrypoint.t -> a typed_contract =
      fun arg_ty destination entrypoint ->
       match (destination, arg_ty) with
-      | Contract (Implicit pkh), Unit_t -> Typed_implicit pkh
+      | Contract (Implicit pkh), Unit_t ->
+          Typed_implicit (Implicit_hash.Internal_for_tests.to_pkh pkh)
       | Contract (Implicit _), _ ->
           invalid_arg "Implicit contracts expect type unit"
       | Contract (Originated contract_hash), _ ->

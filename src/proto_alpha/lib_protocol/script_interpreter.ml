@@ -93,7 +93,7 @@ module S = Saturation_repr
 
 type step_constants = Script_typed_ir.step_constants = {
   sender : Destination.t;
-  payer : Signature.public_key_hash;
+  payer : Implicit_hash.t;
   self : Contract_hash.t;
   amount : Tez.t;
   balance : Tez.t;

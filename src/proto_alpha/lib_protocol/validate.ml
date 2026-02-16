@@ -2297,7 +2297,7 @@ module Anonymous = struct
     in
     let*? () =
       error_unless
-        Signature.Public_key_hash.(delegate1 = delegate2)
+        Implicit_hash.(delegate1 = delegate2)
         (Inconsistent_denunciation {kind = Double_baking; delegate1; delegate2})
     in
     let delegate_pk, delegate = (consensus_key1.consensus_pk, delegate1) in
@@ -2528,7 +2528,7 @@ module Anonymous = struct
         in
         let*? () =
           error_unless
-            (Signature.Public_key_hash.equal delegate shard_owner.delegate)
+            (Implicit_hash.equal delegate shard_owner.delegate)
             (Invalid_accusation_wrong_shard_owner
                {
                  delegate;
@@ -3124,9 +3124,8 @@ module Manager = struct
           let open Saturation_repr.Syntax in
           let size = Bls.Public_key.size bls_public_key in
           Operation_costs.serialization_cost size
-          + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-              Bls
-              size
+          + Michelson_v1_gas.Cost_of.Interpreter.(
+              check_signature_on_algo Bls size)
         in
         let* (_ : Gas.Arith.fp) =
           record_trace
@@ -3164,9 +3163,8 @@ module Manager = struct
             let open Saturation_repr.Syntax in
             let size = Bls.Public_key.size bls_public_key in
             Operation_costs.serialization_cost size
-            + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-                Bls
-                size
+            + Michelson_v1_gas.Cost_of.Interpreter.(
+                check_signature_on_algo Bls size)
           in
           let* (_ : Gas.Arith.fp) =
             record_trace

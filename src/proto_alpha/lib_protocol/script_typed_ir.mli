@@ -41,7 +41,7 @@ open Dependent_bool
 type step_constants = {
   sender : Destination.t;
       (** The address calling this contract, as returned by SENDER. *)
-  payer : Signature.public_key_hash;
+  payer : Implicit_hash.t;
       (** The address of the implicit account that initiated the chain of contract calls, as returned by SOURCE. *)
   self : Contract_hash.t;
       (** The address of the contract being executed, as returned by SELF and SELF_ADDRESS.
@@ -1603,12 +1603,12 @@ and ('input, 'output) view_signature =
 
 and 'kind internal_operation_contents =
   | Transaction_to_implicit : {
-      destination : Signature.Public_key_hash.t;
+      destination : Implicit_hash.t;
       amount : Tez.t;
     }
       -> Kind.transaction internal_operation_contents
   | Transaction_to_implicit_with_ticket : {
-      destination : Signature.Public_key_hash.t;
+      destination : Implicit_hash.t;
       ticket_ty : ('content ticket, _) ty;
       ticket : 'content ticket;
       unparsed_ticket : Script.lazy_expr;
@@ -1652,7 +1652,7 @@ and 'kind internal_operation_contents =
     }
       -> Kind.transaction internal_operation_contents
   | Origination : {
-      delegate : Signature.Public_key_hash.t option;
+      delegate : Implicit_hash.t option;
       code : Script.expr;
       unparsed_storage : Script.expr;
       credit : Tez.t;
@@ -1662,7 +1662,7 @@ and 'kind internal_operation_contents =
     }
       -> Kind.origination internal_operation_contents
   | Delegation :
-      Signature.Public_key_hash.t option
+      Implicit_hash.t option
       -> Kind.delegation internal_operation_contents
 
 and 'kind internal_operation = {

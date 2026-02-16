@@ -459,7 +459,7 @@ module Contract = struct
 
   type delegate_status = Contract_delegate_storage.delegate_status =
     | Delegate
-    | Delegated of public_key_hash
+    | Delegated of Implicit_hash.t
     | Undelegated
 
   let get_delegate_status = Contract_delegate_storage.get_delegate_status
@@ -615,17 +615,14 @@ end
 
 module Receipt = struct
   type unstaked_frozen_staker = Unstaked_frozen_staker_repr.t =
-    | Single of Contract_repr.t * Signature.public_key_hash
-    | Shared of Signature.public_key_hash
+    | Single of Contract_repr.t * Implicit_hash.t
+    | Shared of Implicit_hash.t
 
   type frozen_staker = Frozen_staker_repr.t = private
-    | Baker of Signature.public_key_hash
-    | Single_staker of {
-        staker : Contract_repr.t;
-        delegate : Signature.public_key_hash;
-      }
-    | Shared_between_stakers of {delegate : Signature.public_key_hash}
-    | Baker_edge of Signature.public_key_hash
+    | Baker of Implicit_hash.t
+    | Single_staker of {staker : Contract_repr.t; delegate : Implicit_hash.t}
+    | Shared_between_stakers of {delegate : Implicit_hash.t}
+    | Baker_edge of Implicit_hash.t
 
   let frozen_baker = Frozen_staker_repr.baker
 

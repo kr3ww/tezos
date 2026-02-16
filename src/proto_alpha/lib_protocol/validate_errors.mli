@@ -43,7 +43,7 @@ module Consensus : sig
 
   (** Errors for preattestations and attestations. *)
   type error +=
-    | Forbidden_delegate of Signature.Public_key_hash.t
+    | Forbidden_delegate of Implicit_hash.t
     | Consensus_operation_not_allowed
     | Consensus_operation_for_old_level of {
         kind : consensus_operation_kind;
@@ -148,12 +148,12 @@ module Anonymous : sig
       }
     | Inconsistent_denunciation of {
         kind : denunciation_kind;
-        delegate1 : Signature.Public_key_hash.t;
-        delegate2 : Signature.Public_key_hash.t;
+        delegate1 : Implicit_hash.t;
+        delegate2 : Implicit_hash.t;
       }
     | Already_denounced of {
         kind : denunciation_kind;
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Level.t;
       }
     | Conflicting_denunciation of {
@@ -175,10 +175,7 @@ module Anonymous : sig
     | Too_early_dal_denunciation of {level : Raw_level.t; current : Raw_level.t}
     | Outdated_dal_denunciation of {level : Raw_level.t; last_cycle : Cycle.t}
     | Invalid_shard_index of {given : int; min : int; max : int}
-    | Dal_already_denounced of {
-        delegate : Signature.Public_key_hash.t;
-        level : Raw_level.t;
-      }
+    | Dal_already_denounced of {delegate : Implicit_hash.t; level : Raw_level.t}
     | Invalid_accusation_no_dal_content of {
         tb_slot : Slot.t;
         level : Raw_level.t;
@@ -190,30 +187,30 @@ module Anonymous : sig
         slot_index : Dal.Slot_index.t;
       }
     | Invalid_accusation_shard_is_not_trap of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         shard_index : int;
       }
     | Invalid_accusation_wrong_shard_owner of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         shard_index : int;
-        shard_owner : Signature.Public_key_hash.t;
+        shard_owner : Implicit_hash.t;
       }
     | Invalid_accusation_slot_not_published of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
       }
     | Accusation_validity_error_cannot_get_slot_headers of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
       }
     | Accusation_validity_error_levels_mismatch of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         accusation_published_level : Raw_level.t;

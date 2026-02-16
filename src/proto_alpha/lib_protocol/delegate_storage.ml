@@ -44,8 +44,7 @@
   to unregister.
 *)
 
-type error +=
-  | (* `Permanent *) Unregistered_delegate of Signature.Public_key_hash.t
+type error += (* `Permanent *) Unregistered_delegate of Implicit_hash.t
 
 let () =
   (* Unregistered delegate *)
@@ -59,9 +58,9 @@ let () =
         ppf
         "The provided public key (with hash %a) is not registered as valid \
          delegate key."
-        Signature.Public_key_hash.pp
+        Implicit_hash.pp
         k)
-    Data_encoding.(obj1 (req "hash" Signature.Public_key_hash.encoding))
+    Data_encoding.(obj1 (req "hash" Implicit_hash.encoding))
     (function Unregistered_delegate k -> Some k | _ -> None)
     (fun k -> Unregistered_delegate k)
 
@@ -86,7 +85,7 @@ module Contract = struct
 
   type error +=
     | (* `Temporary *) Active_delegate
-    | (* `Permanent *) Empty_delegate_account of Signature.Public_key_hash.t
+    | (* `Permanent *) Empty_delegate_account of Implicit_hash.t
     | (* `Permanent *) Tz5_cannot_be_a_delegate of Mldsa44.Public_key_hash.t
 
   let () =
@@ -111,9 +110,9 @@ module Contract = struct
           ppf
           "Delegate registration is forbidden when the delegate\n\
           \           implicit account is empty (%a)"
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate)
-      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      Data_encoding.(obj1 (req "delegate" Implicit_hash.encoding))
       (function Empty_delegate_account c -> Some c | _ -> None)
       (fun c -> Empty_delegate_account c) ;
     register_error_kind
@@ -139,15 +138,17 @@ module Contract = struct
     | Mldsa44 tz5 -> tzfail (Tz5_cannot_be_a_delegate tz5)
     | Ed25519 _ | Secp256k1 _ | P256 _ | Bls _ -> return_unit
 
-  let set_self_delegate c delegate =
+  (* TODO: self delegate should require an explicit consensus key *)
+  let set_self_delegate c delegate_pkh =
     let open Lwt_result_syntax in
+    let delegate = Implicit_hash.of_pkh delegate_pkh in
     let*! is_registered = registered c delegate in
     if is_registered then
       let* is_inactive = Delegate_activation_storage.is_inactive c delegate in
       let* () = fail_unless is_inactive Active_delegate in
       Stake_storage.set_active c delegate
     else
-      let*? () = check_not_tz5 delegate in
+      let*? () = check_not_tz5 delegate_pkh in
       let contract = Contract_repr.Implicit delegate in
       let* pk =
         Contract_manager_storage.get_manager_key
@@ -177,12 +178,16 @@ module Contract = struct
           ~delegated:balance_and_frozen_bonds
       in
       let*! c = Storage.Delegates.add c delegate in
-      let* c = Delegate_consensus_key.init c delegate pk in
+      (* TODO: don't use get_pk. Will be fixed when specifying the consensus key
+         at registration time *)
+      let* c =
+        Delegate_consensus_key.init c delegate (Public_key_handler.get_pk pk)
+      in
       let* c = Stake_storage.set_active c delegate in
       return c
 
   type error +=
-    | (* `Permanent *) No_deletion of Signature.Public_key_hash.t
+    | (* `Permanent *) No_deletion of Implicit_hash.t
     | (* `Temporary *) Current_delegate
 
   let () =
@@ -195,9 +200,9 @@ module Contract = struct
         Format.fprintf
           ppf
           "Delegate deletion is forbidden (%a)"
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate)
-      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      Data_encoding.(obj1 (req "delegate" Implicit_hash.encoding))
       (function No_deletion c -> Some c | _ -> None)
       (fun c -> No_deletion c) ;
     register_error_kind
@@ -213,6 +218,7 @@ module Contract = struct
       (function Current_delegate -> Some () | _ -> None)
       (fun () -> Current_delegate)
 
+  (* TODO fix *)
   let set_delegate c contract delegate =
     let open Lwt_result_syntax in
     let* () =
@@ -229,8 +235,10 @@ module Contract = struct
           (* we don't fail in this case in order not to risk breaking
              existing smart contracts. *)
           return_unit
-      | Some delegate, Some current_delegate
-        when Signature.Public_key_hash.equal delegate current_delegate ->
+      | Some delegate_pkh, Some current_delegate
+        when Implicit_hash.equal
+               (Implicit_hash.of_pkh delegate_pkh)
+               current_delegate ->
           tzfail Current_delegate
       | _ -> return_unit
     in
@@ -247,8 +255,9 @@ module Contract = struct
     | None ->
         let* c = Contract_delegate_storage.delete c contract in
         return c
-    | Some delegate ->
-        let*? () = check_not_tz5 delegate in
+    | Some delegate_pkh ->
+        let delegate = Implicit_hash.of_pkh delegate_pkh in
+        let*? () = check_not_tz5 delegate_pkh in
         let* () =
           let*! is_delegate_registered = registered c delegate in
           fail_when
@@ -264,7 +273,7 @@ module Contract = struct
   let set c contract delegate =
     match (delegate, contract) with
     | Some delegate, Contract_repr.Implicit source
-      when Signature.Public_key_hash.equal source delegate ->
+      when Implicit_hash.(equal source (of_pkh delegate)) ->
         set_self_delegate c delegate
     | _ -> set_delegate c contract delegate
 end
@@ -278,7 +287,7 @@ let initial_frozen_deposits ctxt delegate =
   let* ctxt, stake_opt =
     match Raw_context.find_stake_distribution_for_current_cycle ctxt with
     | Some distribution ->
-        return (ctxt, Signature.Public_key_hash.Map.find delegate distribution)
+        return (ctxt, Implicit_hash.Map.find delegate distribution)
     | None ->
         (* This branch happens when the stake distribution is not initialized in
            [ctxt], e.g. when RPCs are called or operations are simulated. *)
@@ -286,7 +295,7 @@ let initial_frozen_deposits ctxt delegate =
         let+ ctxt, stakes =
           Stake_storage.get_selected_distribution ctxt current_cycle
         in
-        (ctxt, List.assoc ~equal:Signature.Public_key_hash.equal delegate stakes)
+        (ctxt, List.assoc ~equal:Implicit_hash.equal delegate stakes)
   in
   match stake_opt with
   | None -> return (ctxt, Tez_repr.zero)
@@ -301,9 +310,7 @@ let initial_frozen_deposits_of_previous_cycle ctxt delegate =
       let+ ctxt, stakes =
         Stake_storage.get_selected_distribution ctxt previous_cycle
       in
-      match
-        List.assoc ~equal:Signature.Public_key_hash.equal delegate stakes
-      with
+      match List.assoc ~equal:Implicit_hash.equal delegate stakes with
       | None -> (ctxt, Tez_repr.zero)
       | Some {frozen; weighted_delegated = _} -> (ctxt, frozen))
 

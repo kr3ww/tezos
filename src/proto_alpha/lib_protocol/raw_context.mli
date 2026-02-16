@@ -324,12 +324,12 @@ val stake_info_for_cycle :
 (* The stake distribution is stored both in [t] and in the cache. It
    may be sufficient to only store it in the cache. *)
 val stake_distribution_for_current_cycle :
-  t -> Stake_repr.t Signature.Public_key_hash.Map.t tzresult
+  t -> Stake_repr.t Implicit_hash.Map.t tzresult
 
 (** Like [stake_distribution_for_current_cycle] but returns [None] rather than
     an error. *)
 val find_stake_distribution_for_current_cycle :
-  t -> Stake_repr.t Signature.Public_key_hash.Map.t option
+  t -> Stake_repr.t Implicit_hash.Map.t option
 
 val init_stake_distribution_for_current_cycle :
   t -> Stake_repr.t Implicit_hash.Map.t -> t
@@ -396,13 +396,12 @@ module type CONSENSUS = sig
       (minimal_slot, voting_power, dal_power). See {!allowed_attestations} *)
   val allowed_consensus : t -> consensus_power slot_map level_map option
 
-  val delegate_to_shard_count :
-    t -> int Signature.Public_key_hash.Map.t raw_level_map
+  val delegate_to_shard_count : t -> int Implicit_hash.Map.t raw_level_map
 
   (** Returns the set of delegates that are not allowed to bake or
       attest blocks; i.e., delegates which have zero frozen deposit
       due to a previous slashing. *)
-  val forbidden_delegates : t -> Signature.Public_key_hash.Set.t
+  val forbidden_delegates : t -> Implicit_hash.Set.t
 
   (** Missing pre-computed map by first slot. This error should not happen. *)
   type error += Slot_map_not_found of {loc : string}
@@ -419,7 +418,7 @@ module type CONSENSUS = sig
     allowed_attestations:consensus_power slot_map option ->
     allowed_preattestations:consensus_power slot_map option ->
     allowed_consensus:consensus_power slot_map level_map option ->
-    delegate_to_shard_count:int Signature.Public_key_hash.Map.t raw_level_map ->
+    delegate_to_shard_count:int Implicit_hash.Map.t raw_level_map ->
     t
 
   (** [record_attestation ctx ~initial_slot ~power] records an
@@ -444,11 +443,11 @@ module type CONSENSUS = sig
   (** [forbid_delegate ctx delegate] adds [delegate] to the set of
       forbidden delegates, which prevents this delegate from baking or
       attesting. *)
-  val forbid_delegate : t -> Signature.Public_key_hash.t -> t
+  val forbid_delegate : t -> Implicit_hash.t -> t
 
   (** [set_forbidden_delegate ctx delegates] sets [delegates] as the
       current forbidden delegates. *)
-  val set_forbidden_delegates : t -> Signature.Public_key_hash.Set.t -> t
+  val set_forbidden_delegates : t -> Implicit_hash.Set.t -> t
 
   val attestations_seen : t -> slot_set
 

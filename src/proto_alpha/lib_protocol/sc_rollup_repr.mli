@@ -86,7 +86,7 @@ val in_memory_size : t -> Cache_memory_helpers.sint
 
 (** A [Staker] is an implicit account, identified by its public key hash. *)
 module Staker : sig
-  include S.SIGNATURE_PUBLIC_KEY_HASH with type t = Signature.Public_key_hash.t
+  include module type of Implicit_hash
 
   (** Classic RPC argument with name ["pkh"]. *)
   val rpc_arg : t RPC_arg.t

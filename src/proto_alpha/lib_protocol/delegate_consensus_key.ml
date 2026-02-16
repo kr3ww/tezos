@@ -140,7 +140,7 @@ type 'a typed_kind =
   | Companion : Bls.Public_key.t option typed_kind
 
 type pk = Raw_context.consensus_pk = {
-  delegate : Signature.Public_key_hash.t;
+  delegate : Implicit_hash.t;
   consensus_pk : Signature.Public_key.t;
   consensus_pkh : Signature.Public_key_hash.t;
   companion_pk : Bls.Public_key.t option;
@@ -153,7 +153,7 @@ type power = Raw_context.consensus_power = {
 }
 
 type t = {
-  delegate : Signature.Public_key_hash.t;
+  delegate : Implicit_hash.t;
   consensus_pkh : Signature.Public_key_hash.t;
 }
 
@@ -163,7 +163,7 @@ let encoding =
     (fun {delegate; consensus_pkh} -> (delegate, consensus_pkh))
     (fun (delegate, consensus_pkh) -> {delegate; consensus_pkh})
   @@ obj2
-       (req "delegate" Signature.Public_key_hash.encoding)
+       (req "delegate" Implicit_hash.encoding)
        (req "consensus_pkh" Signature.Public_key_hash.encoding)
 
 let pkh
@@ -179,12 +179,13 @@ let pkh
 let zero =
   {
     consensus_pkh = Signature.Public_key_hash.zero;
-    delegate = Signature.Public_key_hash.zero;
+    delegate = Implicit_hash.zero;
   }
 
 let pp ppf {delegate; consensus_pkh} =
-  Format.fprintf ppf "@[<v 2>%a" Signature.Public_key_hash.pp delegate ;
-  if not (Signature.Public_key_hash.equal delegate consensus_pkh) then
+  Format.fprintf ppf "@[<v 2>%a" Implicit_hash.pp delegate ;
+  (* TODO check if ok *)
+  if not Implicit_hash.(equal delegate (of_pkh consensus_pkh)) then
     Format.fprintf
       ppf
       "@,Active key: %a"
@@ -221,9 +222,11 @@ let check_not_tz5 kind : Signature.Public_key.t -> unit tzresult =
 
 let check_is_not_another_delegate ctxt kind pkh delegate =
   let open Lwt_result_syntax in
-  if Signature.Public_key_hash.equal pkh delegate then return_unit
+  if Implicit_hash.(equal (of_pkh pkh) delegate) then return_unit
   else
-    let*! is_another_delegate = Storage.Delegates.mem ctxt pkh in
+    let*! is_another_delegate =
+      Storage.Delegates.mem ctxt (Implicit_hash.of_pkh pkh)
+    in
     fail_when
       is_another_delegate
       (Invalid_consensus_key_update_another_delegate (pkh, kind))
@@ -233,21 +236,26 @@ let set_unused = Storage.Consensus_keys.remove
 let set_used = Storage.Consensus_keys.add
 
 let init ctxt delegate pk =
+  (* Note: this function did not verify that the delegate (as a pkh) was
+     the hash of the given pk *)
   let open Lwt_result_syntax in
   let pkh = Signature.Public_key.hash pk in
   let* () = check_unused ctxt Consensus pkh in
   let*! ctxt = set_used ctxt pkh in
   Storage.Contract.Consensus_key.init ctxt (Contract_repr.Implicit delegate) pk
 
-let init_bootstrap ctxt delegate pk =
+let init_bootstrap ctxt delegate_pkh pk =
   let open Lwt_result_syntax in
   (* bootstrap account should be self delegate *)
-  let*! ctxt = set_unused ctxt delegate in
+  let*! ctxt = set_unused ctxt delegate_pkh in
   let pkh = Signature.Public_key.hash pk in
   let* () = check_unused ctxt Consensus pkh in
   let*! ctxt = set_used ctxt pkh in
   let*! ctxt =
-    Storage.Contract.Consensus_key.add ctxt (Contract_repr.Implicit delegate) pk
+    Storage.Contract.Consensus_key.add
+      ctxt
+      (Contract_repr.Implicit (Implicit_hash.of_pkh delegate_pkh))
+      pk
   in
   return ctxt
 

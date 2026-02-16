@@ -67,14 +67,14 @@ and packed_contents_result_list =
 and 'kind contents_result =
   | Preattestation_result : {
       balance_updates : Receipt.balance_updates;
-      delegate : Signature.public_key_hash;
+      delegate : Implicit_hash.t;
       consensus_key : Signature.public_key_hash;
       consensus_power : Attesting_power.result;
     }
       -> Kind.preattestation contents_result
   | Attestation_result : {
       balance_updates : Receipt.balance_updates;
-      delegate : Signature.public_key_hash;
+      delegate : Implicit_hash.t;
       consensus_key : Signature.public_key_hash;
       consensus_power : Attesting_power.result;
     }

@@ -1774,7 +1774,7 @@ module Contract : sig
 
   include BASIC_DATA with type t := t
 
-  val implicit_encoding : public_key_hash Data_encoding.t
+  val implicit_encoding : Implicit_hash.t Data_encoding.t
 
   val originated_encoding : Contract_hash.t Data_encoding.t
 
@@ -1818,7 +1818,7 @@ module Contract : sig
 
   (** See {!Contract_manager_storage.is_manager_key_revealed}. *)
   val is_manager_key_revealed :
-    context -> public_key_hash -> bool tzresult Lwt.t
+    context -> Implicit_hash.t -> bool tzresult Lwt.t
 
   (** See {!Contract_manager_storage.check_public_key}. *)
   val check_public_key :
@@ -1828,14 +1828,14 @@ module Contract : sig
   val reveal_manager_key :
     ?check_consistency:bool ->
     context ->
-    public_key_hash ->
+    Implicit_hash.t ->
     public_key ->
     context tzresult Lwt.t
 
   val get_counter :
-    context -> public_key_hash -> Manager_counter.t tzresult Lwt.t
+    context -> Implicit_hash.t -> Manager_counter.t tzresult Lwt.t
 
-  val increment_counter : context -> public_key_hash -> context tzresult Lwt.t
+  val increment_counter : context -> Implicit_hash.t -> context tzresult Lwt.t
 
   val check_counter_increment :
     context -> Implicit_hash.t -> Manager_counter.t -> unit tzresult Lwt.t
@@ -1893,17 +1893,14 @@ module Contract : sig
     context tzresult Lwt.t
 
   (** See {!Contract_delegate_storage.is_delegate}. *)
-  val is_delegate : context -> public_key_hash -> bool tzresult Lwt.t
+  val is_delegate : context -> Implicit_hash.t -> bool tzresult Lwt.t
 
   (** See {!Contract_delegate_storage.delegate_status}. *)
-  type delegate_status =
-    | Delegate
-    | Delegated of Signature.Public_key_hash.t
-    | Undelegated
+  type delegate_status = Delegate | Delegated of Implicit_hash.t | Undelegated
 
   (** See {!Contract_delegate_storage.get_delegate_status}. *)
   val get_delegate_status :
-    context -> public_key_hash -> delegate_status tzresult Lwt.t
+    context -> Implicit_hash.t -> delegate_status tzresult Lwt.t
 
   val get_total_supply : context -> Tez.t tzresult Lwt.t
 
@@ -1934,13 +1931,13 @@ module Contract : sig
   (** Functions for handling the delegate of a contract.*)
   module Delegate : sig
     (** See {!Contract_delegate_storage.find}. *)
-    val find : context -> t -> public_key_hash option tzresult Lwt.t
+    val find : context -> t -> Implicit_hash.t option tzresult Lwt.t
 
     (** See {!Delegate_storage.Contract.init}. *)
-    val init : context -> t -> public_key_hash -> context tzresult Lwt.t
+    val init : context -> t -> Implicit_hash.t -> context tzresult Lwt.t
 
     (** See {!Delegate_storage.Contract.set}. *)
-    val set : context -> t -> public_key_hash option -> context tzresult Lwt.t
+    val set : context -> t -> Implicit_hash.t option -> context tzresult Lwt.t
   end
 
   (** This module discloses definitions that are only useful for tests and must
@@ -2343,7 +2340,7 @@ end
 (** This module re-exports definitions from {!Delegate_consensus_key}. *)
 module Consensus_key : sig
   type pk = {
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_hash.t;
     consensus_pk : Signature.Public_key.t;
     consensus_pkh : Signature.Public_key_hash.t;
     companion_pk : Bls.Public_key.t option;
@@ -2351,7 +2348,7 @@ module Consensus_key : sig
   }
 
   type t = {
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_hash.t;
     consensus_pkh : Signature.Public_key_hash.t;
   }
 
@@ -2390,9 +2387,9 @@ end
    {!Delegate_slashed_deposits_storage}, {!Delegate_cycles},
    {!Delegate_rewards}, and {!Forbidden_delegates_storage}. *)
 module Delegate : sig
-  val check_not_tz4 : Signature.public_key_hash -> unit tzresult
+  val check_not_tz4 : Implicit_hash.t -> unit tzresult
 
-  val check_not_tz5 : Signature.public_key_hash -> unit tzresult
+  val check_not_tz5 : Implicit_hash.t -> unit tzresult
 
   val frozen_deposits_limit :
     context -> public_key_hash -> Tez.t option tzresult Lwt.t
@@ -2411,8 +2408,8 @@ module Delegate : sig
 
   val drain :
     context ->
-    delegate:public_key_hash ->
-    destination:public_key_hash ->
+    delegate:Implicit_hash.t ->
+    destination:Implicit_hash.t ->
     (context * bool * Tez.t * Receipt.balance_updates) tzresult Lwt.t
 
   val cycle_end :
@@ -2422,7 +2419,7 @@ module Delegate : sig
 
   (** See {!Already_denounced_storage.already_denounced}. *)
   val already_denounced :
-    context -> public_key_hash -> Misbehaviour.t -> bool tzresult Lwt.t
+    context -> Implicit_hash.t -> Misbehaviour.t -> bool tzresult Lwt.t
 
   type reward_and_burn = {reward : Tez.t; amount_to_burn : Tez.t}
 
@@ -2478,7 +2475,7 @@ module Delegate : sig
   val deactivated : context -> Implicit_hash.t -> bool tzresult Lwt.t
 
   (** See {!Forbidden_delegates_storage.is_forbidden}. *)
-  val is_forbidden_delegate : t -> public_key_hash -> bool
+  val is_forbidden_delegate : t -> Implicit_hash.t -> bool
 
   (** See {!Delegate_activation_storage.last_cycle_before_deactivation}. *)
   val last_cycle_before_deactivation :
@@ -2505,10 +2502,10 @@ module Delegate : sig
       (Cycle.t * Bls.Public_key_hash.t * Bls.Public_key.t) list tzresult Lwt.t
 
     val register_update :
-      context -> public_key_hash -> public_key -> context tzresult Lwt.t
+      context -> Implicit_hash.t -> public_key -> context tzresult Lwt.t
 
     val register_update_companion :
-      context -> public_key_hash -> Bls.Public_key.t -> context tzresult Lwt.t
+      context -> Implicit_hash.t -> Bls.Public_key.t -> context tzresult Lwt.t
   end
 
   (** See {!Stake_storage.prepare_stake_distribution}. *)
@@ -2624,18 +2621,16 @@ module Delegate : sig
   module Staking_parameters : sig
     val register_update :
       context ->
-      Signature.Public_key_hash.t ->
+      Implicit_hash.t ->
       Staking_parameters_repr.t ->
       context tzresult Lwt.t
 
     val of_delegate :
-      context ->
-      Signature.Public_key_hash.t ->
-      Staking_parameters_repr.t tzresult Lwt.t
+      context -> Implicit_hash.t -> Staking_parameters_repr.t tzresult Lwt.t
 
     val pending_updates :
       context ->
-      Signature.Public_key_hash.t ->
+      Implicit_hash.t ->
       (Cycle.t * Staking_parameters_repr.t) list tzresult Lwt.t
   end
 
@@ -2719,8 +2714,8 @@ module Staking : sig
   val stake :
     context ->
     amount:Tez.t ->
-    sender:public_key_hash ->
-    delegate:public_key_hash ->
+    sender:Implicit_hash.t ->
+    delegate:Implicit_hash.t ->
     (context * Receipt.balance_updates) tzresult Lwt.t
 
   (** [request_unstake ctxt ~sender_contract ~delegate amount] records a request
@@ -2728,7 +2723,7 @@ module Staking : sig
   val request_unstake :
     context ->
     sender_contract:Contract.t ->
-    delegate:public_key_hash ->
+    delegate:Implicit_hash.t ->
     Tez.t ->
     (context * Receipt.balance_updates) tzresult Lwt.t
 
@@ -3192,10 +3187,7 @@ module Dal : sig
     val verify : cryptobox -> Slot.Commitment.t -> t -> unit tzresult
 
     val share_is_trap :
-      Signature.Public_key_hash.t ->
-      Dal.share ->
-      traps_fraction:Q.t ->
-      bool tzresult
+      Implicit_hash.t -> Dal.share -> traps_fraction:Q.t -> bool tzresult
   end
 
   module Operations : sig
@@ -3314,7 +3306,7 @@ module Dal : sig
 
     (** See {!Dal_already_denounced_storage.is_already_denounced}. *)
     val is_already_denounced :
-      context -> public_key_hash -> Level.t -> Slot_index.t -> bool Lwt.t
+      context -> Implicit_hash.t -> Level.t -> Slot_index.t -> bool Lwt.t
 
     (** See {!Dal_already_denounced_storage.is_denounced}. *)
     val is_denounced : context -> public_key_hash -> bool Lwt.t
@@ -3831,7 +3823,7 @@ module Sc_rollup : sig
       context ->
       payload:Script.expr ->
       sender:Contract_hash.t ->
-      source:public_key_hash ->
+      source:Implicit_hash.t ->
       destination:rollup ->
       context tzresult Lwt.t
 
@@ -4535,8 +4527,8 @@ module Sc_rollup : sig
     val start_game :
       context ->
       t ->
-      player:public_key_hash * Commitment.Hash.t ->
-      opponent:public_key_hash * Commitment.Hash.t ->
+      player:Implicit_hash.t * Commitment.Hash.t ->
+      opponent:Implicit_hash.t * Commitment.Hash.t ->
       context tzresult Lwt.t
 
     val game_move :
@@ -5094,12 +5086,12 @@ and _ manager_operation =
     }
       -> Kind.transaction manager_operation
   | Origination : {
-      delegate : public_key_hash option;
+      delegate : Implicit_hash.t option;
       script : Script.michelson_with_storage;
       credit : Tez.t;
     }
       -> Kind.origination manager_operation
-  | Delegation : public_key_hash option -> Kind.delegation manager_operation
+  | Delegation : Implicit_hash.t option -> Kind.delegation manager_operation
   | Register_global_constant : {
       value : Script.lazy_expr;
     }
@@ -5169,7 +5161,7 @@ and _ manager_operation =
       -> Kind.sc_rollup_execute_outbox_message manager_operation
   | Sc_rollup_recover_bond : {
       sc_rollup : Sc_rollup.t;
-      staker : Signature.Public_key_hash.t;
+      staker : Implicit_hash.t;
     }
       -> Kind.sc_rollup_recover_bond manager_operation
   | Zk_rollup_origination : {

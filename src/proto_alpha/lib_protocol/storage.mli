@@ -506,9 +506,7 @@ end
 
 (** Set of all registered delegates. *)
 module Delegates :
-  Data_set_storage
-    with type t := Raw_context.t
-     and type elt = Signature.Public_key_hash.t
+  Data_set_storage with type t := Raw_context.t and type elt = Implicit_hash.t
 
 (** Set of all active consensus and companion keys in cycle `current + consensus_rights_delay + 1` *)
 module Consensus_keys :
@@ -1014,7 +1012,7 @@ module Sc_rollup : sig
   (** Contains the index of any staker that currently have stake. *)
   module Staker_index :
     Non_iterable_indexed_carbonated_data_storage
-      with type key = Signature.Public_key_hash.t
+      with type key = Implicit_hash.t
        and type value = Sc_rollup_staker_index_repr.t
        and type t = Raw_context.t * Sc_rollup_repr.t
 
@@ -1080,10 +1078,9 @@ module Sc_rollup : sig
       convenient to quickly compute the opponents of a given staker. *)
   module Game :
     Indexed_carbonated_data_storage
-      with type key = Signature.Public_key_hash.t
+      with type key = Implicit_hash.t
        and type value = Sc_rollup_game_repr.Index.t
-       and type t =
-        (Raw_context.t * Sc_rollup_repr.t) * Signature.Public_key_hash.t
+       and type t = (Raw_context.t * Sc_rollup_repr.t) * Implicit_hash.t
 
   (** [Game_timeout] stores the block level at which the staker whose
       turn it is to move will (become vulnerable to) timeout. The staker
@@ -1123,7 +1120,7 @@ module Sc_rollup : sig
   module Whitelist :
     Carbonated_data_set_storage
       with type t := Raw_context.t * Sc_rollup_repr.t
-       and type elt = Signature.Public_key_hash.t
+       and type elt = Implicit_hash.t
 
   (** Maximal space available for the whitelist without needing to burn new fees. *)
   module Whitelist_paid_storage_space :

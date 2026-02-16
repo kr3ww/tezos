@@ -1208,7 +1208,7 @@ module Delegates =
        (struct
          let name = ["delegates"]
        end))
-       (Public_key_hash_index)
+       (Implicit_hash_index)
 
 module Consensus_keys =
   Make_data_set_storage
@@ -2167,7 +2167,7 @@ module Sc_rollup = struct
          (struct
            let name = ["staker_index"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
       (Sc_rollup_staker_index_repr)
 
   module Stakers =
@@ -2274,7 +2274,7 @@ module Sc_rollup = struct
          (struct
            let name = ["game"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
 
   module Game =
     Make_indexed_carbonated_data_storage
@@ -2282,7 +2282,7 @@ module Sc_rollup = struct
          (struct
            let name = ["opponents"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
       (struct
         type t = Sc_rollup_game_repr.Index.t
 
@@ -2370,7 +2370,7 @@ module Sc_rollup = struct
          (struct
            let name = ["whitelist"]
          end))
-         (Public_key_hash_index)
+         (Implicit_hash_index)
 
   module Whitelist_paid_storage_space =
     Indexed_context.Make_map

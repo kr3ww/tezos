@@ -76,7 +76,8 @@ let consensus_pk_encoding =
          }
        ->
       let delegate =
-        if Signature.Public_key_hash.equal consensus_pkh delegate then None
+        (* TODO: unclear *)
+        if Implicit_hash.(equal (of_pkh consensus_pkh) delegate) then None
         else Some delegate
       in
       (consensus_pk, delegate, companion_pk))
@@ -84,12 +85,14 @@ let consensus_pk_encoding =
       let consensus_pkh = Signature.Public_key.hash consensus_pk in
       let companion_pkh = Option.map Bls.Public_key.hash companion_pk in
       let delegate =
-        match delegate with None -> consensus_pkh | Some del -> del
+        match delegate with
+        | None -> Implicit_hash.of_pkh consensus_pkh
+        | Some del -> del
       in
       {delegate; consensus_pk; consensus_pkh; companion_pk; companion_pkh})
     (obj3
        (req "consensus_pk" Signature.Public_key.encoding)
-       (opt "delegate" Signature.Public_key_hash.encoding)
+       (opt "delegate" Implicit_hash.encoding)
        (opt "companion_pk" Bls.Public_key.encoding))
 
 type consensus_power = {
@@ -122,11 +125,10 @@ module Raw_consensus = struct
     allowed_consensus : consensus_power Slot_repr.Map.t Level_repr.Map.t option;
         (** In mempool mode, hold delegates minimal slots for all allowed
             levels. [None] in all other modes. *)
-    delegate_to_shard_count :
-      int Signature.Public_key_hash.Map.t Raw_level_repr.Map.t;
+    delegate_to_shard_count : int Implicit_hash.Map.t Raw_level_repr.Map.t;
         (** Holds the number of assigned shards of delegates with at least one
             assigned shard for all relevant (future) committee levels. *)
-    forbidden_delegates : Signature.Public_key_hash.Set.t;
+    forbidden_delegates : Implicit_hash.Set.t;
         (** Delegates that are not allowed to bake or attest blocks; i.e.,
             delegates which have zero frozen deposit due to a previous
             slashing. *)
@@ -160,7 +162,7 @@ module Raw_consensus = struct
       allowed_preattestations = Some Slot_repr.Map.empty;
       allowed_consensus = None;
       delegate_to_shard_count = Raw_level_repr.Map.empty;
-      forbidden_delegates = Signature.Public_key_hash.Set.empty;
+      forbidden_delegates = Implicit_hash.Set.empty;
       attestations_seen = Slot_repr.Set.empty;
       preattestations_seen = Slot_repr.Set.empty;
       locked_round_evidence = None;
@@ -232,8 +234,7 @@ module Raw_consensus = struct
   let forbid_delegate delegate t =
     {
       t with
-      forbidden_delegates =
-        Signature.Public_key_hash.Set.add delegate t.forbidden_delegates;
+      forbidden_delegates = Implicit_hash.Set.add delegate t.forbidden_delegates;
     }
 
   let set_preattestations_quorum_round round t =
@@ -315,7 +316,7 @@ type back = {
      lexicographically by their delegate public key hash. *)
   stake_info : (int64 * (consensus_pk * int64) list) Cycle_repr.Map.t;
   stake_distribution_for_current_cycle :
-    Stake_repr.t Signature.Public_key_hash.Map.t option;
+    Stake_repr.t Implicit_hash.Map.t option;
   reward_coeff_for_current_cycle : Q.t;
   sc_rollup_current_messages : Sc_rollup_inbox_merkelized_payload_hashes_repr.t;
   dal : Raw_dal.t;
@@ -1997,9 +1998,7 @@ let sort_stakes_pk_for_stake_info stakes_pk =
   *)
   List.sort
     (fun ((consensus_pk1 : consensus_pk), _) (consensus_pk2, _) ->
-      Signature.Public_key_hash.compare
-        consensus_pk1.delegate
-        consensus_pk2.delegate)
+      Implicit_hash.compare consensus_pk1.delegate consensus_pk2.delegate)
     stakes_pk
 
 let init_stake_info_for_cycle ctxt cycle ~total_stake stakes_pk =
@@ -2086,10 +2085,9 @@ module type CONSENSUS = sig
 
   val allowed_consensus : t -> consensus_power slot_map level_map option
 
-  val delegate_to_shard_count :
-    t -> int Signature.Public_key_hash.Map.t raw_level_map
+  val delegate_to_shard_count : t -> int Implicit_hash.Map.t raw_level_map
 
-  val forbidden_delegates : t -> Signature.Public_key_hash.Set.t
+  val forbidden_delegates : t -> Implicit_hash.Set.t
 
   type error += Slot_map_not_found of {loc : string}
 
@@ -2100,7 +2098,7 @@ module type CONSENSUS = sig
     allowed_attestations:consensus_power slot_map option ->
     allowed_preattestations:consensus_power slot_map option ->
     allowed_consensus:consensus_power slot_map level_map option ->
-    delegate_to_shard_count:int Signature.Public_key_hash.Map.t raw_level_map ->
+    delegate_to_shard_count:int Implicit_hash.Map.t raw_level_map ->
     t
 
   val record_attestation :
@@ -2109,9 +2107,9 @@ module type CONSENSUS = sig
   val record_preattestation :
     t -> initial_slot:slot -> power:attesting_power -> round -> t tzresult
 
-  val forbid_delegate : t -> Signature.Public_key_hash.t -> t
+  val forbid_delegate : t -> Implicit_hash.t -> t
 
-  val set_forbidden_delegates : t -> Signature.Public_key_hash.Set.t -> t
+  val set_forbidden_delegates : t -> Implicit_hash.Set.t -> t
 
   val attestations_seen : t -> slot_set
 

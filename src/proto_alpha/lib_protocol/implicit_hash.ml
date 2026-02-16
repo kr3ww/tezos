@@ -9,13 +9,27 @@ type t =
   | Public_key_hash of Signature.Public_key_hash.t
   | Saucisse of Saucisse_hash.t
 
+(* Base58 data is only a has, the prefix only exists in the encoding. It's all a ruse.
+   Since both hashes have the same length, saucisse hash is compatible with the
+   pkh. This allows aliasing of tz1-5 into tzx *)
 let pkh_may_equal_saucisse pkh s =
-  (* Base58 data is only a has, the prefix only exists in the encoding. It's all a ruse.
-     Since both hashes have the same length, saucisse hash is compatible with the
-     pkh. This allows aliasing of tz1-5 into tzx *)
-  Bytes.equal
-    (Signature.Public_key_hash.to_bytes pkh)
-    (Saucisse_hash.to_bytes s)
+  match pkh with
+  | (Signature.Ed25519 pkh : Signature.Public_key_hash.t) ->
+      Bytes.equal
+        (Ed25519.Public_key_hash.to_bytes pkh)
+        (Saucisse_hash.to_bytes s)
+  | Signature.Secp256k1 pkh ->
+      Bytes.equal
+        (Secp256k1.Public_key_hash.to_bytes pkh)
+        (Saucisse_hash.to_bytes s)
+  | Signature.P256 pkh ->
+      Bytes.equal (P256.Public_key_hash.to_bytes pkh) (Saucisse_hash.to_bytes s)
+  | Signature.Bls pkh ->
+      Bytes.equal (Bls.Public_key_hash.to_bytes pkh) (Saucisse_hash.to_bytes s)
+  | Signature.Mldsa44 pkh ->
+      Bytes.equal
+        (Mldsa44.Public_key_hash.to_bytes pkh)
+        (Saucisse_hash.to_bytes s)
 
 include Compare.Make (struct
   type nonrec t = t
@@ -71,6 +85,9 @@ let of_b58check_gen ~of_b58data s =
   | None -> tzfail (Invalid_implicit_hash_notation s)
 
 let of_b58check = of_b58check_gen ~of_b58data:implicit_hash_of_b58data
+
+let of_b58check_opt x =
+  match of_b58check x with Ok r -> Some r | Error _ -> None
 
 let pp ppf = function
   | Public_key_hash pbk -> Signature.Public_key_hash.pp ppf pbk
@@ -231,3 +248,57 @@ let get_bls_pkh_opt = function
   | _ -> None
 
 let is_tz5 = function Public_key_hash (Mldsa44 _) -> true | _ -> false
+
+module Set = struct
+  include Set.Make (struct
+    type nonrec t = t
+
+    let compare = compare
+  end)
+
+  let encoding =
+    Data_encoding.conv
+      elements
+      (fun l -> List.fold_left (fun m x -> add x m) empty l)
+      Data_encoding.(list encoding)
+end
+
+module Internal_for_tests = struct
+  let to_pkh = function
+    | Public_key_hash pkh -> pkh
+    | Saucisse sh -> (
+        let b = Saucisse_hash.to_bytes sh in
+        let p1 =
+          Option.map
+            (fun x -> (Signature.Ed25519 x : Signature.public_key_hash))
+            (Ed25519.Public_key_hash.of_bytes_opt b)
+        in
+        let p2 =
+          Option.map
+            (fun x -> (Signature.Secp256k1 x : Signature.public_key_hash))
+            (Secp256k1.Public_key_hash.of_bytes_opt b)
+        in
+        let p3 =
+          Option.map
+            (fun x -> (Signature.P256 x : Signature.public_key_hash))
+            (P256.Public_key_hash.of_bytes_opt b)
+        in
+        let p4 =
+          Option.map
+            (fun x -> (Signature.Bls x : Signature.public_key_hash))
+            (Bls.Public_key_hash.of_bytes_opt b)
+        in
+        let p5 =
+          Option.map
+            (fun x -> (Signature.Mldsa44 x : Signature.public_key_hash))
+            (Mldsa44.Public_key_hash.of_bytes_opt b)
+        in
+        match (p1, p2, p3, p4, p5) with
+        | Some p, _, _, _, _
+        | _, Some p, _, _, _
+        | _, _, Some p, _, _
+        | _, _, _, Some p, _
+        | _, _, _, _, Some p ->
+            p
+        | _, _, _, _, _ -> assert false)
+end

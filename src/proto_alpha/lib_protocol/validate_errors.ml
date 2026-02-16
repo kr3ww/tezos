@@ -49,7 +49,7 @@ let operation_conflict_encoding =
           (req "new_operation" Operation_hash.encoding))
 
 module Consensus = struct
-  type error += Forbidden_delegate of Signature.Public_key_hash.t
+  type error += Forbidden_delegate of Implicit_hash.t
 
   let () =
     register_error_kind
@@ -62,9 +62,9 @@ module Consensus = struct
           ppf
           "Delegate %a has committed too many misbehaviours; it is temporarily \
            not allowed to bake/preattest/attest."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate)
-      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      Data_encoding.(obj1 (req "delegate" Implicit_hash.encoding))
       (function Forbidden_delegate delegate -> Some delegate | _ -> None)
       (fun delegate -> Forbidden_delegate delegate)
 
@@ -807,12 +807,12 @@ module Anonymous = struct
     | Invalid_denunciation of denunciation_kind
     | Inconsistent_denunciation of {
         kind : denunciation_kind;
-        delegate1 : Signature.Public_key_hash.t;
-        delegate2 : Signature.Public_key_hash.t;
+        delegate1 : Implicit_hash.t;
+        delegate2 : Implicit_hash.t;
       }
     | Already_denounced of {
         kind : denunciation_kind;
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Level.t;
       }
     | Conflicting_denunciation of {
@@ -893,15 +893,15 @@ module Anonymous = struct
           "Inconsistent double-%a evidence (distinct delegate: %a and %a)"
           pp_denunciation_kind
           kind
-          Signature.Public_key_hash.pp_short
+          Implicit_hash.pp_short
           delegate1
-          Signature.Public_key_hash.pp_short
+          Implicit_hash.pp_short
           delegate2)
       Data_encoding.(
         obj3
           (req "kind" Misbehaviour.kind_encoding)
-          (req "delegate1" Signature.Public_key_hash.encoding)
-          (req "delegate2" Signature.Public_key_hash.encoding))
+          (req "delegate1" Implicit_hash.encoding)
+          (req "delegate2" Implicit_hash.encoding))
       (function
         | Inconsistent_denunciation {kind; delegate1; delegate2} ->
             Some (kind, delegate1, delegate2)
@@ -917,7 +917,7 @@ module Anonymous = struct
         Format.fprintf
           ppf
           "Delegate %a at level %a has already been denounced for a double %a."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
           Level.pp
           level
@@ -926,7 +926,7 @@ module Anonymous = struct
       Data_encoding.(
         obj3
           (req "denunciation_kind" Misbehaviour.kind_encoding)
-          (req "delegate" Signature.Public_key_hash.encoding)
+          (req "delegate" Implicit_hash.encoding)
           (req "level" Level.encoding))
       (function
         | Already_denounced {kind; delegate; level} ->
@@ -1030,10 +1030,7 @@ module Anonymous = struct
     | Too_early_dal_denunciation of {level : Raw_level.t; current : Raw_level.t}
     | Outdated_dal_denunciation of {level : Raw_level.t; last_cycle : Cycle.t}
     | Invalid_shard_index of {given : int; min : int; max : int}
-    | Dal_already_denounced of {
-        delegate : Signature.Public_key_hash.t;
-        level : Raw_level.t;
-      }
+    | Dal_already_denounced of {delegate : Implicit_hash.t; level : Raw_level.t}
     | Invalid_accusation_no_dal_content of {
         tb_slot : Slot.t;
         level : Raw_level.t;
@@ -1045,30 +1042,30 @@ module Anonymous = struct
         slot_index : Dal.Slot_index.t;
       }
     | Invalid_accusation_shard_is_not_trap of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         shard_index : int;
       }
     | Invalid_accusation_wrong_shard_owner of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         shard_index : int;
-        shard_owner : Signature.Public_key_hash.t;
+        shard_owner : Implicit_hash.t;
       }
     | Invalid_accusation_slot_not_published of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
       }
     | Accusation_validity_error_cannot_get_slot_headers of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
       }
     | Accusation_validity_error_levels_mismatch of {
-        delegate : Signature.Public_key_hash.t;
+        delegate : Implicit_hash.t;
         level : Raw_level.t;
         slot_index : Dal.Slot_index.t;
         accusation_published_level : Raw_level.t;
@@ -1168,12 +1165,12 @@ module Anonymous = struct
           ppf
           "Delegate %a at level %a has already been denounced for a DAL \
            entrapment."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
           Raw_level.pp
           level)
       (obj2
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "level" Raw_level.encoding))
       (function
         | Dal_already_denounced {delegate; level} -> Some (delegate, level)
@@ -1246,7 +1243,7 @@ module Anonymous = struct
           ppf
           "Invalid accusation for delegate %a, level %a, DAL slot index %a, \
            and shard index %d: the provided shard is not a trap."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
           Raw_level.pp
           level
@@ -1254,7 +1251,7 @@ module Anonymous = struct
           slot_index
           shard_index)
       (obj4
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "level" Raw_level.encoding)
          (req "slot_index" Dal.Slot_index.encoding)
          (req "shard_index" int31))
@@ -1279,21 +1276,21 @@ module Anonymous = struct
           ppf
           "Invalid accusation for delegate %a, level %a, DAL slot index %a, \
            and shard index %d: the shard is assigned to %a, not the attester."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
           Raw_level.pp
           level
           Dal.Slot_index.pp
           slot_index
           shard_index
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           shard_owner)
       (obj5
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "level" Raw_level.encoding)
          (req "slot_index" Dal.Slot_index.encoding)
          (req "shard_index" Data_encoding.int31)
-         (req "shard_owner" Signature.Public_key_hash.encoding))
+         (req "shard_owner" Implicit_hash.encoding))
       (function
         | Invalid_accusation_wrong_shard_owner
             {delegate; level; slot_index; shard_index; shard_owner} ->
@@ -1312,14 +1309,14 @@ module Anonymous = struct
           ppf
           "Invalid accusation for delegate %a, level %a, and DAL slot index \
            %a: the DAL slot was not published."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
           Raw_level.pp
           level
           Dal.Slot_index.pp
           slot_index)
       (obj3
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "level" Raw_level.encoding)
          (req "slot_index" Dal.Slot_index.encoding))
       (function
@@ -1340,14 +1337,14 @@ module Anonymous = struct
           ppf
           "Accusation validity internal error for delegate %a, level %a, and \
            DAL slot index %a: unable to retrieve the required slot headers."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
           Raw_level.pp
           level
           Dal.Slot_index.pp
           slot_index)
       (obj3
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "level" Raw_level.encoding)
          (req "slot_index" Dal.Slot_index.encoding))
       (function
@@ -1378,7 +1375,7 @@ module Anonymous = struct
           "Accusation validity error for delegate %a, level %a, and DAL slot \
            index %a: mismatch between published levels in evidence (%a) and \
            storage (%a)."
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
           Raw_level.pp
           level
@@ -1389,7 +1386,7 @@ module Anonymous = struct
           Raw_level.pp
           store_published_level)
       (obj5
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "level" Raw_level.encoding)
          (req "slot_index" Dal.Slot_index.encoding)
          (req "accusation_published_level" Raw_level.encoding)
