@@ -1072,12 +1072,112 @@ module Read = struct
     lockfile : Lwt_unix.file_descr;
   }
 
-  (* TODO: Implement archive-based storage *)
-  type ('file, 'key, 'value) archive
+  (* Zip-backed storage using individually gzip-compressed files.
 
-  type[@warning "-37"] ('file, 'key, 'value) t =
+     Each virtual file is stored as a gzip-compressed file in a directory,
+     with the same binary format as Directory mode: a 4096-byte bitset
+     prefix followed by fixed-size value slots.
+
+     We use gzip compression since slots are often empty/zero-padded
+     and compress very well.
+  *)
+  type ('file, 'key, 'value) archive = {
+    root_dir : string;
+    lockfile : Lwt_unix.file_descr;
+  }
+
+  type ('file, 'key, 'value) t =
     | Directory of ('file, 'key, 'value) directory
     | Archive of ('file, 'key, 'value) archive
+
+  (* Helper functions for gzip-compressed file operations *)
+
+  (* The filepath for a compressed virtual file. *)
+  let compressed_filepath layout = layout.filepath ^ ".gz"
+
+  (* Read and decompress a gzip file into bytes. *)
+  let gzip_read_file path =
+    let ic = Gzip.open_in path in
+    let buf = Buffer.create (file_prefix_bitset_size * 2) in
+    let chunk = Bytes.create 8192 in
+    (try
+       while true do
+         let n = Gzip.input ic chunk 0 (Bytes.length chunk) in
+         if n = 0 then raise Exit ;
+         Buffer.add_subbytes buf chunk 0 n
+       done
+     with _ -> ()) ;
+    Gzip.close_in ic ;
+    Buffer.to_bytes buf
+
+  (* Write bytes to a gzip-compressed file. *)
+  let gzip_write_file path bytes =
+    let oc = Gzip.open_out ~level:6 path in
+    Gzip.output oc bytes 0 (Bytes.length bytes) ;
+    Gzip.close_out oc
+
+  (* Check if a key exists in the given bytes (decompressed file content).
+     Returns `Found, `Not_found, or `Corrupted.
+     The bitset is in the first file_prefix_bitset_size bytes. *)
+  let archive_key_exists (entry_bytes : bytes) index =
+    if
+      index < 0
+      || index >= file_prefix_bitset_size
+      || index >= Bytes.length entry_bytes
+    then `Not_found
+    else
+      let bit = Bytes.get entry_bytes index in
+      if bit = '\000' then `Not_found
+      else if bit = '\001' then `Found
+      else `Corrupted
+
+  (* Count the number of set bits in the bitset portion of entry bytes *)
+  let archive_count_values (entry_bytes : bytes) =
+    let count = ref 0 in
+    for i = 0 to min (Bytes.length entry_bytes) file_prefix_bitset_size - 1 do
+      if Bytes.get entry_bytes i = '\001' then incr count
+    done ;
+    !count
+
+  (* Read a value from decompressed file bytes at the given position *)
+  let archive_read_value_from entry_bytes layout key =
+    Files.read_value_from (`Bytes entry_bytes) layout key
+
+  (* Archive read operation - synchronous, called via Lwt_preemptive.detach *)
+  let archive_read filepath layout key =
+    let index = layout.index_of key in
+    if not (Sys.file_exists filepath) then
+      Error (TzTrace.make (Missing_stored_kvs_data {filepath; index}))
+    else
+      let entry_bytes = gzip_read_file filepath in
+      match archive_key_exists entry_bytes index with
+      | `Not_found ->
+          Error (TzTrace.make (Missing_stored_kvs_data {filepath; index}))
+      | `Corrupted ->
+          Error
+            (TzTrace.make (Corrupted_data {action = "read"; filepath; index}))
+      | `Found -> archive_read_value_from entry_bytes layout key
+
+  (* Archive value_exists operation - synchronous *)
+  let archive_value_exists filepath layout key =
+    let index = layout.index_of key in
+    if not (Sys.file_exists filepath) then Ok false
+    else
+      let entry_bytes = gzip_read_file filepath in
+      match archive_key_exists entry_bytes index with
+      | `Found -> Ok true
+      | `Not_found -> Ok false
+      | `Corrupted ->
+          Error
+            (TzTrace.make
+               (Corrupted_data {action = "value_exists"; filepath; index}))
+
+  (* Archive count_values operation - synchronous *)
+  let archive_count filepath =
+    if not (Sys.file_exists filepath) then Ok 0
+    else
+      let entry_bytes = gzip_read_file filepath in
+      Ok (archive_count_values entry_bytes)
 
   let read_value : type file key value.
       (file, key, value) t ->
@@ -1090,9 +1190,14 @@ module Read = struct
     | Directory {files; root_dir; _} ->
         let layout = file_layout ~root_dir file in
         Files.read files layout key
-    | Archive _ ->
-        (* TODO *)
-        failwith "Key_value_store.read_value: Archive not implemented"
+    | Archive {root_dir; _} ->
+        let open Lwt_result_syntax in
+        let layout = file_layout ~root_dir file in
+        let filepath = compressed_filepath layout in
+        let*! result =
+          Lwt_preemptive.detach (fun () -> archive_read filepath layout key) ()
+        in
+        Lwt.return result
 
   let value_exists : type file key value.
       (file, key, value) t ->
@@ -1105,9 +1210,16 @@ module Read = struct
     | Directory {files; root_dir; _} ->
         let layout = file_layout ~root_dir file in
         Files.value_exists files layout key
-    | Archive _ ->
-        (* TODO *)
-        failwith "Key_value_store.value_exists: Archive not implemented"
+    | Archive {root_dir; _} ->
+        let open Lwt_result_syntax in
+        let layout = file_layout ~root_dir file in
+        let filepath = compressed_filepath layout in
+        let*! result =
+          Lwt_preemptive.detach
+            (fun () -> archive_value_exists filepath layout key)
+            ()
+        in
+        Lwt.return result
 
   let count_values : type file key value.
       (file, key, value) t ->
@@ -1119,9 +1231,14 @@ module Read = struct
     | Directory {files; root_dir; _} ->
         let layout = file_layout ~root_dir file in
         Files.count_values files layout
-    | Archive _ ->
-        (* TODO *)
-        failwith "Key_value_store.count_values: Archive not implemented"
+    | Archive {root_dir; _} ->
+        let open Lwt_result_syntax in
+        let layout = file_layout ~root_dir file in
+        let filepath = compressed_filepath layout in
+        let*! result =
+          Lwt_preemptive.detach (fun () -> archive_count filepath) ()
+        in
+        Lwt.return result
 
   let read_values t file_layout seq =
     let open Lwt_syntax in
@@ -1159,8 +1276,21 @@ module Read = struct
     Lwt.return_ok
       (Directory {files = Files.init ~lru_size; root_dir; lockfile = fd})
 
-  let init_archive ?lockfile:_ _filename =
-    failwith "Key_value_store.Read.init_archive: not implemented"
+  let init_archive ?lockfile root_dir =
+    let open Lwt_result_syntax in
+    let lockfile_path =
+      match lockfile with
+      | Some f -> f
+      | None -> Filename.concat root_dir ".lock"
+    in
+    let*! exists = Lwt_unix.file_exists root_dir in
+    if not exists then
+      failwith
+        "Key_value_store.Read.init_archive: directory does not exist: %s"
+        root_dir
+    else
+      with_lockfile_lock lockfile_path @@ fun fd ->
+      return (Archive {root_dir; lockfile = fd})
 
   let close t =
     let open Lwt_result_syntax in
@@ -1168,9 +1298,7 @@ module Read = struct
     | Directory {files; lockfile; _} ->
         let*! () = Files.close files in
         lockfile_unlock lockfile
-    | Archive _ ->
-        (* TODO *)
-        failwith "Key_value_store.Read.close: Archive not implemented"
+    | Archive {lockfile; _} -> lockfile_unlock lockfile
 end
 
 include Read
@@ -1184,14 +1312,64 @@ let init ~lru_size ~root_dir =
   let lockfile = Filename.concat root_dir ".lock" in
   init ~lockfile ~lru_size root_dir
 
-let init_archive ?lockfile:_ _filename =
-  failwith "Key_value_store.init_archive: not implemented"
+let init_archive ?lockfile root_dir =
+  let open Lwt_result_syntax in
+  let lockfile_path =
+    match lockfile with Some f -> f | None -> Filename.concat root_dir ".lock"
+  in
+  let*! () =
+    if not (Sys.file_exists root_dir) then Lwt_utils_unix.create_dir root_dir
+    else Lwt.return_unit
+  in
+  with_lockfile_lock lockfile_path @@ fun fd ->
+  return (Archive {root_dir; lockfile = fd})
 
 let root_dir t =
   match t with
   | Directory {root_dir; _} -> root_dir
-  | Archive _ ->
-      Stdlib.failwith "Key_value_store.root_dir: Archive not implemented"
+  | Archive {root_dir; _} -> root_dir
+
+(* Archive write operation - synchronous, called via Lwt_preemptive.detach.
+   This function reads the existing compressed file (if any), modifies it,
+   and writes it back as a gzip-compressed file. *)
+let archive_write ~filepath ~layout ~index ~override ~value_bytes =
+  try
+    let required_size =
+      file_prefix_bitset_size
+      + (layout.number_of_keys_per_file * layout.value_size)
+    in
+    (* Read existing compressed content if any *)
+    let entry_bytes =
+      if Sys.file_exists filepath then (
+        let existing = Read.gzip_read_file filepath in
+        let existing_len = Bytes.length existing in
+        if existing_len >= required_size then existing
+        else
+          (* Existing file is too small, expand it *)
+          let new_bytes = Bytes.make required_size '\000' in
+          Bytes.blit existing 0 new_bytes 0 existing_len ;
+          new_bytes)
+      else
+        (* Create new content with bitset prefix + space for values *)
+        Bytes.make required_size '\000'
+    in
+    (* Check if key already exists and handle override *)
+    let key_status = Read.archive_key_exists entry_bytes index in
+    match (key_status, override) with
+    | `Found, false -> Ok ()
+    | `Corrupted, false ->
+        Error
+          (TzTrace.make (Corrupted_data {action = "write"; filepath; index}))
+    | `Corrupted, true | `Found, true | `Not_found, _ ->
+        (* Write the value *)
+        let pos = file_prefix_bitset_size + (index * layout.value_size) in
+        Bytes.blit value_bytes 0 entry_bytes pos layout.value_size ;
+        (* Set the bitset flag *)
+        Bytes.set entry_bytes index '\001' ;
+        (* Write back as gzip-compressed file *)
+        Read.gzip_write_file filepath entry_bytes ;
+        Ok ()
+  with _ -> Error (TzTrace.make (Encoding_failed {filepath; index}))
 
 let write_value : type file key value.
     ?override:bool ->
@@ -1206,9 +1384,39 @@ let write_value : type file key value.
   | Directory {files; root_dir; _} ->
       let layout = file_layout ~root_dir file in
       Files.write ?override files layout key value
-  | Archive _ ->
-      (* TODO *)
-      failwith "Key_value_store.write_value: Archive not implemented"
+  | Archive {root_dir; _} -> (
+      let open Lwt_result_syntax in
+      let layout = file_layout ~root_dir file in
+      let filepath = Read.compressed_filepath layout in
+      let index = layout.index_of key in
+      let override = Option.value ~default:false override in
+      (* Encode the value to bytes *)
+      let value_bytes =
+        catch_f
+          (fun () -> Data_encoding.Binary.to_bytes_exn layout.encoding value)
+          (fun _ -> Encoding_failed {filepath; index})
+      in
+      match value_bytes with
+      | Error err -> Lwt.return (Error err)
+      | Ok value_bytes ->
+          let encoded_size = Bytes.length value_bytes in
+          if encoded_size <> layout.value_size then
+            tzfail
+              (Wrong_encoded_value_size
+                 {
+                   file = filepath;
+                   index;
+                   expected = layout.value_size;
+                   got = encoded_size;
+                 })
+          else
+            let*! result =
+              Lwt_preemptive.detach
+                (fun () ->
+                  archive_write ~filepath ~layout ~index ~override ~value_bytes)
+                ()
+            in
+            Lwt.return result)
 
 let write_values ?override t file_layout seq =
   Seq.ES.iter
@@ -1221,26 +1429,30 @@ let remove_file t file_layout file =
   | Directory {files; root_dir; _} ->
       let layout = file_layout ~root_dir file in
       Files.remove files layout
-  | Archive _ ->
-      (* TODO *)
-      failwith "Key_value_store.remove_file: Archive not implemented"
+  | Archive {root_dir; _} ->
+      let open Lwt_result_syntax in
+      let layout = file_layout ~root_dir file in
+      let filepath = Read.compressed_filepath layout in
+      let*! exists = Lwt_unix.file_exists filepath in
+      if exists then
+        let*! () = Lwt_unix.unlink filepath in
+        return_unit
+      else return_unit
 
 module View = struct
   let opened_files t =
     match t with
     | Directory {files; _} -> Files.View.opened_files files
     | Archive _ ->
-        (* TODO *)
-        Stdlib.failwith
-          "Key_value_store.View.opened_files: Archive not implemented"
+        (* Gzip-compressed archives don't keep file handles open *)
+        0
 
   let ongoing_actions t =
     match t with
     | Directory {files; _} -> Files.View.ongoing_actions files
     | Archive _ ->
-        (* TODO *)
-        Stdlib.failwith
-          "Key_value_store.View.ongoing_actions: Archive not implemented"
+        (* Gzip-compressed archives don't track ongoing actions *)
+        0
 end
 
 module Internal_for_tests = struct

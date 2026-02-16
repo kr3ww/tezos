@@ -1587,6 +1587,7 @@ let octez_stdlib_unix =
         progress;
         camlp_streams;
         lwt_domain;
+        camlzip;
       ]
 
 let _octez_stdlib_unix_test =

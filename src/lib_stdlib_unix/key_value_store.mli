@@ -191,8 +191,17 @@ module Read : sig
     string ->
     ('file, 'key, 'value) t tzresult Lwt.t
 
-  (** [init_archive ?lockfile filename] initialises a read-only archive-based
-      key-value store. Not yet implemented. *)
+  (** [init_archive ?lockfile root_dir] initialises a read-only archive-based
+      key-value store from a directory of gzip-compressed files.
+
+      The directory [root_dir] must already exist. Each virtual file is stored
+      as an individually gzip-compressed file with the same binary format as
+      Directory mode (4096-byte bitset prefix followed by fixed-size value
+      slots).
+
+      Uses gzip compression (level 6) for files since empty/zero-padded
+      slots compress very well.
+  *)
   val init_archive :
     ?lockfile:string -> string -> ('file, 'key, 'value) t tzresult Lwt.t
 
@@ -212,8 +221,27 @@ include module type of Read
 val init :
   lru_size:int -> root_dir:string -> ('file, 'key, 'value) t tzresult Lwt.t
 
-(** [init_archive ?lockfile filename] initialises an archive-based
-    key-value store. Not yet implemented. *)
+(** [init_archive ?lockfile root_dir] initialises an archive-based
+    key-value store with read-write access using a directory of
+    gzip-compressed files.
+
+    If the directory does not exist, it is created.
+    The store is opened with exclusive access via a lockfile.
+
+    Each virtual file is stored as an individually gzip-compressed file
+    with the same binary format as Directory mode (4096-byte bitset prefix
+    followed by fixed-size value slots). Uses gzip compression (level 6)
+    since empty/zero-padded slots compress very well.
+
+    Write operations work by:
+    1. Reading the existing compressed file (if any) and decompressing it
+    2. Modifying the content in memory
+    3. Recompressing and writing the file back to disk
+
+    Unlike the Directory mode, archive mode does not use mmap or an LRU
+    cache. Each operation decompresses the full file, which trades read
+    performance for disk space savings.
+*)
 val init_archive :
   ?lockfile:string -> string -> ('file, 'key, 'value) t tzresult Lwt.t
 
