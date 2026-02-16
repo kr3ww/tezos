@@ -433,6 +433,20 @@ let respond_to_post_slack_interactivity_assign
             ]
           ]
         )
+    | `ok_self ->
+        log "assigned alert to self";
+        save ();
+        let* () = update_slack_messages ~cid alert_id in
+        return @@ Some (
+          let open Slack.Simple_blocks in
+          [
+            rich_paragraph [
+              text "You are now assigned to this alert (";
+              code (State.Alert_ID.show alert_id);
+              text ").";
+            ]
+          ]
+        )
     | `ok_recommend alert -> (
         log "assigned alert, recommend";
         save ();

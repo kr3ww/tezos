@@ -111,6 +111,7 @@ val add_assignee: Alert_ID.t -> triggered_by: Slack.User_ID.t -> assignee: Slack
   [> `already_fixed
   | `already_assigned
   | `no_such_alert
+  | `ok_self
   | `ok_recommend of Outgoing_alert.t ]
 
 val add_recommendation:

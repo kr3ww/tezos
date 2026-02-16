@@ -533,7 +533,10 @@ let add_assignee alert_id ~triggered_by ~assignee =
                               alert
                               state.state.last_sent
                       };
-                      `ok_recommend alert
+                      if Slack.User_ID.equal triggered_by assignee then
+                        `ok_self
+                      else
+                        `ok_recommend alert
 
 let add_recommendation alert_id ~recommender ~recommendee message_id =
   match Alert_ID.Map.find_opt alert_id state.state.last_sent with
