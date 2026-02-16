@@ -145,7 +145,7 @@ Here is an example with `curl`:
 
     curl -X POST -H 'Content-type: application/json' \
       -H "Authorization: Bearer $TOKEN" \
-      -d '{"alert_id":"before_merging.pipeline.failed","text":"Something's wrong."}' \
+      -d '{"alert_id":"before_merging.pipeline.failed","text":"Something is wrong."}' \
       https://alertbot-sandbox.nomadic-labs.eu/alert
 
 #### Messages
@@ -206,9 +206,20 @@ of URLs, and links are very useful to investigate alerts.
 But itemized lists and headers can quickly result in alerts that take up a whole screen,
 resulting in a lot of noise and thus increasing alert fatigue.
 
-Here is an example of a message with a link:
+Here is an example of a request body where the message contains a link:
+
+    {
+      "alert_id": "before_merging.pipeline.failed",
+      "text", [
+        "Something is wrong ",
+        { "text": "here", "url": "https://gitlab.com/tezos/tezos" },
+        "."
+      ]
+    }
+
+You can send it via `curl` as follows:
 
     curl -X POST -H 'Content-type: application/json' \
       -H "Authorization: Bearer $TOKEN" \
-      -d '{"alert_id":"before_merging.pipeline.failed","text":["Something's wrong ",{"text":"here","url":"https://gitlab.com/tezos/tezos"},"."]' \
+      -d '{"alert_id":"before_merging.pipeline.failed","text":["Something is wrong ",{"text":"here","url":"https://gitlab.com/tezos/tezos"},"."]}' \
       https://alertbot-sandbox.nomadic-labs.eu/alert

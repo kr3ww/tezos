@@ -18,6 +18,8 @@ let parse_recipients ~command_name string f =
 let help_for_command = function
   | "create" ->
       Help_create
+  | "delete" ->
+      Help_delete
   | "set_cooldown" ->
       Help_set_cooldown
   | "subscribe" ->
@@ -64,6 +66,17 @@ let parse command =
                       Not_enough_arguments { command_name }
                   | Ok (alert_id, "") ->
                       Create (State.Alert_ID.parse alert_id)
+                  | Ok _ ->
+                      Too_many_arguments { command_name }
+              )
+            | "delete" -> (
+                match extract_identifier remainder with
+                  | Error (`invalid value) ->
+                      Invalid_alert_id { command_name; value }
+                  | Error `absent ->
+                      Not_enough_arguments { command_name }
+                  | Ok (alert_id, "") ->
+                      Delete (State.Alert_ID.parse alert_id)
                   | Ok _ ->
                       Too_many_arguments { command_name }
               )
@@ -240,6 +253,10 @@ struct
           text ": register a new Alert ID";
         ];
         seq [
+          code "/alert delete";
+          text ": delete an Alert ID";
+        ];
+        seq [
           code "/alert set_cooldown";
           text ": set the cooldown duration of an Alert ID";
         ];
@@ -292,6 +309,26 @@ struct
       ];
       header "Example";
       paragraph [ code "/alert create ci.master_failed" ]
+    ]
+
+  let delete =
+    seq [
+      header "Delete an Alert ID";
+      paragraph [ code "/alert delete <alert_id>" ];
+      paragraph [
+        text
+          "Deleting an Alert ID removes it from the list of configured alerts. \
+           It is thus no longer returned by ";
+        code "/alert list-config";
+        text
+          ". If the alert has been posted on Slack, \
+           the post remains but can no longer be interacted with \
+           and is no longer returned by ";
+        code "/alert list";
+        text ".";
+      ];
+      header "Example";
+      paragraph [ code "/alert delete ci.master_failed" ]
     ]
 
   let set_cooldown =

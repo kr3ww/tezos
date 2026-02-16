@@ -38,6 +38,7 @@ type t =
   (* Help *)
   | Help
   | Help_create
+  | Help_delete
   | Help_set_cooldown
   | Help_subscribe
   | Help_unsubscribe
@@ -46,6 +47,7 @@ type t =
   | Help_list_config
   (* Actual commands *)
   | Create of State.Alert_ID.t
+  | Delete of State.Alert_ID.t
   | Set_cooldown of State.Alert_ID.t * Time.seconds
   | Subscribe of State.Alert_ID.t * recipient list
   | Unsubscribe of State.Alert_ID.t * recipient list

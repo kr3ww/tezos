@@ -65,6 +65,8 @@ val get_user_api_tokens: Slack.User_ID.t -> API_token.t list
 
 val configure_alert: Alert_ID.t -> alert_config -> unit
 
+val delete_alert: Alert_ID.t -> unit
+
 val is_alert_configured: Alert_ID.t -> bool
 
 val get_alert_configuration: Alert_ID.t -> alert_config option

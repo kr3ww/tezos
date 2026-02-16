@@ -311,6 +311,16 @@ let configure_alert alert_id alert_config =
       alerts = Alert_ID.Map.add alert_id alert_config state.config.alerts
   }
 
+let delete_alert alert_id =
+  state.config <- {
+    state.config with
+      alerts = Alert_ID.Map.remove alert_id state.config.alerts
+  };
+  state.state <- {
+    state.state with
+      last_sent = Alert_ID.Map.remove alert_id state.state.last_sent
+  }
+
 let is_alert_configured alert_id =
   Alert_ID.Map.mem alert_id state.config.alerts
 

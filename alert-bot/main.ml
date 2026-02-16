@@ -637,6 +637,8 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
         respondm Slash_command.Help.main
     | Help_create ->
         respondm Slash_command.Help.create
+    | Help_delete ->
+        respondm Slash_command.Help.delete
     | Help_set_cooldown ->
         respondm Slash_command.Help.set_cooldown
     | Help_subscribe ->
@@ -673,6 +675,27 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
             SB.text "). You may also want to configure its cooldown period (see ";
             SB.codef "/alert help set_cooldown";
             SB.text "). The cooldown is currently set to 1 day.";
+          ]
+        )
+    | Delete alert_id ->
+        if not (State.is_alert_configured alert_id) then
+          respondp [
+            SB.text "Sorry, Alert ID ";
+            SB.code (State.Alert_ID.show alert_id);
+            SB.text " does not exist.";
+          ]
+        else (
+          Log.info "delete alert" [
+            "cid", I cid;
+            "triggered_by", S (Slack.User_ID.show triggered_by);
+            "alert_id", S (State.Alert_ID.show alert_id);
+          ];
+          State.delete_alert alert_id;
+          save ();
+          respondp [
+            SB.text "Okay, I have deleted Alert ID ";
+            SB.code (State.Alert_ID.show alert_id);
+            SB.text ".";
           ]
         )
     | Set_cooldown (alert_id, cooldown) -> (
