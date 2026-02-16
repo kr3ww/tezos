@@ -80,7 +80,7 @@ let extract_attested_pairs ~attestation_lags ~number_of_slots ~number_of_lags
   List.filter_map
     (fun (lag_index, attestation_lag) ->
       let published_level =
-        Int32.(sub attested_level (of_int attestation_lag))
+        Int32.(sub (succ attested_level) (of_int attestation_lag))
       in
       let slots =
         List.fold_left
@@ -207,6 +207,31 @@ let update_from_proposal t ~attested_level ~block_hash ~operations =
                   {attested_level; block_hash; slots})
         attested_pairs)
     attestations
+
+let record_own_attestation t ~delegate_id ~published_level ~slot_index
+    ~attested_level ~block_hash =
+  let delegate_cache = get_or_create_delegate_cache t ~delegate_id in
+  match Level_map.find_opt delegate_cache published_level with
+  | None ->
+      Level_map.replace
+        delegate_cache
+        published_level
+        {attested_level; block_hash; slots = SlotSet.singleton slot_index}
+  | Some existing ->
+      if attested_level < existing.attested_level then
+        Level_map.replace
+          delegate_cache
+          published_level
+          {attested_level; block_hash; slots = SlotSet.singleton slot_index}
+      else if attested_level = existing.attested_level then
+        Level_map.replace
+          delegate_cache
+          published_level
+          {
+            attested_level;
+            block_hash;
+            slots = SlotSet.add slot_index existing.slots;
+          }
 
 let create ~attestation_lags ~number_of_slots =
   {cache = create_delegate_table (); attestation_lags; number_of_slots}

@@ -49,3 +49,12 @@ val update_from_proposal :
   block_hash:Block_hash.t ->
   operations:Protocol_client_context.Alpha_block_services.operation list list ->
   unit
+
+val record_own_attestation :
+  t ->
+  delegate_id:Delegate_id.t ->
+  published_level:int32 ->
+  slot_index:int ->
+  attested_level:int32 ->
+  block_hash:Block_hash.t ->
+  unit

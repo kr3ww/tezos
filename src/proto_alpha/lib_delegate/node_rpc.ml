@@ -355,16 +355,17 @@ let proposal cctxt ?(cache : block_info Block_cache.t option)
         in
         match operations_result with
         | Ok ops ->
+            let attested_level = Int32.pred block.shell.level in
             Dal_included_attestations_cache.update_from_proposal
               dal_cache
-              ~attested_level:block.shell.level
-              ~block_hash
+              ~attested_level
+              ~block_hash:block.shell.predecessor
               ~operations:ops
             [@profiler.record_f
               {verbosity = Debug}
                 (Format.asprintf
                    "update_from_proposal - attested_level : %ld"
-                   block.shell.level)] ;
+                   attested_level)] ;
             Lwt.return_unit
         | Error _err -> Lwt.return_unit)
   in
