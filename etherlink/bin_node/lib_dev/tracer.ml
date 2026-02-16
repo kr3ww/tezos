@@ -368,20 +368,30 @@ let trace_block (module Exe : Evm_execution.S)
       | Apply_failure -> tzfail Tracer_types.Trace_not_found
       | Apply_success {evm_state; _} -> read_outputs config evm_state
     in
-    (* Now assemble the hash and traces *)
-    List.combine
-      ~when_different_lengths:
-        [
-          Tracer_types.Inconsistent_traces
-            {
-              block = block_number;
-              nb_txs = List.length hashes;
-              nb_traces = List.length traces;
-            };
-        ]
-      hashes
-      traces
-    |> Lwt.return
+    (* Now assemble the hash and traces.
+       The kernel may produce more traces than there are transaction hashes
+       in the block: system transactions (e.g. deposits) are also traced but
+       are not listed in the block's transaction hashes. Since user
+       transactions are processed before system transactions, the first
+       [nb_txs] traces correspond to the block's transactions. *)
+    let nb_txs = List.length hashes in
+    let nb_traces = List.length traces in
+    if nb_traces < nb_txs then
+      Lwt.return
+      @@ Result_syntax.tzfail
+           (Tracer_types.Inconsistent_traces
+              {block = block_number; nb_txs; nb_traces})
+    else
+      let traces = List.take_n nb_txs traces in
+      List.combine
+        ~when_different_lengths:
+          [
+            Tracer_types.Inconsistent_traces
+              {block = block_number; nb_txs; nb_traces};
+          ]
+        hashes
+        traces
+      |> Lwt.return
 
 let trace_call (module Exe : Evm_execution.S) ~call ~block ~config =
   let open Lwt_result_syntax in
