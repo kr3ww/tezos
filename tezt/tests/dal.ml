@@ -12613,25 +12613,44 @@ let test_attestations_encode_decode_multiple_lags =
   unit
 
 (** Check that bakers do not reattest the same DAL content, with the introduction
-    of multiple lags. *)
+    of multiple lags. 
+
+    Setup:
+    - consensus_threshold_size = consensus_committee_size * 2/3.
+    - Two baker processes run in parallel:
+        baker_a: bootstrap1, bootstrap2 (~2/5 of committee)
+        baker_b: bootstrap3, bootstrap4 (~2/5 of committee)
+    - Together they control ~4/5 > 2/3 of the committee, so the chain
+      advances normally.
+    - After the publication phase, we terminate baker_b for a few seconds.
+      With only baker_a's ~2/5 of attestations, the threshold cannot be
+      reached, so no round 0 block can be proposed at the next level.
+    - We restart baker_b as baker_b2; the chain advances at round > 0.
+    - This forces the baker to reattest at a higher round for the
+      current level, but it must NOT reattest at a later lag for the
+      same published_level. *)
 let test_no_redundant_dal_attestations protocol parameters _cryptobox node
     client dal_node =
   let client = Client.with_dal_node client ~dal_node in
   let attestation_lags = parameters.Dal.Parameters.attestation_lags in
+  let min_lag = List.hd attestation_lags in
   let max_lag = parameters.attestation_lag in
-  let all_delegates =
-    Account.Bootstrap.keys |> Array.to_list
-    |> List.map (fun key -> key.Account.alias)
-  in
   let slot_size = parameters.Dal.Parameters.cryptobox.slot_size in
   let slot_index = 0 in
 
-  let* baker =
+  let delegates_a =
+    [Account.Bootstrap.keys.(0).alias; Account.Bootstrap.keys.(1).alias]
+  in
+  let delegates_b =
+    [Account.Bootstrap.keys.(2).alias; Account.Bootstrap.keys.(3).alias]
+  in
+
+  let run_baker delegates =
     let dal_node_rpc_endpoint = Dal_node.as_rpc_endpoint dal_node in
     Agnostic_baker.init
       ~event_sections_levels:[(Protocol.name protocol ^ ".baker", `Debug)]
       ~dal_node_rpc_endpoint
-      ~delegates:all_delegates
+      ~delegates
       ~state_recorder:true
       node
       client
@@ -12639,6 +12658,11 @@ let test_no_redundant_dal_attestations protocol parameters _cryptobox node
 
   let* first_level = next_level node in
   let max_level = first_level + 3 in
+
+  (* Both bakers run in parallel, covering the publish window. *)
+  let* baker_a = run_baker delegates_a in
+  let* baker_b = run_baker delegates_b in
+
   let rec publish_slots level =
     if level > max_level then unit
     else
@@ -12647,7 +12671,7 @@ let test_no_redundant_dal_attestations protocol parameters _cryptobox node
         Helpers.publish_and_store_slot
           client
           dal_node
-          Account.Bootstrap.keys.(level mod Array.length Account.Bootstrap.keys)
+          Account.Bootstrap.keys.(level mod 4)
           ~index:slot_index
           (Helpers.make_slot ~slot_size slot_content)
       in
@@ -12656,9 +12680,18 @@ let test_no_redundant_dal_attestations protocol parameters _cryptobox node
   in
   let* () = publish_slots first_level in
 
-  let last_level = max_level + max_lag + 1 in
+  let* _ = Node.wait_for_level node (max_level + min_lag) in
+
+  let* () = Agnostic_baker.terminate baker_b in
+
+  Log.info "Sleep to have a high round block, then restart baker" ;
+  let* () = Lwt_unix.sleep 10. in
+  let* baker_b2 = run_baker delegates_b in
+
+  let last_level = max_level + max_lag in
   let* _ = Node.wait_for_level node last_level in
-  let* () = Agnostic_baker.terminate baker in
+  let* () = Agnostic_baker.terminate baker_a in
+  let* () = Agnostic_baker.terminate baker_b2 in
 
   (* Maps (published_level, slot_index) -> (first_consensus_level, first_lag_index). *)
   let first_seen : (int * int, int * int) Hashtbl.t = Hashtbl.create 64 in
@@ -12895,6 +12928,8 @@ let register ~protocols =
     ~tags:["baker"; "dal"; "attestation"; "redundant"; "multi_lag"]
     ~operator_profiles:[0]
     ~activation_timestamp:Now
+    ~consensus_committee_size:256
+    ~consensus_threshold_size:171 (* 2/3 * 256 *)
     "No redundant DAL attestations with multi-lag"
     test_no_redundant_dal_attestations
     (List.filter (fun p -> Protocol.number p >= 025) protocols) ;
