@@ -11842,12 +11842,14 @@ let use_mockup_node_for_getting_attestable_slots protocol dal_parameters
       call l1_node
       @@ get_chain_block_metadata ~block:(string_of_int attested_level) ())
   in
-  let number_of_lags = List.length dal_parameters.attestation_lags in
   let dal_attestation =
     Option.map
       (fun str ->
-        (Dal.Slot_availability.decode protocol dal_parameters str).(number_of_lags
-                                                                    - 1))
+        let per_lag =
+          Dal.Slot_availability.decode protocol dal_parameters str
+        in
+        Array.init number_of_slots (fun slot_index ->
+            Array.exists (fun lag_array -> lag_array.(slot_index)) per_lag))
       dal_attestation
   in
   let expected_attestation = expected_attestation dal_parameters [0] in
