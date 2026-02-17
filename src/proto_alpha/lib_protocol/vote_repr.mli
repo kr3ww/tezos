@@ -35,3 +35,38 @@ val ballot_encoding : ballot Data_encoding.t
 val equal_ballot : ballot -> ballot -> bool
 
 val pp_ballot : Format.formatter -> ballot -> unit
+
+(** Governance participation choice for delegates.
+    [Opt_out] excludes the delegate from governance voting.
+    [Opt_in] includes the delegate in governance voting (re-joins). *)
+type governance_participation = Opt_out | Opt_in
+
+(** Encoding for {!governance_participation}. *)
+val governance_participation_encoding : governance_participation Data_encoding.t
+
+(** Pretty-printer for {!governance_participation}. *)
+val pp_governance_participation :
+  Format.formatter -> governance_participation -> unit
+
+(** String representation of {!governance_participation}. *)
+val governance_participation_to_string : governance_participation -> string
+
+(** Status stored for delegates who have changed their governance participation.
+    Delegates not in storage are participating (the default).
+    
+    - [Opted_out]: Delegate is currently opted out of governance
+    - [Pending_opt_out]: Delegate will opt out at end of current voting period
+    - [Pending_opt_in]: Delegate is opted out but will rejoin at end of current
+      voting period
+    
+    Note: The presence of a [Pending_*] entry implicitly indicates the delegate
+    has already submitted a governance participation operation this period,
+    since pending states are resolved at each period boundary. *)
+type governance_participation_status =
+  | Opted_out
+  | Pending_opt_out
+  | Pending_opt_in
+
+(** Encoding for {!governance_participation_status}. *)
+val governance_participation_status_encoding :
+  governance_participation_status Data_encoding.t
