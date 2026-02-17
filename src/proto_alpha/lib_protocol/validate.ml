@@ -141,20 +141,30 @@ type voting_state = {
   ballots_seen : Operation_hash.t Signature.Public_key_hash.Map.t;
       (** To each delegate that has submitted a ballot in a previously
           validated operation, associates the hash of this operation.  *)
+  governance_participation_seen :
+    Operation_hash.t Signature.Public_key_hash.Map.t;
+      (** To each delegate that has submitted a governance participation
+          operation in a previously validated operation, associates the
+          hash of this operation. *)
 }
 
 let voting_state_encoding =
   let open Data_encoding in
   def "voting_state"
   @@ conv
-       (fun {proposals_seen; ballots_seen} -> (proposals_seen, ballots_seen))
-       (fun (proposals_seen, ballots_seen) -> {proposals_seen; ballots_seen})
-       (obj2
+       (fun {proposals_seen; ballots_seen; governance_participation_seen} ->
+         (proposals_seen, ballots_seen, governance_participation_seen))
+       (fun (proposals_seen, ballots_seen, governance_participation_seen) ->
+         {proposals_seen; ballots_seen; governance_participation_seen})
+       (obj3
           (req
              "proposals_seen"
              (Signature.Public_key_hash.Map.encoding Operation_hash.encoding))
           (req
              "ballots_seen"
+             (Signature.Public_key_hash.Map.encoding Operation_hash.encoding))
+          (req
+             "governance_participation_seen"
              (Signature.Public_key_hash.Map.encoding Operation_hash.encoding)))
 
 module Double_baking_evidence_map = struct
@@ -466,6 +476,7 @@ let empty_voting_state =
   {
     proposals_seen = Signature.Public_key_hash.Map.empty;
     ballots_seen = Signature.Public_key_hash.Map.empty;
+    governance_participation_seen = Signature.Public_key_hash.Map.empty;
   }
 
 let empty_operation_conflict_state =
@@ -1847,6 +1858,145 @@ module Voting = struct
       Signature.Public_key_hash.Map.remove source vs.voting_state.ballots_seen
     in
     {vs with voting_state = {vs.voting_state with ballots_seen}}
+
+  (* Governance participation validation *)
+
+  let check_governance_participation_source_is_registered ctxt source =
+    let open Lwt_result_syntax in
+    let*! is_registered = Delegate.registered ctxt source in
+    fail_unless
+      is_registered
+      (Governance_participation_from_unregistered_delegate source)
+
+  let check_source_has_not_already_submitted_governance_participation ctxt
+      source =
+    let open Lwt_result_syntax in
+    let* has_submitted =
+      Vote.has_submitted_governance_participation_this_period ctxt source
+    in
+    fail_when has_submitted Already_submitted_governance_participation
+
+  let check_governance_participation_not_redundant ctxt source participation =
+    let open Lwt_result_syntax in
+    let* status_opt = Vote.get_governance_participation_status ctxt source in
+    match (participation, status_opt) with
+    | Vote.Opt_out, Some (Vote.Opted_out | Vote.Pending_opt_out) ->
+        tzfail (Redundant_governance_participation (source, Vote.Opt_out))
+    | Vote.Opt_in, (None | Some Vote.Pending_opt_in) ->
+        tzfail (Redundant_governance_participation (source, Vote.Opt_in))
+    | _ -> return_unit
+
+  (** Check that a Governance_participation operation can be safely applied.
+
+      @return [Error Governance_participation_from_unregistered_delegate] if
+      the source is not a registered delegate.
+
+      @return [Error Wrong_voting_period_index] if the operation's period
+      and the current period in the {!type:context} do not have the same
+      index.
+
+      @return [Error Already_submitted_governance_participation] if the
+      source has already submitted a governance participation operation
+      during the current voting period.
+
+      @return [Error Redundant_governance_participation] if the source is
+      already in the requested participation state (already opted out for
+      opt-out, or already participating for opt-in).
+
+      @return [Error Operation.Missing_signature] or [Error
+      Operation.Invalid_signature] if the operation is unsigned or
+      incorrectly signed. *)
+  let check_governance_participation vi ~check_signature
+      (operation : Kind.governance_participation operation) =
+    let open Lwt_result_syntax in
+    let (Single (Governance_participation {source; period; participation})) =
+      operation.protocol_data.contents
+    in
+    let* () =
+      check_governance_participation_source_is_registered vi.ctxt source
+    in
+    let* current_period = Voting_period.get_current vi.ctxt in
+    let*? () = check_period_index ~expected:current_period.index period in
+    let* () =
+      check_source_has_not_already_submitted_governance_participation
+        vi.ctxt
+        source
+    in
+    let* () =
+      check_governance_participation_not_redundant vi.ctxt source participation
+    in
+    let*! pk =
+      if check_signature then
+        Lwt.map Option.some (Contract.get_manager_key vi.ctxt source)
+      else Lwt.return_none
+    in
+    let check_signature =
+      match pk with
+      | Some pk ->
+          [
+            (fun () ->
+              Result.map_e
+                (fun pk ->
+                  Operation.check_signature vi.ctxt pk vi.chain_id operation)
+                pk);
+          ]
+      | None -> []
+    in
+    return check_signature
+
+  (** Check that a Governance_participation operation is compatible with
+      previously validated operations in the current block/mempool.
+
+      @return [Error Operation_conflict] if the current block/mempool
+      already contains a Governance_participation operation from the
+      same source. *)
+  let check_governance_participation_conflict vs oph
+      (operation : Kind.governance_participation operation) =
+    let (Single (Governance_participation {source; _})) =
+      operation.protocol_data.contents
+    in
+    match
+      Signature.Public_key_hash.Map.find_opt
+        source
+        vs.voting_state.governance_participation_seen
+    with
+    | None -> ok_unit
+    | Some existing ->
+        Error (Operation_conflict {existing; new_operation = oph})
+
+  let wrap_governance_participation_conflict = function
+    | Ok () -> ok_unit
+    | Error conflict ->
+        result_error (Conflicting_governance_participation conflict)
+
+  let add_governance_participation vs oph
+      (operation : Kind.governance_participation operation) =
+    let (Single (Governance_participation {source; _})) =
+      operation.protocol_data.contents
+    in
+    let governance_participation_seen =
+      Signature.Public_key_hash.Map.add
+        source
+        oph
+        vs.voting_state.governance_participation_seen
+    in
+    let voting_state = {vs.voting_state with governance_participation_seen} in
+    {vs with voting_state}
+
+  let remove_governance_participation vs
+      (operation : Kind.governance_participation operation) =
+    let (Single (Governance_participation {source; _})) =
+      operation.protocol_data.contents
+    in
+    let governance_participation_seen =
+      Signature.Public_key_hash.Map.remove
+        source
+        vs.voting_state.governance_participation_seen
+    in
+    {
+      vs with
+      voting_state = {vs.voting_state with governance_participation_seen};
+    }
 end
 
 module Anonymous = struct
@@ -3783,6 +3933,8 @@ let check_operation ?(check_signature = true) info (type kind)
   | Single (Proposals _) ->
       Voting.check_proposals info ~check_signature operation
   | Single (Ballot _) -> Voting.check_ballot info ~check_signature operation
+  | Single (Governance_participation _) ->
+      Voting.check_governance_participation info ~check_signature operation
   | Single (Activate_account _) ->
       Anonymous.check_activate_account info operation |> no_pending_checks
   | Single (Double_consensus_operation_evidence _) ->
@@ -3844,6 +3996,11 @@ let check_operation_conflict (type kind) operation_conflict_state oph
       Voting.check_proposals_conflict operation_conflict_state oph operation
   | Single (Ballot _) ->
       Voting.check_ballot_conflict operation_conflict_state oph operation
+  | Single (Governance_participation _) ->
+      Voting.check_governance_participation_conflict
+        operation_conflict_state
+        oph
+        operation
   | Single (Activate_account _) ->
       Anonymous.check_activate_account_conflict
         operation_conflict_state
@@ -3903,6 +4060,8 @@ let add_valid_operation operation_conflict_state oph (type kind)
       Voting.add_proposals operation_conflict_state oph operation
   | Single (Ballot _) ->
       Voting.add_ballot operation_conflict_state oph operation
+  | Single (Governance_participation _) ->
+      Voting.add_governance_participation operation_conflict_state oph operation
   | Single (Activate_account _) ->
       Anonymous.add_activate_account operation_conflict_state oph operation
   | Single (Double_consensus_operation_evidence _) ->
@@ -3949,6 +4108,8 @@ let remove_operation operation_conflict_state (type kind)
   | Single (Proposals _) ->
       Voting.remove_proposals operation_conflict_state operation
   | Single (Ballot _) -> Voting.remove_ballot operation_conflict_state operation
+  | Single (Governance_participation _) ->
+      Voting.remove_governance_participation operation_conflict_state operation
   | Single (Activate_account _) ->
       Anonymous.remove_activate_account operation_conflict_state operation
   | Single (Double_consensus_operation_evidence _) ->
@@ -4079,6 +4240,23 @@ let validate_operation ?(check_signature = true)
             |> wrap_ballot_conflict
           in
           let operation_state = add_ballot operation_state oph operation in
+          return {info; operation_state; block_state}
+      | Single (Governance_participation _) ->
+          let open Voting in
+          let* pending_checks =
+            check_governance_participation info ~check_signature operation
+          in
+          let*? () = resolve_checks pending_checks in
+          let*? () =
+            check_governance_participation_conflict
+              operation_state
+              oph
+              operation
+            |> wrap_governance_participation_conflict
+          in
+          let operation_state =
+            add_governance_participation operation_state oph operation
+          in
           return {info; operation_state; block_state}
       | Single (Activate_account _) ->
           let open Anonymous in

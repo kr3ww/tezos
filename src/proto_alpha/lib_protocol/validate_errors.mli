@@ -125,6 +125,13 @@ module Voting : sig
     | Already_submitted_a_ballot
     | Ballot_from_unregistered_delegate of Signature.Public_key_hash.t
     | Conflicting_ballot of operation_conflict
+    | (* Governance participation errors *)
+        Governance_participation_from_unregistered_delegate of
+        Signature.Public_key_hash.t
+    | Already_submitted_governance_participation
+    | Redundant_governance_participation of
+        Signature.Public_key_hash.t * Vote.governance_participation
+    | Conflicting_governance_participation of operation_conflict
 end
 
 (** Errors that may arise while validating an anonymous operation. *)
