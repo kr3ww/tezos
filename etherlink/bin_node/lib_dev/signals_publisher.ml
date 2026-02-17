@@ -187,11 +187,20 @@ module Worker = struct
             ~smart_rollup_address:state.smart_rollup_address
         in
         let () = Metrics.record_signals_sent signals in
-        Rollup_services.publish
-          ~keep_alive:false
-          ~rollup_node_endpoint:state.rollup_node_endpoint
-          ~timeout:state.rollup_node_endpoint_timeout
-          [payload])
+        let*! publish_result =
+          Rollup_services.publish
+            ~keep_alive:false
+            ~rollup_node_endpoint:state.rollup_node_endpoint
+            ~timeout:state.rollup_node_endpoint_timeout
+            [payload]
+        in
+        match publish_result with
+        | Ok () -> return_unit
+        | Error errs ->
+            let*! () =
+              Signals_publisher_events.signal_publish_failed ~signals
+            in
+            Lwt.return (Error errs))
 end
 
 type worker = Worker.infinite Worker.queue Worker.t
@@ -212,9 +221,15 @@ module Handlers = struct
   let on_launch _w () (parameters : Types.parameters) =
     Types.of_parameters parameters
 
-  let on_error (type a b) _w _st (_r : (a, b) Request.t) (_errs : b) :
+  let on_error (type a b) _w _st (r : (a, b) Request.t) (_errs : b) :
       [`Continue | `Shutdown] tzresult Lwt.t =
-    Lwt_result_syntax.return `Continue
+    let open Lwt_result_syntax in
+    let*! () =
+      match r with
+      | Request.New_rollup_node_block {finalized_level} ->
+          Signals_publisher_events.request_failed ~finalized_level
+    in
+    return `Continue
 
   let on_completion _ _ _ _ = Lwt.return_unit
 

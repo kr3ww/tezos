@@ -89,3 +89,31 @@ let signal_signed ~signals ~smart_rollup_address =
 
 let report_ready_operations ~operations ~ready_operations =
   emit report_ready_operations (operations, ready_operations)
+
+let signal_publish_failed =
+  declare_1
+    ~section
+    ~name:"signal_publisher_publish_failed"
+    ~msg:
+      "failed to publish DAL import signal for slots: {signals} (slot_index, \
+       published_level)"
+    ~level:Error
+    ( "signals",
+      Data_encoding.(
+        list (obj2 (req "slot_index" uint8) (req "published_level" int32))) )
+    ~pp1:
+      Format.(
+        pp_print_list ~pp_sep:pp_print_space (fun fmt (k, v) ->
+            fprintf fmt "(%d, %ld)" k v))
+
+let request_failed =
+  declare_1
+    ~section
+    ~name:"signal_publisher_request_failed"
+    ~msg:"signal publisher request failed at finalized level {finalized_level}"
+    ~level:Error
+    ("finalized_level", Data_encoding.int32)
+
+let signal_publish_failed ~signals = emit signal_publish_failed signals
+
+let request_failed ~finalized_level = emit request_failed finalized_level

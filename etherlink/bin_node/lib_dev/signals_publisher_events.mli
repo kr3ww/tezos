@@ -46,3 +46,12 @@ val signal_signed :
     the currrently injected DAL operations. *)
 val report_ready_operations :
   operations:int -> ready_operations:int -> unit Lwt.t
+
+(** [signal_publish_failed ~signals] reports that the publication of
+    DAL import signals failed. [signals] are pairs of (slot_index,
+    published_level). *)
+val signal_publish_failed : signals:(int * int32) list -> unit Lwt.t
+
+(** [request_failed ~finalized_level] reports that a signal publisher
+    request failed at the given [finalized_level]. *)
+val request_failed : finalized_level:int32 -> unit Lwt.t
