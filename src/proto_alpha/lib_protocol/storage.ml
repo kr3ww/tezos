@@ -1678,6 +1678,19 @@ module Vote = struct
 
         let encoding = Vote_repr.ballot_encoding
       end)
+
+  module Governance_participation_status =
+    Make_indexed_data_storage
+      (Make_subcontext (Registered) (Raw_context)
+         (struct
+           let name = ["governance_participation_status"]
+         end))
+         (Public_key_hash_index)
+      (struct
+        type t = Vote_repr.governance_participation_status
+
+        let encoding = Vote_repr.governance_participation_status_encoding
+      end)
 end
 
 module type FOR_CYCLE = sig
