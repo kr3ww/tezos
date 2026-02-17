@@ -1060,6 +1060,25 @@ let submit_ballot ?dry_run ?verbose_signing (cctxt : #full) ~chain ~block
     contents
     ?verbose_signing
 
+let submit_governance_participation ?dry_run ?verbose_signing (cctxt : #full)
+    ~chain ~block ?confirmations ~src_sk source participation =
+  let open Lwt_result_syntax in
+  let* {voting_period = {index; _}; _} =
+    Alpha_services.Voting.successor_period cctxt (chain, block)
+  in
+  let contents =
+    Single (Governance_participation {source; period = index; participation})
+  in
+  Injection.inject_operation
+    cctxt
+    ~chain
+    ~block
+    ?confirmations
+    ?dry_run
+    ~src_sk
+    contents
+    ?verbose_signing
+
 let pp_operation formatter (a : Alpha_block_services.operation) =
   match (a.receipt, a.protocol_data) with
   | Receipt (Apply_results.Operation_metadata omd), Operation_data od -> (
