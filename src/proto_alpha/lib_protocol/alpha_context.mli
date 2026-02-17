@@ -78,6 +78,9 @@ module Internal_for_authenticator : sig
   val find_authenticator :
     context -> implicit_hash -> authenticator option tzresult Lwt.t
 
+  val init_authenticator :
+    context -> implicit_hash -> authenticator -> context tzresult Lwt.t
+
   val find_key :
     context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
 end

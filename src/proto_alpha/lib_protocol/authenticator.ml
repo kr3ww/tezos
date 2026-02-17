@@ -24,6 +24,12 @@ let get_for_validate ctxt address reveal_opt =
           in
           return (Single_pk pk))
 
+let gas_cost_for_bls_proof bls_pk =
+  let open Saturation_repr.Syntax in
+  let size = Bls.Public_key.size bls_pk in
+  Operation_costs.serialization_cost size
+  + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo Bls size
+
 let check_bls_proof_for_manager_pk remaining_gas source
     (public_key : Signature.Public_key.t) proof =
   let open Result_syntax in
@@ -31,19 +37,21 @@ let check_bls_proof_for_manager_pk remaining_gas source
   match (public_key, proof) with
   | Bls _bls_public_key, None ->
       tzfail (Missing_bls_proof {kind = Manager_pk; source; public_key})
-  | Bls bls_public_key, Some _ ->
+  | Bls bls_public_key, Some proof ->
       (* Compute the gas cost to encode the manager public key and
            check the proof. *)
-      let gas_cost_for_sig_check =
-        let open Saturation_repr.Syntax in
-        let size = Bls.Public_key.size bls_public_key in
-        Operation_costs.serialization_cost size
-        + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo Bls size
-      in
       let* (_ : Gas.Arith.fp) =
         record_trace
           Insufficient_gas_for_manager
-          (Gas.consume_from (Gas.Arith.fp remaining_gas) gas_cost_for_sig_check)
+          (Gas.consume_from
+             (Gas.Arith.fp remaining_gas)
+             (gas_cost_for_bls_proof bls_public_key))
+      in
+      let* () =
+        error_unless
+          (Signature.pop_verify bls_public_key (Bls.to_bytes proof))
+          (Validate_errors.Manager.Incorrect_bls_proof
+             {kind = Manager_pk; public_key; proof})
       in
       return_unit
   | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _proof ->
@@ -140,11 +148,47 @@ let validate_reveal ctxt remaining_gas address reveal =
       in
       return_unit
 
-let apply_reveal ctxt address auth =
-  (* We use [init] to fail if the storage entry already exists,
-     because this should not be possible: [validate_reveal] should
-     have failed. *)
-  Storage.Contract.Authenticator.init ctxt (Contract_repr.Implicit address) auth
+let apply_reveal ~ctxt ~ctxt_before_op address reveal =
+  let open Lwt_result_syntax in
+  let open Apply_results in
+  match reveal with
+  | Old_reveal {public_key; proof = _} ->
+      (* Note: made some assumptions that need to be discussed:
+         - Contract.must_be_allocated is no longer needed since pipelining
+         - BLS proof is checked during validation and not application *)
+
+      (* Consume gas for BLS proof check (the check itself has been done in validate) *)
+      let* ctxt =
+        match public_key with
+        | Bls bls_pk ->
+            let*? ctxt = Gas.consume ctxt (gas_cost_for_bls_proof bls_pk) in
+            return ctxt
+        | _ -> return ctxt
+      in
+      let* ctxt =
+        Contract.reveal_manager_key
+          ~check_consistency:false
+          ctxt
+          (tmp_of_implicit_hash address)
+          public_key
+      in
+      return
+        ( ctxt,
+          Old_reveal_result
+            {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
+          [] )
+  | Tzx_reveal {auth; vanity = _} ->
+      (* We use [init] rather than [add] to fail if the storage entry
+         already exists, because this should not be possible:
+         {!validate_reveal} should have failed. *)
+      let* ctxt =
+        Internal_for_authenticator.init_authenticator ctxt address auth
+      in
+      return
+        ( ctxt,
+          Tzx_reveal_result
+            {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
+          [] )
 
 (* type input = {chain_id : Chain_id.t; signature : signature} *)
 

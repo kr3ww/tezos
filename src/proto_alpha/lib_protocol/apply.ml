@@ -980,6 +980,7 @@ let apply_manager_operation : type kind.
     (* See the comment above [fixed_gas_cost] in the
        {!Validate.check_contents} function. *)
     let fixed_gas_cost =
+      (*TODO: update this*)
       let manager_op_cost = Michelson_v1_gas.Cost_of.manager_operation in
       match consume_gas_for_sig_check with
       | None -> manager_op_cost
@@ -1000,61 +1001,15 @@ let apply_manager_operation : type kind.
       Script.Always
     in
     match operation with
-    | Reveal (Old_reveal {public_key; proof}) ->
-        (* TODO #2603
-
-           Even if [precheck_manager_contents] has already asserted that
-           the implicit contract is allocated, we must re-do this check in
-           case the manager has been emptied while collecting fees. This
-           should be solved by forking out [validate_operation] from
-           [apply_operation]. *)
-        let* () = Contract.must_be_allocated ctxt source_contract in
-        (* Check proof *)
-        let* ctxt =
-          match (public_key, proof) with
-          | Bls bls_public_key, Some proof ->
-              let*? ctxt =
-                let gas_cost_for_sig_check =
-                  let open Saturation_repr.Syntax in
-                  let size = Bls.Public_key.size bls_public_key in
-                  Operation_costs.serialization_cost size
-                  + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-                      Bls
-                      size
-                in
-                Gas.consume ctxt gas_cost_for_sig_check
-              in
-              let* () =
-                fail_unless
-                  (Signature.pop_verify bls_public_key (Bls.to_bytes proof))
-                  (Validate_errors.Manager.Incorrect_bls_proof
-                     {kind = Manager_pk; public_key; proof})
-              in
-              return ctxt
-          | _, _ -> return ctxt
-        in
-        (* TODO tezos/tezos#3070
-
-           We have already asserted the consistency of the supplied public
-           key during precheck, so we avoid re-checking that precondition
-           with [?check_consistency=false]. This optional parameter is
-           temporary, to avoid breaking compatibility with external legacy
-           usage of [Contract.reveal_manager_key]. However, the pattern of
-           using [Contract.check_public_key] and this usage of
-           [Contract.reveal_manager_key] should become the standard. *)
-        let* ctxt =
-          Contract.reveal_manager_key
-            ~check_consistency:false
-            ctxt
-            source
-            public_key
-        in
-        return
-          ( ctxt,
-            (Old_reveal_result
-               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt}
-              : kind successful_manager_operation_result),
-            [] )
+    | Reveal reveal ->
+        (Authenticator.apply_reveal
+           ~ctxt
+           ~ctxt_before_op
+           (tmp_to_implicit_hash source)
+           reveal
+          : (_ * kind Apply_results.successful_manager_operation_result * _)
+            tzresult
+            Lwt.t)
     | Transaction {amount; parameters; destination = Implicit pkh; entrypoint}
       ->
         let*? parameters, ctxt =
@@ -1831,7 +1786,8 @@ let burn_manager_storage_fees : type kind.
             ~payer
         in
         (ctxt, storage_limit, Origination_result origination_result)
-    | Reveal_result _ | Delegation_result _ ->
+    | Old_reveal_result _ | Tzx_reveal_result _ | Update_authenticator_result _
+    | Delegation_result _ ->
         return (ctxt, storage_limit, smopr)
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in

@@ -311,6 +311,12 @@ module Internal_for_authenticator = struct
       ctxt
       (Contract_repr.Implicit (tmp_of_implicit_hash address))
 
+  let init_authenticator ctxt address auth =
+    Storage.Contract.Authenticator.init
+      ctxt
+      (Contract_repr.Implicit (tmp_of_implicit_hash address))
+      auth
+
   let find_key ctxt address =
     Storage.Contract.Manager.find
       ctxt
