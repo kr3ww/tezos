@@ -108,6 +108,8 @@ module Kind : sig
 
   type ballot = Ballot_kind
 
+  type governance_participation = Governance_participation_kind
+
   type reveal = Reveal_kind
 
   type transaction = Transaction_kind
@@ -363,6 +365,15 @@ and _ contents =
       ballot : Vote_repr.ballot;
     }
       -> Kind.ballot contents
+  (* Governance_participation: Allows delegates to opt out of or opt back
+     into protocol governance. Opted-out delegates are excluded from voting
+     power calculations and cannot submit proposals or ballots. *)
+  | Governance_participation : {
+      source : Signature.Public_key_hash.t;
+      period : int32;
+      participation : Vote_repr.governance_participation;
+    }
+      -> Kind.governance_participation contents
   (* [Drain_delegate { consensus_key ; delegate ; destination }]
      transfers the spendable balance of the [delegate] to [destination]
      when [consensus_key] is the active consensus key of [delegate].. *)
@@ -785,6 +796,8 @@ module Encoding : sig
   val proposals_case : Kind.proposals case
 
   val ballot_case : Kind.ballot case
+
+  val governance_participation_case : Kind.governance_participation case
 
   val drain_delegate_case : Kind.drain_delegate case
 

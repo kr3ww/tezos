@@ -2828,6 +2828,15 @@ module Vote : sig
 
   val pp_ballot : Format.formatter -> ballot -> unit
 
+  (** Governance participation choice for delegates. *)
+  type governance_participation = Opt_out | Opt_in
+
+  val governance_participation_encoding :
+    governance_participation Data_encoding.t
+
+  val pp_governance_participation :
+    Format.formatter -> governance_participation -> unit
+
   type delegate_info = {
     voting_power : Int64.t option;
     current_ballot : ballot option;
@@ -4874,6 +4883,8 @@ module Kind : sig
 
   type ballot = Ballot_kind
 
+  type governance_participation = Governance_participation_kind
+
   type reveal = Reveal_kind
 
   type transaction = Transaction_kind
@@ -5060,6 +5071,12 @@ and _ contents =
       ballot : Vote.ballot;
     }
       -> Kind.ballot contents
+  | Governance_participation : {
+      source : public_key_hash;
+      period : int32;
+      participation : Vote.governance_participation;
+    }
+      -> Kind.governance_participation contents
   | Drain_delegate : {
       consensus_key : Signature.Public_key_hash.t;
       delegate : Signature.Public_key_hash.t;
@@ -5328,6 +5345,8 @@ module Operation : sig
     val proposals_case : Kind.proposals case
 
     val ballot_case : Kind.ballot case
+
+    val governance_participation_case : Kind.governance_participation case
 
     val drain_delegate_case : Kind.drain_delegate case
 

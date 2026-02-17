@@ -72,6 +72,8 @@ module Kind = struct
 
   type ballot = Ballot_kind
 
+  type governance_participation = Governance_participation_kind
+
   type reveal = Reveal_kind
 
   type transaction = Transaction_kind
@@ -365,6 +367,12 @@ and _ contents =
       ballot : Vote_repr.ballot;
     }
       -> Kind.ballot contents
+  | Governance_participation : {
+      source : Signature.Public_key_hash.t;
+      period : int32;
+      participation : Vote_repr.governance_participation;
+    }
+      -> Kind.governance_participation contents
   | Drain_delegate : {
       consensus_key : Signature.Public_key_hash.t;
       delegate : Signature.Public_key_hash.t;
@@ -1460,6 +1468,29 @@ module Encoding = struct
             Ballot {source; period; proposal; ballot});
       }
 
+  let governance_participation_case =
+    Case
+      {
+        tag = 7;
+        name = "governance_participation";
+        encoding =
+          obj3
+            (req "source" Signature.Public_key_hash.encoding)
+            (req "period" int32)
+            (req "participation" Vote_repr.governance_participation_encoding);
+        select =
+          (function
+          | Contents (Governance_participation _ as op) -> Some op
+          | _ -> None);
+        proj =
+          (function
+          | Governance_participation {source; period; participation} ->
+              (source, period, participation));
+        inj =
+          (fun (source, period, participation) ->
+            Governance_participation {source; period; participation});
+      }
+
   let drain_delegate_case =
     Case
       {
@@ -1685,6 +1716,7 @@ module Encoding = struct
       PCase activate_account_case;
       PCase proposals_case;
       PCase ballot_case;
+      PCase governance_participation_case;
       PCase reveal_case;
       PCase transaction_case;
       PCase origination_case;
@@ -2037,6 +2069,7 @@ let acceptable_pass (op : packed_operation) =
   | Single (Attestations_aggregate _) -> Some consensus_pass
   | Single (Proposals _) -> Some voting_pass
   | Single (Ballot _) -> Some voting_pass
+  | Single (Governance_participation _) -> Some voting_pass
   | Single (Seed_nonce_revelation _) -> Some anonymous_pass
   | Single (Vdf_revelation _) -> Some anonymous_pass
   | Single (Double_consensus_operation_evidence _) -> Some anonymous_pass
@@ -2133,7 +2166,8 @@ let check_signature (type kind) encoding key chain_id (op : kind operation) =
         | Single (Preattestation _) -> to_watermark (Preattestation chain_id)
         | Single (Attestation _) -> to_watermark (Attestation chain_id)
         | Single
-            ( Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
+            ( Failing_noop _ | Proposals _ | Ballot _
+            | Governance_participation _ | Seed_nonce_revelation _
             | Vdf_revelation _ | Double_consensus_operation_evidence _
             | Double_baking_evidence _ | Dal_entrapment_evidence _
             | Activate_account _ | Drain_delegate _ | Manager_operation _
@@ -2239,6 +2273,8 @@ let equal_contents_kind : type a b. a contents -> b contents -> (a, b) eq option
   | Proposals _, _ -> None
   | Ballot _, Ballot _ -> Some Eq
   | Ballot _, _ -> None
+  | Governance_participation _, Governance_participation _ -> Some Eq
+  | Governance_participation _, _ -> None
   | Drain_delegate _, Drain_delegate _ -> Some Eq
   | Drain_delegate _, _ -> None
   | Failing_noop _, Failing_noop _ -> Some Eq
@@ -2651,6 +2687,8 @@ let weight_of : packed_operation -> operation_weight =
   | Single (Proposals {period; source; _}) ->
       W (Voting, Weight_proposals (period, source))
   | Single (Ballot {period; source; _}) ->
+      W (Voting, Weight_ballot (period, source))
+  | Single (Governance_participation {period; source; _}) ->
       W (Voting, Weight_ballot (period, source))
   | Single (Seed_nonce_revelation {level; _}) ->
       W (Anonymous, Weight_seed_nonce_revelation (Raw_level_repr.to_int32 level))
