@@ -115,7 +115,11 @@ fn generate_struct_bin_write(encoding: &StructEncoding) -> TokenStreamWithConstr
         let TokenStreamWithConstraints {
             stream,
             constraints: field_constraints,
-        } = generate_struct_field_bin_write(&field_enc.encoding);
+        } = if let Some(ref bin_write) = field_enc.bin_write_with {
+            TokenStreamWithConstraints::from(quote_spanned!(f.name.span()=> #bin_write))
+        } else {
+            generate_struct_field_bin_write(&field_enc.encoding)
+        };
         constraints.extend(field_constraints);
         stream
     });
