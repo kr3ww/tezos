@@ -2837,11 +2837,18 @@ module Vote : sig
   val pp_governance_participation :
     Format.formatter -> governance_participation -> unit
 
+  (** Governance participation status for delegates. *)
+  type governance_participation_status =
+    | Opted_out
+    | Pending_opt_out
+    | Pending_opt_in
+
   type delegate_info = {
     voting_power : Int64.t option;
     current_ballot : ballot option;
     current_proposals : Protocol_hash.t list;
     remaining_proposals : int;
+    governance_participation_status : governance_participation_status option;
   }
 
   val pp_delegate_info : Format.formatter -> delegate_info -> unit
@@ -2912,12 +2919,6 @@ module Vote : sig
   val clear_current_proposal : context -> context Lwt.t
 
   (** {3 Governance participation opt-out} *)
-
-  (** Governance participation status for delegates. *)
-  type governance_participation_status =
-    | Opted_out
-    | Pending_opt_out
-    | Pending_opt_in
 
   (** See {!Vote_storage.get_governance_participation_status}. *)
   val get_governance_participation_status :

@@ -119,6 +119,8 @@ type delegate_info = {
   current_ballot : Vote_repr.ballot option;
   current_proposals : Protocol_hash.t list;
   remaining_proposals : int;
+  governance_participation_status :
+    Vote_repr.governance_participation_status option;
 }
 
 val pp_delegate_info : Format.formatter -> delegate_info -> unit

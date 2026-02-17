@@ -71,6 +71,17 @@ val delegate_proposal_count :
   Signature.Public_key_hash.t ->
   int shell_tzresult Lwt.t
 
+(** Returns the governance participation status for a delegate.
+    The tuple is [(is_opted_out, has_pending_opt_in, has_pending_opt_out)]:
+    - [is_opted_out]: whether the delegate is currently excluded from governance
+    - [has_pending_opt_in]: whether there's a pending request to rejoin
+    - [has_pending_opt_out]: whether there's a pending request to leave *)
+val governance_participation_status :
+  'a #RPC_context.simple ->
+  'a ->
+  Signature.Public_key_hash.t ->
+  (bool * bool * bool) shell_tzresult Lwt.t
+
 module S : sig
   val path : (Updater.rpc_context, Updater.rpc_context) RPC_path.t
 
@@ -162,5 +173,14 @@ module S : sig
       unit,
       unit,
       int )
+    RPC_service.t
+
+  val governance_participation_status :
+    ( [`GET],
+      Updater.rpc_context,
+      Updater.rpc_context * public_key_hash,
+      unit,
+      unit,
+      bool * bool * bool )
     RPC_service.t
 end

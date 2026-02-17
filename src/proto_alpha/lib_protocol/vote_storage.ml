@@ -147,6 +147,8 @@ type delegate_info = {
   current_ballot : Vote_repr.ballot option;
   current_proposals : Protocol_hash.t list;
   remaining_proposals : int;
+  governance_participation_status :
+    Vote_repr.governance_participation_status option;
 }
 
 let pp_delegate_info ppf info =
@@ -162,7 +164,7 @@ let pp_delegate_info ppf info =
       | None -> ()
       | Some ballot ->
           Format.fprintf ppf "@,Current ballot: %a" Vote_repr.pp_ballot ballot) ;
-      match info.current_proposals with
+      (match info.current_proposals with
       | [] ->
           if Compare.Int.(info.remaining_proposals <> 0) then
             Format.fprintf
@@ -178,22 +180,53 @@ let pp_delegate_info ppf info =
           Format.fprintf
             ppf
             "@,Remaining proposals: %d"
-            info.remaining_proposals)
+            info.remaining_proposals) ;
+      match info.governance_participation_status with
+      | None -> ()
+      | Some Vote_repr.Opted_out ->
+          Format.fprintf ppf "@,Governance participation: opted out"
+      | Some Vote_repr.Pending_opt_out ->
+          Format.fprintf ppf "@,Governance participation: pending opt-out"
+      | Some Vote_repr.Pending_opt_in ->
+          Format.fprintf ppf "@,Governance participation: pending opt-in")
 
 let delegate_info_encoding =
   let open Data_encoding in
   conv
-    (fun {voting_power; current_ballot; current_proposals; remaining_proposals}
+    (fun {
+           voting_power;
+           current_ballot;
+           current_proposals;
+           remaining_proposals;
+           governance_participation_status;
+         }
        ->
-      (voting_power, current_ballot, current_proposals, remaining_proposals))
-    (fun (voting_power, current_ballot, current_proposals, remaining_proposals)
+      ( voting_power,
+        current_ballot,
+        current_proposals,
+        remaining_proposals,
+        governance_participation_status ))
+    (fun ( voting_power,
+           current_ballot,
+           current_proposals,
+           remaining_proposals,
+           governance_participation_status )
        ->
-      {voting_power; current_ballot; current_proposals; remaining_proposals})
-    (obj4
+      {
+        voting_power;
+        current_ballot;
+        current_proposals;
+        remaining_proposals;
+        governance_participation_status;
+      })
+    (obj5
        (opt "voting_power" int64)
        (opt "current_ballot" Vote_repr.ballot_encoding)
        (dft "current_proposals" (list Protocol_hash.encoding) [])
-       (dft "remaining_proposals" int31 0))
+       (dft "remaining_proposals" int31 0)
+       (opt
+          "governance_participation_status"
+          Vote_repr.governance_participation_status_encoding))
 
 let in_listings = Storage.Vote.Listings.mem
 
@@ -202,6 +235,9 @@ let get_listings = Storage.Vote.Listings.bindings
 let get_delegate_info ctxt delegate =
   let open Lwt_result_syntax in
   let* voting_power = Storage.Vote.Listings.find ctxt delegate in
+  let* governance_participation_status =
+    Storage.Vote.Governance_participation_status.find ctxt delegate
+  in
   match voting_power with
   | None ->
       return
@@ -210,6 +246,7 @@ let get_delegate_info ctxt delegate =
           current_proposals = [];
           current_ballot = None;
           remaining_proposals = 0;
+          governance_participation_status;
         }
   | Some _ ->
       let* period = Voting_period_storage.get_current_kind ctxt in
@@ -239,7 +276,13 @@ let get_delegate_info ctxt delegate =
         | _ -> 0
       in
       return
-        {voting_power; current_ballot; current_proposals; remaining_proposals}
+        {
+          voting_power;
+          current_ballot;
+          current_proposals;
+          remaining_proposals;
+          governance_participation_status;
+        }
 
 let get_voting_power_free ctxt owner =
   let open Lwt_result_syntax in
