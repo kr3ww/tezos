@@ -1318,6 +1318,159 @@ let test_cross_runtime_transfer_from_evm_to_kt1 =
     ~expected:(`O [("int", `String (string_of_int transfer_amount_mutez))])
     ()
 
+(** Test that a cross-runtime EVM → Michelson call correctly sets SENDER
+    and that the called contract can emit internal operations (transfers
+    to KT1, tz1, and SENDER).
+
+    1. Originate [transfer_amount.tz] as kt1_target (stores AMOUNT).
+    2. Originate [evm_michelson_cross_chain.tz] with kt1_target and tz1_target
+       in its storage, funded with 12 XTZ.
+    3. Call the cross-chain contract from EVM with 12 XTZ via the gateway.
+    4. Verify the storage message is "12 xtz received".
+    5. Verify kt1_target storage = 1_000_000 (proves code execution).
+    6. Verify tz1_target balance increased by 2 XTZ.
+    7. Verify cross-chain contract balance = 6 XTZ (12 received - 6 sent).
+    8. Verify EVM sender balance = before - 12 XTZ - gas fees. *)
+let test_cross_runtime_evm_to_michelson_call =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Cross-runtime EVM to Michelson call with internal operations"
+    ~tags:["cross_runtime"; "transfer"; "kt1"; "sender"; "internal_ops"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      protocol
+    ->
+  let source = Constant.bootstrap5 in
+  let tz1_target = Constant.bootstrap1.public_key_hash in
+  let null_address = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU" in
+  (* Step 1: Originate transfer_amount.tz as kt1_target (stores AMOUNT) *)
+  let* kt1_receiver_hex, kt1_target =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:1
+      ~script_name:["opcodes"; "transfer_amount"]
+      ~init_storage_data:"0"
+      protocol
+  in
+  (* Step 2: Originate the cross-chain contract with kt1_target and tz1_target *)
+  let init_storage =
+    sf
+      {|Pair "" (Pair "%s" (Pair "%s" "%s"))|}
+      null_address
+      kt1_target
+      tz1_target
+  in
+  let* cross_chain_hex, cross_chain_kt1 =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:2
+      ~script_name:["mini_scenarios"; "evm_michelson_cross_chain"]
+      ~init_storage_data:init_storage
+      protocol
+  in
+  Log.info
+    "Cross-chain contract: %s, KT1 receiver: %s"
+    cross_chain_kt1
+    kt1_target ;
+  let evm_sender = Eth_account.bootstrap_accounts.(0) in
+  (* Record balances before the cross-chain call *)
+  let* tez_client = tezos_client sequencer in
+  let* tz1_balance_before =
+    Client.get_balance_for ~account:tz1_target tez_client
+  in
+  let*@ evm_balance_before =
+    Rpc.get_balance ~address:evm_sender.address sequencer
+  in
+  (* Step 3: Call the cross-chain contract from EVM with 12 XTZ *)
+  let transfer_amount = Tez.of_int 12 in
+  let value = Wei.of_tez transfer_amount in
+  let* receipt =
+    call_evm_gateway
+      ~sequencer
+      ~sender:evm_sender
+      ~nonce:0
+      ~value
+      ~destination:cross_chain_kt1
+      ()
+  in
+  (* Step 4: Sync the rollup node *)
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  (* Step 5: Verify the cross-chain contract storage message *)
+  let* storage_raw =
+    read_michelson_contract_storage sc_rollup_node cross_chain_hex
+  in
+  let storage_json =
+    match storage_raw with
+    | None -> Test.fail "Storage not found for cross-chain contract"
+    | Some hex_str -> (
+        match decode_micheline_storage hex_str with
+        | None -> Test.fail "Failed to decode cross-chain contract storage"
+        | Some json -> json)
+  in
+  (* Storage: Pair "12 xtz received" (Pair SENDER (Pair kt1 tz1)) *)
+  let message =
+    JSON.(storage_json |-> "args" |=> 0 |-> "string" |> as_string)
+  in
+  Check.(
+    (message = "12 xtz received")
+      string
+      ~error_msg:"Expected storage message %R but got %L") ;
+  (* Step 6: Verify kt1_target received 1 XTZ (AMOUNT = 1_000_000) *)
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:kt1_receiver_hex
+      ~expected:(`O [("int", `String "1000000")])
+      ()
+  in
+  (* Step 7: Verify tz1_target balance increased by 2 XTZ *)
+  let* tz1_balance_after =
+    Client.get_balance_for ~account:tz1_target tez_client
+  in
+  Check.(
+    (Tez.to_mutez tz1_balance_after
+    = Tez.to_mutez tz1_balance_before + 2_000_000)
+      int
+      ~error_msg:"Expected tz1_target balance %R but got %L") ;
+  (* Step 8: Verify cross-chain contract balance.
+     Received 12 XTZ from EVM call, sent 1 + 2 + 3 = 6 XTZ via internal ops.
+     Expected remaining: 6 XTZ. *)
+  let* contract_balance =
+    Client.get_balance_for ~account:cross_chain_kt1 tez_client
+  in
+  Check.(
+    (Tez.to_mutez contract_balance = 6_000_000)
+      int
+      ~error_msg:"Expected cross-chain contract balance %R but got %L") ;
+  (* Step 9: Verify EVM sender balance = before - 12 XTZ - gas fees *)
+  let gas_fees =
+    let gas_price = receipt.effectiveGasPrice |> Z.of_int64 |> Wei.to_wei_z in
+    let gas_used = receipt.gasUsed |> Z.of_int64 in
+    Wei.(gas_price * gas_used)
+  in
+  let*@ evm_balance_after =
+    Rpc.get_balance ~address:evm_sender.address sequencer
+  in
+  Check.(
+    (evm_balance_after = Wei.(evm_balance_before - value - gas_fees))
+      Wei.typ
+      ~error_msg:"Expected EVM sender balance %R but got %L") ;
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -1325,6 +1478,7 @@ let () =
   test_transfer [Alpha] ;
   test_cross_runtime_transfer_from_evm_to_tz [Alpha] ;
   test_cross_runtime_transfer_from_evm_to_kt1 [Alpha] ;
+  test_cross_runtime_evm_to_michelson_call [Alpha] ;
   test_tezos_block_stored_after_deposit [Alpha] ;
   test_michelson_origination_and_call [Alpha] ;
   test_michelson_get_balance [Alpha] ;
