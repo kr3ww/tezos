@@ -209,6 +209,8 @@ module Vote : sig
     current_ballot : Alpha_context.Vote.ballot option;
     current_proposals : Protocol_hash.t list;
     remaining_proposals : int;
+    governance_participation_status :
+      Alpha_context.Vote.governance_participation_status option;
   }
 
   (** See {!Vote_storage.get_delegate_proposal_count}.
@@ -216,6 +218,15 @@ module Vote : sig
       Note that unlike most functions in the current module, this one
       does not call an RPC. *)
   val get_delegate_proposal_count : t -> public_key_hash -> int tzresult Lwt.t
+
+  (** See {!Vote_storage.get_governance_participation_status}.
+
+      Note that unlike most functions in the current module, this one
+      does not call an RPC. *)
+  val get_governance_participation_status :
+    t ->
+    public_key_hash ->
+    Alpha_context.Vote.governance_participation_status option tzresult Lwt.t
 end
 
 module Dal : sig

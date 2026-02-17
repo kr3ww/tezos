@@ -236,6 +236,14 @@ let assert_listings_not_empty b ~loc =
   | [] -> failwith "Unexpected empty listings (%s)" loc
   | _ -> return_unit
 
+let equal_governance_participation_status a b =
+  match (a, b) with
+  | Vote.Opted_out, Vote.Opted_out
+  | Vote.Pending_opt_out, Vote.Pending_opt_out
+  | Vote.Pending_opt_in, Vote.Pending_opt_in ->
+      true
+  | _ -> false
+
 let equal_delegate_info a b =
   Option.equal Int64.equal a.Vote.voting_power b.Vote.voting_power
   && Option.equal Vote.equal_ballot a.current_ballot b.current_ballot
@@ -244,6 +252,10 @@ let equal_delegate_info a b =
        (List.sort Protocol_hash.compare a.current_proposals)
        (List.sort Protocol_hash.compare b.current_proposals)
   && Int.equal a.remaining_proposals b.remaining_proposals
+  && Option.equal
+       equal_governance_participation_status
+       a.governance_participation_status
+       b.governance_participation_status
 
 let assert_equal_info ~loc a b =
   Assert.equal
@@ -532,6 +544,7 @@ let test_successful_vote num_delegates () =
         current_ballot = None;
         current_proposals = Protocol_hash.zero :: props;
         remaining_proposals = 0;
+        governance_participation_status = None;
       }
   in
   let* () =
@@ -543,6 +556,7 @@ let test_successful_vote num_delegates () =
         current_ballot = None;
         current_proposals = [Protocol_hash.zero];
         remaining_proposals = Constants.max_proposals_per_delegate - 1;
+        governance_participation_status = None;
       }
   in
   (* proposals are now populated *)
@@ -622,6 +636,7 @@ let test_successful_vote num_delegates () =
         current_ballot = Some Yay;
         current_proposals = [];
         remaining_proposals = 0;
+        governance_participation_status = None;
       }
   in
   (* Submitting a second ballot for [del1] fails (indeed, [del1]
@@ -2113,6 +2128,382 @@ let test_valid_ballot () =
   let* b3 = Block.bake b2 ~operation in
   observe_ballot b2 b3 operation __LOC__
 
+(** {2 Tests for governance participation (opt-out/opt-in)} *)
+
+(** Test that a delegate can opt out and the change takes effect at the end
+    of the voting period. *)
+let test_governance_opt_out () =
+  let open Lwt_result_syntax in
+  let* block, delegate = context_init1 () in
+  (* Check initial status: participating (no entry) *)
+  let delegate_pkh = Context.Contract.pkh delegate in
+  let* status =
+    Context.Vote.get_governance_participation_status (B block) delegate_pkh
+  in
+  let () = assert (Option.is_none status) in
+  (* Submit opt-out *)
+  let* operation =
+    Op.governance_participation (B block) delegate Vote.Opt_out
+  in
+  let* block = Block.bake block ~operation in
+  (* Status should be pending opt-out *)
+  let* status =
+    Context.Vote.get_governance_participation_status (B block) delegate_pkh
+  in
+  let () =
+    match status with
+    | Some Vote.Pending_opt_out -> ()
+    | _ -> Alcotest.fail "Expected Pending_opt_out status"
+  in
+  (* Bake until end of voting period *)
+  let* block = bake_until_first_block_of_next_period block in
+  (* After period change, status should be Opted_out *)
+  let* status =
+    Context.Vote.get_governance_participation_status (B block) delegate_pkh
+  in
+  let () =
+    match status with
+    | Some Vote.Opted_out -> ()
+    | _ -> Alcotest.fail "Expected Opted_out status after period change"
+  in
+  return_unit
+
+(** Test that an opted-out delegate can opt back in. *)
+let test_governance_opt_in () =
+  let open Lwt_result_syntax in
+  let* block, delegate = context_init1 () in
+  let delegate_pkh = Context.Contract.pkh delegate in
+  (* First opt out *)
+  let* operation =
+    Op.governance_participation (B block) delegate Vote.Opt_out
+  in
+  let* block = Block.bake block ~operation in
+  let* block = bake_until_first_block_of_next_period block in
+  (* Now opted out, submit opt-in *)
+  let* operation = Op.governance_participation (B block) delegate Vote.Opt_in in
+  let* block = Block.bake block ~operation in
+  (* Status should be pending opt-in *)
+  let* status =
+    Context.Vote.get_governance_participation_status (B block) delegate_pkh
+  in
+  let () =
+    match status with
+    | Some Vote.Pending_opt_in -> ()
+    | _ -> Alcotest.fail "Expected Pending_opt_in status"
+  in
+  (* Bake until end of voting period *)
+  let* block = bake_until_first_block_of_next_period block in
+  (* After period change, should be back to participating (no entry) *)
+  let* status =
+    Context.Vote.get_governance_participation_status (B block) delegate_pkh
+  in
+  let () = assert (Option.is_none status) in
+  return_unit
+
+(** Test that redundant opt-out fails. *)
+let test_redundant_opt_out () =
+  let open Lwt_result_syntax in
+  let* block, delegate = context_init1 () in
+  (* First opt out and wait for it to take effect *)
+  let* operation =
+    Op.governance_participation (B block) delegate Vote.Opt_out
+  in
+  let* block = Block.bake block ~operation in
+  let* block = bake_until_first_block_of_next_period block in
+  (* Try to opt out again - should fail *)
+  let* operation =
+    Op.governance_participation (B block) delegate Vote.Opt_out
+  in
+  let*! result = Block.bake block ~operation in
+  Assert.proto_error_with_info
+    ~loc:__LOC__
+    result
+    "Redundant governance participation"
+
+(** Test that redundant opt-in fails. *)
+let test_redundant_opt_in () =
+  let open Lwt_result_syntax in
+  let* block, delegate = context_init1 () in
+  (* Delegate is already participating, opt-in should fail *)
+  let* operation = Op.governance_participation (B block) delegate Vote.Opt_in in
+  let*! result = Block.bake block ~operation in
+  Assert.proto_error_with_info
+    ~loc:__LOC__
+    result
+    "Redundant governance participation"
+
+(** Test that a delegate can only submit one governance participation
+    operation per voting period. *)
+let test_already_submitted_governance_participation () =
+  let open Lwt_result_syntax in
+  let* block, delegate = context_init1 () in
+  (* Submit opt-out *)
+  let* operation =
+    Op.governance_participation (B block) delegate Vote.Opt_out
+  in
+  let* block = Block.bake block ~operation in
+  (* Try to submit another governance participation (opt-in to cancel) *)
+  let* operation = Op.governance_participation (B block) delegate Vote.Opt_in in
+  let*! result = Block.bake block ~operation in
+  Assert.proto_error_with_info
+    ~loc:__LOC__
+    result
+    "Already submitted governance participation"
+
+(** Test that governance participation from unregistered delegate fails. *)
+let test_governance_participation_unregistered_delegate () =
+  let open Lwt_result_syntax in
+  let* block, _delegate = context_init1 () in
+  (* Create a new unregistered account *)
+  let unregistered = Account.new_account () in
+  let contract = Contract.Implicit unregistered.pkh in
+  (* Try to submit governance participation *)
+  let* operation =
+    Op.governance_participation (B block) contract Vote.Opt_out
+  in
+  let*! result = Block.bake block ~operation in
+  Assert.proto_error_with_info
+    ~loc:__LOC__
+    result
+    "Governance participation from an unregistered delegate"
+
+(** Test that governance opt-out affects voting through a complete cycle.
+
+    This test verifies that opt-in/opt-out works correctly across multiple
+    voting periods, including the case where an opted-out delegate cannot
+    participate and then opts back in. It also tests that opt-out status
+    persists across protocol activation.
+
+    Test flow:
+    - Period 1 (Proposal): del1 opts out, all 3 delegates submit proposal
+    - Period 2 (Exploration): del1 excluded from listings, del2 and del3 vote Yay
+    - Period 3 (Cooldown): del1 opts back in (pending)
+    - Period 4 (Promotion): del1 back in listings, all 3 vote Yay
+    - Period 5 (Adoption): del3 opts out (pending), protocol activates
+    - Period 6 (Proposal): del3 excluded from listings after protocol activation *)
+let test_governance_opt_out_affects_voting () =
+  let open Lwt_result_syntax in
+  let open Alpha_context in
+  (* Use 3 delegates *)
+  let* block, delegates = context_init 3 () in
+  let del1 = WithExceptions.Option.get ~loc:__LOC__ @@ List.nth delegates 0 in
+  let del2 = WithExceptions.Option.get ~loc:__LOC__ @@ List.nth delegates 1 in
+  let del3 = WithExceptions.Option.get ~loc:__LOC__ @@ List.nth delegates 2 in
+  let pkh1 = Context.Contract.pkh del1 in
+  let pkh3 = Context.Contract.pkh del3 in
+  let proposal = protos.(0) in
+
+  (* ===== Period 1: Proposal (SUCCESS) ===== *)
+  let* () =
+    assert_period ~expected_kind:Proposal ~expected_index:0l block __LOC__
+  in
+
+  (* del1 opts out - takes effect at end of period *)
+  let* operation = Op.governance_participation (B block) del1 Vote.Opt_out in
+  let* block = Block.bake block ~operation in
+
+  (* All 3 delegates submit proposal (del1 can still participate with
+     Pending_opt_out status) *)
+  let* op1 = Op.proposals (B block) del1 [proposal] in
+  let* op2 = Op.proposals (B block) del2 [proposal] in
+  let* op3 = Op.proposals (B block) del3 [proposal] in
+  let* block = Block.bake block ~operations:[op1; op2; op3] in
+
+  (* Move to Exploration *)
+  let* block = bake_until_first_block_of_next_period block in
+  let* () =
+    assert_period ~expected_kind:Exploration ~expected_index:1l block __LOC__
+  in
+
+  (* ===== Period 2: Exploration (SUCCESS) ===== *)
+  (* del1 is now opted out, del2 and del3 are in listings. *)
+
+  (* Verify del1 is excluded from listings *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let del1_in_listings =
+    List.exists
+      (fun (pkh, _) -> Signature.Public_key_hash.(pkh = pkh1))
+      listings
+  in
+  let () = assert (not del1_in_listings) in
+
+  (* Verify del1 cannot vote (source not in vote listings) *)
+  let* () =
+    assert_validate_ballot_fails
+      ~expected_error:source_not_in_vote_listings
+      ~voter:del1
+      ~proposal
+      ~ballot:Vote.Yay
+      block
+      __LOC__
+  in
+
+  (* del2 and del3 vote Yay *)
+  let* op2 = Op.ballot (B block) del2 proposal Vote.Yay in
+  let* op3 = Op.ballot (B block) del3 proposal Vote.Yay in
+  let* block = Block.bake block ~operations:[op2; op3] in
+
+  (* Move to Cooldown (exploration passed!) *)
+  let* block = bake_until_first_block_of_next_period block in
+  let* () =
+    assert_period ~expected_kind:Cooldown ~expected_index:2l block __LOC__
+  in
+
+  (* ===== Period 3: Cooldown ===== *)
+  (* del1 opts back in - takes effect at end of period *)
+  let* operation = Op.governance_participation (B block) del1 Vote.Opt_in in
+  let* block = Block.bake block ~operation in
+
+  (* Move to Promotion *)
+  let* block = bake_until_first_block_of_next_period block in
+  let* () =
+    assert_period ~expected_kind:Promotion ~expected_index:3l block __LOC__
+  in
+
+  (* ===== Period 4: Promotion (SUCCESS) ===== *)
+  (* del1's opt-in took effect, all 3 are now in listings *)
+
+  (* Verify del1 is back in listings *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let del1_in_listings =
+    List.exists
+      (fun (pkh, _) -> Signature.Public_key_hash.(pkh = pkh1))
+      listings
+  in
+  let () = assert del1_in_listings in
+
+  (* All 3 delegates vote Yay *)
+  let* op1 = Op.ballot (B block) del1 proposal Vote.Yay in
+  let* op2 = Op.ballot (B block) del2 proposal Vote.Yay in
+  let* op3 = Op.ballot (B block) del3 proposal Vote.Yay in
+  let* block = Block.bake block ~operations:[op1; op2; op3] in
+
+  (* Move to Adoption *)
+  let* block = bake_until_first_block_of_next_period block in
+  let* () =
+    assert_period ~expected_kind:Adoption ~expected_index:4l block __LOC__
+  in
+
+  (* ===== Period 5: Adoption ===== *)
+  (* del3 opts out during Adoption - takes effect at end of period *)
+  let* operation = Op.governance_participation (B block) del3 Vote.Opt_out in
+  let* block = Block.bake block ~operation in
+
+  (* Verify del3 still in listings during Adoption (Pending_opt_out) *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let del3_in_listings =
+    List.exists
+      (fun (pkh, _) -> Signature.Public_key_hash.(pkh = pkh3))
+      listings
+  in
+  let () = assert del3_in_listings in
+
+  (* Move to next period - protocol activates *)
+  let* block = bake_until_first_block_of_next_period block in
+  let* () =
+    assert_period ~expected_kind:Proposal ~expected_index:5l block __LOC__
+  in
+
+  (* ===== Period 6: Proposal (after protocol activation) ===== *)
+
+  (* Verify protocol is activated *)
+  let*! protocol = Context.Vote.get_protocol block in
+  let* () =
+    Assert.equal
+      ~loc:__LOC__
+      Protocol_hash.equal
+      "Protocol should be activated"
+      Protocol_hash.pp
+      protocol
+      proposal
+  in
+
+  (* Verify del3 is now excluded from listings (opt-out took effect) *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let del3_in_listings =
+    List.exists
+      (fun (pkh, _) -> Signature.Public_key_hash.(pkh = pkh3))
+      listings
+  in
+  let () = assert (not del3_in_listings) in
+
+  (* Verify del3 cannot submit proposals *)
+  let* () =
+    assert_validate_proposals_fails
+      ~expected_error:source_not_in_vote_listings
+      ~proposer:del3
+      ~proposals:[protos.(1)]
+      block
+      __LOC__
+  in
+
+  return_unit
+
+(** Test that opted-out delegates are excluded from vote listings.
+    This verifies that:
+    - Delegates with [Opted_out] status are not in listings
+    - Delegates with [Pending_opt_in] status are not in listings
+    - Delegates with [Pending_opt_out] status ARE still in listings *)
+let test_opted_out_excluded_from_listings () =
+  let open Lwt_result_syntax in
+  let* block, delegate = context_init1 () in
+  let delegate_pkh = Context.Contract.pkh delegate in
+  (* Verify delegate is initially in vote listings *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let () =
+    assert (
+      List.exists
+        (fun (pkh, _) -> Signature.Public_key_hash.(pkh = delegate_pkh))
+        listings)
+  in
+  (* Submit opt-out *)
+  let* operation =
+    Op.governance_participation (B block) delegate Vote.Opt_out
+  in
+  let* block = Block.bake block ~operation in
+  (* Delegate should still be in listings (pending opt-out) *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let () =
+    assert (
+      List.exists
+        (fun (pkh, _) -> Signature.Public_key_hash.(pkh = delegate_pkh))
+        listings)
+  in
+  (* Bake until end of voting period - opt-out takes effect and listings updated *)
+  let* block = bake_until_first_block_of_next_period block in
+  (* Now delegate should be excluded from listings (opted out) *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let () =
+    assert (
+      not
+        (List.exists
+           (fun (pkh, _) -> Signature.Public_key_hash.(pkh = delegate_pkh))
+           listings))
+  in
+  (* Submit opt-in *)
+  let* operation = Op.governance_participation (B block) delegate Vote.Opt_in in
+  let* block = Block.bake block ~operation in
+  (* Delegate should still be excluded (pending opt-in means still opted out) *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let () =
+    assert (
+      not
+        (List.exists
+           (fun (pkh, _) -> Signature.Public_key_hash.(pkh = delegate_pkh))
+           listings))
+  in
+  (* Bake until end of voting period - opt-in takes effect *)
+  let* block = bake_until_first_block_of_next_period block in
+  (* Now delegate should be back in listings (participating) *)
+  let* listings = Context.Vote.get_listings (B block) in
+  let () =
+    assert (
+      List.exists
+        (fun (pkh, _) -> Signature.Public_key_hash.(pkh = delegate_pkh))
+        listings)
+  in
+  return_unit
+
 let tests =
   [
     (* Scenarized tests *)
@@ -2247,6 +2638,27 @@ let tests =
       `Quick
       test_conflicting_ballot;
     Tztest.tztest "Valid Ballot operations" `Quick test_valid_ballot;
+    (* Validity tests on Governance_participation *)
+    Tztest.tztest "Governance opt-out" `Quick test_governance_opt_out;
+    Tztest.tztest "Governance opt-in" `Quick test_governance_opt_in;
+    Tztest.tztest "Redundant governance opt-out" `Quick test_redundant_opt_out;
+    Tztest.tztest "Redundant governance opt-in" `Quick test_redundant_opt_in;
+    Tztest.tztest
+      "Already submitted governance participation"
+      `Quick
+      test_already_submitted_governance_participation;
+    Tztest.tztest
+      "Governance participation from unregistered delegate"
+      `Quick
+      test_governance_participation_unregistered_delegate;
+    Tztest.tztest
+      "Opted-out delegates excluded from vote listings"
+      `Quick
+      test_opted_out_excluded_from_listings;
+    Tztest.tztest
+      "Governance opt-out affects voting"
+      `Quick
+      test_governance_opt_out_affects_voting;
   ]
 
 let () =

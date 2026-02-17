@@ -1144,6 +1144,20 @@ let ballot ctxt voter ?period proposal ballot =
   let* account = Account.find (Context.Contract.pkh voter) in
   sign ctxt account.sk (Context.branch ctxt) (Contents_list contents)
 
+let governance_participation_contents ctxt delegate ?period participation =
+  let open Lwt_result_syntax in
+  let source = Context.Contract.pkh delegate in
+  let* period = get_period ?period ctxt in
+  return (Single (Governance_participation {source; period; participation}))
+
+let governance_participation ctxt delegate ?period participation =
+  let open Lwt_result_syntax in
+  let* contents =
+    governance_participation_contents ctxt delegate ?period participation
+  in
+  let* account = Account.find (Context.Contract.pkh delegate) in
+  sign ctxt account.sk (Context.branch ctxt) (Contents_list contents)
+
 let dummy_script =
   let open Micheline in
   Script.

@@ -132,6 +132,9 @@ let covalidation_sanity () =
           | Single (Proposals _), _ -> assert false
           | Single (Ballot _), (KBallotExp | KBallotProm) -> return_unit
           | Single (Ballot _), _ -> assert false
+          | Single (Governance_participation _), _ ->
+              (* Governance_participation has no generator yet *)
+              assert false
           | Single (Drain_delegate _), KDrain -> return_unit
           | Single (Drain_delegate _), _ -> assert false
           | Single (Manager_operation _), KManager

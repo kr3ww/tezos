@@ -1197,7 +1197,7 @@ let balance_update_of_operation_result : type a.
 let balance_updates_of_single_content : type a.
     a Protocol.Apply_results.contents_result ->
     Protocol.Alpha_context.Receipt.balance_updates = function
-  | Proposals_result | Ballot_result
+  | Proposals_result | Ballot_result | Governance_participation_result
   | Double_consensus_operation_evidence_result
       {punished_delegate = _; rewarded_delegate = _; misbehaviour = _}
   | Double_baking_evidence_result
