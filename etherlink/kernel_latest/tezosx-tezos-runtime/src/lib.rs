@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use mir::ast::big_map::BigMapId;
+use mir::ast::{big_map::BigMapId, Micheline};
 use primitive_types::U256;
 use std::collections::BTreeMap;
 use tezos_crypto_rs::{
@@ -11,7 +11,7 @@ use tezos_crypto_rs::{
 use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Narith};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_execution::{
-    account_storage::TezlinkAccount,
+    account_storage::{TezlinkAccount, TezosOriginatedAccount},
     context::Context,
     mir_ctx::{OperationCtx, TcCtx},
     OriginationNonce, TezlinkOperationGas,
@@ -41,15 +41,42 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
     fn generate_alias<Host: Runtime>(
         &self,
         _registry: &impl tezosx_interfaces::Registry,
-        _host: &mut Host,
+        host: &mut Host,
         native_address: &[u8],
         _context: CrossRuntimeContext,
     ) -> Result<Vec<u8>, TezosXRuntimeError> {
-        // TODO: Add code in this contract.
-        let contract = Contract::Originated(ContractKt1Hash::from(blake2b::digest_160(
-            native_address,
-        )));
-        contract.to_bytes().map_err(|e| {
+        let kt1 = ContractKt1Hash::from(blake2b::digest_160(native_address));
+
+        // Originate a minimal forwarder contract at the alias KT1.
+        // The contract accepts unit and stores the native EVM address as bytes.
+        // This makes `CONTRACT unit` resolve to Some for refund TRANSFER_TOKENS.
+        let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+        let account = context.originated_from_kt1(&kt1)?;
+
+        // Only initialize if the alias doesn't already exist (idempotency guard).
+        let already_exists = match account.code(host) {
+            Ok(_) => true,
+            Err(tezos_storage::error::Error::Runtime(
+                tezos_smart_rollup_host::runtime::RuntimeError::PathNotFound,
+            )) => false,
+            Err(e) => return Err(e.into()),
+        };
+        if !already_exists {
+            let parser = mir::parser::Parser::new();
+            let script =
+                "parameter unit ; storage bytes ; code { CDR ; NIL operation ; PAIR }";
+            let script_micheline = parser.parse_top_level(script).map_err(|e| {
+                TezosXRuntimeError::Custom(format!(
+                    "Failed to parse alias forwarder script: {e}"
+                ))
+            })?;
+            let storage = Micheline::Bytes(native_address.to_vec());
+
+            account.init(host, &script_micheline.encode(), &storage.encode())?;
+            account.set_balance(host, &0u64.into())?;
+        }
+
+        Contract::Originated(kt1).to_bytes().map_err(|e| {
             TezosXRuntimeError::ConversionError(format!(
                 "Failed to encode address to bytes: {e}"
             ))
