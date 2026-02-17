@@ -750,6 +750,16 @@ module Vote : sig
       with type key = Signature.Public_key_hash.t
        and type value = Vote_repr.ballot
        and type t := Raw_context.t
+
+  (** Governance participation status for delegates.
+      Delegates not in this table are participating in governance (the default).
+      Contains the status (opted_out, pending_opt_out, pending_opt_in) and
+      the last voting period when an operation was submitted. *)
+  module Governance_participation_status :
+    Indexed_data_storage
+      with type key = Signature.Public_key_hash.t
+       and type value = Vote_repr.governance_participation_status
+       and type t := Raw_context.t
 end
 
 module type FOR_CYCLE = sig

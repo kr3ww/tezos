@@ -149,6 +149,9 @@ let start_new_voting_period ctxt =
         let*! ctxt = Vote.clear_current_proposal ctxt in
         Voting_period.reset ctxt
   in
+  (* Apply pending governance opt-in/opt-out changes at the end of
+     every voting period. *)
+  let*! ctxt = Vote.apply_pending_governance_changes ctxt in
   Vote.update_listings ctxt
 
 let may_start_new_voting_period ctxt =
@@ -227,3 +230,9 @@ let apply_ballot ctxt (Ballot {source; period = _; proposal = _; ballot}) =
     else Vote.record_ballot ctxt source ballot
   in
   return (ctxt, Apply_results.Single_result Ballot_result)
+
+let apply_governance_participation ctxt
+    (Governance_participation {source; period = _; participation}) =
+  let open Lwt_result_syntax in
+  let* ctxt = Vote.record_governance_participation ctxt source participation in
+  return (ctxt, Apply_results.Single_result Governance_participation_result)

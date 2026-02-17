@@ -2267,10 +2267,11 @@ let record_operation (type kind) ctxt hash (operation : kind operation) :
   | Single (Preattestations_aggregate _) -> ctxt
   | Single (Attestations_aggregate _) -> ctxt
   | Single
-      ( Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
-      | Vdf_revelation _ | Double_consensus_operation_evidence _
-      | Double_baking_evidence _ | Dal_entrapment_evidence _
-      | Activate_account _ | Drain_delegate _ | Manager_operation _ )
+      ( Failing_noop _ | Proposals _ | Ballot _ | Governance_participation _
+      | Seed_nonce_revelation _ | Vdf_revelation _
+      | Double_consensus_operation_evidence _ | Double_baking_evidence _
+      | Dal_entrapment_evidence _ | Activate_account _ | Drain_delegate _
+      | Manager_operation _ )
   | Cons (Manager_operation _, _) ->
       record_non_consensus_operation_hash ctxt hash
 
@@ -2790,6 +2791,8 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
   | Single (Proposals _ as contents) ->
       Amendment.apply_proposals ctxt chain_id contents
   | Single (Ballot _ as contents) -> Amendment.apply_ballot ctxt contents
+  | Single (Governance_participation _ as contents) ->
+      Amendment.apply_governance_participation ctxt contents
   | Single (Drain_delegate {delegate; destination; consensus_key = _}) ->
       let* ctxt, allocated_destination_contract, fees, drain_balance_updates =
         Delegate.drain ctxt ~delegate ~destination

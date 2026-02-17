@@ -110,15 +110,43 @@ module S = struct
       ~query:RPC_query.empty
       ~output:Data_encoding.int31
       RPC_path.(path / "proposal_count" /: Signature.Public_key_hash.rpc_arg)
+
+  (** Encoding for the governance participation status RPC response. *)
+  let governance_participation_status_response_encoding =
+    let open Data_encoding in
+    conv
+      (fun (is_opted_out, has_pending_opt_in, has_pending_opt_out) ->
+        (is_opted_out, has_pending_opt_in, has_pending_opt_out))
+      (fun (is_opted_out, has_pending_opt_in, has_pending_opt_out) ->
+        (is_opted_out, has_pending_opt_in, has_pending_opt_out))
+      (obj3
+         (req "is_opted_out" bool)
+         (req "has_pending_opt_in" bool)
+         (req "has_pending_opt_out" bool))
+
+  let governance_participation_status =
+    RPC_service.get_service
+      ~description:
+        "Returns the governance participation status for a delegate. \
+         `is_opted_out` indicates whether the delegate is currently excluded \
+         from governance. `has_pending_opt_in` indicates a pending request to \
+         rejoin governance (takes effect at end of voting period). \
+         `has_pending_opt_out` indicates a pending request to leave governance \
+         (takes effect at end of voting period)."
+      ~query:RPC_query.empty
+      ~output:governance_participation_status_response_encoding
+      RPC_path.(
+        path / "governance_participation_status"
+        /: Signature.Public_key_hash.rpc_arg)
 end
 
 let register () =
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   let open Services_registration in
   register0 ~chunked:false S.ballots (fun ctxt () () -> Vote.get_ballots ctxt) ;
   register0 ~chunked:true S.ballot_list (fun ctxt () () ->
-      let+ result = Vote.get_ballot_list ctxt in
-      Ok result) ;
+      let*! result = Vote.get_ballot_list ctxt in
+      return result) ;
   register0 ~chunked:false S.current_period (fun ctxt () () ->
       Voting_period.get_rpc_current_info ctxt) ;
   register0 ~chunked:false S.successor_period (fun ctxt () () ->
@@ -128,14 +156,32 @@ let register () =
   register0 ~chunked:true S.proposals (fun ctxt () () ->
       Vote.get_proposals ctxt) ;
   register0 ~chunked:true S.listings (fun ctxt () () ->
-      let+ result = Vote.get_listings ctxt in
-      Ok result) ;
+      let*! result = Vote.get_listings ctxt in
+      return result) ;
   register0 ~chunked:false S.current_proposal (fun ctxt () () ->
       Vote.find_current_proposal ctxt) ;
   register0 ~chunked:false S.total_voting_power (fun ctxt () () ->
       Vote.get_total_voting_power_free ctxt) ;
   register1 ~chunked:false S.delegate_proposal_count (fun ctxt pkh () () ->
-      Vote.get_delegate_proposal_count ctxt pkh)
+      Vote.get_delegate_proposal_count ctxt pkh) ;
+  register1
+    ~chunked:false
+    S.governance_participation_status
+    (fun ctxt pkh () () ->
+      let* status_opt = Vote.get_governance_participation_status ctxt pkh in
+      match status_opt with
+      | None ->
+          (* No entry means participating (default state) *)
+          return (false, false, false)
+      | Some Vote.Opted_out ->
+          (* Currently opted out, no pending changes *)
+          return (true, false, false)
+      | Some Vote.Pending_opt_out ->
+          (* Currently participating, has pending opt-out *)
+          return (false, false, true)
+      | Some Vote.Pending_opt_in ->
+          (* Currently opted out, has pending opt-in *)
+          return (true, true, false))
 
 let ballots ctxt block = RPC_context.make_call0 S.ballots ctxt block () ()
 
@@ -163,3 +209,6 @@ let total_voting_power ctxt block =
 
 let delegate_proposal_count ctxt block pkh =
   RPC_context.make_call1 S.delegate_proposal_count ctxt block pkh () ()
+
+let governance_participation_status ctxt block pkh =
+  RPC_context.make_call1 S.governance_participation_status ctxt block pkh () ()

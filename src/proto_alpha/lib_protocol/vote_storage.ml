@@ -122,9 +122,22 @@ let update_listings ctxt =
       ~init:(ctxt, 0L)
       ~order:`Sorted
       ~f:(fun delegate (ctxt, total) ->
-        let* weight = get_current_voting_power_free ctxt delegate in
-        let+ ctxt = Storage.Vote.Listings.init ctxt delegate weight in
-        (ctxt, Int64.add total weight))
+        (* Check if delegate has opted out of governance participation.
+           Delegates with [Opted_out] or [Pending_opt_in] status are excluded
+           from vote listings. Delegates with [Pending_opt_out] are still
+           included since the opt-out takes effect at the end of the period. *)
+        let* status =
+          Storage.Vote.Governance_participation_status.find ctxt delegate
+        in
+        match status with
+        | Some (Vote_repr.Opted_out | Vote_repr.Pending_opt_in) ->
+            (* Delegate is opted out, exclude from listings *)
+            return (ctxt, total)
+        | None | Some Vote_repr.Pending_opt_out ->
+            (* Delegate is participating (or has pending opt-out) *)
+            let* weight = get_current_voting_power_free ctxt delegate in
+            let+ ctxt = Storage.Vote.Listings.init ctxt delegate weight in
+            (ctxt, Int64.add total weight))
   in
   let*! ctxt = Storage.Vote.Voting_power_in_listings.add ctxt total in
   return ctxt
@@ -134,6 +147,8 @@ type delegate_info = {
   current_ballot : Vote_repr.ballot option;
   current_proposals : Protocol_hash.t list;
   remaining_proposals : int;
+  governance_participation_status :
+    Vote_repr.governance_participation_status option;
 }
 
 let pp_delegate_info ppf info =
@@ -149,7 +164,7 @@ let pp_delegate_info ppf info =
       | None -> ()
       | Some ballot ->
           Format.fprintf ppf "@,Current ballot: %a" Vote_repr.pp_ballot ballot) ;
-      match info.current_proposals with
+      (match info.current_proposals with
       | [] ->
           if Compare.Int.(info.remaining_proposals <> 0) then
             Format.fprintf
@@ -165,22 +180,53 @@ let pp_delegate_info ppf info =
           Format.fprintf
             ppf
             "@,Remaining proposals: %d"
-            info.remaining_proposals)
+            info.remaining_proposals) ;
+      match info.governance_participation_status with
+      | None -> ()
+      | Some Vote_repr.Opted_out ->
+          Format.fprintf ppf "@,Governance participation: opted out"
+      | Some Vote_repr.Pending_opt_out ->
+          Format.fprintf ppf "@,Governance participation: pending opt-out"
+      | Some Vote_repr.Pending_opt_in ->
+          Format.fprintf ppf "@,Governance participation: pending opt-in")
 
 let delegate_info_encoding =
   let open Data_encoding in
   conv
-    (fun {voting_power; current_ballot; current_proposals; remaining_proposals}
+    (fun {
+           voting_power;
+           current_ballot;
+           current_proposals;
+           remaining_proposals;
+           governance_participation_status;
+         }
        ->
-      (voting_power, current_ballot, current_proposals, remaining_proposals))
-    (fun (voting_power, current_ballot, current_proposals, remaining_proposals)
+      ( voting_power,
+        current_ballot,
+        current_proposals,
+        remaining_proposals,
+        governance_participation_status ))
+    (fun ( voting_power,
+           current_ballot,
+           current_proposals,
+           remaining_proposals,
+           governance_participation_status )
        ->
-      {voting_power; current_ballot; current_proposals; remaining_proposals})
-    (obj4
+      {
+        voting_power;
+        current_ballot;
+        current_proposals;
+        remaining_proposals;
+        governance_participation_status;
+      })
+    (obj5
        (opt "voting_power" int64)
        (opt "current_ballot" Vote_repr.ballot_encoding)
        (dft "current_proposals" (list Protocol_hash.encoding) [])
-       (dft "remaining_proposals" int31 0))
+       (dft "remaining_proposals" int31 0)
+       (opt
+          "governance_participation_status"
+          Vote_repr.governance_participation_status_encoding))
 
 let in_listings = Storage.Vote.Listings.mem
 
@@ -189,6 +235,9 @@ let get_listings = Storage.Vote.Listings.bindings
 let get_delegate_info ctxt delegate =
   let open Lwt_result_syntax in
   let* voting_power = Storage.Vote.Listings.find ctxt delegate in
+  let* governance_participation_status =
+    Storage.Vote.Governance_participation_status.find ctxt delegate
+  in
   match voting_power with
   | None ->
       return
@@ -197,6 +246,7 @@ let get_delegate_info ctxt delegate =
           current_proposals = [];
           current_ballot = None;
           remaining_proposals = 0;
+          governance_participation_status;
         }
   | Some _ ->
       let* period = Voting_period_storage.get_current_kind ctxt in
@@ -226,7 +276,13 @@ let get_delegate_info ctxt delegate =
         | _ -> 0
       in
       return
-        {voting_power; current_ballot; current_proposals; remaining_proposals}
+        {
+          voting_power;
+          current_ballot;
+          current_proposals;
+          remaining_proposals;
+          governance_participation_status;
+        }
 
 let get_voting_power_free ctxt owner =
   let open Lwt_result_syntax in
@@ -290,3 +346,48 @@ let init ctxt ~start_position =
   let participation_ema = Constants_storage.quorum_max ctxt in
   let* ctxt = Storage.Vote.Participation_ema.init ctxt participation_ema in
   Voting_period_storage.init_first_period ctxt ~start_position
+
+(* Governance participation opt-out *)
+
+let get_governance_participation_status ctxt delegate =
+  Storage.Vote.Governance_participation_status.find ctxt delegate
+
+let has_submitted_governance_participation_this_period ctxt delegate =
+  let open Lwt_result_syntax in
+  let+ status_opt = get_governance_participation_status ctxt delegate in
+  match status_opt with
+  | Some (Vote_repr.Pending_opt_out | Vote_repr.Pending_opt_in) -> true
+  | Some Vote_repr.Opted_out | None -> false
+
+let record_governance_participation ctxt delegate participation =
+  let open Lwt_syntax in
+  let new_status =
+    match participation with
+    | Vote_repr.Opt_out -> Vote_repr.Pending_opt_out
+    | Vote_repr.Opt_in -> Vote_repr.Pending_opt_in
+  in
+  let+ ctxt =
+    Storage.Vote.Governance_participation_status.add ctxt delegate new_status
+  in
+  Ok ctxt
+
+let apply_pending_governance_changes ctxt =
+  let open Lwt_syntax in
+  Storage.Vote.Governance_participation_status.fold
+    ctxt
+    ~order:`Undefined
+    ~init:ctxt
+    ~f:(fun delegate status ctxt ->
+      match status with
+      | Vote_repr.Pending_opt_out ->
+          (* Transition to opted out *)
+          Storage.Vote.Governance_participation_status.add
+            ctxt
+            delegate
+            Vote_repr.Opted_out
+      | Vote_repr.Pending_opt_in ->
+          (* Remove entry - delegate returns to participating (default) *)
+          Storage.Vote.Governance_participation_status.remove ctxt delegate
+      | Vote_repr.Opted_out ->
+          (* No change needed *)
+          return ctxt)

@@ -937,6 +937,8 @@ type 'kind contents_result =
       -> Kind.activate_account contents_result
   | Proposals_result : Kind.proposals contents_result
   | Ballot_result : Kind.ballot contents_result
+  | Governance_participation_result :
+      Kind.governance_participation contents_result
   | Drain_delegate_result : {
       balance_updates : Receipt.balance_updates;
       allocated_destination_contract : bool;
@@ -1376,6 +1378,24 @@ module Encoding = struct
         inj = (fun () -> Ballot_result);
       }
 
+  let governance_participation_case =
+    Case
+      {
+        op_case = Operation.Encoding.governance_participation_case;
+        encoding = Data_encoding.empty;
+        select =
+          (function
+          | Contents_result (Governance_participation_result as op) -> Some op
+          | _ -> None);
+        mselect =
+          (function
+          | Contents_and_result ((Governance_participation _ as op), res) ->
+              Some (op, res)
+          | _ -> None);
+        proj = (fun Governance_participation_result -> ());
+        inj = (fun () -> Governance_participation_result);
+      }
+
   let drain_delegate_case =
     Case
       {
@@ -1462,6 +1482,7 @@ module Encoding = struct
           | Contents_result (Preattestations_aggregate_result _) -> None
           | Contents_result (Attestations_aggregate_result _) -> None
           | Contents_result Ballot_result -> None
+          | Contents_result Governance_participation_result -> None
           | Contents_result (Seed_nonce_revelation_result _) -> None
           | Contents_result (Vdf_revelation_result _) -> None
           | Contents_result (Double_consensus_operation_evidence_result _) ->
@@ -1740,6 +1761,7 @@ let common_cases =
     activate_account_case;
     proposals_case;
     ballot_case;
+    governance_participation_case;
     drain_delegate_case;
     reveal_case;
     transaction_case;
@@ -1951,6 +1973,8 @@ let kind_equal : type kind kind2.
   | Proposals _, _ -> None
   | Ballot _, Ballot_result -> Some Eq
   | Ballot _, _ -> None
+  | Governance_participation _, Governance_participation_result -> Some Eq
+  | Governance_participation _, _ -> None
   | Drain_delegate _, Drain_delegate_result _ -> Some Eq
   | Drain_delegate _, _ -> None
   | Failing_noop _, _ ->

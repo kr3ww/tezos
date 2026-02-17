@@ -48,3 +48,55 @@ let pp_ballot ppf = function
   | Yay -> Format.fprintf ppf "yay"
   | Nay -> Format.fprintf ppf "nay"
   | Pass -> Format.fprintf ppf "pass"
+
+type governance_participation = Opt_out | Opt_in
+
+let governance_participation_to_string = function
+  | Opt_out -> "opt_out"
+  | Opt_in -> "opt_in"
+
+let pp_governance_participation ppf participation =
+  Format.fprintf ppf "%s" (governance_participation_to_string participation)
+
+let governance_participation_encoding =
+  Data_encoding.string_enum [("opt_out", Opt_out); ("opt_in", Opt_in)]
+
+(** Status stored for delegates who have changed their governance participation.
+    Delegates not in storage are participating (the default).
+    
+    - [Opted_out]: Delegate is currently opted out of governance
+    - [Pending_opt_out]: Delegate will opt out at end of current voting period
+    - [Pending_opt_in]: Delegate is opted out but will rejoin at end of current
+      voting period
+    
+    Note: The presence of a [Pending_*] entry implicitly indicates the delegate
+    has already submitted a governance participation operation this period,
+    since pending states are resolved at each period boundary. *)
+type governance_participation_status =
+  | Opted_out
+  | Pending_opt_out
+  | Pending_opt_in
+
+let governance_participation_status_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        (Tag 0)
+        ~title:"Opted_out"
+        (obj1 (req "status" (constant "opted_out")))
+        (function Opted_out -> Some () | _ -> None)
+        (fun () -> Opted_out);
+      case
+        (Tag 1)
+        ~title:"Pending_opt_out"
+        (obj1 (req "status" (constant "pending_opt_out")))
+        (function Pending_opt_out -> Some () | _ -> None)
+        (fun () -> Pending_opt_out);
+      case
+        (Tag 2)
+        ~title:"Pending_opt_in"
+        (obj1 (req "status" (constant "pending_opt_in")))
+        (function Pending_opt_in -> Some () | _ -> None)
+        (fun () -> Pending_opt_in);
+    ]

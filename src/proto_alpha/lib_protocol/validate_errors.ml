@@ -499,6 +499,13 @@ module Voting = struct
     | Already_submitted_a_ballot
     | Ballot_from_unregistered_delegate of Signature.Public_key_hash.t
     | Conflicting_ballot of operation_conflict
+    | (* Governance participation errors *)
+        Governance_participation_from_unregistered_delegate of
+        Signature.Public_key_hash.t
+    | Already_submitted_governance_participation
+    | Redundant_governance_participation of
+        Signature.Public_key_hash.t * Vote.governance_participation
+    | Conflicting_governance_participation of operation_conflict
 
   let () =
     (* Shared voting errors *)
@@ -738,7 +745,94 @@ module Voting = struct
           existing)
       Data_encoding.(obj1 (req "conflict" operation_conflict_encoding))
       (function Conflicting_ballot conflict -> Some conflict | _ -> None)
-      (fun conflict -> Conflicting_ballot conflict)
+      (fun conflict -> Conflicting_ballot conflict) ;
+
+    (* Governance participation errors *)
+    register_error_kind
+      `Permanent
+      ~id:"operation.governance_participation_from_unregistered_delegate"
+      ~title:"Governance participation from an unregistered delegate"
+      ~description:
+        "Cannot submit governance participation operation with an unregistered \
+         delegate."
+      ~pp:(fun ppf c ->
+        Format.fprintf
+          ppf
+          "Cannot submit governance participation operation with public key \
+           hash %a (unregistered delegate)."
+          Signature.Public_key_hash.pp
+          c)
+      Data_encoding.(obj1 (req "delegate" Signature.Public_key_hash.encoding))
+      (function
+        | Governance_participation_from_unregistered_delegate c -> Some c
+        | _ -> None)
+      (fun c -> Governance_participation_from_unregistered_delegate c) ;
+    let description =
+      "The delegate has already submitted a governance participation operation \
+       for the current voting period."
+    in
+    register_error_kind
+      `Branch
+      ~id:"validate.operation.already_submitted_governance_participation"
+      ~title:"Already submitted governance participation"
+      ~description
+      ~pp:(fun ppf () -> Format.fprintf ppf "%s" description)
+      Data_encoding.empty
+      (function
+        | Already_submitted_governance_participation -> Some () | _ -> None)
+      (fun () -> Already_submitted_governance_participation) ;
+    register_error_kind
+      `Branch
+      ~id:"validate.operation.redundant_governance_participation"
+      ~title:"Redundant governance participation"
+      ~description:
+        "The delegate's governance participation request is redundant: either \
+         already opted out (for opt-out) or already participating (for \
+         opt-in)."
+      ~pp:(fun ppf (delegate, participation) ->
+        match participation with
+        | Vote.Opt_out ->
+            Format.fprintf
+              ppf
+              "Delegate %a is already opted out of governance or has a pending \
+               opt-out request."
+              Signature.Public_key_hash.pp
+              delegate
+        | Vote.Opt_in ->
+            Format.fprintf
+              ppf
+              "Delegate %a is already participating in governance or has a \
+               pending opt-in request."
+              Signature.Public_key_hash.pp
+              delegate)
+      Data_encoding.(
+        obj2
+          (req "delegate" Signature.Public_key_hash.encoding)
+          (req "participation" Vote.governance_participation_encoding))
+      (function
+        | Redundant_governance_participation (c, p) -> Some (c, p) | _ -> None)
+      (fun (c, p) -> Redundant_governance_participation (c, p)) ;
+    register_error_kind
+      `Temporary
+      ~id:"validate.operation.conflicting_governance_participation"
+      ~title:"Conflicting governance participation"
+      ~description:
+        "The delegate has already submitted a governance participation \
+         operation in a previously validated operation of the current block or \
+         mempool."
+      ~pp:(fun ppf (Operation_conflict {existing; _}) ->
+        Format.fprintf
+          ppf
+          "The delegate has already submitted a governance participation \
+           operation in the previously validated operation %a of the current \
+           block or mempool."
+          Operation_hash.pp
+          existing)
+      Data_encoding.(obj1 (req "conflict" operation_conflict_encoding))
+      (function
+        | Conflicting_governance_participation conflict -> Some conflict
+        | _ -> None)
+      (fun conflict -> Conflicting_governance_participation conflict)
 end
 
 module Anonymous = struct

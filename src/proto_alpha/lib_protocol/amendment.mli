@@ -131,3 +131,20 @@ val apply_ballot :
   context ->
   Kind.ballot contents ->
   (context * Kind.ballot Apply_results.contents_result_list) tzresult Lwt.t
+
+(** Update the [context] with the effects of a Governance_participation
+    operation:
+
+    The delegate's governance participation request (opt-out or opt-in)
+    is recorded as pending. The change will take effect at the end of
+    the current voting period.
+
+    {!validate_governance_participation} must have been called beforehand,
+    and is responsible for ensuring that [apply_governance_participation]
+    cannot fail. *)
+val apply_governance_participation :
+  context ->
+  Kind.governance_participation contents ->
+  (context * Kind.governance_participation Apply_results.contents_result_list)
+  tzresult
+  Lwt.t

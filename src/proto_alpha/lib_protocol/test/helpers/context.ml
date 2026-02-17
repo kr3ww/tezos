@@ -427,6 +427,19 @@ module Vote = struct
   let get_delegate_proposal_count ctxt pkh =
     Alpha_services.Voting.delegate_proposal_count rpc_ctxt ctxt pkh
 
+  let get_governance_participation_status ctxt pkh =
+    let open Lwt_result_syntax in
+    let* incr =
+      match ctxt with
+      | B b -> Incremental.begin_construction b
+      | I i -> return i
+    in
+    let ctxt = Incremental.alpha_ctxt incr in
+    let*! result =
+      Alpha_context.Vote.get_governance_participation_status ctxt pkh
+    in
+    Lwt.return (Environment.wrap_tzresult result)
+
   let get_participation_ema (b : Block.t) =
     let open Lwt_syntax in
     let+ bytes_opt =
@@ -450,6 +463,8 @@ module Vote = struct
     current_ballot : Alpha_context.Vote.ballot option;
     current_proposals : Protocol_hash.t list;
     remaining_proposals : int;
+    governance_participation_status :
+      Alpha_context.Vote.governance_participation_status option;
   }
 end
 

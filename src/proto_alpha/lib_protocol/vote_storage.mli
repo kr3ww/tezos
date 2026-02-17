@@ -119,6 +119,8 @@ type delegate_info = {
   current_ballot : Vote_repr.ballot option;
   current_proposals : Protocol_hash.t list;
   remaining_proposals : int;
+  governance_participation_status :
+    Vote_repr.governance_participation_status option;
 }
 
 val pp_delegate_info : Format.formatter -> delegate_info -> unit
@@ -191,3 +193,47 @@ val clear_current_proposal : Raw_context.t -> Raw_context.t Lwt.t
 (** Sets the initial quorum to 80% and period kind to proposal. *)
 val init :
   Raw_context.t -> start_position:Int32.t -> Raw_context.t tzresult Lwt.t
+
+(** {2 Governance participation opt-out} *)
+
+(** [get_governance_participation_status ctxt delegate] returns the
+    governance participation status for [delegate], or [None] if the
+    delegate is participating in governance (the default). *)
+val get_governance_participation_status :
+  Raw_context.t ->
+  Signature.Public_key_hash.t ->
+  Vote_repr.governance_participation_status option tzresult Lwt.t
+
+(** [has_submitted_governance_participation_this_period ctxt delegate]
+    returns [true] if [delegate] has already submitted a governance
+    participation operation during the current voting period.
+    Each delegate may only submit one such operation per voting period.
+    
+    This is detected by the presence of a [Pending_*] status, since
+    pending states are resolved at period boundaries. *)
+val has_submitted_governance_participation_this_period :
+  Raw_context.t -> Signature.Public_key_hash.t -> bool tzresult Lwt.t
+
+(** [record_governance_participation ctxt delegate participation]
+    records a governance participation request from [delegate].
+    Sets the status to [Pending_opt_out] or [Pending_opt_in] depending
+    on [participation].
+
+    Note: The caller is responsible for verifying that the delegate has not
+    already submitted a governance participation operation this period
+    (see {!has_submitted_governance_participation_this_period}). This check
+    is expected to be performed during operation validation. *)
+val record_governance_participation :
+  Raw_context.t ->
+  Signature.Public_key_hash.t ->
+  Vote_repr.governance_participation ->
+  Raw_context.t tzresult Lwt.t
+
+(** [apply_pending_governance_changes ctxt] applies all pending opt-in
+    and opt-out requests. This should be called at the end of every
+    voting period (when transitioning to a new period).
+
+    - [Pending_opt_out] transitions to [Opted_out]
+    - [Pending_opt_in] is removed (delegate returns to participating)
+    - [Opted_out] remains unchanged *)
+val apply_pending_governance_changes : Raw_context.t -> Raw_context.t Lwt.t

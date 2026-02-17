@@ -3305,6 +3305,98 @@ let commands_rw () =
         return_unit);
     command
       ~group
+      ~desc:
+        "Opt out of governance participation. The delegate will be excluded \
+         from quorum calculations and cannot vote until they opt back in. The \
+         change takes effect at the end of the current voting period."
+      (args2 verbose_signing_switch dry_run_switch)
+      (prefixes ["opt"; "out"; "of"; "governance"; "for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"delegate"
+           ~desc:"the delegate who opts out"
+      @@ stop)
+      (fun (verbose_signing, dry_run)
+           src_pkh
+           (cctxt : Protocol_client_context.full)
+         ->
+        let open Lwt_result_syntax in
+        let* _src_name, _src_pk, src_sk = Client_keys.get_key cctxt src_pkh in
+        let* _res =
+          submit_governance_participation
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ~src_sk
+            src_pkh
+            ~verbose_signing
+            ~dry_run
+            Vote.Opt_out
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:
+        "Opt back into governance participation. The delegate will be included \
+         in quorum calculations and can vote again. The change takes effect at \
+         the end of the current voting period."
+      (args2 verbose_signing_switch dry_run_switch)
+      (prefixes ["opt"; "in"; "to"; "governance"; "for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"delegate"
+           ~desc:"the delegate who opts in"
+      @@ stop)
+      (fun (verbose_signing, dry_run)
+           src_pkh
+           (cctxt : Protocol_client_context.full)
+         ->
+        let open Lwt_result_syntax in
+        let* _src_name, _src_pk, src_sk = Client_keys.get_key cctxt src_pkh in
+        let* _res =
+          submit_governance_participation
+            cctxt
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ~src_sk
+            src_pkh
+            ~verbose_signing
+            ~dry_run
+            Vote.Opt_in
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:
+        "Get the governance participation status of a delegate. Shows whether \
+         the delegate is currently opted out and any pending changes."
+      no_options
+      (prefixes ["get"; "governance"; "status"; "for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"delegate"
+           ~desc:"the delegate to query"
+      @@ stop)
+      (fun () src_pkh (cctxt : Protocol_client_context.full) ->
+        let open Lwt_result_syntax in
+        let* is_opted_out, has_pending_opt_in, has_pending_opt_out =
+          Plugin.Voting_services.governance_participation_status
+            cctxt
+            (cctxt#chain, cctxt#block)
+            src_pkh
+        in
+        let*! () =
+          cctxt#message
+            "@[<v 0>Governance participation status for %a:@,\
+            \  Currently opted out: %b@,\
+            \  Pending opt-in: %b@,\
+            \  Pending opt-out: %b@]"
+            Signature.Public_key_hash.pp
+            src_pkh
+            is_opted_out
+            has_pending_opt_in
+            has_pending_opt_out
+        in
+        return_unit);
+    command
+      ~group
       ~desc:"Set the deposits limit of a registered delegate."
       (args5
          fee_arg

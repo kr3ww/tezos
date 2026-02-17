@@ -2828,11 +2828,27 @@ module Vote : sig
 
   val pp_ballot : Format.formatter -> ballot -> unit
 
+  (** Governance participation choice for delegates. *)
+  type governance_participation = Opt_out | Opt_in
+
+  val governance_participation_encoding :
+    governance_participation Data_encoding.t
+
+  val pp_governance_participation :
+    Format.formatter -> governance_participation -> unit
+
+  (** Governance participation status for delegates. *)
+  type governance_participation_status =
+    | Opted_out
+    | Pending_opt_out
+    | Pending_opt_in
+
   type delegate_info = {
     voting_power : Int64.t option;
     current_ballot : ballot option;
     current_proposals : Protocol_hash.t list;
     remaining_proposals : int;
+    governance_participation_status : governance_participation_status option;
   }
 
   val pp_delegate_info : Format.formatter -> delegate_info -> unit
@@ -2901,6 +2917,28 @@ module Vote : sig
 
   (** See {!Vote_storage.clear_current_proposal}. *)
   val clear_current_proposal : context -> context Lwt.t
+
+  (** {3 Governance participation opt-out} *)
+
+  (** See {!Vote_storage.get_governance_participation_status}. *)
+  val get_governance_participation_status :
+    context ->
+    public_key_hash ->
+    governance_participation_status option tzresult Lwt.t
+
+  (** See {!Vote_storage.has_submitted_governance_participation_this_period}. *)
+  val has_submitted_governance_participation_this_period :
+    context -> public_key_hash -> bool tzresult Lwt.t
+
+  (** See {!Vote_storage.record_governance_participation}. *)
+  val record_governance_participation :
+    context ->
+    public_key_hash ->
+    governance_participation ->
+    context tzresult Lwt.t
+
+  (** See {!Vote_storage.apply_pending_governance_changes}. *)
+  val apply_pending_governance_changes : context -> context Lwt.t
 end
 
 (** This module exposes definitions for the data-availability layer. *)
@@ -4874,6 +4912,8 @@ module Kind : sig
 
   type ballot = Ballot_kind
 
+  type governance_participation = Governance_participation_kind
+
   type reveal = Reveal_kind
 
   type transaction = Transaction_kind
@@ -5060,6 +5100,12 @@ and _ contents =
       ballot : Vote.ballot;
     }
       -> Kind.ballot contents
+  | Governance_participation : {
+      source : public_key_hash;
+      period : int32;
+      participation : Vote.governance_participation;
+    }
+      -> Kind.governance_participation contents
   | Drain_delegate : {
       consensus_key : Signature.Public_key_hash.t;
       delegate : Signature.Public_key_hash.t;
@@ -5328,6 +5374,8 @@ module Operation : sig
     val proposals_case : Kind.proposals case
 
     val ballot_case : Kind.ballot case
+
+    val governance_participation_case : Kind.governance_participation case
 
     val drain_delegate_case : Kind.drain_delegate case
 

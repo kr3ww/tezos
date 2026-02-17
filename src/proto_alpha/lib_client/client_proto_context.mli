@@ -594,6 +594,21 @@ val submit_ballot :
   Vote.ballot ->
   Kind.ballot Injection.result_list tzresult Lwt.t
 
+(** Calls {!Injection.inject_operation}
+    where [contents] is {!Alpha_context.Single} [(Governance_participation {source; period; participation})]
+    with [period] the index from {!Alpha_services.Voting.successor_period} *)
+val submit_governance_participation :
+  ?dry_run:bool ->
+  ?verbose_signing:bool ->
+  #Protocol_client_context.full ->
+  chain:Shell_services.chain ->
+  block:Shell_services.block ->
+  ?confirmations:int ->
+  src_sk:Client_keys.sk_uri ->
+  public_key_hash ->
+  Vote.governance_participation ->
+  Kind.governance_participation Injection.result_list tzresult Lwt.t
+
 (** lookup an operation in [predecessors] previous blocks, and print the
     receipt if found *)
 val display_receipt_for_operation :

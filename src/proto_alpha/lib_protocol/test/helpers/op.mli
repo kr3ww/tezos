@@ -579,6 +579,32 @@ val ballot :
   Vote.ballot ->
   Operation.packed tzresult Lwt.t
 
+(** Craft the [contents_list] for a Governance_participation operation.
+
+    Invocation: [governance_participation_contents ctxt source ?period participation].
+
+    @param period defaults to the index of the current voting period
+    in [ctxt]. *)
+val governance_participation_contents :
+  Context.t ->
+  Contract.t ->
+  ?period:int32 ->
+  Vote.governance_participation ->
+  Kind.governance_participation contents_list tzresult Lwt.t
+
+(** Craft a Governance_participation operation.
+
+    Invocation: [governance_participation ctxt source ?period participation].
+
+    @param period defaults to the index of the current voting period
+    in [ctxt]. *)
+val governance_participation :
+  Context.t ->
+  Contract.t ->
+  ?period:int32 ->
+  Vote.governance_participation ->
+  Operation.packed tzresult Lwt.t
+
 val dummy_script : Script.michelson_with_storage
 
 val dummy_script_cost : Tez.t

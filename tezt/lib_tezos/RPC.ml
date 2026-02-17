@@ -2005,6 +2005,21 @@ let get_chain_block_votes_total_voting_power ?(chain = "main") ?(block = "head")
     ["chains"; chain; "blocks"; block; "votes"; "total_voting_power"]
     Fun.id
 
+let get_chain_block_votes_governance_participation_status ?(chain = "main")
+    ?(block = "head") ~delegate () =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "votes";
+      "governance_participation_status";
+      delegate;
+    ]
+    Fun.id
+
 let get_chain_block_context_dal_shards ?(chain = "main") ?(block = "head")
     ?level ?delegates () =
   let query_string =

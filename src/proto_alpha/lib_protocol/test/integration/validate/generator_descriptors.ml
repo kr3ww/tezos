@@ -871,6 +871,9 @@ let op_kind_of_packed_operation op =
   | Single (Activate_account _) -> KActivate
   | Single (Proposals _) -> KProposals
   | Single (Ballot _) -> KBallotExp
+  | Single (Governance_participation _) ->
+      (* Governance_participation has no generator yet *)
+      assert false
   | Single (Drain_delegate _) -> KDrain
   | Single (Manager_operation _) -> KManager
   | Cons (Manager_operation _, _) -> KManager

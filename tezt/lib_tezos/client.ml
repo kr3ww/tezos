@@ -1568,6 +1568,24 @@ let spawn_submit_ballot ?(key = Constant.bootstrap1.alias) ?(wait = "none")
 let submit_ballot ?key ?wait ~proto_hash vote client =
   spawn_submit_ballot ?key ?wait ~proto_hash vote client |> Process.check
 
+let spawn_governance_opt_out ?(key = Constant.bootstrap1.alias) ?(wait = "none")
+    client =
+  spawn_command
+    client
+    (["--wait"; wait] @ ["opt"; "out"; "of"; "governance"; "for"; key])
+
+let governance_opt_out ?key ?wait client =
+  spawn_governance_opt_out ?key ?wait client |> Process.check
+
+let spawn_governance_opt_in ?(key = Constant.bootstrap1.alias) ?(wait = "none")
+    client =
+  spawn_command
+    client
+    (["--wait"; wait] @ ["opt"; "in"; "to"; "governance"; "for"; key])
+
+let governance_opt_in ?key ?wait client =
+  spawn_governance_opt_in ?key ?wait client |> Process.check
+
 let spawn_set_deposits_limit ?hooks ?endpoint ?(wait = "none") ~src ~limit
     client =
   spawn_command
