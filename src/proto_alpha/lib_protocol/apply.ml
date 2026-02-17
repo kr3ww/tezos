@@ -2791,6 +2791,8 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
   | Single (Proposals _ as contents) ->
       Amendment.apply_proposals ctxt chain_id contents
   | Single (Ballot _ as contents) -> Amendment.apply_ballot ctxt contents
+  | Single (Governance_participation _ as contents) ->
+      Amendment.apply_governance_participation ctxt contents
   | Single (Drain_delegate {delegate; destination; consensus_key = _}) ->
       let* ctxt, allocated_destination_contract, fees, drain_balance_updates =
         Delegate.drain ctxt ~delegate ~destination

@@ -563,7 +563,8 @@ let pre_filter info config
   | Single (Proposals _)
   | Single (Vdf_revelation _)
   | Single (Drain_delegate _)
-  | Single (Ballot _) ->
+  | Single (Ballot _)
+  | Single (Governance_participation _) ->
       `Passed_prefilter other_prio
   | Single (Manager_operation _) as op -> prefilter_manager_op op
   | Cons (Manager_operation _, _) as op -> prefilter_manager_op op
@@ -628,10 +629,11 @@ let do_not_replace op =
       (* These operations are refused in mempool mode anyway. *)
       false
   | Single
-      ( Failing_noop _ | Proposals _ | Ballot _ | Seed_nonce_revelation _
-      | Vdf_revelation _ | Double_consensus_operation_evidence _
-      | Double_baking_evidence _ | Dal_entrapment_evidence _
-      | Activate_account _ | Drain_delegate _ | Manager_operation _ )
+      ( Failing_noop _ | Proposals _ | Ballot _ | Governance_participation _
+      | Seed_nonce_revelation _ | Vdf_revelation _
+      | Double_consensus_operation_evidence _ | Double_baking_evidence _
+      | Dal_entrapment_evidence _ | Activate_account _ | Drain_delegate _
+      | Manager_operation _ )
   | Cons (Manager_operation _, _) ->
       false
 
@@ -718,9 +720,10 @@ let find_manager {shell = _; protocol_data = Operation_data {contents; _}} =
   | Single
       ( Preattestation _ | Attestation _ | Preattestations_aggregate _
       | Attestations_aggregate _ | Proposals _ | Ballot _
-      | Seed_nonce_revelation _ | Vdf_revelation _ | Double_baking_evidence _
-      | Double_consensus_operation_evidence _ | Dal_entrapment_evidence _
-      | Activate_account _ | Drain_delegate _ | Failing_noop _ ) ->
+      | Governance_participation _ | Seed_nonce_revelation _ | Vdf_revelation _
+      | Double_baking_evidence _ | Double_consensus_operation_evidence _
+      | Dal_entrapment_evidence _ | Activate_account _ | Drain_delegate _
+      | Failing_noop _ ) ->
       None
 
 (* The purpose of this module is to offer a version of
@@ -888,7 +891,9 @@ let sources_from_operation ctxt
     | Single (Activate_account _)
     | Single (Vdf_revelation _) ->
         return_nil
-    | Single (Proposals {source; _}) | Single (Ballot {source; _}) ->
+    | Single (Proposals {source; _})
+    | Single (Ballot {source; _})
+    | Single (Governance_participation {source; _}) ->
         return [source]
     | Single (Drain_delegate {delegate; _}) -> return [delegate]
     | Single (Manager_operation {source; _}) -> return [source]

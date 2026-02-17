@@ -1189,6 +1189,20 @@ let pp_contents_and_result : type kind.
           proposal
           Data_encoding.Json.pp
           (Data_encoding.Json.construct Vote.ballot_encoding ballot)
+    | ( Governance_participation {source; period; participation},
+        Governance_participation_result ) ->
+        Format.fprintf
+          ppf
+          "@[<v 2>Governance participation:@,\
+           From: %a@,\
+           Period: %ld@,\
+           Action: %s@]"
+          Signature.Public_key_hash.pp
+          source
+          period
+          (match participation with
+          | Vote.Opt_out -> "opt-out"
+          | Opt_in -> "opt-in")
     | ( Drain_delegate {consensus_key; delegate; destination},
         Drain_delegate_result {balance_updates; allocated_destination_contract}
       ) ->

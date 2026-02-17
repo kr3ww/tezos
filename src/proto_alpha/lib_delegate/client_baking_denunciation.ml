@@ -373,6 +373,7 @@ let process_operations (cctxt : #Protocol_client_context.full) state
             committee
       | Single (Proposals _)
       | Single (Ballot _)
+      | Single (Governance_participation _)
       | Single (Seed_nonce_revelation _)
       | Single (Vdf_revelation _)
       | Single (Double_consensus_operation_evidence _)
