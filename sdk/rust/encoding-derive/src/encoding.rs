@@ -35,6 +35,8 @@ pub struct FieldEncoding<'a> {
 pub struct EncodedField<'a> {
     pub encoding: Encoding<'a>,
     pub reserve: Option<syn::Expr>,
+    pub bin_write_with: Option<syn::Path>,
+    pub nom_read_with: Option<syn::Path>,
 }
 
 #[derive(Debug)]

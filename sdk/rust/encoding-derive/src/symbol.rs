@@ -67,6 +67,9 @@ pub const MU_TEZ: Symbol = Symbol("mutez");
 
 pub const RESERVE: Symbol = Symbol("reserve");
 
+pub const BIN_WRITE_WITH: Symbol = Symbol("bin_write_with");
+pub const NOM_READ_WITH: Symbol = Symbol("nom_read_with");
+
 impl PartialEq<Symbol> for Ident {
     fn eq(&self, word: &Symbol) -> bool {
         self == word.0
