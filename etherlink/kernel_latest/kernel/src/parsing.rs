@@ -457,17 +457,27 @@ impl SequencerInput {
         }
 
         let Some(dal) = &context.dal_configuration else {
+            log!(
+                host,
+                Error,
+                "DAL signal parsing failed: no DAL configuration"
+            );
             return InputResult::Unparsable;
         };
 
         // Parse the signals
-        let signed_signals: DalSlotImportSignals =
-            parsable!(FromRlpBytes::from_rlp_bytes(bytes).ok());
+        let Some(signed_signals): Option<DalSlotImportSignals> =
+            FromRlpBytes::from_rlp_bytes(bytes).ok()
+        else {
+            log!(host, Error, "DAL signal parsing failed: RLP decode error");
+            return InputResult::Unparsable;
+        };
 
         // Check if all slot indices are valid
         for unsigned_signal in &signed_signals.signals.0 {
             for slot_index in &unsigned_signal.slot_indices.0 {
                 if !dal.slot_indices.contains(slot_index) {
+                    log!(host, Error, "DAL signal parsing failed: invalid slot_index {} (allowed: {:?})", slot_index, dal.slot_indices);
                     return InputResult::Unparsable;
                 }
             }
@@ -487,6 +497,11 @@ impl SequencerInput {
                 signed_signals,
             )))
         } else {
+            log!(
+                host,
+                Error,
+                "DAL signal parsing failed: signature verification failed"
+            );
             InputResult::Unparsable
         }
     }
