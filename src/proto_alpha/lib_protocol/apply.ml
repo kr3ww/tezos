@@ -1010,6 +1010,12 @@ let apply_manager_operation : type kind.
           : (_ * kind Apply_results.successful_manager_operation_result * _)
             tzresult
             Lwt.t)
+    | Update_authenticator auth ->
+        Authenticator.apply_update_authenticator
+          ~ctxt
+          ~ctxt_before_op
+          (tmp_to_implicit_hash source)
+          auth
     | Transaction {amount; parameters; destination = Implicit pkh; entrypoint}
       ->
         let*? parameters, ctxt =

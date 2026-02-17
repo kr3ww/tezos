@@ -81,8 +81,13 @@ module Internal_for_authenticator : sig
   val init_authenticator :
     context -> implicit_hash -> authenticator -> context tzresult Lwt.t
 
+  val add_authenticator :
+    context -> implicit_hash -> authenticator -> context Lwt.t
+
   val find_key :
     context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
+
+  val remove_key : context -> implicit_hash -> context Lwt.t
 end
 
 (** This module re-exports definitions from {!Slot_repr}. *)

@@ -190,6 +190,18 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
             {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
           [] )
 
+(* Nothing to do for the validation of Update_authenticator *)
+
+let apply_update_authenticator ~ctxt ~ctxt_before_op address auth =
+  let open Lwt_result_syntax in
+  let*! ctxt = Internal_for_authenticator.remove_key ctxt address in
+  let*! ctxt = Internal_for_authenticator.add_authenticator ctxt address auth in
+  return
+    ( ctxt,
+      Apply_results.Update_authenticator_result
+        {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
+      [] )
+
 (* type input = {chain_id : Chain_id.t; signature : signature} *)
 
 (* let gas_cost auth op = *)
