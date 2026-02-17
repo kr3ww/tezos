@@ -24,6 +24,33 @@ let get_for_validate ctxt address reveal_opt =
           in
           return (Single_pk pk))
 
+let check_bls_proof_for_manager_pk remaining_gas source
+    (public_key : Signature.Public_key.t) proof =
+  let open Result_syntax in
+  let open Validate_errors.Manager in
+  match (public_key, proof) with
+  | Bls _bls_public_key, None ->
+      tzfail (Missing_bls_proof {kind = Manager_pk; source; public_key})
+  | Bls bls_public_key, Some _ ->
+      (* Compute the gas cost to encode the manager public key and
+           check the proof. *)
+      let gas_cost_for_sig_check =
+        let open Saturation_repr.Syntax in
+        let size = Bls.Public_key.size bls_public_key in
+        Operation_costs.serialization_cost size
+        + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo Bls size
+      in
+      let* (_ : Gas.Arith.fp) =
+        record_trace
+          Insufficient_gas_for_manager
+          (Gas.consume_from (Gas.Arith.fp remaining_gas) gas_cost_for_sig_check)
+      in
+      return_unit
+  | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _proof ->
+      tzfail (Unused_bls_proof {kind = Manager_pk; source; public_key})
+  | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), None -> return_unit
+
+(*TODO: move these errors to Validate_errors.Manager and register them*)
 type error +=
   | Previously_revealed_key of Contract_repr.t
   | Already_has_an_authenticator of Implicit_hash.t
@@ -44,7 +71,6 @@ type error +=
       auth : authenticator;
       vanity : bytes;
     }
-(*TODO: register errors*)
 
 (* Validation of a Reveal operation.
 
@@ -63,8 +89,7 @@ type error +=
    We could presumably get away with not checking
    [Storage.Contract.Manager], but might as well be thorough and avoid
    issues with unexpected corner cases. *)
-let validate_reveal ctxt remaining_gas address reveal
-    ~check_bls_proof_for_manager_pk =
+let validate_reveal ctxt remaining_gas address reveal =
   let open Lwt_result_syntax in
   let contract = Contract_repr.Implicit (Implicit_hash.tmp_to_pkh address) in
   let* () =
@@ -135,21 +160,20 @@ let global_gas_limit =
   let module S = Saturation_repr in
   let open S.Syntax in
   let size = Constants_repr.max_operation_data_length in
-  (* copied from operation_costs.ml *)
-  let serialization_cost = S.safe_int size lsl 5 in
+  let serialization_cost = Operation_costs.serialization_cost size in
   let check_signature_cost =
-    let open Michelson_v1_gas_costs_generated in
+    let open Michelson_v1_gas.Cost_of.Interpreter in
     S.max
-      (cost_N_ICheck_signature_ed25519 size)
+      (check_signature_on_algo Ed25519 size)
       (S.max
-         (cost_N_ICheck_signature_secp256k1 size)
+         (check_signature_on_algo Secp256k1 size)
          (S.max
-            (cost_N_ICheck_signature_p256 size)
+            (check_signature_on_algo P256 size)
             (S.max
-               (cost_N_ICheck_signature_bls size)
-               (cost_N_ICheck_signature_mldsa44 size))))
+               (check_signature_on_algo Bls size)
+               (check_signature_on_algo Mldsa44 size))))
   in
-  S.may_saturate (serialization_cost + check_signature_cost)
+  Gas.atomic_step_cost (serialization_cost + check_signature_cost)
 
 (* TODO: ensure that global constant gas_limit is not exceeded *)
 let check (type kind) auth (op : kind Kind.manager operation) =
