@@ -101,9 +101,10 @@ fn parse_unsigned_sequencer_blueprint<Host: Runtime>(
                 Some(ParsedInput::UnsignedSequencerBlueprint(unsigned_chunk)),
                 chunk_length + TAG_SIZE,
             ),
-            SequencerBlueprintRes::InvalidNumberOfChunks
+            res @ (SequencerBlueprintRes::InvalidNumberOfChunks
             | SequencerBlueprintRes::InvalidSignature
-            | SequencerBlueprintRes::InvalidNumber => {
+            | SequencerBlueprintRes::InvalidNumber) => {
+                log!(host, Debug, "DAL blueprint chunk rejected: {:?}", res);
                 (Some(ParsedInput::InvalidInput), chunk_length + TAG_SIZE)
             }
             SequencerBlueprintRes::Unparsable => (None, chunk_length + TAG_SIZE),

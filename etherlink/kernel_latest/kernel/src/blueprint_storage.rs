@@ -302,6 +302,14 @@ pub fn store_sequencer_blueprint<Host: Runtime>(
     host: &mut Host,
     blueprint: UnsignedSequencerBlueprint,
 ) -> Result<(), Error> {
+    log!(
+        host,
+        Debug,
+        "Storing blueprint chunk {}/{} for blueprint #{}",
+        blueprint.chunk_index,
+        blueprint.nb_chunks,
+        blueprint.number
+    );
     let blueprint_path = blueprint_path(blueprint.number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, blueprint.nb_chunks)?;
     let current_generation = read_current_generation_or_default(host, U256::zero())?;
