@@ -47,11 +47,11 @@ let rockylinux_package_release_matrix ?(ramfs = false) ?(arm64 = true) =
     If [release_pipeline] is false, we only tests a subset of the matrix,
     one release, and one architecture. *)
 let fedora_package_release_matrix ?(ramfs = false) ?(arm64 = true) = function
-  | Partial -> [[("RELEASE", ["39"]); ("TAGS", [tag_amd64 ~ramfs])]]
+  | Partial -> [[("RELEASE", ["42"]); ("TAGS", [tag_amd64 ~ramfs])]]
   | Full | Release ->
       [
         [
-          ("RELEASE", ["39"; "42"]);
+          ("RELEASE", ["42"]);
           ("TAGS", tag_amd64 ~ramfs :: (if arm64 then [tag_arm64] else []));
         ];
       ]
@@ -248,13 +248,13 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
            ])
       ~variables:(archs_variables pipeline_type)
       ~id_tokens:Tezos_ci.id_tokens
-      ~image:Images.Base_images.fedora_39
+      ~image:Images.Base_images.fedora_42
       ~before_script:
         (before_script
            ~source_version:true
            ["./scripts/ci/prepare-rpm-repo.sh"])
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
-      ["./scripts/ci/create_rpm_repo.sh fedora 39 42"]
+      ["./scripts/ci/create_rpm_repo.sh fedora 42"]
       ~tag:Gcp_not_interruptible
   in
   (* These test the installability *)
@@ -299,13 +299,13 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
       job_merge_systemd_test_fedora_dependencies;
       job_install_bin
         ~__POS__
-        ~name:"oc.install_bin_fedora_39.doc"
+        ~name:"oc.install_bin_fedora_42.doc"
         ~dependencies:(Dependent [Job job_rpm_repo_fedora])
-        ~image:Images.Base_images.fedora_39
-        ["./docs/introduction/install-bin-rpm.sh fedora 39"];
+        ~image:Images.Base_images.fedora_42
+        ["./docs/introduction/install-bin-rpm.sh fedora 42"];
       job_install_systemd_bin
         ~__POS__
-        ~name:"oc.install_bin_fedora_39_systemd"
+        ~name:"oc.install_bin_fedora_42_systemd"
         ~allow_failure:Yes
         ~dependencies:
           (Dependent
@@ -316,7 +316,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
         ~variables:
           (Common.Packaging.make_variables
              ~kind:"systemd-tests"
-             [("DISTRIBUTION", "fedora"); ("RELEASE", "39")])
+             [("DISTRIBUTION", "fedora"); ("RELEASE", "42")])
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/rpm/rpm-install.sh \
