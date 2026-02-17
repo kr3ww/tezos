@@ -353,13 +353,19 @@ let proposal cctxt ?(cache : block_info Block_cache.t option)
             ~metadata:`Always
             ()
         in
+        let attested_level = block.shell.level in
         match operations_result with
         | Ok ops ->
-            let attested_level = Int32.pred block.shell.level in
+            Format.eprintf
+              "GABRIEL_DEBUG: Call update_from_proposal for attested_level : \
+               %ld and block_hash : %a @."
+              attested_level
+              Block_hash.pp
+              block_hash ;
             Dal_included_attestations_cache.update_from_proposal
               dal_cache
               ~attested_level
-              ~block_hash:block.shell.predecessor
+              ~block_hash
               ~operations:ops
             [@profiler.record_f
               {verbosity = Debug}
@@ -367,22 +373,34 @@ let proposal cctxt ?(cache : block_info Block_cache.t option)
                    "update_from_proposal - attested_level : %ld"
                    attested_level)] ;
             Lwt.return_unit
-        | Error _err -> Lwt.return_unit)
+        | Error err ->
+            Format.eprintf
+              "GABRIEL_DEBUG: update_from_proposal RPC ERROR for \
+               attested_level : %ld: %a@."
+              attested_level
+              pp_print_trace
+              err ;
+            Lwt.return_unit)
   in
   return {block; predecessor}
 
 let proposal cctxt ?cache ?dal_included_attestations_cache ?operations ~chain
     block_hash block_header =
-  (protect @@ fun () ->
-  proposal
-    cctxt
-    ?cache
-    ?dal_included_attestations_cache
-    ?operations
-    ~chain
+  Format.eprintf
+    "GABRIEL_DEBUG: proposal for block_hash : %a at level : %ld@."
+    Block_hash.pp
     block_hash
-    block_header)
-  [@profiler.record_s {verbosity = Notice} "proposal_computation"]
+    block_header.Tezos_base.Block_header.shell.level ;
+  ( (protect @@ fun () ->
+    proposal
+      cctxt
+      ?cache
+      ?dal_included_attestations_cache
+      ?operations
+      ~chain
+      block_hash
+      block_header)
+  [@profiler.record_s {verbosity = Notice} "proposal_computation"] )
 
 let monitor_valid_proposals cctxt ~chain ?cache () =
   let open Lwt_result_syntax in
@@ -419,6 +437,7 @@ let monitor_heads cctxt ~chain ?cache ?dal_included_attestations_cache () =
   let stream =
     let map (block_hash, block_header) =
       () [@profiler.overwrite Profiler.reset_block_section (block_hash, [])] ;
+
       (let*! map_result =
          proposal
            cctxt

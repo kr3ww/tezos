@@ -29,7 +29,7 @@ type t
 (** [create ~attestation_lags ~number_of_slots] creates a new empty cache. *)
 val create : attestation_lags:int list -> number_of_slots:int -> t
 
-(** [should_attest t ~delegate_id ~published_level ~slot_index ~current_level
+(** [should_attest t ~delegate_id ~published_level ~slot_index ~head_level ~head_hash
     ~predecessor_hash] determines whether the baker should include a DAL
     attestation for the given slot. *)
 val should_attest :
@@ -37,7 +37,8 @@ val should_attest :
   delegate_id:Delegate_id.t ->
   published_level:int32 ->
   slot_index:int ->
-  current_level:int32 ->
+  head_level:int32 ->
+  head_hash:Block_hash.t ->
   predecessor_hash:Block_hash.t ->
   bool
 
@@ -48,13 +49,4 @@ val update_from_proposal :
   attested_level:int32 ->
   block_hash:Block_hash.t ->
   operations:Protocol_client_context.Alpha_block_services.operation list list ->
-  unit
-
-val record_own_attestation :
-  t ->
-  delegate_id:Delegate_id.t ->
-  published_level:int32 ->
-  slot_index:int ->
-  attested_level:int32 ->
-  block_hash:Block_hash.t ->
   unit

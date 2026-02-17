@@ -533,22 +533,16 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
                   ~delegate_id
                   ~published_level
                   ~slot_index:i
-                  ~current_level
+                  ~head_level:current_level
+                  ~head_hash:block_hash
                   ~predecessor_hash
-              then (
-                Dal_included_attestations_cache.record_own_attestation
-                  state.global_state.dal_included_attestations_cache
-                  ~delegate_id
-                  ~published_level
-                  ~slot_index:i
-                  ~attested_level:current_level
-                  ~block_hash ;
+              then
                 Dal.Attestations.commit
                   acc'
                   ~number_of_slots
                   ~number_of_lags
                   ~lag_index
-                  index)
+                  index
               else acc'
           | None | Some _ -> acc')
         acc
@@ -556,6 +550,7 @@ let process_and_accumulate_dal_rpc_result state ~number_of_lags ~lag_index
 
 let may_get_dal_content state consensus_vote =
   let open Lwt_syntax in
+  let* () = Lwt_unix.sleep 1.0 in
   let predecessor_hash = state.level_state.latest_proposal.predecessor.hash in
   let block_hash = state.level_state.latest_proposal.block.hash in
   let {delegate; vote_consensus_content; _} = consensus_vote in
