@@ -137,7 +137,6 @@ images.fedora:
   parallel:
     matrix:
     - RELEASE:
-      - "39"
       - "41"
       - "42"
 
