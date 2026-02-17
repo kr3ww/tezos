@@ -1001,7 +1001,6 @@ let apply_manager_operation : type kind.
       Script.Always
     in
     match operation with
-    | Update_authenticator _ -> (* TODO-PA: not yet *) assert false
     | Reveal reveal ->
         (Authenticator.apply_reveal
            ~ctxt
@@ -1011,6 +1010,12 @@ let apply_manager_operation : type kind.
           : (_ * kind Apply_results.successful_manager_operation_result * _)
             tzresult
             Lwt.t)
+    | Update_authenticator auth ->
+        Authenticator.apply_update_authenticator
+          ~ctxt
+          ~ctxt_before_op
+          (Implicit_hash.of_pkh source)
+          auth
     | Transaction {amount; parameters; destination = Implicit pkh; entrypoint}
       ->
         let*? parameters, ctxt =

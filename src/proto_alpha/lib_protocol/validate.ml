@@ -3286,6 +3286,7 @@ module Manager = struct
           remaining_gas
           (Implicit_hash.of_pkh source)
           reveal
+    | Update_authenticator _ -> return_unit
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
         let*? (_ : Gas.Arith.fp) =
