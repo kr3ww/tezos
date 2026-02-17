@@ -1158,6 +1158,22 @@ val submit_ballot :
 val spawn_submit_ballot :
   ?key:string -> ?wait:string -> proto_hash:string -> ballot -> t -> Process.t
 
+(** Run [octez-client opt out of governance for].
+
+    Default [key] is {!Constant.bootstrap1.alias}. *)
+val governance_opt_out : ?key:string -> ?wait:string -> t -> unit Lwt.t
+
+(** Same as [governance_opt_out], but do not wait for the process to exit. *)
+val spawn_governance_opt_out : ?key:string -> ?wait:string -> t -> Process.t
+
+(** Run [octez-client opt in to governance for].
+
+    Default [key] is {!Constant.bootstrap1.alias}. *)
+val governance_opt_in : ?key:string -> ?wait:string -> t -> unit Lwt.t
+
+(** Same as [governance_opt_in], but do not wait for the process to exit. *)
+val spawn_governance_opt_in : ?key:string -> ?wait:string -> t -> Process.t
+
 (** Run [octez-client set deposits limit for <src> to <limit>]. *)
 val set_deposits_limit :
   ?hooks:Process.hooks ->

@@ -1465,6 +1465,13 @@ val get_chain_block_votes_successor_period :
 val get_chain_block_votes_total_voting_power :
   ?chain:string -> ?block:string -> unit -> JSON.t t
 
+(** RPC: [GET /chains/<chain>/blocks/<block>/votes/governance_participation_status/<delegate>]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_votes_governance_participation_status :
+  ?chain:string -> ?block:string -> delegate:string -> unit -> JSON.t t
+
 (** RPC: [GET /chains/[chain]/blocks/[block]/context/dal/shards]
 
     [chain] defaults to ["main"].

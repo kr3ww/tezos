@@ -171,6 +171,7 @@ let register_protocol_tests_that_use_supports_correctly () =
   Fork.register ~protocols ;
   Gas_bound.register ~protocols ;
   Global_constants.register ~protocols ;
+  Governance_opt_in_out.register ~protocols ;
   Hash_data.register ~protocols ;
   Http_cache_headers.register ~protocols ;
   Increase_paid_storage.register ~protocols ;
