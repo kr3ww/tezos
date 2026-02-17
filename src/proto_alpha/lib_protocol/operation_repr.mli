@@ -753,6 +753,13 @@ val check_signature :
   _ operation ->
   unit tzresult
 
+(** Checks the signature of a manager operation. *)
+val check_manager_op_signature :
+  Signature.Public_key.t ->
+  'kind Kind.manager operation ->
+  Signature.t ->
+  unit tzresult
+
 (* Serializes the operation using the provided encoding. *)
 val serialize_unsigned_operation :
   (Operation.shell_header * packed_contents_list) Data_encoding.t ->

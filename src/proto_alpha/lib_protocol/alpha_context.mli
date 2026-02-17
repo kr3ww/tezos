@@ -74,6 +74,14 @@ val tmp_of_implicit_hash : implicit_hash -> public_key_hash
 
 type authenticator = Authenticator_repr.t = Single_pk of public_key
 
+module Internal_for_authenticator : sig
+  val find_authenticator :
+    context -> implicit_hash -> authenticator option tzresult Lwt.t
+
+  val find_key :
+    context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
+end
+
 (** This module re-exports definitions from {!Slot_repr}. *)
 module Slot : sig
   type t
@@ -5292,6 +5300,9 @@ module Operation : sig
   val check_signature :
     context -> public_key -> Chain_id.t -> _ operation -> unit tzresult
 
+  val check_manager_op_signature :
+    public_key -> 'kind Kind.manager operation -> signature -> unit tzresult
+
   val pack : 'kind operation -> packed_operation
 
   val compare :
@@ -5966,30 +5977,4 @@ module Fees : sig
   type error += Storage_limit_too_high (* `Permanent *)
 
   val check_storage_limit : context -> storage_limit:Z.t -> unit tzresult
-end
-
-module Authenticator : sig
-  type t = authenticator = Single_pk of public_key
-
-  val get_for_validate :
-    context -> implicit_hash -> reveal option -> authenticator tzresult Lwt.t
-
-  val validate_reveal :
-    context ->
-    'remaining_gas ->
-    implicit_hash ->
-    reveal ->
-    check_bls_proof_for_manager_pk:
-      ('remaining_gas ->
-      Signature.public_key_hash ->
-      Signature.public_key ->
-      Bls.t option ->
-      unit tzresult) ->
-    unit tzresult Lwt.t
-
-  (* implicit_hash -> authenticator -> vanity:bytes -> unit tzresult *)
-
-  val global_gas_limit : Gas.cost
-
-  val check : authenticator -> 'kind Kind.manager operation -> unit tzresult
 end

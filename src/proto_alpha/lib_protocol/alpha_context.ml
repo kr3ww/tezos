@@ -303,12 +303,19 @@ let tmp_to_implicit_hash pkh = Implicit_hash.of_pkh pkh
 
 let tmp_of_implicit_hash = Implicit_hash.tmp_to_pkh
 
-module Authenticator = struct
-  include Authenticator_repr
-  include Authenticator_storage
-end
+type authenticator = Authenticator_repr.t = Single_pk of public_key
 
-type authenticator = Authenticator.t = Single_pk of public_key
+module Internal_for_authenticator = struct
+  let find_authenticator ctxt address =
+    Storage.Contract.Authenticator.find
+      ctxt
+      (Contract_repr.Implicit (tmp_of_implicit_hash address))
+
+  let find_key ctxt address =
+    Storage.Contract.Manager.find
+      ctxt
+      (Contract_repr.Implicit (tmp_of_implicit_hash address))
+end
 
 module Voting_period = struct
   include Voting_period_repr

@@ -154,7 +154,6 @@
         "Nonce_storage",
         "Seed_storage",
         "Contract_manager_storage",
-	"Authenticator_storage",
         "Sapling_storage_costs_generated",
         "Sapling_storage_costs",
         "Sapling_storage",
@@ -300,6 +299,7 @@
 
         "Baking",
         "Validate_errors",
+	"Authenticator",
         "Amendment",
         "Validate",
         "Mempool_validation",

@@ -2174,6 +2174,22 @@ let check_signature (type kind) encoding key chain_id (op : kind operation) =
       in
       check ~watermark signature
 
+let check_manager_op_signature (type kind) pk (op : kind Kind.manager operation)
+    signature =
+  let open Result_syntax in
+  let serialized_operation =
+    (* Possible encodings differ only for consensus operations *)
+    serialize_unsigned_operation unsigned_operation_encoding op
+  in
+  if
+    Signature.check
+      ~watermark:Generic_operation
+      pk
+      signature
+      serialized_operation
+  then return_unit
+  else tzfail Invalid_signature
+
 let hash_raw = Operation.hash
 
 let hash (o : _ operation) =

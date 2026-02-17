@@ -5,25 +5,23 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Authenticator_repr
+open Alpha_context
 
-let get_for_validate ctxt address (reveal_opt : Operation_repr.reveal option) =
+let get_for_validate ctxt address reveal_opt =
   let open Lwt_result_syntax in
-  let address = Implicit_hash.tmp_to_pkh address in
   match reveal_opt with
   | Some (Old_reveal {public_key; proof = _}) -> return (Single_pk public_key)
   | Some (Tzx_reveal {auth; vanity = _}) -> return auth
   | None -> (
       let* auth_opt =
-        Storage.Contract.Authenticator.find
-          ctxt
-          (Contract_repr.Implicit address)
+        Internal_for_authenticator.find_authenticator ctxt address
       in
       match auth_opt with
       | Some auth -> return auth
       | None ->
-          let* pk = Contract_manager_storage.get_manager_key ctxt address in
-          (* TODO: remove Alpha_context.Contract.get_manager_key? *)
+          let* pk =
+            Contract.get_manager_key ctxt (tmp_of_implicit_hash address)
+          in
           return (Single_pk pk))
 
 type error +=
@@ -43,7 +41,7 @@ type error +=
   | Inconsistent_tzx_reveal of {
       address : Implicit_hash.t;
       revealed_hash : Implicit_hash.t;
-      auth : t;
+      auth : authenticator;
       vanity : bytes;
     }
 (*TODO: register errors*)
@@ -65,12 +63,12 @@ type error +=
    We could presumably get away with not checking
    [Storage.Contract.Manager], but might as well be thorough and avoid
    issues with unexpected corner cases. *)
-let validate_reveal ctxt remaining_gas address (reveal : Operation_repr.reveal)
+let validate_reveal ctxt remaining_gas address reveal
     ~check_bls_proof_for_manager_pk =
   let open Lwt_result_syntax in
   let contract = Contract_repr.Implicit (Implicit_hash.tmp_to_pkh address) in
   let* () =
-    let* key_opt = Storage.Contract.Manager.find ctxt contract in
+    let* key_opt = Internal_for_authenticator.find_key ctxt address in
     match key_opt with
     | None ->
         (* TODO: check that key is tzx? because for an unrevealed tzN
@@ -87,7 +85,9 @@ let validate_reveal ctxt remaining_gas address (reveal : Operation_repr.reveal)
         return_unit
   in
   let* () =
-    let* auth_opt = Storage.Contract.Authenticator.find ctxt contract in
+    let* auth_opt =
+      Internal_for_authenticator.find_authenticator ctxt address
+    in
     let*? () =
       error_unless
         (Option.is_none auth_opt)
@@ -152,25 +152,11 @@ let global_gas_limit =
   S.may_saturate (serialization_cost + check_signature_cost)
 
 (* TODO: ensure that global constant gas_limit is not exceeded *)
-let check (type kind) auth
-    (op : kind Operation_repr.Kind.manager Operation_repr.operation) =
+let check (type kind) auth (op : kind Kind.manager operation) =
   let open Result_syntax in
   let open Operation_repr in
   match auth with
   | Single_pk pk -> (
       match op.protocol_data.signature with
       | None -> tzfail Missing_signature
-      | Some signature ->
-          let serialized_operation =
-            (* It's ok to use directly unsigned_operation_encoding because
-           this function is only used for manager operations. *)
-            serialize_unsigned_operation unsigned_operation_encoding op
-          in
-          if
-            Signature.check
-              ~watermark:Generic_operation
-              pk
-              signature
-              serialized_operation
-          then return_unit
-          else tzfail Invalid_signature)
+      | Some signature -> Operation.check_manager_op_signature pk op signature)
