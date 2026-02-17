@@ -154,4 +154,35 @@ let _tezindex =
     ~release_status
     ~dune:generated_machines
 
+let tezt_tezindex =
+  private_lib
+    "tezt_tezindex"
+    ~path:"tezindex/tezt/lib"
+    ~opam:""
+    ~bisect_ppx:No
+    ~deps:
+      [
+        tezt_wrapper |> open_ |> open_ ~m:"Base";
+        tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
+        octez_test_helpers |> open_;
+      ]
+    ~release_status:Unreleased
+
+let _tezindex_tezt =
+  tezt
+    ["tezindex_test"]
+    ~path:"tezindex/tezt/tests"
+    ~opam:"tezt-tezindex"
+    ~synopsis:"Tezt integration tests for tezindex"
+    ~include_in_main_tezt_exe:false
+    ~with_macos_security_framework:true
+    ~deps:
+      [
+        bls12_381_archive;
+        tezt_wrapper |> open_ |> open_ ~m:"Base";
+        tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
+        tezt_tezindex |> open_;
+        octez_test_helpers |> open_;
+      ]
+
 let () = generate_content_input ()

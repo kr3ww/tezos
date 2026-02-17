@@ -222,4 +222,4 @@ let rewards_split_test =
   check_field ~who:baker2.alias ~field:"missedDalAttestationRewards" baker2_json ;
   unit
 
-let register ~protocols = rewards_split_test protocols
+let () = rewards_split_test Protocol.all

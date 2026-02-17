@@ -219,6 +219,7 @@ tezt-cloud-etherlink: etherlink/tezt/tezt-cloud
 tezt-etherlink: etherlink/tezt/benchmarks/lib, etherlink/tezt/lib, etherlink/tezt/tests
 tezt-migration-registry: tezt/lib_migration_test_registry
 tezt-tests-cloud: tezt/tests/cloud
+tezt-tezindex: tezindex/tezt/tests
 tezt-tezos: tezt/lib_performance_regression, tezt/lib_tezos, tezt/self_tests
 tezt-tx-kernel: tezt/lib_tx_kernel
 tobi: tobi/src

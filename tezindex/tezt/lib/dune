@@ -1,0 +1,16 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name tezt_tezindex)
+ (libraries
+  octez-libs.tezt-wrapper
+  tezt-tezos
+  octez-libs.test-helpers)
+ (flags
+  (:standard)
+  -open Tezt_wrapper
+  -open Tezt_wrapper.Base
+  -open Tezt_tezos
+  -open Tezt_tezos.Runnable.Syntax
+  -open Tezos_test_helpers))

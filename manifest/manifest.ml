@@ -2346,6 +2346,7 @@ let register_tezt_targets ~make_tezt_exe =
               "brassaia-eio/";
               "etherlink/";
               "irmin/";
+              "tezindex/";
               "tezt/";
             ]
       in
