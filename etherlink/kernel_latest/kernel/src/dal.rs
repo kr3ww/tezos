@@ -34,6 +34,12 @@ fn import_dal_slot<Host: Runtime>(
     // such any levels above would be invalid and the rollup node will return
     // the empty preimage.
     if published_level > i32::MAX as u32 {
+        log!(
+            host,
+            Error,
+            "DAL slot import aborted: published_level {} exceeds i32::MAX",
+            published_level
+        );
         return None;
     }
     let page_size_usize = page_size as usize;
@@ -53,6 +59,17 @@ fn import_dal_slot<Host: Runtime>(
         if imported_page_len == page_size_usize {
             page_start += imported_page_len
         } else {
+            log!(
+                host,
+                Error,
+                "DAL page reveal failed: level={}, slot={}, page={}/{}, got {} bytes (expected {})",
+                published_level,
+                slot_index,
+                page_index,
+                number_of_pages,
+                imported_page_len,
+                page_size_usize
+            );
             return None;
         }
     }
@@ -200,8 +217,8 @@ pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host: Runtime>(
     } else {
         log!(
             host,
-            Debug,
-            "Slot {} at level {} is invalid",
+            Error,
+            "DAL slot import failed: slot {} at level {} is invalid (page reveal returned incomplete data)",
             slot_index,
             published_level
         );

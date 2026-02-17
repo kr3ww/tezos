@@ -238,24 +238,35 @@ impl InputHandler for SequencerInput {
                             slot_index,
                             published_level
                         );
-                        if let Some(unsigned_seq_blueprints) =
-                            fetch_and_parse_sequencer_blueprint_from_dal(
-                                host,
-                                slot_size,
-                                page_size,
-                                &next_blueprint_number,
-                                *slot_index,
-                                published_level,
-                            )
-                        {
-                            log!(
-                                host,
-                                Debug,
-                                "DAL slot is a blueprint of {} chunks",
-                                unsigned_seq_blueprints.len()
-                            );
-                            for chunk in unsigned_seq_blueprints {
-                                handle_blueprint_chunk(host, chunk)?
+                        match fetch_and_parse_sequencer_blueprint_from_dal(
+                            host,
+                            slot_size,
+                            page_size,
+                            &next_blueprint_number,
+                            *slot_index,
+                            published_level,
+                        ) {
+                            Some(unsigned_seq_blueprints) => {
+                                log!(
+                                    host,
+                                    Debug,
+                                    "DAL slot is a blueprint of {} chunks",
+                                    unsigned_seq_blueprints.len()
+                                );
+                                for chunk in unsigned_seq_blueprints {
+                                    handle_blueprint_chunk(host, chunk)?
+                                }
+                            }
+                            None => {
+                                log!(
+                                    host,
+                                    Error,
+                                    "Failed to import DAL slot {} at published_level {} \
+                                     (next_blueprint_number={}). Blueprint chunk(s) lost.",
+                                    slot_index,
+                                    published_level,
+                                    next_blueprint_number
+                                );
                             }
                         }
                     }
