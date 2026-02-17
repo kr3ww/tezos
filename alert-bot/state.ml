@@ -330,7 +330,8 @@ let get_alert_configuration alert_id =
 let get_configured_alerts () =
   Alert_ID.Map.bindings state.config.alerts
 
-let get_last_outgoing_alert alert_id = Alert_ID.Map.find_opt alert_id state.state.last_sent
+let get_last_outgoing_alert alert_id =
+  Alert_ID.Map.find_opt alert_id state.state.last_sent
 
 let get_all_last_outgoing_alerts () =
   Alert_ID.Map.bindings state.state.last_sent

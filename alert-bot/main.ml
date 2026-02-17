@@ -134,7 +134,7 @@ let rich_comma_and_recipients (list: Slack.Recipient.t list) =
   | Channel_ID channel_id -> RT.channel channel_id
   | User_ID user_id -> RT.user user_id
 
-let make_slack_alert_message_blocks ?recommender
+let make_slack_alert_message_blocks ?recommender ?(expired = false)
     (alert_id: State.Alert_ID.t) (alert: State.Outgoing_alert.t) =
   let fixed_by = State.Outgoing_alert.fixed_by alert |> List.map fst in
   let text = State.Outgoing_alert.text alert in
@@ -164,15 +164,21 @@ let make_slack_alert_message_blocks ?recommender
   let button_section: Slack.Chat.block =
     match fixed_by with
       | [] ->
-          Slack.Chat.actions [
-            Slack.Chat.plain_text_button "Mark as Fixed"
-              ~value: (State.Alert_ID.show alert_id)
-              ~action_id: "mark_as_fixed";
-            Slack.Chat.users_select ()
-              ~placeholder: "Select assignee"
-              ~action_id: ("assign|" ^ State.Alert_ID.show alert_id)
-              ?initial_user: (State.Outgoing_alert.last_assignee alert)
-          ]
+          if expired then
+            SB.rich_paragraph [
+              SB.emoji "large_yellow_circle";
+              SB.text " This alert has expired.";
+            ]
+          else
+            Slack.Chat.actions [
+              Slack.Chat.plain_text_button "Mark as Fixed"
+                ~value: (State.Alert_ID.show alert_id)
+                ~action_id: "mark_as_fixed";
+              Slack.Chat.users_select ()
+                ~placeholder: "Select assignee"
+                ~action_id: ("assign|" ^ State.Alert_ID.show alert_id)
+                ?initial_user: (State.Outgoing_alert.last_assignee alert)
+            ]
       | _ :: _ ->
           SB.rich_paragraph [
             SB.emoji "large_green_circle";
@@ -182,22 +188,23 @@ let make_slack_alert_message_blocks ?recommender
   in
   recommender_section @ text_section @ button_section :: []
 
-let make_slack_alert_message ?recommender alert_id alert =
+let make_slack_alert_message ?recommender ?expired alert_id alert =
   Slack.Chat.Blocks {
     fallback_text = None;
-    blocks = make_slack_alert_message_blocks ?recommender alert_id alert;
+    blocks = make_slack_alert_message_blocks ?recommender ?expired alert_id alert;
   }
 
-let update_slack_messages ~cid alert_id =
+let update_slack_messages ~cid ?(expired = false) alert_id =
   match State.get_last_outgoing_alert alert_id with
     | None ->
-        Log.warn "cannot update Slack messages: no such alert"
-          [ "cid", I cid; "alert_id", S (State.Alert_ID.show alert_id) ];
+        if not expired then
+          Log.warn "cannot update Slack messages: no such alert"
+            [ "cid", I cid; "alert_id", S (State.Alert_ID.show alert_id) ];
         unit
     | Some alert ->
         (* Update regular messages. *)
         let* () =
-          let message_contents = make_slack_alert_message alert_id alert in
+          let message_contents = make_slack_alert_message ~expired alert_id alert in
           Fun.flip Lwt_list.iter_s (State.Outgoing_alert.messages alert) @@ fun message_id ->
           let* response = Slack.Chat.update message_id message_contents in
           check_slack_response ~cid response;
@@ -208,7 +215,9 @@ let update_slack_messages ~cid alert_id =
         @@ fun recommendation ->
         let recommender = State.Recommendation.recommender recommendation in
         let message_id = State.Recommendation.message_id recommendation in
-        let message_contents = make_slack_alert_message ~recommender alert_id alert in
+        let message_contents =
+          make_slack_alert_message ~recommender ~expired alert_id alert
+        in
         let* response = Slack.Chat.update message_id message_contents in
         check_slack_response ~cid response;
         unit
@@ -257,8 +266,6 @@ let rec lwt_list_for_all_s_not_lazy ?(acc = true) list f =
         let* head_result = f head in
         lwt_list_for_all_s_not_lazy ~acc: (acc && head_result) tail f
 
-(* TODO: if this alert was already sent before,
-   we may want to edit it to remove the "fix" button. *)
 let post_alerts_to_slack ~cid alert_id alert send_to =
   lwt_list_for_all_s_not_lazy send_to @@ fun recipient ->
   Log.info "post alert on Slack" [
