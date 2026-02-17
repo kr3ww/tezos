@@ -3021,14 +3021,11 @@ module Manager = struct
     let*? () = check_tz5_account_enabled vi.ctxt (Implicit source) in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
     let* () = Contract.check_counter_increment vi.ctxt source first_counter in
-    let revealed_auth =
+    let reveal_opt =
       match contents_list with
-      | Single
-          (Manager_operation {operation = Reveal {public_key; proof = _}; _})
-      | Cons
-          (Manager_operation {operation = Reveal {public_key; proof = _}; _}, _)
-        ->
-          Some (Authenticator.Single_pk public_key)
+      | Single (Manager_operation {operation = Reveal reveal; _})
+      | Cons (Manager_operation {operation = Reveal reveal; _}, _) ->
+          Some reveal
       | _ -> None
     in
     let* auth =
@@ -3042,10 +3039,10 @@ module Manager = struct
          reorganization since then, the key might not be revealed in
          the new branch anymore, in which case
          {!Contract.get_manager_key} will return an error. *)
-      match revealed_auth with
-      | Some auth -> return auth
-      | None ->
-          Authenticator.get_for_validate vi.ctxt (tmp_to_implicit_hash source)
+      Authenticator.get_for_validate
+        vi.ctxt
+        (tmp_to_implicit_hash source)
+        reveal_opt
     in
     let initial_batch_state =
       {
@@ -3260,12 +3257,13 @@ module Manager = struct
       contents
     in
     match operation with
-    | Reveal {public_key; proof} ->
-        let*? () = Contract.check_public_key public_key source in
-        let*? () =
-          check_bls_proof_for_manager_pk remaining_gas source public_key proof
-        in
-        return_unit
+    | Reveal reveal ->
+        Authenticator.validate_reveal
+          vi.ctxt
+          remaining_gas
+          (tmp_to_implicit_hash source)
+          reveal
+          ~check_bls_proof_for_manager_pk
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
         let*? (_ : Gas.Arith.fp) =

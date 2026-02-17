@@ -18,3 +18,7 @@ let encoding =
         (function Single_pk pk -> Some pk)
         (fun pk -> Single_pk pk);
     ]
+
+let to_bytes t = Data_encoding.Binary.to_bytes_exn encoding t
+
+let hash t ~vanity = Saucisse_hash.hash_bytes [to_bytes t; vanity]

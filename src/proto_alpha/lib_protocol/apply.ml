@@ -1000,7 +1000,7 @@ let apply_manager_operation : type kind.
       Script.Always
     in
     match operation with
-    | Reveal {public_key; proof} ->
+    | Reveal (Old_reveal {public_key; proof}) ->
         (* TODO #2603
 
            Even if [precheck_manager_contents] has already asserted that
@@ -1051,7 +1051,7 @@ let apply_manager_operation : type kind.
         in
         return
           ( ctxt,
-            (Reveal_result
+            (Old_reveal_result
                {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt}
               : kind successful_manager_operation_result),
             [] )

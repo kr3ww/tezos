@@ -7,7 +7,9 @@
 
 (* Abstracted type of implicit hash *)
 (* Used as an ID for a given user account *)
-type t
+type t =
+  | Public_key_hash of Signature.Public_key_hash.t
+  | Saucisse of Saucisse_hash.t
 
 include Compare.S with type t := t
 
@@ -35,6 +37,8 @@ val rpc_arg : t RPC_arg.arg
 val zero : t
 
 val of_pkh : Signature.Public_key_hash.t -> t
+
+val of_saucisse : Saucisse_hash.t -> t
 
 val tmp_to_pkh : t -> Signature.Public_key_hash.t
 

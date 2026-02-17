@@ -5972,7 +5972,22 @@ module Authenticator : sig
   type t = authenticator = Single_pk of public_key
 
   val get_for_validate :
-    context -> implicit_hash -> authenticator tzresult Lwt.t
+    context -> implicit_hash -> reveal option -> authenticator tzresult Lwt.t
+
+  val validate_reveal :
+    context ->
+    'remaining_gas ->
+    implicit_hash ->
+    reveal ->
+    check_bls_proof_for_manager_pk:
+      ('remaining_gas ->
+      Signature.public_key_hash ->
+      Signature.public_key ->
+      Bls.t option ->
+      unit tzresult) ->
+    unit tzresult Lwt.t
+
+  (* implicit_hash -> authenticator -> vanity:bytes -> unit tzresult *)
 
   val global_gas_limit : Gas.cost
 

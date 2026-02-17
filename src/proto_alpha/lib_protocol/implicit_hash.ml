@@ -228,6 +228,8 @@ end
 
 let of_pkh pkh = Public_key_hash pkh
 
+let of_saucisse x = Saucisse x
+
 let tmp_to_pkh = function
   | Public_key_hash pkh -> pkh
   | Saucisse _ -> assert false
