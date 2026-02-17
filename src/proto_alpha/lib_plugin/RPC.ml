@@ -3710,7 +3710,7 @@ module Forge = struct
             match (sourcePubKey, revealed) with
             | None, _ | _, Some _ -> ops
             | Some pk, None ->
-                let operation = Reveal {public_key = pk; proof} in
+                let operation = Reveal (Old_reveal {public_key = pk; proof}) in
                 Contents
                   (Manager_operation
                      {source; counter; operation; fee; gas_limit; storage_limit})

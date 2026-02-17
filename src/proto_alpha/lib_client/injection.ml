@@ -338,7 +338,9 @@ let estimated_gas_single (type kind)
             | Transaction_to_sc_rollup_result {consumed_gas; _}
             | Transaction_to_zk_rollup_result {consumed_gas; _} )
         | Origination_result {consumed_gas; _}
-        | Reveal_result {consumed_gas}
+        | Old_reveal_result {consumed_gas}
+        | Tzx_reveal_result {consumed_gas}
+        | Update_authenticator_result {consumed_gas}
         | Delegation_result {consumed_gas; _}
         | Register_global_constant_result {consumed_gas; _}
         | Set_deposits_limit_result {consumed_gas}
@@ -418,9 +420,10 @@ let estimated_storage_single (type kind) ~origination_size
         | Sc_rollup_originate_result {size; _} -> Ok size
         | Zk_rollup_origination_result {storage_size; _} -> Ok storage_size
         | Transaction_result (Transaction_to_sc_rollup_result _)
-        | Reveal_result _ | Delegation_result _ | Set_deposits_limit_result _
-        | Increase_paid_storage_result _ | Dal_publish_commitment_result _
-        | Sc_rollup_add_messages_result _
+        | Old_reveal_result _ | Tzx_reveal_result _
+        | Update_authenticator_result _ | Delegation_result _
+        | Set_deposits_limit_result _ | Increase_paid_storage_result _
+        | Dal_publish_commitment_result _ | Sc_rollup_add_messages_result _
         (* The following Sc_rollup operations have zero storage cost because we
            consider them to be paid in the stake deposit.
 
@@ -499,7 +502,8 @@ let originated_contracts_single (type kind)
         | Transaction_result
             ( Transaction_to_sc_rollup_result _
             | Transaction_to_zk_rollup_result _ )
-        | Register_global_constant_result _ | Reveal_result _
+        | Register_global_constant_result _ | Old_reveal_result _
+        | Tzx_reveal_result _ | Update_authenticator_result _
         | Delegation_result _ | Set_deposits_limit_result _
         | Update_consensus_key_result _ | Increase_paid_storage_result _
         | Transfer_ticket_result _ | Dal_publish_commitment_result _
@@ -1521,7 +1525,7 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           ~fee:Limit.unknown
           ~gas_limit:Limit.unknown
           ~storage_limit:Limit.unknown
-          (Reveal {public_key = src_pk; proof})
+          (Reveal (Old_reveal {public_key = src_pk; proof}))
       in
       let*? reveal = Annotated_manager_operation.set_source source reveal in
       let*? reveal = Annotated_manager_operation.set_counter counter reveal in

@@ -196,7 +196,7 @@ let pp_manager_operation_content (type kind) source ppf
             "@,Delegate: %a"
             Signature.Public_key_hash.pp
             delegate)
-  | Reveal {public_key = key; proof} ->
+  | Reveal (Old_reveal {public_key = key; proof}) ->
       Format.fprintf
         ppf
         "Revelation of manager public key:@,Contract: %a@,Key: %a%a"
@@ -214,6 +214,27 @@ let pp_manager_operation_content (type kind) source ppf
                 Signature.Bls.pp
                 proof)
         proof
+  | Reveal (Tzx_reveal {auth; vanity}) ->
+      Format.fprintf
+        ppf
+        "Revelation of authenticator:@,\
+         Contract: %a@,\
+         Authenticator: %a@,\
+         Vanity:%a"
+        Contract.pp
+        source
+        Authenticator.pp
+        auth
+        Format.pp_print_bytes
+        vanity
+  | Update_authenticator auth ->
+      Format.fprintf
+        ppf
+        "Update authenticator:@,Contract: %a@,Authenticator: %a"
+        Contract.pp
+        source
+        Authenticator.pp
+        auth
   | Delegation delegate_opt -> (
       Format.fprintf ppf "Delegation:@,Contract: %a@,To: " Contract.pp source ;
       match delegate_opt with
@@ -861,7 +882,9 @@ let pp_manager_operation_contents_result ppf op_result =
   let manager_operation_name (type kind)
       (result : kind successful_manager_operation_result) =
     match result with
-    | Reveal_result _ -> "revelation"
+    | Old_reveal_result _ -> "revelation"
+    | Tzx_reveal_result _ -> "tzx revelation"
+    | Update_authenticator_result _ -> "update authenticator"
     | Transaction_result _ -> "transaction"
     | Origination_result _ -> "origination"
     | Delegation_result _ -> "delegation"
@@ -892,7 +915,10 @@ let pp_manager_operation_contents_result ppf op_result =
   let pp_manager_operation_contents_result (type kind) ppf
       (result : kind successful_manager_operation_result) =
     match result with
-    | Reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
+    | Old_reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
+    | Tzx_reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
+    | Update_authenticator_result {consumed_gas} ->
+        pp_consumed_gas ppf consumed_gas
     | Delegation_result {consumed_gas; balance_updates} ->
         pp_consumed_gas ppf consumed_gas ;
         pp_balance_updates ppf balance_updates
