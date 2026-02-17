@@ -2910,6 +2910,34 @@ module Vote : sig
 
   (** See {!Vote_storage.clear_current_proposal}. *)
   val clear_current_proposal : context -> context Lwt.t
+
+  (** {3 Governance participation opt-out} *)
+
+  (** Governance participation status for delegates. *)
+  type governance_participation_status =
+    | Opted_out
+    | Pending_opt_out
+    | Pending_opt_in
+
+  (** See {!Vote_storage.get_governance_participation_status}. *)
+  val get_governance_participation_status :
+    context ->
+    public_key_hash ->
+    governance_participation_status option tzresult Lwt.t
+
+  (** See {!Vote_storage.has_submitted_governance_participation_this_period}. *)
+  val has_submitted_governance_participation_this_period :
+    context -> public_key_hash -> bool tzresult Lwt.t
+
+  (** See {!Vote_storage.record_governance_participation}. *)
+  val record_governance_participation :
+    context ->
+    public_key_hash ->
+    governance_participation ->
+    context tzresult Lwt.t
+
+  (** See {!Vote_storage.apply_pending_governance_changes}. *)
+  val apply_pending_governance_changes : context -> context Lwt.t
 end
 
 (** This module exposes definitions for the data-availability layer. *)
