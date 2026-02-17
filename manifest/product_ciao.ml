@@ -145,6 +145,21 @@ let ci_etherlink =
       ]
     ~release_status:Unreleased
 
+let ci_tezindex =
+  private_lib
+    "tezindex_ci"
+    ~opam:""
+    ~path:"tezindex/ci"
+    ~bisect_ppx:No
+    ~deps:
+      [
+        ci_lib_gitlab_ci_main |> open_ ~m:"Base";
+        ci_lib_tezos_ci;
+        ci_lib_cacio;
+        ci_lib_tezos_ci_jobs;
+      ]
+    ~release_status:Unreleased
+
 let ci_documentation =
   private_lib
     "documentation_ci"
@@ -186,6 +201,7 @@ let _ci_bin_main =
         ci_rollup_node;
         ci_sdk_bindings;
         ci_etherlink;
+        ci_tezindex;
         ci_documentation;
         ci_client_libs;
       ]

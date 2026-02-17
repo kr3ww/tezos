@@ -47,17 +47,17 @@ let changeset_images_rust_sdk_bindings =
       "scripts/version.sh";
     ]
 
+let changeset_octez_source_content =
+  List.map
+    (fun path -> if Sys.is_directory path then path ^ "/**/*" else path)
+    (read_lines_from_file "script-inputs/octez-source-content")
+  |> List.filter (fun f -> f <> "CHANGES.rst" && f <> "LICENSES/**/*")
+  |> Changeset.make
+
 (** Only if octez source code has changed *)
 let changeset_octez =
-  let octez_source_content =
-    List.map
-      (fun path -> if Sys.is_directory path then path ^ "/**/*" else path)
-      (read_lines_from_file "script-inputs/octez-source-content")
-    |> List.filter (fun f -> f <> "CHANGES.rst" && f <> "LICENSES/**/*")
-    |> Changeset.make
-  in
   Changeset.(
-    changeset_base @ octez_source_content
+    changeset_base @ changeset_octez_source_content
     @ make
         [
           "etherlink/**/*";

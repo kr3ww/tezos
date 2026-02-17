@@ -108,6 +108,8 @@ let () = Documentation_ci.register ()
 
 let () = Etherlink_ci.register ()
 
+let () = Tezindex_ci.register ()
+
 let () = Client_libs_ci.register ()
 
 let () = Tezos_ci_jobs.Sanity.register ()

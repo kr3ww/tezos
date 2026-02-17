@@ -12,6 +12,7 @@
   rollup_node_ci
   sdk_bindings_ci
   etherlink_ci
+  tezindex_ci
   documentation_ci
   client_libs_ci)
  (flags
