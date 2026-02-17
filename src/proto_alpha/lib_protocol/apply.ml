@@ -1060,6 +1060,8 @@ let apply_manager_operation : type kind.
                {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt}
               : kind successful_manager_operation_result),
             [] )
+    | Reveal (Tzx_reveal _) -> (* TODO-PA: not yet *) assert false
+    | Update_authenticator _ -> (* TODO-PA: not yet *) assert false
     | Transaction {amount; parameters; destination = Implicit pkh; entrypoint}
       ->
         let*? parameters, ctxt =
@@ -1837,7 +1839,8 @@ let burn_manager_storage_fees : type kind.
             ~payer
         in
         (ctxt, storage_limit, Origination_result origination_result)
-    | Reveal_result _ | Delegation_result _ ->
+    | Old_reveal_result _ | Tzx_reveal_result _ | Update_authenticator_result _
+    | Delegation_result _ ->
         return (ctxt, storage_limit, smopr)
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in

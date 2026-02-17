@@ -3172,48 +3172,6 @@ module Manager = struct
            trace to this effect. *)
         record_trace Gas.Gas_limit_too_high
 
-  let check_bls_proof_for_manager_pk remaining_gas source
-      (public_key : Signature.Public_key.t) proof =
-    let open Result_syntax in
-    match (public_key, proof) with
-    | Bls _bls_public_key, None ->
-        result_error
-          (Validate_errors.Manager.Missing_bls_proof
-             {kind = Manager_pk; source; public_key})
-    | Bls bls_public_key, Some _ ->
-        (* Check that the operation's gas budget is sufficient to cover
-           the [pop_verify] that will be performed at apply time (in
-           {!Apply.apply_manager_operation}). This is a reservation
-           check only: the actual cryptographic verification and gas
-           consumption happen during block application, following the
-           standard validate/apply split. An operation carrying an
-           invalid proof will pass validation, enter the mempool, and
-           may be included in a block, but it will fail at apply time.
-           This is harmless: failed manager operations are backtracked,
-           fees are still collected by the baker, and the block remains
-           valid. *)
-        let gas_cost_for_sig_check =
-          let open Saturation_repr.Syntax in
-          let size = Bls.Public_key.size bls_public_key in
-          Operation_costs.serialization_cost size
-          + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-              Bls
-              size
-        in
-        let* (_ : Gas.Arith.fp) =
-          record_trace
-            Insufficient_gas_for_manager
-            (Gas.consume_from
-               (Gas.Arith.fp remaining_gas)
-               gas_cost_for_sig_check)
-        in
-        return_unit
-    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _proof ->
-        result_error
-          (Validate_errors.Manager.Unused_bls_proof
-             {kind = Manager_pk; source; public_key})
-    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), None -> return_unit
-
   let check_update_consensus_key vi remaining_gas source
       (public_key : Signature.Public_key.t) proof
       (kind : Operation_repr.consensus_key_kind) =
@@ -3328,7 +3286,6 @@ module Manager = struct
           remaining_gas
           (Implicit_hash.of_pkh source)
           reveal
-          ~check_bls_proof_for_manager_pk
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
         let*? (_ : Gas.Arith.fp) =
@@ -3358,6 +3315,9 @@ module Manager = struct
         let*? remaining_gas = consume_decoding_gas remaining_gas contents in
         let*? (_ : Gas.Arith.fp) = consume_decoding_gas remaining_gas ty in
         return_unit
+    | Update_authenticator _ ->
+        (* TODO-PA: EZ: I had to introduce this after a rebase; I don't understand why *)
+        assert false
     | Sc_rollup_originate {kind; _} ->
         assert_pvm_kind_enabled vi kind |> Lwt.return
     | Sc_rollup_add_messages {messages; _} ->
