@@ -316,8 +316,13 @@ let update_alert_as_expired ~cid alert_id alert =
     | Some alert ->
         if State.Outgoing_alert.is_fixed alert then
           unit
-        else
+        else (
+          Log.info "update alert as expired" [
+            "cid", I cid;
+            "alert_id", S (State.Alert_ID.show alert_id);
+          ];
           update_slack_messages_for_alert ~cid ~expired: true alert_id alert
+        )
 
 let respond_to_post_alert ~cid ~sender (request: HTTP.Server.request) =
   let alert_id, text =
@@ -894,6 +899,7 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
                  because Slack won't wait for more than 3 seconds. *)
               let* () = update_alert_as_expired ~cid alert_id old_alert in
               let* success = post_alerts_to_slack ~cid alert_id alert send_to in
+              save ();
               if success then
                 respondp [
                   SB.text "Okay, I have sent this alert to ";
@@ -1194,6 +1200,7 @@ let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pip
           ];
           let* () = update_alert_as_expired ~cid alert_id old_alert in
           let* _success: bool = post_alerts_to_slack ~cid alert_id alert send_to in
+          save ();
           unit
 
 let check_gitlab_pipeline_status ~cid ~sender (pipeline: Gitlab.Pipeline.t) =
