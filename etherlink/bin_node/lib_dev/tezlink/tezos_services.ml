@@ -12,10 +12,10 @@ open Tezlink_imports
    might be difficult to actually build, so we define conversion function from
    local types to protocol types. *)
 module Protocol_types = struct
-  module Raw_level = SeouLo_context.Raw_level
+  module Raw_level = Imported_context.Raw_level
 
   module Cycle = struct
-    include SeouLo_context.Cycle
+    include Imported_context.Cycle
 
     (* This function is copied from [cycle_repr.ml] because it is not exposed
        in [SeouLo_context.mli]. *)
@@ -27,9 +27,7 @@ module Protocol_types = struct
   module Level = struct
     open Tezos_types
 
-    type t = SeouLo_context.Level.t
-
-    let encoding = SeouLo_context.Level.encoding
+    type t = Imported_context.Level.t
 
     (** The sole purpose of this encoding is to reflect as closely as possible
           the encoding of Alpha_context.Level.t, so it can be used to convert to
@@ -60,22 +58,32 @@ module Protocol_types = struct
            (req "cycle_position" int32)
            (req "expected_commitment" bool))
 
-    let convert : level -> t tzresult =
+    let convert_tallin : level -> TALLiN_context.Level.t tzresult =
       Tezos_types.convert_using_serialization
         ~name:"level"
-        ~dst:encoding
+        ~dst:TALLiN_context.Level.encoding
+        ~src:conversion_encoding
+
+    let convert_seoulo : level -> SeouLo_context.Level.t tzresult =
+      Tezos_types.convert_using_serialization
+        ~name:"level"
+        ~dst:SeouLo_context.Level.encoding
+        ~src:conversion_encoding
+
+    let convert : level -> Imported_context.Level.t tzresult =
+      Tezos_types.convert_using_serialization
+        ~name:"level"
+        ~dst:Imported_context.Level.encoding
         ~src:conversion_encoding
   end
 
   module Counter = struct
-    type t = SeouLo_context.Manager_counter.t
-
-    let encoding = SeouLo_context.Manager_counter.encoding_for_RPCs
+    type t = Imported_context.Manager_counter.t
 
     let of_z : Z.t -> t tzresult =
       Tezos_types.convert_using_serialization
         ~name:"counter"
-        ~dst:encoding
+        ~dst:Imported_context.Manager_counter.encoding_for_RPCs
         ~src:Data_encoding.n
   end
 end
@@ -152,8 +160,9 @@ module Tezlink_SeouLo_protocol = struct
     (* The start_position can be determined based on the current position
        given in parameter. *)
     let start_position = Int32.(sub (sub level_info.level 1l) position) in
+    (* When using types from Tezlink_mock, we use types from Imported protocol *)
     Voting_period.
-      {index; kind = SeouLo_context.Voting_period.Proposal; start_position}
+      {index; kind = Imported_context.Voting_period.Proposal; start_position}
 
   let voting_period_info ~block_per_cycle ~cycles_per_voting_period ~level_info
       =
@@ -175,7 +184,10 @@ module Tezlink_SeouLo_protocol = struct
           level_info.cycle_position)
     in
     let* voting_period =
-      Voting_period.convert
+      Tezos_types.convert_using_serialization
+        ~name:"voting_period"
+        ~src:Tezlink_mock.Voting_period.encoding
+        ~dst:SeouLo_context.Voting_period.encoding
         (voting_period ~cycles_per_voting_period ~position ~level_info)
     in
     (* The number of block remaining is deducted from the current position
@@ -200,7 +212,7 @@ module Tezlink_SeouLo_protocol = struct
     in
     let balance_updates =
       let amount = SeouLo_context.Tez.of_mutez_exn 0L in
-      Tezlink_mock.balance_udpdate_rewards
+      Tezlink_mock.seouLo_balance_udpdate_rewards
         ~baker:Tezlink_mock.baker_account.pkh
         ~amount
     in
@@ -212,7 +224,7 @@ module Tezlink_SeouLo_protocol = struct
         ~cycles_per_voting_period:constant.cycles_per_voting_period
         ~level_info
     in
-    let* level_info = Protocol_types.Level.convert level_info in
+    let* level_info = Protocol_types.Level.convert_seoulo level_info in
     return
       {
         proposer;
@@ -270,18 +282,11 @@ module Tezlink_TALLiN_protocol = struct
           consensus_pkh = Tezlink_mock.baker_account.pkh;
         }
     in
-    let* balance_updates =
-      let amount = SeouLo_context.Tez.of_mutez_exn 0L in
-      let seoul_balance_update =
-        Tezlink_mock.balance_udpdate_rewards
-          ~baker:Tezlink_mock.baker_account.pkh
-          ~amount
-      in
-      Tezos_types.convert_using_serialization
-        ~name:"Tallinn balance updates"
-        ~src:SeouLo_context.Receipt.balance_updates_encoding
-        ~dst:TALLiN_context.Receipt.balance_updates_encoding
-        seoul_balance_update
+    let balance_updates =
+      let amount = TALLiN_context.Tez.of_mutez_exn 0L in
+      Tezlink_mock.balance_udpdate_rewards
+        ~baker:Tezlink_mock.baker_account.pkh
+        ~amount
     in
 
     let constant = Tezlink_constants.all_constants.parametric in
@@ -298,14 +303,7 @@ module Tezlink_TALLiN_protocol = struct
         ~dst:TALLiN_context.Voting_period.info_encoding
         seoul_period_info
     in
-    let* level_info =
-      let* level_info = Protocol_types.Level.convert level_info in
-      Tezos_types.convert_using_serialization
-        ~name:"Tallinn level info"
-        ~src:SeouLo_context.Level.encoding
-        ~dst:TALLiN_context.Level.encoding
-        level_info
-    in
+    let* level_info = Protocol_types.Level.convert_tallin level_info in
     return
       {
         proposer;
@@ -440,7 +438,7 @@ module Make_block_service
       operations
 end
 
-module Tezlink_imported_protocol = Tezlink_SeouLo_protocol
+module Tezlink_imported_protocol = Tezlink_TALLiN_protocol
 
 module Current_block_services = struct
   include
@@ -476,6 +474,7 @@ module Current_block_services = struct
              storage_size = Z.zero;
              paid_storage_size_diff = Z.zero;
              allocated_destination_contract = false;
+             address_registry_diff = [];
            })
     in
     let internal_operation_results = [] in
@@ -650,8 +649,8 @@ module Adaptive_issuance_services = struct
     {
       cycle = i;
       baking_reward_fixed_portion = Tez.one;
-      baking_reward_bonus_per_slot = Tez.one;
-      attesting_reward_per_slot = Tez.one;
+      baking_reward_bonus_per_block = Tez.one;
+      attesting_reward_per_block = Tez.one;
       dal_attesting_reward_per_shard = Tez.one;
       seed_nonce_revelation_tip = Tez.one;
       vdf_revelation_tip = Tez.one;

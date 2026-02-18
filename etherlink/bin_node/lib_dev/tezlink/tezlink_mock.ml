@@ -78,11 +78,7 @@ let contents : Imported_context.Block_header.contents =
       Bytes.make
         Imported_protocol.Constants_repr.proof_of_work_nonce_size
         '\000';
-    per_block_votes =
-      {
-        liquidity_baking_vote = Per_block_vote_pass;
-        adaptive_issuance_vote = Per_block_vote_pass;
-      };
+    per_block_votes = {liquidity_baking_vote = Per_block_vote_pass};
   }
 
 let signature : Imported_protocol.Alpha_context.signature =
@@ -137,6 +133,7 @@ module Operation_metadata = struct
                   ticket_receipt = [];
                   originated_contracts = [];
                   consumed_gas = consumed_gas length;
+                  address_registry_diff = [];
                   storage_size = Z.zero;
                   paid_storage_size_diff = Z.zero;
                   allocated_destination_contract = false;
@@ -419,17 +416,23 @@ module Voting_period = struct
                respect to the first level of the Alpha family of protocols."
             "start_position"
             int32))
-
-  let convert =
-    Tezos_types.convert_using_serialization
-      ~name:"voting_period_info"
-      ~src:encoding
-      ~dst:Imported_context.Voting_period.encoding
 end
 
 let balance_udpdate_rewards ~(baker : Imported_context.public_key_hash) ~amount
     =
   let open Imported_context.Receipt in
+  let debited_rewards =
+    item Baking_rewards (Debited amount) Block_application
+  in
+  let baker = frozen_baker baker in
+  let credited_rewards =
+    item (Deposits baker) (Credited amount) Block_application
+  in
+  [debited_rewards; credited_rewards]
+
+let seouLo_balance_udpdate_rewards ~(baker : Imported_context.public_key_hash)
+    ~amount =
+  let open SeouLo_context.Receipt in
   let debited_rewards =
     item Baking_rewards (Debited amount) Block_application
   in

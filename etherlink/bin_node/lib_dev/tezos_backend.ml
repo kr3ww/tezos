@@ -408,7 +408,7 @@ let make (ctxt : Evm_ro_context.t) =
       Evm_ro_context.tezosx_nth_block_hash ctxt (Z.of_int32 number)
 
     let simulate_operation ~chain_id:_ ~skip_signature:_
-        (op : Tezlink_imports.SeouLo_context.packed_operation) hash _block =
+        (op : Tezlink_imports.Imported_context.packed_operation) hash _block =
       let open Lwt_result_syntax in
       let op = op.protocol_data in
       let*? mock_result =
