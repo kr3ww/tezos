@@ -42,7 +42,7 @@ if [ "$RELEASETYPE" = "Master" ]; then
   dnf -y install dnf-plugins-core
 
   # Add the repository
-  dnf -y config-manager --add-repo "https://packages.nomadic-labs.com/$distribution/dists/$release/"
+  dnf -y config-manager addrepo "https://packages.nomadic-labs.com/$distribution/dists/$release/"
   # Install public key
   rpm --import "https://packages.nomadic-labs.com/$distribution/octez.asc"
   # [end add repository]

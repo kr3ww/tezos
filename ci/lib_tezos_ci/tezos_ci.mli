@@ -648,8 +648,6 @@ module Images : sig
 
     val rockylinux_10 : Image.t
 
-    val fedora_39 : Image.t
-
     val fedora_41 : Image.t
 
     val fedora_42 : Image.t
