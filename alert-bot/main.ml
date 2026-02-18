@@ -194,6 +194,27 @@ let make_slack_alert_message ?recommender ?expired alert_id alert =
     blocks = make_slack_alert_message_blocks ?recommender ?expired alert_id alert;
   }
 
+let update_slack_messages_for_alert ~cid ?expired alert_id alert =
+  (* Update regular messages. *)
+  let* () =
+    let message_contents = make_slack_alert_message ?expired alert_id alert in
+    Fun.flip Lwt_list.iter_s (State.Outgoing_alert.messages alert) @@ fun message_id ->
+    let* response = Slack.Chat.update message_id message_contents in
+    check_slack_response ~cid response;
+    unit
+  in
+  (* Update recommendations. *)
+  Fun.flip Lwt_list.iter_s (State.Outgoing_alert.recommendations alert)
+  @@ fun recommendation ->
+  let recommender = State.Recommendation.recommender recommendation in
+  let message_id = State.Recommendation.message_id recommendation in
+  let message_contents =
+    make_slack_alert_message ~recommender ?expired alert_id alert
+  in
+  let* response = Slack.Chat.update message_id message_contents in
+  check_slack_response ~cid response;
+  unit
+
 let update_slack_messages ~cid ?(expired = false) alert_id =
   match State.get_last_outgoing_alert alert_id with
     | None ->
@@ -202,25 +223,7 @@ let update_slack_messages ~cid ?(expired = false) alert_id =
             [ "cid", I cid; "alert_id", S (State.Alert_ID.show alert_id) ];
         unit
     | Some alert ->
-        (* Update regular messages. *)
-        let* () =
-          let message_contents = make_slack_alert_message ~expired alert_id alert in
-          Fun.flip Lwt_list.iter_s (State.Outgoing_alert.messages alert) @@ fun message_id ->
-          let* response = Slack.Chat.update message_id message_contents in
-          check_slack_response ~cid response;
-          unit
-        in
-        (* Update recommendations. *)
-        Fun.flip Lwt_list.iter_s (State.Outgoing_alert.recommendations alert)
-        @@ fun recommendation ->
-        let recommender = State.Recommendation.recommender recommendation in
-        let message_id = State.Recommendation.message_id recommendation in
-        let message_contents =
-          make_slack_alert_message ~recommender ~expired alert_id alert
-        in
-        let* response = Slack.Chat.update message_id message_contents in
-        check_slack_response ~cid response;
-        unit
+        update_slack_messages_for_alert ~cid ~expired alert_id alert
 
 let catch_errors cid f =
   Lwt.catch f @@ fun exn ->
@@ -306,6 +309,16 @@ let post_alerts_to_slack ~cid alert_id alert send_to =
     ~extra: (`String (Printexc.to_string exn));
   Lwt.return false
 
+let update_alert_as_expired ~cid alert_id alert =
+  match alert with
+    | None ->
+        unit
+    | Some alert ->
+        if State.Outgoing_alert.is_fixed alert then
+          unit
+        else
+          update_slack_messages_for_alert ~cid ~expired: true alert_id alert
+
 let respond_to_post_alert ~cid ~sender (request: HTTP.Server.request) =
   let alert_id, text =
     parse_json_content request @@ fun json ->
@@ -339,7 +352,8 @@ let respond_to_post_alert ~cid ~sender (request: HTTP.Server.request) =
             "previous_messages", `A (List.map Slack.Message_ID.encode messages);
           ]
         )
-    | `send_to (alert, send_to) ->
+    | `send_to (old_alert, alert, send_to) ->
+        let* () = update_alert_as_expired ~cid alert_id old_alert in
         let* _: bool = post_alerts_to_slack ~cid alert_id alert send_to in
         save ();
         respond_ok (
@@ -875,9 +889,10 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
                 SB.code "/alert help set_cooldown";
                 SB.text ".";
               ]
-          | `send_to (alert, send_to) ->
+          | `send_to (old_alert, alert, send_to) ->
               (* TODO: ideally we would respond to Slack first,
                  because Slack won't wait for more than 3 seconds. *)
+              let* () = update_alert_as_expired ~cid alert_id old_alert in
               let* success = post_alerts_to_slack ~cid alert_id alert send_to in
               if success then
                 respondp [
@@ -1170,13 +1185,14 @@ let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pip
             "sender", S (Slack.User_ID.show sender);
           ];
           unit
-      | `send_to (alert, send_to) ->
+      | `send_to (old_alert, alert, send_to) ->
           Log.info "received alert via GitLab: pipeline failed" [
             "cid", I cid;
             "pipeline", I pipeline.id;
             "alert_id", S (State.Alert_ID.show alert_id);
             "sender", S (Slack.User_ID.show sender);
           ];
+          let* () = update_alert_as_expired ~cid alert_id old_alert in
           let* _success: bool = post_alerts_to_slack ~cid alert_id alert send_to in
           unit
 

@@ -44,6 +44,7 @@ sig
   val assignees: t -> (Slack.User_ID.t * metadata) list
   val last_assignee: t -> Slack.User_ID.t option
   val fixed_by: t -> (Slack.User_ID.t * metadata) list
+  val is_fixed: t -> bool
 end
 
 type alert_config =
@@ -103,7 +104,7 @@ val alert: Alert_ID.t -> sender: Slack.User_ID.t -> via: via -> text: Message.t 
   [> `no_such_alert
   | `alert_is_disabled
   | `rate_limited of Slack.Message_ID.t list
-  | `send_to of Outgoing_alert.t * Slack.Recipient.t list ]
+  | `send_to of Outgoing_alert.t option * Outgoing_alert.t * Slack.Recipient.t list ]
 
 val add_message: Alert_ID.t -> Slack.Message_ID.t -> [> `no_such_alert | `ok ]
 

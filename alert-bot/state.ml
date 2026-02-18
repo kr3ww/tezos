@@ -263,14 +263,17 @@ struct
     List.sort' (Slack.User_ID.Map.bindings alert.assignees) @@ fun (_, a) (_, b) ->
     Time.compare_stamp a.timestamp b.timestamp
 
-  let fixed_by alert =
-    List.sort' (Slack.User_ID.Map.bindings alert.fixed_by) @@ fun (_, a) (_, b) ->
-    Time.compare_stamp a.timestamp b.timestamp
-
   let last_assignee alert =
     match List.rev (assignees alert) with
       | [] -> None
       | (user, _) :: _ -> Some user
+
+  let fixed_by alert =
+    List.sort' (Slack.User_ID.Map.bindings alert.fixed_by) @@ fun (_, a) (_, b) ->
+    Time.compare_stamp a.timestamp b.timestamp
+
+  let is_fixed alert =
+    not (Slack.User_ID.Map.is_empty alert.fixed_by)
 end
 
 let generate_api_token user =
@@ -455,8 +458,9 @@ let alert alert_id ~sender ~via ~text =
         `alert_is_disabled
     | Some { send_to; cooldown } ->
         let now = Time.now () in
+        let last_sent = Alert_ID.Map.find_opt alert_id state.state.last_sent in
         let can_send, already_sent_messages =
-          match Alert_ID.Map.find_opt alert_id state.state.last_sent with
+          match last_sent with
             | None ->
                 true, []
             | Some last_sent ->
@@ -485,7 +489,7 @@ let alert alert_id ~sender ~via ~text =
             state.state with
               last_sent = Alert_ID.Map.add alert_id outgoing_alert state.state.last_sent
           };
-          `send_to (outgoing_alert, Slack.Recipient.Set.to_list send_to)
+          `send_to (last_sent, outgoing_alert, Slack.Recipient.Set.to_list send_to)
 
 let add_message alert_id message_id =
   match Alert_ID.Map.find_opt alert_id state.state.last_sent with
