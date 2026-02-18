@@ -74,10 +74,25 @@ fn make_field(field: &syn::Field) -> Result<FieldEncoding> {
     let kind = match kind {
         Some(kind) => kind,
         None => {
-            let bin_write_with =
-                find_attribute_with_param::<syn::Path>(meta, &symbol::BIN_WRITE_WITH)?;
-            let nom_read_with =
-                find_attribute_with_param::<syn::Path>(meta, &symbol::NOM_READ_WITH)?;
+            let (bin_write_with, nom_read_with) =
+                if let Some(with) = find_attribute_with_param::<syn::Path>(meta, &symbol::WITH)? {
+                    let mut bin_write_path = with.param.clone();
+                    bin_write_path
+                        .segments
+                        .push(syn::Ident::new("bin_write", with.span).into());
+                    let mut nom_read_path = with.param;
+                    nom_read_path
+                        .segments
+                        .push(syn::Ident::new("nom_read", with.span).into());
+                    (Some(bin_write_path), Some(nom_read_path))
+                } else {
+                    (
+                        find_attribute_with_param::<syn::Path>(meta, &symbol::BIN_WRITE_WITH)?
+                            .map(|a| a.param),
+                        find_attribute_with_param::<syn::Path>(meta, &symbol::NOM_READ_WITH)?
+                            .map(|a| a.param),
+                    )
+                };
             let encoding = make_type_encoding(&field.ty, meta)?;
             let encoding = make_bounded_encoding(meta, encoding)?;
             let reserve = get_attribute_with_param(meta, &symbol::RESERVE, true)?;
@@ -85,8 +100,8 @@ fn make_field(field: &syn::Field) -> Result<FieldEncoding> {
             FieldKind::Encoded(Box::new(EncodedField {
                 encoding,
                 reserve: reserve.map(|r| r.param),
-                bin_write_with: bin_write_with.map(|a| a.param),
-                nom_read_with: nom_read_with.map(|a| a.param),
+                bin_write_with,
+                nom_read_with,
             }))
         }
     };

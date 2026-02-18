@@ -240,3 +240,49 @@ mod custom_serde {
         );
     }
 }
+
+mod custom_serde_with {
+    use super::*;
+
+    mod u32_plus_one {
+        pub fn bin_write(value: &u32, out: &mut Vec<u8>) -> tezos_data_encoding::enc::BinResult {
+            let transformed = value.wrapping_add(1);
+            out.extend_from_slice(&transformed.to_be_bytes());
+            Ok(())
+        }
+
+        pub fn nom_read(input: &[u8]) -> tezos_data_encoding::nom::NomResult<u32> {
+            let (rest, raw) = nom::number::complete::u32::<_, tezos_data_encoding::nom::NomError>(
+                nom::number::Endianness::Big,
+            )(input)?;
+            Ok((rest, raw.wrapping_sub(1)))
+        }
+    }
+
+    #[derive(Debug, PartialEq, BinWriter, NomReader)]
+    struct S {
+        #[encoding(with = "u32_plus_one")]
+        value: u32,
+        other: u8,
+    }
+
+    #[test]
+    fn test_roundtrip() {
+        check_roundtrip(S {
+            value: 42,
+            other: 7,
+        });
+    }
+
+    #[test]
+    fn test_serialization() {
+        // Same behavior as custom_serde: value=42 serialized as 43
+        check_serialization(
+            S {
+                value: 42,
+                other: 7,
+            },
+            &[0, 0, 0, 43, 7],
+        );
+    }
+}
