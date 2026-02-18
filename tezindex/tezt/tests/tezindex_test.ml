@@ -36,12 +36,24 @@ let rewards_split_test =
   let parameter_file =
     Protocol.parameter_file ~constants:Constants_sandbox protocol
   in
-  (* Create a delegator account that delegates to baker1 *)
+  (* Create delegator accounts that delegate to baker1 *)
   let delegator1_balance = 500_000_000_000 in
+  let delegator2_balance = 300_000_000_000 in
+  let delegator3_balance = 200_000_000_000 in
   let delegator1 =
     Account.generate_new_key
       ~algo:Tezos_crypto.Signature.Ed25519
       ~alias:"delegator1"
+  in
+  let delegator2 =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Ed25519
+      ~alias:"delegator2"
+  in
+  let delegator3 =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Ed25519
+      ~alias:"delegator3"
   in
   let additional_bootstrap_accounts =
     [
@@ -49,6 +61,22 @@ let rewards_split_test =
         Some
           {
             Protocol.balance = Some delegator1_balance;
+            consensus_key = None;
+            delegate = Some baker1;
+          },
+        true );
+      ( delegator2,
+        Some
+          {
+            Protocol.balance = Some delegator2_balance;
+            consensus_key = None;
+            delegate = Some baker1;
+          },
+        true );
+      ( delegator3,
+        Some
+          {
+            Protocol.balance = Some delegator3_balance;
             consensus_key = None;
             delegate = Some baker1;
           },
@@ -147,9 +175,9 @@ let rewards_split_test =
     ~field:"delegatorsCount"
     ~expected:(Int64.of_int (List.length delegators))
     baker1_json ;
-  Check.((List.length delegators >= 2) int)
+  Check.((List.length delegators >= 4) int)
     ~error_msg:
-      "delegators count should be at least 2 (baker + delegator1), got %L" ;
+      "delegators count should be at least 4 (baker + 3 delegators), got %L" ;
   List.iter
     (fun d ->
       let addr = JSON.(d |-> "address" |> as_string) in
@@ -195,7 +223,9 @@ let rewards_split_test =
   check_field
     ~who:baker1.alias
     ~field:"externalDelegatedBalance"
-    ~expected:(Int64.of_int delegator1_balance)
+    ~expected:
+      (Int64.of_int
+         (delegator1_balance + delegator2_balance + delegator3_balance))
     baker1_json ;
 
   (* Step 8c: Check blocks and expectedBlocks for baker1 *)
@@ -220,6 +250,44 @@ let rewards_split_test =
   check_field ~who:baker2.alias ~field:"expectedBlocks" baker2_json ;
   check_field ~who:baker2.alias ~field:"missedAttestationRewards" baker2_json ;
   check_field ~who:baker2.alias ~field:"missedDalAttestationRewards" baker2_json ;
+
+  (* Step 10: Test pagination with offset=1, limit=1 *)
+  Log.info "Checking pagination with offset=1 limit=1" ;
+  let* paginated_json =
+    Tezindex.get_v1_rewards_split
+      ~offset:1
+      ~limit:1
+      tezindex
+      ~baker:baker1.public_key_hash
+      ~cycle:query_cycle
+  in
+  let paginated_delegators =
+    JSON.(paginated_json |-> "delegators" |> as_list)
+  in
+  Check.((List.length paginated_delegators = 1) int)
+    ~error_msg:"paginated delegators should have exactly 1 entry, got %L" ;
+  (* delegatorsCount should still reflect total count *)
+  let total_count = JSON.(paginated_json |-> "delegatorsCount" |> as_int) in
+  Check.((total_count = 4) int)
+    ~error_msg:"delegatorsCount should be 4 (total), got %L" ;
+  (* The returned delegator should be the second one in alphabetical order *)
+  let all_addresses =
+    List.sort
+      String.compare
+      [
+        baker1.public_key_hash;
+        delegator1.public_key_hash;
+        delegator2.public_key_hash;
+        delegator3.public_key_hash;
+      ]
+  in
+  let expected_addr = List.nth all_addresses 1 in
+  let actual_addr =
+    JSON.(List.hd paginated_delegators |-> "address" |> as_string)
+  in
+  Check.((actual_addr = expected_addr) string)
+    ~error_msg:
+      "paginated delegator address (%L) should be second alphabetically (%R)" ;
   unit
 
 let () = rewards_split_test Protocol.all
