@@ -18,7 +18,8 @@ use tezos_smart_rollup_host::{
 use crate::{
     helpers::storage::{bytes_hash, concat, read_u64_le_default, write_u64_le},
     precompiles::constants::{
-        FA_BRIDGE_SOL_CONTRACT, INTERNAL_FORWARDER_SOL_CONTRACT, XTZ_BRIDGE_SOL_CONTRACT,
+        FA12_WRAPPER_SOL_CONTRACT, FA_BRIDGE_SOL_CONTRACT,
+        INTERNAL_FORWARDER_SOL_CONTRACT, XTZ_BRIDGE_SOL_CONTRACT,
     },
     Error,
 };
@@ -146,6 +147,10 @@ pub fn get_precompile_bytecode(code_hash: &B256) -> Result<Option<Bytecode>, Err
     } else if code_hash == &INTERNAL_FORWARDER_SOL_CONTRACT.code_hash {
         Ok(Some(Bytecode::new_legacy(Bytes::from_static(
             INTERNAL_FORWARDER_SOL_CONTRACT.code,
+        ))))
+    } else if code_hash == &FA12_WRAPPER_SOL_CONTRACT.code_hash {
+        Ok(Some(Bytecode::new_legacy(Bytes::from_static(
+            FA12_WRAPPER_SOL_CONTRACT.code,
         ))))
     } else {
         Ok(None)
