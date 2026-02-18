@@ -49,6 +49,14 @@ type tzkt_actual_staker = {
   as_rewards : int64;
 }
 
+type tzkt_split_member = {
+  member_address : Signature.Public_key_hash.t;
+  member_delegated_balance : int64;
+  member_staked_pseudotokens : string;
+  member_staked_balance : int64;
+  member_emptied : bool;
+}
+
 type stake_split = {
   ss_delegated : int64;
   staked_own : int64;
@@ -302,6 +310,42 @@ let tzkt_actual_staker_encoding =
        (req "initialStake" int64)
        (req "finalStake" int64)
        (req "rewards" int64))
+
+let tzkt_split_member_encoding =
+  let open Data_encoding in
+  conv
+    (fun {
+           member_address;
+           member_delegated_balance;
+           member_staked_pseudotokens;
+           member_staked_balance;
+           member_emptied;
+         }
+       ->
+      ( member_address,
+        member_delegated_balance,
+        member_staked_pseudotokens,
+        member_staked_balance,
+        member_emptied ))
+    (fun ( member_address,
+           member_delegated_balance,
+           member_staked_pseudotokens,
+           member_staked_balance,
+           member_emptied )
+       ->
+      {
+        member_address;
+        member_delegated_balance;
+        member_staked_pseudotokens;
+        member_staked_balance;
+        member_emptied;
+      })
+    (obj5
+       (req "address" Signature.Public_key_hash.encoding)
+       (req "delegatedBalance" int64)
+       (req "stakedPseudotokens" string)
+       (req "stakedBalance" int64)
+       (req "emptied" bool))
 
 let stake_split_enc prefix =
   let open Data_encoding in

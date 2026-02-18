@@ -53,7 +53,7 @@ let split_query =
        ~descr:"Maximum number of delegators/stakers to return"
        "limit"
        Tezos_rpc.Arg.uint31
-       100l
+       Int32.max_int
        (fun q -> q.limit)
   |> seal
 
@@ -64,6 +64,27 @@ let v1_rewards_split_service =
     ~output:Split_data.tzkt_baker_rewards_encoding
     Tezos_rpc.Path.(
       open_root / "v1" / "rewards" / "split" /: baker_arg /: cycle_arg)
+
+let member_arg =
+  Tezos_rpc.Arg.make
+    ~descr:"Delegator/staker public key hash"
+    ~name:"member"
+    ~destruct:(fun s ->
+      match Signature.Public_key_hash.of_b58check_opt s with
+      | Some pkh -> Ok pkh
+      | None -> Error "invalid member address")
+    ~construct:Signature.Public_key_hash.to_b58check
+    ()
+
+let v1_rewards_split_member_service =
+  Tezos_rpc.Service.get_service
+    ~description:
+      "Returns a specific member's reward split for a baker and cycle."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Split_data.tzkt_split_member_encoding
+    Tezos_rpc.Path.(
+      open_root / "v1" / "rewards" / "split" /: baker_arg /: cycle_arg
+      /: member_arg)
 
 let query_cycle_rewards pool baker cycle =
   Caqti_lwt_unix.Pool.use
@@ -81,7 +102,8 @@ let query_cycle_rewards pool baker cycle =
         [])
     pool
 
-let query_cycle_delegators_paginated pool baker cycle ~limit ~offset =
+let query_cycle_delegators_paginated ?(limit = Int32.max_int)
+    ?(offset = Int32.zero) pool baker cycle =
   Caqti_lwt_unix.Pool.use
     (fun (module Db : Caqti_lwt.CONNECTION) ->
       Db.fold
@@ -135,8 +157,6 @@ let build_rpc_directory pool =
       v1_rewards_split_service
       (fun baker cycle {offset; limit} () ->
         let open Lwt_result_syntax in
-        let limit = Int32.min 10000l (Int32.max 0l limit) in
-        let offset = Int32.max 0l offset in
         let*! result = query_cycle_rewards pool baker cycle in
         let*! delegators_result =
           query_cycle_delegators_paginated pool baker cycle ~limit ~offset
@@ -183,6 +203,41 @@ let build_rpc_directory pool =
                 external_delegated_balance;
               }
         | Error e, _, _ | _, Error e, _ | _, _, Error e ->
+            let msg = Caqti_error.show e in
+            failwith "Database error: %s" msg)
+  in
+  let dir =
+    Tezos_rpc.Directory.register3
+      dir
+      v1_rewards_split_member_service
+      (fun baker cycle member () () ->
+        let open Lwt_result_syntax in
+        let*! delegators_result =
+          query_cycle_delegators_paginated pool baker cycle
+        in
+        match delegators_result with
+        | Ok delegators -> (
+            match
+              List.find_opt
+                (fun (d : Split_data.tzkt_delegator) ->
+                  Signature.Public_key_hash.equal d.delegator_address member)
+                delegators
+            with
+            | Some d ->
+                return
+                  {
+                    Split_data.member_address = member;
+                    member_delegated_balance = d.delegated_balance;
+                    member_staked_pseudotokens = "0";
+                    member_staked_balance = 0L;
+                    member_emptied = false;
+                  }
+            | None ->
+                failwith
+                  "Failed to find %s in %s delegators"
+                  (Signature.Public_key_hash.to_b58check member)
+                  (Signature.Public_key_hash.to_b58check baker))
+        | Error e ->
             let msg = Caqti_error.show e in
             failwith "Database error: %s" msg)
   in
