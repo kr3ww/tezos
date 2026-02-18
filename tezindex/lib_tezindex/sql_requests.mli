@@ -56,6 +56,24 @@ val select_cycle_delegators :
     [`Many | `One | `Zero] )
   Caqti_request.t
 
+val select_cycle_delegators_paginated :
+  ( (Tezos_crypto.Signature.public_key_hash * int32) * (int32 * int32),
+    string * int64,
+    [`Many | `One | `Zero] )
+  Caqti_request.t
+
+val select_cycle_delegators_summary :
+  ( Tezos_crypto.Signature.public_key_hash * int32,
+    int64 * int64,
+    [`One] )
+  Caqti_request.t
+
+val select_cycle_own_delegated_balance :
+  ( Tezos_crypto.Signature.public_key_hash * int32 * string,
+    int64,
+    [`One | `Zero] )
+  Caqti_request.t
+
 val insert_block_baker :
   ( int32 * int32 * Tezos_crypto.Signature.public_key_hash,
     unit,

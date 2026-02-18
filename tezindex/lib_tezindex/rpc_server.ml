@@ -36,10 +36,31 @@ let cycle_arg =
     ~construct:Int32.to_string
     ()
 
+type split_query = {offset : int32; limit : int32}
+
+let split_query =
+  let open Tezos_rpc.Query in
+  query (fun offset limit -> {offset; limit})
+  |+ field
+       ~descr:
+         "Specifies how many delegators/stakers in the reward split should be \
+          skipped"
+       "offset"
+       Tezos_rpc.Arg.uint31
+       0l
+       (fun q -> q.offset)
+  |+ field
+       ~descr:"Maximum number of delegators/stakers to return"
+       "limit"
+       Tezos_rpc.Arg.uint31
+       100l
+       (fun q -> q.limit)
+  |> seal
+
 let v1_rewards_split_service =
   Tezos_rpc.Service.get_service
     ~description:"Returns baker rewards for a cycle in TzKT-compatible format."
-    ~query:Tezos_rpc.Query.empty
+    ~query:split_query
     ~output:Split_data.tzkt_baker_rewards_encoding
     Tezos_rpc.Path.(
       open_root / "v1" / "rewards" / "split" /: baker_arg /: cycle_arg)
@@ -60,11 +81,11 @@ let query_cycle_rewards pool baker cycle =
         [])
     pool
 
-let query_cycle_delegators pool baker cycle =
+let query_cycle_delegators_paginated pool baker cycle ~limit ~offset =
   Caqti_lwt_unix.Pool.use
     (fun (module Db : Caqti_lwt.CONNECTION) ->
       Db.fold
-        Sql_requests.select_cycle_delegators
+        Sql_requests.select_cycle_delegators_paginated
         (fun (addr, balance) acc ->
           {
             Split_data.del_address = addr;
@@ -72,8 +93,22 @@ let query_cycle_delegators pool baker cycle =
             emptied = false;
           }
           :: acc)
-        (baker, cycle)
+        ((baker, cycle), (limit, offset))
         [])
+    pool
+
+let query_cycle_delegators_summary pool baker cycle =
+  Caqti_lwt_unix.Pool.use
+    (fun (module Db : Caqti_lwt.CONNECTION) ->
+      Db.find Sql_requests.select_cycle_delegators_summary (baker, cycle))
+    pool
+
+let query_cycle_own_delegated_balance pool baker cycle baker_b58 =
+  Caqti_lwt_unix.Pool.use
+    (fun (module Db : Caqti_lwt.CONNECTION) ->
+      Db.find_opt
+        Sql_requests.select_cycle_own_delegated_balance
+        (baker, cycle, baker_b58))
     pool
 
 let query_num_blocks pool baker cycle =
@@ -98,14 +133,25 @@ let build_rpc_directory pool =
     Tezos_rpc.Directory.register2
       dir
       v1_rewards_split_service
-      (fun baker cycle () () ->
+      (fun baker cycle {offset; limit} () ->
         let open Lwt_result_syntax in
+        let limit = Int32.min 10000l (Int32.max 0l limit) in
+        let offset = Int32.max 0l offset in
+        let baker_b58 = Signature.Public_key_hash.to_b58check baker in
         let*! result = query_cycle_rewards pool baker cycle in
-        let*! delegators_result = query_cycle_delegators pool baker cycle in
+        let*! delegators_result =
+          query_cycle_delegators_paginated pool baker cycle ~limit ~offset
+        in
+        let*! summary_result =
+          query_cycle_delegators_summary pool baker cycle
+        in
+        let*! own_balance_result =
+          query_cycle_own_delegated_balance pool baker cycle baker_b58
+        in
         let*! num_blocks_result = query_num_blocks pool baker cycle in
         let*! expected_blocks_result = query_expected_blocks pool baker cycle in
-        match (result, delegators_result) with
-        | Ok entries, Ok delegators ->
+        match (result, delegators_result, summary_result) with
+        | Ok entries, Ok delegators, Ok (total_count, total_balance) ->
             let num_blocks =
               match num_blocks_result with
               | Ok n -> Int64.to_int n
@@ -123,25 +169,23 @@ let build_rpc_directory pool =
                 ~expected_blocks
                 entries
             in
-            let baker_b58 = Signature.Public_key_hash.to_b58check baker in
-            let own_delegated_balance, external_delegated_balance =
-              List.fold_left
-                (fun (own, ext) (d : Split_data.tzkt_delegator) ->
-                  if String.equal d.del_address baker_b58 then
-                    (Int64.add own d.delegated_balance, ext)
-                  else (own, Int64.add ext d.delegated_balance))
-                (0L, 0L)
-                delegators
+            let own_delegated_balance =
+              match own_balance_result with
+              | Ok (Some bal) -> bal
+              | _ -> 0L
+            in
+            let external_delegated_balance =
+              Int64.sub total_balance own_delegated_balance
             in
             return
               {
                 rewards with
-                tzkt_delegators = delegators;
-                delegators_count = List.length delegators;
+                tzkt_delegators = List.rev delegators;
+                delegators_count = Int64.to_int total_count;
                 own_delegated_balance;
                 external_delegated_balance;
               }
-        | Error e, _ | _, Error e ->
+        | Error e, _, _ | _, Error e, _ | _, _, Error e ->
             let msg = Caqti_error.show e in
             failwith "Database error: %s" msg)
   in

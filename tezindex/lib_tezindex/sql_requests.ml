@@ -195,6 +195,28 @@ let select_cycle_delegators =
     "SELECT delegator, delegated_balance FROM cycle_delegators WHERE baker = ? \
      AND cycle = ?"
 
+let select_cycle_delegators_paginated =
+  Caqti_request.Infix.(
+    Caqti_type.(
+      t2
+        (t2 Type.public_key_hash int32)
+        (t2 int32 int32)
+      ->* t2 string int64))
+    "SELECT delegator, delegated_balance FROM cycle_delegators WHERE baker = ? \
+     AND cycle = ? ORDER BY delegator LIMIT ? OFFSET ?"
+
+let select_cycle_delegators_summary =
+  Caqti_request.Infix.(
+    Caqti_type.(t2 Type.public_key_hash int32 ->! t2 int64 int64))
+    "SELECT COUNT(*), COALESCE(SUM(delegated_balance), 0) FROM \
+     cycle_delegators WHERE baker = ? AND cycle = ?"
+
+let select_cycle_own_delegated_balance =
+  Caqti_request.Infix.(
+    Caqti_type.(t3 Type.public_key_hash int32 string ->? int64))
+    "SELECT delegated_balance FROM cycle_delegators WHERE baker = ? AND cycle \
+     = ? AND delegator = ?"
+
 let insert_block_baker =
   Caqti_request.Infix.(
     Caqti_type.(
