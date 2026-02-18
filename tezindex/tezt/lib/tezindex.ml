@@ -52,7 +52,17 @@ let wait_for_ready ?(attempts = 30) t =
   in
   loop attempts
 
-let get_v1_rewards_split t ~baker ~cycle =
-  let url = rpc_url t (sf "/v1/rewards/split/%s/%d" baker cycle) in
+let get_v1_rewards_split ?offset ?limit t ~baker ~cycle =
+  let params =
+    List.filter
+      [
+        Option.map (fun o -> sf "offset=%d" o) offset;
+        Option.map (fun l -> sf "limit=%d" l) limit;
+      ]
+  in
+  let query =
+    match params with [] -> "" | ps -> "?" ^ String.concat "&" ps
+  in
+  let url = rpc_url t (sf "/v1/rewards/split/%s/%d%s" baker cycle query) in
   let* json = Curl.get url |> Runnable.run in
   Lwt.return json
