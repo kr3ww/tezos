@@ -170,6 +170,7 @@ fn credit_destination_without_debiting_sender(
     Ok(TransferSuccess {
         storage: None,
         lazy_storage_diff: None,
+        // TODO: L2-882 design CRAC receipts
         balance_updates: vec![BalanceUpdate {
             balance: Balance::Account(receiver_account.contract()),
             changes: receiver_delta
