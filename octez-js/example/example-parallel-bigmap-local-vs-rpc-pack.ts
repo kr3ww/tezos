@@ -29,7 +29,7 @@ async function example() {
             }
         }
         await Promise.all(promisesRpc);
-        
+
         const durationRpcPack = new Date().getTime() - startRpcPack;
 
         // Fetch values of the big map using local implementation to pack data
@@ -89,6 +89,3 @@ example();
         await op.confirmation()
         const contractAddress = op.contractAddress;
         console.log(contractAddress); */
-
-
-

@@ -23,6 +23,7 @@ export "dave=${dave}"
 
 # Provision Flextesa container
 protocol="${2}"
+#shellcheck disable=SC2034
 testnet="${3}"
 testnet_uppercase="${4}"
 secret_key="edsk3S8mG2sSBmSRbikAcZVLCz4SrCq4DjmsQRic6MGktqNFijfrS2"
