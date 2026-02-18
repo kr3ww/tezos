@@ -214,23 +214,25 @@ let apply_update_authenticator ~ctxt ~ctxt_before_op address auth =
 
 (* TODO: make it a protocol constant with an appropriate value *)
 let global_gas_limit =
-  let module S = Saturation_repr in
-  let open S.Syntax in
-  let size = Constants_repr.max_operation_data_length in
-  let serialization_cost = Operation_costs.serialization_cost size in
-  let check_signature_cost =
-    let open Michelson_v1_gas.Cost_of.Interpreter in
-    S.max
-      (check_signature_on_algo Ed25519 size)
-      (S.max
-         (check_signature_on_algo Secp256k1 size)
-         (S.max
-            (check_signature_on_algo P256 size)
-            (S.max
-               (check_signature_on_algo Bls size)
-               (check_signature_on_algo Mldsa44 size))))
-  in
-  Gas.atomic_step_cost (serialization_cost + check_signature_cost)
+  (* let module S = Saturation_repr in *)
+  (* let open S.Syntax in *)
+  (* let size = Constants_repr.max_operation_data_length in *)
+  (* let serialization_cost = Operation_costs.serialization_cost size in *)
+  (* let check_signature_cost = *)
+  (*   let open Michelson_v1_gas.Cost_of.Interpreter in *)
+  (*   S.max *)
+  (*     (check_signature_on_algo Ed25519 size) *)
+  (*     (S.max *)
+  (*        (check_signature_on_algo Secp256k1 size) *)
+  (*        (S.max *)
+  (*           (check_signature_on_algo P256 size) *)
+  (*           (S.max *)
+  (*              (check_signature_on_algo Bls size) *)
+  (*              (check_signature_on_algo Mldsa44 size)))) *)
+  (* in *)
+  (* Gas.atomic_step_cost (serialization_cost + check_signature_cost) *)
+  Gas.atomic_step_cost (Saturation_repr.safe_int 100)
+(* TODO: tmp for testing *)
 
 (* TODO: ensure that global constant gas_limit is not exceeded *)
 let check (type kind) auth (op : kind Kind.manager operation) =
