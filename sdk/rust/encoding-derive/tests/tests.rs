@@ -385,3 +385,97 @@ mod conv_attribute {
         );
     }
 }
+
+mod try_conv_attribute {
+    use super::*;
+    use tezos_data_encoding::enc;
+
+    /// Intermediate type: wraps a u16 but only converts to u16 if even.
+    struct EvenU16(u16);
+
+    impl BinWriter for EvenU16 {
+        fn bin_write(&self, out: &mut Vec<u8>) -> enc::BinResult {
+            self.0.bin_write(out)
+        }
+    }
+
+    impl<'a> NomReader<'a> for EvenU16 {
+        fn nom_read(input: &'a [u8]) -> tezos_data_encoding::nom::NomResult<'a, Self> {
+            let (rest, v) = nom::number::complete::u16::<_, tezos_data_encoding::nom::NomError>(
+                nom::number::Endianness::Big,
+            )(input)?;
+            Ok((rest, EvenU16(v)))
+        }
+    }
+
+    impl TryFrom<EvenU16> for u16 {
+        type Error = String;
+        fn try_from(e: EvenU16) -> Result<u16, String> {
+            if e.0 % 2 == 0 {
+                Ok(e.0)
+            } else {
+                Err(format!("odd value: {}", e.0))
+            }
+        }
+    }
+
+    impl From<&u16> for EvenU16 {
+        fn from(v: &u16) -> Self {
+            EvenU16(*v)
+        }
+    }
+
+    #[derive(Debug, PartialEq, BinWriter, NomReader)]
+    struct TryConvStruct {
+        #[encoding(try_conv = "EvenU16")]
+        value: u16,
+        other: u8,
+    }
+
+    #[derive(Debug, PartialEq, NomReader)]
+    struct TryFromStruct {
+        #[encoding(try_from = "EvenU16")]
+        value: u16,
+        other: u8,
+    }
+
+    #[test]
+    fn test_try_conv_roundtrip() {
+        // Even value: roundtrip succeeds
+        check_roundtrip(TryConvStruct {
+            value: 42,
+            other: 7,
+        });
+    }
+
+    #[test]
+    fn test_try_conv_serialization() {
+        // value=42 should be serialized as EvenU16(42), i.e. 42 as big-endian u16
+        check_serialization(
+            TryConvStruct {
+                value: 42,
+                other: 7,
+            },
+            &[0, 42, 7],
+        );
+    }
+
+    #[test]
+    fn test_try_from_deserialization_success() {
+        // Wire bytes: EvenU16(42) as u16 big-endian + other=7
+        let bytes = [0u8, 42, 7];
+        let (remaining, s) =
+            TryFromStruct::nom_read(&bytes).expect("deserialization should succeed");
+        assert!(remaining.is_empty());
+        assert_eq!(s.value, 42);
+        assert_eq!(s.other, 7);
+    }
+
+    #[test]
+    fn test_try_from_deserialization_failure() {
+        // Wire bytes: EvenU16(43) — odd, conversion should fail
+        let bytes = [0u8, 43, 7];
+        let result = TryFromStruct::nom_read(&bytes);
+        assert!(matches!(result, Err(nom::Err::Failure(_))));
+    }
+}
