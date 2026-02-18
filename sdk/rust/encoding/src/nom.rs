@@ -58,6 +58,8 @@ pub mod error {
         UnknownTag(String),
         /// Invalid tag
         InvalidTag(String),
+        /// Conversion error
+        Conversion(String),
     }
 
     /// Specific bounded encoding kind.
@@ -107,6 +109,14 @@ pub mod error {
             Self {
                 input,
                 kind: DecodeErrorKind::InvalidTag(tag),
+                other: None,
+            }
+        }
+
+        pub fn conversion(input: NomInput<'a>, message: String) -> Self {
+            Self {
+                input,
+                kind: DecodeErrorKind::Conversion(message),
                 other: None,
             }
         }
@@ -185,6 +195,7 @@ pub mod error {
             DecodeErrorKind::Bits(e) => write!(res, " while performing bits operation: {e}"),
             DecodeErrorKind::UnknownTag(tag) => write!(res, " caused by unsupported tag `{tag}`"),
             DecodeErrorKind::InvalidTag(tag) => write!(res, " caused by invalid tag `{tag}`"),
+            DecodeErrorKind::Conversion(msg) => write!(res, " caused by conversion error: {msg}"),
         };
 
         if let Some(other) = error.other {
