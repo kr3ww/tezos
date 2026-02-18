@@ -1,0 +1,134 @@
+// value is based on octez-client reveal operation gasLimit of each address type in Tallinn Protocol
+const REVEAL_GAS_LIMIT = {
+  TZ1: 171,
+  TZ2: 157,
+  TZ3: 447,
+  TZ4: 3252,
+};
+// value is based on octez-client reveal operation fee of each address type in Tallinn Protocol
+const REVEAL_FEE = {
+  TZ1: 278,
+  TZ2: 277,
+  TZ3: 306,
+  TZ4: 736,
+};
+// value is based on octez-client reveal operation storageLimit of all address type in Tallinn Protocol
+export const REVEAL_STORAGE_LIMIT = 0;
+// protocol constants in Tallinn Protocol
+export const ORIGINATION_SIZE = 257;
+// protocol constants in Tallinn Protocol
+export const COST_PER_BYTE = 250;
+
+export enum Protocols {
+  Pt24m4xi = 'Pt24m4xiPbLDhVgVfABUjirbmda3yohdN82Sp9FeuAXJ4eV9otd',
+  PsBABY5H = 'PsBABY5HQTSkA4297zNHfsZNKtxULfL18y95qb3m53QJiXGmrbU',
+  PsBabyM1 = 'PsBabyM1eUXZseaJdmXFApDSBqj8YBfwELoxZHHW77EMcAbbwAS',
+  PsCARTHA = 'PsCARTHAGazKbHtnKfLzQg3kms52kSRpgnDY982a9oYsSXRLQEb',
+  PsDELPH1 = 'PsDELPH1Kxsxt8f9eWbxQeRxkjfbxoqM52jvs5Y5fBxWWh4ifpo',
+  PtEdo2Zk = 'PtEdo2ZkT9oKpimTah6x2embF25oss54njMuPzkJTEi5RqfdZFA',
+  PsFLorena = 'PsFLorenaUUuikDWvMDr6fGBRG8kt3e3D3fHoXK1j1BFRxeSH4i',
+  PtGRANADs = 'PtGRANADsDU8R9daYKAgWnQYAJ64omN1o3KMGVCykShA97vQbvV',
+  PtHangz2 = 'PtHangz2aRngywmSRGGvrcTyMbbdpWdpFKuS4uMWxg2RaH9i1qx',
+  PsiThaCa = 'PsiThaCaT47Zboaw71QWScM8sXeMM7bbQFncK9FLqYc6EKdpjVP',
+  Psithaca2 = 'Psithaca2MLRFYargivpo7YvUr7wUDqyxrdhC5CQq78mRvimz6A',
+  PtJakart2 = 'PtJakart2xVj7pYXJBXrqHgd82rdkLey5ZeeGwDgPp9rhQUbSqY',
+  PtKathman = 'PtKathmankSpLLDALzWw7CGD2j2MtyveTwboEYokqUCP4a1LxMg',
+  PtLimaPtL = 'PtLimaPtLMwfNinJi9rCfDPWea8dFgTZ1MeJ9f1m2SRic6ayiwW',
+  PtMumbaii = 'PtMumbaiiFFEGbew1rRjzSPyzRbA51Tm3RVZL5suHPxSZYDhCEc',
+  PtMumbai2 = 'PtMumbai2TmsJHNGRkD8v8YDbtao7BLUC3wjASn1inAKLFCjaH1',
+  PtNairobi = 'PtNairobiyssHuh87hEhfVBGCVrK3WnS8Z2FT4ymB5tAa4r1nQf',
+  ProxfordY = 'ProxfordYmVfjWnRcgjWH36fW6PArwqykTFzotUxRs6gmTcZDuH',
+  PtParisBx = 'PtParisBxoLz5gzMmn3d9WBQNoPSZakgnkMC2VNuQ3KXfUtUQeZ',
+  PsParisCZ = 'PsParisCZo7KAh1Z1smVd9ZMZ1HHn5gkzbM94V3PLCpknFWhUAi',
+  PsQuebecn = 'PsQuebecnLByd3JwTiGadoG4nGWi3HYiLXUjkibeFV8dCFeVMUg',
+  PsRiotuma = 'PsRiotumaAMotcRoDWW1bysEhQy2n1M5fy8JgRp8jjRfHGmfeA7',
+  PtSeouLou = 'PtSeouLouXkxhg39oWzjxDWaCydNfR3RxCUrNe4Q9Ro8BTehcbh',
+  PtTALLiNt = 'PtTALLiNtPec7mE7yY4m3k26J8Qukef3E3ehzhfXgFZKGtDdAXu',
+  ProtoALpha = 'ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK',
+}
+
+export const protocols = {
+  '004': [Protocols.Pt24m4xi],
+  '005': [Protocols.PsBABY5H, Protocols.PsBabyM1],
+  '006': [Protocols.PsCARTHA],
+  '007': [Protocols.PsDELPH1],
+  '008': [Protocols.PtEdo2Zk], // edonet v2
+  '009': [Protocols.PsFLorena],
+  '010': [Protocols.PtGRANADs],
+  '011': [Protocols.PtHangz2], // hangzhou v2,
+  '012': [Protocols.PsiThaCa, Protocols.Psithaca2],
+  '013': [Protocols.PtJakart2],
+  '014': [Protocols.PtKathman],
+  '015': [Protocols.PtLimaPtL],
+  '016': [Protocols.PtMumbai2], // mumbai v2
+  '017': [Protocols.PtNairobi],
+  '019': [Protocols.ProxfordY],
+  '020': [Protocols.PtParisBx, Protocols.PsParisCZ],
+  '021': [Protocols.PsQuebecn],
+  '022': [Protocols.PsRiotuma],
+  '023': [Protocols.PtSeouLou],
+  '024': [Protocols.PtTALLiNt],
+  '025': [Protocols.ProtoALpha],
+};
+
+export enum ChainIds {
+  MAINNET = 'NetXdQprcVkpaWU',
+  GHOSTNET = 'NetXnHfVqm9iesp',
+  SHADOWNET = 'NetXsqzbfFenSTS',
+  CARTHAGENET = 'NetXjD3HPJJjmcd',
+  DELPHINET = 'NetXm8tYqnMWky1',
+  EDONET = 'NetXSgo1ZT2DRUG',
+  FLORENCENET = 'NetXxkAx4woPLyu',
+  GRANADANET = 'NetXz969SFaFn8k',
+  HANGZHOUNET = 'NetXZSsxBpMQeAT',
+  ITHACANET = 'NetXbhmtAbMukLc',
+  JAKARTANET2 = 'NetXLH1uAxK7CCh',
+  KATHMANDUNET = 'NetXazhm4yetmff',
+  LIMANET = 'NetXizpkH94bocH',
+  MUMBAINET = 'NetXQw6nWSnrJ5t',
+  MUMBAINET2 = 'NetXgbcrNtXD2yA',
+  NAIROBINET = 'NetXyuzvDo2Ugzb',
+  OXFORDNET2 = 'NetXxWsskGahzQB',
+  PARISBNET = 'NetXo8SqH1c38SS',
+  PARISCNET = 'NetXXWAHLEvre9b',
+  QUEBECNET = 'NetXuTeGinLEqxp',
+  RIONET = 'NetXPdgaoabtBth',
+  SEOULNET = 'NetXd56aBs1aeW3',
+  TALLINNNET = 'NetXe8DbhW9A1eS',
+}
+
+export const getRevealGasLimit = (address: string) =>
+  Math.round((getRevealGasLimitInternal(address) * 37) / 10);
+
+const getRevealGasLimitInternal = (address: string) => {
+  switch (address.substring(0, 3)) {
+    case 'tz1':
+      return REVEAL_GAS_LIMIT.TZ1;
+    case 'tz2':
+      return REVEAL_GAS_LIMIT.TZ2;
+    case 'tz3':
+      return REVEAL_GAS_LIMIT.TZ3;
+    case 'tz4':
+      return REVEAL_GAS_LIMIT.TZ4;
+    default:
+      throw new Error(`Cannot estimate reveal gas limit for ${address}`);
+  }
+};
+
+export const getRevealFee = (address: string) =>
+  Math.round((getRevealFeeInternal(address) * 12) / 10);
+
+export const getRevealFeeInternal = (address: string) => {
+  switch (address.substring(0, 3)) {
+    case 'tz1':
+      return REVEAL_FEE.TZ1;
+    case 'tz2':
+      return REVEAL_FEE.TZ2;
+    case 'tz3':
+      return REVEAL_FEE.TZ3;
+    case 'tz4':
+      return REVEAL_FEE.TZ4 * 1.7;
+    default:
+      throw new Error(`Cannot estimate reveal fee for ${address}`);
+  }
+};

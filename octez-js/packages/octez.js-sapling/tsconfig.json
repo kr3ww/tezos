@@ -1,0 +1,11 @@
+{
+    "extends": "../../tsconfig.base.json",
+    "compilerOptions": {
+      "declarationDir": "dist/types",
+      "outDir": "dist/lib",
+      "jsx": "react",
+      "allowJs": true
+    },
+    "include": ["src"]
+  }
+  
