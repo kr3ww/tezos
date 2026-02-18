@@ -113,7 +113,7 @@ where
             data.extend_from_slice(&parameters);
 
             // Perform the cross-runtime call
-            context.db_mut().tezosx_call_michelson(
+            let data = context.db_mut().tezosx_call_michelson(
                 inputs.caller,
                 &destination,
                 amount,
@@ -131,6 +131,12 @@ where
                 data: log_data.into_log_data(),
             };
             context.journal_mut().log(log);
+
+            return Ok(InterpreterResult {
+                result: InstructionResult::Return,
+                gas,
+                output: data.into(),
+            });
         }
     }
 

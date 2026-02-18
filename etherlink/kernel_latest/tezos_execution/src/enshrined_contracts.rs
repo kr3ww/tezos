@@ -62,12 +62,13 @@ pub(crate) fn execute_enshrined_contract<'a, Host: Runtime>(
     value: Micheline<'a>,
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host>),
     registry: &impl Registry,
-) -> Result<(), TransferError> {
+) -> Result<Vec<u8>, TransferError> {
     match contract {
         EnshrinedContracts::TezosXGateway => {
             if entrypoint.is_default() {
                 let dest = extract_destination(value)?;
-                tezosx_transfer_tez(registry, ctx, dest.as_str())
+                tezosx_transfer_tez(registry, ctx, dest.as_str())?;
+                Ok(vec![])
             } else if entrypoint.as_str() == "call" {
                 let (dest, method_sig, abi_params) = extract_call_params(value)?;
                 tezosx_call_evm(registry, ctx, &dest, &method_sig, &abi_params)
@@ -139,7 +140,7 @@ fn tezosx_call_evm<'a, Host: Runtime>(
     dest: &str,
     method_signature: &str,
     abi_params: &[u8],
-) -> Result<(), TransferError> {
+) -> Result<Vec<u8>, TransferError> {
     let source = ctx.sender();
     let amount = ctx.amount();
     let block_number = ctx.level();
@@ -194,7 +195,7 @@ fn tezosx_call_evm<'a, Host: Runtime>(
         )
         .map_err(|e| TransferError::GatewayError(e.to_string()))?;
     match result {
-        CrossCallResult::Success(_) => Ok(()),
+        CrossCallResult::Success(data) => Ok(data),
         CrossCallResult::Revert(data) => Err(TransferError::GatewayError(format!(
             "Cross-runtime call reverted: {}",
             hex::encode(&data)

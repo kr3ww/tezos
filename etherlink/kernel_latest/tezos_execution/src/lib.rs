@@ -1006,10 +1006,10 @@ fn execute_smart_contract<'a, Host: Runtime>(
         }
         Code::Enshrined(contract) => {
             // TODO POC
-            enshrined_contracts::execute_enshrined_contract(
+            let data = enshrined_contracts::execute_enshrined_contract(
                 contract, entrypoint, value, ctx, registry,
             )?;
-            Ok((InternalOperationIterator::<_>::Empty, vec![]))
+            Ok((InternalOperationIterator::<_>::Empty, data))
         }
     }
 }

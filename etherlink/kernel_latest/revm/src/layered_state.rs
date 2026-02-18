@@ -324,8 +324,8 @@ mod tests {
             _destination: &str,
             _amount: U256,
             _data: &[u8],
-        ) -> Result<(), CustomPrecompileError> {
-            Ok(())
+        ) -> Result<Vec<u8>, CustomPrecompileError> {
+            Ok(Vec::new())
         }
     }
 

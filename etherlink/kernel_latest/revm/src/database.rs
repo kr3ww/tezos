@@ -102,7 +102,7 @@ pub trait DatabasePrecompileStateChanges {
         destination: &str,
         amount: U256,
         data: &[u8],
-    ) -> Result<(), CustomPrecompileError>;
+    ) -> Result<Vec<u8>, CustomPrecompileError>;
 }
 
 pub(crate) trait DatabaseCommitPrecompileStateChanges {
@@ -264,7 +264,7 @@ impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
         destination: &str,
         amount: U256,
         data: &[u8],
-    ) -> Result<(), CustomPrecompileError> {
+    ) -> Result<Vec<u8>, CustomPrecompileError> {
         let context = CrossRuntimeContext {
             gas_limit: self.block.gas_limit,
             timestamp: self.block.timestamp,
@@ -319,7 +319,7 @@ impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
                 CustomPrecompileError::Revert(format!("Cross-runtime call failed: {e:?}"))
             })?;
         match result {
-            CrossCallResult::Success(_) => Ok(()),
+            CrossCallResult::Success(data) => Ok(data),
             CrossCallResult::Revert(data) => Err(CustomPrecompileError::Revert(format!(
                 "Cross-runtime call reverted: {}",
                 hex::encode(&data)
