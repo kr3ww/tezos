@@ -133,9 +133,7 @@ module Loops = struct
   let maybe_add_delegators logger pool baker cycle delegators =
     let rows =
       List.map
-        (fun (pkh, balance) ->
-          let addr = Signature.Public_key_hash.to_b58check pkh in
-          ((baker, cycle), (addr, balance)))
+        (fun (addr, balance) -> ((baker, cycle), (addr, balance)))
         delegators
     in
     let out =

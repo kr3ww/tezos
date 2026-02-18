@@ -31,19 +31,19 @@ let empty_tzkt_quote =
   }
 
 type tzkt_delegator = {
-  del_address : string;
+  delegator_address : Signature.Public_key_hash.t;
   delegated_balance : int64;
   emptied : bool;
 }
 
 type tzkt_staker_entry = {
-  stk_address : string;
+  staker_address : Signature.Public_key_hash.t;
   staked_pseudotokens : string;
   staked_balance : int64;
 }
 
 type tzkt_actual_staker = {
-  as_address : string;
+  actual_staker_address : Signature.Public_key_hash.t;
   initial_stake : int64;
   final_stake : int64;
   as_rewards : int64;
@@ -269,36 +269,36 @@ let tzkt_quote_encoding =
 let tzkt_delegator_encoding =
   let open Data_encoding in
   conv
-    (fun {del_address; delegated_balance; emptied} ->
-      (del_address, delegated_balance, emptied))
-    (fun (del_address, delegated_balance, emptied) ->
-      {del_address; delegated_balance; emptied})
+    (fun {delegator_address; delegated_balance; emptied} ->
+      (delegator_address, delegated_balance, emptied))
+    (fun (delegator_address, delegated_balance, emptied) ->
+      {delegator_address; delegated_balance; emptied})
     (obj3
-       (req "address" string)
+       (req "address" Signature.Public_key_hash.encoding)
        (req "delegatedBalance" int64)
        (req "emptied" bool))
 
 let tzkt_staker_entry_encoding =
   let open Data_encoding in
   conv
-    (fun {stk_address; staked_pseudotokens; staked_balance} ->
-      (stk_address, staked_pseudotokens, staked_balance))
-    (fun (stk_address, staked_pseudotokens, staked_balance) ->
-      {stk_address; staked_pseudotokens; staked_balance})
+    (fun {staker_address; staked_pseudotokens; staked_balance} ->
+      (staker_address, staked_pseudotokens, staked_balance))
+    (fun (staker_address, staked_pseudotokens, staked_balance) ->
+      {staker_address; staked_pseudotokens; staked_balance})
     (obj3
-       (req "address" string)
+       (req "address" Signature.Public_key_hash.encoding)
        (req "stakedPseudotokens" string)
        (req "stakedBalance" int64))
 
 let tzkt_actual_staker_encoding =
   let open Data_encoding in
   conv
-    (fun {as_address; initial_stake; final_stake; as_rewards} ->
-      (as_address, initial_stake, final_stake, as_rewards))
-    (fun (as_address, initial_stake, final_stake, as_rewards) ->
-      {as_address; initial_stake; final_stake; as_rewards})
+    (fun {actual_staker_address; initial_stake; final_stake; as_rewards} ->
+      (actual_staker_address, initial_stake, final_stake, as_rewards))
+    (fun (actual_staker_address, initial_stake, final_stake, as_rewards) ->
+      {actual_staker_address; initial_stake; final_stake; as_rewards})
     (obj4
-       (req "address" string)
+       (req "address" Signature.Public_key_hash.encoding)
        (req "initialStake" int64)
        (req "finalStake" int64)
        (req "rewards" int64))

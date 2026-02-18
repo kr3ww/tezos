@@ -32,68 +32,52 @@ end
 val create_tables : string list
 
 val insert_block_balance_update :
-  ( (int32 * int32 * Tezos_crypto.Signature.public_key_hash)
-    * (string * string * int64),
+  ( (int32 * int32 * Signature.public_key_hash) * (string * string * int64),
     unit,
     [`Zero] )
   Caqti_request.t
 
 val select_cycle_balance_updates :
-  ( Tezos_crypto.Signature.public_key_hash * int32,
+  ( Signature.public_key_hash * int32,
     string * string * int64,
     [`Many | `One | `Zero] )
   Caqti_request.t
 
 val insert_cycle_delegator :
-  ( (Tezos_crypto.Signature.public_key_hash * int32) * (string * int64),
+  ( (Signature.public_key_hash * int32) * (Signature.public_key_hash * int64),
     unit,
     [`Zero] )
   Caqti_request.t
 
 val select_cycle_delegators :
-  ( Tezos_crypto.Signature.public_key_hash * int32,
-    string * int64,
+  ( Signature.public_key_hash * int32,
+    Signature.public_key_hash * int64,
     [`Many | `One | `Zero] )
   Caqti_request.t
 
 val select_cycle_delegators_paginated :
-  ( (Tezos_crypto.Signature.public_key_hash * int32) * (int32 * int32),
-    string * int64,
+  ( (Signature.public_key_hash * int32) * (int32 * int32),
+    Signature.public_key_hash * int64,
     [`Many | `One | `Zero] )
   Caqti_request.t
 
 val select_cycle_delegators_summary :
-  ( Tezos_crypto.Signature.public_key_hash * int32,
-    int64 * int64,
-    [`One] )
-  Caqti_request.t
+  (Signature.public_key_hash * int32, int64 * int64, [`One]) Caqti_request.t
 
 val select_cycle_own_delegated_balance :
-  ( Tezos_crypto.Signature.public_key_hash * int32 * string,
+  ( Signature.public_key_hash * int32 * Signature.public_key_hash,
     int64,
     [`One | `Zero] )
   Caqti_request.t
 
 val insert_block_baker :
-  ( int32 * int32 * Tezos_crypto.Signature.public_key_hash,
-    unit,
-    [`Zero] )
-  Caqti_request.t
+  (int32 * int32 * Signature.public_key_hash, unit, [`Zero]) Caqti_request.t
 
 val insert_expected_blocks :
-  ( int32 * Tezos_crypto.Signature.public_key_hash * int32,
-    unit,
-    [`Zero] )
-  Caqti_request.t
+  (int32 * Signature.public_key_hash * int32, unit, [`Zero]) Caqti_request.t
 
 val select_num_blocks :
-  ( Tezos_crypto.Signature.public_key_hash * int32,
-    int64,
-    [`One] )
-  Caqti_request.t
+  (Signature.public_key_hash * int32, int64, [`One]) Caqti_request.t
 
 val select_expected_blocks :
-  ( Tezos_crypto.Signature.public_key_hash * int32,
-    int32,
-    [`One | `Zero] )
-  Caqti_request.t
+  (Signature.public_key_hash * int32, int32, [`One | `Zero]) Caqti_request.t

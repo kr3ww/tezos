@@ -88,7 +88,7 @@ let query_cycle_delegators_paginated pool baker cycle ~limit ~offset =
         Sql_requests.select_cycle_delegators_paginated
         (fun (addr, balance) acc ->
           {
-            Split_data.del_address = addr;
+            Split_data.delegator_address = addr;
             delegated_balance = balance;
             emptied = false;
           }
@@ -137,7 +137,6 @@ let build_rpc_directory pool =
         let open Lwt_result_syntax in
         let limit = Int32.min 10000l (Int32.max 0l limit) in
         let offset = Int32.max 0l offset in
-        let baker_b58 = Signature.Public_key_hash.to_b58check baker in
         let*! result = query_cycle_rewards pool baker cycle in
         let*! delegators_result =
           query_cycle_delegators_paginated pool baker cycle ~limit ~offset
@@ -145,13 +144,10 @@ let build_rpc_directory pool =
         let*! summary_result =
           query_cycle_delegators_summary pool baker cycle
         in
-        let*! own_balance_result =
-          query_cycle_own_delegated_balance pool baker cycle baker_b58
-        in
         let*! num_blocks_result = query_num_blocks pool baker cycle in
         let*! expected_blocks_result = query_expected_blocks pool baker cycle in
         match (result, delegators_result, summary_result) with
-        | Ok entries, Ok delegators, Ok (total_count, total_balance) ->
+        | Ok entries, Ok delegators, Ok (total_count, _total_balance) ->
             let num_blocks =
               match num_blocks_result with
               | Ok n -> Int64.to_int n
@@ -169,13 +165,14 @@ let build_rpc_directory pool =
                 ~expected_blocks
                 entries
             in
-            let own_delegated_balance =
-              match own_balance_result with
-              | Ok (Some bal) -> bal
-              | _ -> 0L
-            in
-            let external_delegated_balance =
-              Int64.sub total_balance own_delegated_balance
+            let own_delegated_balance, external_delegated_balance =
+              List.fold_left
+                (fun (own, ext) (d : Split_data.tzkt_delegator) ->
+                  if Signature.Public_key_hash.equal d.delegator_address baker
+                  then (Int64.add own d.delegated_balance, ext)
+                  else (own, Int64.add ext d.delegated_balance))
+                (0L, 0L)
+                delegators
             in
             return
               {
