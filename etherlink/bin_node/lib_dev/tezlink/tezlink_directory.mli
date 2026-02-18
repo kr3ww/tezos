@@ -15,6 +15,7 @@ val register_tezlink_services :
   unit Tezos_rpc.Directory.t
 
 val protocol_for_block_or_level :
+  requesting_head:bool ->
   L2_types.Tezos_block.t tzresult ->
   (module Tezos_services.Tezlink_protocol)
   * (module Tezos_services.Tezlink_protocol)

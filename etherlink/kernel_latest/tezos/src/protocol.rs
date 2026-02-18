@@ -6,9 +6,10 @@
 #[repr(u8)]
 pub enum Protocol {
     S023 = 23,
+    T024 = 24,
 }
 
-pub const TARGET_TEZOS_PROTOCOL: Protocol = Protocol::S023;
+pub const TARGET_TEZOS_PROTOCOL: Protocol = Protocol::T024;
 
 impl rlp::Encodable for Protocol {
     fn rlp_append(&self, s: &mut rlp::RlpStream) {
