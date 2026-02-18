@@ -228,7 +228,34 @@ let rewards_split_test =
          (delegator1_balance + delegator2_balance + delegator3_balance))
     baker1_json ;
 
-  (* Step 8c: Check blocks and expectedBlocks for baker1 *)
+  (* Step 8c: Query the member RPC for delegator1 *)
+  Log.info "Checking split member RPC for delegator1" ;
+  let* member_json =
+    Tezindex.get_v1_rewards_split_member
+      tezindex
+      ~baker:baker1.public_key_hash
+      ~cycle:query_cycle
+      ~member:delegator1.public_key_hash
+  in
+  let member_addr = JSON.(member_json |-> "address" |> as_string) in
+  Check.((member_addr = delegator1.public_key_hash) string)
+    ~error_msg:"member address (%L) should equal delegator1 address (%R)" ;
+  check_field
+    ~who:"delegator1"
+    ~field:"delegatedBalance"
+    ~expected:(Int64.of_int delegator1_balance)
+    member_json ;
+  let staked_pseudotokens =
+    JSON.(member_json |-> "stakedPseudotokens" |> as_string)
+  in
+  Check.((staked_pseudotokens = "0") string)
+    ~error_msg:"stakedPseudotokens (%L) should be \"0\" (placeholder)" ;
+  check_field ~who:"delegator1" ~field:"stakedBalance" ~expected:0L member_json ;
+  let emptied = JSON.(member_json |-> "emptied" |> as_bool) in
+  Check.((emptied = false) bool)
+    ~error_msg:"emptied (%L) should be false (placeholder)" ;
+
+  (* Step 8d: Check blocks and expectedBlocks for baker1 *)
   Log.info "Checking blocks and expectedBlocks for %s" baker1.alias ;
   check_field ~who:baker1.alias ~field:"blocks" baker1_json ;
   check_field ~who:baker1.alias ~field:"expectedBlocks" baker1_json ;

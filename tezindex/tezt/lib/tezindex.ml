@@ -66,3 +66,8 @@ let get_v1_rewards_split ?offset ?limit t ~baker ~cycle =
   let url = rpc_url t (sf "/v1/rewards/split/%s/%d%s" baker cycle query) in
   let* json = Curl.get url |> Runnable.run in
   Lwt.return json
+
+let get_v1_rewards_split_member t ~baker ~cycle ~member =
+  let url = rpc_url t (sf "/v1/rewards/split/%s/%d/%s" baker cycle member) in
+  let* json = Curl.get url |> Runnable.run in
+  Lwt.return json

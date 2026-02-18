@@ -33,3 +33,9 @@ val wait_for_ready : ?attempts:int -> t -> unit Lwt.t
     JSON response. *)
 val get_v1_rewards_split :
   ?offset:int -> ?limit:int -> t -> baker:string -> cycle:int -> JSON.t Lwt.t
+
+(** [get_v1_rewards_split_member t ~baker ~cycle ~member] queries the
+    [/v1/rewards/split/{baker}/{cycle}/{member}] endpoint and returns
+    the parsed JSON response. *)
+val get_v1_rewards_split_member :
+  t -> baker:string -> cycle:int -> member:string -> JSON.t Lwt.t
