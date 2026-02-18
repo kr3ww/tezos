@@ -261,18 +261,35 @@ fn generate_struct_field_nom_read(field: &FieldEncoding) -> TokenStreamWithConst
                 Some(NomReadOverride::From {
                     ref intermediate,
                     ref target,
-                    ..
+                    fallible,
                 }) => {
                     let mut constraints = Punctuated::new();
                     constraints.push(
                         parse_quote!(#intermediate: for<'a> tezos_data_encoding::nom::NomReader<'a>),
                     );
-                    constraints.push(parse_quote!(#target: From<#intermediate>));
-                    TokenStreamWithConstraints {
-                        stream: quote!(nom::combinator::map(
+                    let stream = if fallible {
+                        constraints.push(parse_quote!(#target: TryFrom<#intermediate>));
+                        constraints.push(
+                            parse_quote!(<#target as TryFrom<#intermediate>>::Error: core::fmt::Display),
+                        );
+                        quote!(|input| {
+                            let (remaining, intermediate) =
+                                <#intermediate as tezos_data_encoding::nom::NomReader>::nom_read(input)?;
+                            let value = <#intermediate as TryInto<#target>>::try_into(intermediate)
+                                .map_err(|e| nom::Err::Failure(
+                                    tezos_data_encoding::nom::NomError::conversion(input, e.to_string())
+                                ))?;
+                            Ok((remaining, value))
+                        })
+                    } else {
+                        constraints.push(parse_quote!(#target: From<#intermediate>));
+                        quote!(nom::combinator::map(
                             <#intermediate as tezos_data_encoding::nom::NomReader>::nom_read,
                             <#intermediate as Into<#target>>::into
-                        )),
+                        ))
+                    };
+                    TokenStreamWithConstraints {
+                        stream,
                         constraints,
                     }
                 }
