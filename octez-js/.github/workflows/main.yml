@@ -1,0 +1,39 @@
+name: Node.js CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - master
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.ref != 'refs/heads/master' || github.run_number }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/pull/') }}
+
+jobs:
+  lint-and-build:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node:
+          - 'lts/Iron'
+          - 'lts/Jod'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: ${{ matrix.node }}
+      - run: npm ci
+      - run: npm run build
+      - run: npm run lint
+      - run: npm run test -- --runInBand
+
+  # TODO: Re-enable when infrastructure is set up
+  # See: https://github.com/trilitech/octez.js/issues/XXX
+  #
+  # integration-tests-testnet:
+  #   Requires:
+  #   - RPC nodes (use teztnets.com or own nodes)
+  #   - Keygen service for funded test accounts
+  #   - Optional: Tailscale if using private RPC nodes
