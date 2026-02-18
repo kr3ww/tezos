@@ -96,7 +96,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
             )
             .map_err(|e| {
                 TezosXRuntimeError::Custom(format!(
-                    "Failed to fetch sender account: {e:?}"
+                    "Failed to fetch zero account: {e:?}"
                 ))
             })?;
 
