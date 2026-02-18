@@ -1,0 +1,52 @@
+parameter unit;
+# Storage: (message, (sender_addr, (kt1_target, tz1_target)))
+# At origination: ("", (zero_addr, (kt1, tz1)))
+storage (pair string (pair address (pair address address)));
+code {
+       # Stack: (Unit, storage)
+       CDR;                # storage
+       UNPAIR;             # message :: (sender, (kt1, tz1))
+       DROP;               # (sender, (kt1, tz1))
+       CDR;                # (kt1, tz1)
+
+       # --- Check AMOUNT >= 12 XTZ, fail otherwise ---
+       PUSH mutez 12000000;
+       AMOUNT;
+       IFCMPGE {} { PUSH string "Amount too low"; FAILWITH };
+       # Stack: (kt1, tz1)
+
+       # --- Build operations list ---
+       NIL operation;
+       # Stack: ops :: (kt1, tz1)
+
+       # --- Op 1: send 1 XTZ to kt1_target ---
+       DUP 2; CAR;
+       CONTRACT unit;
+       IF_NONE { PUSH string "kt1_target: no default entrypoint"; FAILWITH } {};
+       PUSH mutez 1000000; UNIT; TRANSFER_TOKENS; CONS;
+       # Stack: ops :: (kt1, tz1)
+
+       # --- Op 2: send 2 XTZ to tz1_target ---
+       DUP 2; CDR;
+       CONTRACT unit;
+       IF_NONE { PUSH string "tz1_target: no default entrypoint"; FAILWITH } {};
+       PUSH mutez 2000000; UNIT; TRANSFER_TOKENS; CONS;
+       # Stack: ops :: (kt1, tz1)
+
+       # --- Op 3: send 3 XTZ to SENDER ---
+       SENDER;
+       CONTRACT unit;
+       IF_NONE { PUSH string "SENDER: no default entrypoint"; FAILWITH } {};
+       PUSH mutez 3000000; UNIT; TRANSFER_TOKENS; CONS;
+       # Stack: ops :: (kt1, tz1)
+
+       # --- Rebuild storage: ("12 xtz received", (SENDER, (kt1, tz1))) ---
+       SWAP;               # (kt1, tz1) :: ops
+       SENDER;             # SENDER :: (kt1, tz1) :: ops
+       PAIR;               # (SENDER, (kt1, tz1)) :: ops
+       PUSH string "12 xtz received";
+                           # msg :: (SENDER, (kt1, tz1)) :: ops
+       PAIR;               # storage :: ops
+       SWAP;               # ops :: storage
+       PAIR                # (ops, storage)
+     }
