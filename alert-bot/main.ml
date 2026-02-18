@@ -1261,6 +1261,49 @@ let respond_to_gitlab_request ~cid ~sender (request: HTTP.Server.request) =
           | Ok Other ->
               respond_ok (`O [])
 
+let handle_alertmanager_event ~cid (* ~sender *) (body: Alertmanager.Web_hook.body) =
+  match body.status with
+    | Other status ->
+        Log.warn "unsupported Alertmanager event" [
+          "cid", I cid;
+          "status", S status;
+        ];
+        unit
+    | Resolved ->
+        Log.info "uninteresting Alertmanager event" [
+          "cid", I cid;
+          "status", S "resolved";
+        ];
+        unit
+    | Firing ->
+        Log.info "received alert via Alertmanager" [
+          "cid", I cid;
+          "alertname", O (
+            Option.map (fun x -> Log.S x) (Alertmanager.Web_hook.get_alertname body)
+          );
+        ];
+        unit
+
+let respond_to_alertmanager_request ~cid (* ~sender *) (request: HTTP.Server.request) =
+  match request.body with
+    | No_content_length ->
+        Log.error "no Content-Length" [ "cid", I cid ];
+        respond_error 400 "no Content-Length" []
+    | Too_large size ->
+        Log.error "content too large" [ "cid", I cid; "size", I size ];
+        respond_error 400 "content too large" []
+    | Body body ->
+        match Alertmanager.Web_hook.decode_body body with
+          | Error error ->
+              Log.error "failed to decode GitLab request body" [
+                "cid", I cid;
+                "error", S error;
+              ];
+              respond_error 400 "invalid request body" []
+          | Ok body ->
+              let* () = handle_alertmanager_event ~cid (* ~sender *) body in
+              respond_ok (`O [])
+
 let failed_to_verify_api_token ~cid error =
   Log.warn "failed to verify API token" [ "cid", I cid; "error", S error ];
   respond_error 404 "not found" []
@@ -1344,6 +1387,9 @@ let serve cid (request: HTTP.Server.request) =
     | `POST, "/gitlab" ->
         verify_gitlab_request ~cid request @@ fun sender ->
         respond_to_gitlab_request ~cid ~sender request
+    | `POST, "/alertmanager" ->
+        (* verify_api_token_from_authorization ~cid request @@ fun sender -> *)
+        respond_to_alertmanager_request ~cid (* ~sender *) request
     | _ ->
         respond_error 404 "not found" []
 

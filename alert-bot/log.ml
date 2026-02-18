@@ -245,6 +245,7 @@ type value =
   | I of int
   | F of float
   | S of string
+  | O of value option
   | L of value list
 
 let rec output_value_to_buffer buffer = function
@@ -254,6 +255,8 @@ let rec output_value_to_buffer buffer = function
   | I int -> Buffer.add_string buffer (string_of_int int)
   | F float -> Buffer.add_string buffer (Printf.sprintf "%g" float)
   | S string -> Buffer.add_string buffer (Printf.sprintf "%S" string)
+  | O None -> Buffer.add_string buffer "(none)"
+  | O (Some value) -> output_value_to_buffer buffer value
   | L [] -> Buffer.add_string buffer "[]"
   | L (head :: tail) ->
       Buffer.add_char buffer '[';
@@ -276,6 +279,8 @@ let rec output_value_to_buffer_no_quotes buffer = function
   | I int -> Buffer.add_string buffer (string_of_int int)
   | F float -> Buffer.add_string buffer (Printf.sprintf "%g" float)
   | S string -> Buffer.add_string buffer (Printf.sprintf "%s" string)
+  | O None -> Buffer.add_string buffer "(none)"
+  | O (Some value) -> output_value_to_buffer buffer value
   | L [] -> Buffer.add_string buffer "[]"
   | L (head :: tail) ->
       Buffer.add_char buffer '[';
@@ -302,6 +307,8 @@ let rec encode_value: value -> JSON.u = function
   | I x -> `String (string_of_int x)
   | F x -> `Float x
   | S x -> `String x
+  | O None -> `Null
+  | O (Some x) -> encode_value x
   | L x -> `A (List.map encode_value x)
 
 let rec decode_value (json: JSON.t) =
@@ -309,8 +316,9 @@ let rec decode_value (json: JSON.t) =
     | `Bool b -> B b
     | `String s -> S s
     | `Float f -> F f
+    | `Null -> O None
     | `A _ -> L (List.map decode_value (JSON.as_list json))
-    | `Null | `O _ -> JSON.error json "invalid value"
+    | `O _ -> JSON.error json "invalid value"
 
 let output_key ch key =
   if color then output_string ch "\027[34m\027[1m";

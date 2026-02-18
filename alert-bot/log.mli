@@ -13,6 +13,7 @@ type value =
   | I of int
   | F of float
   | S of string
+  | O of value option
   | L of value list
 
 (** Convert a value into a human-readable string. *)
