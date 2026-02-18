@@ -176,7 +176,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
                 ));
             }
             let ep_len = u16::from_be_bytes([data[0], data[1]]) as usize;
-            if data.len() < 2 + ep_len {
+            if data.len() <= 2 + ep_len {
                 return Err(TezosXRuntimeError::Custom(
                     "Cross-runtime call data too short: entrypoint truncated".into(),
                 ));
