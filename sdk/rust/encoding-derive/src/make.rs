@@ -91,6 +91,18 @@ fn make_field_override<'a>(
         let nom_read_override = NomReadOverride::From {
             intermediate: Box::new(conv.param),
             target: ty,
+            fallible: false,
+        };
+        Ok((Some(bin_write_override), Some(nom_read_override)))
+    } else if let Some(conv) = find_attribute_with_param::<syn::Type>(meta, &symbol::TRY_CONV)? {
+        let bin_write_override = BinWriteOverride::Into {
+            intermediate: Box::new(conv.param.clone()),
+            target: ty,
+        };
+        let nom_read_override = NomReadOverride::From {
+            intermediate: Box::new(conv.param),
+            target: ty,
+            fallible: true,
         };
         Ok((Some(bin_write_override), Some(nom_read_override)))
     } else {
@@ -109,6 +121,15 @@ fn make_field_override<'a>(
                 Some(NomReadOverride::From {
                     intermediate: Box::new(from_type.param),
                     target: ty,
+                    fallible: false,
+                })
+            } else if let Some(try_from_type) =
+                find_attribute_with_param::<syn::Type>(meta, &symbol::TRY_FROM)?
+            {
+                Some(NomReadOverride::From {
+                    intermediate: Box::new(try_from_type.param),
+                    target: ty,
+                    fallible: true,
                 })
             } else {
                 find_attribute_with_param::<syn::Path>(meta, &symbol::NOM_READ_WITH)?

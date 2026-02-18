@@ -74,6 +74,8 @@ pub const WITH: Symbol = Symbol("with");
 pub const FROM: Symbol = Symbol("from");
 pub const INTO: Symbol = Symbol("into");
 pub const CONV: Symbol = Symbol("conv");
+pub const TRY_FROM: Symbol = Symbol("try_from");
+pub const TRY_CONV: Symbol = Symbol("try_conv");
 
 impl PartialEq<Symbol> for Ident {
     fn eq(&self, word: &Symbol) -> bool {

@@ -261,6 +261,7 @@ fn generate_struct_field_nom_read(field: &FieldEncoding) -> TokenStreamWithConst
                 Some(NomReadOverride::From {
                     ref intermediate,
                     ref target,
+                    ..
                 }) => {
                     let mut constraints = Punctuated::new();
                     constraints.push(

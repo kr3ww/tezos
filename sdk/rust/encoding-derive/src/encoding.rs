@@ -46,6 +46,7 @@ pub enum NomReadOverride<'a> {
     From {
         intermediate: Box<syn::Type>,
         target: &'a syn::Type,
+        fallible: bool,
     },
 }
 
