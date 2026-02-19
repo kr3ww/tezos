@@ -8,6 +8,23 @@
 open Alpha_context
 include Authenticator_repr
 
+(** Retrieves the authenticator of a user contract.
+
+    Returns [None] if the contract doesn't exist, or has no
+    authenticator because it has not been revealed.
+
+    Currently used in [authenticator] RPC. *)
+let find ctxt address =
+  let open Lwt_result_syntax in
+  let* auth_opt = Internal_for_authenticator.find_authenticator ctxt address in
+  match auth_opt with
+  | Some auth -> return_some auth
+  | None -> (
+      let* key_opt = Internal_for_authenticator.find_key ctxt address in
+      match key_opt with
+      | None | Some (Hash _) -> return_none
+      | Some (Public_key pk) -> return_some (Single_pk pk))
+
 let get_for_validate ctxt address reveal_opt =
   let open Lwt_result_syntax in
   match reveal_opt with
