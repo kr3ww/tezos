@@ -469,6 +469,22 @@ val reveal :
   unit ->
   Kind.reveal Kind.manager Injection.result tzresult Lwt.t
 
+val update_authenticator :
+  #Protocol_client_context.full ->
+  chain:Shell_services.chain ->
+  block:Shell_services.block ->
+  ?confirmations:int ->
+  ?dry_run:bool ->
+  ?verbose_signing:bool ->
+  ?branch:int ->
+  source:public_key_hash ->
+  src_pk:public_key ->
+  src_sk:Client_keys.sk_uri ->
+  ?fee:Tez.t ->
+  fee_parameter:Injection.fee_parameter ->
+  authenticator ->
+  Kind.update_authenticator Kind.manager Injection.result tzresult Lwt.t
+
 type activation_key = {
   pkh : Signature.Ed25519.Public_key_hash.t;
   amount : Tez.t;
