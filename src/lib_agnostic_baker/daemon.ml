@@ -272,10 +272,10 @@ module Make_daemon (Agent : AGENT) :
          node_addr
        [@profiler.record_s {verbosity = Notice} "maybe_kill_old_baker"])
     in
-    let* next_protocol_hash =
-      (Rpc_services.get_next_protocol_hash
-         ~node_addr
-       [@profiler.record_s {verbosity = Notice} "get_next_protocol_hash"])
+    let* {next_protocol = next_protocol_hash; _} =
+      (Block_services.protocols
+         state.cctxt
+         () [@profiler.record_s {verbosity = Notice} "Block_services.protocols"])
     in
     let current_protocol_hash = state.current_baker.protocol_hash in
     if not (Protocol_hash.equal current_protocol_hash next_protocol_hash) then
@@ -295,10 +295,12 @@ module Make_daemon (Agent : AGENT) :
       for an [active] protocol and spawns a baker for it. If the protocol is
       [frozen] (not [active] anymore), it waits for a head with an [active]
       protocol. *)
-  let may_start_initial_baker cctxt command ~node_addr =
+  let may_start_initial_baker cctxt command =
     let open Lwt_result_syntax in
     let rec may_start ?last_known_proto ~head_stream () =
-      let* protocol_hash = Rpc_services.get_next_protocol_hash ~node_addr in
+      let* {next_protocol = protocol_hash; _} =
+        Block_services.protocols cctxt ()
+      in
       let proto_status = Parameters.protocol_status protocol_hash in
       let*! () =
         match last_known_proto with
@@ -438,9 +440,9 @@ module Make_daemon (Agent : AGENT) :
         retry_on_disconnection
           ~emit:(Events.emit Events.cannot_connect)
           node_addr
-          (fun () -> may_start_initial_baker cctxt command ~node_addr)
+          (fun () -> may_start_initial_baker cctxt command)
           ()
-      else may_start_initial_baker cctxt command ~node_addr
+      else may_start_initial_baker cctxt command
     in
     let* head_stream =
       (* Useful if the baker is started before the node or restarted while the

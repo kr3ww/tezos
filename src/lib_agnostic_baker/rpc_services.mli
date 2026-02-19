@@ -23,10 +23,6 @@ val get_level : node_addr:string -> (int, error trace) result Lwt.t
 val get_block_hash :
   node_addr:string -> (Block_hash.t, error trace) result Lwt.t
 
-(** [get_next_protocol_hash ~node_addr] retrieves the protocol hash from the [next_protocol]
-    field in the metadata of the current block, as seen by the node at [~node_addr]. *)
-val get_next_protocol_hash : node_addr:string -> Protocol_hash.t tzresult Lwt.t
-
 (** [get_current_period ~node_addr] retrieves the current voting period information
     from the node at [~node_addr]. It returns a pair [(kind, remaining)] where:
     - [kind] is a string representing the voting period kind, and

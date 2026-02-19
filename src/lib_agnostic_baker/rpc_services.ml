@@ -86,13 +86,6 @@ let get_block_hash ~node_addr =
       let+ block_hash = get_string_field ~name:"hash" json in
       Block_hash.of_b58check_exn block_hash)
 
-let get_next_protocol_hash ~node_addr =
-  let open Lwt_result_syntax in
-  let uri = Format.sprintf "%s/chains/main/blocks/head/metadata" node_addr in
-  call_and_wrap_rpc ~node_addr ~uri ~f:(fun json ->
-      let+ next_protocol = get_string_field ~name:"next_protocol" json in
-      Protocol_hash.of_b58check_exn next_protocol)
-
 let get_current_period ~node_addr =
   let open Lwt_result_syntax in
   let uri =
