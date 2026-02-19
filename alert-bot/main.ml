@@ -1282,7 +1282,7 @@ let respond_to_gitlab_request ~cid ~sender (request: HTTP.Server.request) =
           | Ok Other ->
               respond_ok (`O [])
 
-let handle_alertmanager_event ~cid (* ~sender *) (body: Alertmanager.Web_hook.body) =
+let handle_alertmanager_event ~cid ~sender: _ (body: Alertmanager.Web_hook.body) =
   match body.status with
     | Other status ->
         Log.warn "unsupported Alertmanager event" [
@@ -1305,7 +1305,7 @@ let handle_alertmanager_event ~cid (* ~sender *) (body: Alertmanager.Web_hook.bo
         ];
         unit
 
-let respond_to_alertmanager_request ~cid (* ~sender *) (request: HTTP.Server.request) =
+let respond_to_alertmanager_request ~cid ~sender (request: HTTP.Server.request) =
   match request.body with
     | No_content_length ->
         Log.error "no Content-Length" [ "cid", I cid ];
@@ -1322,7 +1322,7 @@ let respond_to_alertmanager_request ~cid (* ~sender *) (request: HTTP.Server.req
               ];
               respond_error 400 "invalid request body" []
           | Ok body ->
-              let* () = handle_alertmanager_event ~cid (* ~sender *) body in
+              let* () = handle_alertmanager_event ~cid ~sender body in
               respond_ok (`O [])
 
 let failed_to_verify_api_token ~cid error =
@@ -1409,8 +1409,8 @@ let serve cid (request: HTTP.Server.request) =
         verify_gitlab_request ~cid request @@ fun sender ->
         respond_to_gitlab_request ~cid ~sender request
     | `POST, "/alertmanager" ->
-        (* verify_api_token_from_authorization ~cid request @@ fun sender -> *)
-        respond_to_alertmanager_request ~cid (* ~sender *) request
+        verify_api_token_from_authorization ~cid request @@ fun sender ->
+        respond_to_alertmanager_request ~cid ~sender request
     | _ ->
         respond_error 404 "not found" []
 
