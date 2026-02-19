@@ -705,7 +705,10 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
             "alert_id", S (State.Alert_ID.show alert_id);
           ];
           State.configure_alert alert_id
-            { send_to = Slack.Recipient.Set.empty; cooldown = Seconds (60. *. 60. *. 24.) };
+            {
+              send_to = Slack.Recipient.Set.empty;
+              cooldown = Seconds (60. *. 60. *. 24. *. 30.);
+            };
           save ();
           respondp [
             SB.text "Okay, I have created Alert ID ";
@@ -714,7 +717,7 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
             SB.codef "/alert help subscribe";
             SB.text "). You may also want to configure its cooldown period (see ";
             SB.codef "/alert help set_cooldown";
-            SB.text "). The cooldown is currently set to 1 day.";
+            SB.text "). The cooldown is currently set to 30 days.";
           ]
         )
     | Delete alert_id ->

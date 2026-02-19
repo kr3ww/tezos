@@ -52,25 +52,15 @@ For instance, to create the Alert ID `before_merging.pipeline.failed`:
 
 ### Set the cooldown of your Alert ID
 
-By default, the cooldown of newly created Alert IDs is one day.
-This is a rather short cooldown for most alerts;
-it is too short to combat alert fatigue effectively,
-and should thus only be used for the most critical alerts.
-It is only the default so that if one configures a critical alert
-and forgets to configure the cooldown, one will not miss too many critical alerts.
+To prevent alert fatigue, alerts for a given Alert ID are silenced after they are emitted.
+They are silenced until someone marks the last one as fixed,
+or until a cooldown period passes.
 
-You can have a look at the configuration of existing Alert IDs with:
+By default, the cooldown of newly created Alert IDs is 30 days.
+This value works well with the assumption that if nobody marks an alert as fixed,
+it means the alert is not important.
 
-    /alert list-config
-
-If your alert is not critical, a good starting point is to choose a one month cooldown.
-While this may seem long, remember that after an alert as fixed,
-it can be re-emitted immediately.
-In theory, the cooldown thus only prevents alerts from being posted if nobody had a look
-at the previous alert. If nobody had a look at an alert yet, posting it again
-is more likely to create alert fatigue, than to actually cause someone to fix the alert.
-
-With that in mind, to set the cooldown of your alert, use `/alert set_cooldown`.
+With that in mind, to change the cooldown of your alert, use `/alert set_cooldown`.
 For instance:
 
     /alert set_cooldown before_merging.pipeline.failed 1 month
