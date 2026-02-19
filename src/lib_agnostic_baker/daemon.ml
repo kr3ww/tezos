@@ -123,9 +123,21 @@ module Make_daemon (Agent : AGENT) :
 
   type t = state
 
+  (* ---- Baker and Chain Monitoring ---- *)
+
+  let monitor_heads cctxt =
+    let open Lwt_result_syntax in
+    let* stream, _stooper = Monitor_services.heads cctxt cctxt#chain in
+    return stream
+
+  let get_level cctxt =
+    let open Lwt_result_syntax in
+    let* header = Shell_services.Blocks.header ~chain:cctxt#chain cctxt () in
+    return @@ Int32.to_int header.shell.level
+
   (* ---- Baker Process Management ---- *)
 
-  let rec retry_on_disconnection ~emit node_addr f arg =
+  let rec retry_on_disconnection ~emit cctxt f arg =
     let open Lwt_result_syntax in
     let*! result = f arg in
     match result with
@@ -138,10 +150,10 @@ module Make_daemon (Agent : AGENT) :
             ~delay:1.
             ~factor:1.5
             ~is_error:(function Cannot_connect_to_node _ -> true | _ -> false)
-            (fun node_addr -> Rpc_services.get_level ~node_addr)
-            node_addr
+            get_level
+            cctxt
         in
-        retry_on_disconnection ~emit node_addr f arg
+        retry_on_disconnection ~emit cctxt f arg
     | Error trace -> fail trace
 
   (** [run_thread ~protocol_hash ~cancel_promise ~init_sapling_params cctxt
@@ -241,13 +253,6 @@ module Make_daemon (Agent : AGENT) :
             (Ok ()) [@profiler.record_f {verbosity = Notice} "kill old baker"] ;
           return {state with old_baker = None})
         else return state
-
-  (* ---- Baker and Chain Monitoring ---- *)
-
-  let monitor_heads cctxt =
-    let open Lwt_result_syntax in
-    let* stream, _stooper = Monitor_services.heads cctxt cctxt#chain in
-    return stream
 
   (** [monitor_voting_periods ~state] continuously monitors chain data to detect
     protocol changes. It will:
@@ -400,8 +405,8 @@ module Make_daemon (Agent : AGENT) :
         | None -> assert false
         | Some old_baker ->
             let* head_level =
-              (Rpc_services.get_level
-                 ~node_addr:state.node_endpoint
+              (get_level
+                 state.cctxt
                [@profiler.record_s {verbosity = Notice} "get_level"])
             in
             if head_level >= old_baker.level_to_kill then
@@ -417,7 +422,7 @@ module Make_daemon (Agent : AGENT) :
     let* result =
       retry_on_disconnection
         ~emit:(fun _ -> Lwt.return_unit)
-        state.node_endpoint
+        state.cctxt
         main_iteration
         state
     in
@@ -439,7 +444,7 @@ module Make_daemon (Agent : AGENT) :
       if keep_alive then
         retry_on_disconnection
           ~emit:(Events.emit Events.cannot_connect)
-          node_addr
+          cctxt
           (fun () -> may_start_initial_baker cctxt command)
           ()
       else may_start_initial_baker cctxt command
@@ -449,7 +454,7 @@ module Make_daemon (Agent : AGENT) :
          node is down. *)
       retry_on_disconnection
         ~emit:(fun _ -> Lwt.return_unit)
-        node_addr
+        cctxt
         monitor_heads
         cctxt
     in

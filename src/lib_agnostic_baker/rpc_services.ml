@@ -73,12 +73,6 @@ let get_string_field ~name json =
 
 (* RPC specific functions *)
 
-let get_level ~node_addr =
-  let uri =
-    Format.sprintf "%s/chains/main/blocks/head/header/shell" node_addr
-  in
-  call_and_wrap_rpc ~node_addr ~uri ~f:(get_int_field ~name:"level")
-
 let get_block_hash ~node_addr =
   let open Lwt_result_syntax in
   let uri = Format.sprintf "%s/chains/main/blocks/head/header" node_addr in

@@ -14,10 +14,6 @@ val request_uri :
   uri:string ->
   (Cohttp_lwt_unix.Response.t * Cohttp_lwt.Body.t) tzresult Lwt.t
 
-(** [get_level ~node_addr] retrieves the current block level from the node at
-    [~node_addr]. *)
-val get_level : node_addr:string -> (int, error trace) result Lwt.t
-
 (** [get_block_hash ~node_addr] retrieves the hash of the current block from the node
     at [~node_addr]. *)
 val get_block_hash :
