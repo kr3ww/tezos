@@ -1468,8 +1468,8 @@ let rec build_contents : type kind.
 
 let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     ?confirmations ?dry_run ?verbose_signing ?simulation ?force ?safety_guard
-    ~source ~(src_pk : public_key) ~src_sk ~fee ~gas_limit ~storage_limit
-    ?counter ?(replace_by_fees = false) ~fee_parameter (type kind)
+    ~source ~src_pk:_ ~src_sk:_ ~fee ~gas_limit ~storage_limit ?counter
+    ?(replace_by_fees = false) ~fee_parameter (type kind)
     (operations : kind Annotated_manager_operation.annotated_list) :
     (Operation_hash.t
     * packed_operation
@@ -1488,33 +1488,53 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
         return counter
     | Some counter -> return counter
   in
-  let* key =
-    Plugin.Alpha_services.Contract.manager_key cctxt (chain, block) source
+  let* current_auth_opt =
+    Plugin.Alpha_services.Contract.authenticator cctxt (chain, block) source
   in
-  (* [has_reveal] assumes that a Reveal operation only appears as the first of a batch *)
-  let has_reveal : type kind.
-      kind Annotated_manager_operation.annotated_list -> bool = function
-    | Single_manager (Manager_info {operation = Reveal _; _}) -> true
-    | Cons_manager (Manager_info {operation = Reveal _; _}, _) -> true
-    | _ -> false
+  (* Assumes that a Reveal operation only appears as the first of a batch *)
+  let reveal_opt =
+    match operations with
+    | Single_manager (Manager_info {operation = Reveal reveal; _})
+    | Cons_manager (Manager_info {operation = Reveal reveal; _}, _) ->
+        Some reveal
+    | _ -> None
   in
-  let signature_algo =
-    match src_pk with
-    | Ed25519 _ -> Signature.Ed25519
-    | Secp256k1 _ -> Secp256k1
-    | P256 _ -> P256
-    | Bls _ -> Bls
-    | Mldsa44 _ -> Mldsa44
+  let* reveal_status, auth =
+    match (current_auth_opt, reveal_opt) with
+    | Some current_auth, None -> return (`Already_revealed, current_auth)
+    | Some _, Some _ ->
+        failwith
+          "The batch includes a reveal but the authenticator has already been \
+           revealed."
+    | None, Some reveal ->
+        let revealed_auth =
+          match reveal with
+          | Old_reveal {public_key; proof = _} -> Single_pk public_key
+          | Tzx_reveal {auth; vanity = _} -> auth
+        in
+        return (`Reveal_included, revealed_auth)
+    | None, None ->
+        (*TODO-PA: what if source is a tzx?*)
+        let* _pkh, pk, sk = Client_keys.get_key cctxt source in
+        return (`Should_add_reveal (pk, sk), Single_pk pk)
   in
-  match key with
-  | None when not (has_reveal operations) -> (
+  match reveal_status with
+  | `Should_add_reveal (pk, src_sk) -> (
+      let signature_algo =
+        match pk with
+        | Ed25519 _ -> Signature.Ed25519
+        | Secp256k1 _ -> Secp256k1
+        | P256 _ -> P256
+        | Bls _ -> Bls
+        | Mldsa44 _ -> Mldsa44
+      in
       let* () =
         if not (Limit.is_unknown fee && Limit.is_unknown storage_limit) then
           reveal_error cctxt
         else return_unit
       in
       let* proof =
-        match (src_pk : Signature.public_key) with
+        match (pk : Signature.public_key) with
         | Bls _ ->
             let* proof = Client_keys.bls_prove_possession cctxt src_sk in
             return_some proof
@@ -1525,7 +1545,7 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           ~fee:Limit.unknown
           ~gas_limit:Limit.unknown
           ~storage_limit:Limit.unknown
-          (Reveal (Old_reveal {public_key = src_pk; proof}))
+          (Reveal (Old_reveal {public_key = pk; proof}))
       in
       let*? reveal = Annotated_manager_operation.set_source source reveal in
       let*? reveal = Annotated_manager_operation.set_counter counter reveal in
@@ -1583,9 +1603,22 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           let second_op, second_result = unpack_contents_list rest in
           return (oph, Operation.pack op, second_op, second_result)
       | _ -> assert false)
-  | Some _ when has_reveal operations ->
-      failwith "The manager key was previously revealed."
-  | _ ->
+  | `Already_revealed | `Reveal_included ->
+      let* pk, src_sk =
+        match auth with
+        | Single_pk pk ->
+            let pkh = Signature.Public_key.hash pk in
+            let* _pkh, pk, sk = Client_keys.get_key cctxt pkh in
+            return (pk, sk)
+      in
+      let signature_algo =
+        match pk with
+        | Ed25519 _ -> Signature.Ed25519
+        | Secp256k1 _ -> Secp256k1
+        | P256 _ -> P256
+        | Bls _ -> Bls
+        | Mldsa44 _ -> Mldsa44
+      in
       let*? contents =
         build_contents counter operations source fee gas_limit storage_limit
       in

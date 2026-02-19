@@ -175,6 +175,15 @@ module S = struct
       ~output:(option Signature.Public_key.encoding)
       RPC_path.(custom_root /: Contract.rpc_arg / "manager_key")
 
+  let authenticator =
+    RPC_service.get_service
+      ~description:
+        "Access the authenticator of a user contract. Returns null if it is \
+         unrevealed, or if the contract is a smart contract."
+      ~query:RPC_query.empty
+      ~output:(option Authenticator.encoding)
+      RPC_path.(custom_root /: Contract.rpc_arg / "authenticator")
+
   let delegate =
     RPC_service.get_service
       ~description:"Access the delegate of a contract, if any."
@@ -668,6 +677,13 @@ let register () =
           | true ->
               let+ key = Contract.get_manager_key ctxt mgr in
               Some (Some key))) ;
+  opt_register1 ~chunked:false S.authenticator (fun ctxt contract () () ->
+      match contract with
+      | Originated _ -> return_none
+      | Implicit address ->
+          let address = tmp_to_implicit_hash address in
+          let* auth_opt = Authenticator.find ctxt address in
+          return_some auth_opt) ;
   register_opt_field ~chunked:false S.delegate Contract.Delegate.find ;
   opt_register1 ~chunked:false S.counter (fun ctxt contract () () ->
       match contract with
@@ -911,6 +927,15 @@ let full_balance ctxt block contract =
 
 let manager_key ctxt block mgr =
   RPC_context.make_call1 S.manager_key ctxt block (Contract.Implicit mgr) () ()
+
+let authenticator ctxt block mgr =
+  RPC_context.make_call1
+    S.authenticator
+    ctxt
+    block
+    (Contract.Implicit mgr)
+    ()
+    ()
 
 let delegate ctxt block contract =
   RPC_context.make_call1 S.delegate ctxt block contract () ()
