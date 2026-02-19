@@ -21,7 +21,7 @@ type metadata =
     user: Slack.User_ID.t;
   }
 
-type via = Slack | GitLab | API
+type via = Slack | GitLab | Alertmanager | API
 
 module Recommendation:
 sig

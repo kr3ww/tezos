@@ -32,4 +32,5 @@ sig
   val decode_body: string -> (body, string) result
 
   val get_alertname: body -> string option
+  val get_description: body -> string option
 end

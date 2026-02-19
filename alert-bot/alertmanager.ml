@@ -84,4 +84,12 @@ struct
       | None ->
           List.assoc_opt "alertname" body.common_labels
 
+  let get_description body =
+    match List.assoc_opt "description" body.common_annotations with
+      | Some _ as x ->
+          x
+      | None ->
+          List.find_map' body.alerts @@ fun alert ->
+          List.assoc_opt "description" alert.annotations
+
 end

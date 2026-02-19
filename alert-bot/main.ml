@@ -1282,7 +1282,107 @@ let respond_to_gitlab_request ~cid ~sender (request: HTTP.Server.request) =
           | Ok Other ->
               respond_ok (`O [])
 
-let handle_alertmanager_event ~cid ~sender: _ (body: Alertmanager.Web_hook.body) =
+let handle_alertmanager_alert ~cid ~sender ~alert_id (body: Alertmanager.Web_hook.body) =
+  Log.info "received alert via Alertmanager" [
+    "cid", I cid;
+    "alertname", O (
+      Option.map (fun x -> Log.S x) (Alertmanager.Web_hook.get_alertname body)
+    );
+  ];
+  let alert_id =
+    match alert_id with
+      | Some alert_id ->
+          alert_id
+      | None ->
+          (* Choose Alert ID automatically from the group labels. *)
+          let sanitize s =
+            String.map' s @@ function
+            | 'a'..'z' | 'A'..'Z' | '0'..'9' | '.' | '_' | '-' as c ->
+                c
+            | _ ->
+                '_'
+          in
+          let alert_id =
+            body.group_labels
+            |> List.map snd
+            |> List.map sanitize
+            |> (fun x -> "am" :: x)
+            |> String.concat "."
+            |> State.Alert_ID.parse
+          in
+          create_alert_id_if_it_does_not_exist ~cid ~triggered_by: sender alert_id;
+          alert_id
+  in
+  let text =
+    let description =
+      match Alertmanager.Web_hook.get_description body with
+        | None ->
+            None
+        | Some description ->
+            let description = String.trim description in
+            if String.ends_with ~suffix: "." description then
+              Some description
+            else
+              Some (description ^ ".")
+    in
+    let links =
+      List.filter_map' body.common_annotations @@ fun (name, value) ->
+      if String.starts_with ~prefix: "https://" value then
+        let name =
+          if String.ends_with ~suffix: "_url" name then
+            String.sub name 0 (String.length name - 4)
+          else
+            name
+        in
+        if name = "" then
+          Some (Message.Link { url = value; text = None })
+        else
+          Some (Message.Link { url = value; text = Some name })
+      else
+        None
+    in
+    match description, links with
+      | None, [] ->
+          Message.Text "(no text)"
+      | Some description, [] ->
+          Message.Text description
+      | None, _ :: _ ->
+          Message.Seq [
+            Text "See ";
+            message_comma_and links;
+          ]
+      | Some description, _ :: _ ->
+          Message.Seq [
+            Text (description ^ " See ");
+            message_comma_and links;
+          ]
+  in
+  match State.alert alert_id ~sender ~via: Alertmanager ~text with
+    | `no_such_alert ->
+        Log.warn "no such alert" [
+          "cid", I cid;
+          "alert_id", S (State.Alert_ID.show alert_id);
+        ];
+        unit
+    | `alert_is_disabled ->
+        Log.info "alert is disabled" [
+          "cid", I cid;
+          "alert_id", S (State.Alert_ID.show alert_id);
+        ];
+        unit
+    | `rate_limited _messages ->
+        Log.info "alert is on cooldown" [
+          "cid", I cid;
+          "alert_id", S (State.Alert_ID.show alert_id);
+        ];
+        unit
+    | `send_to (old_alert, alert, send_to) ->
+        let* () = update_alert_as_expired ~cid alert_id old_alert in
+        let* _: bool = post_alerts_to_slack ~cid alert_id alert send_to in
+        save ();
+        unit
+
+let handle_alertmanager_event ~cid ~sender ~alert_id (body: Alertmanager.Web_hook.body) =
   match body.status with
     | Other status ->
         Log.warn "unsupported Alertmanager event" [
@@ -1297,15 +1397,9 @@ let handle_alertmanager_event ~cid ~sender: _ (body: Alertmanager.Web_hook.body)
         ];
         unit
     | Firing ->
-        Log.info "received alert via Alertmanager" [
-          "cid", I cid;
-          "alertname", O (
-            Option.map (fun x -> Log.S x) (Alertmanager.Web_hook.get_alertname body)
-          );
-        ];
-        unit
+        handle_alertmanager_alert ~cid ~sender ~alert_id body
 
-let respond_to_alertmanager_request ~cid ~sender (request: HTTP.Server.request) =
+let respond_to_alertmanager_request ~cid ~sender ~alert_id (request: HTTP.Server.request) =
   match request.body with
     | No_content_length ->
         Log.error "no Content-Length" [ "cid", I cid ];
@@ -1322,7 +1416,7 @@ let respond_to_alertmanager_request ~cid ~sender (request: HTTP.Server.request) 
               ];
               respond_error 400 "invalid request body" []
           | Ok body ->
-              let* () = handle_alertmanager_event ~cid ~sender body in
+              let* () = handle_alertmanager_event ~cid ~sender ~alert_id body in
               respond_ok (`O [])
 
 let failed_to_verify_api_token ~cid error =
@@ -1395,22 +1489,33 @@ let verify_gitlab_request ~cid request continue =
 
 let serve cid (request: HTTP.Server.request) =
   catch_errors cid @@ fun () ->
-  match request.verb, request.path_with_no_trailing_slash with
-    | `POST, "/alert" ->
+  match
+    request.verb,
+    (
+      String.split_on_char '/' request.path_with_no_trailing_slash
+      |> List.filter ((<>) "")
+    )
+  with
+    | `POST, [ "alert" ] ->
         verify_api_token_from_authorization ~cid request @@ fun sender ->
         respond_to_post_alert ~cid ~sender request
-    | `POST, "/slack/interactivity" ->
+    | `POST, [ "slack"; "interactivity" ] ->
         verify_slack_request ~cid request @@ fun () ->
         respond_to_post_slack_interactivity ~cid request
-    | `POST, "/slack/slash" ->
+    | `POST, [ "slack"; "slash" ] ->
         verify_slack_request ~cid request @@ fun () ->
         respond_to_post_slack_slash ~cid request
-    | `POST, "/gitlab" ->
+    | `POST, [ "gitlab" ] ->
         verify_gitlab_request ~cid request @@ fun sender ->
         respond_to_gitlab_request ~cid ~sender request
-    | `POST, "/alertmanager" ->
+    | `POST, [ "alertmanager" ] ->
         verify_api_token_from_authorization ~cid request @@ fun sender ->
-        respond_to_alertmanager_request ~cid ~sender request
+        respond_to_alertmanager_request ~cid ~sender ~alert_id: None request
+    | `POST, [ "alertmanager"; alert_id ]
+      when State.is_alert_configured (State.Alert_ID.parse alert_id) ->
+        verify_api_token_from_authorization ~cid request @@ fun sender ->
+        respond_to_alertmanager_request ~cid ~sender
+          ~alert_id: (Some (State.Alert_ID.parse alert_id)) request
     | _ ->
         respond_error 404 "not found" []
 

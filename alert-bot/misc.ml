@@ -14,6 +14,7 @@ struct
   let concat_map' l f = List.concat_map f l
   let find_map' l f = List.find_map f l
   let filter' l f = List.filter f l
+  let filter_map' l f = List.filter_map f l
 
   (* Same as [List.take] but also returns whether there is more. *)
   let limit limit list =
@@ -39,6 +40,7 @@ end
 module String =
 struct
   include String
+  let map' s f = String.map f s
   let for_all' s f = String.for_all f s
 end
 

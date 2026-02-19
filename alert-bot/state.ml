@@ -36,7 +36,7 @@ type config =
     alerts: alert_config Alert_ID.Map.t;
   }
 
-type via = Slack | GitLab | API
+type via = Slack | GitLab | Alertmanager | API
 
 type recommendation =
   {
@@ -116,12 +116,14 @@ let decode_config json =
 let encode_via: via -> JSON.u = function
   | Slack -> `String "slack"
   | GitLab -> `String "gitlab"
+  | Alertmanager -> `String "alertmanager"
   | API -> `String "api"
 
 let decode_via (json: JSON.t): via =
   match JSON.as_string json with
     | "slack" -> Slack
     | "gitlab" -> GitLab
+    | "alertmanager" -> Alertmanager
     | "api" -> API
     | _ -> JSON.error json "invalid via"
 
