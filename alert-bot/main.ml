@@ -1304,6 +1304,7 @@ let handle_alertmanager_alert ~cid ~sender ~alert_id (body: Alertmanager.Web_hoo
           in
           let alert_id =
             body.group_labels
+            |> List.sort (fun (a, _) (b, _) -> String.compare a b)
             |> List.map snd
             |> List.map sanitize
             |> (fun x -> "am" :: x)

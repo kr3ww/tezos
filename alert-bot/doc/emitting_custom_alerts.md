@@ -5,27 +5,16 @@ This how-to guide explains how to emit custom alerts with the Alert Bot.
 All `/alert` commands from this guide are to be entered in Slack.
 In particular you can get help on any command with `/alert help`.
 
-## Configure a new alert
+## Via HTTP POST to the /alert endpoint
+
+As long as you can emit a custom HTTP POST request,
+you can use this method to emit alerts.
+This is the most flexible method.
+Note that any alert can be emitted this way,
+including alerts that are normally received via other means
+such as GitLab or Alertmanager webhooks.
 
 ### Choose an Alert ID
-
-#### Special case: GitLab webhooks
-
-If your alert is about a GitLab pipeline failing,
-its Alert ID is chosen for you and
-is automatically created the first time the pipeline fails.
-The Alert ID is of the form `pipeline_type.pipeline.failed`,
-where `pipeline_type` is extracted from
-the brackets at the beginning of the pipeline name.
-
-You can see all Alert IDs related to pipeline failures with:
-
-    /alert list *.pipeline.failed
-
-If you want, you can create the Alert ID yourself before the first pipeline failure occurs.
-Just make sure to use the right name.
-
-#### Other cases
 
 To configure a new alert, you need to choose an Alert ID.
 Alert IDs are used to group alerts together.
@@ -70,27 +59,23 @@ For instance:
 
     /alert set_cooldown before_merging.pipeline.failed 1 month
 
-### Subscribe to your Alert ID
+### Test your new Alert ID
 
-Subscribing a channel or a user to an Alert ID causes the bot to post the alert
-to this channel or as a direct message to this user when the alert occurs
-(and is not on cooldown). By default, no channel and no user is subscribed to an Alert ID.
+To test the Alert ID you have just created,
+subscribe yourself or a channel to this Alert ID,
+then emit the alert from Slack.
+To subscribe yourself, use (replace `alert_id` with your Alert ID):
 
-To subscribe the current channel to an Alert ID, use:
+    /alert subscribe alert_id me
 
-    /alert subscribe here
+To subscribe the current channel, use:
 
-Before subscribing a heavily populated channel though,
-you may want to test the alert by subscribing yourself:
-
-    /alert subscribe me
+    /alert subscribe alert_id here
 
 To unsubscribe from an alert, use `/alert unsubscribe`.
 Subscriptions can be added and removed at any time.
 
-### Test your alert
-
-To test your alert, use `/alert emit`.
+To emit your alert, use `/alert emit`.
 For instance:
 
     /alert emit before_merging.pipeline.failed This is a test. Don't mind me.
@@ -98,32 +83,8 @@ For instance:
 Obviously this is not how one usually wants to emit alerts though.
 The next section explains how to emit alerts from outside of Slack.
 
-## Emitting your alert
+### Emit via HTTP POST to the /alert endpoint
 
-### Special case: GitLab pipeline failures
-
-The Alert Bot is already integrated with `tezos/tezos` via a GitLab webhook.
-Everytime a pipeline fails, the Alert Bot triggers the Alert ID named
-`pipeline_type.pipeline.failed`, where `pipeline_type` is extracted from
-the brackets at the beginning of the pipeline name.
-So you have nothing to do, provided the Alert ID you created matches the one
-that the Alert Bot will automatically emit.
-
-To integrate another repository with the Alert Bot:
-
-- ask Romain Bardou on Slack for a secret token
-- go to GitLab's Settings > Webhooks and click on "Add new webhook"
-- set the URL to: `https://alertbot-sandbox.nomadic-labs.eu/gitlab`
-- set the "Secret token" to the one that Romain gave you
-- enable the "Pipeline events" trigger
-- enable SSL verification
-
-Note that GitLab pipeline failure alerts can still be emitted through other means,
-e.g. via `/alert emit` or via the `/alert` endpoint (see below).
-
-### Emitting alerts via HTTP POST requests
-
-Any alert can be emitted via an HTTP POST request to the Alert Bot API.
 First, ask Romain Bardou on Slack for a secret token.
 Then, make a HTTP request:
 
@@ -143,9 +104,9 @@ Here is an example with `curl`:
       -d '{"alert_id":"before_merging.pipeline.failed","text":"Something is wrong."}' \
       https://alertbot-sandbox.nomadic-labs.eu/alert
 
-#### Messages
+### Messages
 
-The `text` field accepts structured messages, not just strings.
+The `text` field in the request body does not have to be a string.
 A `MESSAGE` can be any of the following:
 
 - a JSON string
@@ -218,3 +179,131 @@ You can send it via `curl` as follows:
       -H "Authorization: Bearer $TOKEN" \
       -d '{"alert_id":"before_merging.pipeline.failed","text":["Something is wrong ",{"text":"here","url":"https://gitlab.com/tezos/tezos"},"."]}' \
       https://alertbot-sandbox.nomadic-labs.eu/alert
+
+## Via a GitLab webhook
+
+### For the tezos/tezos repository
+
+The Alert Bot is already integrated with `tezos/tezos` via a GitLab webhook.
+Everytime a pipeline fails, the Alert Bot triggers the Alert ID named
+`pipeline_type.pipeline.failed`, where `pipeline_type` is extracted from
+the brackets at the beginning of the pipeline name.
+
+To find the Alert ID that corresponds to your pipeline, you can list all alerts
+that match this pattern:
+
+    /alert list-config *.pipeline.failed
+
+You can then subscribe to this Alert ID with `/alert subscribe`.
+
+If you want, you can create the Alert ID yourself
+before the first pipeline failure occurs with `/alert create`.
+Just make sure to use the right Alert ID.
+This allows you to subscribe to alerts about a new pipeline type
+before the Alert Bot even knows about this new pipeline,
+i.e. before the alert is emitted for the first time.
+
+### Other repositories
+
+To integrate another repository with the Alert Bot:
+
+- ask Romain Bardou on Slack for a secret token
+- go to GitLab's Settings > Webhooks and click on "Add new webhook"
+- set the URL to: `https://alertbot-sandbox.nomadic-labs.eu/gitlab`
+- set the "Secret token" to the one that Romain gave you
+- enable the "Pipeline events" trigger
+- enable SSL verification
+
+Also, make sure that the name of your pipelines starts with a pipeline type in brackets
+(e.g. `[my_custom_pipeline]`).
+After the webhook is created, the Alert Bot will automatically create new Alert IDs
+named after the pipeline types, when the first alert occurs.
+
+## Via Prometheus's Alertmanager
+
+If you use Prometheus's
+[Alertmanager](https://prometheus.io/docs/alerting/latest/alertmanager/),
+you can route alerts to the Alert Bot via a
+[webhook receiver](https://prometheus.io/docs/alerting/latest/configuration/#webhook_config).
+
+### Configure the receiver
+
+First, ask Romain Bardou on Slack for a secret token.
+Then configure your receiver using `webhook_configs` as follows:
+
+- `url` should point to either:
+  - `https://alertbot-sandbox.nomadic-labs.eu/alertmanager`
+  - `https://alertbot-sandbox.nomadic-labs.eu/alertmanager/ALERT_ID` where `ALERT_ID`
+    is an Alert ID of your choosing
+- `http_config.authorization` should be set with:
+  - `type` equal to `Bearer`
+  - `credentials` equal to the secret token that Romain gave you
+
+For instance, in the `alertmanager_receivers` section of the YAML configuration:
+
+    - name: alert-bot
+      webhook_configs:
+        - url: https://alertbot-sandbox.nomadic-labs.eu/alert
+          http_config:
+            authorization:
+              type: Bearer
+              credentials: 123456789
+
+You can then configure `routes` using this receiver.
+
+### How the Alert ID is chosen
+
+#### Setting the Alert ID manually
+
+If you configured the receiver with an `url` equal to
+`https://alertbot-sandbox.nomadic-labs.eu/alertmanager/ALERT_ID`,
+the Alert ID of all alerts that are sent to this receiver will be `ALERT_ID`.
+
+In that case, you need to create the Alert ID with `/alert create`.
+
+#### Letting the Alert Bot compute the Alert ID from the group labels
+
+If you configured the receiver with an `url` equal to
+`https://alertbot-sandbox.nomadic-labs.eu/alertmanager`,
+the Alert Bot will automatically create a new Alert ID for you,
+from on the group labels that it receives from Alertmanager.
+
+In that case, you can list the Alert IDs that the Alert Bot created for you with:
+
+    /alert list-config am.*
+
+The Alert Bot computes the Alert ID as follows:
+
+- first, it sorts the group labels by label, alphanumerically
+- then it sanitizes the values
+- then it concatenate those values, separated by a period `.`
+- it prefixes the result with `am.`
+
+For instance, in the Alert Bot receives:
+
+    "groupLabels": {
+      "alertname": "InstanceDown",
+      "tezos_network": "mainnet"
+    }
+
+The Alert ID will be `am.InstanceDown.mainnet`.
+
+### How the text of the alert is chosen
+
+The text of the alert is set to the `description` annotation of the alerts.
+In addition, the Alert Bot adds the URLs that it finds in annotations as links
+at the end of the message. It uses the names of the annotations as the text for the links
+(minus the `_url` suffix if any).
+
+For instance, with the following annotations:
+
+    "dashboard": "https://grafana.something/d/123",
+    "description": "Something looks wrong.",
+    "pagerduty_url": "https://pagerduty.something/service-directory/P01234",
+    "runbook_url": "https://runbook.something/something_looks_wrong",
+    "summary": "Something is wrong."
+
+and assuming the Alert ID is `am.InstanceDown.mainnet`,
+the text of the message will look like this:
+
+> **Alert** (_am.InstanceDown.mainnet_): Something looks wrong. See [dashboard](https://grafana.something/d/123), [pagerduty](https://pagerduty.something/service-directory/P01234) and [runbook](https://runbook.something/something_looks_wrong)
