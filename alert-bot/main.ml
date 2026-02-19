@@ -600,6 +600,8 @@ let respond_to_post_slack_interactivity ~cid (request: HTTP.Server.request) =
               in
               respond_ok @@ `O []
 
+let default_cooldown = Time.Seconds (60. *. 60. *. 24. *. 30.)
+
 let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
   let command = Slash_command.parse text in
   let respond blocks = Lwt.return @@ Slack.Slash.response { fallback_text = None; blocks } in
@@ -707,7 +709,7 @@ let respond_to_post_slack_slash_alert ~cid ~triggered_by ?triggered_in text =
           State.configure_alert alert_id
             {
               send_to = Slack.Recipient.Set.empty;
-              cooldown = Seconds (60. *. 60. *. 24. *. 30.);
+              cooldown = default_cooldown;
             };
           save ();
           respondp [
@@ -1087,6 +1089,21 @@ let get_pipeline_type_from_name name =
         done;
         Buffer.contents buffer
 
+let create_alert_id_if_it_does_not_exist ~cid ~triggered_by alert_id =
+  if not (State.is_alert_configured alert_id) then (
+    Log.info "create alert" [
+      "cid", I cid;
+      "triggered_by", S (Slack.User_ID.show triggered_by);
+      "alert_id", S (State.Alert_ID.show alert_id);
+    ];
+    State.configure_alert alert_id
+      {
+        send_to = Slack.Recipient.Set.empty;
+        cooldown = default_cooldown;
+      };
+    save ();
+  )
+
 let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pipeline.t) =
   if pipeline_type = "" then (
     Log.warn "pipeline failed but it has no type" [
@@ -1099,6 +1116,7 @@ let emit_pipeline_failed_alert ~cid ~sender ~pipeline_type (pipeline: Gitlab.Pip
   )
   else
     let alert_id = State.Alert_ID.parse (pipeline_type ^ ".pipeline.failed") in
+    create_alert_id_if_it_does_not_exist ~cid ~triggered_by: sender alert_id;
     let text =
       let failed_jobs =
         List.filter' pipeline.jobs @@ fun job ->

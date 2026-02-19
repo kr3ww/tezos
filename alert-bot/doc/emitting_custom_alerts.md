@@ -11,14 +11,19 @@ In particular you can get help on any command with `/alert help`.
 
 #### Special case: GitLab webhooks
 
-If your alert is about a GitLab pipeline failing, its Alert ID
-must be of the form `pipeline_type.pipeline.failed`,
+If your alert is about a GitLab pipeline failing,
+its Alert ID is chosen for you and
+is automatically created the first time the pipeline fails.
+The Alert ID is of the form `pipeline_type.pipeline.failed`,
 where `pipeline_type` is extracted from
 the brackets at the beginning of the pipeline name.
 
-You can see all already-configured Alert IDs related to pipeline failures with:
+You can see all Alert IDs related to pipeline failures with:
 
     /alert list *.pipeline.failed
+
+If you want, you can create the Alert ID yourself before the first pipeline failure occurs.
+Just make sure to use the right name.
 
 #### Other cases
 
