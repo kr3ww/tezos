@@ -341,3 +341,4 @@ let child_pipeline =
     "base_images"
     ~description:"Build CI base images"
     ~jobs:(job_datadog_pipeline_trace :: jobs ())
+(* dummy *)
