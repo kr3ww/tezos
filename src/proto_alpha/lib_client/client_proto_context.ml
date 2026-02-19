@@ -309,6 +309,45 @@ let reveal cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing ?branch
   | Apply_results.Single_and_result ((Manager_operation _ as op), result) ->
       return (oph, op, result)
 
+let build_update_authenticator_operation ?fee ?gas_limit ?storage_limit auth =
+  let operation = Update_authenticator auth in
+  Injection.prepare_manager_operation
+    ~fee:(Limit.of_option fee)
+    ~gas_limit:(Limit.of_option gas_limit)
+    ~storage_limit:(Limit.of_option storage_limit)
+    operation
+
+let update_authenticator cctxt ~chain ~block ?confirmations ?dry_run
+    ?verbose_signing ?branch ~source ~src_pk ~src_sk ?fee ~fee_parameter auth =
+  let open Lwt_result_syntax in
+  let contents =
+    let operation_content =
+      build_update_authenticator_operation ?fee ~storage_limit:Z.zero auth
+    in
+    Annotated_manager_operation.Single_manager operation_content
+  in
+  let* oph, _, op, result =
+    Injection.inject_manager_operation
+      cctxt
+      ~chain
+      ~block
+      ?confirmations
+      ?dry_run
+      ?verbose_signing
+      ?branch
+      ~source
+      ~fee:(Limit.of_option fee)
+      ~gas_limit:Limit.unknown
+      ~storage_limit:Limit.unknown
+      ~src_pk
+      ~src_sk
+      ~fee_parameter
+      contents
+  in
+  match Apply_results.pack_contents_list op result with
+  | Apply_results.Single_and_result ((Manager_operation _ as op), result) ->
+      return (oph, op, result)
+
 let build_delegate_operation ?fee ?gas_limit ?storage_limit delegate_opt =
   let operation = Delegation delegate_opt in
   Injection.prepare_manager_operation

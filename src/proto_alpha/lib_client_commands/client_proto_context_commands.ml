@@ -2611,6 +2611,45 @@ let commands_rw () =
         return_unit);
     command
       ~group
+      ~desc:
+        "Sets the authenticator of a user contract to the provided single \
+         public key."
+      (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
+      (prefixes ["set"; "key"; "for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ prefixes ["to"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"new_key"
+           ~desc:"new key to set for the contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter)
+           source
+           new_key
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _pkh, new_pk, _sk = Client_keys.get_key cctxt new_key in
+        let* _res =
+          update_authenticator
+            cctxt
+            ~dry_run
+            ~verbose_signing
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~source
+            ?fee
+            ~src_pk
+            ~src_sk
+            ~fee_parameter
+            (Single_pk new_pk)
+        in
+        return_unit);
+    command
+      ~group
       ~desc:"Register the public key hash as a delegate."
       (args9
          fee_arg
