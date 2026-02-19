@@ -254,13 +254,9 @@ module Make_daemon (Agent : AGENT) :
     - Shut down an old baker it its time has come;
     - Spawn and "hot-swap" to a new baker if the next protocol hash is different.
     The voting period information is used for logging purposes. *)
-  let monitor_voting_periods ~state =
+  let monitor_voting_periods state block_hash block_header =
     let open Lwt_result_syntax in
     let node_addr = state.node_endpoint in
-    let* block_hash =
-      (Rpc_services.get_block_hash
-         ~node_addr [@profiler.record_s {verbosity = Notice} "get_block_hash"])
-    in
     () [@profiler.overwrite Profiler.reset_block_section (block_hash, [])] ;
     let* period_kind, remaining =
       (Rpc_services.get_current_period
@@ -283,10 +279,7 @@ module Make_daemon (Agent : AGENT) :
     in
     let current_protocol_hash = state.current_baker.protocol_hash in
     if not (Protocol_hash.equal current_protocol_hash next_protocol_hash) then
-      let* head_level =
-        (Rpc_services.get_level
-           ~node_addr [@profiler.record_s {verbosity = Notice} "get_level"])
-      in
+      let head_level = Int32.to_int block_header.Block_header.shell.level in
       (hot_swap_baker
          ~state
          ~current_protocol_hash
@@ -362,7 +355,7 @@ module Make_daemon (Agent : AGENT) :
     | None -> ()
 
   type event =
-    | New_head
+    | New_head of Block_hash.t * Block_header.t
     | Head_stream_ended
     | Old_baker_stopped
     | Current_baker_stopped
@@ -387,13 +380,15 @@ module Make_daemon (Agent : AGENT) :
     in
     let head_stream =
       Lwt.map
-        (function None -> Ok Head_stream_ended | Some _head -> Ok New_head)
+        (function
+          | None -> Ok Head_stream_ended
+          | Some (hash, header) -> Ok (New_head (hash, header)))
         (Lwt_stream.get state.head_stream)
     in
     let* pick = Lwt.choose [current_baker; old_baker; head_stream] in
     match pick with
-    | New_head ->
-        let* state = monitor_voting_periods ~state in
+    | New_head (hash, header) ->
+        let* state = monitor_voting_periods state hash header in
         return (Some state)
     | Head_stream_ended ->
         let* head_stream = monitor_heads state.cctxt in
