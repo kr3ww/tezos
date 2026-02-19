@@ -118,7 +118,7 @@ module Make_daemon (Agent : AGENT) :
     keep_alive : bool;
     command : command;
     cctxt : Tezos_client_base.Client_context.full;
-    head_stream : string Lwt_stream.t;
+    head_stream : (Block_hash.t * Block_header.t) Lwt_stream.t;
   }
 
   type t = state
@@ -244,31 +244,9 @@ module Make_daemon (Agent : AGENT) :
 
   (* ---- Baker and Chain Monitoring ---- *)
 
-  (** [monitor_heads ~node_addr] creates a stream which returns the data
-    of the heads of the current network; this information is received
-    from the RPC calls at the endpoint given by [~node_addr]. *)
-  let monitor_heads ~node_addr =
+  let monitor_heads cctxt =
     let open Lwt_result_syntax in
-    let uri = Format.sprintf "%s/monitor/heads/main" node_addr in
-    let* _, body = Rpc_services.request_uri ~node_addr ~uri in
-    let cohttp_stream = Cohttp_lwt.Body.to_stream body in
-    let buffer = Buffer.create 2048 in
-    let stream, push = Lwt_stream.create () in
-    let on_chunk v = push (Some v) and on_close () = push None in
-    let rec loop () =
-      let*! v = Lwt_stream.get cohttp_stream in
-      match v with
-      | None ->
-          on_close () ;
-          Lwt.return_unit
-      | Some chunk ->
-          Buffer.add_string buffer chunk ;
-          let data = Buffer.contents buffer in
-          Buffer.reset buffer ;
-          on_chunk data ;
-          loop ()
-    in
-    ignore (loop () : unit Lwt.t) ;
+    let* stream, _stooper = Monitor_services.heads cctxt cctxt#chain in
     return stream
 
   (** [monitor_voting_periods ~state] continuously monitors chain data to detect
@@ -351,7 +329,7 @@ module Make_daemon (Agent : AGENT) :
                     (proto_status, protocol_hash)
                 in
                 let*! () = Events.(emit waiting_for_active_protocol) () in
-                monitor_heads ~node_addr
+                monitor_heads cctxt
           in
           let*! v = Lwt_stream.get head_stream in
           match v with
@@ -418,7 +396,7 @@ module Make_daemon (Agent : AGENT) :
         let* state = monitor_voting_periods ~state in
         return (Some state)
     | Head_stream_ended ->
-        let* head_stream = monitor_heads ~node_addr:state.node_endpoint in
+        let* head_stream = monitor_heads state.cctxt in
         return (Some {state with head_stream})
     | Old_baker_stopped -> (
         match state.old_baker with
@@ -475,8 +453,8 @@ module Make_daemon (Agent : AGENT) :
       retry_on_disconnection
         ~emit:(fun _ -> Lwt.return_unit)
         node_addr
-        (fun node_addr -> monitor_heads ~node_addr)
-        node_addr
+        monitor_heads
+        cctxt
     in
     let state =
       {
