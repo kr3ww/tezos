@@ -505,7 +505,11 @@ and solver_of_string solver (infer_opts : Cmdline.infer_parameters_options) =
   | "ridge" -> Inference.Ridge {alpha = infer_opts.ridge_alpha}
   | "lasso" ->
       Inference.Lasso
-        {alpha = infer_opts.lasso_alpha; positive = infer_opts.lasso_positive}
+        {
+          alpha = infer_opts.lasso_alpha;
+          positive = infer_opts.lasso_positive;
+          method_ = Projected_gradient_descent;
+        }
   | "nnls" -> Inference.NNLS
   | _ ->
       Format.eprintf "Unknown solver name.@." ;

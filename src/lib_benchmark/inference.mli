@@ -63,9 +63,14 @@ type solution = {
   scores : scores;
 }
 
+type lasso_method = Inference_base.lasso_method =
+  | Projected_gradient_descent
+  | Coordinate_descent
+  | Simplified_positive_l1
+
 type solver =
   | Ridge of {alpha : float}
-  | Lasso of {alpha : float; positive : bool}
+  | Lasso of {alpha : float; positive : bool; method_ : lasso_method}
   | NNLS
 
 type error_statistics

@@ -25,12 +25,38 @@
 
 open Maths
 
+(** Method used to solve the Lasso optimization problem.
+    All three methods minimize (1/2n)||y - Xw||^2 + alpha*||w||_1
+    with an optional non-negativity constraint on w. *)
+type lasso_method =
+  | Projected_gradient_descent
+      (** Gradient descent on the standard Lasso objective using the
+          subgradient sign(w_j)*alpha for the L1 term, followed by
+          clamping negative weights to zero when [positive=true].
+          Uses input standardization for numerical stability. *)
+  | Coordinate_descent
+      (** Coordinate descent with soft-thresholding. Cycles through
+          each weight and solves the one-dimensional subproblem in
+          closed form using the soft-thresholding operator
+          S(z, t) = sign(z) * max(|z| - t, 0). When [positive=true],
+          an additional max(0, .) clamp is applied per coordinate.
+          No learning rate or standardization needed. *)
+  | Simplified_positive_l1
+      (** Gradient descent exploiting the simplification that when
+          w >= 0, |w_j| = w_j, so the L1 penalty sum|w_j| becomes
+          the linear term sum(w_j). The gradient of the L1 term is
+          then the constant +alpha for every weight, avoiding the
+          sign function discontinuity at zero. Weights are projected
+          onto the non-negative orthant after each step.
+          When [positive=false], falls back to standard subgradient. *)
+
 module LinearModel : sig
   val ridge : alpha:float -> input:matrix -> output:matrix -> unit -> matrix
 
   val lasso :
     alpha:float ->
     ?positive:bool ->
+    ?method_:lasso_method ->
     input:matrix ->
     output:matrix ->
     unit ->

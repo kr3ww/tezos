@@ -126,8 +126,14 @@ let nlogm_model =
 let methods =
   Inference.
     [
-      ("Lasso (positive)", Lasso {alpha = 1.0; positive = true});
-      ("Lasso", Lasso {alpha = 1.0; positive = false});
+      ( "Lasso (positive)",
+        Lasso
+          {alpha = 1.0; positive = true; method_ = Projected_gradient_descent}
+      );
+      ( "Lasso",
+        Lasso
+          {alpha = 1.0; positive = false; method_ = Projected_gradient_descent}
+      );
       ("Ridge", Ridge {alpha = 1.0});
       ("NNLS", NNLS);
     ]

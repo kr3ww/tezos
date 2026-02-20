@@ -25,6 +25,11 @@
 
 open Maths
 
+type lasso_method =
+  | Projected_gradient_descent
+  | Coordinate_descent
+  | Simplified_positive_l1
+
 module P = struct
   include Pyinference
 
@@ -274,7 +279,7 @@ module S = struct
           if intercept_col = i then overflow_intercept else w *. inv_std.(i))
         raw_weights
 
-    let fit ~positive num_iter input output l1_penalty learning_rate =
+    let fit_pgd ~positive num_iter input output l1_penalty learning_rate =
       let w = init_weight (col_dim input) in
       let avg_mat, inv_std_mat, intercept_col, input =
         standardize ~positive input
@@ -304,10 +309,17 @@ module S = struct
       Format.printf "finale weights %a@." pp_vec (vector_of_array final_weights) ;
       Array.map (fun x -> [|x|]) final_weights |> matrix_of_array_array
 
-    let _lasso ~alpha ?(positive = false) ~input ~output () =
-      fit ~positive 1000 input output alpha 0.01
+    let _lasso ~alpha ?(positive = false)
+        ?(method_ = Projected_gradient_descent) ~input ~output () =
+      match method_ with
+      | Projected_gradient_descent ->
+          fit_pgd ~positive 1000 input output alpha 0.01
+      | Coordinate_descent ->
+          fit_pgd ~positive 1000 input output alpha 0.01 (* placeholder *)
+      | Simplified_positive_l1 ->
+          fit_pgd ~positive 1000 input output alpha 0.01 (* placeholder *)
 
-    let _nnls ~input ~output = fit ~positive:true 1000 input output 0. 0.01
+    let _nnls ~input ~output = fit_pgd ~positive:true 1000 input output 0. 0.01
   end
 end
 

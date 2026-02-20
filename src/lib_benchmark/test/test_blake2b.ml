@@ -72,7 +72,10 @@ let solution =
         Inference.make_problem ~data:workload_data ~model ~overrides:(fun _ ->
             None)
       in
-      let solver = Inference.Lasso {alpha = 1.0; positive = true} in
+      let solver =
+        Inference.Lasso
+          {alpha = 1.0; positive = true; method_ = Projected_gradient_descent}
+      in
       (* Initialize Python to have access to Scikit's Lasso solver *)
       Pyinit.pyinit () ;
       Inference.solve_problem ~is_constant_input:false problem solver

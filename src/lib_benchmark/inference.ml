@@ -102,9 +102,14 @@ type solution = {
   scores : scores;
 }
 
+type lasso_method = Inference_base.lasso_method =
+  | Projected_gradient_descent
+  | Coordinate_descent
+  | Simplified_positive_l1
+
 type solver =
   | Ridge of {alpha : float}
-  | Lasso of {alpha : float; positive : bool}
+  | Lasso of {alpha : float; positive : bool; method_ : lasso_method}
   | NNLS
 
 (* -------------------------------------------------------------------------- *)
@@ -347,7 +352,8 @@ let solution_to_csv {mapping; _} =
 (* -------------------------------------------------------------------------- *)
 (* Solving problems *)
 
-include Inference_base
+include (Inference_base : module type of Inference_base
+  with type lasso_method := Inference_base.lasso_method)
 
 let median_of_output output =
   (* Scipy's functions expect a column vector on output. *)
@@ -388,8 +394,8 @@ let solve_problem : problem -> solver -> solution =
       let weights =
         match solver with
         | Ridge {alpha} -> LinearModel.ridge ~alpha ~input ~output ()
-        | Lasso {alpha; positive} ->
-            LinearModel.lasso ~alpha ~positive ~input ~output ()
+        | Lasso {alpha; positive; method_} ->
+            LinearModel.lasso ~alpha ~positive ~method_ ~input ~output ()
         | NNLS -> LinearModel.nnls ~input ~output
       in
       let prediction = predict_output ~input ~weights in

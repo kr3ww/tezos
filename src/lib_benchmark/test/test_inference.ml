@@ -95,7 +95,8 @@ module T () = struct
     Inference.solve_problem
       ~is_constant_input:false
       problem
-      (Inference.Lasso {alpha = 1.0; positive = false})
+      (Inference.Lasso
+         {alpha = 1.0; positive = false; method_ = Projected_gradient_descent})
 
   let const =
     List.assoc ~equal:Free_variable.equal fv_const mapping
