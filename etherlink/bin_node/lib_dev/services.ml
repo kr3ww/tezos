@@ -153,7 +153,7 @@ let configuration_handler config =
 
 let health_check_handler config mode db_liveness_check query =
   match mode with
-  | Mode.Sequencer | Observer | Proxy ->
+  | Mode.Sequencer | Observer | Proxy | Rollup_datadir_follower ->
       let open Lwt_result_syntax in
       let* () = fail_when (Metrics.is_bootstrapping ()) Node_is_bootstrapping
       and* () =
@@ -191,6 +191,7 @@ let evm_mode_handler config evm_mode =
   | Mode.Sequencer -> return "sequencer"
   | Observer -> return "observer"
   | Proxy -> return "proxy"
+  | Rollup_datadir_follower -> return "rollup_datadir_follower"
   | Rpc {evm_node_endpoint; _} ->
       let+ evm_node_mode =
         Rollup_services.call_service
@@ -818,7 +819,7 @@ let inject_rpc_call (config : Configuration.t) request method_
 let process_based_on_mode (type f) (mode : f Mode.t) ~on_rpc ~on_stateful =
   match mode with
   | Mode.Rpc rpc -> on_rpc rpc
-  | Proxy | Sequencer | Observer -> on_stateful ()
+  | Proxy | Sequencer | Observer | Rollup_datadir_follower -> on_stateful ()
 
 let wait_confirmation_callback wait_confirmation_wakener =
  fun status ->

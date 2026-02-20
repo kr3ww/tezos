@@ -162,6 +162,10 @@ let add_operation (type f) ~(mode : f Mode.t) ~keep_alive ~timeout raw_op =
               ~next_nonce
               (Tx_queue_types.Michelson transaction_object)
               ~raw_tx:(Ethereum_types.hex_of_bytes raw_op)
+        | Rollup_datadir_follower ->
+            failwith
+              "Transaction injection is not supported in rollup datadir \
+               follower mode"
         | Rpc {evm_node_private_endpoint; _} ->
             Injector.inject_tezlink_operation
               ~keep_alive

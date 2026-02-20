@@ -17,4 +17,5 @@ type 'f t =
   | Sequencer : 'a t
   | Observer : 'a t
   | Proxy : 'a t
+  | Rollup_datadir_follower : 'a t
   | Rpc : local_node_info -> 'a t
