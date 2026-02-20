@@ -260,6 +260,24 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
               (print_for_verbose_signing ~watermark ~bytes ~branch ~contents)
           else Lwt.return_unit
         in
+        (*TODO-PA tmp for testing*)
+        let* () =
+          let* all_keys = Client_keys.get_keys cctxt in
+          let key_name_opt =
+            List.find_map
+              (fun (name, _pkh, _pk, sk_uri) ->
+                if src_sk = sk_uri then Some name else None)
+              all_keys
+          in
+          let*! () =
+            cctxt#message
+              "------------- signed with key %S -------------@."
+              (match key_name_opt with
+              | Some name -> name
+              | None -> "<key not found>")
+          in
+          return_unit
+        in
         let* signature = Client_keys.sign cctxt ~watermark src_sk bytes in
         return_some signature
   in
