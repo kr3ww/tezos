@@ -105,6 +105,29 @@ module Event = struct
          {block_number}"
       ~level:Notice
       ("block_number", Data_encoding.z)
+
+  let multiple_blocks_produced =
+    declare_3
+      ~section
+      ~name:"rollup_datadir_follower_mode_multiple_blocks_produced"
+      ~msg:
+        "rollup datadir follower mode: {blocks_produced} EVM blocks produced \
+         at L1 level {l1_level} (from {start_block} onwards)"
+      ~level:Info
+      ("blocks_produced", Data_encoding.z)
+      ("l1_level", Data_encoding.int32)
+      ("start_block", Data_encoding.z)
+
+  let iterative_application_error =
+    declare_2
+      ~section
+      ~name:"rollup_datadir_follower_mode_iterative_application_error"
+      ~msg:
+        "rollup datadir follower mode: iterative blueprint application failed \
+         at L1 level {l1_level}: {error}"
+      ~level:Warning
+      ("l1_level", Data_encoding.int32)
+      ("error", Data_encoding.string)
 end
 
 let started = Internal_event.Simple.emit Event.started
@@ -134,3 +157,11 @@ let no_block_produced l1_level =
 
 let bootstrap_block block_number =
   Internal_event.Simple.emit Event.bootstrap_block block_number
+
+let multiple_blocks_produced ~blocks_produced ~l1_level ~start_block =
+  Internal_event.Simple.emit
+    Event.multiple_blocks_produced
+    (blocks_produced, l1_level, start_block)
+
+let iterative_application_error ~l1_level ~error =
+  Internal_event.Simple.emit Event.iterative_application_error (l1_level, error)

@@ -157,6 +157,117 @@ let index_single_block ~chain_family ~store ~l1_level ~context_hash evm_state =
       in
       return_unit
 
+(** [apply_blueprints_iteratively ~chain_family ~store ~pool ~config ~data_dir
+    ~native_execution_policy ~l1_level ~context_hash ~before_height
+    ~blocks_produced evm_state blueprints] applies [blocks_produced]
+    blueprints from [blueprints] iteratively on top of [evm_state], extracting
+    and indexing each produced block.
+
+    Only the last successfully applied block receives the rollup node's
+    [context_hash] in Context_hashes. Blueprint payloads are stored for all
+    blocks to enable on-demand state reconstruction. *)
+let apply_blueprints_iteratively ~chain_family ~store ~pool ~config ~data_dir
+    ~native_execution_policy ~l1_level ~context_hash ~before_height
+    ~blocks_produced evm_state blueprints =
+  let open Lwt_result_syntax in
+  let (Ethereum_types.Qty before_h) = before_height in
+  let start_l2_level = Ethereum_types.Qty (Z.succ before_h) in
+  let blocks_to_apply = Z.to_int blocks_produced in
+  let*! () =
+    Rollup_datadir_follower_mode_events.multiple_blocks_produced
+      ~blocks_produced
+      ~l1_level
+      ~start_block:(Z.succ before_h)
+  in
+  let rec apply_loop state remaining last_block_number = function
+    | [] -> return last_block_number
+    | _ when remaining <= 0 -> return last_block_number
+    | (timestamp, payload) :: rest -> (
+        let is_last = remaining = 1 || rest = [] in
+        let*? chunks =
+          Sequencer_blueprint.chunks_of_external_messages payload
+        in
+        let chunks = Sequencer_blueprint.unsafe_drop_signatures chunks in
+        let* result =
+          Evm_state.apply_unsigned_chunks
+            ~pool
+            ~data_dir
+            ~chain_family
+            ~config
+            ~native_execution_policy
+            state
+            chunks
+        in
+        match result with
+        | Evm_state.Apply_success {evm_state; block} ->
+            let block_number = L2_types.block_number block in
+            let (Ethereum_types.Qty bn) = block_number in
+            (* Store block data (block + transactions) *)
+            let* () =
+              match block with
+              | L2_types.Eth eth_block ->
+                  store_block_data store evm_state eth_block
+              | _ -> return_unit
+            in
+            (* Store blueprint payload for on-demand reconstruction *)
+            let blueprint_t : Blueprint_types.t =
+              {number = block_number; timestamp; payload}
+            in
+            let* () =
+              Evm_store.(
+                use store @@ fun conn -> Blueprints.store conn blueprint_t)
+            in
+            (* Store context hash only for the last block *)
+            let* () =
+              if is_last then
+                Evm_store.(
+                  use store @@ fun conn ->
+                  Context_hashes.store conn block_number context_hash)
+              else return_unit
+            in
+            let*! () =
+              Rollup_datadir_follower_mode_events.block_indexed
+                ~block_number:bn
+                ~l1_level
+            in
+            apply_loop evm_state (remaining - 1) (Some block_number) rest
+        | Evm_state.Apply_failure ->
+            let error =
+              Format.asprintf
+                "Blueprint application failed at block %d/%d"
+                (blocks_to_apply - remaining + 1)
+                blocks_to_apply
+            in
+            let*! () =
+              Rollup_datadir_follower_mode_events.iterative_application_error
+                ~l1_level
+                ~error
+            in
+            return last_block_number)
+  in
+  let* last_block_number =
+    apply_loop evm_state blocks_to_apply None blueprints
+  in
+  (* Store L1-L2 mappings *)
+  match last_block_number with
+  | None -> return_unit
+  | Some end_l2_level ->
+      let* () =
+        Evm_store.(
+          use store @@ fun conn ->
+          L1_l2_finalized_levels.store
+            conn
+            ~l1_level
+            ~start_l2_level
+            ~end_l2_level)
+      in
+      Evm_store.(
+        use store @@ fun conn ->
+        L1_l2_levels_relationships.store
+          conn
+          ~l1_level
+          ~latest_l2_level:end_l2_level)
+
 (** [bootstrap ~chain_family ~store ~irmin_index rollup_store] finds the
     rollup node's finalized L2 block, checks out its context, reads the
     current EVM block, and indexes it as our starting point. Returns the
@@ -198,9 +309,18 @@ let bootstrap ~chain_family ~store ~irmin_index rollup_store =
     1. Fetches the L2 block info (context hash + inbox messages) for the level
     2. Checks out the previous context from irmin
     3. Executes the kernel on the inbox messages
-    4. Extracts and indexes any produced EVM blocks *)
+    4. Extracts and indexes any produced EVM blocks
+
+    For Proxy mode (at most one block per L1 level), the block is extracted
+    directly from the post-execution PVM state.
+
+    For Sequencer mode (potentially multiple blocks per L1 level), blueprint
+    chunks are parsed from the inbox messages and applied iteratively to
+    extract each block's data. Blueprint payloads are stored for on-demand
+    state reconstruction. *)
 let make_on_new_head ~chain_family ~store ~irmin_index ~pool ~config ~data_dir
-    ~prev_context_hash_ref ~next_l1_level_ref rollup_store =
+    ~native_execution_policy ~prev_context_hash_ref ~next_l1_level_ref
+    rollup_store =
  fun () ->
   let open Lwt_result_syntax in
   let l1_level = !next_l1_level_ref in
@@ -257,11 +377,9 @@ let make_on_new_head ~chain_family ~store ~irmin_index ~pool ~config ~data_dir
           in
           prev_context_hash_ref := context_hash ;
           return_unit)
-        else
-          (* Block(s) produced — in Proxy mode at most one block per L1
-             level, so we extract the final block from the post-execution
-             state. The rollup node's context_hash corresponds to this
-             final state. *)
+        else if Z.equal blocks_produced Z.one then (
+          (* Single block produced — extract from final state.
+             Works for both Proxy mode and single-blueprint Sequencer mode. *)
           let* () =
             index_single_block
               ~chain_family
@@ -269,6 +387,31 @@ let make_on_new_head ~chain_family ~store ~irmin_index ~pool ~config ~data_dir
               ~l1_level
               ~context_hash
               evm_state
+          in
+          prev_context_hash_ref := context_hash ;
+          return_unit)
+        else
+          (* Multiple blocks produced (Sequencer mode) — iterative
+             blueprint application. Parse blueprint chunks from the inbox
+             messages and apply each one individually to extract per-block
+             data. *)
+          let blueprints =
+            Rollup_node_datadir.parse_and_group_blueprint_chunks messages
+          in
+          let* () =
+            apply_blueprints_iteratively
+              ~chain_family
+              ~store
+              ~pool
+              ~config
+              ~data_dir
+              ~native_execution_policy
+              ~l1_level
+              ~context_hash
+              ~before_height
+              ~blocks_produced
+              prev_evm_state
+              blueprints
           in
           prev_context_hash_ref := context_hash ;
           return_unit
@@ -452,6 +595,7 @@ let main ?network:_ ?kernel_path:_ ~rollup_node_data_dir
       ~pool
       ~config:pvm_config
       ~data_dir
+      ~native_execution_policy:config.kernel_execution.native_execution_policy
       ~prev_context_hash_ref
       ~next_l1_level_ref
       rollup_store
