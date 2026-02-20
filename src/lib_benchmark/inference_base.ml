@@ -381,6 +381,61 @@ module S = struct
       done ;
       Array.map (fun x -> [|x|]) w |> matrix_of_array_array
 
+    (** Simplified positive L1 gradient descent for the Lasso problem:
+        minimize [(1/2n)||y - Xw||^2 + alpha*||w||_1].
+
+        When [positive=true], exploits the simplification that [w >= 0]
+        implies [|w_j| = w_j], so the L1 penalty [sum|w_j|] reduces to
+        [sum(w_j)] whose gradient is the constant [+alpha] for every weight.
+        This avoids the [sign(w_j)] subgradient and its discontinuity at
+        zero that the standard PGD uses.
+
+        When [positive=false], falls back to the standard subgradient
+        [sign(w_j)*alpha] for the L1 term.
+
+        Operates on raw matrices without input standardization, keeping
+        the implementation simple and distinct from PGD. *)
+    let fit_spl1 ~positive num_iter input output alpha learning_rate =
+      let n = row_dim input in
+      let p = col_dim input in
+      let n_float = float_of_int n in
+      let w = Array.make p 0. in
+      for _ = 1 to num_iter do
+        (* Compute prediction = X * w *)
+        let prediction =
+          Array.init n (fun i ->
+              let acc = ref 0. in
+              for j = 0 to p - 1 do
+                acc := !acc +. (Matrix.get input (j, i) *. w.(j))
+              done ;
+              !acc)
+        in
+        (* Compute gradient for each feature *)
+        for j = 0 to p - 1 do
+          let grad_mse = ref 0. in
+          for i = 0 to n - 1 do
+            let residual = Matrix.get output (0, i) -. prediction.(i) in
+            grad_mse := !grad_mse -. (Matrix.get input (j, i) *. residual)
+          done ;
+          let grad_mse = !grad_mse /. n_float in
+          (* L1 gradient: constant +alpha when positive (since w>=0 means
+             |w_j|=w_j), or sign(w_j)*alpha otherwise *)
+          let l1_grad =
+            if positive then alpha
+            else if w.(j) > 0. then alpha
+            else if w.(j) < 0. then -.alpha
+            else 0.
+          in
+          w.(j) <- w.(j) -. (learning_rate *. (grad_mse +. l1_grad))
+        done ;
+        (* Project onto non-negative orthant when positive *)
+        if positive then
+          for j = 0 to p - 1 do
+            w.(j) <- Float.max 0. w.(j)
+          done
+      done ;
+      Array.map (fun x -> [|x|]) w |> matrix_of_array_array
+
     let _lasso ~alpha ?(positive = false)
         ?(method_ = Projected_gradient_descent) ~input ~output () =
       match method_ with
@@ -388,7 +443,7 @@ module S = struct
           fit_pgd ~positive 1000 input output alpha 0.01
       | Coordinate_descent -> fit_cd ~positive 1000 input output alpha
       | Simplified_positive_l1 ->
-          fit_pgd ~positive 1000 input output alpha 0.01 (* placeholder *)
+          fit_spl1 ~positive 1000 input output alpha 0.01
 
     let _nnls ~input ~output = fit_pgd ~positive:true 1000 input output 0. 0.01
   end
