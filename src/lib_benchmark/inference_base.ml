@@ -393,12 +393,27 @@ module S = struct
         When [positive=false], falls back to the standard subgradient
         [sign(w_j)*alpha] for the L1 term.
 
-        Operates on raw matrices without input standardization, keeping
-        the implementation simple and distinct from PGD. *)
-    let fit_spl1 ~positive num_iter input output alpha learning_rate =
+        Operates on raw matrices without input standardization. The learning
+        rate is computed from the Lipschitz constant of the MSE gradient
+        [L = max_j(X_j^T X_j) / n] as [1/L], ensuring convergence. *)
+    let fit_spl1 ~positive num_iter input output alpha =
       let n = row_dim input in
       let p = col_dim input in
       let n_float = float_of_int n in
+      (* Compute learning rate from the Lipschitz constant of the gradient:
+         L = max_j(||X_j||^2) / n, lr = 1/L *)
+      let max_xtx = ref 0. in
+      for j = 0 to p - 1 do
+        let acc = ref 0. in
+        for i = 0 to n - 1 do
+          let xji = Matrix.get input (j, i) in
+          acc := !acc +. (xji *. xji)
+        done ;
+        max_xtx := Float.max !max_xtx !acc
+      done ;
+      let learning_rate =
+        if !max_xtx > 0. then n_float /. !max_xtx else 0.01
+      in
       let w = Array.make p 0. in
       for _ = 1 to num_iter do
         (* Compute prediction = X * w *)
@@ -443,7 +458,7 @@ module S = struct
           fit_pgd ~positive 1000 input output alpha 0.01
       | Coordinate_descent -> fit_cd ~positive 1000 input output alpha
       | Simplified_positive_l1 ->
-          fit_spl1 ~positive 1000 input output alpha 0.01
+          fit_spl1 ~positive 1000 input output alpha
 
     let _nnls ~input ~output = fit_pgd ~positive:true 1000 input output 0. 0.01
   end

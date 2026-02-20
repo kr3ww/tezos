@@ -134,6 +134,16 @@ let methods =
         Lasso
           {alpha = 1.0; positive = false; method_ = Projected_gradient_descent}
       );
+      ( "Lasso CD (positive)",
+        Lasso {alpha = 1.0; positive = true; method_ = Coordinate_descent} );
+      ( "Lasso CD",
+        Lasso {alpha = 1.0; positive = false; method_ = Coordinate_descent} );
+      ( "Lasso SPL1 (positive)",
+        Lasso
+          {alpha = 1.0; positive = true; method_ = Simplified_positive_l1} );
+      ( "Lasso SPL1",
+        Lasso
+          {alpha = 1.0; positive = false; method_ = Simplified_positive_l1} );
       ("Ridge", Ridge {alpha = 1.0});
       ("NNLS", NNLS);
     ]
