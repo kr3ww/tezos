@@ -65,7 +65,7 @@ val set_delegate :
   ?branch:int ->
   fee_parameter:Injection.fee_parameter ->
   ?fee:Tez.t ->
-  source:public_key_hash ->
+  source:Implicit_hash.t ->
   src_pk:public_key ->
   src_sk:Client_keys.sk_uri ->
   Contract_hash.t ->
@@ -103,7 +103,7 @@ val transfer :
   ?simulation:bool ->
   ?force:bool ->
   ?branch:int ->
-  source:public_key_hash ->
+  source:Implicit_hash.t ->
   src_pk:public_key ->
   src_sk:Client_keys.sk_uri ->
   contract:Contract.t ->

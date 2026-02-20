@@ -156,7 +156,7 @@ module Tenderbake = struct
       (struct
         let name = ["forbidden_delegates"]
       end)
-      (Signature.Public_key_hash.Set)
+      (Implicit_hash.Set)
 end
 
 (** Contracts handling *)
@@ -1196,6 +1196,7 @@ end
 
 module Public_key_hash_index = Make_index (Public_key_hash)
 module Implicit_hash_index = Make_index (Implicit_hash.Index)
+module Sc_rollup_staker_index = Make_index (Sc_rollup_repr.Staker.Index)
 
 module Protocol_hash_with_path_encoding = struct
   include Protocol_hash
@@ -1271,7 +1272,7 @@ module Cycle = struct
                (Make_index
                   (Raw_level_repr.Index))
                   (Make_index (Round_repr.Index)))
-               (Public_key_hash_index))
+               (Implicit_hash_index))
       (struct
         type t = denounced
 
@@ -1307,7 +1308,7 @@ module Cycle = struct
                (Make_index
                   (Raw_level_repr.Index))
                   (Make_index (Dal_slot_index_repr.Index)))
-               (Public_key_hash_index))
+               (Implicit_hash_index))
       (struct
         type t = unit
 
@@ -1338,10 +1339,9 @@ module Cycle = struct
         let name = ["selected_bakers"]
       end)
       (struct
-        type t = Signature.Public_key_hash.t list
+        type t = Implicit_hash.t list
 
-        let encoding =
-          Data_encoding.(Variable.list Signature.Public_key_hash.encoding)
+        let encoding = Data_encoding.(Variable.list Implicit_hash.encoding)
       end)
 
   module Total_active_stake =
@@ -1431,7 +1431,7 @@ module Cycle = struct
 
   type unrevealed_nonce = {
     nonce_hash : Nonce_hash.t;
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_hash.t;
   }
 
   type nonce_status =
@@ -1445,7 +1445,7 @@ module Cycle = struct
         case
           (Tag 0)
           ~title:"Unrevealed"
-          (tup2 Nonce_hash.encoding Signature.Public_key_hash.encoding)
+          (tup2 Nonce_hash.encoding Implicit_hash.encoding)
           (function
             | Unrevealed {nonce_hash; delegate} -> Some (nonce_hash, delegate)
             | _ -> None)
@@ -1719,7 +1719,7 @@ module Seed_status =
 module Seed = struct
   type unrevealed_nonce = Cycle.unrevealed_nonce = {
     nonce_hash : Nonce_hash.t;
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_hash.t;
   }
 
   type nonce_status = Cycle.nonce_status =
@@ -2167,7 +2167,7 @@ module Sc_rollup = struct
          (struct
            let name = ["staker_index"]
          end))
-         (Implicit_hash_index)
+         (Sc_rollup_staker_index)
       (Sc_rollup_staker_index_repr)
 
   module Stakers =
@@ -2370,7 +2370,7 @@ module Sc_rollup = struct
          (struct
            let name = ["whitelist"]
          end))
-         (Implicit_hash_index)
+         (Sc_rollup_staker_index)
 
   module Whitelist_paid_storage_space =
     Indexed_context.Make_map

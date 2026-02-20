@@ -574,16 +574,14 @@ val default_denounced : denounced
 module Already_denounced :
   Indexed_data_storage
     with type t := Raw_context.t * Cycle_repr.t
-     and type key =
-      (Raw_level_repr.t * Round_repr.t) * Signature.Public_key_hash.t
+     and type key = (Raw_level_repr.t * Round_repr.t) * Implicit_hash.t
      and type value = denounced
 
 (** Set used to avoid slashing multiple times for the same DAL entrapment event *)
 module Dal_already_denounced :
   Indexed_data_storage
     with type t := Raw_context.t * Cycle_repr.t
-     and type key =
-      (Raw_level_repr.t * Dal_slot_index_repr.t) * Signature.Public_key_hash.t
+     and type key = (Raw_level_repr.t * Dal_slot_index_repr.t) * Implicit_hash.t
      and type value = unit
 
 module Pending_staking_parameters :
@@ -616,7 +614,7 @@ module Stake : sig
   module Selected_bakers :
     Indexed_data_storage
       with type key = Cycle_repr.t
-       and type value = Signature.Public_key_hash.t list
+       and type value = Implicit_hash.t list
        and type t := Raw_context.t
 
   (** Sum of the active stakes of all the delegates with
@@ -781,7 +779,7 @@ module Seed : sig
 
   type unrevealed_nonce = {
     nonce_hash : Nonce_hash.t;
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_hash.t;
   }
 
   type nonce_status =
@@ -939,7 +937,7 @@ module Tenderbake : sig
       allowed to bake or attest blocks. *)
   module Forbidden_delegates :
     Single_data_storage
-      with type value = Signature.Public_key_hash.Set.t
+      with type value = Implicit_hash.Set.t
        and type t := Raw_context.t
 end
 
@@ -1012,7 +1010,7 @@ module Sc_rollup : sig
   (** Contains the index of any staker that currently have stake. *)
   module Staker_index :
     Non_iterable_indexed_carbonated_data_storage
-      with type key = Implicit_hash.t
+      with type key = Sc_rollup_repr.Staker.t
        and type value = Sc_rollup_staker_index_repr.t
        and type t = Raw_context.t * Sc_rollup_repr.t
 
@@ -1120,7 +1118,7 @@ module Sc_rollup : sig
   module Whitelist :
     Carbonated_data_set_storage
       with type t := Raw_context.t * Sc_rollup_repr.t
-       and type elt = Implicit_hash.t
+       and type elt = Sc_rollup_repr.Staker.t
 
   (** Maximal space available for the whitelist without needing to burn new fees. *)
   module Whitelist_paid_storage_space :

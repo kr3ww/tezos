@@ -47,7 +47,7 @@ type unit_test_optional = {
   now : Script_timestamp.t option;
   level : Script_int.n Script_int.num option;
   sender : Contract.t option;
-  source : Signature.public_key_hash option;
+  source : Implicit_hash.t option;
   chain_id : Chain_id.t option;
   self : Contract_hash.t option;
   parameter : Script.expr option;

@@ -342,12 +342,8 @@ let attesting_power ~all_bakers_attest_enabled ctxt level =
       List.fold_left
         (fun map_acc
              ((consensus_pk : Raw_context.consensus_pk), staking_power)
-           ->
-          Signature.Public_key_hash.Map.add
-            consensus_pk.delegate
-            staking_power
-            map_acc)
-        Signature.Public_key_hash.Map.empty
+           -> Implicit_hash.Map.add consensus_pk.delegate staking_power map_acc)
+        Implicit_hash.Map.empty
         delegates
     in
     return (ctxt, map)
@@ -365,14 +361,14 @@ let attesting_power ~all_bakers_attest_enabled ctxt level =
           attestation_slot_owner ~all_bakers_attest_enabled ctxt level slot
         in
         let map =
-          Signature.Public_key_hash.Map.update
+          Implicit_hash.Map.update
             consensus_pk.delegate
             (function
               | None -> Some 1L | Some slots_n -> Some (Int64.succ slots_n))
             map
         in
         return (ctxt, map))
-      (ctxt, Signature.Public_key_hash.Map.empty)
+      (ctxt, Implicit_hash.Map.empty)
       slots
 
 module For_RPC = struct

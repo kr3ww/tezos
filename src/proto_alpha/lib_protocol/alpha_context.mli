@@ -2392,19 +2392,19 @@ module Delegate : sig
   val check_not_tz5 : Implicit_hash.t -> unit tzresult
 
   val frozen_deposits_limit :
-    context -> public_key_hash -> Tez.t option tzresult Lwt.t
+    context -> Implicit_hash.t -> Tez.t option tzresult Lwt.t
 
   val set_frozen_deposits_limit :
-    context -> public_key_hash -> Tez.t option -> context Lwt.t
+    context -> Implicit_hash.t -> Tez.t option -> context Lwt.t
 
   val fold :
     context ->
     order:[`Sorted | `Undefined] ->
     init:'a ->
-    f:(public_key_hash -> 'a -> 'a Lwt.t) ->
+    f:(Implicit_hash.t -> 'a -> 'a Lwt.t) ->
     'a Lwt.t
 
-  val list : context -> public_key_hash list Lwt.t
+  val list : context -> Implicit_hash.t list Lwt.t
 
   val drain :
     context ->
@@ -2415,7 +2415,7 @@ module Delegate : sig
   val cycle_end :
     context ->
     Cycle.t ->
-    (context * Receipt.balance_updates * public_key_hash list) tzresult Lwt.t
+    (context * Receipt.balance_updates * Implicit_hash.t list) tzresult Lwt.t
 
   (** See {!Already_denounced_storage.already_denounced}. *)
   val already_denounced :
@@ -2433,42 +2433,42 @@ module Delegate : sig
     context ->
     operation_hash:Operation_hash.t ->
     Misbehaviour.t ->
-    public_key_hash ->
-    rewarded:public_key_hash ->
+    Implicit_hash.t ->
+    rewarded:Implicit_hash.t ->
     context tzresult Lwt.t
 
   type level_participation = Participated | Didn't_participate
 
   val record_baking_activity_and_pay_rewards_and_fees :
     context ->
-    payload_producer:public_key_hash ->
-    block_producer:public_key_hash ->
+    payload_producer:Implicit_hash.t ->
+    block_producer:Implicit_hash.t ->
     baking_reward:Tez.t ->
     reward_bonus:Tez.t option ->
     (context * Receipt.balance_updates) tzresult Lwt.t
 
   val record_attesting_participation :
     context ->
-    delegate:public_key_hash ->
+    delegate:Implicit_hash.t ->
     participation:level_participation ->
     attesting_slots:int ->
     context tzresult Lwt.t
 
   val record_dal_participation :
     context ->
-    delegate:Signature.Public_key_hash.t ->
+    delegate:Implicit_hash.t ->
     number_of_slots_attested_by_delegate:int ->
     number_of_protocol_attested_slots:int ->
     context tzresult Lwt.t
 
   val current_frozen_deposits :
-    context -> public_key_hash -> Tez.t tzresult Lwt.t
+    context -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
   val initial_frozen_deposits :
-    context -> public_key_hash -> (context * Tez.t) tzresult Lwt.t
+    context -> Implicit_hash.t -> (context * Tez.t) tzresult Lwt.t
 
   (** See {!Contract_delegate_storage.delegated_contracts}. *)
-  val delegated_contracts : context -> public_key_hash -> Contract.t list Lwt.t
+  val delegated_contracts : context -> Implicit_hash.t -> Contract.t list Lwt.t
 
   val registered : context -> Implicit_hash.t -> bool Lwt.t
 
@@ -2479,7 +2479,7 @@ module Delegate : sig
 
   (** See {!Delegate_activation_storage.last_cycle_before_deactivation}. *)
   val last_cycle_before_deactivation :
-    context -> public_key_hash -> Cycle.t tzresult Lwt.t
+    context -> Implicit_hash.t -> Cycle.t tzresult Lwt.t
 
   module Consensus_key : sig
     val check_not_tz4 :
@@ -2493,12 +2493,12 @@ module Delegate : sig
 
     val pending_updates :
       context ->
-      public_key_hash ->
+      Implicit_hash.t ->
       (Cycle.t * public_key_hash * public_key) list tzresult Lwt.t
 
     val pending_companion_updates :
       context ->
-      public_key_hash ->
+      Implicit_hash.t ->
       (Cycle.t * Bls.Public_key_hash.t * Bls.Public_key.t) list tzresult Lwt.t
 
     val register_update :
@@ -2639,7 +2639,7 @@ module Delegate : sig
       context ->
       ?active_stake:Stake_repr.t ->
       source:[< Token.giver] ->
-      delegate:public_key_hash ->
+      delegate:Implicit_hash.t ->
       Tez.t ->
       (context * Receipt.balance_updates) tzresult Lwt.t
   end
@@ -2667,10 +2667,10 @@ module Delegate : sig
     }
 
     val participation_info :
-      context -> public_key_hash -> participation_info tzresult Lwt.t
+      context -> Implicit_hash.t -> participation_info tzresult Lwt.t
 
     val dal_participation_info :
-      context -> public_key_hash -> dal_participation_info tzresult Lwt.t
+      context -> Implicit_hash.t -> dal_participation_info tzresult Lwt.t
 
     (** Returns the full 'balance' of the implicit contract associated to a
         given key, i.e. the sum of the spendable balance (given by [balance] or
@@ -2683,28 +2683,28 @@ module Delegate : sig
         actually belongs to the delegate and not to its stakers.
 
     Only use this function for RPCs: this is expensive. *)
-    val full_balance : context -> public_key_hash -> Tez.t tzresult Lwt.t
+    val full_balance : context -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
-    val delegated_balance : context -> public_key_hash -> Tez.t tzresult Lwt.t
+    val delegated_balance : context -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
-    val staking_balance : context -> public_key_hash -> Tez.t tzresult Lwt.t
+    val staking_balance : context -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
     val min_delegated_in_current_cycle :
-      context -> public_key_hash -> (Tez.t * Level_repr.t option) tzresult Lwt.t
+      context -> Implicit_hash.t -> (Tez.t * Level_repr.t option) tzresult Lwt.t
 
-    val has_pending_denunciations : context -> public_key_hash -> bool Lwt.t
+    val has_pending_denunciations : context -> Implicit_hash.t -> bool Lwt.t
 
     val pending_denunciations :
-      context -> public_key_hash -> Denunciations_repr.t tzresult Lwt.t
+      context -> Implicit_hash.t -> Denunciations_repr.t tzresult Lwt.t
 
     val pending_denunciations_list :
-      context -> (public_key_hash * Denunciations_repr.item) list Lwt.t
+      context -> (Implicit_hash.t * Denunciations_repr.item) list Lwt.t
 
     (** [get_estimated_shared_pending_slashed_amount ctxt delegate]
       returns the estimated shared pending slashed amount of the given [delegate]
       according to the currently available denunciations. *)
     val get_estimated_shared_pending_slashed_amount :
-      context -> public_key_hash -> Tez.t tzresult Lwt.t
+      context -> Implicit_hash.t -> Tez.t tzresult Lwt.t
   end
 end
 
@@ -2819,7 +2819,7 @@ module Vote : sig
 
   val in_listings : context -> Implicit_hash.t -> bool Lwt.t
 
-  val get_listings : context -> (public_key_hash * int64) list Lwt.t
+  val get_listings : context -> (Implicit_hash.t * int64) list Lwt.t
 
   type ballot = Yay | Nay | Pass
 
@@ -2839,15 +2839,15 @@ module Vote : sig
   val delegate_info_encoding : delegate_info Data_encoding.t
 
   val get_delegate_info :
-    context -> public_key_hash -> delegate_info tzresult Lwt.t
+    context -> Implicit_hash.t -> delegate_info tzresult Lwt.t
 
-  val get_voting_power_free : context -> public_key_hash -> int64 tzresult Lwt.t
+  val get_voting_power_free : context -> Implicit_hash.t -> int64 tzresult Lwt.t
 
   val get_voting_power :
-    context -> public_key_hash -> (context * int64) tzresult Lwt.t
+    context -> Implicit_hash.t -> (context * int64) tzresult Lwt.t
 
   val get_current_voting_power_free :
-    context -> public_key_hash -> int64 tzresult Lwt.t
+    context -> Implicit_hash.t -> int64 tzresult Lwt.t
 
   val get_total_voting_power_free : context -> int64 tzresult Lwt.t
 
@@ -2872,11 +2872,11 @@ module Vote : sig
   val has_recorded_ballot : context -> Implicit_hash.t -> bool Lwt.t
 
   val record_ballot :
-    context -> public_key_hash -> ballot -> context tzresult Lwt.t
+    context -> Implicit_hash.t -> ballot -> context tzresult Lwt.t
 
   val get_ballots : context -> ballots tzresult Lwt.t
 
-  val get_ballot_list : context -> (public_key_hash * ballot) list Lwt.t
+  val get_ballot_list : context -> (Implicit_hash.t * ballot) list Lwt.t
 
   val clear_ballots : context -> context Lwt.t
 
@@ -4489,13 +4489,10 @@ module Sc_rollup : sig
       Staker.Index.t list tzresult Lwt.t
 
     val staker_id_uncarbonated :
-      context ->
-      rollup:t ->
-      pkh:public_key_hash ->
-      Staker.Index.t tzresult Lwt.t
+      context -> rollup:t -> pkh:Staker.t -> Staker.Index.t tzresult Lwt.t
 
     val stakers_pkhs_uncarbonated :
-      context -> rollup:t -> public_key_hash list Lwt.t
+      context -> rollup:t -> Implicit_hash.t list Lwt.t
   end
 
   module Refutation_storage : sig
@@ -5497,7 +5494,7 @@ module Stake_distribution : sig
 
   module For_RPC : sig
     val delegate_current_baking_power :
-      context -> Signature.public_key_hash -> int64 tzresult Lwt.t
+      context -> Implicit_hash.t -> int64 tzresult Lwt.t
 
     val total_baking_power : context -> Cycle.t -> int64 tzresult Lwt.t
   end
@@ -5506,7 +5503,7 @@ module Stake_distribution : sig
     val get_selected_distribution :
       context ->
       Cycle.t ->
-      (context * (Signature.public_key_hash * Stake_repr.t) list) tzresult Lwt.t
+      (context * (Implicit_hash.t * Stake_repr.t) list) tzresult Lwt.t
   end
 end
 
@@ -5836,11 +5833,11 @@ end
 
 (** This module re-exports definitions from {!Unstake_requests_storage}. *)
 module Unstake_requests : sig
-  type finalizable = (public_key_hash * Cycle.t * Tez.t) list
+  type finalizable = (Implicit_hash.t * Cycle.t * Tez.t) list
 
   module For_RPC : sig
     type stored_requests = private {
-      delegate : public_key_hash;
+      delegate : Implicit_hash.t;
       requests : (Cycle.t * Tez.t) list;
     }
 
@@ -5867,7 +5864,7 @@ module Unstake_requests : sig
 end
 
 module Unstaked_frozen_deposits : sig
-  val balance : context -> public_key_hash -> Cycle.t -> Tez.t tzresult Lwt.t
+  val balance : context -> Implicit_hash.t -> Cycle.t -> Tez.t tzresult Lwt.t
 end
 
 (** This module re-exports definitions from {!Staking_pseudotokens_storage}. *)
@@ -5876,7 +5873,7 @@ module Staking_pseudotokens : sig
     val staked_balance :
       context ->
       contract:Contract.t ->
-      delegate:public_key_hash ->
+      delegate:Implicit_hash.t ->
       Tez.t tzresult Lwt.t
 
     val staking_pseudotokens_balance :
@@ -5884,11 +5881,11 @@ module Staking_pseudotokens : sig
 
     val get_frozen_deposits_pseudotokens :
       context ->
-      delegate:Signature.public_key_hash ->
+      delegate:Implicit_hash.t ->
       Staking_pseudotoken.t tzresult Lwt.t
 
     val get_frozen_deposits_staked_tez :
-      context -> delegate:Signature.public_key_hash -> Tez.t tzresult Lwt.t
+      context -> delegate:Implicit_hash.t -> Tez.t tzresult Lwt.t
   end
 end
 

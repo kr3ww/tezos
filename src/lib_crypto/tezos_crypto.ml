@@ -30,6 +30,7 @@ module Hashed = struct
   module Block_metadata_hash = Block_metadata_hash
   module Chain_id = Chain_id
   module Context_hash = Context_hash
+  module Implicit_hash = Implicit_hash
   module Operation_hash = Operation_hash
   module Operation_list_hash = Operation_list_hash
   module Operation_list_list_hash = Operation_list_list_hash

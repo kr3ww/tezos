@@ -22,7 +22,7 @@ let big_map_root =
 
 type info = {
   balance : Tez.t;
-  delegate : public_key_hash option;
+  delegate : Implicit_hash.t option;
   counter : Manager_counter.t option;
   script : Script.t option;
   revealed : bool option;
@@ -37,7 +37,7 @@ let info_encoding =
       {balance; delegate; script; counter; revealed})
   @@ obj5
        (req "balance" Tez.encoding)
-       (opt "delegate" Signature.Public_key_hash.encoding)
+       (opt "delegate" Implicit_hash.encoding)
        (opt "script" Script.encoding)
        (opt "counter" Manager_counter.encoding_for_RPCs)
        (opt
@@ -172,14 +172,14 @@ module S = struct
     RPC_service.get_service
       ~description:"Access the manager of an implicit contract."
       ~query:RPC_query.empty
-      ~output:(option Signature.Public_key.encoding)
+      ~output:(option Public_key_handler.encoding)
       RPC_path.(custom_root /: Contract.rpc_arg / "manager_key")
 
   let delegate =
     RPC_service.get_service
       ~description:"Access the delegate of a contract, if any."
       ~query:RPC_query.empty
-      ~output:Signature.Public_key_hash.encoding
+      ~output:Implicit_hash.encoding
       RPC_path.(custom_root /: Contract.rpc_arg / "delegate")
 
   let counter =

@@ -37,7 +37,7 @@ val list : 'a #RPC_context.simple -> 'a -> Contract.t list shell_tzresult Lwt.t
 
 type info = {
   balance : Tez.t;
-  delegate : public_key_hash option;
+  delegate : Implicit_hash.t option;
   counter : Manager_counter.t option;
   script : Script.t option;
   revealed : bool option;
@@ -97,25 +97,25 @@ val full_balance :
 val manager_key :
   'a #RPC_context.simple ->
   'a ->
-  public_key_hash ->
-  public_key option shell_tzresult Lwt.t
+  Implicit_hash.t ->
+  Public_key_handler.t option shell_tzresult Lwt.t
 
 val delegate :
   'a #RPC_context.simple ->
   'a ->
   Contract.t ->
-  public_key_hash shell_tzresult Lwt.t
+  Implicit_hash.t shell_tzresult Lwt.t
 
 val delegate_opt :
   'a #RPC_context.simple ->
   'a ->
   Contract.t ->
-  public_key_hash option shell_tzresult Lwt.t
+  Implicit_hash.t option shell_tzresult Lwt.t
 
 val counter :
   'a #RPC_context.simple ->
   'a ->
-  public_key_hash ->
+  Implicit_hash.t ->
   Manager_counter.t shell_tzresult Lwt.t
 
 val script :
@@ -160,10 +160,7 @@ val storage_opt :
   Script.expr option shell_tzresult Lwt.t
 
 val estimated_own_pending_slashed_amount :
-  'a #RPC_context.simple ->
-  'a ->
-  Signature.public_key_hash ->
-  Tez.t shell_tzresult Lwt.t
+  'a #RPC_context.simple -> 'a -> Implicit_hash.t -> Tez.t shell_tzresult Lwt.t
 
 val big_map_get :
   'a #RPC_context.simple ->
@@ -335,7 +332,7 @@ module S : sig
       RPC_context.t * Contract.t,
       unit,
       unit,
-      Signature.Public_key.t option )
+      Public_key_handler.t option )
     RPC_service.service
 
   val delegate :
@@ -344,7 +341,7 @@ module S : sig
       RPC_context.t * Contract.t,
       unit,
       unit,
-      Signature.Public_key_hash.t )
+      Implicit_hash.t )
     RPC_service.service
 
   val counter :

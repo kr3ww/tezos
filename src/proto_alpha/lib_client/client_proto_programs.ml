@@ -165,7 +165,7 @@ type simulation_params = {
   now : Script_timestamp.t option;
   level : Script_int.n Script_int.num option;
   sender : Contract.t option;
-  payer : Signature.public_key_hash option;
+  payer : Implicit_hash.t option;
   gas : Gas.Arith.integral option;
   other_contracts : RPC.Scripts.S.other_contract_description list option;
   extra_big_maps : RPC.Scripts.S.extra_big_map_description list option;

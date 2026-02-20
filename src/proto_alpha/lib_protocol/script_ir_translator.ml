@@ -1601,6 +1601,7 @@ let parse_key_hash ctxt : Script.node -> (public_key_hash * context) tzresult =
       (* As unparsed with [Optimized]. *)
       let* ctxt = Gas.consume ctxt Typecheck_costs.key_hash_optimized in
       match
+        (* TODO : if we want to handle tzx for Michelson, it is here *)
         Data_encoding.Binary.of_bytes_opt
           Signature.Public_key_hash.encoding
           bytes

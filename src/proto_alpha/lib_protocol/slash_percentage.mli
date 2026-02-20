@@ -26,7 +26,7 @@ module Internal_for_tests : sig
   val for_double_attestation :
     Raw_context.t ->
     committee_size:int64 ->
-    int64 Signature.Public_key_hash.Map.t ->
+    int64 Implicit_hash.Map.t ->
     Implicit_hash.t list ->
     Percentage.t
 end

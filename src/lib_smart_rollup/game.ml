@@ -35,10 +35,7 @@ module V1 = struct
       }
     | Move of {choice : Z.t; step : step}
 
-  type index = {
-    alice : Signature.Public_key_hash.t;
-    bob : Signature.Public_key_hash.t;
-  }
+  type index = {alice : Hashed.Implicit_hash.t; bob : Hacl.Blake2b.hash}
 
   type timeout = {
     alice_timeout : int;

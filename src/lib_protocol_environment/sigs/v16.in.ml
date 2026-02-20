@@ -111,6 +111,8 @@ module type T = sig
 
   module Context_hash : [%sig "v16/context_hash.mli"]
 
+  module Implicit_hash : [%sig "v16/implicit_hash.mli"]
+
   module Sapling : [%sig "v16/sapling.mli"]
 
   module Timelock : [%sig "v16/timelock.mli"]

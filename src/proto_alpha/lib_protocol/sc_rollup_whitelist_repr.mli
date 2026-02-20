@@ -23,7 +23,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = Signature.Public_key_hash.t list
+type t = Sc_rollup_repr.Staker.t list
 
 val encoding : t Data_encoding.t
 

@@ -1248,10 +1248,10 @@ let pending_applied_operations_of_source (cctxt : #full) chain src :
            (fun acc (_oph, {protocol_data = Operation_data {contents; _}; _}) ->
              match contents with
              | Single (Manager_operation {source; _} as _op)
-               when Signature.Public_key_hash.equal source src ->
+               when Implicit_hash.equal source src ->
                  Contents_list contents :: acc
              | Cons (Manager_operation {source; _}, _rest) as _op
-               when Signature.Public_key_hash.equal source src ->
+               when Implicit_hash.equal source src ->
                  Contents_list contents :: acc
              | _ -> acc)
            []
@@ -1391,7 +1391,7 @@ let replace_operation (type kind) (cctxt : #full) chain source
             cctxt#error
               "Cannot replace! No validated manager operation found for %a in \
                mempool@."
-              Signature.Public_key_hash.pp
+              Implicit_hash.pp
               source
           in
           exit 1
@@ -1400,7 +1400,7 @@ let replace_operation (type kind) (cctxt : #full) chain source
             cctxt#error
               "More than one validated manager operation found for %a in \
                mempool. Found %d operations.@."
-              Signature.Public_key_hash.pp
+              Implicit_hash.pp
               source
               (List.length l)
           in
@@ -1434,7 +1434,7 @@ let apply_specified_options counter op source fee gas_limit storage_limit =
 let rec build_contents : type kind.
     Manager_counter.t ->
     kind Annotated_manager_operation.annotated_list ->
-    public_key_hash ->
+    Implicit_hash.t ->
     Tez.t Limit.t ->
     Gas.Arith.integral Limit.t ->
     Z.t Limit.t ->

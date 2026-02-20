@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type credit_info = {pkh : Signature.public_key_hash; credit : Z.t; stake : Z.t}
+type credit_info = {pkh : Implicit_hash.t; credit : Z.t; stake : Z.t}
 
 let select_bakers_at_cycle_end ctxt ~target_cycle =
   let open Lwt_result_syntax in
@@ -34,9 +34,8 @@ let select_bakers_at_cycle_end ctxt ~target_cycle =
       stakes_pkh
   in
 
-  let rec loop i (credit_list : credit_info list)
-      (acc : Signature.public_key_hash list) :
-      credit_info list * Signature.public_key_hash list =
+  let rec loop i (credit_list : credit_info list) (acc : Implicit_hash.t list) :
+      credit_info list * Implicit_hash.t list =
     if Compare.Int.(i >= nb_slots) then
       let bakers = List.rev acc in
       (credit_list, bakers)

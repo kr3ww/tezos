@@ -526,6 +526,7 @@ let join_keys keys1_opt keys2 =
   | Some (_, _, Some _), _ -> keys1_opt
   | _ -> Some keys2
 
+(* TODO: public_key_hash should be other kind of hashes, in a functorized module *)
 module Make (Signature : Signature_S) :
   S
     with type public_key_hash := Signature.Public_key_hash.t

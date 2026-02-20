@@ -57,6 +57,7 @@ module type T = sig
        and module Context.Proof = Environment_context.Context.Proof
        and type Context_binary.t = Tezos_context_memory.Context_binary.t
        and type Context_binary.tree = Tezos_context_memory.Context_binary.tree
+       and type Implicit_hash.t = Tezos_crypto.Hashed.Implicit_hash.t
        and type Protocol_hash.t = Protocol_hash.t
        and type Time.t = Time.Protocol.t
        and type Operation.shell_header = Operation.shell_header

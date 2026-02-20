@@ -22,6 +22,5 @@ module H =
     end)
 
 include H
-include Path_encoding.Make_hex (H)
 
 let () = Base58.check_encoded_prefix b58check_encoding "tzx" 36

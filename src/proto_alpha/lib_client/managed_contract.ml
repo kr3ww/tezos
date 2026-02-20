@@ -249,6 +249,8 @@ let build_transaction_operation (cctxt : #full) ~chain ~block ~contract
   let* lambda =
     match destination with
     | Implicit destination when Entrypoint.is_default entrypoint ->
+        (* TODO do better *)
+        let destination = Implicit_hash.Internal_for_tests.to_pkh destination in
         return @@ build_lambda_for_transfer_to_implicit ~destination ~amount
     | Implicit _ ->
         cctxt#error

@@ -409,7 +409,7 @@ type unit_test_optional = {
   now : Script_timestamp.t option;
   level : Script_int.n Script_int.num option;
   sender : Contract.t option;
-  source : Signature.public_key_hash option;
+  source : Implicit_hash.t option;
   chain_id : Chain_id.t option;
   self : Contract_hash.t option;
   parameter : Script.expr option;
@@ -477,10 +477,11 @@ let parse_nat node ~error =
 let parse_key_hash node ~error =
   match node with
   | Micheline.String (_loc, s) ->
-      record_trace_eval error @@ Signature.Public_key_hash.of_b58check s
+      record_trace_eval error @@ Environment.wrap_tzresult
+      @@ Implicit_hash.of_b58check s
   | Bytes (_loc, b) ->
       value_fe_err ~error
-      @@ Data_encoding.Binary.of_bytes_opt Signature.Public_key_hash.encoding b
+      @@ Data_encoding.Binary.of_bytes_opt Implicit_hash.encoding b
   | _ -> Result_syntax.tzfail @@ error ()
 
 let parse_address node ~error =

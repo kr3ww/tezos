@@ -628,6 +628,10 @@ let action_to_expr_generic ~loc =
   | Transfer {amount; destination; entrypoint; parameter_type; parameter} -> (
       match destination with
       | Implicit destination ->
+          (* TODO do better *)
+          let destination =
+            Implicit_hash.Internal_for_tests.to_pkh destination
+          in
           let* a =
             lambda_from_string
             @@ Managed_contract.build_lambda_for_transfer_to_implicit

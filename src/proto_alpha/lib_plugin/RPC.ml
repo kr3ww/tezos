@@ -1524,9 +1524,8 @@ module Scripts = struct
     in
     let sender_and_payer ~sender_opt ~payer_opt ~default_sender =
       match (sender_opt, payer_opt) with
-      | None, None ->
-          (Contract.Originated default_sender, Signature.Public_key_hash.zero)
-      | Some c, None -> (c, Signature.Public_key_hash.zero)
+      | None, None -> (Contract.Originated default_sender, Implicit_hash.zero)
+      | Some c, None -> (c, Implicit_hash.zero)
       | None, Some c -> (Contract.Implicit c, c)
       | Some sender, Some payer -> (sender, payer)
     in
@@ -3989,7 +3988,7 @@ let requested_levels ~default_level ctxt cycles levels =
 module Baking_rights = struct
   type t = {
     level : Raw_level.t;
-    delegate : public_key_hash;
+    delegate : Implicit_hash.t;
     consensus_key : public_key_hash;
     round : Round.t;
     timestamp : Timestamp.t option;
@@ -4004,7 +4003,7 @@ module Baking_rights = struct
         {level; delegate; consensus_key; round; timestamp})
       (obj5
          (req "level" Raw_level.encoding)
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "round" Round.encoding)
          (opt "estimated_time" Timestamp.encoding)
          (req "consensus_key" Signature.Public_key_hash.encoding))
@@ -4019,7 +4018,7 @@ module Baking_rights = struct
     type baking_rights_query = {
       levels : Raw_level.t list;
       cycle : Cycle.t option;
-      delegates : Signature.Public_key_hash.t list;
+      delegates : Implicit_hash.t list;
       consensus_keys : Signature.Public_key_hash.t list;
       max_round : int option;
       all : bool;
@@ -4031,8 +4030,7 @@ module Baking_rights = struct
           {levels; cycle; delegates; consensus_keys; max_round; all})
       |+ multi_field "level" Raw_level.rpc_arg (fun t -> t.levels)
       |+ opt_field "cycle" Cycle.rpc_arg (fun t -> t.cycle)
-      |+ multi_field "delegate" Signature.Public_key_hash.rpc_arg (fun t ->
-             t.delegates)
+      |+ multi_field "delegate" Implicit_hash.rpc_arg (fun t -> t.delegates)
       |+ multi_field "consensus_key" Signature.Public_key_hash.rpc_arg (fun t ->
              t.consensus_keys)
       |+ opt_field "max_round" RPC_arg.uint (fun t -> t.max_round)
@@ -4117,13 +4115,10 @@ module Baking_rights = struct
     List.rev @@ fst
     @@ List.fold_left
          (fun (acc, previous) r ->
-           if
-             Signature.Public_key_hash.Set.exists
-               (Signature.Public_key_hash.equal r.delegate)
-               previous
+           if Implicit_hash.Set.exists (Implicit_hash.equal r.delegate) previous
            then (acc, previous)
-           else (r :: acc, Signature.Public_key_hash.Set.add r.delegate previous))
-         ([], Signature.Public_key_hash.Set.empty)
+           else (r :: acc, Implicit_hash.Set.add r.delegate previous))
+         ([], Implicit_hash.Set.empty)
          rights
 
   let register () =
@@ -4161,9 +4156,7 @@ module Baking_rights = struct
           | [] -> rights
           | _ :: _ as delegates ->
               let is_requested p =
-                List.exists
-                  (Signature.Public_key_hash.equal p.delegate)
-                  delegates
+                List.exists (Implicit_hash.equal p.delegate) delegates
               in
               List.filter is_requested rights
         in
@@ -4192,7 +4185,7 @@ end
 
 module Attestation_rights = struct
   type delegate_rights = {
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_hash.t;
     consensus_key : Signature.Public_key_hash.t;
     first_slot : Slot.t;
     attesting_power : int;
@@ -4212,7 +4205,7 @@ module Attestation_rights = struct
       (fun (delegate, first_slot, attesting_power, consensus_key) ->
         {delegate; first_slot; attesting_power; consensus_key})
       (obj4
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "first_slot" Slot.encoding)
          (req "attesting_power" uint16)
          (req "consensus_key" Signature.Public_key_hash.encoding))
@@ -4237,7 +4230,7 @@ module Attestation_rights = struct
     type attestation_rights_query = {
       levels : Raw_level.t list;
       cycle : Cycle.t option;
-      delegates : Signature.Public_key_hash.t list;
+      delegates : Implicit_hash.t list;
       consensus_keys : Signature.Public_key_hash.t list;
     }
 
@@ -4247,8 +4240,7 @@ module Attestation_rights = struct
           {levels; cycle; delegates; consensus_keys})
       |+ multi_field "level" Raw_level.rpc_arg (fun t -> t.levels)
       |+ opt_field "cycle" Cycle.rpc_arg (fun t -> t.cycle)
-      |+ multi_field "delegate" Signature.Public_key_hash.rpc_arg (fun t ->
-             t.delegates)
+      |+ multi_field "delegate" Implicit_hash.rpc_arg (fun t -> t.delegates)
       |+ multi_field "consensus_key" Signature.Public_key_hash.rpc_arg (fun t ->
              t.consensus_keys)
       |> seal
@@ -4348,9 +4340,7 @@ module Attestation_rights = struct
             List.exists
               (Signature.Public_key_hash.equal p.consensus_key)
               q.consensus_keys
-            || List.exists
-                 (Signature.Public_key_hash.equal p.delegate)
-                 q.delegates
+            || List.exists (Implicit_hash.equal p.delegate) q.delegates
           in
           List.filter_map
             (fun rights_at_level ->

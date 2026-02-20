@@ -57,6 +57,7 @@ module type T = sig
        and module Context.Proof = Environment_context.Context.Proof
        and type Context_binary.t = Tezos_context_memory.Context_binary.t
        and type Context_binary.tree = Tezos_context_memory.Context_binary.tree
+       and type Implicit_hash.t = Tezos_crypto.Hashed.Implicit_hash.t
        and type Protocol_hash.t = Protocol_hash.t
        and type Time.t = Time.Protocol.t
        and type Operation.shell_header = Operation.shell_header
@@ -869,6 +870,39 @@ struct
   module Operation_list_hash = Operation_list_hash
   module Operation_list_list_hash = Operation_list_list_hash
   module Context_hash = Context_hash
+
+  module Implicit_hash = struct
+    include Tezos_crypto.Hashed.Implicit_hash
+    (* Redefine the shell errors as a protocol errors. *)
+
+    type Error_core.error +=
+      | Invalid_implicit_hash_notation of string (* `Permanent *)
+
+    let () =
+      let open Data_encoding in
+      Error_monad.register_error_kind
+        `Permanent
+        ~id:"contract.invalid_implicit_hash_notation"
+        ~title:"Invalid implicit hash notation"
+        ~pp:(fun ppf x ->
+          Format.fprintf ppf "Invalid implicit hash notation %S" x)
+        ~description:
+          "A malformed contract notation was given to an RPC or in a script."
+        (obj1 (req "notation" (string' Plain)))
+        (function Invalid_implicit_hash_notation loc -> Some loc | _ -> None)
+        (fun loc -> Invalid_implicit_hash_notation loc)
+
+    let wrap_error = function
+      | Ok v -> Ok v
+      | Error
+          (Tezos_crypto.Hashed.Implicit_hash.Invalid_implicit_hash_notation s
+          :: _) ->
+          Error [Invalid_implicit_hash_notation s]
+      | _ -> (* unreachable *) assert false
+
+    let of_b58check s = wrap_error @@ of_b58check s
+  end
+
   module Protocol_hash = Protocol_hash
   module Blake2B = Tezos_crypto.Blake2B
   module Fitness = Fitness

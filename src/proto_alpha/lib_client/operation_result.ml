@@ -191,11 +191,7 @@ let pp_manager_operation_content (type kind) source ppf
       match delegate with
       | None -> Format.fprintf ppf "@,No delegate for this contract"
       | Some delegate ->
-          Format.fprintf
-            ppf
-            "@,Delegate: %a"
-            Signature.Public_key_hash.pp
-            delegate)
+          Format.fprintf ppf "@,Delegate: %a" Implicit_hash.pp delegate)
   | Reveal {public_key = key; proof} ->
       Format.fprintf
         ppf
@@ -218,7 +214,7 @@ let pp_manager_operation_content (type kind) source ppf
       Format.fprintf ppf "Delegation:@,Contract: %a@,To: " Contract.pp source ;
       match delegate_opt with
       | None -> Format.pp_print_string ppf "nobody"
-      | Some delegate -> Signature.Public_key_hash.pp ppf delegate)
+      | Some delegate -> Implicit_hash.pp ppf delegate)
   | Register_global_constant {value} ->
       Format.fprintf
         ppf
@@ -364,7 +360,7 @@ let pp_manager_operation_content (type kind) source ppf
         "Smart rollup bond retrieval:@,Address: %a@,Staker: %a"
         Sc_rollup.Address.pp
         sc_rollup
-        Signature.Public_key_hash.pp
+        Sc_rollup.Staker.pp
         staker
   | Dal_publish_commitment operation ->
       Format.fprintf
@@ -972,7 +968,7 @@ let pp_manager_operation_result ppf
       Manager_operation_result
         {balance_updates; operation_result; internal_operation_results} ) =
   Format.fprintf ppf "@[<v 2>Manager signed operations:" ;
-  Format.fprintf ppf "@,From: %a" Signature.Public_key_hash.pp source ;
+  Format.fprintf ppf "@,From: %a" Implicit_hash.pp source ;
   Format.fprintf ppf "@,Fee to the baker: %s%a" tez_sym Tez.pp fee ;
   Format.fprintf ppf "@,Expected counter: %a" Manager_counter.pp counter ;
   Format.fprintf ppf "@,Gas limit: %a" Gas.Arith.pp_integral gas_limit ;
@@ -1172,7 +1168,7 @@ let pp_contents_and_result : type kind.
            Period: %ld@,\
            Protocols:@,\
           \  @[<v 0>%a@]@]"
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           source
           period
           (Format.pp_print_list Protocol_hash.pp)
@@ -1181,7 +1177,7 @@ let pp_contents_and_result : type kind.
         Format.fprintf
           ppf
           "@[<v 2>Ballot:@,From: %a@,Period: %ld@,Protocol: %a@,Vote: %a@]"
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           source
           period
           Protocol_hash.pp
@@ -1199,9 +1195,9 @@ let pp_contents_and_result : type kind.
            Destination: %a%s%a@]"
           Signature.Public_key_hash.pp
           consensus_key
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           delegate
-          Signature.Public_key_hash.pp
+          Implicit_hash.pp
           destination
           (if allocated_destination_contract then " (allocated)" else "")
           pp_balance_updates

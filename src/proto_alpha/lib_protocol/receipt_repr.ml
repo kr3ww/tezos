@@ -86,12 +86,8 @@ type 'token balance =
   | Dal_attesting_rewards : Tez_repr.t balance
   | Storage_fees : Tez_repr.t balance
   | Double_signing_punishments : Tez_repr.t balance
-  | Lost_attesting_rewards :
-      Signature.Public_key_hash.t * bool * bool
-      -> Tez_repr.t balance
-  | Lost_dal_attesting_rewards :
-      Signature.Public_key_hash.t
-      -> Tez_repr.t balance
+  | Lost_attesting_rewards : Implicit_hash.t * bool * bool -> Tez_repr.t balance
+  | Lost_dal_attesting_rewards : Implicit_hash.t -> Tez_repr.t balance
   | Liquidity_baking_subsidies : Tez_repr.t balance
   | Burned : Tez_repr.t balance
   | Commitments : Blinded_public_key_hash.t -> Tez_repr.t balance
@@ -156,13 +152,13 @@ let compare_balance : type token1 token2.
           Cycle_repr.compare cya cyb)
   | Lost_attesting_rewards (pkha, pa, ra), Lost_attesting_rewards (pkhb, pb, rb)
     ->
-      let c = Signature.Public_key_hash.compare pkha pkhb in
+      let c = Implicit_hash.compare pkha pkhb in
       if is_not_zero c then c
       else
         let c = Compare.Bool.compare pa pb in
         if is_not_zero c then c else Compare.Bool.compare ra rb
   | Lost_dal_attesting_rewards pkha, Lost_dal_attesting_rewards pkhb ->
-      Signature.Public_key_hash.compare pkha pkhb
+      Implicit_hash.compare pkha pkhb
   | Commitments bpkha, Commitments bpkhb ->
       Blinded_public_key_hash.compare bpkha bpkhb
   | Frozen_bonds (ca, ra), Frozen_bonds (cb, rb) ->
@@ -354,7 +350,7 @@ let balance_and_update_encoding =
            (obj5
               (req "kind" (constant "burned"))
               (req "category" (constant "lost attesting rewards"))
-              (req "delegate" Signature.Public_key_hash.encoding)
+              (req "delegate" Implicit_hash.encoding)
               (req "participation" Data_encoding.bool)
               (req "revelation" Data_encoding.bool))
            (function
@@ -495,7 +491,7 @@ let balance_and_update_encoding =
            (obj3
               (req "kind" (constant "burned"))
               (req "category" (constant "lost DAL attesting rewards"))
-              (req "delegate" Signature.Public_key_hash.encoding))
+              (req "delegate" Implicit_hash.encoding))
            (function
              | Lost_dal_attesting_rewards delegate -> Some ((), (), delegate)
              | _ -> None)
