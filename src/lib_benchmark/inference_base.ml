@@ -309,13 +309,84 @@ module S = struct
       Format.printf "finale weights %a@." pp_vec (vector_of_array final_weights) ;
       Array.map (fun x -> [|x|]) final_weights |> matrix_of_array_array
 
+    (** Soft-thresholding operator: [S(z, t) = sign(z) * max(|z| - t, 0)].
+        This is the proximal operator for the L1 penalty, giving the
+        closed-form solution for each one-dimensional Lasso subproblem
+        in coordinate descent. *)
+    let soft_threshold z t =
+      if z > t then z -. t else if z < -.t then z +. t else 0.
+
+    (** Coordinate descent with soft-thresholding for the Lasso problem:
+        minimize [(1/2n)||y - Xw||^2 + alpha*||w||_1].
+
+        Each iteration cycles through features [j=0..p-1], solving the
+        one-dimensional subproblem for [w_j] in closed form using the
+        soft-thresholding operator. The residual vector is maintained
+        incrementally: before updating [w_j], we add back [X_j*w_j] to the
+        residuals, compute the optimal [w_j], then subtract [X_j*w_j].
+
+        No learning rate or input standardization is needed because each
+        coordinate update uses the exact closed-form solution, with the
+        [X_j^T*X_j] denominator naturally handling feature scaling.
+
+        When [positive=true], an additional [max(0, .)] clamp is applied
+        after soft-thresholding to enforce non-negative weights. *)
+    let fit_cd ~positive num_iter input output alpha =
+      let n = row_dim input in
+      let p = col_dim input in
+      let n_float = float_of_int n in
+      (* Extract y as a flat array for fast access *)
+      let y = Array.init n (fun i -> Matrix.get output (0, i)) in
+      (* Precompute X_j^T * X_j for each feature *)
+      let xtx =
+        Array.init p (fun j ->
+            let acc = ref 0. in
+            for i = 0 to n - 1 do
+              let xji = Matrix.get input (j, i) in
+              acc := !acc +. (xji *. xji)
+            done ;
+            !acc)
+      in
+      (* Initialize weights to zero *)
+      let w = Array.make p 0. in
+      (* Initialize residuals = y (since w=0, prediction=0) *)
+      let residuals = Array.copy y in
+      for _ = 1 to num_iter do
+        for j = 0 to p - 1 do
+          if xtx.(j) > 0. then (
+            (* Add back X_j * w_j to residuals *)
+            let old_wj = w.(j) in
+            if old_wj <> 0. then
+              for i = 0 to n - 1 do
+                residuals.(i) <-
+                  residuals.(i) +. (Matrix.get input (j, i) *. old_wj)
+              done ;
+            (* Compute z_j = X_j^T * residuals / xtx_j *)
+            let z = ref 0. in
+            for i = 0 to n - 1 do
+              z := !z +. (Matrix.get input (j, i) *. residuals.(i))
+            done ;
+            let z = !z /. xtx.(j) in
+            (* Apply soft-thresholding: S(z, alpha * n / xtx_j) *)
+            let new_wj = soft_threshold z (alpha *. n_float /. xtx.(j)) in
+            let new_wj = if positive then Float.max 0. new_wj else new_wj in
+            w.(j) <- new_wj ;
+            (* Subtract X_j * new_wj from residuals *)
+            if new_wj <> 0. then
+              for i = 0 to n - 1 do
+                residuals.(i) <-
+                  residuals.(i) -. (Matrix.get input (j, i) *. new_wj)
+              done)
+        done
+      done ;
+      Array.map (fun x -> [|x|]) w |> matrix_of_array_array
+
     let _lasso ~alpha ?(positive = false)
         ?(method_ = Projected_gradient_descent) ~input ~output () =
       match method_ with
       | Projected_gradient_descent ->
           fit_pgd ~positive 1000 input output alpha 0.01
-      | Coordinate_descent ->
-          fit_pgd ~positive 1000 input output alpha 0.01 (* placeholder *)
+      | Coordinate_descent -> fit_cd ~positive 1000 input output alpha
       | Simplified_positive_l1 ->
           fit_pgd ~positive 1000 input output alpha 0.01 (* placeholder *)
 
