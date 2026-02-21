@@ -49,6 +49,10 @@ Node
   not, the ``helpers/scripts/typecheck_data`` Michelson RPC can still
   be used. (MR :gl:`!20297`)
 
+- Fixed unformatted error messages appearing on stderr during node
+  shutdown caused by event emissions being cancelled mid-flight in
+  the P2P layer. (MR :gl:`!20895`)
+
 Client
 ------
 
