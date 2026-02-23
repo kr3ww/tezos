@@ -258,6 +258,7 @@ fn generate_struct_field_nom_read(field: &FieldEncoding) -> TokenStreamWithConst
                 Some(NomReadOverride::With(ref nom_read)) => {
                     TokenStreamWithConstraints::from(quote!(#nom_read))
                 }
+                Some(NomReadOverride::From { .. }) => todo!(),
                 None => generate_nom_read(&field_enc.encoding),
             };
             base.map_stream(|encoding| {

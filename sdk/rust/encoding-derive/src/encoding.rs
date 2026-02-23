@@ -32,20 +32,28 @@ pub struct FieldEncoding<'a> {
 }
 
 #[derive(Debug)]
-pub enum BinWriteOverride {
+pub enum BinWriteOverride<'a> {
     With(syn::Path),
+    Into {
+        intermediate: Box<syn::Type>,
+        target: &'a syn::Type,
+    },
 }
 
 #[derive(Debug)]
-pub enum NomReadOverride {
+pub enum NomReadOverride<'a> {
     With(syn::Path),
+    From {
+        intermediate: Box<syn::Type>,
+        target: &'a syn::Type,
+    },
 }
 
 #[derive(Debug)]
 pub struct EncodedField<'a> {
     pub encoding: Encoding<'a>,
-    pub bin_write_override: Option<BinWriteOverride>,
-    pub nom_read_override: Option<NomReadOverride>,
+    pub bin_write_override: Option<BinWriteOverride<'a>>,
+    pub nom_read_override: Option<NomReadOverride<'a>>,
     pub reserve: Option<syn::Expr>,
 }
 

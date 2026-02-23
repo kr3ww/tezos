@@ -71,6 +71,10 @@ pub const BIN_WRITE_WITH: Symbol = Symbol("bin_write_with");
 pub const NOM_READ_WITH: Symbol = Symbol("nom_read_with");
 pub const WITH: Symbol = Symbol("with");
 
+pub const FROM: Symbol = Symbol("from");
+pub const INTO: Symbol = Symbol("into");
+pub const CONV: Symbol = Symbol("conv");
+
 impl PartialEq<Symbol> for Ident {
     fn eq(&self, word: &Symbol) -> bool {
         self == word.0

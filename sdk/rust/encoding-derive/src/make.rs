@@ -67,9 +67,10 @@ fn field_kind<'b>(meta: &[syn::Meta]) -> Option<FieldKind<'b>> {
     })
 }
 
-fn make_field_override(
+fn make_field_override<'a>(
+    ty: &'a syn::Type,
     meta: &mut Vec<syn::Meta>,
-) -> Result<(Option<BinWriteOverride>, Option<NomReadOverride>)> {
+) -> Result<(Option<BinWriteOverride<'a>>, Option<NomReadOverride<'a>>)> {
     if let Some(with) = find_attribute_with_param::<syn::Path>(meta, &symbol::WITH)? {
         let mut bin_write_path = with.param.clone();
         bin_write_path
@@ -79,17 +80,41 @@ fn make_field_override(
         nom_read_path
             .segments
             .push(syn::Ident::new("nom_read", with.span).into());
-        Ok((
-            Some(BinWriteOverride::With(bin_write_path)),
-            Some(NomReadOverride::With(nom_read_path)),
-        ))
+        let bin_write_override = BinWriteOverride::With(bin_write_path);
+        let nom_read_override = NomReadOverride::With(nom_read_path);
+        Ok((Some(bin_write_override), Some(nom_read_override)))
+    } else if let Some(conv) = find_attribute_with_param::<syn::Type>(meta, &symbol::CONV)? {
+        let bin_write_override = BinWriteOverride::Into {
+            intermediate: Box::new(conv.param.clone()),
+            target: ty,
+        };
+        let nom_read_override = NomReadOverride::From {
+            intermediate: Box::new(conv.param),
+            target: ty,
+        };
+        Ok((Some(bin_write_override), Some(nom_read_override)))
     } else {
-        Ok((
-            find_attribute_with_param::<syn::Path>(meta, &symbol::BIN_WRITE_WITH)?
-                .map(|a| BinWriteOverride::With(a.param)),
-            find_attribute_with_param::<syn::Path>(meta, &symbol::NOM_READ_WITH)?
-                .map(|a| NomReadOverride::With(a.param)),
-        ))
+        let bin_write_override =
+            if let Some(into_type) = find_attribute_with_param::<syn::Type>(meta, &symbol::INTO)? {
+                Some(BinWriteOverride::Into {
+                    intermediate: Box::new(into_type.param),
+                    target: ty,
+                })
+            } else {
+                find_attribute_with_param::<syn::Path>(meta, &symbol::BIN_WRITE_WITH)?
+                    .map(|a| BinWriteOverride::With(a.param))
+            };
+        let nom_read_override =
+            if let Some(from_type) = find_attribute_with_param::<syn::Type>(meta, &symbol::FROM)? {
+                Some(NomReadOverride::From {
+                    intermediate: Box::new(from_type.param),
+                    target: ty,
+                })
+            } else {
+                find_attribute_with_param::<syn::Path>(meta, &symbol::NOM_READ_WITH)?
+                    .map(|a| NomReadOverride::With(a.param))
+            };
+        Ok((bin_write_override, nom_read_override))
     }
 }
 
@@ -100,7 +125,7 @@ fn make_field(field: &syn::Field) -> Result<FieldEncoding> {
     let kind = match kind {
         Some(kind) => kind,
         None => {
-            let (bin_write_override, nom_read_override) = make_field_override(meta)?;
+            let (bin_write_override, nom_read_override) = make_field_override(&field.ty, meta)?;
             let encoding = make_type_encoding(&field.ty, meta)?;
             let encoding = make_bounded_encoding(meta, encoding)?;
             let reserve = get_attribute_with_param(meta, &symbol::RESERVE, true)?;

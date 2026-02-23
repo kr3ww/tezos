@@ -138,6 +138,7 @@ fn generate_struct_field_bin_write(
         Some(BinWriteOverride::With(ref bin_write)) => {
             TokenStreamWithConstraints::from(quote_spanned!(field_ident.span()=> #bin_write))
         }
+        Some(BinWriteOverride::Into { .. }) => todo!(),
         None => generate_bin_write(&field_enc.encoding),
     };
     field_bin_write.map_stream(|field_bin_write|
