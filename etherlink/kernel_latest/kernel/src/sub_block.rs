@@ -14,8 +14,10 @@ use crate::{
     block_in_progress::BlockInProgress,
     block_storage,
     chains::{
-        ChainConfigTrait, EvmChainConfig, TezlinkBlockConstants, TezosXBlockConstants,
+        tezos_operation_from_bytes, ChainConfigTrait, EvmChainConfig,
+        TezlinkBlockConstants, TezosXBlockConstants, TezosXTransaction,
         ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZLINK_SAFE_STORAGE_ROOT_PATH,
+        TEZOS_BLOCKS_PATH,
     },
     configuration::{fetch_configuration, fetch_pure_evm_config},
     error::{Error, StorageError},
@@ -48,6 +50,9 @@ use tezos_tracing::trace_kernel;
 const SINGLE_TX_EXECUTION_INPUT: RefPath =
     RefPath::assert_from(b"/evm/world_state/single_tx/input_tx");
 
+const SINGLE_TEZOS_OP_INPUT: RefPath =
+    RefPath::assert_from(b"/evm/world_state/single_tezos_op/input");
+
 const ASSEMBLE_BLOCK_INPUT: RefPath =
     RefPath::assert_from(b"/evm/world_state/assemble_block/input");
 
@@ -77,6 +82,42 @@ impl Decodable for SingleTxExecutionInput {
         let block_number = decode_field_u256_le(&next(&mut it)?, "Block number")?;
         Ok(SingleTxExecutionInput {
             tx,
+            timestamp,
+            block_number,
+        })
+    }
+}
+
+pub struct SingleTezosOperationInput {
+    pub op: Vec<u8>,
+    pub tx_hash: H256,
+    pub timestamp: Timestamp,
+    pub block_number: U256,
+}
+
+impl Encodable for SingleTezosOperationInput {
+    fn rlp_append(&self, stream: &mut rlp::RlpStream) {
+        stream.begin_list(4);
+        stream.append(&self.op);
+        stream.append(&self.tx_hash);
+        append_timestamp(stream, self.timestamp);
+        stream.append(&self.block_number);
+    }
+}
+
+impl Decodable for SingleTezosOperationInput {
+    fn decode(decoder: &rlp::Rlp) -> Result<Self, rlp::DecoderError> {
+        if decoder.item_count()? != 4 {
+            return Err(rlp::DecoderError::RlpIncorrectListLen);
+        }
+        let mut it = decoder.iter();
+        let op: Vec<u8> = decode_field(&next(&mut it)?, "op")?;
+        let tx_hash: H256 = decode_field(&next(&mut it)?, "tx_hash")?;
+        let timestamp = decode_timestamp(&next(&mut it)?)?;
+        let block_number = decode_field_u256_le(&next(&mut it)?, "Block number")?;
+        Ok(SingleTezosOperationInput {
+            op,
+            tx_hash,
             timestamp,
             block_number,
         })
@@ -132,6 +173,20 @@ pub fn read_single_tx_execution_input<Host: Runtime>(
         Ok(bytes) => {
             let input = SingleTxExecutionInput::from_rlp_bytes(&bytes)?;
             host.store_delete(&SINGLE_TX_EXECUTION_INPUT)?;
+            Ok(Some(input))
+        }
+        Err(RuntimeError::PathNotFound) => Ok(None),
+        Err(err) => Err(err.into()),
+    }
+}
+
+pub fn read_single_tezos_operation_input<Host: Runtime>(
+    host: &mut Host,
+) -> Result<Option<SingleTezosOperationInput>, Error> {
+    match host.store_read_all(&SINGLE_TEZOS_OP_INPUT) {
+        Ok(bytes) => {
+            let input = SingleTezosOperationInput::from_rlp_bytes(&bytes)?;
+            host.store_delete(&SINGLE_TEZOS_OP_INPUT)?;
             Ok(Some(input))
         }
         Err(RuntimeError::PathNotFound) => Ok(None),
@@ -252,7 +307,7 @@ pub fn handle_run_transaction<Host: Runtime>(
                 cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
                 tezos_parent_hash: crate::block_storage::read_current_hash(
                     &safe_host,
-                    &crate::chains::TEZOS_BLOCKS_PATH,
+                    &TEZOS_BLOCKS_PATH,
                 )
                 .unwrap_or_else(|_| {
                     H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
@@ -285,6 +340,117 @@ pub fn handle_run_transaction<Host: Runtime>(
                 &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 &block_in_progress.cumulative_receipts,
             )?;
+            Ok(())
+        }
+    }
+}
+
+#[trace_kernel]
+pub fn handle_run_tezos_operation<Host: Runtime>(
+    host: &mut Host,
+    input_data: SingleTezosOperationInput,
+) -> Result<(), anyhow::Error> {
+    let __attrs = [
+        (
+            "etherlink.transaction.hash".to_string(),
+            tezos_evm_logging::OTelAttrValue::String(format!(
+                "{}",
+                revm::primitives::B256::from(input_data.tx_hash.0)
+            )),
+        ),
+        (
+            "etherlink.block.number".to_string(),
+            tezos_evm_logging::OTelAttrValue::Int(
+                input_data.block_number.try_into().unwrap_or_default(),
+            ),
+        ),
+        (
+            "etherlink.sbl".to_string(),
+            tezos_evm_logging::OTelAttrValue::Bool(true),
+        ),
+    ];
+    __trace_kernel_add_attrs!(host, __attrs);
+
+    let config = get_evm_config(host)?;
+    let block_constants =
+        block_constants(host, &config, input_data.timestamp, input_data.block_number)?;
+    let sequencer_pool_address = (block_constants.evm_runtime_block_constants.coinbase
+        != H160::default())
+    .then_some(block_constants.evm_runtime_block_constants.coinbase);
+
+    let mut safe_host = SafeStorage {
+        host,
+        world_states: config
+            .storage_root_paths()
+            .into_iter()
+            .map(OwnedPath::from)
+            .collect(),
+    };
+    let registry = RegistryImpl::new(config.get_chain_id());
+    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
+
+    let mut block_in_progress = match crate::storage::read_block_in_progress(&safe_host)?
+    {
+        Some(bip) => {
+            if input_data.block_number != bip.number {
+                return Err(anyhow!(
+                    "Critical: Tezos operation and BIP block numbers do not match"
+                ));
+            }
+            bip
+        }
+        None => {
+            safe_host.start()?;
+
+            BlockInProgress {
+                number: input_data.block_number,
+                tx_queue: VecDeque::new(),
+                valid_txs: Vec::new(),
+                delayed_txs: Vec::new(),
+                cumulative_gas: U256::zero(),
+                index: 0,
+                ethereum_parent_hash: read_current_block_hash(&safe_host)?,
+                logs_bloom: Bloom::default(),
+                logs_offset: 0,
+                timestamp: input_data.timestamp,
+                base_fee_per_gas: block_constants
+                    .evm_runtime_block_constants
+                    .base_fee_per_gas(),
+                cumulative_execution_gas: U256::zero(),
+                cumulative_receipts: Vec::new(),
+                cumulative_tx_objects: Vec::new(),
+                cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
+                tezos_parent_hash: crate::block_storage::read_current_hash(
+                    &safe_host,
+                    &TEZOS_BLOCKS_PATH,
+                )
+                .unwrap_or_else(|_| {
+                    H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
+                }),
+            }
+        }
+    };
+
+    let tezlink_op = tezos_operation_from_bytes(&input_data.op)?;
+    block_in_progress.repush_tx(TezosXTransaction::Tezos(tezlink_op));
+
+    let result = compute(
+        &mut safe_host,
+        &registry,
+        &config,
+        &outbox_queue,
+        &mut block_in_progress,
+        &block_constants,
+        sequencer_pool_address,
+        None,
+    )?;
+
+    match result {
+        BlockInProgressComputationResult::RebootNeeded => Err(anyhow!(
+            "Critical: Reboot is required by a single Tezos operation execution"
+        )),
+        BlockInProgressComputationResult::Finished { .. } => {
+            storage::store_block_in_progress(&mut safe_host, &block_in_progress)?;
             Ok(())
         }
     }

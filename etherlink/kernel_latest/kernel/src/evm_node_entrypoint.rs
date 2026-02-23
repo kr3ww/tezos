@@ -93,6 +93,53 @@ where
 
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
+pub extern "C" fn single_tezos_execution() {
+    let mut sdk_host = unsafe { RollupHost::new() };
+    single_tezos_execution_fn(&mut sdk_host, WasmInternalHost());
+}
+
+#[allow(dead_code)]
+pub fn single_tezos_execution_fn<Host, I>(host: &mut Host, internal: I)
+where
+    Host: tezos_smart_rollup_host::runtime::Runtime,
+    I: InternalRuntime,
+{
+    let mut host: KernelHost<Host, &mut Host, I> = KernelHost::init(host, internal);
+    let tezos_input = match sub_block::read_single_tezos_operation_input(&mut host) {
+        Ok(Some(input)) => input,
+        Ok(None) => {
+            log!(
+                host,
+                Error,
+                "No single Tezos operation execution input found in storage"
+            );
+            return;
+        }
+        Err(err) => {
+            log!(
+                host,
+                Error,
+                "Error while reading single Tezos operation execution input: {:?}",
+                err
+            );
+            return;
+        }
+    };
+    match sub_block::handle_run_tezos_operation(&mut host, tezos_input) {
+        Ok(()) => (),
+        Err(err) => {
+            log!(
+                host,
+                Error,
+                "Error during single Tezos operation execution: {:?}",
+                err
+            );
+        }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
 pub extern "C" fn assemble_block() {
     let mut sdk_host = unsafe { RollupHost::new() };
     assemble_block_fn(&mut sdk_host, WasmInternalHost());

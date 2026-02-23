@@ -705,7 +705,7 @@ impl EvmChainConfig {
 const TEZLINK_SIMULATION_RESULT_PATH: RefPath =
     RefPath::assert_from(b"/tezlink/simulation_result");
 
-fn tezos_operation_from_bytes(bytes: &[u8]) -> anyhow::Result<TezlinkOperation> {
+pub fn tezos_operation_from_bytes(bytes: &[u8]) -> anyhow::Result<TezlinkOperation> {
     let operation = Operation::nom_read_exact(bytes).map_err(|decode_error| {
         error::Error::NomReadError(format!("{decode_error:?}"))
     })?;
