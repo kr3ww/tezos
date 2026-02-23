@@ -229,16 +229,14 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
 
   let* () =
     when_ sandbox @@ fun () ->
-    let*! {next_blueprint_number; storage_version; _} =
-      Evm_context.head_info ()
-    in
+    let*! {storage_version; _} = Evm_context.head_info () in
     let* pk =
       Batch.call
         ~timeout:config.rpc_timeout
         ~keep_alive:config.keep_alive
         (module Rpc_encodings.Sequencer)
         ~evm_node_endpoint
-        (Block_parameter (Number next_blueprint_number))
+        (Block_parameter Latest)
     in
     Evm_context.patch_state
       ~key:(Durable_storage_path.sequencer_key ~storage_version)
