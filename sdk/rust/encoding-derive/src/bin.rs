@@ -98,38 +98,28 @@ fn generate_number_bin_write(num: &str, span: Span) -> TokenStream {
 }
 
 fn generate_struct_bin_write(encoding: &StructEncoding) -> TokenStreamWithConstraints {
-    let fields_with_encoding = encoding
+    let mut constraints = Punctuated::new();
+    let field_stmts: Vec<_> = encoding
         .fields
         .iter()
-        .filter(|f| matches!(f.kind, FieldKind::Encoded(_)));
-    let field = fields_with_encoding.clone().map(|f| f.name);
-    let field_name = fields_with_encoding
-        .clone()
-        .map(|f| format!("{}::{}", encoding.name, f.name));
-    let mut constraints = Punctuated::new();
-    let field_bin_write = fields_with_encoding.map(|f| {
-        let field_enc = match &f.kind {
-            FieldKind::Encoded(enc) => enc,
-            _ => unreachable!("fields_with_encoding all have Encoded kind"),
-        };
-        let TokenStreamWithConstraints {
-            stream,
-            constraints: field_constraints,
-        } = if let Some(ref bin_write) = field_enc.bin_write_with {
-            TokenStreamWithConstraints::from(quote_spanned!(f.name.span()=> #bin_write))
-        } else {
-            generate_struct_field_bin_write(&field_enc.encoding)
-        };
-        constraints.extend(field_constraints);
-        stream
-    });
+        .filter_map(|FieldEncoding { name, kind }| {
+            if let FieldKind::Encoded(field_enc) = kind {
+                let TokenStreamWithConstraints {
+                    stream,
+                    constraints: field_constraints,
+                } = generate_struct_field_bin_write(encoding.name, name, field_enc);
+                constraints.extend(field_constraints);
+                Some(stream)
+            } else {
+                None
+            }
+        })
+        .collect();
     TokenStreamWithConstraints {
         stream: quote_spanned! {
             encoding.name.span()=>
                 |data: &Self, out: &mut Vec<u8>| {
-                    #(
-                        tezos_data_encoding::enc::field(#field_name, #field_bin_write)(&data.#field, out)?;
-                    )*
+                    #(#field_stmts)*
                     Ok(())
                 }
         },
@@ -137,8 +127,22 @@ fn generate_struct_bin_write(encoding: &StructEncoding) -> TokenStreamWithConstr
     }
 }
 
-fn generate_struct_field_bin_write(encoding: &Encoding) -> TokenStreamWithConstraints {
-    generate_bin_write(encoding)
+fn generate_struct_field_bin_write(
+    encoding_name: &syn::Ident,
+    field_name: &syn::Ident,
+    field_enc: &EncodedField,
+) -> TokenStreamWithConstraints {
+    let field_ident = field_name;
+    let field_name = format!("{encoding_name}::{field_name}");
+    let field_bin_write = if let Some(ref bin_write) = field_enc.bin_write_with {
+        TokenStreamWithConstraints::from(quote_spanned!(field_ident.span()=> #bin_write))
+    } else {
+        generate_bin_write(&field_enc.encoding)
+    };
+    field_bin_write.map_stream(|field_bin_write|
+        quote_spanned!(field_ident.span()=>
+            tezos_data_encoding::enc::field(#field_name, #field_bin_write)(&data.#field_ident, out)?;
+    ))
 }
 
 fn generate_enum_bin_write(encoding: &EnumEncoding) -> TokenStreamWithConstraints {
