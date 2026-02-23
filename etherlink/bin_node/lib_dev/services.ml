@@ -227,6 +227,7 @@ let get_block_by_number ~full_transaction_object block_param
   let* (Ethereum_types.Qty n) =
     Rollup_node_rpc.block_param_to_block_number
       ~chain_family:L2_types.EVM
+      ~use_tez_hash_column:false
       (Block_parameter block_param)
   in
   Rollup_node_rpc.Etherlink_block_storage.nth_block ~full_transaction_object n
@@ -237,6 +238,7 @@ let get_block_receipts block_param
   let* (Ethereum_types.Qty n) =
     Rollup_node_rpc.block_param_to_block_number
       ~chain_family:L2_types.EVM
+      ~use_tez_hash_column:false
       (Block_parameter block_param)
   in
   Rollup_node_rpc.Etherlink_block_storage.block_receipts n
@@ -1664,6 +1666,7 @@ let dispatch_request (type f) ~websocket
               let* (Ethereum_types.Qty block_number) =
                 Backend_rpc.block_param_to_block_number
                   ~chain_family:L2_types.EVM
+                  ~use_tez_hash_column:false
                   (Block_parameter block_param)
               in
               let*! traces =
