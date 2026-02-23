@@ -99,7 +99,7 @@ fn generate_field_encoding(field: &FieldEncoding) -> Option<TokenStreamWithConst
     if let FieldKind::Encoded(encoding) = &field.kind {
         let name = field.name.to_string();
         let encoding_stream =
-            if encoding.bin_write_with.is_some() || encoding.nom_read_with.is_some() {
+            if encoding.bin_write_override.is_some() || encoding.nom_read_override.is_some() {
                 TokenStreamWithConstraints::from(quote_spanned!(
                     field.name.span()=> tezos_data_encoding::encoding::Encoding::Custom
                 ))
