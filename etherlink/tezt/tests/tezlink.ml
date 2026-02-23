@@ -1474,28 +1474,21 @@ let test_contract_storage_normalization =
     ~bootstrap_accounts:[Constant.bootstrap1]
     ~bootstrap_contracts:[contract]
   @@ fun {sandbox = sequencer; _} ->
+  let* mockup_client = Client.init_mockup ~protocol:Alpha () in
   let* client = client sequencer in
-  let foreign_endpoint =
-    {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"}
-  in
-  let endpoint = Client.(Foreign_endpoint foreign_endpoint) in
   let address_readable = sf "%S" Constant.bootstrap1.public_key_hash in
   let* address_optimized =
     Client.normalize_data
       ~mode:Optimized
       ~data:address_readable
       ~typ:"address"
-      client
+      mockup_client
   in
   let address_optimized = String.trim address_optimized in
   Lwt_list.iter_s
     (fun (unparsing_mode, expected) ->
       let* storage =
-        Client.contract_storage
-          ~endpoint
-          ~unparsing_mode
-          contract.address
-          client
+        Client.contract_storage ~unparsing_mode contract.address client
       in
       Log.info
         "Checking contract storage using unparsing mode %s"
