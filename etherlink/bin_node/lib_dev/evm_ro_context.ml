@@ -355,7 +355,7 @@ struct
     Evm_store.use Ctxt.ctxt.store @@ fun conn ->
     Evm_store.L1_l2_finalized_levels.find conn ~l1_level
 
-  let block_param_to_block_number ~chain_family
+  let block_param_to_block_number ~chain_family ~use_tez_hash_column:_
       (block_param : Ethereum_types.Block_parameter.extended) =
     let open Lwt_result_syntax in
     let root = Durable_storage_path.root_of_chain_family chain_family in
@@ -766,18 +766,23 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
     module Tracer_etherlink =
       Tracer_sig.Make (Executor) (Etherlink_block_storage) (Tracer)
 
-    let block_param_to_block_number ~chain_family
+    let block_param_to_block_number ~chain_family ~use_tez_hash_column
         (block_param : Ethereum_types.Block_parameter.extended) =
       let open Lwt_result_syntax in
       match block_param with
       | Block_hash {hash; _} -> (
           Evm_store.use ctxt.store @@ fun conn ->
-          let* res = Evm_store.Blocks.find_number_of_hash conn hash in
+          let* res =
+            if use_tez_hash_column then
+              Evm_store.Blocks.find_number_of_tez_hash conn hash
+            else Evm_store.Blocks.find_number_of_hash conn hash
+          in
           match res with
           | Some number -> return number
           | None ->
               failwith "Missing block %a" Ethereum_types.pp_block_hash hash)
-      | param -> block_param_to_block_number ~chain_family param
+      | param ->
+          block_param_to_block_number ~chain_family ~use_tez_hash_column param
 
     module Tezlink_block_storage : Tezlink_block_storage_sig.S = struct
       let nth_block level =
@@ -800,7 +805,9 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
           include Backend.SimulatorBackend
 
           let block_param_to_block_number =
-            block_param_to_block_number ~chain_family:L2_types.Michelson
+            block_param_to_block_number
+              ~chain_family:L2_types.Michelson
+              ~use_tez_hash_column:false
         end)
         (Tezlink_block_storage)
 
@@ -825,7 +832,9 @@ let ro_backend ?evm_node_endpoint ctxt config : (module Services_backend_sig.S)
           include Backend.SimulatorBackend
 
           let block_param_to_block_number =
-            block_param_to_block_number ~chain_family:L2_types.Michelson
+            block_param_to_block_number
+              ~chain_family:L2_types.Michelson
+              ~use_tez_hash_column:true
         end)
         (Tezosx_block_storage)
   end)

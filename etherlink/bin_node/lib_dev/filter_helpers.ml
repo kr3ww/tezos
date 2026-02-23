@@ -92,6 +92,7 @@ let validate_range log_filter_config
       let get_block_number block_param =
         Rollup_node_rpc.block_param_to_block_number
           ~chain_family:L2_types.EVM
+          ~use_tez_hash_column:false
           (Block_parameter
              (Option.value ~default:Block_parameter.Latest block_param))
       in

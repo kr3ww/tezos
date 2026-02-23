@@ -21,6 +21,7 @@ module type S = sig
 
   val block_param_to_block_number :
     chain_family:_ L2_types.chain_family ->
+    use_tez_hash_column:bool ->
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity tzresult Lwt.t
 
@@ -104,6 +105,7 @@ module type Backend = sig
       block identified by [block_param]. *)
   val block_param_to_block_number :
     chain_family:_ L2_types.chain_family ->
+    use_tez_hash_column:bool ->
     Ethereum_types.Block_parameter.extended ->
     Ethereum_types.quantity tzresult Lwt.t
 
@@ -151,7 +153,9 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
         include Backend.SimulatorBackend
 
         let block_param_to_block_number =
-          Backend.block_param_to_block_number ~chain_family:L2_types.Michelson
+          Backend.block_param_to_block_number
+            ~chain_family:L2_types.Michelson
+            ~use_tez_hash_column:true
       end)
       (Tezlink_block_storage)
 
@@ -161,7 +165,9 @@ module Make (Backend : Backend) (Executor : Evm_execution.S) : S = struct
         include Backend.SimulatorBackend
 
         let block_param_to_block_number =
-          Backend.block_param_to_block_number ~chain_family:L2_types.Michelson
+          Backend.block_param_to_block_number
+            ~chain_family:L2_types.Michelson
+            ~use_tez_hash_column:false
       end)
       (Tezlink_block_storage)
 
