@@ -286,3 +286,102 @@ mod custom_serde_with {
         );
     }
 }
+
+mod conv_attribute {
+    use super::*;
+    use tezos_data_encoding::enc;
+
+    /// Intermediate type that doubles a u16 on the wire.
+    /// Wire value = field value * 2.
+    struct Doubled(u16);
+
+    impl BinWriter for Doubled {
+        fn bin_write(&self, out: &mut Vec<u8>) -> enc::BinResult {
+            self.0.bin_write(out)
+        }
+    }
+
+    impl<'a> NomReader<'a> for Doubled {
+        fn nom_read(input: &'a [u8]) -> tezos_data_encoding::nom::NomResult<'a, Self> {
+            let (rest, v) = nom::number::complete::u16::<_, tezos_data_encoding::nom::NomError>(
+                nom::number::Endianness::Big,
+            )(input)?;
+            Ok((rest, Doubled(v)))
+        }
+    }
+
+    impl From<Doubled> for u16 {
+        fn from(d: Doubled) -> u16 {
+            d.0 / 2
+        }
+    }
+
+    impl From<&u16> for Doubled {
+        fn from(v: &u16) -> Doubled {
+            Doubled(v * 2)
+        }
+    }
+
+    #[derive(Debug, PartialEq, BinWriter, NomReader)]
+    struct ConvStruct {
+        #[encoding(conv = "Doubled")]
+        value: u16,
+        other: u8,
+    }
+
+    #[derive(Debug, PartialEq, NomReader)]
+    struct FromStruct {
+        #[encoding(from = "Doubled")]
+        value: u16,
+        other: u8,
+    }
+
+    #[derive(Debug, PartialEq, BinWriter)]
+    struct IntoStruct {
+        #[encoding(into = "Doubled")]
+        value: u16,
+        other: u8,
+    }
+
+    #[test]
+    fn test_conv_roundtrip() {
+        check_roundtrip(ConvStruct {
+            value: 21,
+            other: 7,
+        });
+    }
+
+    #[test]
+    fn test_conv_serialization() {
+        // value=21 should be serialized as Doubled(42), i.e. 42 as big-endian u16
+        check_serialization(
+            ConvStruct {
+                value: 21,
+                other: 7,
+            },
+            &[0, 42, 7],
+        );
+    }
+
+    #[test]
+    fn test_from_deserialization() {
+        // Wire bytes: Doubled(42) as u16 big-endian + other=7
+        let bytes = [0u8, 42, 7];
+        let (remaining, s) = FromStruct::nom_read(&bytes).expect("deserialization should succeed");
+        assert!(remaining.is_empty());
+        assert_eq!(s.value, 21);
+        assert_eq!(s.other, 7);
+    }
+
+    #[test]
+    fn test_into_serialization() {
+        // value=21 should be serialized as Doubled(42), i.e. 42 as big-endian u16
+        check_serialization(
+            IntoStruct {
+                value: 21,
+                other: 7,
+            },
+            &[0, 42, 7],
+        );
+    }
+}
