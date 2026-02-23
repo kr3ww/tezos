@@ -258,7 +258,23 @@ fn generate_struct_field_nom_read(field: &FieldEncoding) -> TokenStreamWithConst
                 Some(NomReadOverride::With(ref nom_read)) => {
                     TokenStreamWithConstraints::from(quote!(#nom_read))
                 }
-                Some(NomReadOverride::From { .. }) => todo!(),
+                Some(NomReadOverride::From {
+                    ref intermediate,
+                    ref target,
+                }) => {
+                    let mut constraints = Punctuated::new();
+                    constraints.push(
+                        parse_quote!(#intermediate: for<'a> tezos_data_encoding::nom::NomReader<'a>),
+                    );
+                    constraints.push(parse_quote!(#target: From<#intermediate>));
+                    TokenStreamWithConstraints {
+                        stream: quote!(nom::combinator::map(
+                            <#intermediate as tezos_data_encoding::nom::NomReader>::nom_read,
+                            <#intermediate as Into<#target>>::into
+                        )),
+                        constraints,
+                    }
+                }
                 None => generate_nom_read(&field_enc.encoding),
             };
             base.map_stream(|encoding| {

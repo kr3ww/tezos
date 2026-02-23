@@ -6,7 +6,7 @@
 use crate::constraints::{add_where_clauses, TokenStreamWithConstraints};
 use crate::encoding::*;
 use proc_macro2::{Span, TokenStream};
-use quote::quote_spanned;
+use quote::{quote, quote_spanned};
 use syn::{parse_quote, punctuated::Punctuated, spanned::Spanned};
 
 pub fn generate_bin_write_for_data(
@@ -134,11 +134,22 @@ fn generate_struct_field_bin_write(
 ) -> TokenStreamWithConstraints {
     let field_ident = field_name;
     let field_name = format!("{encoding_name}::{field_name}");
-    let field_bin_write = match field_enc.bin_write_override {
+    let field_bin_write = match &field_enc.bin_write_override {
         Some(BinWriteOverride::With(ref bin_write)) => {
             TokenStreamWithConstraints::from(quote_spanned!(field_ident.span()=> #bin_write))
         }
-        Some(BinWriteOverride::Into { .. }) => todo!(),
+        Some(BinWriteOverride::Into {
+            intermediate,
+            target,
+        }) => {
+            let mut constraints = Punctuated::new();
+            constraints.push(parse_quote!(#intermediate: tezos_data_encoding::enc::BinWriter));
+            constraints.push(parse_quote!(for<'__a> #intermediate: From<&'__a #target>));
+            TokenStreamWithConstraints {
+                stream: quote!(|field, out: &mut Vec<u8>| <#intermediate>::from(field).bin_write(out)),
+                constraints,
+            }
+        }
         None => generate_bin_write(&field_enc.encoding),
     };
     field_bin_write.map_stream(|field_bin_write|
