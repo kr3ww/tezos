@@ -123,6 +123,37 @@ let nlogm_model =
   let coeff = Free_variable.of_string "coeff" in
   Model.(make ~conv:conv2 (nlogm ~name ~intercept ~coeff))
 
+let nlogn_model =
+  let name = Namespace.(make root "test") "nlogn" in
+  let intercept = Free_variable.of_string "intercept" in
+  let coeff = Free_variable.of_string "coeff" in
+  Model.(make ~conv (nlogn ~name ~intercept ~coeff))
+
+let nsqrtn_model =
+  let name = Namespace.(make root "test") "nsqrtn" in
+  let intercept = Free_variable.of_string "intercept" in
+  let coeff = Free_variable.of_string "coeff" in
+  Model.(make ~conv (nsqrtn_const ~name ~intercept ~coeff))
+
+let bilinear_model =
+  let name = Namespace.(make root "test") "bilinear" in
+  let coeff1 = Free_variable.of_string "coeff1" in
+  let coeff2 = Free_variable.of_string "coeff2" in
+  Model.(make ~conv:conv2 (bilinear ~name ~coeff1 ~coeff2))
+
+let linear_sum_model =
+  let name = Namespace.(make root "test") "linear_sum" in
+  let intercept = Free_variable.of_string "intercept" in
+  let coeff = Free_variable.of_string "coeff" in
+  Model.(make ~conv:conv2 (linear_sum ~name ~intercept ~coeff))
+
+let n_plus_logm_model =
+  let name = Namespace.(make root "test") "n_plus_logm" in
+  let intercept = Free_variable.of_string "intercept" in
+  let linear_coeff = Free_variable.of_string "linear_coeff" in
+  let log_coeff = Free_variable.of_string "log_coeff" in
+  Model.(make ~conv:conv2 (n_plus_logm ~name ~intercept ~linear_coeff ~log_coeff))
+
 let methods =
   Inference.
     [
@@ -150,23 +181,39 @@ let methods =
 
 let functions =
   [
-    (* ("const", (fun _x -> 5.), constant_model);
-       ("double const", (fun _x -> 16.4), double_constant_model);
-       ("affine", (fun x -> 17. +. (0.42 *. x)), affine_model);
-       ("linear", (fun x -> 2.222 *. x), linear_model);
-         ("quadratic", (fun x -> 33. +. (0.042 *. x *. x)), quadratic_affine_model); *)
+    ("const", (fun _x -> 5.), constant_model);
+    ("double const", (fun _x -> 16.4), double_constant_model);
+    ("affine", (fun x -> 17. +. (0.42 *. x)), affine_model);
+    ("linear", (fun x -> 2.222 *. x), linear_model);
+    ("quadratic", (fun x -> 33. +. (0.042 *. x *. x)), quadratic_affine_model);
     ("negative const", (fun x -> -20. +. (0.012 *. x)), affine_model);
     ("negative const (2)", (fun x -> -40. +. (0.012 *. x)), affine_model);
     ("negative const(3)", (fun x -> -200. +. (0.012 *. x)), affine_model);
-    (* ("negative coeff", (fun x -> 2000. -. (0.012 *. x)), affine_model);
-       ("all negative", (fun x -> -20. -. (0.012 *. x)), affine_model); *)
+    ("negative coeff", (fun x -> 2000. -. (0.012 *. x)), affine_model);
+    ("all negative", (fun x -> -20. -. (0.012 *. x)), affine_model);
+    ("nlogn", (fun x -> 50. +. (3.5 *. x *. log (1. +. x))), nlogn_model);
+    ( "nsqrtn",
+      (fun x -> 12. +. (0.8 *. x *. sqrt x)),
+      nsqrtn_model );
+    ("large affine", (fun x -> 500. +. (100. *. x)), affine_model);
   ]
 
 let functions_2d =
-  [ (* ( "bilinear affine",
-       (fun x y -> 33.33 +. (0.2 *. x) +. (2.11 *. y)),
-       bilinear_affine_model );
-       ("nlogm", (fun x y -> 108.76 +. (9.101 *. x *. log (1. +. y))), nlogm_model); *) ]
+  [
+    ( "bilinear affine",
+      (fun x y -> 33.33 +. (0.2 *. x) +. (2.11 *. y)),
+      bilinear_affine_model );
+    ( "nlogm",
+      (fun x y -> 108.76 +. (9.101 *. x *. log (1. +. y))),
+      nlogm_model );
+    ("bilinear", (fun x y -> 1.5 *. x +. 3.0 *. y), bilinear_model);
+    ( "linear sum",
+      (fun x y -> 25. +. (0.5 *. (x +. y))),
+      linear_sum_model );
+    ( "n plus logm",
+      (fun x y -> 10. +. (2.5 *. x) +. (15. *. log (1. +. y))),
+      n_plus_logm_model );
+  ]
 
 let python_use =
   Pyinit.pyinit () ;
