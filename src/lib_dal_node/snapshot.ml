@@ -451,6 +451,296 @@ let get_slots_for_level ~proto_plugins ~slots level =
     ~default:(Stdlib.List.init proto_parameters.number_of_slots Fun.id)
     slots
 
+(** {1 Validation} *)
+
+(** Validate the skip-list store by ensuring:
+    - Cells can be read/deserialized from storage
+    - The stored hash matches the recomputed hash from the cell
+    - Back pointers: for each pointer whose target hash was seen earlier in the
+      snapshot iteration (i.e. the target cell is within the snapshot range),
+      the target must be present in the snapshot DB; pointers whose target hash
+      has not been seen are before the snapshot lower bound and are silently
+      accepted
+    - For the first level that exposes slot headers, commitments are
+      cross-checked against L1 published slot headers.
+
+    Validation is performed for each published level in the inclusive range
+    [min_published_level, max_published_level]. *)
+let validate_skip_list ~src_root_dir ~proto_plugins ~cctxt ~min_published_level
+    ~max_published_level =
+  let open Lwt_result_syntax in
+  let* src_db =
+    Dal_store_sqlite3.Skip_list_cells.init
+      ~data_dir:src_root_dir
+      ~perm:Sqlite.(Read_only {pool_size = 1})
+      ()
+  in
+  Lwt.finalize
+    (fun () ->
+      (* [checked] becomes true once we have validated one level against L1.
+         [missing_check] is set when a level's cells carry no slot headers,
+         meaning L1 cross-check is not applicable for that level.
+         [seen_hashes] accumulates the hash of every cell processed so far
+         (levels are iterated from min to max).  A back-pointer whose target
+         hash is in [seen_hashes] must resolve in the DB; one whose hash is
+         absent has its target before the snapshot lower bound and is silently
+         accepted. *)
+      let checked = ref false in
+      let seen_hashes :
+          (Dal_proto_types.Skip_list_hash.t, unit) Stdlib.Hashtbl.t =
+        Stdlib.Hashtbl.create 256
+      in
+      iterate_levels ~min_published_level ~max_published_level
+      @@ fun published_level ->
+      let* cells =
+        Dal_store_sqlite3.Skip_list_cells.find_by_level src_db ~published_level
+      in
+      match cells with
+      | [] -> return_unit
+      | _ :: _ ->
+          let*? (module Plugin : Dal_plugin.T), _parameters =
+            Proto_plugins.get_plugin_and_parameters_for_level
+              proto_plugins
+              ~level:published_level
+          in
+          (* Fetch L1 headers for L1 cross-check on the first applicable level.
+          *)
+          let* l1_slot_headers =
+            if not !checked then
+              Plugin.get_published_slot_headers
+                ~block_level:published_level
+                cctxt
+            else return []
+          in
+          let missing_check = ref false in
+          let* () =
+            List.iter_es
+              (fun (cell_generic, stored_hash_generic, slot_index, _) ->
+                let cell =
+                  Dal_proto_types.Skip_list_cell.to_proto
+                    Plugin.Skip_list.cell_encoding
+                    cell_generic
+                in
+                (* L1 cross-check: compare cell commitment against published
+                   slot header for the first level that carries slot headers. *)
+                let* () =
+                  if !checked || !missing_check then return_unit
+                  else
+                    match Plugin.Skip_list.slot_header_of_cell cell with
+                    | None ->
+                        missing_check := true ;
+                        return_unit
+                    | Some cell_header ->
+                        let* l1_header =
+                          match
+                            List.find_opt
+                              (fun Dal_plugin.{slot_index = idx; _} ->
+                                idx = slot_index)
+                              l1_slot_headers
+                          with
+                          | Some hdr -> return hdr
+                          | None ->
+                              failwith
+                                "Skip-list head validation failed: cell at \
+                                 level %ld, slot index %d not found in L1 \
+                                 headers."
+                                published_level
+                                slot_index
+                        in
+                        if
+                          Cryptobox.Verifier.Commitment.equal
+                            cell_header.commitment
+                            l1_header.commitment
+                        then return_unit
+                        else
+                          failwith
+                            "Skip-list head validation failed: commitment \
+                             mismatch at level %ld, slot index %d."
+                            published_level
+                            slot_index
+                in
+                let stored_hash =
+                  Dal_proto_types.Skip_list_hash.to_proto
+                    Plugin.Skip_list.hash_encoding
+                    stored_hash_generic
+                in
+                (* Recompute the cell hash and compare with the stored hash. *)
+                let computed_hash = Plugin.Skip_list.cell_hash cell in
+                let* () =
+                  if Plugin.Skip_list.hash_equal computed_hash stored_hash then
+                    return_unit
+                  else
+                    failwith
+                      "Skip-list cell hash mismatch at level %ld."
+                      published_level
+                in
+                (* Register this cell's hash as known before checking its
+                   back-pointers.  Back-pointers always point to earlier cells
+                   (lower skip-list indices = earlier levels), so any
+                   in-snapshot target will already be in [seen_hashes] when we
+                   reach it here. *)
+                Stdlib.Hashtbl.replace seen_hashes stored_hash_generic () ;
+                (* Back-pointer checks: if the target hash is in [seen_hashes]
+                   it falls within the snapshot and must be present in the DB;
+                   if it is absent from [seen_hashes] the target precedes the
+                   snapshot lower bound and is silently accepted. *)
+                let rec check_pointers i =
+                  match Plugin.Skip_list.back_pointer cell ~index:i with
+                  | Error () -> return_unit
+                  | Ok None -> return_unit
+                  | Ok (Some ptr_hash) -> (
+                      let ptr_hash_generic =
+                        Dal_proto_types.Skip_list_hash.of_proto
+                          Plugin.Skip_list.hash_encoding
+                          ptr_hash
+                      in
+                      if not (Stdlib.Hashtbl.mem seen_hashes ptr_hash_generic)
+                      then
+                        (* Target is before the snapshot range: accept. *)
+                        check_pointers (i + 1)
+                      else
+                        let* cell_opt =
+                          Dal_store_sqlite3.Skip_list_cells.find_opt
+                            src_db
+                            ptr_hash_generic
+                        in
+                        match cell_opt with
+                        | None ->
+                            failwith
+                              "Skip-list back pointer (level %ld, pointer \
+                               index %d) is within the snapshot range but its \
+                               target is missing."
+                              published_level
+                              i
+                        | Some _ -> check_pointers (i + 1))
+                in
+                check_pointers 0)
+              cells
+          in
+          if (not !checked) && not !missing_check then checked := true ;
+          return_unit)
+    (fun () ->
+      let open Lwt_syntax in
+      let* _ = Dal_store_sqlite3.Skip_list_cells.close src_db in
+      return_unit)
+
+(** Validate the head of the skip-list at [head_level] by cross-checking cell
+    commitments against L1 published slot headers. *)
+let validate_skip_list_head ~src_root_dir ~proto_plugins ~cctxt ~head_level =
+  let open Lwt_result_syntax in
+  let* src_db =
+    Dal_store_sqlite3.Skip_list_cells.init
+      ~data_dir:src_root_dir
+      ~perm:Sqlite.(Read_only {pool_size = 1})
+      ()
+  in
+  Lwt.finalize
+    (fun () ->
+      let* cells =
+        Dal_store_sqlite3.Skip_list_cells.find_by_level
+          src_db
+          ~published_level:head_level
+      in
+      match cells with
+      | [] ->
+          failwith
+            "Skip-list head validation failed: no cells found at level %ld."
+            head_level
+      | _ :: _ ->
+          let*? (module Plugin : Dal_plugin.T), _parameters =
+            Proto_plugins.get_plugin_and_parameters_for_level
+              proto_plugins
+              ~level:head_level
+          in
+          let* l1_slot_headers =
+            Plugin.get_published_slot_headers ~block_level:head_level cctxt
+          in
+          List.iter_es
+            (fun (cell_generic, _stored_hash_generic, slot_index, _) ->
+              let cell =
+                Dal_proto_types.Skip_list_cell.to_proto
+                  Plugin.Skip_list.cell_encoding
+                  cell_generic
+              in
+              match Plugin.Skip_list.slot_header_of_cell cell with
+              | None ->
+                  (* Cell carries no slot header: skip commitment check. *)
+                  return_unit
+              | Some cell_header ->
+                  let* l1_header =
+                    match
+                      List.find_opt
+                        (fun Dal_plugin.{slot_index = idx; _} ->
+                          idx = slot_index)
+                        l1_slot_headers
+                    with
+                    | Some hdr -> return hdr
+                    | None ->
+                        failwith
+                          "Skip-list head validation failed: cell at level \
+                           %ld, slot index %d not found in L1 headers."
+                          head_level
+                          slot_index
+                  in
+                  if
+                    Cryptobox.Verifier.Commitment.equal
+                      cell_header.commitment
+                      l1_header.commitment
+                  then return_unit
+                  else
+                    failwith
+                      "Skip-list head validation failed: commitment mismatch \
+                       at level %ld, slot index %d."
+                      head_level
+                      slot_index)
+            cells)
+    (fun () ->
+      let open Lwt_syntax in
+      let* _ = Dal_store_sqlite3.Skip_list_cells.close src_db in
+      return_unit)
+
+(** Build a per-level slot commitment validator. Given a level, fetches
+    the published slot headers from L1 and returns a function that validates
+    a slot's bytes against the expected commitment. *)
+let validate_slot ~proto_plugins ~config ~cctxt level =
+  let open Lwt_result_syntax in
+  let*? (module Plugin : Dal_plugin.T), params =
+    Proto_plugins.get_plugin_and_parameters_for_level proto_plugins ~level
+  in
+  let* () =
+    Cryptobox.init_prover_dal
+      ~find_srs_files:(fun () -> Tezos_base.Dal_srs.find_trusted_setup_files ())
+      ~fetch_trusted_setup:config.Configuration_file.fetch_trusted_setup
+      ()
+  in
+  let* cryptobox =
+    match Cryptobox.make params.cryptobox_parameters with
+    | Ok c -> return c
+    | Error (`Fail msg) -> failwith "Cryptobox initialization failed: %s" msg
+  in
+  let* slot_headers =
+    Plugin.get_published_slot_headers ~block_level:level cctxt
+  in
+  return @@ fun slot_id slot_bytes ->
+  let open Lwt_result_syntax in
+  match
+    List.find_opt
+      (fun Dal_plugin.{slot_index; _} ->
+        slot_index = slot_id.Types.Slot_id.slot_index)
+      slot_headers
+  with
+  | None ->
+      (* No published header for this slot index: nothing to validate. *)
+      return_unit
+  | Some Dal_plugin.{commitment; _} -> (
+      match Slot_manager.verify_commitment cryptobox commitment slot_bytes with
+      | Ok () -> return_unit
+      | Error _ ->
+          failwith
+            "Slot commitment validation failed at level %ld, index %d."
+            slot_id.slot_level
+            slot_id.slot_index)
+
 (** {1 Plain data directory export/import (default)} *)
 
 module Merge = struct
@@ -1290,9 +1580,9 @@ module Import_tar = struct
     else failwith "Invalid %s: must be non-negative (got %ld)" name value
 
   (** Import a slot entry: decompress the raw KVS bytes from the tar entry,
-      decode the slot value using [read_values_from_bytes], and write it via
-      [KVS.write_value]. *)
-  let import_slot_entry tar file ~dst_slot_store ~filename =
+      decode the slot value using [read_values_from_bytes], optionally
+      validate it via [check_slot_fn], and write it via [KVS.write_value]. *)
+  let import_slot_entry ?check_slot_fn tar file ~dst_slot_store ~filename =
     let open Lwt_result_syntax in
     match slot_id_of_filename filename with
     | None -> failwith "Cannot parse slot_id from filename: %s" filename
@@ -1315,6 +1605,11 @@ module Import_tar = struct
         match slot_data_opt with
         | None -> return_unit
         | Some slot_data ->
+            let* () =
+              match check_slot_fn with
+              | None -> return_unit
+              | Some check_fn -> check_fn slot_id slot_data
+            in
             KVS.write_value
               ~override:false
               dst_slot_store
@@ -1367,9 +1662,11 @@ module Import_tar = struct
           return_unit
 
   (** Main import function: initializes stores, reads tar entries,
-      and writes data using KVS/Store interfaces. *)
+      and writes data using KVS/Store interfaces.
+      When [check_slot_fn] is provided it is called for every slot entry
+      before the slot is written to the destination store. *)
   let run ~progress_display_mode ~dst_root_dir ~slots ~min_published_level
-      ~max_published_level ~config_file ~endpoint ~tar_file =
+      ~max_published_level ~config_file ~endpoint ~tar_file ?check_slot_fn () =
     let open Lwt_result_syntax in
     let* config, cctxt, header, proto_plugins, _proto_parameters =
       init_rpc_context ~config_file ~endpoint
@@ -1544,7 +1841,12 @@ module Import_tar = struct
                         else
                           let dirname = Filename.dirname filename in
                           if dirname = Store.Stores_dirs.slot then
-                            import_slot_entry tar file ~dst_slot_store ~filename
+                            import_slot_entry
+                              ?check_slot_fn
+                              tar
+                              file
+                              ~dst_slot_store
+                              ~filename
                           else if dirname = Store.Stores_dirs.shard then
                             import_shard_entry tar file ~dst_shard_dir ~filename
                           else if String.equal filename chain_id_filename then
@@ -1696,53 +1998,201 @@ let export ?(compress = false) ?(progress_display_mode = Animation.Auto)
 
 let is_tar_file path = Filename.check_suffix path ".tar"
 
+let import_unsafe ~progress_display_mode ~data_dir:dst ~config_file ~endpoint
+    ~min_published_level ~max_published_level ~slots tar_file =
+  let dst_root_dir = store_path dst in
+  Import_tar.run
+    ~progress_display_mode
+    ~dst_root_dir
+    ~slots
+    ~min_published_level
+    ~max_published_level
+    ~config_file
+    ~endpoint
+    ~tar_file
+    ()
+
+let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
+    ~min_published_level ~max_published_level ~slots tar_file =
+  let open Lwt_result_syntax in
+  let dst_root_dir = store_path data_dir in
+  (* Read level bounds from tar without keeping it open *)
+  let* tar_first_seen_level, tar_last_processed_level =
+    let*! tar = Octez_tar_helpers.open_in ~file:tar_file in
+    Lwt.finalize
+      (fun () ->
+        let* first = Import_tar.read_first_seen_level tar in
+        let* last = Import_tar.read_last_processed_level tar in
+        return (first, last))
+      (fun () -> Octez_tar_helpers.close_in tar)
+  in
+  (* Compute effective level bounds for validation *)
+  let effective_min =
+    match min_published_level with
+    | None -> tar_first_seen_level
+    | Some requested -> max tar_first_seen_level requested
+  in
+  let effective_max =
+    match max_published_level with
+    | None -> tar_last_processed_level
+    | Some requested -> min tar_last_processed_level requested
+  in
+  (* Connect to L1 to obtain proto plugins needed for validation *)
+  let* config, cctxt, _header, proto_plugins, _proto_parameters =
+    init_rpc_context ~config_file ~endpoint
+  in
+  (* Extract the binary skip-list from the tar into a temporary directory,
+     import it to a temporary SQLite store, then validate before committing
+     the full import to disk. *)
+  let tmp_dir = Filename.temp_dir "dal_snapshot_validate" "" in
+  Lwt.finalize
+    (fun () ->
+      let*! tar = Octez_tar_helpers.open_in ~file:tar_file in
+      let* () =
+        Lwt.finalize
+          (fun () ->
+            let*! skip_list_file_opt =
+              Octez_tar_helpers.find_file
+                tar
+                ~filename:skip_list_binary_filename
+            in
+            match skip_list_file_opt with
+            | None ->
+                failwith
+                  "Snapshot is corrupted: missing required skip-list entry %s."
+                  skip_list_binary_filename
+            | Some file ->
+                let bin_path = tmp_dir // "cells.bin" in
+                let*! () =
+                  Octez_tar_helpers.copy_to_file
+                    tar
+                    file
+                    ~dst:bin_path
+                    ~buffer_size:snapshot_tar_streaming_buffer_size
+                in
+                let tmp_skip_list_dir =
+                  tmp_dir // Store.Stores_dirs.skip_list_cells
+                in
+                let*! () = Lwt_utils_unix.create_dir tmp_skip_list_dir in
+                let* tmp_db =
+                  Dal_store_sqlite3.Skip_list_cells.init
+                    ~data_dir:tmp_skip_list_dir
+                    ~perm:Sqlite.Read_write
+                    ()
+                in
+                Lwt.finalize
+                  (fun () ->
+                    import_skip_list_binary
+                      ~dst_db:tmp_db
+                      ~bin_file:bin_path
+                      ~min_published_level:effective_min
+                      ~max_published_level:effective_max
+                      ~slots
+                      ())
+                  (fun () ->
+                    let open Lwt_syntax in
+                    let* _ = Dal_store_sqlite3.Skip_list_cells.close tmp_db in
+                    Lwt.return_unit))
+          (fun () -> Octez_tar_helpers.close_in tar)
+      in
+      let tmp_skip_list_dir = tmp_dir // Store.Stores_dirs.skip_list_cells in
+      (* Validate skip-list structure + back-pointers + one-level L1 check *)
+      let* () =
+        validate_skip_list
+          ~src_root_dir:tmp_skip_list_dir
+          ~proto_plugins
+          ~cctxt
+          ~min_published_level:effective_min
+          ~max_published_level:effective_max
+      in
+      (* Validate the head level cells against the current L1 chain *)
+      let* () =
+        validate_skip_list_head
+          ~src_root_dir:tmp_skip_list_dir
+          ~proto_plugins
+          ~cctxt
+          ~head_level:effective_max
+      in
+      (* Build a per-level slot commitment validator, cached by level. *)
+      let validator_cache = Stdlib.Hashtbl.create 16 in
+      let check_slot_fn slot_id slot_bytes =
+        let level = slot_id.Types.Slot_id.slot_level in
+        match Stdlib.Hashtbl.find_opt validator_cache level with
+        | Some v -> v slot_id slot_bytes
+        | None ->
+            let* v = validate_slot ~proto_plugins ~config ~cctxt level in
+            Stdlib.Hashtbl.add validator_cache level v ;
+            v slot_id slot_bytes
+      in
+      (* Run the actual import with slot validation enabled *)
+      Import_tar.run
+        ~progress_display_mode
+        ~dst_root_dir
+        ~slots
+        ~min_published_level
+        ~max_published_level
+        ~config_file
+        ~endpoint:(Some config.Configuration_file.endpoint)
+        ~tar_file
+        ~check_slot_fn
+        ())
+    (fun () ->
+      let open Lwt_syntax in
+      let* exists = Lwt_unix.file_exists tmp_dir in
+      if exists then
+        let* () = Lwt_utils_unix.remove_dir tmp_dir in
+        return_unit
+      else return_unit)
+
 let import ?(check = true) ?(progress_display_mode = Animation.Auto)
     ~data_dir:dst ~config_file ~endpoint ~min_published_level
     ~max_published_level ~slots src =
   let open Lwt_result_syntax in
   let*! () = init_logging () in
-  if check then
-    failwith
-      "Import with checks is not yet implemented. Use --no-check if you want \
-       to bypass imported data validation.\n"
-  else
-    (* Detect tar format: explicit .tar suffix, or <src>.tar file exists
-       (export always appends .tar via [ensure_tar_extension]). *)
-    let tar_candidate = ensure_tar_extension src in
-    let*! is_tar =
-      if is_tar_file src then Lwt.return_true
-      else Lwt_unix.file_exists tar_candidate
-    in
-    if is_tar then
-      let tar_file = if is_tar_file src then src else tar_candidate in
-      let dst_root_dir = store_path dst in
-      let* () =
-        Import_tar.run
-          ~progress_display_mode
-          ~dst_root_dir
-          ~slots
-          ~min_published_level
-          ~max_published_level
-          ~config_file
-          ~endpoint
-          ~tar_file
-      in
-      return_unit
+  (* Detect tar format: explicit .tar suffix, or <src>.tar file exists
+     (export always appends .tar via [ensure_tar_extension]). *)
+  let tar_candidate = ensure_tar_extension src in
+  let*! is_tar =
+    if is_tar_file src then Lwt.return_true
+    else Lwt_unix.file_exists tar_candidate
+  in
+  if is_tar then
+    let tar_file = if is_tar_file src then src else tar_candidate in
+    if check then
+      import_safe
+        ~progress_display_mode
+        ~data_dir:dst
+        ~config_file
+        ~endpoint
+        ~min_published_level
+        ~max_published_level
+        ~slots
+        tar_file
     else
-      let src_root_dir = store_path src in
-      let dst_root_dir = store_path dst in
-      let* () =
-        Merge.merge
-          ~progress_display_mode
-          ~frozen_only:false
-          ~src_root_dir
-          ~config_file
-          ~endpoint
-          ~min_published_level
-          ~max_published_level
-          ~slots
-          ~dst_root_dir
-          ~event_path:src
-          ~event_kind:"data dir"
-      in
-      return_unit
+      import_unsafe
+        ~progress_display_mode
+        ~data_dir:dst
+        ~config_file
+        ~endpoint
+        ~min_published_level
+        ~max_published_level
+        ~slots
+        tar_file
+  else
+    let src_root_dir = store_path src in
+    let dst_root_dir = store_path dst in
+    let* () =
+      Merge.merge
+        ~progress_display_mode
+        ~frozen_only:false
+        ~src_root_dir
+        ~config_file
+        ~endpoint
+        ~min_published_level
+        ~max_published_level
+        ~slots
+        ~dst_root_dir
+        ~event_path:src
+        ~event_kind:"data dir"
+    in
+    return_unit

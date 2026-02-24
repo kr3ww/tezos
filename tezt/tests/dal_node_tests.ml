@@ -605,7 +605,7 @@ let verify_filtered_out_slots_absent dal_node_source dal_node_target tests_error
 
     When not provided, filter options default to no filtering. *)
 let check_snapshot_variation ~operators ~name ~published ~upper_bound_exported
-    ~stop ?(compress = false)
+    ~stop ?(compress = false) ?(check = false)
     ?(import_steps = [("single", (None, None, None, None, None, None))]) node
     dal_node =
   (* Create a fresh DAL node for all imports *)
@@ -666,7 +666,7 @@ let check_snapshot_variation ~operators ~name ~published ~upper_bound_exported
 
     let* () =
       Dal_node.snapshot_import
-        ~no_check:true
+        ~no_check:(not check)
         ~min_published_level:import_min
         ~max_published_level:import_max
         ?slots:slots_imp
@@ -752,8 +752,8 @@ let test_dal_node_snapshot ~operators ?(compress = false) _protocol parameters
   in
   let* () = wait_dal_processed in
   let upper_bound_exported = start + expected_exported_levels in
-  let check ?slots_exported ?slots_imported ?min_level_export ?max_level_export
-      ?min_level_import ?max_level_import name =
+  let check ?check ?slots_exported ?slots_imported ?min_level_export
+      ?max_level_export ?min_level_import ?max_level_import name =
     let import_steps =
       [
         ( "single",
@@ -772,10 +772,13 @@ let test_dal_node_snapshot ~operators ?(compress = false) _protocol parameters
       ~upper_bound_exported
       ~stop
       ~compress
+      ?check
       ~import_steps
       node
       dal_node
   in
+  (* Run the same scenario once with data validation enabled *)
+  let* () = check ~check:true "no-filter-check" in
   let* () = check "no-filter" in
   let* () = check ~slots_exported:[List.hd operators] "filter-exported" in
   let* () = check ~slots_imported:[List.hd operators] "filter-imported" in
