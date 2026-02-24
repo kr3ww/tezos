@@ -1014,6 +1014,7 @@ fn execute_smart_contract<'a, Host: Runtime>(
     }
 }
 
+#[allow(clippy::too_many_arguments)]
 pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
     host: &mut Host,
     registry: &impl Registry,
@@ -1022,6 +1023,7 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
     operation: Operation,
     block_ctx: &BlockCtx,
     skip_signature_check: bool,
+    da_fee_per_byte_in_mutez: Option<u64>,
 ) -> Result<Vec<OperationWithMetadata>, OperationError> {
     let mut safe_host = SafeStorage {
         host,
@@ -1037,6 +1039,7 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
         context,
         operation,
         skip_signature_check,
+        da_fee_per_byte_in_mutez,
     ) {
         Ok(validation_info) => validation_info,
         Err(validity_err) => {
@@ -1826,6 +1829,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error =
@@ -1860,6 +1864,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error =
@@ -1894,6 +1899,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error =
@@ -1942,6 +1948,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2008,6 +2015,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2069,6 +2077,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error = OperationError::Validation(ValidityError::InvalidSignature);
@@ -2112,6 +2121,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2188,6 +2198,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2268,6 +2279,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2361,6 +2373,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2479,6 +2492,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
         .remove(0);
@@ -2614,6 +2628,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2730,6 +2745,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2812,6 +2828,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2879,6 +2896,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2963,6 +2981,7 @@ mod tests {
             batch.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .unwrap();
 
@@ -3146,6 +3165,7 @@ mod tests {
             batch,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error =
@@ -3241,6 +3261,7 @@ mod tests {
             batch,
             &block_ctx!(),
             false,
+            None,
         )
         .unwrap();
 
@@ -3356,6 +3377,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3578,6 +3600,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3742,6 +3765,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3806,6 +3830,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3874,6 +3899,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3953,6 +3979,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4150,6 +4177,7 @@ mod tests {
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4377,6 +4405,7 @@ mod tests {
             batch.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .unwrap();
 
@@ -4654,6 +4683,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4730,6 +4760,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4772,6 +4803,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4815,6 +4847,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4866,6 +4899,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4960,6 +4994,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5063,6 +5098,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5361,6 +5397,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5607,6 +5644,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5672,6 +5710,7 @@ mod tests {
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",

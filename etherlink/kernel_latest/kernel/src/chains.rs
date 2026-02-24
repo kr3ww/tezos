@@ -762,6 +762,7 @@ fn apply_tezos_operation(
             let branch = operation.branch.clone();
             let signature = operation.signature.clone();
 
+            let da_fee_check = None;
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let processed_operations = match tezos_execution::validate_and_apply_operation(
@@ -772,6 +773,7 @@ fn apply_tezos_operation(
                 operation,
                 &block_ctx,
                 skip_signature_check,
+                da_fee_check,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {
@@ -1055,6 +1057,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();
+        let da_fee_check = None;
         let operations = tezos_execution::validate_and_apply_operation(
             host,
             registry,
@@ -1063,6 +1066,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             operation.clone(),
             &block_ctx,
             skip_signature_check,
+            da_fee_check,
         )?;
         let result = AppliedOperation {
             hash,

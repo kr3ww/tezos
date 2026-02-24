@@ -5,7 +5,7 @@
 use num_bigint::{BigInt, Sign, TryFromBigIntError};
 use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::PublicKeySignatureVerifier;
-use tezos_data_encoding::types::Narith;
+use tezos_data_encoding::{enc::BinWriter, types::Narith};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_protocol::contract::Contract;
@@ -252,6 +252,7 @@ pub fn execute_validation<Host: Runtime, C: Context>(
     context: &C,
     operation: tezos_tezlink::operation::Operation,
     skip_signature_check: bool,
+    da_fee_per_byte_in_mutez: Option<u64>,
 ) -> Result<ValidatedBatch<C::ImplicitAccountType>, ValidityError> {
     if operation.content.is_empty() {
         return Err(ValidityError::EmptyBatch);
