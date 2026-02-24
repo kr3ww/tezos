@@ -2413,6 +2413,118 @@ let test_cross_runtime_transfer_from_michelson_contract_to_evm =
     (balance = expected_balance) Wei.typ ~error_msg:"Expected %R but got %L") ;
   unit
 
+(** Test nested cross-runtime call: EVM -> Michelson -> EVM.
+
+    The call chain is:
+    1. EOA calls [call_crac] on the EVM contract (tezosx_forwarder.sol)
+    2. [call_crac] calls [increment()] (counter: 0 -> 1)
+    3. [call_crac] calls the gateway precompile with
+       [call(kt1_address, "default", micheline_bytes)]
+    4. The gateway precompile routes to the Michelson [forwarder.tz] contract
+    5. [forwarder.tz] forwards the parameter to the gateway KT1 via [%call]
+    6. The gateway KT1 routes back to the EVM contract's [increment()] (counter: 1 -> 2)
+
+    After the full round-trip, the EVM counter storage slot should equal 2. *)
+let test_nested_crac_with_storage_modification =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:
+      "Cross-runtime call from EVM to Michelson to EVM with a storage \
+       modification"
+    ~tags:["cross_runtime"; "call"; "nested"; "storage"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        evm_version;
+        _;
+      }
+      protocol
+    ->
+  (* Step 1: Originate the Michelson forwarder contract.
+     Its storage holds the gateway KT1 address. When called, it forwards
+     its parameter to the gateway's [%call] entrypoint. *)
+  let source = Constant.bootstrap5 in
+  let* _, kt1_address =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:1
+      ~script_name:["attic"; "forwarder"]
+      ~init_storage_data:(sf {|%S|} gateway_address)
+      ~init_balance:20_000_000
+      protocol
+  in
+  (* Step 2: Deploy the EVM contract (tezosx_forwarder.sol).
+     It has a [counter] (slot 1) and two functions:
+     - [increment()]: counter++
+     - [call_crac(...)]: increment then call the gateway precompile *)
+  let* tezosx_forwarder = Solidity_contracts.tezosx_forwarder evm_version in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let init_code = read_file tezosx_forwarder.bin in
+  let* contract_address =
+    deploy_evm_contract ~sequencer ~sender ~nonce:0 ~init_code ()
+  in
+  (* Step 3: Build the Micheline-encoded parameter for the forwarder.
+     The forwarder expects: (pair string (pair string bytes))
+     We encode: Pair "<evm_addr>" (Pair "increment()" 0x)
+     so the forwarder will ask the gateway to call back [increment()]
+     on our EVM contract with no extra calldata.
+
+     Micheline binary breakdown:
+       0707                = Pair
+       01 00000028          = String, length 40 (address without 0x prefix)
+       <40 ASCII bytes>     = the EVM address hex chars
+       0707                = Pair
+       01 0000000b          = String, length 11
+       696e6372656d656e742829 = "increment()"
+       0a 00000000          = Bytes, length 0 (empty) *)
+  let ascii_hex s =
+    let (`Hex h) = Hex.of_string s in
+    h
+  in
+  let evm_addr_without_prefix = Test_helpers.remove_0x contract_address in
+  let evm_addr_ascii_hex = ascii_hex evm_addr_without_prefix in
+  let michelson_parameter =
+    "0x07070100000028" ^ evm_addr_ascii_hex
+    ^ "0707010000000b696e6372656d656e7428290a00000000"
+  in
+  (* Step 4: Call [call_crac] on the EVM contract.
+     This triggers: increment (counter 0->1), then gateway precompile ->
+     Michelson forwarder -> gateway KT1 -> increment (counter 1->2). *)
+  let* _receipt =
+    craft_and_send_evm_transaction
+      ~sequencer
+      ~sender
+      ~nonce:1
+      ~value:(Wei.of_tez Tez.zero)
+      ~address:contract_address
+      ~abi_signature:"call_crac(string,string,bytes)"
+      ~arguments:[kt1_address; "default"; michelson_parameter]
+      ()
+  in
+  (* Step 5: Verify the counter was incremented twice.
+     [counter] lives in storage slot 1 (slot 0 is the [gateway] address). *)
+  let*@ storage =
+    Rpc.get_storage_at ~address:contract_address ~pos:"0x1" sequencer
+  in
+  let expected_storage =
+    "0x0000000000000000000000000000000000000000000000000000000000000002"
+  in
+  Check.(
+    (storage = expected_storage)
+      string
+      ~error_msg:"Expected counter = 2 (storage slot 1) but got %L") ;
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -2445,3 +2557,6 @@ let () =
   test_get_ethereum_tezos_address_rpc ~runtime:Tezos () ;
   test_tx_queue_mixed_transaction_types ~runtime:Tezos () ;
   test_nested_crac [Alpha]
+  (* This test is supposed to work with CRAC but currently not everything is implemented
+  to make it pass *) ;
+  test_nested_crac_with_storage_modification [Alpha]
