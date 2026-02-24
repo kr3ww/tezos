@@ -575,7 +575,10 @@ let make_operation ?(fee = Tezos_protocol_alpha.Protocol.Alpha_context.Tez.zero)
     Signature.sign ~watermark:Signature.Generic_operation source_sk b
   in
   Operation.pack
-    {Operation.shell; protocol_data = {contents; signature = Some signature}}
+    {
+      Operation.shell;
+      protocol_data = {contents; signature = Some (Signature_alone signature)};
+    }
 
 let incr_fitness b =
   match b with

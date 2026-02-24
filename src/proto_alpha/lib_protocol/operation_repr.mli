@@ -264,6 +264,14 @@ type reveal =
      the consensus key is BLS? *)
   | Tzx_reveal of {auth : Authenticator_repr.t; vanity : bytes}
 
+type op_signature = Signature_alone of Signature.t | For_auth of string
+
+module Op_signature : sig
+  include Compare.S with type t = op_signature
+
+  val pp : Format.formatter -> t -> unit
+end
+
 type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
 val raw_encoding : raw Data_encoding.t
@@ -279,7 +287,7 @@ type 'kind operation = {
     the contents of the operation itself. *)
 and 'kind protocol_data = {
   contents : 'kind contents_list;
-  signature : Signature.t option;
+  signature : op_signature option;
 }
 
 (** A [contents_list] is a list of contents, the GADT guarantees two

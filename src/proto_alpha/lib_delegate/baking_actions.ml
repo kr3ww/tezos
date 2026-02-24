@@ -858,7 +858,9 @@ let forge_and_sign_consensus_vote global_state ~branch unsigned_consensus_vote :
               (Baking_errors.Unexpected_public_key_type companion_key.public_key)
         )
   in
-  let protocol_data = Operation_data {contents; signature = Some signature} in
+  let protocol_data =
+    Operation_data {contents; signature = Some (Signature_alone signature)}
+  in
   let signed_operation : Operation.packed = {shell; protocol_data} in
   (* Also update unsigned_consensus_vote: dal_content may have been
      set to None. *)

@@ -5,11 +5,41 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = Single_pk of Signature.Public_key.t (* | Custom of code * storage *)
+type keys = (string * Signature.Public_key.t) list
+(* Could use a map, but it may not be worth it to build the map each
+   time we load a [Multiple_pks] authenticator from the storage, when
+   often we will just retrieve one key from it. *)
+
+(*TODO-PA: maybe Single_key and Multiple_keys would be more
+  appropriate names: in this type we store the pk, but the other parts
+  of the keys are relevant too (sk for signing, pkh for looking the
+  key up in the client's wallet). In doc we will probably talk of
+  single-key and multiple-key authenticators. *)
+type t = Single_pk of Signature.Public_key.t | Multiple_pks of keys
+(* | Custom of code * storage *)
+
+let pp_keys fmt keys =
+  Format.pp_print_string fmt "[ " ;
+  Format.pp_print_list
+    ~pp_sep:(fun fmt () -> Format.pp_print_string fmt "; ")
+    (fun fmt (name, pk) ->
+      Format.fprintf fmt "%s: %a" name Signature.Public_key.pp pk)
+    fmt
+    keys ;
+  Format.pp_print_string fmt " ]"
 
 let pp fmt = function
   | Single_pk pk ->
-      Format.fprintf fmt "[single public key: %a]" Signature.Public_key.pp pk
+      Format.fprintf fmt "{single public key: %a}" Signature.Public_key.pp pk
+  | Multiple_pks keys ->
+      Format.fprintf fmt "{multiple public keys: %a}" pp_keys keys
+
+let keys_encoding =
+  Data_encoding.(
+    list
+      (obj2
+         (req "name" (string ~length_kind:`N Plain))
+         (req "public_key" Signature.Public_key.encoding)))
 
 let encoding =
   let open Data_encoding in
@@ -17,10 +47,16 @@ let encoding =
     [
       case
         (Tag 0)
-        ~title:"single_pk"
+        ~title:"single_public_key"
         Signature.Public_key.encoding
-        (function Single_pk pk -> Some pk)
+        (function Single_pk pk -> Some pk | _ -> None)
         (fun pk -> Single_pk pk);
+      case
+        (Tag 1)
+        ~title:"multiple_public_keys"
+        keys_encoding
+        (function Multiple_pks keys -> Some keys | _ -> None)
+        (fun keys -> Multiple_pks keys);
     ]
 
 let to_bytes t = Data_encoding.Binary.to_bytes_exn encoding t

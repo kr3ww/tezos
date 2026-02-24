@@ -90,7 +90,10 @@ let sign ctxt ?(companion_key : Delegate_services.companion_key option)
   let open Lwt_result_syntax in
   let* signature = raw_sign ctxt ~watermark ?companion_key sk branch contents in
   return
-    ({shell = {branch}; protocol_data = {contents; signature = Some signature}}
+    ({
+       shell = {branch};
+       protocol_data = {contents; signature = Some (Signature_alone signature)};
+     }
       : _ Operation.t)
 
 let create_proof sk =
@@ -287,7 +290,7 @@ let raw_aggregate attestations =
          ->
         match (contents, signature) with
         | ( Single (Attestation {consensus_content; dal_content}),
-            Some (Bls bls_sig) ) -> (
+            Some (Signature_alone (Bls bls_sig)) ) -> (
             let ({slot; _} : consensus_content) = consensus_content in
             match acc with
             | Some (shell, proposal, slots, signatures) ->
@@ -315,7 +318,9 @@ let raw_aggregate attestations =
          (* Reverse committee to preserve [attestations] order *)
          {consensus_content; committee = List.rev committee})
   in
-  let protocol_data = {contents; signature = Some (Bls signature)} in
+  let protocol_data =
+    {contents; signature = Some (Signature_alone (Bls signature))}
+  in
   ({shell; protocol_data} : Kind.attestations_aggregate operation)
 
 let raw_aggregate_preattestations preattestations =
@@ -325,7 +330,8 @@ let raw_aggregate_preattestations preattestations =
            ({shell; protocol_data = {contents; signature}} : _ Operation.t)
          ->
         match (contents, signature) with
-        | Single (Preattestation consensus_content), Some (Bls bls_sig) -> (
+        | ( Single (Preattestation consensus_content),
+            Some (Signature_alone (Bls bls_sig)) ) -> (
             let ({slot; _} : consensus_content) = consensus_content in
             match acc with
             | Some (shell, proposal, slots, signatures) ->
@@ -349,7 +355,9 @@ let raw_aggregate_preattestations preattestations =
          (* Reverse committee to preserve [preattestations] order *)
          {consensus_content; committee = List.rev committee})
   in
-  let protocol_data = {contents; signature = Some (Bls signature)} in
+  let protocol_data =
+    {contents; signature = Some (Signature_alone (Bls signature))}
+  in
   ({shell; protocol_data} : Kind.preattestations_aggregate operation)
 
 let attestation ?attesting_slot ?manager_pkh ?level ?round ?block_payload_hash

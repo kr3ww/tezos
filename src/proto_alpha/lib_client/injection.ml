@@ -279,7 +279,7 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
           return_unit
         in
         let* signature = Client_keys.sign cctxt ~watermark src_sk bytes in
-        return_some signature
+        return_some (Signature_alone signature)
   in
   let op : _ Operation.t =
     {shell = {branch}; protocol_data = {contents; signature}}
@@ -1628,6 +1628,7 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
             let pkh = Signature.Public_key.hash pk in
             let* _pkh, pk, sk = Client_keys.get_key cctxt pkh in
             return (pk, sk)
+        | Multiple_pks _ -> (*TODO-PA*) assert false
       in
       let signature_algo =
         match pk with

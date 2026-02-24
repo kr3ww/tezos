@@ -3230,7 +3230,9 @@ module Manager = struct
           remaining_gas
           (tmp_to_implicit_hash source)
           reveal
-    | Update_authenticator _ -> return_unit
+    | Update_authenticator auth ->
+        let*? () = Authenticator.validate_update_authenticator auth in
+        return_unit
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
         let*? (_ : Gas.Arith.fp) =

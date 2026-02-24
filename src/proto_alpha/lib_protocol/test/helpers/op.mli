@@ -46,7 +46,7 @@ type t = Alpha_context.packed_operation
     one of the helpers below: they handle the signature internally to
     directly return well-signed operations. *)
 val pack_operation :
-  Context.t -> signature option -> 'a contents_list -> packed_operation
+  Context.t -> op_signature option -> 'a contents_list -> packed_operation
 
 val sign :
   ?watermark:Signature.watermark ->
@@ -899,9 +899,9 @@ val check_validation_and_application_all_modes :
   t ->
   unit tzresult Lwt.t
 
-val get_op_signature : t -> signature option
+val get_op_signature : t -> op_signature option
 
-val set_op_signature : t -> signature option -> t
+val set_op_signature : t -> op_signature option -> t
 
 val copy_op_signature : src:t -> dst:t -> t
 

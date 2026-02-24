@@ -229,6 +229,12 @@ let random_signature =
       ]
     ()
 
+let random_signature =
+  let open QCheck2.Gen in
+  let* si = random_signature in
+  (*TODO-PA: generate For_auth case*)
+  return (Signature_alone si)
+
 let random_contract_hash =
   let module G = Gen_hash (Contract_hash) in
   G.gen

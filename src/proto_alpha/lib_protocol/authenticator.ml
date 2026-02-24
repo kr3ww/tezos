@@ -208,7 +208,19 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
             {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
           [] )
 
-(* Nothing to do for the validation of Update_authenticator *)
+let check_key_name_format (_key_name : string) =
+  (*TODO-PA: check that the name does not contain any forbidden
+  characters, is not too long, etc.*)
+  Result.return_unit
+
+let validate_update_authenticator auth =
+  let open Result_syntax in
+  match auth with
+  | Single_pk _ -> return_unit
+  | Multiple_pks keys ->
+      List.iter_e
+        (fun (key_name, (_pk : public_key)) -> check_key_name_format key_name)
+        keys
 
 let apply_update_authenticator ~ctxt ~ctxt_before_op address auth =
   let open Lwt_result_syntax in
@@ -251,12 +263,66 @@ let global_gas_limit =
   Gas.atomic_step_cost (Saturation_repr.safe_int 100)
 (* TODO: tmp for testing *)
 
+(*TODO-PA: move these errors to Validate_errors.Manager and register them*)
+type error +=
+  | Unexpected_signature_format of string
+  | No_key_with_name of {key_name : string}
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"authenticator.unexpected_signature_format"
+    ~title:"Unexpected signature encoding"
+    ~description:"The delegate has committed too many misbehaviours."
+    ~pp:(fun ppf msg ->
+      Format.fprintf ppf "Authenticator.Unexpected_signature_format: %s" msg)
+    (obj1 (req "message" (string Plain)))
+    (function Unexpected_signature_format msg -> Some msg | _ -> None)
+    (fun msg -> Unexpected_signature_format msg)
+
+(*TODO-PA: choose a separator that will not be usable in key names,
+  cannot appear in signature b58check, and does not cause issues with
+  any parsing e.g. JSON, comments...*)
+let separator = '.'
+
+let multiple_pks_prefix = "multiple_keys"
+
+let decode_sig_multiple_pks s =
+  let open Result_syntax in
+  match String.split_on_char separator s with
+  | [prefix; key_name; si_str] when String.equal prefix multiple_pks_prefix -> (
+      match Signature.of_b58check_opt si_str with
+      | Some si -> return (key_name, si)
+      | None ->
+          tzfail
+            (Unexpected_signature_format
+               (Format.sprintf "%s: si_str = %s" __LOC__ si_str)))
+  | _ ->
+      tzfail
+        (Unexpected_signature_format (Format.sprintf "%s: s = %s" __LOC__ s))
+
 (* TODO: ensure that global constant gas_limit is not exceeded *)
 let check (type kind) auth (op : kind Kind.manager operation) =
   let open Result_syntax in
   let open Operation_repr in
-  match auth with
-  | Single_pk pk -> (
-      match op.protocol_data.signature with
-      | None -> tzfail Missing_signature
-      | Some signature -> Operation.check_manager_op_signature pk op signature)
+  let* op_signature =
+    match op.protocol_data.signature with
+    | None -> tzfail Missing_signature
+    | Some op_signature -> return op_signature
+  in
+  let* pk, signature =
+    match (auth, op_signature) with
+    | Single_pk pk, Signature_alone signature -> return (pk, signature)
+    | Single_pk _, For_auth _ ->
+        tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
+    | Multiple_pks keys, For_auth s -> (
+        let* key_name, si = decode_sig_multiple_pks s in
+        match List.assoc ~equal:String.equal key_name keys with
+        | Some pk -> return (pk, si)
+        | None -> tzfail (No_key_with_name {key_name}))
+    | Multiple_pks _, Signature_alone _ ->
+        (*TODO-PA: or use "default" key?*)
+        tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
+  in
+  Operation.check_manager_op_signature pk op signature

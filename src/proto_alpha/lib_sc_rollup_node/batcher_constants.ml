@@ -34,7 +34,7 @@ let protocol_max_batch_size =
       shell = {branch = Block_hash.zero};
       protocol_data =
         {
-          signature = Some Signature.zero;
+          signature = Some (Signature_alone Signature.zero);
           contents =
             Single
               (Manager_operation

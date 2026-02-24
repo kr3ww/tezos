@@ -287,6 +287,29 @@ type reveal =
   | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
   | Tzx_reveal of {auth : Authenticator_repr.t; vanity : bytes}
 
+type op_signature =
+  | Signature_alone of Signature.t (* | With_key_name of string * Signature.t *)
+  | For_auth of string
+
+module Op_signature = struct
+  type t = op_signature
+
+  let pp fmt = function
+    | Signature_alone si -> Signature.pp fmt si
+    | For_auth s -> Format.pp_print_string fmt s
+
+  include Compare.Make (struct
+    type t = op_signature
+
+    let compare x1 x2 =
+      match (x1, x2) with
+      | Signature_alone _, For_auth _ -> -1
+      | For_auth _, Signature_alone _ -> 1
+      | Signature_alone si1, Signature_alone si2 -> Signature.compare si1 si2
+      | For_auth s1, For_auth s2 -> String.compare s1 s2
+  end)
+end
+
 type raw = Operation.t = {shell : Operation.shell_header; proto : bytes}
 
 let raw_encoding = Operation.encoding
@@ -298,7 +321,7 @@ type 'kind operation = {
 
 and 'kind protocol_data = {
   contents : 'kind contents_list;
-  signature : Signature.t option;
+  signature : op_signature option;
 }
 
 and _ contents_list =
@@ -662,6 +685,10 @@ module Encoding = struct
   let signature_prefix_tag = 0xff
 
   let () = assert (reserved_tag signature_prefix_tag)
+
+  let sig_for_auth_prefix_tag = 0xfe
+
+  let () = assert (reserved_tag sig_for_auth_prefix_tag)
 
   let case tag name args proj inj =
     case
@@ -1320,6 +1347,14 @@ module Encoding = struct
   type packed_consensus_operation =
     | Consensus_op : 'a Kind.consensus operation -> packed_consensus_operation
 
+  let signature_alone_encoding_for_non_manager : op_signature Data_encoding.t =
+    Data_encoding.conv
+      (function
+        | Signature_alone s -> s
+        | _ -> failwith "Non-manager operations should have a signature alone")
+      (fun s -> Signature_alone s)
+      Signature.encoding
+
   (* For denunciations *)
   let inlined_consensus_operation_encoding =
     let make (Case {tag; name; encoding; select; proj; inj}) =
@@ -1361,7 +1396,7 @@ module Encoding = struct
             Operation.shell_header_encoding
             (obj2
                (req "operations" consensus_operation_contents_encoding)
-               (varopt "signature" Signature.encoding)))
+               (varopt "signature" signature_alone_encoding_for_non_manager)))
 
   let seed_nonce_revelation_case =
     Case
@@ -1761,6 +1796,19 @@ module Encoding = struct
   let contents_list_encoding =
     conv_with_guard to_list of_list_internal (Variable.list contents_encoding)
 
+  (* Backward compatibility: [Signature_alone] case must use exactly
+     the same encoding as before. *)
+  let op_signature_json_encoding =
+    let open Data_encoding in
+    conv
+      (function
+        | Signature_alone si -> Signature.to_b58check si | For_auth s -> s)
+      (fun s ->
+        match Signature.of_b58check_opt s with
+        | Some si -> Signature_alone si
+        | None -> For_auth s)
+      (string Plain)
+
   let protocol_data_json_encoding =
     conv
       (fun (Operation_data {contents; signature}) ->
@@ -1769,11 +1817,16 @@ module Encoding = struct
         Operation_data {contents; signature})
       (obj2
          (req "contents" (dynamic_size contents_list_encoding))
-         (opt "signature" Signature.encoding))
+         (opt "signature" op_signature_json_encoding))
+
+  type prefix =
+    | Signature_alone_prefix of Signature.prefix
+    | For_auth_prefix of Bytes.t
 
   type contents_or_signature_prefix =
     | Actual_contents of packed_contents
     | Signature_prefix of Signature.prefix
+    | Sig_for_auth_prefix of bytes
 
   let contents_or_signature_prefix_encoding =
     let make_contents (PCase (Case {tag; name; encoding; select; proj; inj})) =
@@ -1799,13 +1852,20 @@ module Encoding = struct
        (* The case signature_prefix is added to the operation's contents so that
           we can store the prefix of BLS signatures without breaking the
           encoding of operations. *)
+       :: case
+            (Tag sig_for_auth_prefix_tag)
+            "signature_prefix_for_authenticator"
+            (obj1 (req "signature_prefix_for_authenticato" (bytes Hex)))
+            (function Sig_for_auth_prefix prefix -> Some prefix | _ -> None)
+            (fun prefix -> Sig_for_auth_prefix prefix)
        :: List.map make_contents contents_cases
 
   let of_contents_and_signature_prefix contents_and_prefix =
     let open Result_syntax in
     let rec loop acc = function
       | [] -> Ok acc
-      | Signature_prefix _ :: _ -> Error "Signature prefix must appear last"
+      | (Signature_prefix _ | Sig_for_auth_prefix _) :: _ ->
+          Error "Signature prefix must appear last"
       | Actual_contents (Contents o) :: os -> (
           match (o, acc) with
           | ( Manager_operation _,
@@ -1820,13 +1880,17 @@ module Encoding = struct
     in
     let rev_contents, prefix =
       match List.rev contents_and_prefix with
-      | Signature_prefix prefix :: rev_contents -> (rev_contents, Some prefix)
+      | Signature_prefix prefix :: rev_contents ->
+          (rev_contents, Some (Signature_alone_prefix prefix))
+      | Sig_for_auth_prefix prefix :: rev_contents ->
+          (rev_contents, Some (For_auth_prefix prefix))
       | rev_contents -> (rev_contents, None)
     in
     let+ packed_contents =
       match rev_contents with
       | [] -> Error "Operation lists should not be empty."
-      | Signature_prefix _ :: _ -> Error "Signature prefix must appear last"
+      | (Signature_prefix _ | Sig_for_auth_prefix _) :: _ ->
+          Error "Signature prefix must appear last"
       | Actual_contents (Contents o) :: os -> loop (Contents_list (Single o)) os
     in
     (packed_contents, prefix)
@@ -1842,7 +1906,7 @@ module Encoding = struct
         let contents_and_signature_prefix, sig_suffix =
           match signature with
           | None -> (contents_list, Signature.(to_bytes zero))
-          | Some signature -> (
+          | Some (Signature_alone signature) -> (
               let {Signature.prefix; suffix} =
                 Signature.split_signature signature
               in
@@ -1850,6 +1914,13 @@ module Encoding = struct
               | None -> (contents_list, suffix)
               | Some prefix ->
                   (contents_list @ [Signature_prefix prefix], suffix))
+          | Some (For_auth s) ->
+              let b = Bytes.of_string s in
+              let len = Bytes.length b in
+              (* TODO: what if len < 64? *)
+              let prefix = Bytes.sub b 0 (len - 64) in
+              let suffix = Bytes.sub b (len - 64) 64 in
+              (contents_list @ [Sig_for_auth_prefix prefix], suffix)
         in
         (contents_and_signature_prefix, sig_suffix))
       (fun (contents_and_signature_prefix, suffix) ->
@@ -1857,14 +1928,24 @@ module Encoding = struct
           of_contents_and_signature_prefix contents_and_signature_prefix
         in
         let+ signature =
-          Result.of_option ~error:"Invalid signature"
-          @@ Signature.of_splitted {Signature.prefix; suffix}
-        in
-        let signature =
           match prefix with
           | None ->
-              if Signature.(signature = zero) then None else Some signature
-          | Some _ -> Some signature
+              let* signature =
+                Result.of_option ~error:"Invalid signature"
+                @@ Signature.of_splitted {Signature.prefix = None; suffix}
+              in
+              if Signature.(signature = zero) then return_none
+              else return_some (Signature_alone signature)
+          | Some (Signature_alone_prefix prefix) ->
+              let* signature =
+                Result.of_option ~error:"Invalid signature"
+                @@ Signature.of_splitted
+                     {Signature.prefix = Some prefix; suffix}
+              in
+              return_some (Signature_alone signature)
+          | Some (For_auth_prefix prefix) ->
+              let b = Bytes.cat prefix suffix in
+              return_some (For_auth (Bytes.to_string b))
         in
         Operation_data {contents; signature})
       (obj2
@@ -2158,7 +2239,7 @@ let check_signature (type kind) encoding key chain_id (op : kind operation) =
   in
   match op.protocol_data.signature with
   | None -> tzfail Missing_signature
-  | Some signature ->
+  | Some (Signature_alone signature) ->
       let watermark =
         match op.protocol_data.contents with
         | Single (Preattestation _) -> to_watermark (Preattestation chain_id)
@@ -2173,6 +2254,9 @@ let check_signature (type kind) encoding key chain_id (op : kind operation) =
         | Cons (Manager_operation _, _ops) -> Generic_operation
       in
       check ~watermark signature
+  | Some (For_auth _) ->
+      (*TODO-PA: rename function to check_non_manager_signature and fail if op is manager?*)
+      assert false
 
 let check_manager_op_signature (type kind) pk (op : kind Kind.manager operation)
     signature =

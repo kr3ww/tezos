@@ -335,6 +335,7 @@ module Proto_client = struct
         in
         return {operations_statuses; unsigned_operation}
 
+  (*TODO-PA: handle case when source's authenticator is not Single_pk*)
   let sign_operation cctxt src_sk
       ((shell, Contents_list contents) as unsigned_op) =
     let open Lwt_result_syntax in
@@ -354,7 +355,9 @@ module Proto_client = struct
     let op : packed_operation =
       {
         shell;
-        protocol_data = Operation_data {contents; signature = Some signature};
+        protocol_data =
+          Operation_data
+            {contents; signature = Some (Signature_alone signature)};
       }
     in
     Data_encoding.Binary.to_bytes_exn Operation.encoding op

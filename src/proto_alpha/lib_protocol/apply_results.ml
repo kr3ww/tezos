@@ -2681,6 +2681,36 @@ let rec to_list = function
   | Contents_result_list (Cons_result (o, os)) ->
       Contents_result o :: to_list (Contents_result_list os)
 
+(*TODO-PA:
+
+TMP for compilation -- this is a breaking change in operation receipts
+
+Ideally, For_auth case will become a tag in the signature encoding, at
+the same level as Tag 3 for Bls and Tag 4 for MLD-SA44: then using the new encoding is backward-compatible here
+
+Otherwise, can use Operation_repr's op_signature_json_encoding for
+JSON so that the JSON case is backward-compatible, and define a binary
+encoding that also tries to decode with Signature.encoding and if it
+fails, converts the bytes to a string in For_auth
+*)
+let op_signature_encoding =
+  def "operation.alpha.op_signature_for_operation_with_metadata"
+  @@ union
+       [
+         case
+           (Tag 0)
+           ~title:"signature_alone"
+           Signature.encoding
+           (function Signature_alone si -> Some si | For_auth _ -> None)
+           (fun si -> Signature_alone si);
+         case
+           (Tag 1)
+           ~title:"for_auth"
+           (string Plain)
+           (function Signature_alone _ -> None | For_auth s -> Some s)
+           (fun s -> For_auth s);
+       ]
+
 let operation_data_and_metadata_encoding =
   def "operation.alpha.operation_with_metadata"
   @@ union
@@ -2690,7 +2720,7 @@ let operation_data_and_metadata_encoding =
            ~title:"Operation_with_metadata"
            (obj2
               (req "contents" (dynamic_size contents_and_result_list_encoding))
-              (opt "signature" Signature.encoding))
+              (opt "signature" op_signature_encoding))
            (function
              | Operation_data _, No_operation_metadata -> None
              | Operation_data op, Operation_metadata res -> (
@@ -2712,7 +2742,7 @@ let operation_data_and_metadata_encoding =
            ~title:"Operation_without_metadata"
            (obj2
               (req "contents" (dynamic_size Operation.contents_list_encoding))
-              (opt "signature" Signature.encoding))
+              (opt "signature" op_signature_encoding))
            (function
              | Operation_data op, No_operation_metadata ->
                  Some (Contents_list op.contents, op.signature)
