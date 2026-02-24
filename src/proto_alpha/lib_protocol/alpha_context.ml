@@ -306,7 +306,9 @@ type implicit_hash = Implicit_hash.t
 
 let pkh_of_implicit_hash_when_pkh_backed = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed
 
-type authenticator = Authenticator_repr.t = Single_pk of public_key
+type authenticator = Authenticator_repr.t =
+  | Single_pk of public_key
+  | Multiple_pks of (string * public_key) list
 
 module Internal_for_authenticator = struct
   let find_authenticator ctxt address =

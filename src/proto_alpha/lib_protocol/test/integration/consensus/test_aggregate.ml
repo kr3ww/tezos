@@ -517,7 +517,7 @@ let test_attestations_aggregate_invalid_signature () =
   in
   let* op = Op.attestations_aggregate block in
   let op_with_signature_zero =
-    Op.set_op_signature op (Some (Bls Signature.Bls.zero))
+    Op.set_op_signature op (Some (Signature_alone (Bls Signature.Bls.zero)))
   in
   Op.check_validation_and_application_all_modes_different_outcomes
     ~loc:__LOC__
@@ -535,7 +535,7 @@ let test_preattestations_aggregate_invalid_signature () =
   let* block' = Block.bake block in
   let* op = Op.preattestations_aggregate block' in
   let op_with_signature_zero =
-    Op.set_op_signature op (Some (Bls Signature.Bls.zero))
+    Op.set_op_signature op (Some (Signature_alone (Bls Signature.Bls.zero)))
   in
   let*! res =
     let round_zero = Alpha_context.Round.zero in
@@ -779,7 +779,9 @@ let test_empty_committee () =
   let contents =
     Alpha_context.Attestations_aggregate {consensus_content; committee = []}
   in
-  let signature = Some Signature.(of_bls Signature.Bls.zero) in
+  let signature =
+    Some (Alpha_context.Signature_alone Signature.(of_bls Signature.Bls.zero))
+  in
   let operation = Op.pack_operation (B block) signature (Single contents) in
   (* Baking with the attestations_aggregate and expecting an error *)
   let*! res = Block.bake ~operation block in
@@ -994,9 +996,9 @@ let test_signature_bls_attestation_with_different_slot () =
   in
   Assert.equal
     ~loc:__LOC__
-    (Option.equal Signature.equal)
+    (Option.equal Alpha_context.Op_signature.equal)
     "Signatures must be equal"
-    (Format.pp_print_option Signature.pp)
+    (Format.pp_print_option Alpha_context.Op_signature.pp)
     (Op.get_op_signature op_attestation1)
     (Op.get_op_signature op_attestation2)
 
@@ -1016,9 +1018,9 @@ let test_signature_bls_attestation_with_different_level () =
   in
   Assert.not_equal
     ~loc:__LOC__
-    (Option.equal Signature.equal)
+    (Option.equal Alpha_context.Op_signature.equal)
     "Signatures must be not equal"
-    (Format.pp_print_option Signature.pp)
+    (Format.pp_print_option Alpha_context.Op_signature.pp)
     (Op.get_op_signature op_attestation1)
     (Op.get_op_signature op_attestation2)
 

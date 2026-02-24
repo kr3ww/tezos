@@ -499,7 +499,9 @@ let inject_contents (cctxt : Protocol_client_context.full) branch sk contents =
       ({branch}, Contents_list contents)
   in
   let signature =
-    Some (Signature.sign ~watermark:Signature.Generic_operation sk bytes)
+    Some
+      (Signature_alone
+         (Signature.sign ~watermark:Signature.Generic_operation sk bytes))
   in
   let op : _ Operation.t =
     {shell = {branch}; protocol_data = {contents; signature}}

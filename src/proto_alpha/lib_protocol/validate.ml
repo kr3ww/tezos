@@ -3286,7 +3286,9 @@ module Manager = struct
           remaining_gas
           (Implicit_hash.of_pkh source)
           reveal
-    | Update_authenticator _ -> return_unit
+    | Update_authenticator auth ->
+        let*? () = Authenticator.validate_update_authenticator auth in
+        return_unit
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
         let*? (_ : Gas.Arith.fp) =
@@ -3316,9 +3318,6 @@ module Manager = struct
         let*? remaining_gas = consume_decoding_gas remaining_gas contents in
         let*? (_ : Gas.Arith.fp) = consume_decoding_gas remaining_gas ty in
         return_unit
-    | Update_authenticator _ ->
-        (* TODO-PA: EZ: I had to introduce this after a rebase; I don't understand why *)
-        assert false
     | Sc_rollup_originate {kind; _} ->
         assert_pvm_kind_enabled vi kind |> Lwt.return
     | Sc_rollup_add_messages {messages; _} ->

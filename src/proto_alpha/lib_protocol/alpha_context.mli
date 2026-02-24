@@ -71,7 +71,9 @@ type implicit_hash = Implicit_hash.t
 
 val pkh_of_implicit_hash_when_pkh_backed : implicit_hash -> public_key_hash
 
-type authenticator = Authenticator_repr.t = Single_pk of public_key
+type authenticator = Authenticator_repr.t =
+  | Single_pk of public_key
+  | Multiple_pks of (string * public_key) list
 
 module Internal_for_authenticator : sig
   val find_authenticator :
@@ -5101,6 +5103,14 @@ type reveal =
   | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
   | Tzx_reveal of {auth : authenticator; vanity : bytes}
 
+type op_signature = Signature_alone of signature | For_auth of string
+
+module Op_signature : sig
+  include Compare.S with type t = op_signature
+
+  val pp : Format.formatter -> t -> unit
+end
+
 type 'kind operation = {
   shell : Operation.shell_header;
   protocol_data : 'kind protocol_data;
@@ -5108,7 +5118,7 @@ type 'kind operation = {
 
 and 'kind protocol_data = {
   contents : 'kind contents_list;
-  signature : signature option;
+  signature : op_signature option;
 }
 
 and _ contents_list =
