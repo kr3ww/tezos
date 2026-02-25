@@ -182,6 +182,7 @@
         "Adaptive_issuance_storage",
         "Delegate_staking_parameters",
         "Clst_delegates_storage",
+        "Clst_stake_allocation",
         "Shared_stake",
         "Delegate_consensus_key",
         "Delegate_storage",
