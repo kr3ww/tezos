@@ -102,12 +102,14 @@ end
 module Make_durable_state
     (T : Tezos_tree_encoding.TREE with type tree = Irmin_context.tree) :
   Durable_state with type state = T.tree = struct
-  module State = Tezos_scoru_wasm.Tree_state.Make (T)
   module Tree_encoding_runner = Tezos_tree_encoding.Runner.Make (T)
 
   type state = T.tree
 
-  let decode_durable tree = State.Encoding_runner.decode_durable_storage tree
+  let decode_durable tree =
+    Tree_encoding_runner.decode
+      Tezos_scoru_wasm.Tree_state.durable_storage_encoding
+      tree
 
   let value_length tree key_str =
     let open Lwt_syntax in

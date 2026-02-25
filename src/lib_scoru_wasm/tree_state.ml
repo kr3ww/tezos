@@ -127,7 +127,7 @@ let pvm_state_encoding =
               ~default:(Z.succ maximum_reboots_per_input)
               (* One is used to read the inbox *)
               reboot_counter;
-          durable;
+          durable = Unique durable;
           buffers =
             (*`Gather_floppies` uses `get_info`, that decodes the state of the
             PVM, which at the start of the rollup doesn't exist. *)
@@ -156,6 +156,7 @@ let pvm_state_encoding =
            output_buffer_parameters;
          }
        ->
+      let durable = primary_durable durable in
       ( last_input_info,
         current_tick,
         Some reboot_counter,
@@ -182,8 +183,7 @@ let pvm_state_encoding =
           Data_encoding.n)
        output_buffer_parameters_encoding)
 
-module Make (T : Tezos_tree_encoding.TREE) :
-  Wasm_pvm_sig.STATE with type state = T.tree = struct
+module Make (T : Tezos_tree_encoding.TREE) = struct
   type state = T.tree
 
   module Tree_encoding_runner = Tezos_tree_encoding.Runner.Make (T)
@@ -212,10 +212,17 @@ module Make (T : Tezos_tree_encoding.TREE) :
     let decode state = Tree_encoding_runner.decode pvm_state_encoding state
 
     let encode_durable_storage durable state =
-      Tree_encoding_runner.encode durable_storage_encoding durable state
+      match durable with
+      | Unique durable ->
+          Tree_encoding_runner.encode durable_storage_encoding durable state
+      | _ -> assert false
 
     let decode_durable_storage state =
-      Tree_encoding_runner.decode durable_storage_encoding state
+      let open Lwt.Syntax in
+      let* durable =
+        Tree_encoding_runner.decode durable_storage_encoding state
+      in
+      Lwt.return (Unique durable)
 
     let decode_buffers state =
       Tree_encoding_runner.decode

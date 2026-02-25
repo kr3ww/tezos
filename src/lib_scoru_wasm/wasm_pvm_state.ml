@@ -182,11 +182,31 @@ module Internal_state = struct
             ~last_level:None;
       }
 
+  (** Durable storage variants for the PVM. *)
+  type ds =
+    | Unique of Durable.t
+        (** Single durable storage (read-write). Used by single-tree PVMs. *)
+    | Pair of {primary : Durable.t; secondary : Kv_durable.t}
+        (** Primary tree-based durable storage with a secondary flat
+            key-value storage. Used by two-tree PVMs. *)
+
+  let primary_durable = function
+    | Unique ds -> ds
+    | Pair {primary; _} -> primary
+
+  let secondary_durable = function
+    | Unique _ -> None
+    | Pair {secondary; _} -> Some secondary
+
+  let update_primary durable = function
+    | Unique _ -> Unique durable
+    | Pair {secondary; _} -> Pair {primary = durable; secondary}
+
   type pvm_state = {
     last_input_info : input_info option;  (** Info about last read input. *)
     current_tick : Z.t;  (** Current tick of the PVM. *)
     reboot_counter : Z.t;  (** Number of reboots for the current input. *)
-    durable : Durable.t;  (** The durable storage of the PVM. *)
+    durable : ds;  (** The durable storage of the PVM. *)
     buffers : Tezos_webassembly_interpreter.Eval.buffers;
         (** Input and outut buffers used by the PVM host functions. *)
     tick_state : tick_state;  (** The current tick state. *)
@@ -198,6 +218,9 @@ module Internal_state = struct
     output_buffer_parameters : output_buffer_parameters;
         (** Outbox paramaters defined by the protocol. *)
   }
+
+  let update_pvm_state_primary_durable pvm_state durable =
+    {pvm_state with durable = update_primary durable pvm_state.durable}
 
   type computation_status =
     | Yielding
