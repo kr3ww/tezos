@@ -23,7 +23,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let apply_limits ctxt staking_parameters staking_balance =
+let apply_limits ctxt staking_parameters staking_balance ~clst_frozen =
   let open Result_syntax in
   let current_level = Raw_context.current_level ctxt in
   let cycle_eras = Raw_context.cycle_eras ctxt in
@@ -68,7 +68,8 @@ let apply_limits ctxt staking_parameters staking_balance =
     in
     Tez_repr.(delegated /? edge_of_staking_over_delegation)
   in
-  let+ frozen = Tez_repr.(own_frozen +? allowed_staked_frozen) in
+  let* frozen = Tez_repr.(own_frozen +? allowed_staked_frozen) in
+  let+ frozen = Tez_repr.(frozen +? clst_frozen) in
   Stake_repr.make ~frozen ~weighted_delegated
 
 let optimal_frozen_wrt_delegated_without_ai ctxt full_staking_balance =
@@ -98,7 +99,7 @@ let optimal_frozen_wrt_delegated_without_ai ctxt full_staking_balance =
   let min_frozen = Constants_storage.minimal_frozen_stake ctxt in
   return (Tez_repr.max opti_frozen min_frozen)
 
-let baking_weight ctxt staking_parameters f =
+let baking_weight ctxt staking_parameters f ~clst_frozen =
   let open Result_syntax in
-  let+ s = apply_limits ctxt staking_parameters f in
+  let+ s = apply_limits ctxt staking_parameters f ~clst_frozen in
   Stake_repr.staking_weight s

@@ -309,8 +309,15 @@ let get_delegate_stake_from_staking_balance ctxt delegate staking_balance =
   let* staking_parameters =
     Delegate_staking_parameters.of_delegate ctxt delegate
   in
+  let contract = Contract_repr.Implicit delegate in
+  let* clst_frozen_opt = Storage.Clst.Allocated_stake.find ctxt contract in
+  let clst_frozen = Option.value ~default:Tez_repr.zero clst_frozen_opt in
   Lwt.return
-    (Stake_context.apply_limits ctxt staking_parameters staking_balance)
+    (Stake_context.apply_limits
+       ctxt
+       staking_parameters
+       staking_balance
+       ~clst_frozen)
 
 let get_stakes ctxt =
   let open Lwt_result_syntax in
@@ -477,7 +484,11 @@ module For_RPC = struct
     let* staking_parameters =
       Delegate_staking_parameters.of_delegate ctxt delegate
     in
-    Lwt.return @@ Stake_context.baking_weight ctxt staking_parameters stake
+    let contract = Contract_repr.Implicit delegate in
+    let* clst_frozen_opt = Storage.Clst.Allocated_stake.find ctxt contract in
+    let clst_frozen = Option.value ~default:Tez_repr.zero clst_frozen_opt in
+    Lwt.return
+    @@ Stake_context.baking_weight ctxt staking_parameters stake ~clst_frozen
 
   let total_baking_power ctxt cycle =
     let open Lwt_result_syntax in

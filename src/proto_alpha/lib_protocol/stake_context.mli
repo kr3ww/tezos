@@ -32,6 +32,7 @@ val apply_limits :
   Raw_context.t ->
   Staking_parameters_repr.t ->
   Full_staking_balance_repr.t ->
+  clst_frozen:Tez_repr.t ->
   Stake_repr.t tzresult
 
 (** The weight of a baker used for baking and attesting rights. *)
@@ -39,6 +40,7 @@ val baking_weight :
   Raw_context.t ->
   Staking_parameters_repr.t ->
   Full_staking_balance_repr.t ->
+  clst_frozen:Tez_repr.t ->
   int64 tzresult
 
 val optimal_frozen_wrt_delegated_without_ai :
