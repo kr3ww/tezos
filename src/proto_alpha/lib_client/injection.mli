@@ -39,6 +39,8 @@ type fee_parameter = {
   burn_cap : Tez.t;
 }
 
+(*TODO-PA: any caller of preapply must provide ~auth IFF the operation
+  is a manager operation*)
 val preapply :
   #Protocol_client_context.full ->
   chain:Shell_services.chain ->
@@ -47,6 +49,8 @@ val preapply :
   ?fee_parameter:fee_parameter ->
   ?branch:int ->
   ?src_sk:Client_keys.sk_uri ->
+  ?auth:authenticator ->
+  ?key_name:string ->
   'kind contents_list ->
   'kind preapply_result tzresult Lwt.t
 
@@ -105,6 +109,7 @@ val inject_manager_operation :
   ?force:bool ->
   ?safety_guard:Gas.Arith.integral ->
   source:Signature.Public_key_hash.t ->
+  ?key_name:string ->
   src_pk:Signature.public_key ->
   src_sk:Client_keys.sk_uri ->
   fee:Tez.t Limit.t ->

@@ -302,6 +302,15 @@ let decode_sig_multiple_pks s =
       tzfail
         (Unexpected_signature_format (Format.sprintf "%s: s = %s" __LOC__ s))
 
+let encode_sig_multiple_pks ~key_name si =
+  Format.sprintf
+    "%s%c%s%c%s"
+    multiple_pks_prefix
+    separator
+    key_name
+    separator
+    (Signature.to_b58check si)
+
 (* TODO: ensure that global constant gas_limit is not exceeded *)
 let check (type kind) auth (op : kind Kind.manager operation) =
   let open Result_syntax in
