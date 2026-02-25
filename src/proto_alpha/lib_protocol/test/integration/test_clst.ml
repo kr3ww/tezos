@@ -2414,3 +2414,60 @@ let () =
   (* CLST allocation is non-zero (global limit allows it) *)
   let* alloc = clst_allocated_tez (B b) delegate_pkh in
   Assert.is_true ~loc:__LOC__ Tez.(alloc > zero)
+
+(* [expected_clst_cap ctxt delegate_pkh ~ratio_billionth] computes the expected
+   allocation cap: min(own_frozen * global_limit * ratio / 1_000_000_000,
+                       own_frozen * global_limit - staked_frozen).
+   Used in tests for exact value assertions. *)
+let expected_clst_cap ctxt delegate_pkh ~ratio_billionth =
+  let open Lwt_result_wrap_syntax in
+  let* alpha_ctxt = Context.get_alpha_ctxt ctxt in
+  let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+  let*@ staking_balance =
+    Stake_storage.get_full_staking_balance raw_ctxt delegate_pkh
+  in
+  let own_frozen =
+    Tez_repr.to_mutez (Full_staking_balance_repr.own_frozen staking_balance)
+  in
+  let staked_frozen =
+    Tez_repr.to_mutez (Full_staking_balance_repr.staked_frozen staking_balance)
+  in
+  let global_limit =
+    Constants_storage.adaptive_issuance_global_limit_of_staking_over_baking
+      raw_ctxt
+  in
+  let max_external = Int64.mul own_frozen (Int64.of_int global_limit) in
+  let ratio_cap =
+    Int64.div
+      (Int64.mul max_external (Int64.of_int32 ratio_billionth))
+      1_000_000_000L
+  in
+  let global_cap = Int64.max 0L (Int64.sub max_external staked_frozen) in
+  return (Tez.of_mutez_exn (Int64.min ratio_cap global_cap))
+
+let () =
+  register_test ~title:"Test allocation is capped" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* Use a small CLST ratio (0.1%) so the ratio cap is much smaller than the
+     global-limit cap and also smaller than the deposit. *)
+  let ratio = 1_000_000l in
+  let deposit_mutez = 10_000_000_000L in
+  let* b, _delegate, delegate_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit
+      ~ratio_of_clst_staking_over_direct_staking_billionth:ratio
+      ~deposit_mutez
+      ()
+  in
+  let* b = Block.bake_until_cycle activation_cycle b in
+  (* Compute expected cap BEFORE rebalance (own_frozen is stable here) *)
+  let* expected_cap =
+    expected_clst_cap (B b) delegate_pkh ~ratio_billionth:ratio
+  in
+  let* total_before = total_amount_of_tez (B b) in
+  (* Bake past activation — rebalance runs with cap < deposit *)
+  let* b = Block.bake_until_cycle_end b in
+  let* total_after = total_amount_of_tez (B b) in
+  let* () = Assert.equal_tez ~loc:__LOC__ total_before total_after in
+  let* alloc = clst_allocated_tez (B b) delegate_pkh in
+  (* Allocation matches the exact computed cap *)
+  Assert.equal_tez ~loc:__LOC__ expected_cap alloc
