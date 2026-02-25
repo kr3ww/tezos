@@ -253,6 +253,9 @@ module Image : sig
 
   (** Register an external image of the given [image_path]. *)
   val mk_external : image_path:string -> t
+
+  (** Pretty-print an image *)
+  val pp : Format.formatter -> t -> unit
 end
 
 (** Changesets are used to specify [changes:] clauses in rules.
@@ -639,6 +642,12 @@ module Images : sig
     val fedora_39 : Image.t
 
     val fedora_42 : Image.t
+
+    val systemd_version : string
+
+    val debian_systemd : string -> Image.t
+
+    val ubuntu_systemd : string -> Image.t
 
     val homebrew : Image.t
 

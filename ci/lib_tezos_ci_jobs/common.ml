@@ -462,6 +462,17 @@ module Packaging = struct
          sf "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s-$DISTRIBUTION" kind )
     :: add
 
+  (* Variant of make_variables for systemd tests using pre-built base images *)
+  let make_systemd_variables base_image_distro add =
+    let version = Tezos_ci.Images.Base_images.debian_version in
+    let image_path =
+      Format.asprintf
+        "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s:${RELEASE}-%s"
+        base_image_distro
+        version
+    in
+    ("DEP_IMAGE", image_path) :: add
+
   let make_job_build_packages ~__POS__ ?timeout ?(limit_dune_build_jobs = false)
       ~name ~matrix ~distribution ~script ~dependencies ?(variables = []) () =
     job

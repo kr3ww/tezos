@@ -1611,6 +1611,14 @@ module Images = struct
 
     let fedora_42 = make_img "fedora:42" rpm_version
 
+    let systemd_version = common_version
+
+    let debian_systemd release =
+      make_img ("debian-systemd:" ^ release) systemd_version
+
+    let ubuntu_systemd release =
+      make_img ("ubuntu-systemd:" ^ release) systemd_version
+
     let homebrew_version = common_version
 
     let homebrew = make_img "debian-homebrew:trixie" homebrew_version

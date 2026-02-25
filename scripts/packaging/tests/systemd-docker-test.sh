@@ -5,7 +5,7 @@ set -eu
 DISTRIBUTION=${DISTRIBUTION:?You must specify a distribution}
 RELEASE=${RELEASE:?You must specify a release}
 TESTFILE=${1:?You must specify a test file to run}
-DOCKERFILE=${2:?You must specify a dockerfile}
+DOCKERFILE=${2:-}
 
 # CI variables with defaults from the local git repository
 CI_COMMIT_SHORT_SHA=${CI_COMMIT_SHORT_SHA:-$(git rev-parse --short HEAD)}
@@ -20,7 +20,7 @@ GCP_LINUX_PACKAGES_BUCKET=${GCP_LINUX_PACKAGES_BUCKET:-tezos-linux-repo}
 
 #shellcheck disable=SC2236
 if [ ! -z ${DEP_IMAGE+x} ]; then
-  IMAGE="$DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
+  IMAGE="$DEP_IMAGE"
   docker pull "$IMAGE"
   echo "Using $IMAGE"
 else
