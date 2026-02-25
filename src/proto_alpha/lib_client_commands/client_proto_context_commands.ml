@@ -1167,6 +1167,37 @@ let get_pop_material (cctxt : Protocol_client_context.full) pop
           | Error err -> fail err)
       | _ -> return_none)
 
+let parse_named_key cctxt input =
+  let open Lwt_result_syntax in
+  (*TODO-PA: should maybe choose some other separator than ':' to
+    avoid confusion with {!Client_keys.Public_key_hash.source_param}'s
+    disambiguation (alias:..., file:..., text:...). Though it does
+    work like this. *)
+  match String.split ~limit:1 ':' input with
+  | [_] -> failwith "keys must have a name"
+  | [key_name; key] ->
+      let* pkh = Client_keys.Public_key_hash.parse_source_string cctxt key in
+      return (key_name, pkh)
+  | _ -> (* Cannot happen due to String.split's implementation. *) assert false
+
+let named_key_param =
+  let name = "named_key" in
+  let desc =
+    Format.asprintf
+      "%s\n\
+       Format: '<key_name>:<key>'\n\
+       <key_name> will be the name recorded for the key in the account's \
+       authenticator in the protocol.\n\
+       <key> can be an alias or public key hash for a key known to the client, \
+       or a file. If the parameter is not a known alias, the client will look \
+       for a file, and if it does not exist, the argument will be read as a \
+       raw public key hash.\n\
+       Use '<key_name>:alias:<alias>', '<key_name>:file:<path>' or \
+       '<key_name>:text:<pkh>' to disable autodetect."
+      name
+  in
+  Tezos_clic.param ~name ~desc (Tezos_clic.parameter parse_named_key)
+
 let commands_rw () =
   let open Client_proto_programs in
   let open Tezos_micheline in
@@ -2646,6 +2677,55 @@ let commands_rw () =
             ~src_sk
             ~fee_parameter
             (Single_pk new_pk)
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:
+        "Sets the authenticator of a user contract to the provided multiple \
+         public keys."
+      (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
+      (prefixes ["set"; "multiple"; "keys"; "for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ prefixes ["to"]
+      @@ Tezos_clic.seq_of_param named_key_param)
+      (fun (fee, dry_run, verbose_signing, fee_parameter)
+           source
+           named_keys
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let*! () =
+          if List.is_empty named_keys then
+            cctxt#error
+              "Cannot set authenticator to an empty list of keys, as this \
+               would leave the account unusable"
+          else Lwt.return_unit
+        in
+        let* keys =
+          List.map_es
+            (fun (key_name, pkh) ->
+              let* _pkh, pk, _sk = Client_keys.get_key cctxt pkh in
+              return (key_name, pk))
+            named_keys
+        in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _res =
+          update_authenticator
+            cctxt
+            ~dry_run
+            ~verbose_signing
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~source
+            ?fee
+            ~src_pk
+            ~src_sk
+            ~fee_parameter
+            (Multiple_pks keys)
         in
         return_unit);
     command
