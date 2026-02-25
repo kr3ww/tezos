@@ -1588,3 +1588,35 @@ let () =
   (* CLST allocation is zero *)
   let* alloc = clst_allocated_tez (B b) delegate_pkh in
   Assert.equal_tez ~loc:__LOC__ Tez.zero alloc
+
+let () =
+  register_test ~title:"Test allocation is capped" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* Use a small CLST ratio (0.1%) so the cap is much smaller than the
+     deposit. With own_frozen ~200k tez, limit=5, ratio=0.1%:
+     cap = own_frozen * 5 * 0.001 ~ 1000 tez, well below the 10k deposit. *)
+  let deposit_mutez = 10_000_000_000L in
+  let* b, _delegate, delegate_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit
+      ~ratio_of_clst_staking_over_direct_staking_billionth:
+        (Z.of_int32 1_000_000l)
+      ~deposit_mutez
+      ()
+  in
+  let* b =
+    Block.bake_until_cycle
+      (Option.value_f
+         ~default:(fun _ -> assert false)
+         (Cycle.pred activation_cycle))
+      b
+  in
+  let* total_before = total_amount_of_tez (B b) in
+  (* Bake past activation — rebalance runs with cap < deposit *)
+  let* b = Block.bake_until_cycle_end b in
+  let* total_after = total_amount_of_tez (B b) in
+  let* () = Assert.equal_tez ~loc:__LOC__ total_before total_after in
+  let* alloc = clst_allocated_tez (B b) delegate_pkh in
+  (* Some allocation happened *)
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc > zero) in
+  (* But less than the full deposit was allocated — the cap was hit *)
+  Assert.is_true ~loc:__LOC__ Tez.(alloc < Tez.of_mutez_exn deposit_mutez)
