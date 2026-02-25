@@ -3163,6 +3163,8 @@ let octez_scoru_wasm =
         lazy_containers;
         octez_webassembly_interpreter;
         octez_context_sigs;
+        octez_context_memory;
+        octez_merkle_proof_encoding;
         octez_lwt_result_stdlib;
         data_encoding;
       ]

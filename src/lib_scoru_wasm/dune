@@ -11,6 +11,8 @@
   octez-libs.lazy-containers
   octez-libs.webassembly-interpreter
   octez-libs.context.sigs
+  octez-libs.tezos-context.memory
+  octez-libs.tezos-context.merkle_proof_encoding
   octez-libs.lwt-result-stdlib
   octez-libs.data-encoding)
  (flags
