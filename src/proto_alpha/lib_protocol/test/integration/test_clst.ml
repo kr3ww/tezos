@@ -1620,3 +1620,38 @@ let () =
   let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc > zero) in
   (* But less than the full deposit was allocated — the cap was hit *)
   Assert.is_true ~loc:__LOC__ Tez.(alloc < Tez.of_mutez_exn deposit_mutez)
+
+let () =
+  register_test ~title:"Test deallocation after unregistration" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let deposit_mutez = 100_000_000L in
+  let* b, delegate, delegate_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit ~deposit_mutez ()
+  in
+  (* Bake past activation — first rebalance allocates CLST stake *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* alloc_with_clst = clst_allocated_tez (B b) delegate_pkh in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc_with_clst > zero) in
+  let* total_with_clst = total_amount_of_tez (B b) in
+  (* Unregister the delegate from CLST *)
+  let* unregister_tx = Op.clst_unregister_delegate (Context.B b) delegate in
+  let* b = Block.bake ~operation:unregister_tx b in
+  let* unregister_activation_cycle =
+    check_pending_parameters_and_return_next_activation_cycle
+      ~loc:__LOC__
+      b
+      delegate_pkh
+      [Clst_delegates_parameters_repr.Unregister]
+  in
+  let unregister_activation_cycle =
+    Option.value_f ~default:(fun _ -> assert false) unregister_activation_cycle
+  in
+  (* Bake until unregistration activates — rebalance clears allocation *)
+  let* b = Block.bake_until_cycle unregister_activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* CLST allocation should be zero (immediately cleared, no unfreezing) *)
+  let* alloc_after = clst_allocated_tez (B b) delegate_pkh in
+  let* () = Assert.equal_tez ~loc:__LOC__ Tez.zero alloc_after in
+  (* total_amount_of_tez is preserved *)
+  let* total_after = total_amount_of_tez (B b) in
+  Assert.equal_tez ~loc:__LOC__ total_with_clst total_after
