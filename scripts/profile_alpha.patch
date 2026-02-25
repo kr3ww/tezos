@@ -1,22 +1,22 @@
-From cfc56798d4ec71f9308cb6ace52cf3dde1b2b42f Mon Sep 17 00:00:00 2001
+From c03b7488d96e7fe65c0d60f3e9ed298fc296b48b Mon Sep 17 00:00:00 2001
 From: Pierrick Couderc <pierrick.couderc@nomadic-labs.com>
-Date: Wed, 11 Feb 2026 15:50:53 +0100
+Date: Wed, 25 Feb 2026 01:29:42 +0100
 Subject: [PATCH 1/1] Profiler: patch proto_alpha
 
 ---
  src/lib_protocol_environment/sigs/v16.in.ml   |  2 +
- src/lib_protocol_environment/sigs/v16.ml      | 85 +++++++++++++-----
- .../sigs/v16/profiler.mli                     | 39 +++++++++
+ src/lib_protocol_environment/sigs/v16.ml      | 85 +++++++++++++----
+ .../sigs/v16/profiler.mli                     | 39 ++++++++
  src/proto_alpha/lib_protocol/apply.ml         | 17 ++--
  src/proto_alpha/lib_protocol/baking.ml        |  4 +-
- .../lib_protocol/delegate_cycles.ml           | 86 +++++++++++++++----
+ .../lib_protocol/delegate_cycles.ml           | 92 +++++++++++++++----
  src/proto_alpha/lib_protocol/dune             |  2 +
  src/proto_alpha/lib_protocol/init_storage.ml  | 26 +++++-
  src/proto_alpha/lib_protocol/raw_context.ml   |  4 +-
  src/proto_alpha/lib_protocol/script_cache.ml  | 19 ++--
  .../lib_protocol/script_interpreter.ml        | 21 ++++-
- .../lib_protocol/script_ir_translator.ml      | 26 +++---
- 12 files changed, 260 insertions(+), 71 deletions(-)
+ .../lib_protocol/script_ir_translator.ml      | 26 ++++--
+ 12 files changed, 265 insertions(+), 72 deletions(-)
  create mode 100644 src/lib_protocol_environment/sigs/v16/profiler.mli
 
 diff --git a/src/lib_protocol_environment/sigs/v16.in.ml b/src/lib_protocol_environment/sigs/v16.in.ml
@@ -370,10 +370,10 @@ index 3d2fbf77c2..a39edd7d3e 100644
  let incr_slot att_rights =
    let one = Attesting_power.make ~slots:1 ~baking_power:0L in
 diff --git a/src/proto_alpha/lib_protocol/delegate_cycles.ml b/src/proto_alpha/lib_protocol/delegate_cycles.ml
-index d78ee7d6f0..54acffbe8e 100644
+index 230e1f1c89..60d92d6b25 100644
 --- a/src/proto_alpha/lib_protocol/delegate_cycles.ml
 +++ b/src/proto_alpha/lib_protocol/delegate_cycles.ml
-@@ -225,43 +225,99 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
+@@ -225,45 +225,105 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
  let cycle_end ctxt last_cycle =
    let open Lwt_result_syntax in
    (* attributing attesting rewards   *)
@@ -476,6 +476,13 @@ index d78ee7d6f0..54acffbe8e 100644
 +     [@profiler.record_s
 +       {verbosity = Notice} "activate CLST staking parameters"])
 +  in
+   (* Reallocate CLST deposits to registered delegates for the cycle to come. *)
+-  let* ctxt, clst_allocation_updates = Clst_stake_allocation.rebalance ctxt in
++  let* ctxt, clst_allocation_updates =
++    (Clst_stake_allocation.rebalance
++       ctxt
++     [@profiler.record_s {verbosity = Notice} "CLST stake allocation rebalance"])
++  in
    (* updating AI coefficient. It should remain after all balance changes of the
       cycle-end operations *)
    let* ctxt =
@@ -486,10 +493,10 @@ index d78ee7d6f0..54acffbe8e 100644
 +     [@profiler.record_s
 +       {verbosity = Notice} "update stored rewards at cycle end"])
    in
-   let balance_updates = slashing_balance_updates @ attesting_balance_updates in
-   return (ctxt, balance_updates, deactivated_delegates)
+   let balance_updates =
+     clst_allocation_updates @ slashing_balance_updates
 diff --git a/src/proto_alpha/lib_protocol/dune b/src/proto_alpha/lib_protocol/dune
-index 36e8a9b5ab..dbf91e49c6 100644
+index a9221ad882..6a4b633b5f 100644
 --- a/src/proto_alpha/lib_protocol/dune
 +++ b/src/proto_alpha/lib_protocol/dune
 @@ -23,6 +23,8 @@
@@ -695,5 +702,5 @@ index e48748c928..8b9a693b5d 100644
  let parse_view ~elab_conf ctxt ty view =
    parse_view ~unparse_code_rec ~elab_conf ctxt ty view
 -- 
-2.52.0
+2.53.0
 
