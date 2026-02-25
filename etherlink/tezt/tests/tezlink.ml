@@ -153,7 +153,7 @@ let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
     scenario
     protocols
 
-let register_tezlink_only_upgrade_test ~title ~tags ~genesis_timestamp
+let register_tezlink_upgrade_test ~title ~tags ~genesis_timestamp
     ?(kernels = Kernel.tezlink_all) ?(upgrade_to = Kernel.upgrade_to)
     ?(additional_uses = []) scenario protocols =
   List.iter
@@ -161,8 +161,9 @@ let register_tezlink_only_upgrade_test ~title ~tags ~genesis_timestamp
       let from_tag, _ = Kernel.to_uses_and_tags from in
       let to_ = upgrade_to from in
       let to_tag, to_use = Kernel.to_uses_and_tags to_ in
-      register_tezlink_only_test
-        ~kernels:[from]
+      (if from = Kernel.Latest then register_tezlink_test
+       else register_tezlink_only_test)
+        ~kernel:from
         ~genesis_timestamp
         ~time_between_blocks:Nothing
         ~tags:("upgrade_scenario" :: to_tag :: tags)
@@ -3943,7 +3944,7 @@ let test_tezlink_upgrade_kernel_auto_sync =
   in
   let timestamp = "2020-01-01T00:00:05Z" in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
-  register_tezlink_only_upgrade_test
+  register_tezlink_upgrade_test
     ~genesis_timestamp
     ~tags:["sequencer"; "upgrade"; "auto"; "sync"]
     ~title:
@@ -3958,10 +3959,12 @@ let test_tezlink_upgrade_kernel_auto_sync =
         client;
         sequencer;
         observer;
+        enable_multichain;
         _;
       }
       _protocol
     ->
+  let network = if enable_multichain then Tezlink else Etherlink in
   let* () =
     match Kernel.commit_of from with
     | Some from_commit ->
@@ -3996,9 +3999,7 @@ let test_tezlink_upgrade_kernel_auto_sync =
         let*@ _ = produce_block ~timestamp sequencer in
         unit)
   in
-  let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~client ~sequencer ()
-  in
+  let* () = bake_until_sync ~network ~sc_rollup_node ~client ~sequencer () in
 
   (* Produce a block after activation timestamp, both the rollup node
      and the sequencer will upgrade to latest kernel. *)
@@ -4007,9 +4008,7 @@ let test_tezlink_upgrade_kernel_auto_sync =
     unit
   and* _upgrade = Evm_node.wait_for_successful_upgrade sequencer in
 
-  let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~client ~sequencer ()
-  in
+  let* () = bake_until_sync ~network ~sc_rollup_node ~client ~sequencer () in
 
   let* () =
     match Kernel.commit_of to_ with
