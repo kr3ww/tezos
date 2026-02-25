@@ -5947,6 +5947,7 @@ let _octez_scoru_wasm_tests =
       "test_wasm_pvm";
       "test_wasm_vm";
       "test_crypto";
+      "test_dual_durable_storage";
     ]
     ~path:"src/lib_scoru_wasm/test"
     ~opam:"octez-l2-libs"

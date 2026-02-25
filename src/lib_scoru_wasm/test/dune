@@ -50,7 +50,8 @@
   test_wasm_pvm_encodings
   test_wasm_pvm
   test_wasm_vm
-  test_crypto))
+  test_crypto
+  test_dual_durable_storage))
 
 (executable
  (name main)
