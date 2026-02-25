@@ -335,6 +335,12 @@ let callcode_withdrawal =
     deployed_bin = "";
   }
 
+let tezosx_forwarder =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/tezosx_forwarder.sol")
+    ~label:"tezosx_forwarder"
+    ~contract:"Gateway"
+
 let gas_left =
   compile_contract
     ~source:(solidity_contracts_path ^ "/gas_left.sol")

@@ -1,0 +1,15 @@
+{ parameter (pair (string %evm_address) (pair (string %selector) (bytes %parameter))) ;
+  storage address ;
+  code { UNPAIR ;
+         DIP { DUP } ;
+         SWAP ;
+         CONTRACT %call (pair string (pair string bytes)) ;
+         { IF_NONE { { UNIT ; FAILWITH } } {} } ;
+         SWAP ;
+         PUSH mutez 0 ;
+         SWAP ;
+         TRANSFER_TOKENS ;
+         NIL operation ;
+         SWAP ;
+         CONS ;
+         PAIR } }
