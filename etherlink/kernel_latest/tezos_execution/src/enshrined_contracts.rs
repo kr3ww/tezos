@@ -2,6 +2,9 @@
 //
 // SPDX-License-Identifier: MIT
 
+use std::collections::HashMap;
+use std::rc::Rc;
+
 use mir::ast::{BinWriter, ByteReprTrait};
 use mir::lexer::Prim;
 use mir::{
@@ -224,10 +227,24 @@ fn biguint_to_u256(value: num_bigint::BigUint) -> Result<U256, TransferError> {
 }
 
 pub(crate) fn get_enshrined_contract_entrypoint(
-    _contract: EnshrinedContracts,
+    contract: EnshrinedContracts,
 ) -> Option<std::collections::HashMap<Entrypoint, mir::ast::Type>> {
-    // TODO L2-819
-    None
+    let mut hashmap = HashMap::new();
+    match contract {
+        EnshrinedContracts::TezosXGateway => {
+            use mir::ast::Type;
+            // Define the "call" entrypoint
+            let entrypoint_calldata = Type::Pair(Rc::new((Type::String, Type::Bytes)));
+            let pair = Type::Pair(Rc::new((Type::String, entrypoint_calldata)));
+            hashmap.insert(Entrypoint::from_string_unchecked("call".to_string()), pair);
+
+            // Define the "default" entrypoint
+            let destination = Type::String;
+            let entrypoint = Entrypoint::default();
+            hashmap.insert(entrypoint, destination);
+        }
+    }
+    Some(hashmap)
 }
 
 #[cfg(test)]
@@ -321,6 +338,30 @@ mod tests {
         assert_eq!(bridge_calls[0].1, dest.as_bytes().to_vec());
         assert_eq!(bridge_calls[0].2, generated_alias);
         assert_eq!(bridge_calls[0].3, U256::from(1000));
+    }
+
+    #[test]
+    fn test_get_enshrined_contract_entrypoint_gateway() {
+        use mir::ast::Type;
+        use std::rc::Rc;
+
+        let result = get_enshrined_contract_entrypoint(EnshrinedContracts::TezosXGateway);
+        assert!(result.is_some());
+        let entrypoints = result.unwrap();
+
+        assert_eq!(entrypoints.len(), 2);
+
+        // Check "call" entrypoint: Pair(String, Pair(String, Bytes))
+        let call_ep = Entrypoint::from_string_unchecked("call".to_string());
+        let expected_call_type = Type::Pair(Rc::new((
+            Type::String,
+            Type::Pair(Rc::new((Type::String, Type::Bytes))),
+        )));
+        assert_eq!(entrypoints.get(&call_ep), Some(&expected_call_type));
+
+        // Check "default" entrypoint: String
+        let default_ep = Entrypoint::default();
+        assert_eq!(entrypoints.get(&default_ep), Some(&Type::String));
     }
 
     #[test]
