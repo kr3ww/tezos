@@ -3808,14 +3808,24 @@ let test_node_catchup_on_multichain =
   unit
 
 let test_delayed_deposit_is_included =
-  register_tezlink_only_test
+  register_tezlink_test
+    ~bootstrap_accounts:[]
     ~time_between_blocks:Nothing
     ~tags:["sequencer"; "delayed_inbox"; "inclusion"; "deposit"]
     ~title:"Tezlink Delayed deposit is included"
   @@
-  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+  fun {
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        enable_multichain;
+        _;
+      }
       _protocol
     ->
+  let network = if enable_multichain then Tezlink else Etherlink in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -3861,9 +3871,7 @@ let test_delayed_deposit_is_included =
       ~sc_rollup_node
       ~client
   in
-  let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~sequencer ~client ()
-  in
+  let* () = bake_until_sync ~network ~sc_rollup_node ~sequencer ~client () in
   let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
   let* balance =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
