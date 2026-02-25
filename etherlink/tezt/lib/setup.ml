@@ -863,10 +863,11 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
     ?commitment_period ?challenge_window
     ?(eth_bootstrap_accounts = Evm_node.eth_default_bootstrap_accounts)
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?sequencer ?additional_sequencer_keys ?sequencer_pool_address ?kernel
-    ?da_fee ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
-    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?(tez_bootstrap_contracts = []) ?sequencer ?additional_sequencer_keys
+    ?sequencer_pool_address ?kernel ?da_fee ?minimum_base_fee_per_gas
+    ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
+    ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
     ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
     ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
     ?websockets ?history_mode ?spawn_rpc ?periodic_snapshot_path ?signatory
@@ -882,6 +883,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
             sequencer_pool_address;
             eth_bootstrap_accounts = Some eth_bootstrap_accounts;
             tez_bootstrap_accounts = Some tez_bootstrap_accounts;
+            tez_bootstrap_contracts = Some tez_bootstrap_contracts;
             da_fee_per_byte = da_fee;
             minimum_base_fee_per_gas;
             maximum_gas_per_transaction;
