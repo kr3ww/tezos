@@ -48,6 +48,8 @@ let context_hash_to_state_hash h = of_bytes_exn @@ Context_hash.to_bytes h
 type unreachable__use_context_hash_to_state_hash =
   | Unreachable__use_context_hash_to_state_hash
 
+let unsafe_hash_string = hash_string
+
 let hash_bytes = Unreachable__use_context_hash_to_state_hash
 
 let hash_string = Unreachable__use_context_hash_to_state_hash

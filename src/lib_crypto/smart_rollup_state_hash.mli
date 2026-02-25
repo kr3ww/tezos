@@ -38,3 +38,5 @@ type unreachable__use_context_hash_to_state_hash
 val hash_bytes : unreachable__use_context_hash_to_state_hash
 
 val hash_string : unreachable__use_context_hash_to_state_hash
+
+val unsafe_hash_string : ?key:string -> string list -> t
