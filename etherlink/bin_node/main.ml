@@ -374,6 +374,13 @@ module Params = struct
       history_param
       next
 
+  let rollup_node_data_dir next =
+    Tezos_clic.param
+      ~name:"rollup-node-data-dir"
+      ~desc:"The path to the rollup node data directory."
+      string
+      next
+
   module Shell = struct
     let pp =
       Tezos_clic.parameter @@ fun () s ->
@@ -2039,14 +2046,10 @@ let init_from_rollup_node_command =
       in
       let* configuration = Cli.create_or_read_config ~data_dir config_file in
       let*! () = init_logs ~daily_logs:false configuration in
-      let _start_tx_queue, tx_container =
-        Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
-      in
       Evm_node_lib_dev.Evm_context.init_from_rollup_node
         ~configuration
         ~omit_delayed_tx_events
         ~rollup_node_data_dir
-        ~tx_container
         ())
 
 let dump_to_rlp_command =
@@ -2395,15 +2398,8 @@ let patch_kernel_command =
          to interact with an upstream EVM node. *)
       let configuration = {configuration with observer = None} in
       if force then
-        let _start_tx_queue, tx_container =
-          Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
-        in
         let* _status =
-          Evm_context.start
-            ~configuration
-            ~store_perm:Read_write
-            ~tx_container
-            ()
+          Evm_context.start ~configuration ~store_perm:Read_write ()
         in
         Evm_context.patch_kernel ?block_number (On_disk kernel_path)
       else
@@ -3541,6 +3537,154 @@ let observer_command =
         ~sandbox
         config_file)
 
+let rollup_datadir_follower_run_args =
+  Tezos_clic.args8
+    private_rpc_port_arg
+    preimages_arg
+    preimages_endpoint_arg
+    native_execution_policy_arg
+    initial_kernel_arg
+    init_from_snapshot_arg
+    history_arg
+    (supported_network_arg
+       ~why:
+         "If set, additional sanity checks are performed on the node's startup."
+       ())
+
+let start_rollup_datadir_follower ~data_dir ~keep_alive ?rpc_timeout ?rpc_addr
+    ?rpc_port ?rpc_batch_limit ?private_rpc_port ?cors_origins ?cors_headers
+    ?enable_websocket ~verbose ?profiling ?preimages ?preimages_endpoint
+    ?native_execution_policy ?rollup_node_endpoint ?log_filter_chunk_size
+    ?log_filter_max_nb_logs ?log_filter_max_nb_blocks ?restricted_rpcs ?kernel
+    ~init_from_snapshot ?history_mode ~finalized_view ?network
+    ~rollup_node_data_dir config_file =
+  let open Lwt_result_syntax in
+  let* config =
+    Cli.create_or_read_config
+      ~data_dir
+      ~keep_alive
+      ?rpc_timeout
+      ?rpc_addr
+      ?rpc_port
+      ?private_rpc_port
+      ?rpc_batch_limit
+      ?cors_origins
+      ?cors_headers
+      ?enable_websocket
+      ?rollup_node_endpoint
+      ~verbose
+      ?profiling
+      ?preimages
+      ?preimages_endpoint
+      ?native_execution_policy
+      ?log_filter_chunk_size
+      ?log_filter_max_nb_logs
+      ?log_filter_max_nb_blocks
+      ?restricted_rpcs
+      ?dal_slots:None
+      ?history_mode
+      ~finalized_view
+      ?network
+      config_file
+  in
+  let*! () = init_logs ~daily_logs:true config in
+  let* () = websocket_checks config in
+  let*! () = set_gc_parameters config in
+  let*! () =
+    Internal_event.Simple.emit Event.event_starting "rollup_datadir_follower"
+  in
+  Evm_node_lib_dev.Rollup_datadir_follower_mode.main
+    ?network
+    ~init_from_snapshot
+    ?kernel_path:kernel
+    ~rollup_node_data_dir
+    ~config
+    ()
+
+let rollup_datadir_follower_command =
+  let open Tezos_clic in
+  command
+    ~group:Groups.run
+    ~desc:
+      "Start the EVM node in rollup datadir follower mode. This mode reads \
+       blueprints directly from the rollup node's SQLite store (filesystem) \
+       and re-applies them locally. It is read-only (no transaction \
+       injection)."
+    (merge_options common_config_args rollup_datadir_follower_run_args)
+    (prefixes ["run"; "rollup"; "datadir"; "follower"]
+    @@ Params.rollup_node_data_dir @@ stop)
+    (fun ( ( data_dir,
+             config_file,
+             rpc_addr,
+             rpc_port,
+             rpc_batch_limit,
+             cors_origins,
+             cors_headers,
+             enable_websocket,
+             log_filter_max_nb_blocks,
+             log_filter_max_nb_logs,
+             log_filter_chunk_size,
+             keep_alive,
+             rpc_timeout,
+             rollup_node_endpoint,
+             _tx_pool_addr_limit,
+             _tx_queue_max_lifespan,
+             _tx_queue_max_size,
+             _tx_queue_tx_per_addr_limit,
+             verbose,
+             restricted_rpcs,
+             blacklisted_rpcs,
+             whitelisted_rpcs,
+             finalized_view,
+             profiling ),
+           ( private_rpc_port,
+             preimages,
+             preimages_endpoint,
+             native_execution_policy,
+             kernel,
+             init_from_snapshot,
+             history_mode,
+             network ) )
+         rollup_node_data_dir
+         ()
+       ->
+      let open Lwt_result_syntax in
+      let config_file =
+        Configuration.config_filename ~data_dir ?config_file ()
+      in
+      let* restricted_rpcs =
+        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
+      in
+      let kernel = kernel_from_args network kernel in
+      start_rollup_datadir_follower
+        ~data_dir
+        ~keep_alive
+        ?rpc_timeout
+        ?rpc_addr
+        ?rpc_port
+        ?rpc_batch_limit
+        ?cors_origins
+        ?cors_headers
+        ?enable_websocket
+        ?private_rpc_port
+        ~verbose
+        ?profiling
+        ?preimages
+        ?preimages_endpoint
+        ?native_execution_policy
+        ?rollup_node_endpoint
+        ?log_filter_chunk_size
+        ?log_filter_max_nb_logs
+        ?log_filter_max_nb_blocks
+        ?restricted_rpcs
+        ?kernel
+        ~init_from_snapshot
+        ?history_mode
+        ~finalized_view
+        ?network
+        ~rollup_node_data_dir
+        config_file)
+
 let export_snapshot
     (data_dir, config_file, snapshot_file, compress_on_the_fly, uncompressed) =
   let open Lwt_result_syntax in
@@ -3910,15 +4054,8 @@ let patch_state_command =
         (* We remove the [observer] configuration. This [patch] should not need
            to interact with an upstream EVM node. *)
         let configuration = {configuration with observer = None} in
-        let _start_tx_queue, tx_container =
-          Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
-        in
         let* _status =
-          Evm_context.start
-            ~configuration
-            ~store_perm:Read_write
-            ~tx_container
-            ()
+          Evm_context.start ~configuration ~store_perm:Read_write ()
         in
         Evm_context.patch_state ?block_number ~key ~value ()
       else
@@ -4157,6 +4294,7 @@ let commands =
     proxy_command;
     sequencer_command;
     observer_command;
+    rollup_datadir_follower_command;
     rpc_command;
     init_config_command;
     snapshot_info_command;
