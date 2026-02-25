@@ -63,7 +63,7 @@ let test_ec_pairing_check ~version () =
         [Num (I32 addr1); Num (I32 addr2); Num (I32 addr3); Num (I32 addr4)]
     in
 
-    let* _, res =
+    let* _, _, res =
       Eval.invoke
         ~module_reg
         ~caller:module_key

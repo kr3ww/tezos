@@ -19,7 +19,19 @@ type reveal_func =
   Values.value list ->
   (reveal * reveal_destination, int32) result Lwt.t
 
-(** The type of a Host function implementation *)
+(** The type of a Host function implementation.
+
+    The evaluation engine ({!Eval}) threads both a primary and a secondary
+    durable storage through execution. The variant determines which storage
+    is passed to the function:
+
+    - {!Host_func}: receives and updates the {b primary} durable storage.
+    - {!Secondary_host_func}: receives and updates the {b secondary}
+      key-value storage via [Kv_storage.t]. The extensible type allows
+      concrete implementations (e.g. [Kv_durable]) to wrap their own
+      state without creating a dependency from [lib_webassembly] to
+      [lib_scoru_wasm].
+    - {!Reveal_func}: handles reveal operations (no durable storage). *)
 type host_func =
   | Host_func of
       (Input_buffer.t ->
@@ -28,6 +40,13 @@ type host_func =
       available_memories ->
       Values.value list ->
       (Durable_storage.t * Values.value list * ticks) Lwt.t)
+  | Secondary_host_func of
+      (Input_buffer.t ->
+      Output_buffer.t ->
+      Kv_storage.t ->
+      available_memories ->
+      Values.value list ->
+      (Kv_storage.t * Values.value list * ticks) Lwt.t)
   | Reveal_func of reveal_func
 
 (** An (immutable) host function registry builder that can be turned

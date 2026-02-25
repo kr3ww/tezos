@@ -147,7 +147,7 @@ let test_write_host_fun ~version () =
   in
   let values = Values.[Num (I32 50l); Num (I32 5l)] in
 
-  let* _, result =
+  let* _, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -176,7 +176,7 @@ let test_write_host_fun ~version () =
   assert (z = Bytes.of_string "hello") ;
 
   let values = Values.[Num (I32 50l); Num (I32 5000l)] in
-  let* _, result =
+  let* _, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -276,7 +276,7 @@ let test_write_output_above_limit ~version () =
 
   let push_message expected_message_index =
     let values = Values.[Num (I32 50l); Num (I32 5l)] in
-    let* _, result =
+    let* _, _, result =
       Eval.invoke
         ~module_reg
         ~caller:module_key

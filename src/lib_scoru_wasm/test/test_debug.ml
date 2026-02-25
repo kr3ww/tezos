@@ -68,11 +68,11 @@ let test_write_debug_ok ~version () =
     [Memory.alloc (MemoryType Types.{min = 20l; max = Some 3600l})]
   in
   let values = Values.[Num (I32 4l); Num (I32 10l)] in
-  let* _, result_noop =
+  let* _, _, result_noop =
     write_debug ~version ~debug:false ~init:false ~values memories_ok
   in
 
-  let* _, result_alternative =
+  let* _, _, result_alternative =
     write_debug ~version ~debug:true ~init:false ~values memories_ok
   in
   assert (result_noop = result_alternative) ;
@@ -87,7 +87,7 @@ let test_write_debug_init ~version () =
   let* () =
     Lwt.catch
       (fun () ->
-        let* _, _ =
+        let* _, _, _ =
           write_debug ~version ~debug:false ~init:true ~values memories
         in
         assert false)
@@ -96,7 +96,7 @@ let test_write_debug_init ~version () =
   let* () =
     Lwt.catch
       (fun () ->
-        let* _, _ =
+        let* _, _, _ =
           write_debug ~version ~debug:true ~init:true ~values memories
         in
         assert false)
@@ -116,7 +116,7 @@ let test_write_debug_too_many_memories ~version () =
   let* () =
     Lwt.catch
       (fun () ->
-        let* _, _ =
+        let* _, _, _ =
           write_debug ~version ~debug:false ~init:false ~values memories_two
         in
         assert false)
@@ -125,7 +125,7 @@ let test_write_debug_too_many_memories ~version () =
   let* () =
     Lwt.catch
       (fun () ->
-        let* _, _ =
+        let* _, _, _ =
           write_debug ~version ~debug:false ~init:false ~values memories_two
         in
         assert false)
@@ -141,11 +141,11 @@ let test_write_debug_invalid_length ~version () =
   assert (Memory.bound memory < Int64.of_int32 (Int32.add offset length)) ;
 
   let values = Values.[Num (I32 offset); Num (I32 length)] in
-  let* _, result_noop =
+  let* _, _, result_noop =
     write_debug ~version ~debug:false ~init:false ~values [memory]
   in
 
-  let* _, result_alternative =
+  let* _, _, result_alternative =
     write_debug ~version ~debug:true ~init:false ~values [memory]
   in
   assert (result_noop = result_alternative) ;
@@ -157,10 +157,10 @@ let test_write_debug_invalid_offset ~version () =
   let offset = 100_000l in
   assert (Memory.bound memory < Int64.of_int32 offset) ;
   let values = Values.[Num (I32 offset); Num (I32 10l)] in
-  let* _, result_noop =
+  let* _, _, result_noop =
     write_debug ~version ~debug:false ~init:false ~values [memory]
   in
-  let* _, result_alternative =
+  let* _, _, result_alternative =
     write_debug ~version ~debug:true ~init:false ~values [memory]
   in
   assert (result_noop = result_alternative) ;

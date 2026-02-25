@@ -58,6 +58,8 @@ let register_new_write_debug ~version added_ticks =
           return (durable, res, Z.add ticks (Z.of_int added_ticks))
         in
         Tezos_webassembly_interpreter.Host_funcs.Host_func write_debug
+    | Secondary_host_func _ ->
+        Stdlib.failwith "write_debug is not a secondary host function"
     | Reveal_func _ -> Stdlib.failwith "write_debug is not a reveal function"
   in
   let register impl () =

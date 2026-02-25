@@ -150,7 +150,7 @@ let test_host_fun ~version () =
   let module_key = Instance.Module_key "test" in
   Instance.update_module_ref module_reg module_key module_inst ;
 
-  let* _, result =
+  let* _, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key

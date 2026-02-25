@@ -406,4 +406,17 @@ module Internal_for_tests : sig
 
   val ec_pairing_check_bls12_381 :
     Tezos_webassembly_interpreter.Instance.func_inst
+
+  val secondary_store_has : Tezos_webassembly_interpreter.Instance.func_inst
+
+  val secondary_store_read : Tezos_webassembly_interpreter.Instance.func_inst
+
+  val secondary_store_write : Tezos_webassembly_interpreter.Instance.func_inst
+
+  val secondary_store_delete : Tezos_webassembly_interpreter.Instance.func_inst
+
+  val secondary_store_create : Tezos_webassembly_interpreter.Instance.func_inst
+
+  val secondary_store_value_size :
+    Tezos_webassembly_interpreter.Instance.func_inst
 end

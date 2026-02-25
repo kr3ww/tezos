@@ -13,6 +13,7 @@ type reveal_func =
   Values.value list ->
   (reveal * reveal_destination, int32) result Lwt.t
 
+(* See host_funcs.mli for documentation of [host_func]. *)
 type host_func =
   | Host_func of
       (Input_buffer.t ->
@@ -21,6 +22,13 @@ type host_func =
       available_memories ->
       Values.value list ->
       (Durable_storage.t * Values.value list * ticks) Lwt.t)
+  | Secondary_host_func of
+      (Input_buffer.t ->
+      Output_buffer.t ->
+      Kv_storage.t ->
+      available_memories ->
+      Values.value list ->
+      (Kv_storage.t * Values.value list * ticks) Lwt.t)
   | Reveal_func of reveal_func
 
 module Registry = Map.Make (String)

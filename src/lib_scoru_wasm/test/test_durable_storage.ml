@@ -57,7 +57,7 @@ let test_store_has_missing_key ~version () =
   let values =
     Values.[Num (I32 src); Num (I32 (Int32.of_int @@ String.length key))]
   in
-  let* _, result =
+  let* _, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -94,7 +94,7 @@ let test_store_has_key_too_long ~version () =
   let values =
     Values.[Num (I32 src); Num (I32 (Int32.of_int @@ String.length key))]
   in
-  let* _, res =
+  let* _, _, res =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -108,7 +108,7 @@ let test_store_has_key_too_long ~version () =
   let values =
     Values.[Num (I32 src); Num (I32 (Int32.of_int @@ (String.length key - 1)))]
   in
-  let* _, result =
+  let* _, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -151,7 +151,7 @@ let test_store_list_size ~version () =
   let values =
     Values.[Num (I32 src); Num (I32 (Int32.of_int @@ String.length key))]
   in
-  let* _, result =
+  let* _, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -235,7 +235,7 @@ let test_store_get_nth_key ~version () =
         Num (I32 3600l);
       ]
   in
-  let* _, result_at_zero =
+  let* _, _, result_at_zero =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -254,7 +254,7 @@ let test_store_get_nth_key ~version () =
         Num (I32 3600l);
       ]
   in
-  let* _, result_at_one =
+  let* _, _, result_at_one =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -273,7 +273,7 @@ let test_store_get_nth_key ~version () =
         Num (I32 3600l);
       ]
   in
-  let* _, result_at_two =
+  let* _, _, result_at_two =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -292,7 +292,7 @@ let test_store_get_nth_key ~version () =
         Num (I32 3l);
       ]
   in
-  let* _, truncated_result_at_two =
+  let* _, _, truncated_result_at_two =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -353,7 +353,7 @@ let test_store_get_hash ~version =
   let values =
     Values.[Num (I32 src); Num (I32 key_len); Num (I32 dst); Num (I32 32l)]
   in
-  let* _durable, _result = call_host_func values in
+  let* _durable, _, _result = call_host_func values in
   let* mem = retrieve_memory module_reg in
   let* hash = Memory.load_bytes mem dst 32 in
   let durable = Durable.of_storage_exn durable_storage in
@@ -374,7 +374,7 @@ let test_store_get_hash ~version =
         Num (I32 32l);
       ]
   in
-  let* _durable, result = call_host_func values in
+  let* _durable, _, result = call_host_func values in
   assert (
     result = Values.[Num (I32 (Host_funcs.Error.code Memory_invalid_access))]) ;
   (* Test wrong access for result *)
@@ -389,7 +389,7 @@ let test_store_get_hash ~version =
         Num (I32 32l);
       ]
   in
-  let* _durable, result = call_host_func values in
+  let* _durable, _, result = call_host_func values in
   assert (
     result = Values.[Num (I32 (Host_funcs.Error.code Memory_invalid_access))]) ;
   Lwt.return_ok ()
@@ -420,7 +420,7 @@ let test_store_exists ~version =
   in
   (* Test valid access *)
   let values = Values.[Num (I32 src_valid); Num (I32 key_valid_len)] in
-  let* _durable, result = call_host_func values in
+  let* _durable, _, result = call_host_func values in
   assert (result = Values.[Num (I32 1l)]) ;
   (* Test wrong access for keys *)
   let values =
@@ -432,12 +432,12 @@ let test_store_exists ~version =
         Num (I32 5l);
       ]
   in
-  let* _durable, result = call_host_func values in
+  let* _durable, _, result = call_host_func values in
   assert (
     result = Values.[Num (I32 (Host_funcs.Error.code Memory_invalid_access))]) ;
   (* valid access, invalid key *)
   let values = Values.[Num (I32 src_invalid); Num (I32 key_invalid_len)] in
-  let* _durable, result = call_host_func values in
+  let* _durable, _, result = call_host_func values in
   assert (result = Values.[Num (I32 0l)]) ;
   Lwt.return_ok ()
 
@@ -475,7 +475,7 @@ let test_store_delete_generic ~kind ~version =
   let values =
     Values.[Num (I32 src); Num (I32 (Int32.of_int @@ String.length key))]
   in
-  let* durable, result =
+  let* durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -534,7 +534,7 @@ let test_store_has_existing_key ~version () =
     let values =
       Values.[Num (I32 src); Num (I32 (Int32.of_int @@ String.length key))]
     in
-    let+ _, result =
+    let+ _, _, result =
       Eval.invoke
         ~module_reg
         ~caller:module_key
@@ -677,7 +677,7 @@ let test_store_copy ~version () =
         Num (I32 to_length);
       ]
   in
-  let* durable, result =
+  let* durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -734,7 +734,7 @@ let test_store_copy_missing_path ~version () =
         Num (I32 to_length);
       ]
   in
-  let* _durable, result =
+  let* _durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -791,7 +791,7 @@ let test_store_move ~version () =
         Num (I32 to_length);
       ]
   in
-  let* durable, result =
+  let* durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -847,7 +847,7 @@ let test_store_move_missing_path ~version () =
         Num (I32 to_length);
       ]
   in
-  let* _durable, result =
+  let* _durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -889,7 +889,7 @@ let test_store_read ~version () =
         Num (I32 read_num_bytes);
       ]
   in
-  let* _, result =
+  let* _, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -936,7 +936,7 @@ let test_store_read_non_value ~version () =
         Num (I32 15l);
       ]
   in
-  let* _, result =
+  let* _, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -953,7 +953,7 @@ let test_store_value_size ~version () =
   let to_res x = [Values.(Num (I32 x))] in
   let invoke_store_value_size ~module_reg ~caller ~durable host_funcs_reg values
       =
-    let+ _durable, result =
+    let+ _durable, _, result =
       Eval.invoke
         ~module_reg
         ~caller
@@ -1047,7 +1047,7 @@ let test_store_write ~version () =
         Num (I32 (Int32.of_int @@ String.length contents));
       ]
   in
-  let* durable, result =
+  let* durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -1079,7 +1079,7 @@ let test_store_write ~version () =
         Num (I32 (Int32.of_int @@ String.length contents));
       ]
   in
-  let* _durable, result =
+  let* _durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -1104,7 +1104,7 @@ let test_store_write ~version () =
         Num (I32 (Int32.of_int @@ String.length contents));
       ]
   in
-  let* durable, result =
+  let* durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -1158,7 +1158,7 @@ let test_store_create ~version =
     Values.
       [Num (I32 new_key_src); Num (I32 new_key_length); Num (I32 valid_size)]
   in
-  let* durable, result =
+  let* durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -1189,7 +1189,7 @@ let test_store_create ~version =
         Num (I32 value_size);
       ]
   in
-  let* durable, result =
+  let* durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key
@@ -1254,7 +1254,7 @@ let test_store_create ~version =
         Num (I32 invalid_size);
       ]
   in
-  let* _durable, result =
+  let* _durable, _, result =
     Eval.invoke
       ~module_reg
       ~caller:module_key

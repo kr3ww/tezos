@@ -357,13 +357,30 @@ let unsafe_next_tick_state ~wasm_entrypoint ~version ~stack_size_limit
   | Eval {config; module_reg} ->
       (* Continue execution. *)
       let store = Durable.to_storage primary_durable in
-      let* store', config =
-        Wasm.Eval.step ~host_funcs ~durable:store module_reg config buffers
+      let kv_store =
+        match secondary_durable durable with
+        | Some kv -> Kv_durable.to_storage kv
+        | None -> Wasm.Kv_storage.Empty
+      in
+      let* store', kv_store', config =
+        Wasm.Eval.step
+          ~host_funcs
+          ~durable:store
+          ~secondary_durable:kv_store
+          module_reg
+          config
+          buffers
       in
       let primary_durable =
         Durable.of_storage ~default:primary_durable store'
       in
-      let durable = update_primary primary_durable durable in
+      let durable =
+        match secondary_durable durable with
+        | Some _kv ->
+            let secondary = Kv_durable.of_storage kv_store' in
+            Pair {primary = primary_durable; secondary}
+        | None -> update_primary primary_durable durable
+      in
       return ~durable (Eval {config; module_reg})
 
 let exn_to_stuck pvm_state exn =

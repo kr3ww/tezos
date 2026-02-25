@@ -1452,6 +1452,226 @@ let ec_pairing_check_bls12_381_type =
 
 let ec_pairing_check_bls12_381_name = "tezos_ec_pairing_check_bls12_381"
 
+(* Secondary durable storage host functions.
+   These operate on Kv_durable.t (via the Kv_storage bridge) instead of
+   Durable.t. They mirror the semantics of primary store_* functions but
+   adapted for the flat key-value storage model:
+   - Keys are loaded from WASM memory and validated as Kv_durable keys
+   - No subtree/directory concept: store_has returns 0 or 1
+   - All operations use db_index=0 (the default database) *)
+
+(** Load a Kv_durable key from WASM memory. *)
+let load_kv_key memory key_offset key_length =
+  let open Lwt_result_syntax in
+  let key_length = Int32.to_int key_length in
+  if key_length > Kv_durable.max_key_length then fail Error.Store_key_too_large
+  else
+    Lwt.catch
+      (fun () ->
+        let*! raw = Memory.load_bytes memory key_offset key_length in
+        return (Kv_durable.key_of_string_exn raw))
+      (function
+        | Kv_durable.Invalid_key _ -> fail Error.Store_invalid_key
+        | Memory.Bounds -> fail Error.Memory_invalid_access
+        | _ -> fail Error.Generic_invalid_access)
+
+(** Exception guard for Kv_durable operations. *)
+let kv_guard func =
+  let open Lwt_result_syntax in
+  Lwt.catch
+    (fun () ->
+      let*! res = func () in
+      return res)
+    (function
+      | Kv_durable.Value_not_found -> fail Error.Store_not_a_value
+      | Kv_durable.Invalid_key _ -> fail Error.Store_invalid_key
+      | Kv_durable.Out_of_bounds _ -> fail Error.Store_invalid_access
+      | Kv_durable.IO_too_large -> fail Error.Input_output_too_large
+      | Kv_durable.Invalid_db_index _ -> fail Error.Generic_invalid_access
+      | Memory.Bounds -> fail Error.Memory_invalid_access
+      | _ -> fail Error.Generic_invalid_access)
+
+(** The default database index for secondary store operations. *)
+let secondary_db_index = 0
+
+let secondary_store_has_name = "tezos_secondary_store_has"
+
+let secondary_store_has =
+  Host_funcs.Secondary_host_func
+    (fun _input_buffer _output_buffer kv_storage memories inputs ->
+      let open Lwt.Syntax in
+      match inputs with
+      | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
+          let* memory = retrieve_memory memories in
+          let kv = Kv_durable.of_storage kv_storage in
+          let+ r =
+            Lwt.map
+              (function Ok v -> v | Error e -> Error.code e)
+              (let open Lwt_result_syntax in
+               let* key = load_kv_key memory key_offset key_length in
+               kv_guard (fun () ->
+                   let has = Kv_durable.exists kv secondary_db_index key in
+                   Lwt.return (if has then 1l else 0l)))
+          in
+          (kv_storage, [value r], store_has_ticks key_length r)
+      | _ -> raise Bad_input)
+
+let secondary_store_read_name = "tezos_secondary_store_read"
+
+let secondary_store_read =
+  Host_funcs.Secondary_host_func
+    (fun _input_buffer _output_buffer kv_storage memories inputs ->
+      match inputs with
+      | [
+       Values.(Num (I32 key_offset));
+       Values.(Num (I32 key_length));
+       Values.(Num (I32 value_offset));
+       Values.(Num (I32 dest));
+       Values.(Num (I32 max_bytes));
+      ] ->
+          let open Lwt.Syntax in
+          let* memory = retrieve_memory memories in
+          let kv = Kv_durable.of_storage kv_storage in
+          let+ len =
+            Lwt.map
+              (function Ok v -> v | Error e -> Error.code e)
+              (let open Lwt_result_syntax in
+               let* key = load_kv_key memory key_offset key_length in
+               kv_guard (fun () ->
+                   let data =
+                     Kv_durable.read
+                       kv
+                       secondary_db_index
+                       key
+                       (Int64.of_int32 value_offset)
+                       (Int64.of_int32 max_bytes)
+                   in
+                   let*! () = Memory.store_bytes memory dest data in
+                   Lwt.return (Int32.of_int (String.length data))))
+          in
+          (kv_storage, [value len], store_read_ticks key_length len)
+      | _ -> raise Bad_input)
+
+let secondary_store_write_name = "tezos_secondary_store_write"
+
+let secondary_store_write =
+  Host_funcs.Secondary_host_func
+    (fun _input_buffer _output_buffer kv_storage memories inputs ->
+      match inputs with
+      | [
+       Values.(Num (I32 key_offset));
+       Values.(Num (I32 key_length));
+       Values.(Num (I32 value_offset));
+       Values.(Num (I32 src));
+       Values.(Num (I32 num_bytes));
+      ] ->
+          let open Lwt.Syntax in
+          let* memory = retrieve_memory memories in
+          let kv = Kv_durable.of_storage kv_storage in
+          let+ kv, code =
+            Lwt.map
+              (function
+                | Ok (kv, code) -> (kv, code) | Error e -> (kv, Error.code e))
+              (let open Lwt_result_syntax in
+               let* key = load_kv_key memory key_offset key_length in
+               kv_guard (fun () ->
+                   let*! data =
+                     Memory.load_bytes memory src (Int32.to_int num_bytes)
+                   in
+                   let kv =
+                     Kv_durable.write
+                       kv
+                       secondary_db_index
+                       key
+                       (Int64.of_int32 value_offset)
+                       data
+                   in
+                   Lwt.return (kv, 0l)))
+          in
+          ( Kv_durable.to_storage kv,
+            [value code],
+            store_write_ticks key_length num_bytes code )
+      | _ -> raise Bad_input)
+
+let secondary_store_delete_name = "tezos_secondary_store_delete"
+
+let secondary_store_delete =
+  Host_funcs.Secondary_host_func
+    (fun _input_buffer _output_buffer kv_storage memories inputs ->
+      match inputs with
+      | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
+          let open Lwt.Syntax in
+          let* memory = retrieve_memory memories in
+          let kv = Kv_durable.of_storage kv_storage in
+          let+ kv, code =
+            Lwt.map
+              (function
+                | Ok (kv, code) -> (kv, code) | Error e -> (kv, Error.code e))
+              (let open Lwt_result_syntax in
+               let* key = load_kv_key memory key_offset key_length in
+               kv_guard (fun () ->
+                   let kv = Kv_durable.delete kv secondary_db_index key in
+                   Lwt.return (kv, 0l)))
+          in
+          ( Kv_durable.to_storage kv,
+            [value code],
+            store_delete_ticks key_length code )
+      | _ -> raise Bad_input)
+
+let secondary_store_create_name = "tezos_secondary_store_create"
+
+let secondary_store_create =
+  let open Values in
+  Host_funcs.Secondary_host_func
+    (fun _input _output kv_storage memories inputs ->
+      let open Lwt.Syntax in
+      match inputs with
+      | [Num (I32 key_offset); Num (I32 key_length); Num (I32 size)] ->
+          let* memory = retrieve_memory memories in
+          let kv = Kv_durable.of_storage kv_storage in
+          let+ kv, res =
+            Lwt.map
+              (function
+                | Ok (kv, code) -> (kv, code) | Error e -> (kv, Error.code e))
+              (let open Lwt_result_syntax in
+               let* key = load_kv_key memory key_offset key_length in
+               kv_guard (fun () ->
+                   let data = String.make (Int32.to_int size) '\x00' in
+                   if Kv_durable.exists kv secondary_db_index key then
+                     Lwt.return (kv, Error.code Error.Store_value_already_exists)
+                   else
+                     let kv = Kv_durable.set kv secondary_db_index key data in
+                     Lwt.return (kv, 0l)))
+          in
+          ( Kv_durable.to_storage kv,
+            [value res],
+            store_create_ticks key_length res )
+      | _ -> raise Bad_input)
+
+let secondary_store_value_size_name = "tezos_secondary_store_value_size"
+
+let secondary_store_value_size =
+  let open Values in
+  Host_funcs.Secondary_host_func
+    (fun _input _output kv_storage memories inputs ->
+      let open Lwt.Syntax in
+      match inputs with
+      | [Num (I32 key_offset); Num (I32 key_length)] ->
+          let* memory = retrieve_memory memories in
+          let kv = Kv_durable.of_storage kv_storage in
+          let+ res =
+            Lwt.map
+              (function Ok v -> v | Error e -> Error.code e)
+              (let open Lwt_result_syntax in
+               let* key = load_kv_key memory key_offset key_length in
+               kv_guard (fun () ->
+                   match Kv_durable.value_length kv secondary_db_index key with
+                   | Some len -> Lwt.return (Int32.of_int (Int64.to_int len))
+                   | None -> raise Kv_durable.Value_not_found))
+          in
+          (kv_storage, [value res], store_value_size_ticks key_length res)
+      | _ -> raise Bad_input)
+
 let lookup_opt ~version name =
   let v1_and_above ty name =
     match version with
@@ -1475,6 +1695,11 @@ let lookup_opt ~version name =
     match version with
     | Wasm_pvm_state.V0 | V1 | V2 | V3 | V4 | V5 -> None
     | V6 | VExperimental -> Some (ExternFunc (HostFunc (ty, name)))
+  in
+  let vexperimental_only ty name =
+    match version with
+    | Wasm_pvm_state.V0 | V1 | V2 | V3 | V4 | V5 | V6 -> None
+    | VExperimental -> Some (ExternFunc (HostFunc (ty, name)))
   in
   match name with
   | "read_input" ->
@@ -1517,6 +1742,18 @@ let lookup_opt ~version name =
       v6_and_above
         ec_pairing_check_bls12_381_type
         ec_pairing_check_bls12_381_name
+  | "secondary_store_has" ->
+      vexperimental_only store_has_type secondary_store_has_name
+  | "secondary_store_read" ->
+      vexperimental_only store_read_type secondary_store_read_name
+  | "secondary_store_write" ->
+      vexperimental_only store_write_type secondary_store_write_name
+  | "secondary_store_delete" ->
+      vexperimental_only store_delete_type secondary_store_delete_name
+  | "secondary_store_create" ->
+      vexperimental_only store_create_type secondary_store_create_name
+  | "secondary_store_value_size" ->
+      vexperimental_only store_value_size_type secondary_store_value_size_name
   | _ -> None
 
 let lookup ~version name =
@@ -1612,8 +1849,30 @@ let registry_V6 ~write_debug =
 
 let registry_V6_noop = registry_V6 ~write_debug:Noop
 
+let base_VExperimental =
+  Host_funcs.(
+    base_V6
+    |> with_host_function
+         ~global_name:secondary_store_has_name
+         ~implem:secondary_store_has
+    |> with_host_function
+         ~global_name:secondary_store_read_name
+         ~implem:secondary_store_read
+    |> with_host_function
+         ~global_name:secondary_store_write_name
+         ~implem:secondary_store_write
+    |> with_host_function
+         ~global_name:secondary_store_delete_name
+         ~implem:secondary_store_delete
+    |> with_host_function
+         ~global_name:secondary_store_create_name
+         ~implem:secondary_store_create
+    |> with_host_function
+         ~global_name:secondary_store_value_size_name
+         ~implem:secondary_store_value_size)
+
 let registry_VExperimental ~write_debug =
-  Host_funcs.(base_V6 |> with_write_debug ~write_debug |> construct)
+  Host_funcs.(base_VExperimental |> with_write_debug ~write_debug |> construct)
 
 let registry_VExperimental_noop = registry_VExperimental ~write_debug:Noop
 
@@ -1682,4 +1941,22 @@ module Internal_for_tests = struct
   let ec_pairing_check_bls12_381 =
     Func.HostFunc
       (ec_pairing_check_bls12_381_type, ec_pairing_check_bls12_381_name)
+
+  let secondary_store_has =
+    Func.HostFunc (store_has_type, secondary_store_has_name)
+
+  let secondary_store_read =
+    Func.HostFunc (store_read_type, secondary_store_read_name)
+
+  let secondary_store_write =
+    Func.HostFunc (store_write_type, secondary_store_write_name)
+
+  let secondary_store_delete =
+    Func.HostFunc (store_delete_type, secondary_store_delete_name)
+
+  let secondary_store_create =
+    Func.HostFunc (store_create_type, secondary_store_create_name)
+
+  let secondary_store_value_size =
+    Func.HostFunc (store_value_size_type, secondary_store_value_size_name)
 end
