@@ -1608,6 +1608,15 @@ module Clst = struct
       (Clst_delegates_parameters_repr)
 
   module Pending_registered_delegates = Cycle.Pending_CLST_registered_delegates
+
+  module Allocated_stake =
+    Make_indexed_data_storage
+      (Make_subcontext (Registered) (Raw_context)
+         (struct
+           let name = ["allocated_stake"]
+         end))
+         (Make_index (Contract_repr.Index))
+      (Tez_repr)
 end
 
 type consensus_pk_in_R = Cycle.consensus_pk_in_R = {

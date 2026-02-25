@@ -672,6 +672,15 @@ module Clst : sig
       with type t := Raw_context.t * Cycle_repr.t
        and type key = Contract_repr.t
        and type value = Clst_delegates_parameters_repr.update
+
+  (** Per-delegate CLST allocation amount (pure accounting — no tez movement).
+      Written by [Clst_stake_allocation.rebalance] at each cycle boundary.
+      Used by baking rights computation to include CLST stake. *)
+  module Allocated_stake :
+    Indexed_data_storage
+      with type key = Contract_repr.t
+       and type value = Tez_repr.t
+       and type t := Raw_context.t
 end
 
 type consensus_pk_in_R = {
