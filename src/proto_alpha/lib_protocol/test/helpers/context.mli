@@ -61,7 +61,7 @@ val get_attesters : t -> attester list tzresult Lwt.t
     manager key ({!field-delegate}) and fails if there is no such
     attester. If [manager_pkh] is omitted, returns the first element
     of the output of {!get_attesters}. *)
-val get_attester : ?manager_pkh:public_key_hash -> t -> attester tzresult Lwt.t
+val get_attester : ?manager_pkh:Implicit_hash.t -> t -> attester tzresult Lwt.t
 
 (** Return the two first elements of the list returns by [get_attesters]. *)
 val get_first_different_attesters : t -> (attester * attester) tzresult Lwt.t
@@ -92,16 +92,16 @@ val get_cumulated_attesting_power_for_delegate :
   t -> levels:Raw_level.t list -> public_key_hash -> int64 tzresult Lwt.t
 
 val get_current_voting_power :
-  t -> public_key_hash -> int64 Environment.Error_monad.shell_tzresult Lwt.t
+  t -> Implicit_hash.t -> int64 Environment.Error_monad.shell_tzresult Lwt.t
 
 val get_voting_power :
-  t -> public_key_hash -> int64 Environment.Error_monad.shell_tzresult Lwt.t
+  t -> Implicit_hash.t -> int64 Environment.Error_monad.shell_tzresult Lwt.t
 
 val get_total_voting_power :
   t -> int64 Environment.Error_monad.shell_tzresult Lwt.t
 
 val get_current_baking_power :
-  t -> public_key_hash -> int64 Environment.Error_monad.shell_tzresult Lwt.t
+  t -> Implicit_hash.t -> int64 Environment.Error_monad.shell_tzresult Lwt.t
 
 val get_bakers :
   ?filter:(Plugin.RPC.Baking_rights.t -> bool) ->
@@ -232,7 +232,7 @@ module Contract : sig
 
   val equal : Contract.t -> Contract.t -> bool
 
-  val pkh : Contract.t -> public_key_hash
+  val pkh : Contract.t -> Implicit_hash.t
 
   (** Returns the balance of a contract, by default the main balance.
       If the contract is implicit the frozen balances are available too:
@@ -301,7 +301,7 @@ module Delegate : sig
 
   type stake = {frozen : Tez.t; weighted_delegated : Tez.t}
 
-  val info : t -> public_key_hash -> Delegate_services.info tzresult Lwt.t
+  val info : t -> Implicit_hash.t -> Delegate_services.info tzresult Lwt.t
 
   (** Calls RPCs
       [/chains/<chain_id>/blocks/<blocsk_id>/contracts/<Implicit
@@ -310,49 +310,49 @@ module Delegate : sig
       checks that both RPCs output the same value, then returns this
       value. *)
   val full_balance :
-    ?__LOC__:string -> t -> public_key_hash -> Tez.t tzresult Lwt.t
+    ?__LOC__:string -> t -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
-  val current_frozen_deposits : t -> public_key_hash -> Tez.t tzresult Lwt.t
+  val current_frozen_deposits : t -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
   (** calls the RPC [frozen_deposits]: we're using a different name to
      be more easily distinguishable from [current_frozen_deposits] *)
-  val initial_frozen_deposits : t -> public_key_hash -> Tez.t tzresult Lwt.t
+  val initial_frozen_deposits : t -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
-  val staking_balance : t -> public_key_hash -> Tez.t tzresult Lwt.t
+  val staking_balance : t -> Implicit_hash.t -> Tez.t tzresult Lwt.t
 
   val unstaked_frozen_deposits :
     t ->
-    public_key_hash ->
+    Implicit_hash.t ->
     Plugin.Delegate_services.deposit_per_cycle list tzresult Lwt.t
 
-  val staking_denominator : t -> public_key_hash -> Z.t tzresult Lwt.t
+  val staking_denominator : t -> Implicit_hash.t -> Z.t tzresult Lwt.t
 
   val frozen_deposits_limit :
-    t -> public_key_hash -> Tez.t option tzresult Lwt.t
+    t -> Implicit_hash.t -> Tez.t option tzresult Lwt.t
 
-  val deactivated : t -> public_key_hash -> bool tzresult Lwt.t
+  val deactivated : t -> Implicit_hash.t -> bool tzresult Lwt.t
 
-  val grace_period : t -> public_key_hash -> Cycle.t tzresult Lwt.t
+  val grace_period : t -> Implicit_hash.t -> Cycle.t tzresult Lwt.t
 
-  val voting_info : t -> public_key_hash -> Vote.delegate_info tzresult Lwt.t
+  val voting_info : t -> Implicit_hash.t -> Vote.delegate_info tzresult Lwt.t
 
   val consensus_key :
-    t -> public_key_hash -> Delegate_services.consensus_keys_info tzresult Lwt.t
+    t -> Implicit_hash.t -> Delegate_services.consensus_keys_info tzresult Lwt.t
 
   val companion_key :
-    t -> public_key_hash -> Delegate_services.companion_keys_info tzresult Lwt.t
+    t -> Implicit_hash.t -> Delegate_services.companion_keys_info tzresult Lwt.t
 
   val participation :
-    t -> public_key_hash -> Delegate.For_RPC.participation_info tzresult Lwt.t
+    t -> Implicit_hash.t -> Delegate.For_RPC.participation_info tzresult Lwt.t
 
   val dal_participation :
     t ->
-    public_key_hash ->
+    Implicit_hash.t ->
     Delegate.For_RPC.dal_participation_info tzresult Lwt.t
 
-  val is_forbidden : t -> public_key_hash -> bool tzresult Lwt.t
+  val is_forbidden : t -> Implicit_hash.t -> bool tzresult Lwt.t
 
-  val stake_for_cycle : t -> Cycle.t -> public_key_hash -> stake tzresult Lwt.t
+  val stake_for_cycle : t -> Cycle.t -> Implicit_hash.t -> stake tzresult Lwt.t
 
   val baking_power_distribution_for_current_cycle :
     t -> manager_pkh:public_key_hash -> (int64 * int64 option) tzresult Lwt.t

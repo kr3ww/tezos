@@ -84,7 +84,7 @@ module Denunciations_repr = struct
     Format.fprintf
       fmt
       "rewarded: %a; %a"
-      Signature.Public_key_hash.pp
+      Protocol.Implicit_hash.pp
       rewarded
       Misbehaviour_repr.pp
       misbehaviour
@@ -93,25 +93,25 @@ module Denunciations_repr = struct
       {operation_hash = _; rewarded = r1; misbehaviour = m1}
       {operation_hash = _; rewarded = r2; misbehaviour = m2} =
     Compare.or_else (Protocol.Misbehaviour_repr.compare m1 m2) @@ fun () ->
-    Signature.Public_key_hash.compare r1 r2
+    Protocol.Implicit_hash.compare r1 r2
 end
 
 module Full_denunciation = struct
   open Protocol.Denunciations_repr
 
-  type t = Signature.Public_key_hash.t * item
+  type t = Protocol.Implicit_hash.t * item
 
   let pp fmt (culprit, item) =
     Format.fprintf
       fmt
       "culprit: %a; %a"
-      Signature.Public_key_hash.pp
+      Protocol.Implicit_hash.pp
       culprit
       Denunciations_repr.pp_item
       item
 
   let compare_except_hash (culprit1, item1) (culprit2, item2) =
-    Compare.or_else (Signature.Public_key_hash.compare culprit1 culprit2)
+    Compare.or_else (Protocol.Implicit_hash.compare culprit1 culprit2)
     @@ fun () -> Denunciations_repr.compare_item_except_hash item1 item2
 
   let check_same_lists_any_order ~loc list1 list2 =
@@ -131,7 +131,7 @@ module Full_denunciation = struct
           Misbehaviour_repr.equal misbehaviour den.misbehaviour)
         all_denunciations_to_apply
       |> List.map fst
-      |> List.sort_uniq Signature.Public_key_hash.compare
+      |> List.sort_uniq Protocol.Implicit_hash.compare
     in
     slashing_percentage ~block_before_slash misbehaviour ~all_culprits
 end
@@ -152,7 +152,7 @@ let apply_slashing_account all_denunciations_to_apply
           choose
           @@ filter
                (fun _ account ->
-                 Signature.Public_key_hash.equal pkh account.State_account.pkh)
+                 Protocol.Implicit_hash.equal pkh account.State_account.pkh)
                account_map)
     with
     | None -> assert false
@@ -168,7 +168,7 @@ let apply_slashing_account all_denunciations_to_apply
   let rewarded_name = find_account_name_from_pkh_exn rewarded account_map in
   Log.info
     "Slashing %a for %a"
-    Signature.Public_key_hash.pp
+    Protocol.Implicit_hash.pp
     culprit
     Misbehaviour_repr.pp
     misbehaviour ;
@@ -183,7 +183,7 @@ let apply_slashing_account all_denunciations_to_apply
       =
     Log.info
       "Slashing %a for %a with frozen deposits: { %a }"
-      Signature.Public_key_hash.pp
+      Protocol.Implicit_hash.pp
       acc.pkh
       Misbehaviour_repr.pp
       misbehaviour
@@ -223,7 +223,7 @@ let apply_slashing_account all_denunciations_to_apply
            fail_account_not_found "apply_slashing" culprit_name)
   in
   let slashed_culprit_account, total_slashed = slash_culprit culprit_account in
-  Log.info "Slashed %a@." Signature.Public_key_hash.pp culprit_account.pkh ;
+  Log.info "Slashed %a@." Protocol.Implicit_hash.pp culprit_account.pkh ;
   let account_map =
     update_account
       ~f:(fun _ -> slashed_culprit_account)

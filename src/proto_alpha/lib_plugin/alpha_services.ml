@@ -237,13 +237,12 @@ module Cache = struct
 end
 
 module Denunciations = struct
-  type denunciations_with_key =
-    Signature.Public_key_hash.t * Denunciations_repr.item
+  type denunciations_with_key = Implicit_hash.t * Denunciations_repr.item
 
   let denunciations_with_key_encoding : denunciations_with_key Data_encoding.t =
     let open Data_encoding in
     merge_objs
-      (obj1 (req "slashed_delegate" Signature.Public_key_hash.encoding))
+      (obj1 (req "slashed_delegate" Implicit_hash.encoding))
       Denunciations_repr.item_encoding
 
   module S = struct

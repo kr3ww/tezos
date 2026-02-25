@@ -126,7 +126,8 @@ module Parsed_account = struct
       List.iter_s
         (function
           | name, pkh, _pk_opt, Some sk_uri -> (
-              let contract = Contract.Implicit pkh in
+              (* TODO fix *)
+              let contract = Contract.Implicit (Implicit_hash.of_pkh pkh) in
               let*! tz_balance =
                 Client_proto_context.get_balance
                   rpc_context

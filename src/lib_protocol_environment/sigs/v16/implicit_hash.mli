@@ -7,8 +7,6 @@
 
 open Error_monad
 
-(* Abstracted type of implicit hash *)
-(* Used as an ID for a given user account *)
 type t
 
 include Compare.S with type t := t
@@ -56,3 +54,5 @@ module Internal_for_tests : sig
   (* Best effort, fails if can't *)
   val to_pkh : t -> Signature.Public_key_hash.t
 end
+
+val rpc_arg : t RPC_arg.t

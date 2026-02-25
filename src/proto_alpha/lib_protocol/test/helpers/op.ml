@@ -225,7 +225,11 @@ let mk_consensus_content_signer_and_branch ?attesting_slot ?manager_pkh ?level
   in
   let* manager_pkh =
     match manager_pkh with
-    | None -> get_delegate_of_attesting_slot ~attesting_slot ~attested_block
+    | None ->
+        let* pkh =
+          get_delegate_of_attesting_slot ~attesting_slot ~attested_block
+        in
+        return @@ Implicit_hash.of_pkh pkh
     | Some manager_pkh -> return manager_pkh
   in
   let* level =
@@ -508,7 +512,7 @@ let batch_operations ?(recompute_counters = false) ~source ctxt
   in
   let* operations =
     if recompute_counters then
-      let module CounterMap = Signature.Public_key_hash.Map in
+      let module CounterMap = Protocol.Implicit_hash.Map in
       let* source_counter = Context.Contract.counter ctxt source in
       let pkh = Context.Contract.pkh in
       let counter_map =
@@ -555,7 +559,8 @@ let default_low_gas_limit op pkh =
   let op : _ operation = {shell; protocol_data} in
   let check_sig_gas =
     Operation_costs.check_signature_cost
-      (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash pkh)
+      (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash
+         (Protocol.Implicit_hash.Internal_for_tests.to_pkh pkh))
       op
   in
   let total_cost =
@@ -644,7 +649,9 @@ let combine_operations ?public_key ?counter ?spurious_operation ~source ctxt
         let reveal_op =
           Manager_operation
             {
-              source = Signature.Public_key.hash public_key;
+              source =
+                Protocol.Implicit_hash.of_pkh
+                  (Signature.Public_key.hash public_key);
               fee = Tez.zero;
               counter;
               operation = Reveal {public_key; proof = create_proof account.sk};
@@ -709,19 +716,15 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
   let public_key = Option.value ~default:account.pk public_key in
   let counter = Manager_counter.succ counter in
   let+ revealed = Context.Contract.is_manager_key_revealed ctxt source in
+  let source_pkh =
+    Protocol.Implicit_hash.of_pkh (Signature.Public_key.hash public_key)
+  in
   (* If the manager is revealed or we are not forcing reveals, we
      generate a singleton manager operation. *)
   if revealed || not force_reveal then
     let op =
       Manager_operation
-        {
-          source = Signature.Public_key.hash public_key;
-          fee;
-          counter;
-          operation;
-          gas_limit;
-          storage_limit;
-        }
+        {source = source_pkh; fee; counter; operation; gas_limit; storage_limit}
     in
     Contents_list (Single op)
     (* Otherwise if the manager is unrevealed and we are
@@ -731,7 +734,7 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
     let op_reveal =
       Manager_operation
         {
-          source = Signature.Public_key.hash public_key;
+          source = source_pkh;
           fee = Tez.zero;
           counter;
           operation = Reveal {public_key; proof = create_proof account.sk};
@@ -742,7 +745,7 @@ let manager_operation_with_fixed_gas_limit ?(force_reveal = false) ?counter
     let op =
       Manager_operation
         {
-          source = Signature.Public_key.hash public_key;
+          source = source_pkh;
           fee;
           counter = Manager_counter.succ counter;
           operation;
@@ -805,7 +808,7 @@ let revelation_with_fixed_gas_limit ?(fee = Tez.zero) ~gas_limit
     | Some pkh -> pkh
     | None -> Signature.Public_key.hash public_key
   in
-  let source = Contract.Implicit pkh in
+  let source = Contract.Implicit (Implicit_hash.of_pkh pkh) in
   let* counter =
     match counter with
     | None -> Context.Contract.counter ctxt source
@@ -820,7 +823,7 @@ let revelation_with_fixed_gas_limit ?(fee = Tez.zero) ~gas_limit
   in
   Manager_operation
     {
-      source = pkh;
+      source = Implicit_hash.of_pkh pkh;
       fee;
       counter;
       operation = Reveal {public_key; proof};
@@ -1127,7 +1130,10 @@ let proposals_contents ctxt proposer ?period proposals =
 let proposals ctxt proposer ?period proposals =
   let open Lwt_result_syntax in
   let* contents = proposals_contents ctxt proposer ?period proposals in
-  let* account = Account.find (Context.Contract.pkh proposer) in
+  let* account =
+    Account.find
+      (Context.Contract.pkh proposer |> Implicit_hash.Internal_for_tests.to_pkh)
+  in
   sign ctxt account.sk (Context.branch ctxt) (Contents_list contents)
 
 let ballot_contents ctxt voter ?period proposal ballot =
@@ -1139,7 +1145,10 @@ let ballot_contents ctxt voter ?period proposal ballot =
 let ballot ctxt voter ?period proposal ballot =
   let open Lwt_result_syntax in
   let* contents = ballot_contents ctxt voter ?period proposal ballot in
-  let* account = Account.find (Context.Contract.pkh voter) in
+  let* account =
+    Account.find
+      (Context.Contract.pkh voter |> Implicit_hash.Internal_for_tests.to_pkh)
+  in
   sign ctxt account.sk (Context.branch ctxt) (Contents_list contents)
 
 let dummy_script =
@@ -1274,7 +1283,7 @@ let sc_rollup_execute_outbox_message ?counter ?fee ?gas_limit ?storage_limit
 
 let sc_rollup_recover_bond ?counter ?fee ?gas_limit ?storage_limit ?force_reveal
     ctxt (source : Contract.t) (sc_rollup : Sc_rollup.t)
-    (staker : public_key_hash) =
+    (staker : Implicit_hash.t) =
   let open Lwt_result_syntax in
   let* to_sign_op =
     manager_operation
@@ -1426,9 +1435,7 @@ let drain_delegate ctxt ~consensus_key ~delegate ~destination =
   let contents =
     Single (Drain_delegate {consensus_key; delegate; destination})
   in
-  let* account =
-    Context.Contract.manager ctxt (Contract.Implicit consensus_key)
-  in
+  let* account = Context.Contract.manager ctxt (Contract.Implicit delegate) in
   sign ctxt account.sk (Context.branch ctxt) (Contents_list contents)
 
 let zk_rollup_publish ?force_reveal ?counter ?fee ?gas_limit ?storage_limit ctxt

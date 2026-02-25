@@ -34,7 +34,7 @@ type t = {
   pending_batch : Protocol.Alpha_context.packed_operation list;
   source_batch : string option;
   pending_slashes :
-    (Signature.Public_key_hash.t * Protocol.Denunciations_repr.item) list;
+    (Protocol.Implicit_hash.t * Protocol.Denunciations_repr.item) list;
   double_signings : double_signing_state list;
   force_attest_all : bool;
   force_preattest_all : bool;
@@ -69,17 +69,17 @@ let find_account (account_name : string) (state : t) : account_state =
       assert false
   | Some r -> r
 
-let find_account_from_pkh (pkh : Signature.public_key_hash) (state : t) :
+let find_account_from_pkh (pkh : Protocol.Implicit_hash.t) (state : t) :
     string * account_state =
   String.Map.filter
-    (fun _ acc -> Signature.Public_key_hash.equal pkh acc.pkh)
+    (fun _ acc -> Protocol.Implicit_hash.equal pkh acc.pkh)
     state.account_map
   |> String.Map.choose
   |> function
   | None ->
       Log.error
         "State.find_account_from_pkh: account %a not found"
-        Signature.Public_key_hash.pp
+        Protocol.Implicit_hash.pp
         pkh ;
       assert false
   | Some (name, acc) -> (name, acc)

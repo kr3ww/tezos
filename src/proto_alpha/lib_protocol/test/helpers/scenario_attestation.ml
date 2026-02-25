@@ -31,7 +31,7 @@ let check_attestation_metadata ?(check_not_found = false) ~kind delegate_pkh
     ~color:low_debug_color
     "Check metadata: %s for %a (consensus key : %a)"
     (string_of_kind kind)
-    Signature.Public_key_hash.pp
+    Implicit_hash.pp
     delegate_pkh
     Signature.Public_key_hash.pp
     consensus_key_pkh ;
@@ -72,9 +72,10 @@ let check_attestation_metadata ?(check_not_found = false) ~kind delegate_pkh
                             consensus_power = _;
                           });
                  } ) ->
-               Signature.Public_key_hash.(
-                 equal delegate delegate_pkh
-                 && equal consensus_key consensus_key_pkh)
+               Implicit_hash.equal delegate delegate_pkh
+               && Signature.Public_key_hash.equal
+                    consensus_key
+                    consensus_key_pkh
            | _ -> false)
          op_metadata
   then return_unit
@@ -83,7 +84,7 @@ let check_attestation_metadata ?(check_not_found = false) ~kind delegate_pkh
       "%s: %s for %a (consensus key : %a)@.Full metadata:@.%s"
       error_prefix
       (string_of_kind kind)
-      Signature.Public_key_hash.pp
+      Implicit_hash.pp
       delegate_pkh
       Signature.Public_key_hash.pp
       consensus_key_pkh
@@ -113,7 +114,7 @@ let check_attestation_aggregate_metadata ?(check_not_found = false) ~kind
       List.sort
         (fun {Alpha_context.Consensus_key.delegate = d1; _}
              {delegate = d2; _}
-           -> Signature.Public_key_hash.compare d1 d2)
+           -> Implicit_hash.compare d1 d2)
         committee
   in
   let committee_expect = may_sort committee_expect in
@@ -160,7 +161,7 @@ let check_attestation_aggregate_metadata ?(check_not_found = false) ~kind
                       }
                       {delegate = d2; consensus_pkh = c2}
                     ->
-                   Signature.Public_key_hash.equal d1 d2
+                   Implicit_hash.equal d1 d2
                    && Signature.Public_key_hash.equal c1 c2)
                  committee
                  committee_expect
@@ -243,7 +244,7 @@ let check_missed_attestation_rewards delegate_name ?(check_not_found = false) :
                ( Lost_attesting_rewards (pkh, _participation, _revelation),
                  Credited _,
                  Block_application ) ->
-               Signature.Public_key_hash.equal delegate.pkh pkh
+               Implicit_hash.equal delegate.pkh pkh
            | _ -> false)
          block_header_metadata.balance_updates
   then return_unit

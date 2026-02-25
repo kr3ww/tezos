@@ -2706,8 +2706,8 @@ let block_metadata_encoding =
          })
        (merge_objs
           (obj8
-             (req "proposer" Signature.Public_key_hash.encoding)
-             (req "baker" Signature.Public_key_hash.encoding)
+             (req "proposer" Implicit_hash.encoding)
+             (req "baker" Implicit_hash.encoding)
              (req "level_info" Level.encoding)
              (req "voting_period_info" Voting_period.info_encoding)
              (req "nonce_hash" (option Nonce_hash.encoding))

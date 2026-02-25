@@ -24,7 +24,7 @@ module CycleMap = Map.Make (Cycle)
 
 (** Abstract information of accounts *)
 type account_state = {
-  pkh : Signature.Public_key_hash.t;
+  pkh : Protocol.Implicit_hash.t;
   contract : Protocol.Alpha_context.Contract.t;
   revealed : bool;
   delegate : string option;
@@ -606,7 +606,9 @@ let current_consensus_key account current_cycle =
   CycleMap.find_last_opt
     (fun cycle -> Cycle.(cycle <= current_cycle))
     account.consensus_keys
-  |> Option.fold ~none:account.pkh ~some:snd
+  |> Option.fold
+       ~none:(Protocol.Implicit_hash.Internal_for_tests.to_pkh account.pkh)
+       ~some:snd
 
 let current_companion_key account current_cycle =
   CycleMap.find_last_opt
@@ -616,7 +618,10 @@ let current_companion_key account current_cycle =
 
 let latest_consensus_key account =
   CycleMap.max_binding_opt account.consensus_keys
-  |> Option.value ~default:(Cycle.root, account.pkh)
+  |> Option.value
+       ~default:
+         ( Cycle.root,
+           Protocol.Implicit_hash.Internal_for_tests.to_pkh account.pkh )
 
 let latest_companion_key account =
   CycleMap.max_binding_opt account.companion_keys

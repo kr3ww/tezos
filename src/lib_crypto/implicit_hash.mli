@@ -7,9 +7,9 @@
 
 open Error_monad
 
-(* Abstracted type of implicit hash *)
-(* Used as an ID for a given user account *)
-type t
+type t =
+  | Public_key_hash of Signature.Public_key_hash.t
+  | Saucisse of Saucisse_hash.t
 
 include Compare.S with type t := t
 
@@ -56,3 +56,5 @@ module Internal_for_tests : sig
   (* Best effort, fails if can't *)
   val to_pkh : t -> Signature.Public_key_hash.t
 end
+
+val rpc_arg : t Tezos_rpc.Arg.t

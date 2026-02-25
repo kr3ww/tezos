@@ -76,7 +76,7 @@ type error += No_slots_found_for of Signature.Public_key_hash.t
 val get_next_baker :
   ?policy:baker_policy ->
   t ->
-  (public_key_hash * public_key_hash * int * Time.Protocol.t) tzresult Lwt.t
+  (Implicit_hash.t * public_key_hash * int * Time.Protocol.t) tzresult Lwt.t
 
 val get_round : block -> Round.t Environment.Error_monad.tzresult
 

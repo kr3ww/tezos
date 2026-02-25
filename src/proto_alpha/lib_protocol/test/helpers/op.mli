@@ -75,7 +75,7 @@ val get_attesting_slot : attested_block:Block.t -> attesting_slot tzresult Lwt.t
     for [attested_block]. Fails if it doesn't have any attesting
     rights for this block. *)
 val get_attesting_slot_of_delegate :
-  manager_pkh:public_key_hash ->
+  manager_pkh:Implicit_hash.t ->
   attested_block:Block.t ->
   attesting_slot tzresult Lwt.t
 
@@ -140,7 +140,7 @@ val attesting_slot_of_delegate_rights :
     predecessor of the attested block. *)
 val raw_attestation :
   ?attesting_slot:attesting_slot ->
-  ?manager_pkh:public_key_hash ->
+  ?manager_pkh:Implicit_hash.t ->
   ?level:Raw_level.t ->
   ?round:Round.t ->
   ?block_payload_hash:Block_payload_hash.t ->
@@ -167,7 +167,7 @@ val raw_preattestation :
     [Block.t] by packing the result of {!raw_attestation}. *)
 val attestation :
   ?attesting_slot:attesting_slot ->
-  ?manager_pkh:public_key_hash ->
+  ?manager_pkh:Implicit_hash.t ->
   ?level:Raw_level.t ->
   ?round:Round.t ->
   ?block_payload_hash:Block_payload_hash.t ->
@@ -213,7 +213,7 @@ val attestations_aggregate :
     [Block.t] by packing the result of {!raw_preattestation}. *)
 val preattestation :
   ?attesting_slot:attesting_slot ->
-  ?manager_pkh:public_key_hash ->
+  ?manager_pkh:Implicit_hash.t ->
   ?level:Raw_level.t ->
   ?round:Round.t ->
   ?block_payload_hash:Block_payload_hash.t ->
@@ -348,7 +348,7 @@ val delegation :
   ?storage_limit:Z.t ->
   Context.t ->
   Contract.t ->
-  public_key_hash option ->
+  Implicit_hash.t option ->
   Operation.packed tzresult Lwt.t
 
 val set_deposits_limit :
@@ -425,7 +425,7 @@ val failing_noop :
 val contract_origination :
   ?force_reveal:bool ->
   ?counter:Manager_counter.t ->
-  ?delegate:public_key_hash ->
+  ?delegate:Implicit_hash.t ->
   script:Script.michelson_with_storage ->
   ?public_key:public_key ->
   ?credit:Tez.t ->
@@ -439,7 +439,7 @@ val contract_origination :
 val contract_origination_hash :
   ?force_reveal:bool ->
   ?counter:Manager_counter.t ->
-  ?delegate:public_key_hash ->
+  ?delegate:Implicit_hash.t ->
   script:Script.michelson_with_storage ->
   ?public_key:public_key ->
   ?credit:Tez.t ->
@@ -708,7 +708,7 @@ val sc_rollup_recover_bond :
   Context.t ->
   Contract.t ->
   Sc_rollup.t ->
-  public_key_hash ->
+  Implicit_hash.t ->
   Operation.packed tzresult Lwt.t
 
 val sc_rollup_add_messages :
@@ -731,7 +731,7 @@ val sc_rollup_refute :
   Context.t ->
   Contract.t ->
   Sc_rollup.t ->
-  public_key_hash ->
+  Implicit_hash.t ->
   Sc_rollup.Game.refutation ->
   Operation.packed tzresult Lwt.t
 
@@ -808,8 +808,8 @@ val update_companion_key :
 val drain_delegate :
   Context.t ->
   consensus_key:Signature.Public_key_hash.t ->
-  delegate:Signature.Public_key_hash.t ->
-  destination:Signature.Public_key_hash.t ->
+  delegate:Implicit_hash.t ->
+  destination:Implicit_hash.t ->
   packed_operation tzresult Lwt.t
 
 (** [zk_rollup_publish ctxt source ~zk_rollup ~op] tries to add an operation

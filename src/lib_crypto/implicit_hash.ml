@@ -262,3 +262,15 @@ module Internal_for_tests = struct
             p
         | _, _, _, _, _ -> assert false)
 end
+
+let rpc_arg =
+  let construct = to_b58check in
+  let destruct hash =
+    Result.map_error (fun _ -> "Cannot parse contract id") (of_b58check hash)
+  in
+  Tezos_rpc.Arg.make
+    ~descr:"A contract identifier encoded in b58check."
+    ~name:"contract_id"
+    ~construct
+    ~destruct
+    ()

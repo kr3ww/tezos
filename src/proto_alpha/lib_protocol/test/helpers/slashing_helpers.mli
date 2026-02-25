@@ -23,7 +23,7 @@
 val slashing_percentage :
   block_before_slash:Block.t ->
   Protocol.Misbehaviour_repr.t ->
-  all_culprits:Signature.public_key_hash list ->
+  all_culprits:Protocol.Implicit_hash.t list ->
   Protocol.Percentage.t tzresult Lwt.t
 
 (** Helpers related to {!Protocol.Misbehaviour_repr}. *)
@@ -59,7 +59,7 @@ module Full_denunciation : sig
       {!Protocol.Denunciations_repr.item} because it serves as a key
       in the protocol's storage instead. But we often need both
       together in the tests. *)
-  type t = Signature.Public_key_hash.t * Protocol.Denunciations_repr.item
+  type t = Protocol.Implicit_hash.t * Protocol.Denunciations_repr.item
 
   (** Asserts that both lists contain the same elements.
 

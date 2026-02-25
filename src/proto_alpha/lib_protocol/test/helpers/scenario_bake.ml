@@ -252,7 +252,9 @@ let finalize_payload_ ?payload_round ?baker : t -> t_incr tzresult Lwt.t =
               baker ;
             assert false
         in
-        Some (Block.By_account pkh)
+        Some
+          (Block.By_account
+             (Protocol.Implicit_hash.Internal_for_tests.to_pkh pkh))
   in
   let payload_round =
     match payload_round with
@@ -323,7 +325,9 @@ let finalize_block_ : t_incr -> t tzresult Lwt.t =
   let metadata = (block_metadata, List.rev (Incremental.rev_tickets i)) in
   let previous_block = Incremental.predecessor i in
   let baker = Incremental.delegate i in
-  let baker_name, _ = State.find_account_from_pkh baker.pkh state in
+  let baker_name, _ =
+    State.find_account_from_pkh (Protocol.Implicit_hash.of_pkh baker.pkh) state
+  in
   (* Update baker activity *)
   let state =
     Scenario_activity.update_activity

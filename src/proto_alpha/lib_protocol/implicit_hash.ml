@@ -7,18 +7,6 @@
 
 include Tezos_protocol_environment_alpha.Implicit_hash
 
-let rpc_arg =
-  let construct = to_b58check in
-  let destruct hash =
-    Result.map_error (fun _ -> "Cannot parse contract id") (of_b58check hash)
-  in
-  RPC_arg.make
-    ~descr:"A contract identifier encoded in b58check."
-    ~name:"contract_id"
-    ~construct
-    ~destruct
-    ()
-
 module Index = struct
   type nonrec t = t
 
@@ -43,8 +31,9 @@ module Index = struct
   let compare = compare
 end
 
-let in_memory_size =
+let in_memory_size = _
+(*
   let open Cache_memory_helpers in
   function
   | Public_key_hash _ -> h1w +! public_key_hash_in_memory_size
-  | Saucisse _ -> h1w +! blake2b_hash_size
+  | Saucisse _ -> h1w +! blake2b_hash_size *)

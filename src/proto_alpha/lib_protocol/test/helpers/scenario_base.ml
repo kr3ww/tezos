@@ -39,13 +39,23 @@ let set_baker ?min_round baker : (t, t) scenarios =
       let {pkh; _} = State.find_account baker state in
       match min_round with
       | None ->
-          return {state with State.baking_policy = Some (Block.By_account pkh)}
+          return
+            {
+              state with
+              State.baking_policy =
+                Some
+                  (Block.By_account
+                     (Protocol.Implicit_hash.Internal_for_tests.to_pkh pkh));
+            }
       | Some min_round ->
           return
             {
               state with
               State.baking_policy =
-                Some (Block.By_account_with_minimal_round (pkh, min_round));
+                Some
+                  (Block.By_account_with_minimal_round
+                     ( Protocol.Implicit_hash.Internal_for_tests.to_pkh pkh,
+                       min_round ));
             })
 
 (** Exclude a list of delegates from baking *)
@@ -58,7 +68,7 @@ let exclude_bakers bakers : (t, t) scenarios =
       let log_list =
         List.combine_drop bakers bakers_pkh
         |> List.map (fun (name, pkh) ->
-               Format.asprintf "%s(%a)" name Signature.Public_key_hash.pp pkh)
+               Format.asprintf "%s(%a)" name Protocol.Implicit_hash.pp pkh)
       in
       Log.log
         ~level:Cli.Logs.Info
@@ -66,7 +76,15 @@ let exclude_bakers bakers : (t, t) scenarios =
         "Excluding bakers: [ %s ]"
         (String.concat ", " log_list) ;
       return
-        {state with State.baking_policy = Some (Block.Excluding bakers_pkh)})
+        {
+          state with
+          State.baking_policy =
+            Some
+              (Block.Excluding
+                 (List.map
+                    Protocol.Implicit_hash.Internal_for_tests.to_pkh
+                    bakers_pkh));
+        })
 
 (** Reset the baking policy to [None], i.e the default policy *)
 let reset_baking_policy : (t, t) scenarios =

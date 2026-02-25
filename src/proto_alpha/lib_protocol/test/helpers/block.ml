@@ -119,7 +119,12 @@ let () =
 
 let get_next_baker_by_account pkh block =
   let open Lwt_result_wrap_syntax in
-  let* bakers = Plugin.RPC.Baking_rights.get rpc_ctxt ~delegates:[pkh] block in
+  let* bakers =
+    Plugin.RPC.Baking_rights.get
+      rpc_ctxt
+      ~delegates:[Implicit_hash.of_pkh pkh]
+      block
+  in
   let* {
          Plugin.RPC.Baking_rights.delegate = pkh;
          consensus_key;
@@ -177,7 +182,11 @@ let get_next_baker_excluding excludes block =
 let get_next_baker_by_account_and_minimal_round pkh min_round block =
   let open Lwt_result_wrap_syntax in
   let* bakers =
-    Plugin.RPC.Baking_rights.get rpc_ctxt ~all:true ~delegates:[pkh] block
+    Plugin.RPC.Baking_rights.get
+      rpc_ctxt
+      ~all:true
+      ~delegates:[Implicit_hash.of_pkh pkh]
+      block
   in
   let* {delegate = pkh; consensus_key; timestamp; round; _} =
     match
@@ -393,7 +402,12 @@ module Forge = struct
         ~payload_round
         shell
     in
-    {baker = delegate; consensus_key; shell; contents}
+    {
+      baker = Implicit_hash.Internal_for_tests.to_pkh delegate;
+      consensus_key;
+      shell;
+      contents;
+    }
 
   (* compatibility only, needed by incremental *)
   let contents

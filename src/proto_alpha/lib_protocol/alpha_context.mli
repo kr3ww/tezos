@@ -2236,7 +2236,7 @@ module Receipt : sig
     | Dal_attesting_rewards : Tez.t balance
     | Storage_fees : Tez.t balance
     | Double_signing_punishments : Tez.t balance
-    | Lost_attesting_rewards : public_key_hash * bool * bool -> Tez.t balance
+    | Lost_attesting_rewards : Implicit_hash.t * bool * bool -> Tez.t balance
     | Lost_dal_attesting_rewards : public_key_hash -> Tez.t balance
     | Liquidity_baking_subsidies : Tez.t balance
     | Burned : Tez.t balance
