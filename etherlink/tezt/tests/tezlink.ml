@@ -178,7 +178,7 @@ let register_tezlink_regression_test ~title ~tags ?bootstrap_accounts
     ?bootstrap_contracts ?(time_between_blocks = Evm_node.Nothing) scenario =
   Protocol.register_regression_test
     ~__FILE__
-    ~tags:("tezlink" :: tags)
+    ~tags:("tezlink" :: "tezosx" :: tags)
     ~title
     ~uses:(fun _protocol ->
       [
@@ -189,24 +189,16 @@ let register_tezlink_regression_test ~title ~tags ?bootstrap_accounts
         Constant.smart_rollup_installer;
       ])
   @@ fun protocol ->
-  let l2_chains =
-    [
-      {
-        (Evm_node.default_l2_setup ~l2_chain_id:12) with
-        l2_chain_family = "Michelson";
-        tez_bootstrap_accounts = bootstrap_accounts;
-        tez_bootstrap_contracts = bootstrap_contracts;
-      };
-    ]
-  in
   let* setup =
     Setup.setup_sequencer
-      ~enable_dal:false
-      ~enable_multichain:true
-      ~l2_chains
       ~rpc_server:Evm_node.Resto
-      ~spawn_rpc:(Port.fresh ())
+      ~instant_confirmations:false
+      ?tez_bootstrap_accounts:bootstrap_accounts
+      ?tez_bootstrap_contracts:bootstrap_contracts
       ~time_between_blocks
+      ~with_runtimes:[Tezos]
+      ~enable_dal:false
+      ~enable_multichain:false
       protocol
   in
   (* Produce block to skip block 1 *)
