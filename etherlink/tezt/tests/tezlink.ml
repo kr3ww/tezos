@@ -3635,7 +3635,7 @@ let test_node_catchup_on_multichain =
   let max_blueprints_lag = 10 in
   let max_blueprints_catchup = 10 in
   let catchup_cooldown = 4 in
-  register_tezlink_only_test
+  register_tezlink_test
     ~max_blueprints_lag
     ~max_blueprints_catchup
     ~catchup_cooldown
@@ -3643,12 +3643,21 @@ let test_node_catchup_on_multichain =
     ~title:"EVM node catchup on multichain"
     ~time_between_blocks:Nothing
   @@
-  fun {sequencer; sc_rollup_node; client; sc_rollup_address; node; _}
+  fun {
+        sequencer;
+        sc_rollup_node;
+        client;
+        sc_rollup_address;
+        node;
+        enable_multichain;
+        _;
+      }
       _protocol
     ->
+  let network = if enable_multichain then Tezlink else Etherlink in
   let*@ _ = produce_block sequencer in
   let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~sequencer ~client ()
+    bake_until_sync ~__LOC__ ~network ~sc_rollup_node ~sequencer ~client ()
   in
   let* l1_level = Node.get_level node in
   let wait_for_level_processed =
@@ -3751,7 +3760,7 @@ let test_node_catchup_on_multichain =
     Sc_rollup_node.wait_for_level sc_rollup_node l1_level_blueprints_processed
   in
 
-  let*@ rollup_level = rollup_level ~network:Tezlink sc_rollup_node in
+  let*@ rollup_level = rollup_level ~network sc_rollup_node in
   (* Check that the rollup is at least about the expected catchup. *)
   Check.(
     (Int32.to_int rollup_level >= before_level + max_blueprints_catchup)
