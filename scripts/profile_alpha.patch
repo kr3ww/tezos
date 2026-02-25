@@ -1,6 +1,6 @@
-From c03b7488d96e7fe65c0d60f3e9ed298fc296b48b Mon Sep 17 00:00:00 2001
+From e230644af36fb15adb9353c007daabb5086d08ca Mon Sep 17 00:00:00 2001
 From: Pierrick Couderc <pierrick.couderc@nomadic-labs.com>
-Date: Wed, 25 Feb 2026 01:29:42 +0100
+Date: Wed, 25 Feb 2026 01:57:25 +0100
 Subject: [PATCH 1/1] Profiler: patch proto_alpha
 
 ---
