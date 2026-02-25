@@ -258,12 +258,17 @@ let cycle_end ctxt last_cycle =
   (* activate delegate parameters for the cycle to come.  *)
   let*! ctxt = Delegate_staking_parameters.activate ctxt ~new_cycle in
   let*! ctxt = Clst_delegates_storage.activate ctxt ~new_cycle in
+  (* Reallocate CLST deposits to registered delegates for the cycle to come. *)
+  let* ctxt, clst_allocation_updates = Clst_stake_allocation.rebalance ctxt in
   (* updating AI coefficient. It should remain after all balance changes of the
      cycle-end operations *)
   let* ctxt =
     Adaptive_issuance_storage.update_stored_rewards_at_cycle_end ctxt ~new_cycle
   in
-  let balance_updates = slashing_balance_updates @ attesting_balance_updates in
+  let balance_updates =
+    clst_allocation_updates @ slashing_balance_updates
+    @ attesting_balance_updates
+  in
   return (ctxt, balance_updates, deactivated_delegates)
 
 let init_first_cycles ctxt =

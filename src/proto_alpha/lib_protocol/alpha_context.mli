@@ -4661,8 +4661,9 @@ module Address_registry : sig
 end
 
 module Clst : sig
-  (** [total_amount_of_tez ctxt] returns the total amount of tez available for
-      staking in the CLST contract. *)
+  (** [total_amount_of_tez ctxt] returns the total amount of tez backing
+      the CLST contract: unallocated deposits plus the current tez value
+      of all allocated stake (which reflects slashing). *)
   val total_amount_of_tez : context -> Tez.t tzresult Lwt.t
 
   (** [add_redemption_request ctxt contract cycle amount] adds a redemption
