@@ -76,7 +76,7 @@ module Merge = struct
         ()
     in
     let module SlotsSet = Set.Make (Int) in
-    let copy_skip_list ~slot_level slots _slot_index =
+    let copy_skip_list ~slot_level slots =
       (* Get all skip list cells for this level from source *)
       let* cells =
         Dal_store_sqlite3.Skip_list_cells.find_by_level
@@ -134,9 +134,7 @@ module Merge = struct
                     (Stdlib.List.init proto_parameters.number_of_slots Fun.id)
                   slots
               in
-              List.iter_es
-                (copy_skip_list ~slot_level (SlotsSet.of_list slots))
-                slots)
+              copy_skip_list ~slot_level (SlotsSet.of_list slots))
             ~min_published_level
             ~max_published_level
         in
