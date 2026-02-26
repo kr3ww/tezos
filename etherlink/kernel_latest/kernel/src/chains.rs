@@ -762,7 +762,6 @@ fn apply_tezos_operation(
             let branch = operation.branch.clone();
             let signature = operation.signature.clone();
 
-            let da_fee_check = None;
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let processed_operations = match tezos_execution::validate_and_apply_operation(
@@ -773,7 +772,7 @@ fn apply_tezos_operation(
                 operation,
                 &block_ctx,
                 skip_signature_check,
-                da_fee_check,
+                Some(block_constants.da_fee_per_byte_mutez),
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {
@@ -862,7 +861,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
     fn constants(
         &self,
         block_in_progress: &BlockInProgress,
-        _da_fee_per_byte: U256,
+        da_fee_per_byte: U256,
         _coinbase: H160,
     ) -> anyhow::Result<Self::BlockConstants> {
         let level = block_in_progress.number.try_into()?;
@@ -1057,7 +1056,13 @@ impl ChainConfigTrait for MichelsonChainConfig {
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();
-        let da_fee_check = None;
+        // Read the DA fee per byte from durable storage (in wei), convert to mutez.
+        // When da_fee_per_byte is 0 in storage (the default), this effectively
+        // disables the DA fee check. When explicitly configured (e.g. 4 mutez),
+        // operations with insufficient fees are rejected during simulation.
+        let da_fee_per_byte_wei = crate::storage::read_da_fee(host)
+            .unwrap_or_else(|_| U256::from(crate::fees::DA_FEE_PER_BYTE));
+        let da_fee_per_byte_mutez = da_fee_per_byte_to_mutez(da_fee_per_byte_wei);
         let operations = tezos_execution::validate_and_apply_operation(
             host,
             registry,
@@ -1066,7 +1071,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             operation.clone(),
             &block_ctx,
             skip_signature_check,
-            da_fee_check,
+            Some(da_fee_per_byte_mutez),
         )?;
         let result = AppliedOperation {
             hash,
