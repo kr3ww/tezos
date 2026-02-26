@@ -5748,6 +5748,46 @@ mod tests {
         );
     }
 
+    // DA fee enforcement: operation with sufficient fees is accepted.
+    #[test]
+    fn da_fee_sufficient_fees_accepted() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        let dest = bootstrap2();
+        let _src_account = init_account(&mut host, &source.pkh, 1_000_000);
+        let _dst_account = init_account(&mut host, &dest.pkh, 0);
+        reveal_account(&mut host, &source);
+
+        // Transfer with fee = 10_000 mutez, well above DA cost for any reasonable op size.
+        let operation = make_transfer_operation(
+            10_000, // fee
+            1,      // counter
+            21000,  // gas_limit
+            0,      // storage_limit
+            source,
+            10_u64.into(), // amount
+            Contract::Implicit(dest.pkh),
+            Parameters::default(),
+        );
+
+        // DA fee = 4 mutez/byte: 10_000 mutez covers up to 2500 bytes.
+        let result = validate_and_apply_operation(
+            &mut host,
+            &MockRegistry,
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            operation,
+            &block_ctx!(),
+            false,
+            Some(4),
+        );
+
+        assert!(
+            result.is_ok(),
+            "Operation with sufficient fees should succeed"
+        );
+    }
+
     // DA fee enforcement: operation fees below DA cost are rejected.
     #[test]
     fn da_fee_insufficient_fees_rejected() {
