@@ -209,6 +209,184 @@ let register_tezlink_regression_test ~title ~tags ?bootstrap_accounts
   let* () = produce_block_and_wait_for ~sequencer:setup.sequencer 1 in
   scenario setup protocol
 
+let register_tezosx_sandbox_test ~title ~tags ?(kernel = Kernel.Latest)
+    ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
+    ?(time_between_blocks = Evm_node.Nothing) ?(wait_for_valid_block = true)
+    scenario () =
+  (* Most of the RPCs tezt tests are RPC that are enable on a real Tezos protocol.
+       Now that block 0 and 1 are set on protocol Zero and Genesis, we produce two
+       blocks to skip the two first blocks. *)
+  let scenario setup =
+    let* () =
+      if wait_for_valid_block then
+        match time_between_blocks with
+        | Evm_node.Nothing ->
+            (* Blocks are not produced automatically *)
+            let* () = produce_block_and_wait_for ~sequencer:setup.sandbox 1 in
+            produce_block_and_wait_for ~sequencer:setup.sandbox 2
+        | Time_between_blocks _ ->
+            Evm_node.wait_for_blueprint_applied setup.sandbox 2
+      else return ()
+    in
+    scenario setup
+  in
+  Test_helpers.register_sandbox_with_observer
+    ~__FILE__
+    ~uses_client:true
+    ?tez_bootstrap_accounts:bootstrap_accounts
+    ?tez_bootstrap_contracts:bootstrap_contracts
+    ?genesis_timestamp
+    ~kernel
+    ~title
+    ~tags:("tezosx" :: "sandbox" :: tags)
+    ~with_runtimes:[Tezos]
+    scenario
+
+let register_tezlink_only_sandbox_test ~title ~tags ?(kernel = Kernel.Latest)
+    ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
+    ?(time_between_blocks = Evm_node.Nothing) ?(additional_uses = []) scenario
+    () =
+  let kernel_tag, kernel_to_use = Kernel.to_uses_and_tags kernel in
+  Test.register
+    ~__FILE__
+    ~title
+    ~tags:("tezlink" :: "sandbox" :: kernel_tag :: tags)
+    ~uses_node:false
+    ~uses:
+      (Constant.octez_evm_node :: kernel_to_use
+     :: Constant.smart_rollup_installer :: additional_uses)
+  @@ fun () ->
+  let tezlink_config = Temp.file "l2-tezlink-config.yaml" in
+  let chain_id = 1 in
+  let* tez_bootstrap_contracts =
+    match bootstrap_contracts with
+    | None -> none
+    | Some contracts ->
+        let* mockup_client = Client.init_mockup ~protocol:Alpha () in
+        let* result =
+          Lwt_list.map_s
+            (fun Evm_node.{address; path; initial_storage} ->
+              let script = Tezt_core.Base.read_file path in
+              let* code =
+                Client.convert_script
+                  ~script
+                  ~src_format:`Michelson
+                  ~dst_format:`Binary
+                  mockup_client
+              in
+              let* initial_storage_binary =
+                Client.convert_data
+                  ~data:initial_storage
+                  ~src_format:`Michelson
+                  ~dst_format:`Binary
+                  mockup_client
+              in
+              Lwt.return
+                (String.trim address ^ "," ^ String.trim code ^ ","
+                ^ String.trim initial_storage_binary))
+            contracts
+        in
+        some result
+  in
+  let*! () =
+    Evm_node.make_l2_kernel_installer_config
+      ~chain_id
+      ~chain_family:"Michelson"
+      ~eth_bootstrap_accounts:[]
+      ?tez_bootstrap_accounts:bootstrap_accounts
+      ?tez_bootstrap_contracts
+      ~output:tezlink_config
+      ()
+  in
+  let wallet_dir = Temp.dir "wallet" in
+  let () = Account.write Constant.all_secret_keys ~base_dir:wallet_dir in
+  let preimages_dir = Temp.dir "wasm_2_0_0" in
+  let* {output; _} =
+    Sc_rollup_helpers.prepare_installer_kernel_with_multiple_setup_file
+      ~configs:[tezlink_config]
+      ~preimages_dir
+      (Uses.path kernel_to_use)
+  in
+  let sequencer_config : Evm_node.sequencer_config =
+    {
+      time_between_blocks = Some time_between_blocks;
+      genesis_timestamp;
+      max_number_of_chunks = None;
+      wallet_dir = Some wallet_dir;
+    }
+  in
+  let mode =
+    Evm_node.Tezlink_sandbox
+      {sequencer_config; funded_addresses = []; verbose = false}
+  in
+  let patch_config json =
+    json
+    |> Evm_node.patch_config_with_experimental_feature
+         ~drop_duplicate_when_injection:true
+         ~blueprints_publisher_order_enabled:true
+         ~rpc_server:Resto
+         ~l2_chains:
+           [
+             {
+               (Evm_node.default_l2_setup ~l2_chain_id:chain_id) with
+               l2_chain_family = "Michelson";
+               tez_bootstrap_accounts = bootstrap_accounts;
+             };
+           ]
+         ()
+  in
+  let* sequencer =
+    Evm_node.init
+      ~node_setup:
+        (Evm_node.make_setup
+           ~spawn_rpc:(Port.fresh ())
+           ~initial_kernel:output
+           ~preimages_dir
+           ())
+      ~mode
+      ~patch_config
+      ()
+  in
+  let* () = produce_block_and_wait_for ~sequencer 0 in
+  let* () = produce_block_and_wait_for ~sequencer 1 in
+  let* observer =
+    Setup.run_new_observer_node ~sc_rollup_node:None ~patch_config sequencer
+  in
+  scenario {sandbox = sequencer; observer}
+
+let register_tezlink_sandbox_test ~title ~tags ?(kernel = Kernel.Latest)
+    ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
+    ?(time_between_blocks = Evm_node.Nothing) ?additional_uses scenario () =
+  register_tezlink_only_sandbox_test
+    ~title:(title ^ " (tezlink)")
+    ~tags
+    ~kernel
+    ?bootstrap_accounts
+    ?bootstrap_contracts
+    ?genesis_timestamp
+    ~time_between_blocks
+    ?additional_uses
+    scenario
+    () ;
+  register_tezosx_sandbox_test
+    ~title:(title ^ " (michelson runtime)")
+    ~tags
+    ~kernel
+    ?bootstrap_accounts
+    ?bootstrap_contracts
+    ?genesis_timestamp
+    ~time_between_blocks
+    scenario
+    ()
+
+let client node =
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.{(Evm_node.rpc_endpoint_record node) with path = "/tezlink"})
+  in
+  Client.init ~endpoint ()
+
 (** Helper to parse RPC response. Returns [Some json] if 200, [None] if 404,
     fails otherwise. *)
 let parse_rpc_response ~origin response =
@@ -247,7 +425,7 @@ let test_observer_starts =
   register_tezlink_test
     ~title:"Test Tezlink observer does not crash at startup"
     ~tags:["observer"]
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sequencer; observer; _} _ ->
   let observer_promise = Evm_node.wait_for_blueprint_applied observer 3 in
   let* () =
     let*@ _ = Rpc.produce_block sequencer in
@@ -256,10 +434,10 @@ let test_observer_starts =
   unit
 
 let test_tezlink_current_level =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the current_level rpc"
     ~tags:["rpc"; "current_level"]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the current_level rpc and parse the result *)
   let rpc_current_level ?offset block =
     let offset_str =
@@ -347,10 +525,10 @@ let test_tezlink_current_level =
   unit
 
 let test_tezlink_protocols =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the protocols rpc"
     ~tags:["rpc"; "protocols"]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the protocols rpc and parse the result *)
   let rpc_protocols () =
     let path = "/tezlink/chains/main/blocks/head/protocols" in
@@ -373,10 +551,10 @@ let test_tezlink_protocols =
   unit
 
 let test_tezlink_genesis_block_arg =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the genesis block argument"
     ~tags:["rpc"; "genesis"; "protocols"]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the protocols rpc and parse the result *)
   let rpc_protocols block_arg =
     let path =
@@ -403,10 +581,10 @@ let test_tezlink_genesis_block_arg =
   unit
 
 let test_tezlink_expected_issuance =
-  register_tezlink_only_test
+  register_tezlink_sandbox_test
     ~title:"Test the mocked expected issuance rpc"
     ~tags:["rpc"; "issuance"; "mock"]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the rpc and parse the result *)
   let rpc () =
     let path =
@@ -437,11 +615,12 @@ let test_tezlink_expected_issuance =
   unit
 
 let test_tezlink_balance =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the balance rpc"
     ~tags:["rpc"; "balance"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   (* call the balance rpc and parse the result *)
   let endpoint =
     Client.(
@@ -466,11 +645,12 @@ let test_tezlink_balance =
 
 let test_tezlink_storage_via_client =
   let contract = Michelson_contracts.concat_hello () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the storage rpc via client"
     ~tags:["rpc"; "storage"]
     ~bootstrap_contracts:[contract]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -501,11 +681,11 @@ let account_rpc sequencer account key =
   account_str_rpc sequencer account.Account.public_key_hash key
 
 let test_tezlink_contract_info =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the contract info rpc"
     ~tags:["rpc"; "contract"; "info"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the contract info rpc and check the result *)
   let* valid_info = account_rpc sequencer Constant.bootstrap1 "" in
   let balance = JSON.(valid_info |-> "balance" |> as_int) in
@@ -517,12 +697,12 @@ let test_tezlink_contract_info =
 
 let test_tezlink_list_entrypoints =
   let contract = Michelson_contracts.faucet_contract () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the contract entrypoint list"
     ~tags:["rpc"; "contract"; "info"; "list_entrypoints"]
     ~bootstrap_accounts:[Constant.bootstrap1]
     ~bootstrap_contracts:[contract]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the list_entrypoint rpc and check the result *)
   let* entrypoints = account_str_rpc sequencer contract.address "entrypoints" in
   let expected =
@@ -535,12 +715,12 @@ let test_tezlink_list_entrypoints =
 
 let test_tezlink_contract_info_script =
   let contract = Michelson_contracts.concat_hello () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the contract info rpc on smart contracts"
     ~tags:["rpc"; "contract"; "info"; "script"]
     ~bootstrap_contracts:[contract]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the contract info rpc and check the result *)
   let* valid_info = account_str_rpc sequencer contract.address "" in
   let balance = JSON.(valid_info |-> "balance" |> as_int) in
@@ -562,11 +742,11 @@ let test_tezlink_contract_info_script =
   unit
 
 let test_tezlink_manager_key =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the manager_key rpc"
     ~tags:["rpc"; "manager_key"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   let* valid_res = account_rpc sequencer Constant.bootstrap1 "manager_key" in
   Check.(
     JSON.(valid_res |> as_string_opt = Some Constant.bootstrap1.public_key)
@@ -580,11 +760,11 @@ let test_tezlink_manager_key =
   unit
 
 let test_tezlink_counter =
-  register_tezlink_only_test
+  register_tezlink_sandbox_test
     ~title:"Test of the counter rpc"
     ~tags:["evm"; "rpc"; "counter"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   let* res = account_rpc sequencer Constant.bootstrap1 "counter" in
   Check.(JSON.(res |> as_int = 0) int ~error_msg:"Expected %R but got %L") ;
   let* res = account_rpc sequencer Constant.bootstrap1 "" in
@@ -602,10 +782,10 @@ let test_tezlink_counter =
   unit
 
 let test_tezlink_contract_info_on_liquidity_baking =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the contract info rpc on liquidity baking addresses"
     ~tags:["rpc"; "contract"; "info"; "liquidity_baking"]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the balance rpc and check the result *)
   let verify_account_info_rpc address =
     let path =
@@ -638,10 +818,10 @@ let test_tezlink_contract_info_on_liquidity_baking =
   unit
 
 let test_tezlink_version =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the version rpc"
     ~tags:["rpc"; "version"]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the version rpc and parse the result *)
   let rpc_version () =
     let path = "/tezlink/version" in
@@ -706,11 +886,12 @@ let test_tezlink_constants =
   unit
 
 let test_tezlink_storage_rpc =
-  register_tezlink_test
+  register_tezlink_only_sandbox_test
     ~title:"Test of the /storage rpc"
     ~tags:["rpc"; "storage"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let foreign_endpoint =
     {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"}
   in
@@ -770,15 +951,12 @@ let test_tezlink_storage_rpc =
   unit
 
 let test_tezlink_chain_id =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the chain_id rpc"
     ~tags:["rpc"; "chain_id"]
-  @@ fun {sequencer; client; l2_chains; _} _protocol ->
-  let expected_chain_id =
-    match l2_chains with
-    | [l2_chain] -> l2_chain.l2_chain_id
-    | _ -> Test.fail ~__LOC__ "Expected one l2 chain"
-  in
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
+  let expected_chain_id = 1 in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -791,11 +969,12 @@ let test_tezlink_chain_id =
   unit
 
 let test_tezlink_contracts_rpc =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the contracts rpc"
     ~tags:["rpc"; "contracts"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -897,15 +1076,12 @@ let test_tezlink_contracts_rpc =
   unit
 
 let test_tezlink_header =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the header rpc"
     ~tags:["rpc"; "header"; "offset"]
-  @@ fun {sequencer; client; l2_chains; _} _protocol ->
-  let chain_id =
-    match l2_chains with
-    | [l2_chain] -> Some l2_chain.l2_chain_id
-    | _ -> Test.fail ~__LOC__ "Expected one l2 chain"
-  in
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
+  let chain_id = 1 in
 
   let endpoint =
     Client.(
@@ -933,14 +1109,15 @@ let test_tezlink_header =
   @@ check_header
        ~previous_header:block_1
        ~current_header:block_2
-       ~chain_id
+       ~chain_id:(Some chain_id)
        ~current_timestamp:(Some current_timestamp)
 
 let test_tezlink_block_metadata =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the metadata rpc"
     ~tags:["rpc"; "metadata"; "offset"]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -974,15 +1151,12 @@ let test_tezlink_block_metadata =
   check_current_block_metadata ()
 
 let test_tezlink_block_info =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the block_info rpc"
     ~tags:["rpc"; "block_info"]
-  @@ fun {sequencer; client; l2_chains; _} _protocol ->
-  let chain_id =
-    match l2_chains with
-    | [l2_chain] -> Some l2_chain.l2_chain_id
-    | _ -> Test.fail ~__LOC__ "Expected one l2 chain"
-  in
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
+  let chain_id = Some 1 in
 
   let endpoint =
     Client.(
@@ -1015,10 +1189,11 @@ let test_tezlink_block_info =
        ~expected_operations:[[]; []; []; []]
 
 let test_tezlink_bootstrapped =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the bootstrapped rpc"
     ~tags:["rpc"; "bootstrapped"]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1146,10 +1321,10 @@ let test_tezlink_monitor_heads =
   unit
 
 let test_tezlink_produceBlock =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink production block"
     ~tags:["kernel"; "produce_block"]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   let rpc_current_level_head sequencer =
     let path = "/tezlink/chains/main/blocks/head/helpers/current_level" in
     let* res =
@@ -1172,8 +1347,10 @@ let test_tezlink_produceBlock =
   unit
 
 let test_tezlink_hash_rpc =
-  register_tezlink_test ~title:"Test Tezlink hash rpc" ~tags:["rpc"; "hash"]
-  @@ fun {sequencer; _} _protocol ->
+  register_tezlink_sandbox_test
+    ~title:"Test Tezlink hash rpc"
+    ~tags:["rpc"; "hash"]
+  @@ fun {sandbox = sequencer; _} ->
   let path block = sf "/tezlink/chains/main/blocks/%s/hash" block in
   let rpc_hash block =
     let* res =
@@ -1210,11 +1387,12 @@ let test_tezlink_hash_rpc =
   unit
 
 let test_tezlink_script_rpc =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the script rpc"
     ~tags:["rpc"; "script"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let foreign_endpoint =
     {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"}
   in
@@ -1290,12 +1468,13 @@ let test_tezlink_script_rpc =
 
 let test_contract_storage_normalization =
   let contract = Michelson_contracts.storage_normalization () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the storage rpc with normalization"
     ~tags:["rpc"; "storage"]
     ~bootstrap_accounts:[Constant.bootstrap1]
     ~bootstrap_contracts:[contract]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let foreign_endpoint =
     {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"}
   in
@@ -1336,11 +1515,11 @@ let test_contract_storage_normalization =
 
 let test_contract_counter =
   let contract = Michelson_contracts.concat_hello () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test that smart contracts don't have any counter"
     ~tags:["rpc"; "counter"]
     ~bootstrap_contracts:[contract]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   let* valid_res = account_str_rpc sequencer contract.address "" in
   Check.(
     JSON.(valid_res |-> "counter" |> as_int_opt = None)
@@ -1349,10 +1528,10 @@ let test_contract_counter =
   unit
 
 let test_tezlink_raw_json_cycle =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink raw json cycle rpc"
     ~tags:["rpc"; "cycle"; "raw"]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   let path_head = "/tezlink/chains/main/blocks/head/" in
   let rpc_raw_json_cycle () =
     let* res =
@@ -1378,11 +1557,12 @@ let test_tezlink_raw_json_cycle =
 
 let test_tezlink_transfer =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink transfer"
     ~tags:["kernel"; "transfer"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1419,11 +1599,12 @@ let test_tezlink_transfer =
 
 let test_tezlink_observer_transfer =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink transfer via an observer"
     ~tags:["observer"; "transfer"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; observer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1466,12 +1647,13 @@ let test_tezlink_observer_transfer =
 
 let test_tezlink_transfer_and_wait =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink transfer and wait for inclusion"
     ~tags:["kernel"; "transfer"; "wait"]
     ~bootstrap_accounts:[Constant.bootstrap1]
     ~time_between_blocks:(Time_between_blocks 0.1)
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1514,11 +1696,12 @@ let test_tezlink_transfer_and_wait =
   unit
 
 let test_tezlink_reveal =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink reveal"
     ~tags:["kernel"; "reveal"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1555,12 +1738,13 @@ let test_tezlink_bootstrap_block_info =
      catastrophically. We check block 4 in particular because at this level
      we mock information to index bootstrap accounts. *)
   let contract = Michelson_contracts.concat_hello () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of tezlink block info on block 4"
     ~tags:["bootstrap"; "block_info"]
     ~bootstrap_contracts:[contract]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1581,12 +1765,13 @@ let test_tezlink_bootstrap_block_info =
 
 let test_tezlink_execution =
   let contract = Michelson_contracts.concat_hello () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of tezlink execution"
     ~tags:["execution"; "hello"; "storage"]
     ~bootstrap_contracts:[contract]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1615,12 +1800,13 @@ let test_tezlink_execution =
 
 let test_tezlink_bigmap_option =
   let option_contract = Michelson_contracts.big_map_option () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test which syntax is used for big maps in contract storages"
     ~tags:["syntax"; "big_map"; "option"; "storage"]
     ~bootstrap_contracts:[option_contract]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1648,12 +1834,13 @@ let test_tezlink_bigmap_option =
 
 let test_tezlink_bigmap_counter =
   let counter_contract = Michelson_contracts.big_map_counter () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of tezlink big_map persistency"
     ~tags:["persistency"; "big_map"; "counter"; "storage"]
     ~bootstrap_contracts:[counter_contract]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   (* This test verifies big_map persistence in storage.
      It relies on the counter.tz invariant that a counter with a matching key
      exists in the stored big_map. The contract is called twice to ensure
@@ -1702,12 +1889,13 @@ let test_tezlink_bigmap_counter =
 
 let test_tezlink_bigmap_rpcs =
   let counter_contract = Michelson_contracts.big_map_counter () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the big_map RPCs"
     ~tags:["rpc"; "big_map"]
     ~bootstrap_contracts:[counter_contract]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1751,11 +1939,12 @@ let test_tezlink_bigmap_rpcs =
   unit
 
 let test_tezlink_pack_data =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the pack_data RPC"
     ~tags:["rpc"; "pack_data"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let tezlink_endpoint =
     Client.(
       Foreign_endpoint
@@ -1789,11 +1978,12 @@ let test_tezlink_pack_data =
   Lwt_list.iter_s check_pack_data test_cases
 
 let test_tezlink_run_operation =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the run_operation RPC"
     ~tags:["rpc"; "run_operation"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let tezlink_endpoint =
     Client.(
       Foreign_endpoint
@@ -1861,11 +2051,12 @@ let test_tezlink_run_operation =
 
 let test_tezlink_reveal_transfer_batch =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink reveal+transfer batch"
     ~tags:["kernel"; "reveal"; "transfer"; "batch"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -1951,11 +2142,12 @@ let test_tezlink_reveal_transfer_batch =
   unit
 
 let test_tezlink_batch =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of tezlink batches"
     ~tags:["batch"; "multiple_transfers"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -2036,11 +2228,12 @@ let test_tezlink_batch =
      128 instead of 64 (see MR !19237).
 *)
 let test_tezlink_long_batch =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Long transaction batch"
     ~tags:["transaction"; "long"; "batch"; "counter"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -2175,12 +2368,13 @@ let test_tezlink_sandbox () =
 let test_tezlink_internal_operation =
   let bootstrap_balance = Tez.of_mutez_int 3_800_000_000_000 in
   let faucet = Tezt_etherlink.Michelson_contracts.faucet_contract () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Internal operation"
     ~tags:["internal"; "operation"]
     ~bootstrap_accounts:[Constant.bootstrap1]
     ~bootstrap_contracts:[faucet]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -2211,12 +2405,13 @@ let test_tezlink_internal_operation =
 
 let test_tezlink_internal_receipts =
   let faucet = Tezt_etherlink.Michelson_contracts.faucet_contract () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Internal receipts"
     ~tags:["internal"; "operation"; "receipts"]
     ~bootstrap_accounts:[Constant.bootstrap1]
     ~bootstrap_contracts:[faucet]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let tezlink_path = "/tezlink" in
   let amount = 1000000 in
   let endpoint =
@@ -2343,11 +2538,12 @@ let test_tezlink_internal_receipts =
 
 let test_tezlink_origination =
   let faucet = Tezt_etherlink.Michelson_contracts.faucet_contract () in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Contract origination"
     ~tags:["origination"; "operation"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -2397,11 +2593,12 @@ let test_tezlink_origination =
   unit
 
 let test_tezlink_operation_hashes_in_pass =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test /operation_hashes/<pass> rpc"
     ~tags:["rpc"; "operation_hashes"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -2473,11 +2670,12 @@ let test_event =
   let emit_events_contract =
     Tezt_etherlink.Michelson_contracts.emit_events_contract ()
   in
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Contract emits an event"
     ~tags:["operation"; "event"]
     ~bootstrap_accounts:[Constant.bootstrap1]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let tezlink_path = "/tezlink" in
   let endpoint =
     Client.(
@@ -2573,11 +2771,11 @@ let test_event =
   unit
 
 let test_tezlink_forge_operations =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test of the forge/operations rpc"
     ~tags:["rpc"; "forge"; "operations"]
     ~additional_uses:[Constant.octez_codec]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   (* call the forge/operations rpc and parse the result *)
   let json_data =
     JSON.parse
@@ -2630,11 +2828,12 @@ let test_tezlink_forge_operations =
   unit
 
 let test_tezlink_prevalidation =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink prevalidation"
     ~tags:["kernel"; "prevalidation"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -3037,11 +3236,12 @@ let test_tezlink_prevalidation =
   unit
 
 let test_tezlink_prevalidation_gas_limit_lower_bound =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink prevalidation of operation gas limit lower bound"
     ~tags:["kernel"; "prevalidation"; "gas_limit"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
-  @@ fun {sequencer; client; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
+  let* client = client sequencer in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -3195,11 +3395,11 @@ let test_tezlink_prevalidation_gas_limit_lower_bound =
   unit
 
 let test_tezlink_validation_gas_limit =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink validation of block gas limit"
     ~tags:["kernel"; "validation"; "gas_limit"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -3265,11 +3465,11 @@ let test_tezlink_validation_gas_limit =
   unit
 
 let test_tezlink_validation_counter =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink validation of counters"
     ~tags:["kernel"; "validation"; "counter"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -3316,11 +3516,11 @@ let test_tezlink_validation_counter =
   unit
 
 let test_tezlink_validation_balance =
-  register_tezlink_test
+  register_tezlink_sandbox_test
     ~title:"Test Tezlink validation of balance"
     ~tags:["kernel"; "validation"; "balance"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun {sandbox = sequencer; _} ->
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -4023,60 +4223,60 @@ let test_tezlink_upgrade_kernel_auto_sync =
 let () =
   test_observer_starts [Alpha] ;
   test_describe_endpoint [Alpha] ;
-  test_tezlink_current_level [Alpha] ;
-  test_tezlink_contract_info [Alpha] ;
-  test_tezlink_list_entrypoints [Alpha] ;
-  test_tezlink_contract_info_script [Alpha] ;
-  test_tezlink_balance [Alpha] ;
-  test_tezlink_manager_key [Alpha] ;
-  test_tezlink_contract_info_on_liquidity_baking [Alpha] ;
-  test_tezlink_counter [Alpha] ;
-  test_tezlink_protocols [Alpha] ;
-  test_tezlink_genesis_block_arg [Alpha] ;
-  test_tezlink_expected_issuance [Alpha] ;
+  test_tezlink_current_level () ;
+  test_tezlink_contract_info () ;
+  test_tezlink_list_entrypoints () ;
+  test_tezlink_contract_info_script () ;
+  test_tezlink_balance () ;
+  test_tezlink_manager_key () ;
+  test_tezlink_contract_info_on_liquidity_baking () ;
+  test_tezlink_counter () ;
+  test_tezlink_protocols () ;
+  test_tezlink_genesis_block_arg () ;
+  test_tezlink_expected_issuance () ;
   test_tezlink_monitor_heads [Alpha] ;
-  test_tezlink_version [Alpha] ;
-  test_tezlink_contracts_rpc [Alpha] ;
-  test_tezlink_header [Alpha] ;
-  test_tezlink_block_metadata [Alpha] ;
+  test_tezlink_version () ;
+  test_tezlink_contracts_rpc () ;
+  test_tezlink_header () ;
+  test_tezlink_block_metadata () ;
   test_tezlink_constants [Alpha] ;
-  test_tezlink_storage_rpc [Alpha] ;
-  test_tezlink_produceBlock [Alpha] ;
-  test_tezlink_hash_rpc [Alpha] ;
-  test_tezlink_script_rpc [Alpha] ;
-  test_contract_storage_normalization [Alpha] ;
-  test_contract_counter [Alpha] ;
-  test_tezlink_raw_json_cycle [Alpha] ;
-  test_tezlink_chain_id [Alpha] ;
-  test_tezlink_bootstrapped [Alpha] ;
-  test_tezlink_transfer [Alpha] ;
-  test_tezlink_observer_transfer [Alpha] ;
-  test_tezlink_transfer_and_wait [Alpha] ;
-  test_tezlink_reveal [Alpha] ;
-  test_tezlink_block_info [Alpha] ;
-  test_tezlink_storage_via_client [Alpha] ;
-  test_tezlink_execution [Alpha] ;
-  test_tezlink_bigmap_option [Alpha] ;
-  test_tezlink_bigmap_counter [Alpha] ;
-  test_tezlink_bigmap_rpcs [Alpha] ;
-  test_tezlink_pack_data [Alpha] ;
-  test_tezlink_run_operation [Alpha] ;
-  test_tezlink_reveal_transfer_batch [Alpha] ;
-  test_tezlink_batch [Alpha] ;
-  test_tezlink_long_batch [Alpha] ;
-  test_tezlink_bootstrap_block_info [Alpha] ;
+  test_tezlink_storage_rpc () ;
+  test_tezlink_produceBlock () ;
+  test_tezlink_hash_rpc () ;
+  test_tezlink_script_rpc () ;
+  test_contract_storage_normalization () ;
+  test_contract_counter () ;
+  test_tezlink_raw_json_cycle () ;
+  test_tezlink_chain_id () ;
+  test_tezlink_bootstrapped () ;
+  test_tezlink_transfer () ;
+  test_tezlink_observer_transfer () ;
+  test_tezlink_transfer_and_wait () ;
+  test_tezlink_reveal () ;
+  test_tezlink_block_info () ;
+  test_tezlink_storage_via_client () ;
+  test_tezlink_execution () ;
+  test_tezlink_bigmap_option () ;
+  test_tezlink_bigmap_counter () ;
+  test_tezlink_bigmap_rpcs () ;
+  test_tezlink_pack_data () ;
+  test_tezlink_run_operation () ;
+  test_tezlink_reveal_transfer_batch () ;
+  test_tezlink_batch () ;
+  test_tezlink_long_batch () ;
+  test_tezlink_bootstrap_block_info () ;
   test_tezlink_sandbox () ;
-  test_tezlink_internal_operation [Alpha] ;
-  test_tezlink_internal_receipts [Alpha] ;
-  test_tezlink_operation_hashes_in_pass [Alpha] ;
-  test_event [Alpha] ;
-  test_tezlink_prevalidation [Alpha] ;
-  test_tezlink_prevalidation_gas_limit_lower_bound [Alpha] ;
-  test_tezlink_validation_gas_limit [Alpha] ;
-  test_tezlink_validation_counter [Alpha] ;
-  test_tezlink_validation_balance [Alpha] ;
-  test_tezlink_origination [Alpha] ;
-  test_tezlink_forge_operations [Alpha] ;
+  test_tezlink_internal_operation () ;
+  test_tezlink_internal_receipts () ;
+  test_tezlink_operation_hashes_in_pass () ;
+  test_event () ;
+  test_tezlink_prevalidation () ;
+  test_tezlink_prevalidation_gas_limit_lower_bound () ;
+  test_tezlink_validation_gas_limit () ;
+  test_tezlink_validation_counter () ;
+  test_tezlink_validation_balance () ;
+  test_tezlink_origination () ;
+  test_tezlink_forge_operations () ;
   test_tezlink_gas_vs_l1 [Alpha] ;
   test_node_catchup_on_multichain [Alpha] ;
   test_delayed_deposit_is_included [Alpha] ;
