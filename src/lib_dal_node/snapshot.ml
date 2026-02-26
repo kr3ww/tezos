@@ -39,14 +39,14 @@ let iter_levels ~min_published_level ~max_published_level f =
 
 (** Copy a value from source KVS to destination KVS.
     Returns [Ok ()] if the value was copied or if src value is not found. *)
-let kvs_copy_value src_store dst_store file_layout ~slot_id:file ~key
-    (level, index, kind) =
+let kvs_copy_value src_store dst_store file_layout ~slot_id:file ~key ~level
+    ~kind =
   let open Lwt_result_syntax in
   let* exists =
     Key_value_store.Read.value_exists src_store file_layout file key
   in
   if not exists then
-    let*! () = Event.emit_cannot_export_snapshot_data ~level ~index ~kind in
+    let*! () = Event.emit_cannot_export_snapshot_data ~level ~kind in
     return_unit
   else
     let* value =
@@ -174,8 +174,9 @@ module Merge = struct
         dst_store
         file_layout
         ~slot_id
-        (slot_id.slot_level, slot_id.slot_index, "slot ")
         ~key:()
+        ~level:slot_id.slot_level
+        ~kind:(Format.sprintf "slot (index %d)" slot_id.slot_index)
     in
     let close () =
       let open Lwt_result_syntax in
@@ -248,9 +249,12 @@ module Merge = struct
                   file_layout
                   ~slot_id
                   ~key:shard_index
-                  ( slot_id.slot_level,
-                    shard_index,
-                    Format.sprintf "shard %d-" slot_id.slot_index )
+                  ~level:slot_id.slot_level
+                  ~kind:
+                    (Format.sprintf
+                       "shard (slot %d, shard %d)"
+                       slot_id.slot_index
+                       shard_index)
               in
               copy_shard (shard_index + 1)
           in
