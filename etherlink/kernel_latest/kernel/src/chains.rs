@@ -497,6 +497,7 @@ impl ChainConfigTrait for EvmChainConfig {
     ) -> anyhow::Result<Self::BlockConstants> {
         let level = block_in_progress.number.try_into()?;
         let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+        let da_fee_per_byte_mutez = da_fee_per_byte_to_mutez(da_fee_per_byte);
         Ok(TezosXBlockConstants {
             evm_runtime_block_constants: block_in_progress.constants(
                 self.chain_id,
@@ -506,7 +507,11 @@ impl ChainConfigTrait for EvmChainConfig {
                 coinbase,
                 self.enable_tezos_runtime(),
             ),
-            michelson_runtime_block_constants: TezlinkBlockConstants { level, context },
+            michelson_runtime_block_constants: TezlinkBlockConstants {
+                level,
+                context,
+                da_fee_per_byte_mutez,
+            },
         })
     }
 
@@ -715,9 +720,18 @@ fn tezos_operation_from_bytes(bytes: &[u8]) -> anyhow::Result<TezlinkOperation> 
     })
 }
 
+/// Convert a DA fee per byte from wei (U256) to mutez (u64).
+/// 1 mutez = 10^12 wei.
+pub fn da_fee_per_byte_to_mutez(da_fee_per_byte_wei: U256) -> u64 {
+    (da_fee_per_byte_wei / U256::from(1_000_000_000_000u64)).as_u64()
+}
+
 pub struct TezlinkBlockConstants<Context: context::Context> {
     pub level: BlockNumber,
     pub context: Context,
+    /// DA fee per byte in mutez, read once at block start from durable storage.
+    /// When `disable_da_fees` is set, this is 0.
+    pub da_fee_per_byte_mutez: u64,
 }
 
 fn apply_tezos_operation(
@@ -852,7 +866,12 @@ impl ChainConfigTrait for MichelsonChainConfig {
         let level = block_in_progress.number.try_into()?;
         let context =
             context::TezlinkContext::from_root(&TEZLINK_SAFE_STORAGE_ROOT_PATH)?;
-        Ok(TezlinkBlockConstants { level, context })
+        let da_fee_per_byte_mutez = da_fee_per_byte_to_mutez(da_fee_per_byte);
+        Ok(TezlinkBlockConstants {
+            level,
+            context,
+            da_fee_per_byte_mutez,
+        })
     }
 
     fn base_fee_per_gas(&self, _host: &impl Runtime, _timestamp: Timestamp) -> U256 {
