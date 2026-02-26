@@ -24,22 +24,29 @@ let read_from_store (type value) ~root_dir
   | Some value -> return value
   | None -> failwith "Value not found in store at %s" root_dir
 
-(* Folds over the levels, from [min_published_level] to [max_published_level].*)
-let fold_levels ~min_published_level ~max_published_level f =
-  List.iter_es
-    f
-    (Int32.to_int min_published_level -- Int32.to_int max_published_level)
+(** Iterate over levels from [min_published_level] to [max_published_level],
+    calling [f] for each level. Unlike a list-based approach, this does not
+    allocate the entire range in memory. *)
+let iter_levels ~min_published_level ~max_published_level f =
+  let open Lwt_result_syntax in
+  let rec loop level =
+    if Int32.compare level max_published_level > 0 then return_unit
+    else
+      let* () = f (Int32.to_int level) in
+      loop (Int32.succ level)
+  in
+  loop min_published_level
 
 (** Copy a value from source KVS to destination KVS.
     Returns [Ok ()] if the value was copied or if src value is not found. *)
-let kvs_copy_value src_store dst_store file_layout ~slot_id:file ~key
-    (level, index, kind) =
+let kvs_copy_value src_store dst_store file_layout ~slot_id:file ~key ~level
+    ~kind =
   let open Lwt_result_syntax in
   let* exists =
     Key_value_store.Read.value_exists src_store file_layout file key
   in
   if not exists then
-    let*! () = Event.emit_cannot_export_snapshot_data ~level ~index ~kind in
+    let*! () = Event.emit_cannot_export_snapshot_data ~level ~kind in
     return_unit
   else
     let* value =
@@ -76,7 +83,7 @@ module Merge = struct
         ()
     in
     let module SlotsSet = Set.Make (Int) in
-    let copy_skip_list ~slot_level slots _slot_index =
+    let copy_skip_list ~slot_level slots =
       (* Get all skip list cells for this level from source *)
       let* cells =
         Dal_store_sqlite3.Skip_list_cells.find_by_level
@@ -120,7 +127,7 @@ module Merge = struct
     Lwt.finalize
       (fun () ->
         let* () =
-          fold_levels
+          iter_levels
             (fun slot_level ->
               let slot_level = Int32.of_int slot_level in
               let*? _, proto_parameters =
@@ -134,18 +141,17 @@ module Merge = struct
                     (Stdlib.List.init proto_parameters.number_of_slots Fun.id)
                   slots
               in
-              List.iter_es
-                (copy_skip_list ~slot_level (SlotsSet.of_list slots))
-                slots)
+              copy_skip_list ~slot_level (SlotsSet.of_list slots))
             ~min_published_level
             ~max_published_level
         in
+        let*! () = Event.emit_skip_lists_exported_successfully () in
         return_unit)
       (fun () ->
         let open Lwt_syntax in
-        let* () = Dal_store_sqlite3.Skip_list_cells.close src_db in
-        let* () = Dal_store_sqlite3.Skip_list_cells.close dst_db in
-        Event.emit_skip_lists_exported_successfully ())
+        let* _ = Dal_store_sqlite3.Skip_list_cells.close src_db in
+        let* _ = Dal_store_sqlite3.Skip_list_cells.close dst_db in
+        return_unit)
 
   (** Export slots for all published slots in the given level range.
       Copies slot files from source to destination directory. *)
@@ -169,42 +175,38 @@ module Merge = struct
         dst_store
         file_layout
         ~slot_id
-        (slot_id.slot_level, slot_id.slot_index, "slot ")
         ~key:()
+        ~level:slot_id.slot_level
+        ~kind:(Format.sprintf "slot (index %d)" slot_id.slot_index)
     in
-    let close () =
-      let open Lwt_result_syntax in
-      let* () = Key_value_store.Read.close src_store in
-      let* () = Key_value_store.close dst_store in
-      return_unit
-    in
-    let*! res =
-      fold_levels
-        (fun slot_level ->
-          let slot_level = Int32.of_int slot_level in
-          let*? _, proto_parameters =
-            Proto_plugins.get_plugin_and_parameters_for_level
-              proto_plugins
-              ~level:slot_level
-          in
-          let slots =
-            Option.value
-              ~default:
-                (Stdlib.List.init proto_parameters.number_of_slots Fun.id)
-              slots
-          in
-          List.iter_es (copy_slot ~slot_level) slots)
-        ~min_published_level
-        ~max_published_level
-    in
-    match res with
-    | Ok () ->
-        let* () = close () in
+    Lwt.finalize
+      (fun () ->
+        let* () =
+          iter_levels
+            (fun slot_level ->
+              let slot_level = Int32.of_int slot_level in
+              let*? _, proto_parameters =
+                Proto_plugins.get_plugin_and_parameters_for_level
+                  proto_plugins
+                  ~level:slot_level
+              in
+              let slots =
+                Option.value
+                  ~default:
+                    (Stdlib.List.init proto_parameters.number_of_slots Fun.id)
+                  slots
+              in
+              List.iter_es (copy_slot ~slot_level) slots)
+            ~min_published_level
+            ~max_published_level
+        in
         let*! () = Event.emit_slots_exported_successfully () in
-        return_unit
-    | Error e ->
-        let* () = close () in
-        Lwt.return (Error e)
+        return_unit)
+      (fun () ->
+        let open Lwt_syntax in
+        let* _ = Key_value_store.Read.close src_store in
+        let* _ = Key_value_store.close dst_store in
+        return_unit)
 
   (** Export shards for all slots in the given level range.
       Copies shard files from source to destination directory. *)
@@ -243,54 +245,53 @@ module Merge = struct
                   file_layout
                   ~slot_id
                   ~key:shard_index
-                  ( slot_id.slot_level,
-                    shard_index,
-                    Format.sprintf "shard %d-" slot_id.slot_index )
+                  ~level:slot_id.slot_level
+                  ~kind:
+                    (Format.sprintf
+                       "shard (slot %d, shard %d)"
+                       slot_id.slot_index
+                       shard_index)
               in
               copy_shard (shard_index + 1)
           in
           copy_shard 0
     in
-    let close () =
-      let open Lwt_result_syntax in
-      let* () = Key_value_store.Read.close src_store in
-      Key_value_store.close dst_store
-    in
-    let*! res =
-      (* For each level, we need to check all possible slot indices.
-           In practice, we should get this from the skip_list data,
-           but for now we'll scan for existing files. *)
-      fold_levels
-        (fun slot_level ->
-          let slot_level = Int32.of_int slot_level in
-          let*? _, proto_parameters =
-            Proto_plugins.get_plugin_and_parameters_for_level
-              proto_plugins
-              ~level:slot_level
-          in
-          let slots =
-            Option.value
-              ~default:
-                (Stdlib.List.init proto_parameters.number_of_slots Fun.id)
-              slots
-          in
-          List.iter_es
-            (copy_shard
-               ~slot_level
-               ~number_of_shards:
-                 proto_parameters.cryptobox_parameters.number_of_shards)
-            slots)
-        ~min_published_level
-        ~max_published_level
-    in
-    match res with
-    | Ok () ->
-        let* () = close () in
+    Lwt.finalize
+      (fun () ->
+        (* For each level, we need to check all possible slot indices.
+             In practice, we should get this from the skip_list data,
+             but for now we'll scan for existing files. *)
+        let* () =
+          iter_levels
+            (fun slot_level ->
+              let slot_level = Int32.of_int slot_level in
+              let*? _, proto_parameters =
+                Proto_plugins.get_plugin_and_parameters_for_level
+                  proto_plugins
+                  ~level:slot_level
+              in
+              let slots =
+                Option.value
+                  ~default:
+                    (Stdlib.List.init proto_parameters.number_of_slots Fun.id)
+                  slots
+              in
+              List.iter_es
+                (copy_shard
+                   ~slot_level
+                   ~number_of_shards:
+                     proto_parameters.cryptobox_parameters.number_of_shards)
+                slots)
+            ~min_published_level
+            ~max_published_level
+        in
         let*! () = Event.emit_shards_exported_successfully () in
-        return_unit
-    | Error e ->
-        let* () = close () in
-        Lwt.return (Error e)
+        return_unit)
+      (fun () ->
+        let open Lwt_syntax in
+        let* _ = Key_value_store.Read.close src_store in
+        let* _ = Key_value_store.close dst_store in
+        return_unit)
 
   let merge ~frozen_only ~src_root_dir ~config_file ~endpoint
       ~min_published_level ~max_published_level ~slots ~dst_root_dir =

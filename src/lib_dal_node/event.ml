@@ -1382,15 +1382,14 @@ open struct
       ("path", Data_encoding.string)
 
   let cannot_export_snapshot_data =
-    declare_3
+    declare_2
       ~section
       ~name:"cannot_export_snapshot_data"
-      ~msg:"cannot export {kind}{index} for level {level}"
+      ~msg:"cannot export {kind} for level {level}"
       ~level:Debug
       ("level", Data_encoding.int32)
-      ("index", Data_encoding.int31)
       ("kind", Data_encoding.string)
-      ~pp3:Format.pp_print_string
+      ~pp2:Format.pp_print_string
 end
 
 (* DAL node event emission functions *)
@@ -1778,8 +1777,8 @@ let emit_publication_failed ~block_level ~error =
 
 let emit_cryptobox_registered ~level = emit cryptobox_registered level
 
-let emit_cannot_export_snapshot_data ~level ~index ~kind =
-  emit cannot_export_snapshot_data (level, index, kind)
+let emit_cannot_export_snapshot_data ~level ~kind =
+  emit cannot_export_snapshot_data (level, kind)
 
 let emit_slots_exported_successfully () = emit slots_exported_successfully ()
 

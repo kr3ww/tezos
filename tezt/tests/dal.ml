@@ -13777,7 +13777,7 @@ let test_dal_node_snapshot_over_migration ~operators ~migration_level
   in
   let snapshot_window = start + to_bake + 2 in
   (* We add +2 because, DAL node deals with finalized blocks, which are
-     described by the DAL node's block_hanadler as: A slot header is considered
+     described by the DAL node's block_handler as: A slot header is considered
      finalized when it is in a block with at least two other blocks on top of
      it, as guaranteed by Tenderbake. *)
   (* The snapshot export caps max_published_level at:
@@ -13903,90 +13903,96 @@ let test_dal_node_snapshot_over_migration ~operators ~migration_level
       file
   in
   let* () = Dal_node.run fresh_dal_node in
-  (* Compare slot statuses between the original node and the fresh one built from snapshot. *)
-  let* () =
-    Log.info
-      "Checking that the DAL node bootstrapped from snapshot has the expected \
-       slot data..." ;
-    Lwt_list.iter_s
-      (fun (slot_level, slot_index) ->
-        let* status_orig =
-          Dal_RPC.(
-            call dal_node @@ get_level_slot_status ~slot_level ~slot_index)
-        in
-        let* status_fresh =
-          Dal_RPC.(
-            call fresh_dal_node @@ get_level_slot_status ~slot_level ~slot_index)
-        in
-        let pp_status s = Format.asprintf "%a" Dal_RPC.pp_slot_id_status s in
-        Check.(status_fresh = status_orig)
-          ~__LOC__
-          Dal.Check.slot_id_status_typ
-          ~error_msg:
-            (Format.sprintf
-               "Snapshot import mismatch for slot (level=%d,index=%d): got %s, \
-                expected %s"
-               slot_level
-               slot_index
-               (pp_status status_fresh)
-               (pp_status status_orig)) ;
-        let* content_orig =
-          Dal_RPC.(
-            call dal_node @@ get_level_slot_content ~slot_level ~slot_index)
-          |> Lwt.map Helpers.content_of_slot
-        in
-        let* content_fresh =
-          Dal_RPC.(
-            call fresh_dal_node
-            @@ get_level_slot_content ~slot_level ~slot_index)
-          |> Lwt.map Helpers.content_of_slot
-        in
-        Check.(content_fresh = content_orig)
-          ~__LOC__
-          Check.string
-          ~error_msg:
-            (Format.sprintf
-               "Snapshot import mismatch for slot (level=%d,index=%d)"
-               slot_level
-               slot_index) ;
-        unit)
-      expected_exported_levels
-  in
-  let unexpected_success = Failure "Should not succeed" in
-  let* () =
-    Log.info
-      "Checking that the DAL node bootstrapped from snapshot lacks the \
-       expected slot data..." ;
-    Lwt_list.iter_s
-      (fun (slot_level, slot_index) ->
-        (* Check that the source node has data *)
-        let* _ =
-          Dal_RPC.(
-            call dal_node @@ get_level_slot_content ~slot_level ~slot_index)
-        in
-        (* Check that the node bootstrapped from snapshot does not have data *)
-        let* () =
-          Lwt.catch
-            (fun () ->
-              let* _ =
-                Dal_RPC.(
-                  call fresh_dal_node
-                  @@ get_level_slot_content ~slot_level ~slot_index)
-              in
-              Lwt.fail unexpected_success)
-            (fun e ->
-              if e = unexpected_success then
-                Test.fail
-                  "After snapshot import: expected failure for \
-                   /levels/%d/slot/%d/content"
-                  slot_level
-                  slot_index
-              else Lwt.return_unit)
-        in
-        unit)
-      expected_missing_levels
-  in
-  Dal_node.terminate fresh_dal_node
+  Lwt.finalize
+    (fun () ->
+      (* Compare slot statuses between the original node and the fresh one built from snapshot. *)
+      let* () =
+        Log.info
+          "Checking that the DAL node bootstrapped from snapshot has the \
+           expected slot data..." ;
+        Lwt_list.iter_s
+          (fun (slot_level, slot_index) ->
+            let* status_orig =
+              Dal_RPC.(
+                call dal_node @@ get_level_slot_status ~slot_level ~slot_index)
+            in
+            let* status_fresh =
+              Dal_RPC.(
+                call fresh_dal_node
+                @@ get_level_slot_status ~slot_level ~slot_index)
+            in
+            let pp_status s =
+              Format.asprintf "%a" Dal_RPC.pp_slot_id_status s
+            in
+            Check.(status_fresh = status_orig)
+              ~__LOC__
+              Dal.Check.slot_id_status_typ
+              ~error_msg:
+                (Format.sprintf
+                   "Snapshot import mismatch for slot (level=%d,index=%d): got \
+                    %s, expected %s"
+                   slot_level
+                   slot_index
+                   (pp_status status_fresh)
+                   (pp_status status_orig)) ;
+            let* content_orig =
+              Dal_RPC.(
+                call dal_node @@ get_level_slot_content ~slot_level ~slot_index)
+              |> Lwt.map Helpers.content_of_slot
+            in
+            let* content_fresh =
+              Dal_RPC.(
+                call fresh_dal_node
+                @@ get_level_slot_content ~slot_level ~slot_index)
+              |> Lwt.map Helpers.content_of_slot
+            in
+            Check.(content_fresh = content_orig)
+              ~__LOC__
+              Check.string
+              ~error_msg:
+                (Format.sprintf
+                   "Snapshot import mismatch for slot (level=%d,index=%d)"
+                   slot_level
+                   slot_index) ;
+            unit)
+          expected_exported_levels
+      in
+      let unexpected_success = Failure "Should not succeed" in
+      let* () =
+        Log.info
+          "Checking that the DAL node bootstrapped from snapshot lacks the \
+           expected slot data..." ;
+        Lwt_list.iter_s
+          (fun (slot_level, slot_index) ->
+            (* Check that the source node has data *)
+            let* _ =
+              Dal_RPC.(
+                call dal_node @@ get_level_slot_content ~slot_level ~slot_index)
+            in
+            (* Check that the node bootstrapped from snapshot does not have data *)
+            let* () =
+              Lwt.catch
+                (fun () ->
+                  let* _ =
+                    Dal_RPC.(
+                      call fresh_dal_node
+                      @@ get_level_slot_content ~slot_level ~slot_index)
+                  in
+                  Lwt.fail unexpected_success)
+                (fun e ->
+                  if e = unexpected_success then
+                    Test.fail
+                      "After snapshot import: expected failure for \
+                       /levels/%d/slot/%d/content"
+                      slot_level
+                      slot_index
+                  else Lwt.return_unit)
+            in
+            unit)
+          expected_missing_levels
+      in
+      unit)
+    (fun () -> Dal_node.terminate fresh_dal_node)
 
 let test_snapshot_export_over_migration ~migrate_from ~migrate_to =
   let operators = [0; 3] in
