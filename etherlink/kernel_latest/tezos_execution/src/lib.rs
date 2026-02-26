@@ -5748,6 +5748,47 @@ mod tests {
         );
     }
 
+    // DA fee enforcement: delayed inbox operations (da_fee_check = None) skip the
+    // DA fee check entirely, so zero-fee operations are accepted.
+    #[test]
+    fn da_fee_delayed_inbox_zero_fees_accepted() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        let dest = bootstrap2();
+        let _src_account = init_account(&mut host, &source.pkh, 1_000_000);
+        let _dst_account = init_account(&mut host, &dest.pkh, 0);
+        reveal_account(&mut host, &source);
+
+        // Transfer with fee = 0 mutez.
+        let operation = make_transfer_operation(
+            0,     // fee
+            1,     // counter
+            21000, // gas_limit
+            0,     // storage_limit
+            source,
+            10_u64.into(), // amount
+            Contract::Implicit(dest.pkh),
+            Parameters::default(),
+        );
+
+        // None = delayed inbox: DA fee check is skipped.
+        let result = validate_and_apply_operation(
+            &mut host,
+            &MockRegistry,
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+        );
+
+        assert!(
+            result.is_ok(),
+            "Delayed inbox operation with zero fees should succeed"
+        );
+    }
+
     // DA fee enforcement: batch with reveal + transfer whose combined fee covers DA cost.
     #[test]
     fn da_fee_batch_sufficient_fees_accepted() {
