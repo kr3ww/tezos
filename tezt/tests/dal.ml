@@ -13777,7 +13777,7 @@ let test_dal_node_snapshot_over_migration ~operators ~migration_level
   in
   let snapshot_window = start + to_bake + 2 in
   (* We add +2 because, DAL node deals with finalized blocks, which are
-     described by the DAL node's block_hanadler as: A slot header is considered
+     described by the DAL node's block_handler as: A slot header is considered
      finalized when it is in a block with at least two other blocks on top of
      it, as guaranteed by Tenderbake. *)
   (* The snapshot export caps max_published_level at:
