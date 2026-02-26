@@ -5747,4 +5747,42 @@ mod tests {
             "Bridge should have been called with transfer amount of 50"
         );
     }
+
+    // DA fee enforcement: operation fees below DA cost are rejected.
+    #[test]
+    fn da_fee_insufficient_fees_rejected() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        let _src_account = init_account(&mut host, &source.pkh, 1_000_000);
+        reveal_account(&mut host, &source);
+
+        // Transfer with fee = 1 mutez, well below DA cost.
+        let operation = make_transfer_operation(
+            1,     // fee
+            1,     // counter
+            21000, // gas_limit
+            0,     // storage_limit
+            source,
+            10_u64.into(), // amount
+            Contract::Implicit(bootstrap2().pkh),
+            Parameters::default(),
+        );
+
+        // DA fee = 4 mutez/byte: for any operation > 0 bytes, 1 mutez is insufficient.
+        let result = validate_and_apply_operation(
+            &mut host,
+            &MockRegistry,
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            operation,
+            &block_ctx!(),
+            false,
+            Some(4),
+        );
+
+        assert_eq!(
+            result,
+            Err(OperationError::Validation(ValidityError::InsufficientFee))
+        );
+    }
 }
