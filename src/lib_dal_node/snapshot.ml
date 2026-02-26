@@ -24,11 +24,18 @@ let read_from_store (type value) ~root_dir
   | Some value -> return value
   | None -> failwith "Value not found in store at %s" root_dir
 
-(* Folds over the levels, from [min_published_level] to [max_published_level].*)
-let fold_levels ~min_published_level ~max_published_level f =
-  List.iter_es
-    f
-    (Int32.to_int min_published_level -- Int32.to_int max_published_level)
+(** Iterate over levels from [min_published_level] to [max_published_level],
+    calling [f] for each level. Unlike a list-based approach, this does not
+    allocate the entire range in memory. *)
+let iter_levels ~min_published_level ~max_published_level f =
+  let open Lwt_result_syntax in
+  let rec loop level =
+    if Int32.compare level max_published_level > 0 then return_unit
+    else
+      let* () = f (Int32.to_int level) in
+      loop (Int32.succ level)
+  in
+  loop min_published_level
 
 (** Copy a value from source KVS to destination KVS.
     Returns [Ok ()] if the value was copied or if src value is not found. *)
@@ -120,7 +127,7 @@ module Merge = struct
     Lwt.finalize
       (fun () ->
         let* () =
-          fold_levels
+          iter_levels
             (fun slot_level ->
               let slot_level = Int32.of_int slot_level in
               let*? _, proto_parameters =
@@ -177,7 +184,7 @@ module Merge = struct
       return_unit
     in
     let*! res =
-      fold_levels
+      iter_levels
         (fun slot_level ->
           let slot_level = Int32.of_int slot_level in
           let*? _, proto_parameters =
@@ -258,7 +265,7 @@ module Merge = struct
       (* For each level, we need to check all possible slot indices.
            In practice, we should get this from the skip_list data,
            but for now we'll scan for existing files. *)
-      fold_levels
+      iter_levels
         (fun slot_level ->
           let slot_level = Int32.of_int slot_level in
           let*? _, proto_parameters =
