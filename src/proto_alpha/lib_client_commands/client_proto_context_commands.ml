@@ -938,7 +938,8 @@ let transfer_command amount (source : Contract.t) destination
       fee_parameter,
       entrypoint,
       replace_by_fees,
-      successor_level ) =
+      successor_level,
+      key_name ) =
   let open Lwt_result_syntax in
   (* When --force is used we want to inject the transfer even if it fails.
      In that case we cannot rely on simulation to compute limits and fees
@@ -960,6 +961,12 @@ let transfer_command amount (source : Contract.t) destination
   let*! r =
     match source with
     | Originated contract_hash ->
+        let*! () =
+          if Option.is_some key_name then
+            cctxt#error
+              "Argument --key-name is incompatible with a smart-contract source"
+          else Lwt.return_unit
+        in
         let contract = source in
         let* source =
           Managed_contract.get_contract_manager cctxt contract_hash
@@ -1002,6 +1009,7 @@ let transfer_command amount (source : Contract.t) destination
           ~verbose_signing
           ~fee_parameter
           ~source
+          ?key_name
           ?fee
           ~src_pk
           ~src_sk
@@ -1835,7 +1843,7 @@ let commands_rw () =
     command
       ~group
       ~desc:"Transfer tokens / call a smart contract."
-      (args15
+      (args16
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -1850,7 +1858,8 @@ let commands_rw () =
          fee_parameter_args
          entrypoint_arg
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["transfer"]
       @@ tez_param ~name:"qty" ~desc:"amount taken from source"
       @@ prefix "from"
@@ -1876,7 +1885,8 @@ let commands_rw () =
              fee_parameter,
              entrypoint,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            destination
@@ -1901,7 +1911,8 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:"Register a global constant"
@@ -1967,7 +1978,7 @@ let commands_rw () =
     command
       ~group
       ~desc:"Call a smart contract (same as 'transfer 0')."
-      (args15
+      (args16
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -1982,7 +1993,8 @@ let commands_rw () =
          fee_parameter_args
          entrypoint_arg
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["call"]
       @@ Contract_alias.destination_param
            ~name:"dst"
@@ -2006,7 +2018,8 @@ let commands_rw () =
              fee_parameter,
              entrypoint,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            destination
            source
            cctxt
@@ -2031,13 +2044,14 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:
         "Stake the given amount for the source. The source must be a delegator \
          to be allowed to stake."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2050,7 +2064,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefix "stake"
       @@ tez_param ~name:"qty" ~desc:"amount staked from source"
       @@ prefix "for"
@@ -2070,7 +2085,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
@@ -2102,7 +2118,8 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:
@@ -2112,7 +2129,7 @@ let commands_rw () =
          operation. Once this period is over, the operation \"finalize \
          unstake\" must be called for the funds to appear in the liquid \
          balance."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2125,7 +2142,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefix "unstake"
       @@ everything_or_tez_param
            ~name:"qty"
@@ -2147,7 +2165,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
@@ -2180,13 +2199,14 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:
         "Transfer all the finalizable unstaked funds of the source to their \
          liquid balance."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2199,7 +2219,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["finalize"; "unstake"]
       @@ prefix "for"
       @@ Public_key_hash.source_param
@@ -2218,7 +2239,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
@@ -2249,12 +2271,13 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     (* Start: CLST client commands *)
     command
       ~group
       ~desc:"Deposit the given amount of tez into the CLST contract."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2267,7 +2290,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["clst"; "deposit"]
       @@ tez_param ~name:"qty" ~desc:"amount deposited from source"
       @@ prefix "for"
@@ -2287,7 +2311,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            (cctxt : Protocol_client_context.full)
@@ -2318,11 +2343,12 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:"Redeem the given amount of tez from the CLST contract."
-      (args13
+      (args14
          fee_arg
          dry_run_switch
          verbose_signing_switch
@@ -2335,7 +2361,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["clst"; "redeem"]
       @@ tez_param ~name:"qty" ~desc:"amount in tez to redeem from CLST"
       @@ prefix "for"
@@ -2355,7 +2382,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            amount
            source
            cctxt
@@ -2386,12 +2414,13 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     (* End: CLST client commands *)
     command
       ~group
       ~desc:"Set delegate parameters"
-      (args15
+      (args16
          limit_of_staking_over_baking_millionth_arg
          edge_of_baking_over_staking_billionth_arg
          fee_arg
@@ -2406,7 +2435,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["set"; "delegate"; "parameters"; "for"]
       @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
       @@ stop)
@@ -2424,7 +2454,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
@@ -2482,11 +2513,12 @@ let commands_rw () =
             fee_parameter,
             entrypoint,
             replace_by_fees,
-            successor_level ));
+            successor_level,
+            key_name ));
     command
       ~group
       ~desc:"Update delegate parameters"
-      (args15
+      (args16
          limit_of_staking_over_baking_millionth_arg
          edge_of_baking_over_staking_billionth_arg
          fee_arg
@@ -2501,7 +2533,8 @@ let commands_rw () =
          no_print_source_flag
          fee_parameter_args
          replace_by_fees_arg
-         successor_level_arg)
+         successor_level_arg
+         key_name_arg)
       (prefixes ["update"; "delegate"; "parameters"; "for"]
       @@ Public_key_hash.source_param ~name:"src" ~desc:"name of the delegate"
       @@ stop)
@@ -2519,7 +2552,8 @@ let commands_rw () =
              no_print_source,
              fee_parameter,
              replace_by_fees,
-             successor_level )
+             successor_level,
+             key_name )
            source
            cctxt
          ->
@@ -2611,7 +2645,8 @@ let commands_rw () =
               fee_parameter,
               entrypoint,
               replace_by_fees,
-              successor_level ));
+              successor_level,
+              key_name ));
     command
       ~group
       ~desc:"Reveal the public key of the contract manager."

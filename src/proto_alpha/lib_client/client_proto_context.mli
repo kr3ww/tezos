@@ -386,6 +386,7 @@ val transfer_with_script :
   ?branch:int ->
   ?successor_level:bool ->
   source:public_key_hash ->
+  ?key_name:string ->
   src_pk:public_key ->
   src_sk:Client_keys.sk_uri ->
   destination:Contract.t ->
@@ -421,6 +422,7 @@ val transfer :
   ?branch:int ->
   ?successor_level:bool ->
   source:public_key_hash ->
+  ?key_name:string ->
   src_pk:public_key ->
   src_sk:Client_keys.sk_uri ->
   destination:Contract.t ->

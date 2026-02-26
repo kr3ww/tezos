@@ -1141,3 +1141,12 @@ let companion_key_pop_arg = bls_key_pop_arg ~long:"companion-key-pop"
 
 let initial_stake_arg =
   tez_opt_arg ~parameter:"initial-stake" ~doc:"Amount staked from source"
+
+let key_name_arg =
+  Tezos_clic.arg
+    ~long:"key-name"
+    ~placeholder:"key_name"
+    ~doc:
+      "Name of the key to use when signing the operation, if the account has a \
+       'multiple keys' authenticator"
+    string_parameter

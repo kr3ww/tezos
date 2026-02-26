@@ -183,9 +183,9 @@ let build_transaction_operation ~amount ~parameters
 
 let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
-    ~source ~src_pk ~src_sk ~destination ?(entrypoint = Entrypoint.default)
-    ~parameters ~amount ?fee ?gas_limit ?safety_guard ?storage_limit ?counter
-    ~fee_parameter ?replace_by_fees () =
+    ~source ?key_name ~src_pk ~src_sk ~destination
+    ?(entrypoint = Entrypoint.default) ~parameters ~amount ?fee ?gas_limit
+    ?safety_guard ?storage_limit ?counter ~fee_parameter ?replace_by_fees () =
   let open Lwt_result_syntax in
   let contents =
     build_transaction_operation
@@ -217,6 +217,7 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
       ~storage_limit:(Limit.of_option storage_limit)
       ?counter
       ?replace_by_fees
+      ?key_name
       ~src_pk
       ~src_sk
       ~fee_parameter
@@ -229,7 +230,7 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
 
 let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
-    ~source ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee
+    ~source ?key_name ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee
     ?gas_limit ?safety_guard ?storage_limit ?counter ~fee_parameter
     ?replace_by_fees () =
   let open Lwt_result_syntax in
@@ -246,6 +247,7 @@ let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?branch
     ?successor_level
     ~source
+    ?key_name
     ~src_pk
     ~src_sk
     ~destination
