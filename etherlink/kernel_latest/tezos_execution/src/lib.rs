@@ -5748,6 +5748,51 @@ mod tests {
         );
     }
 
+    // DA fee enforcement: batch with reveal + transfer whose combined fee covers DA cost.
+    #[test]
+    fn da_fee_batch_sufficient_fees_accepted() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        let dest = bootstrap2();
+        let _src_account = init_account(&mut host, &source.pkh, 1_000_000);
+        let _dst_account = init_account(&mut host, &dest.pkh, 0);
+
+        let reveal_content = OperationContent::Reveal(RevealContent {
+            pk: source.pk.clone(),
+            proof: None,
+        });
+
+        let transfer_content = OperationContent::Transfer(TransferContent {
+            amount: 10_u64.into(),
+            destination: Contract::Implicit(dest.pkh),
+            parameters: Parameters::default(),
+        });
+
+        // Single batch fee of 10_000 mutez shared across both operations.
+        let batch = make_operation(
+            10_000, // fee
+            1,      // counter
+            22000,  // gas_limit
+            0,      // storage_limit
+            source,
+            vec![reveal_content, transfer_content],
+        );
+
+        // DA fee = 4 mutez/byte: 10_000 mutez covers up to 2500 bytes.
+        let result = validate_and_apply_operation(
+            &mut host,
+            &MockRegistry,
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            batch,
+            &block_ctx!(),
+            false,
+            Some(4),
+        );
+
+        assert!(result.is_ok(), "Batch with sufficient fees should succeed");
+    }
+
     // DA fee enforcement: operation with sufficient fees is accepted.
     #[test]
     fn da_fee_sufficient_fees_accepted() {
