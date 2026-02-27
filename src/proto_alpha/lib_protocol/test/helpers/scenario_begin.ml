@@ -340,7 +340,7 @@ let begin_test ?(bootstrap_info_list = ([] : bootstrap_info list))
                 let*! ctxt =
                   Protocol.Storage.Contract.Companion_key.add
                     ctxt
-                    (Implicit key)
+                    (Implicit (Protocol.Implicit_hash.of_pkh key))
                     ck_pk
                 in
                 (* Clear the cache: we need to update it with the companion key values. *)
@@ -355,7 +355,10 @@ let begin_test ?(bootstrap_info_list = ([] : bootstrap_info list))
                       let sampler =
                         Protocol.Sampler.map
                           (fun (x : Protocol.Raw_context.consensus_pk) ->
-                            if Signature.Public_key_hash.equal x.delegate key
+                            if
+                              Protocol.Implicit_hash.equal
+                                x.delegate
+                                (Protocol.Implicit_hash.of_pkh key)
                             then
                               {
                                 x with
@@ -407,7 +410,7 @@ let begin_test ?(bootstrap_info_list = ([] : bootstrap_info list))
             let name = bootstrap_account.name in
             let contract =
               Protocol.Alpha_context.Contract.Implicit
-                bootstrap_account.account.pkh
+                (Protocol.Implicit_hash.of_pkh bootstrap_account.account.pkh)
             in
             let initial_full =
               Option.map Tez.of_mutez bootstrap_account.balance

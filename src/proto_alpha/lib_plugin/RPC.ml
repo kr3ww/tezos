@@ -4369,7 +4369,7 @@ end
 
 module Validators = struct
   type delegate = {
-    delegate : Signature.Public_key_hash.t;
+    delegate : Implicit_hash.t;
     consensus_key : Signature.public_key_hash;
     companion_key : Bls.Public_key_hash.t option;
     rounds : Round.t list;
@@ -4419,7 +4419,7 @@ module Validators = struct
           attestation_slot;
         })
       (obj6
-         (req "delegate" Signature.Public_key_hash.encoding)
+         (req "delegate" Implicit_hash.encoding)
          (req "rounds" (list Round.encoding))
          (req "consensus_key" Signature.Public_key_hash.encoding)
          (opt "companion_key" Bls.Public_key_hash.encoding)
@@ -4469,7 +4469,7 @@ module Validators = struct
 
     type validators_query = {
       levels : Raw_level.t list;
-      delegates : Signature.Public_key_hash.t list;
+      delegates : Implicit_hash.t list;
       consensus_keys : Signature.Public_key_hash.t list;
     }
 
@@ -4478,8 +4478,7 @@ module Validators = struct
       query (fun levels delegates consensus_keys ->
           {levels; delegates; consensus_keys})
       |+ multi_field "level" Raw_level.rpc_arg (fun t -> t.levels)
-      |+ multi_field "delegate" Signature.Public_key_hash.rpc_arg (fun t ->
-             t.delegates)
+      |+ multi_field "delegate" Implicit_hash.rpc_arg (fun t -> t.delegates)
       |+ multi_field "consensus_key" Signature.Public_key_hash.rpc_arg (fun t ->
              t.consensus_keys)
       |> seal
@@ -4585,9 +4584,7 @@ module Validators = struct
           | [] -> rights
           | _ :: _ as delegates ->
               let is_requested p =
-                List.exists
-                  (Signature.Public_key_hash.equal p.delegate)
-                  delegates
+                List.exists (Implicit_hash.equal p.delegate) delegates
               in
               filter_with is_requested rights
         in

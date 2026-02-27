@@ -42,7 +42,7 @@ module Simple = struct
       ~level:Notice
       ("our_commitment_hash", Octez_smart_rollup.Commitment.Hash.encoding)
       ("level", Data_encoding.int32)
-      ("other", Signature.Public_key_hash.encoding)
+      ("other", Hashed.Implicit_hash.encoding)
       ("their_commitment_hash", Octez_smart_rollup.Commitment.Hash.encoding)
       ("parent_commitment_hash", Octez_smart_rollup.Commitment.Hash.encoding)
 
@@ -57,7 +57,7 @@ module Simple = struct
       ~level:Notice
       ("our_commitment_hash", Commitment.Hash.encoding)
       ("level", Data_encoding.int32)
-      ("other", Signature.Public_key_hash.encoding)
+      ("other", Hashed.Implicit_hash.encoding)
       ("their_commitment_hash", Commitment.Hash.encoding)
 
   let timeout_detected =

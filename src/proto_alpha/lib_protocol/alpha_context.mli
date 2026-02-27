@@ -2813,7 +2813,7 @@ module Vote : sig
 
   val clear_proposals : context -> context Lwt.t
 
-  val listings_encoding : (public_key_hash * int64) list Data_encoding.t
+  val listings_encoding : (Implicit_hash.t * int64) list Data_encoding.t
 
   val update_listings : context -> context tzresult Lwt.t
 

@@ -75,7 +75,7 @@ let add_account ?algo name : (t, t) scenarios =
   exec_state (fun (_block, state) ->
       Log.info ~color:action_color "[Add account \"%s\"]" name ;
       let new_account = Account.new_account ?algo () in
-      let pkh = new_account.pkh in
+      let pkh = Protocol.Implicit_hash.of_pkh new_account.pkh in
       let contract = Protocol.Alpha_context.Contract.Implicit pkh in
       let account_state =
         init_account ~name ~pkh ~contract ~parameters:default_params ()
@@ -89,7 +89,10 @@ let reveal name : (t, t) scenarios =
       let open Lwt_result_syntax in
       let account = State.find_account name state in
       Log.info ~color:action_color "[Reveal \"%s\"]" name ;
-      let* acc = Account.find account.pkh in
+      let* acc =
+        Account.find
+          (Protocol.Implicit_hash.Internal_for_tests.to_pkh account.pkh)
+      in
       let* operation =
         Op.revelation ~fee:Protocol.Alpha_context.Tez.zero (B block) acc.pk
       in
@@ -233,7 +236,9 @@ let update_consensus_key_ ?proof_signer ?(force_no_signer = false) ~ck_name
   let open Lwt_result_syntax in
   let delegate = State.find_account src_name state in
   let ck = State.find_account ck_name state in
-  let* {pk = consensus_pk; pkh = consensus_pkh; sk = _} = Account.find ck.pkh in
+  let* {pk = consensus_pk; pkh = consensus_pkh; sk = _} =
+    Account.find (Protocol.Implicit_hash.Internal_for_tests.to_pkh ck.pkh)
+  in
   Log.info
     ~color:action_color
     "[Update consensus key for \"%s\" to %a]"
@@ -249,7 +254,9 @@ let update_consensus_key_ ?proof_signer ?(force_no_signer = false) ~ck_name
     | false, Some proof_signer_name, _ ->
         Some (State.find_account proof_signer_name state).contract
     | false, None, Signature.Bls _ ->
-        Some (Protocol.Alpha_context.Contract.Implicit consensus_pkh)
+        Some
+          (Protocol.Alpha_context.Contract.Implicit
+             (Protocol.Implicit_hash.of_pkh consensus_pkh))
     | _ -> None
   in
   let* operation =
@@ -275,7 +282,9 @@ let update_companion_key_ ?proof_signer ?(force_no_signer = false) ~ck_name
   let open Lwt_result_syntax in
   let delegate = State.find_account src_name state in
   let ck = State.find_account ck_name state in
-  let* {pk = companion_pk; pkh = companion_pkh; sk = _} = Account.find ck.pkh in
+  let* {pk = companion_pk; pkh = companion_pkh; sk = _} =
+    Account.find (Protocol.Implicit_hash.Internal_for_tests.to_pkh ck.pkh)
+  in
   Log.info
     ~color:action_color
     "[Update companion key for \"%s\" to %a]"
@@ -291,7 +300,9 @@ let update_companion_key_ ?proof_signer ?(force_no_signer = false) ~ck_name
     | false, Some proof_signer_name, _ ->
         Some (State.find_account proof_signer_name state).contract
     | false, None, Signature.Bls _ ->
-        Some (Protocol.Alpha_context.Contract.Implicit companion_pkh)
+        Some
+          (Protocol.Alpha_context.Contract.Implicit
+             (Protocol.Implicit_hash.of_pkh companion_pkh))
     | _ -> None
   in
   let* operation =
@@ -381,10 +392,19 @@ let double_bake_op delegate_names (block, state) =
             Tez.one_mutez
         in
         let* forked_block1 =
-          Block.bake ~policy:(By_account delegate.pkh) block
+          Block.bake
+            ~policy:
+              (By_account
+                 (Protocol.Implicit_hash.Internal_for_tests.to_pkh delegate.pkh))
+            block
         in
         let* forked_block2 =
-          Block.bake ~policy:(By_account delegate.pkh) ~operation block
+          Block.bake
+            ~policy:
+              (By_account
+                 (Protocol.Implicit_hash.Internal_for_tests.to_pkh delegate.pkh))
+            ~operation
+            block
         in
         (* includes pending operations *)
         let evidence =
@@ -443,22 +463,32 @@ let double_attest_op ?other_bakers ~op ~op_evidence ~kind delegate_names
   let* baker, _, _, _ =
     Block.get_next_baker ?policy:state.baking_policy block
   in
-  Log.info "Baker: %a" Signature.Public_key_hash.pp baker ;
+  Log.info "Baker: %a" Protocol.Implicit_hash.pp baker ;
   let* other_baker1, other_baker2 =
     match other_bakers with
     | Some (ob1, ob2) ->
-        let ob1 = (State.find_account ob1 state).pkh in
-        let ob2 = (State.find_account ob2 state).pkh in
+        let ob1 =
+          Protocol.Implicit_hash.Internal_for_tests.to_pkh
+            (State.find_account ob1 state).pkh
+        in
+        let ob2 =
+          Protocol.Implicit_hash.Internal_for_tests.to_pkh
+            (State.find_account ob2 state).pkh
+        in
         return (ob1, ob2)
     | None -> Context.get_first_different_bakers (B block)
   in
   let other_baker =
-    if not (Signature.Public_key_hash.equal baker other_baker2) then
-      other_baker2
+    if
+      not
+        (Signature.Public_key_hash.equal
+           (Protocol.Implicit_hash.Internal_for_tests.to_pkh baker)
+           other_baker2)
+    then other_baker2
     else other_baker1
   in
   Log.info "Other baker: %a" Signature.Public_key_hash.pp other_baker ;
-  Log.info "Bake 1 block with %a" Signature.Public_key_hash.pp baker ;
+  Log.info "Bake 1 block with %a" Protocol.Implicit_hash.pp baker ;
   let* forked_block = Block.bake ~policy:(By_account other_baker) block in
   Log.info "Bake 1 block " ;
   let* forked_block = Block.bake ?policy:state.baking_policy forked_block in
@@ -618,7 +648,7 @@ let make_denunciations_op ?(single = false) ?(rev = false)
             Log.info
               ~color:event_color
               "Denouncing %a for %s at level %a round %a"
-              Signature.Public_key_hash.pp
+              Protocol.Implicit_hash.pp
               d.culprit
               (match d.misbehaviour.kind with
               | Double_baking -> "double baking"

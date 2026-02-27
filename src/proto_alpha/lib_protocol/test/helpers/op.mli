@@ -155,7 +155,7 @@ val raw_attestation :
     Optional parameters are the same than {!raw_attestation}. *)
 val raw_preattestation :
   ?attesting_slot:attesting_slot ->
-  ?manager_pkh:public_key_hash ->
+  ?manager_pkh:Implicit_hash.t ->
   ?level:Raw_level.t ->
   ?round:Round.t ->
   ?block_payload_hash:Block_payload_hash.t ->

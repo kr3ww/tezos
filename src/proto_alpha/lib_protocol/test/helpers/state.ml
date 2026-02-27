@@ -10,7 +10,7 @@ open State_account
 open Log_helpers
 
 type double_signing_state = {
-  culprit : Signature.Public_key_hash.t;
+  culprit : Protocol.Implicit_hash.t;
   evidence : Context.t -> Protocol.Alpha_context.packed_operation;
   denounced : bool;
   misbehaviour : Protocol.Misbehaviour_repr.t;

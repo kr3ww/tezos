@@ -9,11 +9,11 @@
 (*****************************************************************************)
 
 type 'a t =
-  | Operating : Signature.public_key_hash t
-  | Batching : Signature.public_key_hash list t
-  | Cementing : Signature.public_key_hash t
-  | Recovering : Signature.public_key_hash t
-  | Executing_outbox : Signature.public_key_hash t
+  | Operating : Hashed.Implicit_hash.t t
+  | Batching : Hashed.Implicit_hash.t list t
+  | Cementing : Hashed.Implicit_hash.t t
+  | Recovering : Hashed.Implicit_hash.t t
+  | Executing_outbox : Hashed.Implicit_hash.t t
 
 type ex_purpose = Purpose : 'a t -> ex_purpose
 
@@ -38,10 +38,10 @@ module Map = Map.Make (struct
 end)
 
 type 'a operator =
-  | Single : Signature.public_key_hash -> Signature.public_key_hash operator
+  | Single : Hashed.Implicit_hash.t -> Hashed.Implicit_hash.t operator
   | Multiple :
-      Signature.public_key_hash list
-      -> Signature.public_key_hash list operator
+      Hashed.Implicit_hash.t list
+      -> Hashed.Implicit_hash.t list operator
 
 type ex_operator = Operator : 'a operator -> ex_operator
 
@@ -114,7 +114,7 @@ let ex_operator_encoding =
     case
       ~title:"Signature.public_key_hash operator"
       (Tag 0)
-      Signature.Public_key_hash.encoding
+      Hashed.Implicit_hash.encoding
       (function
         | Operator (Single pkh) -> Some pkh | Operator (Multiple _) -> None)
       (fun pkh -> Operator (Single pkh))
@@ -123,7 +123,7 @@ let ex_operator_encoding =
     case
       ~title:"multiple operator"
       (Tag 1)
-      (list Signature.Public_key_hash.encoding)
+      (list Hashed.Implicit_hash.encoding)
       (function
         | Operator (Multiple pkhs) -> Some pkhs | Operator (Single _) -> None)
       (fun pkhs -> Operator (Multiple pkhs))
@@ -193,7 +193,7 @@ let of_operation_kind (operation_kinds : Operation_kind.t list) :
     all
 
 let new_operator_for_purpose : type kind.
-    kind t -> Signature.public_key_hash list -> kind operator =
+    kind t -> Hashed.Implicit_hash.t list -> kind operator =
  fun purpose pkh ->
   match (purpose, pkh) with
   | _, [] -> invalid_arg "no public key hash given for the new operator"
@@ -206,7 +206,7 @@ let new_operator_for_purpose : type kind.
 
 let update : type kind.
     kind t ->
-    Signature.public_key_hash list ->
+    Hashed.Implicit_hash.t list ->
     ex_operator option ->
     ex_operator option =
  fun purpose pkh_to_add -> function
@@ -217,7 +217,7 @@ let update : type kind.
   | None -> Some (Operator (new_operator_for_purpose purpose pkh_to_add))
 
 let replace_operators ?default_operator ~needed_purposes
-    (purposed_key : (ex_purpose * Signature.public_key_hash) list) operators =
+    (purposed_key : (ex_purpose * Hashed.Implicit_hash.t) list) operators =
   let open Lwt_result_syntax in
   let replacement_map =
     List.fold_left
@@ -263,15 +263,14 @@ let replace_operators ?default_operator ~needed_purposes
 let make_operators ?default_operator ~needed_purposes purposed_key =
   replace_operators ?default_operator ~needed_purposes purposed_key Map.empty
 
-let single_operator : ex_operator -> Signature.public_key_hash operator =
-  function
+let single_operator : ex_operator -> Hashed.Implicit_hash.t operator = function
   (* this case can't happens because we are in control of the map with
      this interface and we don't allow such case. *)
   | Operator (Multiple _) -> assert false
   | Operator (Single pkh) -> Single pkh
 
-let multiple_operator : ex_operator -> Signature.Public_key_hash.t list operator
-    = function
+let multiple_operator : ex_operator -> Hashed.Implicit_hash.t list operator =
+  function
   | Operator (Multiple pkhs) -> Multiple pkhs
   | Operator (Single _pkh) -> assert false
 
@@ -289,9 +288,9 @@ let mem_operator pkh operator_per_purpose =
   Map.exists
     (fun _ op ->
       match op with
-      | Operator (Single operator) -> Signature.Public_key_hash.(operator = pkh)
+      | Operator (Single operator) -> Hashed.Implicit_hash.(operator = pkh)
       | Operator (Multiple operator) ->
-          List.mem ~equal:Signature.Public_key_hash.equal pkh operator)
+          List.mem ~equal:Hashed.Implicit_hash.equal pkh operator)
     operator_per_purpose
 
 let operators_bindings = Map.bindings

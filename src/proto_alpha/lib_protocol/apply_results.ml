@@ -884,22 +884,22 @@ let successful_manager_operation_result_encoding :
        ]
 
 type double_signing_result = {
-  punished_delegate : public_key_hash;
-  rewarded_delegate : public_key_hash;
+  punished_delegate : Implicit_hash.t;
+  rewarded_delegate : Implicit_hash.t;
   misbehaviour : Misbehaviour.t;
 }
 
 type 'kind contents_result =
   | Preattestation_result : {
       balance_updates : Receipt.balance_updates;
-      delegate : Signature.public_key_hash;
+      delegate : Implicit_hash.t;
       consensus_key : Signature.public_key_hash;
       consensus_power : Attesting_power.result;
     }
       -> Kind.preattestation contents_result
   | Attestation_result : {
       balance_updates : Receipt.balance_updates;
-      delegate : Signature.public_key_hash;
+      delegate : Implicit_hash.t;
       consensus_key : Signature.public_key_hash;
       consensus_power : Attesting_power.result;
     }
@@ -1040,7 +1040,7 @@ module Encoding = struct
     let open Data_encoding in
     obj4
       (dft "balance_updates" Receipt.balance_updates_encoding [])
-      (req "delegate" Signature.Public_key_hash.encoding)
+      (req "delegate" Implicit_hash.encoding)
       (req "consensus_power" Attesting_power.op_result_encoding)
       (req "consensus_key" Signature.Public_key_hash.encoding)
 
@@ -1249,8 +1249,8 @@ module Encoding = struct
       (fun (punished_delegate, rewarded_delegate, misbehaviour) ->
         {punished_delegate; rewarded_delegate; misbehaviour})
       (obj3
-         (req "punished_delegate" Signature.Public_key_hash.encoding)
-         (req "rewarded_delegate" Signature.Public_key_hash.encoding)
+         (req "punished_delegate" Implicit_hash.encoding)
+         (req "rewarded_delegate" Implicit_hash.encoding)
          (req "misbehaviour" Misbehaviour.encoding))
 
   let double_consensus_operation_evidence_case =

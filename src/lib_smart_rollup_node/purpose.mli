@@ -11,11 +11,11 @@
 (** Purposes for operators, indicating their role and thus the kinds of
     operations that they sign. *)
 type 'a t =
-  | Operating : Signature.public_key_hash t
-  | Batching : Signature.public_key_hash list t
-  | Cementing : Signature.public_key_hash t
-  | Recovering : Signature.public_key_hash t
-  | Executing_outbox : Signature.public_key_hash t
+  | Operating : Hashed.Implicit_hash.t t
+  | Batching : Hashed.Implicit_hash.t list t
+  | Cementing : Hashed.Implicit_hash.t t
+  | Recovering : Hashed.Implicit_hash.t t
+  | Executing_outbox : Hashed.Implicit_hash.t t
 
 (** existential type for purpose. *)
 type ex_purpose = Purpose : 'a t -> ex_purpose
@@ -30,10 +30,10 @@ module Set : Set.S with type elt = ex_purpose
 (** Operator type. An operator is either a single key or a list of
    keys. *)
 type 'a operator =
-  | Single : Signature.public_key_hash -> Signature.public_key_hash operator
+  | Single : Hashed.Implicit_hash.t -> Hashed.Implicit_hash.t operator
   | Multiple :
-      Signature.public_key_hash list
-      -> Signature.public_key_hash list operator
+      Hashed.Implicit_hash.t list
+      -> Hashed.Implicit_hash.t list operator
 
 (** existential type for operator. *)
 type ex_operator = Operator : 'a operator -> ex_operator
@@ -71,9 +71,9 @@ val operators_encoding : operators Data_encoding.t
     [needed_purposes] and does not contains a [default] key then
     fails.*)
 val make_operators :
-  ?default_operator:Signature.public_key_hash ->
+  ?default_operator:Hashed.Implicit_hash.t ->
   needed_purposes:ex_purpose list ->
-  (ex_purpose * Signature.public_key_hash) list ->
+  (ex_purpose * Hashed.Implicit_hash.t) list ->
   operators tzresult Lwt.t
 
 (** [replace_operators ?default_operator ~needed_purposes purposed_keys
@@ -83,9 +83,9 @@ val make_operators :
     empty. Similar to {!make_operator} the returns [operators]
     contains only mapping of purpose from needed_purposes.*)
 val replace_operators :
-  ?default_operator:Signature.public_key_hash ->
+  ?default_operator:Hashed.Implicit_hash.t ->
   needed_purposes:ex_purpose list ->
-  (ex_purpose * Signature.public_key_hash) list ->
+  (ex_purpose * Hashed.Implicit_hash.t) list ->
   operators ->
   operators tzresult Lwt.t
 
@@ -104,7 +104,7 @@ val find_operator : 'kind t -> operators -> 'kind operator option
 
 (** [mem_operator operator operators] checks of [operator] is part of
     any purpose in [operators]. *)
-val mem_operator : Signature.public_key_hash -> operators -> bool
+val mem_operator : Hashed.Implicit_hash.t -> operators -> bool
 
 (** function to bypass the private type. The opposite is not exposed
     so we don't risk corrupting the map with invalid ['kind1

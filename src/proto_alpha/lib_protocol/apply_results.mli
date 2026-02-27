@@ -38,8 +38,8 @@ open Apply_operation_result
 open Apply_internal_results
 
 type double_signing_result = {
-  punished_delegate : public_key_hash;
-  rewarded_delegate : public_key_hash;
+  punished_delegate : Implicit_hash.t;
+  rewarded_delegate : Implicit_hash.t;
   misbehaviour : Misbehaviour.t;
 }
 

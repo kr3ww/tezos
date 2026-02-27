@@ -164,13 +164,10 @@ val get_ai_expected_issuance :
   t -> Adaptive_issuance_services.expected_rewards list tzresult Lwt.t
 
 val get_denunciations :
-  t ->
-  (Signature.Public_key_hash.t * Denunciations_repr.item) list tzresult Lwt.t
+  t -> (Protocol.Implicit_hash.t * Denunciations_repr.item) list tzresult Lwt.t
 
 val get_denunciations_for_delegate :
-  t ->
-  Signature.Public_key_hash.t ->
-  Denunciations_repr.item list tzresult Lwt.t
+  t -> Protocol.Implicit_hash.t -> Denunciations_repr.item list tzresult Lwt.t
 
 val get_consecutive_round_zero : t -> Int32.t tzresult Lwt.t
 

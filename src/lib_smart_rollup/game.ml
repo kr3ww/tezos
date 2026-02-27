@@ -35,7 +35,7 @@ module V1 = struct
       }
     | Move of {choice : Z.t; step : step}
 
-  type index = {alice : Hashed.Implicit_hash.t; bob : Hacl.Blake2b.hash}
+  type index = {alice : Hashed.Implicit_hash.t; bob : Hashed.Implicit_hash.t}
 
   type timeout = {
     alice_timeout : int;
@@ -44,9 +44,7 @@ module V1 = struct
   }
 
   let make_index a b =
-    let alice, bob =
-      if Signature.Public_key_hash.(a > b) then (b, a) else (a, b)
-    in
+    let alice, bob = if Hashed.Implicit_hash.(a > b) then (b, a) else (a, b) in
     {alice; bob}
 
   let equal_dissection_chunk c1 c2 =
@@ -59,8 +57,8 @@ module V1 = struct
       (fun {alice; bob} -> (alice, bob))
       (fun (alice, bob) -> make_index alice bob)
       (obj2
-         (req "alice" Signature.Public_key_hash.encoding)
-         (req "bob" Signature.Public_key_hash.encoding))
+         (req "alice" Hashed.Implicit_hash.encoding)
+         (req "bob" Hashed.Implicit_hash.encoding))
 
   let dissection_chunk_encoding =
     let open Data_encoding in
@@ -121,7 +119,7 @@ module V1 = struct
       ]
 
   type conflict = {
-    other : Signature.Public_key_hash.t;
+    other : Hashed.Implicit_hash.t;
     their_commitment : Commitment.t;
     our_commitment : Commitment.t;
     parent_commitment : Commitment.Hash.t;
@@ -135,7 +133,7 @@ module V1 = struct
         (fun (other, their_commitment, our_commitment, parent_commitment) ->
           {other; their_commitment; our_commitment; parent_commitment})
         (obj4
-           (req "other" Signature.Public_key_hash.encoding)
+           (req "other" Hashed.Implicit_hash.encoding)
            (req "their_commitment" Commitment.encoding)
            (req "our_commitment" Commitment.encoding)
            (req "parent_commitment" Commitment.Hash.encoding)))

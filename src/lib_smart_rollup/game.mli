@@ -41,10 +41,7 @@ module V1 : sig
     last_turn_level : int32;
   }
 
-  type index = {
-    alice : Signature.Public_key_hash.t;
-    bob : Signature.Public_key_hash.t;
-  }
+  type index = {alice : Hashed.Implicit_hash.t; bob : Hashed.Implicit_hash.t}
 
   val dissection_chunk_encoding : dissection_chunk Data_encoding.t
 
@@ -56,8 +53,7 @@ module V1 : sig
 
   val index_encoding : index Data_encoding.t
 
-  val make_index :
-    Signature.Public_key_hash.t -> Signature.Public_key_hash.t -> index
+  val make_index : Hashed.Implicit_hash.t -> Hashed.Implicit_hash.t -> index
 
   type player = Alice | Bob
 
@@ -81,7 +77,7 @@ module V1 : sig
   }
 
   type conflict = {
-    other : Signature.Public_key_hash.t;
+    other : Hashed.Implicit_hash.t;
     their_commitment : Commitment.t;
     our_commitment : Commitment.t;
     parent_commitment : Commitment.Hash.t;
