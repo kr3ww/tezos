@@ -302,6 +302,7 @@ val init_sequencer_sandbox :
   ?evm_version:Evm_version.t ->
   ?eth_bootstrap_accounts:string list ->
   ?tez_bootstrap_accounts:Account.key list ->
+  ?tez_bootstrap_contracts:Evm_node.tez_contract list ->
   ?sequencer_keys:Account.key list ->
   ?with_runtimes:Tezosx_runtime.t list ->
   unit ->
@@ -382,6 +383,7 @@ val register_sandbox_with_observer :
   title:string ->
   ?eth_bootstrap_accounts:string list ->
   ?tez_bootstrap_accounts:Account.key list ->
+  ?tez_bootstrap_contracts:Evm_node.tez_contract list ->
   ?set_account_code:(string * string) list ->
   ?da_fee_per_byte:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
