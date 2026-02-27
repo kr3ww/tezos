@@ -131,6 +131,7 @@ type node_setup = {
   tx_queue_max_lifespan : int option;
   tx_queue_max_size : int option;
   tx_queue_tx_per_addr_limit : int option;
+  patch_config : (Tezt_wrapper.JSON.t -> Tezt_wrapper.JSON.t) option;
 }
 
 (** [make_setup ()] creates a [node_setup] with meaningful defaults:
@@ -155,6 +156,7 @@ val make_setup :
   ?tx_queue_max_lifespan:int ->
   ?tx_queue_max_size:int ->
   ?tx_queue_tx_per_addr_limit:int ->
+  ?patch_config:(Tezt_wrapper.JSON.t -> Tezt_wrapper.JSON.t) ->
   unit ->
   node_setup
 
@@ -375,12 +377,11 @@ val patch_config_websockets_if_enabled :
 (** Edit garbage collector parameters in the configuration file. *)
 val patch_config_gc : ?history_mode:history_mode -> JSON.t -> JSON.t
 
-(** [init ?patch_config ~mode ?node_setup ?end_test_on_failure
-    ?extra_arguments ()] creates an EVM node server with {!create},
-    init the config with {!spawn_init_config}, patch it with [patch_config],
+(** [init ~mode ?node_setup ?end_test_on_failure ?extra_arguments ()]
+    creates an EVM node server with {!create}, init the config with
+    {!spawn_init_config}, patch it with [node_setup.patch_config],
     then runs it with {!run}. *)
 val init :
-  ?patch_config:(JSON.t -> JSON.t) ->
   ?node_setup:node_setup ->
   mode:mode ->
   ?end_test_on_failure:bool ->

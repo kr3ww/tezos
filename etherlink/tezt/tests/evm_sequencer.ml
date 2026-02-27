@@ -5413,7 +5413,7 @@ let test_force_kernel_upgrade_too_early =
   in
   let* proxy =
     Evm_node.init
-      ~patch_config
+      ~node_setup:(Evm_node.make_setup ~patch_config ())
       ~mode:(Proxy (Sc_rollup_node.endpoint sc_rollup_node))
       ()
   in
@@ -5486,7 +5486,7 @@ let test_force_kernel_upgrade =
   in
   let* proxy =
     Evm_node.init
-      ~patch_config
+      ~node_setup:(Evm_node.make_setup ~patch_config ())
       ~mode:(Proxy (Sc_rollup_node.endpoint sc_rollup_node))
       ()
   in
@@ -10948,10 +10948,9 @@ let test_websocket_max_message_length () =
   in
   register_sandbox
     ~__FILE__
+    ~node_setup:(Evm_node.make_setup ~websockets:true ~patch_config ())
     ~tags:["evm"; "rpc"; "websocket"; "max"]
     ~title:"Websocket server does not accept messages larger than maximum"
-    ~patch_config
-    ~websockets:true
   @@ fun sequencer ->
   let* websocket = Evm_node.open_websocket sequencer in
   let shutdown =
@@ -11006,10 +11005,9 @@ let test_websocket_rate_limit strategy =
   in
   register_sandbox
     ~__FILE__
+    ~node_setup:(Evm_node.make_setup ~websockets:true ~patch_config ())
     ~tags:["evm"; "rpc"; "websocket"; "rate_limit"; strategy_str]
     ~title:(sf "Websocket server limits rate of messages (%s)" strategy_str)
-    ~patch_config
-    ~websockets:true
   @@ fun sequencer ->
   let* websocket = Evm_node.open_websocket sequencer in
   let*@ _ = produce_block sequencer in
@@ -11107,10 +11105,9 @@ let test_websocket_frames_rate_limit () =
 
   register_sandbox
     ~__FILE__
+    ~node_setup:(Evm_node.make_setup ~websockets:true ~patch_config ())
     ~tags:["evm"; "rpc"; "websocket"; "rate_limit"; "frames"]
     ~title:"Websocket server limits rate of frames"
-    ~patch_config
-    ~websockets:true
   @@ fun sequencer ->
   let* websocket = Evm_node.open_websocket sequencer in
   let*@ _ = produce_block sequencer in
@@ -11162,10 +11159,9 @@ let test_websocket_heartbeat_monitoring () =
   in
   register_sandbox
     ~__FILE__
+    ~node_setup:(Evm_node.make_setup ~websockets:true ~patch_config ())
     ~tags:["evm"; "rpc"; "websocket"; "monitoring"]
     ~title:"Websocket server closes connection when client unresponsive"
-    ~patch_config
-    ~websockets:true
   @@ fun sequencer ->
   let ws_connection_established =
     Evm_node.wait_for sequencer "websocket_starting.v0" @@ fun _json -> Some ()

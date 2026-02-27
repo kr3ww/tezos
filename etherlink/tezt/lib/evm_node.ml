@@ -122,6 +122,7 @@ type node_setup = {
   tx_queue_max_lifespan : int option;
   tx_queue_max_size : int option;
   tx_queue_tx_per_addr_limit : int option;
+  patch_config : (JSON.t -> JSON.t) option;
 }
 
 module Per_level_map = Map.Make (Int)
@@ -750,7 +751,7 @@ let make_setup ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     ?history_mode ?data_dir ?config_file ?rpc_addr ?rpc_port ?restricted_rpcs
     ?spawn_rpc ?(websockets = false) ?initial_kernel ?preimages_dir
     ?(private_rpc_port = Port.fresh ()) ?tx_queue_max_lifespan
-    ?tx_queue_max_size ?tx_queue_tx_per_addr_limit () =
+    ?tx_queue_max_size ?tx_queue_tx_per_addr_limit ?patch_config () =
   let rpc_port = Option.value ~default:(Port.fresh ()) rpc_port in
   let name = Option.value ~default:(fresh_name ()) name in
   {
@@ -771,6 +772,7 @@ let make_setup ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     tx_queue_max_lifespan;
     tx_queue_max_size;
     tx_queue_tx_per_addr_limit;
+    patch_config;
   }
 
 let create ?(node_setup = make_setup ()) ~mode () =
@@ -1282,12 +1284,12 @@ let patch_config_gc ?history_mode json =
        | Rolling retention -> `String (Format.sprintf "rolling:%d" retention)
        | Full retention -> `String (Format.sprintf "full:%d" retention))
 
-let init ?patch_config ?node_setup ~mode ?end_test_on_failure ?extra_arguments
-    () =
-  let evm_node = create ?node_setup ~mode () in
+let init ?(node_setup = make_setup ()) ~mode ?end_test_on_failure
+    ?extra_arguments () =
+  let evm_node = create ~node_setup ~mode () in
   let* () = Process.check @@ spawn_init_config evm_node in
   let* () =
-    match patch_config with
+    match node_setup.patch_config with
     | Some patch_config -> Config_file.update evm_node patch_config
     | None -> unit
   in

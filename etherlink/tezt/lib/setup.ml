@@ -259,15 +259,11 @@ let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
         (Option.map (fun tx_queue -> tx_queue.max_size) tx_queue)
       ?tx_queue_tx_per_addr_limit:
         (Option.map (fun tx_queue -> tx_queue.tx_per_addr_limit) tx_queue)
+      ~patch_config
       ()
   in
   let* observer =
-    Evm_node.init
-      ~patch_config
-      ~node_setup
-      ~mode:observer_mode
-      ~end_test_on_failure:true
-      ()
+    Evm_node.init ~node_setup ~mode:observer_mode ~end_test_on_failure:true ()
   in
   let* () = Evm_node.wait_for_blueprint_applied observer 0
   and* () =
@@ -798,14 +794,11 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
         (Option.map (fun tx_queue -> tx_queue.max_size) tx_queue)
       ?tx_queue_tx_per_addr_limit:
         (Option.map (fun tx_queue -> tx_queue.tx_per_addr_limit) tx_queue)
+      ~patch_config:seq_patch_config
       ()
   in
   let* sequencer =
-    Evm_node.init
-      ~patch_config:seq_patch_config
-      ~node_setup:sequencer_node_setup
-      ~mode:sequencer_mode
-      ()
+    Evm_node.init ~node_setup:sequencer_node_setup ~mode:sequencer_mode ()
   in
   let* observers =
     Lwt_list.map_s
@@ -828,7 +821,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
     Lwt_list.map_s
       (fun _l2 ->
         Evm_node.init
-          ~patch_config:proxy_patch_config
+          ~node_setup:(Evm_node.make_setup ~patch_config:proxy_patch_config ())
           ~mode:(Proxy (Sc_rollup_node.endpoint sc_rollup_node))
           ())
       l2_chains

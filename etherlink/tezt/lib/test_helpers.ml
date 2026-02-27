@@ -562,16 +562,6 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
         (Array.to_list Eth_account.bootstrap_accounts))
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
     ?(sequencer_keys = []) ?with_runtimes () =
-  let patch_config =
-    Option.map
-      (fun input_patch json ->
-        json
-        |> Evm_node.patch_config_with_experimental_feature
-             ~preconfirmation_stream_enabled:true
-             ()
-        |> input_patch)
-      patch_config
-  in
   let wallet_dir = Temp.dir "wallet" in
   let output_config = Temp.file "config.yaml" in
   let preimages_dir = Temp.dir "wasm_2_0_0" in
@@ -628,6 +618,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
   let node_setup =
     Evm_node.make_setup
       ?history_mode
+      ?patch_config
       ?websockets
       ~initial_kernel:output
       ~preimages_dir
@@ -636,7 +627,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
       ?tx_queue_tx_per_addr_limit
       ()
   in
-  Evm_node.init ~node_setup ?patch_config ~mode:sequencer_mode ()
+  Evm_node.init ~node_setup ~mode:sequencer_mode ()
 
 (* Send the transaction but doesn't wait to be mined and does not
    produce a block after sending the transaction. *)

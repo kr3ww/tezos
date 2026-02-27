@@ -441,8 +441,12 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
         let mode = Evm_node.Proxy (Sc_rollup_node.endpoint sc_rollup_node) in
         let* evm_node =
           Evm_node.init
-            ~patch_config
-            ~node_setup:(Evm_node.make_setup ?restricted_rpcs ?websockets ())
+            ~node_setup:
+              (Evm_node.make_setup
+                 ~patch_config
+                 ?restricted_rpcs
+                 ?websockets
+                 ())
             ~mode
             ()
         in
@@ -483,9 +487,9 @@ let setup_evm_kernel ?additional_config ?(setup_kernel_root_hash = true)
         in
         let* sequencer =
           Evm_node.init
-            ~patch_config
             ~node_setup:
               (Evm_node.make_setup
+                 ~patch_config
                  ?restricted_rpcs
                  ?websockets
                  ~initial_kernel:output
