@@ -2680,7 +2680,12 @@ let commands_rw () =
       ~desc:
         "Sets the authenticator of a user contract to the provided single \
          public key."
-      (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
       (prefixes ["set"; "key"; "for"]
       @@ Client_keys.Public_key_hash.source_param
            ~name:"src"
@@ -2690,7 +2695,7 @@ let commands_rw () =
            ~name:"new_key"
            ~desc:"new key to set for the contract"
       @@ stop)
-      (fun (fee, dry_run, verbose_signing, fee_parameter)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
            source
            new_key
            cctxt
@@ -2707,6 +2712,7 @@ let commands_rw () =
             ~block:cctxt#block
             ?confirmations:cctxt#confirmations
             ~source
+            ?key_name
             ?fee
             ~src_pk
             ~src_sk
@@ -2719,14 +2725,19 @@ let commands_rw () =
       ~desc:
         "Sets the authenticator of a user contract to the provided multiple \
          public keys."
-      (args4 fee_arg dry_run_switch verbose_signing_switch fee_parameter_args)
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
       (prefixes ["set"; "multiple"; "keys"; "for"]
       @@ Client_keys.Public_key_hash.source_param
            ~name:"src"
            ~desc:"name of the source contract"
       @@ prefixes ["to"]
       @@ Tezos_clic.seq_of_param named_key_param)
-      (fun (fee, dry_run, verbose_signing, fee_parameter)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
            source
            named_keys
            cctxt
@@ -2756,6 +2767,7 @@ let commands_rw () =
             ~block:cctxt#block
             ?confirmations:cctxt#confirmations
             ~source
+            ?key_name
             ?fee
             ~src_pk
             ~src_sk

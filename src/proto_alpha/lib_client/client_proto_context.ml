@@ -320,7 +320,8 @@ let build_update_authenticator_operation ?fee ?gas_limit ?storage_limit auth =
     operation
 
 let update_authenticator cctxt ~chain ~block ?confirmations ?dry_run
-    ?verbose_signing ?branch ~source ~src_pk ~src_sk ?fee ~fee_parameter auth =
+    ?verbose_signing ?branch ~source ?key_name ~src_pk ~src_sk ?fee
+    ~fee_parameter auth =
   let open Lwt_result_syntax in
   let contents =
     let operation_content =
@@ -338,6 +339,7 @@ let update_authenticator cctxt ~chain ~block ?confirmations ?dry_run
       ?verbose_signing
       ?branch
       ~source
+      ?key_name
       ~fee:(Limit.of_option fee)
       ~gas_limit:Limit.unknown
       ~storage_limit:Limit.unknown

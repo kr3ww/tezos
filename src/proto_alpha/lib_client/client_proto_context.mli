@@ -480,6 +480,7 @@ val update_authenticator :
   ?verbose_signing:bool ->
   ?branch:int ->
   source:public_key_hash ->
+  ?key_name:string ->
   src_pk:public_key ->
   src_sk:Client_keys.sk_uri ->
   ?fee:Tez.t ->
