@@ -395,12 +395,12 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
     let* number = shell_block_param_to_block_number block in
     Block_storage.nth_block_hash (Z.of_int32 number)
 
-  let simulate_operation ~chain_id:_ ~skip_signature:_
-      (op : Tezlink_imports.SeouLo_context.packed_operation) hash _block =
-    let open Lwt_result_syntax in
-    let op = op.protocol_data in
-    let*? mock_result =
-      Tezlink_mock.Operation_metadata.operation_metadata hash op
-    in
-    return mock_result
+  module TezosX_simulator = Simulator.MakeTezosX (Backend)
+
+  let simulate_operation ~chain_id:_ ~skip_signature op hash _block =
+    TezosX_simulator.simulate_operation
+      ~skip_signature
+      op
+      hash
+      (Block_parameter Latest)
 end

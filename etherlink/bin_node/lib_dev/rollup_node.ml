@@ -162,6 +162,10 @@ end) : Services_backend_sig.Backend = struct
       match eval_result.insights with
       | [data] -> return data
       | _ -> failwith "Inconsistent simulation results"
+
+    let execute_entrypoint _state ~input_path:_ ~input:_ ~output_path:_
+        ~entrypoint:_ =
+      failwith "Entrypoint execution is not supported in proxy mode"
   end
 
   let block_param_to_block_number ~chain_family ?hash_column:_

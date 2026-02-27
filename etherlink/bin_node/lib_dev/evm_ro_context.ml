@@ -331,6 +331,35 @@ struct
       match raw_insights with
       | [Some bytes] -> return bytes
       | _ -> Error_monad.failwith "Invalid insights format"
+
+    let execute_entrypoint simulate_state ~input_path ~input ~output_path
+        ~entrypoint =
+      let open Lwt_result_syntax in
+      let config =
+        Pvm.Kernel.config
+          ~preimage_directory:Ctxt.ctxt.preimages
+          ?preimage_endpoint:Ctxt.ctxt.preimages_endpoint
+          ~kernel_debug:false
+          ~destination:Ctxt.ctxt.smart_rollup_address
+          ~trace_host_funs:Ctxt.ctxt.trace_host_funs
+          ()
+      in
+      let native_execution =
+        Ctxt.ctxt.native_execution_policy = Configuration.Always
+      in
+      let* result, _evm_state =
+        Evm_state.execute_entrypoint
+          ~data_dir:Ctxt.ctxt.data_dir
+          ~pool:Ctxt.execution_pool
+          ~native_execution
+          ~config
+          simulate_state
+          ~input_path
+          ~input
+          ~output_path
+          ~entrypoint
+      in
+      return result
   end
 
   module Tracer = Tracer

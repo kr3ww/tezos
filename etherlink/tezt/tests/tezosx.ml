@@ -2707,7 +2707,7 @@ let test_cross_runtime_fa12_approve_from_evm =
   in
   (* craft_and_send_evm_transaction asserts status=true. If the Micheline
      encoding in the wrapper were wrong, the FA1.2 contract would FAILWITH
-     and the cross-runtime call would revert. 
+     and the cross-runtime call would revert.
      FIXME: Check the storage and perform a transfer when we have all RPC *)
   unit
 
@@ -2773,6 +2773,77 @@ let test_cross_runtime_erc20_transfer_from_michelson =
       ~error_msg:"Expected storage slot 0 = %R but got %L") ;
   unit
 
+(** Test the Tezos X simulation on a Tezos operation. For now, the simulation
+    simply transmits 42 to the kernel which increments it; the node injects the
+    returned integer in a balance update.
+    TODO https://linear.app/tezos/issue/L2-895: adapt when plugging the actual
+    simulation results. *)
+let test_tezosx_simulation () =
+  Setup.register_sandbox_test
+    ~uses_client:true
+    ~title:"Tezos operation simulation in Tezos X"
+    ~tags:["simulation"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sandbox ->
+  let* client = tezos_client sandbox in
+  (* Get chain_id and head hash for the operation *)
+  let* chain_id = Client.RPC.call client @@ RPC.get_chain_chain_id () in
+  let* head_hash = Client.RPC.call client @@ RPC.get_chain_block_hash () in
+  (* Craft a simple transfer operation *)
+  let source = Constant.bootstrap1.public_key_hash in
+  let destination = Constant.bootstrap2.public_key_hash in
+  let op_json =
+    `O
+      [
+        ( "operation",
+          `O
+            [
+              ("branch", `String head_hash);
+              ( "contents",
+                `A
+                  [
+                    `O
+                      [
+                        ("kind", `String "transaction");
+                        ("source", `String source);
+                        ("fee", `String "1000");
+                        ("counter", `String "1");
+                        ("gas_limit", `String "10000");
+                        ("storage_limit", `String "0");
+                        ("amount", `String "1000000");
+                        ("destination", `String destination);
+                      ];
+                  ] );
+              ( "signature",
+                `String
+                  "edsigtXomBKi5CTRf5cjATJWSyaRvhfYNHqSUGrn4SdbYRcGwQrUGjzEfQDTuqHhuA8b2d8NarZjz8TRf65WkpQmo423BtomS8Q"
+              );
+            ] );
+        ("chain_id", `String chain_id);
+      ]
+  in
+  let* result =
+    Client.RPC.call client
+    @@ RPC.post_chain_block_helpers_scripts_run_operation (Data op_json)
+  in
+  let status =
+    JSON.(
+      result |-> "contents" |=> 0 |-> "metadata" |-> "operation_result"
+      |-> "status" |> as_string)
+  in
+  Check.((status = "applied") string ~error_msg:"Expected status %R but got %L") ;
+  let balance_update =
+    JSON.(
+      result |-> "contents" |=> 0 |-> "metadata" |-> "operation_result"
+      |-> "balance_updates" |=> 0 |-> "change" |> as_string)
+  in
+  Check.(
+    (balance_update = "43")
+      string
+      ~error_msg:"Expected balance_update %R (42+1 from scaffold) but got %L") ;
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -2807,4 +2878,5 @@ let () =
   test_get_ethereum_tezos_address_rpc ~runtime:Tezos () ;
   test_tx_queue_mixed_transaction_types ~runtime:Tezos () ;
   test_instant_confirmations ~runtime:Tezos () ;
-  test_nested_crac [Alpha]
+  test_nested_crac [Alpha] ;
+  test_tezosx_simulation ()
