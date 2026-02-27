@@ -15,8 +15,10 @@ type keys = (string * Signature.Public_key.t) list
   of the keys are relevant too (sk for signing, pkh for looking the
   key up in the client's wallet). In doc we will probably talk of
   single-key and multiple-key authenticators. *)
-type t = Single_pk of Signature.Public_key.t | Multiple_pks of keys
-(* | Custom of code * storage *)
+type t =
+  | Single_pk of Signature.Public_key.t
+  | Multiple_pks of keys
+  | Custom of (Script_repr.t * Script_ir_translator.ex_script)
 
 let pp_keys fmt keys =
   Format.pp_print_string fmt "[ " ;
@@ -33,6 +35,7 @@ let pp fmt = function
       Format.fprintf fmt "{single public key: %a}" Signature.Public_key.pp pk
   | Multiple_pks keys ->
       Format.fprintf fmt "{multiple public keys: %a}" pp_keys keys
+  | Custom _ -> Format.fprintf fmt "custom Michelson code"
 
 let keys_encoding =
   Data_encoding.(
@@ -57,6 +60,7 @@ let encoding =
         keys_encoding
         (function Multiple_pks keys -> Some keys | _ -> None)
         (fun keys -> Multiple_pks keys);
+      (*TODO-PA: Custom encoding*)
     ]
 
 let to_bytes t = Data_encoding.Binary.to_bytes_exn encoding t

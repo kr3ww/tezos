@@ -312,26 +312,66 @@ let encode_sig_multiple_pks ~key_name si =
     (Signature.to_b58check si)
 
 (* TODO: ensure that global constant gas_limit is not exceeded *)
-let check (type kind) auth (op : kind Kind.manager operation) =
-  let open Result_syntax in
+let check (type kind) ctxt chain_id auth (op : kind Kind.manager operation) =
+  let open Lwt_result_syntax in
   let open Operation_repr in
   let* op_signature =
     match op.protocol_data.signature with
     | None -> tzfail Missing_signature
     | Some op_signature -> return op_signature
   in
-  let* pk, signature =
-    match (auth, op_signature) with
-    | Single_pk pk, Signature_alone signature -> return (pk, signature)
-    | Single_pk _, For_auth _ ->
-        tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
-    | Multiple_pks keys, For_auth s -> (
-        let* key_name, si = decode_sig_multiple_pks s in
+  match (auth, op_signature) with
+  | Single_pk pk, Signature_alone signature ->
+      Operation.check_manager_op_signature pk op signature |> Lwt.return
+  | Single_pk _, For_auth _ ->
+      tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
+  | Multiple_pks keys, For_auth s ->
+      let*? key_name, signature = decode_sig_multiple_pks s in
+      let* pk =
         match List.assoc ~equal:String.equal key_name keys with
-        | Some pk -> return (pk, si)
-        | None -> tzfail (No_key_with_name {key_name}))
-    | Multiple_pks _, Signature_alone _ ->
-        (*TODO-PA: or use "default" key?*)
-        tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
-  in
-  Operation.check_manager_op_signature pk op signature
+        | Some pk -> return pk
+        | None -> tzfail (No_key_with_name {key_name})
+      in
+      Operation.check_manager_op_signature pk op signature |> Lwt.return
+  | Multiple_pks _, Signature_alone _ ->
+      (*TODO-PA: or use "default" key?*)
+      tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
+  | Custom (script, script_ir), For_auth s ->
+      let open Script_interpreter in
+      let source =
+        match op.protocol_data.contents with
+        | Single (Manager_operation {source; _})
+        | Cons (Manager_operation {source; _}, _) ->
+            source
+      in
+      let step_constants =
+        let level =
+          (Level.current ctxt).level |> Raw_level.to_int32
+          |> Script_int.of_int32 |> Script_int.abs
+        in
+        {
+          sender = Contract (Implicit source);
+          payer = source;
+          self (*TODO dummy*);
+          amount = Tez.zero;
+          chain_id;
+          balance = Tez.zero;
+          now = Script_timestamp.now ctxt;
+          level;
+        }
+      in
+      let* {storage; _}, _ctxt =
+        Script_interpreter.execute
+          ~parameter (*TODO: wrap s into parameter*)
+          ctxt
+          ~cached_script:(Some script_ir)
+          Optimized
+          step_constants
+          ~script
+          ~entrypoint:Entrypoint.default
+          ~internal:true (*TODO:?*)
+      in
+      (*TODO: retrieve boolean from [storage]*)
+      TODO
+  | Custom _, Signature_alone _ ->
+      tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
