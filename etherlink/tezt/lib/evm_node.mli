@@ -160,6 +160,28 @@ val make_setup :
   unit ->
   node_setup
 
+val update_setup :
+  ?path:string ->
+  ?name:string ->
+  ?runner:Runner.t ->
+  ?history_mode:history_mode ->
+  ?data_dir:string ->
+  ?config_file:string ->
+  ?rpc_addr:string ->
+  ?rpc_port:int ->
+  ?restricted_rpcs:string ->
+  ?spawn_rpc:int ->
+  ?websockets:bool ->
+  ?initial_kernel:string ->
+  ?preimages_dir:string ->
+  ?private_rpc_port:int ->
+  ?tx_queue_max_lifespan:int ->
+  ?tx_queue_max_size:int ->
+  ?tx_queue_tx_per_addr_limit:int ->
+  ?patch_config:(Tezt_wrapper.JSON.t -> Tezt_wrapper.JSON.t) ->
+  node_setup ->
+  node_setup
+
 (** Kernel configuration grouping all parameters accepted by
     {!make_kernel_installer_config}.  The [kernel] field selects the
     kernel binary; every other field maps to an optional parameter of

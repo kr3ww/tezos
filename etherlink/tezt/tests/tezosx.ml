@@ -30,23 +30,29 @@ module Setup = struct
     Test_helpers.register_sandbox
       ~__FILE__
       ?uses_client
-      ?tez_bootstrap_accounts
-      ~kernel:Latest
+      ~kernel_setup:
+        (Evm_node.make_kernel_setup
+           ~kernel:Latest
+           ?tez_bootstrap_accounts
+           ~with_runtimes
+           ())
       ~title
       ~tags:(["tezosx"] @ runtime_tags with_runtimes @ tags)
-      ~with_runtimes
 
   let register_sandbox_with_oberver_test ?uses_client ~title ~tags
       ~with_runtimes ?eth_bootstrap_accounts ?tez_bootstrap_accounts =
     Test_helpers.register_sandbox_with_observer
       ~__FILE__
       ?uses_client
-      ?eth_bootstrap_accounts
-      ?tez_bootstrap_accounts
-      ~kernel:Latest
+      ~kernel_setup:
+        (Evm_node.make_kernel_setup
+           ~kernel:Latest
+           ?eth_bootstrap_accounts
+           ?tez_bootstrap_accounts
+           ~with_runtimes
+           ())
       ~title
       ~tags:(["tezosx"] @ runtime_tags with_runtimes @ tags)
-      ~with_runtimes
 
   let register_fullstack_test ~title ~tags ~with_runtimes
       ?tez_bootstrap_accounts =
@@ -2418,7 +2424,7 @@ let test_cross_runtime_fa12_approve_from_evm =
   in
   (* craft_and_send_evm_transaction asserts status=true. If the Micheline
      encoding in the wrapper were wrong, the FA1.2 contract would FAILWITH
-     and the cross-runtime call would revert. 
+     and the cross-runtime call would revert.
      FIXME: Check the storage and perform a transfer when we have all RPC *)
   unit
 

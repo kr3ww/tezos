@@ -881,6 +881,37 @@ let make_setup ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     patch_config;
   }
 
+let update_setup ?path ?name ?runner ?history_mode ?data_dir ?config_file
+    ?rpc_addr ?rpc_port ?restricted_rpcs ?spawn_rpc ?websockets ?initial_kernel
+    ?preimages_dir ?private_rpc_port ?tx_queue_max_lifespan ?tx_queue_max_size
+    ?tx_queue_tx_per_addr_limit ?patch_config (setup : node_setup) =
+  let either left right = if Option.is_some left then left else right in
+  {
+    path = Option.value ~default:setup.path path;
+    name = Option.value ~default:setup.name name;
+    runner = either runner setup.runner;
+    history_mode = either history_mode setup.history_mode;
+    data_dir = either data_dir setup.data_dir;
+    config_file = either config_file setup.config_file;
+    rpc_addr = either rpc_addr setup.rpc_addr;
+    rpc_port = Option.value rpc_port ~default:setup.rpc_port;
+    restricted_rpcs = either restricted_rpcs setup.restricted_rpcs;
+    spawn_rpc = either spawn_rpc setup.spawn_rpc;
+    websockets = Option.value websockets ~default:setup.websockets;
+    initial_kernel = either initial_kernel setup.initial_kernel;
+    preimages_dir = either preimages_dir setup.preimages_dir;
+    private_rpc_port =
+      (match private_rpc_port with
+      | Some port -> Some port
+      | None -> setup.private_rpc_port);
+    tx_queue_max_lifespan =
+      either tx_queue_max_lifespan setup.tx_queue_max_lifespan;
+    tx_queue_max_size = either tx_queue_max_size setup.tx_queue_max_size;
+    tx_queue_tx_per_addr_limit =
+      either tx_queue_tx_per_addr_limit setup.tx_queue_tx_per_addr_limit;
+    patch_config = either patch_config setup.patch_config;
+  }
+
 let create ?(node_setup = make_setup ()) ~mode () =
   let arguments, rpc_addr, rpc_port =
     connection_arguments

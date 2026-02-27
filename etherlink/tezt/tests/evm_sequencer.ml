@@ -10438,9 +10438,12 @@ let test_relay_restricted_rpcs =
 
 let test_batch_eth_send_raw_transaction_sync_rpc () =
   register_sandbox_with_observer
-    ~patch_config:
-      (Evm_node.patch_config_with_experimental_feature
-         ~preconfirmation_stream_enabled:true
+    ~common_node_setup:
+      (Evm_node.make_setup
+         ~patch_config:
+           (Evm_node.patch_config_with_experimental_feature
+              ~preconfirmation_stream_enabled:true
+              ())
          ())
     ~__FILE__
     ~tags:["evm"; "delayed_transaction"; "batch"]
@@ -13197,9 +13200,12 @@ let test_fa_deposit_and_withdrawals_events =
 let test_block_producer_validation () =
   register_sandbox_with_observer
   (* Disable preconfirmations because transaction are rejected before the block production when IC are enabled *)
-    ~patch_config:
-      (Evm_node.patch_config_with_experimental_feature
-         ~preconfirmation_stream_enabled:false
+    ~common_node_setup:
+      (Evm_node.make_setup
+         ~patch_config:
+           (Evm_node.patch_config_with_experimental_feature
+              ~preconfirmation_stream_enabled:false
+              ())
          ())
     ~__FILE__
     ~tags:["observer"; "tx_queue"; "validation"]
@@ -13314,11 +13320,14 @@ let test_block_producer_validation () =
 
 let test_observer_divergence_fallback_on_instant_confirmations () =
   register_sandbox_with_observer
-    ~fail_on_divergence:false
-    ~patch_config:
-      (Evm_node.patch_config_with_experimental_feature
-         ~preconfirmation_stream_enabled:true
+    ~common_node_setup:
+      (Evm_node.make_setup
+         ~patch_config:
+           (Evm_node.patch_config_with_experimental_feature
+              ~preconfirmation_stream_enabled:true
+              ())
          ())
+    ~fail_on_divergence:false
     ~__FILE__
     ~tags:["observer"; "divergence"; "fallback"; "instant_confirmations"]
     ~title:
@@ -14907,9 +14916,12 @@ let test_evm_events_cleanup () =
 let test_locked_tx_queue_timestamp () =
   register_sandbox_with_observer
     ~genesis_timestamp
-    ~patch_config:
-      (Evm_node.patch_config_with_experimental_feature
-         ~preconfirmation_stream_enabled:true
+    ~common_node_setup:
+      (Evm_node.make_setup
+         ~patch_config:
+           (Evm_node.patch_config_with_experimental_feature
+              ~preconfirmation_stream_enabled:true
+              ())
          ())
     ~__FILE__
     ~tags:["evm"; "sequencer"; "locked"; "timestamp"]

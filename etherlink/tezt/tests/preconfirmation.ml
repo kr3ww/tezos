@@ -14,10 +14,13 @@ open Setup
 
 type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 
-let register_sandbox_with_observer ?tx_queue_tx_per_addr_limit ~title
-    ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags
-    ?patch_config ?websockets ?genesis_timestamp
-    ?(sequencer_keys = [Constant.bootstrap1]) body =
+let register_sandbox_with_observer ?sequencer_keys ?node_setup ~title ~tags body
+    =
+  let sequencer_keys =
+    match sequencer_keys with
+    | None -> Some [Constant.bootstrap1]
+    | some -> some
+  in
   Test.register
     ~__FILE__
     ~title
@@ -32,18 +35,7 @@ let register_sandbox_with_observer ?tx_queue_tx_per_addr_limit ~title
         Constant.smart_rollup_installer;
       ]
   @@ fun () ->
-  let* sandbox =
-    init_sequencer_sandbox
-      ?tx_queue_tx_per_addr_limit
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
-      ?patch_config
-      ?websockets
-      ?genesis_timestamp
-      ~sequencer_keys
-      ()
-  in
+  let* sandbox = init_sequencer_sandbox ?sequencer_keys ?node_setup () in
   let* observer = Setup.run_new_observer_node ~sc_rollup_node:None sandbox in
   let* _ = Evm_node.wait_for_ready sandbox in
   let* _ = Evm_node.wait_for_ready observer in
@@ -298,9 +290,9 @@ let test_multiple_transactions_comparison () =
 
 let test_eth_send_raw_transaction_sync_rpc_multiple_transactions_per_block () =
   register_sandbox_with_observer
+    ~node_setup:(Evm_node.make_setup ~tx_queue_tx_per_addr_limit:20 ())
     ~tags:["evm"; "delayed_transaction"]
     ~title:"eth_sendRawTransactionSync with multiple transactions per block"
-    ~tx_queue_tx_per_addr_limit:20
   @@ fun {sandbox; observer} ->
   let* () = setup_experimental_feature sandbox observer in
   let* gas_price = Rpc.get_gas_price sandbox in
