@@ -291,20 +291,6 @@ let setup_kernel_singlechain ~l1_contracts ?max_delayed_inbox_blueprint_length
     if not Tezosx_runtime.(mem Tezos with_runtimes) then []
     else tez_bootstrap_accounts
   in
-  (* Legacy DAL signals are used until Tallinn (which is protocol 024) *)
-  let disable_legacy_dal_signals =
-    Protocol.number protocol > 024 && enable_dal
-  in
-  (* For protocols after Tallinn, default to whitelisting bootstrap1 (the rollup node operator)
-     unless explicitly overridden by the test *)
-  let dal_publishers_whitelist =
-    match dal_publishers_whitelist with
-    | Some wl -> Some wl
-    | None ->
-        if Protocol.number protocol > 024 && enable_dal then
-          Some [Constant.bootstrap1.public_key_hash]
-        else None
-  in
   let* tez_bootstrap_contracts =
     match tez_bootstrap_contracts with
     | None -> none
@@ -335,8 +321,22 @@ let setup_kernel_singlechain ~l1_contracts ?max_delayed_inbox_blueprint_length
         in
         some result
   in
-  let*! () =
-    Evm_node.make_kernel_installer_config
+  (* Legacy DAL signals are used until Tallinn (which is protocol 024) *)
+  let disable_legacy_dal_signals =
+    Protocol.number protocol > 024 && enable_dal
+  in
+  (* For protocols after Tallinn, default to whitelisting bootstrap1 (the rollup node operator)
+     unless explicitly overridden by the test *)
+  let dal_publishers_whitelist =
+    match dal_publishers_whitelist with
+    | Some wl -> Some wl
+    | None ->
+        if Protocol.number protocol > 024 && enable_dal then
+          Some [Constant.bootstrap1.public_key_hash]
+        else None
+  in
+  let kernel_setup =
+    Evm_node.make_kernel_setup
       ?max_delayed_inbox_blueprint_length
       ?kernel_compat
       ~sequencer
@@ -362,11 +362,13 @@ let setup_kernel_singlechain ~l1_contracts ?max_delayed_inbox_blueprint_length
       ~eth_bootstrap_accounts
       ~tez_bootstrap_accounts
       ?tez_bootstrap_contracts
-      ~output:output_config
       ?evm_version
       ?enable_fa_bridge
       ?with_runtimes
       ()
+  in
+  let*! () =
+    Evm_node.make_kernel_installer_config kernel_setup ~output:output_config ()
   in
   let* {output; _} =
     prepare_installer_kernel
@@ -482,8 +484,8 @@ let setup_kernel_multichain ~(l2_setups : Evm_node.l2_setup list) ~l1_contracts
   let disable_legacy_dal_signals =
     Protocol.number protocol > 024 && enable_dal
   in
-  let*! () =
-    Evm_node.make_kernel_installer_config
+  let kernel_setup =
+    Evm_node.make_kernel_setup
       ?chain_id
       ~l2_chain_ids
       ?max_delayed_inbox_blueprint_length
@@ -508,10 +510,12 @@ let setup_kernel_multichain ~(l2_setups : Evm_node.l2_setup list) ~l1_contracts
       ~enable_multichain:true
       ?max_blueprint_lookahead_in_seconds
       ?eth_bootstrap_accounts
-      ~output:rollup_config
       ?enable_fa_bridge
       ?evm_version
       ()
+  in
+  let*! () =
+    Evm_node.make_kernel_installer_config kernel_setup ~output:rollup_config ()
   in
   let* {output; _} =
     prepare_installer_kernel_with_multiple_setup_file
@@ -521,8 +525,8 @@ let setup_kernel_multichain ~(l2_setups : Evm_node.l2_setup list) ~l1_contracts
   in
   return output
 
-let setup_kernel ~enable_multichain ~l2_chains ~l1_contracts
-    ?max_delayed_inbox_blueprint_length ?kernel_compat ~sequencer
+let setup_kernel ~enable_multichain ~(l2_chains : Evm_node.l2_setup list)
+    ~l1_contracts ?max_delayed_inbox_blueprint_length ?kernel_compat ~sequencer
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?maximum_allowed_ticks
     ~enable_dal ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?dal_slots
     ?dal_publishers_whitelist ?max_blueprint_lookahead_in_seconds
