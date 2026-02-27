@@ -561,7 +561,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
         (fun account -> account.Eth_account.address)
         (Array.to_list Eth_account.bootstrap_accounts))
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?(sequencer_keys = []) ?with_runtimes () =
+    ?tez_bootstrap_contracts ?(sequencer_keys = []) ?with_runtimes () =
   let patch_config =
     Option.map
       (fun input_patch json ->
@@ -580,6 +580,37 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
     if not Tezosx_runtime.(mem Tezos with_runtimes) then []
     else tez_bootstrap_accounts
   in
+  let* tez_bootstrap_contracts =
+    match tez_bootstrap_contracts with
+    | None -> none
+    | Some _ when not Tezosx_runtime.(mem Tezos with_runtimes) -> none
+    | Some contracts ->
+        let* client = Client.init_mockup ~protocol:Alpha () in
+        let* result =
+          Lwt_list.map_s
+            (fun Evm_node.{address; path; initial_storage} ->
+              let script = Tezt_core.Base.read_file path in
+              let* code =
+                Client.convert_script
+                  ~script
+                  ~src_format:`Michelson
+                  ~dst_format:`Binary
+                  client
+              in
+              let* initial_storage_binary =
+                Client.convert_data
+                  ~data:initial_storage
+                  ~src_format:`Michelson
+                  ~dst_format:`Binary
+                  client
+              in
+              Lwt.return
+                (String.trim address ^ "," ^ String.trim code ^ ","
+                ^ String.trim initial_storage_binary))
+            contracts
+        in
+        some result
+  in
   let*! () =
     Evm_node.make_kernel_installer_config
       ?maximum_gas_per_transaction
@@ -589,6 +620,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
       ~output:output_config
       ~eth_bootstrap_accounts
       ~tez_bootstrap_accounts
+      ?tez_bootstrap_contracts
       ?evm_version
       ?with_runtimes
       ?kernel_compat:(Kernel.name_of kernel)
@@ -768,10 +800,10 @@ type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 
 let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
     ?tx_queue_tx_per_addr_limit ~title ?eth_bootstrap_accounts
-    ?tez_bootstrap_accounts ?set_account_code ?da_fee_per_byte
-    ?minimum_base_fee_per_gas ~tags ?patch_config ?fail_on_divergence
-    ?websockets ?genesis_timestamp ?(sequencer_keys = [Constant.bootstrap1])
-    ?with_runtimes body =
+    ?tez_bootstrap_accounts ?tez_bootstrap_contracts ?set_account_code
+    ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags ?patch_config
+    ?fail_on_divergence ?websockets ?genesis_timestamp
+    ?(sequencer_keys = [Constant.bootstrap1]) ?with_runtimes body =
   Test.register
     ~__FILE__
     ~title
@@ -804,6 +836,7 @@ let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
       ?with_runtimes
       ?eth_bootstrap_accounts
       ?tez_bootstrap_accounts
+      ?tez_bootstrap_contracts
       ~sequencer_keys
       ()
   in
