@@ -35,7 +35,6 @@ use thiserror::Error;
 #[cfg(feature = "debug")]
 use tezos_smart_rollup_debug::debug_msg;
 use tezos_smart_rollup_encoding::inbox::{InboxMessage, InternalInboxMessage, Transfer};
-use tezos_smart_rollup_host::debug::HostDebug;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::runtime::{RuntimeError, ValueType};
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -68,7 +67,7 @@ impl TryFrom<MichelsonPair<MichelsonString, StringTicket>> for InboxDeposit {
 #[cfg_attr(feature = "tx-kernel", entrypoint::main)]
 pub fn transactions_run<Host>(host: &mut Host)
 where
-    Host: StorageV1 + WasmHost + HostDebug + HostReveal,
+    Host: StorageV1 + WasmHost + HostReveal,
 {
     #[cfg(feature = "debug")]
     host.write_debug("======\nTX: Entry\n======\n");
@@ -198,7 +197,7 @@ fn filter_inbox_message<'a, Host>(
     rollup_address: &SmartRollupHash,
 ) -> Result<(), TransactionError<'a>>
 where
-    Host: StorageV1 + HostReveal + HostDebug,
+    Host: StorageV1 + HostReveal,
 {
     let (remaining, message) = InboxMessage::<
         MichelsonPair<MichelsonString, Ticket<MichelsonString>>,
