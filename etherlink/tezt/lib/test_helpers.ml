@@ -561,7 +561,8 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
         (fun account -> account.Eth_account.address)
         (Array.to_list Eth_account.bootstrap_accounts))
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?tez_bootstrap_contracts ?(sequencer_keys = []) ?with_runtimes () =
+    ?tez_bootstrap_contracts ?michelson_runtime_chain_id ?(sequencer_keys = [])
+    ?with_runtimes () =
   let patch_config =
     Option.map
       (fun input_patch json ->
@@ -621,6 +622,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
       ~eth_bootstrap_accounts
       ~tez_bootstrap_accounts
       ?tez_bootstrap_contracts
+      ?michelson_runtime_chain_id
       ?evm_version
       ?with_runtimes
       ?kernel_compat:(Kernel.name_of kernel)
@@ -800,9 +802,9 @@ type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 
 let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
     ?tx_queue_tx_per_addr_limit ~title ?eth_bootstrap_accounts
-    ?tez_bootstrap_accounts ?tez_bootstrap_contracts ?set_account_code
-    ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags ?patch_config
-    ?fail_on_divergence ?websockets ?genesis_timestamp
+    ?tez_bootstrap_accounts ?tez_bootstrap_contracts ?michelson_runtime_chain_id
+    ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags
+    ?patch_config ?fail_on_divergence ?websockets ?genesis_timestamp
     ?(sequencer_keys = [Constant.bootstrap1]) ?with_runtimes body =
   Test.register
     ~__FILE__
@@ -837,6 +839,7 @@ let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
       ?eth_bootstrap_accounts
       ?tez_bootstrap_accounts
       ?tez_bootstrap_contracts
+      ?michelson_runtime_chain_id
       ~sequencer_keys
       ()
   in
