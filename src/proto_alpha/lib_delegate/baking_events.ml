@@ -1195,20 +1195,25 @@ module Nonces = struct
       ("level", Raw_level.encoding)
 
   let revealing_nonce =
-    declare_3
+    declare_4
       ~alternative_color:Internal_event.Cyan
       ~section
       ~name:"revealing_nonce"
       ~level:Notice
       ~msg:
         "revealing nonce of level {level} (chain {chain} with operation \
-         {ophash})"
+         {ophash} injected to {nodes})"
       ~pp1:pp_int32
       ("level", Data_encoding.int32)
       ~pp2:Format.pp_print_string
       ("chain", Data_encoding.string)
       ~pp3:Operation_hash.pp
       ("ophash", Operation_hash.encoding)
+      ~pp4:
+        (Format.pp_print_list
+           ~pp_sep:(fun ppf () -> Format.fprintf ppf ", ")
+           Format.pp_print_string)
+      ("nodes", Data_encoding.(list string))
 
   let cannot_fetch_chain_head_level =
     declare_0
@@ -1289,6 +1294,34 @@ module Nonces = struct
       ~level:Info
       ~msg:"revelation worker started"
       ()
+
+  let revelation_worker_new_proposal =
+    declare_3
+      ~section
+      ~name:"revelation_worker_new_proposal"
+      ~level:Debug
+      ~msg:"revelation worker received proposal at level {level} from {uri}"
+      ~pp1:pp_int32
+      ("level", Data_encoding.int32)
+      ("uri", Data_encoding.string)
+      ~pp3:Block_hash.pp
+      ("block", Block_hash.encoding)
+
+  let node_connection_lost =
+    declare_1
+      ~section
+      ~name:"node_connection_lost"
+      ~level:Warning
+      ~msg:"connection lost to node {uri}, will retry in 5 seconds"
+      ("uri", Data_encoding.string)
+
+  let node_connection_restored =
+    declare_1
+      ~section
+      ~name:"node_connection_restored"
+      ~level:Notice
+      ~msg:"connection restored to node {uri}"
+      ("uri", Data_encoding.string)
 
   let success_migrate_nonces =
     declare_0

@@ -31,6 +31,7 @@ module Profiler = Baking_profiler.Nonce_profiler
 
 type state = {
   cctxt : Protocol_client_context.full;
+  extra_nodes : Protocol_client_context.full list;
   chain : Chain_services.chain;
   constants : Constants.t;
   config : Baking_configuration.nonce_config;
@@ -478,11 +479,12 @@ let register_nonce (cctxt : #Protocol_client_context.full) ~chain_id block_hash
        ~orphaned_location [@profiler.record_s {verbosity = Info} "save nonces"]))
   [@profiler.record_s {verbosity = Notice} "register nonce"])
 
-(** [inject_seed_nonce_revelation cctxt ~chain ~block ~branch nonces] forges one
-    [Seed_nonce_revelation] operation per each nonce to be revealed, together with
-    a signature and then injects these operations. *)
-let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full) ~chain
-    ~block ~branch nonces =
+(** [inject_seed_nonce_revelation cctxt ~extra_nodes ~chain ~block ~branch nonces]
+    forges one [Seed_nonce_revelation] operation per each nonce to be revealed,
+    together with a signature and then injects these operations to all nodes.
+    Succeeds if at least one node accepts the operation. *)
+let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full)
+    ~extra_nodes ~chain ~block ~branch nonces =
   let open Lwt_result_syntax in
   match nonces with
   | [] ->
@@ -504,22 +506,50 @@ let inject_seed_nonce_revelation (cctxt : #Protocol_client_context.full) ~chain
                {verbosity = Debug} "forge seed nonce revelation"])
           in
           let bytes = Signature.concat bytes Signature.zero in
-          let* oph =
-            (Node_rpc.inject_operation_bytes
-               ~async:true
-               cctxt
-               ~chain
-               bytes
-             [@profiler.aggregate_s
-               {verbosity = Debug} "inject seed nonce revelation"])
+          (* Inject to all nodes in parallel - all nodes are equal *)
+          let all_nodes = cctxt :: extra_nodes in
+          let*! results =
+            Lwt_list.map_p
+              (fun node_cctxt ->
+                let open Lwt_syntax in
+                let* result =
+                  Node_rpc.inject_operation_bytes
+                    ~async:true
+                    node_cctxt
+                    ~chain
+                    bytes
+                in
+                match result with
+                | Ok oph ->
+                    let node_uri = Uri.to_string node_cctxt#base in
+                    return (Some (oph, node_uri))
+                | Error err ->
+                    (* Log failure but continue *)
+                    let* () = Events.(emit cannot_inject_nonces err) in
+                    return None)
+              all_nodes
           in
-          let*! () =
-            Events.(
-              emit
-                revealing_nonce
-                (Raw_level.to_int32 level, Chain_services.to_string chain, oph))
-          in
-          return_unit)
+          (* Collect successes and emit a single event with all successful nodes *)
+          let successes = List.filter_map (fun r -> r) results in
+          match successes with
+          | [] ->
+              (* All nodes failed *)
+              failwith
+                "Failed to inject nonce revelation at level %ld to any node"
+                (Raw_level.to_int32 level)
+          | (oph, _) :: _ ->
+              (* At least one injection succeeded *)
+              let successful_nodes = List.map snd successes in
+              let*! () =
+                Events.(
+                  emit
+                    revealing_nonce
+                    ( Raw_level.to_int32 level,
+                      Chain_services.to_string chain,
+                      oph,
+                      successful_nodes ))
+              in
+              return_unit)
         nonces
 
 (** [reveal_potential_nonces state new_proposal] updates the internal [state]
@@ -529,6 +559,7 @@ let reveal_potential_nonces state (new_proposal : Baking_state_types.proposal) =
   let open Lwt_result_syntax in
   let {
     cctxt;
+    extra_nodes;
     chain;
     legacy_location;
     stateful_location;
@@ -588,6 +619,7 @@ let reveal_potential_nonces state (new_proposal : Baking_state_types.proposal) =
               let*! result =
                 (inject_seed_nonce_revelation
                    cctxt
+                   ~extra_nodes
                    ~chain
                    ~block
                    ~branch
@@ -624,9 +656,44 @@ let reveal_potential_nonces state (new_proposal : Baking_state_types.proposal) =
                    [@profiler.record_s {verbosity = Info} "save nonces"]))))
   else return_unit
 
-(* We suppose that the block stream is cloned by the caller *)
-let start_revelation_worker cctxt config chain_id constants block_stream =
+(** [merge_streams ~cache ~chain streams] will create a single {!Lwt_stream.t}
+    from a list of {!Lwt_stream.t} [streams]. *)
+let merge_streams ~cache ~chain streams =
   let open Lwt_syntax in
+  let merged_stream, push_to_merged_stream = Lwt_stream.create () in
+
+  List.iter
+    (fun (cctxt, initial_stream) ->
+      let node_uri = Uri.to_string cctxt#base in
+      Lwt.dont_wait
+        (fun () ->
+          let rec monitor_stream stream =
+            let* value = Lwt_stream.get stream in
+            match value with
+            | Some v ->
+                push_to_merged_stream (Some (cctxt, v)) ;
+                monitor_stream stream
+            | None ->
+                let* () = Events.(emit node_connection_lost node_uri) in
+                recreate_stream ()
+          and recreate_stream () =
+            let* () = Lwt_unix.sleep 5.0 in
+            let* result = Node_rpc.monitor_heads cctxt ~cache ~chain () in
+            match result with
+            | Ok (new_stream, _stopper) ->
+                let* () = Events.(emit node_connection_restored node_uri) in
+                monitor_stream new_stream
+            | Error _ -> recreate_stream ()
+          in
+          monitor_stream initial_stream)
+        (fun _exn -> ()))
+    streams ;
+  return merged_stream
+
+(* We suppose that the block stream is cloned by the caller *)
+let start_revelation_worker cctxt ~extra_nodes ~cache config chain_id constants
+    block_stream =
+  let open Lwt_result_syntax in
   let legacy_location = Baking_files.resolve_location ~chain_id `Legacy_nonce in
   let stateful_location =
     Baking_files.resolve_location ~chain_id `Stateful_nonce
@@ -637,6 +704,7 @@ let start_revelation_worker cctxt config chain_id constants block_stream =
   let state =
     {
       cctxt;
+      extra_nodes;
       chain;
       constants;
       config;
@@ -651,19 +719,52 @@ let start_revelation_worker cctxt config chain_id constants block_stream =
      Enshrine `stateful_hash_nonces` as the main nonce file
      format.
   *)
-  let* () = try_migrate_legacy_nonces state in
+  let*! () = try_migrate_legacy_nonces state in
   let last_proposal = ref None in
   Lwt_canceler.on_cancel canceler (fun () ->
       should_shutdown := true ;
       Lwt.return_unit) ;
+
+  let* block_stream =
+    if extra_nodes = [] then
+      return (Lwt_stream.map (fun v -> (cctxt, v)) block_stream)
+    else
+      let* streams =
+        List.map_es
+          (fun cctxt ->
+            let* heads_stream, _block_stream_stopper =
+              Node_rpc.monitor_heads cctxt ~cache ~chain ()
+            in
+            return (cctxt, heads_stream))
+          extra_nodes
+      in
+      let*! merged_stream =
+        merge_streams ~cache ~chain ((cctxt, block_stream) :: streams)
+      in
+      return merged_stream
+  in
+
   let rec worker_loop () =
+    let open Lwt_syntax in
     let* new_proposal = Lwt_stream.get block_stream in
     match new_proposal with
     | None ->
         (* The head stream closed meaning that the connection
            with the node was interrupted: exit *)
         return_unit
-    | Some new_proposal ->
+    | Some (cctxt, new_proposal) ->
+        (* new_proposal comes from the stream of [cctxt], we override the client
+           context to perform rpcs on the node that provided the proposal. *)
+        let state = {state with cctxt} in
+        let node_uri = Uri.to_string cctxt#base in
+        let* () =
+          Events.(
+            emit
+              revelation_worker_new_proposal
+              ( new_proposal.Baking_state_types.block.shell.level,
+                node_uri,
+                new_proposal.Baking_state_types.block.hash ))
+        in
         Option.iter (fun _ -> (() [@profiler.stop])) !last_proposal ;
         ()
         [@profiler.record
@@ -684,9 +785,9 @@ let start_revelation_worker cctxt config chain_id constants block_stream =
     (fun () ->
       Lwt.finalize
         (fun () ->
-          let* () = Events.(emit revelation_worker_started ()) in
-          let* () = worker_loop () in
+          let*! () = Events.(emit revelation_worker_started ()) in
+          let*! () = worker_loop () in
           (* never ending loop *) Lwt.return_unit)
         (fun () -> (* TODO *) Lwt.return_unit))
     (fun _exn -> ()) ;
-  Lwt.return canceler
+  return canceler

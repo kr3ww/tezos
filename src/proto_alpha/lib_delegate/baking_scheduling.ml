@@ -981,7 +981,7 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
         ())
     dal_node_rpc_ctxt
 
-let run cctxt ~extra_nodes:_ ?dal_node_rpc_ctxt ?canceler
+let run cctxt ~extra_nodes ?dal_node_rpc_ctxt ?canceler
     ?(stop_on_event = fun _ -> false)
     ?(on_error = fun _ -> Lwt_result_syntax.return_unit) ?constants ~chain
     config delegates =
@@ -1044,8 +1044,11 @@ let run cctxt ~extra_nodes:_ ?dal_node_rpc_ctxt ?canceler
       delegates
   in
   let cloned_block_stream = Lwt_stream.clone heads_stream in
-  let*! revelation_worker_canceler =
+
+  let* revelation_worker_canceler =
     Baking_nonces.start_revelation_worker
+      ~extra_nodes
+      ~cache
       cctxt
       initial_state.global_state.config.nonce
       initial_state.global_state.chain_id

@@ -66,15 +66,18 @@ val register_nonce :
   round:Round.t ->
   unit tzresult Lwt.t
 
-(** [start_revelation_worker cctxt config chain_id constants block_stream]
-    represents the continuous process of receiving new proposal from [block_stream]
-    and applying them to the internal state created from [cctxt], [config],
-    [chain_id] and [constants]; each new proposal can produce a nonce, to be stored
-    in a nonce file location, facilitating the nonce revelation process. *)
+(** [start_revelation_worker cctxt ~extra_nodes ~cache config chain_id constants
+    block_stream] represents the continuous process of receiving new proposal
+    from [block_stream] and applying them to the internal state created from
+    [cctxt], [config], [chain_id] and [constants]; each new proposal can produce
+    a nonce, to be stored in a nonce file location, facilitating the nonce
+    revelation process. *)
 val start_revelation_worker :
   Protocol_client_context.full ->
+  extra_nodes:Protocol_client_context.full list ->
+  cache:Baking_state_types.block_info Baking_cache.Block_cache.t ->
   Baking_configuration.nonce_config ->
   Chain_id.t ->
   Constants.t ->
   Baking_state_types.proposal Lwt_stream.t ->
-  Lwt_canceler.t Lwt.t
+  Lwt_canceler.t tzresult Lwt.t
