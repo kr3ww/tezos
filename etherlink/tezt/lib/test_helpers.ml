@@ -561,7 +561,8 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
         (fun account -> account.Eth_account.address)
         (Array.to_list Eth_account.bootstrap_accounts))
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?tez_bootstrap_contracts ?michelson_runtime_chain_id ?(sequencer_keys = [])
+    ?tez_bootstrap_contracts ?michelson_runtime_chain_id
+    ?(time_between_blocks = Evm_node.Nothing) ?(sequencer_keys = [])
     ?with_runtimes () =
   let patch_config =
     Option.map
@@ -641,7 +642,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
   let () = Account.write Constant.all_secret_keys ~base_dir:wallet_dir in
   let sequencer_config : Evm_node.sequencer_config =
     {
-      time_between_blocks = Some Nothing;
+      time_between_blocks = Some time_between_blocks;
       genesis_timestamp;
       max_number_of_chunks = None;
       wallet_dir = Some wallet_dir;
@@ -803,6 +804,7 @@ type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
     ?tx_queue_tx_per_addr_limit ~title ?eth_bootstrap_accounts
     ?tez_bootstrap_accounts ?tez_bootstrap_contracts ?michelson_runtime_chain_id
+    ?(time_between_blocks = Evm_node.Nothing) ?(additional_uses = [])
     ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags
     ?patch_config ?fail_on_divergence ?websockets ?genesis_timestamp
     ?(sequencer_keys = [Constant.bootstrap1]) ?with_runtimes body =
@@ -819,11 +821,12 @@ let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
     ~uses_client
     ~uses_node:false
     ~uses:
-      [
-        Constant.octez_evm_node;
-        Constant.WASM.evm_kernel;
-        Constant.smart_rollup_installer;
-      ]
+      ([
+         Constant.octez_evm_node;
+         Constant.WASM.evm_kernel;
+         Constant.smart_rollup_installer;
+       ]
+      @ additional_uses)
   @@ fun () ->
   let* sandbox =
     init_sequencer_sandbox
@@ -840,6 +843,7 @@ let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
       ?tez_bootstrap_accounts
       ?tez_bootstrap_contracts
       ?michelson_runtime_chain_id
+      ~time_between_blocks
       ~sequencer_keys
       ()
   in
