@@ -1507,7 +1507,7 @@ node_da_fees:
          Either a plain UTF8 string, or a sequence of bytes for strings that contain invalid
          byte sequences. */
       string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
-  
+
 patched_sequencer_key:
   description: patched state with sequencer key {pk} ({pkh})
   level: warning
@@ -1528,7 +1528,7 @@ patched_sequencer_key:
          Either a plain UTF8 string, or a sequence of bytes for strings that contain invalid
          byte sequences. */
       string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
-  
+
 patched_state:
   description: key {key} successfully patched, starting from level {level}
   level: warning
