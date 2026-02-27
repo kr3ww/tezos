@@ -29,12 +29,11 @@ let check_kernel_version ~evm_node ~equal expected =
       ~error_msg:"Expected kernelVersion to be different than %R" ;
   return kernel_version
 
-let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
-    ?bootstrap_contracts ?genesis_timestamp
+let register_tezlink_only_test ~title ~tags ?(kernel = Kernel.Latest)
+    ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
-    ?max_blueprints_catchup ?max_blueprints_lag ?catchup_cooldown
-    ?(kernels = [Kernel.Latest]) ?(wait_for_valid_block = true) scenario
-    protocols =
+    ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
+    ?catchup_cooldown scenario protocols =
   (* Most of the RPCs tezt tests are RPC that are enable on a real Tezos protocol.
        Now that block 0 and 1 are set on protocol Zero and Genesis, we produce two
        blocks to skip the two first blocks. *)
@@ -54,7 +53,7 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
   in
   register_all
     ~__FILE__
-    ~kernels
+    ~kernels:[kernel]
     ~title
     ~tags:("tezlink" :: tags)
     ~l2_setups:
@@ -81,7 +80,7 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
-    ?catchup_cooldown scenario =
+    ?catchup_cooldown scenario protocols =
   let scenario setup protocol =
     let* () =
       if wait_for_valid_block then
@@ -116,6 +115,7 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ~enable_multichain:false
     ~instant_confirmations:false
     scenario
+    protocols
 
 let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
     ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
@@ -125,7 +125,7 @@ let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
   register_tezlink_only_test
     ~title:(title ^ " (tezlink)")
     ~tags
-    ~kernels:[kernel]
+    ~kernel
     ?bootstrap_accounts
     ?bootstrap_contracts
     ?genesis_timestamp
