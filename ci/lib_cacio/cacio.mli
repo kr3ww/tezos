@@ -70,6 +70,10 @@ type job
       This includes the [trigger] job for pipelines that have one.
     - [Immediate]: same as [Auto], but do not wait for the [trigger] job.
     - [Manual]: the job can be triggered manually once all of its dependencies succeed.
+    - [Auto_with_manual_fallback]: like [Auto] when the job's conditions are met
+      (e.g. files in [only_if_changed] are modified), but falls back to [Manual]
+      when they are not. This allows a job to run automatically when relevant,
+      while still being triggerable on demand in any pipeline.
 
     If a job [dep] with trigger [Manual]
     is needed by a job with trigger [Auto],
@@ -84,7 +88,7 @@ type job
     and if all those other jobs have trigger [Manual],
     [dep] is added with trigger [Manual].
     Otherwise it is added with trigger [Auto]. *)
-type trigger = Auto | Immediate | Manual
+type trigger = Auto | Immediate | Manual | Auto_with_manual_fallback
 
 (** Memoize a function.
 

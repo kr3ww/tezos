@@ -108,7 +108,7 @@ let register () =
       (Auto, job_check_riscv_kernels);
       (Immediate, job_audit_riscv_deps);
       (Auto, job_test_kernels);
-      (Auto, job_build_kernels);
+      (Auto_with_manual_fallback, job_build_kernels);
     ] ;
   CI.register_schedule_extended_test_jobs
     [

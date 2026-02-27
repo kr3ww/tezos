@@ -212,7 +212,7 @@ type job = {
   services : Gitlab_ci.Types.service list option;
 }
 
-type trigger = Auto | Immediate | Manual
+type trigger = Auto | Immediate | Manual | Auto_with_manual_fallback
 
 let fresh_uid =
   let last = ref (-1) in
@@ -404,13 +404,24 @@ let fix_graph (graph : job_graph) : fixed_job_graph =
                 let merge_triggers a b =
                   match (a, b) with
                   | Manual, Manual -> Manual
-                  | Immediate, (Auto | Immediate | Manual)
-                  | (Auto | Manual), Immediate ->
+                  | ( Auto_with_manual_fallback,
+                      (Manual | Auto_with_manual_fallback) )
+                  | Manual, Auto_with_manual_fallback ->
+                      Auto_with_manual_fallback
+                  | ( Immediate,
+                      (Auto | Immediate | Manual | Auto_with_manual_fallback) )
+                  | (Auto | Manual | Auto_with_manual_fallback), Immediate ->
                       Immediate
                   | Auto, (Auto | Manual) | Manual, Auto ->
                       (* If a job is supposed to run automatically,
                          its dependencies must run automatically as well. *)
                       Auto
+                  | Auto_with_manual_fallback, Auto
+                  | Auto, Auto_with_manual_fallback ->
+                      (* [Auto_with_manual_fallback] is a superset of [Auto]:
+                         the job runs automatically when conditions are met,
+                         and can be triggered manually otherwise. *)
+                      Auto_with_manual_fallback
                 in
                 let initial_trigger =
                   match trigger with
@@ -463,7 +474,7 @@ let add_dependency_on_job_trigger (job_trigger : Tezos_ci.tezos_job)
   Fun.flip UID_map.map graph @@ fun node ->
   match node.trigger with
   | Immediate | Manual -> node
-  | Auto ->
+  | Auto | Auto_with_manual_fallback ->
       let job =
         {
           node.job with
@@ -577,13 +588,28 @@ let convert_graph ?(interruptible_pipeline = true)
               let rules =
                 let when_ : Gitlab_ci.Types.when_ option =
                   match trigger with
-                  | Auto | Immediate -> None
+                  | Auto | Immediate | Auto_with_manual_fallback -> None
                   | Manual -> Some Manual
                 in
                 let condition =
                   if with_condition then only_if else Condition.true_
                 in
-                Condition.encode ?when_ condition
+                let rules = Condition.encode ?when_ condition in
+                match trigger with
+                | Auto_with_manual_fallback -> (
+                    (* Append a manual fallback rule so that the job appears
+                       in the pipeline even when its conditions are not met. *)
+                    let manual_fallback =
+                      Gitlab_ci.Util.job_rule ~when_:Manual ()
+                    in
+                    match rules with
+                    | None ->
+                        (* The condition is always true (e.g. [~force:true]),
+                           so the job already runs automatically in all cases.
+                           No need for a manual fallback. *)
+                        None
+                    | Some rules -> Some (rules @ [manual_fallback]))
+                | _ -> rules
               in
               let interruptible_stage =
                 match stage with
@@ -1258,7 +1284,15 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
     before_merging_jobs := jobs @ !before_merging_jobs
 
   let register_merge_train_jobs jobs =
-    merge_train_jobs := jobs @ !merge_train_jobs
+    (* [Auto_with_manual_fallback] is promoted to [Auto] in merge train
+       pipelines: there is no point in offering a manual fallback there. *)
+    let promote (trigger, job) =
+      let trigger =
+        match trigger with Auto_with_manual_fallback -> Auto | t -> t
+      in
+      (trigger, job)
+    in
+    merge_train_jobs := List.map promote jobs @ !merge_train_jobs
 
   let register_merge_request_jobs jobs =
     register_before_merging_jobs jobs ;

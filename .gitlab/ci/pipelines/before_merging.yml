@@ -2000,6 +2000,8 @@ oc.build_kernels:
     - tezt/**/*
     - tzt_reference_test_suite/**/*
     when: on_success
+  - when: manual
+    allow_failure: true
   needs:
   - trigger
   dependencies: []
