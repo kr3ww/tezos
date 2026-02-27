@@ -3,6 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+pub use crate::journal::JournalInner;
 use crate::{
     inspectors::EtherlinkInspector, journal::Journal,
     precompiles::send_outbox_message::Withdrawal,

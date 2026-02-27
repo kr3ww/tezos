@@ -7,7 +7,7 @@ use revm::{
     bytecode::Bytecode,
     context::{
         journaled_state::{account::JournaledAccount, AccountInfoLoad, JournalLoadError},
-        JournalInner,
+        JournalInner as RevmJournalInner,
     },
     context_interface::{
         context::{SStoreResult, SelfDestructResult, StateLoad},
@@ -44,6 +44,35 @@ pub struct PrecompileStateChanges {
     pub sequencer_key_change: Option<SequencerKeyChange>,
 }
 
+/// The inner journal state: REVM journal + Etherlink layered state.
+///
+/// This is the part of [`Journal`] that can be extracted and shared
+/// across runtimes during a CRAC (Cross-Runtime Atomic Call). It
+/// contains everything except the database reference.
+#[derive(Debug, PartialEq, Eq)]
+pub struct JournalInner {
+    /// REVM inner journal state.
+    revm: RevmJournalInner<JournalEntry>,
+    /// Layered state for state changes not managed by REVM
+    /// (i.e. induced by Etherlink-specific precompiles)
+    layered_state: LayeredState,
+}
+
+impl JournalInner {
+    pub fn new() -> Self {
+        Self {
+            revm: RevmJournalInner::new(),
+            layered_state: LayeredState::new(),
+        }
+    }
+}
+
+impl Default for JournalInner {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 /// A journal of state changes internal to the EVM
 ///
 /// On each additional call, the depth of the journaled state is increased (`depth`) and a new journal is added.
@@ -54,12 +83,14 @@ pub struct Journal<DB> {
     /// Database
     pub database: DB,
 
-    /// Layered state for state changes not managed by REVM
-    /// (i.e. induced by Etherlink-specific precompiles)
-    pub layered_state: LayeredState,
-
     /// Inner journal state.
-    pub inner: JournalInner<JournalEntry>,
+    pub inner: JournalInner,
+}
+
+impl<DB> Journal<DB> {
+    pub fn new_with_inner(database: DB, inner: JournalInner) -> Journal<DB> {
+        Self { database, inner }
+    }
 }
 
 /// The implementation is only calling the underline REVM object which is the same as the REVM journal one.
@@ -75,7 +106,6 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
     fn new(database: DB) -> Journal<DB> {
         Self {
             inner: JournalInner::new(),
-            layered_state: LayeredState::new(),
             database,
         }
     }
@@ -108,6 +138,7 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         JournalLoadError<<Self::Database as Database>::Error>,
     > {
         self.inner
+            .revm
             .sload(&mut self.database, address, key, skip_cold_load)
     }
 
@@ -133,19 +164,20 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         JournalLoadError<<Self::Database as Database>::Error>,
     > {
         self.inner
+            .revm
             .sstore(&mut self.database, address, key, value, skip_cold_load)
     }
 
     fn tload(&mut self, address: Address, key: StorageKey) -> StorageValue {
-        self.inner.tload(address, key)
+        self.inner.revm.tload(address, key)
     }
 
     fn tstore(&mut self, address: Address, key: StorageKey, value: StorageValue) {
-        self.inner.tstore(address, key, value)
+        self.inner.revm.tstore(address, key, value)
     }
 
     fn log(&mut self, log: Log) {
-        self.inner.log(log)
+        self.inner.revm.log(log)
     }
 
     fn selfdestruct(
@@ -155,33 +187,35 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         skip_cold_load: bool,
     ) -> Result<StateLoad<SelfDestructResult>, JournalLoadError<DB::Error>> {
         self.inner
+            .revm
             .selfdestruct(&mut self.database, address, target, skip_cold_load)
     }
 
     fn warm_coinbase_account(&mut self, address: Address) {
-        self.inner.warm_addresses.set_coinbase(address);
+        self.inner.revm.warm_addresses.set_coinbase(address);
     }
 
     fn warm_precompiles(&mut self, precompiles: HashSet<Address>) {
         self.inner
+            .revm
             .warm_addresses
             .set_precompile_addresses(precompiles);
     }
 
     #[inline]
     fn precompile_addresses(&self) -> &HashSet<Address> {
-        self.inner.warm_addresses.precompiles()
+        self.inner.revm.warm_addresses.precompiles()
     }
 
     /// Returns call depth.
     #[inline]
     fn depth(&self) -> usize {
-        self.inner.depth
+        self.inner.revm.depth
     }
 
     #[inline]
     fn set_spec_id(&mut self, spec_id: SpecId) {
-        self.inner.spec = spec_id;
+        self.inner.revm.spec = spec_id;
     }
 
     #[inline]
@@ -191,7 +225,9 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         to: Address,
         balance: U256,
     ) -> Result<Option<TransferError>, DB::Error> {
-        self.inner.transfer(&mut self.database, from, to, balance)
+        self.inner
+            .revm
+            .transfer(&mut self.database, from, to, balance)
     }
 
     #[inline]
@@ -201,12 +237,12 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         to: Address,
         balance: U256,
     ) -> Option<TransferError> {
-        self.inner.transfer_loaded(from, to, balance)
+        self.inner.revm.transfer_loaded(from, to, balance)
     }
 
     #[inline]
     fn touch_account(&mut self, address: Address) {
-        self.inner.touch(address);
+        self.inner.revm.touch(address);
     }
 
     #[inline]
@@ -217,6 +253,7 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         bump_nonce: bool,
     ) {
         self.inner
+            .revm
             .caller_accounting_journal_entry(address, old_balance, bump_nonce);
     }
 
@@ -228,13 +265,14 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         balance: U256,
     ) -> Result<(), <Self::Database as Database>::Error> {
         self.inner
+            .revm
             .balance_incr(&mut self.database, address, balance)
     }
 
     /// Increments the nonce of the account.
     #[inline]
     fn nonce_bump_journal_entry(&mut self, address: Address) {
-        self.inner.nonce_bump_journal_entry(address)
+        self.inner.revm.nonce_bump_journal_entry(address)
     }
 
     #[inline]
@@ -242,7 +280,7 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         &mut self,
         address: Address,
     ) -> Result<StateLoad<&Account>, DB::Error> {
-        self.inner.load_account(&mut self.database, address)
+        self.inner.revm.load_account(&mut self.database, address)
     }
 
     #[inline]
@@ -250,7 +288,7 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         &mut self,
         address: Address,
     ) -> Result<StateLoad<&Account>, DB::Error> {
-        self.inner.load_code(&mut self.database, address)
+        self.inner.revm.load_code(&mut self.database, address)
     }
 
     #[inline]
@@ -259,32 +297,33 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         address: Address,
     ) -> Result<StateLoad<AccountLoad>, DB::Error> {
         self.inner
+            .revm
             .load_account_delegated(&mut self.database, address)
     }
 
     #[inline]
     fn checkpoint(&mut self) -> JournalCheckpoint {
-        self.layered_state.checkpoint();
-        self.inner.checkpoint()
+        self.inner.layered_state.checkpoint();
+        self.inner.revm.checkpoint()
     }
 
     #[inline]
     fn checkpoint_commit(&mut self) {
-        self.layered_state.checkpoint_commit();
-        self.inner.checkpoint_commit()
+        self.inner.layered_state.checkpoint_commit();
+        self.inner.revm.checkpoint_commit()
     }
 
     #[inline]
     fn checkpoint_revert(&mut self, checkpoint: JournalCheckpoint) {
         // Following the doc of REVM it's safe to consider that `checkpoint` is always the latest created.
         // https://github.com/bluealloy/revm/blob/a8916288952ca65ead1b0fd7aae20341e396b1c6/crates/context/src/journal/inner.rs#L465
-        self.layered_state.checkpoint_revert();
-        self.inner.checkpoint_revert(checkpoint)
+        self.inner.layered_state.checkpoint_revert();
+        self.inner.revm.checkpoint_revert(checkpoint)
     }
 
     #[inline]
     fn set_code_with_hash(&mut self, address: Address, code: Bytecode, hash: B256) {
-        self.inner.set_code_with_hash(address, code, hash);
+        self.inner.revm.set_code_with_hash(address, code, hash);
     }
 
     #[inline]
@@ -296,29 +335,30 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         spec_id: SpecId,
     ) -> Result<JournalCheckpoint, TransferError> {
         self.inner
+            .revm
             .create_account_checkpoint(caller, address, balance, spec_id)
     }
 
     #[inline]
     fn take_logs(&mut self) -> Vec<Log> {
-        self.inner.take_logs()
+        self.inner.revm.take_logs()
     }
 
     #[inline]
     fn commit_tx(&mut self) {
-        self.inner.commit_tx()
+        self.inner.revm.commit_tx()
     }
 
     #[inline]
     fn discard_tx(&mut self) {
-        self.inner.discard_tx();
+        self.inner.revm.discard_tx();
     }
 
     /// Clear current journal resetting it to initial state and return changes state.
     #[inline]
     fn finalize(&mut self) -> Self::State {
-        self.database.commit(self.layered_state.finalize());
-        self.inner.finalize()
+        self.database.commit(self.inner.layered_state.finalize());
+        self.inner.revm.finalize()
     }
 
     fn load_account_info_skip_cold_load(
@@ -328,8 +368,9 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         skip_cold_load: bool,
     ) -> Result<AccountInfoLoad<'_>, JournalLoadError<<Self::Database as Database>::Error>>
     {
-        let spec = self.inner.spec;
+        let spec = self.inner.revm.spec;
         self.inner
+            .revm
             .load_account_optional(&mut self.database, address, load_code, skip_cold_load)
             .map(|a| {
                 AccountInfoLoad::new(
@@ -342,12 +383,12 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
 
     #[inline]
     fn logs(&self) -> &[Log] {
-        &self.inner.logs
+        &self.inner.revm.logs
     }
 
     #[inline]
     fn warm_access_list(&mut self, access_list: HashMap<Address, HashSet<StorageKey>>) {
-        self.inner.warm_addresses.set_access_list(access_list)
+        self.inner.revm.warm_addresses.set_access_list(access_list)
     }
 
     #[inline]
@@ -355,7 +396,7 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
         &mut self,
         address: Address,
     ) -> Result<StateLoad<&Account>, <Self::Database as Database>::Error> {
-        self.inner.load_code(&mut self.database, address)
+        self.inner.revm.load_code(&mut self.database, address)
     }
 
     #[inline]
@@ -366,6 +407,7 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
     ) -> Result<StateLoad<Self::JournaledAccount<'_>>, <Self::Database as Database>::Error>
     {
         self.inner
+            .revm
             .load_account_mut_optional(&mut self.database, address, skip_cold_load)
             .map_err(JournalLoadError::unwrap_db_error)
     }
@@ -378,6 +420,7 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
     ) -> Result<StateLoad<Self::JournaledAccount<'_>>, <Self::Database as Database>::Error>
     {
         self.inner
+            .revm
             .load_account_mut_optional_code(&mut self.database, address, load_code, false)
             .map_err(JournalLoadError::unwrap_db_error)
     }
@@ -386,17 +429,17 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
 impl<DB> JournalExt for Journal<DB> {
     #[inline]
     fn journal(&self) -> &[JournalEntry] {
-        &self.inner.journal
+        &self.inner.revm.journal
     }
 
     #[inline]
     fn evm_state(&self) -> &EvmState {
-        &self.inner.state
+        &self.inner.revm.state
     }
 
     #[inline]
     fn evm_state_mut(&mut self) -> &mut EvmState {
-        &mut self.inner.state
+        &mut self.inner.revm.state
     }
 }
 
@@ -404,7 +447,8 @@ impl<DB: DatabasePrecompileStateChanges> Journal<DB> {
     pub fn get_and_increment_global_counter(
         &mut self,
     ) -> Result<U256, CustomPrecompileError> {
-        self.layered_state
+        self.inner
+            .layered_state
             .get_and_increment_global_counter(&self.database)
     }
 
@@ -414,7 +458,7 @@ impl<DB: DatabasePrecompileStateChanges> Journal<DB> {
         owner: Address,
         amount: U256,
     ) -> Result<(), CustomPrecompileError> {
-        self.layered_state.ticket_balance_add(
+        self.inner.layered_state.ticket_balance_add(
             &ticket_hash,
             &owner,
             amount,
@@ -428,7 +472,7 @@ impl<DB: DatabasePrecompileStateChanges> Journal<DB> {
         owner: Address,
         amount: U256,
     ) -> Result<(), CustomPrecompileError> {
-        self.layered_state.ticket_balance_remove(
+        self.inner.layered_state.ticket_balance_remove(
             &ticket_hash,
             &owner,
             amount,
@@ -440,23 +484,24 @@ impl<DB: DatabasePrecompileStateChanges> Journal<DB> {
         &mut self,
         deposit_id: U256,
     ) -> Result<(), CustomPrecompileError> {
-        self.layered_state
+        self.inner
+            .layered_state
             .remove_deposit(&deposit_id, &self.database)
     }
 
     pub fn queue_deposit(&mut self, deposit: FaDepositWithProxy, deposit_id: U256) {
-        self.layered_state.queue_deposit(deposit, deposit_id)
+        self.inner.layered_state.queue_deposit(deposit, deposit_id)
     }
 
     pub fn push_withdrawal(&mut self, withdrawal: Withdrawal) {
-        self.layered_state.push_withdrawal(withdrawal)
+        self.inner.layered_state.push_withdrawal(withdrawal)
     }
 
     pub fn find_deposit_in_queue(
         &self,
         deposit_id: &U256,
     ) -> Result<FaDepositWithProxy, CustomPrecompileError> {
-        if self.layered_state.is_deposit_removed(deposit_id) {
+        if self.inner.layered_state.is_deposit_removed(deposit_id) {
             return Err(CustomPrecompileError::Revert(
                 "Deposit removed in layered state".to_string(),
             ));
@@ -465,10 +510,10 @@ impl<DB: DatabasePrecompileStateChanges> Journal<DB> {
     }
 
     pub fn store_sequencer_key_change(&mut self, upgrade: SequencerKeyChange) {
-        self.layered_state.store_sequencer_key_change(upgrade)
+        self.inner.layered_state.store_sequencer_key_change(upgrade)
     }
 
     pub fn log(&mut self, log: Log) {
-        self.inner.log(log)
+        self.inner.revm.log(log)
     }
 }
