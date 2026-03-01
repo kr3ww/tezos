@@ -91,6 +91,37 @@ type fee_parameter = {
   burn_cap : Tez.t;
 }
 
+(* Tezlink exposes a custom RPC to retrieve the DA fee per byte (in mutez).
+   On L1, this RPC does not exist so the call will fail gracefully. *)
+let da_fee_per_byte_rpc =
+  Environment.RPC_service.get_service
+    ~description:"DA fee per byte in mutez"
+    ~query:Environment.RPC_query.empty
+    ~output:Data_encoding.int64
+    Environment.RPC_path.(open_root / "context" / "da_fee_per_byte")
+
+(** [fee_parameter_with_da_fee cctxt ~chain ~block fee_parameter] queries
+    the node for the DA fee per byte. If the RPC succeeds (Tezlink node),
+    [minimal_nanotez_per_byte] is overridden with the DA fee converted to
+    nanotez. If the RPC fails (L1 node), [fee_parameter] is returned
+    unchanged. *)
+let fee_parameter_with_da_fee (cctxt : #Protocol_client_context.full) ~chain
+    ~block fee_parameter =
+  let open Lwt_result_syntax in
+  let*! result =
+    Environment.RPC_context.make_call0
+      da_fee_per_byte_rpc
+      cctxt
+      (chain, block)
+      ()
+      ()
+  in
+  match result with
+  | Ok da_fee_mutez ->
+      let da_fee_nanotez = Q.mul (Q.of_int64 da_fee_mutez) (Q.of_int 1000) in
+      return {fee_parameter with minimal_nanotez_per_byte = da_fee_nanotez}
+  | Error _ -> return fee_parameter
+
 (* Rounding up (see Z.cdiv) *)
 let z_mutez_of_q_nanotez (ntz : Q.t) =
   let q_mutez = Q.div ntz (Q.of_int 1000) in
@@ -1474,6 +1505,9 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     tzresult
     Lwt.t =
   let open Lwt_result_syntax in
+  let* fee_parameter =
+    fee_parameter_with_da_fee cctxt ~chain ~block fee_parameter
+  in
   let* counter =
     match counter with
     | None ->
