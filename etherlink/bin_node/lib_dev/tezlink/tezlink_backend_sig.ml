@@ -91,6 +91,8 @@ module type S = sig
     tzresult
     Lwt.t
 
+  val da_fee_per_byte : [`Main] -> block_param -> int64 tzresult Lwt.t
+
   val simulate_operation :
     chain_id:Chain_id.t ->
     skip_signature:bool ->

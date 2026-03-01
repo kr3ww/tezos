@@ -134,6 +134,14 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
         return_some (Z.of_int64 info.nonce)
     | None -> return_none
 
+  let da_fee_per_byte _chain block =
+    let open Lwt_result_syntax in
+    on_head_block block @@ fun state ->
+    let* z =
+      Tezlink_durable_storage.da_fee_per_byte_mutez (Backend.read state)
+    in
+    return (Z.to_int64 z)
+
   let big_map_get _chain _block _id _key_hash =
     failwith "Not Implemented Yet (%s)" __LOC__
 

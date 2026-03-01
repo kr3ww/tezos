@@ -193,6 +193,12 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
     let `Main = chain in
     Tezlink_durable_storage.counter (read ~block) ~data_model c
 
+  let da_fee_per_byte chain block =
+    let open Lwt_result_syntax in
+    let `Main = chain in
+    let* z = Tezlink_durable_storage.da_fee_per_byte_mutez (read ~block) in
+    return (Z.to_int64 z)
+
   let big_map_get chain block id key_hash =
     let `Main = chain in
     Tezlink_durable_storage.big_map_get (read ~block) id key_hash
