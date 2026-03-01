@@ -420,6 +420,12 @@ let build_block_static_directory ~l2_chain_id
          let*? block = check_block block in
          Backend.constants chain block)
   |> register
+       ~service:Tezos_services.da_fee_per_byte
+       ~impl:(fun (((), chain), block) () () ->
+         let*? chain = check_chain chain in
+         let*? block = check_block block in
+         Backend.da_fee_per_byte chain block)
+  |> register
        ~service:Tezos_services.expected_issuance
        ~impl:(fun (((), chain), block) () () ->
          let*? chain = check_chain chain in

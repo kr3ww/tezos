@@ -992,6 +992,20 @@ module Big_map = struct
     import_service_with_arg service
 end
 
+let da_fee_per_byte :
+    ( [`GET],
+      tezlink_rpc_context,
+      tezlink_rpc_context,
+      unit,
+      unit,
+      int64 )
+    Tezos_rpc.Service.t =
+  Tezos_rpc.Service.get_service
+    ~description:"Returns the current DA fee per byte in mutez."
+    ~query:Tezos_rpc.Query.empty
+    ~output:Data_encoding.int64
+    Tezos_rpc.Path.(open_root / "context" / "da_fee_per_byte")
+
 module Forge = struct
   let operations :
       ( [`POST],
