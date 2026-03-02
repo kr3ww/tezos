@@ -81,6 +81,8 @@ fn read_sequencer_pool_address(host: &impl Runtime) -> Option<primitive_types::H
 }
 
 impl RuntimeInterface for EthereumRuntime {
+    type Journal = revm_etherlink::journal::EvmJournalState;
+
     fn generate_alias<Host: Runtime>(
         &self,
         registry: &impl Registry,

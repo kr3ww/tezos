@@ -654,6 +654,8 @@ mod test {
         pub(crate) struct MockTezosRuntime;
 
         impl RuntimeInterface for MockTezosRuntime {
+            type Journal = ();
+
             fn generate_alias<Host: Runtime>(
                 &self,
                 _registry: &impl RegistryTrait,

@@ -105,6 +105,8 @@ pub trait Registry {
 }
 
 pub trait RuntimeInterface {
+    type Journal: Journal;
+
     /// Generate an alias address for a native address in this runtime.
     ///
     /// This function creates an alias that allows the native address to receive

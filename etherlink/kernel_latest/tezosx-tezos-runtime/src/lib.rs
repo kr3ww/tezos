@@ -71,6 +71,8 @@ fn decode_cross_runtime_parameters(
 }
 
 impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
+    type Journal = ();
+
     fn generate_alias<Host: Runtime>(
         &self,
         _registry: &impl tezosx_interfaces::Registry,
