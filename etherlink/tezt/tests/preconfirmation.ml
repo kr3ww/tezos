@@ -36,7 +36,23 @@ let register_sandbox_with_observer ?sequencer_keys ?node_setup ~title ~tags body
       ]
   @@ fun () ->
   let* sandbox = init_sequencer_sandbox ?sequencer_keys ?node_setup () in
-  let* observer = Setup.run_new_observer_node ~sc_rollup_node:None sandbox in
+  let observer_node_setup =
+    let base = Option.value ~default:(Evm_node.make_setup ()) node_setup in
+    let patch = Option.value ~default:Fun.id base.Evm_node.patch_config in
+    {
+      base with
+      patch_config =
+        Some
+          (fun json ->
+            json |> patch |> Evm_node.patch_config_fail_on_divergence);
+    }
+  in
+  let* observer =
+    Setup.run_new_observer_node
+      ~sc_rollup_node:None
+      ~node_setup:observer_node_setup
+      sandbox
+  in
   let* _ = Evm_node.wait_for_ready sandbox in
   let* _ = Evm_node.wait_for_ready observer in
   body {sandbox; observer}
@@ -224,7 +240,13 @@ let test_multiple_transactions_comparison () =
     init_sequencer_sandbox ~sequencer_keys:[Constant.bootstrap1] ()
   in
   let* observer_preconfirm =
-    Setup.run_new_observer_node ~sc_rollup_node:None sandbox_preconfirm
+    Setup.run_new_observer_node
+      ~sc_rollup_node:None
+      ~node_setup:
+        (Evm_node.make_setup
+           ~patch_config:Evm_node.patch_config_fail_on_divergence
+           ())
+      sandbox_preconfirm
   in
   let* () = setup_experimental_feature sandbox_preconfirm observer_preconfirm in
   let* rpc_observer_node_preconfirm =

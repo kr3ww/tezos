@@ -68,18 +68,14 @@ val setup_l1_contracts :
 (** [run_new_rpc_endpoint node] starts a new rpc node following the setup. *)
 val run_new_rpc_endpoint : Evm_node.t -> Evm_node.t Lwt.t
 
-(**[run_new_observer_node ~sc_rollup_node node] starts a new observer following
-   the setup. *)
+(**[run_new_observer_node ~sc_rollup_node evm_node] starts a new
+   observer following the setup. When [node_setup] is provided it is
+   used as the base configuration; By default [initial_kernel],
+   [preimages_dir]) are derived from [evm_node]. *)
 val run_new_observer_node :
-  ?finalized_view:bool ->
-  ?patch_config:(Tezt_wrapper.JSON.t -> Tezt_wrapper.JSON.t) ->
-  ?fail_on_divergence:bool ->
   sc_rollup_node:Sc_rollup_node.t option ->
-  ?rpc_server:Evm_node.rpc_server ->
-  ?websockets:bool ->
-  ?history_mode:Evm_node.history_mode ->
-  ?tx_queue:tx_queue_config ->
-  ?l2_chain:Evm_node.l2_setup ->
+  ?sandbox:bool ->
+  ?node_setup:Evm_node.node_setup ->
   Evm_node.t ->
   Evm_node.t Lwt.t
 

@@ -197,70 +197,31 @@ let observer_counter =
   (* Counter used to give unique names to config files used by observers *)
   ref 0
 
-let run_new_observer_node ?(finalized_view = false) ?(patch_config = Fun.id)
-    ?(fail_on_divergence = true) ~sc_rollup_node ?rpc_server ?websockets
-    ?history_mode ?tx_queue ?l2_chain evm_node =
+let next_config_file () =
   let config_file = Temp.file (sf "config-%d.json" !observer_counter) in
   incr observer_counter ;
-  let patch_config =
-    if finalized_view then
-      JSON.(
-        fun json ->
-          put
-            ("finalized_view", annotate ~origin:"" (`Bool true))
-            (patch_config json))
-    else patch_config
-  in
-  let patch_config =
-    match rpc_server with
-    | None -> patch_config
-    | _ ->
-        fun c ->
-          Evm_node.patch_config_with_experimental_feature
-            ?l2_chains:
-              (match l2_chain with
-              | None -> None
-              | Some l2_chain -> Some [l2_chain])
-            ?rpc_server
-            ()
-          @@ patch_config c
-  in
-  let patch_config =
-   fun json ->
-    JSON.update
-      "observer"
-      (fun obs ->
-        let obs =
-          if JSON.is_null obs then JSON.parse ~origin:"" "{}" else obs
-        in
-        JSON.put
-          ( "fail_on_divergence",
-            JSON.annotate ~origin:"" (`Bool fail_on_divergence) )
-          obs)
-      (patch_config json)
+  config_file
+
+let run_new_observer_node ~sc_rollup_node ?(sandbox = false) ?node_setup
+    evm_node =
+  let node_setup =
+    match node_setup with
+    | Some node_setup -> node_setup
+    | None ->
+        Evm_node.(
+          make_setup
+            ~config_file:(next_config_file ())
+            ?initial_kernel:(initial_kernel evm_node)
+            ~preimages_dir:(preimages_dir evm_node)
+            ())
   in
   let observer_mode =
     Evm_node.Observer
       {
         rollup_node_endpoint = Option.map Sc_rollup_node.endpoint sc_rollup_node;
         evm_node_endpoint = Evm_node.endpoint evm_node;
+        sandbox;
       }
-  in
-  let node_setup =
-    Evm_node.make_setup
-      ~config_file
-      ?history_mode
-      ?websockets
-      ?initial_kernel:(Evm_node.initial_kernel evm_node)
-      ~preimages_dir:(Evm_node.preimages_dir evm_node)
-      ?tx_queue_max_lifespan:
-        (Option.map (fun tx_queue -> tx_queue.max_lifespan) tx_queue)
-      ?tx_queue_max_size:
-        (Option.map (fun tx_queue -> tx_queue.max_size) tx_queue)
-      ?tx_queue_tx_per_addr_limit:
-        (Option.map (fun tx_queue -> tx_queue.tx_per_addr_limit) tx_queue)
-      ~patch_config
-      ()
   in
   let* observer =
     Evm_node.init ~node_setup ~mode:observer_mode ~end_test_on_failure:true ()
@@ -808,12 +769,29 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
     Lwt_list.map_s
       (fun _l2 ->
         run_new_observer_node
-          ~patch_config:obs_patch_config
           ~sc_rollup_node:(Some sc_rollup_node)
-          ?rpc_server
-          ?websockets
-          ?history_mode
-          ?tx_queue
+          ~node_setup:
+            (Evm_node.make_setup
+               ?history_mode
+               ?websockets
+               ?tx_queue_max_lifespan:
+                 (Option.map (fun tx_queue -> tx_queue.max_lifespan) tx_queue)
+               ?tx_queue_max_size:
+                 (Option.map (fun tx_queue -> tx_queue.max_size) tx_queue)
+               ?tx_queue_tx_per_addr_limit:
+                 (Option.map
+                    (fun tx_queue -> tx_queue.tx_per_addr_limit)
+                    tx_queue)
+               ~patch_config:(fun json ->
+                 json |> obs_patch_config
+                 |> (match rpc_server with
+                    | None -> Fun.id
+                    | _ ->
+                        Evm_node.patch_config_with_experimental_feature
+                          ?rpc_server
+                          ())
+                 |> Evm_node.patch_config_fail_on_divergence)
+               ())
           sequencer)
       l2_chains
   in

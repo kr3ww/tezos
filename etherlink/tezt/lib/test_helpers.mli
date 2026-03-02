@@ -362,7 +362,6 @@ val register_sandbox_with_observer :
   ?common_node_setup:Evm_node.node_setup ->
   ?genesis_timestamp:Client.timestamp ->
   ?sequencer_keys:Account.key list ->
-  ?fail_on_divergence:bool ->
   ?sandbox_overwrite_setup:(Evm_node.node_setup -> Evm_node.node_setup) ->
   ?observer_overwrite_setup:(Evm_node.node_setup -> Evm_node.node_setup) ->
   title:string ->

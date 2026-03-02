@@ -737,7 +737,7 @@ type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 let register_sandbox_with_observer ~__FILE__ ?(uses_client = false)
     ?(kernel_setup = Evm_node.make_kernel_setup ())
     ?(common_node_setup = Evm_node.make_setup ()) ?genesis_timestamp
-    ?sequencer_keys ?fail_on_divergence ?(sandbox_overwrite_setup = Fun.id)
+    ?sequencer_keys ?(sandbox_overwrite_setup = Fun.id)
     ?(observer_overwrite_setup = Fun.id) ~title ~tags body =
   let tag_kernel, kernel_use =
     Kernel.to_uses_and_tags kernel_setup.Evm_node.kernel
@@ -771,8 +771,8 @@ let register_sandbox_with_observer ~__FILE__ ?(uses_client = false)
   let* observer =
     Setup.run_new_observer_node
       ~sc_rollup_node:None
-      ?patch_config:observer_setup.Evm_node.patch_config
-      ?fail_on_divergence
+      ~node_setup:observer_setup
+      ~sandbox:true
       sandbox
   in
   body {sandbox; observer}

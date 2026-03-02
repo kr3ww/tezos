@@ -501,6 +501,7 @@ let test_observer_reset =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint invalid_sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -519,6 +520,7 @@ let test_observer_reset =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint invalid_sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -2465,6 +2467,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -2735,6 +2738,7 @@ let test_get_balance_block_param =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -2830,6 +2834,7 @@ let test_get_block_by_number_block_param =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -5939,6 +5944,7 @@ let test_sequencer_upgrade =
            {
              rollup_node_endpoint = None;
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -6397,6 +6403,7 @@ let test_duplicate_sequencer_upgrade =
            {
              rollup_node_endpoint = None;
              evm_node_endpoint = Evm_node.endpoint new_sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -6482,7 +6489,13 @@ let test_sequencer_diverge =
 
   (* We start a new observer for the new sequencer and wait for it to catch-up *)
   let* observer_bis =
-    run_new_observer_node ~sc_rollup_node:(Some sc_rollup_node) sequencer_bis
+    run_new_observer_node
+      ~sc_rollup_node:(Some sc_rollup_node)
+      ~node_setup:
+        (Evm_node.make_setup
+           ~patch_config:Evm_node.patch_config_fail_on_divergence
+           ())
+      sequencer_bis
   in
   let* () = Evm_node.wait_for_blueprint_applied observer_bis 4 in
 
@@ -7252,7 +7265,8 @@ let test_preimages_endpoint =
   (* Prepares the observer without [preimages-dir], to force the use of
      preimages endpoint. *)
   let observer_mode evm_node_endpoint =
-    Evm_node.Observer {rollup_node_endpoint = None; evm_node_endpoint}
+    Evm_node.Observer
+      {rollup_node_endpoint = None; evm_node_endpoint; sandbox = false}
   in
   let new_observer =
     Evm_node.create ~mode:(observer_mode (Evm_node.endpoint new_sequencer)) ()
@@ -9994,8 +10008,13 @@ let test_finalized_view =
   @@ fun {sc_rollup_node; client; sequencer; _} _protocol ->
   let* finalized_observer =
     run_new_observer_node
-      ~finalized_view:true
       ~sc_rollup_node:(Some sc_rollup_node)
+      ~node_setup:
+        (Evm_node.make_setup
+           ~patch_config:(fun json ->
+             json |> Evm_node.patch_config_finalized_view
+             |> Evm_node.patch_config_fail_on_divergence)
+           ())
       sequencer
   in
   let p = Evm_node.wait_for_blueprint_applied finalized_observer 4 in
@@ -10075,8 +10094,13 @@ let test_finalized_view_forward_txn =
   (* Start a observer node with --finalized-view enabled *)
   let* finalized_observer =
     run_new_observer_node
-      ~finalized_view:true
       ~sc_rollup_node:(Some sc_rollup_node)
+      ~node_setup:
+        (Evm_node.make_setup
+           ~patch_config:(fun json ->
+             json |> Evm_node.patch_config_finalized_view
+             |> Evm_node.patch_config_fail_on_divergence)
+           ())
       sequencer
   in
   let* () = Evm_node.wait_for_blueprint_applied finalized_observer 0 in
@@ -11211,9 +11235,8 @@ let test_websocket_newPendingTransactions_event =
   @@ fun {sequencer; sc_rollup_node; _} _protocol ->
   let* observer =
     run_new_observer_node
-      ~finalized_view:false
       ~sc_rollup_node:(Some sc_rollup_node)
-      ~websockets:true
+      ~node_setup:(Evm_node.make_setup ~websockets:true ())
       sequencer
   in
   let* rpc_node = run_new_rpc_endpoint sequencer in
@@ -12701,6 +12724,7 @@ let test_observer_init_from_snapshot =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -13327,7 +13351,17 @@ let test_observer_divergence_fallback_on_instant_confirmations () =
               ~preconfirmation_stream_enabled:true
               ())
          ())
-    ~fail_on_divergence:false
+    ~observer_overwrite_setup:(fun ns ->
+      let patch = Option.value ~default:Fun.id ns.Evm_node.patch_config in
+      {
+        ns with
+        Evm_node.patch_config =
+          Some
+            (fun json ->
+              json |> patch
+              |> Evm_node.patch_config_fail_on_divergence
+                   ~fail_on_divergence:false);
+      })
     ~__FILE__
     ~tags:["observer"; "divergence"; "fallback"; "instant_confirmations"]
     ~title:
