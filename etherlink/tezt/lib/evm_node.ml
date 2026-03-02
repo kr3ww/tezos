@@ -28,9 +28,16 @@
 
 type time_between_blocks = Nothing | Time_between_blocks of float
 
-type history_mode = Archive | Rolling of int | Full of int
+type history_mode = Evm_node_config.history_mode =
+  | Archive
+  | Rolling of int
+  | Full of int
 
-type tez_contract = {address : string; path : string; initial_storage : string}
+type tez_contract = Evm_node_config.tez_contract = {
+  address : string;
+  path : string;
+  initial_storage : string;
+}
 
 (** Configuration shared by Sequencer, Sandbox, and Tezlink_sandbox modes. *)
 type sequencer_config = {
@@ -40,7 +47,7 @@ type sequencer_config = {
   wallet_dir : string option;
 }
 
-type l2_setup = {
+type l2_setup = Evm_node_config.l2_setup = {
   l2_chain_id : int;
   l2_chain_family : string;
   world_state_path : string option;
@@ -751,7 +758,8 @@ let make_setup ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     ?history_mode ?data_dir ?config_file ?rpc_addr ?rpc_port ?restricted_rpcs
     ?spawn_rpc ?(websockets = false) ?initial_kernel ?preimages_dir
     ?(private_rpc_port = Port.fresh ()) ?tx_queue_max_lifespan
-    ?tx_queue_max_size ?tx_queue_tx_per_addr_limit ?patch_config () =
+    ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
+    ?(patch_config = Evm_node_config.default_patch) () =
   let rpc_port = Option.value ~default:(Port.fresh ()) rpc_port in
   let name = Option.value ~default:(fresh_name ()) name in
   {
@@ -772,7 +780,7 @@ let make_setup ?(path = Uses.path Constant.octez_evm_node) ?name ?runner
     tx_queue_max_lifespan;
     tx_queue_max_size;
     tx_queue_tx_per_addr_limit;
-    patch_config;
+    patch_config = Some patch_config;
   }
 
 let create ?(node_setup = make_setup ()) ~mode () =
@@ -982,33 +990,8 @@ let spawn_command evm_node args =
 let spawn_run ?(extra_arguments = []) evm_node =
   spawn_command evm_node (run_args evm_node @ extra_arguments)
 
-(** [update_or_create_json ~origin key f json] is equivalent to
-    [JSON.update key f json] but [json] can be [Null] in which case an
-    object is created *)
-let update_or_create_json ~origin key f json =
-  JSON.update
-    key
-    (fun json ->
-      let json =
-        if JSON.is_null json then JSON.annotate ~origin (`O []) else json
-      in
-      f json)
-    json
-
 module Config_file = struct
-  let json_put ~name value_json json =
-    JSON.put
-      (name, JSON.annotate ~origin:"evm_node.config_patch" @@ value_json)
-      json
-
-  let conditional_json_put ~name cond value_json json =
-    if cond then json_put ~name value_json json else json
-
-  let conditional_json_put_default ~name cond value_json ~default json =
-    json_put ~name (if cond then value_json else default) json
-
-  let optional_json_put ~name v f json =
-    match v with None -> json | Some v -> json_put ~name (f v) json
+  let json_put = Evm_node_config.json_put
 
   let filename evm_node =
     match evm_node.persistent_state.config_file with
@@ -1042,17 +1025,11 @@ module Config_file = struct
     let config = update config in
     write node config
 
-  let json_update_experimental_feature f config =
-    update_or_create_json
-      ~origin:"config_update"
-      "experimental_features"
-      f
-      config
-
   let update_experimental_feature evm_node
       (experimental_config_update : JSON.t -> JSON.t) =
     update evm_node
-    @@ json_update_experimental_feature experimental_config_update
+    @@ Evm_node_config.json_update_experimental_feature
+         experimental_config_update
 end
 
 let spawn_init_config_minimal ?data_dir ?config_file
@@ -1211,78 +1188,21 @@ let rpc_endpoint_record ?(local = false) (evm_node : t) =
 
 let endpoint = rpc_endpoint ?local:None
 
-type rpc_server = Resto | Dream
+type rpc_server = Evm_node_config_patch.rpc_server = Resto | Dream
 
-let patch_config_with_experimental_feature
-    ?(drop_duplicate_when_injection = false)
-    ?(blueprints_publisher_order_enabled = false) ?(next_wasm_runtime = true)
-    ?rpc_server ?spawn_rpc ?periodic_snapshot_path ?l2_chains
-    ?preconfirmation_stream_enabled () =
-  let open Config_file in
-  json_update_experimental_feature @@ fun json ->
-  conditional_json_put
-    drop_duplicate_when_injection
-    ~name:"drop_duplicate_on_injection"
-    (`Bool true)
-    json
-  |> conditional_json_put
-       blueprints_publisher_order_enabled
-       ~name:"blueprints_publisher_order_enabled"
-       (`Bool true)
-  |> conditional_json_put
-       next_wasm_runtime
-       ~name:"next_wasm_runtime"
-       (`Bool true)
-  |> optional_json_put ~name:"rpc_server" rpc_server (function
-       | Resto -> `String "resto"
-       | Dream -> `String "dream")
-  |> optional_json_put spawn_rpc ~name:"spawn_rpc" (fun port ->
-         `O [("protected_port", `Float (float_of_int port))])
-  |> optional_json_put
-       ~name:"periodic_snapshot_path"
-       periodic_snapshot_path
-       (fun path -> `String path)
-  |> optional_json_put ~name:"l2_chains" l2_chains (fun l2_chains ->
-         `A
-           (List.map
-              (fun {l2_chain_id; l2_chain_family; _} ->
-                `O
-                  [
-                    ("chain_id", `String (string_of_int l2_chain_id));
-                    ("chain_family", `String l2_chain_family);
-                  ])
-              l2_chains))
-  |> optional_json_put
-       preconfirmation_stream_enabled
-       ~name:"preconfirmation_stream_enabled"
-       (fun bool -> `Bool bool)
+let patch_config_with_experimental_feature =
+  Evm_node_config_patch.patch_config_with_experimental_feature
 
-let patch_config_websockets_if_enabled ?max_message_length
-    ?(monitor_heartbeat = true) ?rate_limit =
-  JSON.update "websockets" @@ fun json ->
-  if JSON.is_null json then json
-  else
-    let open Config_file in
-    optional_json_put
-      max_message_length
-      ~name:"max_message_length"
-      (fun max -> `Float (float_of_int max))
-      json
-    (* Monitor websocket connections with frequent heartbeats and small timeout
-       for the tests. *)
-    |> conditional_json_put_default
-         monitor_heartbeat
-         ~name:"monitor_heartbeat"
-         (`O [("ping_interval", `Float 0.5); ("ping_timeout", `Float 2.)])
-         ~default:(`String "disabled")
-    |> optional_json_put rate_limit ~name:"rate_limit" Fun.id
+let patch_config_websockets_if_enabled =
+  Evm_node_config_patch.patch_config_websockets_if_enabled
 
-let patch_config_gc ?history_mode json =
-  json
-  |> Config_file.optional_json_put ~name:"history" history_mode (function
-       | Archive -> `String "archive"
-       | Rolling retention -> `String (Format.sprintf "rolling:%d" retention)
-       | Full retention -> `String (Format.sprintf "full:%d" retention))
+let patch_config_gc = Evm_node_config_patch.patch_config_gc
+
+let patch_config_finalized_view =
+  Evm_node_config_patch.patch_config_finalized_view
+
+let patch_config_fail_on_divergence =
+  Evm_node_config_patch.patch_config_fail_on_divergence
 
 let init ?(node_setup = make_setup ()) ~mode ?end_test_on_failure
     ?extra_arguments () =

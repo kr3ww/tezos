@@ -32,9 +32,13 @@ type t
 (** Same as [Daemon.event] *)
 type event = {name : string; value : JSON.t; timestamp : float}
 
-type tez_contract = {address : string; path : string; initial_storage : string}
+type tez_contract = Evm_node_config.tez_contract = {
+  address : string;
+  path : string;
+  initial_storage : string;
+}
 
-type l2_setup = {
+type l2_setup = Evm_node_config.l2_setup = {
   l2_chain_id : int;
   l2_chain_family : string;
   world_state_path : string option;
@@ -106,7 +110,7 @@ type mode =
   | Proxy of string
   | Rpc of mode
 
-type history_mode =
+type history_mode = Evm_node_config.history_mode =
   | Archive
   | Rolling of int  (** Rolling with retention period in days. *)
   | Full of int  (** Full with retention period in days. *)
@@ -136,8 +140,10 @@ type node_setup = {
 
 (** [make_setup ()] creates a [node_setup] with meaningful defaults:
     path is set to the octez-evm-node binary, name is freshly generated,
-    data_dir is set to [Temp.dir name], rpc_port is allocated, and websockets
-    is set to false. All parameters can be overridden via optional arguments. *)
+    data_dir is set to [Temp.dir name], rpc_port is allocated, websockets
+    is set to false, and [patch_config] defaults to
+    {!Evm_node_config.default_patch}.
+    All parameters can be overridden via optional arguments. *)
 val make_setup :
   ?path:string ->
   ?name:string ->
@@ -346,7 +352,7 @@ val spawn_init_config_minimal :
   unit ->
   Process.t
 
-type rpc_server = Resto | Dream
+type rpc_server = Evm_node_config_patch.rpc_server = Resto | Dream
 
 (** [patch_config_with_experimental_feature
     ?drop_duplicate_when_injection ?next_wasm_runtime ?rpc_server
@@ -376,6 +382,14 @@ val patch_config_websockets_if_enabled :
 
 (** Edit garbage collector parameters in the configuration file. *)
 val patch_config_gc : ?history_mode:history_mode -> JSON.t -> JSON.t
+
+(** Patch the configuration to enable finalized view for observers. *)
+val patch_config_finalized_view : JSON.t -> JSON.t
+
+(** Patch the observer configuration to set [fail_on_divergence].
+    Default is [true]. *)
+val patch_config_fail_on_divergence :
+  ?fail_on_divergence:bool -> JSON.t -> JSON.t
 
 (** [init ~mode ?node_setup ?end_test_on_failure ?extra_arguments ()]
     creates an EVM node server with {!create}, init the config with
