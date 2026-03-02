@@ -377,7 +377,8 @@ impl Evaluation {
     pub fn run<Host: Runtime>(
         &self,
         host: &mut Host,
-        registry: &impl Registry,
+        registry: &(impl Registry
+              + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
         tracer_input: Option<TracerInput>,
         spec_id: &SpecId,
     ) -> Result<SimulationResult<CallResult, String>, Error> {
@@ -650,7 +651,8 @@ impl<T: Encodable + Decodable> VersionedEncoding for SimulationResult<T, String>
 
 pub fn start_simulation_mode<Host: Runtime>(
     host: &mut Host,
-    registry: &impl Registry,
+    registry: &(impl Registry
+          + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
     spec_id: &SpecId,
 ) -> Result<(), anyhow::Error> {
     log!(host, Debug, "Starting simulation mode ");

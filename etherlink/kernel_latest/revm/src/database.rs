@@ -35,7 +35,11 @@ use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezosx_interfaces::{CrossCallResult, CrossRuntimeContext, Registry, RuntimeId};
 
-pub struct EtherlinkVMDB<'a, Host: Runtime, R: Registry> {
+pub struct EtherlinkVMDB<
+    'a,
+    Host: Runtime,
+    R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+> {
     pub registry: &'a R,
     /// Runtime host
     pub host: &'a mut Host,
@@ -61,7 +65,12 @@ enum AccountState {
     SelfDestructed,
 }
 
-impl<'a, Host: Runtime, R: Registry> EtherlinkVMDB<'a, Host, R> {
+impl<
+        'a,
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+    > EtherlinkVMDB<'a, Host, R>
+{
     #[instrument(skip_all)]
     pub fn new(
         host: &'a mut Host,
@@ -119,7 +128,11 @@ macro_rules! abort_on_error {
     };
 }
 
-impl<Host: Runtime, R: Registry> EtherlinkVMDB<'_, Host, R> {
+impl<
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+    > EtherlinkVMDB<'_, Host, R>
+{
     #[instrument(skip_all)]
     pub fn commit_status(&self) -> bool {
         self.commit_status
@@ -197,8 +210,10 @@ impl<Host: Runtime, R: Registry> EtherlinkVMDB<'_, Host, R> {
 
 // Precompile read functions care about the difference between a path not found and a runtime error
 // as path not found is the only one that will produce a revert result
-impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
-    for EtherlinkVMDB<'_, Host, R>
+impl<
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+    > DatabasePrecompileStateChanges for EtherlinkVMDB<'_, Host, R>
 {
     fn log_node_message(&mut self, level: Level, message: &str) {
         log!(self.host, level, "{message:?}");
@@ -329,7 +344,11 @@ impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
     }
 }
 
-impl<Host: Runtime, R: Registry> Database for EtherlinkVMDB<'_, Host, R> {
+impl<
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+    > Database for EtherlinkVMDB<'_, Host, R>
+{
     type Error = Error;
 
     fn basic(&mut self, address: Address) -> Result<Option<AccountInfo>, Self::Error> {
@@ -371,8 +390,10 @@ impl<Host: Runtime, R: Registry> Database for EtherlinkVMDB<'_, Host, R> {
         }
     }
 }
-impl<Host: Runtime, R: Registry> DatabaseCommitPrecompileStateChanges
-    for EtherlinkVMDB<'_, Host, R>
+impl<
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+    > DatabaseCommitPrecompileStateChanges for EtherlinkVMDB<'_, Host, R>
 {
     fn commit(&mut self, etherlink_data: PrecompileStateChanges) {
         self.withdrawals = etherlink_data.withdrawals.into_iter().collect();
@@ -416,7 +437,11 @@ impl<Host: Runtime, R: Registry> DatabaseCommitPrecompileStateChanges
     }
 }
 
-impl<Host: Runtime, R: Registry> DatabaseCommit for EtherlinkVMDB<'_, Host, R> {
+impl<
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+    > DatabaseCommit for EtherlinkVMDB<'_, Host, R>
+{
     fn commit(&mut self, changes: HashMap<Address, Account>) {
         for (address, account) in changes {
             // The account isn't marked as touched, the changes are not commited

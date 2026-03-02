@@ -222,7 +222,11 @@ fn tx_env<Host: Runtime>(
 }
 
 #[instrument(skip_all)]
-fn get_inspector_from<'a, Host: Runtime + 'a, R: Registry + 'a>(
+fn get_inspector_from<
+    'a,
+    Host: Runtime + 'a,
+    R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry> + 'a,
+>(
     tracer_input: TracerInput,
     precompiles: EtherlinkPrecompiles,
     spec_id: SpecId,
@@ -247,7 +251,12 @@ fn get_inspector_from<'a, Host: Runtime + 'a, R: Registry + 'a>(
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn evm_inspect<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host, R>>(
+fn evm_inspect<
+    'a,
+    Host: Runtime,
+    R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+    INSP: EtherlinkInspector<'a, Host, R>,
+>(
     db: EtherlinkVMDB<'a, Host, R>,
     block: &'a BlockEnv,
     tx: &'a TxEnv,
@@ -280,7 +289,11 @@ fn evm_inspect<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
-fn evm<'a, Host: Runtime, R: Registry>(
+fn evm<
+    'a,
+    Host: Runtime,
+    R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+>(
     db: EtherlinkVMDB<'a, Host, R>,
     block: &'a BlockEnv,
     tx: &'a TxEnv,
@@ -310,7 +323,11 @@ fn evm<'a, Host: Runtime, R: Registry>(
     .with_precompiles(precompiles)
 }
 
-fn execute_transaction<'a, Host: Runtime, R: Registry>(
+fn execute_transaction<
+    'a,
+    Host: Runtime,
+    R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+>(
     evm: &mut EvmContext<'a, Host, R>,
     tx: &'a TxEnv,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
@@ -338,7 +355,11 @@ fn execute_transaction<'a, Host: Runtime, R: Registry>(
 
 #[allow(clippy::too_many_arguments)]
 #[instrument(skip_all)]
-pub fn run_transaction<'a, Host: Runtime, R: Registry>(
+pub fn run_transaction<
+    'a,
+    Host: Runtime,
+    R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+>(
     host: &'a mut Host,
     registry: &'a R,
     spec_id: SpecId,

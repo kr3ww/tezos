@@ -101,7 +101,8 @@ pub fn can_fit_in_reboot(
 #[allow(clippy::too_many_arguments)]
 pub fn compute<Host: Runtime, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
-    registry: &impl Registry,
+    registry: &(impl Registry
+          + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
     chain_config: &ChainConfig,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress: &mut BlockInProgress,
@@ -265,7 +266,8 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
 #[allow(clippy::too_many_arguments)]
 pub fn compute_bip<Host: Runtime, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
-    registry: &impl Registry,
+    registry: &(impl Registry
+          + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
     chain_config: &ChainConfig,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     mut block_in_progress: BlockInProgress,

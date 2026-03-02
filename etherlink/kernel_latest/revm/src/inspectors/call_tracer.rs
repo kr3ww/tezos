@@ -120,8 +120,11 @@ impl Encodable for CallTrace {
     }
 }
 
-impl<'a, Host: Runtime + 'a, R: Registry + 'a> EtherlinkInspector<'a, Host, R>
-    for CallTracer
+impl<
+        'a,
+        Host: Runtime + 'a,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry> + 'a,
+    > EtherlinkInspector<'a, Host, R> for CallTracer
 {
     fn is_struct_logger(&self) -> bool {
         false
@@ -261,7 +264,7 @@ impl CallTracer {
     fn end_transaction_layer<
         'a,
         Host: Runtime + 'a,
-        R: Registry + 'a,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry> + 'a,
         CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
     >(
         &mut self,
@@ -293,7 +296,7 @@ impl CallTracer {
 impl<'a, Host, R, CTX, INTR> Inspector<CTX, INTR> for CallTracer
 where
     Host: Runtime + 'a,
-    R: Registry + 'a,
+    R: Registry + 'a + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
     CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
     INTR: InterpreterTypes<Stack: StackTr, ReturnData = ReturnDataImpl>,
 {
