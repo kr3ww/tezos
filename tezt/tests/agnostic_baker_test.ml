@@ -448,9 +448,322 @@ let test_cli =
   and* () = Agnostic_baker.raw ~arguments baker in
   unit
 
+let test_multi_node_connection_recovery =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Baker multi-node nonce worker connection recovery"
+    ~tags:[team; "sandbox"; "agnostic"; "baker"; "multi_node"; "nonce"]
+    ~supports:Protocol.(From_protocol (number Alpha))
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  Log.info "Setting up two nodes connected via P2P" ;
+  (* Setup: 2 nodes sharing the same chain via P2P *)
+  let* node1 = Node.init [Synchronisation_threshold 0; Private_mode] in
+  let node1_uri =
+    Node.as_rpc_endpoint node1 |> Endpoint.to_uri |> Uri.to_string
+  in
+  let* node2 = Node.init [Synchronisation_threshold 0; Private_mode] in
+  let node2_uri =
+    Node.as_rpc_endpoint node2 |> Endpoint.to_uri |> Uri.to_string
+  in
+
+  let* client1 = Client.init ~endpoint:(Node node1) () in
+  let* client2 = Client.init ~endpoint:(Node node2) () in
+
+  (* Set up P2P trust relationships (required for Private_mode) *)
+  let* () = Client.Admin.trust_address client1 ~peer:node2 in
+  let* () = Client.Admin.trust_address client2 ~peer:node1 in
+
+  (* Connect the nodes *)
+  let* () = Client.Admin.connect_address client1 ~peer:node2 in
+
+  (* Activate protocol on node1 (will propagate to node2) *)
+  let* () = Client.activate_protocol ~protocol client1 in
+
+  (* Wait for both nodes to sync to level 1 *)
+  let* _ = Node.wait_for_level node1 1 in
+  let* _ = Node.wait_for_level node2 1 in
+  Log.info "✓ Two nodes set up, connected via P2P, and synced" ;
+
+  Log.info "Creating baker connected to both nodes using --extra-node" ;
+  (* Use activator (no voting power) to avoid conflict with manual baking *)
+  let baker =
+    Agnostic_baker.create
+      ~delegates:[Constant.activator.public_key_hash]
+      ~extra_nodes:[Node.as_rpc_endpoint node2]
+      ~keep_alive:true
+      ~remote_mode:true
+      node1
+      client1
+  in
+
+  (* Start baker and wait for ready *)
+  Log.info
+    "Starting baker with --extra-node %s"
+    (Endpoint.as_string (Node.as_rpc_endpoint node2)) ;
+  let* () = Agnostic_baker.run ~event_level:`Debug baker in
+  let* () = Agnostic_baker.wait_for_ready baker in
+  Log.info "✓ Baker is ready and monitoring both nodes" ;
+
+  (* Helper: wait for nonce worker events *)
+  let wait_for_node_connection_lost uri =
+    Agnostic_baker.wait_for baker "node_connection_lost.v0" (fun json ->
+        (* Event value is a plain string, not an object *)
+        let uri' = JSON.as_string json in
+        if uri = uri' then Some uri else None)
+  in
+
+  let wait_for_node_connection_restored () =
+    Agnostic_baker.wait_for baker "node_connection_restored.v0" (fun json ->
+        (* Event value is a plain string, not an object *)
+        let uri = JSON.as_string json in
+        Log.info "Detected node_connection_restored event for: %s" uri ;
+        Some uri)
+  in
+
+  let wait_for_revelation_worker_proposal level uri =
+    Agnostic_baker.wait_for
+      baker
+      "revelation_worker_new_proposal.v0"
+      (fun json ->
+        let level' = JSON.(json |-> "level" |> as_int) in
+        let uri' = JSON.(json |-> "uri" |> as_string) in
+        if level = level' && uri = uri' then Some (level, uri) else None)
+  in
+
+  (* Bake a few initial blocks to ensure the baker is operational *)
+  Log.info "Baking initial blocks to verify nonce worker is monitoring" ;
+  let wait_proposal1 = wait_for_revelation_worker_proposal 2 node1_uri in
+  let wait_proposal2 = wait_for_revelation_worker_proposal 2 node2_uri in
+
+  let* () = Client.bake_for_and_wait ~keys:[] client1
+  and* level1, uri1 = wait_proposal1
+  and* level2, uri2 = wait_proposal2 in
+
+  Log.info "✓ Nonce worker saw proposal at level %d from %s" level1 uri1 ;
+  Log.info "✓ Nonce worker saw proposal at level %d from %s" level2 uri2 ;
+
+  (* Test 1: Terminate node2 - should trigger node_connection_lost event *)
+  Log.info "Terminating node2 to test connection loss detection" ;
+  (* Set up the event watcher BEFORE terminating the node *)
+  let wait_connection_lost = wait_for_node_connection_lost node2_uri in
+  let* () = Node.terminate node2 and* _node2_uri = wait_connection_lost in
+
+  Log.info "✓ node_connection_lost event received for: %s" node2_uri ;
+
+  (* Verify baker continues working with node1 only *)
+  Log.info "Baking a block to verify baker still works with node1" ;
+  let* current_level = Node.get_level node1 in
+  let wait_proposal =
+    wait_for_revelation_worker_proposal (current_level + 1) node1_uri
+  in
+  let* () = Client.bake_for_and_wait ~keys:[] client1 and* _ = wait_proposal in
+  Log.info "✓ Baker continues operating with node1 (proposal from %s)" node1_uri ;
+
+  (* Test 2: Restart node2 - should trigger node_connection_restored event *)
+  Log.info "Restarting node2 to test connection restoration" ;
+  (* Set up the event watcher BEFORE restarting the node *)
+  let wait_connection_restored = wait_for_node_connection_restored () in
+  let* () = Node.run node2 []
+  and* _ = wait_connection_restored
+  and* () = Node.wait_for_ready node2 in
+
+  (* Re-establish P2P trust (needed after restart in Private_mode) *)
+  let* () = Client.Admin.trust_address client2 ~peer:node1 in
+  let* () = Client.Admin.connect_address client1 ~peer:node2 in
+  Log.info "Node2 restarted and P2P connected" ;
+
+  (* Wait for node2 to sync *)
+  let* node1_level = Node.get_level node1 in
+  let* _ = Node.wait_for_level node2 node1_level in
+  Log.info "Node2 synced to level %d" node1_level ;
+
+  (* Verify both nodes are working again by baking more blocks *)
+  Log.info "Baking blocks to verify both nodes are operational" ;
+  let expected_level = node1_level + 1 in
+  let wait_proposal1 =
+    wait_for_revelation_worker_proposal expected_level node1_uri
+  in
+  let wait_proposal2 =
+    wait_for_revelation_worker_proposal expected_level node2_uri
+  in
+
+  let* level1, uri1 = wait_proposal1
+  and* level2, uri2 = wait_proposal2
+  and* () = Client.bake_for_and_wait ~keys:[] client1 in
+  Log.info "✓ Nonce worker saw proposal at level %d from %s" level1 uri1 ;
+  Log.info "✓ Nonce worker saw proposal at level %d from %s" level2 uri2 ;
+
+  (* Test completed successfully *)
+  Log.info
+    "✓ Multi-node nonce worker connection recovery test completed successfully" ;
+  unit
+
+let test_multi_node_nonce_revelation_injection =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"Baker multi-node nonce revelation injection"
+    ~tags:
+      [
+        team; "sandbox"; "agnostic"; "baker"; "multi_node"; "nonce"; "revelation";
+      ]
+    ~supports:Protocol.(From_protocol (number Alpha))
+    ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
+  @@ fun protocol ->
+  Log.info "Setting up two nodes connected via P2P" ;
+  (* Setup: 2 nodes sharing the same chain via P2P *)
+  let* node1 = Node.init [Synchronisation_threshold 0; Private_mode] in
+  let* node2 = Node.init [Synchronisation_threshold 0; Private_mode] in
+
+  let* client1 = Client.init ~endpoint:(Node node1) () in
+  let* client2 = Client.init ~endpoint:(Node node2) () in
+
+  (* Set up P2P trust relationships (required for Private_mode) *)
+  let* () = Client.Admin.trust_address client1 ~peer:node2 in
+  let* () = Client.Admin.trust_address client2 ~peer:node1 in
+
+  (* Connect the nodes *)
+  let* () = Client.Admin.connect_address client1 ~peer:node2 in
+
+  (* Activate protocol on node1 (will propagate to node2) *)
+  let* () = Client.activate_protocol ~protocol client1 in
+
+  (* Wait for both nodes to sync to level 1 *)
+  let* _ = Node.wait_for_level node1 1 in
+  let* _ = Node.wait_for_level node2 1 in
+  Log.info "✓ Two nodes set up, connected via P2P, and synced" ;
+
+  Log.info "Creating baker connected to both nodes using --extra-node" ;
+  (* Use bootstrap1 so the baker actually bakes blocks with nonces *)
+  let node1_uri =
+    Node.as_rpc_endpoint node1 |> Endpoint.to_uri |> Uri.to_string
+  in
+  let node2_uri =
+    Node.as_rpc_endpoint node2 |> Endpoint.to_uri |> Uri.to_string
+  in
+  let baker =
+    Agnostic_baker.create
+      ~delegates:[Account.Bootstrap.keys.(0).public_key_hash]
+      ~extra_nodes:[Node.as_rpc_endpoint node2]
+      ~keep_alive:true
+      ~remote_mode:true
+      node1
+      client1
+  in
+
+  (* Start baker and wait for ready *)
+  Log.info
+    "Starting baker with --extra-node %s"
+    (Endpoint.as_string (Node.as_rpc_endpoint node2)) ;
+  let* () = Agnostic_baker.run baker in
+  let* () = Agnostic_baker.wait_for_ready baker in
+  Log.info "✓ Baker is ready and monitoring both nodes" ;
+
+  (* According to sandbox params: blocks_per_commitment = 4, nonce_revelation_threshold = 4
+     - Nonces are committed every 4 blocks
+     - They must be revealed within 4 blocks after commitment cycle
+     - Level 1: activation
+     - Levels 2-5: baker bakes, commits nonce at level 5 (every 4 blocks)
+     - Levels 6-9: nonce revelation window opens for nonce from level 5
+
+     We need to bake enough blocks to trigger revelation. *)
+  Log.info
+    "Baking blocks to trigger nonce commitments and revelations (need ~10 \
+     blocks)" ;
+
+  let bake_blocks n =
+    repeat n (fun _ ->
+        let* () = Client.bake_for_and_wait client1 in
+        unit)
+  in
+
+  (* Helper to check nodes in revealing_nonce event *)
+  let check_revealing_nonce_nodes json expected_nodes unexpected_nodes
+      description =
+    let nodes = JSON.(json |-> "nodes" |> as_list |> List.map as_string) in
+    let level = JSON.(json |-> "level" |> as_int) in
+    let ophash = JSON.(json |-> "ophash" |> as_string) in
+    Log.info
+      "Detected revealing_nonce: level %d, ophash %s, nodes [%s]"
+      level
+      ophash
+      (String.concat "; " nodes) ;
+    (* Verify expected nodes are present *)
+    List.iter
+      (fun expected_uri ->
+        if not (List.mem expected_uri nodes) then
+          Test.fail
+            "%s: Expected node %s in injection list, got: [%s]"
+            description
+            expected_uri
+            (String.concat ", " nodes))
+      expected_nodes ;
+    (* Verify unexpected nodes are NOT present *)
+    List.iter
+      (fun unexpected_uri ->
+        if List.mem unexpected_uri nodes then
+          Test.fail
+            "%s: Did not expect node %s in injection list, got: [%s]"
+            description
+            unexpected_uri
+            (String.concat ", " nodes))
+      unexpected_nodes ;
+    Log.info "✓ %s" description ;
+    Some ()
+  in
+
+  (* Phase 1: Both nodes active - expect injection to both nodes *)
+  Log.info "Phase 1: Both nodes active" ;
+  let wait_revelation_1 =
+    Agnostic_baker.wait_for baker "revealing_nonce.v0" (fun json ->
+        check_revealing_nonce_nodes
+          json
+          [node1_uri; node2_uri]
+          []
+          "Both nodes received nonce revelation")
+  in
+  let* () = bake_blocks 12 and* () = wait_revelation_1 in
+
+  (* Phase 2: Terminate node2, expect injection only to node1 *)
+  Log.info "Phase 2: Terminating node2" ;
+  let* () = Node.terminate node2 in
+
+  let wait_revelation_2 =
+    Agnostic_baker.wait_for baker "revealing_nonce.v0" (fun json ->
+        check_revealing_nonce_nodes
+          json
+          [node1_uri]
+          [node2_uri]
+          "Only node1 received nonce revelation (node2 down)")
+  in
+  let* () = bake_blocks 4 and* () = wait_revelation_2 in
+
+  (* Phase 3: Restart node2, expect injection to both nodes again *)
+  Log.info "Phase 3: Restarting node2" ;
+  let* () = Node.run node2 [Synchronisation_threshold 0; Private_mode] in
+  let* () = Node.wait_for_ready node2 in
+  let* () = Client.Admin.trust_address client1 ~peer:node2 in
+  let* () = Client.Admin.trust_address client2 ~peer:node1 in
+  let* () = Client.Admin.connect_address client1 ~peer:node2 in
+
+  let wait_revelation_3 =
+    Agnostic_baker.wait_for baker "revealing_nonce.v0" (fun json ->
+        check_revealing_nonce_nodes
+          json
+          [node1_uri; node2_uri]
+          []
+          "Both nodes received nonce revelation after recovery")
+  in
+  let* () = bake_blocks 12 and* () = wait_revelation_3 in
+
+  Log.info "✓ Multi-node nonce revelation injection test completed successfully" ;
+  unit
+
 let register ~protocols =
   test_keep_alive protocols ;
-  test_cli protocols
+  test_cli protocols ;
+  test_multi_node_connection_recovery protocols ;
+  test_multi_node_nonce_revelation_injection protocols
 
 let register_migration ~migrate_from ~migrate_to =
   migrate ~migrate_from ~migrate_to ~use_remote_signer:false ;
