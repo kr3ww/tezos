@@ -3702,8 +3702,7 @@ let test_refutation_with_dal_page_import protocols =
         (player_priority :> [`No_priority | `Priority_honest | `Priority_loser])
       in
       test_refutation_scenario
-        ~uses:(fun _protocol ->
-          [Constant.WASM.echo_dal_reveal_pages; Constant.octez_dal_node])
+        ~uses:(fun _protocol -> [Constant.octez_dal_node])
         ~kind:"wasm_2_0_0"
         ~mode:Operator
         ~challenge_window:150

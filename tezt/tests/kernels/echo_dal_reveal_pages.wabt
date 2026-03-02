@@ -15,9 +15,11 @@
   ;; CHANGEMENT MINIMAL: 3967 -> 4096 pour laisser la place complete a la page
   (global $PAGE_SIZE i32 (i32.const 4096))
   (global $CHUNK     i32 (i32.const 1024))
+  ;; attestation_lag for Alpha protocol
+  (global $ATTESTATION_LAG i32 (i32.const 5))
 
   ;; Buffers
-  (global $REQ_PTR  i32 (i32.const 64))      ;; payload 8B
+  (global $REQ_PTR  i32 (i32.const 64))      ;; payload 12B (tag + published_level + slot + page + attested_level)
   (global $PAGE_BUF i32 (i32.const 128))     ;; page buffer
   (data (i32.const 65536) "/dal/page")
   (global $KEY_PTR  i32 (i32.const 65536))
@@ -55,10 +57,12 @@
   )
 
   (func (export "kernel_run")
-    (local $page_index i32) (local $len i32) (local $offset i32) (local $cur_len i32)
+    (local $page_index i32) (local $len i32) (local $offset i32) (local $cur_len i32) (local $attested_level i32)
     (local.set $page_index (i32.const 2))
+    ;; Calculate attested_level = published_level + attestation_lag
+    (local.set $attested_level (i32.add (global.get $PUBLISHED_LEVEL) (global.get $ATTESTATION_LAG)))
 
-    ;; payload [0x02 | level(i32 BE) | slot(u8) | page(i16 BE)]
+    ;; payload [0x02 | level(i32 BE) | slot(u8) | page(i16 BE) | attested_level(i32 BE)]
     (i32.store8 (global.get $REQ_PTR) (i32.const 2))
     (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 1))
                 (i32.shr_u (global.get $PUBLISHED_LEVEL) (i32.const 24)))
@@ -74,11 +78,20 @@
                 (i32.shr_u (local.get $page_index) (i32.const 8)))
     (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 7))
                 (local.get $page_index))
+    ;; Add attested_level (i32 BE) at offset 8-11
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 8))
+                (i32.shr_u (local.get $attested_level) (i32.const 24)))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 9))
+                (i32.shr_u (local.get $attested_level) (i32.const 16)))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 10))
+                (i32.shr_u (local.get $attested_level) (i32.const 8)))
+    (i32.store8 (i32.add (global.get $REQ_PTR) (i32.const 11))
+                (local.get $attested_level))
 
     ;; reveal vers PAGE_BUF, avec dst_max = 4096
     (local.set $len
       (call $reveal
-        (global.get $REQ_PTR) (i32.const 8)
+        (global.get $REQ_PTR) (i32.const 12)
         (global.get $PAGE_BUF) (global.get $PAGE_SIZE)
       )
     )

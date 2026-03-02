@@ -211,15 +211,16 @@ where
             debug_msg!(host, "InboxMetadata: {}\n", _msg);
             #[cfg(feature = "dal")]
             {
-                // TODO: https://gitlab.com/tezos/tezos/-/issues/6270
-                // Make DAL parameters available to the kernel.
-                let attestation_lag = 4;
-                let slot_size = 32768;
-                let page_size = 128;
+                // Get DAL parameters from the protocol
+                let dal_params = host.reveal_dal_parameters();
+                let attestation_lag = dal_params.attestation_lag as u32;
+                let slot_size = dal_params.slot_size as usize;
+                let page_size = dal_params.page_size as usize;
                 let num_pages = slot_size / page_size;
                 // Before importing a slot, we wait 2 blocks for finality + 1 block for DAL node processing
                 let import_extra_delay = 3;
                 let published_level = (_inbox_level - attestation_lag - import_extra_delay) as i32;
+                let attested_level = published_level + attestation_lag as i32;
                 // TODO: https://gitlab.com/tezos/tezos/-/issues/6400
                 // Make it possible to track multiple slot indexes.
                 let slot_index = storage::dal::get_or_set_slot_index(host, 0)?;
@@ -229,6 +230,7 @@ where
                     num_pages,
                     page_size,
                     slot_index,
+                    attested_level,
                     DAL_PAYLOAD_PATH.into(),
                 );
             }

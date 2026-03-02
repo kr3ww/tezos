@@ -238,7 +238,9 @@ module Input_hash =
 type reveal =
   | Reveal_raw_data of Sc_rollup_reveal_hash.t
   | Reveal_metadata
-  | Request_dal_page of Dal_slot_repr.Page.t
+  | Request_dal_page of Dal_slot_repr.Page.attested
+      (** Request a DAL page from an attested slot. The [attested_level] in
+          {!Dal_slot_repr.Page.attested} enables direct skip list lookup. *)
   | Request_adal_page of {
       page_id : Dal_slot_repr.Page.t;
           (* The id of the DAL page we want to import. *)
@@ -277,7 +279,7 @@ let reveal_encoding =
       (Tag 2)
       (obj2
          (kind "request_dal_page")
-         (req "page_id" Dal_slot_repr.Page.encoding))
+         (req "attested_page" Dal_slot_repr.Page.attested_encoding))
       (function Request_dal_page s -> Some ((), s) | _ -> None)
       (fun ((), s) -> Request_dal_page s)
   in
@@ -419,7 +421,8 @@ let input_request_encoding =
 let pp_reveal fmt = function
   | Reveal_raw_data hash -> Sc_rollup_reveal_hash.pp fmt hash
   | Reveal_metadata -> Format.pp_print_string fmt "Reveal metadata"
-  | Request_dal_page id -> Format.fprintf fmt "DAL:%a" Dal_slot_repr.Page.pp id
+  | Request_dal_page attested ->
+      Format.fprintf fmt "DAL:%a" Dal_slot_repr.Page.pp_attested attested
   | Request_adal_page
       {
         page_id;
@@ -463,7 +466,8 @@ let reveal_equal p1 p2 =
   | Reveal_raw_data _, _ -> false
   | Reveal_metadata, Reveal_metadata -> true
   | Reveal_metadata, _ -> false
-  | Request_dal_page a, Request_dal_page b -> Dal_slot_repr.Page.equal a b
+  | Request_dal_page a, Request_dal_page b ->
+      Dal_slot_repr.Page.attested_equal a b
   | Request_dal_page _, _ -> false
   | ( Request_adal_page
         {

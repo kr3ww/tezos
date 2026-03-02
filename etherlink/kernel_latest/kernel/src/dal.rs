@@ -29,6 +29,7 @@ fn import_dal_slot<Host: Runtime>(
     page_size: u64,
     published_level: u32,
     slot_index: u8,
+    attestation_lag: i32,
 ) -> Option<Vec<u8>> {
     // From the protocol perspective the levels are encoded in [0; 2^31[, as
     // such any levels above would be invalid and the rollup node will return
@@ -40,6 +41,7 @@ fn import_dal_slot<Host: Runtime>(
     let slot_size_usize = slot_size as usize;
     let mut slot: Vec<u8> = vec![0u8; slot_size_usize];
     let number_of_pages = (slot_size / page_size) as i16;
+    let attested_level = published_level as i32 + attestation_lag;
     let mut page_start = 0usize;
     for page_index in 0..number_of_pages {
         let imported_page_len = host
@@ -47,6 +49,7 @@ fn import_dal_slot<Host: Runtime>(
                 published_level as i32,
                 slot_index,
                 page_index,
+                attested_level,
                 &mut slot[page_start..page_start + page_size_usize],
             )
             .unwrap_or(0);
@@ -173,10 +176,16 @@ pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host: Runtime>(
     next_blueprint_number: &U256,
     slot_index: u8,
     published_level: u32,
+    attestation_lag: i32,
 ) -> Option<Vec<UnsignedSequencerBlueprint>> {
-    if let Some(slot) =
-        import_dal_slot(host, slot_size, page_size, published_level, slot_index)
-    {
+    if let Some(slot) = import_dal_slot(
+        host,
+        slot_size,
+        page_size,
+        published_level,
+        slot_index,
+        attestation_lag,
+    ) {
         log!(
             host,
             Debug,
@@ -375,6 +384,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            dal_parameters.attestation_lag as i32,
         );
 
         assert_eq!(Some(chunks), chunks_from_slot)
@@ -416,6 +426,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            dal_parameters.attestation_lag as i32,
         );
 
         (chunks, chunks_from_slot)
@@ -483,6 +494,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            dal_parameters.attestation_lag as i32,
         );
 
         assert_eq!(Some(expected_chunks), chunks_from_slot)
@@ -562,6 +574,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            dal_parameters.attestation_lag as i32,
         );
 
         assert_eq!(None, chunks_from_slot);
@@ -577,6 +590,7 @@ pub mod tests {
             &0.into(),
             0,
             published_level,
+            dal_parameters.attestation_lag as i32,
         );
 
         assert_eq!(None, chunks_from_slot)
@@ -612,6 +626,7 @@ pub mod tests {
             &next_blueprint_number,
             0,
             published_level,
+            dal_parameters.attestation_lag as i32,
         );
 
         assert_eq!(chunks_from_slot, Some(expected_chunks));

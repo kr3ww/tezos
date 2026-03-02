@@ -275,7 +275,7 @@ let get_slot_header_attestation_info (Node_context.{cctxt; _} as node_ctxt)
         SI.add dal_constants.attestation_lag
         |>
         (* Add legacy lag if not already present *)
-        SI.add Dal.Slots_history.legacy_attestation_lag
+        SI.add Dal.legacy_attestation_lag
       in
       let* res =
         List.fold_left_es

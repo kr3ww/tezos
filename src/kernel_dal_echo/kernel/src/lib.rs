@@ -18,16 +18,19 @@ fn process_slot<Host>(
     num_pages: usize,
     page_size: usize,
     slot_index: u8,
+    attestation_lag: u64,
 ) where
     Host: HostReveal + StorageV1 + HostDebug,
 {
     let mut buffer = vec![0u8; page_size * num_pages];
+    let attested_level = published_level + attestation_lag as i32;
 
     for page_index in 0..num_pages {
         let result = host.reveal_dal_page(
             published_level,
             slot_index,
             page_index.try_into().unwrap(),
+            attested_level,
             &mut buffer[page_index * page_size..(page_index + 1) * page_size],
         );
 
@@ -36,9 +39,10 @@ fn process_slot<Host>(
                 // Currently, we send empty pages to kernels for non-attested slots.
                 debug_msg!(
                     host,
-                    "Slot {} not attested for level {}\n",
+                    "Slot {} not attested for published_level={} (attested_level={})\n",
                     slot_index,
-                    published_level
+                    published_level,
+                    attested_level
                 );
                 return;
             }
@@ -119,6 +123,7 @@ where
                         num_pages,
                         page_size as usize,
                         slot_index,
+                        attestation_lag,
                     );
                 }
             }

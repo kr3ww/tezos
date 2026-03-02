@@ -187,8 +187,8 @@ module Impl : Pvm_sig.S with type Unsafe_patches.t = unsafe_patch = struct
           Sc_rollup_reveal_hash.pp
           hash
     | Waiting_for_reveal Sc_rollup.Reveal_metadata -> "Waiting for metadata"
-    | Waiting_for_reveal (Sc_rollup.Request_dal_page page_id) ->
-        Format.asprintf "Waiting for page data %a" Dal.Page.pp page_id
+    | Waiting_for_reveal (Sc_rollup.Request_dal_page attested) ->
+        Format.asprintf "Waiting for page data %a" Dal.Page.pp_attested attested
     | Waiting_for_reveal Sc_rollup.Reveal_dal_parameters ->
         "Waiting for DAL parameters"
     | Computing -> "Computing"

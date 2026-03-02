@@ -27,13 +27,20 @@ pub(crate) fn store_dal_slot<Host>(
     num_pages: usize,
     page_size: usize,
     slot_index: u8,
+    attested_level: i32,
     path_to_store: OwnedPath,
 ) where
     Host: StorageV1 + HostReveal + HostDebug,
 {
     let mut buffer = vec![0u8; page_size];
     for page_index in 0..(num_pages as i16) {
-        let result = host.reveal_dal_page(published_level, slot_index, page_index, &mut buffer);
+        let result = host.reveal_dal_page(
+            published_level,
+            slot_index,
+            page_index,
+            attested_level,
+            &mut buffer,
+        );
         match result {
             Ok(size) => {
                 #[cfg(feature = "debug")]

@@ -366,14 +366,15 @@ let test_reveal_host_function_can_request_dal_pages () =
   in
   let request_dal_module level slot_index page_index payload_addr
       destination_addr max_bytes =
-    let payload_value =
-      Sc_rollup.Request_dal_page
-        {
-          slot_id =
-            {published_level = Raw_level.of_int32_exn level; index = slot_index};
-          page_index;
-        }
+    let published_level = Raw_level.of_int32_exn level in
+    let page_id =
+      Dal.Page.{slot_id = {published_level; index = slot_index}; page_index}
     in
+    (* Compute attested_level using legacy attestation lag for tests *)
+    let attested_level =
+      Raw_level.add published_level Dal.legacy_attestation_lag
+    in
+    let payload_value = Sc_rollup.Request_dal_page {page_id; attested_level} in
     let payload =
       Data_encoding.Binary.to_string_exn Sc_rollup.reveal_encoding payload_value
     in
@@ -418,6 +419,60 @@ let test_reveal_host_function_can_request_dal_pages () =
       | Error _ -> assert false)
   | _ -> assert false
 
+let test_new_dal_page_encoding_rejected_by_old_reveal_encoding () =
+  let open Alpha_context in
+  let published_level = Raw_level.of_int32_exn 10l in
+  let slot_index = Dal.Slot_index.zero in
+  let page_index = 4 in
+  let page_id =
+    Dal.Page.{slot_id = {published_level; index = slot_index}; page_index}
+  in
+  let attested_level =
+    Raw_level.add published_level Dal.legacy_attestation_lag
+  in
+  let new_payload =
+    Data_encoding.Binary.to_string_exn
+      Sc_rollup.reveal_encoding
+      (Sc_rollup.Request_dal_page {page_id; attested_level})
+  in
+  (* Reconstruct the old protocol's (024) reveal encoding for the DAL page
+     case, which uses Page.encoding (without attested_level) instead of
+     Page.attested_encoding. *)
+  let legacy_reveal_encoding =
+    let open Data_encoding in
+    let kind name = req "reveal_kind" (constant name) in
+    union
+      [
+        case
+          ~title:"Reveal_raw_data"
+          (Tag 0)
+          (obj2
+             (kind "reveal_raw_data")
+             (req "input_hash" Sc_rollup_reveal_hash.encoding))
+          (fun _ -> None)
+          (fun ((), s) -> Sc_rollup.Reveal_raw_data s);
+        case
+          ~title:"Reveal_metadata"
+          (Tag 1)
+          (obj1 (kind "reveal_metadata"))
+          (fun _ -> None)
+          (fun () -> Sc_rollup.Reveal_metadata);
+        case
+          ~title:"Request_dal_page"
+          (Tag 2)
+          (obj2 (kind "request_dal_page") (req "page_id" Dal.Page.encoding))
+          (fun _ -> None)
+          (fun ((), page_id) ->
+            Sc_rollup.Request_dal_page
+              {page_id; attested_level = Raw_level.root});
+      ]
+  in
+  let result =
+    Data_encoding.Binary.of_string legacy_reveal_encoding new_payload
+  in
+  assert (Result.is_error result) ;
+  Lwt_result_syntax.return_unit
+
 let tests =
   [
     Tztest.tztest "size of a rollup metadata" `Quick test_metadata_size;
@@ -436,6 +491,11 @@ let tests =
       "reveal host function can request DAL pages"
       `Quick
       test_reveal_host_function_can_request_dal_pages;
+    Tztest.tztest
+      "new DAL page encoding (with attested_level) rejected by old reveal \
+       encoding"
+      `Quick
+      test_new_dal_page_encoding_rejected_by_old_reveal_encoding;
   ]
 
 let () =
