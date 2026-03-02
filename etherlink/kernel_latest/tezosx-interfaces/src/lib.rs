@@ -72,6 +72,40 @@ pub trait Registry {
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
 }
 
+pub trait Runtime2 {
+    type Journal;
+}
+
+pub trait Registry2<R: Runtime2> {
+    #[allow(clippy::too_many_arguments)]
+    fn bridge_try<Host: Runtime>(
+        &self,
+        host: &mut Host,
+        destination_runtime: RuntimeId,
+        destination_address: &[u8],
+        source_address: &[u8],
+        amount: U256,
+        data: &[u8],
+        context: CrossRuntimeContext,
+        journal: R::Journal,
+    ) -> Result<(CrossCallResult, R::Journal), TezosXRuntimeError>;
+}
+
+pub trait RuntimeInterface2<RR: Runtime2, R: Registry2<RR>> {
+    #[allow(clippy::too_many_arguments)]
+    fn call_try<Host: Runtime>(
+        &self,
+        registry: &R,
+        host: &mut Host,
+        from: &[u8],
+        to: &[u8],
+        amount: U256,
+        data: &[u8],
+        context: CrossRuntimeContext,
+        journal: RR::Journal,
+    ) -> Result<(CrossCallResult, RR::Journal), TezosXRuntimeError>;
+}
+
 pub trait RuntimeInterface<R: Registry> {
     /// Generate an alias address for a native address in this runtime.
     ///
