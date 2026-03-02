@@ -80,10 +80,10 @@ fn read_sequencer_pool_address(host: &impl Runtime) -> Option<primitive_types::H
     }
 }
 
-impl RuntimeInterface for EthereumRuntime {
+impl<R: Registry> RuntimeInterface<R> for EthereumRuntime {
     fn generate_alias<Host: Runtime>(
         &self,
-        registry: &impl Registry,
+        registry: &R,
         host: &mut Host,
         native_address: &[u8],
         context: CrossRuntimeContext,
@@ -198,7 +198,7 @@ impl RuntimeInterface for EthereumRuntime {
 
     fn call<Host: Runtime>(
         &self,
-        registry: &impl tezosx_interfaces::Registry,
+        registry: &R,
         host: &mut Host,
         from: &[u8],
         to: &[u8],

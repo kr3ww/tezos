@@ -82,10 +82,18 @@ impl Registry for RegistryImpl {
     ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
         match runtime_id {
             tezosx_interfaces::RuntimeId::Tezos => {
-                self.tezos.address_from_string(address_str)
+                <TezosRuntime as RuntimeInterface<Self>>::address_from_string(
+                    &self.tezos,
+                    address_str,
+                )
+                // self.tezos.address_from_string(address_str)
             }
             tezosx_interfaces::RuntimeId::Ethereum => {
-                self.ethereum.address_from_string(address_str)
+                <EthereumRuntime as RuntimeInterface<Self>>::address_from_string(
+                    &self.ethereum,
+                    address_str,
+                )
+                // self.ethereum.address_from_string(address_str)
             }
         }
     }
