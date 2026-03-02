@@ -49,6 +49,12 @@ pub mod tezosx;
 
 mod database;
 
+pub struct EthereumRuntimeTry;
+
+impl tezosx_interfaces::Runtime2 for EthereumRuntimeTry {
+    type Journal = journal::JournalInner;
+}
+
 type EVMInnerContext<'a, Host, R> = Context<
     &'a BlockEnv,
     &'a TxEnv,

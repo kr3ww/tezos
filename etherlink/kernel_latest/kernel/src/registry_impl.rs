@@ -18,9 +18,7 @@ impl RegistryImpl {
     }
 }
 
-impl tezosx_interfaces::Registry2<tezosx_ethereum_runtime::EthereumRuntimeTry>
-    for RegistryImpl
-{
+impl tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry> for RegistryImpl {
     #[allow(clippy::too_many_arguments)]
     fn bridge_try<Host: Runtime>(
         &self,
