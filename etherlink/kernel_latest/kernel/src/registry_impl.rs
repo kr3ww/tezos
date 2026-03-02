@@ -1,6 +1,36 @@
+use std::any::{Any, TypeId};
+use std::cell::RefCell;
+use std::collections::HashMap;
+
+/// Type-erased container for sharing runtime-specific journal state across
+/// runtime boundaries.
+///
+/// Each runtime can store at most one value per concrete type. Internally
+/// values are keyed by [`TypeId`] and stored as `Box<dyn Any>`.
+#[derive(Default)]
+pub struct JournalBag {
+    entries: HashMap<TypeId, Box<dyn Any>>,
+}
+
+impl JournalBag {
+    /// Insert a value, replacing any previous value of the same type.
+    pub fn put<T: tezosx_interfaces::Journal>(&mut self, value: T) {
+        self.entries.insert(TypeId::of::<T>(), Box::new(value));
+    }
+
+    /// Remove and return the value of type `T`, if present.
+    pub fn take<T: tezosx_interfaces::Journal>(&mut self) -> Option<T> {
+        self.entries
+            .remove(&TypeId::of::<T>())
+            .and_then(|boxed| boxed.downcast::<T>().ok())
+            .map(|b| *b)
+    }
+}
+
 pub struct RegistryImpl {
     ethereum: tezosx_ethereum_runtime::EthereumRuntime,
     tezos: tezosx_tezos_runtime::TezosRuntime,
+    journal_bag: RefCell<JournalBag>,
 }
 
 impl Default for RegistryImpl {
@@ -14,6 +44,7 @@ impl RegistryImpl {
         Self {
             ethereum: EthereumRuntime::new(eth_chain_id),
             tezos: TezosRuntime::new(tez_chain_id),
+            journal_bag: RefCell::new(JournalBag::default()),
         }
     }
 }
