@@ -40,14 +40,18 @@ pub type EvmInspection<'a, Host, INSP, R> = Evm<
 pub struct EtherlinkEvmInspector<
     'a,
     Host: Runtime,
-    R: Registry,
+    R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
     INSP: EtherlinkInspector<'a, Host, R>,
 > {
     inner: EvmInspection<'a, Host, INSP, R>,
 }
 
-impl<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host, R>> ExecuteEvm
-    for EtherlinkEvmInspector<'a, Host, R, INSP>
+impl<
+        'a,
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+        INSP: EtherlinkInspector<'a, Host, R>,
+    > ExecuteEvm for EtherlinkEvmInspector<'a, Host, R, INSP>
 {
     type ExecutionResult = ExecutionResult;
     type State = EvmState;
@@ -80,8 +84,12 @@ impl<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host, R>> Exec
     }
 }
 
-impl<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host, R>>
-    ExecuteCommitEvm for EtherlinkEvmInspector<'a, Host, R, INSP>
+impl<
+        'a,
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+        INSP: EtherlinkInspector<'a, Host, R>,
+    > ExecuteCommitEvm for EtherlinkEvmInspector<'a, Host, R, INSP>
 {
     fn commit(&mut self, state: Self::State) {
         self.inner.commit(state);
@@ -125,8 +133,12 @@ where
     type IT = EthInterpreter;
 }
 
-impl<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host, R>> InspectEvm
-    for EtherlinkEvmInspector<'a, Host, R, INSP>
+impl<
+        'a,
+        Host: Runtime,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
+        INSP: EtherlinkInspector<'a, Host, R>,
+    > InspectEvm for EtherlinkEvmInspector<'a, Host, R, INSP>
 {
     type Inspector = INSP;
 
@@ -158,15 +170,21 @@ impl TracerInput {
     }
 }
 
-pub trait EtherlinkInspector<'a, Host: Runtime + 'a, R: Registry + 'a>:
-    Inspector<EVMInnerContext<'a, Host, R>>
+pub trait EtherlinkInspector<
+    'a,
+    Host: Runtime + 'a,
+    R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry> + 'a,
+>: Inspector<EVMInnerContext<'a, Host, R>>
 {
     fn is_struct_logger(&self) -> bool;
     fn get_transaction_hash(&self) -> Option<B256>;
 }
 
-impl<'a, Host: Runtime + 'a, R: Registry + 'a> EtherlinkInspector<'a, Host, R>
-    for Box<dyn EtherlinkInspector<'a, Host, R>>
+impl<
+        'a,
+        Host: Runtime + 'a,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry> + 'a,
+    > EtherlinkInspector<'a, Host, R> for Box<dyn EtherlinkInspector<'a, Host, R>>
 {
     fn is_struct_logger(&self) -> bool {
         self.as_ref().is_struct_logger()

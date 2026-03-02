@@ -207,8 +207,11 @@ impl StructLogger {
     }
 }
 
-impl<'a, Host: Runtime + 'a, R: Registry + 'a> EtherlinkInspector<'a, Host, R>
-    for StructLogger
+impl<
+        'a,
+        Host: Runtime + 'a,
+        R: Registry + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry> + 'a,
+    > EtherlinkInspector<'a, Host, R> for StructLogger
 {
     fn is_struct_logger(&self) -> bool {
         true
@@ -222,7 +225,7 @@ impl<'a, Host: Runtime + 'a, R: Registry + 'a> EtherlinkInspector<'a, Host, R>
 impl<'a, Host, R, CTX, INTR> Inspector<CTX, INTR> for StructLogger
 where
     Host: Runtime + 'a,
-    R: Registry + 'a,
+    R: Registry + 'a + tezosx_interfaces::Registry2<crate::EthereumRuntimeTry>,
     CTX: ContextTr<Db = EtherlinkVMDB<'a, Host, R>>,
     INTR: InterpreterTypes<
         Stack: StackTr + StructStack,

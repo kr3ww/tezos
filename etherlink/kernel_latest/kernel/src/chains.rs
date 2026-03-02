@@ -373,7 +373,8 @@ pub trait ChainConfigTrait: Debug {
         &self,
         block_in_progress: &BlockInProgress,
         host: &mut impl Runtime,
-        registry: &impl Registry,
+        registry: &(impl Registry
+              + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
         outbox_queue: &OutboxQueue<'_, impl Path>,
         block_constants: &Self::BlockConstants,
         transaction: TezosXTransaction,
@@ -392,7 +393,8 @@ pub trait ChainConfigTrait: Debug {
     fn start_simulation_mode(
         &self,
         host: &mut impl Runtime,
-        registry: &impl Registry,
+        registry: &(impl Registry
+              + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
     ) -> anyhow::Result<()>;
 }
 
@@ -623,7 +625,8 @@ impl ChainConfigTrait for EvmChainConfig {
         &self,
         block_in_progress: &BlockInProgress,
         host: &mut impl Runtime,
-        registry: &impl Registry,
+        registry: &(impl Registry
+              + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
         outbox_queue: &OutboxQueue<'_, impl Path>,
         block_constants: &Self::BlockConstants,
         transaction: TezosXTransaction,
@@ -672,7 +675,8 @@ impl ChainConfigTrait for EvmChainConfig {
     fn start_simulation_mode(
         &self,
         host: &mut impl Runtime,
-        registry: &impl Registry,
+        registry: &(impl Registry
+              + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
     ) -> anyhow::Result<()> {
         start_simulation_mode(host, registry, &self.spec_id)
     }
@@ -769,7 +773,8 @@ fn apply_tezos_operation(
     chain_id: &ChainId,
     block_in_progress: &BlockInProgress,
     host: &mut impl Runtime,
-    registry: &impl Registry,
+    registry: &(impl Registry
+          + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
     block_constants: &TezlinkBlockConstants<impl context::Context>,
     operation: TezlinkOperation,
     sequencer_pool_address: Option<H160>,
@@ -990,7 +995,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
         &self,
         block_in_progress: &BlockInProgress,
         host: &mut impl Runtime,
-        registry: &impl Registry,
+        registry: &(impl Registry
+              + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
         _outbox_queue: &OutboxQueue<'_, impl Path>,
         block_constants: &Self::BlockConstants,
         transaction: TezosXTransaction,
@@ -1037,7 +1043,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
     fn start_simulation_mode(
         &self,
         host: &mut impl Runtime,
-        registry: &impl Registry,
+        registry: &(impl Registry
+              + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>),
     ) -> anyhow::Result<()> {
         fn read_inbox_message(
             host: &mut impl Runtime,
