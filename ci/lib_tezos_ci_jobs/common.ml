@@ -414,13 +414,18 @@ module Docker = struct
       ~ci_docker_hub
       ["./scripts/ci/docker_merge_manifests.sh"]
 
-  let job_docker_promote_to_latest ?dependencies ~ci_docker_hub () : tezos_job =
+  let job_docker_promote_to_latest ?vuln_predicate ?dependencies ~ci_docker_hub
+      () : tezos_job =
     job_docker_authenticated
       ~__POS__
       ?dependencies
       ~stage:Stages.publish
       ~name:"docker:promote_to_latest"
       ~ci_docker_hub
+      ~variables:
+        (match vuln_predicate with
+        | Some path -> [("VULN_PREDICATE", path)]
+        | None -> [])
       ["./scripts/ci/docker_promote_to_latest.sh"]
       ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
       ~tag:Gcp_not_interruptible

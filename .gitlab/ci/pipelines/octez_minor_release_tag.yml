@@ -296,6 +296,43 @@ docker:merge_manifests:
     CI_DOCKER_HUB: "true"
   retry: 0
 
+docker:vuln_scan:
+  image: aquasec/trivy:latest
+  stage: publish
+  tags:
+  - gcp
+  needs:
+  - docker:merge_manifests
+  dependencies: []
+  timeout: 60 minutes
+  cache:
+    key: trivy
+    paths:
+    - .trivycache/
+    policy: pull-push
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - ./scripts/ci/docker_image_names.sh
+  - . ./scripts/ci/docker.env
+  - FULL_IMAGE_NAME="${DOCKER_IMAGE_NAME}:${DOCKER_IMAGE_TAG}"
+  - export FULL_IMAGE_NAME
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - . ./scripts/ci/container_scanning_generate_reports.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    TRIVY_NO_PROGRESS: "true"
+    TRIVY_CACHE_DIR: .trivycache/
+    REPORT: gl-container-scanning-report.json
+    VULN_PREDICATE: vuln-predicate.json
+    CI_DOCKER_HUB: "true"
+  artifacts:
+    paths:
+    - vuln-predicate.json
+
 gitlab:release:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-release:v1.8.0
   stage: publish

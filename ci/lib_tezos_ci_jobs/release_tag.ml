@@ -170,6 +170,35 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
       ~job_docker_amd64
       ~job_docker_arm64
   in
+  let vuln_predicate = "vuln-predicate.json" in
+  let job_vuln_scan =
+    job
+      ~__POS__
+      ~name:"docker:vuln_scan"
+      ~description:
+        "Scan released Docker image for vulnerabilities (cosign-vuln format)"
+      ~stage:Stages.publish
+      ~image:Images.trivy
+      ~dependencies:(Dependent [Job job_docker_merge])
+      ~cache:[Gitlab_ci.Util.cache ~key:"trivy" [".trivycache/"]]
+      ~artifacts:(Gitlab_ci.Util.artifacts [vuln_predicate])
+      ~before_script:
+        [
+          "./scripts/ci/docker_image_names.sh";
+          ". ./scripts/ci/docker.env";
+          "FULL_IMAGE_NAME=\"${DOCKER_IMAGE_NAME}:${DOCKER_IMAGE_TAG}\"";
+          "export FULL_IMAGE_NAME";
+        ]
+      ~variables:
+        [
+          ("TRIVY_NO_PROGRESS", "true");
+          ("TRIVY_CACHE_DIR", ".trivycache/");
+          ("REPORT", "gl-container-scanning-report.json");
+          ("VULN_PREDICATE", vuln_predicate);
+          ("CI_DOCKER_HUB", string_of_bool (not test));
+        ]
+      [". ./scripts/ci/container_scanning_generate_reports.sh"]
+  in
   (* on release pipelines the static binaries do not have any dependencies
      on previous stages and can start immediately *)
   let job_static_arm64_release =
@@ -289,8 +318,9 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
   in
   let job_promote_to_latest_test =
     job_docker_promote_to_latest
+      ~vuln_predicate
       ~ci_docker_hub:false
-      ~dependencies:(Dependent [Job job_docker_merge])
+      ~dependencies:(Dependent [Job job_docker_merge; Artifacts job_vuln_scan])
       ()
   in
   let job_dispatch_call =
@@ -326,6 +356,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
     job_docker_arm64;
     job_build_homebrew_release;
     job_docker_merge;
+    job_vuln_scan;
     job_gitlab_release_or_publish;
     job_trigger_monitoring;
   ]
