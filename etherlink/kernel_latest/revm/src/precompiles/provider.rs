@@ -50,7 +50,7 @@ impl EtherlinkPrecompiles {
         CUSTOMS.contains(address) || self.builtins.contains(address)
     }
 
-    fn run_custom_precompile<CTX, DB>(
+    fn run_custom_precompile<'a, CTX, DB>(
         &mut self,
         context: &mut CTX,
         inputs: &CallInputs,
@@ -59,7 +59,7 @@ impl EtherlinkPrecompiles {
         DB: DatabasePrecompileStateChanges
             + DatabaseCommitPrecompileStateChanges
             + revm::Database,
-        CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+        CTX: ContextTr<Db = DB, Journal = Journal<'a, DB>>,
     {
         // NIT: can probably do this more efficiently by keeping an immutable
         // reference on the slice but next mutable call makes it nontrivial
@@ -107,12 +107,12 @@ impl EtherlinkPrecompiles {
     }
 }
 
-impl<CTX, DB> PrecompileProvider<CTX> for EtherlinkPrecompiles
+impl<'a, CTX, DB> PrecompileProvider<CTX> for EtherlinkPrecompiles
 where
     DB: DatabasePrecompileStateChanges
         + DatabaseCommitPrecompileStateChanges
         + revm::Database,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    CTX: ContextTr<Db = DB, Journal = Journal<'a, DB>>,
 {
     type Output = InterpreterResult;
 

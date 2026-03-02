@@ -21,13 +21,13 @@ use revm::{
         result::{EVMError, ExecutionResult},
         transaction::{AccessList, SignedAuthorization},
         tx::TxEnvBuilder,
-        BlockEnv, CfgEnv, ContextTr, DBErrorMarker, Evm, TxEnv,
+        BlockEnv, CfgEnv, ContextTr, DBErrorMarker, Evm, JournalInner, JournalTr, TxEnv,
     },
     context_interface::block::BlobExcessGasAndPrice,
     handler::{instructions::EthInstructions, EthFrame},
     interpreter::interpreter::EthInterpreter,
     primitives::{hardfork::SpecId, Address, Bytes, FixedBytes, TxKind, B256, U256},
-    Context, ExecuteCommitEvm, InspectCommitEvm, MainBuilder,
+    Context, ExecuteCommitEvm, InspectCommitEvm, JournalEntry, MainBuilder,
 };
 use tezos_ethereum::{block::BlockConstants, transaction::TRANSACTION_HASH_SIZE};
 use tezos_evm_logging::{
@@ -53,7 +53,7 @@ type EVMInnerContext<'a, Host, R> = Context<
     &'a TxEnv,
     CfgEnv,
     EtherlinkVMDB<'a, Host, R>,
-    Journal<EtherlinkVMDB<'a, Host, R>>,
+    Journal<'a, EtherlinkVMDB<'a, Host, R>>,
 >;
 
 type EvmContext<'a, Host, R> = Evm<
@@ -257,16 +257,18 @@ fn evm_inspect<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host
     cfg.disable_eip3607 = is_simulation;
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
 
-    Context::<
-        BlockEnv,
-        TxEnv,
-        CfgEnv,
-        EtherlinkVMDB<'a, Host, R>,
-        Journal<EtherlinkVMDB<'a, Host, R>>,
-    >::new(db, spec_id)
-    .with_block(block)
-    .with_tx(tx)
-    .with_cfg(cfg)
+    let mut journal = Journal::new(db);
+    journal.set_spec_id(spec_id);
+
+    Context {
+        block,
+        tx,
+        cfg,
+        journaled_state: journal,
+        chain: (),
+        local: revm::context::LocalContext::default(),
+        error: Ok(()),
+    }
     .build_mainnet_with_inspector(inspector)
     .with_precompiles(precompiles)
 }
@@ -282,6 +284,7 @@ fn evm<'a, Host: Runtime, R: Registry>(
     chain_id: u64,
     spec_id: SpecId,
     is_simulation: bool,
+    journal_inner: &'a mut JournalInner<JournalEntry>,
 ) -> EvmContext<'a, Host, R> {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
@@ -289,16 +292,18 @@ fn evm<'a, Host: Runtime, R: Registry>(
     cfg.disable_eip3607 = is_simulation;
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
 
-    Context::<
-        BlockEnv,
-        TxEnv,
-        CfgEnv,
-        EtherlinkVMDB<'a, Host, R>,
-        Journal<EtherlinkVMDB<'a, Host, R>>,
-    >::new(db, spec_id)
-    .with_block(block)
-    .with_tx(tx)
-    .with_cfg(cfg)
+    let mut journal = Journal::new_with_innner(db, journal_inner);
+    journal.set_spec_id(spec_id);
+
+    Context {
+        block,
+        tx,
+        cfg,
+        journaled_state: journal,
+        chain: (),
+        local: revm::context::LocalContext::default(),
+        error: Ok(()),
+    }
     .build_mainnet()
     .with_precompiles(precompiles)
 }
@@ -333,7 +338,7 @@ fn execute_transaction<'a, Host: Runtime, R: Registry>(
 #[instrument(skip_all)]
 pub fn run_transaction<'a, Host: Runtime, R: Registry>(
     host: &'a mut Host,
-    registry: &'a R,
+    registry: &'a mut R,
     spec_id: SpecId,
     block_constants: &'a BlockConstants,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
@@ -346,6 +351,7 @@ pub fn run_transaction<'a, Host: Runtime, R: Registry>(
     authorization_list: Option<Vec<SignedAuthorization>>,
     tracer_input: Option<TracerInput>,
     is_simulation: bool,
+    journal_inner: &mut JournalInner<JournalEntry>,
 ) -> Result<ExecutionOutcome, EVMError<Error>> {
     let block_env = block_env(block_constants)?;
     let tx = tx_env(
@@ -407,6 +413,7 @@ pub fn run_transaction<'a, Host: Runtime, R: Registry>(
             block_constants.chain_id.as_u64(),
             spec_id,
             is_simulation,
+            journal_inner,
         );
 
         let result = execute_transaction(&mut evm, &tx, transaction_hash)?;

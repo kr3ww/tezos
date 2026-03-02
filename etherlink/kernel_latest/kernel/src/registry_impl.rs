@@ -25,7 +25,7 @@ use tezosx_interfaces::{CrossCallResult, Registry, RuntimeInterface};
 use tezosx_tezos_runtime::TezosRuntime;
 impl Registry for RegistryImpl {
     fn bridge<Host: Runtime>(
-        &self,
+        &mut self,
         host: &mut Host,
         destination_runtime: tezosx_interfaces::RuntimeId,
         destination_address: &[u8],
@@ -57,7 +57,7 @@ impl Registry for RegistryImpl {
     }
 
     fn generate_alias<Host: Runtime>(
-        &self,
+        &mut self,
         host: &mut Host,
         native_address: &[u8],
         runtime_id: tezosx_interfaces::RuntimeId,

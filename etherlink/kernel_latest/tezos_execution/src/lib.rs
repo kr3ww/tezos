@@ -217,7 +217,7 @@ fn burn_tez(
 fn execute_internal_operations<'a, Host: Runtime, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
-    registry: &impl Registry,
+    registry: &mut impl Registry,
     internal_operations: impl Iterator<Item = OperationInfo<'a>>,
     sender_account: &C::OriginatedAccountType,
     parser: &'a Parser<'a>,
@@ -441,7 +441,7 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
 fn transfer<'a, Host: Runtime, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
-    registry: &impl Registry,
+    registry: &mut impl Registry,
     sender_account: &impl TezlinkAccount,
     amount: &Narith,
     dest_contract: &Contract,
@@ -600,7 +600,7 @@ fn get_contract_entrypoint<C: Context>(
 fn transfer_external<'a, Host: Runtime, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
-    registry: &impl Registry,
+    registry: &mut impl Registry,
     amount: &Narith,
     dest: &Contract,
     parameters: &Parameters,
@@ -643,7 +643,7 @@ fn transfer_external<'a, Host: Runtime, C: Context>(
 pub fn cross_runtime_transfer<'a, Host: Runtime, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
-    registry: &impl Registry,
+    registry: &mut impl Registry,
     sender: &impl TezlinkAccount,
     amount: &Narith,
     dest: &Contract,
@@ -994,7 +994,7 @@ fn execute_smart_contract<'a, Host: Runtime>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount),
-    registry: &impl Registry,
+    registry: &mut impl Registry,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     match code {
         Code::Code(code) => {
@@ -1016,7 +1016,7 @@ fn execute_smart_contract<'a, Host: Runtime>(
 
 pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
     host: &mut Host,
-    registry: &impl Registry,
+    registry: &mut impl Registry,
     context: &C,
     hash: OperationHash,
     operation: Operation,
@@ -1089,7 +1089,7 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
 
 fn apply_batch<Host: Runtime, C: Context>(
     host: &mut Host,
-    registry: &impl Registry,
+    registry: &mut impl Registry,
     context: &C,
     origination_nonce: &mut OriginationNonce,
     validation_info: validate::ValidatedBatch<C::ImplicitAccountType>,
@@ -1163,7 +1163,7 @@ fn apply_batch<Host: Runtime, C: Context>(
 #[allow(clippy::too_many_arguments)]
 fn apply_operation<Host: Runtime, C: Context>(
     host: &mut Host,
-    registry: &impl Registry,
+    registry: &mut impl Registry,
     context: &C,
     origination_nonce: &mut OriginationNonce,
     source_account: &C::ImplicitAccountType,

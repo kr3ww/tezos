@@ -6,7 +6,9 @@ use alloy_primitives::{hex::FromHex, Address, Bytes, Keccak256, U256 as AlloyU25
 use alloy_sol_types::SolCall;
 use primitive_types::U256;
 use revm::context::result::{ExecutionResult, Output};
+use revm::context::JournalInner;
 use revm::state::Bytecode;
+use revm::{Journal, JournalEntry};
 use revm_etherlink::{
     helpers::legacy::u256_to_alloy,
     precompiles::constants::{
@@ -31,6 +33,7 @@ alloy_sol_types::sol! {
 
 pub struct EthereumRuntime {
     chain_id: primitive_types::U256,
+    journal: JournalInner<JournalEntry>,
 }
 
 impl Default for EthereumRuntime {
@@ -41,7 +44,10 @@ impl Default for EthereumRuntime {
 
 impl EthereumRuntime {
     pub fn new(chain_id: primitive_types::U256) -> Self {
-        Self { chain_id }
+        Self {
+            chain_id,
+            journal: JournalInner::new(),
+        }
     }
 
     fn create_block_constants<Host: Runtime>(
@@ -82,8 +88,8 @@ fn read_sequencer_pool_address(host: &impl Runtime) -> Option<primitive_types::H
 
 impl RuntimeInterface for EthereumRuntime {
     fn generate_alias<Host: Runtime>(
-        &self,
-        registry: &impl Registry,
+        &mut self,
+        registry: &mut impl Registry,
         host: &mut Host,
         native_address: &[u8],
         context: CrossRuntimeContext,
@@ -179,6 +185,7 @@ impl RuntimeInterface for EthereumRuntime {
             None,  // no authorization list
             None,  // no tracer
             false, // not a simulation
+            &mut self.journal,
         )
         .map_err(|e| {
             TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}"))
@@ -197,8 +204,8 @@ impl RuntimeInterface for EthereumRuntime {
     }
 
     fn call<Host: Runtime>(
-        &self,
-        registry: &impl tezosx_interfaces::Registry,
+        &mut self,
+        registry: &mut impl tezosx_interfaces::Registry,
         host: &mut Host,
         from: &[u8],
         to: &[u8],
@@ -249,6 +256,7 @@ impl RuntimeInterface for EthereumRuntime {
                 None,  // no authorization list
                 None,  // no tracer
                 false, // not a simulation
+                &mut self.journal,
             )
             .map_err(|e| {
                 TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}"))

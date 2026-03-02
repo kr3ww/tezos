@@ -46,7 +46,7 @@ pub enum TezosXRuntimeError {
 pub trait Registry {
     #[allow(clippy::too_many_arguments)]
     fn bridge<Host: Runtime>(
-        &self,
+        &mut self,
         host: &mut Host,
         destination_runtime: RuntimeId,
         destination_address: &[u8],
@@ -57,7 +57,7 @@ pub trait Registry {
     ) -> Result<CrossCallResult, TezosXRuntimeError>;
 
     fn generate_alias<Host: Runtime>(
-        &self,
+        &mut self,
         host: &mut Host,
         native_address: &[u8],
         runtime_id: RuntimeId,
@@ -77,8 +77,8 @@ pub trait RuntimeInterface {
     /// This function creates an alias that allows the native address to receive
     /// funds in this runtime and have them forwarded to the original address.
     fn generate_alias<Host: Runtime>(
-        &self,
-        registry: &impl Registry,
+        &mut self,
+        registry: &mut impl Registry,
         host: &mut Host,
         native_address: &[u8],
         context: CrossRuntimeContext,
@@ -99,8 +99,8 @@ pub trait RuntimeInterface {
     /// format.
     #[allow(clippy::too_many_arguments)]
     fn call<Host: Runtime>(
-        &self,
-        registry: &impl Registry,
+        &mut self,
+        registry: &mut impl Registry,
         host: &mut Host,
         from: &[u8],
         to: &[u8],

@@ -45,14 +45,14 @@ sol! {
     );
 }
 
-pub(crate) fn change_sequencer_key_precompile<CTX, DB>(
+pub(crate) fn change_sequencer_key_precompile<'a, CTX, DB>(
     calldata: &[u8],
     context: &mut CTX,
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
     CTX: ContextTr,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    CTX: ContextTr<Db = DB, Journal = Journal<'a, DB>>,
     DB: DatabasePrecompileStateChanges,
 {
     if inputs.target_address != inputs.bytecode_address {

@@ -50,7 +50,7 @@ pub struct PrecompileStateChanges {
 ///
 /// The journal contains every state change that happens within that call, making it possible to revert changes made in a specific call.
 #[derive(Debug, PartialEq, Eq)]
-pub struct Journal<DB> {
+pub struct Journal<'a, DB> {
     /// Database
     pub database: DB,
 
@@ -59,25 +59,37 @@ pub struct Journal<DB> {
     pub layered_state: LayeredState,
 
     /// Inner journal state.
-    pub inner: JournalInner<JournalEntry>,
+    pub inner: &'a mut JournalInner<JournalEntry>,
+}
+
+impl<'a, DB: Database + DatabaseCommitPrecompileStateChanges> Journal<'a, DB> {
+    pub fn new_with_innner(
+        database: DB,
+        inner: &'a mut JournalInner<JournalEntry>,
+    ) -> Self {
+        Self {
+            database,
+            layered_state: LayeredState::new(),
+            inner,
+        }
+    }
 }
 
 /// The implementation is only calling the underline REVM object which is the same as the REVM journal one.
 /// The only changes are the invocation of `LayeredDB` methods in some functions.
-impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<DB> {
+impl<'a, DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr
+    for Journal<'a, DB>
+{
     type Database = DB;
     type State = EvmState;
-    type JournaledAccount<'a>
-        = JournaledAccount<'a, DB>
+    type JournaledAccount<'b>
+        = JournaledAccount<'b, DB>
     where
-        DB: 'a;
+        DB: 'b,
+        'a: 'b;
 
-    fn new(database: DB) -> Journal<DB> {
-        Self {
-            inner: JournalInner::new(),
-            layered_state: LayeredState::new(),
-            database,
-        }
+    fn new(_database: DB) -> Self {
+        unimplemented!("Journal must be constructed with a borrowed JournalInner")
     }
 
     fn db(&self) -> &Self::Database {
@@ -383,7 +395,7 @@ impl<DB: Database + DatabaseCommitPrecompileStateChanges> JournalTr for Journal<
     }
 }
 
-impl<DB> JournalExt for Journal<DB> {
+impl<'a, DB> JournalExt for Journal<'a, DB> {
     #[inline]
     fn journal(&self) -> &[JournalEntry] {
         &self.inner.journal
@@ -400,7 +412,7 @@ impl<DB> JournalExt for Journal<DB> {
     }
 }
 
-impl<DB: DatabasePrecompileStateChanges> Journal<DB> {
+impl<'a, DB: DatabasePrecompileStateChanges> Journal<'a, DB> {
     pub fn get_and_increment_global_counter(
         &mut self,
     ) -> Result<U256, CustomPrecompileError> {

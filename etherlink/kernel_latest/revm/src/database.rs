@@ -36,7 +36,7 @@ use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezosx_interfaces::{CrossCallResult, CrossRuntimeContext, Registry, RuntimeId};
 
 pub struct EtherlinkVMDB<'a, Host: Runtime, R: Registry> {
-    pub registry: &'a R,
+    pub registry: &'a mut R,
     /// Runtime host
     pub host: &'a mut Host,
     /// Constants for the current block
@@ -65,7 +65,7 @@ impl<'a, Host: Runtime, R: Registry> EtherlinkVMDB<'a, Host, R> {
     #[instrument(skip_all)]
     pub fn new(
         host: &'a mut Host,
-        registry: &'a R,
+        registry: &'a mut R,
         block: &'a BlockConstants,
     ) -> Result<Self, Error> {
         let system = StorageAccount::from_address(&Address::ZERO)?;
