@@ -321,9 +321,10 @@ impl<
                     "Failed to get destination contract address from string: {e:?}"
                 ))
             })?;
-        let result = self
+        let journal: crate::journal::JournalInner = crate::journal::JournalInner::new();
+        let (result, journal) = self
             .registry
-            .bridge(
+            .bridge_try(
                 self.host,
                 RuntimeId::Tezos,
                 &destination_contract,
@@ -337,10 +338,12 @@ impl<
                 ),
                 data,
                 context,
+                journal,
             )
             .map_err(|e| {
                 CustomPrecompileError::Revert(format!("Cross-runtime call failed: {e:?}"))
             })?;
+        let _: crate::journal::JournalInner = journal;
         match result {
             CrossCallResult::Success(_) => Ok(()),
             CrossCallResult::Revert(data) => Err(CustomPrecompileError::Revert(format!(
