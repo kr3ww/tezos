@@ -84,10 +84,18 @@ impl Registry for RegistryImpl {
     ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
         match runtime_id {
             tezosx_interfaces::RuntimeId::Tezos => {
-                self.tezos.address_from_string(address_str)
+                <TezosRuntime as RuntimeInterface<Self>>::address_from_string(
+                    &self.tezos,
+                    address_str,
+                )
+                // self.tezos.address_from_string(address_str)
             }
             tezosx_interfaces::RuntimeId::Ethereum => {
-                self.ethereum.address_from_string(address_str)
+                <EthereumRuntime as RuntimeInterface<Self>>::address_from_string(
+                    &self.ethereum,
+                    address_str,
+                )
+                // self.ethereum.address_from_string(address_str)
             }
         }
     }
@@ -98,9 +106,27 @@ impl Registry for RegistryImpl {
         request: http::Request<Vec<u8>>,
     ) -> Result<http::Response<Vec<u8>>, tezosx_interfaces::TezosXRuntimeError> {
         match request.uri().host() {
-            Some(h) if h == self.tezos.host() => self.tezos.serve(self, host, request),
-            Some(h) if h == self.ethereum.host() => {
-                self.ethereum.serve(self, host, request)
+            Some(h)
+                if h == <TezosRuntime as RuntimeInterface<Self>>::host(&self.tezos) =>
+            {
+                <TezosRuntime as RuntimeInterface<Self>>::serve(
+                    &self.tezos,
+                    self,
+                    host,
+                    request,
+                )
+            }
+            Some(h)
+                if h == <EthereumRuntime as RuntimeInterface<Self>>::host(
+                    &self.ethereum,
+                ) =>
+            {
+                <EthereumRuntime as RuntimeInterface<Self>>::serve(
+                    &self.ethereum,
+                    self,
+                    host,
+                    request,
+                )
             }
             unknown => Ok(http::Response::builder()
                 .status(http::StatusCode::NOT_FOUND)
