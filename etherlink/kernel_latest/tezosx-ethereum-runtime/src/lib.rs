@@ -33,6 +33,12 @@ pub struct EthereumRuntime {
     chain_id: primitive_types::U256,
 }
 
+pub struct EthereumRuntimeTry;
+
+impl tezosx_interfaces::Runtime2 for EthereumRuntimeTry {
+    type Journal = revm_etherlink::journal::JournalInner;
+}
+
 impl Default for EthereumRuntime {
     fn default() -> Self {
         Self::new(U256::from(1337))
@@ -77,6 +83,32 @@ fn read_sequencer_pool_address(host: &impl Runtime) -> Option<primitive_types::H
     match host.store_read_slice(&SEQUENCER_POOL_PATH, 0, bytes.as_mut_slice()) {
         Ok(20) => Some(bytes.into()),
         _ => None,
+    }
+}
+
+impl<R: Registry + tezosx_interfaces::Registry2<EthereumRuntimeTry>>
+    tezosx_interfaces::RuntimeInterface2<EthereumRuntimeTry, R> for EthereumRuntime
+{
+    #[allow(clippy::too_many_arguments)]
+    fn call_try<Host: Runtime>(
+        &self,
+        registry: &R,
+        host: &mut Host,
+        from: &[u8],
+        to: &[u8],
+        amount: U256,
+        data: &[u8],
+        context: tezosx_interfaces::CrossRuntimeContext,
+        journal: revm_etherlink::journal::JournalInner,
+    ) -> Result<
+        (
+            tezosx_interfaces::CrossCallResult,
+            revm_etherlink::journal::JournalInner,
+        ),
+        tezosx_interfaces::TezosXRuntimeError,
+    > {
+        let res = self.call(registry, host, from, to, amount, data, context)?;
+        Ok((res, journal))
     }
 }
 

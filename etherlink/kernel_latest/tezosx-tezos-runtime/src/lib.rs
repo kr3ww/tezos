@@ -35,6 +35,12 @@ use crate::{
 
 pub struct TezosRuntime(pub ChainId);
 
+pub struct TezosRuntimeTry;
+
+impl tezosx_interfaces::Runtime2 for TezosRuntimeTry {
+    type Journal = ();
+}
+
 pub mod account;
 pub mod context;
 pub mod url;
@@ -68,6 +74,30 @@ fn decode_cross_runtime_parameters(
         .map_err(|e| TezosXRuntimeError::Custom(format!("Invalid entrypoint: {e}")))?;
     let value = data[2 + ep_len..].to_vec();
     Ok(Parameters { entrypoint, value })
+}
+
+impl<R: tezosx_interfaces::Registry + tezosx_interfaces::Registry2<TezosRuntimeTry>>
+    tezosx_interfaces::RuntimeInterface2<TezosRuntimeTry, R> for TezosRuntime
+{
+    #[allow(clippy::too_many_arguments)]
+    fn call_try<Host: Runtime>(
+        &self,
+        registry: &R,
+        host: &mut Host,
+        from: &[u8],
+        to: &[u8],
+        amount: U256,
+        data: &[u8],
+        context: tezosx_interfaces::CrossRuntimeContext,
+        journal: (),
+    ) -> Result<
+        (tezosx_interfaces::CrossCallResult, ()),
+        tezosx_interfaces::TezosXRuntimeError,
+    > {
+        use tezosx_interfaces::RuntimeInterface;
+        let res = self.call(registry, host, from, to, amount, data, context)?;
+        Ok((res, journal))
+    }
 }
 
 impl<R: tezosx_interfaces::Registry> tezosx_interfaces::RuntimeInterface<R>

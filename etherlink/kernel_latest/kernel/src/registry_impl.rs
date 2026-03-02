@@ -18,6 +18,71 @@ impl RegistryImpl {
     }
 }
 
+impl tezosx_interfaces::Registry2<tezosx_ethereum_runtime::EthereumRuntimeTry>
+    for RegistryImpl
+{
+    #[allow(clippy::too_many_arguments)]
+    fn bridge_try<Host: Runtime>(
+        &self,
+        host: &mut Host,
+        destination_runtime: tezosx_interfaces::RuntimeId,
+        destination_address: &[u8],
+        source_address: &[u8],
+        amount: U256,
+        data: &[u8],
+        context: tezosx_interfaces::CrossRuntimeContext,
+        journal: revm_etherlink::journal::JournalInner,
+    ) -> Result<
+        (
+            tezosx_interfaces::CrossCallResult,
+            revm_etherlink::journal::JournalInner,
+        ),
+        tezosx_interfaces::TezosXRuntimeError,
+    > {
+        let res = self.bridge(
+            host,
+            destination_runtime,
+            destination_address,
+            source_address,
+            amount,
+            data,
+            context,
+        )?;
+        Ok((res, journal))
+    }
+}
+
+impl tezosx_interfaces::Registry2<tezosx_tezos_runtime::TezosRuntimeTry>
+    for RegistryImpl
+{
+    #[allow(clippy::too_many_arguments)]
+    fn bridge_try<Host: Runtime>(
+        &self,
+        host: &mut Host,
+        destination_runtime: tezosx_interfaces::RuntimeId,
+        destination_address: &[u8],
+        source_address: &[u8],
+        amount: U256,
+        data: &[u8],
+        context: tezosx_interfaces::CrossRuntimeContext,
+        journal: (),
+    ) -> Result<
+        (tezosx_interfaces::CrossCallResult, ()),
+        tezosx_interfaces::TezosXRuntimeError,
+    > {
+        let res = self.bridge(
+            host,
+            destination_runtime,
+            destination_address,
+            source_address,
+            amount,
+            data,
+            context,
+        )?;
+        Ok((res, journal))
+    }
+}
+
 use primitive_types::U256;
 use tezos_crypto_rs::hash::ChainId;
 use tezos_evm_runtime::runtime::Runtime;
@@ -83,19 +148,16 @@ impl Registry for RegistryImpl {
         runtime_id: tezosx_interfaces::RuntimeId,
     ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
         match runtime_id {
-            tezosx_interfaces::RuntimeId::Tezos => {
-                <TezosRuntime as RuntimeInterface<Self>>::address_from_string(
-                    &self.tezos,
-                    address_str,
-                )
-                // self.tezos.address_from_string(address_str)
-            }
+            tezosx_interfaces::RuntimeId::Tezos => <TezosRuntime as RuntimeInterface<
+                Self,
+            >>::address_from_string(
+                &self.tezos, address_str
+            ),
             tezosx_interfaces::RuntimeId::Ethereum => {
                 <EthereumRuntime as RuntimeInterface<Self>>::address_from_string(
                     &self.ethereum,
                     address_str,
                 )
-                // self.ethereum.address_from_string(address_str)
             }
         }
     }
