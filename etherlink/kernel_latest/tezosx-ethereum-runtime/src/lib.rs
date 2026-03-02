@@ -33,12 +33,6 @@ pub struct EthereumRuntime {
     chain_id: primitive_types::U256,
 }
 
-pub struct EthereumRuntimeTry;
-
-impl tezosx_interfaces::Runtime2 for EthereumRuntimeTry {
-    type Journal = revm_etherlink::journal::JournalInner;
-}
-
 impl Default for EthereumRuntime {
     fn default() -> Self {
         Self::new(U256::from(1337))
@@ -86,8 +80,9 @@ fn read_sequencer_pool_address(host: &impl Runtime) -> Option<primitive_types::H
     }
 }
 
-impl<R: Registry + tezosx_interfaces::Registry2<EthereumRuntimeTry>>
-    tezosx_interfaces::RuntimeInterface2<EthereumRuntimeTry, R> for EthereumRuntime
+impl<R: Registry + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>>
+    tezosx_interfaces::RuntimeInterface2<revm_etherlink::EthereumRuntimeTry, R>
+    for EthereumRuntime
 {
     #[allow(clippy::too_many_arguments)]
     fn call_try<Host: Runtime>(
@@ -112,7 +107,9 @@ impl<R: Registry + tezosx_interfaces::Registry2<EthereumRuntimeTry>>
     }
 }
 
-impl<R: Registry> RuntimeInterface<R> for EthereumRuntime {
+impl<R: Registry + tezosx_interfaces::Registry2<revm_etherlink::EthereumRuntimeTry>>
+    RuntimeInterface<R> for EthereumRuntime
+{
     fn generate_alias<Host: Runtime>(
         &self,
         registry: &R,
