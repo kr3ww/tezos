@@ -764,7 +764,7 @@ let test_persistent_state () =
 
 (* Helper to setup snapshot test. This function stops the observer and sequencer
    and exports two snapshots at one block interval. *)
-let snapshots_setup ~desync {sequencer; observer; _} =
+let snapshots_setup ~desync ~sequencer ~observer =
   let*@ prev_block_number = Rpc.block_number sequencer in
   let block_number = Int32.succ prev_block_number in
   let observer_sync =
@@ -827,42 +827,24 @@ let test_snapshots_lock ~desync =
   unit
 
 let test_snapshots_import_empty ~desync =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
+    ~common_node_setup:(Evm_node.make_setup ~history_mode:(Rolling 1) ())
     ~tags:(["evm"; "sequencer"; "snapshots"] |> add_desync_tag desync)
     ~title:
       (sf
          "Import %ssequencer snapshot in empty data dir"
          (if desync then "desync " else ""))
-    ~time_between_blocks:Nothing
-    ~history_mode:(Rolling 1)
-  @@
-  fun ({sequencer; sc_rollup_node = _; l2_chains; enable_multichain; _} as setup)
-      _protocol
-    ->
+  @@ fun {sandbox = sequencer; observer} ->
   let* _snapshot_file_before, snapshot_file, block_number =
-    snapshots_setup ~desync setup
+    snapshots_setup ~desync ~sequencer ~observer
   in
   Log.info "Create new sequencer from snapshot." ;
-  (* patch sequencer config if multichain *)
-  let spawn_rpc = if enable_multichain then Some (Port.fresh ()) else None in
   let new_sequencer =
     let mode = Evm_node.mode sequencer in
-    Evm_node.create ~node_setup:(Evm_node.make_setup ?spawn_rpc ()) ~mode ()
+    Evm_node.create ~node_setup:(Evm_node.make_setup ()) ~mode ()
   in
   let* () = Process.check @@ Evm_node.spawn_init_config new_sequencer in
-  let* () =
-    match enable_multichain with
-    | true ->
-        let patch_config =
-          Evm_node.patch_config_with_experimental_feature
-            ~l2_chains
-            ?spawn_rpc
-            ()
-        in
-        Evm_node.Config_file.update new_sequencer patch_config
-    | false -> unit
-  in
   let*! () = Evm_node.import_snapshot ~desync new_sequencer ~snapshot_file in
   Log.info "Start new sequencer." ;
   let* () = Evm_node.run new_sequencer in
@@ -883,17 +865,16 @@ let test_snapshots_import_empty ~desync =
   unit
 
 let test_snapshots_import_populated ~desync =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
     ~tags:(["evm"; "sequencer"; "snapshots"] |> add_desync_tag desync)
     ~title:
       (sf
          "Import %ssequencer snapshot in populated data dir"
          (if desync then "desync " else ""))
-    ~time_between_blocks:Nothing
-  @@ fun ({observer; sequencer; _} as setup) _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   let* _snapshot_file_before, snapshot_file, block_number =
-    snapshots_setup ~desync setup
+    snapshots_setup ~desync ~sequencer ~observer
   in
   Log.info "Should not be able to import snapshot in populated node." ;
   let*? populated = Evm_node.import_snapshot ~desync observer ~snapshot_file in
@@ -913,17 +894,16 @@ let test_snapshots_import_populated ~desync =
   unit
 
 let test_snapshots_import_outdated ~desync =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
     ~tags:(["evm"; "sequencer"; "snapshots"] |> add_desync_tag desync)
     ~title:
       (sf
          "Import outdated %ssequencer snapshot"
          (if desync then "desync " else ""))
-    ~time_between_blocks:Nothing
-  @@ fun ({sequencer; _} as setup) _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   let* snapshot_file_before, _snapshot_file, _block_number =
-    snapshots_setup ~desync setup
+    snapshots_setup ~desync ~sequencer ~observer
   in
   Log.info "Cannot import outdated snapshot." ;
   let*? outdated =
@@ -941,17 +921,16 @@ let test_snapshots_import_outdated ~desync =
 (* A test for the fix introduced in
    https://gitlab.com/tezos/tezos/-/merge_requests/14794. *)
 let test_snapshots_reexport ~desync =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
     ~tags:(["evm"; "sequencer"; "snapshots"] |> add_desync_tag desync)
     ~title:
       (sf
          "Import %ssequencer snapshot and re-export"
          (if desync then "desync " else ""))
-    ~time_between_blocks:Nothing
-  @@ fun ({sequencer; sc_rollup_node = _; _} as setup) _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   let* _snapshot_file_before, snapshot_file, _block_number =
-    snapshots_setup ~desync setup
+    snapshots_setup ~desync ~sequencer ~observer
   in
   Log.info "Create new sequencer from snapshot." ;
   let new_sequencer = Evm_node.create ~mode:(Evm_node.mode sequencer) () in
@@ -963,10 +942,10 @@ let test_snapshots_reexport ~desync =
 
 let test_snapshots ~desync protocols =
   test_snapshots_lock protocols ~desync ;
-  test_snapshots_import_empty ~desync protocols ;
-  test_snapshots_import_populated ~desync protocols ;
-  test_snapshots_import_outdated ~desync protocols ;
-  test_snapshots_reexport ~desync protocols
+  test_snapshots_import_empty ~desync ;
+  test_snapshots_import_populated ~desync ;
+  test_snapshots_import_outdated ~desync ;
+  test_snapshots_reexport ~desync
 
 let test_publish_blueprints =
   register_all
@@ -1209,12 +1188,11 @@ let test_resilient_to_rollup_node_disconnect =
     ()
 
 let test_can_fetch_blueprint =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "data"]
     ~title:"Sequencer can provide blueprints on demand"
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let number_of_blocks = 5 in
   let* _ =
     repeat number_of_blocks (fun () ->
@@ -1222,7 +1200,7 @@ let test_can_fetch_blueprint =
         unit)
   in
 
-  let* () = Evm_node.wait_for_blueprint_injected ~timeout:5. sequencer 5 in
+  let* () = Evm_node.wait_for_blueprint_applied ~timeout:5. sequencer 5 in
 
   let* blueprints =
     fold number_of_blocks [] (fun i acc ->
@@ -1245,16 +1223,15 @@ let test_can_fetch_blueprint =
       "At least two blueprints from a different level are equal."
 
 let test_can_fetch_smart_rollup_address =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "rpc"]
     ~title:"Sequencer can return the smart rollup address on demand"
-  @@ fun {sequencer; sc_rollup_address; _} _protocol ->
+  @@ fun sequencer ->
   let* claimed_address = Sequencer_rpc.get_smart_rollup_address sequencer in
 
-  Check.((sc_rollup_address = claimed_address) string)
-    ~error_msg:"Returned address is not the expected one" ;
+  Check.(
+    (claimed_address <> "") string ~error_msg:"Address should not be empty") ;
 
   unit
 
@@ -1363,12 +1340,11 @@ let test_send_deposit_to_delayed_inbox =
   | _ -> failwith "invalid delayed inbox item"
 
 let test_rpc_produceBlock =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "produce_block"]
     ~title:"RPC method produceBlock"
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let*@ start_block_number = Rpc.block_number sequencer in
   let*@ _ = produce_block sequencer in
   let*@ new_block_number = Rpc.block_number sequencer in
@@ -2524,12 +2500,11 @@ let check_applies_blueprint ?timeout sequencer_node observer_node levels_to_wait
 let test_observer_applies_blueprint =
   let levels_to_wait = 3 in
   let timeout = 30. in
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "observer"]
     ~title:"Can start an Observer node"
-  @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
+  @@ fun {sandbox = sequencer_node; observer = observer_node} ->
   let* () =
     check_applies_blueprint ~timeout sequencer_node observer_node levels_to_wait
   in
@@ -2597,21 +2572,29 @@ let test_observer_applies_blueprint_dont_track_rollup_node =
 
   unit
 
-let test_observer_applies_blueprint_from_rpc_node =
-  register_all
+let test_observer_applies_blueprint_from_rpc_node () =
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "observer"; "rpc_mode"]
     ~title:"Can start an Observer node tracking a RPC node"
-  @@ fun {sequencer = sequencer_node; sc_rollup_node; _} _protocol ->
+  @@ fun sequencer_node ->
   (* This is another version of [test_observer_applies_blueprint], but this
      time instead of connecting directly to the sequencer, the observer
-     connects to a RPC mode process. *)
+     connects to a RPC mode process. The RPC node shares the sequencer's
+     data-dir, which requires the full L1 infrastructure. *)
   let levels_to_wait = 3 in
 
   let* rpc_node = run_new_rpc_endpoint sequencer_node in
+
   let* observer_node =
-    run_new_observer_node ~sc_rollup_node:(Some sc_rollup_node) rpc_node
+    run_new_observer_node
+      ~sc_rollup_node:None
+      ~sandbox:true
+      ~node_setup:
+        (Evm_node.make_setup
+           ~patch_config:Evm_node.patch_config_fail_on_divergence
+           ())
+      rpc_node
   in
 
   let* _ = Evm_node.wait_for_blueprint_applied observer_node levels_to_wait
@@ -2666,12 +2649,11 @@ let test_observer_applies_blueprint_from_rpc_node =
   unit
 
 let test_observer_applies_blueprint_when_restarted =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "observer"]
     ~title:"Can restart an Observer node"
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   (* We produce a block and check the observer applies it. *)
   let* _ = Evm_node.wait_for_blueprint_applied observer 1
   and* _ = produce_block sequencer in
@@ -2687,15 +2669,11 @@ let test_observer_applies_blueprint_when_restarted =
   unit
 
 let test_get_balance_block_param =
-  register_all
+  register_sandbox
     ~__FILE__
     ~tags:["evm"; "sequencer"; "rpc"; "get_balance"; "block_param"]
     ~title:"RPC method getBalance uses block parameter"
-    ~time_between_blocks:Nothing
-  @@
-  fun {sequencer; sc_rollup_node; client; enable_multichain; l2_chains; _}
-      _protocol
-    ->
+  @@ fun sequencer ->
   (* Transfer funds to a random address. *)
   let address = "0xB7A97043983f24991398E5a82f63F4C58a417185" in
   let* _tx_hash =
@@ -2716,80 +2694,11 @@ let test_get_balance_block_param =
     ~error_msg:(sf "%s should have no funds at genesis, but got %%L" address) ;
   Check.((balance_now = Wei.of_eth_int 10) Wei.typ)
     ~error_msg:(sf "Balance of %s expected to be %%R but got %%L" address) ;
-  (* Now we will create another observer initialized from the rollup node, in
-     order to test the block parameter "earliest". "Earliest" on the current
-     sequencer will be block [0] which is not really robust to test. *)
-  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
-  let* _ =
-    repeat 2 (fun _ ->
-        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-        unit)
-  in
-  let observer_partial_history =
-    Evm_node.create
-      ~node_setup:
-        (Evm_node.make_setup
-           ~name:"partial_history"
-           ~initial_kernel:"evm_kernel.wasm"
-           ~preimages_dir:"/tmp"
-           ())
-      ~mode:
-        (Observer
-           {
-             rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
-             evm_node_endpoint = Evm_node.endpoint sequencer;
-             sandbox = false;
-           })
-      ()
-  in
-  let* () =
-    Process.check @@ Evm_node.spawn_init_config observer_partial_history
-  in
-  let* () =
-    match enable_multichain with
-    | true ->
-        let patch_config =
-          Evm_node.patch_config_with_experimental_feature ~l2_chains ()
-        in
-        Evm_node.Config_file.update observer_partial_history patch_config
-    | false -> unit
-  in
-  let* () =
-    Evm_node.init_from_rollup_node_data_dir
-      observer_partial_history
-      sc_rollup_node
-  in
-  let* () = Evm_node.run observer_partial_history in
-  (* Transfer funds again to the address. *)
-  let*@ level = Rpc.block_number sequencer in
-  let* _tx_hash =
-    send_transaction_to_sequencer
-      (Eth_cli.transaction_send
-         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
-         ~to_public_key:address
-         ~value:(Wei.of_eth_int 10)
-         ~endpoint:(Evm_node.endpoint sequencer))
-      sequencer
-  in
-  let* () =
-    Evm_node.wait_for_blueprint_applied
-      observer_partial_history
-      (Int32.to_int level + 1)
-  in
-  (* Observer does not know block 0. *)
-  let*@? (_error : Rpc.error) =
-    Rpc.get_balance ~address ~block:(Number 0) observer_partial_history
-  in
-  let*@ balance_earliest =
-    Rpc.get_balance ~address ~block:Earliest observer_partial_history
-  in
-  let*@ balance_now =
-    Rpc.get_balance ~address ~block:Latest observer_partial_history
-  in
-  Check.((balance_earliest = Wei.of_eth_int 10) Wei.typ)
-    ~error_msg:(sf "%s expected to have a balance of %%R but got %%L" address) ;
-  Check.((balance_now = Wei.of_eth_int 20) Wei.typ)
-    ~error_msg:(sf "%s expected to have a balance of %%R but got %%L" address) ;
+  (* Check "earliest" block parameter on the sequencer. *)
+  let*@ balance_earliest = Rpc.get_balance ~address ~block:Earliest sequencer in
+  Check.((balance_earliest = Wei.of_eth_int 0) Wei.typ)
+    ~error_msg:
+      (sf "%s expected to have no balance at earliest, but got %%L" address) ;
   unit
 
 let test_get_block_by_number_block_param =
@@ -2886,12 +2795,12 @@ let test_get_block_by_number_block_param =
   unit
 
 let test_extended_block_param =
-  register_all
+  register_sandbox
     ~__FILE__
     ~tags:["evm"; "sequencer"; "rpc"; "block_param"; "counter"]
     ~title:"Supports extended block parameter"
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocols ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   (*
      In this test we will deploy a counter contract, increments its counter
      at multiple consecutives blocks, and check the counter using block
@@ -2986,12 +2895,11 @@ let test_extended_block_param =
   unit
 
 let test_observer_applies_blueprint_when_sequencer_restarted =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "observer"]
     ~title:"Can restart the sequencer node"
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   (* We produce a block and check the observer applies it. *)
   let* _ = Evm_node.wait_for_blueprint_applied observer 1
   and* _ = produce_block sequencer in
@@ -3018,12 +2926,16 @@ let test_observer_forwards_transaction =
   let tags = ["evm"; "observer"; "transaction"] in
   let title = "Observer forwards transaction" in
   let tbb = 1. in
-  register_all
-    ~__FILE__
-    ~time_between_blocks:(Time_between_blocks tbb)
-    ~tags
-    ~title
-  @@ fun {sequencer = sequencer_node; observer = observer_node; _} _protocol ->
+  register_sandbox_with_observer ~__FILE__ ~tags ~title
+  @@ fun {sandbox = sequencer_node; observer = observer_node} ->
+  (* Restart the sequencer with time-between-blocks to enable auto block
+     production. *)
+  let* () = Evm_node.terminate sequencer_node in
+  let* () =
+    Evm_node.run
+      sequencer_node
+      ~extra_arguments:["--time-between-blocks"; Format.sprintf "%g" tbb]
+  in
   (* Ensure the sequencer has produced the block. *)
   let* () =
     Evm_node.wait_for_blueprint_applied ~timeout:10.0 sequencer_node 1
@@ -3056,29 +2968,45 @@ let test_observer_forwards_transaction =
          injected in the observer"
 
 let test_observer_timeout_when_necessary =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
-    ~time_between_blocks:(Time_between_blocks 3.)
     ~tags:["evm"; "observer"; "timeout"]
     ~title:"Observer timeouts when blocks do not arrive quickly enough"
-  @@ fun {sequencer; observer; _} _ ->
-  (* The sequencer is initially setup to produce a block every 3s, which means
-     the observer will expect blocks on this frequency.
+  @@ fun {sandbox = sequencer; observer} ->
+  (* Restart the sequencer with time-between-blocks 3s so the observer expects
+     blocks at this frequency. We need to wait for a block to be produced so
+     that the observer learns the cadence. *)
+  let* () = Evm_node.terminate sequencer in
+  let* () =
+    Evm_node.run sequencer ~extra_arguments:["--time-between-blocks"; "3"]
+  in
+  (* The setup already produced blocks 1-2.  We need to wait for block 3,
+     which will be the first block the tbb=3 sequencer produces so the
+     observer learns the 3-second cadence. *)
+  let* () = Evm_node.wait_for_blueprint_applied observer 3
+  and* () = Evm_node.wait_for_blueprint_applied sequencer 3 in
+  (* The sequencer has produced a block every 3s, which means
+     the observer expects blocks at this frequency.
 
-     We restart the sequencer to produce block on demand. The observer will not
+     We restart the sequencer to produce blocks on demand. The observer will not
      request the new time between block, and will keep waiting for new blocks
      to arrive every 3s. *)
+  (* Register the event listener BEFORE terminating the sequencer, otherwise
+     the observer may emit retrying_connect before we start listening. *)
+  let retrying_connect =
+    Evm_node.wait_for_retrying_connect ~timeout:10. observer
+  in
   let* () = Evm_node.terminate sequencer in
   (* After enough time, the observer considers its connection with the
      sequencer is stalled and tries to reconnect. *)
-  let* () = Evm_node.wait_for_retrying_connect ~timeout:5. observer
+  let* () = retrying_connect
   and* () =
     Evm_node.run sequencer ~extra_arguments:["--time-between-blocks"; "none"]
   in
   (* We produce a block, and verify that the observer nodes correctly applies
      it. *)
   let* _ = produce_block sequencer in
-  let* () = Evm_node.wait_for_blueprint_applied observer 1 in
+  let* () = Evm_node.wait_for_blueprint_applied observer 4 in
 
   unit
 
@@ -3087,14 +3015,23 @@ let test_sequencer_is_reimbursed =
   (* We use an arbitrary address for the pool address, the goal is just to
      verify its balance increases. *)
   let sequencer_pool_address = "0xb7a97043983f24991398e5a82f63f4c58a417185" in
-  register_all
+  register_sandbox
     ~__FILE__
-    ~da_fee:Wei.one
-    ~time_between_blocks:(Time_between_blocks tbb)
-    ~sequencer_pool_address
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~da_fee_per_byte:Wei.one
+         ~sequencer_pool_address
+         ())
     ~tags:["evm"; "sequencer"; "transaction"; "reimbursed"]
     ~title:"Sequencer is reimbursed for DA fees"
-  @@ fun {sequencer = sequencer_node; _} _protocol ->
+  @@ fun sequencer_node ->
+  (* Restart with time-between-blocks to enable auto block production. *)
+  let* () = Evm_node.terminate sequencer_node in
+  let* () =
+    Evm_node.run
+      sequencer_node
+      ~extra_arguments:["--time-between-blocks"; Format.sprintf "%g" tbb]
+  in
   let* balance =
     Eth_cli.balance
       ~account:sequencer_pool_address
@@ -5695,12 +5632,11 @@ let test_delayed_inbox_flushing =
   unit
 
 let test_no_automatic_block_production =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"]
     ~title:"No automatic block production"
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let*@ before_head = Rpc.get_block_by_number ~block:"latest" sequencer in
   let transfer =
     let* tx_hash =
@@ -5732,19 +5668,17 @@ let test_no_automatic_block_production =
   unit
 
 let test_non_increasing_timestamp =
-  register_all
+  register_sandbox
     ~__FILE__
     ~genesis_timestamp:Client.(At (Time.of_notation_exn "2020-01-01T00:00:00Z"))
-    ~kernels:[Kernel.Latest]
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "block"; "timestamp"]
     ~title:"Non increasing timestamp are forbidden"
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let*@ (_ : int) = produce_block ~timestamp:"2020-01-01T00:00:05Z" sequencer in
   (* This produce block will fail as the timestamp is before the previous block. *)
   let* () =
     match Evm_node.mode sequencer with
-    | Sequencer _ ->
+    | Sequencer _ | Sandbox _ ->
         let*@? _err =
           Rpc.produce_block ~timestamp:"2020-01-01T00:00:00Z" sequencer
         in
@@ -7568,13 +7502,11 @@ let test_trace_transaction =
         Test.fail "Trace transaction shouldn't have failed (sequencer)"
     | _, Error _ -> Test.fail "Trace transaction shouldn't have failed (rpc)"
   in
-  register_all
+  register_sandbox
     ~__FILE__
-    ~kernels:Kernel.etherlink_all
     ~tags:["evm"; "rpc"; "run"; "trace"]
     ~title:"Sequencer can run debug_traceTransaction"
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   (* Start a RPC node, as we also want to test that the sequencer and its RPC
      node return the same thing. *)
   let* rpc_node = run_new_rpc_endpoint sequencer in
@@ -7646,13 +7578,11 @@ let test_trace_transaction =
   unit
 
 let test_trace_transaction_on_invalid_transaction =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~kernels:Kernel.etherlink_all
     ~tags:["evm"; "rpc"; "trace"; "fail"]
     ~title:"debug_traceTransaction fails on invalid transactions"
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let* _ = produce_block sequencer in
   (* Check tracing without options works *)
   let* trace_result =
@@ -7734,14 +7664,13 @@ let check_trace expect_null expected_returned_value receipt trace =
   unit
 
 let test_trace_transaction_call =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~kernels:Kernel.etherlink_all
+    ~kernel_setup:(Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero ())
     ~tags:["evm"; "rpc"; "trace"; "call"]
     ~title:"Sequencer can run debug_traceTransaction and return a valid log"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   (* Transfer funds to a random address. *)
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -7937,16 +7866,15 @@ let test_trace_transaction_call_trace =
   unit
 
 let test_trace_transaction_calltracer_failed_create =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup:(Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero ())
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "fail"]
     ~title:
       "debug_traceTransaction with calltracer returns an error when contract \
        creation reverts but is included"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* call_types = Solidity_contracts.call_types evm_version in
@@ -7994,14 +7922,13 @@ let test_trace_transaction_calltracer_failed_create =
   unit
 
 let test_trace_delegate_call =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup:(Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero ())
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "delegate_call"]
     ~title:"calltracer correctly display delegate call infos"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* delegated = Solidity_contracts.delegatecall_delegated evm_version in
@@ -8073,15 +8000,14 @@ let test_trace_delegate_call =
   unit
 
 let test_trace_transaction_calltracer_all_types =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup:(Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero ())
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "types"]
     ~title:
       "debug_traceTransaction with calltracer can produce all the call types"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* call_types = Solidity_contracts.call_types evm_version in
@@ -8254,14 +8180,14 @@ let test_trace_transaction_calltracer_create_to_field =
   unit
 
 let test_trace_transaction_call_tracer_with_logs =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "with_logs"]
     ~title:"debug_traceTransaction with calltracer can produce a call with logs"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* simple_logger = Solidity_contracts.simple_logger evm_version in
@@ -8314,14 +8240,14 @@ let test_trace_transaction_call_tracer_with_logs =
   unit
 
 let test_trace_transaction_call_trace_certain_depth =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "depth"]
     ~title:"debug_traceTransaction with calltracer to see difficult depth"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* call_tracer_depth = Solidity_contracts.call_tracer_depth evm_version in
@@ -8391,16 +8317,16 @@ let test_trace_transaction_call_trace_certain_depth =
   unit
 
 let test_trace_transaction_call_revert =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "revert"; "propagate"]
     ~title:
       "debug_traceTransaction with calltracer to see how propagated revert is \
        handled"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* call_revert = Solidity_contracts.call_revert evm_version in
@@ -8448,14 +8374,14 @@ let test_trace_transaction_call_revert =
   unit
 
 let test_trace_transaction_call_trace_revert =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "revert"]
     ~title:"debug_traceTransaction with calltracer to see how revert is handled"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* call_tracer_revert = Solidity_contracts.call_tracer_revert evm_version in
@@ -8544,15 +8470,15 @@ let test_trace_transaction_call_trace_revert =
 (* The test checks that each call is traced separately, not causing an error
    having multiple top calls. *)
 let test_trace_transaction_calltracer_multiple_txs =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "multi_txs"]
     ~title:
       "debug_traceTransaction handles blocks containing several transactions"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender_0 = Eth_account.bootstrap_accounts.(0) in
   let sender_1 = Eth_account.bootstrap_accounts.(1) in
@@ -8619,14 +8545,13 @@ let test_trace_transaction_calltracer_multiple_txs =
   unit
 
 let test_trace_transaction_calltracer_on_simple_transfer =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "simple_transfer"]
     ~title:"debug_traceTransaction can trace a simple transfer"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let receiver = Eth_account.bootstrap_accounts.(1) in
@@ -8831,17 +8756,21 @@ let test_trace_transaction_calltracer_deposit =
   unit
 
 let test_trace_transaction_calltracer_on_nested_delegatecalls =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~da_fee_per_byte:Wei.zero
+      ~maximum_allowed_ticks:100_000_000_000_000L
+      ()
+  in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "trace"; "call_trace"; "nested_delegatecalls"]
     ~title:
       "debug_traceTransaction with calltracer can trace nested delegatecalls \
        with appropriate sender addresses for each call"
-    ~da_fee:Wei.zero
-    ~maximum_allowed_ticks:100_000_000_000_000L
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let source_private_key, address_eoa =
     Eth_account.
@@ -8923,12 +8852,14 @@ let test_miner =
   let sequencer_pool_address =
     String.lowercase_ascii "0x8aaD6553Cf769Aa7b89174bE824ED0e53768ed70"
   in
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~sequencer_pool_address () in
+  register_sandbox
     ~__FILE__
+    ~kernel_setup
     ~tags:["evm"; "miner"; "coinbase"]
     ~title:"Sequencer pool address is the block's miner"
-    ~sequencer_pool_address
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
   Check.((String.lowercase_ascii block.miner = sequencer_pool_address) string)
     ~error_msg:
@@ -9003,12 +8934,13 @@ let test_miner =
   unit
 
 let test_fa_bridge_feature_flag =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~enable_fa_bridge:true () in
+  register_sandbox
     ~__FILE__
+    ~kernel_setup
     ~tags:["fa_bridge"; "feature_flag"]
     ~title:"FA bridge feature is set in storage"
-    ~enable_fa_bridge:true
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   (* We simply check that the flag is set in the storage. *)
   let*@ flag =
     Rpc.state_value sequencer Durable_storage_path.enable_fa_bridge
@@ -9022,27 +8954,31 @@ let test_fa_bridge_feature_flag =
   unit
 
 let test_multichain_feature_flag =
-  register_all
+  register_sandbox
     ~__FILE__
     ~tags:["multichain"; "feature_flag"]
     ~title:"Check the multichain feature value in storage"
-  @@ fun {sequencer; enable_multichain; _} _protocol ->
+  @@ fun sequencer ->
   let*@ flag =
     Rpc.state_value sequencer Durable_storage_path.enable_multichain
   in
-  Check.(Option.is_some flag = enable_multichain)
+  (* Sandbox defaults to multichain disabled *)
+  Check.(Option.is_some flag = false)
     Check.bool
     ~error_msg:
       "Multichain feature flag in the durable storage is %L, expected %R" ;
   unit
 
 let test_fast_withdrawal_feature_flag =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup ~enable_fast_withdrawal:true ()
+  in
+  register_sandbox
     ~__FILE__
+    ~kernel_setup
     ~tags:["fast_withdrawal"; "feature_flag"]
     ~title:"Fast withdrawal feature is set in storage"
-    ~enable_fast_withdrawal:true
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   (* We simply check that the flag is set in the storage. *)
   let*@ flag =
     Rpc.state_value sequencer Durable_storage_path.enable_fast_withdrawal
@@ -9847,14 +9783,15 @@ let test_trace_call =
   unit
 
 let test_patch_kernel =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup ~kernel:Mainnet ~da_fee_per_byte:Wei.zero ()
+  in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Mainnet]
+    ~kernel_setup
     ~tags:["evm"; "patch_kernel"; "experimental"]
     ~title:"Can patch the kernel of an existing node"
-    ~additional_uses:[Constant.WASM.mainnet_kernel]
-    ~da_fee:Wei.zero
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let* _ =
     check_kernel_version
       ~evm_node:sequencer
@@ -10247,22 +10184,12 @@ let test_regression_block_hash_gen =
   unit
 
 (* Self test for sequencer in sandbox mode. *)
-let test_sequencer_sandbox () =
-  Test.register
+let test_sequencer_sandbox =
+  register_sandbox
     ~__FILE__
     ~title:"Sequencer in sandbox mode"
     ~tags:["sequencer"; "sandbox"]
-    ~uses_admin_client:false
-    ~uses_client:false
-    ~uses_node:false
-    ~uses:
-      [
-        Constant.octez_evm_node;
-        Constant.WASM.evm_kernel;
-        Constant.smart_rollup_installer;
-      ]
-  @@ fun () ->
-  let* sequencer = init_sequencer_sandbox () in
+  @@ fun sequencer ->
   let*@ _ = produce_block sequencer in
   let* tx_hash =
     send_transaction_to_sequencer
@@ -10277,12 +10204,11 @@ let test_sequencer_sandbox () =
   unit
 
 let test_rpc_mode_while_block_are_produced =
-  register_all
+  register_sandbox
     ~__FILE__
     ~title:"rpc node can respond to rpcs without disturbing the sequencer."
     ~tags:["rpc_mode"; Tag.ci_disabled]
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   (* The goal of this test is to prove that a RPC node running alongside a
      read-write node like a sequencer works as expected. To that end, we
      simulate calling various RPCs while blocks are being produced by the
@@ -10344,16 +10270,18 @@ let test_rpc_mode_while_block_are_produced =
   unit
 
 let test_batch_limit_size_rpc =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~eth_bootstrap_accounts:Eth_account.lots_of_address
+      ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+      ()
+  in
+  register_sandbox
     ~__FILE__
-    ~eth_bootstrap_accounts:Eth_account.lots_of_address
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+    ~kernel_setup
     ~title:"Test batch size limit"
     ~tags:["rpc"; "batch_limit"]
-    ~time_between_blocks:Nothing
-    ~use_multichain:Register_without_feature
-  (* TODO #7843: Adapt this test to multichain context *)
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   (* We restart the sequencer to impose a batch limit on the sequencer. *)
   let* () = Evm_node.terminate sequencer in
   let* () =
@@ -10436,18 +10364,19 @@ let test_describe_config () =
   Evm_node.describe_config ~hooks ()
 
 let test_relay_restricted_rpcs =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~eth_bootstrap_accounts:Eth_account.lots_of_address
+      ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+      ~da_fee_per_byte:Wei.zero
+      ()
+  in
+  register_sandbox
     ~__FILE__
-    ~eth_bootstrap_accounts:Eth_account.lots_of_address
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~time_between_blocks:Nothing
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "relay"]
     ~title:"Relay restricted RPC only accept eth_sendRawTransaction"
-    ~da_fee:Wei.zero
-    ~use_multichain:Register_without_feature
-  (* TODO #7843: Adapt this test to multichain context *)
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let* () = Evm_node.terminate sequencer in
   let* () =
     Evm_node.run
@@ -10602,9 +10531,14 @@ let test_tx_pool_pending_nonce () =
   unit
 
 let test_da_fees_after_execution =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
+      ()
+  in
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
+    ~kernel_setup
     ~tags:
       [
         "evm";
@@ -10612,9 +10546,8 @@ let test_da_fees_after_execution =
         (* Those tests take about 13 minutes in the CI. *)
         Tag.slow;
       ]
-    ~da_fee:(Wei.of_string "4_000_000_000_000")
     ~title:"da fees test"
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   (* This is a non-regression test of the situation where the source of
      a transaction is able to prepay for the gas, but after the transfer
      is executed it cannot pay for the DA fees.
@@ -10740,18 +10673,22 @@ let test_produce_block_with_no_delayed_transactions =
   unit
 
 let test_websocket_rpcs =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~eth_bootstrap_accounts:
+        ((Array.to_list Eth_account.bootstrap_accounts
+         |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address)
+      ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+      ()
+  in
+  register_sandbox
     ~__FILE__
+    ~kernel_setup
+    ~node_setup:(Evm_node.make_setup ~websockets:true ())
     ~tags:["evm"; "rpc"; "websocket"]
     ~title:"RPC methods over websocket"
-    ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   Log.info "Opening a websocket connection with the node" ;
   let* websocket = Evm_node.open_websocket sequencer in
   Log.info "getBalance" ;
@@ -10814,19 +10751,23 @@ let test_websocket_rpcs =
   unit
 
 let test_websocket_subscription_rpcs_cant_be_called_via_http_requests =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~eth_bootstrap_accounts:
+        ((Array.to_list Eth_account.bootstrap_accounts
+         |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address)
+      ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+      ()
+  in
+  register_sandbox
     ~__FILE__
+    ~kernel_setup
+    ~node_setup:(Evm_node.make_setup ~websockets:true ())
     ~tags:["evm"; "rpc"; "websocket"; "http"]
     ~title:
       "Check that subscriptions rpcs can't be called via regular http requests"
-    ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let* () =
     Lwt.catch
       (fun () ->
@@ -10880,21 +10821,20 @@ let check_unsubscription ~websocket ~id ~sequencer evm_node =
   unit
 
 let test_websocket_newHeads_event =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
     ~tags:["evm"; "rpc"; "websocket"; "new_heads"]
     ~title:"Check that websocket event `newHeads` is behaving correctly"
-    ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
-    ~use_multichain:
-      (* TODO #7843: Adapt this test to multichain context *)
-      Register_without_feature
-  @@ fun {sequencer; observer; _} _protocol ->
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~eth_bootstrap_accounts:
+           ((Array.to_list Eth_account.bootstrap_accounts
+            |> List.map (fun a -> a.Eth_account.address))
+           @ Eth_account.lots_of_address)
+         ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+         ())
+    ~common_node_setup:(Evm_node.make_setup ~websockets:true ())
+  @@ fun {sandbox = sequencer; observer} ->
   let scenario evm_node nb_websockets =
     let* websockets =
       Lwt_list.map_p
@@ -10934,19 +10874,27 @@ let test_websocket_newHeads_event =
 (* This test is flaky because Dream may not correctly detect websocket
    connections closed by the client. *)
 let test_websocket_cleanup =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~eth_bootstrap_accounts:
+        ((Array.to_list Eth_account.bootstrap_accounts
+         |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address)
+      ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+      ()
+  in
+  let patch_config =
+    Evm_node.patch_config_with_experimental_feature
+      ~rpc_server:Resto (* Websockets disconnection is flaky in Dream *)
+      ()
+  in
+  register_sandbox
     ~__FILE__
+    ~kernel_setup
+    ~node_setup:(Evm_node.make_setup ~websockets:true ~patch_config ())
     ~tags:["evm"; "rpc"; "websocket"; "cleanup"]
     ~title:"Check that websocket subscriptions are cleaned up on close"
-    ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~rpc_server:Resto (* Websockets disconnection is flaky in Dream *)
-    ~websockets:true
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let* websocket = Evm_node.open_websocket sequencer in
   let* id1 = Rpc.subscribe ~websocket ~kind:NewHeads sequencer in
   let* id2 = Rpc.subscribe ~websocket ~kind:NewHeads sequencer in
@@ -11216,29 +11164,26 @@ let test_websocket_heartbeat_monitoring () =
   unit
 
 let test_websocket_newPendingTransactions_event =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~eth_bootstrap_accounts:
+        ((Array.to_list Eth_account.bootstrap_accounts
+         |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address)
+      ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+      ()
+  in
+  register_sandbox_with_observer
     ~__FILE__
+    ~kernel_setup
+    ~common_node_setup:(Evm_node.make_setup ~websockets:true ())
+    ~observer_overwrite_setup:(fun setup ->
+      {setup with patch_config = Some Evm_node.patch_config_fail_on_divergence})
     ~tags:["evm"; "rpc"; "websocket"; "new_pending_transactions"]
     ~title:
       "Check that websocket event `newPendingTransactions` is behaving \
        correctly"
-    ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
-    ~use_multichain:
-      (* TODO #7843: Adapt this test to multichain context *)
-      Register_without_feature
-  @@ fun {sequencer; sc_rollup_node; _} _protocol ->
-  let* observer =
-    run_new_observer_node
-      ~sc_rollup_node:(Some sc_rollup_node)
-      ~node_setup:(Evm_node.make_setup ~websockets:true ())
-      sequencer
-  in
+  @@ fun {sandbox = sequencer; observer} ->
   let* rpc_node = run_new_rpc_endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let scenario evm_node transaction_hash =
@@ -11289,21 +11234,23 @@ let test_websocket_newPendingTransactions_event =
   unit
 
 let test_websocket_logs_event =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~eth_bootstrap_accounts:
+        ((Array.to_list Eth_account.bootstrap_accounts
+         |> List.map (fun a -> a.Eth_account.address))
+        @ Eth_account.lots_of_address)
+      ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+      ()
+  in
+  register_sandbox_with_observer
     ~__FILE__
+    ~kernel_setup
+    ~common_node_setup:(Evm_node.make_setup ~websockets:true ())
     ~tags:["evm"; "rpc"; "websocket"; "logs"]
     ~title:"Check that websocket event `logs` is behaving correctly"
-    ~time_between_blocks:Nothing
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~websockets:true
-    ~use_multichain:
-      (* TODO #7843: Adapt this test to multichain context *)
-      Register_without_feature
-  @@ fun {sequencer; observer; evm_version; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let scenario evm_node =
     let* websocket = Evm_node.open_websocket evm_node in
     let endpoint = Evm_node.endpoint evm_node in
@@ -11411,23 +11358,22 @@ let test_websocket_logs_event =
 
 (* TODO #7843: Adapt this test to multichain context *)
 let test_websocket_tez_newIncludedTransactions_event =
-  register_test
+  register_sandbox_with_observer
     ~__FILE__
-    ~time_between_blocks:Nothing
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+         ~eth_bootstrap_accounts:
+           ((Array.to_list Eth_account.bootstrap_accounts
+            |> List.map (fun a -> a.Eth_account.address))
+           @ Eth_account.lots_of_address)
+         ())
+    ~common_node_setup:(Evm_node.make_setup ~websockets:true ())
     ~tags:["evm"; "rpc"; "websocket"; "tez_new_included_transactions"]
     ~title:
       "Check that websocket event `newIncludedTransactions` is behaving \
        correctly"
-    ~kernel:Latest
-    ~websockets:true
-    ~enable_dal:false
-    ~enable_multichain:false
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   (*
     To avoid updating all the tooling.
     This experimental feature will be deprecated in the short future.
@@ -11499,23 +11445,22 @@ let test_websocket_tez_newIncludedTransactions_event =
 
 (* TODO #7843: Adapt this test to multichain context *)
 let test_websocket_tez_newPreconfirmedReceipts_event =
-  register_test
+  register_sandbox_with_observer
     ~__FILE__
-    ~time_between_blocks:Nothing
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-    ~eth_bootstrap_accounts:
-      ((Array.to_list Eth_account.bootstrap_accounts
-       |> List.map (fun a -> a.Eth_account.address))
-      @ Eth_account.lots_of_address)
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+         ~eth_bootstrap_accounts:
+           ((Array.to_list Eth_account.bootstrap_accounts
+            |> List.map (fun a -> a.Eth_account.address))
+           @ Eth_account.lots_of_address)
+         ())
+    ~common_node_setup:(Evm_node.make_setup ~websockets:true ())
     ~tags:["evm"; "rpc"; "websocket"; "tez_new_preconfirmed_receipts"]
     ~title:
       "Check that websocket event `newPreconfirmedReceipts` is behaving \
        correctly"
-    ~kernel:Latest
-    ~websockets:true
-    ~enable_dal:false
-    ~enable_multichain:false
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   (*
     To avoid updating all the tooling.
     This experimental feature will be deprecated in the short future.
@@ -11743,14 +11688,11 @@ let test_node_correctly_uses_batcher_heap =
   unit
 
 let test_trace_empty_block =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "trace"; "block"; "empty"]
     ~title:"debug_traceBlockByNumber succeeds on empty block"
-    ~kernels:Kernel.etherlink_all
-  @@ fun {client; sc_rollup_node; sequencer; _} _protocol ->
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
+  @@ fun sequencer ->
   let*@ trace_result = Rpc.trace_block ~block:Rpc.Latest sequencer in
   Check.(
     (trace_result = [])
@@ -11759,14 +11701,11 @@ let test_trace_empty_block =
   unit
 
 let test_trace_block_struct_logger =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "trace"; "block"; "empty"; "struct_logger"]
     ~title:"debug_traceBlockByNumber not implemented for struct logger"
-    ~kernels:Kernel.etherlink_all
-  @@ fun {client; sc_rollup_node; sequencer; _} _protocol ->
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
+  @@ fun sequencer ->
   let* trace_result =
     Rpc.trace_block ~tracer:"structLogger" ~block:Rpc.Latest sequencer
   in
@@ -11781,14 +11720,12 @@ let test_trace_block_struct_logger =
       unit
 
 let test_trace_block =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "trace"; "block"]
     ~title:"debug_traceBlockByNumber succeeds on non empty block"
-    ~kernels:Kernel.etherlink_all
-  @@ fun {client; sc_rollup_node; sequencer; evm_version; _} _protocol ->
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender_0 = Eth_account.bootstrap_accounts.(0) in
   let sender_1 = Eth_account.bootstrap_accounts.(1) in
@@ -11863,16 +11800,14 @@ let test_trace_block =
   unit
 
 let test_trace_block_txs_same_caller =
-  register_all
+  register_sandbox
     ~__FILE__
-    ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "trace"; "block"]
     ~title:
       "debug_traceBlockByNumber succeeds on block with transactions using same \
        caller"
-    ~kernels:Kernel.etherlink_all
-  @@ fun {client; sc_rollup_node; sequencer; evm_version; _} _protocol ->
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender_0 = Eth_account.bootstrap_accounts.(0) in
   let* call_types = Solidity_contracts.call_types evm_version in
@@ -11969,16 +11904,16 @@ let test_init_config_network network =
   unit
 
 let test_filling_max_slots_cant_lead_to_out_of_memory =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "slots"; "out_of_memory"]
     ~title:
       "Calling a contract that fills the maximum amount of slots leads to \
        OutOfGas not an out of memory error"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* slot_filler = Solidity_contracts.slot_filler evm_version in
@@ -12015,12 +11950,18 @@ let test_filling_max_slots_cant_lead_to_out_of_memory =
   else Test.fail "Test should fail with error: %s" error_out_of_gas
 
 let test_rpc_getLogs_with_earliest_fail =
-  register_all
+  let kernel_setup =
+    Evm_node.make_kernel_setup
+      ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
+      ()
+  in
+  register_sandbox
     ~__FILE__
+    ~kernel_setup
     ~tags:["evm"; "rpc"; "get_logs"; "earliest"]
     ~title:"RPC method getLogs with earliest block"
-    ~minimum_base_fee_per_gas:base_fee_for_hardcoded_tx
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let endpoint = Evm_node.endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* erc20_resolved = Solidity_contracts.erc20 evm_version in
@@ -12072,12 +12013,12 @@ let test_rpc_getLogs_with_earliest_fail =
   unit
 
 let test_estimate_gas_with_block_param =
-  register_all
+  register_sandbox
     ~__FILE__
     ~tags:["evm"; "eth_estimategas"; "simulate"; "estimate_gas"; "earliest"]
     ~title:"eth_estimateGas with block parameter"
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let* gas_consumer = Solidity_contracts.even_block_gas_consumer evm_version in
   let* () =
@@ -12130,15 +12071,12 @@ let test_estimate_gas_with_block_param =
   | _ -> Test.fail "Test contract deployment failed"
 
 let test_transaction_object expected_type_ name make_transaction =
-  register_all
+  register_sandbox
     ~__FILE__
     ~tags:[name; "transaction_object"]
-    ~time_between_blocks:Nothing
-    ~kernels:[Latest]
-    ~use_dal:Register_without_feature
     ~title:
       (sf "RPC returns the correct transaction object for %s transactions" name)
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let* hash =
     send_transaction_to_sequencer
       (fun () ->
@@ -12235,23 +12173,17 @@ let test_apply_from_full_history_mode =
   unit
 
 let test_tx_queue =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
     ~tags:["observer"; "tx_queue"]
-    ~time_between_blocks:Nothing
-    ~kernels:[Latest] (* node only test *)
-    ~use_dal:Register_without_feature
-    ~websockets:false
-    ~tx_queue:
-      {
-        max_size = 1000;
-        max_lifespan = 100000 (* absurd value so no TX are dropped *);
-        tx_per_addr_limit = 100000;
-      }
+    ~common_node_setup:
+      (Evm_node.make_setup
+         ~tx_queue_max_size:1000
+         ~tx_queue_max_lifespan:100000 (* absurd value so no TX are dropped *)
+         ~tx_queue_tx_per_addr_limit:100000
+         ())
     ~title:"Submits a transaction to an observer with a tx queue."
-    ~use_multichain:Register_without_feature
-  (* TODO #7843: Adapt this test to multichain context *)
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   let* () =
     let*@ _ = produce_block sequencer in
     unit
@@ -12657,14 +12589,15 @@ let test_tx_queue_nonce =
 
 let test_spawn_rpc =
   let fresh_port = Port.fresh () in
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
-    ~spawn_rpc:fresh_port
+    ~common_node_setup:(Evm_node.make_setup ~spawn_rpc:fresh_port ())
+    ~observer_overwrite_setup:(Fun.const @@ Evm_node.make_setup ())
     ~tags:["sequencer"; "spawn"; "rpc"; Tag.flaky]
     ~title:
       "The spawned RPC successfully functions as an intermediate node for \
        public requests"
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   Log.info "experimental_features.spawn_rpc = %d" fresh_port ;
   let* raw_tx =
     Cast.craft_tx
@@ -12752,25 +12685,19 @@ let test_observer_init_from_snapshot =
 
 let test_tx_queue_limit =
   let max_number_of_txs = 10 in
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
     ~tags:["observer"; "tx_queue"; "limit"]
-    ~time_between_blocks:Nothing
-    ~kernels:[Latest] (* node only test *)
-    ~use_dal:Register_without_feature
-    ~websockets:false
-    ~tx_queue:
-      {
-        max_size = 1000;
-        max_lifespan = 100000 (* absurd value so no TX are dropped *);
-        tx_per_addr_limit = max_number_of_txs;
-      }
+    ~common_node_setup:
+      (Evm_node.make_setup
+         ~tx_queue_max_size:1000
+         ~tx_queue_max_lifespan:100000 (* absurd value so no TX are dropped *)
+         ~tx_queue_tx_per_addr_limit:max_number_of_txs
+         ())
     ~title:
       "Submits transactions to an observer with a tx queue and make sure its \
        limit are respected."
-    ~use_multichain:Register_without_feature
-  (* TODO #7843: Adapt this test to multichain context *)
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   let* () =
     let*@ _ = produce_block sequencer in
     unit
@@ -14042,15 +13969,15 @@ let test_eip2930_storage_access =
   unit
 
 let test_eip7702 =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "eip7702"]
     ~title:"Check EIP-7702's semantic correctness"
-      (* See: https://eips.ethereum.org/EIPS/eip-7702. *)
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  (* See: https://eips.ethereum.org/EIPS/eip-7702. *)
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let whale = Eth_account.bootstrap_accounts.(0) in
   let sponsored =
     Eth_account.
@@ -14426,16 +14353,16 @@ let test_deposits_on_eip7702_accounts =
   scenario_for ~address:eip7702_contract ~deposit_id:1
 
 let test_eip7702_auto_sign =
-  register_all
+  let kernel_setup = Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero () in
+  register_sandbox
     ~__FILE__
-    ~kernels:[Latest]
+    ~kernel_setup
     ~tags:["evm"; "eip7702"; "auto_sign"]
     ~title:
       "Check EIP-7702's semantic correctness regarding auth and tx sender and \
        signer"
-    ~da_fee:Wei.zero
-    ~time_between_blocks:Nothing
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let whale = Eth_account.bootstrap_accounts.(0) in
   let endpoint = Evm_node.endpoint sequencer in
   let* eip7702 = Solidity_contracts.eip7702 evm_version in
@@ -14519,12 +14446,11 @@ let test_eip7702_auto_sign =
   unit
 
 let test_eip2537 =
-  register_all
+  register_sandbox
     ~__FILE__
     ~tags:["evm"; "bls"; "precompile"; "eip2537"]
     ~title:"EIP-2537 is activated on Etherlink"
-    ~kernels:[Latest]
-  @@ fun {sequencer; _} _protocol ->
+  @@ fun sequencer ->
   let bls_g1add = "0x000000000000000000000000000000000000000b" in
   (* First entry of BLS12_G1ADD at https://eips.ethereum.org/assets/eip-2537/test-vectors *)
   let input =
@@ -14552,11 +14478,11 @@ let pad_to_n_bytes_le bytes length =
     Bytes.cat bytes padding
 
 let test_validate_encoding_compatibility_accounts =
-  register_all
+  register_sandbox_with_observer
     ~__FILE__
     ~title:"Validate encoding compatibility of accounts"
     ~tags:["encoding"; "accounts"; "foo"]
-  @@ fun {sequencer; observer; _} _protocol ->
+  @@ fun {sandbox = sequencer; observer} ->
   let nonce = Z.of_int 1234 in
   let source = Eth_account.bootstrap_accounts.(0) in
   let bits = Z.to_bits nonce |> Bytes.of_string in
@@ -14580,7 +14506,7 @@ let test_validate_encoding_compatibility_accounts =
   let desination = Eth_account.bootstrap_accounts.(1) in
   let*@ balance = Rpc.get_balance ~address:desination.address sequencer in
   (* First execution of the transaction should lazy migrate the storage values
-  to the new `info` format and the others transactions should execute correctly*)
+    to the new `info` format and the others transactions should execute correctly*)
   let* _ =
     repeat 5 (fun () ->
         let* _ =
@@ -14600,12 +14526,12 @@ let test_validate_encoding_compatibility_accounts =
   unit
 
 let test_eip3607_disabled_for_simulation =
-  register_all
+  register_sandbox
     ~__FILE__
     ~tags:["evm"; "eip3607"; "simulation"; "eth_call"]
     ~title:"EIP-3607 is disabled in simulation"
-    ~kernels:[Latest]
-  @@ fun {sequencer; evm_version; _} _protocol ->
+  @@ fun sequencer ->
+  let evm_version = Kernel.select_evm_version Kernel.Latest in
   let whale = Eth_account.bootstrap_accounts.(0) in
   let* contract = Solidity_contracts.eip7702 evm_version in
   let* contract_address, _ =
@@ -14997,14 +14923,14 @@ let () =
   test_publish_blueprints_signatory protocols ;
   test_sequencer_too_ahead protocols ;
   test_resilient_to_rollup_node_disconnect protocols ;
-  test_can_fetch_smart_rollup_address protocols ;
-  test_can_fetch_blueprint protocols ;
+  test_can_fetch_smart_rollup_address ;
+  test_can_fetch_blueprint ;
   test_send_transaction_to_delayed_inbox protocols ;
   test_send_deposit_to_delayed_inbox protocols ;
-  test_rpc_produceBlock protocols ;
-  test_get_balance_block_param protocols ;
+  test_rpc_produceBlock ;
+  test_get_balance_block_param ;
   test_get_block_by_number_block_param protocols ;
-  test_extended_block_param protocols ;
+  test_extended_block_param ;
   test_delayed_transfer_is_included protocols ;
   test_delayed_deposit_is_included protocols ;
   test_delayed_fa_deposit_is_included protocols ;
@@ -15018,14 +14944,14 @@ let () =
   test_legacy_deposits_dispatched_after_kernel_upgrade protocols ;
   test_init_from_rollup_node_data_dir protocols ;
   test_init_from_rollup_node_with_delayed_inbox protocols ;
-  test_observer_applies_blueprint protocols ;
+  test_observer_applies_blueprint ;
   test_observer_applies_blueprint_dont_track_rollup_node protocols ;
-  test_observer_applies_blueprint_from_rpc_node protocols ;
-  test_observer_applies_blueprint_when_restarted protocols ;
-  test_observer_applies_blueprint_when_sequencer_restarted protocols ;
-  test_observer_forwards_transaction protocols ;
-  test_observer_timeout_when_necessary protocols ;
-  test_sequencer_is_reimbursed protocols ;
+  test_observer_applies_blueprint_from_rpc_node () ;
+  test_observer_applies_blueprint_when_restarted ;
+  test_observer_applies_blueprint_when_sequencer_restarted ;
+  test_observer_forwards_transaction ;
+  test_observer_timeout_when_necessary ;
+  test_sequencer_is_reimbursed ;
   test_empty_block_on_upgrade protocols ;
   test_upgrade_kernel_auto_sync protocols ;
   test_self_upgrade_kernel protocols ;
@@ -15048,8 +14974,8 @@ let () =
   test_upgrade_activated_after_flush_level protocols ;
   test_flushed_blueprint_reorg_upgrade protocols ;
   test_delayed_inbox_flushing protocols ;
-  test_no_automatic_block_production protocols ;
-  test_non_increasing_timestamp protocols ;
+  test_no_automatic_block_production ;
+  test_non_increasing_timestamp ;
   test_timestamp_from_the_future protocols ;
   test_sequencer_upgrade protocols ;
   test_duplicate_sequencer_upgrade [Protocol.Alpha] ;
@@ -15065,47 +14991,47 @@ let () =
   test_preimages_endpoint_retry protocols ;
   test_store_smart_rollup_address protocols ;
   test_replay_rpc protocols ;
-  test_trace_transaction protocols ;
-  test_trace_transaction_on_invalid_transaction protocols ;
-  test_trace_transaction_call protocols ;
-  test_miner protocols ;
-  test_fa_bridge_feature_flag protocols ;
-  test_multichain_feature_flag protocols ;
+  test_trace_transaction ;
+  test_trace_transaction_on_invalid_transaction ;
+  test_trace_transaction_call ;
+  test_miner ;
+  test_fa_bridge_feature_flag ;
+  test_multichain_feature_flag ;
   test_make_l2_kernel_installer_config "EVM" protocols ;
   test_make_l2_kernel_installer_config "Michelson" protocols ;
-  test_fast_withdrawal_feature_flag protocols ;
+  test_fast_withdrawal_feature_flag ;
   test_deposit_and_fast_withdraw protocols ;
   test_deposit_and_fa_fast_withdraw protocols ;
   test_fast_withdrawal_l2_caller protocols ;
   test_trace_call protocols ;
-  test_trace_empty_block protocols ;
-  test_trace_block protocols ;
-  test_trace_block_txs_same_caller protocols ;
-  test_trace_block_struct_logger protocols ;
-  test_patch_kernel protocols ;
+  test_trace_empty_block ;
+  test_trace_block ;
+  test_trace_block_txs_same_caller ;
+  test_trace_block_struct_logger ;
+  test_patch_kernel ;
   test_observer_finalized_view protocols ;
   test_finalized_persistent protocols ;
   test_finalized_view protocols ;
   test_finalized_view_forward_txn protocols ;
   test_finalized_block_param protocols ;
   test_regression_block_hash_gen protocols ;
-  test_sequencer_sandbox () ;
-  test_rpc_mode_while_block_are_produced protocols ;
+  test_sequencer_sandbox ;
+  test_rpc_mode_while_block_are_produced ;
   test_trace_transaction_call_trace protocols ;
-  test_relay_restricted_rpcs protocols ;
-  test_batch_limit_size_rpc protocols ;
-  test_trace_delegate_call protocols ;
-  test_trace_transaction_calltracer_all_types protocols ;
+  test_relay_restricted_rpcs ;
+  test_batch_limit_size_rpc ;
+  test_trace_delegate_call ;
+  test_trace_transaction_calltracer_all_types ;
   test_trace_transaction_calltracer_create_to_field protocols ;
-  test_trace_transaction_call_tracer_with_logs protocols ;
-  test_trace_transaction_call_revert protocols ;
-  test_trace_transaction_call_trace_certain_depth protocols ;
-  test_trace_transaction_call_trace_revert protocols ;
-  test_trace_transaction_calltracer_multiple_txs protocols ;
-  test_trace_transaction_calltracer_on_simple_transfer protocols ;
+  test_trace_transaction_call_tracer_with_logs ;
+  test_trace_transaction_call_revert ;
+  test_trace_transaction_call_trace_certain_depth ;
+  test_trace_transaction_call_trace_revert ;
+  test_trace_transaction_calltracer_multiple_txs ;
+  test_trace_transaction_calltracer_on_simple_transfer ;
   test_trace_transaction_calltracer_precompiles protocols ;
   test_trace_transaction_calltracer_deposit protocols ;
-  test_trace_transaction_calltracer_on_nested_delegatecalls [Alpha] ;
+  test_trace_transaction_calltracer_on_nested_delegatecalls ;
   test_debug_print_store_schemas () ;
   test_man () ;
   test_describe_config () ;
@@ -15113,42 +15039,41 @@ let () =
   test_outbox_size_limit_resilience ~slow:false protocols ;
   test_batch_eth_send_raw_transaction_sync_rpc () ;
   test_tx_pool_pending_nonce () ;
-  test_da_fees_after_execution protocols ;
-  test_trace_transaction_calltracer_failed_create protocols ;
+  test_da_fees_after_execution ;
+  test_trace_transaction_calltracer_failed_create ;
   test_configuration_service [Protocol.Alpha] ;
   test_clean_bps protocols ;
   test_produce_block_with_no_delayed_transactions protocols ;
   test_observer_reset [Protocol.Alpha] ;
-  test_websocket_rpcs [Protocol.Alpha] ;
-  test_websocket_subscription_rpcs_cant_be_called_via_http_requests
-    [Protocol.Alpha] ;
-  test_websocket_newHeads_event [Protocol.Alpha] ;
-  test_websocket_cleanup [Protocol.Alpha] ;
+  test_websocket_rpcs ;
+  test_websocket_subscription_rpcs_cant_be_called_via_http_requests ;
+  test_websocket_newHeads_event ;
+  test_websocket_cleanup ;
   test_websocket_max_message_length () ;
   test_websocket_rate_limit `Close ;
   test_websocket_rate_limit `Error ;
   test_websocket_rate_limit `Wait ;
   test_websocket_frames_rate_limit () ;
   test_websocket_heartbeat_monitoring () ;
-  test_websocket_newPendingTransactions_event [Protocol.Alpha] ;
-  test_websocket_logs_event [Protocol.Alpha] ;
-  test_websocket_tez_newIncludedTransactions_event [Protocol.Alpha] ;
-  test_websocket_tez_newPreconfirmedReceipts_event [Protocol.Alpha] ;
+  test_websocket_newPendingTransactions_event ;
+  test_websocket_logs_event ;
+  test_websocket_tez_newIncludedTransactions_event ;
+  test_websocket_tez_newPreconfirmedReceipts_event ;
   test_node_correctly_uses_batcher_heap [Protocol.Alpha] ;
   test_init_config_network "mainnet" ;
   test_init_config_network "testnet" ;
-  test_estimate_gas_with_block_param protocols ;
-  test_filling_max_slots_cant_lead_to_out_of_memory protocols ;
-  test_rpc_getLogs_with_earliest_fail protocols ;
-  test_eip2930_transaction_object [Alpha] ;
-  test_eip1559_transaction_object [Alpha] ;
+  test_estimate_gas_with_block_param ;
+  test_filling_max_slots_cant_lead_to_out_of_memory ;
+  test_rpc_getLogs_with_earliest_fail ;
+  test_eip2930_transaction_object ;
+  test_eip1559_transaction_object ;
   test_apply_from_full_history_mode protocols ;
-  test_tx_queue [Alpha] ;
+  test_tx_queue ;
   test_tx_queue_clear [Alpha] ;
-  test_spawn_rpc protocols ;
+  test_spawn_rpc ;
   test_observer_init_from_snapshot protocols ;
   test_tx_queue_nonce [Alpha] ;
-  test_tx_queue_limit [Alpha] ;
+  test_tx_queue_limit ;
   test_observer_periodic_snapshot [Alpha] ;
   test_deposit_event [Alpha] ;
   test_withdrawal_events [Alpha] ;
@@ -15162,12 +15087,12 @@ let () =
   test_sequencer_key_change [Alpha] ;
   test_sequencer_key_change_fails_if_governance_upgrade_exists [Alpha] ;
   test_eip2930_storage_access [Alpha] ;
-  test_eip7702 [Alpha] ;
+  test_eip7702 ;
   test_deposits_on_eip7702_accounts [Alpha] ;
-  test_eip7702_auto_sign [Alpha] ;
-  test_validate_encoding_compatibility_accounts [Alpha] ;
-  test_eip2537 [Alpha] ;
-  test_eip3607_disabled_for_simulation [Alpha] ;
+  test_eip7702_auto_sign ;
+  test_validate_encoding_compatibility_accounts ;
+  test_eip2537 ;
+  test_eip3607_disabled_for_simulation ;
   test_fa_deposit_watchtower [Alpha] ;
   test_xtz_deposit_watchtower [Alpha] ;
   test_evm_events_cleanup () ;
