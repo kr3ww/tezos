@@ -104,6 +104,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
         amount: U256,
         data: &[u8],
         cross_ctx: CrossRuntimeContext,
+        _journal: &mut Option<Self::Journal>,
     ) -> Result<CrossCallResult, TezosXRuntimeError> {
         let dest = Contract::nom_read_exact(to).map_err(|e| {
             TezosXRuntimeError::ConversionError(format!(

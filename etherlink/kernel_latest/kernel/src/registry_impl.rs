@@ -37,24 +37,34 @@ impl Registry for RegistryImpl {
         context: tezosx_interfaces::CrossRuntimeContext,
     ) -> Result<CrossCallResult, tezosx_interfaces::TezosXRuntimeError> {
         match destination_runtime {
-            tezosx_interfaces::RuntimeId::Tezos => self.tezos.call(
-                self,
-                host,
-                source_address,
-                destination_address,
-                amount,
-                data,
-                context,
-            ),
-            tezosx_interfaces::RuntimeId::Ethereum => self.ethereum.call(
-                self,
-                host,
-                source_address,
-                destination_address,
-                amount,
-                data,
-                context,
-            ),
+            tezosx_interfaces::RuntimeId::Tezos => {
+                // Todo use the right journal
+                let mut journal: Option<()> = None;
+                self.tezos.call(
+                    self,
+                    host,
+                    source_address,
+                    destination_address,
+                    amount,
+                    data,
+                    context,
+                    &mut journal,
+                )
+            }
+            tezosx_interfaces::RuntimeId::Ethereum => {
+                // Todo use the right journal
+                let mut journal: Option<revm_etherlink::journal::EvmJournalState> = None;
+                self.ethereum.call(
+                    self,
+                    host,
+                    source_address,
+                    destination_address,
+                    amount,
+                    data,
+                    context,
+                    &mut journal,
+                )
+            }
         }
     }
 

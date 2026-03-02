@@ -132,6 +132,11 @@ pub trait RuntimeInterface {
     ///
     /// `to` is the destination address, encoded in this runtime's native
     /// format.
+    ///
+    /// `journal` carries the runtime-specific journal state across cross-runtime
+    /// calls. `Some(state)` means a journal from a previous execution in this
+    /// runtime exists and should be reused (re-entry). `None` means this is a
+    /// fresh entry into this runtime and a new journal should be created.
     #[allow(clippy::too_many_arguments)]
     fn call<Host: Runtime>(
         &self,
@@ -142,6 +147,7 @@ pub trait RuntimeInterface {
         amount: U256,
         data: &[u8],
         context: CrossRuntimeContext,
+        journal: &mut Option<Self::Journal>,
     ) -> Result<CrossCallResult, TezosXRuntimeError>;
 
     /// Handle an incoming cross-runtime HTTP request.
