@@ -558,15 +558,19 @@ mod test {
                 context: CrossRuntimeContext,
             ) -> Result<CrossCallResult, TezosXRuntimeError> {
                 match destination_runtime {
-                    RuntimeId::Tezos => self.mock_tezos.call(
-                        self,
-                        host,
-                        source_address,
-                        destination_address,
-                        amount,
-                        data,
-                        context,
-                    ),
+                    RuntimeId::Tezos => {
+                        let mut journal = None;
+                        self.mock_tezos.call(
+                            self,
+                            host,
+                            source_address,
+                            destination_address,
+                            amount,
+                            data,
+                            context,
+                            &mut journal,
+                        )
+                    }
                     RuntimeId::Ethereum => {
                         Err(TezosXRuntimeError::RuntimeNotFound(destination_runtime))
                     }
@@ -682,6 +686,7 @@ mod test {
                 amount: primitive_types::U256,
                 _data: &[u8],
                 _context: CrossRuntimeContext,
+                _journal: &mut Option<Self::Journal>,
             ) -> Result<CrossCallResult, TezosXRuntimeError> {
                 // Store the balance for the destination address
                 let address_hex = hex::encode(to);

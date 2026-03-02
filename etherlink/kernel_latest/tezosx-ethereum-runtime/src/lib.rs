@@ -207,6 +207,7 @@ impl RuntimeInterface for EthereumRuntime {
         amount: primitive_types::U256,
         data: &[u8],
         context: CrossRuntimeContext,
+        _journal: &mut Option<Self::Journal>,
     ) -> Result<CrossCallResult, TezosXRuntimeError> {
         if from.len() != 20 {
             return Err(TezosXRuntimeError::Custom(
@@ -470,6 +471,7 @@ mod tests {
             value,
             &[],
             context,
+            &mut None,
         );
         assert!(result.is_ok(), "EVM call should succeed: {result:?}");
 
@@ -530,6 +532,7 @@ mod tests {
             U256::zero(),
             &[],
             context,
+            &mut None,
         );
         assert!(result.is_ok(), "EVM call should succeed: {result:?}");
 
@@ -593,6 +596,7 @@ mod tests {
             transfer_value,
             &[],
             context,
+            &mut None,
         );
         assert!(
             matches!(result, Ok(CrossCallResult::Success(_))),
