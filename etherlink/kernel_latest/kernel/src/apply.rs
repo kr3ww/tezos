@@ -10,8 +10,10 @@ use alloy_sol_types::{sol, SolCall};
 use anyhow::anyhow;
 use mir::ast::ChainId;
 use primitive_types::{H160, U256};
+use revm::context::JournalInner;
 use revm::primitives::hardfork::SpecId;
 use revm::primitives::{Address, Bytes, B256};
+use revm::JournalEntry;
 use revm_etherlink::helpers::legacy::{alloy_to_h160, FaDeposit, FaDepositWithProxy};
 use revm_etherlink::inspectors::call_tracer::CallTracerInput;
 use revm_etherlink::inspectors::struct_logger::StructLoggerInput;
@@ -309,6 +311,7 @@ pub fn revm_run_transaction<Host: Runtime>(
     });
     let gas_data =
         GasData::new(gas_limit, effective_gas_price, maximum_gas_per_transaction);
+    let mut journal_inner = JournalInner::<JournalEntry>::new();
     revm_etherlink::run_transaction(
         host,
         registry,
@@ -370,6 +373,7 @@ pub fn revm_run_transaction<Host: Runtime>(
             ),
         }),
         is_simulation,
+        &mut journal_inner,
     )
     .map_err(|err| {
         Error::InvalidRunTransaction(revm_etherlink::Error::Custom(format!(

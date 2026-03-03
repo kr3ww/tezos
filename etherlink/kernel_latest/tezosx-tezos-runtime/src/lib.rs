@@ -72,7 +72,7 @@ fn decode_cross_runtime_parameters(
 impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
     fn generate_alias<Host: Runtime>(
         &mut self,
-        _registry: &mut impl tezosx_interfaces::Registry,
+        _registry: &impl tezosx_interfaces::Registry,
         _host: &mut Host,
         native_address: &[u8],
         _context: CrossRuntimeContext,
@@ -94,7 +94,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
     /// and internal operations.
     fn call<Host: Runtime>(
         &mut self,
-        registry: &mut impl tezosx_interfaces::Registry,
+        registry: &impl tezosx_interfaces::Registry,
         host: &mut Host,
         from: &[u8],
         to: &[u8],

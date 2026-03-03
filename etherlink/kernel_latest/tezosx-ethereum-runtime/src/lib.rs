@@ -8,7 +8,7 @@ use primitive_types::U256;
 use revm::context::result::{ExecutionResult, Output};
 use revm::context::JournalInner;
 use revm::state::Bytecode;
-use revm::{Journal, JournalEntry};
+use revm::JournalEntry;
 use revm_etherlink::{
     helpers::legacy::u256_to_alloy,
     precompiles::constants::{
@@ -89,7 +89,7 @@ fn read_sequencer_pool_address(host: &impl Runtime) -> Option<primitive_types::H
 impl RuntimeInterface for EthereumRuntime {
     fn generate_alias<Host: Runtime>(
         &mut self,
-        registry: &mut impl Registry,
+        registry: &impl Registry,
         host: &mut Host,
         native_address: &[u8],
         context: CrossRuntimeContext,
@@ -205,7 +205,7 @@ impl RuntimeInterface for EthereumRuntime {
 
     fn call<Host: Runtime>(
         &mut self,
-        registry: &mut impl tezosx_interfaces::Registry,
+        registry: &impl tezosx_interfaces::Registry,
         host: &mut Host,
         from: &[u8],
         to: &[u8],
@@ -439,7 +439,7 @@ mod tests {
     #[test]
     fn test_call_simple_transfer() {
         let mut host = MockKernelHost::default();
-        let runtime = EthereumRuntime::default();
+        let mut runtime = EthereumRuntime::default();
         let registry = StubRegistry;
 
         let caller = Address::from_slice(&[0x11; 20]);
@@ -477,7 +477,7 @@ mod tests {
     #[test]
     fn test_call_executes_contract_bytecode() {
         let mut host = MockKernelHost::default();
-        let runtime = EthereumRuntime::default();
+        let mut runtime = EthereumRuntime::default();
         let registry = StubRegistry;
 
         let caller = Address::from_slice(&[0x11; 20]);
@@ -542,7 +542,7 @@ mod tests {
     #[test]
     fn test_call_with_zero_balance_caller_sets_correct_msg_value() {
         let mut host = MockKernelHost::default();
-        let runtime = EthereumRuntime::default();
+        let mut runtime = EthereumRuntime::default();
         let registry = StubRegistry;
 
         let caller = Address::from_slice(&[0x11; 20]);

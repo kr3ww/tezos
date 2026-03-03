@@ -5,8 +5,10 @@
 // SPDX-License-Identifier: MIT
 
 use revm::context::result::EVMError;
+use revm::context::JournalInner;
 use revm::primitives::{hardfork::SpecId, keccak256, Address, Bytes, B256};
 use revm::state::AccountInfo;
+use revm::JournalEntry;
 use revm_etherlink::helpers::legacy::{h256_to_alloy, u256_to_alloy};
 use revm_etherlink::storage::code::CodeStorage;
 use revm_etherlink::storage::world_state_handler::StorageAccount;
@@ -282,6 +284,7 @@ fn execute_transaction(
     let mut bytes = vec![0u8; 32];
     transaction_value.to_little_endian(&mut bytes);
     let registry = kernel::registry_impl::RegistryImpl::default();
+    let mut journal_inner = JournalInner::<JournalEntry>::new();
     run_transaction(
         host,
         &registry,
@@ -298,6 +301,7 @@ fn execute_transaction(
         None,
         None,
         false,
+        &mut journal_inner,
     )
 }
 

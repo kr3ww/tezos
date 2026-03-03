@@ -668,7 +668,9 @@ pub fn start_simulation_mode<Host: Runtime>(
 mod tests {
     use alloy_primitives::hex::FromHex;
     use primitive_types::H256;
+    use revm::context::JournalInner;
     use revm::primitives::Address;
+    use revm::JournalEntry;
     use revm_etherlink::{
         run_transaction, storage::world_state_handler::StorageAccount, GasData,
     };
@@ -780,6 +782,7 @@ mod tests {
         let gas_price = block.base_fee_per_gas() + 1;
         // create contract
         let registry = RegistryImpl::default();
+        let mut journal_inner = JournalInner::<JournalEntry>::new();
         let outcome = run_transaction(
             host,
             &registry,
@@ -795,6 +798,7 @@ mod tests {
             None,
             None,
             false,
+            &mut journal_inner,
         );
         assert!(
             outcome.is_ok(),

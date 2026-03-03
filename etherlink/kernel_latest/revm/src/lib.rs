@@ -250,6 +250,7 @@ fn evm_inspect<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host
     spec_id: SpecId,
     inspector: INSP,
     is_simulation: bool,
+    journal_inner: &'a mut JournalInner<JournalEntry>,
 ) -> EvmInspection<'a, Host, INSP, R> {
     let mut cfg = CfgEnv::new()
         .with_chain_id(chain_id)
@@ -257,7 +258,7 @@ fn evm_inspect<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host
     cfg.disable_eip3607 = is_simulation;
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
 
-    let mut journal = Journal::new(db);
+    let mut journal = Journal::new_with_innner(db, journal_inner);
     journal.set_spec_id(spec_id);
 
     Context {
@@ -338,7 +339,7 @@ fn execute_transaction<'a, Host: Runtime, R: Registry>(
 #[instrument(skip_all)]
 pub fn run_transaction<'a, Host: Runtime, R: Registry>(
     host: &'a mut Host,
-    registry: &'a mut R,
+    registry: &'a R,
     spec_id: SpecId,
     block_constants: &'a BlockConstants,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
@@ -383,6 +384,7 @@ pub fn run_transaction<'a, Host: Runtime, R: Registry>(
                 spec_id,
             ),
             is_simulation,
+            journal_inner,
         );
 
         let result = evm.inspect_tx_commit(&tx)?;
@@ -504,7 +506,51 @@ mod test {
         },
         test::utilities::CallAndRevert::{self, callAndRevertCall},
     };
-    use crate::{run_transaction, ExecutionOutcome};
+    use crate::{run_transaction as run_transaction_inner, ExecutionOutcome};
+
+    /// Test helper that creates a fresh JournalInner and forwards to run_transaction.
+    #[allow(clippy::too_many_arguments)]
+    fn run_transaction<
+        'a,
+        Host: tezos_evm_runtime::runtime::Runtime,
+        R: RegistryTrait,
+    >(
+        host: &'a mut Host,
+        registry: &'a R,
+        spec_id: revm::primitives::hardfork::SpecId,
+        block_constants: &'a tezos_ethereum::block::BlockConstants,
+        transaction_hash: Option<
+            [u8; tezos_ethereum::transaction::TRANSACTION_HASH_SIZE],
+        >,
+        caller: revm::primitives::Address,
+        destination: Option<revm::primitives::Address>,
+        call_data: revm::primitives::Bytes,
+        gas_data: GasData,
+        value: revm::primitives::U256,
+        access_list: revm::context::transaction::AccessList,
+        authorization_list: Option<Vec<revm::context::transaction::SignedAuthorization>>,
+        tracer_input: Option<crate::inspectors::TracerInput>,
+        is_simulation: bool,
+    ) -> Result<ExecutionOutcome, revm::context::result::EVMError<super::Error>> {
+        let mut journal_inner = revm::context::JournalInner::<revm::JournalEntry>::new();
+        run_transaction_inner(
+            host,
+            registry,
+            spec_id,
+            block_constants,
+            transaction_hash,
+            caller,
+            destination,
+            call_data,
+            gas_data,
+            value,
+            access_list,
+            authorization_list,
+            tracer_input,
+            is_simulation,
+            &mut journal_inner,
+        )
+    }
 
     mod utilities {
         use alloy_sol_types::sol;
@@ -519,21 +565,23 @@ mod test {
             RuntimeInterface, TezosXRuntimeError,
         };
 
+        use std::cell::RefCell;
+
         use crate::test::GAS_LIMIT;
 
         // Test-only Registry struct that implements the Registry trait from tezosx-interfaces.
         // It contains a MockTezosRuntime for testing cross-runtime functionality,
         // and an EthereumRuntime for Ethereum alias creation.
         pub(crate) struct Registry {
-            mock_tezos: MockTezosRuntime,
-            ethereum: EthereumRuntime,
+            mock_tezos: RefCell<MockTezosRuntime>,
+            ethereum: RefCell<EthereumRuntime>,
         }
 
         impl Registry {
             pub(crate) fn new() -> Self {
                 Self {
-                    mock_tezos: MockTezosRuntime,
-                    ethereum: EthereumRuntime::default(),
+                    mock_tezos: RefCell::new(MockTezosRuntime),
+                    ethereum: RefCell::new(EthereumRuntime::default()),
                 }
             }
 
@@ -544,7 +592,9 @@ mod test {
                 runtime_id: RuntimeId,
             ) -> Result<primitive_types::U256, TezosXRuntimeError> {
                 match runtime_id {
-                    RuntimeId::Tezos => self.mock_tezos.get_balance(host, address),
+                    RuntimeId::Tezos => {
+                        self.mock_tezos.borrow().get_balance(host, address)
+                    }
                     RuntimeId::Ethereum => {
                         Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
                     }
@@ -564,7 +614,7 @@ mod test {
                 context: CrossRuntimeContext,
             ) -> Result<CrossCallResult, TezosXRuntimeError> {
                 match destination_runtime {
-                    RuntimeId::Tezos => self.mock_tezos.call(
+                    RuntimeId::Tezos => self.mock_tezos.borrow_mut().call(
                         self,
                         host,
                         source_address,
@@ -587,16 +637,18 @@ mod test {
                 context: CrossRuntimeContext,
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
                 match runtime_id {
-                    RuntimeId::Tezos => self.mock_tezos.generate_alias(
+                    RuntimeId::Tezos => self.mock_tezos.borrow_mut().generate_alias(
                         self,
                         host,
                         native_address,
                         context,
                     ),
-                    RuntimeId::Ethereum => {
-                        self.ethereum
-                            .generate_alias(self, host, native_address, context)
-                    }
+                    RuntimeId::Ethereum => self.ethereum.borrow_mut().generate_alias(
+                        self,
+                        host,
+                        native_address,
+                        context,
+                    ),
                 }
             }
 
@@ -606,7 +658,9 @@ mod test {
                 runtime_id: RuntimeId,
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
                 match runtime_id {
-                    RuntimeId::Tezos => self.mock_tezos.address_from_string(address_str),
+                    RuntimeId::Tezos => {
+                        self.mock_tezos.borrow().address_from_string(address_str)
+                    }
                     RuntimeId::Ethereum => {
                         Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
                     }
@@ -653,7 +707,7 @@ mod test {
 
         impl RuntimeInterface for MockTezosRuntime {
             fn generate_alias<Host: Runtime>(
-                &self,
+                &mut self,
                 _registry: &impl RegistryTrait,
                 _host: &mut Host,
                 native_address: &[u8],
@@ -670,7 +724,7 @@ mod test {
             }
 
             fn call<Host: Runtime>(
-                &self,
+                &mut self,
                 _registry: &impl RegistryTrait,
                 host: &mut Host,
                 _from: &[u8],
@@ -1862,12 +1916,12 @@ mod test {
         };
         use StaticCaller::makeStaticCallCall;
 
+        use super::run_transaction;
         use crate::{
             precompiles::{
                 constants::{FA_BRIDGE_SOL_ADDR, FEED_DEPOSIT_ADDR},
                 initializer::init_precompile_bytecodes,
             },
-            run_transaction,
             storage::{code::CodeStorage, world_state_handler::StorageAccount},
             test::{
                 fa_bridge::{

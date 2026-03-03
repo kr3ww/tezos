@@ -71,7 +71,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host: Runtime>(
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount),
-    registry: &mut impl Registry,
+    registry: &impl Registry,
 ) -> Result<(), TransferError> {
     match contract {
         EnshrinedContracts::TezosXGateway => {
@@ -248,7 +248,7 @@ fn compute_selector(method_signature: &str) -> [u8; 4] {
 }
 
 fn tezosx_cross_runtime_call<'a, Host: Runtime>(
-    registry: &mut impl Registry,
+    registry: &impl Registry,
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount),
     dest: &str,
     data: &[u8],
