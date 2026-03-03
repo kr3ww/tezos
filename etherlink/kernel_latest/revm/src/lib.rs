@@ -547,7 +547,7 @@ mod test {
         }
 
         impl RegistryTrait for Registry {
-            fn bridge<Host: Runtime>(
+            fn bridge<Host: Runtime, J: tezosx_interfaces::Journal>(
                 &self,
                 host: &mut Host,
                 destination_runtime: RuntimeId,
@@ -556,6 +556,7 @@ mod test {
                 amount: primitive_types::U256,
                 data: &[u8],
                 context: CrossRuntimeContext,
+                _journal: &mut J,
             ) -> Result<CrossCallResult, TezosXRuntimeError> {
                 match destination_runtime {
                     RuntimeId::Tezos => {
