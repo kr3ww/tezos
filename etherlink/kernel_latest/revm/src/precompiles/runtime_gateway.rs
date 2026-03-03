@@ -160,13 +160,19 @@ where
             let implicit_address = call.implicitAddress;
             let amount = inputs.value.get();
 
+            // Extract the current EVM journal to share with the bridge
+            let mut evm_inner = std::mem::take(&mut context.journal_mut().inner);
             // Perform the transfer (no entrypoint/parameters)
-            context.db_mut().tezosx_call_michelson(
+            let result = context.db_mut().tezosx_call_michelson(
                 inputs.caller,
                 &implicit_address,
                 amount,
                 &[],
-            )?;
+                &mut evm_inner,
+            );
+            // Always restore the journal before propagating errors
+            context.journal_mut().inner = evm_inner;
+            result?;
 
             // Emit event
             let log_data = TransferEvent {
@@ -201,13 +207,19 @@ where
             data.extend_from_slice(entrypoint_bytes);
             data.extend_from_slice(&parameters);
 
+            // Extract the current EVM journal to share with the bridge
+            let mut evm_inner = std::mem::take(&mut context.journal_mut().inner);
             // Perform the cross-runtime call
-            context.db_mut().tezosx_call_michelson(
+            let result = context.db_mut().tezosx_call_michelson(
                 inputs.caller,
                 &destination,
                 amount,
                 &data,
-            )?;
+                &mut evm_inner,
+            );
+            // Always restore the journal before propagating errors
+            context.journal_mut().inner = evm_inner;
+            result?;
 
             // Emit event
             let log_data = CallEvent {
