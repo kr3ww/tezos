@@ -62,6 +62,13 @@ pub enum TezosXRuntimeError {
     #[error("Not found: {0}")]
     NotFound(String),
 }
+
+/// Trait for runtime-specific journal state that can be shared across
+/// runtime boundaries.
+pub trait Journal: 'static + Default {}
+
+impl Journal for () {}
+
 pub trait Registry {
     #[allow(clippy::too_many_arguments)]
     fn bridge<Host: Runtime>(
