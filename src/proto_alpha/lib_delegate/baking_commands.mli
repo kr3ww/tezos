@@ -36,7 +36,7 @@ val run_baker :
   * string option
   * Protocol.Alpha_context.Tez.t
   * Q.t
-  * Q.t
+  * Q.t option
   * int option
   * bool
   * Protocol.Per_block_votes_repr.per_block_vote option

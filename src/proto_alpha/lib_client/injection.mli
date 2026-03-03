@@ -32,7 +32,7 @@ type 'kind preapply_result =
 
 type fee_parameter = {
   minimal_fees : Tez.t;
-  minimal_nanotez_per_byte : Q.t;
+  minimal_nanotez_per_byte : Q.t option;
   minimal_nanotez_per_gas_unit : Q.t;
   force_low_fee : bool;
   fee_cap : Tez.t;
@@ -112,6 +112,7 @@ val inject_manager_operation :
   storage_limit:Z.t Limit.t ->
   ?counter:Manager_counter.t ->
   ?replace_by_fees:bool ->
+  ?filter_rpc_ctxt:Tezos_rpc.Context.simple ->
   fee_parameter:fee_parameter ->
   'kind Annotated_manager_operation.annotated_list ->
   (Operation_hash.t

@@ -84,12 +84,72 @@ let get_manager_operation_gas_and_fee (contents : packed_contents_list) =
 
 type fee_parameter = {
   minimal_fees : Tez.t;
-  minimal_nanotez_per_byte : Q.t;
+  minimal_nanotez_per_byte : Q.t option;
   minimal_nanotez_per_gas_unit : Q.t;
   force_low_fee : bool;
   fee_cap : Tez.t;
   burn_cap : Tez.t;
 }
+
+let default_minimal_nanotez_per_byte = Q.of_int 1000
+
+let fetch_minimal_nanotez_per_byte_from_rpc
+    (rpc_ctxt : Tezos_rpc.Context.simple) ~chain =
+  let open Lwt_syntax in
+  let s =
+    Alpha_block_services.S.Mempool.get_filter
+      (Block_services.mempool_path Block_services.chain_path)
+  in
+  let* result =
+    Tezos_rpc.Context.make_call1
+      s
+      rpc_ctxt
+      chain
+      (object
+         method include_default = true
+      end)
+      ()
+  in
+  match result with
+  | Ok (`O fields) -> (
+      match
+        List.assoc ~equal:String.equal "minimal_nanotez_per_byte" fields
+      with
+      | Some (`A [`String num; `String den]) ->
+          return_some (Q.make (Z.of_string num) (Z.of_string den))
+      | _ -> return_none)
+  | _ -> return_none
+
+(** [resolve_minimal_nanotez_per_byte cctxt ~chain fee_parameter] resolves
+    [minimal_nanotez_per_byte] based on the following priority:
+    1. User-provided value via [--minimal-nanotez-per-byte] ([Some _])
+    2. Value from the node's mempool filter RPC ([GET .../mempool/filter])
+    3. Hardcoded default (1000 nanotez/byte)
+
+    After this call, [minimal_nanotez_per_byte] is always [Some _].
+
+    If [filter_rpc_ctxt] is provided, the RPC is made against that context
+    instead of the default one (useful for Tezlink). *)
+let resolve_minimal_nanotez_per_byte (cctxt : #Protocol_client_context.full)
+    ?filter_rpc_ctxt ~chain fee_parameter =
+  let open Lwt_result_syntax in
+  match fee_parameter.minimal_nanotez_per_byte with
+  | Some _ -> return fee_parameter
+  | None ->
+      let rpc_ctxt =
+        match filter_rpc_ctxt with
+        | Some ctxt -> ctxt
+        | None -> (cctxt :> Tezos_rpc.Context.simple)
+      in
+      let*! from_rpc =
+        fetch_minimal_nanotez_per_byte_from_rpc rpc_ctxt ~chain
+      in
+      let nanotez =
+        match from_rpc with
+        | Some n -> n
+        | None -> default_minimal_nanotez_per_byte
+      in
+      return {fee_parameter with minimal_nanotez_per_byte = Some nanotez}
 
 (* Rounding up (see Z.cdiv) *)
 let z_mutez_of_q_nanotez (ntz : Q.t) =
@@ -138,7 +198,11 @@ let check_fees : type t.
               (Q.of_bigint (Gas.Arith.integral_to_z gas))
           in
           let minimal_fees_for_size_in_nanotez =
-            Q.mul config.minimal_nanotez_per_byte (Q.of_int size)
+            Q.mul
+              (Option.value
+                 ~default:default_minimal_nanotez_per_byte
+                 config.minimal_nanotez_per_byte)
+              (Q.of_int size)
           in
           let estimated_fees_in_nanotez =
             Q.add
@@ -814,7 +878,11 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
              (Q.of_bigint @@ Gas.Arith.integral_to_z c.gas_limit)
          in
          let minimal_fees_for_size_in_nanotez =
-           Q.mul fee_parameter.minimal_nanotez_per_byte (Q.of_int size)
+           Q.mul
+             (Option.value
+                ~default:default_minimal_nanotez_per_byte
+                fee_parameter.minimal_nanotez_per_byte)
+             (Q.of_int size)
          in
          let fees_in_nanotez =
            Q.add minimal_fees_in_nanotez
@@ -1465,8 +1533,8 @@ let rec build_contents : type kind.
 let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     ?confirmations ?dry_run ?verbose_signing ?simulation ?force ?safety_guard
     ~source ~(src_pk : public_key) ~src_sk ~fee ~gas_limit ~storage_limit
-    ?counter ?(replace_by_fees = false) ~fee_parameter (type kind)
-    (operations : kind Annotated_manager_operation.annotated_list) :
+    ?counter ?(replace_by_fees = false) ?filter_rpc_ctxt ~fee_parameter
+    (type kind) (operations : kind Annotated_manager_operation.annotated_list) :
     (Operation_hash.t
     * packed_operation
     * kind Kind.manager contents_list
@@ -1474,6 +1542,9 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     tzresult
     Lwt.t =
   let open Lwt_result_syntax in
+  let* fee_parameter =
+    resolve_minimal_nanotez_per_byte cctxt ?filter_rpc_ctxt ~chain fee_parameter
+  in
   let* counter =
     match counter with
     | None ->
