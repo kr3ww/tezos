@@ -306,6 +306,10 @@ impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
                     "Failed to get destination contract address from string: {e:?}"
                 ))
             })?;
+
+        // Todo use the current journal
+        let mut journal: crate::journal::EvmJournalState =
+            crate::journal::EvmJournalState::default();
         let result = self
             .registry
             .bridge(
@@ -322,6 +326,7 @@ impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
                 ),
                 data,
                 context,
+                &mut journal,
             )
             .map_err(|e| {
                 CustomPrecompileError::Revert(format!("Cross-runtime call failed: {e:?}"))

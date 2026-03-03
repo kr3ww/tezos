@@ -1332,7 +1332,7 @@ pub(crate) mod test_utils {
     }
 
     impl Registry for MockRegistry {
-        fn bridge<Host: Runtime>(
+        fn bridge<Host: Runtime, J: tezosx_interfaces::Journal>(
             &self,
             _host: &mut Host,
             destination_runtime: RuntimeId,
@@ -1341,6 +1341,7 @@ pub(crate) mod test_utils {
             amount: U256,
             data: &[u8],
             _context: CrossRuntimeContext,
+            _journal: &mut J,
         ) -> Result<CrossCallResult, TezosXRuntimeError> {
             self.bridge_calls.borrow_mut().push((
                 destination_runtime,
@@ -1444,7 +1445,7 @@ mod tests {
     struct MockRegistry;
 
     impl Registry for MockRegistry {
-        fn bridge<Host: Runtime>(
+        fn bridge<Host: Runtime, J: tezosx_interfaces::Journal>(
             &self,
             _host: &mut Host,
             destination_runtime: RuntimeId,
@@ -1453,6 +1454,7 @@ mod tests {
             _amount: primitive_types::U256,
             _data: &[u8],
             _context: CrossRuntimeContext,
+            _journal: &mut J,
         ) -> Result<CrossCallResult, TezosXRuntimeError> {
             Err(TezosXRuntimeError::RuntimeNotFound(destination_runtime))
         }

@@ -398,6 +398,7 @@ fn tezosx_cross_runtime_call<'a, Host: Runtime>(
             eth_from_mutez(amount),
             data,
             context,
+            &mut (), // no journal for the Michelson runtime
         )
         .map_err(|e| TransferError::GatewayError(e.to_string()))?;
     match result {

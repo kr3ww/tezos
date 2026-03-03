@@ -402,7 +402,10 @@ mod tests {
     struct StubRegistry;
 
     impl Registry for StubRegistry {
-        fn bridge<Host: tezos_evm_runtime::runtime::Runtime>(
+        fn bridge<
+            Host: tezos_evm_runtime::runtime::Runtime,
+            J: tezosx_interfaces::Journal,
+        >(
             &self,
             _host: &mut Host,
             _destination_runtime: RuntimeId,
@@ -411,6 +414,7 @@ mod tests {
             _amount: U256,
             _data: &[u8],
             _context: CrossRuntimeContext,
+            _journal: &mut J,
         ) -> Result<CrossCallResult, TezosXRuntimeError> {
             unimplemented!("not needed for this test")
         }

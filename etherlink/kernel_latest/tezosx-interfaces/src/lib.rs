@@ -71,7 +71,7 @@ impl Journal for () {}
 
 pub trait Registry {
     #[allow(clippy::too_many_arguments)]
-    fn bridge<Host: Runtime>(
+    fn bridge<Host: Runtime, J: Journal>(
         &self,
         host: &mut Host,
         destination_runtime: RuntimeId,
@@ -80,6 +80,7 @@ pub trait Registry {
         amount: U256,
         data: &[u8],
         context: CrossRuntimeContext,
+        journal: &mut J,
     ) -> Result<CrossCallResult, TezosXRuntimeError>;
 
     fn generate_alias<Host: Runtime>(

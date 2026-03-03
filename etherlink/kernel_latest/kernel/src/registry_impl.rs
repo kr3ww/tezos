@@ -26,7 +26,7 @@ use tezosx_interfaces::{CrossCallResult, Registry, RuntimeInterface};
 use tezosx_tezos_runtime::TezosRuntime;
 
 impl Registry for RegistryImpl {
-    fn bridge<Host: Runtime>(
+    fn bridge<Host: Runtime, J: tezosx_interfaces::Journal>(
         &self,
         host: &mut Host,
         destination_runtime: tezosx_interfaces::RuntimeId,
@@ -35,6 +35,7 @@ impl Registry for RegistryImpl {
         amount: U256,
         data: &[u8],
         context: tezosx_interfaces::CrossRuntimeContext,
+        _journal: &mut J,
     ) -> Result<CrossCallResult, tezosx_interfaces::TezosXRuntimeError> {
         match destination_runtime {
             tezosx_interfaces::RuntimeId::Tezos => {
