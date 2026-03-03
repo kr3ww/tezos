@@ -2068,3 +2068,43 @@ let () =
   (* CLST deposits balance should have increased (staker shares from both) *)
   let* deposits_after = total_amount_of_tez (B b) in
   Assert.is_true ~loc:__LOC__ Tez.(deposits_after > deposits_before)
+
+let () =
+  register_test ~title:"Test CLST rewards no allocation" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* Delegate with no CLST registration — rewards are unaffected *)
+  let* b, delegate =
+    Context.init1
+      ~consensus_threshold_size:0
+      ~cost_per_byte:Tez.zero
+      ~issuance_weights:
+        {
+          Default_parameters.constants_test.issuance_weights with
+          base_total_issued_per_minute =
+            Default_parameters.constants_test.issuance_weights
+              .base_total_issued_per_minute;
+        }
+      ()
+  in
+  let delegate_pkh = pkh_of_contract delegate in
+  (* Bake one block before starting attestation loop *)
+  let* b = Block.bake b in
+  (* No CLST deposit, no registration — just bake a few cycles *)
+  let* b, nonces =
+    bake_until_cycle_with_attestations (Cycle.add (Block.current_cycle b) 3) b
+  in
+  (* CLST allocation should be zero *)
+  let* alloc = clst_allocated_tez (B b) delegate_pkh in
+  let* () = Assert.equal_tez ~loc:__LOC__ Tez.zero alloc in
+  (* Delegate should still earn rewards (frozen deposits increase) *)
+  let* frozen_before =
+    Context.Delegate.current_frozen_deposits (B b) delegate_pkh
+  in
+  let* b, _nonces =
+    bake_until_cycle_end_with_attestations ~prev_nonces:nonces b
+  in
+  let* frozen_after =
+    Context.Delegate.current_frozen_deposits (B b) delegate_pkh
+  in
+  (* Frozen deposits increased (regular attesting rewards) *)
+  Assert.is_true ~loc:__LOC__ Tez.(frozen_after > frozen_before)
