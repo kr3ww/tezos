@@ -105,7 +105,7 @@ pub trait DatabasePrecompileStateChanges {
     ) -> Result<(), CustomPrecompileError>;
 }
 
-pub(crate) trait DatabaseCommitPrecompileStateChanges {
+pub trait DatabaseCommitPrecompileStateChanges {
     fn commit(&mut self, etherlink_data: PrecompileStateChanges);
 }
 

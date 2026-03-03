@@ -77,7 +77,7 @@ pub trait RuntimeInterface {
     /// This function creates an alias that allows the native address to receive
     /// funds in this runtime and have them forwarded to the original address.
     fn generate_alias<Host: Runtime>(
-        &self,
+        &mut self,
         registry: &impl Registry,
         host: &mut Host,
         native_address: &[u8],
@@ -99,7 +99,7 @@ pub trait RuntimeInterface {
     /// format.
     #[allow(clippy::too_many_arguments)]
     fn call<Host: Runtime>(
-        &self,
+        &mut self,
         registry: &impl Registry,
         host: &mut Host,
         from: &[u8],

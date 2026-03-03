@@ -12,9 +12,11 @@ use revm::{
     context::{
         result::{EVMError, ExecutionResult},
         transaction::AccessList,
+        JournalInner,
     },
     primitives::{Address, HashMap, U256},
     state::AccountInfo,
+    JournalEntry,
 };
 use revm_etherlink::{
     run_transaction, storage::world_state_handler::StorageAccount, ExecutionOutcome,
@@ -404,6 +406,7 @@ pub fn main() {
                             .collect(),
                     );
 
+                    let mut journal_inner = JournalInner::<JournalEntry>::new();
                     let execution_result = run_transaction(
                         &mut host,
                         &registry,
@@ -423,6 +426,7 @@ pub fn main() {
                         transaction.authorization_list.clone(),
                         None,
                         false,
+                        &mut journal_inner,
                     );
 
                     let total_gas_refunded =
