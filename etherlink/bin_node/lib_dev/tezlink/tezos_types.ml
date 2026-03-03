@@ -47,6 +47,10 @@ let convert_using_serialization ~name ~dst ~src value =
          @@ Serialization_for_conversion
               (name, Format.asprintf "%a" Data_encoding.Binary.pp_read_error e))
 
+let l2_chain_id_from_protocol_chain_id chain_id =
+  let z_chain_id = Chain_id.to_string chain_id |> Z.of_bits in
+  L2_types.Chain_id z_chain_id
+
 module Contract = struct
   type t = Tezlink_imports.Imported_context.Contract.t
 
