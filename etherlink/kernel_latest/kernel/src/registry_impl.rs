@@ -1,6 +1,14 @@
+use std::cell::RefCell;
+
+use primitive_types::U256;
+use tezos_evm_runtime::runtime::Runtime;
+use tezosx_ethereum_runtime::EthereumRuntime;
+use tezosx_interfaces::{CrossCallResult, Registry, RuntimeInterface};
+use tezosx_tezos_runtime::TezosRuntime;
+
 pub struct RegistryImpl {
-    ethereum: tezosx_ethereum_runtime::EthereumRuntime,
-    tezos: tezosx_tezos_runtime::TezosRuntime,
+    ethereum: RefCell<EthereumRuntime>,
+    tezos: RefCell<TezosRuntime>,
 }
 
 impl Default for RegistryImpl {
@@ -12,17 +20,12 @@ impl Default for RegistryImpl {
 impl RegistryImpl {
     pub fn new(eth_chain_id: U256) -> Self {
         Self {
-            ethereum: EthereumRuntime::new(eth_chain_id),
-            tezos: TezosRuntime {},
+            ethereum: RefCell::new(EthereumRuntime::new(eth_chain_id)),
+            tezos: RefCell::new(TezosRuntime {}),
         }
     }
 }
 
-use primitive_types::U256;
-use tezos_evm_runtime::runtime::Runtime;
-use tezosx_ethereum_runtime::EthereumRuntime;
-use tezosx_interfaces::{CrossCallResult, Registry, RuntimeInterface};
-use tezosx_tezos_runtime::TezosRuntime;
 impl Registry for RegistryImpl {
     fn bridge<Host: Runtime>(
         &self,
@@ -35,7 +38,7 @@ impl Registry for RegistryImpl {
         context: tezosx_interfaces::CrossRuntimeContext,
     ) -> Result<CrossCallResult, tezosx_interfaces::TezosXRuntimeError> {
         match destination_runtime {
-            tezosx_interfaces::RuntimeId::Tezos => self.tezos.call(
+            tezosx_interfaces::RuntimeId::Tezos => self.tezos.borrow_mut().call(
                 self,
                 host,
                 source_address,
@@ -44,7 +47,7 @@ impl Registry for RegistryImpl {
                 data,
                 context,
             ),
-            tezosx_interfaces::RuntimeId::Ethereum => self.ethereum.call(
+            tezosx_interfaces::RuntimeId::Ethereum => self.ethereum.borrow_mut().call(
                 self,
                 host,
                 source_address,
@@ -64,14 +67,14 @@ impl Registry for RegistryImpl {
         context: tezosx_interfaces::CrossRuntimeContext,
     ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
         match runtime_id {
-            tezosx_interfaces::RuntimeId::Tezos => {
-                self.tezos
-                    .generate_alias(self, host, native_address, context)
-            }
-            tezosx_interfaces::RuntimeId::Ethereum => {
-                self.ethereum
-                    .generate_alias(self, host, native_address, context)
-            }
+            tezosx_interfaces::RuntimeId::Tezos => self
+                .tezos
+                .borrow_mut()
+                .generate_alias(self, host, native_address, context),
+            tezosx_interfaces::RuntimeId::Ethereum => self
+                .ethereum
+                .borrow_mut()
+                .generate_alias(self, host, native_address, context),
         }
     }
 
@@ -82,10 +85,10 @@ impl Registry for RegistryImpl {
     ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
         match runtime_id {
             tezosx_interfaces::RuntimeId::Tezos => {
-                self.tezos.address_from_string(address_str)
+                self.tezos.borrow().address_from_string(address_str)
             }
             tezosx_interfaces::RuntimeId::Ethereum => {
-                self.ethereum.address_from_string(address_str)
+                self.ethereum.borrow().address_from_string(address_str)
             }
         }
     }
