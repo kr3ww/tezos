@@ -331,6 +331,7 @@ mod tests {
             _destination: &str,
             _amount: U256,
             _data: &[u8],
+            _journal: &mut crate::journal::EvmJournalState,
         ) -> Result<(), CustomPrecompileError> {
             Ok(())
         }
