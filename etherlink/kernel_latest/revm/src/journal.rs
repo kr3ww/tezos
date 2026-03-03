@@ -72,6 +72,8 @@ impl Default for EvmJournalState {
     }
 }
 
+impl tezosx_interfaces::Journal for EvmJournalState {}
+
 /// A journal of state changes internal to the EVM
 ///
 /// On each additional call, the depth of the journaled state is increased (`depth`) and a new journal is added.
