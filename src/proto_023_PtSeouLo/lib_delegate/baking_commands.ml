@@ -466,7 +466,7 @@ let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
           ?dal_node_rpc_ctxt
           ~minimal_nanotez_per_gas_unit
           ~minimal_timestamp
-          ~minimal_nanotez_per_byte
+          ?minimal_nanotez_per_byte
           ~minimal_fees
           ?force_apply_from_round
           ~force
@@ -523,7 +523,7 @@ let delegate_commands () : Protocol_client_context.full Tezos_clic.command list
           cctxt
           ~minimal_nanotez_per_gas_unit
           ~minimal_timestamp
-          ~minimal_nanotez_per_byte
+          ?minimal_nanotez_per_byte
           ~minimal_fees
           ?force_apply_from_round
           ~force
@@ -743,7 +743,7 @@ let run_baker
     ?dal_node_rpc_ctxt
     ~minimal_fees
     ~minimal_nanotez_per_gas_unit
-    ~minimal_nanotez_per_byte
+    ?minimal_nanotez_per_byte
     ~votes
     ?extra_operations
     ?pre_emptive_forge_time
