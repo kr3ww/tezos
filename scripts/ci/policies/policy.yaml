@@ -1,0 +1,7 @@
+# Conforma (ec) policy configuration.
+#
+# Points ec validate image at the local Rego rules in this directory.
+# See https://conforma.dev/docs/ecc/index.html
+sources:
+  - policy:
+      - scripts/ci/policies/

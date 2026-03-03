@@ -572,6 +572,8 @@ module Images : sig
 
   val trivy : Image.t
 
+  val conforma : Image.t
+
   val jsonnet : Image.t
 
   val jsonnet_master : Image.t

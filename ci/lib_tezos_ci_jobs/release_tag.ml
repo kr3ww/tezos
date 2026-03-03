@@ -199,6 +199,48 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
         ]
       [". ./scripts/ci/container_scanning_generate_reports.sh"]
   in
+  let job_vuln_attest =
+    job_docker_authenticated
+      ~__POS__
+      ~stage:Stages.publish
+      ~name:"docker:vuln_attest"
+      ~description:
+        "Attach a cosign-signed in-toto vuln attestation to the \
+         release-tagged Docker image"
+      ~ci_docker_hub:(not test)
+      ~dependencies:(Dependent [Artifacts job_vuln_scan; Job job_docker_merge])
+      ~variables:[("VULN_PREDICATE", vuln_predicate)]
+      ["./scripts/ci/docker_vuln_attest.sh"]
+      ~retry:Gitlab_ci.Types.{max = 0; when_ = []}
+  in
+  let job_vuln_policy_check =
+    job
+      ~__POS__
+      ~name:"docker:vuln_policy_check"
+      ~description:
+        "Verify the cosign-signed vuln attestation from the registry \
+         using conforma (ec) and deny CRITICAL vulnerabilities"
+      ~stage:Stages.publish
+      ~image:Images.conforma
+      ~dependencies:(Dependent [Job job_vuln_attest])
+      ~before_script:
+        [
+          "./scripts/ci/docker_image_names.sh";
+          ". ./scripts/ci/docker.env";
+          {|FULL_IMAGE_NAME="${DOCKER_IMAGE_NAME}:${DOCKER_IMAGE_TAG}"|};
+          "export FULL_IMAGE_NAME";
+          {|echo "${GCP_SIGNER_SERVICE_ACCOUNT}" | base64 -d > /tmp/gcp-sa.json|};
+          "export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-sa.json";
+          {|wget -qO publickey.pem "${GCP_SIGN_KEY_URL}"|};
+        ]
+      ~variables:[("CI_DOCKER_HUB", string_of_bool (not test))]
+      [
+        "ec validate image --image \"${FULL_IMAGE_NAME}\" \
+         --public-key publickey.pem \
+         --policy scripts/ci/policies/policy.yaml \
+         --ignore-rekor --info --strict";
+      ]
+  in
   (* on release pipelines the static binaries do not have any dependencies
      on previous stages and can start immediately *)
   let job_static_arm64_release =
@@ -318,9 +360,9 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
   in
   let job_promote_to_latest_test =
     job_docker_promote_to_latest
-      ~vuln_predicate
       ~ci_docker_hub:false
-      ~dependencies:(Dependent [Job job_docker_merge; Artifacts job_vuln_scan])
+      ~dependencies:
+        (Dependent [Job job_docker_merge; Job job_vuln_policy_check])
       ()
   in
   let job_dispatch_call =
@@ -357,6 +399,8 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
     job_build_homebrew_release;
     job_docker_merge;
     job_vuln_scan;
+    job_vuln_attest;
+    job_vuln_policy_check;
     job_gitlab_release_or_publish;
     job_trigger_monitoring;
   ]

@@ -1429,6 +1429,11 @@ module Images_external = struct
   (* Image used in [schedule_security_scans] pipeline. Trivy scans
      Docker images and codebase for CVEs and SBOMs. *)
   let trivy = Image.mk_external ~image_path:"aquasec/trivy:latest"
+
+  (* Conforma (ec) verifies in-toto attestations from OCI registries
+     against Rego policies.  Used to gate releases on vulnerability
+     thresholds by checking cosign-signed vuln attestations. *)
+  let conforma = Image.mk_external ~image_path:"quay.io/conforma/cli:latest"
 end
 
 let opt_var name f = function Some value -> [(name, f value)] | None -> []
