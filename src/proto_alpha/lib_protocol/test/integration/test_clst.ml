@@ -1914,3 +1914,28 @@ let () =
   let* deposits_after = total_amount_of_tez (B b) in
   (* With edge=0, the full CLST staker share goes to the pool *)
   Assert.is_true ~loc:__LOC__ Tez.(deposits_after > deposits_before)
+
+let () =
+  register_test ~title:"Test CLST rewards edge full" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let deposit_mutez = 100_000_000L in
+  (* Edge = 1_000_000 (100%): all CLST rewards go to delegate, none to pool *)
+  let* b, _delegate, delegate_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit
+      ~base_total_issued_per_minute:
+        Default_parameters.constants_test.issuance_weights
+          .base_total_issued_per_minute
+      ~edge_of_clst_staking_over_baking_millionth:1_000_000l
+      ~deposit_mutez
+      ()
+  in
+  let* b, nonces = bake_until_cycle_with_attestations activation_cycle b in
+  let* alloc = clst_allocated_tez (B b) delegate_pkh in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc > zero) in
+  let* deposits_before = total_amount_of_tez (B b) in
+  let* b, _nonces =
+    bake_until_cycle_end_with_attestations ~prev_nonces:nonces b
+  in
+  let* deposits_after = total_amount_of_tez (B b) in
+  (* With edge=100%, staker_share=0 so pool balance doesn't change *)
+  Assert.equal_tez ~loc:__LOC__ deposits_before deposits_after
