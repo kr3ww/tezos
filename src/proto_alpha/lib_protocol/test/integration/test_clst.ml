@@ -1436,9 +1436,9 @@ let clst_allocated_tez ctxt delegate_pkh =
 
 let setup_delegate_with_clst_deposit
     ?(limit_of_staking_over_baking = Q.of_int 5)
-    ?(limit_of_clst_staking_over_baking_millionth = Z.of_int32 50_000l)
-    ?(ratio_of_clst_staking_over_direct_staking_billionth =
-      Z.of_int32 200_000_000l) ~deposit_mutez () =
+    ?(edge_of_clst_staking_over_baking_millionth = 50_000l)
+    ?(ratio_of_clst_staking_over_direct_staking_billionth = 200_000_000l)
+    ?(base_total_issued_per_minute = Tez.zero) ~deposit_mutez () =
   let open Lwt_result_wrap_syntax in
   let* b, delegate =
     Context.init1
@@ -1447,7 +1447,7 @@ let setup_delegate_with_clst_deposit
       ~issuance_weights:
         {
           Default_parameters.constants_test.issuance_weights with
-          base_total_issued_per_minute = Tez.zero;
+          base_total_issued_per_minute;
         }
       ()
   in
@@ -1490,7 +1490,7 @@ let setup_delegate_with_clst_deposit
   (* Register the delegate with CLST *)
   let* b, parameters =
     register_delegate_and_bake
-      ~limit_of_clst_staking_over_baking_millionth
+      ~edge_of_clst_staking_over_baking_millionth
       ~ratio_of_clst_staking_over_direct_staking_billionth
       b
       delegate
@@ -1598,8 +1598,7 @@ let () =
   let deposit_mutez = 10_000_000_000L in
   let* b, _delegate, delegate_pkh, activation_cycle =
     setup_delegate_with_clst_deposit
-      ~ratio_of_clst_staking_over_direct_staking_billionth:
-        (Z.of_int32 1_000_000l)
+      ~ratio_of_clst_staking_over_direct_staking_billionth:1_000_000l
       ~deposit_mutez
       ()
   in
@@ -1712,11 +1711,11 @@ let () =
       b
   in
   (* Register all delegates with CLST (ratio = 20%) *)
-  let clst_ratio = Z.of_int32 200_000_000l in
-  let clst_limit = Z.of_int32 50_000l in
+  let clst_ratio = 200_000_000l in
+  let clst_edge = 50_000l in
   let* b, clst_params =
     register_delegate_and_bake
-      ~limit_of_clst_staking_over_baking_millionth:clst_limit
+      ~edge_of_clst_staking_over_baking_millionth:clst_edge
       ~ratio_of_clst_staking_over_direct_staking_billionth:clst_ratio
       b
       d1
@@ -1726,7 +1725,7 @@ let () =
       (fun b d ->
         let* b, _params =
           register_delegate_and_bake
-            ~limit_of_clst_staking_over_baking_millionth:clst_limit
+            ~edge_of_clst_staking_over_baking_millionth:clst_edge
             ~ratio_of_clst_staking_over_direct_staking_billionth:clst_ratio
             b
             d
@@ -1789,3 +1788,104 @@ let () =
   let first_alloc = List.nth sorted 0 |> Option.value ~default:Tez.zero in
   (* The last delegate in allocation order received strictly less *)
   Assert.is_true ~loc:__LOC__ Tez.(last_alloc < first_alloc)
+
+(* --- Rewards distribution tests --- *)
+
+module Proto_Nonce = Tezos_alpha_test_helpers.Nonce
+
+(* Bake a single block that includes an attestation for the previous block
+   and any pending nonce revelations, so the baker gets full participation
+   credit and keeps nonces revealed. *)
+let bake_with_attestation_and_revelations ?policy ?(pending_nonces = [])
+    ?(attesters = []) b =
+  let open Lwt_result_wrap_syntax in
+  let* atts =
+    match attesters with
+    | [] ->
+        let* att = Op.attestation b in
+        return [att]
+    | pkhs -> List.map_es (fun pkh -> Op.attestation ~manager_pkh:pkh b) pkhs
+  in
+  let nonce_ops =
+    List.filter_map
+      (fun (level, nonce_hash) ->
+        match Proto_Nonce.get nonce_hash with
+        | Some nonce -> Some (Op.seed_nonce_revelation (B b) level nonce)
+        | None -> None)
+      pending_nonces
+  in
+  Block.bake ?policy ~operations:(atts @ nonce_ops) b
+
+(* Extract the nonce commitment from a baked block, if any. *)
+let get_committed_nonce (b : Block.t) =
+  match b.header.protocol_data.contents.seed_nonce_hash with
+  | Some hash ->
+      let level = b.header.shell.level in
+      Some (Raw_level.of_int32_exn level, hash)
+  | None -> None
+
+(* Bake blocks with attestations and nonce revelations until the end
+   of the current cycle.  Collects nonce commitments and reveals them
+   within the nonce_revelation_threshold window of the next cycle. *)
+let bake_until_cycle_end_with_attestations ?prev_nonces ?(attesters = []) b =
+  let open Lwt_result_wrap_syntax in
+  let current_cycle = Block.current_cycle b in
+  let pending = Option.value ~default:[] prev_nonces in
+  let rec loop b pending committed =
+    (* Include pending nonce revelations in the first few blocks *)
+    let* b =
+      bake_with_attestation_and_revelations ~attesters ~pending_nonces:pending b
+    in
+    (* Collect any nonce committed in this block *)
+    let committed =
+      match get_committed_nonce b with
+      | Some entry -> entry :: committed
+      | None -> committed
+    in
+    if Cycle.(Block.current_cycle b > current_cycle) then return (b, committed)
+    else loop b [] committed
+  in
+  loop b pending []
+
+(* Bake blocks with attestations until reaching the given cycle. *)
+let bake_until_cycle_with_attestations ?(attesters = []) cycle b =
+  let open Lwt_result_wrap_syntax in
+  let rec loop b nonces =
+    if Cycle.(Block.current_cycle b >= cycle) then return (b, nonces)
+    else
+      let* b, nonces' =
+        bake_until_cycle_end_with_attestations ~attesters ~prev_nonces:nonces b
+      in
+      loop b nonces'
+  in
+  loop b []
+
+let () =
+  register_test ~title:"Test CLST rewards basic" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let deposit_mutez = 100_000_000L in
+  let edge = 100_000l in
+  let* b, _delegate, delegate_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit
+      ~base_total_issued_per_minute:
+        Default_parameters.constants_test.issuance_weights
+          .base_total_issued_per_minute
+      ~edge_of_clst_staking_over_baking_millionth:edge
+      ~deposit_mutez
+      ()
+  in
+  (* Bake until activation — triggers first rebalance, allocates CLST.
+     Use attestations and nonce revelations so the delegate gets full
+     participation credit. *)
+  let* b, nonces = bake_until_cycle_with_attestations activation_cycle b in
+  let* alloc = clst_allocated_tez (B b) delegate_pkh in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc > zero) in
+  (* Record CLST deposits balance before the reward cycle *)
+  let* deposits_before = total_amount_of_tez (B b) in
+  (* Bake one full cycle with attestations — rewards distributed at cycle end *)
+  let* b, _nonces =
+    bake_until_cycle_end_with_attestations ~prev_nonces:nonces b
+  in
+  (* CLST deposits balance should have increased (staker share credited) *)
+  let* deposits_after = total_amount_of_tez (B b) in
+  Assert.is_true ~loc:__LOC__ Tez.(deposits_after > deposits_before)
