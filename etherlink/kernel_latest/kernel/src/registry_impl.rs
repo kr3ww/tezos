@@ -47,6 +47,37 @@ impl RegistryImpl {
             journal_bag: RefCell::new(JournalBag::default()),
         }
     }
+
+    /// Take the destination runtime's journal from the bag, call the runtime,
+    /// then store the (possibly updated) journal back.
+    fn call_runtime<Host: Runtime, R: RuntimeInterface>(
+        &self,
+        runtime: &R,
+        host: &mut Host,
+        source_address: &[u8],
+        destination_address: &[u8],
+        amount: U256,
+        data: &[u8],
+        context: tezosx_interfaces::CrossRuntimeContext,
+    ) -> Result<CrossCallResult, tezosx_interfaces::TezosXRuntimeError> {
+        // Take the destination runtime's journal from the bag (present if caller is that runtime)
+        let mut journal = self.journal_bag.borrow_mut().take();
+        let result = runtime.call(
+            self,
+            host,
+            source_address,
+            destination_address,
+            amount,
+            data,
+            context,
+            &mut journal,
+        );
+        // Store the (possibly updated) journal back
+        if let Some(j) = journal {
+            self.journal_bag.borrow_mut().put(j);
+        }
+        result
+    }
 }
 
 use primitive_types::U256;
@@ -66,38 +97,38 @@ impl Registry for RegistryImpl {
         amount: U256,
         data: &[u8],
         context: tezosx_interfaces::CrossRuntimeContext,
-        _journal: &mut J,
+        journal: &mut J,
     ) -> Result<CrossCallResult, tezosx_interfaces::TezosXRuntimeError> {
-        match destination_runtime {
-            tezosx_interfaces::RuntimeId::Tezos => {
-                // Todo use the right journal
-                let mut journal: Option<()> = None;
-                self.tezos.call(
-                    self,
-                    host,
-                    source_address,
-                    destination_address,
-                    amount,
-                    data,
-                    context,
-                    &mut journal,
-                )
-            }
-            tezosx_interfaces::RuntimeId::Ethereum => {
-                // Todo use the right journal
-                let mut journal: Option<revm_etherlink::journal::EvmJournalState> = None;
-                self.ethereum.call(
-                    self,
-                    host,
-                    source_address,
-                    destination_address,
-                    amount,
-                    data,
-                    context,
-                    &mut journal,
-                )
-            }
+        // Store the caller's journal in the bag before dispatching
+        let caller_journal = std::mem::take(journal);
+        self.journal_bag.borrow_mut().put(caller_journal);
+
+        let result = match destination_runtime {
+            tezosx_interfaces::RuntimeId::Tezos => self.call_runtime(
+                &self.tezos,
+                host,
+                source_address,
+                destination_address,
+                amount,
+                data,
+                context,
+            ),
+            tezosx_interfaces::RuntimeId::Ethereum => self.call_runtime(
+                &self.ethereum,
+                host,
+                source_address,
+                destination_address,
+                amount,
+                data,
+                context,
+            ),
+        };
+
+        // Restore the caller's (possibly updated) journal from the bag
+        if let Some(j) = self.journal_bag.borrow_mut().take::<J>() {
+            *journal = j;
         }
+        result
     }
 
     fn generate_alias<Host: Runtime>(
