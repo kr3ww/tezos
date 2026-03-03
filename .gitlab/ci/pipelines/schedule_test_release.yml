@@ -5,7 +5,6 @@ stages:
 - images
 - build
 - publish
-
 oc.docker:ci:amd64:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
@@ -26,13 +25,12 @@ oc.docker:ci:amd64:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
+    CI_DOCKER_HUB: 'false'
     ARCH: amd64
     GCLOUD_VERSION: 543.0.0
   artifacts:
     reports:
       dotenv: ci_image_tag.env
-
 oc.docker:ci:arm64:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
@@ -53,7 +51,7 @@ oc.docker:ci:arm64:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
+    CI_DOCKER_HUB: 'false'
     ARCH: arm64
     GCLOUD_VERSION: 543.0.0
   artifacts:
@@ -63,7 +61,6 @@ oc.docker:ci:arm64:
     max: 1
     when:
     - runner_system_failure
-
 oc.docker:amd64:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: build
@@ -88,7 +85,7 @@ oc.docker:amd64:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
+    CI_DOCKER_HUB: 'false'
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: amd64_
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
@@ -97,7 +94,6 @@ oc.docker:amd64:
     when:
     - script_failure
     - runner_system_failure
-
 oc.docker:arm64:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: build
@@ -122,7 +118,7 @@ oc.docker:arm64:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
+    CI_DOCKER_HUB: 'false'
     DOCKER_BUILD_TARGET: without-evm-artifacts
     IMAGE_ARCH_PREFIX: arm64_
     EXECUTABLE_FILES: script-inputs/released-executables script-inputs/experimental-executables
@@ -131,7 +127,6 @@ oc.docker:arm64:
     when:
     - script_failure
     - runner_system_failure
-
 docker:merge_manifests:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publish
@@ -156,9 +151,8 @@ docker:merge_manifests:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
+    CI_DOCKER_HUB: 'false'
   retry: 0
-
 docker:vuln_scan:
   image: aquasec/trivy:latest
   stage: publish
@@ -187,15 +181,14 @@ docker:vuln_scan:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
-    TRIVY_NO_PROGRESS: "true"
+    TRIVY_NO_PROGRESS: 'true'
     TRIVY_CACHE_DIR: .trivycache/
     REPORT: gl-container-scanning-report.json
     VULN_PREDICATE: vuln-predicate.json
-    CI_DOCKER_HUB: "false"
+    CI_DOCKER_HUB: 'false'
   artifacts:
     paths:
     - vuln-predicate.json
-
 docker:vuln_attest:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: publish
@@ -221,10 +214,9 @@ docker:vuln_attest:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
+    CI_DOCKER_HUB: 'false'
     VULN_PREDICATE: vuln-predicate.json
   retry: 0
-
 docker:vuln_policy_check:
   image: quay.io/conforma/cli:latest
   stage: publish
@@ -243,7 +235,7 @@ docker:vuln_policy_check:
   - export FULL_IMAGE_NAME
   - echo "${GCP_SIGNER_SERVICE_ACCOUNT}" | base64 -d > /tmp/gcp-sa.json
   - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-sa.json
-  - wget -qO publickey.pem "${GCP_SIGN_KEY_URL}"
+  - curl -sSfL -o publickey.pem "${GCP_SIGN_KEY_URL}"
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ec validate image --image "${FULL_IMAGE_NAME}" --public-key publickey.pem --policy
@@ -252,4 +244,4 @@ docker:vuln_policy_check:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
-    CI_DOCKER_HUB: "false"
+    CI_DOCKER_HUB: 'false'

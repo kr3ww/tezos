@@ -380,7 +380,7 @@ docker:vuln_policy_check:
   - export FULL_IMAGE_NAME
   - echo "${GCP_SIGNER_SERVICE_ACCOUNT}" | base64 -d > /tmp/gcp-sa.json
   - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-sa.json
-  - wget -qO publickey.pem "${GCP_SIGN_KEY_URL}"
+  - curl -sSfL -o publickey.pem "${GCP_SIGN_KEY_URL}"
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ec validate image --image "${FULL_IMAGE_NAME}" --public-key publickey.pem --policy

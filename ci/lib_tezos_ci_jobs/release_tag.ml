@@ -231,7 +231,7 @@ let octez_jobs ?(test = false) ?(major = true) release_tag_pipeline_type =
           "export FULL_IMAGE_NAME";
           {|echo "${GCP_SIGNER_SERVICE_ACCOUNT}" | base64 -d > /tmp/gcp-sa.json|};
           "export GOOGLE_APPLICATION_CREDENTIALS=/tmp/gcp-sa.json";
-          {|wget -qO publickey.pem "${GCP_SIGN_KEY_URL}"|};
+          {|curl -sSfL -o publickey.pem "${GCP_SIGN_KEY_URL}"|};
         ]
       ~variables:[("CI_DOCKER_HUB", string_of_bool (not test))]
       [
