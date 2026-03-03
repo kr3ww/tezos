@@ -268,13 +268,13 @@ fn parse_l1_routing_info(
     Ok((receiver, proxy))
 }
 
-fn send_outbox_methods<CTX, DB>(
+fn send_outbox_methods<'a, CTX, DB>(
     input: &[u8],
     context: &mut CTX,
 ) -> Result<Bytes, SendOutboxRevertReason>
 where
     DB: DatabasePrecompileStateChanges,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    CTX: ContextTr<Db = DB, Journal = Journal<'a, DB>>,
 {
     match SendOutboxMessage::SendOutboxMessageCalls::abi_decode(input)? {
         SendOutboxMessage::SendOutboxMessageCalls::push_withdrawal_to_outbox(
@@ -454,14 +454,14 @@ where
     }
 }
 
-pub(crate) fn send_outbox_message_precompile<CTX, DB>(
+pub(crate) fn send_outbox_message_precompile<'a, CTX, DB>(
     calldata: &[u8],
     context: &mut CTX,
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
     CTX: ContextTr,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    CTX: ContextTr<Db = DB, Journal = Journal<'a, DB>>,
     DB: DatabasePrecompileStateChanges,
 {
     guard(

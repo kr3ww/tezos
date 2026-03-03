@@ -44,7 +44,7 @@ sol! {
     );
 }
 
-pub(crate) fn runtime_gateway_precompile<CTX, DB>(
+pub(crate) fn runtime_gateway_precompile<'a, CTX, DB>(
     calldata: &[u8],
     context: &mut CTX,
     inputs: &CallInputs,
@@ -53,7 +53,7 @@ where
     DB: DatabasePrecompileStateChanges
         + DatabaseCommitPrecompileStateChanges
         + revm::Database,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    CTX: ContextTr<Db = DB, Journal = Journal<'a, DB>>,
 {
     // TODO: Do we need protection for STATICCALL, DELEGATECALL, CALLCODE?
 
