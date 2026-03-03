@@ -52,104 +52,6 @@ let update_activity ctxt last_cycle =
 let delegate_has_revealed_nonces delegate unrevelead_nonces_set =
   not (Signature.Public_key_hash.Set.mem delegate unrevelead_nonces_set)
 
-(* Compute the CLST reward split for a delegate.
-
-   Given the delegate's total attesting [rewards] and their
-   [clst_allocated] tez from the CLST pool, extract the fraction of
-   rewards attributable to the CLST allocation, then split it between
-   the delegate (edge fee) and the CLST pool (staker share).
-
-   [active_stake_weight] is the delegate's full staking weight (from
-   {!Stake_repr.staking_weight}), which already includes the CLST
-   allocation.
-
-   Returns [(clst_rewards, delegate_edge, staker_share)] where:
-   - [clst_rewards = rewards * clst_allocated / active_stake_weight]
-   - [delegate_edge = clst_rewards * edge / 1_000_000]
-   - [staker_share = clst_rewards - delegate_edge]
-
-   Rounding is towards zero (down) for both divisions, so any remainder
-   favors the staker pool.  No tez is created or destroyed. *)
-let compute_clst_reward_split rewards active_stake_weight clst_allocated edge =
-  let open Result_syntax in
-  if Int64.equal active_stake_weight 0L then
-    return (Tez_repr.zero, Tez_repr.zero, Tez_repr.zero)
-  else
-    let* clst_rewards =
-      Tez_repr.mul_ratio
-        ~rounding:`Down
-        rewards
-        ~num:(Tez_repr.to_mutez clst_allocated)
-        ~den:active_stake_weight
-    in
-    let* delegate_edge =
-      Tez_repr.mul_ratio
-        ~rounding:`Down
-        clst_rewards
-        ~num:(Int64.of_int32 edge)
-        ~den:1_000_000L
-    in
-    let* staker_share = Tez_repr.(clst_rewards -? delegate_edge) in
-    return (clst_rewards, delegate_edge, staker_share)
-
-(* Distribute a delegate's attesting rewards, splitting the CLST portion.
-
-   If the delegate has a CLST allocation:
-   1. Compute [clst_rewards], the fraction of [rewards] attributable to
-      their CLST allocation.
-   2. Pay [rewards - clst_rewards] via {!Shared_stake.pay_rewards} to the
-      delegate's regular stakers.
-   3. Transfer the delegate's edge fee to [Baker_edge] frozen deposits.
-   4. Transfer the staker share to [CLST_deposits].
-
-   If the delegate has no CLST allocation, all [rewards] go through
-   {!Shared_stake.pay_rewards} unchanged. *)
-let distribute_rewards_with_clst ctxt ~active_stake ~active_stake_weight
-    ~delegate rewards =
-  let open Lwt_result_syntax in
-  let* clst_allocated =
-    Clst_stake_allocation.allocated_tez_of_delegate ctxt delegate
-  in
-  let* clst_params_opt = Clst_delegates_storage.of_delegate ctxt delegate in
-  match clst_params_opt with
-  | Some params when Tez_repr.(clst_allocated > zero) ->
-      let*? clst_rewards, delegate_edge, staker_share =
-        compute_clst_reward_split
-          rewards
-          active_stake_weight
-          clst_allocated
-          params
-            .Clst_delegates_parameters_repr
-             .edge_of_clst_staking_over_baking_millionth
-      in
-      let*? non_clst_rewards = Tez_repr.(rewards -? clst_rewards) in
-      let* ctxt, regular_receipts =
-        Shared_stake.pay_rewards
-          ctxt
-          ~active_stake
-          ~source:`Attesting_rewards
-          ~delegate
-          non_clst_rewards
-      in
-      let* ctxt, edge_receipts =
-        Token.transfer
-          ctxt
-          `Attesting_rewards
-          (`Frozen_deposits (Frozen_staker_repr.baker_edge delegate))
-          delegate_edge
-      in
-      let* ctxt, pool_receipts =
-        Token.transfer ctxt `Attesting_rewards `CLST_deposits staker_share
-      in
-      return (ctxt, pool_receipts @ edge_receipts @ regular_receipts)
-  | _ ->
-      Shared_stake.pay_rewards
-        ctxt
-        ~active_stake
-        ~source:`Attesting_rewards
-        ~delegate
-        rewards
-
 let distribute_dal_attesting_rewards ctxt delegate ~gets_consensus_rewards
     ~dal_attesting_reward_per_shard ~total_active_stake_weight
     ~active_stake_weight active_stake =
@@ -289,10 +191,10 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
       in
       let* ctxt, payed_rewards_receipts =
         if gets_consensus_rewards then
-          distribute_rewards_with_clst
+          Shared_stake.pay_rewards_with_clst
             ctxt
             ~active_stake
-            ~active_stake_weight
+            ~source:`Attesting_rewards
             ~delegate
             rewards
         else

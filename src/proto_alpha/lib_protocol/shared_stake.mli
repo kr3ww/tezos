@@ -35,3 +35,21 @@ val pay_rewards :
   delegate:Signature.public_key_hash ->
   Tez_repr.t ->
   (Raw_context.t * Receipt_repr.balance_updates) tzresult Lwt.t
+
+(** [pay_rewards_with_clst ctxt ?active_stake ~source ~delegate rewards]
+    distributes [rewards] like {!pay_rewards}, but first splits off the
+    CLST-allocated fraction when the delegate has a CLST allocation.
+
+    The CLST portion is divided between the delegate's edge (sent to
+    [Baker_edge] frozen deposits) and the CLST pool ([CLST_deposits]).
+    The remainder is distributed via {!pay_rewards} to regular stakers.
+
+    When the delegate has no CLST allocation, this is equivalent to
+    {!pay_rewards}. *)
+val pay_rewards_with_clst :
+  Raw_context.t ->
+  ?active_stake:Stake_repr.t ->
+  source:[< Token.giver] ->
+  delegate:Signature.public_key_hash ->
+  Tez_repr.t ->
+  (Raw_context.t * Receipt_repr.balance_updates) tzresult Lwt.t
