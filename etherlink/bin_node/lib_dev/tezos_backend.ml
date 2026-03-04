@@ -247,6 +247,12 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
             return_some (Z.of_int64 info.nonce)
         | None -> return_none)
 
+  let da_fee_per_byte _chain block =
+    let open Lwt_result_syntax in
+    let* block = shell_block_param_to_eth_block_param block in
+    let* state = Backend.get_state ~block () in
+    Tezlink_durable_storage.da_fee_per_byte_mutez (Backend.read state)
+
   let big_map_get chain block id key_hash =
     let open Lwt_result_syntax in
     let `Main = chain in

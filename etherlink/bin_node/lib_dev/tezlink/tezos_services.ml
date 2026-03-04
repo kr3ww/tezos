@@ -992,6 +992,18 @@ module Big_map = struct
     import_service_with_arg service
 end
 
+let mempool_get_filter :
+    ( [`GET],
+      chain,
+      chain,
+      < include_default : bool >,
+      unit,
+      Data_encoding.json )
+    Tezos_rpc.Service.t =
+  import_service
+    (Current_block_services.S.Mempool.get_filter
+       Tezos_rpc.Path.(open_root / "mempool"))
+
 module Forge = struct
   let operations :
       ( [`POST],

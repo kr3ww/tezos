@@ -193,6 +193,9 @@ module Make (Backend : Backend) (Block_storage : Tezlink_block_storage_sig.S) :
     let `Main = chain in
     Tezlink_durable_storage.counter (read ~block) ~data_model c
 
+  let da_fee_per_byte _chain block =
+    Tezlink_durable_storage.da_fee_per_byte_mutez (read ~block)
+
   let big_map_get chain block id key_hash =
     let `Main = chain in
     Tezlink_durable_storage.big_map_get (read ~block) id key_hash

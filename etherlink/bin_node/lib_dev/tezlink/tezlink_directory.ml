@@ -743,6 +743,21 @@ let register_chain_services ~l2_chain_id
              ( true,
                Tezos_shell_services.Chain_validator_worker_state.Synchronised
                  {is_chain_stuck = false} ))
+    |> register
+         ~service:Tezos_services.mempool_get_filter
+         ~impl:(fun chain _query () ->
+           let open Lwt_result_syntax in
+           let*? chain = check_chain chain in
+           let* da_fee_mutez = Backend.da_fee_per_byte chain (`Head 0l) in
+           let nanotez_per_byte =
+             Z.to_string (Z.mul (Z.of_int64 da_fee_mutez) (Z.of_int 1000))
+           in
+           return
+             (`O
+                [
+                  ( "minimal_nanotez_per_byte",
+                    `A [`String nanotez_per_byte; `String "1"] );
+                ]))
     |> Tezos_rpc.Directory.map (fun ((), chain) -> Lwt.return chain)
   in
   Tezos_rpc.Directory.merge
