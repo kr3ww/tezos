@@ -22,9 +22,10 @@ use revm::{
         result::{EVMError, ExecutionResult},
         transaction::{AccessList, SignedAuthorization},
         tx::TxEnvBuilder,
-        BlockEnv, CfgEnv, ContextTr, Evm, TxEnv,
+        BlockEnv, CfgEnv, ContextTr, Evm, LocalContext, TxEnv,
     },
     context_interface::block::BlobExcessGasAndPrice,
+    context_interface::journaled_state::JournalTr,
     handler::{instructions::EthInstructions, EthFrame},
     interpreter::interpreter::EthInterpreter,
     primitives::{hardfork::SpecId, Address, Bytes, FixedBytes, TxKind, B256, U256},
@@ -35,6 +36,7 @@ use tezos_evm_logging::{
     __trace_kernel, __trace_kernel_add_attrs, tracing::instrument, OTelAttrValue,
 };
 use tezos_evm_runtime::runtime::Runtime;
+use tezos_x_journal::TezosXJournal;
 use tezosx_interfaces::Registry;
 
 pub mod helpers;
@@ -51,7 +53,7 @@ type EVMInnerContext<'a, Host, R> = Context<
     &'a TxEnv,
     CfgEnv,
     EtherlinkVMDB<'a, Host, R>,
-    Journal<EtherlinkVMDB<'a, Host, R>>,
+    Journal<'a, EtherlinkVMDB<'a, Host, R>>,
 >;
 
 type EvmContext<'a, Host, R> = Evm<
@@ -205,6 +207,7 @@ fn get_inspector_from<'a, Host: Runtime + 'a, R: Registry + 'a>(
 #[allow(clippy::too_many_arguments)]
 fn evm_inspect<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host, R>>(
     db: EtherlinkVMDB<'a, Host, R>,
+    journal: &'a mut TezosXJournal,
     block: &'a BlockEnv,
     tx: &'a TxEnv,
     maximum_gas_per_transaction: u64,
@@ -220,24 +223,26 @@ fn evm_inspect<'a, Host: Runtime, R: Registry, INSP: EtherlinkInspector<'a, Host
     cfg.disable_eip3607 = is_simulation;
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
 
-    Context::<
-        BlockEnv,
-        TxEnv,
-        CfgEnv,
-        EtherlinkVMDB<'a, Host, R>,
-        Journal<EtherlinkVMDB<'a, Host, R>>,
-    >::new(db, spec_id)
-    .with_block(block)
-    .with_tx(tx)
-    .with_cfg(cfg)
-    .build_mainnet_with_inspector(inspector)
-    .with_precompiles(precompiles)
+    let mut journal = Journal::new_with_inner(db, journal);
+    journal.set_spec_id(spec_id);
+    let ctx = Context {
+        tx,
+        block,
+        cfg,
+        journaled_state: journal,
+        chain: (),
+        local: LocalContext::default(),
+        error: Ok(()),
+    };
+    ctx.build_mainnet_with_inspector(inspector)
+        .with_precompiles(precompiles)
 }
 
 #[instrument(skip_all)]
 #[allow(clippy::too_many_arguments)]
 fn evm<'a, Host: Runtime, R: Registry>(
     db: EtherlinkVMDB<'a, Host, R>,
+    journal: &'a mut TezosXJournal,
     block: &'a BlockEnv,
     tx: &'a TxEnv,
     maximum_gas_per_transaction: u64,
@@ -252,18 +257,18 @@ fn evm<'a, Host: Runtime, R: Registry>(
     cfg.disable_eip3607 = is_simulation;
     cfg.tx_gas_limit_cap = Some(maximum_gas_per_transaction);
 
-    Context::<
-        BlockEnv,
-        TxEnv,
-        CfgEnv,
-        EtherlinkVMDB<'a, Host, R>,
-        Journal<EtherlinkVMDB<'a, Host, R>>,
-    >::new(db, spec_id)
-    .with_block(block)
-    .with_tx(tx)
-    .with_cfg(cfg)
-    .build_mainnet()
-    .with_precompiles(precompiles)
+    let mut journal = Journal::new_with_inner(db, journal);
+    journal.set_spec_id(spec_id);
+    let ctx = Context {
+        tx,
+        block,
+        cfg,
+        journaled_state: journal,
+        chain: (),
+        local: LocalContext::default(),
+        error: Ok(()),
+    };
+    ctx.build_mainnet().with_precompiles(precompiles)
 }
 
 fn execute_transaction<'a, Host: Runtime, R: Registry>(
@@ -297,6 +302,7 @@ fn execute_transaction<'a, Host: Runtime, R: Registry>(
 pub fn run_transaction<'a, Host: Runtime, R: Registry>(
     host: &'a mut Host,
     registry: &'a R,
+    journal: &'a mut TezosXJournal,
     spec_id: SpecId,
     block_constants: &'a BlockConstants,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
@@ -328,6 +334,7 @@ pub fn run_transaction<'a, Host: Runtime, R: Registry>(
     if let Some(tracer_input) = tracer_input {
         let mut evm = evm_inspect(
             db,
+            journal,
             &block_env,
             &tx,
             gas_data.maximum_gas_per_transaction,
@@ -363,6 +370,7 @@ pub fn run_transaction<'a, Host: Runtime, R: Registry>(
     } else {
         let mut evm = evm(
             db,
+            journal,
             &block_env,
             &tx,
             gas_data.maximum_gas_per_transaction,
@@ -416,6 +424,7 @@ mod test {
     use tezos_data_encoding::enc::BinWriter;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::storage::StorageV1;
+    use tezos_x_journal::TezosXJournal;
     use tezosx_interfaces::Registry as RegistryTrait;
 
     use utilities::{
@@ -462,6 +471,50 @@ mod test {
     };
     use crate::{run_transaction, ExecutionOutcome};
 
+    /// Test wrapper that creates a fresh TezosXJournal for each call.
+    #[allow(clippy::too_many_arguments)]
+    fn run_transaction_for_test<
+        'a,
+        Host: tezos_evm_runtime::runtime::Runtime,
+        R: tezosx_interfaces::Registry,
+    >(
+        host: &'a mut Host,
+        registry: &'a R,
+        spec_id: revm::primitives::hardfork::SpecId,
+        block_constants: &'a tezos_ethereum::block::BlockConstants,
+        transaction_hash: Option<
+            [u8; tezos_ethereum::transaction::TRANSACTION_HASH_SIZE],
+        >,
+        caller: Address,
+        destination: Option<Address>,
+        call_data: Bytes,
+        gas_data: crate::GasData,
+        value: revm::primitives::U256,
+        access_list: revm::context::transaction::AccessList,
+        authorization_list: Option<Vec<revm::context::transaction::SignedAuthorization>>,
+        tracer_input: Option<crate::inspectors::TracerInput>,
+        is_simulation: bool,
+    ) -> Result<ExecutionOutcome, revm::context::result::EVMError<crate::Error>> {
+        let mut journal = TezosXJournal::new();
+        run_transaction(
+            host,
+            registry,
+            &mut journal,
+            spec_id,
+            block_constants,
+            transaction_hash,
+            caller,
+            destination,
+            call_data,
+            gas_data,
+            value,
+            access_list,
+            authorization_list,
+            tracer_input,
+            is_simulation,
+        )
+    }
+
     mod utilities {
         use alloy_sol_types::sol;
         use primitive_types::{H160 as PH160, U256 as PU256};
@@ -469,6 +522,7 @@ mod test {
         use tezos_ethereum::block::{BlockConstants, BlockFees};
         use tezos_evm_runtime::runtime::Runtime;
         use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+        use tezos_x_journal::TezosXJournal;
         use tezosx_ethereum_runtime::EthereumRuntime;
         use tezosx_interfaces::{
             CrossCallResult, CrossRuntimeContext, Registry as RegistryTrait, RuntimeId,
@@ -512,6 +566,7 @@ mod test {
             fn bridge<Host: Runtime>(
                 &self,
                 host: &mut Host,
+                journal: &mut TezosXJournal,
                 destination_runtime: RuntimeId,
                 destination_address: &[u8],
                 source_address: &[u8],
@@ -523,6 +578,7 @@ mod test {
                     RuntimeId::Tezos => self.mock_tezos.call(
                         self,
                         host,
+                        journal,
                         source_address,
                         destination_address,
                         amount,
@@ -538,6 +594,7 @@ mod test {
             fn generate_alias<Host: Runtime>(
                 &self,
                 host: &mut Host,
+                journal: &mut TezosXJournal,
                 native_address: &[u8],
                 runtime_id: RuntimeId,
                 context: CrossRuntimeContext,
@@ -546,13 +603,17 @@ mod test {
                     RuntimeId::Tezos => self.mock_tezos.generate_alias(
                         self,
                         host,
+                        journal,
                         native_address,
                         context,
                     ),
-                    RuntimeId::Ethereum => {
-                        self.ethereum
-                            .generate_alias(self, host, native_address, context)
-                    }
+                    RuntimeId::Ethereum => self.ethereum.generate_alias(
+                        self,
+                        host,
+                        journal,
+                        native_address,
+                        context,
+                    ),
                 }
             }
 
@@ -612,6 +673,7 @@ mod test {
                 &self,
                 _registry: &impl RegistryTrait,
                 _host: &mut Host,
+                _journal: &mut TezosXJournal,
                 native_address: &[u8],
                 _context: CrossRuntimeContext,
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
@@ -629,6 +691,7 @@ mod test {
                 &self,
                 _registry: &impl RegistryTrait,
                 host: &mut Host,
+                _journal: &mut TezosXJournal,
                 _from: &[u8],
                 to: &[u8],
                 amount: primitive_types::U256,
@@ -752,7 +815,7 @@ mod test {
         assert_eq!(destination_info.balance, U256::ZERO);
 
         let registry = Registry::new();
-        let execution_result = run_transaction(
+        let execution_result = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -798,9 +861,11 @@ mod test {
         let destination =
             Address::from_hex("2222222222222222222222222222222222222222").unwrap();
         let registry = Registry::new();
+        let mut journal = TezosXJournal::new();
         let alias = registry
             .generate_alias(
                 &mut host,
+                &mut journal,
                 &destination.0 .0,
                 tezosx_interfaces::RuntimeId::Tezos,
                 test_alias_creation_context(),
@@ -839,7 +904,7 @@ mod test {
         assert_eq!(destination_info.balance, U256::ZERO);
 
         let registry = Registry::new();
-        let execution_result = run_transaction(
+        let execution_result = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -875,9 +940,11 @@ mod test {
         let caller = Address::from(&[1; 20]);
         let destination = Address::from(&[2; 20]);
         let registry = Registry::new();
+        let mut journal = TezosXJournal::new();
         let alias = registry
             .generate_alias(
                 &mut host,
+                &mut journal,
                 &destination.0 .0,
                 tezosx_interfaces::RuntimeId::Tezos,
                 test_alias_creation_context(),
@@ -913,7 +980,7 @@ mod test {
         .abi_encode();
 
         let registry = Registry::new();
-        let execution_result = run_transaction(
+        let execution_result = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1002,7 +1069,7 @@ mod test {
         contract_account.set_info(&mut host, contract_info).unwrap();
 
         let registry = Registry::new();
-        let execution_result = run_transaction(
+        let execution_result = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1059,7 +1126,7 @@ mod test {
             .unwrap();
 
         let registry = Registry::new();
-        let result = run_transaction(
+        let result = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1153,7 +1220,7 @@ mod test {
         let ExecutionOutcome {
             result,
             withdrawals,
-        } = run_transaction(
+        } = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1234,7 +1301,7 @@ mod test {
             .abi_encode();
 
         let registry = Registry::new();
-        let ExecutionOutcome { result, .. } = run_transaction(
+        let ExecutionOutcome { result, .. } = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1297,7 +1364,7 @@ mod test {
             .unwrap();
 
         let registry = Registry::new();
-        let result_create = run_transaction(
+        let result_create = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1328,7 +1395,7 @@ mod test {
         };
 
         let registry = Registry::new();
-        let result_call = run_transaction(
+        let result_call = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1370,7 +1437,7 @@ mod test {
             Address::from_hex("1111111111111111111111111111111111111111").unwrap();
         // Deploy the CallAndRevert contract
         let registry = Registry::new();
-        let result_create = run_transaction(
+        let result_create = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1453,7 +1520,7 @@ mod test {
         let ExecutionOutcome {
             result,
             withdrawals: _,
-        } = run_transaction(
+        } = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1509,7 +1576,7 @@ mod test {
             Address::from_hex("1111111111111111111111111111111111111111").unwrap();
         // Deploy the CreateAndRevert contract
         let registry = Registry::new();
-        let result_create = run_transaction(
+        let result_create = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1548,7 +1615,7 @@ mod test {
         let ExecutionOutcome {
             result,
             withdrawals: _,
-        } = run_transaction(
+        } = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1624,7 +1691,7 @@ mod test {
         // Claim deposit with id 2 (wrong id), revert is expected
 
         let registry = Registry::new();
-        run_transaction(
+        run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1685,7 +1752,7 @@ mod test {
         assert_eq!(destination_info.balance, U256::ZERO);
 
         let registry = Registry::new();
-        let result = run_transaction(
+        let result = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1731,7 +1798,7 @@ mod test {
         };
 
         let registry = Registry::new();
-        let outcome = run_transaction(
+        let outcome = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1751,7 +1818,7 @@ mod test {
 
         assert!(outcome.result.is_success());
 
-        let outcome = run_transaction(
+        let outcome = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -1818,12 +1885,12 @@ mod test {
         };
         use StaticCaller::makeStaticCallCall;
 
+        use super::run_transaction_for_test;
         use crate::{
             precompiles::{
                 constants::{FA_BRIDGE_SOL_ADDR, FEED_DEPOSIT_ADDR},
                 initializer::init_precompile_bytecodes,
             },
-            run_transaction,
             storage::{code::CodeStorage, world_state_handler::StorageAccount},
             test::{
                 fa_bridge::{
@@ -1928,7 +1995,7 @@ mod test {
                 )
                 .unwrap();
             let registry = Registry::new();
-            let outcome = run_transaction(
+            let outcome = run_transaction_for_test(
                 host,
                 &registry,
                 DEFAULT_SPEC_ID,
@@ -1959,7 +2026,7 @@ mod test {
                 )
                 .unwrap();
             let registry = Registry::new();
-            run_transaction(
+            run_transaction_for_test(
                 host,
                 &registry,
                 DEFAULT_SPEC_ID,
@@ -2001,7 +2068,7 @@ mod test {
                 )
                 .unwrap();
             let registry = Registry::new();
-            run_transaction(
+            run_transaction_for_test(
                 host,
                 &registry,
                 DEFAULT_SPEC_ID,
@@ -2036,7 +2103,7 @@ mod test {
                 )
                 .unwrap();
             let registry = Registry::new();
-            let result_create = run_transaction(
+            let result_create = run_transaction_for_test(
                 host,
                 &registry,
                 DEFAULT_SPEC_ID,
@@ -2718,7 +2785,7 @@ mod test {
         contract_account.set_info(&mut host, contract_info).unwrap();
 
         let registry = Registry::new();
-        let execution_result = run_transaction(
+        let execution_result = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,
@@ -2760,9 +2827,11 @@ mod test {
 
         // Create the Ethereum alias for this native address
         let registry = Registry::new();
+        let mut journal = TezosXJournal::new();
         let alias_bytes = registry
             .generate_alias(
                 &mut host,
+                &mut journal,
                 native_address,
                 tezosx_interfaces::RuntimeId::Ethereum,
                 test_alias_creation_context(),
@@ -2840,9 +2909,11 @@ mod test {
 
         // Create the Ethereum alias - this should forward the pre-existing balance
         let registry = Registry::new();
+        let mut journal = TezosXJournal::new();
         let alias_bytes = registry
             .generate_alias(
                 &mut host,
+                &mut journal,
                 native_address,
                 tezosx_interfaces::RuntimeId::Ethereum,
                 test_alias_creation_context(),
@@ -2889,9 +2960,11 @@ mod test {
 
         // Create the Ethereum alias for this native address
         let registry = Registry::new();
+        let mut journal = TezosXJournal::new();
         let alias_bytes = registry
             .generate_alias(
                 &mut host,
+                &mut journal,
                 native_address,
                 tezosx_interfaces::RuntimeId::Ethereum,
                 test_alias_creation_context(),
@@ -2926,7 +2999,7 @@ mod test {
 
         // Send funds to the alias address
         let registry = Registry::new();
-        let execution_result = run_transaction(
+        let execution_result = run_transaction_for_test(
             &mut host,
             &registry,
             DEFAULT_SPEC_ID,

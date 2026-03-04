@@ -17,6 +17,7 @@ thiserror.workspace = true
 num-bigint.workspace = true
 
 tezosx-interfaces.workspace = true
+tezos-x-journal.workspace = true
 http.workspace = true
 
 tezos-evm-runtime.workspace = true

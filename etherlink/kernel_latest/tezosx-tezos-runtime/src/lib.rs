@@ -24,6 +24,7 @@ use tezos_smart_rollup::types::PublicKeyHash;
 // to be moved to a shared crate.
 use tezos_protocol::entrypoint::Entrypoint;
 use tezos_tezlink::operation::Parameters;
+use tezos_x_journal::TezosXJournal;
 use tezosx_interfaces::{CrossCallResult, CrossRuntimeContext, TezosXRuntimeError};
 
 use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
@@ -74,6 +75,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
         &self,
         _registry: &impl tezosx_interfaces::Registry,
         _host: &mut Host,
+        _journal: &mut TezosXJournal,
         native_address: &[u8],
         _context: CrossRuntimeContext,
     ) -> Result<Vec<u8>, TezosXRuntimeError> {
@@ -96,6 +98,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
         &self,
         registry: &impl tezosx_interfaces::Registry,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         from: &[u8],
         to: &[u8],
         amount: U256,
@@ -202,6 +205,7 @@ impl tezosx_interfaces::RuntimeInterface for TezosRuntime {
             &mut tc_ctx,
             &mut operation_ctx,
             registry,
+            journal,
             &sender_account,
             &amount,
             &dest,

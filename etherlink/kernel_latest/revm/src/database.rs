@@ -3,18 +3,14 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::{
-    helpers::legacy::alloy_to_u256,
-    storage::{
-        block::{get_block_hash, BLOCKS_STORED},
-        code::CodeStorage,
-        sequencer_key_change::store_sequencer_key_change,
-        world_state_handler::{
-            StorageAccount, GOVERNANCE_SEQUENCER_UPGRADE_PATH, KT1_B58_SIZE,
-            NATIVE_TOKEN_TICKETER_PATH, SEQUENCER_KEY_PATH,
-        },
+use crate::storage::{
+    block::{get_block_hash, BLOCKS_STORED},
+    code::CodeStorage,
+    sequencer_key_change::store_sequencer_key_change,
+    world_state_handler::{
+        StorageAccount, GOVERNANCE_SEQUENCER_UPGRADE_PATH, KT1_B58_SIZE,
+        NATIVE_TOKEN_TICKETER_PATH, SEQUENCER_KEY_PATH,
     },
-    tezosx::{get_alias, store_alias},
 };
 use evm_types::{
     custom, CustomPrecompileError, DatabaseCommitPrecompileStateChanges,
@@ -30,18 +26,18 @@ use tezos_crypto_rs::{
     hash::{ContractKt1Hash, HashTrait},
     public_key::PublicKey,
 };
-use tezos_ethereum::{block::BlockConstants, wei::mutez_from_wei};
+use tezos_ethereum::block::BlockConstants;
 use tezos_evm_logging::{log, tracing::instrument, Level};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
-use tezosx_interfaces::{CrossCallResult, CrossRuntimeContext, Registry, RuntimeId};
+use tezosx_interfaces::Registry;
 
 pub struct EtherlinkVMDB<'a, Host: Runtime, R: Registry> {
     pub registry: &'a R,
     /// Runtime host
     pub host: &'a mut Host,
     /// Constants for the current block
-    block: &'a BlockConstants,
+    pub(crate) block: &'a BlockConstants,
     /// Commit guard, the `DatabaseCommit` trait and in particular
     /// its `commit` function does NOT return errors.
     /// We need this guard to change if there's an unrecoverable
@@ -225,79 +221,6 @@ impl<Host: Runtime, R: Registry> DatabasePrecompileStateChanges
             Ok(_) => Ok(true),
             Err(RuntimeError::PathNotFound) => Ok(false),
             Err(e) => Err(CustomPrecompileError::from(e)),
-        }
-    }
-
-    fn tezosx_call_michelson(
-        &mut self,
-        source: Address,
-        destination: &str,
-        amount: U256,
-        data: &[u8],
-    ) -> Result<(), CustomPrecompileError> {
-        let context = CrossRuntimeContext {
-            gas_limit: self.block.gas_limit,
-            timestamp: self.block.timestamp,
-            block_number: self.block.number,
-        };
-        let alias = match get_alias(self.host, &source, RuntimeId::Tezos)? {
-            Some(alias) => alias,
-            None => {
-                let alias = self
-                    .registry
-                    .generate_alias(
-                        self.host,
-                        &source.0 .0,
-                        RuntimeId::Tezos,
-                        context.clone(),
-                    )
-                    .map_err(|e| {
-                        CustomPrecompileError::Revert(format!(
-                            "Failed to generate alias for source address: {e:?}"
-                        ))
-                    })?;
-                store_alias(self.host, &source, RuntimeId::Tezos, &alias)?;
-                alias
-            }
-        };
-        let destination_contract = self
-            .registry
-            .address_from_string(destination, RuntimeId::Tezos)
-            .map_err(|e| {
-                CustomPrecompileError::Revert(format!(
-                    "Failed to get destination contract address from string: {e:?}"
-                ))
-            })?;
-        let result = self
-            .registry
-            .bridge(
-                self.host,
-                RuntimeId::Tezos,
-                &destination_contract,
-                &alias,
-                primitive_types::U256::from(
-                    mutez_from_wei(alloy_to_u256(&amount)).map_err(|e| {
-                        CustomPrecompileError::Revert(format!(
-                            "Failed to convert amount from wei to mutez: {e:?}"
-                        ))
-                    })?,
-                ),
-                data,
-                context,
-            )
-            .map_err(|e| {
-                CustomPrecompileError::Revert(format!("Cross-runtime call failed: {e:?}"))
-            })?;
-        match result {
-            CrossCallResult::Success(_) => Ok(()),
-            CrossCallResult::Revert(data) => Err(CustomPrecompileError::Revert(format!(
-                "Cross-runtime call reverted: {}",
-                hex::encode(&data)
-            ))),
-            CrossCallResult::Halt(data) => Err(CustomPrecompileError::Revert(format!(
-                "Cross-runtime call halted: {}",
-                hex::encode(&data)
-            ))),
         }
     }
 }

@@ -51,6 +51,7 @@ use tezos_tezlink::{
         OperationResult, OperationResultSum, OperationWithMetadata,
     },
 };
+use tezos_x_journal::TezosXJournal;
 use tezosx_interfaces::{Registry, RuntimeId};
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
@@ -750,9 +751,11 @@ fn apply_tezos_operation(
 
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
+            let mut tezosx_journal = TezosXJournal::new();
             let processed_operations = match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
+                &mut tezosx_journal,
                 context,
                 hash.clone(),
                 operation,
@@ -1036,9 +1039,11 @@ impl ChainConfigTrait for MichelsonChainConfig {
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();
+        let mut tezosx_journal = TezosXJournal::new();
         let operations = tezos_execution::validate_and_apply_operation(
             host,
             registry,
+            &mut tezosx_journal,
             &context,
             hash.clone(),
             operation.clone(),

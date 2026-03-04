@@ -51,6 +51,7 @@ use tezos_tezlink::operation_result::{
     OperationBatchWithMetadata, OperationDataAndMetadata, OperationError,
 };
 use tezos_tracing::trace_kernel;
+use tezos_x_journal::TezosXJournal;
 use tezosx_interfaces::Registry;
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
@@ -268,6 +269,7 @@ fn log_transaction_type<Host: Runtime>(host: &Host, to: Option<H160>, data: &[u8
 pub fn revm_run_transaction<Host: Runtime>(
     host: &mut Host,
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     block_constants: &BlockConstants,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
     caller: H160,
@@ -312,6 +314,7 @@ pub fn revm_run_transaction<Host: Runtime>(
     revm_etherlink::run_transaction(
         host,
         registry,
+        journal,
         *spec_id,
         block_constants,
         transaction_hash,
@@ -412,9 +415,11 @@ fn apply_ethereum_transaction_common<Host: Runtime>(
     let call_data = transaction.data.clone();
     log_transaction_type(host, to, &call_data);
     let value = transaction.value;
+    let mut journal = TezosXJournal::new();
     let execution_outcome = match revm_run_transaction(
         host,
         registry,
+        &mut journal,
         block_constants,
         Some(transaction_hash),
         caller,
@@ -499,9 +504,11 @@ pub fn pure_xtz_deposit<Host: Runtime>(
     }
     .abi_encode();
     let effective_gas_price = block_constants.base_fee_per_gas();
+    let mut journal = TezosXJournal::new();
     match revm_run_transaction(
         host,
         registry,
+        &mut journal,
         &block_constants,
         Some(transaction_hash),
         caller,
@@ -616,9 +623,11 @@ pub fn pure_fa_deposit<Host: Runtime>(
         .abi_encode(),
     };
     let effective_gas_price = block_constants.base_fee_per_gas();
+    let mut journal = TezosXJournal::new();
     match revm_run_transaction(
         host,
         registry,
+        &mut journal,
         &block_constants,
         Some(transaction_hash),
         caller,
@@ -875,9 +884,11 @@ pub fn apply_transaction<Host: Runtime>(
             let op_hash = op.hash().map_err(|e| {
                 Error::InvalidRunTransaction(revm_etherlink::Error::Custom(e.to_string()))
             })?;
+            let mut tezosx_journal = TezosXJournal::new();
             match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
+                &mut tezosx_journal,
                 &context,
                 op_hash.clone(),
                 // TODO: !20198 avoid this clone.

@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_tezlink::operation_result::TransferError;
+use tezos_x_journal::TezosXJournal;
 use tezosx_interfaces::{CrossCallResult, CrossRuntimeContext, Registry, RuntimeId};
 
 use crate::alias::{get_alias, store_alias};
@@ -72,19 +73,20 @@ pub(crate) fn execute_enshrined_contract<'a, Host: Runtime>(
     value: Micheline<'a>,
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount),
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
 ) -> Result<(), TransferError> {
     match contract {
         EnshrinedContracts::TezosXGateway => {
             if entrypoint.is_default() {
                 let dest = extract_destination(value)?;
-                tezosx_cross_runtime_call(registry, ctx, dest.as_str(), &[])
+                tezosx_cross_runtime_call(registry, journal, ctx, dest.as_str(), &[])
             } else if entrypoint.as_str() == "call" {
                 let (dest, method_sig, abi_params) = extract_call_params(value)?;
                 let selector = compute_selector(&method_sig);
                 let mut calldata = Vec::with_capacity(4 + abi_params.len());
                 calldata.extend_from_slice(&selector);
                 calldata.extend_from_slice(&abi_params);
-                tezosx_cross_runtime_call(registry, ctx, &dest, &calldata)
+                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &calldata)
             } else {
                 Err(TransferError::GatewayError(format!(
                     "Unknown entrypoint: {entrypoint}"
@@ -105,7 +107,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host: Runtime>(
             let (evm_contract, addr_bytes, amount) =
                 extract_erc20_address_uint256_params(value)?;
             let calldata = abi_encode_address_uint256(method_sig, &addr_bytes, &amount)?;
-            tezosx_cross_runtime_call(registry, ctx, &evm_contract, &calldata)
+            tezosx_cross_runtime_call(registry, journal, ctx, &evm_contract, &calldata)
         }
     }
 }
@@ -249,6 +251,7 @@ fn compute_selector(method_signature: &str) -> [u8; 4] {
 
 fn tezosx_cross_runtime_call<'a, Host: Runtime>(
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount),
     dest: &str,
     data: &[u8],
@@ -276,6 +279,7 @@ fn tezosx_cross_runtime_call<'a, Host: Runtime>(
             let alias = registry
                 .generate_alias(
                     host,
+                    journal,
                     source_b58.as_bytes(),
                     RuntimeId::Ethereum,
                     context.clone(),
@@ -292,6 +296,7 @@ fn tezosx_cross_runtime_call<'a, Host: Runtime>(
     let result = registry
         .bridge(
             host,
+            journal,
             RuntimeId::Ethereum,
             &destination_contract,
             &alias,
@@ -436,8 +441,10 @@ mod tests {
         calldata.extend_from_slice(&selector);
         calldata.extend_from_slice(&abi_params);
 
+        let mut journal = TezosXJournal::new();
         let mut ctx = MockCtx::new(&mut host, source, amount);
-        let result = tezosx_cross_runtime_call(&registry, &mut ctx, dest, &calldata);
+        let result =
+            tezosx_cross_runtime_call(&registry, &mut journal, &mut ctx, dest, &calldata);
         assert!(result.is_ok());
 
         let bridge_calls = registry.bridge_calls.borrow();
@@ -461,8 +468,10 @@ mod tests {
         let dest = "0x1234567890123456789012345678901234567890";
         let amount = 1000i64;
 
+        let mut journal = TezosXJournal::new();
         let mut ctx = MockCtx::new(&mut host, source, amount);
-        let result = tezosx_cross_runtime_call(&registry, &mut ctx, dest, &[]);
+        let result =
+            tezosx_cross_runtime_call(&registry, &mut journal, &mut ctx, dest, &[]);
         assert!(result.is_ok());
 
         // Verify generate_alias was called
@@ -493,14 +502,17 @@ mod tests {
         let dest = "0x1234567890123456789012345678901234567890";
         let amount = 1000i64;
 
+        let mut journal = TezosXJournal::new();
         let mut ctx = MockCtx::new(&mut host, source, amount);
 
         // First transfer creates alias
-        let result1 = tezosx_cross_runtime_call(&registry, &mut ctx, dest, &[]);
+        let result1 =
+            tezosx_cross_runtime_call(&registry, &mut journal, &mut ctx, dest, &[]);
         assert!(result1.is_ok());
 
         // Second transfer should reuse alias
-        let result2 = tezosx_cross_runtime_call(&registry, &mut ctx, dest, &[]);
+        let result2 =
+            tezosx_cross_runtime_call(&registry, &mut journal, &mut ctx, dest, &[]);
         assert!(result2.is_ok());
 
         // generate_alias should only have been called once

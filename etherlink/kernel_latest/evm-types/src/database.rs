@@ -24,13 +24,6 @@ pub trait DatabasePrecompileStateChanges {
         deposit_id: &U256,
     ) -> Result<FaDepositWithProxy, CustomPrecompileError>;
     fn ticketer(&self) -> Result<ContractKt1Hash, CustomPrecompileError>;
-    fn tezosx_call_michelson(
-        &mut self,
-        source: Address,
-        destination: &str,
-        amount: U256,
-        data: &[u8],
-    ) -> Result<(), CustomPrecompileError>;
 }
 
 pub trait DatabaseCommitPrecompileStateChanges {

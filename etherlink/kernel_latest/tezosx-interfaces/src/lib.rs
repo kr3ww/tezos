@@ -5,6 +5,7 @@
 use primitive_types::U256;
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_x_journal::TezosXJournal;
 use thiserror::Error;
 
 /// Context shared across runtimes for cross-runtime operations.
@@ -48,6 +49,7 @@ pub trait Registry {
     fn bridge<Host: Runtime>(
         &self,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         destination_runtime: RuntimeId,
         destination_address: &[u8],
         source_address: &[u8],
@@ -59,6 +61,7 @@ pub trait Registry {
     fn generate_alias<Host: Runtime>(
         &self,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         native_address: &[u8],
         runtime_id: RuntimeId,
         context: CrossRuntimeContext,
@@ -80,6 +83,7 @@ pub trait RuntimeInterface {
         &self,
         registry: &impl Registry,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         native_address: &[u8],
         context: CrossRuntimeContext,
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
@@ -102,6 +106,7 @@ pub trait RuntimeInterface {
         &self,
         registry: &impl Registry,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         from: &[u8],
         to: &[u8],
         amount: U256,

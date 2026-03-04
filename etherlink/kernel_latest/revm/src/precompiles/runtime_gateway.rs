@@ -7,7 +7,7 @@ use revm::{
 };
 
 use crate::{
-    journal::Journal,
+    journal::{CrossRuntimeCall, Journal},
     precompiles::{
         constants::{
             RUNTIME_GATEWAY_PRECOMPILE_ADDRESS, RUNTIME_GATEWAY_TRANSFER_BASE_COST,
@@ -44,7 +44,7 @@ sol! {
     );
 }
 
-pub(crate) fn runtime_gateway_precompile<CTX, DB>(
+pub(crate) fn runtime_gateway_precompile<'j, CTX, DB>(
     calldata: &[u8],
     context: &mut CTX,
     inputs: &CallInputs,
@@ -53,7 +53,8 @@ where
     DB: DatabasePrecompileStateChanges
         + DatabaseCommitPrecompileStateChanges
         + revm::Database,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    CTX: ContextTr<Db = DB, Journal = Journal<'j, DB>>,
+    Journal<'j, DB>: CrossRuntimeCall,
 {
     // TODO: Do we need protection for STATICCALL, DELEGATECALL, CALLCODE?
 
@@ -75,7 +76,7 @@ where
             let amount = inputs.value.get();
 
             // Perform the transfer (no entrypoint/parameters)
-            context.db_mut().tezosx_call_michelson(
+            context.journal_mut().tezosx_call_michelson(
                 inputs.caller,
                 &implicit_address,
                 amount,
@@ -116,7 +117,7 @@ where
             data.extend_from_slice(&parameters);
 
             // Perform the cross-runtime call
-            context.db_mut().tezosx_call_michelson(
+            context.journal_mut().tezosx_call_michelson(
                 inputs.caller,
                 &destination,
                 amount,

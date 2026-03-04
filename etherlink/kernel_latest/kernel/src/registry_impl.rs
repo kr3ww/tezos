@@ -20,6 +20,7 @@ impl RegistryImpl {
 
 use primitive_types::U256;
 use tezos_evm_runtime::runtime::Runtime;
+use tezos_x_journal::TezosXJournal;
 use tezosx_ethereum_runtime::EthereumRuntime;
 use tezosx_interfaces::{CrossCallResult, Registry, RuntimeInterface};
 use tezosx_tezos_runtime::TezosRuntime;
@@ -27,6 +28,7 @@ impl Registry for RegistryImpl {
     fn bridge<Host: Runtime>(
         &self,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         destination_runtime: tezosx_interfaces::RuntimeId,
         destination_address: &[u8],
         source_address: &[u8],
@@ -38,6 +40,7 @@ impl Registry for RegistryImpl {
             tezosx_interfaces::RuntimeId::Tezos => self.tezos.call(
                 self,
                 host,
+                journal,
                 source_address,
                 destination_address,
                 amount,
@@ -47,6 +50,7 @@ impl Registry for RegistryImpl {
             tezosx_interfaces::RuntimeId::Ethereum => self.ethereum.call(
                 self,
                 host,
+                journal,
                 source_address,
                 destination_address,
                 amount,
@@ -59,6 +63,7 @@ impl Registry for RegistryImpl {
     fn generate_alias<Host: Runtime>(
         &self,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         native_address: &[u8],
         runtime_id: tezosx_interfaces::RuntimeId,
         context: tezosx_interfaces::CrossRuntimeContext,
@@ -66,11 +71,11 @@ impl Registry for RegistryImpl {
         match runtime_id {
             tezosx_interfaces::RuntimeId::Tezos => {
                 self.tezos
-                    .generate_alias(self, host, native_address, context)
+                    .generate_alias(self, host, journal, native_address, context)
             }
             tezosx_interfaces::RuntimeId::Ethereum => {
                 self.ethereum
-                    .generate_alias(self, host, native_address, context)
+                    .generate_alias(self, host, journal, native_address, context)
             }
         }
     }

@@ -39,6 +39,7 @@ use tezos_ethereum::transaction::TransactionObject;
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::Timestamp;
+use tezos_x_journal::TezosXJournal;
 use tezosx_interfaces::Registry;
 
 // SIMULATION/SIMPLE/RLP_ENCODED_SIMULATION
@@ -480,9 +481,11 @@ impl Evaluation {
         info.balance = info.balance.saturating_add(u256_to_alloy(&max_gas_to_pay));
         simulation_caller.set_info_without_code(host, info)?;
 
+        let mut journal = TezosXJournal::new();
         match revm_run_transaction(
             host,
             registry,
+            &mut journal,
             &constants,
             None,
             from,
@@ -780,9 +783,11 @@ mod tests {
         let gas_price = block.base_fee_per_gas() + 1;
         // create contract
         let registry = RegistryImpl::default();
+        let mut journal = TezosXJournal::new();
         let outcome = run_transaction(
             host,
             &registry,
+            &mut journal,
             revm::primitives::hardfork::SpecId::SHANGHAI,
             &block,
             None,

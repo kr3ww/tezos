@@ -289,16 +289,6 @@ mod tests {
         ) -> Result<bool, CustomPrecompileError> {
             Ok(false)
         }
-
-        fn tezosx_call_michelson(
-            &mut self,
-            _source: Address,
-            _destination: &str,
-            _amount: U256,
-            _data: &[u8],
-        ) -> Result<(), CustomPrecompileError> {
-            Ok(())
-        }
     }
 
     #[test]

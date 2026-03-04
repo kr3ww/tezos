@@ -1171,6 +1171,7 @@ dependencies = [
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-host",
  "tezos-smart-rollup-mock",
+ "tezos-x-journal",
  "tezos_ethereum_latest",
  "tezosx-interfaces",
  "thiserror 1.0.69",
@@ -1190,7 +1191,6 @@ dependencies = [
  "tezos-smart-rollup-host",
  "tezos_crypto_rs",
  "tezos_ethereum_latest",
- "tezosx-interfaces",
  "thiserror 1.0.69",
 ]
 
@@ -1237,6 +1237,7 @@ dependencies = [
  "tezos-smart-rollup-storage",
  "tezos-storage-latest",
  "tezos-tracing-latest",
+ "tezos-x-journal",
  "tezos_crypto_rs",
  "tezos_data_encoding",
  "tezos_ethereum_latest",
@@ -2604,6 +2605,7 @@ dependencies = [
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-host",
+ "tezos-x-journal",
  "tezos_ethereum_latest",
  "tezosx-interfaces",
 ]
@@ -3229,6 +3231,7 @@ dependencies = [
  "tezos-smart-rollup",
  "tezos-smart-rollup-host",
  "tezos-storage-latest",
+ "tezos-x-journal",
  "tezos_crypto_rs",
  "tezos_data_encoding",
  "tezos_tezlink_latest",
@@ -3563,6 +3566,7 @@ dependencies = [
  "revm-etherlink",
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
+ "tezos-x-journal",
  "tezos_data_encoding",
  "tezos_ethereum_latest",
  "tezosx-interfaces",
@@ -3573,11 +3577,13 @@ dependencies = [
 name = "tezosx-interfaces"
 version = "0.1.0"
 dependencies = [
+ "evm-types",
  "http",
  "primitive-types",
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
  "tezos-storage-latest",
+ "tezos-x-journal",
  "thiserror 1.0.69",
 ]
 
@@ -3596,6 +3602,7 @@ dependencies = [
  "tezos-smart-rollup",
  "tezos-smart-rollup-host",
  "tezos-storage-latest",
+ "tezos-x-journal",
  "tezos_crypto_rs",
  "tezos_data_encoding",
  "tezos_ethereum_latest",

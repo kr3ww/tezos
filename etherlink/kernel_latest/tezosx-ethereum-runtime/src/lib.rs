@@ -21,6 +21,7 @@ use revm_etherlink::{
 };
 use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_evm_runtime::runtime::Runtime;
+use tezos_x_journal::TezosXJournal;
 use tezosx_interfaces::{
     CrossCallResult, CrossRuntimeContext, Registry, RuntimeInterface, TezosXRuntimeError,
 };
@@ -85,6 +86,7 @@ impl RuntimeInterface for EthereumRuntime {
         &self,
         registry: &impl Registry,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         native_address: &[u8],
         context: CrossRuntimeContext,
     ) -> Result<Vec<u8>, TezosXRuntimeError> {
@@ -167,6 +169,7 @@ impl RuntimeInterface for EthereumRuntime {
         let outcome = run_transaction(
             host,
             registry,
+            journal,
             evm_version.into(),
             &block_constants,
             None, // no transaction hash for internal transactions
@@ -200,6 +203,7 @@ impl RuntimeInterface for EthereumRuntime {
         &self,
         registry: &impl tezosx_interfaces::Registry,
         host: &mut Host,
+        journal: &mut TezosXJournal,
         from: &[u8],
         to: &[u8],
         amount: primitive_types::U256,
@@ -237,6 +241,7 @@ impl RuntimeInterface for EthereumRuntime {
             run_transaction(
                 host,
                 registry,
+                journal,
                 evm_version.into(),
                 &block_constants,
                 None, // no transaction hash for cross-runtime transactions
@@ -384,6 +389,7 @@ mod tests {
         storage::{code::CodeStorage, world_state_handler::StorageAccount},
     };
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_x_journal::TezosXJournal;
     use tezosx_interfaces::{
         CrossCallResult, CrossRuntimeContext, Registry, RuntimeId, RuntimeInterface,
         TezosXRuntimeError,
@@ -398,6 +404,7 @@ mod tests {
         fn bridge<Host: tezos_evm_runtime::runtime::Runtime>(
             &self,
             _host: &mut Host,
+            _journal: &mut TezosXJournal,
             _destination_runtime: RuntimeId,
             _destination_address: &[u8],
             _source_address: &[u8],
@@ -411,6 +418,7 @@ mod tests {
         fn generate_alias<Host: tezos_evm_runtime::runtime::Runtime>(
             &self,
             _host: &mut Host,
+            _journal: &mut TezosXJournal,
             _native_address: &[u8],
             _runtime_id: RuntimeId,
             _context: CrossRuntimeContext,
@@ -448,9 +456,11 @@ mod tests {
             block_number: U256::from(1),
         };
 
+        let mut journal = TezosXJournal::new();
         let result = runtime.call(
             &registry,
             &mut host,
+            &mut journal,
             &caller.0 .0,
             &destination.0 .0,
             value,
@@ -508,9 +518,11 @@ mod tests {
             block_number: U256::from(1),
         };
 
+        let mut journal = TezosXJournal::new();
         let result = runtime.call(
             &registry,
             &mut host,
+            &mut journal,
             &caller.0 .0,
             &contract.0 .0,
             U256::zero(),
@@ -571,9 +583,11 @@ mod tests {
             block_number: U256::from(1),
         };
 
+        let mut journal = TezosXJournal::new();
         let result = runtime.call(
             &registry,
             &mut host,
+            &mut journal,
             &caller.0 .0,
             &contract.0 .0,
             transfer_value,
