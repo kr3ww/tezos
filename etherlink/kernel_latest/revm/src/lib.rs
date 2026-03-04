@@ -28,7 +28,7 @@ use revm::{
     handler::{instructions::EthInstructions, EthFrame},
     interpreter::interpreter::EthInterpreter,
     primitives::{hardfork::SpecId, Address, Bytes, FixedBytes, TxKind, B256, U256},
-    Context, ExecuteCommitEvm, InspectCommitEvm, MainBuilder,
+    Context, ExecuteCommitEvm, ExecuteEvm, InspectCommitEvm, MainBuilder,
 };
 use tezos_ethereum::{block::BlockConstants, transaction::TRANSACTION_HASH_SIZE};
 use tezos_evm_logging::{
@@ -427,6 +427,61 @@ pub fn run_transaction<'a, Host: Runtime, R: Registry>(
             withdrawals,
         })
     }
+}
+
+/// Execute an EVM transaction with a shared journal, without committing
+/// to the database. The journal is injected before execution and extracted
+/// after, allowing state to be shared across runtimes.
+#[allow(clippy::too_many_arguments)]
+pub fn run_cross_runtime_transaction<'a, Host: Runtime, R: Registry>(
+    host: &'a mut Host,
+    registry: &'a R,
+    spec_id: SpecId,
+    block_constants: &'a BlockConstants,
+    caller: Address,
+    destination: Option<Address>,
+    call_data: Bytes,
+    gas_data: GasData,
+    value: U256,
+    journal: journal::EvmJournalState,
+) -> Result<(ExecutionResult, journal::EvmJournalState), EVMError<Error>> {
+    let block_env = block_env(block_constants)?;
+    let tx = tx_env(
+        host,
+        caller,
+        destination,
+        &gas_data,
+        value,
+        call_data,
+        AccessList(vec![]),
+        None,
+        block_constants.chain_id.as_u64(),
+    )?;
+
+    let db = EtherlinkVMDB::new(host, registry, block_constants)?;
+
+    let mut evm = evm(
+        db,
+        &block_env,
+        &tx,
+        gas_data.maximum_gas_per_transaction,
+        EtherlinkPrecompiles::new(),
+        block_constants.chain_id.as_u64(),
+        spec_id,
+        false,
+    );
+
+    evm.ctx.journaled_state.inner = journal;
+    // TODO: two issues with transact_one in a cross-runtime sub-call:
+    // 1. It runs the full transaction pipeline (validation, nonce bump, gas
+    //    deduction, beneficiary reward) which should not apply to a sub-call.
+    // 2. It calls commit_tx() internally, which resets the journal depth to 0.
+    //    Since the shared journal carries the parent's call depth, this causes
+    //    depth tracking to become inconsistent.
+    let result = evm.transact_one(&tx)?;
+    let updated_journal = std::mem::take(&mut evm.ctx.journaled_state.inner);
+
+    Ok((result, updated_journal))
 }
 
 #[cfg(test)]

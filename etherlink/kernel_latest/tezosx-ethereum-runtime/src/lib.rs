@@ -13,7 +13,7 @@ use revm_etherlink::{
         ALIAS_FORWARDER_PRECOMPILE_ADDRESS, ALIAS_FORWARDER_SOL_CONTRACT,
         TEZOSX_CALLER_ADDRESS,
     },
-    run_transaction,
+    run_cross_runtime_transaction, run_transaction,
     storage::{
         code::CodeStorage, version::read_evm_version, world_state_handler::StorageAccount,
     },
@@ -207,7 +207,7 @@ impl RuntimeInterface for EthereumRuntime {
         amount: primitive_types::U256,
         data: &[u8],
         context: CrossRuntimeContext,
-        _journal: &mut Option<Self::Journal>,
+        journal: &mut Option<Self::Journal>,
     ) -> Result<CrossCallResult, TezosXRuntimeError> {
         if from.len() != 20 {
             return Err(TezosXRuntimeError::Custom(
@@ -235,30 +235,56 @@ impl RuntimeInterface for EthereumRuntime {
         let value = u256_to_alloy(&amount);
         let call_data = Bytes::from(data.to_vec());
 
-        // TODO: L2-885 this should be done using the revm journal.
-        let outcome = with_temporary_credit(caller, host, value, |host| {
-            run_transaction(
+        let result = if let Some(evm_journal) = journal.take() {
+            // Re-entering EVM with an existing journal
+            let (result, updated_journal) = run_cross_runtime_transaction(
                 host,
                 registry,
                 evm_version.into(),
                 &block_constants,
-                None, // no transaction hash for cross-runtime transactions
                 caller,
                 Some(destination),
                 call_data,
                 gas_data,
                 value,
-                revm::context::transaction::AccessList(vec![]),
-                None,  // no authorization list
-                None,  // no tracer
-                false, // not a simulation
+                evm_journal,
             )
             .map_err(|e| {
                 TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}"))
-            })
-        })?;
+            })?;
+            // Restore the updated journal
+            *journal = Some(updated_journal);
+            result
+        } else {
+            // First EVM entry from another runtime (no existing EVM journal).
+            // TODO: this commits immediately, which won't be revertable if
+            // the caller runtime fails afterwards.
+            let ExecutionOutcome { result, .. } =
+                with_temporary_credit(caller, host, value, |host| {
+                    run_transaction(
+                        host,
+                        registry,
+                        evm_version.into(),
+                        &block_constants,
+                        None, // no transaction hash for cross-runtime transactions
+                        caller,
+                        Some(destination),
+                        call_data,
+                        gas_data,
+                        value,
+                        revm::context::transaction::AccessList(vec![]),
+                        None,  // no authorization list
+                        None,  // no tracer
+                        false, // not a simulation
+                    )
+                    .map_err(|e| {
+                        TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}"))
+                    })
+                })?;
+            result
+        };
 
-        match outcome.result {
+        match result {
             ExecutionResult::Success { output, .. } => match output {
                 Output::Call(bytes) => Ok(CrossCallResult::Success(bytes.to_vec())),
                 Output::Create(bytes, _) => Ok(CrossCallResult::Success(bytes.to_vec())),
