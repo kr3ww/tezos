@@ -12,10 +12,7 @@ use revm::{
 };
 
 use crate::{
-    database::DatabasePrecompileStateChanges,
-    helpers::legacy::{
-        alloy_to_h160, alloy_to_u256, h160_to_alloy, u256_to_alloy, FaDepositWithProxy,
-    },
+    helpers::legacy::{alloy_to_h160, alloy_to_u256, h160_to_alloy, u256_to_alloy},
     journal::Journal,
     precompiles::{
         constants::{
@@ -25,6 +22,7 @@ use crate::{
         guard::{guard, out_of_gas, revert},
     },
 };
+use evm_types::{DatabasePrecompileStateChanges, FaDepositWithProxy};
 
 sol! {
     contract Table {

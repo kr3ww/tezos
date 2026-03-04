@@ -16,7 +16,6 @@ use tezos_data_encoding::nom::NomReader;
 use tezos_smart_rollup_encoding::timestamp::Timestamp;
 
 use crate::{
-    database::DatabasePrecompileStateChanges,
     journal::Journal,
     precompiles::{
         change_sequencer_key::ChangeSequencerKey::ChangeSequencerKeyCalls,
@@ -27,8 +26,8 @@ use crate::{
         error::CustomPrecompileError,
         guard::out_of_gas,
     },
-    storage::sequencer_key_change::SequencerKeyChange,
 };
+use evm_types::{DatabasePrecompileStateChanges, SequencerKeyChange};
 
 sol! {
     contract ChangeSequencerKey {

@@ -13,6 +13,11 @@ license = "MIT"
 # VM
 revm.workspace = true
 
+# Extracted crates
+michelson-types.workspace = true
+evm-types.workspace = true
+tezos-x-journal.workspace = true
+
 # Types
 hex.workspace = true
 primitive-types.workspace = true

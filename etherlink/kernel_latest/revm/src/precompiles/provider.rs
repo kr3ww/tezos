@@ -11,7 +11,6 @@ use revm::{
 };
 
 use crate::{
-    database::{DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges},
     journal::Journal,
     precompiles::{
         change_sequencer_key::change_sequencer_key_precompile,
@@ -27,7 +26,9 @@ use crate::{
         send_outbox_message::send_outbox_message_precompile,
         table::table_precompile,
     },
-    Error,
+};
+use evm_types::{
+    DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges, Error,
 };
 
 #[derive(Debug, Default, Clone)]

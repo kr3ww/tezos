@@ -11,7 +11,6 @@ use revm::{
 };
 
 use crate::{
-    database::DatabasePrecompileStateChanges,
     journal::Journal,
     precompiles::{
         constants::{
@@ -22,6 +21,7 @@ use crate::{
         guard::{guard, out_of_gas, revert},
     },
 };
+use evm_types::DatabasePrecompileStateChanges;
 
 sol! {
     contract GlobalCounter {

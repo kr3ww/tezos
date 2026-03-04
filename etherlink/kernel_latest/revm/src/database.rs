@@ -4,10 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::{
-    custom,
-    helpers::legacy::{alloy_to_u256, FaDepositWithProxy},
-    journal::PrecompileStateChanges,
-    precompiles::{error::CustomPrecompileError, send_outbox_message::Withdrawal},
+    helpers::legacy::alloy_to_u256,
     storage::{
         block::{get_block_hash, BLOCKS_STORED},
         code::CodeStorage,
@@ -18,8 +15,12 @@ use crate::{
         },
     },
     tezosx::{get_alias, store_alias},
-    Error,
 };
+use evm_types::{
+    custom, CustomPrecompileError, DatabaseCommitPrecompileStateChanges,
+    DatabasePrecompileStateChanges, Error, FaDepositWithProxy, PrecompileStateChanges,
+};
+use michelson_types::Withdrawal;
 use revm::{
     primitives::{Address, HashMap, StorageKey, StorageValue, B256, U256},
     state::{Account, AccountInfo, Bytecode, EvmStorage, EvmStorageSlot},
@@ -79,34 +80,6 @@ impl<'a, Host: Runtime, R: Registry> EtherlinkVMDB<'a, Host, R> {
             original_account_infos: HashMap::default(),
         })
     }
-}
-
-pub trait DatabasePrecompileStateChanges {
-    fn log_node_message(&mut self, level: Level, message: &str);
-    fn global_counter(&self) -> Result<U256, CustomPrecompileError>;
-    fn ticket_balance(
-        &self,
-        ticket_hash: &U256,
-        owner: &Address,
-    ) -> Result<U256, CustomPrecompileError>;
-    fn sequencer(&self) -> Result<PublicKey, CustomPrecompileError>;
-    fn governance_sequencer_upgrade_exists(&self) -> Result<bool, CustomPrecompileError>;
-    fn deposit_in_queue(
-        &self,
-        deposit_id: &U256,
-    ) -> Result<FaDepositWithProxy, CustomPrecompileError>;
-    fn ticketer(&self) -> Result<ContractKt1Hash, CustomPrecompileError>;
-    fn tezosx_call_michelson(
-        &mut self,
-        source: Address,
-        destination: &str,
-        amount: U256,
-        data: &[u8],
-    ) -> Result<(), CustomPrecompileError>;
-}
-
-pub(crate) trait DatabaseCommitPrecompileStateChanges {
-    fn commit(&mut self, etherlink_data: PrecompileStateChanges);
 }
 
 macro_rules! abort_on_error {

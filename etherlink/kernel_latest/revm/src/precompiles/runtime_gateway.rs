@@ -7,7 +7,6 @@ use revm::{
 };
 
 use crate::{
-    database::{DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges},
     journal::Journal,
     precompiles::{
         constants::{
@@ -18,6 +17,7 @@ use crate::{
         runtime_gateway::RuntimeGateway::RuntimeGatewayCalls,
     },
 };
+use evm_types::{DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges};
 
 sol! {
     contract RuntimeGateway {
