@@ -91,10 +91,24 @@ type fee_parameter = {
   burn_cap : Tez.t;
 }
 
-let default_minimal_nanotez_per_byte = Q.of_int 1000
+type mempool_config = {nanotez_per_byte : Q.t}
 
-let fetch_minimal_nanotez_per_byte_from_rpc
-    (rpc_ctxt : Tezos_rpc.Context.simple) ~chain =
+let default_mempool_config = {nanotez_per_byte = Q.of_int 1000}
+
+let mempool_config_of_json = function
+  | `O fields ->
+      let nanotez_per_byte =
+        match
+          List.assoc ~equal:String.equal "minimal_nanotez_per_byte" fields
+        with
+        | Some (`A [`String num; `String den]) ->
+            Some (Q.make (Z.of_string num) (Z.of_string den))
+        | _ -> None
+      in
+      Option.map (fun nanotez_per_byte -> {nanotez_per_byte}) nanotez_per_byte
+  | _ -> None
+
+let fetch_mempool_config (rpc_ctxt : Tezos_rpc.Context.simple) ~chain =
   let open Lwt_syntax in
   let s =
     Alpha_block_services.S.Mempool.get_filter
@@ -111,16 +125,10 @@ let fetch_minimal_nanotez_per_byte_from_rpc
       ()
   in
   match result with
-  | Ok (`O fields) -> (
-      match
-        List.assoc ~equal:String.equal "minimal_nanotez_per_byte" fields
-      with
-      | Some (`A [`String num; `String den]) ->
-          return_some (Q.make (Z.of_string num) (Z.of_string den))
-      | _ -> return_none)
-  | _ -> return_none
+  | Ok json -> return (mempool_config_of_json json)
+  | Error _ -> return_none
 
-(** [resolve_minimal_nanotez_per_byte cctxt ~chain fee_parameter] resolves
+(** [resolve_fee_parameter_from_mempool cctxt ~chain fee_parameter] resolves
     [minimal_nanotez_per_byte] based on the following priority:
     1. User-provided value via [--minimal-nanotez-per-byte] ([Some _])
     2. Value from the node's mempool filter RPC ([GET .../mempool/filter])
@@ -130,7 +138,7 @@ let fetch_minimal_nanotez_per_byte_from_rpc
 
     If [filter_rpc_ctxt] is provided, the RPC is made against that context
     instead of the default one (useful for Tezlink). *)
-let resolve_minimal_nanotez_per_byte (cctxt : #Protocol_client_context.full)
+let resolve_fee_parameter_from_mempool (cctxt : #Protocol_client_context.full)
     ?filter_rpc_ctxt ~chain fee_parameter =
   let open Lwt_result_syntax in
   match fee_parameter.minimal_nanotez_per_byte with
@@ -141,15 +149,13 @@ let resolve_minimal_nanotez_per_byte (cctxt : #Protocol_client_context.full)
         | Some ctxt -> ctxt
         | None -> (cctxt :> Tezos_rpc.Context.simple)
       in
-      let*! from_rpc =
-        fetch_minimal_nanotez_per_byte_from_rpc rpc_ctxt ~chain
-      in
-      let nanotez =
-        match from_rpc with
-        | Some n -> n
-        | None -> default_minimal_nanotez_per_byte
-      in
-      return {fee_parameter with minimal_nanotez_per_byte = Some nanotez}
+      let*! config = fetch_mempool_config rpc_ctxt ~chain in
+      let config = Option.value ~default:default_mempool_config config in
+      return
+        {
+          fee_parameter with
+          minimal_nanotez_per_byte = Some config.nanotez_per_byte;
+        }
 
 (* Rounding up (see Z.cdiv) *)
 let z_mutez_of_q_nanotez (ntz : Q.t) =
@@ -200,7 +206,7 @@ let check_fees : type t.
           let minimal_fees_for_size_in_nanotez =
             Q.mul
               (Option.value
-                 ~default:default_minimal_nanotez_per_byte
+                 ~default:default_mempool_config.nanotez_per_byte
                  config.minimal_nanotez_per_byte)
               (Q.of_int size)
           in
@@ -876,7 +882,7 @@ let may_patch_limits (type kind) (cctxt : #Protocol_client_context.full)
          let minimal_fees_for_size_in_nanotez =
            Q.mul
              (Option.value
-                ~default:default_minimal_nanotez_per_byte
+                ~default:default_mempool_config.nanotez_per_byte
                 fee_parameter.minimal_nanotez_per_byte)
              (Q.of_int size)
          in
@@ -1539,7 +1545,11 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     Lwt.t =
   let open Lwt_result_syntax in
   let* fee_parameter =
-    resolve_minimal_nanotez_per_byte cctxt ?filter_rpc_ctxt ~chain fee_parameter
+    resolve_fee_parameter_from_mempool
+      cctxt
+      ?filter_rpc_ctxt
+      ~chain
+      fee_parameter
   in
   let* counter =
     match counter with
