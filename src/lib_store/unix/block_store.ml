@@ -34,7 +34,7 @@ module Profiler = struct
     Shell_profiling.create_reset_block_section Shell_profiling.merge_profiler
 end
 
-let default_block_cache_limit = 1_000
+let default_block_cache_size = 1_000
 
 type merge_status = Not_running | Running | Merge_failed of tztrace
 
@@ -1775,7 +1775,7 @@ let may_recover_merge block_store =
   let*! () = may_clean_cementing_artifacts block_store in
   return_unit
 
-let load ?block_cache_limit chain_dir ~genesis_block ~readonly =
+let load ?block_cache_size chain_dir ~genesis_block ~readonly =
   let open Lwt_result_syntax in
   let* lockfile = create_lockfile Naming.block_store_lockfile chain_dir in
   let* block_store =
@@ -1816,7 +1816,7 @@ let load ?block_cache_limit chain_dir ~genesis_block ~readonly =
         in
         let block_cache =
           Block_lru_cache.create
-            (Option.value block_cache_limit ~default:default_block_cache_limit)
+            (Option.value block_cache_size ~default:default_block_cache_size)
         in
         let merge_scheduler = Lwt_idle_waiter.create () in
         let merge_mutex = Lwt_mutex.create () in
@@ -1973,10 +1973,10 @@ let sync ~last_status block_store =
       return (new_block_store, current_status, cleanups))
     (fun () -> unlock block_store.lockfile)
 
-let create ?block_cache_limit chain_dir ~genesis_block =
+let create ?block_cache_size chain_dir ~genesis_block =
   let open Lwt_result_syntax in
   let* block_store =
-    load chain_dir ?block_cache_limit ~genesis_block ~readonly:false
+    load chain_dir ?block_cache_size ~genesis_block ~readonly:false
   in
   let* () =
     store_block

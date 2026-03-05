@@ -321,7 +321,7 @@ let () =
            List.map
              (fun (history_mode, test) ->
                wrap_test
-                 ~block_cache_limit:1
+                 ~block_cache_size:1
                  ~history_mode
                  ~manual_close:true
                  test)

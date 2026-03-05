@@ -1035,7 +1035,7 @@ let reconstruct ?patch_context ~store_dir ~data_dir genesis
      already loaded blocks with missing metadata. *)
   let* store =
     Store.init
-      ~block_cache_limit:1
+      ~block_cache_size:1
       ?patch_context
       ~store_dir
       ~data_dir
