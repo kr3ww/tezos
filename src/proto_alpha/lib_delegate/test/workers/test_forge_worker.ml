@@ -722,6 +722,379 @@ let test_same_delegate_serialization () =
           received
       else return_unit)
 
+(** {2 Property-Based Tests for Forge Worker Semantics}
+
+    These tests verify the documented behavioral properties of the forge worker:
+    1. Per-delegate FIFO serialization
+    2. Concurrent execution across different delegates
+    3. Duplicate request handling via watermarks
+    4. Cancel pending preserves active tasks
+*)
+
+(**
+   Property Test 1: Per-delegate FIFO ordering
+
+   This test verifies that requests for the SAME delegate are processed
+   in strict FIFO (first-in, first-out) order.
+
+   Property: If requests R1, R2, R3 are pushed for delegate D in that order,
+   they must complete in exactly that order (R1 before R2 before R3).
+
+   Test approach:
+   - Use a hook that records the round number when each task executes
+   - Push requests with rounds 0, 1, 2, 3 for the same delegate
+   - Verify the recorded execution order matches the push order
+*)
+let test_same_delegate_fifo_ordering () =
+  (* Track order via the events received. Use Array for mutable storage
+     to avoid issues with shadowed list types in Lwt_result_syntax. *)
+  let max_requests = 10 in
+  let execution_order_from_events = Array.make max_requests (-1) in
+  let event_count = ref 0 in
+  (* Use a hook that adds a small delay to make serialization observable *)
+  with_forge_worker_test_env
+    ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep 0.1)
+    (fun ~worker ~event_stream ~delegates ~block_info ->
+      let open Lwt_result_syntax in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      (* Push 4 requests with different rounds - rounds 0, 1, 2, 3 *)
+      let num_requests = 4 in
+      let current_round = ref 0 in
+      let*! () =
+        Lwt_list.iter_s
+          (fun _ ->
+            let round =
+              match Round.of_int !current_round with
+              | Ok r -> r
+              | Error _ -> Round.zero
+            in
+            let block_info = {block_info with round} in
+            incr current_round ;
+            let batch_content =
+              Mockup_simulator.create_batch_content ~block_info
+            in
+            let unsigned_attestations =
+              Baking_state.make_unsigned_consensus_vote_batch
+                Baking_state.Attestation
+                batch_content
+                ~batch_branch:block_info.hash
+                [(delegate, slot)]
+            in
+            let open Lwt_syntax in
+            let* _pushed =
+              Forge_worker.push_request
+                worker
+                (Baking_state.Forge_and_sign_attestations
+                   {unsigned_attestations})
+            in
+            return_unit)
+          (Array.to_list (Array.init num_requests Fun.id))
+      in
+      (* Collect events and record the order of rounds received *)
+      let timeout = 5.0 in
+      let*! () =
+        Lwt.pick
+          [
+            (let rec collect () =
+               let open Lwt_syntax in
+               let* event = Lwt_stream.get event_stream in
+               match event with
+               | Some (Baking_state.Attestation_ready signed_vote) ->
+                   let round =
+                     signed_vote.unsigned_consensus_vote.vote_consensus_content
+                       .round
+                   in
+                   let round_as_int : int =
+                     Int32.to_int (Round.to_int32 round)
+                   in
+                   let idx = !event_count in
+                   if idx < max_requests then
+                     execution_order_from_events.(idx) <- round_as_int ;
+                   incr event_count ;
+                   if !event_count >= num_requests then return_unit
+                   else collect ()
+               | Some _ -> collect ()
+               | None -> return_unit
+             in
+             collect ());
+            (let open Lwt_syntax in
+             let* () = Lwt_unix.sleep timeout in
+             return_unit);
+          ]
+      in
+      (* Verify FIFO order: events should arrive in order 0, 1, 2, 3 *)
+      let expected_order = Array.to_list (Array.init num_requests Fun.id) in
+      let actual_order =
+        Array.to_list (Array.sub execution_order_from_events 0 !event_count)
+      in
+      if not (Stdlib.List.equal Int.equal actual_order expected_order) then
+        failwith
+          "FIFO ordering violated: expected %a but got %a"
+          Format.(pp_print_list ~pp_sep:pp_print_space pp_print_int)
+          expected_order
+          Format.(pp_print_list ~pp_sep:pp_print_space pp_print_int)
+          actual_order
+      else return_unit)
+
+(**
+   Property Test 2: Concurrent execution across delegates
+
+   This test verifies that requests for DIFFERENT delegates execute
+   concurrently (in parallel), not sequentially.
+
+   Property: If each request takes T time, and we push N requests for
+   N different delegates, total time should be ~T (concurrent) not ~N*T (serial).
+
+   Test approach:
+   - Use a hook that sleeps for 0.5 seconds per task
+   - Push 1 request per delegate (3 delegates)
+   - Measure total wall-clock time
+   - If concurrent: ~0.5s. If serial: ~1.5s.
+   - Assert total time < 1.2s (allowing some margin)
+*)
+let test_concurrent_execution_across_delegates () =
+  let delay_per_task = 0.5 in
+  with_forge_worker_test_env
+    ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep delay_per_task)
+    (fun ~worker ~event_stream ~delegates ~block_info ->
+      let open Lwt_result_syntax in
+      let num_delegates = List.length delegates in
+      let batch_content = Mockup_simulator.create_batch_content ~block_info in
+      (* Record start time *)
+      let start_time = Unix.gettimeofday () in
+      (* Push one request per delegate simultaneously *)
+      let*! () =
+        Lwt_list.iteri_s
+          (fun i key ->
+            let delegate =
+              Baking_state_types.Internal_for_tests.make_delegate_from_key key
+            in
+            let slot = slot_of_int i in
+            let unsigned_attestations =
+              Baking_state.make_unsigned_consensus_vote_batch
+                Baking_state.Attestation
+                batch_content
+                ~batch_branch:block_info.hash
+                [(delegate, slot)]
+            in
+            let open Lwt_syntax in
+            let* _pushed =
+              Forge_worker.push_request
+                worker
+                (Baking_state.Forge_and_sign_attestations
+                   {unsigned_attestations})
+            in
+            return_unit)
+          delegates
+      in
+      (* Wait for all events *)
+      let is_attestation_ready = function
+        | Baking_state.Attestation_ready _ -> true
+        | _ -> false
+      in
+      let*! received =
+        with_timeout ~timeout:10.0 ~on_timeout:0 (fun () ->
+            collect_n_events
+              ~event_stream
+              ~matches:is_attestation_ready
+              ~expected:num_delegates)
+      in
+      let end_time = Unix.gettimeofday () in
+      let elapsed = end_time -. start_time in
+      (* Verify all events received *)
+      if received < num_delegates then
+        failwith "Expected %d events, got %d" num_delegates received
+      else
+        (* Verify concurrency: time should be much less than serial execution *)
+        let serial_time = delay_per_task *. Float.of_int num_delegates in
+        let max_concurrent_time = delay_per_task *. 1.5 in
+        (* Allow 50% margin *)
+        if elapsed > max_concurrent_time then
+          failwith
+            "Execution appears serial: took %.2fs, expected < %.2fs for \
+             concurrent execution (serial would be ~%.2fs)"
+            elapsed
+            max_concurrent_time
+            serial_time
+        else return_unit)
+
+(**
+   Property Test 3: Duplicate request filtering via watermarks
+
+   This test verifies that pushing the same request twice (same delegate,
+   same level, same round) results in the second request being filtered
+   out by the high watermark mechanism.
+
+   Property: After signing at (level L, round R), subsequent requests for
+   the same (L, R) are rejected by authorized_consensus_votes.
+
+   Test approach:
+   - Push an attestation request for delegate D at level L, round R
+   - Wait for the Attestation_ready event (watermark now recorded)
+   - Push the EXACT same request again
+   - Wait with timeout - should receive NO additional events
+*)
+let test_duplicate_request_filtered_by_watermarks () =
+  with_forge_worker_test_env
+    (fun ~worker ~event_stream ~delegates ~block_info ->
+      let open Lwt_result_syntax in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      let batch_content = Mockup_simulator.create_batch_content ~block_info in
+      let unsigned_attestations =
+        Baking_state.make_unsigned_consensus_vote_batch
+          Baking_state.Attestation
+          batch_content
+          ~batch_branch:block_info.hash
+          [(delegate, slot)]
+      in
+      let request =
+        Baking_state.Forge_and_sign_attestations {unsigned_attestations}
+      in
+      (* Push the request for the first time *)
+      let*! pushed1 = Forge_worker.push_request worker request in
+      if not pushed1 then failwith "Failed to push first request"
+      else
+        (* Wait for the first event *)
+        let is_attestation_ready = function
+          | Baking_state.Attestation_ready _ -> true
+          | _ -> false
+        in
+        let*! received1 =
+          with_timeout ~timeout:5.0 ~on_timeout:0 (fun () ->
+              collect_n_events
+                ~event_stream
+                ~matches:is_attestation_ready
+                ~expected:1)
+        in
+        if received1 < 1 then
+          failwith "Did not receive first Attestation_ready event"
+        else
+          (* Now push the SAME request again (same level, same round) *)
+          let*! pushed2 = Forge_worker.push_request worker request in
+          if not pushed2 then failwith "Failed to push duplicate request"
+          else
+            (* Wait briefly - the duplicate should be filtered by watermarks *)
+            let*! received2 =
+              with_timeout ~timeout:1.0 ~on_timeout:0 (fun () ->
+                  collect_n_events
+                    ~event_stream
+                    ~matches:is_attestation_ready
+                    ~expected:1)
+            in
+            (* We should NOT receive any additional events *)
+            if received2 > 0 then
+              failwith
+                "Duplicate request should have been filtered by watermarks, \
+                 but received %d additional event(s)"
+                received2
+            else return_unit)
+
+(**
+   Property Test 4: Cancel pending preserves active task
+
+   This test verifies that calling cancel_all_pending_tasks cancels only
+   the pending (queued) tasks, not the currently active task.
+
+   Property: If tasks T1, T2, T3 are queued for delegate D, and T1 becomes
+   active, calling cancel_all_pending_tasks should:
+   - Allow T1 to complete (it's active, not pending)
+   - Cancel T2 and T3 (they are pending)
+
+   Test approach:
+   - Use a hook with 1 second delay to keep tasks active long enough
+   - Push 3 requests for the same delegate (different rounds to bypass watermarks)
+   - Wait briefly for T1 to become active
+   - Call cancel_all_pending_tasks
+   - Verify exactly 1 event is received (T1 completed, T2/T3 cancelled)
+*)
+let test_cancel_pending_preserves_active () =
+  let task_delay = 1.0 in
+  with_forge_worker_test_env
+    ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep task_delay)
+    (fun ~worker ~event_stream ~delegates ~block_info ->
+      let open Lwt_result_syntax in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      (* Push 3 requests with different rounds *)
+      let num_requests = 3 in
+      let*! () =
+        Lwt_list.iter_s
+          (fun round_int ->
+            let round =
+              match Round.of_int round_int with
+              | Ok r -> r
+              | Error _ -> Round.zero
+            in
+            let block_info = {block_info with round} in
+            let batch_content =
+              Mockup_simulator.create_batch_content ~block_info
+            in
+            let unsigned_attestations =
+              Baking_state.make_unsigned_consensus_vote_batch
+                Baking_state.Attestation
+                batch_content
+                ~batch_branch:block_info.hash
+                [(delegate, slot)]
+            in
+            let open Lwt_syntax in
+            let* _pushed =
+              Forge_worker.push_request
+                worker
+                (Baking_state.Forge_and_sign_attestations
+                   {unsigned_attestations})
+            in
+            return_unit)
+          (Array.to_list (Array.init num_requests Fun.id))
+      in
+      (* Wait briefly for the first task to become active *)
+      let*! () = Lwt_unix.sleep 0.2 in
+      (* Cancel all pending tasks - should NOT affect the active task *)
+      Forge_worker.cancel_all_pending_tasks worker ;
+      (* Collect events - should get exactly 1 (the active task completes) *)
+      let events_received = ref 0 in
+      (* Wait long enough for all tasks to complete if they weren't cancelled *)
+      let timeout = (Float.of_int num_requests *. task_delay) +. 1.0 in
+      let*! () =
+        Lwt.pick
+          [
+            (let rec collect () =
+               let open Lwt_syntax in
+               let* event = Lwt_stream.get event_stream in
+               match event with
+               | Some (Baking_state.Attestation_ready _) ->
+                   incr events_received ;
+                   collect ()
+               | Some _ -> collect ()
+               | None -> return_unit
+             in
+             collect ());
+            (let open Lwt_syntax in
+             let* () = Lwt_unix.sleep timeout in
+             return_unit);
+          ]
+      in
+      (* Verify: exactly 1 event (active task) should complete,
+         the other 2 (pending) should be cancelled *)
+      if !events_received < 1 then
+        failwith "Active task should have completed, but received 0 events"
+      else if !events_received > 1 then
+        failwith
+          "Pending tasks should have been cancelled, but received %d events \
+           (expected 1)"
+          !events_received
+      else return_unit)
+
 (** {2 Test Registration} *)
 
 let () =
@@ -781,4 +1154,30 @@ let () =
         test_cancel_pending_tasks );
       ( proto_name ^ ": forge worker integration - serialization",
         test_same_delegate_serialization );
+    ] ;
+  (* Register property-based tests *)
+  let register_property_test (title, test) =
+    Test.register
+      ~__FILE__
+      ~title
+      ~tags:[proto_name; "baker"; "forge_worker"; "properties"]
+    @@ fun () ->
+    let open Lwt_result_syntax in
+    let*! () = Lazy.force t in
+    let*! result = test () in
+    match result with
+    | Ok () -> Lwt.return_unit
+    | Error errs -> Test.fail ~__LOC__ "%a" Error_monad.pp_print_trace errs
+  in
+  List.iter
+    register_property_test
+    [
+      ( proto_name ^ ": forge worker property - FIFO ordering per delegate",
+        test_same_delegate_fifo_ordering );
+      ( proto_name ^ ": forge worker property - concurrent across delegates",
+        test_concurrent_execution_across_delegates );
+      ( proto_name ^ ": forge worker property - duplicate filtered by watermarks",
+        test_duplicate_request_filtered_by_watermarks );
+      ( proto_name ^ ": forge worker property - cancel preserves active",
+        test_cancel_pending_preserves_active );
     ]
