@@ -59,6 +59,39 @@ pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 
 pub const TEZLINK_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tezlink");
 
+/// Serialize the entrypoints of a contract for the `tezosx_simulate` result.
+///
+/// Format:
+/// - `[0x00]` if `None` (contract not found / no entrypoints)
+/// - `[0x01][count: 4 LE][entries...]` otherwise, where each entry is:
+///   `[name_len: 1][name_bytes][type_len: 4 LE][micheline_type_bytes]`
+pub(crate) fn encode_entrypoints_result(
+    entrypoints_opt: Option<
+        std::collections::HashMap<mir::ast::Entrypoint, mir::ast::Type>,
+    >,
+) -> Vec<u8> {
+    use mir::ast::IntoMicheline;
+    use mir::parser::Parser;
+    let Some(entrypoints) = entrypoints_opt else {
+        return vec![0x00];
+    };
+    let parser = Parser::new();
+    let mut out = vec![0x01u8];
+    let count = entrypoints.len() as u32;
+    out.extend_from_slice(&count.to_le_bytes());
+    for (name, ty) in &entrypoints {
+        let name_str = name.to_string();
+        let name_bytes = name_str.as_bytes();
+        out.push(name_bytes.len() as u8);
+        out.extend_from_slice(name_bytes);
+        let type_bytes = ty.into_micheline_optimized_legacy(&parser.arena).encode();
+        let type_len = type_bytes.len() as u32;
+        out.extend_from_slice(&type_len.to_le_bytes());
+        out.extend_from_slice(&type_bytes);
+    }
+    out
+}
+
 /// Path for TezBlock storage within the EVM world state (used by EVM chain config).
 /// This path is under ETHERLINK_SAFE_STORAGE_ROOT_PATH so it's included in SafeStorage transactions.
 pub const TEZOS_BLOCKS_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/tezlink");
@@ -1193,4 +1226,174 @@ pub fn test_evm_chain_config() -> EvmChainConfig {
 #[cfg(test)]
 pub fn test_chain_config() -> ChainConfig {
     ChainConfig::Evm(Box::new(test_evm_chain_config()))
+}
+
+#[cfg(test)]
+mod tests {
+    use mir::ast::{Entrypoint, Type};
+    use std::collections::HashMap;
+    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_smart_rollup_host::storage::StorageV1;
+
+    use crate::evm_node_entrypoint::{
+        tezosx_simulate_fn, TEZOSX_SIMULATION_INPUT, TEZOSX_SIMULATION_RESULT,
+    };
+
+    use super::encode_entrypoints_result;
+
+    /// Parses the output of `encode_entrypoints_result` back into an option of
+    /// `(name, type_bytes)` pairs for inspection in tests.
+    fn decode_result(bytes: &[u8]) -> Option<Vec<(String, Vec<u8>)>> {
+        match bytes.first() {
+            Some(&0x00) => None,
+            Some(&0x01) => {
+                let count =
+                    u32::from_le_bytes(bytes[1..5].try_into().expect("count field"))
+                        as usize;
+                let mut pos = 5;
+                let mut entries = Vec::with_capacity(count);
+                for _ in 0..count {
+                    let name_len = bytes[pos] as usize;
+                    pos += 1;
+                    let name = std::str::from_utf8(&bytes[pos..pos + name_len])
+                        .unwrap()
+                        .to_owned();
+                    pos += name_len;
+                    let type_len = u32::from_le_bytes(
+                        bytes[pos..pos + 4].try_into().expect("type_len"),
+                    ) as usize;
+                    pos += 4;
+                    let type_bytes = bytes[pos..pos + type_len].to_vec();
+                    pos += type_len;
+                    entries.push((name, type_bytes));
+                }
+                assert_eq!(pos, bytes.len(), "no trailing bytes expected");
+                Some(entries)
+            }
+            _ => panic!("unexpected tag byte"),
+        }
+    }
+
+    #[test]
+    fn test_encode_none() {
+        let result = encode_entrypoints_result(None);
+        assert_eq!(result, vec![0x00]);
+    }
+
+    #[test]
+    fn test_encode_empty_map() {
+        let result = encode_entrypoints_result(Some(HashMap::new()));
+        assert_eq!(result, vec![0x01, 0x00, 0x00, 0x00, 0x00]);
+    }
+
+    #[test]
+    fn test_encode_single_entry() {
+        let mut map = HashMap::new();
+        let ep = Entrypoint::try_from("default").expect("valid entrypoint name");
+        map.insert(ep, Type::String);
+        let encoded = encode_entrypoints_result(Some(map));
+        let entries = decode_result(&encoded).expect("should be Some");
+        assert_eq!(entries.len(), 1);
+        let (name, type_bytes) = &entries[0];
+        assert_eq!(name, "default");
+        assert!(!type_bytes.is_empty());
+    }
+
+    #[test]
+    fn test_encode_multiple_entries() {
+        let mut map = HashMap::new();
+        map.insert(
+            Entrypoint::try_from("transfer").expect("valid"),
+            Type::new_pair(Type::String, Type::new_pair(Type::Bytes, Type::Int)),
+        );
+        map.insert(
+            Entrypoint::try_from("approve").expect("valid"),
+            Type::new_pair(Type::String, Type::new_pair(Type::Bytes, Type::Int)),
+        );
+        let encoded = encode_entrypoints_result(Some(map));
+        let entries = decode_result(&encoded).expect("should be Some");
+        assert_eq!(entries.len(), 2);
+        for (name, type_bytes) in &entries {
+            assert!(
+                name == "transfer" || name == "approve",
+                "unexpected entrypoint name: {name}"
+            );
+            assert!(!type_bytes.is_empty());
+        }
+    }
+
+    #[test]
+    fn test_encode_consistent_type_bytes() {
+        let ep1 = Entrypoint::try_from("foo").expect("valid");
+        let ep2 = Entrypoint::try_from("foo").expect("valid");
+        let mut m1 = HashMap::new();
+        m1.insert(ep1, Type::Nat);
+        let mut m2 = HashMap::new();
+        m2.insert(ep2, Type::Nat);
+        assert_eq!(
+            encode_entrypoints_result(Some(m1)),
+            encode_entrypoints_result(Some(m2))
+        );
+    }
+
+    // AddressHash binary format for a KT1:
+    //   [0x01][20-byte hash][0x00 padding]  (22 bytes total)
+    //
+    // KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw (TezosX Gateway)
+    const GATEWAY_ADDRESS_HASH: [u8; 22] = [
+        0x01, 2, 90, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0x00,
+    ];
+    // KT18oDJJKXMKhfE1bSuAPGp92pYcwVKvCChb (ERC20 Wrapper)
+    const ERC20_ADDRESS_HASH: [u8; 22] = [
+        0x01, 2, 90, 121, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 2, 0x00,
+    ];
+
+    fn run_simulation(host: &mut MockKernelHost, addr_hash: &[u8]) -> Vec<u8> {
+        let mut input = vec![0x01u8]; // tag: query entrypoints
+        input.extend_from_slice(addr_hash);
+        host.store_write_all(&TEZOSX_SIMULATION_INPUT, &input)
+            .expect("write input");
+        tezosx_simulate_fn(host);
+        host.store_read_all(&TEZOSX_SIMULATION_RESULT)
+            .expect("simulation result should have been written")
+    }
+
+    #[test]
+    fn test_simulation_query_gateway_entrypoints() {
+        let mut host = MockKernelHost::default();
+        let result = run_simulation(&mut host, &GATEWAY_ADDRESS_HASH);
+        let entries = decode_result(&result).expect("gateway has entrypoints");
+        assert_eq!(entries.len(), 3);
+        let names: std::collections::HashSet<&str> =
+            entries.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(names.contains("default"));
+        assert!(names.contains("call"));
+        assert!(names.contains("http_call"));
+        for (_, type_bytes) in &entries {
+            assert!(!type_bytes.is_empty(), "type bytes should be non-empty");
+        }
+    }
+
+    #[test]
+    fn test_simulation_query_erc20_entrypoints() {
+        let mut host = MockKernelHost::default();
+        let result = run_simulation(&mut host, &ERC20_ADDRESS_HASH);
+        let entries = decode_result(&result).expect("ERC20 wrapper has entrypoints");
+        assert_eq!(entries.len(), 2);
+        let names: std::collections::HashSet<&str> =
+            entries.iter().map(|(n, _)| n.as_str()).collect();
+        assert!(names.contains("transfer"));
+        assert!(names.contains("approve"));
+    }
+
+    #[test]
+    fn test_simulation_query_unknown_contract_returns_none() {
+        let mut host = MockKernelHost::default();
+        let unknown_kt1: [u8; 22] = [
+            0x01, 0xAA, 0xBB, 0xCC, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00,
+        ];
+        let result = run_simulation(&mut host, &unknown_kt1);
+        assert_eq!(result, vec![0x00], "unknown contract should encode as None");
+    }
 }

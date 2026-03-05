@@ -581,7 +581,7 @@ fn get_originated_contract_entrypoint(
     Some(entrypoints)
 }
 
-fn get_contract_entrypoint<C: Context>(
+pub fn get_contract_entrypoint<C: Context>(
     host: &impl Runtime,
     context: &C,
     address: &AddressHash,

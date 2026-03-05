@@ -9,10 +9,16 @@
 //! only. It allows to call specific functions of the kernel without
 //! using the inbox and a specific message.
 
-use crate::{delayed_inbox::DelayedInbox, sub_block, transaction::Transaction};
+use crate::{
+    chains::{encode_entrypoints_result, TEZLINK_SAFE_STORAGE_ROOT_PATH},
+    delayed_inbox::DelayedInbox,
+    sub_block,
+    transaction::Transaction,
+};
 use tezos_ethereum::rlp_helpers::FromRlpBytes;
 use tezos_evm_logging::{log, Level::*, Verbosity};
 use tezos_evm_runtime::runtime::KernelHost;
+use tezos_execution::context::{self, Context as _};
 use tezos_smart_rollup_host::{path::RefPath, storage::StorageV1};
 
 #[cfg(target_arch = "wasm32")]
@@ -20,9 +26,9 @@ use tezos_smart_rollup_core::rollup_host::RollupHost;
 
 const DELAYED_INPUT_PATH: RefPath = RefPath::assert_from(b"/__delayed_input");
 
-const TEZOSX_SIMULATION_INPUT: RefPath =
+pub(crate) const TEZOSX_SIMULATION_INPUT: RefPath =
     RefPath::assert_from(b"/evm/world_state/tezosx_simulation/input");
-const TEZOSX_SIMULATION_RESULT: RefPath =
+pub(crate) const TEZOSX_SIMULATION_RESULT: RefPath =
     RefPath::assert_from(b"/evm/world_state/tezosx_simulation/result");
 
 #[cfg(target_arch = "wasm32")]
@@ -133,16 +139,15 @@ where
 #[no_mangle]
 pub extern "C" fn tezosx_simulate() {
     let mut sdk_host = unsafe { RollupHost::new() };
-    tezosx_simulate_fn(&mut sdk_host, WasmInternalHost());
+    tezosx_simulate_fn(&mut sdk_host);
 }
 
 #[allow(dead_code)]
-pub fn tezosx_simulate_fn<Host, I>(host: &mut Host, internal: I)
+pub fn tezosx_simulate_fn<Host>(host: &mut Host)
 where
     Host: tezos_smart_rollup_host::runtime::Runtime,
-    I: InternalRuntime,
 {
-    let mut host: KernelHost<Host, &mut Host, I> = KernelHost::init(host, internal);
+    let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
     let input = match host.store_read_all(&TEZOSX_SIMULATION_INPUT) {
         Ok(bytes) => {
             if let Err(err) = host.store_delete(&TEZOSX_SIMULATION_INPUT) {
@@ -166,23 +171,57 @@ where
             return;
         }
     };
-    // Scaffold: read check-signature flag (1 byte) + little-endian u64,
-    // compute successor, write back.
-    if input.len() != 9 {
-        log!(
-            host,
-            Error,
-            "Tezos simulation: expected 9 bytes, got {}",
-            input.len()
-        );
+    // First byte is a dispatch tag:
+    //   0x01 — query entrypoints for a contract address
+    if input.is_empty() {
+        log!(host, Error, "Tezos X simulation: empty input");
         return;
     }
-    let _check_signature = input[0] != 0;
-    let n = u64::from_le_bytes(input[1..9].try_into().unwrap());
-    let result = n.wrapping_add(1);
-    if let Err(err) =
-        host.store_write_all(&TEZOSX_SIMULATION_RESULT, &result.to_le_bytes())
-    {
+    match input[0] {
+        0x01 => handle_query_entrypoints(&mut host, &input[1..]),
+        tag => log!(
+            host,
+            Error,
+            "Tezos X simulation: unknown dispatch tag 0x{:02x}",
+            tag
+        ),
+    }
+}
+
+/// Tag 0x01: query the entrypoints of a contract.
+///
+/// Input: binary-encoded contract AddressHash (22 bytes).
+/// Output: serialised entrypoints written to [`TEZOSX_SIMULATION_RESULT`].
+fn handle_query_entrypoints<Host, R>(host: &mut KernelHost<R, Host>, payload: &[u8])
+where
+    R: tezos_smart_rollup_host::runtime::Runtime,
+    Host: std::borrow::BorrowMut<R> + std::borrow::Borrow<R>,
+{
+    let address = match mir::ast::AddressHash::try_from(payload) {
+        Ok(a) => a,
+        Err(err) => {
+            log!(
+                host,
+                Error,
+                "Tezos X simulation: invalid AddressHash payload ({} bytes): {:?}",
+                payload.len(),
+                err
+            );
+            return;
+        }
+    };
+    let context =
+        match context::TezlinkContext::from_root(&TEZLINK_SAFE_STORAGE_ROOT_PATH) {
+            Ok(c) => c,
+            Err(err) => {
+                log!(host, Error, "Tezos X simulation: context error: {:?}", err);
+                return;
+            }
+        };
+    let entrypoints =
+        tezos_execution::get_contract_entrypoint(&*host, &context, &address);
+    let result = encode_entrypoints_result(entrypoints);
+    if let Err(err) = host.store_write_all(&TEZOSX_SIMULATION_RESULT, &result) {
         log!(
             host,
             Error,
