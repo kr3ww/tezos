@@ -274,7 +274,7 @@ let read_block block_store ~read_metadata key_kind =
                  :: block_store.ro_floating_block_stores)
               in
               match o with
-              | Some block -> Lwt.return_some block
+              | Some (block, _byte_len) -> Lwt.return_some block
               | None -> (
                   (* Lastly, look in the cemented blocks *)
                   let*! r =
@@ -316,7 +316,7 @@ let read_block_metadata block_store key_kind =
                :: block_store.ro_floating_block_stores)
             in
             match o with
-            | Some block -> return block.metadata
+            | Some (block, _byte_len) -> return block.metadata
             | None -> (
                 (* Lastly, look in the cemented blocks *)
                 match
@@ -404,11 +404,14 @@ let store_block block_store block resulting_context_hash =
             block_store.block_cache
             block.hash
             (Lwt.return_some block) ;
-          Floating_block_store.append_block
-            ~log_metrics:true
-            block_store.rw_floating_block_store
-            {predecessors; resulting_context_hash}
-            block))
+          let* _written_len =
+            Floating_block_store.append_block
+              ~log_metrics:true
+              block_store.rw_floating_block_store
+              {predecessors; resulting_context_hash}
+              block
+          in
+          return_unit))
 
 let cement_blocks ?(check_consistency = true) ~write_metadata block_store
     chunk_iterator ~cycle_range:(cycle_start, cycle_stop) =
@@ -947,7 +950,7 @@ let update_floating_stores block_store ~history_mode ~ro_store ~rw_store
         in
         match o with
         | None -> Lwt.return new_head_lpbl
-        | Some x -> Lwt.return (Block_repr.level x))
+        | Some (x, _byte_len) -> Lwt.return (Block_repr.level x))
   in
   (* As blocks from [lpbl_predecessors] contains older blocks first,
      the resulting [new_store] will be correct and will contain older

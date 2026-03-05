@@ -773,7 +773,8 @@ let reconstruct_floating chain_store context_index ~user_activated_upgrades
                                 predecessor_hash
                             in
                             match o with
-                            | Some pb -> return (Store.Unsafe.block_of_repr pb)
+                            | Some (pb, _byte_len) ->
+                                return (Store.Unsafe.block_of_repr pb)
                             | None -> (
                                 (* If the predecessor was already cemented,
                                    read it in the cemented store. It is
@@ -881,7 +882,7 @@ let reconstruct_floating chain_store context_index ~user_activated_upgrades
                       last_preserved_block_level
                       block
                   in
-                  let* () =
+                  let* _written_len =
                     Floating_block_store.append_block
                       new_ro_store
                       {info with resulting_context_hash}

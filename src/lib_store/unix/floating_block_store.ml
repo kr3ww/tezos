@@ -101,9 +101,15 @@ let read_block_and_info floating_store hash =
           Lwt.return_some (block, {predecessors; resulting_context_hash})))
 
 let read_block floating_store hash =
-  let open Lwt_syntax in
-  let*? block, _ = read_block_and_info floating_store hash in
-  return_some block
+  Lwt_idle_waiter.task floating_store.scheduler (fun () ->
+      Option.catch_os (fun () ->
+          let {offset; _} =
+            Floating_block_index.find floating_store.floating_block_index hash
+          in
+          let*? block, byte_len =
+            Block_repr_unix.pread_block floating_store.fd ~file_offset:offset
+          in
+          Lwt.return_some (block, byte_len)))
 
 let locked_write_block floating_store ~offset ~block ~predecessors
     ~resulting_context_hash =
@@ -146,7 +152,7 @@ let append_block floating_store ?(flush = true) ?(log_metrics = false)
         Prometheus.Gauge.set
           Store_metrics.metrics.last_written_block_size
           (Int.to_float written_len) ;
-      return_unit)
+      return written_len)
 
 let append_all floating_store (blocks : (Block_repr.t * info) Seq.t) =
   let open Lwt_result_syntax in
@@ -512,7 +518,9 @@ let append_floating_store ~from ~into =
   protect (fun () ->
       let* () =
         iter_with_info_s
-          (fun (block, info) -> append_block ~flush:false into info block)
+          (fun (block, info) ->
+            let* _written_len = append_block ~flush:false into info block in
+            return_unit)
           from
       in
       Floating_block_index.flush ~with_fsync:true into.floating_block_index ;
@@ -655,7 +663,10 @@ let fix_integrity chain_dir kind =
                         match o with
                         | Some preds ->
                             (* TODO: should we retrieve info ? e.g. highest_level, highest_fitness ? *)
-                            append_block fresh_floating_store preds block
+                            let* _written_len =
+                              append_block fresh_floating_store preds block
+                            in
+                            return_unit
                         | None -> Lwt.fail Exit)
                       inconsistent_floating_store)
                   (function Exit -> return_unit | exn -> Lwt.reraise exn)
