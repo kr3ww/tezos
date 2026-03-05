@@ -344,8 +344,6 @@ module MakeTezlink (SimulationBackend : SimulationBackend) = struct
       | Ok _op -> return_unit
       | Error message -> Error_monad.failwith "Prevalidation error: %s" message
     in
-
-    (* Now, the actual simulation. *)
     let* bytes = call_simulation ~input ~skip_signature block in
     let*? operations =
       Tezos_services.Current_block_services.deserialize_operations

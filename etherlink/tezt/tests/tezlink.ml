@@ -83,7 +83,7 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
-    ?catchup_cooldown scenario =
+    ?catchup_cooldown ?da_fee scenario =
   let scenario setup protocol =
     let* () =
       if wait_for_valid_block then
@@ -110,6 +110,7 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ?catchup_cooldown
     ~time_between_blocks
     ?additional_uses
+    ?da_fee
     ~kernel
     ~title
     ~tags:("tezlink" :: "tezosx" :: tags)
@@ -3528,7 +3529,7 @@ let test_tezlink_da_fee_credited_to_pool =
     fetches the correct DA fee from the mempool filter RPC and the
     transfer succeeds. *)
 let test_tezlink_simulation_with_da_fee =
-  register_tezlink_only_test
+  register_tezosx_test
     ~title:"Michelson transfer simulation succeeds with DA fees enabled"
     ~tags:["kernel"; "validation"; "da_fee"; "simulation"]
     ~bootstrap_accounts:[Constant.bootstrap1]
