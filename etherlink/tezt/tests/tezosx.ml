@@ -83,12 +83,13 @@ let test_runtime_feature_flag ~runtime () =
         (Tezosx_runtime.feature_flag runtime)
         err.message
 
+let tezlink_endpoint node =
+  Client.(
+    Foreign_endpoint
+      Endpoint.{(Evm_node.rpc_endpoint_record node) with path = "/tezlink"})
+
 let tezos_client node =
-  let endpoint =
-    Client.(
-      Foreign_endpoint
-        Endpoint.{(Evm_node.rpc_endpoint_record node) with path = "/tezlink"})
-  in
+  let endpoint = tezlink_endpoint node in
   Client.init ~endpoint ()
 
 let get_tezlink_block_header node =
@@ -1339,6 +1340,101 @@ let evm_reverter_init_code = "600580600b6000396000f360006000fd"
 let abi_encoded_uint256_42 =
   "000000000000000000000000000000000000000000000000000000000000002a"
 
+(** ABI params for [store("coucou")] without function selector. *)
+let coucou_abi_params =
+  "00000000000000000000000000000000000000000000000000000000000000200000000000000000000000000000000000000000000000000000000000000006636f75636f750000000000000000000000000000000000000000000000000000"
+
+(** Payable contract: successful [store] calls trigger the decoding bug
+    reproduced by this test series (L2-958). *)
+let store_string_payable_sol =
+  {|
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract StoreString {
+  string public stored;
+
+  function store(string calldata s) external payable {
+    stored = s;
+  }
+}
+|}
+
+(** Non-payable variant used as control scenario. *)
+let store_string_nonpayable_sol =
+  {|
+// SPDX-License-Identifier: MIT
+pragma solidity ^0.8.0;
+
+contract NonPayableStore {
+  string public stored;
+
+  function store(string calldata s) external {
+    stored = s;
+  }
+}
+|}
+
+let compile_inline_solidity_contract ~label ~contract ~source evm_version =
+  let source_path = Tezt.Temp.file (label ^ ".sol") in
+  Tezt.Base.write_file source_path ~contents:source ;
+  Solidity_contracts.compile_contract ~source:source_path ~label ~contract
+  @@ evm_version
+
+let deploy_store_string_contracts ~sequencer ~evm_version =
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* payable_contract =
+    compile_inline_solidity_contract
+      ~label:"tezosx_store_string_payable"
+      ~contract:"StoreString"
+      ~source:store_string_payable_sol
+      evm_version
+  in
+  let* nonpayable_contract =
+    compile_inline_solidity_contract
+      ~label:"tezosx_store_string_nonpayable"
+      ~contract:"NonPayableStore"
+      ~source:store_string_nonpayable_sol
+      evm_version
+  in
+  let*@ sender_nonce =
+    Rpc.get_transaction_count ~address:sender.address sequencer
+  in
+  let nonce = Int64.to_int sender_nonce in
+  let* payable_address =
+    deploy_evm_contract
+      ~sequencer
+      ~sender
+      ~nonce
+      ~init_code:("0x" ^ Tezt.Base.read_file payable_contract.bin)
+      ()
+  in
+  let* nonpayable_address =
+    deploy_evm_contract
+      ~sequencer
+      ~sender
+      ~nonce:(nonce + 1)
+      ~init_code:("0x" ^ Tezt.Base.read_file nonpayable_contract.bin)
+      ()
+  in
+  return (payable_address, nonpayable_address)
+
+let spawn_tezlink_gateway_transfer ~client ~sequencer ~amount ?entrypoint ~arg
+    () =
+  Client.spawn_transfer
+    ~endpoint:(tezlink_endpoint sequencer)
+    ~wait:"1"
+    ~amount
+    ~giver:Constant.bootstrap1.alias
+    ~receiver:gateway_address
+    ?entrypoint
+    ~arg
+    ~burn_cap:Tez.one
+    client
+
+let gateway_store_string_arg contract =
+  sf {|Pair "%s" (Pair "store(string)" 0x%s)|} contract coucou_abi_params
+
 (** KT1 address of the ERC-20 wrapper enshrined contract.
     See [tezos_execution/src/enshrined_contracts.rs:ERC20_WRAPPER_ADDRESS]. *)
 let erc20_wrapper_address = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVKvCChb"
@@ -1443,6 +1539,104 @@ let test_cross_runtime_transfer_to_evm =
     (Tez.to_mutez gateway_balance = 0)
       int
       ~error_msg:"Expected gateway balance 0 but got %L") ;
+  unit
+
+let test_l2_958_default_entrypoint_not_enough_data =
+  Setup.register_fullstack_test
+    ~time_between_blocks:(Time_between_blocks 0.1)
+    ~title:"L2-958: default gateway entrypoint fails with Not enough data"
+    ~tags:["cross_runtime"; "gateway"; "regression"; "l2_958"; "decode"]
+    ~with_runtimes:[Tezos]
+  @@ fun {client; sequencer; _} _protocol ->
+  let deployer = Eth_account.bootstrap_accounts.(0) in
+  let*@ balance_before = Rpc.get_balance ~address:deployer.address sequencer in
+  let process =
+    spawn_tezlink_gateway_transfer
+      ~client
+      ~sequencer
+      ~amount:Tez.one
+      ~arg:(sf {|"%s"|} deployer.address)
+      ()
+  in
+  let* err = Process.check_and_read_stderr ~expect_failure:true process in
+  if not (err =~ rex "Not enough data") then
+    Test.fail "Expected 'Not enough data' error, got:\n%s" err ;
+  let*@ balance_after = Rpc.get_balance ~address:deployer.address sequencer in
+  let expected_balance = Wei.(balance_before + of_tez Tez.one) in
+  Check.(
+    (balance_after = expected_balance)
+      Wei.typ
+      ~error_msg:"Expected EVM destination balance %R but got %L") ;
+  unit
+
+let test_l2_958_call_entrypoint_not_enough_data =
+  Setup.register_fullstack_test
+    ~time_between_blocks:(Time_between_blocks 0.1)
+    ~title:"L2-958: call entrypoint fails with Not enough data"
+    ~tags:["cross_runtime"; "gateway"; "regression"; "l2_958"; "decode"]
+    ~with_runtimes:[Tezos]
+  @@ fun {client; sequencer; evm_version; _} _protocol ->
+  let* payable_contract, _nonpayable_contract =
+    deploy_store_string_contracts ~sequencer ~evm_version
+  in
+  let*@ slot_before =
+    Rpc.get_storage_at ~address:payable_contract ~pos:"0x0" sequencer
+  in
+  let process =
+    spawn_tezlink_gateway_transfer
+      ~client
+      ~sequencer
+      ~amount:Tez.zero
+      ~entrypoint:"call"
+      ~arg:(gateway_store_string_arg payable_contract)
+      ()
+  in
+  let* err = Process.check_and_read_stderr ~expect_failure:true process in
+  if not (err =~ rex "Not enough data") then
+    Test.fail "Expected 'Not enough data' error, got:\n%s" err ;
+  let*@ slot_after =
+    Rpc.get_storage_at ~address:payable_contract ~pos:"0x0" sequencer
+  in
+  Check.(
+    (slot_after <> slot_before)
+      string
+      ~error_msg:"Expected payable contract storage slot 0 to change") ;
+  unit
+
+let test_l2_958_call_entrypoint_control =
+  Setup.register_fullstack_test
+    ~time_between_blocks:(Time_between_blocks 0.1)
+    ~title:"L2-958: call entrypoint control does not hit Not enough data"
+    ~tags:["cross_runtime"; "gateway"; "regression"; "l2_958"; "decode"]
+    ~with_runtimes:[Tezos]
+  @@ fun {client; sequencer; evm_version; _} _protocol ->
+  let* _payable_contract, nonpayable_contract =
+    deploy_store_string_contracts ~sequencer ~evm_version
+  in
+  let*@ slot_before =
+    Rpc.get_storage_at ~address:nonpayable_contract ~pos:"0x0" sequencer
+  in
+  let process =
+    spawn_tezlink_gateway_transfer
+      ~client
+      ~sequencer
+      ~amount:Tez.one
+      ~entrypoint:"call"
+      ~arg:(gateway_store_string_arg nonpayable_contract)
+      ()
+  in
+  let* err = Process.check_and_read_stderr ~expect_failure:true process in
+  if err =~ rex "Not enough data" then
+    Test.fail
+      "Control scenario should not fail with 'Not enough data', got:\n%s"
+      err ;
+  let*@ slot_after =
+    Rpc.get_storage_at ~address:nonpayable_contract ~pos:"0x0" sequencer
+  in
+  Check.(
+    (slot_after = slot_before)
+      string
+      ~error_msg:"Expected non-payable contract storage slot 0 to stay %R") ;
   unit
 
 (* This test exercises nested cross-runtime calls:
@@ -2780,6 +2974,9 @@ let () =
   test_transfer [Alpha] ;
   test_cross_runtime_transfer_from_evm_to_tz [Alpha] ;
   test_cross_runtime_transfer_to_evm [Alpha] ;
+  test_l2_958_default_entrypoint_not_enough_data [Alpha] ;
+  test_l2_958_call_entrypoint_not_enough_data [Alpha] ;
+  test_l2_958_call_entrypoint_control [Alpha] ;
   test_cross_runtime_call_executes_evm_bytecode [Alpha] ;
   test_cross_runtime_transfer_from_evm_to_kt1 [Alpha] ;
   test_cross_runtime_call_failwith [Alpha] ;
