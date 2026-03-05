@@ -60,7 +60,7 @@ let check_file_content file_path =
 
 let noop profiler =
   record ~options:(Profiler.options ~verbosity:Info ()) profiler ("noop", []) ;
-  stop ~options:(Profiler.options ()) profiler
+  stop profiler
 
 let sleep10ms profiler =
   let tag = "sleep10ms" in
@@ -68,21 +68,21 @@ let sleep10ms profiler =
   Log.info "%s" tag ;
   Unix.sleepf 0.01 ;
   noop profiler ;
-  stop ~options:(Profiler.options ()) profiler
+  stop profiler
 
 let sleep70ms profiler =
   let tag = "sleep70" in
   record ~options:(Profiler.options ~verbosity:Info ()) profiler (tag, []) ;
   Log.info "%s" tag ;
   Unix.sleepf 0.07 ;
-  stop ~options:(Profiler.options ()) profiler
+  stop profiler
 
 let foo profiler =
   record ~options:(Profiler.options ~verbosity:Info ()) profiler ("foo", []) ;
   sleep10ms profiler ;
   sleep70ms profiler ;
   sleep10ms profiler ;
-  stop ~options:(Profiler.options ()) profiler
+  stop profiler
 
 let bar profiler =
   record ~options:(Profiler.options ~verbosity:Info ()) profiler ("bar", []) ;
@@ -90,14 +90,14 @@ let bar profiler =
   sleep10ms profiler ;
   foo profiler ;
   foo profiler ;
-  stop ~options:(Profiler.options ()) profiler
+  stop profiler
 
 let test70 profiler =
   Log.info "\nTEST: test 70\n" ;
   record ~options:(Profiler.options ~verbosity:Info ()) profiler ("test70", []) ;
   bar profiler ;
   foo profiler ;
-  stop ~options:(Profiler.options ()) profiler
+  stop profiler
 
 let sleep_until_next_second () =
   let current_time = Unix.gettimeofday () in

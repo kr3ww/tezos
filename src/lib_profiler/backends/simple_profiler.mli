@@ -66,7 +66,7 @@ end) : sig
   val span :
     options:Profiler.options -> P.t -> Profiler.span -> Profiler.ids -> unit
 
-  val stop : options:Profiler.options -> P.t -> unit
+  val stop : P.t -> unit
 end
 
 (** Memory driver allowing building intermediate reports with purpose

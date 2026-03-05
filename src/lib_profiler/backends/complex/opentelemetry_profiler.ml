@@ -99,7 +99,7 @@ module Driver : Profiler.DRIVER with type config = config = struct
 
   let aggregate ~options:_ _ _ = ()
 
-  let stop ~options:_ _ = ()
+  let stop _ = ()
 
   let stamp ~options:_ _ _ = ()
 

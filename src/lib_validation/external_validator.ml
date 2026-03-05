@@ -188,7 +188,8 @@ module Processing = struct
         } ->
         ()
         [@profiler.record
-          {verbosity = Notice} "external_validator : apply_block"] ;
+          {verbosity = Notice; cpu_profiling = true; debugging = true}
+            "external_validator : apply_block"] ;
         let*! block_application_result =
           let* predecessor_context =
             Error_monad.catch_es (fun () ->

@@ -211,7 +211,7 @@ module type DRIVER = sig
 
   val aggregate : options:options -> state -> id -> unit
 
-  val stop : options:options -> state -> unit
+  val stop : state -> unit
 
   val stamp : options:options -> state -> id -> unit
 
@@ -330,21 +330,18 @@ let inc ~options p report =
 
 let report ~options (module I : INSTANCE) = I.Driver.report ~options I.state
 
-let stop ~options p =
-  iter ~options ~name:"stop" p (fun (module I) ->
-      I.Driver.stop ~options I.state)
+let stop p =
+  iter ~options:(options ()) p (fun (module I) -> I.Driver.stop I.state)
 
-let section ~options p start id f =
+let section p start id f =
   start p id ;
   let r = try Ok (f ()) with exn -> Error exn in
-  stop ~options p ;
+  stop p ;
   match r with Ok r -> r | Error exn -> raise exn
 
-let record_f ~options p id f =
-  section ~options p (fun p -> record ~options p) id f
+let record_f ~options p id f = section p (fun p -> record ~options p) id f
 
-let aggregate_f ~options p id f =
-  section ~options p (fun p -> aggregate ~options p) id f
+let aggregate_f ~options p id f = section p (fun p -> aggregate ~options p) id f
 
 let span_f ~options p ids f =
   let is = plugged p in
@@ -357,22 +354,21 @@ let span_f ~options p ids f =
     t0s ;
   match r with Ok r -> r | Error exn -> raise exn
 
-let section_s ~options p start id f =
+let section_s p start id f =
   start p id ;
   Lwt.catch
     (fun () ->
       Lwt.bind (f ()) (fun r ->
-          stop ~options p ;
+          stop p ;
           Lwt.return r))
     (fun exn ->
-      stop ~options p ;
+      stop p ;
       Lwt.fail exn)
 
-let record_s ~options p id f =
-  section_s ~options p (fun p -> record ~options p) id f
+let record_s ~options p id f = section_s p (fun p -> record ~options p) id f
 
 let aggregate_s ~options p id f =
-  section_s ~options p (fun p -> aggregate ~options p) id f
+  section_s p (fun p -> aggregate ~options p) id f
 
 let span_s ~options p ids f =
   let is = plugged p in
@@ -426,7 +422,7 @@ module type GLOBAL_PROFILER = sig
 
   val aggregate : options:options -> id -> unit
 
-  val stop : options:options -> unit -> unit
+  val stop : unit -> unit
 
   val stamp : options:options -> id -> unit
 
@@ -485,7 +481,7 @@ let wrap profiler =
 
     let aggregate_s ~options id f = aggregate_s ~options profiler id f
 
-    let stop ~options () = stop ~options profiler
+    let stop () = stop profiler
 
     let stamp ~options id = stamp ~options profiler id
 
@@ -507,9 +503,7 @@ let section_maker ?(verbosity = Notice) ~options equal to_string profiler :
     'a section_maker =
   let options = {options with verbosity} in
   let last = ref None in
-  let () =
-    at_exit (fun () -> Option.iter (fun _ -> stop ~options profiler) !last)
-  in
+  let () = at_exit (fun () -> Option.iter (fun _ -> stop profiler) !last) in
   fun (id, metadata) ->
     match !last with
     | None ->
@@ -517,6 +511,6 @@ let section_maker ?(verbosity = Notice) ~options equal to_string profiler :
         last := Some id
     | Some id' when equal id' id -> ()
     | Some _ ->
-        stop ~options profiler ;
+        stop profiler ;
         record ~options profiler (to_string id, metadata) ;
         last := Some id

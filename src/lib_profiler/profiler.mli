@@ -85,6 +85,8 @@ type verbosity = Notice | Info | Debug
 
 type options = {cpu : bool option; debugging : bool; verbosity : verbosity}
 
+val pp_options : Format.formatter -> options -> unit
+
 val options :
   ?verbosity:verbosity -> ?cpu:bool -> ?debugging:bool -> unit -> options
 
@@ -175,7 +177,7 @@ module type DRIVER = sig
   val aggregate : options:options -> state -> id -> unit
 
   (** Close the most recently opened sequence or aggregation scope. *)
-  val stop : options:options -> state -> unit
+  val stop : state -> unit
 
   (** Record a timestamp in the most recently opened sequence. *)
   val stamp : options:options -> state -> id -> unit
@@ -252,7 +254,7 @@ val record : options:options -> profiler -> id -> unit
 val aggregate : options:options -> profiler -> id -> unit
 
 (** Close the most recently opened sequence or aggregation scope. *)
-val stop : options:options -> profiler -> unit
+val stop : profiler -> unit
 
 (** Record a timestamp in the most recently opened sequence. *)
 val stamp : options:options -> profiler -> id -> unit
@@ -350,7 +352,7 @@ module type GLOBAL_PROFILER = sig
   val aggregate : options:options -> id -> unit
 
   (** Close the most recently opened sequence or aggregation scope. *)
-  val stop : options:options -> unit -> unit
+  val stop : unit -> unit
 
   (** {3 Profiling} *)
 

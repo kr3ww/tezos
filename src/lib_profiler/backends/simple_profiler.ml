@@ -193,14 +193,26 @@ let stop_aggregate ~options state d id scopes =
   in
   inc state {recorded = []; aggregated = build_node tids}
 
-let stop ~options:_ state =
+let stop state =
   match state.scopes with
   | {id; time = t0; options} :: scopes ->
+      if options.debugging then
+        Format.eprintf
+          "Calling stop (%s) with %a@."
+          (fst id)
+          Profiler.pp_options
+          options ;
       let d = Span (time ~options () -* t0) in
       let state = {state with scopes} in
       stop_aggregate ~options state d id scopes
   | [] ->
       let stop_report ~options id start contents report =
+        if options.debugging then
+          Format.eprintf
+            "Calling stop (%s) with %a@."
+            (fst id)
+            Profiler.pp_options
+            options ;
         let contents = {contents with recorded = List.rev contents.recorded} in
         let duration = Span (time ~options () -* start) in
         let recorded =
@@ -230,7 +242,7 @@ let stop ~options:_ state =
       in
       {state with stack}
 
-let stamp ~options state id = stop ~options (record ~options state id)
+let stamp ~options state id = stop (record ~options state id)
 
 let pp_line ?toplevel_timestamp nindent ppf (id, metadata) n t =
   let id =
@@ -354,8 +366,8 @@ struct
     P.set_state t @@ span ~options (P.get_state t) d id ;
     may_output ~options t
 
-  let stop ~options t =
-    P.set_state t @@ stop ~options (P.get_state t) ;
+  let stop t =
+    P.set_state t @@ stop (P.get_state t) ;
     may_output ~options t
 end
 

@@ -74,14 +74,20 @@ let add_wrapping_function expr fun_name loc key =
 
     Typically, [Profiler.stop ()] does not take metadata nor verbosity as argument,
     while [Profiler.stamp verbosity ("key", [])] does need [metadata] and [verbosity]. *)
-let add_unit_function ?(metadata = true) ~verbosity expr fun_name loc key =
+let add_unit_function ?(options = true) ?(metadata = true) ?(verbosity = true)
+    expr fun_name loc key =
   let key_expr =
     let e = [%expr [%e Key.to_expression loc key]] in
     if metadata then with_metadata ~loc e key.Key.metadata else e
   in
-  [%expr
-    [%e fun_name] ~options:[%e get_options ~verbosity loc key] [%e key_expr] ;
-    [%e expr]]
+  if options then
+    [%expr
+      [%e fun_name] ~options:[%e get_options ~verbosity loc key] [%e key_expr] ;
+      [%e expr]]
+  else
+    [%expr
+      [%e fun_name] [%e key_expr] ;
+      [%e expr]]
 
 (** [replace_expr_with _ key] will create
       {[
@@ -116,7 +122,6 @@ let rewrite rewriters t =
       | Rewriter.Aggregate | Rewriter.Record | Rewriter.Span | Rewriter.Stamp
       | Rewriter.Mark ->
           add_unit_function
-            ~verbosity:true
             expr
             (Rewriter.to_fully_qualified_lident_expr rewriter loc)
             loc
@@ -129,9 +134,10 @@ let rewrite rewriters t =
             (Rewriter.to_fully_qualified_lident_expr rewriter loc)
             loc
             rewriter.key
-      (* Functions that don't have a ~verbosity nor ~metadata parameter *)
+      (* Functions that don't have an ~options parameter *)
       | Rewriter.Stop ->
           add_unit_function
+            ~options:false
             ~verbosity:false
             ~metadata:false
             expr
