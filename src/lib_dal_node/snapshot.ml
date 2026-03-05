@@ -42,9 +42,6 @@ let kvs_copy_value src_store dst_store file_layout ~slot_id:file ~key
     let*! () = Event.emit_cannot_export_snapshot_data ~level ~index ~kind in
     return_unit
   else
-    let* value =
-      Key_value_store.Read.read_value src_store file_layout file key
-    in
     Key_value_store.write_value
       ~override:false
       dst_store
