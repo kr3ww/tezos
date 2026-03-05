@@ -67,6 +67,10 @@ val ignored_periodic_snapshot : unit -> unit Lwt.t
     be ignoring the all the incoming preconfirmation data. *)
 val ignored_preconfirmations : unit -> unit Lwt.t
 
+(** [next_block_info_failed err] warns that a next_block_info request failed
+    with the given error trace. The blueprint follower continues regardless. *)
+val next_block_info_failed : tztrace -> unit Lwt.t
+
 (** [assemble_block_diverged level] advertises that the assembled block has
     diverged from the expected one and that the node will re-execute
     the full blueprint to recover consistency. *)

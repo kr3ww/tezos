@@ -119,6 +119,14 @@ let ignored_preconfirmations =
     ~level:Warning
     ()
 
+let next_block_info_failed =
+  declare_1
+    ~section
+    ~name:"next_block_info_failed"
+    ~msg:"next_block_info request failed: {errors}"
+    ~level:Warning
+    ("errors", Error_monad.trace_encoding)
+
 let assemble_block_diverged =
   declare_1
     ~section
@@ -630,6 +638,8 @@ let ignored_kernel_arg () = emit ignored_kernel_arg ()
 let ignored_periodic_snapshot () = emit ignored_periodic_snapshot ()
 
 let ignored_preconfirmations () = emit ignored_preconfirmations ()
+
+let next_block_info_failed err = emit next_block_info_failed err
 
 let assemble_block_diverged level = emit assemble_block_diverged level
 

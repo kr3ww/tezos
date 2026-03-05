@@ -850,6 +850,10 @@ let wait_for_next_block_info ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"next_block_info.v0" @@ fun json ->
   Some JSON.(json |-> "timestamp" |> as_string)
 
+let wait_for_next_block_info_failed ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"next_block_info_failed.v0"
+  @@ fun _json -> Some ()
+
 let wait_for_inclusion ?timeout ?hash evm_node =
   wait_for_event ?timeout evm_node ~event:"inclusion.v0" @@ fun json ->
   let found_hash = JSON.(json |-> "txn_hash" |> as_string) in

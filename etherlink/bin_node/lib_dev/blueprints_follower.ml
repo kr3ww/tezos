@@ -369,17 +369,21 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
                   true
                 params)
       | Next_block_info {timestamp; number} ->
-          let* () =
+          let*! () =
             if sbl_callbacks_activated.sbl_callbacks_activated then
-              Octez_telemetry.Traceparent.propagate
-                ~attrs:(fun _ -> [Telemetry.Attributes.Block.number number])
-                ~service_name
-                ~span_name:(fun _ -> "on_next_block_info")
-                instrumented_message
-                (fun _scope _data -> params.on_next_block_info timestamp number)
-            else
-              let*! () = Events.ignored_preconfirmations () in
-              return_unit
+              let*! res =
+                Octez_telemetry.Traceparent.propagate
+                  ~attrs:(fun _ -> [Telemetry.Attributes.Block.number number])
+                  ~service_name
+                  ~span_name:(fun _ -> "on_next_block_info")
+                  instrumented_message
+                  (fun _scope _data ->
+                    params.on_next_block_info timestamp number)
+              in
+              match res with
+              | Ok () -> Lwt.return_unit
+              | Error err -> Events.next_block_info_failed err
+            else Events.ignored_preconfirmations ()
           in
           (stream_loop [@tailcall])
             ~multichain

@@ -14840,6 +14840,90 @@ let test_locked_tx_queue_timestamp () =
     ~error_msg:"Block timestamp should be current, not stale (got %L)" ;
   unit
 
+let test_next_block_info_resilience () =
+  register_sandbox_with_observer
+    ~fail_on_divergence:false
+    ~patch_config:
+      (Evm_node.patch_config_with_experimental_feature
+         ~preconfirmation_stream_enabled:true
+         ())
+    ~__FILE__
+    ~genesis_timestamp
+    ~tags:["evm"; "observer"; "next_block_info"; "resilience"]
+    ~title:"Observer handles next_block_info errors gracefully without crashing"
+  @@ fun {sandbox; observer} ->
+  let*@ () =
+    Rpc.propose_next_block_timestamp ~timestamp:"2020-01-01T00:00:01Z" sandbox
+  in
+  let next_block_info_p = Evm_node.wait_for_next_block_info observer in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas_price:1_000_000_000
+      ~gas:21_000
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ()
+  in
+  let*@ _hash = Rpc.send_raw_transaction ~raw_tx sandbox in
+  let* _ = next_block_info_p in
+  let*@ _ = produce_block ~timestamp:"2020-01-01T00:00:01Z" sandbox in
+  let* () = Evm_node.wait_for_blueprint_applied observer 1 in
+  (*
+    The trick: proposeNextBlockTimestamp always resets the block_producer
+    to Potential_next_block_timestamp, so the next validated transaction
+    will send next_block_info again. By sending a transaction (which
+    triggers next_block_info on the observer, putting it in Executing),
+    then calling proposeNextBlockTimestamp (which resets the sequencer's
+    block_producer), and sending another transaction (which triggers a
+    second next_block_info), we cause the observer to receive
+    next_block_info while still in Executing state.
+  *)
+  let*@ () =
+    Rpc.propose_next_block_timestamp ~timestamp:"2020-01-01T00:00:02Z" sandbox
+  in
+  (* First transaction: triggers next_block_info on observer *)
+  let next_block_info_p = Evm_node.wait_for_next_block_info observer in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~chain_id:1337
+      ~nonce:1
+      ~gas_price:1_000_000_000
+      ~gas:21_000
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ()
+  in
+  let*@ _hash = Rpc.send_raw_transaction ~raw_tx sandbox in
+  let* _ = next_block_info_p in
+  (* Reset the sequencer block_producer to potential next block, so the next tx
+     triggers another next_block_info *)
+  let*@ () =
+    Rpc.propose_next_block_timestamp ~timestamp:"2020-01-01T00:00:02Z" sandbox
+  in
+  (* Second transaction: triggers a duplicate next_block_info on observer *)
+  let failed_p = Evm_node.wait_for_next_block_info_failed observer in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(1).private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas_price:1_000_000_000
+      ~gas:21_000
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(0).address
+      ()
+  in
+  let*@ _hash = Rpc.send_raw_transaction ~raw_tx sandbox in
+  let* () = failed_p in
+  (* Produce the block and verify observer is still alive *)
+  let*@ _ = produce_block ~timestamp:"2020-01-01T00:00:02Z" sandbox in
+  let* () = Evm_node.wait_for_blueprint_applied observer 1 in
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -15027,4 +15111,5 @@ let () =
   test_fa_deposit_watchtower [Alpha] ;
   test_xtz_deposit_watchtower [Alpha] ;
   test_evm_events_cleanup () ;
-  test_locked_tx_queue_timestamp ()
+  test_locked_tx_queue_timestamp () ;
+  test_next_block_info_resilience ()

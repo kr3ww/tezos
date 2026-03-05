@@ -404,6 +404,8 @@ val wait_for_blueprint_injection_failure :
 
 val wait_for_next_block_info : ?timeout:float -> t -> string Lwt.t
 
+val wait_for_next_block_info_failed : ?timeout:float -> t -> unit Lwt.t
+
 val wait_for_inclusion : ?timeout:float -> ?hash:string -> t -> string Lwt.t
 
 (** [wait_for_single_tx_execution_done evm_node] waits for the
