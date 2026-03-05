@@ -808,3 +808,9 @@ When unsure about:
 - Testing guide: `docs/developer/testing.rst`
 - Error monad: `docs/developer/error_monad.rst`
 - Tezt documentation: `docs/developer/tezt.rst`
+
+--
+
+## Engineer's personal agent config
+
+Read @PERSONAL_AGENTS.md if it exists.

@@ -210,3 +210,7 @@ node_modules/
 .cache_external
 .cargo/registry
 .cargo_targets
+
+
+# AI agent files
+PERSONAL_AGENTS.md
