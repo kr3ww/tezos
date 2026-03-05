@@ -466,7 +466,7 @@ let store_chunk cemented_store chunk =
       in
       match o with
       | None -> tzfail (Reconstruction_failure (Cannot_read_block_level level))
-      | Some b -> (
+      | Some (b, _byte_len) -> (
           match
             ( Block_repr.block_metadata_hash b,
               Block_repr.operations_metadata_hashes b )
@@ -683,7 +683,8 @@ let local_resulting_context_hash chain_store block =
         (Int32.succ block_level)
     in
     match succ_block with
-    | Some succ_block -> return_some (Block_repr.context succ_block)
+    | Some (succ_block, _byte_len) ->
+        return_some (Block_repr.context succ_block)
     | None ->
         (* We have reached the last cemented block. Falling back to
            the floating store. *)
@@ -691,7 +692,7 @@ let local_resulting_context_hash chain_store block =
         let* succ_block = Store.Block.read_block chain_store succ_block_hash in
         return_some (Store.Block.context_hash succ_block)
   else
-    let*? block =
+    let*? block, _byte_len =
       Cemented_block_store.get_cemented_block_by_hash
         cemented_store
         ~read_metadata:false
@@ -793,7 +794,7 @@ let reconstruct_floating chain_store context_index ~user_activated_upgrades
                                       (Reconstruction_failure
                                          (Cannot_read_block_hash
                                             predecessor_hash))
-                                | Some b ->
+                                | Some (b, _byte_len) ->
                                     return (Store.Unsafe.block_of_repr b))
                           in
                           let* predecessor_block_metadata =

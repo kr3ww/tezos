@@ -51,7 +51,7 @@ let assert_presence_in_cemented_store ?(with_metadata = true) cemented_store
             "assert_presence_in_cemented_store: cannot find block %a"
             pp_raw_block
             b
-      | Some b' ->
+      | Some (b', _byte_len) ->
           if with_metadata then (
             Assert.equal ~msg:"block equality with metadata" b b' ;
             return_unit)

@@ -591,8 +591,8 @@ let read_block fd block_number =
   let offset = Bytes.get_int64_be offset_buffer 0 in
   let* _ofs = Lwt_unix.LargeFile.lseek fd offset Unix.SEEK_SET in
   (* We move the cursor to the element's position *)
-  let* block, _len = Block_repr_unix.read_next_block_exn fd in
-  Lwt.return block
+  let* block, byte_len = Block_repr_unix.read_next_block_exn fd in
+  Lwt.return (block, byte_len)
 
 let get_lowest_cemented_level cemented_store =
   match cemented_store.cemented_blocks_files with
@@ -619,7 +619,7 @@ let get_cemented_block_by_level (cemented_store : t) ~read_metadata level =
   | Some ((filename, block_number) as location) ->
       let file_path = Naming.file_path filename in
       let*! fd = Lwt_unix.openfile file_path [Unix.O_RDONLY; O_CLOEXEC] 0o444 in
-      let*! block =
+      let*! block, byte_len =
         Lwt.finalize
           (fun () -> read_block fd block_number)
           (fun () ->
@@ -628,8 +628,8 @@ let get_cemented_block_by_level (cemented_store : t) ~read_metadata level =
       in
       if read_metadata then
         let* metadata = read_block_metadata ~location cemented_store level in
-        return_some {block with metadata}
-      else return_some block
+        return_some ({block with metadata}, byte_len)
+      else return_some (block, byte_len)
 
 let read_block_metadata cemented_store block_level =
   read_block_metadata cemented_store block_level
@@ -639,7 +639,7 @@ let get_cemented_block_by_hash ~read_metadata (cemented_store : t) hash =
   match get_cemented_block_level cemented_store hash with
   | None -> return_none
   | Some level ->
-      get_cemented_block_by_level ~read_metadata cemented_store level
+      get_cemented_block_by_level cemented_store ~read_metadata level
 
 (* Hypothesis:
    - The block list is expected to be ordered by increasing

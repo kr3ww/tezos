@@ -284,7 +284,7 @@ let read_block block_store ~read_metadata key_kind =
                       adjusted_hash
                   in
                   match r with
-                  | Ok v -> Lwt.return v
+                  | Ok v -> Lwt.return (Option.map fst v)
                   | Error _ -> Lwt.return_none)
             in
             let*! block =
@@ -378,7 +378,7 @@ let resulting_context_hash block_store ~fetch_expect_predecessor_context key =
                      cemented_store
                      adjusted_hash)
               in
-              let*? succ_block =
+              let*? succ_block, _byte_len =
                 Cemented_block_store.get_cemented_block_by_level
                   cemented_store
                   ~read_metadata:false
@@ -386,7 +386,7 @@ let resulting_context_hash block_store ~fetch_expect_predecessor_context key =
               in
               return_some (Block_repr.context succ_block)
             else
-              let*? block =
+              let*? block, _byte_len =
                 Cemented_block_store.get_cemented_block_by_hash
                   cemented_store
                   ~read_metadata:false

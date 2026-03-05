@@ -349,7 +349,8 @@ let fix_head chain_dir block_store genesis_block =
               ~read_metadata:true
               highest_cemented_level
           in
-          WithExceptions.Option.get ~loc:__LOC__ o
+          let block, _byte_len = WithExceptions.Option.get ~loc:__LOC__ o in
+          block
         else return floating_head
   in
   (* Make sure that the inferred head have metadata *)
@@ -783,7 +784,7 @@ let find_activation_blocks_in_cemented block_store ~savepoint_level ~proto_level
     in
     let* b =
       match b_opt with
-      | Some b -> return b
+      | Some (b, _byte_len) -> return b
       | None ->
           failwith
             "find_activation_block_in_cemented: unexpected missing block in \
