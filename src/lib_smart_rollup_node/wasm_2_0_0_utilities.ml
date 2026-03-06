@@ -228,9 +228,18 @@ let () =
 
 let hooks ~check_invalid_kernel ~fallback_to_slow_vm =
   let open Tezos_scoru_wasm.Hooks in
+  let reraise_error_wrapper exn =
+    match exn with
+    | Tezos_wasmer.Trap s -> (
+        match Rollup_node_errors.wrapped_error_of_string s with
+        | None -> ()
+        | Some trace -> Lwt.reraise (Rollup_node_errors.Error_wrapper trace))
+    | _ -> ()
+  in
   let panicked_hook exn =
     let open Lwt_syntax in
     let* () = Interpreter_event.fast_exec_panic exn in
+    reraise_error_wrapper exn ;
     if not fallback_to_slow_vm then raise (Fast_execution_panic exn)
     else return_unit
   in

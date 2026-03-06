@@ -24,6 +24,27 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+exception Error_wrapper of tztrace
+
+let () =
+  Printexc.register_printer @@ function
+  | Error_wrapper trace ->
+      Some
+        (Data_encoding.Json.to_string
+           (`O
+              [
+                ( "rollup_node_error_wrapper",
+                  Data_encoding.Json.construct trace_encoding trace );
+              ]))
+  | _ -> None
+
+let wrapped_error_of_string s =
+  match Data_encoding.Json.from_string s with
+  | Ok (`O [("rollup_node_error_wrapper", json)]) -> (
+      try Some (Data_encoding.Json.destruct trace_encoding json)
+      with _ -> None)
+  | Ok _ | Error _ -> None
+
 type lost_result = Draw | Timeout | Conflict_resolved
 
 let lost_result_to_string = function
