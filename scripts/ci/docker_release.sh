@@ -25,8 +25,12 @@ OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
 
 # Build minimal, bare and debug images
 
+# Note: 'proto_image_tag' is optionally set by an incoming dotenv file
+# from the job that produces the proto image (currently: 'oc.docker:proto:*').
+# When set, frozen protocol packages are pre-installed in the base image.
+
 # Disable the quote-warning from shellcheck so that we can pass the
-# optional arguments rust_toolchain_image_{name,tag}
+# optional arguments rust_toolchain_image_{name,tag} and proto_image_tag
 # shellcheck disable=SC2046
 ./scripts/create_docker_image.sh \
   --image-name "${DOCKER_IMAGE_NAME}" \
@@ -37,7 +41,8 @@ OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
   --commit-short-sha "${CI_COMMIT_SHORT_SHA}" \
   --docker-target "${DOCKER_BUILD_TARGET}" \
   $(if [ -n "${rust_toolchain_image_name:-}" ]; then echo "--rust-toolchain-image-name ${rust_toolchain_image_name}"; fi) \
-  $(if [ -n "${rust_toolchain_image_tag:-}" ]; then echo "--rust-toolchain-image-tag ${rust_toolchain_image_tag}"; fi)
+  $(if [ -n "${rust_toolchain_image_tag:-}" ]; then echo "--rust-toolchain-image-tag ${rust_toolchain_image_tag}"; fi) \
+  $(if [ -n "${proto_image_tag:-}" ]; then echo "--proto-image-version ${proto_image_tag}"; fi)
 
 # auth gitlab or dockerhub registry
 # notice the different namespace for gitlab and that we remove the `-`
