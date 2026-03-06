@@ -59,7 +59,7 @@ let monitoring_child_pipeline =
       ?cpu
       ?storage
       ~name:("teztale.build:static-" ^ arch_string)
-      ~image:Images.CI.build
+      ~image:Images.CI.build_proto
       ~stage:Stages.build
       ~variables:[("PROFILE", "static")]
       ~artifacts:

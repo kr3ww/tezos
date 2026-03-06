@@ -406,7 +406,7 @@ tezt:
   parallel: 34
 
 oc.build_x86_64-released:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${ci_image_name}/build-proto:${ci_image_tag}
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -429,6 +429,7 @@ oc.build_x86_64-released:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - cp -al /home/tezos/tezos/_build . 2>/dev/null || true
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -456,21 +457,23 @@ oc.build_x86_64-released:
     when: on_success
 
 oc.build_amd64-extra-dev:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${ci_image_name_protected}/build:amd64--master
   stage: build
   tags:
   - gcp_very_high_cpu
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
-    key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     - $CI_PROJECT_DIR/.cargo/registry/index
     - $CI_PROJECT_DIR/.cargo/registry/src
+    policy: pull-push
+  - key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
     policy: pull-push
   interruptible: false
   before_script:
@@ -487,6 +490,8 @@ oc.build_amd64-extra-dev:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/dev-executables
@@ -499,6 +504,9 @@ oc.build_amd64-extra-dev:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day
@@ -514,21 +522,23 @@ oc.build_amd64-extra-dev:
     when: on_success
 
 oc.build_amd64-exp:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${ci_image_name_protected}/build:amd64--master
   stage: build
   tags:
   - gcp_very_high_cpu
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
-    key: cargo-$CI_JOB_NAME_SLUG
+  - key: cargo-$CI_JOB_NAME_SLUG
     paths:
     - $CI_PROJECT_DIR/.cargo/registry/cache
     - $CI_PROJECT_DIR/.cargo/registry/index
     - $CI_PROJECT_DIR/.cargo/registry/src
+    policy: pull-push
+  - key: dune_cache-$CI_JOB_NAME_SLUG
+    paths:
+    - $CI_PROJECT_DIR/_dune_cache
     policy: pull-push
   interruptible: false
   before_script:
@@ -545,6 +555,8 @@ oc.build_amd64-exp:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   - ./scripts/ci/sccache-stop.sh
+  - eval $(opam env)
+  - dune cache trim --size=5GB
   variables:
     ARCH: x86_64
     EXECUTABLE_FILES: script-inputs/experimental-executables
@@ -555,6 +567,9 @@ oc.build_amd64-exp:
     SCCACHE_GCS_KEY_PREFIX: sccache
     SCCACHE_IGNORE_SERVER_IO_ERROR: "1"
     SCCACHE_IDLE_TIMEOUT: "0"
+    DUNE_CACHE: enabled
+    DUNE_CACHE_STORAGE_MODE: hardlink
+    DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
   artifacts:
     name: build-$ARCH-$CI_COMMIT_REF_SLUG
     expire_in: 1 day

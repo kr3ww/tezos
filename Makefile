@@ -16,7 +16,7 @@ include scripts/version.sh
 COVERAGE_REPORT := _coverage_report
 COBERTURA_REPORT := _coverage_report/cobertura.xml
 PROFILE?=dev
-VALID_PROFILES=dev release static
+VALID_PROFILES=dev release static ci
 
 # See the documentation of [~release_status] in [manifest/manifest.mli].
 RELEASED_EXECUTABLES := $(shell cat script-inputs/released-executables)

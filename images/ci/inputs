@@ -1,6 +1,12 @@
 images/ci
+images/proto
 images/create_ci_images.sh
 images/ci_create_ci_images.sh
+script-inputs/frozen_protocol_versions
+src/proto_genesis/lib_protocol
+src/proto_demo_counter/lib_protocol
+src/proto_demo_noops/lib_protocol
+dune-workspace
 pyproject.toml
 poetry.lock
 opam/virtual/octez-deps.opam.locked

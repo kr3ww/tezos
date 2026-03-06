@@ -87,7 +87,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.build_x86_64-released:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${ci_image_name}/build-proto:${ci_image_tag}
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -111,6 +111,7 @@ oc.build_x86_64-released:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - cp -al /home/tezos/tezos/_build . 2>/dev/null || true
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:
@@ -138,16 +139,14 @@ oc.build_x86_64-released:
     when: on_success
 
 oc.build_amd64-exp:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${ci_image_name_protected}/build:amd64--master
   stage: build
   tags:
   - gcp_very_high_cpu
   rules:
   - when: always
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   cache:
   - key: cargo-$CI_JOB_NAME_SLUG

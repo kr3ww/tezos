@@ -49,7 +49,7 @@ module Helpers = struct
    optional arguments. *)
   let before_script ?(take_ownership = false) ?(source_version = false)
       ?(eval_opam = false) ?(init_python_venv = false)
-      ?(install_js_deps = false) before_script =
+      ?(install_js_deps = false) ?(warm_build_cache = false) before_script =
     let toggle t x = if t then [x] else [] in
     (* FIXME: https://gitlab.com/tezos/tezos/-/issues/2865 *)
     toggle take_ownership "./scripts/ci/take_ownership.sh"
@@ -61,6 +61,13 @@ module Helpers = struct
      Give access to the Python dependencies/executables *)
     @ toggle init_python_venv ". $HOME/.venv/bin/activate"
     @ toggle install_js_deps ". ./scripts/install_build_deps.js.sh"
+    (* Hard-link the warm _build/ cache from the build-proto image into the
+       CI workspace so that dune can do incremental builds. Hard links avoid
+       the cost of copying data while keeping dune's path expectations intact.
+       Dune's copy-on-write behavior creates new files for changed artifacts. *)
+    @ toggle
+        warm_build_cache
+        "cp -al /home/tezos/tezos/_build . 2>/dev/null || true"
     @ before_script
 end
 
@@ -109,9 +116,13 @@ module Build = struct
       ~name
       ?retry
       ~description:("Build the static Octez binaries for " ^ arch_string ^ ".")
-      ~image:Images.CI.build
+      ~image:Images.CI.build_proto
       ~before_script:
-        (Helpers.before_script ~take_ownership:true ~eval_opam:true [])
+        (Helpers.before_script
+           ~take_ownership:true
+           ~eval_opam:true
+           ~warm_build_cache:true
+           [])
       ~variables:
         ([
            ("ARCH", arch_string);
@@ -148,12 +159,13 @@ module Build = struct
       ?cpu
       ?storage
       ~name
-      ~image:Images.CI.build
+      ~image:Images.CI.build_proto
       ~before_script:
         (Helpers.before_script
            ~take_ownership:true
            ~source_version:true
            ~eval_opam:true
+           ~warm_build_cache:true
            [])
       ~variables
       ~artifacts
@@ -210,7 +222,7 @@ module Build = struct
       ?cpu
       ?storage
       ~name
-      ~image:Images.CI.build
+      ~image:Images.CI.build_master
       ~before_script:
         (Helpers.before_script
            ~take_ownership:true
@@ -222,6 +234,7 @@ module Build = struct
       ["./scripts/ci/build_full_unreleased.sh"]
     |> enable_cargo_cache
     |> enable_sccache ~policy:Pull_push
+    |> enable_dune_cache
 
   let job_build_arm64_release ?rules () : tezos_job =
     job_build_released_binaries ?rules ~__POS__ ~arch:Arm64 ~storage:Ramfs ()
@@ -264,7 +277,7 @@ module Build = struct
     job
       ~__POS__
       ~stage:Stages.build
-      ~image:Images.CI.build
+      ~image:Images.CI.build_proto
       ?rules
       ~name:"build-layer1-profiling"
       ~cpu:Very_high
@@ -274,6 +287,7 @@ module Build = struct
            ~take_ownership:true
            ~source_version:true
            ~eval_opam:true
+           ~warm_build_cache:true
            [])
       ~variables:[("PROFILE", "static")]
       [

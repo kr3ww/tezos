@@ -592,6 +592,8 @@ module Images : sig
 
     val build_master : Image.t
 
+    val build_proto : Image.t
+
     val test : Image.t
 
     val test_master : Image.t

@@ -21,7 +21,7 @@ let build_octez_source =
     ~description:"Check compilation of the Octez tarball."
     ~stage:Test
     ~force:true
-    ~image:Tezos_ci.Images.CI.build
+    ~image:Tezos_ci.Images.CI.build_proto
     ~cpu:Very_high
     ~storage:Ramfs
     ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
