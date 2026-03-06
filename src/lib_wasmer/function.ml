@@ -28,6 +28,22 @@ open Vectors
 
 type owned = Types.Func.t Ctypes.ptr
 
+(* Exception side-channel for host function callbacks.
+
+   When a host function raises an OCaml exception, we store it here instead
+   of converting it to a Wasmer trap via [Trap.from_string]. This avoids
+   Wasmer's internal trap propagation mechanism which crashes on some
+   platforms (macOS ARM64 with Cranelift) due to signal handler conflicts
+   with OCaml's runtime.
+
+   After WASM execution returns in [call_raw], the side-channel is checked
+   and the original exception is re-raised.
+
+   This ref is not safe for concurrent WASM executions from multiple OS
+   threads. The Wasmer C API is also not thread-safe per store, so this
+   matches the existing concurrency model. *)
+let host_function_exn : exn option ref = ref None
+
 let call_with_inputs params f inputs =
   let rec go : type f r. (f, r) Function_type.params -> f -> int -> r =
    fun params f index ->
@@ -82,10 +98,20 @@ let create : type f. Store.t -> f Function_type.t -> f -> owned * (unit -> unit)
     pack_outputs results result outputs
   in
   let try_run inputs outputs =
-    try
-      let () = run inputs outputs in
-      Trap.none
-    with exn -> Trap.from_string store (Printexc.to_string exn)
+    match !host_function_exn with
+    | Some _ ->
+        (* A previous host function already failed. Short-circuit to avoid
+           further side effects. WASM will see uninitialized outputs but
+           execution will terminate and the original exception will be
+           re-raised in [call_raw]. *)
+        Trap.none
+    | None -> (
+        try
+          let () = run inputs outputs in
+          Trap.none
+        with exn ->
+          host_function_exn := Some exn ;
+          Trap.none)
   in
   let try_run = Func_callback_maker.of_fun try_run in
   let free () = Func_callback_maker.free try_run in
@@ -101,12 +127,22 @@ let create : type f. Store.t -> f Function_type.t -> f -> owned * (unit -> unit)
 let call_raw func inputs =
   let open Lwt.Syntax in
   let outputs = Value_vector.uninitialized (Functions.Func.result_arity func) in
+  host_function_exn := None ;
   let+ trap =
     Lwt_preemptive.detach
       (fun (inputs, outputs) ->
         Functions.Func.call func (Ctypes.addr inputs) (Ctypes.addr outputs))
       (inputs, outputs)
   in
+  (* Check the exception side-channel first. If a host function stored an
+     exception, re-raise it directly instead of relying on Wasmer's trap
+     propagation which can crash on macOS ARM64. *)
+  (match !host_function_exn with
+  | Some exn ->
+      host_function_exn := None ;
+      if not (Ctypes.is_null trap) then Functions.Trap.delete trap ;
+      raise exn
+  | None -> ()) ;
   Trap.check trap ;
   outputs
 
