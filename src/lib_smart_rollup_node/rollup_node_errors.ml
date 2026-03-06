@@ -41,9 +41,19 @@ let () =
 let wrapped_error_of_string s =
   match Data_encoding.Json.from_string s with
   | Ok (`O [("rollup_node_error_wrapper", json)]) -> (
+      Format.eprintf "It's a json in wrapper!@." ;
       try Some (Data_encoding.Json.destruct trace_encoding json)
-      with _ -> None)
-  | Ok _ | Error _ -> None
+      with e ->
+        Format.eprintf
+          "It's a not a trace encoding %s!@."
+          (Printexc.to_string e) ;
+        None)
+  | Ok _ ->
+      Format.eprintf "It's a json but not in wrapper!@." ;
+      None
+  | Error _ ->
+      Format.eprintf "It's not even a json!@." ;
+      None
 
 type lost_result = Draw | Timeout | Conflict_resolved
 
