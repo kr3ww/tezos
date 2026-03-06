@@ -140,6 +140,7 @@ let () =
   let p_dev = Env.Profile "dev" in
   let p_static = Env.Profile "static" in
   let p_release = Env.Profile "release" in
+  let p_ci = Env.Profile "ci" in
   let warnings_for_dev =
     (* We mark all warnings as error and disable the few ones we don't want *)
     (* The last warning number 72 should be revisited when we move from OCaml.4.14 *)
@@ -149,6 +150,7 @@ let () =
     Env.empty
     |> Env.add p_static ~key:"ocamlopt_flags" Dune.[S ":standard"; S "-O3"]
     |> Env.add p_release ~key:"ocamlopt_flags" Dune.[S ":standard"; S "-O3"]
+    |> Env.add p_ci ~key:"ocamlopt_flags" Dune.[S ":standard"]
     |> Env.add
          p_dev
          ~key:"flags"
