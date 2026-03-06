@@ -395,3 +395,25 @@ let create ~attestation_lags ~number_of_slots =
     attestation_lags;
     number_of_slots;
   }
+
+module Internal_for_tests = struct
+  type nonrec slot_attestation = slot_attestation = {
+    attested_level : int32;
+    block_hashes : Block_hash.t list;
+  }
+
+  let insert_slot_attestation t ~delegate_id ~published_level ~slot_index
+      ~slot_attestation =
+    let published_level_cache =
+      get_or_create_published_level_cache t ~delegate_id
+    in
+    let existing_slot_map =
+      match Level_map.find_opt published_level_cache published_level with
+      | None -> SlotMap.empty
+      | Some slot_map -> slot_map
+    in
+    let updated_slot_map =
+      SlotMap.add slot_index slot_attestation existing_slot_map
+    in
+    Level_map.replace published_level_cache published_level updated_slot_map
+end

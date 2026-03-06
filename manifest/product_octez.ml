@@ -7782,6 +7782,32 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             uri;
           ]
     in
+    let _dal_cache_tests =
+      opt_map mockup_simulator @@ fun mockup_simulator ->
+      opt_map baking @@ fun baking ->
+      only_if (active && N.(number >= 025)) @@ fun () ->
+      tezt
+        ["test_dal_included_attestations_cache"]
+        ~path:(path // "lib_delegate/test/dal_cache")
+        ~with_macos_security_framework:true
+        ~opam:(sf "octez-protocol-%s-libs" name_dash)
+        ~deps:
+          [
+            octez_base |> open_ ~m:"TzPervasives";
+            octez_test_helpers |> open_;
+            octez_micheline |> open_;
+            client |> if_some |> open_;
+            main |> open_;
+            octez_base_test_helpers |> open_;
+            mockup_simulator |> if_some |> open_;
+            baking |> open_;
+            parameters |> if_some;
+            octez_crypto;
+            octez_event_logging_test_helpers |> open_;
+            qcheck_tezt;
+            uri;
+          ]
+    in
     let _forge_worker_tests =
       opt_map mockup_simulator @@ fun mockup_simulator ->
       opt_map (both baking test_helpers) @@ fun (baking, test_helpers) ->

@@ -65,3 +65,21 @@ val update_from_proposal :
   grandparent:Block_hash.t ->
   operations:packed_operation list ->
   unit tzresult
+
+module Internal_for_tests : sig
+  type slot_attestation = {
+    attested_level : int32;
+    block_hashes : Block_hash.t list;
+  }
+
+  (** [insert_slot_attestation t ~delegate_id ~published_level ~slot_index
+      ~slot_attestation] directly inserts a slot attestation entry into the
+      cache. For testing only. *)
+  val insert_slot_attestation :
+    t ->
+    delegate_id:Baking_state_types.Delegate_id.t ->
+    published_level:int32 ->
+    slot_index:int ->
+    slot_attestation:slot_attestation ->
+    unit
+end
