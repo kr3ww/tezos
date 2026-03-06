@@ -230,7 +230,8 @@ let hooks ~check_invalid_kernel ~fallback_to_slow_vm =
   let open Tezos_scoru_wasm.Hooks in
   let reraise_error_wrapper exn =
     match exn with
-    | Tezos_wasmer.Trap s -> (
+    | Rollup_node_errors.Error_wrapper _ -> Lwt.reraise exn
+    | Tezos_wasmer__Trap.Trap s | Tezos_wasmer.Trap s -> (
         match Rollup_node_errors.wrapped_error_of_string s with
         | None -> ()
         | Some trace -> Lwt.reraise (Rollup_node_errors.Error_wrapper trace))
