@@ -109,7 +109,10 @@ let mem_of_extern extern =
   in
   let raw =
     Ctypes.CArray.from_ptr
-      (Functions.Memory.data mem)
+      (Ctypes.coerce
+         (Ctypes.ptr Ctypes.char)
+         (Ctypes.ptr Ctypes.uint8_t)
+         (Functions.Memory.data mem))
       (Functions.Memory.data_size mem |> Unsigned.Size_t.to_int)
   in
   (* The memory type is no longer used after this, so we must delete it. *)
