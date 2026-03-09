@@ -162,6 +162,7 @@ where
                 block_in_progress.index,
                 sequencer_pool_address,
                 tracer_input,
+                false,
             )?
         ) {
             ExecutionResult::Valid(execution_info) => {
