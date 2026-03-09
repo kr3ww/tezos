@@ -2824,11 +2824,7 @@ let test_manager_key_on_block_hash =
       ~error_msg:"Expected %R but got %L") ;
   unit
 
-(** Test the Tezos X simulation on a Tezos operation. For now, the simulation
-    simply transmits 42 to the kernel which increments it; the node injects the
-    returned integer in a balance update.
-    TODO https://linear.app/tezos/issue/L2-895: adapt when plugging the actual
-    simulation results. *)
+(** Test the Tezos X simulation on a Tezos operation. *)
 let test_tezosx_simulation () =
   Setup.register_sandbox_test
     ~uses_client:true
@@ -2878,22 +2874,21 @@ let test_tezosx_simulation () =
     Client.RPC.call client
     @@ RPC.post_chain_block_helpers_scripts_run_operation (Data op_json)
   in
-  let status =
+  let op_result =
     JSON.(
-      result |-> "contents" |=> 0 |-> "metadata" |-> "operation_result"
-      |-> "status" |> as_string)
+      result |-> "contents" |=> 0 |-> "metadata" |-> "operation_result")
   in
+  let status = JSON.(op_result |-> "status" |> as_string) in
   Check.((status = "applied") string ~error_msg:"Expected status %R but got %L") ;
-  let balance_update =
-    JSON.(
-      result |-> "contents" |=> 0 |-> "metadata" |-> "operation_result"
-      |-> "balance_updates" |=> 0 |-> "change" |> as_string)
+  (* Balance updates should contain the actual transfer amount. *)
+  let balance_updates =
+    JSON.(op_result |-> "balance_updates" |> as_list)
   in
-  Check.(
-    (balance_update = "43")
-      string
-      ~error_msg:"Expected balance_update %R (42+1 from scaffold) but got %L") ;
-  unit
+  if List.exists
+      (fun bu -> JSON.(bu |-> "change" |> as_string) = "1000000")
+      balance_updates
+  then unit
+  else Test.fail "Expected a credited balance update of 1 tez"
 
 let () =
   test_bootstrap_kernel_config () ;
