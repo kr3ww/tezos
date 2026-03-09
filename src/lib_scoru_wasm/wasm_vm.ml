@@ -89,8 +89,9 @@ let has_upgrade_error_flag durable =
   let+ error = Durable.(find_value durable Constants.upgrade_error_flag_key) in
   Option.is_some error
 
-let get_wasm_version {durable; _} =
+let get_wasm_version pvm_state =
   let open Lwt_syntax in
+  let durable = primary_durable pvm_state.durable in
   let* cbv = Durable.find_value_exn durable Constants.version_key in
   let+ bytes = Tezos_lazy_containers.Chunked_byte_vector.to_bytes cbv in
   Data_encoding.Binary.of_bytes_exn Wasm_pvm_state.version_encoding bytes
@@ -141,7 +142,8 @@ let patch_flags_on_eval_successful durable =
   in
   durable
 
-let mark_for_reboot {reboot_counter; durable; _} =
+let mark_for_reboot ({reboot_counter; durable; _} : pvm_state) =
+  let durable = primary_durable durable in
   let open Lwt_syntax in
   let+ has_reboot_flag = has_reboot_flag durable in
   if has_reboot_flag then
@@ -178,8 +180,9 @@ let save_fallback_kernel durable =
   else Lwt.return durable
 
 let unsafe_next_tick_state ~wasm_entrypoint ~version ~stack_size_limit
-    host_funcs ({buffers; durable; tick_state; _} as pvm_state) =
+    host_funcs ({buffers; durable = ds; tick_state; _} as pvm_state) =
   let open Lwt_syntax in
+  let durable = primary_durable ds in
   let return ?(status = Running) ?(durable = durable) state =
     Lwt.return (durable, state, status)
   in
@@ -383,7 +386,7 @@ let next_tick_state ~wasm_entrypoint ~version ~stack_size_limit
         pvm_state)
     (fun exn ->
       let+ tick_state = exn_to_stuck pvm_state exn in
-      (pvm_state.durable, tick_state, Failing))
+      (primary_durable pvm_state.durable, tick_state, Failing))
 
 let next_last_top_level_call {current_tick; last_top_level_call; _} = function
   | Forcing_yield | Yielding | Reboot -> Z.succ current_tick
@@ -498,7 +501,7 @@ let compute_step_with_host_functions ~wasm_entrypoint ~version ~stack_size_limit
     {
       pvm_state with
       tick_state;
-      durable;
+      durable = update_primary durable pvm_state.durable;
       current_tick;
       last_top_level_call;
       reboot_counter;
@@ -720,9 +723,14 @@ let set_input_step input_info message pvm_state =
   let open Wasm_pvm_state in
   let {inbox_level; message_counter} = input_info in
   let raw_level = Bounded.Non_negative_int32.to_value inbox_level in
-  let return ?(pvm_state = pvm_state) ?(durable = pvm_state.durable) tick_state
-      =
-    Lwt.return {pvm_state with durable; tick_state}
+  let return ?(pvm_state = pvm_state)
+      ?(durable = primary_durable pvm_state.durable) tick_state =
+    Lwt.return
+      {
+        pvm_state with
+        durable = update_primary durable pvm_state.durable;
+        tick_state;
+      }
   in
   let return_stuck state_name =
     return
@@ -745,7 +753,7 @@ let set_input_step input_info message pvm_state =
             let* durable =
               Durable.set_value_exn
                 ~edit_readonly:true
-                pvm_state.durable
+                (primary_durable pvm_state.durable)
                 Constants.version_key
                 (Data_encoding.Binary.to_string_exn
                    Wasm_pvm_state.version_encoding
