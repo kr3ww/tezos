@@ -80,6 +80,7 @@ type mode =
   | Observer of {
       rollup_node_endpoint : string option;
       evm_node_endpoint : string;
+      sandbox : bool;
     }
   | Sequencer of {
       rollup_node_endpoint : string;
@@ -1005,9 +1006,10 @@ let run_args evm_node =
         @ sequencer_args sequencer_config
         @ fund_args funded_addresses
         @ Cli_arg.optional_switch "verbose" verbose
-    | Observer _ ->
+    | Observer {sandbox; _} ->
         ["run"; "observer"]
         @ Cli_arg.optional_arg "initial-kernel" Fun.id initial_kernel
+        @ Cli_arg.optional_switch "sandbox" sandbox
     | Rpc _ -> ["experimental"; "run"; "rpc"]
   in
   mode_args @ shared_args
@@ -1287,7 +1289,7 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
         ]
         @ sequencer_args sequencer_config
         @ Cli_arg.optional_switch "verbose" verbose
-    | Observer {rollup_node_endpoint; evm_node_endpoint} ->
+    | Observer {rollup_node_endpoint; evm_node_endpoint; _} ->
         ["--evm-node-endpoint"; evm_node_endpoint]
         @ (match rollup_node_endpoint with
           | Some endpoint -> ["--rollup-node-endpoint"; endpoint]
@@ -1393,6 +1395,20 @@ let patch_config_gc ?history_mode json =
        | Archive -> `String "archive"
        | Rolling retention -> `String (Format.sprintf "rolling:%d" retention)
        | Full retention -> `String (Format.sprintf "full:%d" retention))
+
+let patch_config_finalized_view json =
+  JSON.(put ("finalized_view", annotate ~origin:"" (`Bool true)) json)
+
+let patch_config_fail_on_divergence ?(fail_on_divergence = true) json =
+  JSON.update
+    "observer"
+    (fun obs ->
+      let obs = if JSON.is_null obs then JSON.parse ~origin:"" "{}" else obs in
+      JSON.put
+        ( "fail_on_divergence",
+          JSON.annotate ~origin:"" (`Bool fail_on_divergence) )
+        obs)
+    json
 
 let init ?patch_config ?node_setup ~mode ?end_test_on_failure ?extra_arguments
     () =
@@ -2030,6 +2046,10 @@ let switch_sequencer_to_observer ~(old_sequencer : t) ~(new_sequencer : t) =
         old_sequencer.persistent_state with
         mode =
           Observer
-            {rollup_node_endpoint; evm_node_endpoint = endpoint new_sequencer};
+            {
+              rollup_node_endpoint;
+              evm_node_endpoint = endpoint new_sequencer;
+              sandbox = false;
+            };
       };
   }

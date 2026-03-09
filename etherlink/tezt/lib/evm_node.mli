@@ -80,6 +80,7 @@ type mode =
       rollup_node_endpoint : string option;
           (** When None adds `--dont-track-rollup-node` *)
       evm_node_endpoint : string;
+      sandbox : bool;
     }
   | Sequencer of {
       rollup_node_endpoint : string;
@@ -474,6 +475,14 @@ val patch_config_websockets_if_enabled :
 
 (** Edit garbage collector parameters in the configuration file. *)
 val patch_config_gc : ?history_mode:history_mode -> JSON.t -> JSON.t
+
+(** Patch the configuration to enable finalized view for observers. *)
+val patch_config_finalized_view : JSON.t -> JSON.t
+
+(** Patch the observer configuration to set [fail_on_divergence].
+    Default is [true]. *)
+val patch_config_fail_on_divergence :
+  ?fail_on_divergence:bool -> JSON.t -> JSON.t
 
 (** [init ?patch_config ~mode ?node_setup ?end_test_on_failure
     ?extra_arguments ()] creates an EVM node server with {!create},

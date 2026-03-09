@@ -247,7 +247,11 @@ let setup_observer cloud agent ~sandbox ~sandbox_agent ~local_kernel
   in
   let mode =
     Evm_node.Observer
-      {rollup_node_endpoint = None; evm_node_endpoint = sandbox_endpoint}
+      {
+        rollup_node_endpoint = None;
+        evm_node_endpoint = sandbox_endpoint;
+        sandbox = false;
+      }
   in
   Log.info "Observer connecting to sandbox at %s" sandbox_endpoint ;
   Evm_node_cloud.Agent.init

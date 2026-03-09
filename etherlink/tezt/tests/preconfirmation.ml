@@ -12,59 +12,14 @@ open Transaction
 open Test_helpers
 open Setup
 
-type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
-
-let register_sandbox_with_observer ?tx_queue_tx_per_addr_limit ~title
-    ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags
-    ?patch_config ?websockets ?genesis_timestamp
-    ?(sequencer_keys = [Constant.bootstrap1]) body =
-  Test.register
-    ~__FILE__
-    ~title
-    ~tags
-    ~uses_admin_client:false
-    ~uses_client:false
-    ~uses_node:false
-    ~uses:
-      [
-        Constant.octez_evm_node;
-        Constant.WASM.evm_kernel;
-        Constant.smart_rollup_installer;
-      ]
-  @@ fun () ->
-  let* sandbox =
-    init_sequencer_sandbox
-      ?tx_queue_tx_per_addr_limit
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
-      ?patch_config
-      ?websockets
-      ?genesis_timestamp
-      ~sequencer_keys
-      ()
-  in
-  let* observer = Setup.run_new_observer_node ~sc_rollup_node:None sandbox in
-  let* _ = Evm_node.wait_for_ready sandbox in
-  let* _ = Evm_node.wait_for_ready observer in
-  body {sandbox; observer}
+let preconfirmation_patch_config =
+  Evm_node.patch_config_with_experimental_feature
+    ~preconfirmation_stream_enabled:true
+    ()
 
 (* To be removed when this experimental feature is stable *)
-let setup_experimental_feature ?(patch_observer = true) sandbox observer =
-  let patch_config =
-    Evm_node.patch_config_with_experimental_feature
-      ~preconfirmation_stream_enabled:true
-      ()
-  in
-  let* () = Evm_node.terminate sandbox in
+let connect_observer_to_rpc ~sandbox ~observer =
   let* () = Evm_node.terminate observer in
-  let* () = Evm_node.Config_file.update sandbox patch_config in
-  let* () =
-    if patch_observer then Evm_node.Config_file.update observer patch_config
-    else unit
-  in
-  let* () = Evm_node.run sandbox in
-  let* _ = Evm_node.wait_for_ready sandbox in
   let* rpc_node = run_new_rpc_endpoint sandbox in
   let* () =
     Evm_node.run
@@ -74,7 +29,7 @@ let setup_experimental_feature ?(patch_observer = true) sandbox observer =
   let* _ = Evm_node.wait_for_ready observer in
   let* _res = produce_block sandbox in
   let* _ = Evm_node.wait_for_blueprint_applied observer 1 in
-  unit
+  return rpc_node
 
 let get_receipt_result ?(timeout = 0) sender_pk nonce_counter gas_price
     receiver_addr sandbox rpc_observer_node observer block =
@@ -106,10 +61,11 @@ let get_receipt_result ?(timeout = 0) sender_pk nonce_counter gas_price
 
 let test_observer_receives_preconfirmations () =
   register_sandbox_with_observer
+    ~__FILE__
     ~tags:["evm"; "delayed_transaction"]
     ~title:"Observer receives preconfirmations"
-  @@ fun {sandbox; observer; _} ->
-  let* () = setup_experimental_feature sandbox observer in
+  @@ fun {sandbox; observer} ->
+  let* _rpc = connect_observer_to_rpc ~sandbox ~observer in
   (*
     1. Observer receives the transaction
     2. Transaction is added to the transaction queue
@@ -145,10 +101,15 @@ let test_observer_receives_preconfirmations () =
 
 let test_observer_ignores_preconfirmations () =
   register_sandbox_with_observer
+  (* The observer must NOT have preconfirmation enabled so it ignores
+     the preconfirmation stream coming from the sandbox. *)
+    ~observer_patch_config:
+      (Evm_node.patch_config_fail_on_divergence ~fail_on_divergence:true)
+    ~__FILE__
     ~tags:["evm"; "delayed_transaction"]
     ~title:"Observer ignores preconfirmations"
-  @@ fun {sandbox; observer; _} ->
-  let* () = setup_experimental_feature sandbox observer ~patch_observer:false in
+  @@ fun {sandbox; observer} ->
+  let* _rpc = connect_observer_to_rpc ~sandbox ~observer in
   let add = Evm_node.wait_for_tx_queue_add_transaction sandbox in
   let next_ts_sandbox = Evm_node.wait_for_next_block_info sandbox in
   let next_ts_observer = Evm_node.wait_for_next_block_info observer in
@@ -178,10 +139,12 @@ let test_observer_ignores_preconfirmations () =
 
 let test_eth_send_raw_transaction_sync_rpc () =
   register_sandbox_with_observer
+    ~__FILE__
+    ~observer_patch_config:preconfirmation_patch_config
     ~tags:["evm"; "delayed_transaction"]
     ~title:"eth_sendRawTransactionSync waits for receipt"
-  @@ fun {sandbox; observer; _} ->
-  let* () = setup_experimental_feature sandbox observer in
+  @@ fun {sandbox; observer} ->
+  let* _rpc = connect_observer_to_rpc ~sandbox ~observer in
   let* gas_price = Rpc.get_gas_price sandbox in
   let nonce_counter = ref 0 in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -223,18 +186,31 @@ let test_eth_send_raw_transaction_sync_rpc () =
 
 let test_multiple_transactions_comparison () =
   register_sandbox_with_observer
+    ~__FILE__
+    ~observer_patch_config:preconfirmation_patch_config
     ~tags:["evm"; "delayed_transaction"]
     ~title:"eth_sendRawTransactionSync with multiple transactions comparison"
   @@ fun {sandbox; observer} ->
-  let* () = setup_experimental_feature sandbox observer in
+  let* _rpc = connect_observer_to_rpc ~sandbox ~observer in
   let* rpc_observer_node = run_new_rpc_endpoint observer in
   let* sandbox_preconfirm =
     init_sequencer_sandbox ~sequencer_keys:[Constant.bootstrap1] ()
   in
   let* observer_preconfirm =
-    Setup.run_new_observer_node ~sc_rollup_node:None sandbox_preconfirm
+    Setup.run_new_observer_node
+      ~sc_rollup_node:None
+      ~sandbox:true
+      ~patch_config:(fun json ->
+        Evm_node.patch_config_fail_on_divergence
+          (preconfirmation_patch_config json))
+      sandbox_preconfirm
+      ()
   in
-  let* () = setup_experimental_feature sandbox_preconfirm observer_preconfirm in
+  let* _rpc =
+    connect_observer_to_rpc
+      ~sandbox:sandbox_preconfirm
+      ~observer:observer_preconfirm
+  in
   let* rpc_observer_node_preconfirm =
     run_new_rpc_endpoint observer_preconfirm
   in
@@ -298,11 +274,13 @@ let test_multiple_transactions_comparison () =
 
 let test_eth_send_raw_transaction_sync_rpc_multiple_transactions_per_block () =
   register_sandbox_with_observer
+    ~__FILE__
+    ~observer_patch_config:preconfirmation_patch_config
+    ~common_node_setup:(Evm_node.make_setup ~tx_queue_tx_per_addr_limit:20 ())
     ~tags:["evm"; "delayed_transaction"]
     ~title:"eth_sendRawTransactionSync with multiple transactions per block"
-    ~tx_queue_tx_per_addr_limit:20
   @@ fun {sandbox; observer} ->
-  let* () = setup_experimental_feature sandbox observer in
+  let* _rpc = connect_observer_to_rpc ~sandbox ~observer in
   let* gas_price = Rpc.get_gas_price sandbox in
   let nonce_counter = ref 0 in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -374,10 +352,12 @@ let test_eth_send_raw_transaction_sync_rpc_multiple_transactions_per_block () =
 
 let test_eth_send_raw_transaction_sync_rpc_error_propagated () =
   register_sandbox_with_observer
+    ~__FILE__
+    ~observer_patch_config:preconfirmation_patch_config
     ~tags:["evm"; "delayed_transaction"]
     ~title:"eth_sendRawTransactionSync error propagation"
   @@ fun {sandbox; observer} ->
-  let* () = setup_experimental_feature sandbox observer in
+  let* _rpc = connect_observer_to_rpc ~sandbox ~observer in
   let* gas_price = Rpc.get_gas_price sandbox in
   let nonce = 1 in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -417,10 +397,12 @@ let test_eth_send_raw_transaction_sync_rpc_error_propagated () =
 
 let test_eth_send_raw_transaction_sync_rpc_timeouts () =
   register_sandbox_with_observer
+    ~__FILE__
+    ~observer_patch_config:preconfirmation_patch_config
     ~tags:["evm"; "delayed_transaction"]
     ~title:"eth_sendRawTransactionSync timeouts"
   @@ fun {sandbox; observer} ->
-  let* () = setup_experimental_feature sandbox observer in
+  let* _rpc = connect_observer_to_rpc ~sandbox ~observer in
   let* gas_price = Rpc.get_gas_price sandbox in
   let sender = Eth_account.bootstrap_accounts.(0) in
   let receiver = Eth_account.bootstrap_accounts.(1) in

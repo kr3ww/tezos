@@ -391,7 +391,11 @@ let init_etherlink_operator_setup cloud ~data_dir ~external_rpc ~network
           }
     | Observer evm_node_endpoint ->
         Evm_node.Observer
-          {rollup_node_endpoint = Some rollup_node_endpoint; evm_node_endpoint}
+          {
+            rollup_node_endpoint = Some rollup_node_endpoint;
+            evm_node_endpoint;
+            sandbox = false;
+          }
   in
   let () = toplog "Init Etherlink: launching the EVM node" in
   let* evm_node =
@@ -529,6 +533,7 @@ let init_etherlink_producer_setup operator name ~node_p2p_endpoint ~rpc_external
       {
         rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
         evm_node_endpoint;
+        sandbox = false;
       }
   in
   let () = toplog "Init Etherlink: init producer %s" name in

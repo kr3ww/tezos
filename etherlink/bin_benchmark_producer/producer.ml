@@ -34,10 +34,13 @@ let register ~title ~registered ~tx_per_call =
   let account = Eth_account.bootstrap_accounts.(0) in
   let* sequencer =
     init_sequencer_sandbox
-      ~tx_queue_max_size:100_000
-      ~tx_queue_max_lifespan:100_000
-      ~tx_queue_tx_per_addr_limit:100_000
-      ~da_fee_per_byte
+      ~node_setup:
+        (Evm_node.make_setup
+           ~tx_queue_max_size:100_000
+           ~tx_queue_max_lifespan:100_000
+           ~tx_queue_tx_per_addr_limit:100_000
+           ())
+      ~kernel_setup:(Evm_node.make_kernel_setup ~da_fee_per_byte ())
       ()
   in
   let*@ v = Rpc.tez_kernelVersion sequencer in

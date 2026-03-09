@@ -38,7 +38,11 @@ let register ?genesis_timestamp ?(history_mode = Evm_node.Rolling 5) ~title
   @@ fun () ->
   let patch_config = Evm_node.patch_config_with_experimental_feature () in
   let* sequencer =
-    init_sequencer_sandbox ?genesis_timestamp ~history_mode ~patch_config ()
+    init_sequencer_sandbox
+      ?genesis_timestamp
+      ~node_setup:(Evm_node.make_setup ~history_mode ())
+      ~patch_config
+      ()
   in
   f sequencer
 

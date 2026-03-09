@@ -485,6 +485,7 @@ let test_observer_reset =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint invalid_sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -503,6 +504,7 @@ let test_observer_reset =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint invalid_sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -2453,6 +2455,7 @@ let test_init_from_rollup_node_with_delayed_inbox =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -2596,7 +2599,7 @@ let test_observer_applies_blueprint_from_rpc_node =
 
   let* rpc_node = run_new_rpc_endpoint sequencer_node in
   let* observer_node =
-    run_new_observer_node ~sc_rollup_node:(Some sc_rollup_node) rpc_node
+    run_new_observer_node ~sc_rollup_node:(Some sc_rollup_node) rpc_node ()
   in
 
   let* _ = Evm_node.wait_for_blueprint_applied observer_node levels_to_wait
@@ -2723,6 +2726,7 @@ let test_get_balance_block_param =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -2818,6 +2822,7 @@ let test_get_block_by_number_block_param =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -5857,6 +5862,7 @@ let test_sequencer_upgrade =
            {
              rollup_node_endpoint = None;
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -6315,6 +6321,7 @@ let test_duplicate_sequencer_upgrade =
            {
              rollup_node_endpoint = None;
              evm_node_endpoint = Evm_node.endpoint new_sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -6400,7 +6407,11 @@ let test_sequencer_diverge =
 
   (* We start a new observer for the new sequencer and wait for it to catch-up *)
   let* observer_bis =
-    run_new_observer_node ~sc_rollup_node:(Some sc_rollup_node) sequencer_bis
+    run_new_observer_node
+      ~sc_rollup_node:(Some sc_rollup_node)
+      ~patch_config:Evm_node.patch_config_fail_on_divergence
+      sequencer_bis
+      ()
   in
   let* () = Evm_node.wait_for_blueprint_applied observer_bis 4 in
 
@@ -7162,7 +7173,8 @@ let test_preimages_endpoint =
   (* Prepares the observer without [preimages-dir], to force the use of
      preimages endpoint. *)
   let observer_mode evm_node_endpoint =
-    Evm_node.Observer {rollup_node_endpoint = None; evm_node_endpoint}
+    Evm_node.Observer
+      {rollup_node_endpoint = None; evm_node_endpoint; sandbox = false}
   in
   let new_observer =
     Evm_node.create ~mode:(observer_mode (Evm_node.endpoint new_sequencer)) ()
@@ -9891,9 +9903,12 @@ let test_finalized_view =
   @@ fun {sc_rollup_node; client; sequencer; _} _protocol ->
   let* finalized_observer =
     run_new_observer_node
-      ~finalized_view:true
       ~sc_rollup_node:(Some sc_rollup_node)
+      ~patch_config:(fun json ->
+        json |> Evm_node.patch_config_finalized_view
+        |> Evm_node.patch_config_fail_on_divergence)
       sequencer
+      ()
   in
   let p = Evm_node.wait_for_blueprint_applied finalized_observer 4 in
   (* Produce a few EVM blocks *)
@@ -9972,9 +9987,12 @@ let test_finalized_view_forward_txn =
   (* Start a observer node with --finalized-view enabled *)
   let* finalized_observer =
     run_new_observer_node
-      ~finalized_view:true
       ~sc_rollup_node:(Some sc_rollup_node)
+      ~patch_config:(fun json ->
+        json |> Evm_node.patch_config_finalized_view
+        |> Evm_node.patch_config_fail_on_divergence)
       sequencer
+      ()
   in
   let* () = Evm_node.wait_for_blueprint_applied finalized_observer 0 in
 
@@ -10335,7 +10353,7 @@ let test_relay_restricted_rpcs =
 
 let test_batch_eth_send_raw_transaction_sync_rpc () =
   register_sandbox_with_observer
-    ~patch_config:
+    ~sandbox_patch_config:
       (Evm_node.patch_config_with_experimental_feature
          ~preconfirmation_stream_enabled:true
          ())
@@ -10849,7 +10867,7 @@ let test_websocket_max_message_length () =
     ~tags:["evm"; "rpc"; "websocket"; "max"]
     ~title:"Websocket server does not accept messages larger than maximum"
     ~patch_config
-    ~websockets:true
+    ~node_setup:(Evm_node.make_setup ~websockets:true ())
   @@ fun sequencer ->
   let* websocket = Evm_node.open_websocket sequencer in
   let shutdown =
@@ -10907,7 +10925,7 @@ let test_websocket_rate_limit strategy =
     ~tags:["evm"; "rpc"; "websocket"; "rate_limit"; strategy_str]
     ~title:(sf "Websocket server limits rate of messages (%s)" strategy_str)
     ~patch_config
-    ~websockets:true
+    ~node_setup:(Evm_node.make_setup ~websockets:true ())
   @@ fun sequencer ->
   let* websocket = Evm_node.open_websocket sequencer in
   let*@ _ = produce_block sequencer in
@@ -11008,7 +11026,7 @@ let test_websocket_frames_rate_limit () =
     ~tags:["evm"; "rpc"; "websocket"; "rate_limit"; "frames"]
     ~title:"Websocket server limits rate of frames"
     ~patch_config
-    ~websockets:true
+    ~node_setup:(Evm_node.make_setup ~websockets:true ())
   @@ fun sequencer ->
   let* websocket = Evm_node.open_websocket sequencer in
   let*@ _ = produce_block sequencer in
@@ -11063,7 +11081,7 @@ let test_websocket_heartbeat_monitoring () =
     ~tags:["evm"; "rpc"; "websocket"; "monitoring"]
     ~title:"Websocket server closes connection when client unresponsive"
     ~patch_config
-    ~websockets:true
+    ~node_setup:(Evm_node.make_setup ~websockets:true ())
   @@ fun sequencer ->
   let ws_connection_established =
     Evm_node.wait_for sequencer "websocket_starting.v0" @@ fun _json -> Some ()
@@ -11109,10 +11127,10 @@ let test_websocket_newPendingTransactions_event =
   @@ fun {sequencer; sc_rollup_node; _} _protocol ->
   let* observer =
     run_new_observer_node
-      ~finalized_view:false
       ~sc_rollup_node:(Some sc_rollup_node)
-      ~websockets:true
       sequencer
+      ~node_setup:(Evm_node.make_setup ~websockets:true ())
+      ()
   in
   let* rpc_node = run_new_rpc_endpoint sequencer in
   let sender = Eth_account.bootstrap_accounts.(0) in
@@ -12599,6 +12617,7 @@ let test_observer_init_from_snapshot =
            {
              rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
              evm_node_endpoint = Evm_node.endpoint sequencer;
+             sandbox = false;
            })
       ()
   in
@@ -13098,7 +13117,7 @@ let test_fa_deposit_and_withdrawals_events =
 let test_block_producer_validation () =
   register_sandbox_with_observer
   (* Disable preconfirmations because transaction are rejected before the block production when IC are enabled *)
-    ~patch_config:
+    ~sandbox_patch_config:
       (Evm_node.patch_config_with_experimental_feature
          ~preconfirmation_stream_enabled:false
          ())
@@ -13215,11 +13234,16 @@ let test_block_producer_validation () =
 
 let test_observer_divergence_fallback_on_instant_confirmations () =
   register_sandbox_with_observer
-    ~fail_on_divergence:false
-    ~patch_config:
+    ~sandbox_patch_config:
       (Evm_node.patch_config_with_experimental_feature
          ~preconfirmation_stream_enabled:true
          ())
+    ~observer_patch_config:(fun json ->
+      json
+      |> Evm_node.patch_config_with_experimental_feature
+           ~preconfirmation_stream_enabled:true
+           ()
+      |> Evm_node.patch_config_fail_on_divergence ~fail_on_divergence:false)
     ~__FILE__
     ~tags:["observer"; "divergence"; "fallback"; "instant_confirmations"]
     ~title:
@@ -14808,7 +14832,7 @@ let test_evm_events_cleanup () =
 let test_locked_tx_queue_timestamp () =
   register_sandbox_with_observer
     ~genesis_timestamp
-    ~patch_config:
+    ~sandbox_patch_config:
       (Evm_node.patch_config_with_experimental_feature
          ~preconfirmation_stream_enabled:true
          ())

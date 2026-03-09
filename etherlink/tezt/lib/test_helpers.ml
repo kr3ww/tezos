@@ -585,59 +585,33 @@ let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
   in
   return withdrawal_level
 
-let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
-    ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
-    ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ?history_mode
-    ?patch_config ?websockets ?(kernel = Kernel.Latest) ?evm_version
-    ?(eth_bootstrap_accounts =
-      List.map
-        (fun account -> account.Eth_account.address)
-        (Array.to_list Eth_account.bootstrap_accounts))
-    ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?(sequencer_keys = []) ?with_runtimes () =
-  let patch_config =
-    Option.map
-      (fun input_patch json ->
-        json
-        |> Evm_node.patch_config_with_experimental_feature
-             ~preconfirmation_stream_enabled:true
-             ()
-        |> input_patch)
-      patch_config
-  in
+let init_sequencer_sandbox ?(kernel_setup = Evm_node.make_kernel_setup ())
+    ?(node_setup = Evm_node.make_setup ())
+    ?(patch_config =
+      Evm_node.patch_config_with_experimental_feature
+        ~preconfirmation_stream_enabled:true
+        ()) ?genesis_timestamp ?(sequencer_keys = []) () =
+  let _tag, kernel_use = Kernel.to_uses_and_tags kernel_setup.kernel in
   let wallet_dir = Temp.dir "wallet" in
+  let preimages_dir =
+    Option.value node_setup.preimages_dir ~default:(Temp.dir "wasm_2_0_0")
+  in
   let output_config = Temp.file "config.yaml" in
-  let preimages_dir = Temp.dir "wasm_2_0_0" in
-  let tez_bootstrap_accounts =
-    (* tezos bootstrap accounts only relevant if tezos runtime is activated *)
-    if not Tezosx_runtime.(mem Tezos with_runtimes) then []
-    else tez_bootstrap_accounts
-  in
-  let kernel_setup =
-    Evm_node.make_kernel_setup
-      ?maximum_gas_per_transaction
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
-      ~eth_bootstrap_accounts
-      ~tez_bootstrap_accounts
-      ?evm_version
-      ?with_runtimes
-      ?kernel_compat:(Kernel.name_of kernel)
-      ?sequencer:
-        (Option.map (fun k -> k.Account.public_key)
-        @@ List.nth_opt sequencer_keys 0)
-      ()
-  in
   let*! () =
     Evm_node.make_kernel_installer_config kernel_setup ~output:output_config ()
   in
-  let _tag, uses = Kernel.to_uses_and_tags kernel in
   let* {output; _} =
     Sc_rollup_helpers.prepare_installer_kernel
       ~preimages_dir
       ~config:(`Path output_config)
-      uses
+      kernel_use
+  in
+  let node_setup =
+    {
+      node_setup with
+      initial_kernel = Some output;
+      preimages_dir = Some preimages_dir;
+    }
   in
   let () = Account.write Constant.all_secret_keys ~base_dir:wallet_dir in
   let sequencer_config : Evm_node.sequencer_config =
@@ -660,18 +634,7 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
             sequencer_keys;
       }
   in
-  let node_setup =
-    Evm_node.make_setup
-      ?history_mode
-      ?websockets
-      ~initial_kernel:output
-      ~preimages_dir
-      ?tx_queue_max_lifespan
-      ?tx_queue_max_size
-      ?tx_queue_tx_per_addr_limit
-      ()
-  in
-  Evm_node.init ~node_setup ?patch_config ~mode:sequencer_mode ()
+  Evm_node.init ~node_setup ~patch_config ~mode:sequencer_mode ()
 
 (* Send the transaction but doesn't wait to be mined and does not
    produce a block after sending the transaction. *)
@@ -760,17 +723,17 @@ let produce_block_and_wait_for ?timestamp ~sequencer n =
   and* () = Evm_node.wait_for_blueprint_applied sequencer n in
   return ()
 
-let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel
-    ?tx_queue_tx_per_addr_limit ~title ?tez_bootstrap_accounts ?set_account_code
-    ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags ?patch_config ?websockets
-    ?sequencer_keys ?with_runtimes body =
+let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel_setup ?node_setup
+    ?genesis_timestamp ?sequencer_keys ~title ~tags ?patch_config body =
+  let kernel_setup =
+    Option.value ~default:(Evm_node.make_kernel_setup ()) kernel_setup
+  in
+  let kernel = kernel_setup.Evm_node.kernel in
+  let tag_kernel = Kernel.to_uses_and_tags kernel |> fst in
   Test.register
     ~__FILE__
     ~title
-    ~tags:
-      (tags
-      @ (Option.map (fun k -> Kernel.to_uses_and_tags k |> fst) kernel
-        |> Option.to_list))
+    ~tags:(tags @ [tag_kernel; "sandbox"])
     ~uses_admin_client:
       (* using the client requires to use the admin client *)
       uses_client
@@ -785,35 +748,40 @@ let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel
   @@ fun () ->
   let* sequencer =
     init_sequencer_sandbox
-      ?kernel
-      ?tx_queue_tx_per_addr_limit
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
+      ~kernel_setup
+      ?node_setup
       ?patch_config
-      ?websockets
+      ?genesis_timestamp
       ?sequencer_keys
-      ?tez_bootstrap_accounts
-      ?with_runtimes
       ()
   in
   body sequencer
 
 type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 
-let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
-    ?tx_queue_tx_per_addr_limit ~title ?eth_bootstrap_accounts
-    ?tez_bootstrap_accounts ?set_account_code ?da_fee_per_byte
-    ?minimum_base_fee_per_gas ~tags ?patch_config ?fail_on_divergence
-    ?websockets ?genesis_timestamp ?(sequencer_keys = [Constant.bootstrap1])
-    ?with_runtimes body =
+let register_sandbox_with_observer ~__FILE__ ?(uses_client = false)
+    ?(kernel_setup = Evm_node.make_kernel_setup ()) ?common_node_setup
+    ?genesis_timestamp ?sequencer_keys ?sandbox_patch_config
+    ?(observer_patch_config =
+      Evm_node.(
+        fun json ->
+          patch_config_fail_on_divergence ~fail_on_divergence:true json
+          |> patch_config_with_experimental_feature
+               ~preconfirmation_stream_enabled:true
+               ())) ?(sandbox_overwrite_setup = Fun.id)
+    ?(observer_overwrite_setup =
+      fun common_setup ->
+        Evm_node.make_setup
+          ?initial_kernel:common_setup.Evm_node.initial_kernel
+          ?preimages_dir:common_setup.preimages_dir
+          ()) ~title ~tags body =
+  let tag_kernel, kernel_use =
+    Kernel.to_uses_and_tags kernel_setup.Evm_node.kernel
+  in
   Test.register
     ~__FILE__
     ~title
-    ~tags:
-      (tags
-      @ (Option.map (fun k -> Kernel.to_uses_and_tags k |> fst) kernel
-        |> Option.to_list))
+    ~tags:(tags @ [tag_kernel; "sandbox"])
     ~uses_admin_client:
       (* using the client requires to use the admin client *)
       uses_client
@@ -824,29 +792,40 @@ let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
         Constant.octez_evm_node;
         Constant.WASM.evm_kernel;
         Constant.smart_rollup_installer;
+        kernel_use;
       ]
   @@ fun () ->
+  (* Evaluate common_node_setup at runtime so that fresh_name()
+     counter values do not collide with names produced later in
+     the same test. *)
+  let common_node_setup =
+    Option.value ~default:(Evm_node.make_setup ()) common_node_setup
+  in
   let* sandbox =
     init_sequencer_sandbox
-      ?kernel
-      ?tx_queue_tx_per_addr_limit
-      ?set_account_code
-      ?da_fee_per_byte
-      ?minimum_base_fee_per_gas
-      ?patch_config
-      ?websockets
+      ~kernel_setup
+      ~node_setup:(sandbox_overwrite_setup common_node_setup)
+      ?patch_config:sandbox_patch_config
       ?genesis_timestamp
-      ?with_runtimes
-      ?eth_bootstrap_accounts
-      ?tez_bootstrap_accounts
-      ~sequencer_keys
+      ?sequencer_keys
       ()
+  in
+  let observer_setup =
+    let setup = observer_overwrite_setup common_node_setup in
+    Evm_node.
+      {
+        setup with
+        initial_kernel = Evm_node.initial_kernel sandbox;
+        preimages_dir = Some (Evm_node.preimages_dir sandbox);
+      }
   in
   let* observer =
     Setup.run_new_observer_node
-      ?patch_config
-      ?fail_on_divergence
       ~sc_rollup_node:None
+      ~patch_config:observer_patch_config
+      ~sandbox:true
       sandbox
+      ~node_setup:observer_setup
+      ()
   in
   body {sandbox; observer}

@@ -30,23 +30,32 @@ module Setup = struct
     Test_helpers.register_sandbox
       ~__FILE__
       ?uses_client
-      ?tez_bootstrap_accounts
-      ~kernel:Latest
+      ~kernel_setup:
+        (Evm_node.make_kernel_setup
+           ~kernel:Latest
+           ?tez_bootstrap_accounts
+           ~with_runtimes
+           ())
       ~title
       ~tags:(["tezosx"] @ runtime_tags with_runtimes @ tags)
-      ~with_runtimes
 
   let register_sandbox_with_oberver_test ?uses_client ~title ~tags
-      ~with_runtimes ?eth_bootstrap_accounts ?tez_bootstrap_accounts =
+      ~with_runtimes ?eth_bootstrap_accounts ?tez_bootstrap_accounts
+      ?(sandbox_patch_config = Fun.id) =
     Test_helpers.register_sandbox_with_observer
       ~__FILE__
       ?uses_client
-      ?eth_bootstrap_accounts
-      ?tez_bootstrap_accounts
-      ~kernel:Latest
+      ~sequencer_keys:[Constant.bootstrap1]
+      ~sandbox_patch_config
+      ~kernel_setup:
+        (Evm_node.make_kernel_setup
+           ~kernel:Latest
+           ?eth_bootstrap_accounts
+           ?tez_bootstrap_accounts
+           ~with_runtimes
+           ())
       ~title
       ~tags:(["tezosx"] @ runtime_tags with_runtimes @ tags)
-      ~with_runtimes
 
   let register_fullstack_test ~title ~tags ~with_runtimes
       ?tez_bootstrap_accounts =
@@ -2216,7 +2225,7 @@ let test_instant_confirmations ~runtime () =
     ~tez_bootstrap_accounts:[Constant.bootstrap1]
     ~eth_bootstrap_accounts:[Eth_account.bootstrap_accounts.(0).address]
     ~genesis_timestamp:Test_helpers.genesis_timestamp
-    ~patch_config:
+    ~sandbox_patch_config:
       (Evm_node.patch_config_with_experimental_feature
          ~preconfirmation_stream_enabled:true
          ())
@@ -2226,9 +2235,13 @@ let test_instant_confirmations ~runtime () =
   let* sandbox_no_ic =
     Test_helpers.init_sequencer_sandbox
       ~genesis_timestamp:Test_helpers.genesis_timestamp
-      ~with_runtimes:[runtime]
-      ~tez_bootstrap_accounts:[Constant.bootstrap1]
-      ~eth_bootstrap_accounts:[Eth_account.bootstrap_accounts.(0).address]
+      ~patch_config:Fun.id
+      ~kernel_setup:
+        (Evm_node.make_kernel_setup
+           ~with_runtimes:[runtime]
+           ~tez_bootstrap_accounts:[Constant.bootstrap1]
+           ~eth_bootstrap_accounts:[Eth_account.bootstrap_accounts.(0).address]
+           ())
       ~sequencer_keys:[Constant.bootstrap1]
       ()
   in

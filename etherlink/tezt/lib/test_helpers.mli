@@ -293,26 +293,14 @@ val find_and_execute_withdrawal :
   int Lwt.t
 
 (** Runs a sequencer in mode sandbox, with no connection needed to a
-    rollup node. Will setup bootstrap accounts by default, for activated
-    runtimes (EVM is always active). *)
+    rollup node. Bootstrap accounts are provided by the [kernel_setup]
+    (see {!Evm_node.make_kernel_setup} for defaults). *)
 val init_sequencer_sandbox :
-  ?maximum_gas_per_transaction:int64 ->
-  ?genesis_timestamp:Client.timestamp ->
-  ?tx_queue_max_lifespan:int ->
-  ?tx_queue_max_size:int ->
-  ?tx_queue_tx_per_addr_limit:int ->
-  ?set_account_code:(string * string) list ->
-  ?da_fee_per_byte:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
-  ?history_mode:Evm_node.history_mode ->
+  ?kernel_setup:Evm_node.kernel_setup ->
+  ?node_setup:Evm_node.node_setup ->
   ?patch_config:(JSON.t -> JSON.t) ->
-  ?websockets:bool ->
-  ?kernel:Kernel.t ->
-  ?evm_version:Evm_version.t ->
-  ?eth_bootstrap_accounts:string list ->
-  ?tez_bootstrap_accounts:Account.key list ->
+  ?genesis_timestamp:Client.timestamp ->
   ?sequencer_keys:Account.key list ->
-  ?with_runtimes:Tezosx_runtime.t list ->
   unit ->
   Evm_node.t Lwt.t
 
@@ -363,43 +351,55 @@ val check_operations :
 val produce_block_and_wait_for :
   ?timestamp:string -> sequencer:Evm_node.t -> int -> unit Lwt.t
 
+(** [register_sandbox] registers a test that starts a single EVM node
+    in sandbox mode (sequencer without L1). The test body receives the
+    sandbox sequencer node. *)
 val register_sandbox :
   __FILE__:string ->
   ?uses_client:bool ->
-  ?kernel:Kernel.t ->
-  ?tx_queue_tx_per_addr_limit:int ->
+  ?kernel_setup:Evm_node.kernel_setup ->
+  ?node_setup:Evm_node.node_setup ->
+  ?genesis_timestamp:Client.timestamp ->
+  ?sequencer_keys:Account.key list ->
   title:string ->
-  ?tez_bootstrap_accounts:Account.key list ->
-  ?set_account_code:(string * string) list ->
-  ?da_fee_per_byte:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
   tags:string list ->
   ?patch_config:(JSON.t -> JSON.t) ->
-  ?websockets:bool ->
-  ?sequencer_keys:Account.key list ->
-  ?with_runtimes:Tezosx_runtime.t list ->
   (Evm_node.t -> unit Lwt.t) ->
   unit
 
 type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 
+(** [register_sandbox_with_observer] registers a test that starts a
+    sandbox sequencer and an observer following it.
+
+    [sandbox_patch_config] patches the configuration of the sandbox
+    sequencer.  When provided, {!init_sequencer_sandbox} composes it
+    with the preconfirmation stream setting.  When omitted, no
+    patch is applied and preconfirmation is not enabled on the
+    sequencer.
+
+    [observer_patch_config] patches the observer configuration.  It
+    defaults to {!Evm_node.patch_config_fail_on_divergence} composed
+    with {!Evm_node.patch_config_with_experimental_feature} enabling
+    the preconfirmation stream, so the observer always terminates on
+    divergence and receives preconfirmations unless explicitly
+    overridden.
+
+    [sandbox_overwrite_setup] and [observer_overwrite_setup] allow
+    overriding the [node_setup] derived from [common_node_setup] for
+    each node independently. *)
 val register_sandbox_with_observer :
   __FILE__:string ->
   ?uses_client:bool ->
-  ?kernel:Kernel.t ->
-  ?tx_queue_tx_per_addr_limit:int ->
-  title:string ->
-  ?eth_bootstrap_accounts:string list ->
-  ?tez_bootstrap_accounts:Account.key list ->
-  ?set_account_code:(string * string) list ->
-  ?da_fee_per_byte:Wei.t ->
-  ?minimum_base_fee_per_gas:Wei.t ->
-  tags:string list ->
-  ?patch_config:(JSON.t -> JSON.t) ->
-  ?fail_on_divergence:bool ->
-  ?websockets:bool ->
+  ?kernel_setup:Evm_node.kernel_setup ->
+  ?common_node_setup:Evm_node.node_setup ->
   ?genesis_timestamp:Client.timestamp ->
   ?sequencer_keys:Account.key list ->
-  ?with_runtimes:Tezosx_runtime.t list ->
+  ?sandbox_patch_config:(JSON.t -> JSON.t) ->
+  ?observer_patch_config:(JSON.t -> JSON.t) ->
+  ?sandbox_overwrite_setup:(Evm_node.node_setup -> Evm_node.node_setup) ->
+  ?observer_overwrite_setup:(Evm_node.node_setup -> Evm_node.node_setup) ->
+  title:string ->
+  tags:string list ->
   (sandbox_test -> unit Lwt.t) ->
   unit

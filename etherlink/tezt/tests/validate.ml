@@ -16,9 +16,12 @@ let tag = function
   | Eip1559 -> "Eip1559"
   | Eip2930 -> "Eip2930"
 
-let register ?maximum_gas_per_transaction ?set_account_code ?da_fee_per_byte
-    ?(kernels = [Kernel.Latest; Mainnet]) ?minimum_base_fee_per_gas ~title ~tags
-    f tx_types =
+let register ?kernel_setup ?(kernels = [Kernel.Latest; Mainnet]) ~title ~tags f
+    tx_types =
+  (* Note: the [kernel] field in [kernel_setup] is overridden by each
+     kernel in [kernels]. Use [kernel_setup] only for non-kernel fields
+     (da_fee_per_byte, set_account_code, minimum_base_fee_per_gas,
+     maximum_gas_per_transaction…). *)
   List.iter
     (fun kernel ->
       List.iter
@@ -43,13 +46,15 @@ let register ?maximum_gas_per_transaction ?set_account_code ?da_fee_per_byte
           let patch_config =
             Evm_node.patch_config_with_experimental_feature ()
           in
+          let kernel_setup =
+            match kernel_setup with
+            | Some kernel_setup -> {kernel_setup with Evm_node.kernel}
+            | None -> Evm_node.make_kernel_setup ~kernel ()
+          in
           let* sequencer =
             init_sequencer_sandbox
-              ?maximum_gas_per_transaction
-              ?set_account_code
-              ?da_fee_per_byte
-              ?minimum_base_fee_per_gas
-              ~kernel
+              ~kernel_setup
+              ~node_setup:(Evm_node.make_setup ())
               ~patch_config
               ()
           in
@@ -434,8 +439,11 @@ let test_validate_pay_for_fees =
 
 let test_validate_pay_for_fees_max_fee_per_gas =
   register
-    ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
-    ~minimum_base_fee_per_gas:(Wei.of_string "2_000")
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
+         ~minimum_base_fee_per_gas:(Wei.of_string "2_000")
+         ())
     ~title:"DA fees computation with max fee per gas"
     ~tags:["pay_for_fees"; "da_fees"]
   @@ fun _kernel sequencer tx_type ->
@@ -475,7 +483,10 @@ let test_validate_pay_for_fees_max_fee_per_gas =
 
 let test_validate_gas_limit_above_the_maximum =
   register
-    ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
+         ())
     ~title:"Validate gas limit above the maximum"
     ~tags:["gas_limit"]
   @@ fun _ sequencer tx_type ->
@@ -534,8 +545,11 @@ let test_validate_gas_limit_above_the_maximum =
 let test_validate_custom_gas_limit_less_than_maximum_gas_per_transaction =
   let maximum_gas_per_transaction = 21001L in
   register
-    ~maximum_gas_per_transaction
-    ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~maximum_gas_per_transaction
+         ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
+         ())
     ~title:
       "Validate custom gas limit lower than the maximum gas per transaction"
     ~tags:["gas_limit"; "maximum_gas_per_transaction"]
@@ -592,7 +606,10 @@ let test_validate_custom_gas_limit_less_than_maximum_gas_per_transaction =
 
 let test_validate_gas_limit =
   register
-    ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~da_fee_per_byte:(Wei.of_string "4_000_000_000_000")
+         ())
     ~title:"Validate gas limit"
     ~tags:["da_fee"; "gas_limit"]
   @@ fun _kernel sequencer tx_type ->
@@ -655,7 +672,10 @@ let test_validate_gas_limit =
 let test_sender_is_not_contract =
   let source = Eth_account.bootstrap_accounts.(0) in
   register
-    ~set_account_code:[(source.address, "6080")]
+    ~kernel_setup:
+      (Evm_node.make_kernel_setup
+         ~set_account_code:[(source.address, "6080")]
+         ())
     ~title:"Sender must not be a contract"
     ~tags:["sender_contract"]
   @@ fun _kernel sequencer tx_type ->
@@ -728,7 +748,7 @@ let test_base_gas_cost =
 
 let test_validate_calldata_cost =
   register
-    ~da_fee_per_byte:Wei.zero
+    ~kernel_setup:(Evm_node.make_kernel_setup ~da_fee_per_byte:Wei.zero ())
     ~title:"Validate that gas limit validation covers calldata cost"
     ~tags:["calldata_cost"; "gas_limit"]
   @@ fun _kernel sequencer tx_type ->
