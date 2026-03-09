@@ -427,6 +427,26 @@ let execute_single_transaction ~data_dir ~pool ~native_execution ~config
            stored"
   else return (L2_types.Tezos, evm_state)
 
+let execute_entrypoint ~data_dir ~pool ~native_execution ~config evm_state
+    ~input_path ~input ~output_path ~entrypoint =
+  let open Lwt_result_syntax in
+  let*! evm_state = modify ~key:input_path ~value:input evm_state in
+  let* evm_state =
+    execute
+      ~pool
+      ~native_execution
+      ~data_dir
+      ~config
+      ~wasm_entrypoint:entrypoint
+      evm_state
+      (`Inbox [])
+  in
+  let*! read_res = inspect evm_state output_path in
+  match read_res with
+  | Some bytes -> return (bytes, evm_state)
+  | None ->
+      failwith "No value found at the entrypoint output path %s" output_path
+
 let retrieve_block_at_root ~chain_family ~root evm_state =
   let open Lwt_result_syntax in
   let* storage_version = storage_version evm_state in
