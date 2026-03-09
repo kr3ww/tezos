@@ -407,10 +407,16 @@ let make (ctxt : Evm_ro_context.t) =
       let* number = shell_block_param_to_block_number block in
       Evm_ro_context.tezosx_nth_block_hash ctxt (Z.of_int32 number)
 
-    let simulate_operation ~chain_id:_ ~skip_signature op hash _block =
+    let simulate_operation ~chain_id ~skip_signature op hash _block =
+      let open Lwt_result_syntax in
+      let* state = Evm_ro_context.get_state ctxt ~block:(Block_parameter Latest) () in
+      let read p = Evm_ro_context.read_state state p in
       Simulator.TezosX.simulate_operation
         ctxt
+        ~chain_id
         ~skip_signature
+        ~read
+        ~data_model:Tezlink_durable_storage.Rlp
         op
         hash
         (Block_parameter Latest)
