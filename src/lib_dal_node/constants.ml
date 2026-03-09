@@ -130,3 +130,8 @@ let time_to_join_new_topics_in_levels ~minimal_block_delay =
    shards for about 10 minutes. 150 blocks is 10 minutes on Ghostnet, 20 minutes
    on Mainnet. *)
 let shard_retention_period_in_levels = 150
+
+(* Buffer size in bytes for streaming large files (e.g., SQLite databases) to
+   tar archives during snapshot export. 64KB provides a good balance between
+   memory usage and I/O efficiency. *)
+let snapshot_tar_streaming_buffer_size = 64 * 1024

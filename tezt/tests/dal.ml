@@ -2637,8 +2637,9 @@ let verify_filtered_out_slots_absent dal_node_source dal_node_target tests_error
 
     When not provided, filter options default to no filtering. *)
 let check_snapshot_variation ~operators ~name ~published ~upper_bound_exported
-    ~stop ?(import_steps = [("single", (None, None, None, None, None, None))])
-    node dal_node =
+    ~stop ?(compress = false)
+    ?(import_steps = [("single", (None, None, None, None, None, None))]) node
+    dal_node =
   (* Create a fresh DAL node for all imports *)
   let fresh_dal_node = Dal_node.create ~node () in
   let* () = Dal_node.init_config ~operator_profiles:operators fresh_dal_node in
@@ -2679,6 +2680,7 @@ let check_snapshot_variation ~operators ~name ~published ~upper_bound_exported
     let snapshot_file = Temp.file ("snapshot-" ^ name ^ "-" ^ step_name) in
     let* () =
       Dal_node.snapshot_export
+        ~compress
         ~min_published_level:export_min
         ~max_published_level:export_max
         ?slots:slots_exp
@@ -2749,8 +2751,8 @@ let check_snapshot_variation ~operators ~name ~published ~upper_bound_exported
   | _ -> Log.info "[%s] Multi-step import completed successfully" name) ;
   unit
 
-let test_dal_node_snapshot ~operators _protocol parameters cryptobox node client
-    dal_node =
+let test_dal_node_snapshot ~operators ?(compress = false) _protocol parameters
+    cryptobox node client dal_node =
   (* Publish slots once for all snapshot test variations *)
   let* start = Lwt.map succ (Node.get_level node) in
   let expected_exported_levels = 5 in
@@ -2801,6 +2803,7 @@ let test_dal_node_snapshot ~operators _protocol parameters cryptobox node client
       ~published
       ~upper_bound_exported
       ~stop
+      ~compress
       ~import_steps
       node
       dal_node
@@ -2885,8 +2888,8 @@ let test_dal_node_import_l1_snapshot _protocol parameters _cryptobox node client
     1. Data that was present before import remains present
     2. Newly imported data is correctly added
     3. Metadata (first_seen_level, last_processed_level) is properly merged *)
-let test_dal_node_snapshot_import_merging ~operators _protocol parameters
-    cryptobox node client dal_node =
+let test_dal_node_snapshot_import_merging ~operators ?(compress = false)
+    _protocol parameters cryptobox node client dal_node =
   (* Publish data across multiple levels to test multi-step import *)
   let* start = Lwt.map succ (Node.get_level node) in
   let total_levels = 9 in
@@ -2943,11 +2946,76 @@ let test_dal_node_snapshot_import_merging ~operators _protocol parameters
       ~published
       ~upper_bound_exported
       ~stop
+      ~compress
       ~import_steps
       node
       dal_node
   in
   unit
+
+(** Test that exporting a snapshot to a destination that already exists fails
+    with an appropriate error for both plain directory and tar formats. *)
+let test_dal_node_snapshot_overwrite_fails ~operators _protocol parameters
+    cryptobox node client dal_node =
+  let* start = Lwt.map succ (Node.get_level node) in
+  let stop =
+    start + 3 + parameters.Dal_common.Parameters.attestation_lag
+    + Tezos_dal_node_lib.Constants.validation_slack + 2
+  in
+  let* _published =
+    publish_and_bake
+      ~slots:operators
+      ~from_level:start
+      ~to_level:stop
+      parameters
+      cryptobox
+      node
+      client
+      dal_node
+  in
+  let endpoint = Node.as_rpc_endpoint node in
+  let min_published_level = Int32.of_int start in
+  let max_published_level = Int32.of_int stop in
+  (* Plain directory format: second export to existing destination should fail *)
+  let plain_dst = Temp.dir "dal-snapshot-overwrite-plain" in
+  let* () =
+    Dal_node.snapshot_export
+      ~min_published_level
+      ~max_published_level
+      ~endpoint
+      dal_node
+      plain_dst
+  in
+  let* () =
+    Process.check_error
+      ~msg:(rex "already exists")
+      (Dal_node.spawn_snapshot_export
+         ~min_published_level
+         ~max_published_level
+         ~endpoint
+         dal_node
+         plain_dst)
+  in
+  (* Tar format: second export to the same base path should fail *)
+  let tar_base = Temp.file "dal-snapshot-overwrite-tar" in
+  let* () =
+    Dal_node.snapshot_export
+      ~compress:true
+      ~min_published_level
+      ~max_published_level
+      ~endpoint
+      dal_node
+      tar_base
+  in
+  Process.check_error
+    ~msg:(rex "already exists")
+    (Dal_node.spawn_snapshot_export
+       ~compress:true
+       ~min_published_level
+       ~max_published_level
+       ~endpoint
+       dal_node
+       tar_base)
 
 let test_dal_node_startup =
   Protocol.register_test
@@ -13843,12 +13911,36 @@ let register ~protocols =
     test_no_redundant_dal_attestations
     (List.filter (fun p -> Protocol.number p >= 025) protocols) ;
   scenario_with_layer1_and_dal_nodes
+    ~tags:["snapshot"; "tar"]
+    ~operator_profiles:[0; 3]
+    ~l1_history_mode:(Custom Node.Archive)
+    ~history_mode:Full
+    "dal node snapshot export/import (tar)"
+    (test_dal_node_snapshot ~operators:[0; 3] ~compress:true)
+    protocols ;
+  scenario_with_layer1_and_dal_nodes
     ~tags:["snapshot"; "merge"]
     ~operator_profiles:[0; 3]
     ~l1_history_mode:(Custom Node.Archive)
     ~history_mode:Full
     "dal node snapshot import with merging into existing store"
     (test_dal_node_snapshot_import_merging ~operators:[0; 3])
+    protocols ;
+  scenario_with_layer1_and_dal_nodes
+    ~tags:["snapshot"; "merge"; "tar"]
+    ~operator_profiles:[0; 3]
+    ~l1_history_mode:(Custom Node.Archive)
+    ~history_mode:Full
+    "dal node snapshot import with merging into existing store (tar)"
+    (test_dal_node_snapshot_import_merging ~operators:[0; 3] ~compress:true)
+    protocols ;
+  scenario_with_layer1_and_dal_nodes
+    ~tags:["snapshot"; "overwrite"]
+    ~operator_profiles:[0; 3]
+    ~l1_history_mode:(Custom Node.Archive)
+    ~history_mode:Full
+    "dal node snapshot export to existing destination fails"
+    (test_dal_node_snapshot_overwrite_fails ~operators:[0; 3])
     protocols ;
 
   (* Tests with layer1 and dal nodes (with p2p/GS) *)
