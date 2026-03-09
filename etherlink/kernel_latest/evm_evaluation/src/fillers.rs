@@ -368,8 +368,11 @@ pub fn process(
         &report_key, test_name, tx_indices.data, tx_indices.gas, tx_indices.value
     );
 
+    let buffer = host.buffer();
+
     match status {
         TestResult::Success => {
+            write_out!(output_file, "{}", String::from_utf8(buffer).unwrap());
             report_map.entry(report_key).and_modify(|report_value| {
                 *report_value = ReportValue {
                     successes: report_value.successes + 1,
@@ -379,11 +382,7 @@ pub fn process(
         }
         TestResult::Failure => {
             if output.log {
-                write_out!(
-                    output_file,
-                    "{}",
-                    String::from_utf8(host.buffer.borrow_mut().to_vec()).unwrap()
-                );
+                write_out!(output_file, "{}", String::from_utf8(buffer).unwrap());
             }
             report_map.entry(report_key).and_modify(|report_value| {
                 *report_value = ReportValue {
