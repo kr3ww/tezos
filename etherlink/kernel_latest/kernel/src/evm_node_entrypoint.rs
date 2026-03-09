@@ -20,6 +20,11 @@ use tezos_smart_rollup_core::rollup_host::RollupHost;
 
 const DELAYED_INPUT_PATH: RefPath = RefPath::assert_from(b"/__delayed_input");
 
+const TEZOSX_SIMULATION_INPUT: RefPath =
+    RefPath::assert_from(b"/evm/world_state/tezosx_simulation/input");
+const TEZOSX_SIMULATION_RESULT: RefPath =
+    RefPath::assert_from(b"/evm/world_state/tezosx_simulation/result");
+
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
 pub extern "C" fn populate_delayed_inbox() {
@@ -121,5 +126,67 @@ where
         Err(err) => {
             log!(host, Error, "Error while assembling block: {:?}", err);
         }
+    }
+}
+
+#[cfg(target_arch = "wasm32")]
+#[no_mangle]
+pub extern "C" fn tezosx_simulate() {
+    let mut sdk_host = unsafe { RollupHost::new() };
+    tezosx_simulate_fn(&mut sdk_host);
+}
+
+#[allow(dead_code)]
+pub fn tezosx_simulate_fn<Host>(host: &mut Host)
+where
+    Host: tezos_smart_rollup_host::runtime::Runtime,
+{
+    let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
+    let input = match host.store_read_all(&TEZOSX_SIMULATION_INPUT) {
+        Ok(bytes) => {
+            if let Err(err) = host.store_delete(&TEZOSX_SIMULATION_INPUT) {
+                log!(
+                    host,
+                    Error,
+                    "Error deleting tezos simulation input: {:?}",
+                    err
+                );
+                return;
+            }
+            bytes
+        }
+        Err(err) => {
+            log!(
+                host,
+                Error,
+                "Error reading tezos simulation input: {:?}",
+                err
+            );
+            return;
+        }
+    };
+    // Scaffold: read check-signature flag (1 byte) + little-endian u64,
+    // compute successor, write back.
+    if input.len() != 9 {
+        log!(
+            host,
+            Error,
+            "Tezos simulation: expected 9 bytes, got {}",
+            input.len()
+        );
+        return;
+    }
+    let _check_signature = input[0] != 0;
+    let n = u64::from_le_bytes(input[1..9].try_into().unwrap());
+    let result = n.wrapping_add(1);
+    if let Err(err) =
+        host.store_write_all(&TEZOSX_SIMULATION_RESULT, &result.to_le_bytes())
+    {
+        log!(
+            host,
+            Error,
+            "Error writing tezos simulation result: {:?}",
+            err
+        );
     }
 }
