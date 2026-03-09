@@ -71,6 +71,22 @@ module Skip_list_cells : sig
     tzresult
     Lwt.t
 
+  (** [find_by_level_with_lag ?conn store ~published_level] retrieves the
+      tuples (cell * hash * slot_index * attestation_lag) for the given
+      published level, if any. The results are sorted in decreasing order
+      w.r.t. slot indices. *)
+  val find_by_level_with_lag :
+    ?conn:conn ->
+    t ->
+    published_level:int32 ->
+    (Dal_proto_types.Skip_list_cell.t
+    * Dal_proto_types.Skip_list_hash.t
+    * Types.slot_index
+    * int)
+    list
+    tzresult
+    Lwt.t
+
   (** [insert ?conn store ~attested_level values extract] inserts the given list
       of [values] associated to the given [attested_level] in the [store]. Any
       existing value is overridden. Uses the [conn] if provided (defaults to

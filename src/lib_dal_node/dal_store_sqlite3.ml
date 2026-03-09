@@ -204,6 +204,23 @@ module Skip_list_cells = struct
         ORDER BY s.slot_index DESC
       |sql}
 
+    let find_by_level_with_lag :
+        ( level,
+          Skip_list_cell.t * Skip_list_hash.t * int * int,
+          [`Zero | `One | `Many] )
+        t =
+      let open Caqti_type.Std in
+      published_level
+      ->* t4 skip_list_cell skip_list_hash dal_slot_index attestation_lag
+      @@ {sql|
+        SELECT c.cell, c.hash, s.slot_index, s.attestation_lag
+        FROM skip_list_cells AS c
+        JOIN skip_list_slots AS s
+        ON s.skip_list_cell_hash = c.hash
+        WHERE s.published_level = $1
+        ORDER BY s.slot_index DESC
+      |sql}
+
     let insert_skip_list_slot :
         (level * slot_index * int * Skip_list_hash.t, unit, [`Zero]) t =
       (t4 published_level dal_slot_index attestation_lag skip_list_hash ->. unit)
@@ -260,6 +277,10 @@ module Skip_list_cells = struct
   let find_by_level ?conn store ~published_level =
     with_connection store conn @@ fun conn ->
     Sqlite.Db.collect_list conn Q.find_by_level published_level
+
+  let find_by_level_with_lag ?conn store ~published_level =
+    with_connection store conn @@ fun conn ->
+    Sqlite.Db.collect_list conn Q.find_by_level_with_lag published_level
 
   let remove ?conn store ~published_level =
     let open Lwt_result_syntax in
