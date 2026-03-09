@@ -288,8 +288,8 @@ fn build_http_request(
 /// `timestamp` is a Unix timestamp in seconds (must be non-negative).
 fn inject_context_headers_raw(
     headers: &mut http::HeaderMap,
-    sender_alias: &[u8],
-    source_alias: &[u8],
+    sender_alias: &str,
+    source_alias: &str,
     amount: U256,
     gas_limit: u64,
     timestamp: u64,
@@ -300,14 +300,8 @@ fn inject_context_headers_raw(
             TransferError::GatewayError(format!("invalid header value: {e}"))
         })
     };
-    headers.insert(
-        X_TEZOS_SENDER,
-        parse_value(String::from_utf8_lossy(sender_alias).into_owned())?,
-    );
-    headers.insert(
-        X_TEZOS_SOURCE,
-        parse_value(String::from_utf8_lossy(source_alias).into_owned())?,
-    );
+    headers.insert(X_TEZOS_SENDER, parse_value(sender_alias.to_string())?);
+    headers.insert(X_TEZOS_SOURCE, parse_value(source_alias.to_string())?);
     headers.insert(X_TEZOS_AMOUNT, parse_value(amount.to_string())?);
     headers.insert(X_TEZOS_GAS_LIMIT, parse_value(gas_limit.to_string())?);
     headers.insert(X_TEZOS_TIMESTAMP, parse_value(timestamp.to_string())?);
@@ -444,18 +438,20 @@ fn get_or_create_alias<Host>(
     address: &AddressHash,
     context: CrossRuntimeContext,
     registry: &impl Registry,
-) -> Result<Vec<u8>, TransferError>
+) -> Result<String, TransferError>
 where
     Host: StorageV1 + Logging,
 {
     if let Some(alias) = get_alias(host, address, RuntimeId::Ethereum)? {
-        return Ok(alias);
+        return String::from_utf8(alias).map_err(|e| {
+            TransferError::GatewayError(format!("invalid alias encoding: {e}"))
+        });
     }
     let address_b58 = address.to_base58_check();
     let alias = registry
         .generate_alias(host, address_b58.as_bytes(), RuntimeId::Ethereum, context)
         .map_err(|e| TransferError::GatewayError(e.to_string()))?;
-    store_alias(host, address, RuntimeId::Ethereum, &alias)?;
+    store_alias(host, address, RuntimeId::Ethereum, alias.as_bytes())?;
     Ok(alias)
 }
 
@@ -503,7 +499,7 @@ where
             ctx.host(),
             RuntimeId::Ethereum,
             &destination_contract,
-            &alias,
+            alias.as_bytes(),
             eth_from_mutez(amount),
             data,
             context,
@@ -639,7 +635,7 @@ mod tests {
     #[test]
     fn test_tezosx_cross_runtime_call_passes_calldata() {
         let mut host = MockKernelHost::default();
-        let generated_alias = vec![0x01, 0x02, 0x03, 0x04];
+        let generated_alias = "0x01020304".to_string();
         let registry = MockRegistry::new(generated_alias.clone());
 
         let source = AddressHash::from_bytes(&[
@@ -670,7 +666,7 @@ mod tests {
     #[test]
     fn test_tezosx_transfer_creates_alias_when_absent() {
         let mut host = MockKernelHost::default();
-        let generated_alias = vec![0x01, 0x02, 0x03, 0x04];
+        let generated_alias = "0x01020304".to_string();
         let registry = MockRegistry::new(generated_alias.clone());
 
         // tz1VSUr8wwNhLAzempoch5d6hLRiTh8Cjcjb as AddressHash
@@ -696,7 +692,7 @@ mod tests {
         assert_eq!(bridge_calls.len(), 1);
         assert_eq!(bridge_calls[0].0, RuntimeId::Ethereum);
         assert_eq!(bridge_calls[0].1, dest.as_bytes().to_vec());
-        assert_eq!(bridge_calls[0].2, generated_alias);
+        assert_eq!(bridge_calls[0].2, generated_alias.as_bytes().to_vec());
         assert_eq!(
             bridge_calls[0].3,
             tezos_ethereum::wei::eth_from_mutez(amount)
@@ -706,7 +702,7 @@ mod tests {
     #[test]
     fn test_tezosx_transfer_reuses_existing_alias() {
         let mut host = MockKernelHost::default();
-        let generated_alias = vec![0x01, 0x02, 0x03, 0x04];
+        let generated_alias = "0x01020304".to_string();
         let registry = MockRegistry::new(generated_alias.clone());
 
         let source = AddressHash::from_bytes(&[
@@ -849,8 +845,8 @@ mod tests {
         let mut headers = http::HeaderMap::new();
         inject_context_headers_raw(
             &mut headers,
-            b"sender_alias",
-            b"source_alias",
+            "sender_alias",
+            "source_alias",
             U256::from(42u64),
             1000,
             1700000000u64,
@@ -874,8 +870,8 @@ mod tests {
         );
         inject_context_headers_raw(
             &mut headers,
-            b"new_alias",
-            b"source_alias",
+            "new_alias",
+            "source_alias",
             U256::zero(),
             0,
             0u64,

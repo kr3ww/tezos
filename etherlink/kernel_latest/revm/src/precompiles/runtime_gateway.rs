@@ -100,8 +100,8 @@ fn build_http_request(
 /// - `X-Tezos-Block-Number`: The current block number (decimal string).
 fn inject_tezos_headers(
     headers: &mut HeaderMap,
-    sender_alias: &[u8],
-    source_alias: &[u8],
+    sender_alias: &str,
+    source_alias: &str,
     amount: U256,
     gas_limit: u64,
     timestamp: U256,
@@ -112,14 +112,8 @@ fn inject_tezos_headers(
             CustomPrecompileError::Revert(format!("invalid header value: {e}"))
         })
     };
-    headers.insert(
-        X_TEZOS_SENDER,
-        parse_value(format!("{}", String::from_utf8_lossy(sender_alias)))?,
-    );
-    headers.insert(
-        X_TEZOS_SOURCE,
-        parse_value(format!("{}", String::from_utf8_lossy(source_alias)))?,
-    );
+    headers.insert(X_TEZOS_SENDER, parse_value(sender_alias.to_string())?);
+    headers.insert(X_TEZOS_SOURCE, parse_value(source_alias.to_string())?);
     headers.insert(X_TEZOS_AMOUNT, parse_value(format!("{amount}"))?);
     headers.insert(X_TEZOS_GAS_LIMIT, parse_value(gas_limit.to_string())?);
     headers.insert(X_TEZOS_TIMESTAMP, parse_value(format!("{timestamp}"))?);
@@ -411,8 +405,8 @@ mod tests {
         )
         .unwrap();
 
-        let sender_alias = b"KT1SenderAlias";
-        let source_alias = b"KT1SourceAlias";
+        let sender_alias = "KT1SenderAlias";
+        let source_alias = "KT1SourceAlias";
         let amount = U256::from(42_000_000u64);
         let gas_limit = 100_000u64;
         let timestamp = U256::from(1_700_000_000u64);

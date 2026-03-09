@@ -101,7 +101,7 @@ pub trait DatabasePrecompileStateChanges {
     fn tezosx_resolve_source_alias(
         &mut self,
         source: Address,
-    ) -> Result<Vec<u8>, CustomPrecompileError>;
+    ) -> Result<String, CustomPrecompileError>;
     fn tezosx_call_michelson(
         &mut self,
         source: Address,
@@ -268,14 +268,16 @@ where
     fn tezosx_resolve_source_alias(
         &mut self,
         source: Address,
-    ) -> Result<Vec<u8>, CustomPrecompileError> {
+    ) -> Result<String, CustomPrecompileError> {
         let context = CrossRuntimeContext {
             gas_limit: self.block.gas_limit,
             timestamp: self.block.timestamp,
             block_number: self.block.number,
         };
         match get_alias(self.host, &source, RuntimeId::Tezos)? {
-            Some(alias) => Ok(alias),
+            Some(alias) => String::from_utf8(alias).map_err(|e| {
+                CustomPrecompileError::Revert(format!("invalid alias encoding: {e}"))
+            }),
             None => {
                 let alias = self
                     .registry
@@ -285,7 +287,7 @@ where
                             "Failed to generate alias for source address: {e:?}"
                         ))
                     })?;
-                store_alias(self.host, &source, RuntimeId::Tezos, &alias)?;
+                store_alias(self.host, &source, RuntimeId::Tezos, alias.as_bytes())?;
                 Ok(alias)
             }
         }
@@ -318,7 +320,7 @@ where
                 self.host,
                 RuntimeId::Tezos,
                 &destination_contract,
-                &alias,
+                alias.as_bytes(),
                 primitive_types::U256::from(
                     mutez_from_wei(alloy_to_u256(&amount)).map_err(|e| {
                         CustomPrecompileError::Revert(format!(

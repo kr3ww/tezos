@@ -208,7 +208,7 @@ impl RuntimeInterface for TezosRuntime {
         _host: &mut Host,
         native_address: &[u8],
         _context: CrossRuntimeContext,
-    ) -> Result<Vec<u8>, TezosXRuntimeError>
+    ) -> Result<String, TezosXRuntimeError>
     where
         Host: StorageV1 + Logging,
     {
@@ -216,11 +216,7 @@ impl RuntimeInterface for TezosRuntime {
         let contract = Contract::Originated(ContractKt1Hash::from(blake2b::digest_160(
             native_address,
         )));
-        contract.to_bytes().map_err(|e| {
-            TezosXRuntimeError::ConversionError(format!(
-                "Failed to encode address to bytes: {e}"
-            ))
-        })
+        Ok(contract.to_string())
     }
 
     /// Execute a cross-runtime call where the sender's balance was already

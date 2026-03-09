@@ -604,7 +604,7 @@ mod test {
                 native_address: &[u8],
                 runtime_id: RuntimeId,
                 context: CrossRuntimeContext,
-            ) -> Result<Vec<u8>, TezosXRuntimeError>
+            ) -> Result<String, TezosXRuntimeError>
             where
                 Host: StorageV1 + Logging,
             {
@@ -691,18 +691,12 @@ mod test {
                 _host: &mut Host,
                 native_address: &[u8],
                 _context: CrossRuntimeContext,
-            ) -> Result<Vec<u8>, TezosXRuntimeError>
+            ) -> Result<String, TezosXRuntimeError>
             where
                 Host: StorageV1 + Logging,
             {
-                // Simple mock: prefix with "tz1_" marker and return a hash-like alias
-                let mut alias = vec![0u8; 22]; // tz1 address size
-                alias[0] = 0x00; // tz1 tag
-                alias[1] = 0x00;
-                // Copy as much of native_address as fits
-                let copy_len = native_address.len().min(20);
-                alias[2..2 + copy_len].copy_from_slice(&native_address[..copy_len]);
-                Ok(alias)
+                // Simple mock: return a KT1-like string alias
+                Ok(format!("KT1Mock{}", hex::encode(native_address)))
             }
 
             fn call<Host: StorageV1>(
@@ -897,7 +891,7 @@ mod test {
             &mut host,
             &destination,
             tezosx_interfaces::RuntimeId::Tezos,
-            &alias,
+            alias.as_bytes(),
         )
         .unwrap();
 
@@ -974,7 +968,7 @@ mod test {
             &mut host,
             &destination,
             tezosx_interfaces::RuntimeId::Tezos,
-            &alias,
+            alias.as_bytes(),
         )
         .unwrap();
         let value_sent = U256::from(5000000000000u64);
@@ -991,8 +985,7 @@ mod test {
             .unwrap();
 
         // Create a mock implicit address string for the test
-        let implicit_address =
-            String::from_utf8(alias.clone()).unwrap_or_else(|_| hex::encode(&alias));
+        let implicit_address = alias.clone();
 
         let calldata = RuntimeGatewayCalls::transfer(transferCall {
             implicitAddress: implicit_address,
@@ -1026,7 +1019,11 @@ mod test {
             }
         }
         let balance = registry
-            .get_balance(&mut host, &alias, tezosx_interfaces::RuntimeId::Tezos)
+            .get_balance(
+                &mut host,
+                alias.as_bytes(),
+                tezosx_interfaces::RuntimeId::Tezos,
+            )
             .unwrap();
         assert_eq!(balance, primitive_types::U256::from(5));
 
@@ -2844,7 +2841,7 @@ mod test {
 
         // Create the Ethereum alias for this native address
         let registry = Registry::new();
-        let alias_bytes = registry
+        let alias_str = registry
             .generate_alias(
                 &mut host,
                 native_address,
@@ -2852,7 +2849,7 @@ mod test {
                 test_alias_creation_context(),
             )
             .expect("Failed to generate alias");
-        let alias = Address::from_slice(&alias_bytes);
+        let alias = Address::from_hex(&alias_str).expect("Failed to parse alias address");
 
         // Verify the alias has code (delegation bytecode)
         let alias_account = StorageAccount::from_address(&alias).unwrap();
@@ -2924,7 +2921,7 @@ mod test {
 
         // Create the Ethereum alias - this should forward the pre-existing balance
         let registry = Registry::new();
-        let alias_bytes = registry
+        let alias_str = registry
             .generate_alias(
                 &mut host,
                 native_address,
@@ -2935,8 +2932,8 @@ mod test {
 
         // Verify the alias was created at the expected address
         assert_eq!(
-            alias_bytes,
-            alias.0.to_vec(),
+            Address::from_hex(&alias_str).expect("Failed to parse alias address"),
+            alias,
             "Alias should be at the computed address"
         );
 
@@ -2973,7 +2970,7 @@ mod test {
 
         // Create the Ethereum alias for this native address
         let registry = Registry::new();
-        let alias_bytes = registry
+        let alias_str = registry
             .generate_alias(
                 &mut host,
                 native_address,
@@ -2981,7 +2978,7 @@ mod test {
                 test_alias_creation_context(),
             )
             .expect("Failed to generate alias");
-        let alias = Address::from_slice(&alias_bytes);
+        let alias = Address::from_hex(&alias_str).expect("Failed to parse alias address");
 
         // Verify the alias has code (EIP-7702 delegation bytecode)
         let alias_account = StorageAccount::from_address(&alias).unwrap();

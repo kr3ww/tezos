@@ -317,8 +317,8 @@ mod tests {
         fn tezosx_resolve_source_alias(
             &mut self,
             _source: Address,
-        ) -> Result<Vec<u8>, CustomPrecompileError> {
-            Ok(vec![])
+        ) -> Result<String, CustomPrecompileError> {
+            Ok(String::new())
         }
 
         fn tezosx_call_michelson(

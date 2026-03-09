@@ -1356,11 +1356,11 @@ pub(crate) mod test_utils {
     pub struct MockRegistry {
         pub generate_alias_calls: RefCell<Vec<(Vec<u8>, RuntimeId)>>,
         pub bridge_calls: RefCell<Vec<(RuntimeId, Vec<u8>, Vec<u8>, U256, Vec<u8>)>>,
-        generated_alias: Vec<u8>,
+        generated_alias: String,
     }
 
     impl MockRegistry {
-        pub fn new(generated_alias: Vec<u8>) -> Self {
+        pub fn new(generated_alias: String) -> Self {
             Self {
                 generate_alias_calls: RefCell::new(Vec::new()),
                 bridge_calls: RefCell::new(Vec::new()),
@@ -1399,7 +1399,7 @@ pub(crate) mod test_utils {
             native_address: &[u8],
             runtime_id: RuntimeId,
             _context: CrossRuntimeContext,
-        ) -> Result<Vec<u8>, TezosXRuntimeError>
+        ) -> Result<String, TezosXRuntimeError>
         where
             Host: StorageV1 + Logging,
         {
@@ -1515,7 +1515,7 @@ mod tests {
             _native_address: &[u8],
             runtime_id: RuntimeId,
             _context: CrossRuntimeContext,
-        ) -> Result<Vec<u8>, TezosXRuntimeError>
+        ) -> Result<String, TezosXRuntimeError>
         where
             Host: StorageV1 + Logging,
         {
@@ -5794,7 +5794,9 @@ mod tests {
             },
         );
 
-        let registry = crate::test_utils::MockRegistry::new(vec![0x12; 20]);
+        let registry = crate::test_utils::MockRegistry::new(
+            "0x1212121212121212121212121212121212121212".to_string(),
+        );
         let receipt = validate_and_apply_operation(
             &mut host,
             &registry,
@@ -6081,7 +6083,9 @@ mod tests {
             },
         );
 
-        let registry = crate::test_utils::MockRegistry::new(vec![0x11; 20]);
+        let registry = crate::test_utils::MockRegistry::new(
+            "0x1111111111111111111111111111111111111111".to_string(),
+        );
         let receipts = validate_and_apply_operation(
             &mut host,
             &registry,
@@ -6150,7 +6154,9 @@ mod tests {
             },
         );
 
-        let registry = crate::test_utils::MockRegistry::new(vec![0x11; 20]);
+        let registry = crate::test_utils::MockRegistry::new(
+            "0x1111111111111111111111111111111111111111".to_string(),
+        );
         let receipts = validate_and_apply_operation(
             &mut host,
             &registry,
@@ -6209,11 +6215,11 @@ mod tests {
                 _native_address: &[u8],
                 _runtime_id: RuntimeId,
                 _context: CrossRuntimeContext,
-            ) -> Result<Vec<u8>, TezosXRuntimeError>
+            ) -> Result<String, TezosXRuntimeError>
             where
                 Host: StorageV1 + Logging,
             {
-                Ok(vec![0x11; 20])
+                Ok("0x1111111111111111111111111111111111111111".to_string())
             }
 
             fn address_from_string(

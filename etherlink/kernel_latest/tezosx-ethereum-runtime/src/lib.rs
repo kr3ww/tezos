@@ -189,7 +189,7 @@ impl RuntimeInterface for EthereumRuntime {
         host: &mut Host,
         native_address: &[u8],
         context: CrossRuntimeContext,
-    ) -> Result<Vec<u8>, TezosXRuntimeError>
+    ) -> Result<String, TezosXRuntimeError>
     where
         Host: StorageV1 + tezos_evm_logging::Logging,
     {
@@ -291,7 +291,7 @@ impl RuntimeInterface for EthereumRuntime {
 
         // Check that the call succeeded
         match outcome.result {
-            ExecutionResult::Success { .. } => Ok(alias.0.to_vec()),
+            ExecutionResult::Success { .. } => Ok(format!("{alias}")),
             ExecutionResult::Revert { output, .. } => Err(TezosXRuntimeError::Custom(
                 format!("init_tezosx_alias reverted: {output:?}"),
             )),
@@ -534,7 +534,7 @@ mod tests {
             _native_address: &[u8],
             _runtime_id: RuntimeId,
             _context: CrossRuntimeContext,
-        ) -> Result<Vec<u8>, TezosXRuntimeError>
+        ) -> Result<String, TezosXRuntimeError>
         where
             Host: StorageV1 + Logging,
         {

@@ -95,7 +95,7 @@ pub trait Registry {
         native_address: &[u8],
         runtime_id: RuntimeId,
         context: CrossRuntimeContext,
-    ) -> Result<Vec<u8>, TezosXRuntimeError>
+    ) -> Result<String, TezosXRuntimeError>
     where
         Host: StorageV1 + Logging;
 
@@ -126,7 +126,7 @@ pub trait RuntimeInterface {
         host: &mut Host,
         native_address: &[u8],
         context: CrossRuntimeContext,
-    ) -> Result<Vec<u8>, TezosXRuntimeError>
+    ) -> Result<String, TezosXRuntimeError>
     where
         Host: StorageV1 + Logging;
 
