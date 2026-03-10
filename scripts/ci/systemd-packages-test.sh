@@ -8,7 +8,7 @@
 # details.
 
 TESTFILE=${1:?You must specify a test file to run}
-DOCKERFILE=${2:?You must specify a dockerfile}
+DOCKERFILE=${2:-}
 
 set -eu
 
