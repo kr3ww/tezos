@@ -260,6 +260,7 @@ val invoke :
   ?input:Input_buffer.t ->
   ?output:Output_buffer.t ->
   ?durable:Durable_storage.t ->
+  ?nds:Nds.t ->
   ?init:bool ->
   Host_funcs.registry ->
   func_inst ->
@@ -269,11 +270,12 @@ val invoke :
 val step :
   ?init:bool ->
   ?durable:Durable_storage.t ->
+  ?nds:Nds.t ->
   host_funcs:Host_funcs.registry ->
   module_reg ->
   config ->
   buffers ->
-  (Durable_storage.t * config) Lwt.t
+  (Durable_storage.t * Nds.t option * config) Lwt.t
 
 (* Possible errors raised during the reveal ticks handling. *)
 type reveal_error =

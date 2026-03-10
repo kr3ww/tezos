@@ -6012,6 +6012,7 @@ let _octez_scoru_wasm_tests =
          Beware: there is a weird test failure when
          Durable snapshot test doesn't go first *)
       "test_durable_shapshot";
+      "test_dual_durable_storage";
       "test_durable_storage";
       "test_fixed_nb_ticks";
       "test_get_set";

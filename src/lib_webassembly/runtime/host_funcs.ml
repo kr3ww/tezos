@@ -21,6 +21,13 @@ type host_func =
       available_memories ->
       Values.value list ->
       (Durable_storage.t * Values.value list * ticks) Lwt.t)
+  | Secondary_host_func of
+      (Input_buffer.t ->
+      Output_buffer.t ->
+      Nds.t ->
+      available_memories ->
+      Values.value list ->
+      (Nds.t * Values.value list * ticks) Lwt.t)
   | Reveal_func of reveal_func
 
 module Registry = Map.Make (String)
