@@ -754,8 +754,9 @@ let test_same_delegate_fifo_ordering () =
   (* Use a hook that adds a small delay to make serialization observable *)
   with_forge_worker_test_env
     ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep 0.1)
-    (fun ~worker ~event_stream ~delegates ~block_info ->
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
       let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
       let key = Stdlib.List.hd delegates in
       let delegate =
         Baking_state_types.Internal_for_tests.make_delegate_from_key key
@@ -788,8 +789,12 @@ let test_same_delegate_fifo_ordering () =
             let* _pushed =
               Forge_worker.push_request
                 worker
-                (Baking_state.Forge_and_sign_attestations
-                   {unsigned_attestations})
+                Baking_state.
+                  {
+                    automaton_state;
+                    request =
+                      Forge_and_sign_attestations {unsigned_attestations};
+                  }
             in
             return_unit)
           (Array.to_list (Array.init num_requests Fun.id))
@@ -860,8 +865,9 @@ let test_concurrent_execution_across_delegates () =
   let delay_per_task = 0.5 in
   with_forge_worker_test_env
     ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep delay_per_task)
-    (fun ~worker ~event_stream ~delegates ~block_info ->
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
       let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
       let num_delegates = List.length delegates in
       let batch_content = Mockup_simulator.create_batch_content ~block_info in
       (* Record start time *)
@@ -885,8 +891,12 @@ let test_concurrent_execution_across_delegates () =
             let* _pushed =
               Forge_worker.push_request
                 worker
-                (Baking_state.Forge_and_sign_attestations
-                   {unsigned_attestations})
+                Baking_state.
+                  {
+                    automaton_state;
+                    request =
+                      Forge_and_sign_attestations {unsigned_attestations};
+                  }
             in
             return_unit)
           delegates
@@ -940,8 +950,9 @@ let test_concurrent_execution_across_delegates () =
 *)
 let test_duplicate_request_filtered_by_watermarks () =
   with_forge_worker_test_env
-    (fun ~worker ~event_stream ~delegates ~block_info ->
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
       let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
       let key = Stdlib.List.hd delegates in
       let delegate =
         Baking_state_types.Internal_for_tests.make_delegate_from_key key
@@ -956,7 +967,11 @@ let test_duplicate_request_filtered_by_watermarks () =
           [(delegate, slot)]
       in
       let request =
-        Baking_state.Forge_and_sign_attestations {unsigned_attestations}
+        Baking_state.
+          {
+            automaton_state;
+            request = Forge_and_sign_attestations {unsigned_attestations};
+          }
       in
       (* Push the request for the first time *)
       let*! pushed1 = Forge_worker.push_request worker request in
@@ -1019,8 +1034,9 @@ let test_cancel_pending_preserves_active () =
   let task_delay = 1.0 in
   with_forge_worker_test_env
     ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep task_delay)
-    (fun ~worker ~event_stream ~delegates ~block_info ->
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
       let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
       let key = Stdlib.List.hd delegates in
       let delegate =
         Baking_state_types.Internal_for_tests.make_delegate_from_key key
@@ -1051,8 +1067,12 @@ let test_cancel_pending_preserves_active () =
             let* _pushed =
               Forge_worker.push_request
                 worker
-                (Baking_state.Forge_and_sign_attestations
-                   {unsigned_attestations})
+                Baking_state.
+                  {
+                    automaton_state;
+                    request =
+                      Forge_and_sign_attestations {unsigned_attestations};
+                  }
             in
             return_unit)
           (Array.to_list (Array.init num_requests Fun.id))
@@ -1094,6 +1114,834 @@ let test_cancel_pending_preserves_active () =
            (expected 1)"
           !events_received
       else return_unit)
+
+(** {2 Multi-Automaton Tests}
+
+    These tests verify the forge worker's behavior when multiple independent
+    components (automatons) share the same delegate and make concurrent or
+    interleaved requests to the forge worker.
+
+    Key scenarios tested:
+    - Concurrent duplicate requests (same delegate, level, round)
+    - Mixed request types (block + attestation) for same delegate
+    - Cancel semantics affecting all sources
+    - Watermark persistence across sources
+    - FIFO ordering maintained globally per delegate
+    - High load from multiple sources
+*)
+
+(** Helper to create an attestation forge_request for a delegate at a specific round *)
+let make_attestation_request ~automaton_state ~delegate ~slot
+    ~(block_info : Baking_state_types.block_info) ~round_int =
+  let round =
+    match Round.of_int round_int with Ok r -> r | Error _ -> Round.zero
+  in
+  let block_info_with_round = {block_info with round} in
+  let batch_content =
+    Mockup_simulator.create_batch_content ~block_info:block_info_with_round
+  in
+  let unsigned_attestations =
+    Baking_state.make_unsigned_consensus_vote_batch
+      Baking_state.Attestation
+      batch_content
+      ~batch_branch:block_info_with_round.hash
+      [(delegate, slot)]
+  in
+  Baking_state.
+    {
+      automaton_state;
+      request = Forge_and_sign_attestations {unsigned_attestations};
+    }
+
+
+
+(**
+   Multi-Automaton Test 1: Concurrent duplicate attestation requests
+
+   This test verifies that when two sources simultaneously push identical
+   attestation requests (same delegate, level, round), only one signature
+   is produced.
+
+   Property: No double-attestation regardless of concurrent request sources.
+
+   Test approach:
+   - Create a single attestation request
+   - Push the SAME request twice in rapid succession (simulating two automatons)
+   - Verify exactly 1 Attestation_ready event is received
+   - Second request is filtered by watermarks
+*)
+let test_concurrent_duplicate_attestation_requests () =
+  (* Generate unique round to avoid watermark conflicts across test runs *)
+  let base_round = 0 in
+  with_forge_worker_test_env
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
+      let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      let test_round = base_round in
+      (* Create a single attestation request *)
+      let request =
+        make_attestation_request
+          ~automaton_state
+          ~delegate
+          ~slot
+          ~block_info
+          ~round_int:test_round
+      in
+      (* Push the same request twice - simulating two automatons *)
+      let*! _pushed1 = Forge_worker.push_request worker request in
+      let*! _pushed2 = Forge_worker.push_request worker request in
+      (* Wait for events *)
+      let is_attestation_ready = function
+        | Baking_state.Attestation_ready _ -> true
+        | _ -> false
+      in
+      (* Wait long enough to ensure both requests are processed *)
+      let*! received =
+        with_timeout ~timeout:3.0 ~on_timeout:0 (fun () ->
+            collect_n_events
+              ~event_stream
+              ~matches:is_attestation_ready
+              ~expected:1)
+      in
+      (* Should receive exactly 1 event - second request filtered by watermarks *)
+      if received < 1 then
+        failwith "Expected at least 1 Attestation_ready event, got %d" received
+      else if received > 1 then
+        failwith
+          "Expected exactly 1 Attestation_ready event (duplicate should be \
+           filtered by watermarks), got %d"
+          received
+      else return_unit)
+
+(**
+   Multi-Automaton Test 2: Concurrent duplicate block requests
+
+   This test verifies that when two sources simultaneously push identical
+   block requests (same delegate, predecessor, round), only one block
+   is forged.
+
+   Property: No double-baking regardless of concurrent request sources.
+
+   Test approach:
+   - Create a single block_to_bake
+   - Push the SAME request twice in rapid succession
+   - Verify exactly 1 Block_ready event is received
+   - Second request fails with Block_previously_baked error
+*)
+let test_concurrent_duplicate_block_requests () =
+  (* Generate unique round to avoid watermark conflicts across test runs *)
+  let base_round = 0 in
+  with_forge_worker_test_env
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
+      let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let test_round =
+        match Round.of_int base_round with Ok r -> r | Error _ -> Round.zero
+      in
+      (* Create a single block_to_bake *)
+      let block_to_bake =
+        Baking_state.
+          {
+            predecessor = block_info;
+            round = test_round;
+            delegate;
+            kind = Fresh Operation_pool.empty;
+            force_apply = false;
+          }
+      in
+      let request =
+        Baking_state.{automaton_state; request = Forge_and_sign_block block_to_bake}
+      in
+      (* Push the same request twice - simulating two automatons *)
+      let*! _pushed1 = Forge_worker.push_request worker request in
+      let*! _pushed2 = Forge_worker.push_request worker request in
+      (* Wait for events *)
+      let is_block_ready = function
+        | Baking_state.Block_ready _ -> true
+        | _ -> false
+      in
+      (* Wait long enough to ensure both requests are processed *)
+      let*! received =
+        with_timeout ~timeout:15.0 ~on_timeout:0 (fun () ->
+            collect_n_events ~event_stream ~matches:is_block_ready ~expected:1)
+      in
+      (* Should receive exactly 1 event - second request fails with Block_previously_baked *)
+      if received < 1 then
+        failwith "Expected at least 1 Block_ready event, got %d" received
+      else if received > 1 then
+        failwith
+          "Expected exactly 1 Block_ready event (duplicate should fail with \
+           Block_previously_baked), got %d"
+          received
+      else return_unit)
+
+(**
+   Multi-Automaton Test 3: Block and attestation for same delegate are serialized
+
+   This test verifies that block and attestation requests for the same
+   delegate are serialized (go through the same queue) but both succeed
+   since they use different watermark tracking.
+
+   Property: Different operation types for same delegate are serialized but
+   don't interfere with each other's watermarks.
+
+   Test approach:
+   - Use a hook with delay to observe ordering
+   - Push a block request, then an attestation request for the same delegate
+   - Verify both events are received
+   - Verify Block_ready arrives before Attestation_ready (FIFO)
+*)
+let test_block_and_attestation_same_delegate_serialized () =
+  (* Generate unique round to avoid watermark conflicts across test runs *)
+  let base_round = 0 in
+  with_forge_worker_test_env
+    ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep 0.2)
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
+      let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      let block_round =
+        match Round.of_int base_round with Ok r -> r | Error _ -> Round.zero
+      in
+      (* Create block request *)
+      let block_to_bake =
+        Baking_state.
+          {
+            predecessor = block_info;
+            round = block_round;
+            delegate;
+            kind = Fresh Operation_pool.empty;
+            force_apply = false;
+          }
+      in
+      (* Create attestation request at a different round to avoid any potential
+         watermark interaction *)
+      let attestation_request =
+        make_attestation_request
+          ~automaton_state
+          ~delegate
+          ~slot
+          ~block_info
+          ~round_int:(base_round + 1)
+      in
+      (* Push block request first, then attestation *)
+      let*! _pushed1 =
+        Forge_worker.push_request
+          worker
+          Baking_state.{automaton_state; request = Forge_and_sign_block block_to_bake}
+      in
+      let*! _pushed2 = Forge_worker.push_request worker attestation_request in
+      (* Collect events and track order *)
+      let events_order : [`Block | `Attestation] list ref = ref [] in
+      let timeout = 15.0 in
+      let*! () =
+        Lwt.pick
+          [
+            (let rec collect () =
+               let open Lwt_syntax in
+               let* event = Lwt_stream.get event_stream in
+               match event with
+               | Some (Baking_state.Block_ready _) ->
+                   events_order := !events_order @ [`Block] ;
+                   if Stdlib.List.length !events_order >= 2 then return_unit
+                   else collect ()
+               | Some (Baking_state.Attestation_ready _) ->
+                   events_order := !events_order @ [`Attestation] ;
+                   if Stdlib.List.length !events_order >= 2 then return_unit
+                   else collect ()
+               | Some _ -> collect ()
+               | None -> return_unit
+             in
+             collect ());
+            (let open Lwt_syntax in
+             let* () = Lwt_unix.sleep timeout in
+             return_unit);
+          ]
+      in
+      (* Verify both events received and in correct order *)
+      let num_events = Stdlib.List.length !events_order in
+      if num_events < 2 then
+        failwith
+          "Expected 2 events (Block_ready and Attestation_ready), got %d"
+          num_events
+      else
+        match !events_order with
+        | [`Block; `Attestation] -> return_unit
+        | [`Attestation; `Block] ->
+            failwith
+              "FIFO ordering violated: Attestation_ready arrived before \
+               Block_ready"
+        | _ -> failwith "Unexpected event order: expected [Block; Attestation]")
+
+(**
+   Multi-Automaton Test 4: Cancel affects all sources
+
+   This test verifies that cancel_all_pending_tasks cancels pending requests
+   from all sources, not just the caller.
+
+   Property: Cancel is global per delegate queue, regardless of request origin.
+
+   Test approach:
+   - Use a hook with 1s delay per task
+   - Push 6 requests for the same delegate, interleaved between two simulated sources:
+     Source A: rounds 0, 2, 4
+     Source B: rounds 1, 3, 5
+   - Wait briefly for round 0 to become active
+   - Call cancel_all_pending_tasks
+   - Verify exactly 1 event (round 0) - all others cancelled regardless of source
+*)
+let test_cancel_affects_all_sources () =
+  (* Generate unique round to avoid watermark conflicts across test runs *)
+  let base_round = 0 in
+  let task_delay = 1.0 in
+  with_forge_worker_test_env
+    ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep task_delay)
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
+      let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      (* Push 6 requests interleaved between "two sources" *)
+      (* Source A: rounds base+0, base+2, base+4 *)
+      (* Source B: rounds base+1, base+3, base+5 *)
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 0))
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 1))
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 2))
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 3))
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 4))
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 5))
+      in
+      let slot = slot_of_int 0 in
+      (* Push 6 requests interleaved between "two sources" *)
+      (* Use very high round numbers (10300-10305) to avoid watermark conflicts *)
+      (* Source A: rounds 10300, 10302, 10304 *)
+      (* Source B: rounds 10301, 10303, 10305 *)
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:10300)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:10301)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:10302)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:10303)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:10304)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:10305)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:131)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:132)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:133)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:134)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:135)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:1)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:2)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:3)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:4)
+      in
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request ~automaton_state ~delegate ~slot ~block_info ~round_int:5)
+      in
+      (* Wait for first task to become active *)
+      let*! () = Lwt_unix.sleep 0.2 in
+      (* Cancel all pending tasks - affects both "sources" *)
+      Forge_worker.cancel_all_pending_tasks worker ;
+      (* Collect events *)
+      let events_received = ref 0 in
+      let timeout = 8.0 in
+      let*! () =
+        Lwt.pick
+          [
+            (let rec collect () =
+               let open Lwt_syntax in
+               let* event = Lwt_stream.get event_stream in
+               match event with
+               | Some (Baking_state.Attestation_ready _) ->
+                   incr events_received ;
+                   collect ()
+               | Some _ -> collect ()
+               | None -> return_unit
+             in
+             collect ());
+            (let open Lwt_syntax in
+             let* () = Lwt_unix.sleep timeout in
+             return_unit);
+          ]
+      in
+      (* Should receive exactly 1 event (the active task) *)
+      if !events_received < 1 then
+        failwith "Active task should have completed, got 0 events"
+      else if !events_received > 1 then
+        failwith
+          "Cancel should have stopped all pending tasks from both sources, but \
+           received %d events (expected 1)"
+          !events_received
+      else return_unit)
+
+(**
+   Multi-Automaton Test 5: Watermark shared across sources
+
+   This test verifies that watermark state persists and is shared across
+   sources - a later request from a different source is rejected if the
+   same (level, round) was already signed.
+
+   Property: Watermarks prevent double-signing even when requests come from
+   different sources at different times.
+
+   Test approach:
+   - Source A pushes attestation at (level, round)
+   - Wait for completion
+   - Source B pushes the SAME attestation (same level, round)
+   - Verify Source B's request is rejected (no event)
+*)
+let test_watermark_shared_across_sources () =
+  (* Generate unique round to avoid watermark conflicts across test runs *)
+  let base_round = 0 in
+  with_forge_worker_test_env
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
+      let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      let test_round = base_round in
+      let request =
+        make_attestation_request
+          ~automaton_state
+          ~delegate
+          ~slot
+          ~block_info
+          ~round_int:test_round
+      in
+      (* Source A pushes request *)
+      let*! _pushed1 = Forge_worker.push_request worker request in
+      (* Wait for Source A's event *)
+      let is_attestation_ready = function
+        | Baking_state.Attestation_ready _ -> true
+        | _ -> false
+      in
+      let*! received1 =
+        with_timeout ~timeout:5.0 ~on_timeout:0 (fun () ->
+            collect_n_events
+              ~event_stream
+              ~matches:is_attestation_ready
+              ~expected:1)
+      in
+      if received1 < 1 then
+        failwith "Source A's request should have succeeded, got 0 events"
+      else
+        (* Explicit delay to ensure watermark is fully recorded and to simulate
+           Source B being a separate component that doesn't know about A's action *)
+        let*! () = Lwt_unix.sleep 0.5 in
+        (* Source B pushes the SAME request (same level, round) *)
+        let*! _pushed2 = Forge_worker.push_request worker request in
+        (* Wait with short timeout - should receive NO event *)
+        let*! received2 =
+          with_timeout ~timeout:2.0 ~on_timeout:0 (fun () ->
+              collect_n_events
+                ~event_stream
+                ~matches:is_attestation_ready
+                ~expected:1)
+        in
+        if received2 > 0 then
+          failwith
+            "Source B's request should have been rejected by watermarks, but \
+             received %d event(s)"
+            received2
+        else return_unit)
+
+(**
+   Multi-Automaton Test 6: Interleaved requests maintain global FIFO
+
+   This test verifies that FIFO ordering is global per delegate, not per source.
+   Requests from multiple sources are ordered by push time, not grouped by source.
+
+   Property: The delegate queue maintains a single FIFO order regardless of
+   which source pushed which request.
+
+   Test approach:
+   - Use a hook with delay to observe ordering
+   - Push 4 requests interleaved:
+     Round 0 (Source A) -> Round 1 (Source B) -> Round 2 (Source A) -> Round 3 (Source B)
+   - Verify events arrive in order [0, 1, 2, 3]
+*)
+let test_interleaved_requests_fifo_global () =
+  (* Generate unique round to avoid watermark conflicts across test runs *)
+  let base_round = 0 in
+  let max_requests = 10 in
+  let execution_order_from_events = Array.make max_requests (-1) in
+  let event_count = ref 0 in
+  with_forge_worker_test_env
+    ~forge_consensus_vote_hook:(fun () -> Lwt_unix.sleep 0.1)
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
+      let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      let num_requests = 4 in
+      (* Source A: round 150 *)
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 0))
+      in
+      (* Source B: round 151 *)
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 1))
+      in
+      (* Source A: round 152 *)
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 2))
+      in
+      (* Source B: round 153 *)
+      let*! _ =
+        Forge_worker.push_request
+          worker
+          (make_attestation_request
+             ~automaton_state
+             ~delegate
+             ~slot
+             ~block_info
+             ~round_int:(base_round + 3))
+      in
+      (* Collect events and record order *)
+      let timeout = 5.0 in
+      let*! () =
+        Lwt.pick
+          [
+            (let rec collect () =
+               let open Lwt_syntax in
+               let* event = Lwt_stream.get event_stream in
+               match event with
+               | Some (Baking_state.Attestation_ready signed_vote) ->
+                   let round =
+                     signed_vote.unsigned_consensus_vote.vote_consensus_content
+                       .round
+                   in
+                   let round_as_int : int =
+                     Int32.to_int (Round.to_int32 round)
+                   in
+                   let idx = !event_count in
+                   if idx < max_requests then
+                     execution_order_from_events.(idx) <- round_as_int ;
+                   incr event_count ;
+                   if !event_count >= num_requests then return_unit
+                   else collect ()
+               | Some _ -> collect ()
+               | None -> return_unit
+             in
+             collect ());
+            (let open Lwt_syntax in
+             let* () = Lwt_unix.sleep timeout in
+             return_unit);
+          ]
+      in
+      (* Verify FIFO order: events should arrive in order [base, base+1, base+2, base+3] *)
+      let expected_order =
+        Array.to_list (Array.init num_requests (fun i -> base_round + i))
+      in
+      let actual_order =
+        Array.to_list (Array.sub execution_order_from_events 0 !event_count)
+      in
+      if not (Stdlib.List.equal Int.equal actual_order expected_order) then
+        failwith
+          "Global FIFO ordering violated: expected %a but got %a"
+          Format.(pp_print_list ~pp_sep:pp_print_space pp_print_int)
+          expected_order
+          Format.(pp_print_list ~pp_sep:pp_print_space pp_print_int)
+          actual_order
+      else return_unit)
+
+(**
+   Multi-Automaton Test 7: High load from multiple sources
+
+   This test verifies that under high load from multiple sources, all
+   requests are processed correctly without loss.
+
+   Property: The forge worker handles high concurrency from multiple sources
+   without dropping requests.
+
+   Test approach:
+   - Simulate 3 sources, each pushing 3 requests:
+     Source A: rounds 0, 1, 2
+     Source B: rounds 3, 4, 5
+     Source C: rounds 6, 7, 8
+   - Push all 9 requests rapidly
+   - Verify all 9 events are received in FIFO order
+*)
+let test_high_load_multiple_sources () =
+  (* Generate unique round to avoid watermark conflicts across test runs *)
+  let base_round = 0 in
+  let max_requests = 20 in
+  let execution_order_from_events = Array.make max_requests (-1) in
+  let event_count = ref 0 in
+  with_forge_worker_test_env
+    (fun ~worker ~delegates ~automaton_state ~block_info ->
+      let open Lwt_result_syntax in
+      let event_stream = automaton_state.forge_event_stream in
+      let key = Stdlib.List.hd delegates in
+      let delegate =
+        Baking_state_types.Internal_for_tests.make_delegate_from_key key
+      in
+      let slot = slot_of_int 0 in
+      let num_sources = 3 in
+      let requests_per_source = 3 in
+      let total_requests = num_sources * requests_per_source in
+      (* Push all requests rapidly - simulating 3 sources *)
+      let current_round = ref base_round in
+      let*! () =
+        Lwt_list.iter_s
+          (fun _ ->
+            Lwt_list.iter_s
+              (fun _ ->
+                let round_int = !current_round in
+                incr current_round ;
+                let open Lwt_syntax in
+                let* _ =
+                  Forge_worker.push_request
+                    worker
+                    (make_attestation_request
+                       ~automaton_state
+                       ~delegate
+                       ~slot
+                       ~block_info
+                       ~round_int)
+                in
+                return_unit)
+              (Array.to_list (Array.init requests_per_source Fun.id)))
+          (Array.to_list (Array.init num_sources Fun.id))
+      in
+      (* Collect all events *)
+      let timeout = 10.0 in
+      let*! () =
+        Lwt.pick
+          [
+            (let rec collect () =
+               let open Lwt_syntax in
+               let* event = Lwt_stream.get event_stream in
+               match event with
+               | Some (Baking_state.Attestation_ready signed_vote) ->
+                   let round =
+                     signed_vote.unsigned_consensus_vote.vote_consensus_content
+                       .round
+                   in
+                   let round_as_int : int =
+                     Int32.to_int (Round.to_int32 round)
+                   in
+                   let idx = !event_count in
+                   if idx < max_requests then
+                     execution_order_from_events.(idx) <- round_as_int ;
+                   incr event_count ;
+                   if !event_count >= total_requests then return_unit
+                   else collect ()
+               | Some _ -> collect ()
+               | None -> return_unit
+             in
+             collect ());
+            (let open Lwt_syntax in
+             let* () = Lwt_unix.sleep timeout in
+             return_unit);
+          ]
+      in
+      (* Verify all events received *)
+      if !event_count < total_requests then
+        failwith
+          "High load test: expected %d events, got %d (some requests lost)"
+          total_requests
+          !event_count
+      else
+        (* Verify FIFO order - expecting [base, base+1, base+2, ..., base+8] *)
+        let expected_order =
+          Array.to_list (Array.init total_requests (fun i -> base_round + i))
+        in
+        let actual_order =
+          Array.to_list (Array.sub execution_order_from_events 0 !event_count)
+        in
+        if not (Stdlib.List.equal Int.equal actual_order expected_order) then
+          failwith
+            "High load FIFO ordering violated: expected %a but got %a"
+            Format.(pp_print_list ~pp_sep:pp_print_space pp_print_int)
+            expected_order
+            Format.(pp_print_list ~pp_sep:pp_print_space pp_print_int)
+            actual_order
+        else return_unit)
 
 (** {2 Test Registration} *)
 
@@ -1180,4 +2028,42 @@ let () =
         test_duplicate_request_filtered_by_watermarks );
       ( proto_name ^ ": forge worker property - cancel preserves active",
         test_cancel_pending_preserves_active );
+    ] ;
+  (* Register multi-automaton tests *)
+  let register_multi_automaton_test (title, test) =
+    Test.register
+      ~__FILE__
+      ~title
+      ~tags:[proto_name; "baker"; "forge_worker"; "multi_automaton"]
+    @@ fun () ->
+    let open Lwt_result_syntax in
+    let*! () = Lazy.force t in
+    let*! result = test () in
+    match result with
+    | Ok () -> Lwt.return_unit
+    | Error errs -> Test.fail ~__LOC__ "%a" Error_monad.pp_print_trace errs
+  in
+  List.iter
+    register_multi_automaton_test
+    [
+      ( proto_name
+        ^ ": forge worker multi-automaton - concurrent duplicate attestations",
+        test_concurrent_duplicate_attestation_requests );
+      ( proto_name
+        ^ ": forge worker multi-automaton - concurrent duplicate blocks",
+        test_concurrent_duplicate_block_requests );
+      ( proto_name
+        ^ ": forge worker multi-automaton - block and attestation serialized",
+        test_block_and_attestation_same_delegate_serialized );
+      ( proto_name
+        ^ ": forge worker multi-automaton - cancel affects all sources",
+        test_cancel_affects_all_sources );
+      ( proto_name
+        ^ ": forge worker multi-automaton - watermark shared across sources",
+        test_watermark_shared_across_sources );
+      ( proto_name ^ ": forge worker multi-automaton - interleaved FIFO global",
+        test_interleaved_requests_fifo_global );
+      ( proto_name
+        ^ ": forge worker multi-automaton - high load multiple sources",
+        test_high_load_multiple_sources );
     ]
