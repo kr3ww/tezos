@@ -68,12 +68,13 @@ let config_init_command =
           no_degraded_arg
           gc_frequency_arg
           history_mode_arg)
-       (args8
+       (args9
           cors_allowed_origins_arg
           cors_allowed_headers_arg
           bail_on_disagree_switch
           unsafe_disable_wasm_kernel_checks_switch
           slow_vm_fallback_switch
+          wasm_runtime_reset_arg
           profiling_arg
           etherlink_switch
           l1_monitor_finalized_switch))
@@ -111,6 +112,7 @@ let config_init_command =
              bail_on_disagree,
              unsafe_disable_wasm_kernel_checks,
              slow_vm_fallback,
+             wasm_runtime_reset,
              profiling,
              force_etherlink,
              l1_monitor_finalized ) )
@@ -157,6 +159,7 @@ let config_init_command =
           ~apply_unsafe_patches:false
           ~bail_on_disagree
           ~slow_vm_fallback
+          ~wasm_runtime_reset
           ~profiling
           ~force_etherlink
           ~l1_monitor_finalized
@@ -191,7 +194,7 @@ let legacy_run_command =
           enable_performance_metrics_arg
           disable_performance_metrics_arg
           l1_monitor_finalized_switch)
-       (args22
+       (args23
           loser_mode_arg
           reconnection_delay_arg
           dal_node_endpoint_arg
@@ -213,6 +216,7 @@ let legacy_run_command =
           bail_on_disagree_switch
           unsafe_disable_wasm_kernel_checks_switch
           slow_vm_fallback_switch
+          wasm_runtime_reset_arg
           profiling_arg))
     (prefixes ["run"] @@ stop)
     (fun ( ( data_dir,
@@ -248,6 +252,7 @@ let legacy_run_command =
              bail_on_disagree,
              unsafe_disable_wasm_kernel_checks,
              slow_vm_fallback,
+             wasm_runtime_reset,
              profiling ) )
          cctxt
        ->
@@ -291,6 +296,7 @@ let legacy_run_command =
           ~apply_unsafe_patches
           ~bail_on_disagree
           ~slow_vm_fallback
+          ~wasm_runtime_reset
           ~profiling
           ~force_etherlink
           ~l1_monitor_finalized
@@ -326,7 +332,7 @@ let run_command =
           reconnection_delay_arg
           dal_node_endpoint_arg
           pre_images_endpoint_arg)
-       (args18
+       (args19
           injector_retention_period_arg
           injector_attempts_arg
           injection_ttl_arg
@@ -344,6 +350,7 @@ let run_command =
           bail_on_disagree_switch
           unsafe_disable_wasm_kernel_checks_switch
           slow_vm_fallback_switch
+          wasm_runtime_reset_arg
           profiling_arg))
     (prefixes ["run"] @@ mode_param @@ prefixes ["for"]
    @@ sc_rollup_address_param
@@ -380,6 +387,7 @@ let run_command =
              bail_on_disagree,
              unsafe_disable_wasm_kernel_checks,
              slow_vm_fallback,
+             wasm_runtime_reset,
              profiling ) )
          mode
          sc_rollup_address
@@ -426,6 +434,7 @@ let run_command =
           ~apply_unsafe_patches
           ~bail_on_disagree
           ~slow_vm_fallback
+          ~wasm_runtime_reset
           ~profiling
           ~force_etherlink
           ~l1_monitor_finalized

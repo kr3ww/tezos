@@ -629,6 +629,31 @@ let slow_vm_fallback_switch : (bool, Client_context.full) Tezos_clic.arg =
        (Wasmer) fails instead of exiting."
     ()
 
+let wasm_runtime_reset_arg :
+    ( Configuration.wasm_runtime_reset option,
+      Client_context.full )
+    Tezos_clic.arg =
+  Tezos_clic.arg
+    ~long:"wasm-runtime-reset"
+    ~placeholder:"none|NUM"
+    ~doc:
+      "Periodic reset of the Wasmer runtime to reclaim leaked memory. Set to \
+       \"none\" to disable or a positive integer for the interval in blocks. \
+       Defaults to 10000."
+    (Tezos_clic.parameter (fun _ s ->
+         match String.lowercase_ascii s with
+         | "none" ->
+             Lwt_result_syntax.return Configuration.Wasm_runtime_no_reset
+         | _ -> (
+             match int_of_string_opt s with
+             | Some n when n > 0 ->
+                 Lwt_result_syntax.return
+                   (Configuration.Wasm_runtime_reset_interval n)
+             | _ ->
+                 failwith
+                   "Invalid value for --wasm-runtime-reset: expected \"none\" \
+                    or a positive integer")))
+
 let level_param next =
   Tezos_clic.param ~name:"level" ~desc:"Level" positive_int32_parameter next
 

@@ -72,6 +72,12 @@ type injector = {
 
 type fee_parameters = Injector_common.fee_parameter Operation_kind.Map.t
 
+(** Configuration for periodic Wasmer runtime resets. *)
+type wasm_runtime_reset =
+  | Wasm_runtime_no_reset  (** Disable periodic resets. *)
+  | Wasm_runtime_reset_interval of int
+      (** Reset every given number of blocks. *)
+
 type gc_parameters = {
   frequency_in_blocks : int32 option;
       (** Frequency at which the GC is triggered. *)
@@ -150,6 +156,9 @@ type t = {
   unsafe_disable_wasm_kernel_checks : bool;
   no_degraded : bool;
   slow_vm_fallback : bool;
+  wasm_runtime_reset : wasm_runtime_reset;
+      (** Configuration for periodic resets of the Wasmer runtime to reclaim
+          leaked memory. *)
   gc_parameters : gc_parameters;
   history_mode : history_mode option;
   cors : Resto_cohttp.Cors.t;
@@ -221,6 +230,10 @@ val default_l2_blocks_cache_size : int
 val default_l1_rpc_timeout : float
 
 val default_gc_parameters : gc_parameters
+
+(** [default_wasm_runtime_reset] is the default configuration for periodic
+    Wasmer runtime resets (enabled with interval 10000). *)
+val default_wasm_runtime_reset : wasm_runtime_reset
 
 (** [default_history_mode] is the default history mode for the rollup node
     ({!Full}).  *)
@@ -338,6 +351,7 @@ module Cli : sig
     unsafe_disable_wasm_kernel_checks:bool ->
     bail_on_disagree:bool ->
     slow_vm_fallback:bool ->
+    wasm_runtime_reset:wasm_runtime_reset option ->
     profiling:bool option ->
     force_etherlink:bool ->
     l1_monitor_finalized:bool option ->
@@ -377,6 +391,7 @@ module Cli : sig
     unsafe_disable_wasm_kernel_checks:bool ->
     bail_on_disagree:bool ->
     slow_vm_fallback:bool ->
+    wasm_runtime_reset:wasm_runtime_reset option ->
     profiling:bool option ->
     force_etherlink:bool ->
     l1_monitor_finalized:bool option ->

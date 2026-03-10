@@ -143,20 +143,16 @@ let register_outbox_messages (module Plugin : Protocol_plugin_sig.S) node_ctxt
   let indexes = List.map fst outbox_messages in
   Node_context.register_outbox_messages node_ctxt ~outbox_level:level ~indexes
 
-(** Number of blocks between periodic resets of the Wasmer runtime to reclaim
-    leaked memory. *)
-let wasm_runtime_reset_interval = 10_000
-
 let wasm_blocks_since_reset = ref 0
 
 (** Periodically reset the Wasmer fast execution runtime to reclaim memory
     leaked by Wasmer's internal state (JIT code caches, compiled trampolines,
     etc.). Only applies to WASM 2.0.0 rollups. *)
 let maybe_reset_wasm_runtime (node_ctxt : _ Node_context.t) =
-  match node_ctxt.kind with
-  | Octez_smart_rollup.Kind.Wasm_2_0_0 ->
+  match (node_ctxt.kind, node_ctxt.config.wasm_runtime_reset) with
+  | Octez_smart_rollup.Kind.Wasm_2_0_0, Wasm_runtime_reset_interval interval ->
       incr wasm_blocks_since_reset ;
-      if !wasm_blocks_since_reset >= wasm_runtime_reset_interval then (
+      if !wasm_blocks_since_reset >= interval then (
         Wasm_2_0_0_utilities.reset_fast_execution () ;
         wasm_blocks_since_reset := 0 ;
         Interpreter_event.wasm_runtime_reset ())
@@ -1111,6 +1107,7 @@ module Replay = struct
         ~apply_unsafe_patches:false
         ~bail_on_disagree:false
         ~slow_vm_fallback:false
+        ~wasm_runtime_reset:None
         ~profiling
         ~force_etherlink:false
         ~l1_monitor_finalized:None

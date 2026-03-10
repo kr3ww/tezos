@@ -51,6 +51,10 @@ type injector = {
 
 type fee_parameters = Injector_common.fee_parameter Operation_kind.Map.t
 
+type wasm_runtime_reset =
+  | Wasm_runtime_no_reset
+  | Wasm_runtime_reset_interval of int
+
 type gc_parameters = {
   frequency_in_blocks : int32 option;
   context_splitting_period : int option;
@@ -107,6 +111,7 @@ type t = {
   unsafe_disable_wasm_kernel_checks : bool;
   no_degraded : bool;
   slow_vm_fallback : bool;
+  wasm_runtime_reset : wasm_runtime_reset;
   gc_parameters : gc_parameters;
   history_mode : history_mode option;
   cors : Resto_cohttp.Cors.t;
@@ -268,6 +273,11 @@ let default_loop_retry_delay = 10. (* seconds *)
 
 let default_gc_parameters =
   {frequency_in_blocks = None; context_splitting_period = None}
+
+let default_wasm_runtime_reset_interval = 10_000
+
+let default_wasm_runtime_reset =
+  Wasm_runtime_reset_interval default_wasm_runtime_reset_interval
 
 let default_history_mode = Full
 
@@ -444,6 +454,38 @@ let gc_parameters_encoding : gc_parameters Data_encoding.t =
       {frequency_in_blocks; context_splitting_period})
   @@ obj2 (opt "frequency" int32) (opt "context_splitting_period" int31)
 
+let wasm_runtime_reset_encoding : wasm_runtime_reset Data_encoding.t =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"enabled_or_disabled"
+        ~description:
+          "Enable (true, default interval 10000) or disable (false) periodic \
+           Wasmer runtime resets."
+        (Tag 0)
+        bool
+        (function
+          | Wasm_runtime_no_reset -> Some false
+          | Wasm_runtime_reset_interval x
+            when x = default_wasm_runtime_reset_interval ->
+              Some true
+          | _ -> None)
+        (function
+          | true ->
+              Wasm_runtime_reset_interval default_wasm_runtime_reset_interval
+          | false -> Wasm_runtime_no_reset);
+      case
+        ~title:"enabled_custom"
+        ~description:
+          "Enable periodic Wasmer runtime resets with custom interval."
+        (Tag 1)
+        (obj1 (req "interval" int31))
+        (function
+          | Wasm_runtime_reset_interval interval -> Some interval | _ -> None)
+        (fun interval -> Wasm_runtime_reset_interval interval);
+    ]
+
 let history_mode_encoding : history_mode Data_encoding.t =
   Data_encoding.string_enum [("archive", Archive); ("full", Full)]
 
@@ -569,6 +611,7 @@ let encoding default_display : t Data_encoding.t =
            unsafe_disable_wasm_kernel_checks;
            no_degraded;
            slow_vm_fallback;
+           wasm_runtime_reset;
            gc_parameters;
            history_mode;
            cors;
@@ -610,6 +653,7 @@ let encoding default_display : t Data_encoding.t =
               unsafe_disable_wasm_kernel_checks ),
             ( no_degraded,
               slow_vm_fallback,
+              wasm_runtime_reset,
               gc_parameters,
               history_mode,
               cors,
@@ -649,6 +693,7 @@ let encoding default_display : t Data_encoding.t =
                  unsafe_disable_wasm_kernel_checks ),
                ( no_degraded,
                  slow_vm_fallback,
+                 wasm_runtime_reset,
                  gc_parameters,
                  history_mode,
                  cors,
@@ -693,6 +738,7 @@ let encoding default_display : t Data_encoding.t =
         unsafe_disable_wasm_kernel_checks;
         no_degraded;
         slow_vm_fallback;
+        wasm_runtime_reset;
         gc_parameters;
         history_mode;
         cors;
@@ -812,7 +858,7 @@ let encoding default_display : t Data_encoding.t =
                    "unsafe-disable-wasm-kernel-checks"
                    Data_encoding.bool
                    false))
-             (obj8
+             (obj9
                 (dft "no-degraded" Data_encoding.bool false)
                 (dft
                    "slow-vm-fallback"
@@ -822,6 +868,15 @@ let encoding default_display : t Data_encoding.t =
                       instead of exiting."
                    Data_encoding.bool
                    false)
+                (dft
+                   "wasm-runtime-reset"
+                   ~description:
+                     "Periodic reset of the Wasmer runtime to reclaim leaked \
+                      memory. Set to false to disable, true for default \
+                      interval (10000 blocks), or {\"interval\": N} for a \
+                      custom interval."
+                   wasm_runtime_reset_encoding
+                   default_wasm_runtime_reset)
                 (dft
                    "gc-parameters"
                    gc_parameters_encoding
@@ -954,7 +1009,7 @@ module Cli = struct
       ~log_kernel_debug ~log_kernel_debug_file ~no_degraded ~gc_frequency
       ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree ~slow_vm_fallback
-      ~profiling ~force_etherlink ~l1_monitor_finalized =
+      ~wasm_runtime_reset ~profiling ~force_etherlink ~l1_monitor_finalized =
     let open Lwt_result_syntax in
     let*? purposed_operators, default_operator =
       get_purposed_and_default_operators operators
@@ -1019,6 +1074,8 @@ module Cli = struct
         unsafe_disable_wasm_kernel_checks;
         no_degraded;
         slow_vm_fallback;
+        wasm_runtime_reset =
+          Option.value ~default:default_wasm_runtime_reset wasm_runtime_reset;
         gc_parameters =
           {frequency_in_blocks = gc_frequency; context_splitting_period = None};
         history_mode;
@@ -1048,7 +1105,8 @@ module Cli = struct
       ~irmin_cache_size ~log_kernel_debug ~log_kernel_debug_file ~no_degraded
       ~gc_frequency ~history_mode ~allowed_origins ~allowed_headers
       ~apply_unsafe_patches ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree
-      ~slow_vm_fallback ~profiling ~force_etherlink ~l1_monitor_finalized =
+      ~slow_vm_fallback ~wasm_runtime_reset ~profiling ~force_etherlink
+      ~l1_monitor_finalized =
     let open Lwt_result_syntax in
     let mode = Option.value ~default:configuration.mode mode in
     let*? () = check_custom_mode mode in
@@ -1130,6 +1188,10 @@ module Cli = struct
           || configuration.unsafe_disable_wasm_kernel_checks;
         no_degraded = no_degraded || configuration.no_degraded;
         slow_vm_fallback = slow_vm_fallback || configuration.slow_vm_fallback;
+        wasm_runtime_reset =
+          Option.value
+            ~default:configuration.wasm_runtime_reset
+            wasm_runtime_reset;
         gc_parameters =
           {
             frequency_in_blocks =
@@ -1171,7 +1233,7 @@ module Cli = struct
       ~log_kernel_debug ~log_kernel_debug_file ~no_degraded ~gc_frequency
       ~history_mode ~allowed_origins ~allowed_headers ~apply_unsafe_patches
       ~unsafe_disable_wasm_kernel_checks ~bail_on_disagree ~slow_vm_fallback
-      ~profiling ~force_etherlink ~l1_monitor_finalized =
+      ~wasm_runtime_reset ~profiling ~force_etherlink ~l1_monitor_finalized =
     let open Lwt_result_syntax in
     let*! exists_config = Lwt_unix.file_exists config_file in
     if exists_config then
@@ -1210,6 +1272,7 @@ module Cli = struct
           ~unsafe_disable_wasm_kernel_checks
           ~bail_on_disagree
           ~slow_vm_fallback
+          ~wasm_runtime_reset
           ~profiling
           ~force_etherlink
           ~l1_monitor_finalized
@@ -1266,6 +1329,7 @@ module Cli = struct
           ~unsafe_disable_wasm_kernel_checks
           ~bail_on_disagree
           ~slow_vm_fallback
+          ~wasm_runtime_reset
           ~profiling
           ~force_etherlink
           ~l1_monitor_finalized
