@@ -727,11 +727,16 @@ let replay_blocks_command =
   command
     ~group
     ~desc:"Replay a sequence of L1 blocks."
-    (args2 data_dir_arg Cli.profiling_arg)
+    (args3 data_dir_arg Cli.profiling_arg Cli.wasm_runtime_reset_arg)
     (prefixes ["replay"; "blocks"; "from"]
     @@ Cli.level_param @@ prefix "to" @@ Cli.level_param @@ stop)
-    (fun (data_dir, profiling) start_level end_level cctxt ->
+    (fun (data_dir, profiling, wasm_runtime_reset)
+         start_level
+         end_level
+         cctxt
+       ->
       Rollup_node_daemon.Replay.replay_blocks
+        ?wasm_runtime_reset
         ?profiling
         ~data_dir
         cctxt

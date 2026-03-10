@@ -1036,7 +1036,7 @@ module Replay = struct
         Format.eprintf "[\x1B[1;32mOK\x1B[0m]@." ;
         return_unit
 
-  let mk_node_ctxt ~data_dir ~profiling cctxt block =
+  let mk_node_ctxt ~data_dir ?wasm_runtime_reset ~profiling cctxt block =
     let open Lwt_result_syntax in
     let* store = Store.init Read_only ~data_dir in
     let opt_get msg = function
@@ -1107,7 +1107,7 @@ module Replay = struct
         ~apply_unsafe_patches:false
         ~bail_on_disagree:false
         ~slow_vm_fallback:false
-        ~wasm_runtime_reset:None
+        ~wasm_runtime_reset
         ~profiling
         ~force_etherlink:false
         ~l1_monitor_finalized:None
@@ -1291,15 +1291,21 @@ module Replay = struct
 
   let replay_block ~data_dir ?profiling cctxt block =
     let open Lwt_result_syntax in
-    let* node_ctxt, cleanup = mk_node_ctxt ~profiling ~data_dir cctxt block in
+    let* node_ctxt, cleanup = mk_node_ctxt ~data_dir ~profiling cctxt block in
     Lwt.finalize
       (fun () -> replay_block_aux ~preload:true ~verbose:true node_ctxt block)
       cleanup
 
-  let replay_blocks ~data_dir ?profiling cctxt start_level end_level =
+  let replay_blocks ~data_dir ?wasm_runtime_reset ?profiling cctxt start_level
+      end_level =
     let open Lwt_result_syntax in
     let* node_ctxt, cleanup =
-      mk_node_ctxt ~profiling ~data_dir cctxt (`Level start_level)
+      mk_node_ctxt
+        ~data_dir
+        ?wasm_runtime_reset
+        ~profiling
+        cctxt
+        (`Level start_level)
     in
     Lwt.finalize
       (fun () ->
