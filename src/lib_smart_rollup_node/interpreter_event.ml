@@ -100,7 +100,7 @@ module Simple = struct
       ~section
       ~name:"smart_rollup_node_interpreter_wasm_runtime_reset"
       ~msg:"Periodic reset of the Wasmer runtime to reclaim memory"
-      ~level:Notice
+      ~level:Warning
       ()
 
   let eval_etherlink_block =
