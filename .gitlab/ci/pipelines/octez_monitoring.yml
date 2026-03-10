@@ -102,7 +102,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 build-layer1-profiling:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${ci_image_name}/build-proto:${ci_image_tag}
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -124,6 +124,7 @@ build-layer1-profiling:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/warm_build_cache.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:

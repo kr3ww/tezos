@@ -49,7 +49,7 @@ module Helpers = struct
    optional arguments. *)
   let before_script ?(take_ownership = false) ?(source_version = false)
       ?(eval_opam = false) ?(init_python_venv = false)
-      ?(install_js_deps = false) before_script =
+      ?(install_js_deps = false) ?(warm_build_cache = false) before_script =
     let toggle t x = if t then [x] else [] in
     (* FIXME: https://gitlab.com/tezos/tezos/-/issues/2865 *)
     toggle take_ownership "./scripts/ci/take_ownership.sh"
@@ -61,6 +61,10 @@ module Helpers = struct
      Give access to the Python dependencies/executables *)
     @ toggle init_python_venv ". $HOME/.venv/bin/activate"
     @ toggle install_js_deps ". ./scripts/install_build_deps.js.sh"
+    (* Symlink the warm _build/ cache from the build-proto image into the
+       CI workspace so that dune can do incremental builds. The script also
+       sets up an EXIT trap to report cache hit/miss stats. *)
+    @ toggle warm_build_cache ". ./scripts/ci/warm_build_cache.sh"
     @ before_script
 end
 
@@ -148,12 +152,13 @@ module Build = struct
       ?cpu
       ?storage
       ~name
-      ~image:Images.CI.build
+      ~image:Images.CI.build_proto
       ~before_script:
         (Helpers.before_script
            ~take_ownership:true
            ~source_version:true
            ~eval_opam:true
+           ~warm_build_cache:true
            [])
       ~variables
       ~artifacts
@@ -264,7 +269,7 @@ module Build = struct
     job
       ~__POS__
       ~stage:Stages.build
-      ~image:Images.CI.build
+      ~image:Images.CI.build_proto
       ?rules
       ~name:"build-layer1-profiling"
       ~cpu:Very_high
@@ -274,6 +279,7 @@ module Build = struct
            ~take_ownership:true
            ~source_version:true
            ~eval_opam:true
+           ~warm_build_cache:true
            [])
       ~variables:[("PROFILE", "static")]
       [
