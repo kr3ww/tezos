@@ -31,6 +31,12 @@ open Tezos_webassembly_interpreter
     involving this kernel. *)
 val preload_kernel : hooks:Hooks.t -> Durable.t -> unit Lwt.t
 
+(** [reset ()] destroys the Wasmer engine, static store, and module cache,
+    freeing all associated memory. The next call to {!compute} or
+    {!preload_kernel} will transparently recreate them. This can be called
+    periodically to reclaim memory leaked by Wasmer's internal state. *)
+val reset : unit -> unit
+
 (** [compute durable buffers] execute [wasm_entrypoint] once. Defaults to
     {!Constants.wasm_entrypoint} when omitted. *)
 val compute :

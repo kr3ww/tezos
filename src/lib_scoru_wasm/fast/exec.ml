@@ -46,9 +46,17 @@ let get_compiler () =
       |> Stdlib.failwith
   | None -> Wasmer.Config.CRANELIFT
 
-let engine =
-  Lazy.from_fun @@ fun () ->
-  Wasmer.Engine.create Wasmer.Config.{compiler = get_compiler ()}
+let engine_ref : Wasmer.Engine.t option ref = ref None
+
+let static_store_ref : Wasmer.Store.t option ref = ref None
+
+let get_engine () =
+  match !engine_ref with
+  | Some e -> e
+  | None ->
+      let e = Wasmer.Engine.create Wasmer.Config.{compiler = get_compiler ()} in
+      engine_ref := Some e ;
+      e
 
 (** This store will largely remain empty. It is mainly useful when a function
     wants to access the underlying engine, but its interface requires a store.
@@ -56,16 +64,29 @@ let engine =
     This is the case with [wasm_module_new]. In Wasmer, the underlying function
     only needs access to the engine, but the standardised WebAssembly C API
     dictates that the function requires a store parameter. *)
-let static_store = Lazy.map Wasmer.Store.create engine
+let get_static_store () =
+  match !static_store_ref with
+  | Some s -> s
+  | None ->
+      let s = Wasmer.Store.create (get_engine ()) in
+      static_store_ref := Some s ;
+      s
+
+let reset () =
+  Module_cache.clear () ;
+  Option.iter Wasmer.Store.delete !static_store_ref ;
+  static_store_ref := None ;
+  Option.iter Wasmer.Engine.delete !engine_ref ;
+  engine_ref := None
 
 (** Allocate a new store, pass it to the given function and destroy the
     store once the function is done.
 
-    We do this to combat an issue with Wasmer 3.3.0 where the store objects
+    We do this to combat an issue with Wasmer where the store objects
     belonging to a module instance are kept alive after the instance has been
     destroyed. *)
 let with_store f =
-  let store = Wasmer.Store.create (Lazy.force engine) in
+  let store = Wasmer.Store.create (get_engine ()) in
   Lwt.finalize
     (fun () -> f store)
     (fun () ->
@@ -73,7 +94,7 @@ let with_store f =
       Lwt.return_unit)
 
 let load_kernel ~hooks durable =
-  let store = Lazy.force static_store in
+  let store = get_static_store () in
   Module_cache.load_kernel ~hooks store durable
 
 let preload_kernel ~hooks durable =
@@ -128,7 +149,4 @@ let compute ?(wasm_entrypoint = Constants.wasm_entrypoint) ~hooks ~version
   in
 
   let* durable = Wasm_vm.patch_flags_on_eval_successful host_state.durable in
-  (* TODO: #4283
-     The module is cached, but the cash is never cleaned.
-     This is the point where it was scrubed before.*)
   Lwt.return durable

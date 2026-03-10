@@ -48,4 +48,7 @@ module Make (Input : CACHE_INFO) : sig
   val replace : cache -> key -> value -> unit
 
   val is_in : cache -> key -> bool
+
+  (** [clear cache] removes and deletes all entries from the cache. *)
+  val clear : cache -> unit
 end

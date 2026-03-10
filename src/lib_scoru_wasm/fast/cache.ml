@@ -69,4 +69,8 @@ module Make (Input : CACHE_INFO) = struct
   let replace cache key value =
     if is_in cache key then remove_module cache key else push_key key cache ;
     store_module cache key value
+
+  let clear cache =
+    Fifo.iter (fun key -> remove_module cache key) cache.fifo ;
+    Fifo.clear cache.fifo
 end

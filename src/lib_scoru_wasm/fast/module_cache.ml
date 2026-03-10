@@ -81,3 +81,5 @@ let load_module ~hooks store key durable =
 
 let load_kernel ~hooks store durable =
   load_module ~hooks store Constants.kernel_key durable
+
+let clear () = Kernel_cache.clear kernel_cache

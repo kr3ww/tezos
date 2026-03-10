@@ -95,6 +95,14 @@ module Simple = struct
       ("exception", Data_encoding.string)
       ~pp1:Format.pp_print_string
 
+  let wasm_runtime_reset =
+    declare_0
+      ~section
+      ~name:"smart_rollup_node_interpreter_wasm_runtime_reset"
+      ~msg:"Periodic reset of the Wasmer runtime to reclaim memory"
+      ~level:Notice
+      ()
+
   let eval_etherlink_block =
     let ns_in_a_day = Int64.(mul 1_000_000_000L (of_int (24 * 3600))) in
     let ns_to_span ns =
@@ -145,6 +153,8 @@ let fetched_incorrect_pre_image ~expected_hash ~content_hash =
 let patching_genesis_state patch = Simple.(emit patching_genesis_state) patch
 
 let fast_exec_panic exn = Simple.(emit fast_exec_panic) (Printexc.to_string exn)
+
+let wasm_runtime_reset () = Simple.(emit wasm_runtime_reset) ()
 
 let eval_etherlink_block block_number time_ns =
   Simple.(emit eval_etherlink_block) (block_number, time_ns)

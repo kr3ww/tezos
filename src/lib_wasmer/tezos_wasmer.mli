@@ -46,6 +46,10 @@ module Engine : sig
 
   (** [create config] instantiate a WebAssembly engine. *)
   val create : Config.t -> t
+
+  (** [delete engine] destroys the WebAssembly engine and frees all associated
+      resources (JIT code caches, compiled trampolines, etc.). *)
+  val delete : t -> unit
 end
 
 module Store : sig
@@ -172,7 +176,7 @@ module Memory : sig
   val length : t -> int
 
   module Internal_for_tests : sig
-    (** [of_list content] creates a memory instance containing the bytes from [content] 
+    (** [of_list content] creates a memory instance containing the bytes from [content]
       The content is expected to be a multiple of pages size (64KB)
     *)
     val of_list : Unsigned.uint8 list -> t

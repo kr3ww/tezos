@@ -34,3 +34,6 @@ val load_kernel :
   Wasmer.Store.t ->
   Durable.t ->
   Wasmer.Module.t Lwt.t
+
+(** [clear ()] deletes all cached modules. *)
+val clear : unit -> unit

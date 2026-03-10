@@ -34,3 +34,9 @@ val hooks :
 
 val preload_kernel :
   _ Node_context.t -> Sc_rollup_block.header -> unit tzresult Lwt.t
+
+(** [reset_fast_execution ()] destroys and recreates the Wasmer engine, store,
+    and module cache. Can be called periodically to reclaim memory leaked by
+    Wasmer's internal state. The next WASM execution will transparently
+    recreate the runtime. *)
+val reset_fast_execution : unit -> unit

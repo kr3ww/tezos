@@ -214,6 +214,8 @@ let patch_durable_storage ~data_dir ~key ~value =
   in
   Store.L2_blocks.store store new_l2_block
 
+let reset_fast_execution () = Tezos_scoru_wasm_fast.Exec.reset ()
+
 exception Fast_execution_panic of exn
 
 let () =
