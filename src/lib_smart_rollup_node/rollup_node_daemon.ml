@@ -204,7 +204,6 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       (Layer1.head_of_header head)
       (inbox, messages)
   in
-  let*! () = maybe_reset_wasm_runtime node_ctxt in
   let*! context_hash = Context.commit ctxt in
   finish_block_evaluation state head ctxt ;
   let* commitment_hash =
@@ -251,6 +250,7 @@ let process_unseen_head ({node_ctxt; _} as state) ~catching_up ~predecessor
       let finalized_hash = predecessor.header.predecessor in
       Node_context.set_finalized node_ctxt finalized_hash finalized_level)
   in
+  let*! () = maybe_reset_wasm_runtime node_ctxt in
   let end_timestamp = Time.System.now () in
   let total_time = Ptime.diff end_timestamp start_timestamp in
   let process_time = Ptime.diff end_timestamp fetch_timestamp in
