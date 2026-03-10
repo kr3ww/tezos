@@ -216,7 +216,7 @@ module Functions (S : FOREIGN) = struct
     let new_ =
       foreign
         "wasm_byte_vec_new"
-        (ptr Types.Byte_vec.t @-> Ctypes.size_t @-> Ctypes.string
+        (ptr Types.Byte_vec.t @-> Ctypes.size_t @-> ptr uint8_t
        @-> returning void)
 
     let new_empty =

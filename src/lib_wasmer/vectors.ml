@@ -130,10 +130,17 @@ module Import_type_vector =
 module Byte_vector = struct
   let from_string str =
     let byte_vec = Ctypes.make Types.Byte_vec.t in
+    let buf = Ctypes.CArray.of_string str in
+    let ptr =
+      Ctypes.coerce
+        (Ctypes.ptr Ctypes.char)
+        (Ctypes.ptr Ctypes.uint8_t)
+        (Ctypes.CArray.start buf)
+    in
     Functions.Byte_vec.new_
       (Ctypes.addr byte_vec)
       (String.length str |> Unsigned.Size_t.of_int)
-      str ;
+      ptr ;
     byte_vec
 
   let empty () =
