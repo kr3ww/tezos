@@ -1287,6 +1287,7 @@ module Replay = struct
           color_time
           Ptime.Span.pp
           time ;
+      let*! () = maybe_reset_wasm_runtime node_ctxt in
       return_unit
 
   let replay_block ~data_dir ?profiling cctxt block =
