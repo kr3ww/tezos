@@ -185,6 +185,16 @@ let () =
   write "script-inputs/active_protocol_versions_without_number" @@ fun fmt ->
   List.iter (write_protocol fmt) Protocol.active
 
+(* Generate frozen_protocol_versions. *)
+let () =
+  let write_protocol fmt protocol =
+    match Protocol.number protocol with
+    | V _ -> Format.fprintf fmt "%s\n" (Protocol.name_dash protocol)
+    | Dev | Other -> ()
+  in
+  write "script-inputs/frozen_protocol_versions" @@ fun fmt ->
+  List.iter (write_protocol fmt) Protocol.frozen
+
 (* Generate documentation index for [octez-libs] *)
 let () =
   write "src/lib_base/index.mld" @@ fun fmt ->

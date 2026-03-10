@@ -151,6 +151,9 @@ module Protocol : sig
   (** List of active protocols. *)
   val active : t list
 
+  (** List of frozen and overridden protocols. *)
+  val frozen : t list
+
   val number : t -> number
 
   val name_dash : t -> string
