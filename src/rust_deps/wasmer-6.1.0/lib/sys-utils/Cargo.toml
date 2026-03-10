@@ -22,7 +22,6 @@ tracing.workspace = true
 libc.workspace = true
 
 [dev-dependencies]
-wasmer-wasix.workspace = true
 wasmer = { path = "../api", version = "=6.1.0", default-features = false, features = ["sys", "compiler", "cranelift"] }
 tracing-subscriber = { workspace = true, features = ["fmt"] }
 tracing.workspace = true
