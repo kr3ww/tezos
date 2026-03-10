@@ -2,8 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-pub mod headers;
-
 use primitive_types::U256;
 use tezos_evm_logging::Logging;
 use tezos_smart_rollup_host::runtime::RuntimeError;
@@ -20,6 +18,7 @@ pub const X_TEZOS_SENDER: &str = "X-Tezos-Sender";
 pub const X_TEZOS_SOURCE: &str = "X-Tezos-Source";
 pub const X_TEZOS_AMOUNT: &str = "X-Tezos-Amount";
 pub const X_TEZOS_GAS_LIMIT: &str = "X-Tezos-Gas-Limit";
+pub const X_TEZOS_GAS_CONSUMED: &str = "X-Tezos-Gas-Consumed";
 pub const X_TEZOS_TIMESTAMP: &str = "X-Tezos-Timestamp";
 pub const X_TEZOS_BLOCK_NUMBER: &str = "X-Tezos-Block-Number";
 
@@ -242,6 +241,74 @@ impl From<evm_types::Error> for TezosXRuntimeError {
             evm_types::Error::GasToFeesUnderflow => TezosXRuntimeError::Custom(
                 "Insufficient gas to cover the non-execution fees".to_string(),
             ),
+        }
+    }
+}
+
+/// Gas conversion utilities for cross-runtime calls.
+///
+/// **Ratio**: 1 EVM gas = 10 Tezos gas units ("ethereum is 10x michelson").
+/// **Tezos internal unit**: 1 Tezos gas unit = 1000 milligas.
+pub mod gas {
+    /// Number of EVM gas units equivalent to 1 Tezos gas unit.
+    pub const EVM_TEZOS_GAS_RATIO: u64 = 10;
+
+    /// Convert EVM gas to Tezos gas units by dividing by the ratio.
+    ///
+    /// Truncates (rounds down) when not evenly divisible.
+    pub fn evm_gas_to_tezos_gas(evm_gas: u64) -> u64 {
+        evm_gas / EVM_TEZOS_GAS_RATIO
+    }
+
+    /// Convert Tezos gas units to EVM gas by multiplying by the ratio.
+    ///
+    /// Returns `None` on overflow.
+    pub fn tezos_gas_to_evm_gas(tezos_gas: u64) -> Option<u64> {
+        tezos_gas.checked_mul(EVM_TEZOS_GAS_RATIO)
+    }
+
+    #[cfg(test)]
+    mod tests {
+        use super::*;
+
+        #[test]
+        fn basic_evm_to_tezos() {
+            assert_eq!(evm_gas_to_tezos_gas(100), 10);
+            assert_eq!(evm_gas_to_tezos_gas(1_000_000), 100_000);
+        }
+
+        #[test]
+        fn evm_to_tezos_truncates() {
+            // 15 / 10 = 1 (truncated, not 2)
+            assert_eq!(evm_gas_to_tezos_gas(15), 1);
+            assert_eq!(evm_gas_to_tezos_gas(19), 1);
+        }
+
+        #[test]
+        fn basic_tezos_to_evm() {
+            assert_eq!(tezos_gas_to_evm_gas(10), Some(100));
+            assert_eq!(tezos_gas_to_evm_gas(100_000), Some(1_000_000));
+        }
+
+        #[test]
+        fn tezos_to_evm_overflow() {
+            // u64::MAX / 10 + 1 overflows when multiplied by 10
+            let large = u64::MAX / EVM_TEZOS_GAS_RATIO + 1;
+            assert_eq!(tezos_gas_to_evm_gas(large), None);
+        }
+
+        #[test]
+        fn round_trip() {
+            // Values that are exact multiples round-trip perfectly
+            let evm_gas = 1_000_000u64;
+            let tezos_gas = evm_gas_to_tezos_gas(evm_gas);
+            assert_eq!(tezos_gas_to_evm_gas(tezos_gas), Some(evm_gas));
+        }
+
+        #[test]
+        fn zero_values() {
+            assert_eq!(evm_gas_to_tezos_gas(0), 0);
+            assert_eq!(tezos_gas_to_evm_gas(0), Some(0));
         }
     }
 }
