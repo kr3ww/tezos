@@ -82,7 +82,7 @@ module Functions (S : FOREIGN) = struct
     module Compiler = struct
       let is_available =
         foreign
-          "wasmer_is_compiler_available"
+          "wasmer_is_backend_available"
           (Types.Wasmer.Compiler.t @-> returning bool)
     end
 
@@ -152,7 +152,7 @@ module Functions (S : FOREIGN) = struct
 
     let set_compiler =
       foreign
-        "wasm_config_set_compiler"
+        "wasm_config_set_backend"
         (ptr Types.Config.t @-> Types.Wasmer.Compiler.t @-> returning void)
 
     let set_features =

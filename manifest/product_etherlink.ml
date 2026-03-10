@@ -85,7 +85,7 @@ let lib_etherlink_wasm_runtime =
                  [S "source_tree"; S "../kernel_farfadet_r1"];
                  [S "source_tree"; S "../kernel_farfadet_r2"];
                  [S "source_tree"; S "../../src/rustzcash_deps"];
-                 [S "source_tree"; S "../../src/rust_deps/wasmer-3.3.0"];
+                 [S "source_tree"; S "../../src/rust_deps/wasmer-6.1.0"];
                  [S "source_tree"; S "../../src/riscv"];
                  [S "source_tree"; S "../../src/kernel_sdk"];
                  [S "source_tree"; S "../../sdk/rust"];
