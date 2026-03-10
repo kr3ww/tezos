@@ -785,6 +785,13 @@ module Dal_RPC = struct
         ?log_response_body
         (Dal_node.as_rpc_endpoint node)
         rpc
+
+    let call_streamed ?log_request node rpc on_receive =
+      RPC_core.call_streamed
+        ?log_request
+        (Dal_node.as_rpc_endpoint node)
+        rpc
+        on_receive
   end
 
   module Remote :
@@ -819,6 +826,9 @@ module Dal_RPC = struct
         ?log_response_body
         endpoint
         rpc
+
+    let call_streamed ?log_request endpoint rpc on_receive =
+      RPC_core.call_streamed ?log_request endpoint rpc on_receive
   end
 end
 
