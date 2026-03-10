@@ -81,7 +81,9 @@ fn main() {
     let crate_dir = env::var("CARGO_MANIFEST_DIR").unwrap();
     let out_dir = env::var("OUT_DIR").unwrap();
 
-    build_wasm_c_api_headers(&crate_dir, &out_dir);
+    if env::var("OCTEZ_RUST_DEPS_NO_WASMER_HEADERS").is_err() {
+        build_wasm_c_api_headers(&crate_dir, &out_dir);
+    }
     build_inline_c_env_vars();
     build_cdylib_link_arg();
 }
@@ -343,15 +345,16 @@ fn shared_object_dir() -> PathBuf {
     shared_object_dir.pop();
     shared_object_dir.pop(); // "debug" or "release"
 
-    // We either find `target` or the target triple if cross-compiling.
-    if shared_object_dir.file_name() != Some(OsStr::new("target")) {
-        let target = env::var("TARGET").unwrap();
-        if shared_object_dir.file_name() != Some(OsStr::new("llvm-cov-target")) {
-            assert_eq!(shared_object_dir.file_name(), Some(OsStr::new(&target)));
-        } else {
-            shared_object_dir.set_file_name(&target);
-        }
-    }
+    // XXX: The following section is disabled because it does not work correctly
+    //      when specifying a different `--target-dir` during compilation.
+    // if shared_object_dir.file_name() != Some(OsStr::new("target")) {
+    //     let target = env::var("TARGET").unwrap();
+    //     if shared_object_dir.file_name() != Some(OsStr::new("llvm-cov-target")) {
+    //         assert_eq!(shared_object_dir.file_name(), Some(OsStr::new(&target)));
+    //     } else {
+    //         shared_object_dir.set_file_name(&target);
+    //     }
+    // }
 
     shared_object_dir.push(env::var("PROFILE").unwrap());
 
