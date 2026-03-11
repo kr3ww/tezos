@@ -35,6 +35,7 @@ use tezos_tezlink::{
 };
 use tezosx_interfaces::{
     CrossCallResult, CrossRuntimeContext, Registry, RuntimeInterface, TezosXRuntimeError,
+    X_TEZOS_GAS_CONSUMED,
 };
 use tezosx_journal::TezosXJournal;
 
@@ -102,11 +103,18 @@ fn build_response(
     result: Result<TransferSuccess, TezosXRuntimeError>,
 ) -> Result<http::Response<Vec<u8>>, TezosXRuntimeError> {
     let builder_result = match result {
-        Ok(response) =>
-        // TODO: Do something meaningful with the response
-        {
+        Ok(response) => {
+            // Convert consumed_milligas to Tezos gas units (1 unit = 1000 milligas)
+            // consumed_milligas / 1000 fits in u64 in any realistic execution;
+            // clamp to u64::MAX as a defensive fallback.
+            let consumed_gas_units: u64 = (response.consumed_milligas.0.clone()
+                / num_bigint::BigUint::from(1000u64))
+            .try_into()
+            .unwrap_or(u64::MAX);
+            // TODO: Do something meaningful with the rest of the response
             http::Response::builder()
                 .status(StatusCode::OK)
+                .header(X_TEZOS_GAS_CONSUMED, &consumed_gas_units.to_string())
                 .body(response.storage.unwrap_or(vec![]))
         }
         Err(TezosXRuntimeError::BadRequest(msg)) => http::Response::builder()
@@ -292,16 +300,16 @@ impl RuntimeInterface for TezosRuntime {
         // FIXME: The following values are placeholders. A cross-runtime call
         // does not yet carry the real operation/block context. To fix, thread
         // the actual values through RuntimeInterface::call:
-        //   - gas_limit (currently MAX_LIMIT)
         //   - next_temporary_id for big maps (currently 0)
         //   - chain_id (currently zeros)
         //   - operation hash, origination nonce, counter (currently zeros)
 
-        let mut gas = TezlinkOperationGas::start(&Narith(
-            // MAX_LIMIT is in milligas; `start` expects gas units, hence / 1000.
-            (TezlinkOperationGas::MAX_LIMIT / 1000).into(),
-        ))
-        .map_err(|e| TezosXRuntimeError::Custom(format!("Failed to start gas: {e:?}")))?;
+        let tezos_gas_units =
+            tezosx_interfaces::gas::evm_gas_to_tezos_gas(cross_ctx.gas_limit);
+        let mut gas = TezlinkOperationGas::start(&Narith(tezos_gas_units.into()))
+            .map_err(|e| {
+                TezosXRuntimeError::Custom(format!("Failed to start gas: {e:?}"))
+            })?;
         let mut next_temp_id = BigMapId {
             value: Zarith(0.into()),
         };

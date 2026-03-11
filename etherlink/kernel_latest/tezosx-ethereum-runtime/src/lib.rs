@@ -27,7 +27,9 @@ use tezos_ethereum::block::{BlockConstants, BlockFees};
 use tezos_evm_logging::Logging;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::{
+    gas::{evm_gas_to_tezos_gas, tezos_gas_to_evm_gas},
     CrossCallResult, CrossRuntimeContext, Registry, RuntimeInterface, TezosXRuntimeError,
+    X_TEZOS_GAS_CONSUMED,
 };
 use tezosx_journal::TezosXJournal;
 
@@ -103,21 +105,30 @@ fn build_response(
     result: Result<ExecutionOutcome, TezosXRuntimeError>,
 ) -> Result<http::Response<Vec<u8>>, TezosXRuntimeError> {
     let builder_result = match result {
-        Ok(outcome) => match outcome.result {
-            ExecutionResult::Success { output, .. } => {
-                let body = match output {
-                    Output::Call(bytes) => bytes.to_vec(),
-                    Output::Create(bytes, _) => bytes.to_vec(),
-                };
-                http::Response::builder().status(StatusCode::OK).body(body)
+        Ok(outcome) => {
+            let tezos_gas_consumed =
+                evm_gas_to_tezos_gas(outcome.result.gas_used()).to_string();
+            match outcome.result {
+                ExecutionResult::Success { output, .. } => {
+                    let body = match output {
+                        Output::Call(bytes) => bytes.to_vec(),
+                        Output::Create(bytes, _) => bytes.to_vec(),
+                    };
+                    http::Response::builder()
+                        .status(StatusCode::OK)
+                        .header(X_TEZOS_GAS_CONSUMED, &tezos_gas_consumed)
+                        .body(body)
+                }
+                ExecutionResult::Revert { output, .. } => http::Response::builder()
+                    .status(StatusCode::BAD_REQUEST)
+                    .header(X_TEZOS_GAS_CONSUMED, &tezos_gas_consumed)
+                    .body(output.to_vec()),
+                ExecutionResult::Halt { reason, .. } => http::Response::builder()
+                    .status(StatusCode::INTERNAL_SERVER_ERROR)
+                    .header(X_TEZOS_GAS_CONSUMED, &tezos_gas_consumed)
+                    .body(format!("EVM execution halted: {reason:?}").into_bytes()),
             }
-            ExecutionResult::Revert { output, .. } => http::Response::builder()
-                .status(StatusCode::BAD_REQUEST)
-                .body(output.to_vec()),
-            ExecutionResult::Halt { reason, .. } => http::Response::builder()
-                .status(StatusCode::INTERNAL_SERVER_ERROR)
-                .body(format!("EVM execution halted: {reason:?}").into_bytes()),
-        },
+        }
         Err(TezosXRuntimeError::BadRequest(msg)) => http::Response::builder()
             .status(StatusCode::BAD_REQUEST)
             .body(msg.into_bytes()),
@@ -150,15 +161,23 @@ where
     let hdrs = headers::parse_request_headers(request.headers())?;
     let call_data = Bytes::from(request.into_body());
 
+    // X-Tezos-Gas-Limit carries Tezos gas units; convert to EVM gas for execution.
+    let evm_gas_limit = tezos_gas_to_evm_gas(hdrs.gas_limit).ok_or_else(|| {
+        TezosXRuntimeError::BadRequest(format!(
+            "X-Tezos-Gas-Limit {} overflows when converted to EVM gas",
+            hdrs.gas_limit
+        ))
+    })?;
+
     let context = CrossRuntimeContext {
-        gas_limit: hdrs.gas_limit,
+        gas_limit: evm_gas_limit,
         timestamp: hdrs.timestamp,
         block_number: hdrs.block_number,
     };
 
     let evm_version = read_evm_version(host);
     let block_constants = runtime.create_block_constants(host, &context);
-    let gas_data = GasData::new(hdrs.gas_limit, 0, hdrs.gas_limit);
+    let gas_data = GasData::new(evm_gas_limit, 0, evm_gas_limit);
 
     run_transaction(
         host,

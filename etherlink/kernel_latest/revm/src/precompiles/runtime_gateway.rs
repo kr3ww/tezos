@@ -10,8 +10,9 @@ use revm::{
 use tezos_data_encoding::nom::NomReader;
 use tezos_protocol::contract::Contract;
 use tezosx_interfaces::{
-    ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_GAS_LIMIT,
-    X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
+    gas::evm_gas_to_tezos_gas, ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT,
+    X_TEZOS_BLOCK_NUMBER, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE,
+    X_TEZOS_TIMESTAMP,
 };
 
 use crate::{
@@ -97,7 +98,7 @@ fn build_http_request(
 /// - `X-Tezos-Sender`: The resolved alias of the immediate caller (UTF-8 string).
 /// - `X-Tezos-Source`: The resolved alias of the transaction originator (UTF-8 string).
 /// - `X-Tezos-Amount`: The value attached to the call, in wei (decimal string).
-/// - `X-Tezos-Gas-Limit`: The gas limit forwarded to the call (decimal string).
+/// - `X-Tezos-Gas-Limit`: The gas limit in Tezos gas units (decimal string, already converted from EVM gas).
 /// - `X-Tezos-Timestamp`: The current block timestamp in seconds (decimal string).
 /// - `X-Tezos-Block-Number`: The current block number (decimal string).
 fn inject_tezos_headers(
@@ -237,7 +238,8 @@ where
             // just like tezosx_call_michelson does for transfer/call endpoints.
             let tx_caller = context.tx().caller();
             let amount = inputs.value.get();
-            let gas_limit = inputs.gas_limit;
+            // Convert EVM gas to Tezos gas units for the callee.
+            let tezos_gas_limit = evm_gas_to_tezos_gas(inputs.gas_limit);
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
             let sender_alias = context
@@ -255,7 +257,7 @@ where
                 &sender_alias,
                 &source_alias,
                 amount,
-                gas_limit,
+                tezos_gas_limit,
                 timestamp,
                 block_number,
             )?;
