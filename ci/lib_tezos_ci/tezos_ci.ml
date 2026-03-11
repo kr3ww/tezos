@@ -1806,6 +1806,9 @@ module Images = struct
 
     let build = mk_ci_image ~image_path:"${ci_image_name}/build:${ci_image_tag}"
 
+    let build_proto =
+      mk_ci_image ~image_path:"${ci_image_name}/build-proto:${ci_image_tag}"
+
     let test = mk_ci_image ~image_path:"${ci_image_name}/test:${ci_image_tag}"
 
     let e2etest =

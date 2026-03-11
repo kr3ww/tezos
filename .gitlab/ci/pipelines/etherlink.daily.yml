@@ -87,7 +87,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.build_x86_64-released:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${ci_image_name}/build-proto:${ci_image_tag}
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -111,6 +111,7 @@ oc.build_x86_64-released:
   - ./scripts/ci/take_ownership.sh
   - . ./scripts/version.sh
   - eval $(opam env)
+  - . ./scripts/ci/warm_build_cache.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   - . ./scripts/ci/sccache-start.sh
   script:

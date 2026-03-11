@@ -6131,6 +6131,8 @@ module Protocol : sig
 
   val active : t list
 
+  val frozen : t list
+
   val all_optionally : (t -> target option) list -> target list
 end = struct
   type number = Dev | V of int | Other
@@ -8379,6 +8381,11 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
   let all = List.rev !all_rev
 
   let active = List.filter (fun p -> p.baking_commands_registration <> None) all
+
+  let frozen =
+    List.filter
+      (fun p -> match status p with Frozen | Overridden -> true | _ -> false)
+      all
 
   let all_optionally (get_packages : (t -> target option) list) =
     let get_targets_for_protocol protocol =

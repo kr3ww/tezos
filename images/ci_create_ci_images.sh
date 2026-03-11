@@ -90,8 +90,22 @@ if [ "$skip_registry_cache_check" != "true" ]; then
       regctl image copy "${image_name}" "${image_name_extra}"
     fi
   done
-  if [ "$exists" = "true" ]; then
-    echo "CI images at ${image_base} with tag suffix ${image_tag_suffix} already exists in the registry, do nothing."
+  proto_image_name="${image_base}/build-proto:${image_tag}"
+  proto_image_name_extra="${image_base}/build-proto:${arch}--${CI_COMMIT_REF_SLUG}"
+  build_image_name="${image_base}/build:${image_tag}"
+
+  # Also check if the build-proto image exists
+  proto_exists="true"
+  if ! docker manifest inspect "${proto_image_name}" > /dev/null 2>&1; then
+    echo "Image ${proto_image_name} does not exist in the registry, will build."
+    proto_exists="false"
+  else
+    echo "Image ${proto_image_name} already exists in the registry, update tag ${proto_image_name_extra}."
+    regctl image copy "${proto_image_name}" "${proto_image_name_extra}"
+  fi
+
+  if [ "$exists" = "true" ] && [ "$proto_exists" = "true" ]; then
+    echo "CI images at ${image_base} with tag suffix ${image_tag_suffix} already exist in the registry, do nothing."
     exit 0
   fi
 fi
@@ -100,22 +114,53 @@ if [ "$skip_registry_cache_check" = "true" ]; then
 fi
 echo "Build CI images with image_tag_suffix $image_tag_suffix"
 
-./images/create_ci_images.sh \
-  --image-base "${image_base}" \
-  --image-base-protected "${image_name_protected}" \
-  --tag-suffix "${image_tag_suffix}" \
-  --tag-cache-suffix "${CI_DEFAULT_BRANCH}" \
-  --tag-extra "${CI_COMMIT_REF_SLUG}" \
-  --targetarch "${arch}" \
-  -- \
-  --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
-  --label "com.tezos.build-pipeline-url"="${CI_PIPELINE_URL}" \
-  --label "com.tezos.build-job-id"="${CI_JOB_ID}" \
-  --label "com.tezos.build-job-url"="${CI_JOB_URL}" \
-  --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
-  --secret "id=npm_token,src=/tmp/npm_token.txt" \
-  --push \
-  $docker_no_cache_option_placeholder
+# Define proto image variables if not already set (when skip_registry_cache_check=true)
+proto_image_name="${image_base}/build-proto:${image_tag}"
+proto_image_name_extra="${image_base}/build-proto:${arch}--${CI_COMMIT_REF_SLUG}"
+build_image_name="${image_base}/build:${image_tag}"
+
+if [ "${exists:-}" != "true" ]; then
+  ./images/create_ci_images.sh \
+    --image-base "${image_base}" \
+    --image-base-protected "${image_name_protected}" \
+    --tag-suffix "${image_tag_suffix}" \
+    --tag-cache-suffix "${CI_DEFAULT_BRANCH}" \
+    --tag-extra "${CI_COMMIT_REF_SLUG}" \
+    --targetarch "${arch}" \
+    -- \
+    --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
+    --label "com.tezos.build-pipeline-url"="${CI_PIPELINE_URL}" \
+    --label "com.tezos.build-job-id"="${CI_JOB_ID}" \
+    --label "com.tezos.build-job-url"="${CI_JOB_URL}" \
+    --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
+    --secret "id=npm_token,src=/tmp/npm_token.txt" \
+    --push \
+    $docker_no_cache_option_placeholder
+fi
+
+# Build the build-proto image if needed. It uses the repo root as Docker
+# context (not images/ci/) since it needs the Octez source tree for dune build.
+if [ "${proto_exists:-}" != "true" ]; then
+  echo
+  echo "### Building ${proto_image_name} image"
+  echo
+  # shellcheck disable=SC2046
+  docker build --network host \
+    -f "${images_dir}/proto/Dockerfile" \
+    --build-arg BUILDKIT_INLINE_CACHE=1 \
+    $(if [ -n "${CI_COMMIT_REF_SLUG:-}" ]; then echo "--cache-from=$proto_image_name_extra"; fi) \
+    --build-arg BUILD_IMAGE="$build_image_name" \
+    -t "$proto_image_name" \
+    $(if [ -n "${CI_COMMIT_REF_SLUG:-}" ]; then echo "-t $proto_image_name_extra"; fi) \
+    --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
+    --label "com.tezos.build-pipeline-url"="${CI_PIPELINE_URL}" \
+    --label "com.tezos.build-job-id"="${CI_JOB_ID}" \
+    --label "com.tezos.build-job-url"="${CI_JOB_URL}" \
+    --label "com.tezos.build-tezos-revision"="${CI_COMMIT_SHA}" \
+    --push \
+    $docker_no_cache_option_placeholder \
+    "$repo_dir"
+fi
 
 ./images/ci/scripts/check_versions.sh \
   "${image_base}" "${image_tag_suffix}" "${arch}"

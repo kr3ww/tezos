@@ -23,6 +23,7 @@ variants="debug bare minimal"
 docker_target="without-evm-artifacts"
 rust_toolchain_image_name="us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/rust-toolchain"
 rust_toolchain_image_tag="master"
+proto_image_version=""
 commit_datetime=$(git show -s --pretty=format:%ci HEAD)
 commit_tag=$(git describe --tags --always)
 
@@ -38,6 +39,7 @@ Usage:  $(basename "$0") [-h|--help]
   [--docker-target <TARGET> ]
   [--rust-toolchain-image-name <IMAGE_NAME> ]
   [--rust-toolchain-image-tag <IMAGE_TAG> ]
+  [--proto-image-version <IMAGE_TAG> ]
   [--executables <EXECUTABLES> ]
   [--commit-short-sha <COMMIT_SHA> ]
   [--commit-datetime <DATETIME> ]
@@ -102,6 +104,14 @@ OPTIONS
         --rust-toolchain-image-tag RUST_TOOLCHAIN_IMAGE_TAG
             Tag of the rust-toolchain image.
 
+        --proto-image-version PROTO_IMAGE_VERSION
+            Version of the build-proto CI image. When set, the build
+            uses CI_IMAGE_NAME/build-proto:PROTO_IMAGE_VERSION as the
+            base image instead of CI_IMAGE_NAME/build:CI_IMAGE_VERSION.
+            The proto image contains a warm _build/ cache from a previous
+            full build, enabling dune to do incremental builds and skip
+            recompilation of unchanged frozen protocols.
+
     Image contents
         --executables EXECUTABLES
             Set of executables to include.
@@ -134,6 +144,7 @@ CURRENT VALUES
     DOCKER_TARGET: $docker_target
     RUST_TOOLCHAIN_IMAGE_NAME: $rust_toolchain_image_name
     RUST_TOOLCHAIN_IMAGE_TAG: $rust_toolchain_image_tag
+    PROTO_IMAGE_VERSION: ${proto_image_version:-<not set>}
     EXECUTABLES: $(echo "$executables" | tr "\n" " ")
     COMMIT_SHORT_SHA: $commit_short_sha
     COMMIT_DATETIME: $commit_datetime
@@ -146,7 +157,7 @@ EOF
 }
 
 options=$(getopt -o h \
-  -l help,image-name:,image-version:,ci-image-name:,ci-image-version:,executables:,commit-short-sha:,variants:,docker-target:,rust-toolchain-image-name:,rust-toolchain-image-tag:,commit-datetime:,commit-tag: -- "$@")
+  -l help,image-name:,image-version:,ci-image-name:,ci-image-version:,executables:,commit-short-sha:,variants:,docker-target:,rust-toolchain-image-name:,rust-toolchain-image-tag:,proto-image-version:,commit-datetime:,commit-tag: -- "$@")
 eval set - "$options"
 # parse options and flags
 while true; do
@@ -201,6 +212,10 @@ while true; do
     shift
     rust_toolchain_image_tag="$1"
     ;;
+  --proto-image-version)
+    shift
+    proto_image_version="$1"
+    ;;
   --commit-datetime)
     shift
     commit_datetime="$1"
@@ -238,7 +253,17 @@ for executable in $executables; do
   echo "- $executable"
 done
 
-image_test="${ci_image_name}/build:${ci_image_version}"
+# Determine base image for build.Dockerfile:
+# - With --proto-image-version: use build-proto (warm _build/ cache)
+# - Without: use build (compile everything from source)
+if [ -n "$proto_image_version" ]; then
+  build_base_image_version="build-proto:$proto_image_version"
+  echo "Using proto image: ${ci_image_name}/${build_base_image_version}"
+else
+  build_base_image_version="build:$ci_image_version"
+fi
+
+image_test="${ci_image_name}/${build_base_image_version}"
 if ! docker inspect --type=image "$image_test" > /dev/null 2>&1; then
   echo "CI image $image_test does not exist locally, attempt pull."
   # This pull is just to check whether the image exists
@@ -253,9 +278,9 @@ if ! docker inspect --type=image "$image_test" > /dev/null 2>&1; then
   fi
 fi
 
-# ${BASE_IMAGE}/${BASE_IMAGE_VERSION} is the CI image that is built on master
-# using the latest tag from ./images/image_tag.sh images/ci  that corresponds
-# to the state of the repo specified in version.sh .
+# ${BASE_IMAGE}/${BASE_IMAGE_VERSION} is the CI image used as the build base.
+# When using the proto image, dune leverages the warm _build/ cache for
+# incremental builds (unchanged frozen protocols are not recompiled).
 #
 # $GIT_SHORTREF / $GIT_DATETIME / $GIT_VERSION are used by libversion to assign
 # the correct version to the octez binaries at compile time
@@ -267,7 +292,7 @@ echo "### Building tezos..."
 
 docker buildx build \
   --build-arg "BASE_IMAGE=$ci_image_name" \
-  --build-arg "BASE_IMAGE_VERSION=build:$ci_image_version" \
+  --build-arg "BASE_IMAGE_VERSION=$build_base_image_version" \
   --build-arg "OCTEZ_EXECUTABLES=${executables}" \
   --build-arg "GIT_SHORTREF=${commit_short_sha}" \
   --build-arg "GIT_DATETIME=${commit_datetime}" \
