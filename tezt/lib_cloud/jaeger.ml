@@ -25,6 +25,8 @@ let run ?(port = 16686) ?(interface = "0.0.0.0") () =
         "14250:14250";
         "-e";
         sf "QUERY_HTTP_SERVER_HOST_PORT=%s:%d" interface port;
+        "-e";
+        "COLLECTOR_OTLP_ENABLED=false";
         "jaegertracing/all-in-one:latest";
       ]
   in
