@@ -217,8 +217,8 @@ val caboose : block_store -> Store_types.block_descriptor Lwt.t
 (** [create ?block_cache_size ~chain_dir ~genesis_block] instantiates
    a fresh [block_store] in directory [chain_dir] and stores the
    [genesis_block] in it. It fails if the given [chain_dir] is already
-   populated. Setting the [block_cache_size] allows to override the
-   default block cache size. *)
+   populated. Setting [block_cache_size] allows to override the
+   default block cache byte budget. *)
 val create :
   ?block_cache_size:int ->
   [`Chain_dir] Naming.directory ->

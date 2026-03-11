@@ -207,8 +207,8 @@ type chain_store
       the corresponding store {b and} context.
       Default: false
 
-    @param block_cache_size allows to override the size of the block
-    cache to use. The minimal value is 1.
+    @param block_cache_size allows to override the block cache byte
+    budget.
 
     @param disable_context_pruning a flag that, if set to true,
       prevent the store to trigger the context pruning. Note that the

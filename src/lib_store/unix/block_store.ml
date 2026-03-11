@@ -34,7 +34,18 @@ module Profiler = struct
     Shell_profiling.create_reset_block_section Shell_profiling.merge_profiler
 end
 
-let default_block_cache_size = 1_000
+(* Default block cache byte budget (64 MB).
+   This bounds the total serialized size of blocks held in memory by
+   the weighted-LRU cache.  The value is a trade-off between memory
+   footprint and cache-hit rate for the typical mainnet block size
+   (~60-100 kB): 64 MB keeps several hundred recent blocks cached. *)
+let default_block_cache_size = 64 * 1024 * 1024
+
+module Block_cache =
+  Aches.Vache.Weighted_Map
+    (Aches.Vache.Weighted_LRU_Precise)
+    (Aches.Vache.Strong)
+    (Block_hash)
 
 type merge_status = Not_running | Running | Merge_failed of tztrace
 
@@ -48,7 +59,7 @@ type block_store = {
   caboose : block_descriptor Stored_data.t;
   savepoint : block_descriptor Stored_data.t;
   status_data : Block_store_status.t Stored_data.t;
-  block_cache : Block_repr.t Block_lru_cache.t;
+  block_cache : Block_repr.t Block_cache.t;
   mutable gc_callback : (Block_hash.t -> unit tzresult Lwt.t) option;
   mutable split_callback : (unit -> unit tzresult Lwt.t) option;
   merge_mutex : Lwt_mutex.t;
@@ -260,41 +271,48 @@ let read_block block_store ~read_metadata key_kind =
       let* o = get_hash block_store key_kind in
       match o with
       | None -> return_none
-      | Some adjusted_hash ->
+      | Some adjusted_hash -> (
           if Block_hash.equal block_store.genesis_block.hash adjusted_hash then
             return_some block_store.genesis_block
           else
-            let fetch_block adjusted_hash =
-              (* First look in the floating stores *)
-              let*! o =
-                List.find_map_s
-                  (fun store ->
-                    Floating_block_store.read_block store adjusted_hash)
-                  (block_store.rw_floating_block_store
-                 :: block_store.ro_floating_block_stores)
-              in
-              match o with
-              | Some (block, _byte_len) -> Lwt.return_some block
-              | None -> (
-                  (* Lastly, look in the cemented blocks *)
-                  let*! r =
-                    Cemented_block_store.get_cemented_block_by_hash
-                      ~read_metadata
-                      block_store.cemented_store
-                      adjusted_hash
-                  in
-                  match r with
-                  | Ok v -> Lwt.return (Option.map fst v)
-                  | Error _ -> Lwt.return_none)
-            in
-            let*! block =
-              Block_lru_cache.bind_or_put
-                block_store.block_cache
-                adjusted_hash
-                fetch_block
-                Lwt.return
-            in
-            return block)
+            match
+              Block_cache.find_opt block_store.block_cache adjusted_hash
+            with
+            | Some block -> return_some block
+            | None -> (
+                (* First look in the floating stores *)
+                let*! o =
+                  List.find_map_s
+                    (fun store ->
+                      Floating_block_store.read_block store adjusted_hash)
+                    (block_store.rw_floating_block_store
+                   :: block_store.ro_floating_block_stores)
+                in
+                let*! block_with_len =
+                  match o with
+                  | Some (block, byte_len) -> Lwt.return_some (block, byte_len)
+                  | None -> (
+                      (* Lastly, look in the cemented blocks *)
+                      let*! r =
+                        Cemented_block_store.get_cemented_block_by_hash
+                          ~read_metadata
+                          block_store.cemented_store
+                          adjusted_hash
+                      in
+                      match r with
+                      | Ok v -> Lwt.return v
+                      | Error _ -> Lwt.return_none)
+                in
+                (* Update the cache if needed *)
+                match block_with_len with
+                | None -> return_none
+                | Some (block, byte_len) ->
+                    Block_cache.replace
+                      block_store.block_cache
+                      (Block_repr.hash block)
+                      block
+                      byte_len ;
+                    return_some block)))
 
 let read_block_metadata block_store key_kind =
   let open Lwt_result_syntax in
@@ -400,17 +418,18 @@ let store_block block_store block resulting_context_hash =
   Lwt_idle_waiter.task block_store.merge_scheduler (fun () ->
       protect (fun () ->
           let*! predecessors = compute_predecessors block_store block in
-          Block_lru_cache.put
-            block_store.block_cache
-            block.hash
-            (Lwt.return_some block) ;
-          let* _written_len =
+          let* written_len =
             Floating_block_store.append_block
               ~log_metrics:true
               block_store.rw_floating_block_store
               {predecessors; resulting_context_hash}
               block
           in
+          Block_cache.replace
+            block_store.block_cache
+            (Block_repr.hash block)
+            block
+            written_len ;
           return_unit))
 
 let cement_blocks ?(check_consistency = true) ~write_metadata block_store
@@ -1818,7 +1837,7 @@ let load ?block_cache_size chain_dir ~genesis_block ~readonly =
             ~initial_data:Block_store_status.create_idle_status
         in
         let block_cache =
-          Block_lru_cache.create
+          Block_cache.create
             (Option.value block_cache_size ~default:default_block_cache_size)
         in
         let merge_scheduler = Lwt_idle_waiter.create () in
