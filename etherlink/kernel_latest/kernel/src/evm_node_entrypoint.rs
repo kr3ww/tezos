@@ -13,8 +13,8 @@ use crate::{
     apply::{ExecutionResult, RuntimeExecutionInfo, WITHDRAWAL_OUTBOX_QUEUE},
     block::bip_from_blueprint,
     blueprint::Blueprint,
-    blueprint_storage::read_current_blueprint_header,
-    chains::{ChainConfigTrait, EvmChainConfig},
+    blueprint_storage::{read_current_blueprint_header, BlueprintHeader},
+    chains::{ChainConfigTrait, EvmChainConfig, TezosXTransaction},
     configuration::fetch_pure_evm_config,
     delayed_inbox::DelayedInbox,
     storage::read_chain_id,
@@ -31,11 +31,12 @@ use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::rlp_helpers::{
     append_option_canonical, decode_field, decode_field_bool, next, FromRlpBytes,
 };
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, Logging};
 use tezos_evm_runtime::runtime::KernelHost;
 use tezos_execution::context::Context as _;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::{path::RefPath, storage::StorageV1};
+use tezos_tezlink::block::AppliedOperation;
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 #[cfg(target_arch = "wasm32")]
@@ -155,6 +156,88 @@ where
     }
 }
 
+fn simulate_with_config<Host, C>(
+    host: &mut Host,
+    config: &C,
+    blueprint_header: &BlueprintHeader,
+    transaction: TezosXTransaction,
+    skip_signature_check: bool,
+) -> Option<AppliedOperation>
+where
+    Host: StorageV1 + Logging,
+    C: ChainConfigTrait,
+{
+    let registry = config.init_registry();
+    let block_in_progress = bip_from_blueprint(
+        host,
+        config,
+        blueprint_header.number,
+        H256::zero(),
+        H256::zero(),
+        Blueprint {
+            transactions: vec![],
+            timestamp: blueprint_header.timestamp,
+        },
+    );
+    let block_constants =
+        match config.constants(host, &block_in_progress, U256::zero(), H160::zero()) {
+            Ok(c) => c,
+            Err(err) => {
+                log!(
+                    host,
+                    Error,
+                    "Tezos X simulation: failed to build block constants: {:?}",
+                    err
+                );
+                return None;
+            }
+        };
+
+    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)
+        .expect("WITHDRAWAL_OUTBOX_QUEUE is a valid path");
+
+    let skip_fees_check = true;
+    match config.apply_transaction(
+        &block_in_progress,
+        host,
+        &registry,
+        &outbox_queue,
+        &block_constants,
+        transaction,
+        0,
+        None,
+        None,
+        skip_signature_check,
+        skip_fees_check,
+    ) {
+        Ok(ExecutionResult::Valid(RuntimeExecutionInfo::Tezos(op))) => Some(op),
+        Ok(ExecutionResult::Valid(RuntimeExecutionInfo::Ethereum(_))) => {
+            // TODO: https://gitlab.com/tezos/tezos/-/issues/7895
+            // Serializing an Ethereum execution result via tezosx_simulate
+            // requires a different result format and node-side changes.
+            log!(
+                host,
+                Info,
+                "Tezos X simulation: Ethereum execution result not yet supported"
+            );
+            None
+        }
+        Ok(ExecutionResult::Invalid) => {
+            log!(host, Error, "Tezos X simulation: operation was invalid");
+            None
+        }
+        Err(err) => {
+            log!(
+                host,
+                Error,
+                "Tezos X simulation: operation execution failed: {:?}",
+                err
+            );
+            None
+        }
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
 pub extern "C" fn tezosx_simulate() {
@@ -252,8 +335,6 @@ where
             return;
         }
     };
-    let registry = evm_config.init_registry();
-
     // Parse the transaction bytes as a Tezos X transaction (blueprint
     // version 1 format: tag byte + raw bytes).
     let transaction =
@@ -270,79 +351,15 @@ where
             }
         };
 
-    let block_in_progress = bip_from_blueprint(
-        &host,
+    let applied_operation = match simulate_with_config(
+        &mut host,
         &evm_config,
-        blueprint_header.number,
-        H256::zero(),
-        H256::zero(),
-        Blueprint {
-            transactions: vec![],
-            timestamp: blueprint_header.timestamp,
-        },
-    );
-
-    let block_constants = match evm_config.constants(
-        &mut host,
-        &block_in_progress,
-        U256::zero(),
-        H160::zero(),
-    ) {
-        Ok(c) => c,
-        Err(err) => {
-            log!(
-                host,
-                Error,
-                "Tezos X simulation: failed to build block constants: {:?}",
-                err
-            );
-            return;
-        }
-    };
-
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)
-        .expect("WITHDRAWAL_OUTBOX_QUEUE is a valid path");
-
-    let skip_fees_check = true;
-    let execution_result = match evm_config.apply_transaction(
-        &block_in_progress,
-        &mut host,
-        &registry,
-        &outbox_queue,
-        &block_constants,
+        &blueprint_header,
         transaction,
-        0,
-        None,
-        None,
         skip_signature_check,
-        skip_fees_check,
     ) {
-        Ok(result) => result,
-        Err(err) => {
-            log!(
-                host,
-                Error,
-                "Tezos X simulation: operation execution failed: {:?}",
-                err
-            );
-            return;
-        }
-    };
-
-    let applied_operation = match execution_result {
-        ExecutionResult::Valid(RuntimeExecutionInfo::Tezos(op)) => op,
-        ExecutionResult::Valid(RuntimeExecutionInfo::Ethereum(_)) => {
-            log!(
-                host,
-                Error,
-                "Tezos X simulation: unexpected Ethereum execution result"
-            );
-            return;
-        }
-        ExecutionResult::Invalid => {
-            log!(host, Error, "Tezos X simulation: operation was invalid");
-            return;
-        }
+        Some(op) => op,
+        None => return,
     };
 
     log!(
