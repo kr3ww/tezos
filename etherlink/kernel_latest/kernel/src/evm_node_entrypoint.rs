@@ -14,8 +14,8 @@ use crate::{
     block::bip_from_blueprint,
     blueprint::Blueprint,
     blueprint_storage::{read_current_blueprint_header, BlueprintHeader},
-    chains::{ChainConfigTrait, EvmChainConfig, TezosXTransaction},
-    configuration::fetch_pure_evm_config,
+    chains::{ChainConfig, ChainConfigTrait, EvmChainConfig, TezosXTransaction},
+    configuration::fetch_chain_configuration,
     delayed_inbox::DelayedInbox,
     storage::read_chain_id,
     sub_block,
@@ -322,7 +322,7 @@ where
             return;
         }
     };
-    let evm_config = fetch_pure_evm_config(&mut host, eth_chain_id);
+    let chain_config = fetch_chain_configuration(&mut host, eth_chain_id);
     let blueprint_header = match read_current_blueprint_header(&host) {
         Ok(h) => h,
         Err(err) => {
@@ -335,6 +335,7 @@ where
             return;
         }
     };
+
     // Parse the transaction bytes as a Tezos X transaction (blueprint
     // version 1 format: tag byte + raw bytes).
     let transaction =
@@ -351,13 +352,23 @@ where
             }
         };
 
-    let applied_operation = match simulate_with_config(
-        &mut host,
-        &evm_config,
-        &blueprint_header,
-        transaction,
-        skip_signature_check,
-    ) {
+    let maybe_applied = match chain_config {
+        ChainConfig::Evm(evm_config) => simulate_with_config(
+            &mut host,
+            &*evm_config,
+            &blueprint_header,
+            transaction,
+            skip_signature_check,
+        ),
+        ChainConfig::Michelson(michelson_config) => simulate_with_config(
+            &mut host,
+            &michelson_config,
+            &blueprint_header,
+            transaction,
+            skip_signature_check,
+        ),
+    };
+    let applied_operation = match maybe_applied {
         Some(op) => op,
         None => return,
     };
