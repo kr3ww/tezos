@@ -40,6 +40,7 @@ COPY --chown=tezos:nogroup script-inputs/dev-executables tezos/script-inputs/
 COPY --chown=tezos:nogroup vendors tezos/vendors
 COPY --chown=tezos:nogroup irmin tezos/irmin
 COPY --chown=tezos:nogroup brassaia tezos/brassaia
+COPY --chown=tezos:nogroup brassaia-eio tezos/brassaia-eio
 COPY --chown=tezos:nogroup data-encoding tezos/data-encoding
 COPY --chown=tezos:nogroup resto tezos/resto
 COPY --chown=tezos:nogroup prometheus tezos/prometheus
@@ -49,6 +50,7 @@ COPY --chown=tezos:nogroup efunc-core tezos/efunc-core
 COPY --chown=tezos:nogroup opam tezos/opam
 
 # Group 4: Ancillary source (change occasionally)
+COPY --chown=tezos:nogroup devtools tezos/devtools
 COPY --chown=tezos:nogroup sdk/rust tezos/sdk/rust
 COPY --chown=tezos:nogroup tezt tezos/tezt
 COPY --chown=tezos:nogroup teztale tezos/teztale
