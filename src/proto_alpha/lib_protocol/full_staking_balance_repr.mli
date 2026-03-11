@@ -26,8 +26,6 @@ val encoding_up_to_t : t Data_encoding.t
 (** The weight of a delegate used for voting rights. *)
 val voting_weight : t -> Int64.t tzresult
 
-val apply_slashing : percentage:Percentage.t -> t -> t
-
 (** The delegate's own frozen funds. *)
 val own_frozen : t -> Tez_repr.t
 
@@ -88,6 +86,11 @@ val allowed_staked_frozen :
   t ->
   Tez_repr.t
 
+type ratios = {
+  baker_over_all_frozen : Int64.t * Int64.t;
+  staker_over_external_frozen : Int64.t * Int64.t;
+}
+
 (** Computes [(num, den)] representing the ratio of [own_frozen] over
     [own_frozen + allowed_staked_frozen].
 
@@ -98,7 +101,7 @@ val own_ratio :
   adaptive_issuance_global_limit_of_staking_over_baking:int ->
   delegate_limit_of_staking_over_baking_millionth:int32 ->
   t ->
-  int64 * int64
+  ratios
 
 val has_minimal_frozen_stake : minimal_frozen_stake:Tez_repr.t -> t -> bool
 
