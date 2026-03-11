@@ -30,6 +30,7 @@ COPY --chown=tezos:nogroup src tezos/src
 COPY --chown=tezos:nogroup sdk/rust tezos/sdk/rust
 COPY --chown=tezos:nogroup irmin tezos/irmin
 COPY --chown=tezos:nogroup brassaia tezos/brassaia
+COPY --chown=tezos:nogroup brassaia-eio tezos/brassaia-eio
 COPY --chown=tezos:nogroup data-encoding tezos/data-encoding
 COPY --chown=tezos:nogroup etherlink tezos/etherlink
 COPY --chown=tezos:nogroup tezt tezos/tezt
@@ -46,6 +47,7 @@ COPY --chown=tezos:nogroup prometheus tezos/prometheus
 COPY --chown=tezos:nogroup efunc-core tezos/efunc-core
 COPY --chown=tezos:nogroup teztale tezos/teztale
 COPY --chown=tezos:nogroup contrib tezos/contrib
+COPY --chown=tezos:nogroup devtools tezos/devtools
 ENV GIT_SHORTREF=${GIT_SHORTREF}
 ENV GIT_DATETIME=${GIT_DATETIME}
 
