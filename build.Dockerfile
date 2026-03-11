@@ -19,6 +19,9 @@ RUN mkdir -p /home/tezos/tezos/scripts/ci /home/tezos/tezos/script-inputs /home/
 
 # --- Source COPY layers (ordered by change frequency: rarely -> frequently) ---
 
+# Cargo registry: use the CI crates-io mirror proxy (requires --network=host)
+COPY --chown=tezos:nogroup images/ci/.cargo/config.toml /home/tezos/.cargo/config.toml
+
 # Group 1: Build system files (change rarely)
 COPY --chown=tezos:nogroup Makefile tezos
 COPY --chown=tezos:nogroup dune tezos/dune
