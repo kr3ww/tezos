@@ -10,13 +10,17 @@
 //! using the inbox and a specific message.
 
 use crate::{
-    apply::{ExecutionResult, RuntimeExecutionInfo, WITHDRAWAL_OUTBOX_QUEUE},
+    apply::{
+        EthereumExecutionInfo, ExecutionResult, RuntimeExecutionInfo,
+        WITHDRAWAL_OUTBOX_QUEUE,
+    },
     block::bip_from_blueprint,
     blueprint::Blueprint,
     blueprint_storage::{read_current_blueprint_header, BlueprintHeader},
     chains::{ChainConfig, ChainConfigTrait, EvmChainConfig, TezosXTransaction},
     configuration::fetch_chain_configuration,
     delayed_inbox::DelayedInbox,
+    simulation::{CallResult, SimulationResult},
     storage::read_chain_id,
     sub_block,
     transaction::Transaction,
@@ -30,13 +34,13 @@ use std::collections::HashMap;
 use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::rlp_helpers::{
     append_option_canonical, decode_field, decode_field_bool, next, FromRlpBytes,
+    VersionedEncoding,
 };
 use tezos_evm_logging::{log, Level::*, Logging};
 use tezos_evm_runtime::runtime::KernelHost;
 use tezos_execution::context::Context as _;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::{path::RefPath, storage::StorageV1};
-use tezos_tezlink::block::AppliedOperation;
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 #[cfg(target_arch = "wasm32")]
@@ -162,7 +166,7 @@ fn simulate_with_config<Host, C>(
     blueprint_header: &BlueprintHeader,
     transaction: TezosXTransaction,
     skip_signature_check: bool,
-) -> Option<AppliedOperation>
+) -> Option<RuntimeExecutionInfo>
 where
     Host: StorageV1 + Logging,
     C: ChainConfigTrait,
@@ -210,18 +214,7 @@ where
         skip_signature_check,
         skip_fees_check,
     ) {
-        Ok(ExecutionResult::Valid(RuntimeExecutionInfo::Tezos(op))) => Some(op),
-        Ok(ExecutionResult::Valid(RuntimeExecutionInfo::Ethereum(_))) => {
-            // TODO: https://gitlab.com/tezos/tezos/-/issues/7895
-            // Serializing an Ethereum execution result via tezosx_simulate
-            // requires a different result format and node-side changes.
-            log!(
-                host,
-                Info,
-                "Tezos X simulation: Ethereum execution result not yet supported"
-            );
-            None
-        }
+        Ok(ExecutionResult::Valid(info)) => Some(info),
         Ok(ExecutionResult::Invalid) => {
             log!(host, Error, "Tezos X simulation: operation was invalid");
             None
@@ -368,32 +361,36 @@ where
             skip_signature_check,
         ),
     };
-    let applied_operation = match maybe_applied {
-        Some(op) => op,
+    let execution_info = match maybe_applied {
+        Some(info) => info,
         None => return,
     };
 
-    log!(
-        host,
-        Debug,
-        "Tezos X simulation finished, result: {:?}",
-        applied_operation
-    );
-    let op_bytes = match applied_operation.to_bytes() {
-        Ok(b) => b,
-        Err(err) => {
-            log!(
-                host,
-                Error,
-                "Tezos X simulation: failed to serialize result: {:?}",
-                err
-            );
-            return;
-        }
+    log!(host, Debug, "Tezos X simulation finished");
+
+    let result_bytes = match execution_info {
+        RuntimeExecutionInfo::Tezos(op) => match op.to_bytes() {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                log!(
+                    host,
+                    Error,
+                    "Tezos X simulation: failed to serialize result: {:?}",
+                    err
+                );
+                return;
+            }
+        },
+        RuntimeExecutionInfo::Ethereum(EthereumExecutionInfo {
+            receipt_info, ..
+        }) => SimulationResult::<CallResult, String>::from(Ok(
+            receipt_info.execution_outcome
+        ))
+        .to_bytes(),
     };
     // Result is RLP-encoded as a value containing the serialized operation.
     let mut stream = RlpStream::new();
-    stream.append(&op_bytes);
+    stream.append(&result_bytes);
     if let Err(err) = host.store_write_all(&TEZOSX_SIMULATION_RESULT, &stream.out()) {
         log!(
             host,
