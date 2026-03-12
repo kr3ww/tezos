@@ -139,6 +139,17 @@ let create_dal_shard_assignments =
   \  FOREIGN KEY (endorsing_right) REFERENCES endorsing_rights(id),\n\
   \  UNIQUE (endorsing_right, shard_index))"
 
+let create_dal_attested_slots =
+  "CREATE TABLE IF NOT EXISTS dal_attested_slots(\n\
+  \  id $(PRIMARY_INCREMENTING_INT) PRIMARY KEY,\n\
+  \  operation $(PRIMARY_INCREMENTING_INT_REF) NOT NULL,\n\
+  \  delegate $(SMALL_PRIMARY_INCREMENTING_INT_REF) NOT NULL,\n\
+  \  slot_index INTEGER NOT NULL,\n\
+  \  attestation_lag INTEGER NOT NULL,\n\
+  \  FOREIGN KEY (operation) REFERENCES operations(id),\n\
+  \  FOREIGN KEY (delegate) REFERENCES delegates(id),\n\
+  \  UNIQUE (operation, delegate, slot_index, attestation_lag))"
+
 module Mutex = struct
   let delegates = Lwt_mutex.create ()
 
@@ -163,6 +174,8 @@ module Mutex = struct
   let missing_blocks = Lwt_mutex.create ()
 
   let dal_shard_assignments = Lwt_mutex.create ()
+
+  let dal_attested_slots = Lwt_mutex.create ()
 end
 
 let create_aggregated_operations_operation_idx =
@@ -201,6 +214,10 @@ let create_dal_shard_assignments_endorsing_right_idx =
   "CREATE INDEX IF NOT EXISTS dal_shard_assignments_endorsing_right_idx ON \
    dal_shard_assignments(endorsing_right)"
 
+let create_dal_attested_slots_operation_idx =
+  "CREATE INDEX IF NOT EXISTS dal_attested_slots_operation_idx ON \
+   dal_attested_slots(operation)"
+
 let create_tables =
   [
     create_delegates;
@@ -215,6 +232,7 @@ let create_tables =
     create_cycles;
     create_missing_blocks;
     create_dal_shard_assignments;
+    create_dal_attested_slots;
     create_aggregated_operations_operation_idx;
     create_endorsing_rights_level_idx;
     create_blocks_level_idx;
@@ -225,6 +243,7 @@ let create_tables =
     create_cycles_level_idx;
     create_missing_blocks_level_idx;
     create_dal_shard_assignments_endorsing_right_idx;
+    create_dal_attested_slots_operation_idx;
   ]
 
 let alter_blocks =
@@ -471,6 +490,23 @@ let insert_dal_shard_assignment =
      FROM endorsing_rights er\n\
      JOIN delegates ON er.delegate = delegates.id\n\
      WHERE er.level = $1\n\
+     AND delegates.address = $2\n\
+     ON CONFLICT DO NOTHING"
+
+let insert_dal_attested_slot =
+  Caqti_request.Infix.(
+    Caqti_type.(
+      t4
+        (* $1 operation_hash *) Type.operation_hash
+        (* $2 delegate *) Type.public_key_hash
+        (* $3 slot_index *) int
+        (* $4 attestation_lag *) int
+      ->. unit))
+    "INSERT INTO dal_attested_slots (operation, delegate, slot_index, \
+     attestation_lag)\n\
+     SELECT operations.id, delegates.id, $3, $4\n\
+     FROM operations, delegates\n\
+     WHERE operations.hash = $1\n\
      AND delegates.address = $2\n\
      ON CONFLICT DO NOTHING"
 

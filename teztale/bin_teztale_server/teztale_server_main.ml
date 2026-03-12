@@ -633,13 +633,38 @@ let insert_operations_from_block (module Db : Caqti_lwt.CONNECTION) conf level
     in
     individual_inclusions @ aggregated_inclusions
   in
-  maybe_with_metrics conf "insert_included_operations" @@ fun () ->
-  without_cache
-    Sql_requests.Mutex.operations_inclusion
-    Sql_requests.insert_included_operation
-    (module Db)
-    conf
-    operation_inclusion
+  let* () =
+    maybe_with_metrics conf "insert_included_operations" @@ fun () ->
+    without_cache
+      Sql_requests.Mutex.operations_inclusion
+      Sql_requests.insert_included_operation
+      (module Db)
+      conf
+      operation_inclusion
+  in
+  let dal_attested_slot_rows =
+    List.concat_map
+      (fun {Lib_teztale_base.Consensus_ops.op; dal_attestations; _} ->
+        List.map
+          (fun {
+                 Lib_teztale_base.Consensus_ops.delegate;
+                 slot_index;
+                 attestation_lag;
+               }
+             -> (op.hash, delegate, slot_index, attestation_lag))
+          dal_attestations)
+      operations
+  in
+  match dal_attested_slot_rows with
+  | [] -> return_unit
+  | _ ->
+      maybe_with_metrics conf "insert_dal_attested_slots" @@ fun () ->
+      without_cache
+        Sql_requests.Mutex.dal_attested_slots
+        Sql_requests.insert_dal_attested_slot
+        (module Db)
+        conf
+        dal_attested_slot_rows
 
 module Block_lru_cache =
   Aches.Vache.Set (Aches.Vache.LRU_Precise) (Aches.Vache.Strong)
@@ -991,6 +1016,28 @@ let import_callback ~logger conf db_pool g data =
                           kind = Lib_teztale_base.Consensus_ops.Attestation,
                           round ),
                         delegate ))
+                operations)
+            data.Lib_teztale_base.Data.delegate_operations
+        in
+        (* DAL attested slots *)
+        let* () =
+          Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
+            (fun Lib_teztale_base.Data.Delegate_operations.{operations; _} ->
+              Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
+                (fun Lib_teztale_base.Data.Delegate_operations.
+                       {hash; dal_attestations; _}
+                   ->
+                  Tezos_lwt_result_stdlib.Lwtreslib.Bare.List.iter_es
+                    (fun {
+                           Lib_teztale_base.Consensus_ops.delegate;
+                           slot_index;
+                           attestation_lag;
+                         }
+                       ->
+                      Db.exec
+                        Sql_requests.insert_dal_attested_slot
+                        (hash, delegate, slot_index, attestation_lag))
+                    dal_attestations)
                 operations)
             data.Lib_teztale_base.Data.delegate_operations
         in
