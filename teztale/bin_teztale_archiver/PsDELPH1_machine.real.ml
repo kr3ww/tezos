@@ -197,6 +197,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                     delegate = public_key_hash_of_v0 delegate;
                     power = List.length slots;
                     is_aggregated = false;
+                    dal_attestations = [];
                   }
           | _ -> None)
         ops

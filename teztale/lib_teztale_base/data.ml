@@ -29,6 +29,7 @@ module Delegate_operations = struct
     mempool_inclusion : reception list;
     block_inclusion : Block_hash.t list;
     is_aggregated : bool;
+    dal_attestations : Consensus_ops.dal_attestation list;
   }
 
   let legacy_operation_encoding =
@@ -49,6 +50,7 @@ module Delegate_operations = struct
           mempool_inclusion;
           block_inclusion;
           is_aggregated = false;
+          dal_attestations = [];
         })
       (obj5
          (dft
@@ -70,22 +72,39 @@ module Delegate_operations = struct
              mempool_inclusion;
              block_inclusion;
              is_aggregated;
+             dal_attestations;
            }
          ->
-        (hash, kind, round, mempool_inclusion, block_inclusion, is_aggregated))
-      (fun (hash, kind, round, mempool_inclusion, block_inclusion, is_aggregated)
+        ( (hash, kind, round, mempool_inclusion),
+          (block_inclusion, is_aggregated, dal_attestations) ))
+      (fun ( (hash, kind, round, mempool_inclusion),
+             (block_inclusion, is_aggregated, dal_attestations) )
          ->
-        {hash; kind; round; mempool_inclusion; block_inclusion; is_aggregated})
-      (obj6
-         (dft "hash" Operation_hash.encoding Operation_hash.zero)
-         (dft
-            "kind"
-            Consensus_ops.operation_kind_encoding
-            Consensus_ops.Attestation)
-         (opt "round" int32)
-         (dft "received_in_mempools" (list reception_encoding) [])
-         (dft "included_in_blocks" (list Block_hash.encoding) [])
-         (dft "is_aggregated" bool false))
+        {
+          hash;
+          kind;
+          round;
+          mempool_inclusion;
+          block_inclusion;
+          is_aggregated;
+          dal_attestations;
+        })
+      (merge_objs
+         (obj4
+            (dft "hash" Operation_hash.encoding Operation_hash.zero)
+            (dft
+               "kind"
+               Consensus_ops.operation_kind_encoding
+               Consensus_ops.Attestation)
+            (opt "round" int32)
+            (dft "received_in_mempools" (list reception_encoding) []))
+         (obj3
+            (dft "included_in_blocks" (list Block_hash.encoding) [])
+            (dft "is_aggregated" bool false)
+            (dft
+               "dal_attestations"
+               (list Consensus_ops.dal_attestation_encoding)
+               [])))
 
   let operation_encoding =
     let open Data_encoding in
@@ -150,6 +169,7 @@ module Delegate_operations = struct
                     round = None;
                     block_inclusion;
                     is_aggregated = false;
+                    dal_attestations = [];
                   };
                 ];
               assigned_shard_indices = [];

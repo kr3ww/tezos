@@ -262,6 +262,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
             power =
               Protocol.Alpha_context.Attesting_power.get_slots_from_result power;
             is_aggregated = true;
+            dal_attestations = [];
           }
         :: acc)
       acc
@@ -302,6 +303,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                      .get_slots_from_result
                        consensus_power;
                    is_aggregated = false;
+                   dal_attestations = [];
                  }
                :: acc
         | Receipt
@@ -328,6 +330,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                      .get_slots_from_result
                        consensus_power;
                    is_aggregated = false;
+                   dal_attestations = [];
                  }
                :: acc
         | Receipt
