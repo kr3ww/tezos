@@ -137,6 +137,27 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
           ans := Some out ;
           return out
 
+  let dal_params =
+    let ans = ref None in
+    fun cctxt ref_block ->
+      match !ans with
+      | Some x -> return x
+      | None ->
+          let* constants =
+            Plugin.Alpha_services.Constants.parametric cctxt ref_block
+          in
+          let number_of_slots =
+            constants.Protocol.Alpha_context.Constants.Parametric.dal
+              .number_of_slots
+          in
+          let attestation_lags =
+            constants.Protocol.Alpha_context.Constants.Parametric.dal
+              .attestation_lags
+          in
+          let out = (number_of_slots, attestation_lags) in
+          ans := Some out ;
+          return out
+
   let cycle_info (metadata : Block_services.block_metadata) cctxt ref_block =
     let* cycle_size = cycles_size cctxt ref_block in
     return
@@ -247,9 +268,78 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
     | Consensus_ops.Preattestation -> get_preattestation_round protocol_data
     | Attestation -> get_attestation_round protocol_data
 
-  let consensus_ops_from_aggregate acc hash protocol_data committee kind =
+  let logger = Log.logger ()
+
+  let decode_dal_slots ~delegate ~number_of_slots ~attestation_lags = function
+    | None -> []
+    | Some Protocol.Alpha_context.{attestations} -> (
+        match
+          Environment.wrap_tzresult
+            (Protocol.Alpha_context.Dal.Attestations.decode
+               attestations
+               ~number_of_slots
+               ~number_of_lags:(List.length attestation_lags))
+        with
+        | Ok lags ->
+            List.concat_map
+              (fun Protocol.Alpha_context.Dal.Attestations.
+                     {slot_indices; lag_index}
+                 ->
+                match Stdlib.List.nth_opt attestation_lags lag_index with
+                | Some attestation_lag ->
+                    List.map
+                      (fun slot_index ->
+                        Consensus_ops.{delegate; slot_index; attestation_lag})
+                      slot_indices
+                | None ->
+                    Log.warning logger (fun () ->
+                        Format.asprintf
+                          "DAL: decoder returned out-of-range lag_index %d for \
+                           delegate %a (number_of_lags=%d). Dropping this lag \
+                           group."
+                          lag_index
+                          Tezos_crypto.Signature.Public_key_hash.pp
+                          delegate
+                          (List.length attestation_lags)) ;
+                    [])
+              lags
+        | Error trace ->
+            Log.warning logger (fun () ->
+                Format.asprintf
+                  "DAL: failed to decode attestations for delegate %a: %a. \
+                   Dropping."
+                  Tezos_crypto.Signature.Public_key_hash.pp
+                  delegate
+                  Error_monad.pp_print_trace
+                  trace) ;
+            [])
+
+  let extract_dal_content_from_attestation = function
+    | Protocol.Alpha_context.Operation_data
+        {contents = Single (Attestation {dal_content; _}); _} ->
+        dal_content
+    | _ -> None
+
+  let extract_dal_content_from_aggregate = function
+    | Protocol.Alpha_context.Operation_data
+        {contents = Single (Attestations_aggregate {committee; _}); _} ->
+        List.map snd committee
+    | _ -> []
+
+  let consensus_ops_from_aggregate acc hash protocol_data committee dal_contents
+      kind ~number_of_slots ~attestation_lags =
+    let remaining_dal_contents = ref dal_contents in
     List.fold_left
       (fun acc ((ck : Protocol.Alpha_context.Consensus_key.t), power) ->
+        let dal_content_opt, rest =
+          match !remaining_dal_contents with
+          | dal_content :: rest -> (dal_content, rest)
+          | [] -> (None, [])
+        in
+        remaining_dal_contents := rest ;
+        let delegate =
+          Tezos_crypto.Signature.Of_V3.public_key_hash ck.delegate
+        in
         Consensus_ops.
           {
             op =
@@ -258,17 +348,25 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                 round = Some (get_consensus_round protocol_data kind);
                 kind;
               };
-            delegate = Tezos_crypto.Signature.Of_V3.public_key_hash ck.delegate;
+            delegate;
             power =
               Protocol.Alpha_context.Attesting_power.get_slots_from_result power;
             is_aggregated = true;
-            dal_attestations = [];
+            dal_attestations =
+              decode_dal_slots
+                ~delegate
+                ~number_of_slots
+                ~attestation_lags
+                dal_content_opt;
           }
         :: acc)
       acc
       committee
 
   let consensus_ops_info_of_block cctxt hash =
+    let* number_of_slots, attestation_lags =
+      dal_params cctxt (cctxt#chain, `Hash (hash, 0))
+    in
     let* ops =
       Block_services.Operations.operations_in_pass
         cctxt
@@ -314,6 +412,12 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                      (Protocol.Apply_results.Attestation_result
                         {delegate; consensus_power; _});
                }) ->
+            let dal_content_opt =
+              extract_dal_content_from_attestation protocol_data
+            in
+            let delegate =
+              Tezos_crypto.Signature.Of_V3.public_key_hash delegate
+            in
             return
             @@ Consensus_ops.
                  {
@@ -323,14 +427,18 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                        round = Some (get_attestation_round protocol_data);
                        kind = Consensus_ops.Attestation;
                      };
-                   delegate =
-                     Tezos_crypto.Signature.Of_V3.public_key_hash delegate;
+                   delegate;
                    power =
                      Protocol.Alpha_context.Attesting_power
                      .get_slots_from_result
                        consensus_power;
                    is_aggregated = false;
-                   dal_attestations = [];
+                   dal_attestations =
+                     decode_dal_slots
+                       ~delegate
+                       ~number_of_slots
+                       ~attestation_lags
+                       dal_content_opt;
                  }
                :: acc
         | Receipt
@@ -345,13 +453,19 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                           balance_updates = _;
                         });
                }) ->
+            let dal_contents =
+              extract_dal_content_from_aggregate protocol_data
+            in
             return
             @@ consensus_ops_from_aggregate
                  acc
                  hash
                  protocol_data
                  committee
+                 dal_contents
                  Consensus_ops.Attestation
+                 ~number_of_slots
+                 ~attestation_lags
         | Receipt
             (Protocol.Apply_results.Operation_metadata
                {
@@ -370,7 +484,10 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                  hash
                  protocol_data
                  committee
+                 [] (* preattestations have no DAL content *)
                  Consensus_ops.Preattestation
+                 ~number_of_slots
+                 ~attestation_lags
         | _ -> return acc)
       []
       ops
