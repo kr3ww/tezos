@@ -69,22 +69,42 @@ type delegate_ops = (right * received_operation list) list
 let delegate_ops_encoding =
   Data_encoding.(list (tup2 right_encoding (list received_operation_encoding)))
 
+type dal_attestation = {
+  delegate : Tezos_crypto.Signature.Public_key_hash.t;
+  slot_index : int;
+  attestation_lag : int;
+}
+
+let dal_attestation_encoding =
+  let open Data_encoding in
+  conv
+    (fun {delegate; slot_index; attestation_lag} ->
+      (delegate, slot_index, attestation_lag))
+    (fun (delegate, slot_index, attestation_lag) ->
+      {delegate; slot_index; attestation_lag})
+    (obj3
+       (req "delegate" Tezos_crypto.Signature.Public_key_hash.encoding)
+       (req "slot_index" int16)
+       (req "attestation_lag" int16))
+
 type block_op = {
   op : operation;
   delegate : Tezos_crypto.Signature.public_key_hash;
   power : int;
   is_aggregated : bool;
+  dal_attestations : dal_attestation list;
 }
 
 let block_op_encoding =
   let open Data_encoding in
   conv
-    (fun {op; delegate; power; is_aggregated} ->
-      (op, delegate, power, is_aggregated))
-    (fun (op, delegate, power, is_aggregated) ->
-      {op; delegate; power; is_aggregated})
-    (obj4
+    (fun {op; delegate; power; is_aggregated; dal_attestations} ->
+      (op, delegate, power, is_aggregated, dal_attestations))
+    (fun (op, delegate, power, is_aggregated, dal_attestations) ->
+      {op; delegate; power; is_aggregated; dal_attestations})
+    (obj5
        (req "operation" operation_encoding)
        (req "delegate" Tezos_crypto.Signature.Public_key_hash.encoding)
        (req "endorsing_power" int16)
-       (dft "is_aggregated" bool false))
+       (dft "is_aggregated" bool false)
+       (dft "dal_attestations" (list dal_attestation_encoding) []))

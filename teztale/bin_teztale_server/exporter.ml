@@ -450,6 +450,7 @@ let translate_ops info =
             mempool_inclusion = received;
             block_inclusion = included;
             is_aggregated;
+            dal_attestations = [];
           }
         :: acc)
       pkh_ops

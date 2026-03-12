@@ -39,6 +39,7 @@ let to_received_ops ctx endpoint auth level data =
                         mempool_inclusion;
                         block_inclusion = _;
                         is_aggregated = _;
+                        dal_attestations = _;
                       }
                   ->
                  List.map
@@ -111,6 +112,7 @@ let included_ops_map level data =
                  mempool_inclusion = _;
                  block_inclusion;
                  is_aggregated;
+                 dal_attestations;
                }
            ->
           List.fold_left
@@ -128,6 +130,7 @@ let included_ops_map level data =
                     delegate;
                     power = attesting_power;
                     is_aggregated;
+                    dal_attestations;
                   }
                 acc)
             acc

@@ -261,6 +261,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
             delegate = Tezos_crypto.Signature.Of_V2.public_key_hash ck.delegate;
             power;
             is_aggregated = true;
+            dal_attestations = [];
           }
         :: acc)
       acc
@@ -298,6 +299,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                      Tezos_crypto.Signature.Of_V2.public_key_hash delegate;
                    power = consensus_power;
                    is_aggregated = false;
+                   dal_attestations = [];
                  }
                :: acc
         | Receipt
@@ -321,6 +323,7 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
                      Tezos_crypto.Signature.Of_V2.public_key_hash delegate;
                    power = consensus_power;
                    is_aggregated = false;
+                   dal_attestations = [];
                  }
                :: acc
         | Receipt
