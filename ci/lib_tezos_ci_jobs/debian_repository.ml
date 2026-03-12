@@ -346,7 +346,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/install-bin-deb.sh \
-           images/packages/debian-systemd-tests.Dockerfile";
+           images/base-images/Dockerfile.debian-systemd";
         ];
       job_install_systemd_bin
         ~__POS__
@@ -361,7 +361,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
-           images/packages/debian-systemd-tests.Dockerfile";
+           images/base-images/Dockerfile.debian-systemd";
         ];
       job_install_systemd_bin
         ~__POS__
@@ -376,7 +376,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
-           images/packages/debian-systemd-tests.Dockerfile";
+           images/base-images/Dockerfile.debian-systemd";
         ];
     ]
   in
@@ -408,7 +408,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/install-bin-deb.sh \
-           images/packages/debian-systemd-tests.Dockerfile";
+           images/base-images/Dockerfile.debian-systemd";
         ];
       job_install_systemd_bin
         ~__POS__
@@ -423,7 +423,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
         [
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
-           images/packages/debian-systemd-tests.Dockerfile";
+           images/base-images/Dockerfile.debian-systemd";
         ];
     ]
   in
