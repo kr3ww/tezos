@@ -679,6 +679,267 @@ let add_batch_to_operations ?(mode_after = State.Bake) ((block, state) : t) :
   let state = add_pending_operations [batch] state in
   return {state with source_batch = None; operation_mode = mode_after}
 
+(* ======== sTez operations ======== *)
+(* TODO: move state modification logic in `stez_helpers` *)
+
+let normalize_stez_parameters
+    {
+      Stez_helpers.edge_of_clst_staking_over_baking;
+      ratio_of_clst_staking_over_direct_staking;
+    } =
+  let actual_edge =
+    Q.(
+      mul edge_of_clst_staking_over_baking (1_000_000 // 1)
+      |> to_int |> of_int
+      |> mul (1 // 1_000_000))
+    |> Q.max Q.zero |> Q.min Q.one
+  in
+  (* TODO: is there a max? *)
+  let actual_ratio =
+    Q.(
+      mul ratio_of_clst_staking_over_direct_staking (1_000_000_000 // 1)
+      |> to_int |> of_int
+      |> mul (1 // 1_000_000_000))
+    |> Q.max Q.zero
+  in
+  Stez_helpers.
+    {
+      edge_of_clst_staking_over_baking = actual_edge;
+      ratio_of_clst_staking_over_direct_staking = actual_ratio;
+    }
+
+let stez_register_delegate delegate_name ~edge ~ratio : (t, t) scenarios =
+  exec_op (fun (block, state) ->
+      let open Lwt_result_syntax in
+      let delegate = State.find_account delegate_name state in
+      Log.info
+        ~color:action_color
+        "[Stez register delegate \"%s\"]"
+        delegate_name ;
+      let edge_of_clst_staking_over_baking_millionth =
+        Z.of_int (Q.to_int Q.(mul edge (Q.of_int 1_000_000)))
+      in
+      let ratio_of_clst_staking_over_direct_staking_billionth =
+        Z.of_int (Q.to_int Q.(mul ratio (Q.of_int 1_000_000_000)))
+      in
+      let* operation =
+        Op.clst_register_delegate
+          (B block)
+          delegate.contract
+          ~edge_of_clst_staking_over_baking_millionth
+          ~ratio_of_clst_staking_over_direct_staking_billionth
+      in
+      let params =
+        normalize_stez_parameters
+          Stez_helpers.
+            {
+              edge_of_clst_staking_over_baking = edge;
+              ratio_of_clst_staking_over_direct_staking = ratio;
+            }
+      in
+      let wait = state.constants.delegate_parameters_activation_delay in
+      let state =
+        {
+          state with
+          State.stez_param_requests =
+            (delegate_name, Some params, wait) :: state.stez_param_requests;
+        }
+      in
+      return (state, [operation]))
+
+let stez_update_delegate_parameters delegate_name ~edge ~ratio :
+    (t, t) scenarios =
+  exec_op (fun (block, state) ->
+      let open Lwt_result_syntax in
+      let delegate = State.find_account delegate_name state in
+      Log.info
+        ~color:action_color
+        "[Stez update delegate parameters \"%s\"]"
+        delegate_name ;
+      let edge_of_clst_staking_over_baking_millionth =
+        Z.of_int (Q.to_int Q.(mul edge (Q.of_int 1_000_000)))
+      in
+      let ratio_of_clst_staking_over_direct_staking_billionth =
+        Z.of_int (Q.to_int Q.(mul ratio (Q.of_int 1_000_000_000)))
+      in
+      let* operation =
+        Op.clst_update_delegate_parameters
+          (B block)
+          delegate.contract
+          ~edge_of_clst_staking_over_baking_millionth
+          ~ratio_of_clst_staking_over_direct_staking_billionth
+      in
+      let params =
+        normalize_stez_parameters
+          Stez_helpers.
+            {
+              edge_of_clst_staking_over_baking = edge;
+              ratio_of_clst_staking_over_direct_staking = ratio;
+            }
+      in
+      let wait = state.constants.delegate_parameters_activation_delay in
+      let state =
+        {
+          state with
+          State.stez_param_requests =
+            (delegate_name, Some params, wait) :: state.stez_param_requests;
+        }
+      in
+      return (state, [operation]))
+
+let stez_unregister_delegate delegate_name : (t, t) scenarios =
+  exec_op (fun (block, state) ->
+      let open Lwt_result_syntax in
+      let delegate = State.find_account delegate_name state in
+      Log.info
+        ~color:action_color
+        "[Stez unregister delegate \"%s\"]"
+        delegate_name ;
+      let* operation =
+        Op.clst_unregister_delegate (B block) delegate.contract
+      in
+      (* In the protocol, unregistering for STez is the same as unsetting the parameters.
+         it also comes with a delay. *)
+      let wait = state.constants.delegate_parameters_activation_delay in
+      let state =
+        {
+          state with
+          State.stez_param_requests =
+            (delegate_name, None, wait) :: state.stez_param_requests;
+        }
+      in
+      return (state, [operation]))
+
+let stez_deposit depositor_name amount : (t, t) scenarios =
+  exec_op (fun (block, state) ->
+      let open Lwt_result_syntax in
+      let stez_contract = state.State.stez_contract in
+      let depositor = State.find_account depositor_name state in
+      let amount_tez =
+        Tez_helpers.Ez_tez.quantity_to_tez depositor.liquid amount
+      in
+      Log.info
+        ~color:action_color
+        "[Stez deposit for \"%s\" (%aꜩ into sꜩ)]"
+        depositor_name
+        Tez.pp
+        amount_tez ;
+      let* operation =
+        Op.clst_deposit (B block) depositor.contract amount_tez
+      in
+      (* Compute stez minted *)
+      let stez_minted =
+        Stez_helpers.exchange_tez_to_stez stez_contract amount_tez
+      in
+      (* Update depositor: decrease liquid, increase owned_stez *)
+      let state =
+        State.update_account_f
+          depositor_name
+          (fun acc ->
+            {
+              acc with
+              liquid = Tez.(acc.liquid -! amount_tez);
+              owned_stez = Stez_helpers.STez.(acc.owned_stez +! stez_minted);
+            })
+          state
+      in
+      (* Update stez contract *)
+      let stez_contract =
+        {
+          stez_contract with
+          Stez_helpers.total_tez = Tez.(stez_contract.total_tez +! amount_tez);
+          total_stez_issued =
+            Stez_helpers.STez.(stez_contract.total_stez_issued +! stez_minted);
+        }
+      in
+      let state = {state with stez_contract} in
+      return (state, [operation]))
+
+let stez_redeem redeemer_name amount : (t, t) scenarios =
+  exec_op (fun (block, state) ->
+      let open Lwt_result_syntax in
+      let stez_contract = state.State.stez_contract in
+      let redeemer = State.find_account redeemer_name state in
+      let amount_stez =
+        Stez_helpers.STez.Ez_tez.quantity_to_tez redeemer.owned_stez amount
+      in
+      Log.info
+        ~color:action_color
+        "[Stez redeem for \"%s\" (%asꜩ into ꜩ)]"
+        redeemer_name
+        Tez.pp
+        amount_stez ;
+      let* operation =
+        Op.clst_redeem (B block) redeemer.contract (Tez.to_mutez amount_stez)
+      in
+      (* Compute tez redeemed *)
+      let tez_redeemed =
+        Stez_helpers.exchange_stez_to_tez stez_contract amount_stez
+      in
+      let current_cycle = current_cycle block in
+      (* Update redeemer: decrease owned_stez *)
+      let state =
+        State.update_account_f
+          redeemer_name
+          (fun acc ->
+            {
+              acc with
+              owned_stez = Stez_helpers.STez.(acc.owned_stez -! amount_stez);
+            })
+          state
+      in
+      (* Update stez contract *)
+      let unstaked_frozen =
+        Tez_staking_helpers.Unstaked_frozen.add_unstake
+          current_cycle
+          tez_redeemed
+          redeemer_name
+          stez_contract.unstaked_frozen
+      in
+      let stez_contract =
+        {
+          stez_contract with
+          Stez_helpers.total_stez_issued =
+            Stez_helpers.STez.(stez_contract.total_stez_issued -! amount_stez);
+          total_tez = Tez.(stez_contract.total_tez -! tez_redeemed);
+          unstaked_frozen;
+        }
+      in
+      let state = {state with State.stez_contract} in
+      return (state, [operation]))
+
+let stez_finalize account_name : (t, t) scenarios =
+  exec_op (fun (block, state) ->
+      let open Lwt_result_syntax in
+      let account = State.find_account account_name state in
+      Log.info ~color:action_color "[Stez finalize for \"%s\"]" account_name ;
+      let* operation = Op.clst_finalize (B block) account.contract in
+      (* Move finalizable amounts to liquid *)
+      let stez_contract = state.stez_contract in
+      let amount =
+        Tez_staking_helpers.Unstaked_finalizable.get
+          account_name
+          stez_contract.unstaked_finalizable
+      in
+      let state =
+        State.update_account_f
+          account_name
+          (fun acc -> {acc with liquid = Tez.(acc.liquid +! amount)})
+          state
+      in
+      let map =
+        String.Map.remove account_name stez_contract.unstaked_finalizable.map
+      in
+      let stez_contract =
+        {
+          stez_contract with
+          Stez_helpers.unstaked_finalizable =
+            {stez_contract.unstaked_finalizable with map};
+        }
+      in
+      let state = {state with State.stez_contract} in
+      return (state, [operation]))
+
 let end_batch ?(bake_after = false) ?(mode_after = State.Bake) () :
     (t, t) scenarios =
   let open Lwt_result_syntax in

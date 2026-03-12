@@ -391,6 +391,9 @@ module Sc_rollup : sig
 end
 
 module CLST : sig
+  val balance :
+    t -> Alpha_context.Contract.t -> Script_int.n Script_int.num tzresult Lwt.t
+
   val redeemed_frozen_balance :
     t -> Alpha_context.Contract.t -> Tez.t option tzresult Lwt.t
 end

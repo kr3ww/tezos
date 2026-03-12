@@ -25,7 +25,11 @@ let apply_end_cycle current_cycle previous_block block state :
       state
   in
   (* Sets initial frozen for future cycle *)
-  let* state = update_map_es ~f:(compute_future_frozen_rights block) state in
+  let* state =
+    update_map_es
+      ~f:(compute_future_frozen_rights ~stez_contract:state.stez_contract block)
+      state
+  in
   (* Apply parameter changes *)
   let state, param_requests =
     List.fold_left
@@ -40,13 +44,28 @@ let apply_end_cycle current_cycle previous_block block state :
       (state, [])
       state.param_requests
   in
-  return {state with param_requests}
+  (* Apply stez parameter changes *)
+  let state, stez_param_requests =
+    List.fold_left
+      (fun (state, remaining) (name, params, wait) ->
+        if wait > 0 then (state, (name, params, wait - 1) :: remaining)
+        else
+          let src = find_account name state in
+          let state =
+            update_account name {src with stez_parameters = params} state
+          in
+          (state, remaining))
+      (state, [])
+      state.stez_param_requests
+  in
+  return {state with param_requests; stez_param_requests}
 
 (** Applies when baking the first block of a cycle.
       Technically nothing special happens, but we need to update the unslashable unstakes
       since it's done lazily *)
 let apply_new_cycle new_cycle state : State.t =
-  apply_unslashable_for_all new_cycle state
+  let state = apply_unslashable_for_all new_cycle state in
+  apply_unslashable_stez new_cycle state
 
 (** After baking and applying rewards in state *)
 let check_all_balances _full_metadata (block, state) : unit tzresult Lwt.t =

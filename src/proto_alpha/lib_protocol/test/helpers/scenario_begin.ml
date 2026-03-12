@@ -506,6 +506,8 @@ let begin_test ?(bootstrap_info_list = ([] : bootstrap_info list))
                type would be more appropriate. *)
             grandparent = block;
             grandgrandparent = block;
+            stez_contract = Stez_helpers.empty_stez_contract_info;
+            stez_param_requests = [];
           }
       in
       let* () =

@@ -15,6 +15,7 @@
 
 open Adaptive_issuance_helpers
 open Tez_staking_helpers
+open Stez_helpers
 
 let fail_account_not_found func_name account_name =
   Log.error "State_account.%s: account %s not found" func_name account_name ;
@@ -62,6 +63,8 @@ type account_state = {
   last_seen_activity : Cycle.t option;
   consensus_keys : Signature.public_key_hash CycleMap.t;
   companion_keys : Signature.Bls.Public_key_hash.t CycleMap.t;
+  owned_stez : STez.t;
+  stez_parameters : stez_parameters option;
 }
 
 let init_account ~name ?delegate ~pkh ~contract ~parameters ?(liquid = Tez.zero)
@@ -70,8 +73,8 @@ let init_account ~name ?delegate ~pkh ~contract ~parameters ?(liquid = Tez.zero)
     ?(unstaked_finalizable = Unstaked_finalizable.zero)
     ?(staking_delegator_numerator = Z.zero)
     ?(staking_delegate_denominator = Z.zero) ?(frozen_rights = CycleMap.empty)
-    ?(slashed_cycles = []) ?last_seen_activity ?consensus_key ?companion_key ()
-    =
+    ?(slashed_cycles = []) ?last_seen_activity ?consensus_key ?companion_key
+    ?(owned_stez = STez.zero) ?stez_parameters () =
   let frozen_deposits =
     Option.value frozen_deposits ~default:(Frozen_tez.init Tez.zero name name)
   in
@@ -101,6 +104,8 @@ let init_account ~name ?delegate ~pkh ~contract ~parameters ?(liquid = Tez.zero)
         ~none:CycleMap.empty
         ~some:(CycleMap.singleton Cycle.root)
         companion_key;
+    owned_stez;
+    stez_parameters;
   }
 
 type account_map = account_state String.Map.t
@@ -114,6 +119,7 @@ type balance = {
   unstaked_finalizable_b : Tez.t;
   staking_delegator_numerator_b : Z.t;
   staking_delegate_denominator_b : Z.t;
+  stez_b : STez.t;
 }
 
 let balance_zero =
@@ -125,6 +131,7 @@ let balance_zero =
     unstaked_finalizable_b = Tez.zero;
     staking_delegator_numerator_b = Z.zero;
     staking_delegate_denominator_b = Z.zero;
+    stez_b = STez.zero;
   }
 
 let balance_of_account account_name (account_map : account_map) =
@@ -149,6 +156,8 @@ let balance_of_account account_name (account_map : account_map) =
         last_seen_activity = _;
         consensus_keys = _;
         companion_keys = _;
+        owned_stez;
+        stez_parameters = _;
       } ->
       let balance =
         {
@@ -157,6 +166,7 @@ let balance_of_account account_name (account_map : account_map) =
           bonds_b = bonds;
           staking_delegator_numerator_b = staking_delegator_numerator;
           staking_delegate_denominator_b = staking_delegate_denominator;
+          stez_b = owned_stez;
         }
       in
       let balance =
@@ -206,6 +216,7 @@ let balance_pp fmt
       unstaked_finalizable_b;
       staking_delegator_numerator_b;
       staking_delegate_denominator_b;
+      stez_b;
     } =
   Format.fprintf
     fmt
@@ -217,6 +228,7 @@ let balance_pp fmt
      unstaked_finalizable : %a@;\
      staking_delegator_numerator : %a@;\
      staking_delegate_denominator : %a@;\
+     owned_stez : %a@;\
      }@."
     Tez.pp
     liquid_b
@@ -232,6 +244,8 @@ let balance_pp fmt
     staking_delegator_numerator_b
     Z.pp_print
     staking_delegate_denominator_b
+    STez.pp
+    stez_b
 
 let balance_update_pp fmt
     ( {
@@ -242,6 +256,7 @@ let balance_update_pp fmt
         unstaked_finalizable_b = a_unstaked_finalizable_b;
         staking_delegator_numerator_b = a_staking_delegator_numerator_b;
         staking_delegate_denominator_b = a_staking_delegate_denominator_b;
+        stez_b = a_stez_b;
       },
       {
         liquid_b = b_liquid_b;
@@ -251,6 +266,7 @@ let balance_update_pp fmt
         unstaked_finalizable_b = b_unstaked_finalizable_b;
         staking_delegator_numerator_b = b_staking_delegator_numerator_b;
         staking_delegate_denominator_b = b_staking_delegate_denominator_b;
+        stez_b = b_stez_b;
       } ) =
   Format.fprintf
     fmt
@@ -262,6 +278,7 @@ let balance_update_pp fmt
      unstaked_finalizable : %a -> %a@;\
      staking_delegator_numerator : %a -> %a@;\
      staking_delegate_denominator : %a -> %a@;\
+     owned_stez : %a -> %a@;\
      }@."
     Tez.pp
     a_liquid_b
@@ -291,6 +308,10 @@ let balance_update_pp fmt
     a_staking_delegate_denominator_b
     Z.pp_print
     b_staking_delegate_denominator_b
+    STez.pp
+    a_stez_b
+    STez.pp
+    b_stez_b
 
 let assert_balance_equal ~loc account_name
     {
@@ -301,6 +322,7 @@ let assert_balance_equal ~loc account_name
       unstaked_finalizable_b = a_unstaked_finalizable_b;
       staking_delegator_numerator_b = a_staking_delegator_numerator_b;
       staking_delegate_denominator_b = a_staking_delegate_denominator_b;
+      stez_b = a_stez_b;
     }
     {
       liquid_b = b_liquid_b;
@@ -310,6 +332,7 @@ let assert_balance_equal ~loc account_name
       unstaked_finalizable_b = b_unstaked_finalizable_b;
       staking_delegator_numerator_b = b_staking_delegator_numerator_b;
       staking_delegate_denominator_b = b_staking_delegate_denominator_b;
+      stez_b = b_stez_b;
     } =
   let open Lwt_result_syntax in
   let f s = Format.asprintf "%s: %s" account_name s in
@@ -370,6 +393,13 @@ let assert_balance_equal ~loc account_name
           Z.pp_print
           a_staking_delegate_denominator_b
           b_staking_delegate_denominator_b;
+        Assert.equal
+          ~loc
+          STez.equal
+          (f "owned sTez do not match")
+          STez.pp
+          a_stez_b
+          b_stez_b;
       ]
   in
   return_unit
@@ -391,6 +421,8 @@ let balance_and_total_balance_of_account account_name account_map =
          unstaked_finalizable_b;
          staking_delegator_numerator_b = _;
          staking_delegate_denominator_b = _;
+         (* TODO should stez show as balance? *)
+         stez_b = _;
        } as balance) =
     balance_of_account account_name account_map
   in
@@ -476,6 +508,8 @@ let get_balance_from_context ctxt contract =
           | Error _ -> (* Not a delegate *) Z.zero)
     | Originated _ -> Lwt.return Z.zero
   in
+  let* stez_b = Context.CLST.balance ctxt contract in
+  let stez_b = Protocol.Script_int.to_zint stez_b |> STez.of_z in
   let bd =
     {
       liquid_b;
@@ -485,6 +519,7 @@ let get_balance_from_context ctxt contract =
       unstaked_finalizable_b;
       staking_delegator_numerator_b;
       staking_delegate_denominator_b;
+      stez_b;
     }
   in
   return (bd, total_balance)

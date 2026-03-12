@@ -8,6 +8,7 @@
 open Adaptive_issuance_helpers
 open State_account
 open Log_helpers
+open Stez_helpers
 
 type double_signing_state = {
   culprit : Signature.Public_key_hash.t;
@@ -51,6 +52,8 @@ type t = {
   operation_mode : operation_mode;
   grandparent : Block.t;
   grandgrandparent : Block.t;
+  stez_contract : stez_contract_info;
+  stez_param_requests : (string * stez_parameters option * int) list;
 }
 
 (** Expected number of cycles before staking parameters get applied *)
@@ -190,6 +193,16 @@ let apply_unslashable_for_all current_cycle (state : t) : t =
       (* no log *)
       update_map ~f state
 
+let apply_unslashable_stez current_cycle (state : t) : t =
+  let unstake_wait = unstake_wait state in
+  match Cycle.sub current_cycle unstake_wait with
+  | None -> state
+  | Some cycle ->
+      let stez_contract =
+        Stez_helpers.apply_stez_unslashable cycle state.stez_contract
+      in
+      {state with stez_contract}
+
 let apply_rewards ~(baker : string) block (state : t) : t tzresult Lwt.t =
   let open Lwt_result_syntax in
   let {last_level_rewards; total_supply; constants = _; _} = state in
@@ -203,7 +216,7 @@ let apply_rewards ~(baker : string) block (state : t) : t tzresult Lwt.t =
       Protocol.Alpha_context.Raw_level.diff current_level last_level_rewards
       |> Int64.of_int32
     in
-    let {parameters = _; pkh; _} = find_account baker state in
+    let {pkh; _} = find_account baker state in
     let delta_rewards = Tez_helpers.(rewards_per_block *! delta_time) in
     if delta_time = 1L then
       Log.info ~color:tez_color "+%aꜩ" Tez.pp rewards_per_block
@@ -217,7 +230,10 @@ let apply_rewards ~(baker : string) block (state : t) : t tzresult Lwt.t =
     in
     let to_frozen = Tez.(delta_rewards -! to_liquid) in
     let state = update_map ~f:(add_liquid_rewards to_liquid baker) state in
-    let state = update_map ~f:(add_frozen_rewards to_frozen baker) state in
+    let account_map, stez_contract =
+      add_frozen_rewards state.stez_contract to_frozen baker state.account_map
+    in
+    let state = {state with account_map; stez_contract} in
     let*? total_supply = Tez.(total_supply +? delta_rewards) in
     return {state with last_level_rewards = current_level; total_supply}
 

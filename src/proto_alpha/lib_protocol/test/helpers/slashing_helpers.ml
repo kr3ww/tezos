@@ -189,14 +189,19 @@ let apply_slashing_account all_denunciations_to_apply
       misbehaviour
       Frozen_tez.pp
       frozen_deposits ;
+    (* Note: the base rights also include stez *)
     let base_rights =
       CycleMap.find slashed_cycle frozen_rights
       |> Option.value ~default:Tez.zero
     in
     Log.info "Base rights: %a" Tez.pp base_rights ;
-    let frozen_deposits, burnt_frozen, rewarded_frozen =
+    let stez_rights =
+      Stez_helpers.get_stez_rights culprit_name state.stez_contract
+    in
+    let frozen_deposits, burnt_frozen, rewarded_frozen, stez_slashed =
       Frozen_tez.slash
         ~limit:parameters.limit_of_staking_over_baking
+        ~stez_rights
         state.constants
         base_rights
         slashed_pct
@@ -215,14 +220,17 @@ let apply_slashing_account all_denunciations_to_apply
         unstaked_frozen
     in
     ( {acc with frozen_deposits; unstaked_frozen},
-      (burnt_frozen, rewarded_frozen) :: slashed_unstaked )
+      (burnt_frozen, rewarded_frozen) :: slashed_unstaked,
+      stez_slashed )
   in
   let culprit_account =
     String.Map.find culprit_name account_map
     |> Option.value_f ~default:(fun () ->
            fail_account_not_found "apply_slashing" culprit_name)
   in
-  let slashed_culprit_account, total_slashed = slash_culprit culprit_account in
+  let slashed_culprit_account, total_slashed, stez_slashed =
+    slash_culprit culprit_account
+  in
   Log.info "Slashed %a@." Signature.Public_key_hash.pp culprit_account.pkh ;
   let account_map =
     update_account
@@ -242,7 +250,7 @@ let apply_slashing_account all_denunciations_to_apply
     List.map fst total_slashed |> List.fold_left Tez.( +! ) Tez.zero
   in
   Log.info "Total burnt amount: %a" Tez.pp total_burnt_amount ;
-  return (account_map, total_burnt_amount)
+  return (account_map, total_burnt_amount, stez_slashed)
 
 let apply_slashing_state all_denunciations_to_apply
     ( culprit,
@@ -250,7 +258,7 @@ let apply_slashing_state all_denunciations_to_apply
     block_before_slash (state : State.t) :
     (State.t * Tez_helpers.t) tzresult Lwt.t =
   let open Lwt_result_syntax in
-  let* account_map, total_burnt =
+  let* account_map, total_burnt, stez_slashed =
     apply_slashing_account
       all_denunciations_to_apply
       (culprit, {rewarded; misbehaviour; operation_hash})
@@ -263,6 +271,10 @@ let apply_slashing_state all_denunciations_to_apply
       (fun x -> fst @@ State.find_account_from_pkh x state)
       [culprit; rewarded]
   in
+  let stez_contract =
+    Stez_helpers.remove_stez_slashed stez_slashed state.stez_contract
+  in
+  let state = {state with stez_contract} in
   let state = State.update_map ~log_updates ~f:(fun _ -> account_map) state in
   return (state, total_burnt)
 

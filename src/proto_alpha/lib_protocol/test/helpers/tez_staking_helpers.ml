@@ -141,51 +141,77 @@ module Frozen_tez = struct
       in
       String.Map.map f co_current
 
-  (* For rewards, distribute equally *)
-  let add_tez_to_all_current ~edge ~limit tez a =
+  (* For rewards, distribute equally.
+     Returns the updated account state, and the amount owed for stez *)
+  let add_tez_to_all_current ~edge ~limit ~stez_edge ~stez_rights tez a =
     let total_current = total_current a in
-    let total_current_with_limit =
+    let total_with_limit =
       Tez.(
         mul_q a.self_current Q.(add one limit)
         |> of_q ~round:`Up |> min total_current)
     in
+    let total = Tez.(total_with_limit +! stez_rights) in
     let self_quantity =
       (* Special case *)
       if Tez.(equal total_current zero) then tez
       else
-        let self_portion = Tez.ratio a.self_current total_current_with_limit in
+        let self_portion = Tez.ratio a.self_current total in
         (* Baker's advantage for the mutez *)
         Tez.mul_q tez self_portion |> Tez.of_q ~round:`Up
     in
-    let remains = Tez.(tez -! self_quantity) in
+    let co_and_stez = Tez.(tez -! self_quantity) in
+    let stez_quantity =
+      if Tez.(equal stez_rights zero) then Tez.zero
+      else
+        let stez_portion = Tez.ratio stez_rights total in
+        (* Stakers' advantage for the mutez *)
+        Tez.mul_q co_and_stez stez_portion |> Tez.of_q ~round:`Down
+    in
+    let stakers_quantity = Tez.(co_and_stez -! stez_quantity) in
     (* Baker's edge. Round up for the baker's advantage again *)
-    let bakers_edge = Tez.mul_q remains edge |> Tez.of_q ~round:`Up in
-    let self_quantity = Tez.(self_quantity +! bakers_edge) in
+    let bakers_edge1 = Tez.mul_q stakers_quantity edge |> Tez.of_q ~round:`Up in
+    let bakers_edge2 =
+      Tez.mul_q stez_quantity stez_edge |> Tez.of_q ~round:`Up
+    in
+    let self_quantity = Tez.(self_quantity +! bakers_edge1 +! bakers_edge2) in
     (* The remains are distributed equally *)
-    let co_quantity = Partial_tez.of_tez Tez.(tez -! self_quantity) in
+    let co_quantity =
+      Partial_tez.of_tez Tez.(stakers_quantity -! bakers_edge1)
+    in
     let co_current = add_q_to_all_co_current co_quantity a.co_current in
-    {a with co_current; self_current = Tez.(a.self_current +! self_quantity)}
+    let stez_portion = Tez.(stez_quantity -! bakers_edge2) in
+    ( {a with co_current; self_current = Tez.(a.self_current +! self_quantity)},
+      stez_portion )
 
   (* For slashing, slash equally *)
-  let sub_tez_from_all_current ~limit tez a =
+  let sub_tez_from_all_current ~limit ~stez_rights tez a =
     let total_current = total_current a in
-    let total_current_with_limit =
+    let total_with_limit =
       Tez.(
         mul_q a.self_current Q.(add one limit)
         |> of_q ~round:`Up |> min total_current)
     in
-    let self_portion = Tez.ratio a.self_current total_current_with_limit in
+    let total = Tez.(total_with_limit +! stez_rights) in
+    let self_portion = Tez.ratio a.self_current total in
     let self_quantity = Tez.mul_q tez self_portion |> Tez.of_q ~round:`Up in
     let self_current =
       if Tez.(self_quantity >= a.self_current) then Tez.zero
       else Tez.(a.self_current -! self_quantity)
     in
-    let co_quantity = Tez.(tez -! self_quantity) in
+    let co_and_stez = Tez.(tez -! self_quantity) in
+    let stez_quantity =
+      if Tez.(equal stez_rights zero) then Tez.zero
+      else
+        let stez_portion = Tez.ratio stez_rights co_and_stez in
+        Tez.mul_q co_and_stez stez_portion |> Tez.of_q ~round:`Down
+    in
+    let co_quantity = Tez.(co_and_stez -! stez_quantity) in
     let s = total_co_current_q a.co_current in
     if Partial_tez.(geq (of_tez co_quantity) s) then
       ( {a with self_current; co_current = String.Map.empty},
         self_quantity,
-        co_quantity )
+        co_quantity,
+        stez_quantity )
     else
       let f p_amount =
         let q = Q.div p_amount s in
@@ -194,7 +220,8 @@ module Frozen_tez = struct
       in
       ( {a with self_current; co_current = String.Map.map f a.co_current},
         self_quantity,
-        co_quantity )
+        co_quantity,
+        stez_quantity )
 
   (* Adds frozen to account. Happens each stake in frozen deposits *)
   let add_current_q amount account a =
@@ -265,7 +292,7 @@ module Frozen_tez = struct
     let a, amount = sub_current amount account a in
     ({a with initial = Tez.(a.initial -! amount)}, amount)
 
-  let slash ~limit cst base_amount pct a =
+  let slash ~limit ~stez_rights cst base_amount pct a =
     Log.info
       "Slashing %a of frozen tez for delegate %S"
       Percentage.Internal_for_tests.pp_human
@@ -273,14 +300,15 @@ module Frozen_tez = struct
       a.delegate ;
     let pct_q = Percentage.to_q pct in
     let total_current = total_current a in
+    let total_current = Tez.(total_current +! stez_rights) in
     let slashed_amount =
       Tez.mul_q base_amount pct_q
       |> Tez.of_q ~round:`Down |> Tez.min total_current
     in
-    let a, burnt_amount, rewarded_amount =
+    let a, burnt_amount, rewarded_amount, slashed_stez =
       if total_current > Tez.zero then
-        let a, slashed_baker, slashed_staker =
-          sub_tez_from_all_current slashed_amount ~limit a
+        let a, slashed_baker, slashed_staker, slashed_stez =
+          sub_tez_from_all_current slashed_amount ~limit ~stez_rights a
         in
         let rat =
           cst.Protocol.Alpha_context.Constants.Parametric.adaptive_issuance
@@ -289,19 +317,22 @@ module Frozen_tez = struct
         let rewarded_baker =
           Tez.mul_q slashed_baker Q.(1 // rat) |> Tez.of_q ~round:`Down
         in
-
         let rewarded_staker =
           Tez.mul_q slashed_staker Q.(1 // rat) |> Tez.of_q ~round:`Down
         in
-        let rewarded_amount = Tez.(rewarded_baker +! rewarded_staker) in
-
+        let rewarded_stez =
+          Tez.mul_q slashed_stez Q.(1 // rat) |> Tez.of_q ~round:`Down
+        in
+        let rewarded_amount =
+          Tez.(rewarded_baker +! rewarded_staker +! rewarded_stez)
+        in
         let burnt_amount = Tez.(slashed_amount -! rewarded_amount) in
-        (a, burnt_amount, rewarded_amount)
-      else (a, Tez.zero, Tez.zero)
+        (a, burnt_amount, rewarded_amount, slashed_stez)
+      else (a, Tez.zero, Tez.zero, Tez.zero)
     in
     Log.info
       "Total current: %a, slashed amount: %a, rewarded amount: %a, burnt \
-       amount: %a"
+       amount: %a, tez in STez contract slashed: %a"
       Tez.pp
       total_current
       Tez.pp
@@ -309,8 +340,10 @@ module Frozen_tez = struct
       Tez.pp
       rewarded_amount
       Tez.pp
-      burnt_amount ;
-    (a, burnt_amount, rewarded_amount)
+      burnt_amount
+      Tez.pp
+      slashed_stez ;
+    (a, burnt_amount, rewarded_amount, slashed_stez)
 end
 
 (** Representation of Unstaked frozen deposits *)

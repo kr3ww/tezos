@@ -737,6 +737,9 @@ module Sc_rollup = struct
 end
 
 module CLST = struct
+  let balance ctxt contract =
+    Plugin.Contract_services.clst_balance rpc_ctxt ctxt contract
+
   let redeemed_frozen_balance ctxt staker =
     Plugin.Contract_services.clst_redeemed_frozen_balance rpc_ctxt ctxt staker
 end

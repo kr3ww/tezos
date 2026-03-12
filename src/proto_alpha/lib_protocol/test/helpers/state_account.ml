@@ -21,18 +21,26 @@ let add_liquid_rewards amount account_name account_map =
   in
   update_account ~f account_name account_map
 
-let add_frozen_rewards amount account_name account_map =
-  let f account =
-    let frozen_deposits =
-      Frozen_tez.add_tez_to_all_current
-        ~edge:account.parameters.edge_of_baking_over_staking
-        ~limit:account.parameters.limit_of_staking_over_baking
-        amount
-        account.frozen_deposits
-    in
-    {account with frozen_deposits}
-  in
-  update_account ~f account_name account_map
+let add_frozen_rewards stez_contract amount account_name account_map =
+  match String.Map.find account_name account_map with
+  | None -> fail_account_not_found "add_frozen_rewards" account_name
+  | Some account ->
+      let open Stez_helpers in
+      let stez_rights = get_stez_rights account_name stez_contract in
+      let stez_edge = get_stez_edge stez_contract in
+      let frozen_deposits, stez_quantity =
+        Frozen_tez.add_tez_to_all_current
+          ~edge:account.parameters.edge_of_baking_over_staking
+          ~limit:account.parameters.limit_of_staking_over_baking
+          ~stez_edge
+          ~stez_rights
+          amount
+          account.frozen_deposits
+      in
+      let f account = {account with frozen_deposits} in
+      let account_map = update_account ~f account_name account_map in
+      let stez_contract = add_stez_rewards stez_quantity stez_contract in
+      (account_map, stez_contract)
 
 let apply_burn amount src_name account_map =
   let f src = {src with liquid = Tez.(src.liquid -! amount)} in
@@ -382,7 +390,7 @@ let apply_finalize staker_name account_map =
 (** Compute the staking rights for [current_cycle +
     consensus_rights_delay + 1] and save them into
     [account.frozen_rights] for each delegate. *)
-let compute_future_frozen_rights block account_map =
+let compute_future_frozen_rights ~stez_contract block account_map =
   let open Lwt_result_syntax in
   String.Map.fold_es
     (fun key acc acc_map ->
@@ -423,8 +431,14 @@ let compute_future_frozen_rights block account_map =
                   current_cycle
                   (block.constants.consensus_rights_delay + 1)
               in
+              let stez_rights =
+                Stez_helpers.get_stez_rights key stez_contract
+              in
               let total_staked_after_limits =
                 current_total_frozen_deposits_with_limits acc
+              in
+              let total_frozen_with_stez =
+                Tez.(total_staked_after_limits +! stez_rights)
               in
               let* current_baking_power =
                 Context.get_current_baking_power (B block) acc.pkh
@@ -439,7 +453,7 @@ let compute_future_frozen_rights block account_map =
                 let frozen_rights =
                   CycleMap.add
                     future_cycle
-                    total_staked_after_limits
+                    total_frozen_with_stez
                     acc.frozen_rights
                 in
                 return (String.Map.add key {acc with frozen_rights} acc_map)
