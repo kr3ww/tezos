@@ -215,6 +215,7 @@ type op_info = {
   included : Tezos_crypto.Hashed.Block_hash.t list;
   received : Lib_teztale_base.Data.Delegate_operations.reception list;
   is_aggregated : bool;
+  dal_attestations : Lib_teztale_base.Consensus_ops.dal_attestation list;
 }
 
 let kind_of_bool = function
@@ -277,6 +278,22 @@ let select_ops conf db_pool boundaries =
        r.operation = o.id JOIN delegates d ON o.endorser = d.id JOIN nodes n \
        ON n.id = r.source WHERE o.level >= ? AND o.level <= ?"
   in
+  let q_dal_attested_slots =
+    Caqti_request.Infix.(
+      Caqti_type.(t2 int32 int32)
+      ->* Caqti_type.(
+            t2
+              (t3
+                 int32
+                 Sql_requests.Type.public_key_hash
+                 Sql_requests.Type.operation_hash)
+              (t3 Sql_requests.Type.public_key_hash int int)))
+      "SELECT o.level, d_endorser.address, o.hash, d_attester.address, \
+       das.slot_index, das.attestation_lag FROM dal_attested_slots das JOIN \
+       operations o ON o.id = das.operation JOIN delegates d_endorser ON \
+       d_endorser.id = o.endorser JOIN delegates d_attester ON d_attester.id = \
+       das.delegate WHERE o.level >= ? AND o.level <= ?"
+  in
   let module Ops = Tezos_crypto.Signature.Public_key_hash.Map in
   let cb_rights (level, delegate, first_slot, power) info =
     let ops =
@@ -317,6 +334,7 @@ let select_ops conf db_pool boundaries =
                       included = [block_hash];
                       received = [];
                       is_aggregated;
+                      dal_attestations = [];
                     }
               in
               let ops' =
@@ -357,6 +375,7 @@ let select_ops conf db_pool boundaries =
                       included = [];
                       received = [received_info];
                       is_aggregated = false;
+                      dal_attestations = [];
                     }
               in
               let ops' =
@@ -399,6 +418,41 @@ let select_ops conf db_pool boundaries =
     in
     Int32Map.add level ops info
   in
+  let cb_dal_attested_slots
+      ((level, endorser, op_hash), (attester, slot_index, attestation_lag)) info
+      =
+    let ops =
+      match Int32Map.find_opt level info with Some m -> m | None -> Ops.empty
+    in
+    let dal_attestation =
+      Lib_teztale_base.Consensus_ops.
+        {delegate = attester; slot_index; attestation_lag}
+    in
+    let ops =
+      Ops.update
+        endorser
+        (function
+          | Some (first_slot, power, op_map, assigned_shard_indices) ->
+              let op_map =
+                Tezos_crypto.Hashed.Operation_hash.Map.update
+                  op_hash
+                  (function
+                    | Some op_info ->
+                        Some
+                          {
+                            op_info with
+                            dal_attestations =
+                              dal_attestation :: op_info.dal_attestations;
+                          }
+                    | None -> None)
+                  op_map
+              in
+              Some (first_slot, power, op_map, assigned_shard_indices)
+          | None -> None)
+        ops
+    in
+    Int32Map.add level ops info
+  in
   let* out =
     Caqti_lwt_unix.Pool.use
       (fun (module Db : Caqti_lwt.CONNECTION) ->
@@ -432,16 +486,26 @@ let select_ops conf db_pool boundaries =
         Db.fold q_received cb_received boundaries out)
       db_pool
   in
+  let* out =
+    Caqti_lwt_unix.Pool.use
+      (fun (module Db : Caqti_lwt.CONNECTION) ->
+        maybe_with_metrics conf "select_dal_shard_assignments" @@ fun () ->
+        Db.fold select_dal_shard_assignments cb_shards boundaries out)
+      db_pool
+  in
   Caqti_lwt_unix.Pool.use
     (fun (module Db : Caqti_lwt.CONNECTION) ->
-      maybe_with_metrics conf "select_dal_shard_assignments" @@ fun () ->
-      Db.fold select_dal_shard_assignments cb_shards boundaries out)
+      maybe_with_metrics conf "select_dal_attested_slots" @@ fun () ->
+      Db.fold q_dal_attested_slots cb_dal_attested_slots boundaries out)
     db_pool
 
 let translate_ops info =
   let translate pkh_ops =
     Tezos_crypto.Hashed.Operation_hash.Map.fold
-      (fun hash {kind; round; included; received; is_aggregated} acc ->
+      (fun hash
+           {kind; round; included; received; is_aggregated; dal_attestations}
+           acc
+         ->
         Lib_teztale_base.Data.Delegate_operations.
           {
             hash;
@@ -450,7 +514,7 @@ let translate_ops info =
             mempool_inclusion = received;
             block_inclusion = included;
             is_aggregated;
-            dal_attestations = [];
+            dal_attestations;
           }
         :: acc)
       pkh_ops
