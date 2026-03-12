@@ -103,6 +103,33 @@ let make_debian_variables distribution image_kind release version =
       release
       version )
   :: [("PREFIX", ""); ("DISTRIBUTION", distribution); ("RELEASE", release)]
+(* TODO check if these vars are needed *)
+(* PREFIX: OK : git grep -B2 -A2 -w "PREFIX=" docs scripts/ci scripts/packaging *)
+(**** DISTRIBUTION, RELEASE: less sure
+
+[0]~/git/tezos % git grep -B2 -A2 -wc "DISTRIBUTION" docs scripts/ci scripts/packaging
+scripts/ci/bin_packages_rpm_dependencies.sh:1
+scripts/ci/build-base-images.sh:3
+scripts/ci/build-debian-packages.sh:2
+scripts/ci/build-rpm-packages.sh:2
+scripts/ci/create_debian_repo.sh:11
+scripts/ci/create_rpm_repo.sh:11
+scripts/ci/lintian_debian_packages.sh:4
+scripts/packaging/tests/systemd-docker-test.sh:4
+[0]~/git/tezos % git grep -B2 -A2 -wc "RELEASE" docs scripts/ci scripts/packaging
+scripts/ci/build-base-images.sh:3
+scripts/ci/build-debian-packages.sh:2
+scripts/ci/build-packages-dependencies.sh:1
+scripts/ci/build-rpm-packages.sh:2
+scripts/ci/create_rpm_repo.sh:2
+scripts/ci/docker-merge-base-images.sh:3
+scripts/ci/lintian_debian_packages.sh:2
+scripts/packaging/tests/deb/install-bin-deb.sh:2
+scripts/packaging/tests/deb/upgrade-systemd-test.sh:3
+scripts/packaging/tests/rpm/rpm-install.sh:2
+scripts/packaging/tests/systemd-docker-test.sh:4
+
+     **)
 
 (** These are the set of Ubuntu release-architecture combinations for
     which we build deb packages in the job
@@ -165,6 +192,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
       ?rules:
         (if manual then Some [Gitlab_ci.Util.job_rule ~when_:Manual ()]
          else None)
+        (* TODO inline [gcp], use make_debian_variables if we remove PREFIX from it *)
       ~variables:
         [("DISTRIBUTION", "debian"); ("RELEASE", "trixie"); ("TAGS", "gcp")]
       ~dependencies:(Dependent [])
