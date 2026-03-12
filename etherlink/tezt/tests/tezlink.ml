@@ -29,12 +29,11 @@ let check_kernel_version ~evm_node ~equal expected =
       ~error_msg:"Expected kernelVersion to be different than %R" ;
   return kernel_version
 
-let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
-    ?bootstrap_contracts ?genesis_timestamp
+let register_tezlink_only_test ~title ~tags ?(kernel = Kernel.Latest)
+    ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
-    ?max_blueprints_catchup ?max_blueprints_lag ?catchup_cooldown
-    ?(kernels = [Kernel.Latest]) ?(wait_for_valid_block = true) ?da_fee
-    ?sequencer_pool_address scenario protocols =
+    ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
+    ?catchup_cooldown ?da_fee ?sequencer_pool_address scenario protocols =
   (* Most of the RPCs tezt tests are RPC that are enable on a real Tezos protocol.
        Now that block 0 and 1 are set on protocol Zero and Genesis, we produce two
        blocks to skip the two first blocks. *)
@@ -54,7 +53,7 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
   in
   register_all
     ~__FILE__
-    ~kernels
+    ~kernels:[kernel]
     ~title
     ~tags:("tezlink" :: tags)
     ~l2_setups:
@@ -83,7 +82,7 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
-    ?catchup_cooldown scenario =
+    ?catchup_cooldown ?da_fee ?sequencer_pool_address scenario protocols =
   let scenario setup protocol =
     let* () =
       if wait_for_valid_block then
@@ -117,46 +116,40 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ~enable_dal:false
     ~enable_multichain:false
     ~instant_confirmations:false
-    scenario
-
-let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
-    ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
-    ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
-    ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
-    ?catchup_cooldown ?da_fee scenario protocols =
-  register_tezlink_only_test
-    ~title:(title ^ " (tezlink)")
-    ~tags
-    ~kernels:[kernel]
-    ?bootstrap_accounts
-    ?bootstrap_contracts
-    ?genesis_timestamp
-    ~time_between_blocks
-    ?max_blueprints_lag
-    ?max_blueprints_catchup
-    ?catchup_cooldown
-    ?additional_uses
-    ~wait_for_valid_block
     ?da_fee
-    scenario
-    protocols ;
-  register_tezosx_test
-    ~title:(title ^ " (michelson runtime)")
-    ~tags
-    ~kernel
-    ?bootstrap_accounts
-    ?bootstrap_contracts
-    ?genesis_timestamp
-    ~time_between_blocks
-    ?max_blueprints_lag
-    ?max_blueprints_catchup
-    ?catchup_cooldown
-    ?additional_uses
-    ~wait_for_valid_block
+    ?sequencer_pool_address
     scenario
     protocols
 
-let register_tezlink_only_upgrade_test ~title ~tags ~genesis_timestamp
+let register_tezlink_test ~title ~tags ?kernel ?bootstrap_accounts
+    ?bootstrap_contracts ?genesis_timestamp ?time_between_blocks
+    ?additional_uses ?wait_for_valid_block ?max_blueprints_lag
+    ?max_blueprints_catchup ?catchup_cooldown ?da_fee ?sequencer_pool_address
+    scenario protocols =
+  List.iter
+    (fun register ->
+      register
+        ~tags
+        ?kernel
+        ?bootstrap_accounts
+        ?bootstrap_contracts
+        ?genesis_timestamp
+        ?time_between_blocks
+        ?additional_uses
+        ?wait_for_valid_block
+        ?max_blueprints_lag
+        ?max_blueprints_catchup
+        ?catchup_cooldown
+        ?da_fee
+        ?sequencer_pool_address
+        scenario
+        protocols)
+    [
+      register_tezlink_only_test ~title:(title ^ " (tezlink)");
+      register_tezosx_test ~title:(title ^ " (michelson runtime)");
+    ]
+
+let register_tezlink_upgrade_test ~title ~tags ~genesis_timestamp
     ?(kernels = Kernel.tezlink_all) ?(upgrade_to = Kernel.upgrade_to)
     ?(additional_uses = []) scenario protocols =
   List.iter
@@ -164,8 +157,9 @@ let register_tezlink_only_upgrade_test ~title ~tags ~genesis_timestamp
       let from_tag, _ = Kernel.to_uses_and_tags from in
       let to_ = upgrade_to from in
       let to_tag, to_use = Kernel.to_uses_and_tags to_ in
-      register_tezlink_only_test
-        ~kernels:[from]
+      (if from = Kernel.Latest then register_tezlink_test
+       else register_tezlink_only_test)
+        ~kernel:from
         ~genesis_timestamp
         ~time_between_blocks:Nothing
         ~tags:("upgrade_scenario" :: to_tag :: tags)
@@ -184,7 +178,7 @@ let register_tezlink_regression_test ~title ~tags ?bootstrap_accounts
     ?bootstrap_contracts ?(time_between_blocks = Evm_node.Nothing) scenario =
   Protocol.register_regression_test
     ~__FILE__
-    ~tags:("tezlink" :: tags)
+    ~tags:("tezlink" :: "tezosx" :: tags)
     ~title
     ~uses:(fun _protocol ->
       [
@@ -195,24 +189,16 @@ let register_tezlink_regression_test ~title ~tags ?bootstrap_accounts
         Constant.smart_rollup_installer;
       ])
   @@ fun protocol ->
-  let l2_chains =
-    [
-      {
-        (Evm_node.default_l2_setup ~l2_chain_id:12) with
-        l2_chain_family = "Michelson";
-        tez_bootstrap_accounts = bootstrap_accounts;
-        tez_bootstrap_contracts = bootstrap_contracts;
-      };
-    ]
-  in
   let* setup =
     Setup.setup_sequencer
-      ~enable_dal:false
-      ~enable_multichain:true
-      ~l2_chains
       ~rpc_server:Evm_node.Resto
-      ~spawn_rpc:(Port.fresh ())
+      ~instant_confirmations:false
+      ?tez_bootstrap_accounts:bootstrap_accounts
+      ?tez_bootstrap_contracts:bootstrap_contracts
       ~time_between_blocks
+      ~with_runtimes:[Tezos]
+      ~enable_dal:false
+      ~enable_multichain:false
       protocol
   in
   (* Produce block to skip block 1 *)
@@ -3835,7 +3821,7 @@ let test_node_catchup_on_multichain =
   let max_blueprints_lag = 10 in
   let max_blueprints_catchup = 10 in
   let catchup_cooldown = 4 in
-  register_tezlink_only_test
+  register_tezlink_test
     ~max_blueprints_lag
     ~max_blueprints_catchup
     ~catchup_cooldown
@@ -3843,12 +3829,21 @@ let test_node_catchup_on_multichain =
     ~title:"EVM node catchup on multichain"
     ~time_between_blocks:Nothing
   @@
-  fun {sequencer; sc_rollup_node; client; sc_rollup_address; node; _}
+  fun {
+        sequencer;
+        sc_rollup_node;
+        client;
+        sc_rollup_address;
+        node;
+        enable_multichain;
+        _;
+      }
       _protocol
     ->
+  let network = if enable_multichain then Tezlink else Etherlink in
   let*@ _ = produce_block sequencer in
   let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~sequencer ~client ()
+    bake_until_sync ~__LOC__ ~network ~sc_rollup_node ~sequencer ~client ()
   in
   let* l1_level = Node.get_level node in
   let wait_for_level_processed =
@@ -3951,7 +3946,7 @@ let test_node_catchup_on_multichain =
     Sc_rollup_node.wait_for_level sc_rollup_node l1_level_blueprints_processed
   in
 
-  let*@ rollup_level = rollup_level ~network:Tezlink sc_rollup_node in
+  let*@ rollup_level = rollup_level ~network sc_rollup_node in
   (* Check that the rollup is at least about the expected catchup. *)
   Check.(
     (Int32.to_int rollup_level >= before_level + max_blueprints_catchup)
@@ -3999,14 +3994,24 @@ let test_node_catchup_on_multichain =
   unit
 
 let test_delayed_deposit_is_included =
-  register_tezlink_only_test
+  register_tezlink_test
+    ~bootstrap_accounts:[]
     ~time_between_blocks:Nothing
     ~tags:["sequencer"; "delayed_inbox"; "inclusion"; "deposit"]
     ~title:"Tezlink Delayed deposit is included"
   @@
-  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+  fun {
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        enable_multichain;
+        _;
+      }
       _protocol
     ->
+  let network = if enable_multichain then Tezlink else Etherlink in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -4052,9 +4057,7 @@ let test_delayed_deposit_is_included =
       ~sc_rollup_node
       ~client
   in
-  let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~sequencer ~client ()
-  in
+  let* () = bake_until_sync ~network ~sc_rollup_node ~sequencer ~client () in
   let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
   let* balance =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
@@ -4064,14 +4067,24 @@ let test_delayed_deposit_is_included =
   unit
 
 let test_bridged_tez_transfer =
-  register_tezlink_only_test
+  register_tezlink_test
+    ~bootstrap_accounts:[]
     ~time_between_blocks:Nothing
     ~tags:["deposit"; "transfer"]
     ~title:"A Tezlink account that has only bridged tez can make a transfer"
   @@
-  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+  fun {
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        enable_multichain;
+        _;
+      }
       _protocol
     ->
+  let network = if enable_multichain then Tezlink else Etherlink in
   let endpoint =
     Client.(
       Foreign_endpoint
@@ -4122,9 +4135,7 @@ let test_bridged_tez_transfer =
       ~sc_rollup_node
       ~client
   in
-  let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~sequencer ~client ()
-  in
+  let* () = bake_until_sync ~network ~sc_rollup_node ~sequencer ~client () in
   let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
 
   let* () =
@@ -4261,7 +4272,7 @@ let test_tezlink_upgrade_kernel_auto_sync =
   in
   let timestamp = "2020-01-01T00:00:05Z" in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
-  register_tezlink_only_upgrade_test
+  register_tezlink_upgrade_test
     ~genesis_timestamp
     ~tags:["sequencer"; "upgrade"; "auto"; "sync"]
     ~title:
@@ -4276,10 +4287,12 @@ let test_tezlink_upgrade_kernel_auto_sync =
         client;
         sequencer;
         observer;
+        enable_multichain;
         _;
       }
       _protocol
     ->
+  let network = if enable_multichain then Tezlink else Etherlink in
   let* () =
     match Kernel.commit_of from with
     | Some from_commit ->
@@ -4314,9 +4327,7 @@ let test_tezlink_upgrade_kernel_auto_sync =
         let*@ _ = produce_block ~timestamp sequencer in
         unit)
   in
-  let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~client ~sequencer ()
-  in
+  let* () = bake_until_sync ~network ~sc_rollup_node ~client ~sequencer () in
 
   (* Produce a block after activation timestamp, both the rollup node
      and the sequencer will upgrade to latest kernel. *)
@@ -4325,9 +4336,7 @@ let test_tezlink_upgrade_kernel_auto_sync =
     unit
   and* _upgrade = Evm_node.wait_for_successful_upgrade sequencer in
 
-  let* () =
-    bake_until_sync ~network:Tezlink ~sc_rollup_node ~client ~sequencer ()
-  in
+  let* () = bake_until_sync ~network ~sc_rollup_node ~client ~sequencer () in
 
   let* () =
     match Kernel.commit_of to_ with
