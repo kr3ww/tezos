@@ -349,7 +349,13 @@ let get_raw t {header; data_ofs} =
   let* _ = Lwt_unix.LargeFile.lseek t.fd data_ofs SEEK_SET in
   let data_size = Int64.to_int header.file_size in
   let buf = Bytes.create data_size in
-  let* _ = Lwt_unix.read t.fd buf 0 data_size in
+  let rec read_all ofs remaining =
+    if remaining = 0 then Lwt.return_unit
+    else
+      let* n = Lwt_unix.read t.fd buf ofs remaining in
+      if n = 0 then Lwt.fail End_of_file else read_all (ofs + n) (remaining - n)
+  in
+  let* () = read_all 0 data_size in
   Lwt.return (Bytes.unsafe_to_string buf)
 
 let get_raw_input_fd {fd; _} = fd
