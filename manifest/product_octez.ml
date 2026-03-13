@@ -4394,6 +4394,13 @@ let octez_tar =
         tar_unix;
       ]
 
+let _octez_tar_test =
+  tezt
+    ["test_tar_large_file"]
+    ~path:"src/lib_tar/test"
+    ~opam:"octez-tar-helpers"
+    ~deps:[octez_tar; alcotezt; lwt_unix]
+
 let octez_store_unix =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   octez_shell_lib
