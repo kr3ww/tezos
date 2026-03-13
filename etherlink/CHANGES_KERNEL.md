@@ -2,6 +2,31 @@
 
 ## Version NEXT
 
+### Bug fixes
+
+- Fix DA fee undercharge on EIP-7702 transactions: authorization list
+  bytes were posted to L1 but excluded from the DA fee calculation,
+  allowing senders to offload their L1 data costs onto the sequencer.
+- Fix FA bridge vulnerability: `withdraw` and `fa_fast_withdraw`
+  unconditionally called `IProxy.withdraw` on the ticket owner via the
+  system forwarder. Since a low-level Solidity `.call` to a codeless
+  address silently succeeds, anyone could trigger a proxy withdrawal on
+  EOA-owned tickets. Withdrawals are now guarded against the EOA case.
+- Fix inbox level DoS: a deposit with empty routing bytes triggered a
+  kernel panic that dropped the entire inbox level. An attacker could
+  repeatedly censor all transactions in an inbox level at near-zero
+  cost (~1 mutez per level).
+- Fix block production DoS: DA fees are now burned before transaction
+  execution instead of after. Previously, a crafted transaction could
+  crash block production and cause all legitimate transactions in the
+  affected block to be lost at effectively zero cost to the attacker.
+
+### Internal
+
+- Automate predeployed contracts build and loading.
+
+## Etherlink 6.1 (Farfadet)
+
 Important information: Rollup nodes configured to use the full history mode will require
 up to twice the disk space they are currently using in the two weeks following
 the activation of this kernel, due to how our storage backend (Irmin) performs
