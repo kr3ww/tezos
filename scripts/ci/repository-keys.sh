@@ -359,7 +359,7 @@ fetch_gcp_secrets() {
 }
 
 ##############################################
-# Initialize exports                         #
+# Main                                       #
 ##############################################
 
 export GPG_KEY_ID=""
@@ -373,20 +373,9 @@ export GPG_DUAL_SIGNING="false"
 # Protected branch: full key retrieval       #
 ##############################################
 
-if [ "${CI_PROJECT_NAMESPACE}" = "tezos" ] && [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
+if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
 
   echo "Protected branch - fetching GPG keys from GCP..." >&2
-
-  # Validate required variables
-  for var in GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
-    GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE \
-    GCP_BUCKET_GPG_PUBLIC_KEY_URL; do
-    eval "val=\${${var}:-}"
-    if [ -z "${val}" ]; then
-      echo "ERROR: Required variable '${var}' is not set." >&2
-      exit 1
-    fi
-  done
 
   # Disable debug to prevent leaking tokens/secrets
   { set +x; } 2> /dev/null
@@ -394,12 +383,26 @@ if [ "${CI_PROJECT_NAMESPACE}" = "tezos" ] && [ "${CI_COMMIT_REF_PROTECTED}" = "
   export GPG_TTY=/dev/console
 
   # --- Authenticate via WIF and fetch secrets ---
-  # If any step fails, fall back to GitLab CI/CD variables.
+  # If any required variable is unset or any step fails, fall back to GitLab CI/CD variables.
   GCP_AVAILABLE=false
 
-  if ACCESS_TOKEN=$(./scripts/ci/gcp_get_access_token.sh); then
-    if fetch_gcp_secrets "${ACCESS_TOKEN}"; then
-      GCP_AVAILABLE=true
+  GCP_VARS_SET=true
+  for var in GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
+    GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE \
+    GCP_BUCKET_GPG_PUBLIC_KEY_URL; do
+    eval "val=\${${var}:-}"
+    if [ -z "${val}" ]; then
+      echo "WARNING: Required GCP variable '${var}' is not set - will use fallback keys." >&2
+      GCP_VARS_SET=false
+      break
+    fi
+  done
+
+  if [ "${GCP_VARS_SET}" = "true" ]; then
+    if ACCESS_TOKEN=$(./scripts/ci/gcp_get_access_token.sh); then
+      if fetch_gcp_secrets "${ACCESS_TOKEN}"; then
+        GCP_AVAILABLE=true
+      fi
     fi
   fi
 
