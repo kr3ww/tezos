@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 #
 # Retrieve, configure, and import GPG keys for package dual-signing.
 #
@@ -32,7 +32,7 @@
 # Side effects:
 #   - Private keys are imported into the GPG keyring (ready to sign).
 
-set -euo pipefail
+set -eu
 
 readonly GCP_SM_BASE_URL="https://secretmanager.googleapis.com/v1"
 readonly GCP_STORAGE_BASE_URL="https://storage.googleapis.com/storage/v1"
@@ -47,8 +47,9 @@ readonly CURL_RETRIES=3
 # Args: $1=access_token, $2=secret_base_path (no /versions), $3=count (default 2)
 # Output: version numbers, one per line
 list_latest_versions() {
+  # shellcheck disable=SC3043
   local token="$1" path="$2" count="${3:-2}"
-
+  # shellcheck disable=SC3043
   local response
   response=$(
     curl --silent --fail --show-error \
@@ -72,6 +73,7 @@ list_latest_versions() {
 # Args: $1=access_token, $2=secret_base_path, $3=version
 # Output: decoded secret value on stdout
 fetch_secret() {
+  # shellcheck disable=SC3043
   local token="$1" path="$2" version="$3"
   "./scripts/ci/gcp_sm_get_secret.sh" "${token}" "${path}/versions/${version}"
 }
@@ -80,12 +82,16 @@ fetch_secret() {
 # Args: $1=gs_uri (gs://bucket/object/path)
 # Output: two lines — bucket then object
 parse_gs_uri() {
+  # shellcheck disable=SC3043
   local gs_uri="$1"
+  # shellcheck disable=SC3043
   local stripped="${gs_uri#gs://}"
+  # shellcheck disable=SC3043
   local bucket="${stripped%%/*}"
+  # shellcheck disable=SC3043
   local object="${stripped#*/}"
 
-  if [[ -z "${bucket}" || -z "${object}" || "${bucket}" == "${stripped}" ]]; then
+  if [ -z "${bucket}" ] || [ -z "${object}" ] || [ "${bucket}" = "${stripped}" ]; then
     echo "ERROR: Invalid GCS URI '${gs_uri}'. Expected gs://bucket/object." >&2
     return 1
   fi
@@ -98,11 +104,15 @@ parse_gs_uri() {
 # Args: $1=access_token, $2=bucket, $3=object, $4=generation (optional)
 # Output: object content on stdout
 fetch_gcs_object() {
+  # shellcheck disable=SC3043
   local token="$1" bucket="$2" object="$3" generation="${4:-}"
-  local encoded_object="${object//\//%2F}"
+  # shellcheck disable=SC3043
+  local encoded_object
+  encoded_object=$(printf '%s' "${object}" | sed 's|/|%2F|g')
+  # shellcheck disable=SC3043
   local url="${GCP_STORAGE_BASE_URL}/b/${bucket}/o/${encoded_object}?alt=media"
 
-  if [[ -n "${generation}" ]]; then
+  if [ -n "${generation}" ]; then
     url="${url}&generation=${generation}"
   fi
 
@@ -121,9 +131,13 @@ fetch_gcs_object() {
 # Args: $1=access_token, $2=bucket, $3=object, $4=count (default 2)
 # Output: generation numbers, one per line
 list_gcs_generations() {
+  # shellcheck disable=SC3043
   local token="$1" bucket="$2" object="$3" count="${4:-2}"
-  local encoded_object="${object//\//%2F}"
+  # shellcheck disable=SC3043
+  local encoded_object
+  encoded_object=$(printf '%s' "${object}" | sed 's|/|%2F|g')
 
+  # shellcheck disable=SC3043
   local response
   response=$(
     curl --silent --fail --show-error \
@@ -149,31 +163,36 @@ list_gcs_generations() {
 # Sets: GPG_PUBLIC_KEY
 # Returns: 0 on success, 1 on failure
 fetch_public_key_from_bucket() {
+  # shellcheck disable=SC3043
   local token="$1" gs_uri="$2"
-
+  # shellcheck disable=SC3043
   local parsed bucket object
   parsed=$(parse_gs_uri "${gs_uri}") || return 1
   bucket=$(echo "${parsed}" | sed -n '1p')
   object=$(echo "${parsed}" | sed -n '2p')
 
   # Try to list available generations (requires versioning on the bucket)
-  local -a generations
-  mapfile -t generations < <(list_gcs_generations "${token}" "${bucket}" "${object}" 2 2> /dev/null) || true
+  # shellcheck disable=SC3043
+  local gen_list gen_1 gen_2
+  gen_list=$(list_gcs_generations "${token}" "${bucket}" "${object}" 2 2> /dev/null) || gen_list=""
+  gen_1=$(printf '%s\n' "${gen_list}" | sed -n '1p')
+  gen_2=$(printf '%s\n' "${gen_list}" | sed -n '2p')
 
-  if [[ ${#generations[@]} -ge 2 ]]; then
-    echo "Found ${#generations[@]} generations in bucket — merging latest two." >&2
+  if [ -n "${gen_2}" ]; then
+    echo "Found at least 2 generations in bucket — merging latest two." >&2
 
+    # shellcheck disable=SC3043
     local key_latest key_prev
-    key_latest=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${generations[0]}") || return 1
-    key_prev=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${generations[1]}") || return 1
+    key_latest=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${gen_1}") || return 1
+    key_prev=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${gen_2}") || return 1
 
     GPG_PUBLIC_KEY="${key_latest}
 ${key_prev}"
-    echo "Merged public keys from generations ${generations[0]} and ${generations[1]}." >&2
+    echo "Merged public keys from generations ${gen_1} and ${gen_2}." >&2
 
-  elif [[ ${#generations[@]} -eq 1 ]]; then
+  elif [ -n "${gen_1}" ]; then
     echo "Only one generation in bucket." >&2
-    GPG_PUBLIC_KEY=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${generations[0]}") || return 1
+    GPG_PUBLIC_KEY=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${gen_1}") || return 1
 
   else
     # Versioning may be disabled — fetch the live object directly
@@ -188,23 +207,28 @@ ${key_prev}"
 # Args: $1=base64_encoded_key
 # Output: subkey ID (or primary key ID if no subkey)
 import_gpg_key() {
+  # shellcheck disable=SC3043
   local key_b64="$1"
 
   # Import and capture the key fingerprint from GPG output
+  # shellcheck disable=SC3043
   local import_output
   import_output=$(echo "${key_b64}" | base64 --decode | gpg --batch --import -- 2>&1)
 
   # Extract the signing subkey ID from the keyring
   # Look for ssb (secret subkey) first, fall back to sec (primary)
+  # shellcheck disable=SC3043
   local fpr
-  fpr=$(echo "${import_output}" | grep -oP '[A-F0-9]{40}' | head -1)
+  fpr=$(echo "${import_output}" | grep -oE '[A-F0-9]{40}' | head -1)
 
+  # shellcheck disable=SC3043
   local colons
   colons=$(gpg --list-secret-keys --with-colons "${fpr}" 2> /dev/null)
 
+  # shellcheck disable=SC3043
   local key_id
   key_id=$(echo "${colons}" | awk -F: '/^ssb/ { print $5; exit }')
-  if [[ -z "${key_id}" ]]; then
+  if [ -z "${key_id}" ]; then
     key_id=$(echo "${colons}" | awk -F: '/^sec/ { print $5; exit }')
   fi
 
@@ -215,6 +239,7 @@ import_gpg_key() {
 # Args: $1=key_id
 # Output: master fingerprint
 get_master_fingerprint() {
+  # shellcheck disable=SC3043
   local key_id="$1"
   gpg --list-secret-keys --with-colons "${key_id}" 2> /dev/null |
     awk -F: '/^fpr/ { print $10; exit }'
@@ -225,6 +250,7 @@ get_master_fingerprint() {
 # Args: $1=access_token
 # Returns: 0 on success, 1 on any failure
 fetch_gcp_secrets() {
+  # shellcheck disable=SC3043
   local token="$1"
 
   # Strip trailing /versions/* from secret paths if present (legacy format).
@@ -238,29 +264,31 @@ fetch_gcp_secrets() {
 
   echo "Fetching private key versions..." >&2
 
-  local -a priv_versions
-  mapfile -t priv_versions < <(
-    list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" 2
-  )
+  # shellcheck disable=SC3043
+  local priv_list priv_version_1 priv_version_2
+  priv_list=$(list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" 2)
+  priv_version_1=$(printf '%s\n' "${priv_list}" | sed -n '1p')
+  priv_version_2=$(printf '%s\n' "${priv_list}" | sed -n '2p')
 
-  if [[ ${#priv_versions[@]} -eq 0 ]]; then
+  if [ -z "${priv_version_1}" ]; then
     echo "ERROR: No enabled private key versions found." >&2
     return 1
   fi
 
   # Fetch and import primary key
   GPG_PRIVATE_KEY=$(fetch_secret "${token}" \
-    "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[0]}") || return 1
+    "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_version_1}") || return 1
   GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}") || return 1
-  echo "Imported private key version ${priv_versions[0]} - key ID: ${GPG_KEY_ID}" >&2
+  echo "Imported private key version ${priv_version_1} - key ID: ${GPG_KEY_ID}" >&2
 
   # Fetch and import second key if available
+  # shellcheck disable=SC3043
   local has_second_key=false
-  if [[ ${#priv_versions[@]} -ge 2 ]]; then
+  if [ -n "${priv_version_2}" ]; then
     GPG_PRIVATE_KEY_BIS=$(fetch_secret "${token}" \
-      "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_versions[1]}") || return 1
+      "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_version_2}") || return 1
     GPG_KEY_ID_BIS=$(import_gpg_key "${GPG_PRIVATE_KEY_BIS}") || return 1
-    echo "Imported private key version ${priv_versions[1]} - key ID: ${GPG_KEY_ID_BIS}" >&2
+    echo "Imported private key version ${priv_version_2} - key ID: ${GPG_KEY_ID_BIS}" >&2
     has_second_key=true
   else
     echo "Only one private key version available - dual signing disabled." >&2
@@ -270,13 +298,15 @@ fetch_gcp_secrets() {
   # Step 2: Determine master key relationship  #
   ##############################################
 
+  # shellcheck disable=SC3043
   local same_master=false
-  if [[ "${has_second_key}" == "true" ]]; then
+  if [ "${has_second_key}" = "true" ]; then
+    # shellcheck disable=SC3043
     local master_fpr_1 master_fpr_2
     master_fpr_1=$(get_master_fingerprint "${GPG_KEY_ID}")
     master_fpr_2=$(get_master_fingerprint "${GPG_KEY_ID_BIS}")
 
-    if [[ "${master_fpr_1}" == "${master_fpr_2}" ]]; then
+    if [ "${master_fpr_1}" = "${master_fpr_2}" ]; then
       same_master=true
       echo "Both subkeys share the same master key." >&2
     else
@@ -295,16 +325,16 @@ fetch_gcp_secrets() {
   GPG_PASSPHRASE=$(fetch_secret "${token}" \
     "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "latest") || return 1
 
-  if [[ "${has_second_key}" == "true" ]]; then
-    if [[ "${same_master}" == "true" ]]; then
+  if [ "${has_second_key}" = "true" ]; then
+    if [ "${same_master}" = "true" ]; then
       GPG_PASSPHRASE_BIS="${GPG_PASSPHRASE}"
       echo "Same master key - reusing latest passphrase for both keys." >&2
     else
-      local -a pass_versions
-      mapfile -t pass_versions < <(
-        list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" 2
-      )
-      if [[ ${#pass_versions[@]} -lt 2 ]]; then
+      # shellcheck disable=SC3043
+      local pass_list pass_version_2
+      pass_list=$(list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" 2)
+      pass_version_2=$(printf '%s\n' "${pass_list}" | sed -n '2p')
+      if [ -z "${pass_version_2}" ]; then
         echo "WARNING: Different master keys but only one passphrase version - falling back to single signing." >&2
         GPG_PRIVATE_KEY_BIS=""
         GPG_KEY_ID_BIS=""
@@ -312,8 +342,8 @@ fetch_gcp_secrets() {
         GPG_DUAL_SIGNING="false"
       else
         GPG_PASSPHRASE_BIS=$(fetch_secret "${token}" \
-          "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "${pass_versions[1]}") || return 1
-        echo "Different master keys - fetched previous passphrase (version ${pass_versions[1]})." >&2
+          "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "${pass_version_2}") || return 1
+        echo "Different master keys - fetched previous passphrase (version ${pass_version_2})." >&2
       fi
     fi
   fi
@@ -343,7 +373,7 @@ export GPG_DUAL_SIGNING="false"
 # Protected branch: full key retrieval       #
 ##############################################
 
-if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}" == "true" ]]; then
+if [ "${CI_PROJECT_NAMESPACE}" = "tezos" ] && [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
 
   echo "Protected branch - fetching GPG keys from GCP..." >&2
 
@@ -351,7 +381,8 @@ if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}"
   for var in GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
     GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE \
     GCP_BUCKET_GPG_PUBLIC_KEY_URL; do
-    if [[ -z "${!var:-}" ]]; then
+    eval "val=\${${var}:-}"
+    if [ -z "${val}" ]; then
       echo "ERROR: Required variable '${var}' is not set." >&2
       exit 1
     fi
@@ -372,7 +403,7 @@ if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}"
     fi
   fi
 
-  if [[ "${GCP_AVAILABLE}" == "true" ]]; then
+  if [ "${GCP_AVAILABLE}" = "true" ]; then
     echo "GPG keys successfully retrieved from GCP." >&2
   else
     #######################################################
@@ -384,7 +415,8 @@ if [[ "${CI_PROJECT_NAMESPACE}" == "tezos" ]] && [[ "${CI_COMMIT_REF_PROTECTED}"
     for var in GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE \
       GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY \
       GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY; do
-      if [[ -z "${!var:-}" ]]; then
+      eval "val=\${${var}:-}"
+      if [ -z "${val}" ]; then
         echo "ERROR: Fallback variable '${var}' is not set. Cannot proceed." >&2
         exit 1
       fi

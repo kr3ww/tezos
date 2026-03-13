@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 #
 # Retrieve a secret from GCP Secret Manager using a GCP Access Token.
 #
@@ -12,7 +12,7 @@
 # Output:
 #   stdout: The decoded secret value (only output on success).
 
-set -euo pipefail
+set -eu
 
 readonly GCP_SM_BASE_URL="https://secretmanager.googleapis.com/v1"
 readonly CURL_MAX_TIME=30
@@ -22,7 +22,7 @@ readonly CURL_RETRIES=3
 # Validate arguments                         #
 ##############################################
 
-if [[ "$#" -ne 2 ]]; then
+if [ "$#" -ne 2 ]; then
   echo "Usage: $0 ACCESS_TOKEN \"projects/PROJECT_ID/secrets/NAME/versions/VERSION\"" >&2
   exit 2
 fi
@@ -31,7 +31,7 @@ readonly ACCESS_TOKEN="$1"
 readonly GCP_SECRET_PATH="$2"
 
 # Basic format check
-if [[ ! "${GCP_SECRET_PATH}" =~ ^projects/[^/]+/secrets/[^/]+/versions/[^/]+$ ]]; then
+if ! echo "${GCP_SECRET_PATH}" | grep -qE '^projects/[^/]+/secrets/[^/]+/versions/[^/]+$'; then
   echo "ERROR: Invalid secret path format: '${GCP_SECRET_PATH}'" >&2
   echo "Expected: projects/PROJECT_ID/secrets/NAME/versions/VERSION" >&2
   exit 2
@@ -71,7 +71,7 @@ SECRET_PAYLOAD=$(echo "${SECRET_RESPONSE}" | jq -er '.payload.data' 2> /dev/null
   ERROR_MSG=$(echo "${SECRET_RESPONSE}" | jq -r '.error.message // empty' 2> /dev/null)
 
   echo "SECRET MANAGER ACCESS ERROR" >&2
-  if [[ -n "${ERROR_CODE}" ]]; then
+  if [ -n "${ERROR_CODE}" ]; then
     echo "Error code: ${ERROR_CODE}" >&2
     echo "Error message: ${ERROR_MSG}" >&2
   else

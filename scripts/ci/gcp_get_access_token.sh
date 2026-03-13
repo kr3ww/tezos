@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/bin/sh
 #
 # Get GCP Access Token (OIDC) using GCP Workload Identity Federation (WIF)
 #
@@ -11,7 +11,7 @@
 # Output:
 # - stdout: The GCP WIF access token (only output on success).
 
-set -euo pipefail
+set -eu
 
 readonly GCP_STS_ENDPOINT="https://sts.googleapis.com/v1/token"
 readonly CURL_MAX_TIME=30
@@ -21,15 +21,13 @@ readonly CURL_RETRIES=3
 # Validate required environment variables    #
 ##############################################
 
-readonly REQUIRED_VARS=(
-  GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID
-  GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID
-  GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID
-  GCP_ID_TOKEN
-)
-
-for var in "${REQUIRED_VARS[@]}"; do
-  if [[ -z "${!var:-}" ]]; then
+for var in \
+  GCP_WORKLOAD_IDENTITY_FEDERATION_PROJECT_ID \
+  GCP_WORKLOAD_IDENTITY_FEDERATION_POOL_ID \
+  GCP_WORKLOAD_IDENTITY_FEDERATION_PROVIDER_ID \
+  GCP_ID_TOKEN; do
+  eval "val=\${${var}:-}"
+  if [ -z "${val}" ]; then
     echo "ERROR: Required environment variable '${var}' is not set." >&2
     exit 1
   fi
@@ -85,7 +83,7 @@ ACCESS_TOKEN=$(echo "${ACCESS_TOKEN_RESPONSE}" | jq -er '.access_token' 2> /dev/
   exit 1
 }
 
-if [[ -z "${ACCESS_TOKEN}" ]]; then
+if [ -z "${ACCESS_TOKEN}" ]; then
   echo "ERROR: Extracted access token is empty." >&2
   exit 1
 fi
