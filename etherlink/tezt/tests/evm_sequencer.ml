@@ -9757,6 +9757,98 @@ let test_patch_kernel =
   in
   unit
 
+(* This test checks that the kernel survives the presence of a legacy
+   BIP in storage during upgrade.
+
+   If a kernel upgrade changes the BlockInProgress (BIP) RLP list length
+   (e.g. the Mainnet kernel encodes 14 fields while the Latest kernel
+   expects 16), any BIP persisted in durable storage before the upgrade
+   becomes undecodable. The kernel gracefully discards the undecodable
+   BIP and starts a fresh block.
+
+   The test simulates the scenario by:
+   1. Starting with the Mainnet kernel and producing a block (valid state).
+   2. Patching the kernel to Latest.
+   3. Injecting a legacy 14-field BIP into durable storage.
+   4. Restarting and producing a block — the Latest kernel discards the
+      legacy BIP and proceeds normally. *)
+let test_bip_format_incompatibility_on_upgrade =
+  register_all
+    ~__FILE__
+    ~kernels:[Mainnet]
+    ~tags:["evm"; "upgrade"; "bip"; "migration"]
+    ~title:
+      "BlockInProgress format change across kernel upgrade is handled \
+       gracefully"
+    ~additional_uses:[Constant.WASM.evm_kernel]
+    ~da_fee:Wei.zero
+    ~time_between_blocks:Nothing
+  @@ fun {sequencer; _} _protocol ->
+  (* Produce a block so the Mainnet kernel has valid state. *)
+  let*@ _level = produce_block sequencer in
+
+  (* Construct a legacy 14-field BIP RLP blob.  This is the format the
+     Mainnet kernel uses (after tick-accounting removal, before the
+     tezlink fields cumulative_tezos_operation_receipts and
+     tezos_parent_hash were added).
+
+     Fields:
+       [0]  number                    U256   -> 0x80
+       [1]  tx_queue                  list   -> 0xc0
+       [2]  valid_txs                 list   -> 0xc0
+       [3]  delayed_txs               list   -> 0xc0
+       [4]  cumulative_gas            U256   -> 0x80
+       [5]  index                     u32    -> 0x80
+       [6]  parent_hash               H256   -> 0xa0 + 32 zero bytes
+       [7]  logs_bloom                Bloom  -> 0xb90100 + 256 zero bytes
+       [8]  logs_offset               u64    -> 0x80
+       [9]  timestamp                 bytes  -> 0x88 + 8 zero bytes
+       [10] base_fee_per_gas          U256   -> 0x80
+       [11] cumulative_execution_gas  U256   -> 0x80
+       [12] cumulative_receipts       list   -> 0xc0
+       [13] cumulative_tx_objects     list   -> 0xc0
+
+     Total payload = 312 bytes = 0x138.  List header: 0xf9 0x01 0x38. *)
+  let legacy_bip_hex =
+    "f90138" ^ "80" ^ "c0" ^ "c0" ^ "c0" ^ "80" ^ "80" ^ "a0"
+    ^ String.make 64 '0' ^ "b90100" ^ String.make 512 '0' ^ "80" ^ "88"
+    ^ String.make 16 '0' ^ "80" ^ "80" ^ "c0" ^ "c0"
+  in
+
+  let* () = Evm_node.terminate sequencer in
+
+  (* Patch the kernel to Latest, simulating a kernel upgrade. *)
+  let* () = Evm_node.patch_kernel sequencer (Kernel.path Latest) in
+
+  (* Inject the legacy BIP, simulating a BIP that was stored by the
+     Mainnet kernel during a reboot right before the upgrade took
+     effect.  The kernel uses SafeStorage which redirects all
+     world-state reads to /tmp, so we patch the /tmp path. *)
+  let* () =
+    Evm_node.patch_state
+      sequencer
+      ~key:"/tmp/evm/world_state/blocks/in_progress"
+      ~value:legacy_bip_hex
+  in
+
+  let* () = Evm_node.run sequencer in
+
+  (* Verify the legacy BIP is in storage. *)
+  let*@! bip_before =
+    Rpc.state_value sequencer "/tmp/evm/world_state/blocks/in_progress"
+  in
+  Check.((bip_before = legacy_bip_hex) string)
+    ~error_msg:"Legacy BIP should be in storage before block production" ;
+
+  (* Produce a block.  The Latest kernel will run migration, then enter
+     stage two where read_block_in_progress tries to decode the 14-field
+     BIP with a decoder that requires 16 fields.  The deserialization
+     error is handled gracefully: the kernel discards the corrupt BIP
+     and starts a fresh block. *)
+  let*@ _level = produce_block sequencer in
+
+  unit
+
 let test_observer_finalized_view =
   register_all
     ~__FILE__
@@ -15141,6 +15233,7 @@ let () =
   test_trace_block_txs_same_caller protocols ;
   test_trace_block_struct_logger protocols ;
   test_patch_kernel protocols ;
+  test_bip_format_incompatibility_on_upgrade protocols ;
   test_observer_finalized_view protocols ;
   test_finalized_persistent protocols ;
   test_finalized_view protocols ;
