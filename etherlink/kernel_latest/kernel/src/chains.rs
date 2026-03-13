@@ -27,6 +27,7 @@ use revm::primitives::hardfork::SpecId;
 use revm_etherlink::{
     helpers::legacy::{h160_to_alloy, u256_to_alloy},
     inspectors::TracerInput,
+    journal::commit_evm_journal_from_external,
     storage::world_state_handler::StorageAccount,
 };
 use rlp::{Decodable, DecoderError, Encodable};
@@ -660,6 +661,7 @@ impl ChainConfigTrait for EvmChainConfig {
                 host,
                 registry,
                 &block_constants.michelson_runtime_block_constants,
+                Some(&block_constants.evm_runtime_block_constants),
                 operation,
                 sequencer_pool_address,
             ),
@@ -790,6 +792,7 @@ fn apply_tezos_operation<Host>(
     host: &mut Host,
     registry: &impl Registry,
     block_constants: &TezlinkBlockConstants<impl context::Context>,
+    evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
     operation: TezlinkOperation,
     sequencer_pool_address: Option<H160>,
 ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
@@ -859,6 +862,17 @@ where
                     },
                 ),
             };
+
+            if let Some(evm_block_constants) = evm_block_constants {
+                let _etherlink_withdrawals = commit_evm_journal_from_external(
+                    host,
+                    registry,
+                    evm_block_constants,
+                    &mut tezosx_journal,
+                )?;
+                // TODO: L2-1030 Propagate Etherlink withdrawals emitted from
+                // Tezos-runtime tx-pool operations to the outbox as well.
+            }
 
             credit_da_fees(host, sequencer_pool_address, required_da_fees)?;
 
@@ -1037,6 +1051,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 host,
                 registry,
                 block_constants,
+                None,
                 operation,
                 sequencer_pool_address,
             ),

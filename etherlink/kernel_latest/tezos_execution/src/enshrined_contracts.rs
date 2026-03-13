@@ -24,8 +24,8 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::operation_result::TransferError;
 use tezosx_interfaces::headers::format_tez_from_mutez;
 use tezosx_interfaces::{
-    gas::convert as convert_gas, CrossCallResult, CrossRuntimeContext, Registry,
-    RuntimeId, ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
+    CrossCallResult, CrossRuntimeContext, Registry, RuntimeId,
+    ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
     X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
 };
 use tezosx_journal::TezosXJournal;
@@ -126,6 +126,28 @@ where
                 tezosx_cross_runtime_call(registry, journal, ctx, &dest, &calldata)
             } else if entrypoint.as_str() == "http_call" {
                 let mut request = extract_http_call_request(typed)?;
+                if request.uri().host() == Some("ethereum")
+                    && request.method() == http::Method::POST
+                {
+                    let destination = request.uri().path().trim_matches('/');
+                    if destination.is_empty() {
+                        return Err(TransferError::GatewayError(
+                            "http_call: missing Ethereum destination address in URL"
+                                .into(),
+                        ));
+                    }
+                    // Route state-changing Michelson -> EVM HTTP calls through
+                    // the same bridge path as the gateway `%call` entrypoint so
+                    // their journaled EVM state is persisted with the Tezlink
+                    // operation.
+                    return tezosx_cross_runtime_call(
+                        registry,
+                        journal,
+                        ctx,
+                        destination,
+                        request.body(),
+                    );
+                }
                 let target_host = request.uri().host().map(str::to_string);
                 inject_context_headers(
                     request.headers_mut(),
@@ -135,9 +157,16 @@ where
                     registry,
                 )?;
                 // TODO: L2-1029 Should register the gas consumed by the serve call
-                let _ = registry
+                let response = registry
                     .serve(ctx.host(), journal, request)
                     .map_err(|err| TransferError::GatewayError(err.to_string()))?;
+                if !response.status().is_success() {
+                    let status = response.status();
+                    let body = String::from_utf8_lossy(response.body());
+                    return Err(TransferError::GatewayError(format!(
+                        "http_call: target runtime returned {status}: {body}"
+                    )));
+                }
                 Ok(())
             } else {
                 Err(TransferError::GatewayError(format!(
@@ -337,9 +366,9 @@ fn inject_context_headers_raw(
 
 /// Inject trusted X-Tezos-* context headers derived from `ctx` into `headers`.
 ///
-/// `target_host` is the URL host of the destination runtime (e.g. `"ethereum"`,
-/// `"tezos"`). Gas is converted from Tezos milligas to the target runtime's
-/// units before being written to `X-Tezos-Gas-Limit`.
+/// `target_host` validates the destination runtime encoded in the URL host.
+/// The remaining Tezos gas budget is forwarded unchanged so the HTTP path
+/// matches the bridge-based cross-runtime call path.
 fn inject_context_headers<'a, Host>(
     headers: &mut http::HeaderMap,
     target_host: Option<&str>,
@@ -374,26 +403,18 @@ where
         get_or_create_alias(ctx.host(), journal, &sender, context.clone(), registry)?;
     let source_alias =
         get_or_create_alias(ctx.host(), journal, &source, context, registry)?;
-    // Convert gas from Tezos milligas to the target runtime's units.
-    // Unknown host is a user error (bad URL); overflow is unlikely but
-    // possible for very large gas limits. Both are gateway errors.
-    let target_runtime = target_host.and_then(RuntimeId::from_host).ok_or_else(|| {
+    let _target_runtime =
+        target_host.and_then(RuntimeId::from_host).ok_or_else(|| {
         TransferError::GatewayError(
             "http_call: unknown or missing target runtime in URL host".into(),
         )
     })?;
-    let gas_limit = convert_gas(RuntimeId::Tezos, target_runtime, tezos_gas_limit)
-        .ok_or_else(|| {
-            TransferError::GatewayError(
-                "http_call: Tezos gas limit overflows target runtime units".into(),
-            )
-        })?;
     inject_context_headers_raw(
         headers,
         &sender_alias,
         &source_alias,
         amount_mutez,
-        gas_limit,
+        tezos_gas_limit,
         timestamp_u64,
         block_number_u32,
     )
