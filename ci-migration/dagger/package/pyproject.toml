@@ -1,0 +1,12 @@
+[build-system]
+requires = ["hatchling>=0.15.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "package"
+version = "0.1.0"
+description = "Dagger module for Octez CI packaging — Debian .deb + RPM .rpm (Phase 2d)"
+requires-python = ">=3.11"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/package"]

@@ -1,0 +1,12 @@
+[build-system]
+requires = ["hatchling>=0.15.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "sanity"
+version = "0.1.0"
+description = "Dagger module for Octez CI sanity checks (Phase 0.0 / Phase 1)"
+requires-python = ">=3.11"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/sanity"]
