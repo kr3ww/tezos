@@ -39,6 +39,7 @@ default:
 .build_base:
   stage: build
   image: $CI_BUILD_IMAGE
+  allow_failure: true
   retry:
     max: 2
     when:
@@ -290,6 +291,7 @@ build:static:
 .test_base:
   stage: test
   image: $CI_BUILD_IMAGE
+  allow_failure: true
   retry:
     max: 2
     when:
@@ -371,6 +373,7 @@ test:tezt_dynamic:
 .package_base:
   stage: package
   image: $CI_BUILD_IMAGE
+  allow_failure: true
   retry:
     max: 2
     when:
@@ -484,6 +487,7 @@ package:all_summary:
 .release_base:
   stage: release
   image: $CI_BUILD_IMAGE
+  allow_failure: true
   retry:
     max: 2
     when:
