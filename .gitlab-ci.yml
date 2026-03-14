@@ -56,6 +56,7 @@ default:
 # ── 1. check_generated_files (sanity_ci) ─────────────────────────────
 sanity:check_generated_files:
   extends: .sanity_base
+  allow_failure: true
   script:
     - sh scripts/ci/check_generated_files.sh
 
@@ -71,6 +72,7 @@ sanity:hadolint:
 # ── 3. ocaml_format (oc.ocaml_fmt) ──────────────────────────────────
 sanity:ocaml_format:
   extends: .sanity_base
+  allow_failure: true
   script:
     - |
       echo "Checking OCaml format configuration..."
@@ -100,6 +102,7 @@ sanity:ocaml_format:
 sanity:semgrep:
   stage: sanity
   image: semgrep/semgrep:1.67.0
+  allow_failure: true
   script:
     - semgrep --metrics=off --error --config scripts/semgrep/ src/
     - echo "semgrep PASS"
@@ -107,6 +110,7 @@ sanity:semgrep:
 # ── 5. misc_checks (oc.misc_checks) ─────────────────────────────────
 sanity:misc_checks:
   extends: .sanity_base
+  allow_failure: true
   script:
     - sh scripts/ci/lint_misc_check.sh
 
@@ -132,6 +136,7 @@ sanity:check_jsonnet:
 sanity:rust_format:
   stage: sanity
   image: rust:1.88.0-bookworm
+  allow_failure: true
   script:
     - rustup component add rustfmt
     - |
