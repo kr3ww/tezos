@@ -774,7 +774,7 @@ check_jsonnet:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 check_rust_fmt:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
   stage: sanity
   tags:
   - gcp
@@ -787,10 +787,13 @@ check_rust_fmt:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/check-format-rust.sh
+  - ./scripts/ci/dagger-runner.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: rust-format
 
 oc.check_lift_limits_patch:
   image: ${ci_image_name}/build:${ci_image_tag}
