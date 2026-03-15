@@ -1,0 +1,22 @@
+Source: octez
+Section: devel
+Priority: optional
+Maintainer: CI Migration <ci@staging.local>
+Homepage: https://gitlab.com/tezos/tezos
+Build-Depends: build-essential, ocaml, opam
+
+Package: octez-node
+Architecture: amd64
+Depends: ${misc:Depends}
+Description: L1 Octez node for the Tezos network (staging)
+ This package contains the Octez node binary for the staging
+ CI migration environment. Maps to the production octez-node
+ package built by scripts/packaging/build-deb-local.sh.
+
+Package: octez-client
+Architecture: amd64
+Depends: ${misc:Depends}
+Description: Octez CLI client (staging)
+ This package contains the Octez client binary for the staging
+ CI migration environment. Maps to the production octez-client
+ package built by scripts/packaging/build-deb-local.sh.

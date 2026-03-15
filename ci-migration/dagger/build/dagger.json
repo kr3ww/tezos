@@ -1,0 +1,6 @@
+{
+  "name": "build",
+  "sdk": "python",
+  "source": ".",
+  "engineVersion": "v0.20.0"
+}

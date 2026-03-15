@@ -1,0 +1,12 @@
+[build-system]
+requires = ["hatchling>=0.15.0"]
+build-backend = "hatchling.build"
+
+[project]
+name = "release"
+version = "0.1.0"
+description = "Dagger module for Octez CI release pipelines — parameterized release builds (Phase 2d)"
+requires-python = ">=3.11"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/release"]

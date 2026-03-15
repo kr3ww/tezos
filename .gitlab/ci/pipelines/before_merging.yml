@@ -1727,7 +1727,211 @@ oc.build_x86_64-released:
     when: on_success
 
 sanity_ci:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - '**/ci/**/*'
+    - '**/dune'
+    - '**/manifest/**/*'
+    - .gitlab-ci.yml
+    - .gitlab/ci/pipelines/*.yml
+    - opam/**/*
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: check-generated-files
+
+docker:hadolint:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - Dockerfile
+    - build.Dockerfile
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: hadolint
+
+oc.ocaml_fmt:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - '**/*.ml'
+    - '**/*.mli'
+    - '**/.ocamlformat'
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: ocaml-format
+
+oc.semgrep:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - devtools/**/*
+    - scripts/semgrep/**/*
+    - src/**/*
+    - tezt/**/*
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: semgrep
+
+check_jsonnet:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - '**/*.jsonnet'
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: check-jsonnet
+
+check_rust_fmt:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - '**/*.rs'
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: rust-format
+
+nix:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - '**/*.nix'
+    - flake.lock
+    - scripts/version.sh
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  cache:
+    key: nix-store
+    paths:
+    - /nix/store
+    policy: pull-push
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: nix-check
+  artifacts:
+    paths:
+    - flake.lock
+    when: on_failure
+
+sanity_ci_legacy:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-build:latest
   stage: sanity
   tags:
   - gcp
@@ -1757,7 +1961,7 @@ sanity_ci:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-docker:hadolint:
+docker:hadolint_legacy:
   image: hadolint/hadolint:2.12.0-alpine
   stage: sanity
   tags:
@@ -1782,8 +1986,8 @@ docker:hadolint:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-oc.ocaml_fmt:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+oc.ocaml_fmt_legacy:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-build:latest
   stage: sanity
   tags:
   - gcp
@@ -1822,7 +2026,7 @@ oc.ocaml_fmt:
     DUNE_CACHE_STORAGE_MODE: hardlink
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
-oc.semgrep:
+oc.semgrep_legacy:
   image: returntocorp/semgrep-agent:sha-c6cd7cf
   stage: sanity
   tags:
@@ -1850,7 +2054,7 @@ oc.semgrep:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-check_jsonnet:
+check_jsonnet_legacy:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/jsonnet:master
   stage: sanity
   tags:
@@ -1877,7 +2081,7 @@ check_jsonnet:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-check_rust_fmt:
+check_rust_fmt_legacy:
   image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
   stage: sanity
   tags:
@@ -1900,7 +2104,7 @@ check_rust_fmt:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-nix:
+nix_legacy:
   image: nixos/nix:2.22.1
   stage: sanity
   tags:
@@ -3397,7 +3601,7 @@ etherlink.build_tezt:
     when: on_success
 
 documentation.rst-check:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-test:latest
   stage: sanity
   tags:
   - gcp
@@ -4478,8 +4682,8 @@ etherlink.build_evm_node_static_x86_64:
     - octez-binaries/$ARCH/*
     when: on_success
 
-oc.misc_checks:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+oc.misc_checks_legacy:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-test:latest
   stage: sanity
   tags:
   - gcp
@@ -4517,8 +4721,42 @@ oc.misc_checks:
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
-commit_titles:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/prebuild:amd64--master
+oc.misc_checks:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  rules:
+  - changes:
+    - client-libs/**/*
+    - contrib/**/*
+    - devtools/**/*
+    - docs/**/*
+    - etherlink/**/*
+    - scripts/**/*
+    - src/**/*
+    - tezt/**/*
+    when: on_success
+  needs: []
+  dependencies: []
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: misc-checks
+    DAGGER_ARGS: --check-licenses=true
+
+commit_titles_legacy:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-prebuild:latest
   stage: sanity
   tags:
   - gcp
@@ -4537,6 +4775,30 @@ commit_titles:
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+
+commit_titles:
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
+  stage: sanity
+  tags:
+  - gcp
+  needs: []
+  dependencies: []
+  allow_failure:
+    exit_codes: 65
+  timeout: 60 minutes
+  interruptible: true
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/dagger-runner.sh
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: commit-titles
 
 oc.build_arm64-exp:
   image: ${ci_image_name}/build:${ci_image_tag}

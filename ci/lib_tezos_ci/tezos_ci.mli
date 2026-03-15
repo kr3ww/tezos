@@ -549,6 +549,8 @@ module Images_external : sig
   val hadolint : Image.t
 
   val semgrep_agent : Image.t
+
+  val dagger_runner : Image.t
 end
 
 module Images : sig
@@ -561,6 +563,8 @@ module Images : sig
   val hadolint : Image.t
 
   val semgrep_agent : Image.t
+
+  val dagger_runner : Image.t
 
   val macosx_15 : Image.t
 
