@@ -1797,7 +1797,7 @@ nix:
     when: on_failure
 
 sanity_ci_legacy:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-build:latest
   stage: sanity
   tags:
   - gcp
@@ -1853,7 +1853,7 @@ docker:hadolint_legacy:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.ocaml_fmt_legacy:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-build:latest
   stage: sanity
   tags:
   - gcp
@@ -3440,7 +3440,7 @@ etherlink.build_tezt:
     when: on_success
 
 documentation.rst-check:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-test:latest
   stage: sanity
   tags:
   - gcp
@@ -4513,7 +4513,7 @@ etherlink.build_evm_node_static_x86_64:
     when: on_success
 
 oc.misc_checks_legacy:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-test:latest
   stage: sanity
   tags:
   - gcp
@@ -4586,7 +4586,7 @@ oc.misc_checks:
     DAGGER_ARGS: --check-licenses=true
 
 commit_titles_legacy:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/prebuild:amd64--master
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-prebuild:latest
   stage: sanity
   tags:
   - gcp
