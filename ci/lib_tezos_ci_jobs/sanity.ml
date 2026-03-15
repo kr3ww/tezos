@@ -177,17 +177,17 @@ let job_nix =
     "nix"
     ~__POS__
     ~description:"Check that the Nix lock file is up-to-date."
-    ~image:Tezos_ci.Images.nix
+    ~image:Tezos_ci.Images.dagger_runner
     ~stage:Test
     ~artifacts:(Gitlab_ci.Util.artifacts ~when_:On_failure ["flake.lock"])
     ~only_if_changed:["**/*.nix"; "flake.lock"; "scripts/version.sh"]
     ~cache:[Gitlab_ci.Util.cache ~key:"nix-store" ["/nix/store"]]
-    [
-      "mkdir -p ~/.config/nix";
-      "echo 'extra-experimental-features = flakes nix-command' > \
-       ~/.config/nix/nix.conf";
-      "nix run .#ci-check-version-sh-lock";
-    ]
+    ~variables:
+      [
+        ("DAGGER_MODULE", "sanity");
+        ("DAGGER_FUNCTION", "nix-check");
+      ]
+    ["./scripts/ci/dagger-runner.sh"]
 
 (* Note: checking commit titles only makes sense in merge request pipelines.
    In scheduled pipelines, it is too late to change commit titles. *)

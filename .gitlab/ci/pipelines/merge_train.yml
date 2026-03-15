@@ -1772,7 +1772,7 @@ check_rust_fmt:
     DAGGER_FUNCTION: rust-format
 
 nix:
-  image: nixos/nix:2.22.1
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
   stage: sanity
   tags:
   - gcp
@@ -1796,12 +1796,13 @@ nix:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - mkdir -p ~/.config/nix
-  - echo 'extra-experimental-features = flakes nix-command' > ~/.config/nix/nix.conf
-  - nix run .#ci-check-version-sh-lock
+  - ./scripts/ci/dagger-runner.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: nix-check
   artifacts:
     paths:
     - flake.lock
