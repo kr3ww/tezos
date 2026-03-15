@@ -41,15 +41,19 @@ let job_sanity_ci =
     ]
 
 let job_docker_hadolint =
-  let files_to_lint = ["build.Dockerfile"; "Dockerfile"] in
   CI.job
     "docker:hadolint"
     ~__POS__
     ~description:"Run hadolint on some Docker files."
-    ~image:Tezos_ci.Images.hadolint
+    ~image:Tezos_ci.Images.dagger_runner
     ~stage:Test
-    ~only_if_changed:files_to_lint
-    (List.map (( ^ ) "hadolint ") files_to_lint)
+    ~only_if_changed:["build.Dockerfile"; "Dockerfile"]
+    ~variables:
+      [
+        ("DAGGER_MODULE", "sanity");
+        ("DAGGER_FUNCTION", "hadolint");
+      ]
+    ["./scripts/ci/dagger-runner.sh"]
 
 let job_oc_ocaml_fmt =
   CI.job

@@ -1421,6 +1421,15 @@ module Images_external = struct
   let semgrep_agent =
     Image.mk_external ~image_path:"returntocorp/semgrep-agent:sha-c6cd7cf"
 
+  (* Lightweight Alpine image with the Dagger CLI pre-installed.
+     Used as the GitLab CI job container for all Dagger-migrated jobs.
+     The job container only needs the dagger CLI to talk to the Dagger engine
+     (running as a K8s DaemonSet). The actual tools are pulled by Dagger functions. *)
+  let dagger_runner =
+    Image.mk_external
+      ~image_path:
+        "europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest"
+
   (* Image provided by GitLab. More details in the doc:
      - https://docs.gitlab.com/ee/ci/runners/hosted_runners/macos.html#supported-macos-images
      - https://gitlab-org.gitlab.io/ci-cd/shared-runners/images/macos-image-inventory/macos-15-xcode-16/ *)

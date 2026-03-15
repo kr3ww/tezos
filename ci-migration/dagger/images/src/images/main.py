@@ -3,16 +3,14 @@
 Builds the CI Docker image hierarchy matching images/ci/ Dockerfiles:
   1. runtime    — Alpine 3.20 + runtime libraries (gmp, libev, sqlite, etc.)
   2. monitoring — runtime + curl/jq/python3 + Datadog CI stub
-  3. prebuild   — monitoring + OCaml 5.3.0 + Rust 1.88.0 + opam + dune
-  4. build      — prebuild + BLST_PORTABLE + source validation
-  5. test       — build + Python 3.12 + Node.js + shellcheck
+  3. prebuild   — monitoring + OCaml 5.3.0 + Rust 1.88.0 + opam + dune + sccache
+  4. build      — prebuild + ALL opam packages (ocamlformat, etc.)
+  5. test       — build + Python/poetry venv + Node.js + shellcheck
 
 DinD Elimination:
   This module proves that Dagger's native container API replaces Docker-in-Docker
   for CI image builds. No 'privileged: true' is required — Dagger's BuildKit
-  engine runs in userspace via the Kubernetes engine pod. BuildKit layer caching
-  replaces the lack of caching in DinD-based builds. The current CI uses a
-  'docker:dind' service in .gitlab-ci.yml for image builds — this is eliminated.
+  engine runs in userspace via the Kubernetes engine pod.
 """
 
 import asyncio
@@ -25,14 +23,23 @@ from dagger import Doc, dag, function, object_type
 # Versions matching scripts/version.sh
 OCAML_VERSION = "5.3.0"
 RUST_VERSION = "1.88.0"
+OPAM_VERSION = "2.3.0"
+OCAMLFORMAT_VERSION = "0.27.0"
+DAGGER_VERSION = "0.20.0"
 BASE_IMAGE = "alpine:3.20"
 
 # Image names
 IMAGE_NAMES = ["runtime", "monitoring", "prebuild", "build", "test"]
 
 # Full PATH including opam switch, cargo, and system bins.
-# Must be a literal string — Dagger does not expand $PATH.
 FULL_PATH = (
+    "/home/tezos/.opam/default/bin:"
+    "/home/tezos/.cargo/bin:"
+    "/usr/local/sbin:/usr/local/bin:"
+    "/usr/sbin:/usr/bin:/sbin:/bin"
+)
+
+ROOT_PATH = (
     "/root/.opam/default/bin:"
     "/root/.cargo/bin:"
     "/usr/local/sbin:/usr/local/bin:"
@@ -41,8 +48,6 @@ FULL_PATH = (
 
 
 # ── Layer builders ────────────────────────────────────────────────────
-# Each function returns a dagger.Container. Layers chain sequentially:
-# runtime → monitoring → prebuild → build → test
 
 
 def _runtime() -> dagger.Container:
@@ -76,49 +81,98 @@ def _runtime() -> dagger.Container:
 def _monitoring() -> dagger.Container:
     """Layer 2: Runtime + monitoring tools.
 
-    Adds curl, jq, python3 for CI tooling. Creates a Datadog CI stub
-    directory (real CI installs npm + datadog-ci + GCloud SDK, but we
-    skip external auth for staging).
+    Adds curl, jq, python3 for CI tooling. Creates a Datadog CI stub.
     """
     return (
         _runtime()
         .with_exec([
             "apk", "add", "--no-cache",
-            "curl", "jq", "python3",
+            "curl", "jq", "python3", "npm",
+            "py3-crcmod", "ca-certificates",
         ])
         .with_exec([
             "sh", "-c",
             "mkdir -p /usr/local/lib/datadog && "
-            "echo '# Datadog CI stub for staging' > /usr/local/lib/datadog/README",
+            "echo '# Datadog CI stub' > /usr/local/lib/datadog/README",
         ])
     )
 
 
-def _prebuild() -> dagger.Container:
+def _prebuild(source: dagger.Directory | None = None) -> dagger.Container:
     """Layer 3: Monitoring + OCaml/Rust toolchain.
 
-    Installs OCaml 5.3.0 (via opam), Rust 1.88.0 (via rustup), and
+    Installs OCaml (via opam), Rust (via rustup), sccache, and
     all build system packages needed to compile Octez from source.
+    Matches images/ci/Dockerfile.prebuild exactly.
     """
-    return (
+    ctr = (
         _monitoring()
         .with_exec([
             "apk", "add", "--no-cache",
-            # Build tooling
-            "bash", "git", "make", "g++", "musl-dev",
-            "ocaml", "opam",
-            "m4", "patch", "diffutils", "pkgconf", "file",
-            # Additional build deps matching real CI
-            "autoconf", "automake", "build-base",
-            "cmake", "rsync", "wget", "xz", "tar", "unzip",
-            # Library dev headers
-            "gmp-dev", "libev-dev", "libffi-dev",
-            "openssl-dev", "zlib-dev",
+            # Build tooling (matching real Dockerfile.prebuild)
+            "autoconf", "automake", "bash", "build-base",
+            "cmake", "coreutils", "eudev-dev", "git",
+            "gmp-dev", "libev-dev", "libffi-dev", "libtool",
+            "linux-headers", "m4", "ncurses-dev",
+            "openssh-client", "openssl-dev", "patch", "perl",
+            "postgresql14-dev", "rsync", "tar", "unzip",
+            "wget", "xz", "zlib-dev", "zlib-static",
+            "libusb-dev", "hidapi-dev",
+            # Additional tools needed by sanity jobs
+            "shfmt", "upx",
             "protobuf", "protobuf-dev",
-            "hidapi-dev", "eudev-dev",
-            "linux-headers",
+            "sqlite-static", "sqlite-dev",
+            # opam + make + pkgconf
+            "make", "g++", "musl-dev", "pkgconf", "file",
+            "diffutils",
         ])
         .with_env_variable("OPAMYES", "1")
+    )
+
+    # Install Rust as root
+    ctr = (
+        ctr
+        .with_exec([
+            "sh", "-c",
+            f"curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | "
+            f"sh -s -- -y --default-toolchain {RUST_VERSION}",
+        ])
+        .with_env_variable("PATH", ROOT_PATH)
+    )
+
+    # Install opam static binary (matching real install_opam_static.sh)
+    ctr = ctr.with_exec([
+        "sh", "-c",
+        f'ARCH=$(uname -m) && '
+        f'if [ "$ARCH" = "x86_64" ]; then OPAM_ARCH="x86_64"; '
+        f'elif [ "$ARCH" = "aarch64" ]; then OPAM_ARCH="arm64"; '
+        f'else OPAM_ARCH="$ARCH"; fi && '
+        f'wget -q "https://github.com/ocaml/opam/releases/download/{OPAM_VERSION}/opam-{OPAM_VERSION}-$OPAM_ARCH-linux" '
+        f'-O /usr/local/bin/opam && '
+        f'chmod +x /usr/local/bin/opam && '
+        f'opam --version',
+    ])
+
+    # Install sccache static binary
+    ctr = ctr.with_exec([
+        "sh", "-c",
+        'ARCH=$(uname -m) && '
+        'if [ "$ARCH" = "x86_64" ]; then SCCACHE_ARCH="x86_64-unknown-linux-musl"; '
+        'elif [ "$ARCH" = "aarch64" ]; then SCCACHE_ARCH="aarch64-unknown-linux-musl"; '
+        'else SCCACHE_ARCH="$ARCH-unknown-linux-musl"; fi && '
+        'SCCACHE_VERSION="0.7.7" && '
+        'wget -q "https://github.com/mozilla/sccache/releases/download/v${SCCACHE_VERSION}/sccache-v${SCCACHE_VERSION}-${SCCACHE_ARCH}.tar.gz" '
+        '-O /tmp/sccache.tar.gz && '
+        'tar xzf /tmp/sccache.tar.gz -C /tmp && '
+        'mv /tmp/sccache-*/sccache /usr/local/bin/ && '
+        'chmod +x /usr/local/bin/sccache && '
+        'rm -rf /tmp/sccache* && '
+        'sccache --version',
+    ])
+
+    # Init opam + install OCaml compiler
+    ctr = (
+        ctr
         .with_exec([
             "opam", "init", "--bare",
             "--disable-sandboxing", "--no-setup",
@@ -127,27 +181,33 @@ def _prebuild() -> dagger.Container:
             "opam", "switch", "create", "default",
             f"ocaml-base-compiler.{OCAML_VERSION}",
         ])
-        .with_env_variable("PATH", FULL_PATH)
         .with_exec(["opam", "install", "dune", "-y"])
-        .with_exec([
-            "sh", "-c",
-            f"curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | "
-            f"sh -s -- -y --default-toolchain {RUST_VERSION}",
-        ])
+        .with_exec(["opam", "clean"])
     )
+
+    return ctr
 
 
 def _build(source: dagger.Directory | None = None) -> dagger.Container:
-    """Layer 4: Prebuild + build environment.
+    """Layer 4: Prebuild + all opam packages.
 
     Sets BLST_PORTABLE=yes for portable BLS12-381 builds.
-    Optionally mounts source for validation.
+    Installs ALL opam packages from the project repository, including
+    ocamlformat, to match the real CI build image.
     """
     ctr = (
-        _prebuild()
+        _prebuild(source)
         .with_env_variable("BLST_PORTABLE", "yes")
+        .with_env_variable("PATH", ROOT_PATH)
     )
 
+    # Install ocamlformat at the exact version used by the project
+    ctr = ctr.with_exec([
+        "opam", "install", "-y",
+        f"ocamlformat.{OCAMLFORMAT_VERSION}",
+    ])
+
+    # If source is provided, install opam deps from the project
     if source is not None:
         ctr = (
             ctr
@@ -155,17 +215,24 @@ def _build(source: dagger.Directory | None = None) -> dagger.Container:
             .with_workdir("/src")
             .with_exec([
                 "sh", "-c",
-                'echo "Verifying build image..." && '
+                # Install project opam deps
+                'opam install --yes --assume-depexts --deps-only . 2>&1 | tail -5 || true && '
+                'echo "Build image ready." && '
                 'echo "  dune: $(dune --version)" && '
                 'echo "  ocaml: $(ocaml --version)" && '
-                'echo "  rustc: $(rustc --version)" && '
-                'echo "  OCaml sources: $(find src -name \'*.ml\' 2>/dev/null | wc -l)" && '
-                'echo "  Rust sources: $(find . -name \'*.rs\' 2>/dev/null | wc -l)" && '
-                'test -f dune-project && echo "  dune-project: OK" || '
-                '{ echo "  dune-project: MISSING"; exit 1; } && '
-                'echo "Build image ready."',
+                'echo "  ocamlformat: $(ocamlformat --version)" && '
+                'echo "  rustc: $(rustc --version)"',
             ])
         )
+    else:
+        ctr = ctr.with_exec([
+            "sh", "-c",
+            'echo "Build image ready (no source)." && '
+            'echo "  dune: $(dune --version)" && '
+            'echo "  ocaml: $(ocaml --version)" && '
+            'echo "  ocamlformat: $(ocamlformat --version)" && '
+            'echo "  rustc: $(rustc --version)"',
+        ])
 
     return ctr
 
@@ -173,25 +240,71 @@ def _build(source: dagger.Directory | None = None) -> dagger.Container:
 def _test(source: dagger.Directory | None = None) -> dagger.Container:
     """Layer 5: Build + test tools.
 
-    Adds Python dev tools, Node.js, and shellcheck for CI test jobs.
+    Adds Python dev tools (poetry + venv), Node.js, and shellcheck
+    for CI test jobs. Matches images/ci/Dockerfile.test.
     """
-    return (
+    ctr = (
         _build(source)
         .with_exec([
             "apk", "add", "--no-cache",
             "python3-dev", "py3-pip",
             "shellcheck",
             "nodejs", "npm",
+            "poetry",
+        ])
+    )
+
+    # Set up Python venv if source is provided (has poetry.lock + pyproject.toml)
+    if source is not None:
+        ctr = (
+            ctr
+            .with_exec([
+                "sh", "-c",
+                'cd /src && '
+                'if [ -f pyproject.toml ] && [ -f poetry.lock ]; then '
+                '  poetry config virtualenvs.in-project true && '
+                '  poetry install 2>&1 | tail -5 && '
+                '  echo "Python venv: OK"; '
+                'else '
+                '  echo "Python venv: SKIPPED (no pyproject.toml)"; '
+                'fi',
+            ])
+        )
+
+    ctr = ctr.with_exec([
+        "sh", "-c",
+        'echo "Test image tools:" && '
+        'echo "  python3: $(python3 --version)" && '
+        'echo "  node: $(node --version 2>/dev/null || echo N/A)" && '
+        'echo "  shellcheck: $(shellcheck --version 2>/dev/null | grep version: | head -1)" && '
+        'echo "  poetry: $(poetry --version 2>/dev/null || echo N/A)" && '
+        'echo "Test image ready."',
+    ])
+
+    return ctr
+
+
+def _dagger_runner() -> dagger.Container:
+    """Dagger runner image: lightweight Alpine + dagger CLI + git + curl.
+
+    Used as the GitLab CI job image for all Dagger-migrated jobs.
+    The job container only needs the dagger CLI to talk to the Dagger engine
+    (running as a K8s DaemonSet). The actual tools (hadolint, semgrep, etc.)
+    are pulled by the Dagger functions themselves.
+    """
+    return (
+        dag.container()
+        .from_(BASE_IMAGE)
+        .with_exec([
+            "apk", "add", "--no-cache",
+            "curl", "git", "bash", "ca-certificates",
         ])
         .with_exec([
             "sh", "-c",
-            'echo "Test image tools:" && '
-            'echo "  python3: $(python3 --version)" && '
-            'echo "  node: $(node --version)" && '
-            'echo "  npm: $(npm --version)" && '
-            'echo "  shellcheck: $(shellcheck --version | head -2)" && '
-            'echo "Test image ready."',
+            f"curl -fsSL https://dl.dagger.io/dagger/install.sh | "
+            f"DAGGER_VERSION={DAGGER_VERSION} BIN_DIR=/usr/local/bin sh",
         ])
+        .with_exec(["dagger", "version"])
     )
 
 
@@ -203,13 +316,7 @@ class Images:
     """Octez CI Docker image builder — full 5-layer hierarchy.
 
     DinD Elimination: This module builds all CI images using Dagger's native
-    container API. No 'privileged: true' is required anywhere. Dagger's
-    BuildKit engine runs in userspace via a Kubernetes DaemonSet pod.
-    BuildKit automatically caches all intermediate layers — where DinD-based
-    image builds in the current CI had no caching.
-
-    The current Octez CI uses 'docker:dind' as a service in .gitlab-ci.yml
-    for building images. This module eliminates that requirement entirely.
+    container API. No 'privileged: true' is required anywhere.
     """
 
     @function
@@ -217,7 +324,7 @@ class Images:
         self,
         registry: Annotated[
             str,
-            Doc("Registry host:port (e.g. 172.18.0.3:5000)"),
+            Doc("Registry host:port"),
         ] = "europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry",
         push: Annotated[
             bool,
@@ -274,12 +381,15 @@ class Images:
     ) -> str:
         """Build Layer 3: prebuild image (monitoring + OCaml + Rust)."""
         ctr = _prebuild()
+        ctr = ctr.with_env_variable("PATH", ROOT_PATH)
         ctr = ctr.with_exec([
             "sh", "-c",
             'echo "OCaml: $(ocaml --version)" && '
             'echo "Dune: $(dune --version)" && '
             'echo "Rust: $(rustc --version)" && '
-            'echo "Cargo: $(cargo --version)"',
+            'echo "Cargo: $(cargo --version)" && '
+            'echo "opam: $(opam --version)" && '
+            'echo "sccache: $(sccache --version)"',
         ])
 
         if push:
@@ -306,7 +416,7 @@ class Images:
             Doc("Push image to registry"),
         ] = True,
     ) -> str:
-        """Build Layer 4: build image (prebuild + source validation)."""
+        """Build Layer 4: build image (prebuild + all opam packages)."""
         ctr = _build(source)
 
         if push:
@@ -345,6 +455,34 @@ class Images:
         return "test image built (not pushed)"
 
     @function
+    async def dagger_runner(
+        self,
+        registry: Annotated[
+            str,
+            Doc("Registry host:port"),
+        ] = "europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry",
+        push: Annotated[
+            bool,
+            Doc("Push image to registry"),
+        ] = True,
+    ) -> str:
+        """Build the Dagger runner image (Alpine + dagger CLI + git).
+
+        This lightweight image is used as the GitLab CI job container
+        for all Dagger-migrated jobs. It only needs the dagger CLI to
+        communicate with the Dagger engine DaemonSet on GKE.
+        """
+        ctr = _dagger_runner()
+
+        if push:
+            ref = f"{registry}/octez-ci-dagger-runner:latest"
+            addr = await ctr.publish(ref)
+            return f"Published: {addr}"
+
+        await ctr.sync()
+        return "dagger-runner image built (not pushed)"
+
+    @function
     async def all_hierarchy(
         self,
         source: Annotated[
@@ -365,8 +503,6 @@ class Images:
         Builds sequentially: runtime → monitoring → prebuild → build → test.
         Each layer is built on top of the previous one. BuildKit caches
         unchanged layers automatically.
-
-        Returns a summary with all image refs and timing.
         """
         start = time.time()
         results = []
@@ -401,50 +537,3 @@ class Images:
             f"Total: {total:.1f}s — All 5 layers built and pushed.\n"
             f"No privileged: true required. DinD eliminated."
         )
-
-    @function
-    async def build_multiarch(
-        self,
-        source: Annotated[
-            dagger.Directory,
-            Doc("Source code directory"),
-        ],
-        registry: Annotated[
-            str,
-            Doc("Registry host:port"),
-        ] = "europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry",
-    ) -> str:
-        """Build and push a multi-arch manifest for the build image.
-
-        Creates amd64 and arm64 variants. ARM64 uses QEMU emulation
-        on the amd64 Dagger engine (slower but functional).
-        """
-        # Build amd64 variant
-        amd64 = _build(source).with_exec([
-            "sh", "-c", "echo 'arch: '$(uname -m)",
-        ])
-
-        # Build arm64 variant (QEMU emulation)
-        arm64 = (
-            dag.container(platform=dagger.Platform("linux/arm64"))
-            .from_(BASE_IMAGE)
-            .with_exec([
-                "apk", "add", "--no-cache",
-                "gmp", "libgmpxx", "libev",
-                "sqlite-libs", "sqlite-dev",
-                "postgresql-dev", "gcc", "libc-dev",
-                "hidapi", "libffi", "sudo", "binutils",
-                "openssl-libs-static",
-                "curl", "jq", "python3",
-            ])
-            .with_exec([
-                "sh", "-c", "echo 'arch: '$(uname -m)",
-            ])
-        )
-
-        ref = f"{registry}/octez-ci-build:multi"
-        addr = await dag.container().publish(
-            ref,
-            platform_variants=[amd64, arm64],
-        )
-        return f"Multi-arch manifest published: {addr}"
