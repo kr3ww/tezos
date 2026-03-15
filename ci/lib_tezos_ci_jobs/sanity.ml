@@ -197,7 +197,7 @@ let job_commit_titles =
     "commit_titles"
     ~__POS__
     ~description:"Check that commit titles match the developer guidelines."
-    ~image:Tezos_ci.Images.CI.prebuild_master
+    ~image:Tezos_ci.Images.dagger_runner
     ~stage:Test
     ~force:true
     ~allow_failure:
@@ -208,18 +208,13 @@ let job_commit_titles =
              when a git history contains invalid commits titles
              in situations where that is allowed. *)
           With_exit_codes [65])
-    [
-      (* "|| exit $?" might seem like a noop but is in fact necessary
-         to please his majesty GitLab.
-         For more info, see:
-         - https://gitlab.com/tezos/tezos/-/merge_requests/9923#note_1538894754;
-         - https://gitlab.com/tezos/tezos/-/merge_requests/12141; and
-         - https://gitlab.com/groups/gitlab-org/-/epics/6074
-         TODO: replace this with [FF_USE_NEW_BASH_EVAL_STRATEGY=true], see
-         {{:https://docs.gitlab.com/runner/configuration/feature-flags.html}GitLab
-         Runner feature flags}. *)
-      "./scripts/ci/check_commit_messages.sh || exit $?";
-    ]
+    ~variables:
+      (("DAGGER_MODULE", "sanity")
+       :: ("DAGGER_FUNCTION", "commit-titles")
+       :: (match mode with
+           | `strict -> [("DAGGER_ARGS", "--strict=true")]
+           | `lenient -> []))
+    ["./scripts/ci/dagger-runner.sh"]
 
 let register () =
   CI.register_merge_request_jobs

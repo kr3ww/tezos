@@ -4353,7 +4353,7 @@ oc.misc_checks:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 commit_titles:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/prebuild:amd64--master
+  image: europe-west1-docker.pkg.dev/nl-tezos-ci-experiment/experiment-ci-registry/octez-ci-dagger-runner:latest
   stage: sanity
   tags:
   - gcp
@@ -4367,10 +4367,14 @@ commit_titles:
   - . ./scripts/ci/datadog_send_job_info.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/check_commit_messages.sh || exit $?
+  - ./scripts/ci/dagger-runner.sh
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  variables:
+    DAGGER_MODULE: sanity
+    DAGGER_FUNCTION: commit-titles
+    DAGGER_ARGS: --strict=true
 
 build-layer1-profiling:
   image: ${ci_image_name}/build:${ci_image_tag}
