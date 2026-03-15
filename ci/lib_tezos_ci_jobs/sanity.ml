@@ -194,9 +194,186 @@ let job_commit_titles =
            | `lenient -> []))
     ["./scripts/ci/dagger-runner.sh"]
 
+(* ── Legacy variants (shadow mode) ────────────────────────────
+   These run the original shell scripts with the original CI images,
+   in parallel with the Dagger jobs above. Comparing pass/fail and
+   duration validates the migration before the legacy jobs are removed. *)
+
+let job_sanity_ci_legacy =
+  CI.job
+    "sanity_ci_legacy"
+    ~__POS__
+    ~description:
+      "[Legacy] Check that generated dune, .opam and .yml files are \
+       up-to-date."
+    ~image:Tezos_ci.Images.CI.build_master
+    ~stage:Test
+    ~only_if_changed:
+      [
+        "**/manifest/**/*";
+        "**/dune";
+        "opam/**/*";
+        "**/ci/**/*";
+        ".gitlab-ci.yml";
+        ".gitlab/ci/pipelines/*.yml";
+      ]
+    [
+      "./scripts/ci/take_ownership.sh";
+      "eval $(opam env)";
+      "make --silent -C manifest check";
+      "make --silent -C ci check";
+    ]
+
+let job_docker_hadolint_legacy =
+  let files_to_lint = ["build.Dockerfile"; "Dockerfile"] in
+  CI.job
+    "docker:hadolint_legacy"
+    ~__POS__
+    ~description:"[Legacy] Run hadolint on some Docker files."
+    ~image:Tezos_ci.Images.hadolint
+    ~stage:Test
+    ~only_if_changed:files_to_lint
+    (List.map (( ^ ) "hadolint ") files_to_lint)
+
+let job_oc_ocaml_fmt_legacy =
+  CI.job
+    "oc.ocaml_fmt_legacy"
+    ~__POS__
+    ~description:
+      "[Legacy] Check that .ocamlformat files are all the same, and check \
+       that OCaml source files are correctly formatted using ocamlformat."
+    ~image:Tezos_ci.Images.CI.build_master
+    ~stage:Test
+    ~only_if_changed:["**/.ocamlformat"; "**/*.ml"; "**/*.mli"]
+    ~dune_cache:true
+    [
+      "./scripts/ci/take_ownership.sh";
+      ". ./scripts/version.sh";
+      "eval $(opam env)";
+      "scripts/lint.sh --check-ocamlformat";
+      "scripts/ci/dune.sh build --profile=dev @fmt";
+    ]
+
+let job_semgrep_legacy =
+  CI.job
+    "oc.semgrep_legacy"
+    ~__POS__
+    ~description:"[Legacy] Run a linter on OCaml code."
+    ~image:Tezos_ci.Images.semgrep_agent
+    ~stage:Test
+    ~only_if_changed:
+      ["src/**/*"; "tezt/**/*"; "devtools/**/*"; "scripts/semgrep/**/*"]
+    [
+      "echo \"OCaml code linting. For information on how to reproduce locally, \
+       check out scripts/semgrep/README.md\"";
+      "sh ./scripts/semgrep/lint-all-ocaml-sources.sh";
+    ]
+
+let job_oc_misc_checks_legacy =
+  Cacio.parameterize @@ fun mode ->
+  CI.job
+    "oc.misc_checks_legacy"
+    ~__POS__
+    ~description:
+      "[Legacy] Perform miscellaneous checks: lint, check WASM PVM \
+       regressions, check EVM store migrations, check rollup node SQL \
+       migrations, check DAL store migrations, check licences."
+    ~image:Tezos_ci.Images.CI.test_master
+    ~stage:Test
+    ~only_if_changed:
+      [
+        "src/**/*";
+        "tezt/**/*";
+        "devtools/**/*";
+        "scripts/**/*";
+        "docs/**/*";
+        "contrib/**/*";
+        "client-libs/**/*";
+        "etherlink/**/*";
+      ]
+    (List.flatten
+       [
+         [
+           "./scripts/ci/take_ownership.sh";
+           ". ./scripts/version.sh";
+           "eval $(opam env)";
+           ". $HOME/.venv/bin/activate";
+         ];
+         [
+           "./scripts/ci/lint_misc_check.sh";
+           "scripts/check_wasm_pvm_regressions.sh check";
+           "etherlink/scripts/check_evm_store_migrations.sh check";
+           "./scripts/check_rollup_node_sql_migrations.sh check";
+           "./src/lib_dal_node/scripts/check_dal_store_migrations.sh check";
+         ];
+         (match mode with
+         | `full -> ["./scripts/ci/lint_check_licenses.sh"]
+         | `no_license_check -> []);
+       ])
+
+let job_check_jsonnet_legacy =
+  CI.job
+    "check_jsonnet_legacy"
+    ~__POS__
+    ~image:Tezos_ci.Images.jsonnet_master
+    ~description:"[Legacy] Check jsonnet format and lint."
+    ~stage:Test
+    ~only_if_changed:["**/*.jsonnet"]
+    [
+      "cd grafazos/";
+      "jb install github.com/grafana/grafonnet/gen/grafonnet-v11.1.0@1ce5aec";
+      "cd ../";
+      "scripts/lint.sh --check-jsonnet-format";
+      "scripts/lint.sh --check-jsonnet-lint";
+    ]
+
+let job_check_rust_fmt_legacy =
+  CI.job
+    "check_rust_fmt_legacy"
+    ~__POS__
+    ~description:"[Legacy] Check formatting on Rust source files."
+    ~image:Tezos_ci.Images.Base_images.rust_toolchain_trixie
+    ~stage:Test
+    ~only_if_changed:["**/*.rs"]
+    ["scripts/check-format-rust.sh"]
+
+let job_nix_legacy =
+  CI.job
+    "nix_legacy"
+    ~__POS__
+    ~description:"[Legacy] Check that the Nix lock file is up-to-date."
+    ~image:Tezos_ci.Images.nix
+    ~stage:Test
+    ~artifacts:(Gitlab_ci.Util.artifacts ~when_:On_failure ["flake.lock"])
+    ~only_if_changed:["**/*.nix"; "flake.lock"; "scripts/version.sh"]
+    ~cache:[Gitlab_ci.Util.cache ~key:"nix-store" ["/nix/store"]]
+    [
+      "mkdir -p ~/.config/nix";
+      "echo 'extra-experimental-features = flakes nix-command' > \
+       ~/.config/nix/nix.conf";
+      "nix run .#ci-check-version-sh-lock";
+    ]
+
+let job_commit_titles_legacy =
+  Cacio.parameterize @@ fun mode ->
+  CI.job
+    "commit_titles_legacy"
+    ~__POS__
+    ~description:
+      "[Legacy] Check that commit titles match the developer guidelines."
+    ~image:Tezos_ci.Images.CI.prebuild_master
+    ~stage:Test
+    ~force:true
+    ~allow_failure:
+      (match mode with
+      | `strict -> No
+      | `lenient -> With_exit_codes [65])
+    ["./scripts/ci/check_commit_messages.sh || exit $?"]
+
 let register () =
   CI.register_merge_request_jobs
     [
+      (* Dagger jobs *)
       (Immediate, job_sanity_ci);
       (Immediate, job_docker_hadolint);
       (Immediate, job_oc_ocaml_fmt);
@@ -205,11 +382,29 @@ let register () =
       (Immediate, job_check_jsonnet);
       (Immediate, job_check_rust_fmt);
       (Immediate, job_nix);
+      (* Legacy shadow jobs *)
+      (Immediate, job_sanity_ci_legacy);
+      (Immediate, job_docker_hadolint_legacy);
+      (Immediate, job_oc_ocaml_fmt_legacy);
+      (Immediate, job_semgrep_legacy);
+      (Immediate, job_oc_misc_checks_legacy `full);
+      (Immediate, job_check_jsonnet_legacy);
+      (Immediate, job_check_rust_fmt_legacy);
+      (Immediate, job_nix_legacy);
     ] ;
-  CI.register_before_merging_jobs [(Immediate, job_commit_titles `lenient)] ;
-  CI.register_merge_train_jobs [(Immediate, job_commit_titles `strict)] ;
+  CI.register_before_merging_jobs
+    [
+      (Immediate, job_commit_titles `lenient);
+      (Immediate, job_commit_titles_legacy `lenient);
+    ] ;
+  CI.register_merge_train_jobs
+    [
+      (Immediate, job_commit_titles `strict);
+      (Immediate, job_commit_titles_legacy `strict);
+    ] ;
   CI.register_schedule_extended_test_jobs
     [
+      (* Dagger jobs *)
       (Immediate, job_sanity_ci);
       (Immediate, job_docker_hadolint);
       (Immediate, job_oc_ocaml_fmt);
@@ -217,5 +412,13 @@ let register () =
       (Immediate, job_oc_misc_checks `no_license_check);
       (Immediate, job_check_jsonnet);
       (Immediate, job_check_rust_fmt);
+      (* Legacy shadow jobs *)
+      (Immediate, job_sanity_ci_legacy);
+      (Immediate, job_docker_hadolint_legacy);
+      (Immediate, job_oc_ocaml_fmt_legacy);
+      (Immediate, job_semgrep_legacy);
+      (Immediate, job_oc_misc_checks_legacy `no_license_check);
+      (Immediate, job_check_jsonnet_legacy);
+      (Immediate, job_check_rust_fmt_legacy);
     ] ;
   ()

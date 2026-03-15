@@ -42,6 +42,23 @@ def _mount(
     return ctr.with_directory(workdir, source).with_workdir(workdir)
 
 
+def _mount_ci(
+    ctr: dagger.Container, source: dagger.Directory, workdir: str = "/src"
+) -> dagger.Container:
+    """Mount source into CI image container with proper user/env setup.
+
+    CI images (prebuild/build/test) have opam initialized for the 'tezos'
+    user. This helper sets up the correct user context and ensures the
+    source directory is owned by tezos.
+    """
+    return (
+        ctr
+        .with_user("tezos")
+        .with_directory(workdir, source)
+        .with_workdir(workdir)
+    )
+
+
 @object_type
 class Sanity:
     """Octez CI sanity checks — real Dagger implementations.
@@ -119,7 +136,7 @@ class Sanity:
                 make -C manifest check + make -C ci check
         """
         ctr = dag.container().from_(_ci_image("build", registry))
-        ctr = _mount(ctr, source)
+        ctr = _mount_ci(ctr, source)
         return await (
             ctr
             .with_exec([
@@ -186,7 +203,7 @@ class Sanity:
                 scripts/ci/dune.sh build --profile=dev @fmt
         """
         ctr = dag.container().from_(_ci_image("build", registry))
-        ctr = _mount(ctr, source)
+        ctr = _mount_ci(ctr, source)
         return await (
             ctr
             .with_exec([
@@ -215,7 +232,9 @@ class Sanity:
 
         Maps to: job_semgrep in sanity.ml
         Image: semgrep/semgrep (external)
-        Script: sh ./scripts/semgrep/lint-all-ocaml-sources.sh
+        Script: Equivalent to scripts/semgrep/lint-all-ocaml-sources.sh
+                but without -l ocaml (osemgrep requires -l only with -e,
+                and the YAML configs already specify languages: [ocaml]).
         """
         ctr = dag.container().from_(SEMGREP_IMAGE)
         ctr = _mount(ctr, source)
@@ -224,7 +243,14 @@ class Sanity:
                 "sh", "-c",
                 'echo "OCaml code linting. For information on how to reproduce locally, '
                 'check out scripts/semgrep/README.md" && '
-                'sh ./scripts/semgrep/lint-all-ocaml-sources.sh && '
+                # osemgrep in this image rejects -l with -c; the YAML rules
+                # already declare languages: [ocaml], so -l is unnecessary.
+                'semgrep --metrics=off --error '
+                '-c scripts/semgrep/ '
+                '--exclude "src/proto_[0-9]*/lib_protocol/*.ml*" '
+                '--exclude "src/lib_webassembly/*" '
+                '--exclude "src/bin_testnet_scenarios/*" '
+                'src/ && '
                 'echo "semgrep: PASS"',
             ])
             .stdout()
@@ -255,7 +281,7 @@ class Sanity:
         Parameterized: full (with license check) or no_license_check
         """
         ctr = dag.container().from_(_ci_image("test", registry))
-        ctr = _mount(ctr, source)
+        ctr = _mount_ci(ctr, source)
 
         license_cmd = ""
         if check_licenses:
@@ -424,7 +450,7 @@ class Sanity:
         which inherits the CI environment variables.
         """
         ctr = dag.container().from_(_ci_image("prebuild", registry))
-        ctr = _mount(ctr, source)
+        ctr = _mount_ci(ctr, source)
 
         mode = "strict" if strict else "lenient"
         return await (
