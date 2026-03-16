@@ -43,6 +43,11 @@ use registry::RegistryState;
 #[ocaml::sig]
 pub type Registry = MutableState<RegistryState<Normal>>;
 
+// TODO (TZX-113): implement registry prove
+#[ocaml::sig]
+pub struct RegistryProve;
+ocaml::custom!(RegistryProve);
+
 #[derive(ocaml::FromValue, ocaml::ToValue)]
 #[ocaml::sig(
     "Key_not_found | Key_too_long | Offset_too_large | Database_index_out_of_bounds | Registry_resize_too_large"
@@ -108,11 +113,27 @@ pub fn octez_riscv_durable_in_memory_registry_hash(
 }
 
 #[ocaml::func]
+#[ocaml::sig("registry_prove -> bytes")]
+pub fn octez_riscv_durable_in_memory_registry_hash_prove(
+    _state: SafePointer<RegistryProve>,
+) -> BytesWrapper<Hash> {
+    todo!("TZX-113 wire-up proof mode")
+}
+
+#[ocaml::func]
 #[ocaml::sig("registry -> int64")]
 pub fn octez_riscv_durable_in_memory_registry_size(
     state: SafePointer<Registry>,
 ) -> OcamlFallible<u64> {
     api_common::registry_size(state)
+}
+
+#[ocaml::func]
+#[ocaml::sig("registry_prove -> int64")]
+pub fn octez_riscv_durable_in_memory_registry_size_prove(
+    _state: SafePointer<RegistryProve>,
+) -> OcamlFallible<u64> {
+    todo!("TZX-113 wire-up proof mode")
 }
 
 #[ocaml::func]
@@ -122,6 +143,15 @@ pub fn octez_riscv_durable_in_memory_registry_resize(
     size: u64,
 ) -> SplitDsResult<()> {
     api_common::registry_resize(state, size)
+}
+
+#[ocaml::func]
+#[ocaml::sig("registry_prove -> int64 -> (unit, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_registry_resize_prove(
+    _state: SafePointer<RegistryProve>,
+    _size: u64,
+) -> SplitDsResult<()> {
+    todo!("TZX-113 wire-up proof mode")
 }
 
 #[ocaml::func]
@@ -135,6 +165,16 @@ pub fn octez_riscv_durable_in_memory_registry_copy(
 }
 
 #[ocaml::func]
+#[ocaml::sig("registry_prove -> int64 -> int64 -> (unit, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_registry_copy_prove(
+    _state: SafePointer<RegistryProve>,
+    _src_index: u64,
+    _dst_index: u64,
+) -> SplitDsResult<()> {
+    todo!("TZX-113 wire-up proof mode")
+}
+
+#[ocaml::func]
 #[ocaml::sig("registry -> int64 -> int64 -> (unit, invalid_argument_error) result")]
 pub fn octez_riscv_durable_in_memory_registry_move(
     state: SafePointer<Registry>,
@@ -145,12 +185,31 @@ pub fn octez_riscv_durable_in_memory_registry_move(
 }
 
 #[ocaml::func]
+#[ocaml::sig("registry_prove -> int64 -> int64 -> (unit, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_registry_move_prove(
+    _state: SafePointer<RegistryProve>,
+    _src_index: u64,
+    _dst_index: u64,
+) -> SplitDsResult<()> {
+    todo!("TZX-113 wire-up proof mode")
+}
+
+#[ocaml::func]
 #[ocaml::sig("registry -> int64 -> (unit, invalid_argument_error) result")]
 pub fn octez_riscv_durable_in_memory_registry_clear(
     state: SafePointer<Registry>,
     db_index: u64,
 ) -> SplitDsResult<()> {
     api_common::registry_clear(state, db_index)
+}
+
+#[ocaml::func]
+#[ocaml::sig("registry -> int64 -> (unit, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_registry_clear_prove(
+    _state: SafePointer<RegistryProve>,
+    _db_index: u64,
+) -> SplitDsResult<()> {
+    todo!("TZX-113 wire-up proof mode")
 }
 
 #[ocaml::func]
@@ -164,6 +223,16 @@ pub fn octez_riscv_durable_in_memory_database_exists(
 }
 
 #[ocaml::func]
+#[ocaml::sig("registry_prove -> int64 -> bytes -> (bool, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_database_exists_prove(
+    _state: SafePointer<RegistryProve>,
+    _db_index: u64,
+    _key: &[u8],
+) -> SplitDsResult<bool> {
+    todo!("TZX-113 wire-up proof mode")
+}
+
+#[ocaml::func]
 #[ocaml::sig("registry -> int64 -> bytes -> bytes -> (unit, invalid_argument_error) result")]
 pub fn octez_riscv_durable_in_memory_database_set(
     state: SafePointer<Registry>,
@@ -172,6 +241,17 @@ pub fn octez_riscv_durable_in_memory_database_set(
     value: BytesParam,
 ) -> SplitDsResult<()> {
     api_common::database_set(state, db_index, key, value)
+}
+
+#[ocaml::func]
+#[ocaml::sig("registry_prove -> int64 -> bytes -> bytes -> (unit, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_database_set_prove(
+    _state: SafePointer<RegistryProve>,
+    _db_index: u64,
+    _key: KeyParam,
+    _value: BytesParam,
+) -> SplitDsResult<()> {
+    todo!("TZX-113 wire-up proof mode")
 }
 
 #[ocaml::func]
@@ -190,6 +270,20 @@ pub fn octez_riscv_durable_in_memory_database_write(
 
 #[ocaml::func]
 #[ocaml::sig(
+    "registry_prove -> int64 -> bytes -> int64 -> bytes -> (int64, invalid_argument_error) result"
+)]
+pub fn octez_riscv_durable_in_memory_database_write_prove(
+    _state: SafePointer<RegistryProve>,
+    _db_index: u64,
+    _key: KeyParam,
+    _offset: u64,
+    _value: BytesParam,
+) -> SplitDsResult<u64> {
+    todo!("TZX-113 wire-up proof mode")
+}
+
+#[ocaml::func]
+#[ocaml::sig(
     "registry -> int64 -> bytes -> int64 -> int64 -> (bytes, invalid_argument_error) result"
 )]
 pub fn octez_riscv_durable_in_memory_database_read(
@@ -203,6 +297,20 @@ pub fn octez_riscv_durable_in_memory_database_read(
 }
 
 #[ocaml::func]
+#[ocaml::sig(
+    "registry_prove -> int64 -> bytes -> int64 -> int64 -> (bytes, invalid_argument_error) result"
+)]
+pub fn octez_riscv_durable_in_memory_database_read_prove(
+    _state: SafePointer<RegistryProve>,
+    _db_index: u64,
+    _key: KeyParam,
+    _offset: u64,
+    _len: u64,
+) -> SplitDsResult<BytesWrapper<Vec<u8>>> {
+    todo!("TZX-113 wire-up proof mode")
+}
+
+#[ocaml::func]
 #[ocaml::sig("registry -> int64 -> bytes -> (int64, invalid_argument_error) result")]
 pub fn octez_riscv_durable_in_memory_database_value_length(
     state: SafePointer<Registry>,
@@ -210,6 +318,16 @@ pub fn octez_riscv_durable_in_memory_database_value_length(
     key: KeyParam,
 ) -> SplitDsResult<u64> {
     api_common::value_length(state, db_index, key)
+}
+
+#[ocaml::func]
+#[ocaml::sig("registry_prove -> int64 -> bytes -> (int64, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_database_value_length_prove(
+    _state: SafePointer<RegistryProve>,
+    _db_index: u64,
+    _key: KeyParam,
+) -> SplitDsResult<u64> {
+    todo!("TZX-113 wire-up proof mode")
 }
 
 #[ocaml::func]
@@ -223,12 +341,31 @@ pub fn octez_riscv_durable_in_memory_database_delete(
 }
 
 #[ocaml::func]
+#[ocaml::sig("registry_prove -> int64 -> bytes -> (unit, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_database_delete_prove(
+    _state: SafePointer<RegistryProve>,
+    _db_index: u64,
+    _key: KeyParam,
+) -> SplitDsResult<()> {
+    todo!("TZX-113 wire-up proof mode")
+}
+
+#[ocaml::func]
 #[ocaml::sig("registry -> int64 -> (bytes, invalid_argument_error) result")]
 pub fn octez_riscv_durable_in_memory_database_hash(
     state: SafePointer<Registry>,
     db_index: u64,
 ) -> SplitDsResult<BytesWrapper<Hash>> {
     api_common::database_hash(state, db_index)
+}
+
+#[ocaml::func]
+#[ocaml::sig("registry_prove -> int64 -> (bytes, invalid_argument_error) result")]
+pub fn octez_riscv_durable_in_memory_database_hash_prove(
+    _state: SafePointer<RegistryProve>,
+    _db_index: u64,
+) -> SplitDsResult<BytesWrapper<Hash>> {
+    todo!("TZX-113 wire-up proof mode")
 }
 
 /// Split handling of durable storage errors.
