@@ -2795,7 +2795,12 @@ let test_cross_runtime_erc20_transfer_from_michelson =
  *
  *  By nesting these two families, tests can construct call trees of
  *  arbitrary depth and shape that cross runtimes multiple times, then
- *  verify execution via the witness counters. *)
+ *  verify execution via the witness counters.
+ *
+ *  The types {!evm_runner} and {!tez_runner} tag contract addresses
+ *  with their runtime, ensuring that cross-runtime deploy/originate
+ *  functions receive the correct target type.
+ *)
 module Crac_runners = struct
   module Evm = struct
     let deploy_solidity_contract ?(evm_version = Evm_version.Shanghai)
@@ -2941,6 +2946,185 @@ module Crac_runners = struct
         ~entrypoint:"run"
         ()
   end
+
+  type evm_runner = [`Evm_runner of string]
+
+  type tez_runner = [`Tez_runner of string * string]
+
+  type runner = [evm_runner | tez_runner]
+
+  module type Helper = sig
+    module CrossRuntimeRunner : sig
+      (** Deploy an EVM bridge that calls [run()] on the given TEZ target. *)
+      val evm_deploy_from_tez : tez_runner -> evm_runner Lwt.t
+
+      (** Originate a TEZ bridge that calls [run()] on the given EVM target. *)
+      val tez_originate_from_evm : evm_runner -> tez_runner Lwt.t
+    end
+
+    module MultiRunCaller : sig
+      (** Deploy an EVM multi-run caller.  When [callees] is provided, each
+       *  pair [(runner, do_catch)] is registered; if [do_catch] is true the
+       *  caller catches reverts from that callee. *)
+      val evm_deploy :
+        ?revert:bool ->
+        ?callees:(evm_runner * bool) list ->
+        unit ->
+        evm_runner Lwt.t
+
+      (** Originate a TEZ multi-run caller. *)
+      val tez_originate :
+        ?revert:bool -> ?callees:tez_runner list -> unit -> tez_runner Lwt.t
+    end
+
+    (** Call [run()] on the given runner, bake, and wait for synchronisation.
+     *  [expected_status] defaults to [true] (success). *)
+    val call_run : ?expected_status:bool -> [< runner] -> unit Lwt.t
+  end
+
+  let helper ?(nonce = 0) ?(counter = 0)
+      ~sequencer_setup:
+        ({
+           sc_rollup_address;
+           sc_rollup_node;
+           client;
+           l1_contracts;
+           sequencer;
+           evm_version;
+           _;
+         } :
+          Tezt_etherlink.Setup.sequencer_setup) ~sender ~source protocol :
+      (module Helper) =
+    let ref_nonce = ref nonce in
+    let ref_counter = ref counter in
+
+    let evm_nonce () =
+      let nonce = !ref_nonce in
+      incr ref_nonce ;
+      nonce
+    in
+    let tez_counter () =
+      let counter = !ref_counter in
+      incr ref_counter ;
+      counter
+    in
+    let module Helper = struct
+      module CrossRuntimeRunner = struct
+        let evm_deploy_from_tez (`Tez_runner (_, address)) =
+          let* cross_runtime_run_tez =
+            Evm.CrossRuntimeRunnerTez.deploy
+              ~evm_version
+              ~sequencer
+              ~sender
+              ~nonce:(evm_nonce ())
+              ()
+          in
+          let* () =
+            Evm.CrossRuntimeRunnerTez.init
+              ~sequencer
+              ~sender
+              ~nonce:(evm_nonce ())
+              ~value:Wei.zero
+              ~tez_contract_target_address:address
+              cross_runtime_run_tez
+          in
+          return (`Evm_runner cross_runtime_run_tez)
+
+        let tez_originate_from_evm (`Evm_runner address) =
+          let* contract_hex, address =
+            Tez.CrossRuntimeRunnerEvm.originate
+              ~sc_rollup_address
+              ~sc_rollup_node
+              ~client
+              ~l1_contracts
+              ~sequencer
+              ~source
+              ~counter:(tez_counter ())
+              ~protocol
+              ~evm_contract_target_address:address
+              ()
+          in
+          return (`Tez_runner (contract_hex, address))
+      end
+
+      module MultiRunCaller = struct
+        let evm_deploy ?(revert = false) ?(callees = []) () =
+          let* multi_run_caller =
+            Evm.MultiRunCaller.deploy
+              ~evm_version
+              ~sequencer
+              ~sender
+              ~nonce:(evm_nonce ())
+              ()
+          in
+          let callees =
+            List.map
+              (fun (`Evm_runner addr, do_catch) -> (addr, do_catch))
+              callees
+          in
+          let* () =
+            Evm.MultiRunCaller.init
+              ~sequencer
+              ~sender
+              ~nonce:(evm_nonce ())
+              ~value:Wei.zero
+              ~revert
+              ~callees
+              multi_run_caller
+          in
+          return (`Evm_runner multi_run_caller)
+
+        let tez_originate ?(revert = false) ?(callees = []) () =
+          let callees =
+            List.map (fun (`Tez_runner (_runner_hex, runner)) -> runner) callees
+          in
+          let* runner_hex, runner =
+            Tez.MultiRunCaller.originate
+              ~sc_rollup_address
+              ~sc_rollup_node
+              ~client
+              ~l1_contracts
+              ~sequencer
+              ~source
+              ~counter:(tez_counter ())
+              ~protocol
+              ~revert
+              ~callees
+              ()
+          in
+          return (`Tez_runner (runner_hex, runner))
+      end
+
+      (* TEZ delayed-inbox operations do not produce EVM receipts, so
+         [expected_status] is only checked for EVM runners.  For TEZ
+         runners, use [MultiRunCaller.check_storage] to verify the
+         outcome. *)
+      let call_run ?expected_status runner =
+        let* () =
+          match runner with
+          | `Evm_runner runner ->
+              Evm.call_runner
+                ?expected_status
+                ~sequencer
+                ~sender
+                ~nonce:(evm_nonce ())
+                ~value:Wei.zero
+                runner
+          | `Tez_runner (_runner_hex, runner) ->
+              Tez.call_runner
+                ~sc_rollup_address
+                ~sc_rollup_node
+                ~client
+                ~l1_contracts
+                ~sequencer
+                ~source
+                ~counter:(tez_counter ())
+                ~amount:0
+                runner
+        in
+        Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+    end in
+    (module Helper)
 end
 
 let () =
