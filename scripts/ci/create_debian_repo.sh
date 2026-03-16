@@ -159,6 +159,10 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
     rm "$TARGETDIR/dists/${release}/Release.gpg.bis"
   fi
 
+  # Verify GPG signatures against the exported public key
+  scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/InRelease" "$TARGETDIR/dists/${release}/Release" "$TARGETDIR/octez.asc" "InRelease signature"
+  scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/Release.gpg" "$TARGETDIR/dists/${release}/Release" "$TARGETDIR/octez.asc" "Release.gpg signature"
+
   # back to base
   cd "$oldPWD"
 done

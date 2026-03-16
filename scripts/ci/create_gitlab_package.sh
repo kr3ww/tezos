@@ -122,7 +122,12 @@ for architecture in ${architectures}; do
         >> "octez-binaries/${architecture}/${binary}.sig"
       rm "octez-binaries/${architecture}/${binary}.sig.bis"
     fi
+
+    # Verify GPG signatures against the exported public key
+    scripts/ci/verify_gpg_signature.sh "octez-binaries/${architecture}/${binary}.sig" "octez-binaries/${architecture}/${binary}" "public/octez.asc" "Octez-binary signature"
+
     gitlab_upload "octez-binaries/${architecture}/${binary}.sig" "${architecture}-${binary}.sig"
+
   done
 
   echo "Upload tarball with all binaries (${architecture})"
@@ -151,7 +156,12 @@ for architecture in ${architectures}; do
       >> "octez-${architecture}.tar.gz.sig"
     rm "octez-${architecture}.tar.gz.sig.bis"
   fi
+
+  # Verify GPG signatures against the exported public key
+  ../scripts/ci/verify_gpg_signature.sh "octez-${architecture}.tar.gz.sig" "octez-${architecture}.tar.gz" "../public/octez.asc" "Octez-tarball signature"
+
   gitlab_upload "octez-${architecture}.tar.gz.sig" "${gitlab_octez_binaries_package_name}-linux-${architecture}.tar.gz.sig"
+
   cd ..
 done
 
@@ -196,6 +206,9 @@ if [ "$GPG_DUAL_SIGNING" = "true" ]; then
     >> "${source_tarball}.sig"
   rm "${source_tarball}.sig.bis"
 fi
+
+# Verify GPG signatures against the exported public key
+scripts/ci/verify_gpg_signature.sh "${source_tarball}.sig" "${source_tarball}" "public/octez.asc" "Octez-source-tarball signature"
 
 gitlab_upload "${source_tarball}" "${source_tarball}" "${gitlab_octez_source_package_url}"
 gitlab_upload "${source_tarball}.sha256" "${source_tarball}.sha256" "${gitlab_octez_source_package_url}"
