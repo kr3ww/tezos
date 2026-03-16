@@ -132,7 +132,9 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
   # sign the release file using GPG. Since gpg is run in a script we need to set
   # some variables and extra options to make it work. The InRelease file contains
   # both the gpg signature and the content of the Release file.
-  echo "Sign the release file: $TARGETDIR/dists/${release}/InRelease"
+  echo "Signing release file: $TARGETDIR/dists/${release}/InRelease"
+  echo "Using key: $GPG_KEY_ID"
+  echo "Output: $TARGETDIR/dists/${release}/InRelease"
   echo "$GPG_PASSPHRASE" |
     gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
       -u "$GPG_KEY_ID" --clearsign \
@@ -143,17 +145,27 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
   # result from the newest GPG key. Therefore, detached signature will be use
   # to sign with each keys.
   # The results are valid signature and can be concatenated.
+  echo "Signing release file: $TARGETDIR/dists/${release}/Release"
+  echo "Using key: $GPG_KEY_ID"
+  echo "Output: $TARGETDIR/dists/${release}/Release.gpg"
   echo "$GPG_PASSPHRASE" |
     gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
       -u "$GPG_KEY_ID" --detach-sign \
       -o "$TARGETDIR/dists/${release}/Release.gpg" \
       "$TARGETDIR/dists/${release}/Release"
+
+  echo "GPG dual signing: $GPG_DUAL_SIGNING"
   if [ "$GPG_DUAL_SIGNING" = "true" ]; then
+    echo "Signing release file: $TARGETDIR/dists/${release}/Release"
+    echo "Using key: $GPG_KEY_ID_BIS"
+    echo "Output: $TARGETDIR/dists/${release}/Release.gpg.bis"
     echo "$GPG_PASSPHRASE_BIS" |
       gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
         -u "$GPG_KEY_ID_BIS" --detach-sign \
         -o "$TARGETDIR/dists/${release}/Release.gpg.bis" \
         "$TARGETDIR/dists/${release}/Release"
+
+    echo "Appending $TARGETDIR/dists/${release}/Release.gpg.bis to $TARGETDIR/dists/${release}/Release.gpg"
     cat "$TARGETDIR/dists/${release}/Release.gpg.bis" \
       >> "$TARGETDIR/dists/${release}/Release.gpg"
     rm "$TARGETDIR/dists/${release}/Release.gpg.bis"

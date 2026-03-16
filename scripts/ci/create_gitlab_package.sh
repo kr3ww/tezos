@@ -106,18 +106,28 @@ for architecture in ${architectures}; do
     gitlab_upload "octez-binaries/${architecture}/${binary}" "${architecture}-${binary}"
 
     # GPG Signature
+    echo "Signing binary file: octez-binaries/${architecture}/${binary}"
+    echo "Using key: $GPG_KEY_ID"
+    echo "Output: octez-binaries/${architecture}/${binary}.sig"
     echo "$GPG_PASSPHRASE" |
       gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
         -u "$GPG_KEY_ID" \
         -o "octez-binaries/${architecture}/${binary}.sig" \
         --detach-sign "octez-binaries/${architecture}/${binary}"
+
     # GPG dual signing
+    echo "GPG dual signing: $GPG_DUAL_SIGNING"
     if [ "$GPG_DUAL_SIGNING" = "true" ]; then
+      echo "Signing binary file: octez-binaries/${architecture}/${binary}"
+      echo "Using key: $GPG_KEY_ID_BIS"
+      echo "Output: octez-binaries/${architecture}/${binary}.sig.bis"
       echo "$GPG_PASSPHRASE_BIS" |
         gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
           -u "$GPG_KEY_ID_BIS" \
           -o "octez-binaries/${architecture}/${binary}.sig.bis" \
           --detach-sign "octez-binaries/${architecture}/${binary}"
+
+      echo "Appending octez-binaries/${architecture}/${binary}.sig.bis to octez-binaries/${architecture}/${binary}.sig"
       cat "octez-binaries/${architecture}/${binary}.sig.bis" \
         >> "octez-binaries/${architecture}/${binary}.sig"
       rm "octez-binaries/${architecture}/${binary}.sig.bis"
@@ -140,18 +150,28 @@ for architecture in ${architectures}; do
   gitlab_upload "octez-${architecture}.tar.gz" "${gitlab_octez_binaries_package_name}-linux-${architecture}.tar.gz"
 
   # GPG Signature
+  echo "Signing tar file: octez-${architecture}.tar.gz"
+  echo "Using key: $GPG_KEY_ID"
+  echo "Output: octez-${architecture}.tar.gz.sig"
   echo "$GPG_PASSPHRASE" |
     gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
       -u "$GPG_KEY_ID" \
       -o "octez-${architecture}.tar.gz.sig" \
       --detach-sign "octez-${architecture}.tar.gz"
+
   # GPG dual signing
+  echo "GPG dual signing: $GPG_DUAL_SIGNING"
   if [ "$GPG_DUAL_SIGNING" = "true" ]; then
+    echo "Signing tar file: octez-${architecture}.tar.gz"
+    echo "Using key: $GPG_KEY_ID_BIS"
+    echo "Output: octez-${architecture}.tar.gz.sig.bis"
     echo "$GPG_PASSPHRASE_BIS" |
       gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
         -u "$GPG_KEY_ID_BIS" \
         -o "octez-${architecture}.tar.gz.sig.bis" \
         --detach-sign "octez-${architecture}.tar.gz"
+
+    echo "Appending octez-${architecture}.tar.gz.sig.bis to octez-${architecture}.tar.gz.sig"
     cat "octez-${architecture}.tar.gz.sig.bis" \
       >> "octez-${architecture}.tar.gz.sig"
     rm "octez-${architecture}.tar.gz.sig.bis"
@@ -190,18 +210,28 @@ sha256sum "${source_tarball}" > "${source_tarball}.sha256"
 sha512sum "${source_tarball}" > "${source_tarball}.sha512"
 
 # GPG Signature
+echo "Signing tar file: ${source_tarball}"
+echo "Using key: $GPG_KEY_ID"
+echo "Output: ${source_tarball}.sig"
 echo "$GPG_PASSPHRASE" |
   gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
     -u "$GPG_KEY_ID" \
     -o "${source_tarball}.sig" \
     --detach-sign "${source_tarball}"
+
 # GPG dual signing
+echo "GPG dual signing: $GPG_DUAL_SIGNING"
 if [ "$GPG_DUAL_SIGNING" = "true" ]; then
+  echo "Signing tar file: ${source_tarball}"
+  echo "Using key: $GPG_KEY_ID_BIS"
+  echo "Output: ${source_tarball}.sig.bis"
   echo "$GPG_PASSPHRASE_BIS" |
     gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
       -u "$GPG_KEY_ID_BIS" \
       -o "${source_tarball}.sig.bis" \
       --detach-sign "${source_tarball}"
+
+  echo "Appending ${source_tarball}.sig.bis to ${source_tarball}.sig"
   cat "${source_tarball}.sig.bis" \
     >> "${source_tarball}.sig"
   rm "${source_tarball}.sig.bis"

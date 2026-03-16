@@ -111,14 +111,23 @@ for release in $RELEASES; do
       rpm --query --qf '%{NAME}-%{VERSION}-%{RELEASE}.rpm: %{SIGMD5}\n' "$file"
       printf "Sha256: %s\n" "$(sha256sum "$file")\n"
 
+      # GPG Signature
+      echo "Signing binary file: $file"
+      echo "Using key: $GPG_KEY_ID"
+      echo "Output: $file"
       echo "$GPG_PASSPHRASE" | rpm --define "_gpg_name $GPG_KEY_ID" \
         --define="__gpg_sign_cmd gpg --batch --passphrase-fd 0 --pinentry-mode loopback -u %{_gpg_name} --detach-sign" \
         --addsign "$file" || {
         echo "Error signing $file with key $GPG_KEY_ID"
         exit 1
       }
+
       # GPG dual signing
+      echo "GPG dual signing: $GPG_DUAL_SIGNING"
       if [ "$GPG_DUAL_SIGNING" = "true" ]; then
+        echo "Signing binary file: $file"
+        echo "Using key: $GPG_KEY_ID_BIS"
+        echo "Output: $file"
         echo "$GPG_PASSPHRASE_BIS" | rpm --define "_gpg_name $GPG_KEY_ID_BIS" \
           --define="__gpg_sign_cmd gpg --batch --passphrase-fd 0 --pinentry-mode loopback -u %{_gpg_name} --detach-sign" \
           --addsign "$file" || {
