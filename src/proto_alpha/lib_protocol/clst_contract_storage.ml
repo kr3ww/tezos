@@ -9,7 +9,7 @@ open Alpha_context
 open Script_native_types
 open Script_typed_ir
 
-type error += Total_supply_underflow
+type error += Total_supply_underflow | Redeem_token_overflow
 
 type t = {
   ledger : CLST_types.ledger;
@@ -36,6 +36,33 @@ let exchange_rate total_supply deposited =
        are no tokens, the rate is 1. *)
     Q.one
   else Q.div (Q.of_int64 deposited) (Q.of_bigint total_supply)
+
+let mint_tokens ctxt storage tez_amount =
+  let open Lwt_result_syntax in
+  let* deposited_tez = Clst.total_amount_of_tez ctxt in
+  let exchange_rate = exchange_rate storage.total_supply deposited_tez in
+  let*? amount_in_tez =
+    Tez.mul_ratio_z
+      ~rounding:`Down
+      ~num:exchange_rate.num
+      ~den:exchange_rate.den
+      tez_amount
+  in
+  return (Tez.to_mutez amount_in_tez |> Script_int.of_int64 |> Script_int.abs)
+
+let burn_tokens ctxt storage token_amount =
+  let open Lwt_result_syntax in
+  let* deposited_tez = Clst.total_amount_of_tez ctxt in
+  let exchange_rate = exchange_rate storage.total_supply deposited_tez in
+  let token_amount = Tez.of_mutez (Script_int.to_int64 token_amount) in
+  let*? amount_in_tez =
+    Tez.mul_ratio_z
+      ~rounding:`Down
+      ~num:exchange_rate.den
+      ~den:exchange_rate.num
+      token_amount
+  in
+  return (Tez.to_mutez amount_in_tez |> Script_int.of_int64 |> Script_int.abs)
 
 let ticket_token ~clst_hash =
   let open Lwt_result_syntax in

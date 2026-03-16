@@ -157,6 +157,10 @@ module Tez : sig
   val mul_ratio :
     rounding:[`Down | `Up] -> t -> num:int64 -> den:int64 -> t tzresult
 
+  (** See {!Tez_repr.mul_ratio_z}. Used for sTez contract. *)
+  val mul_ratio_z :
+    rounding:[`Down | `Up] -> t -> num:Z.t -> den:Z.t -> t tzresult
+
   (** See {!Tez_repr.mul_percentage}. *)
   val mul_percentage : rounding:[`Down | `Up] -> t -> Percentage.t -> t
 end
