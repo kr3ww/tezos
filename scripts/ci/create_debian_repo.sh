@@ -172,7 +172,9 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
   fi
 
   # Verify GPG signatures against the exported public key
-  scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/InRelease" "$TARGETDIR/dists/${release}/Release" "$TARGETDIR/octez.asc" "InRelease signature"
+  # Clearsigned files (e.g. InRelease) embed both data and signature, data is not needed for verification
+  scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/InRelease" "" "$TARGETDIR/octez.asc" "InRelease signature"
+  # Detached signatures (e.g. Release.gpg) require both the sig file and the data file.
   scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/Release.gpg" "$TARGETDIR/dists/${release}/Release" "$TARGETDIR/octez.asc" "Release.gpg signature"
 
   # back to base
