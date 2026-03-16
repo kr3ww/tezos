@@ -1,0 +1,15 @@
+# SPDX-License-Identifier: MIT
+# SPDX-FileCopyrightText: 2026 Functori <contact@functori.com>
+
+[package]
+name = "octez-sqlite-zstd"
+version = "0.0.0-dev"
+edition = "2021"
+
+[lib]
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+sqlite-zstd = { path = "../vendor/sqlite-zstd", default-features = false }
+rusqlite = { version = "0.35.0", features = ["functions", "blob", "array"] }
+libc = "0.2"
