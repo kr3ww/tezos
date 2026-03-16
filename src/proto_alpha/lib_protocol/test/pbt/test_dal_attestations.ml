@@ -39,6 +39,17 @@
                   Configuration: 4 bakers, [attestation_lags = [1; 2; 4]],
                   attestation_lag = 4, 4 slots (2 at L, 2 at L+1), 5 attestation
                   blocks.
+
+                  Key properties verified:
+                  - is_attested matches a reference model that tracks unique
+                    attesters and accumulated shards against the threshold
+                  - is_attested is false for lag indices that don't correspond
+                    to the published slot's level (including "gap" levels)
+                  - A baker attesting at multiple lags/levels has their shards
+                    counted only once (deduplication)
+                  - DAL participation at end of cycle (as in test_dal_rewards):
+                    [delegate_attestable_dal_slots], [sufficient_dal_participation],
+                    and [delegate_attested_dal_slots] match the reference model.
 *)
 
 open Protocol
@@ -264,7 +275,7 @@ let test_dal_attestation_correctness scenario =
           ~loc:__LOC__
           (Dal.Slot_index.of_int_opt ~number_of_slots i))
   in
-  let* _block, _model_states =
+  let* block, model_states =
     List.fold_left_es
       (fun (block, model_states) (block_idx, block_patterns) ->
         (* Block we are building has level level_first + 1 + block_idx *)
@@ -389,6 +400,85 @@ let test_dal_attestation_correctness scenario =
       (block, Stdlib.List.init test_num_slots (fun _ -> initial_model_state))
       (List.mapi (fun i x -> (i, x)) scenario.attestation_patterns)
   in
+  (* Bake to the last block of the current cycle so DAL participation is
+     finalized (as in {!test_dal_rewards}). *)
+  let* block_at_end_of_cycle =
+    Block.bake_while (fun b -> not (Block.last_block_of_cycle b)) block
+  in
+  (* Check DAL participation for each baker against the per-slot reference model. *)
+  let expected_attestable_slots =
+    List.length
+      (List.filter
+         (fun (st : model_state) -> st.was_proto_attested)
+         model_states)
+  in
+  let* () =
+    List.iteri_es
+      (fun baker_idx _ ->
+        let baker_pkh = Context.Contract.pkh (get_contract baker_idx) in
+        let* dal_info =
+          Context.Delegate.dal_participation (B block_at_end_of_cycle) baker_pkh
+        in
+        let expected_attested =
+          List.length
+            (List.filter
+               (fun (st : model_state) ->
+                 st.was_proto_attested
+                 && List.mem
+                      ~equal:Int.equal
+                      baker_idx
+                      st.unique_attester_indices)
+               model_states)
+        in
+        (* Sufficient = (attestable = 0) or (attested/attestable >= minimal_participation_ratio), as in delegate_missed_attestations_storage. *)
+        let expected_sufficient =
+          expected_attestable_slots = 0
+          || Q.leq
+               dal_params.minimal_participation_ratio
+               (Q.div
+                  (Q.of_int expected_attested)
+                  (Q.of_int expected_attestable_slots))
+        in
+        if
+          dal_info.Delegate.For_RPC.delegate_attestable_dal_slots
+          <> expected_attestable_slots
+        then
+          failwith
+            "Baker %d: expected %d attestable DAL slot(s), got %d"
+            baker_idx
+            expected_attestable_slots
+            dal_info.Delegate.For_RPC.delegate_attestable_dal_slots
+        else
+          let* () =
+            (* When there were attested slots, check participation
+               (when no slot was attested, the protocol may set sufficient=true
+               for everyone). *)
+            if expected_attestable_slots > 0 then
+              let* () =
+                if
+                  dal_info.Delegate.For_RPC.sufficient_dal_participation
+                  <> expected_sufficient
+                then
+                  failwith
+                    "Baker %d: expected sufficient_dal_participation=%s, got %s"
+                    baker_idx
+                    (string_of_bool expected_sufficient)
+                    (string_of_bool
+                       dal_info.Delegate.For_RPC.sufficient_dal_participation)
+                else return_unit
+              in
+              if dal_info.delegate_attested_dal_slots <> expected_attested then
+                failwith
+                  "Baker %d: expected delegate_attested_dal_slots=%d, got %d"
+                  baker_idx
+                  expected_attested
+                  dal_info.delegate_attested_dal_slots
+              else return_unit
+            else return_unit
+          in
+          return_unit)
+      (Stdlib.List.init test_num_bakers (fun i -> i))
+  in
   return_true
 
 let test_dal_attestation_correctness_wrapped scenario =
@@ -408,7 +498,7 @@ let qcheck_wrap = qcheck_wrap ~rand:(Random.State.make_self_init ())
 let tests =
   [
     QCheck2.Test.make
-      ~count:100
+      ~count:1000
       ~name:"DAL attestation correctness with multiple lags"
       ~print:print_scenario
       gen_scenario
