@@ -1489,6 +1489,27 @@ module State = struct
         return_unit)
       else return_unit
     in
+    let vacuum_hook =
+      match split_info with
+      | None -> fun () -> Lwt.return_unit
+      | Some _ -> (
+          fun () ->
+            let open Lwt_syntax in
+            let* () = Evm_context_events.gc_store_vacuum_started () in
+            let start_timestamp = Time.System.now () in
+            let* result =
+              Evm_store.use ctxt.store @@ fun conn ->
+              Evm_store.vacuum_self ~conn
+            in
+            let stop_timestamp = Time.System.now () in
+            match result with
+            | Ok () ->
+                Evm_context_events.gc_store_vacuum_finished
+                  (Ptime.diff stop_timestamp start_timestamp)
+            | Error errs ->
+                Evm_context_events.gc_store_vacuum_failed errs ;
+                return_unit)
+    in
     ctxt.session.post_transaction_run_hook <-
       Some
         (fun () ->
@@ -1498,7 +1519,7 @@ module State = struct
           (* We ignore failure. A failure means the prevalidator is not yet
              started, meaning the call is useless for now. *)
           let* _result = Prevalidator.refresh_state () in
-          return_unit) ;
+          vacuum_hook ()) ;
     return_unit
 
   type error +=

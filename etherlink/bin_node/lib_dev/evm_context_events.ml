@@ -78,6 +78,38 @@ let gc_finished =
             Ptime.Span.of_float_s s |> Option.value ~default:Ptime.Span.zero)
           float) )
 
+let gc_store_vacuum_started =
+  declare_0
+    ~section
+    ~name:"evm_context_gc_store_vacuum_started"
+    ~msg:"vacuuming store after garbage collection"
+    ~level:Info
+    ()
+
+let gc_store_vacuum_finished =
+  declare_1
+    ~section
+    ~name:"evm_context_gc_store_vacuum_finished"
+    ~msg:"store vacuum after garbage collection finished (took {duration})"
+    ~level:Info
+    ~pp1:Ptime.Span.pp
+    ( "duration",
+      Data_encoding.(
+        conv
+          Ptime.Span.to_float_s
+          (fun s ->
+            Ptime.Span.of_float_s s |> Option.value ~default:Ptime.Span.zero)
+          float) )
+
+let gc_store_vacuum_failed =
+  declare_1
+    ~section
+    ~name:"evm_context_gc_store_vacuum_failed"
+    ~level:Warning
+    ~msg:"store vacuum after garbage collection failed: {errors}"
+    ("errors", Events.trace_encoding)
+    ~pp1:Error_monad.pp_print_trace
+
 let gc_waiter_failed =
   declare_1
     ~section
@@ -266,6 +298,13 @@ let gc_started ~gc_level ~head_level = emit gc_started (gc_level, head_level)
 
 let gc_finished ~gc_level ~head_level duration =
   emit gc_finished (gc_level, head_level, duration)
+
+let gc_store_vacuum_started () = emit gc_store_vacuum_started ()
+
+let gc_store_vacuum_finished duration = emit gc_store_vacuum_finished duration
+
+let gc_store_vacuum_failed errs =
+  emit__dont_wait__use_with_care gc_store_vacuum_failed errs
 
 let gc_waiter_failed exn =
   emit__dont_wait__use_with_care gc_waiter_failed (Printexc.to_string exn)
