@@ -3560,6 +3560,7 @@ dependencies = [
  "michelson-types",
  "revm",
  "tezos-evm-logging-latest",
+ "tezos-smart-rollup-host",
  "tezos_crypto_rs",
 ]
 

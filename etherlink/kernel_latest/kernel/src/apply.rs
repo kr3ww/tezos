@@ -461,6 +461,10 @@ where
         }
     };
 
+    if !execution_outcome.result.is_success() {
+        revert_michelson_journal_from_external(host, &mut journal)?;
+    }
+
     let transaction_result =
         RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
             caller,
@@ -844,6 +848,19 @@ where
             Ok(RuntimeExecutionInfo::Tezos(op))
         }
     }
+}
+
+fn revert_michelson_journal_from_external<Host>(
+    host: &mut Host,
+    journal: &mut TezosXJournal,
+) -> Result<(), anyhow::Error>
+where
+    Host: StorageV1 + Logging,
+{
+    if let Some(snapshot) = journal.michelson.storage_snapshot_path.as_ref() {
+        host.store_move(snapshot, &ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+    }
+    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]

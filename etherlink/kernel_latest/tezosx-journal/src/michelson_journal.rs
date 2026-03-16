@@ -2,13 +2,17 @@
 //
 // SPDX-License-Identifier: MIT
 
+use tezos_smart_rollup_host::path::OwnedPath;
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct MichelsonJournal {
-    pub depth_level: usize,
+    pub storage_snapshot_path: Option<OwnedPath>,
 }
 
 impl MichelsonJournal {
     pub fn new() -> Self {
-        Self { depth_level: 0 }
+        Self {
+            storage_snapshot_path: None,
+        }
     }
 }

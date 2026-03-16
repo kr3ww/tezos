@@ -685,6 +685,9 @@ where
     let world_state = tc_ctx.context.path();
     let tmp_path = safe_path(&world_state)
         .map_err(|e| TransferError::GatewayError(format!("safe_path: {e:?}")))?;
+    if journal.michelson.storage_snapshot_path.is_none() {
+        journal.michelson.storage_snapshot_path = Some(tmp_path.clone());
+    }
 
     // start: snapshot the world state
     tc_ctx
