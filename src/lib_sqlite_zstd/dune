@@ -1,0 +1,28 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name sqlite_zstd)
+ (public_name octez-l2-libs.sqlite_zstd)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  sqlite3)
+ (foreign_archives octez_sqlite_zstd)
+ (foreign_stubs
+  (language c)
+  (flags (-Wall -Wextra :standard))
+  (names sqlite_zstd_stub)))
+
+(dirs :standard .cargo (not target))
+
+(rule
+ (targets liboctez_sqlite_zstd.a dlloctez_sqlite_zstd.so)
+ (deps
+  (file rust/build.sh)
+  (file rust/Cargo.toml)
+  (file rust/Cargo.lock)
+  (file ../../rust-toolchain)
+  (source_tree rust/.cargo)
+  (source_tree rust/src)
+  (source_tree vendor))
+ (action (no-infer (system ./rust/build.sh))))
