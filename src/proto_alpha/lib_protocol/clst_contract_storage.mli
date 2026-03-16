@@ -34,6 +34,11 @@ val to_clst_storage : t -> CLST_types.storage
     single asset contracts. *)
 val token_id : CLST_types.nat
 
+(** [exhange_rate total_supply deposited_tez] returns the exchange rate between
+    CLST token and tez calculated as the ratio of depositez_tez to
+    total_supply. *)
+val exchange_rate : CLST_types.nat -> Tez.t -> Q.t
+
 (** [ticket_token] returns a ticket-token of CLST with the [(token_id,
     (None : bytes option))] contents. *)
 val ticket_token :

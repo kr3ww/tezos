@@ -28,6 +28,15 @@ let to_clst_storage {ledger; total_supply; operators_table; token_metadata} =
 (* In case of single assets contracts, the token id of the asset is always 0. *)
 let token_id = Script_int.zero_n
 
+let exchange_rate total_supply deposited =
+  let deposited = Tez.to_mutez deposited in
+  let total_supply = Script_int.to_zint total_supply in
+  if Compare.Int64.equal deposited 0L || Z.equal total_supply Z.zero then
+    (* This follows Invariant 1 from Staking_pseudotokens_storage: when there
+       are no tokens, the rate is 1. *)
+    Q.one
+  else Q.div (Q.of_int64 deposited) (Q.of_bigint total_supply)
+
 let ticket_token ~clst_hash =
   let open Lwt_result_syntax in
   let*? cty = CLST_types.clst_contents_ticket_ty in
