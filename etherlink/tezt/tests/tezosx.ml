@@ -2773,6 +2773,176 @@ let test_cross_runtime_erc20_transfer_from_michelson =
       ~error_msg:"Expected storage slot 0 = %R but got %L") ;
   unit
 
+(** Helpers for building CRAC (Cross-Runtime Atomic Calls) test scenarios.
+ *
+ *  All contracts in this module share a common [run()] invariant: each
+ *  exposes a parameterless [run()] entrypoint (or [%run] in Michelson).
+ *  This lets them be freely composed into arbitrary call trees that span
+ *  both the EVM and Tezos runtimes.
+ *
+ *  There are two families of contracts:
+ *
+ *  - {b CrossRuntimeRunner} bridges a [run()] call across runtimes.
+ *    An EVM CrossRuntimeRunner calls [%run] on a Tezos contract via
+ *    the CRAC gateway, and vice versa.  They have no internal state.
+ *
+ *  - {b MultiRunCaller} iterates [run()] over a configurable list of
+ *    callees, incrementing a [count] witness before each call (and once
+ *    after the last).  It can optionally revert after all calls.  The EVM
+ *    variant also supports [catch]: when a callee reverts, the caller
+ *    catches the error and increments a [catches] counter instead of
+ *    propagating the failure.
+ *
+ *  By nesting these two families, tests can construct call trees of
+ *  arbitrary depth and shape that cross runtimes multiple times, then
+ *  verify execution via the witness counters. *)
+module Crac_runners = struct
+  module Evm = struct
+    let deploy_solidity_contract ?(evm_version = Evm_version.Shanghai)
+        ~sequencer ~sender ~nonce ~contract () =
+      let* contract = contract evm_version in
+      let init_code =
+        "0x" ^ Tezt.Base.read_file contract.Solidity_contracts.bin
+      in
+      deploy_evm_contract ~sequencer ~sender ~nonce ~init_code ()
+
+    module CrossRuntimeRunnerTez = struct
+      let deploy =
+        deploy_solidity_contract
+          ~contract:Solidity_contracts.cross_runtime_run_tez
+
+      let init ~sequencer ~sender ~nonce ~value ~tez_contract_target_address
+          cross_runtime_run_tez =
+        let* _receipt =
+          craft_and_send_evm_transaction
+            ~sequencer
+            ~sender
+            ~nonce
+            ~value
+            ~address:cross_runtime_run_tez
+            ~abi_signature:"initialize(string)"
+            ~arguments:[tez_contract_target_address]
+            ()
+        in
+        unit
+    end
+
+    module MultiRunCaller = struct
+      let deploy =
+        deploy_solidity_contract ~contract:Solidity_contracts.multi_run_caller
+
+      let init ~sequencer ~sender ~nonce ~value ~revert ~callees
+          multi_run_caller =
+        let callees_arg =
+          let pp_comma fmt () = Format.fprintf fmt "," in
+          let pp_callee fmt (addr, do_catch) =
+            Format.fprintf fmt "(%s,%b)" addr do_catch
+          in
+          Format.asprintf
+            "[%a]"
+            (Format.pp_print_list ~pp_sep:pp_comma pp_callee)
+            callees
+        in
+        let* _receipt =
+          craft_and_send_evm_transaction
+            ~sequencer
+            ~sender
+            ~nonce
+            ~value
+            ~address:multi_run_caller
+            ~abi_signature:"initialize(bool,(address,bool)[])"
+            ~arguments:[string_of_bool revert; callees_arg]
+            ()
+        in
+        unit
+    end
+
+    let call_runner ?expected_status ~sequencer ~sender ~nonce ~value runner =
+      let* _receipt =
+        craft_and_send_evm_transaction
+          ~sequencer
+          ~sender
+          ~nonce
+          ~value
+          ~address:runner
+          ~abi_signature:"run()"
+          ~arguments:[]
+          ?expected_status
+          ()
+      in
+      unit
+  end
+
+  module Tez = struct
+    module CrossRuntimeRunnerEvm = struct
+      let originate ~sc_rollup_address ~sc_rollup_node ~client ~l1_contracts
+          ~sequencer ~source ~counter ~protocol ~evm_contract_target_address ()
+          =
+        let script_name = ["mini_scenarios"; "cross_runtime_run_evm"] in
+        let init_storage_data =
+          sf {|Pair 0 "%s"|} evm_contract_target_address
+        in
+        originate_michelson_contract_via_delayed_inbox
+          ~sc_rollup_address
+          ~sc_rollup_node
+          ~client
+          ~l1_contracts
+          ~sequencer
+          ~source
+          ~counter
+          ~script_name
+          ~init_storage_data
+          protocol
+    end
+
+    module MultiRunCaller = struct
+      let originate ~sc_rollup_address ~sc_rollup_node ~client ~l1_contracts
+          ~sequencer ~source ~counter ~protocol ~revert ~callees () =
+        let script_name = ["mini_scenarios"; "multi_run_caller"] in
+        let init_storage_data =
+          let pp_bool fmt b =
+            if b then Format.fprintf fmt "True" else Format.fprintf fmt "False"
+          in
+          let pp_semicolon fmt () = Format.fprintf fmt ";" in
+          let pp_callee fmt = Format.fprintf fmt {|"%s"|} in
+          Format.asprintf
+            {|Pair 0 (Pair %a {%a})|}
+            pp_bool
+            revert
+            (Format.pp_print_list ~pp_sep:pp_semicolon pp_callee)
+            callees
+        in
+        originate_michelson_contract_via_delayed_inbox
+          ~sc_rollup_address
+          ~sc_rollup_node
+          ~client
+          ~l1_contracts
+          ~sequencer
+          ~source
+          ~counter
+          ~script_name
+          ~init_storage_data
+          protocol
+    end
+
+    let call_runner ~sc_rollup_address ~sc_rollup_node ~client ~l1_contracts
+        ~sequencer ~source ~counter ~amount runner =
+      call_michelson_contract_via_delayed_inbox
+        ~sc_rollup_address
+        ~sc_rollup_node
+        ~client
+        ~l1_contracts
+        ~sequencer
+        ~source
+        ~counter
+        ~amount
+        ~dest:runner
+        ~arg_data:"Unit"
+        ~entrypoint:"run"
+        ()
+  end
+end
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
