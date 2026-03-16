@@ -5655,7 +5655,13 @@ let octez_sqlite_zstd =
     ~internal_name:"sqlite_zstd"
     ~path:"src/lib_sqlite_zstd"
     ~synopsis:"SQLite zstd transparent compression extension (static)"
-    ~deps:[sqlite3]
+    ~deps:
+      [
+        sqlite3;
+        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
+        |> open_ ~m:"Error_monad";
+        octez_sqlite |> open_;
+      ]
     ~foreign_stubs:
       {
         language = C;
@@ -5694,7 +5700,15 @@ let _octez_sqlite_zstd_test =
     ["test_sqlite_zstd"]
     ~path:"src/lib_sqlite_zstd/test/"
     ~opam:"octez-l2-libs"
-    ~deps:[octez_sqlite_zstd; sqlite3; alcotezt]
+    ~deps:
+      [
+        octez_sqlite_zstd;
+        sqlite3;
+        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
+        |> open_ ~m:"Error_monad";
+        octez_sqlite |> open_;
+        alcotezt;
+      ]
 
 let _octez_layer2_indexed_store_test =
   tezt
