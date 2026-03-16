@@ -800,6 +800,19 @@ where
     Ok(())
 }
 
+pub fn revert_michelson_journal_from_external<Host>(
+    host: &mut Host,
+    journal: &mut TezosXJournal,
+) -> Result<(), anyhow::Error>
+where
+    Host: StorageV1 + Logging,
+{
+    if let Some(snapshot) = journal.michelson.storage_snapshot_path.as_ref() {
+        host.store_move(snapshot, &ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+    }
+    Ok(())
+}
+
 #[allow(clippy::too_many_arguments)]
 fn apply_tezos_operation<Host>(
     chain_id: &ChainId,
@@ -853,6 +866,7 @@ where
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {
+                    revert_michelson_journal_from_external(host, &mut tezosx_journal)?;
                     log!(
                         host,
                         Error,
@@ -862,6 +876,7 @@ where
                     return Ok(crate::apply::ExecutionResult::Invalid);
                 }
                 Err(OperationError::RuntimeError(err)) => {
+                    revert_michelson_journal_from_external(host, &mut tezosx_journal)?;
                     return Err(err.into());
                 }
             };

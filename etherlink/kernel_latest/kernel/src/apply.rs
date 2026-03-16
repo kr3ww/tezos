@@ -58,7 +58,9 @@ use tezosx_journal::TezosXJournal;
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 use crate::bridge::{apply_tezosx_xtz_deposit, Deposit};
-use crate::chains::{EvmLimits, ETHERLINK_SAFE_STORAGE_ROOT_PATH};
+use crate::chains::{
+    revert_michelson_journal_from_external, EvmLimits, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+};
 use crate::error::Error;
 use crate::fees::{tx_execution_gas_limit, FeeUpdates};
 use crate::transaction::{Transaction, TransactionContent};
@@ -848,19 +850,6 @@ where
             Ok(RuntimeExecutionInfo::Tezos(op))
         }
     }
-}
-
-fn revert_michelson_journal_from_external<Host>(
-    host: &mut Host,
-    journal: &mut TezosXJournal,
-) -> Result<(), anyhow::Error>
-where
-    Host: StorageV1 + Logging,
-{
-    if let Some(snapshot) = journal.michelson.storage_snapshot_path.as_ref() {
-        host.store_move(snapshot, &ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
-    }
-    Ok(())
 }
 
 #[allow(clippy::too_many_arguments)]
