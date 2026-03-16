@@ -2830,6 +2830,20 @@ module Crac_runners = struct
             ()
         in
         unit
+
+      let check_storage ~sequencer ~expected_counter cross_runtime_run_tez =
+        let counter_storage_pos = "0x00" in
+        let*@ evm_count =
+          Rpc.get_storage_at
+            ~address:cross_runtime_run_tez
+            ~pos:counter_storage_pos
+            sequencer
+        in
+        Check.(
+          (int_of_string evm_count = expected_counter)
+            int
+            ~error_msg:"Expected EVM CrossRuntimeRunTez `count` %R but got %L") ;
+        unit
     end
 
     module MultiRunCaller = struct
@@ -2859,6 +2873,32 @@ module Crac_runners = struct
             ~arguments:[string_of_bool revert; callees_arg]
             ()
         in
+        unit
+
+      let check_storage ~sequencer ?(expected_catches = 0) ~expected_counter
+          multi_run_caller =
+        let catches_storage_pos = "0x00" in
+        let*@ evm_catches =
+          Rpc.get_storage_at
+            ~address:multi_run_caller
+            ~pos:catches_storage_pos
+            sequencer
+        in
+        Check.(
+          (int_of_string evm_catches = expected_catches)
+            int
+            ~error_msg:"Expected EVM MultiRunCaller `catches` %R but got %L") ;
+        let counter_storage_pos = "0x01" in
+        let*@ evm_count =
+          Rpc.get_storage_at
+            ~address:multi_run_caller
+            ~pos:counter_storage_pos
+            sequencer
+        in
+        Check.(
+          (int_of_string evm_count = expected_counter)
+            int
+            ~error_msg:"Expected EVM MultiRunCaller `count` %R but got %L") ;
         unit
     end
 
@@ -2898,6 +2938,30 @@ module Crac_runners = struct
           ~script_name
           ~init_storage_data
           protocol
+
+      let check_storage ~sc_rollup_node ~expected_counter
+          (contract_hex, contract_address) =
+        let* storage_raw =
+          read_michelson_contract_storage sc_rollup_node contract_hex
+        in
+        match storage_raw with
+        | None -> Test.fail "Storage not found for contract %s" contract_address
+        | Some hex_str -> (
+            match decode_micheline_storage hex_str with
+            | None ->
+                Test.fail
+                  "Storage failed to be decoded for contract %s"
+                  contract_address
+            | Some storage ->
+                (* Pair(nat %count, string %destination) *)
+                let counter =
+                  JSON.(storage |-> "args" |=> 0 |-> "int" |> as_int)
+                in
+                Check.(
+                  (counter = expected_counter)
+                    int
+                    ~error_msg:"Expected storage %R but got %L") ;
+                unit)
     end
 
     module MultiRunCaller = struct
@@ -2928,6 +2992,33 @@ module Crac_runners = struct
           ~script_name
           ~init_storage_data
           protocol
+
+      let check_storage ~sc_rollup_node ~expected_counter
+          (multi_run_caller_hex, multi_run_caller_address) =
+        let* storage_raw =
+          read_michelson_contract_storage sc_rollup_node multi_run_caller_hex
+        in
+        match storage_raw with
+        | None ->
+            Test.fail
+              "Storage not found for contract %s"
+              multi_run_caller_address
+        | Some hex_str -> (
+            match decode_micheline_storage hex_str with
+            | None ->
+                Test.fail
+                  "Storage failed to be decoded for contract %s"
+                  multi_run_caller_address
+            | Some storage ->
+                (* Pair(int %counter, Pair(bool %willRevert, list address %callees)) *)
+                let counter =
+                  JSON.(storage |-> "args" |=> 0 |-> "int" |> as_int)
+                in
+                Check.(
+                  (counter = expected_counter)
+                    int
+                    ~error_msg:"Expected storage %R but got %L") ;
+                unit)
     end
 
     let call_runner ~sc_rollup_address ~sc_rollup_node ~client ~l1_contracts
@@ -2960,6 +3051,9 @@ module Crac_runners = struct
 
       (** Originate a TEZ bridge that calls [run()] on the given EVM target. *)
       val tez_originate_from_evm : evm_runner -> tez_runner Lwt.t
+
+      (** Assert the witness counter stored in the bridge's storage. *)
+      val check_storage : expected_counter:int -> [< runner] -> unit Lwt.t
     end
 
     module MultiRunCaller : sig
@@ -2975,6 +3069,13 @@ module Crac_runners = struct
       (** Originate a TEZ multi-run caller. *)
       val tez_originate :
         ?revert:bool -> ?callees:tez_runner list -> unit -> tez_runner Lwt.t
+
+      (** Assert the witness counters stored in the runner's storage. *)
+      val check_storage :
+        ?expected_catches:int ->
+        expected_counter:int ->
+        [< runner] ->
+        unit Lwt.t
     end
 
     (** Call [run()] on the given runner, bake, and wait for synchronisation.
@@ -3045,6 +3146,18 @@ module Crac_runners = struct
               ()
           in
           return (`Tez_runner (contract_hex, address))
+
+        let check_storage ~expected_counter = function
+          | `Evm_runner runner ->
+              Evm.CrossRuntimeRunnerTez.check_storage
+                ~sequencer
+                ~expected_counter
+                runner
+          | `Tez_runner (runner_hex, runner_address) ->
+              Tez.CrossRuntimeRunnerEvm.check_storage
+                ~sc_rollup_node
+                ~expected_counter
+                (runner_hex, runner_address)
       end
 
       module MultiRunCaller = struct
@@ -3093,6 +3206,20 @@ module Crac_runners = struct
               ()
           in
           return (`Tez_runner (runner_hex, runner))
+
+        let check_storage ?expected_catches ~expected_counter = function
+          | `Evm_runner runner ->
+              Evm.MultiRunCaller.check_storage
+                ~sequencer
+                ?expected_catches
+                ~expected_counter
+                runner
+          | `Tez_runner (runner_hex, runner_address) ->
+              assert (expected_catches = None) ;
+              Tez.MultiRunCaller.check_storage
+                ~sc_rollup_node
+                ~expected_counter
+                (runner_hex, runner_address)
       end
 
       (* TEZ delayed-inbox operations do not produce EVM receipts, so
