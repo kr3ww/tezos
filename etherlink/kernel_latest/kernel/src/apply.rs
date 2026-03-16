@@ -1008,6 +1008,7 @@ where
                     ))
                 }
                 Err(OperationError::Validation(err)) => {
+                    revert_michelson_journal_from_external(host, &mut tezosx_journal)?;
                     log!(
                         host,
                         Info,
@@ -1017,6 +1018,7 @@ where
                     Ok::<_, anyhow::Error>(ExecutionResult::Invalid)
                 }
                 Err(OperationError::RuntimeError(err)) => {
+                    revert_michelson_journal_from_external(host, &mut tezosx_journal)?;
                     log!(
                         host,
                         Info,
