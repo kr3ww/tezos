@@ -3,7 +3,7 @@
 # Retrieve, configure, and import GPG keys for package dual-signing.
 #
 # On protected branches (tezos namespace):
-#   1. Fetch the last two private subkeys from GCP Secret Manager.
+#   1. Fetch the last two private keys (primary or subkey) from GCP Secret Manager.
 #   2. Import them into the GPG keyring and extract key IDs.
 #   3. Determine if both subkeys share the same master key.
 #   4. Fetch passphrase(s): one if same master, two if different masters.
@@ -100,32 +100,6 @@ parse_gs_uri() {
   echo "${object}"
 }
 
-# Download a GCS object, optionally at a specific generation.
-# Args: $1=access_token, $2=bucket, $3=object, $4=generation (optional)
-# Output: object content on stdout
-fetch_gcs_object() {
-  # shellcheck disable=SC3043
-  local token="$1" bucket="$2" object="$3" generation="${4:-}"
-  # shellcheck disable=SC3043
-  local encoded_object
-  encoded_object=$(printf '%s' "${object}" | sed 's|/|%2F|g')
-  # shellcheck disable=SC3043
-  local url="${GCP_STORAGE_BASE_URL}/b/${bucket}/o/${encoded_object}?alt=media"
-
-  if [ -n "${generation}" ]; then
-    url="${url}&generation=${generation}"
-  fi
-
-  curl --silent --fail --show-error \
-    --max-time "${CURL_MAX_TIME}" \
-    --retry "${CURL_RETRIES}" \
-    --header "Authorization: Bearer ${token}" \
-    "${url}" || {
-    echo "ERROR: Failed to download gs://${bucket}/${object} (generation=${generation:-latest})." >&2
-    return 1
-  }
-}
-
 # List the N most recent generations of a GCS object (newest first).
 # Requires object versioning to be enabled on the bucket.
 # Args: $1=access_token, $2=bucket, $3=object, $4=count (default 2)
@@ -137,25 +111,62 @@ list_gcs_generations() {
   local encoded_object
   encoded_object=$(printf '%s' "${object}" | sed 's|/|%2F|g')
 
+  # Authorization Bearer token not needed here: public key bucket must be public
   # shellcheck disable=SC3043
   local response
   response=$(
     curl --silent --fail --show-error \
       --max-time "${CURL_MAX_TIME}" \
       --retry "${CURL_RETRIES}" \
-      --header "Authorization: Bearer ${token}" \
-      "${GCP_STORAGE_BASE_URL}/b/${bucket}/o?versions=true&matchGlob=${encoded_object}"
+      "${GCP_STORAGE_BASE_URL}/b/${bucket}/o?versions=true&prefix=${encoded_object}"
   ) || {
     echo "ERROR: Failed to list versions for gs://${bucket}/${object}." >&2
     return 1
   }
 
-  echo "${response}" | jq -r --argjson n "${count}" \
+  # .generation is a string in the GCS JSON API; lexicographic sort is correct here
+  # because generation numbers are monotonically increasing fixed-width timestamps.
+  echo "${response}" | jq -r --argjson n "${count}" --arg name "${object}" \
     '[.items // []
       | .[]
-      | select(.timeDeleted == null)
+      | select(.name == $name)
       | .generation
      ] | sort | reverse | .[:$n] | .[]'
+}
+
+# Download a GCS object, optionally at a specific generation.
+# Args: $1=access_token, $2=bucket, $3=object, $4=generation (optional)
+# Output: object content on stdout
+fetch_gcs_object() {
+  # shellcheck disable=SC3043
+  local token="$1" bucket="$2" object="$3" generation="${4:-}"
+  # shellcheck disable=SC3043
+  local encoded_object url gcs_output_tmp_file http_status
+  encoded_object=$(printf '%s' "${object}" | sed 's|/|%2F|g')
+  url="${GCP_STORAGE_BASE_URL}/b/${bucket}/o/${encoded_object}?alt=media"
+
+  if [ -n "${generation}" ]; then
+    url="${url}&generation=${generation}"
+  fi
+
+  # Authorization Bearer token not needed here: public key bucket must be public
+  gcs_output_tmp_file=$(mktemp)
+  http_status=$(curl --silent --show-error \
+    --max-time "${CURL_MAX_TIME}" \
+    --retry "${CURL_RETRIES}" \
+    --output "${gcs_output_tmp_file}" \
+    --write-out '%{http_code}' \
+    "${url}") || true
+
+  if [ "${http_status}" != "200" ]; then
+    echo "ERROR: Failed to download gs://${bucket}/${object} (generation=${generation:-latest}): HTTP ${http_status}" >&2
+    echo "(DEBUG) GCS response: $(cat "${gcs_output_tmp_file}")" >&2
+    rm -f "${gcs_output_tmp_file}"
+    return 1
+  fi
+
+  cat "${gcs_output_tmp_file}"
+  rm -f "${gcs_output_tmp_file}"
 }
 
 # Download the public key(s) from a GCS bucket, merging up to 2 generations.
@@ -174,7 +185,7 @@ fetch_public_key_from_bucket() {
   # Try to list available generations (requires versioning on the bucket)
   # shellcheck disable=SC3043
   local gen_list gen_1 gen_2
-  gen_list=$(list_gcs_generations "${token}" "${bucket}" "${object}" 2 2> /dev/null) || gen_list=""
+  gen_list=$(list_gcs_generations "${token}" "${bucket}" "${object}" 2) || gen_list=""
   gen_1=$(printf '%s\n' "${gen_list}" | sed -n '1p')
   gen_2=$(printf '%s\n' "${gen_list}" | sed -n '2p')
 
@@ -191,53 +202,73 @@ ${key_prev}"
     echo "Merged public keys from generations ${gen_1} and ${gen_2}." >&2
 
   elif [ -n "${gen_1}" ]; then
-    echo "Only one generation in bucket." >&2
+    echo "WARNING: Only one generation in bucket." >&2
     GPG_PUBLIC_KEY=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${gen_1}") || return 1
 
   else
     # Versioning may be disabled — fetch the live object directly
-    echo "No generations listed (versioning may be disabled) — fetching live object." >&2
+    echo "WARNING: No generations listed (versioning may be disabled) — fetching live object." >&2
     GPG_PUBLIC_KEY=$(fetch_gcs_object "${token}" "${bucket}" "${object}") || return 1
   fi
 
   return 0
 }
 
-# Import a base64-encoded GPG private key and return the signing subkey ID.
+# Import a base64-encoded GPG private key and return the signing key ID.
+# The key may be a full primary key export or a subkey-only export.
 # Args: $1=base64_encoded_key
-# Output: subkey ID (or primary key ID if no subkey)
+# Output: signing subkey ID if one exists, else primary key ID
 import_gpg_key() {
   # shellcheck disable=SC3043
   local key_b64="$1"
 
-  # Import and capture the key fingerprint from GPG output
+  # Inspect the key material before importing to determine the signing key ID.
   # shellcheck disable=SC3043
-  local import_output
-  import_output=$(echo "${key_b64}" | base64 --decode | gpg --batch --import -- 2>&1)
-
-  # Extract the signing subkey ID from the keyring
-  # Look for ssb (secret subkey) first, fall back to sec (primary)
-  # shellcheck disable=SC3043
-  local fpr
-  fpr=$(echo "${import_output}" | grep -oE '[A-F0-9]{40}' | head -1)
-
-  # shellcheck disable=SC3043
-  local colons
-  colons=$(gpg --list-secret-keys --with-colons "${fpr}" 2> /dev/null)
+  local show_output
+  show_output=$(echo "${key_b64}" | base64 --decode |
+    gpg --show-keys --with-colons 2> /dev/null) || true
 
   # shellcheck disable=SC3043
   local key_id
-  key_id=$(echo "${colons}" | awk -F: '/^ssb/ { print $5; exit }')
+  # For subkeys: pick the most recently created signing subkey (ssb, field 12 ~ 's').
+  # The creation-date max ensures we get the latest rotation even if multiple
+  # signing subkeys are present (e.g. a full primary key export).
+  key_id=$(echo "${show_output}" | awk -F: '
+    /^ssb:/ && $12 ~ /s/ && $6 >= max_creation_date { max_creation_date=$6; key_id=$5 }
+    END { print key_id }
+  ')
+
   if [ -z "${key_id}" ]; then
-    key_id=$(echo "${colons}" | awk -F: '/^sec/ { print $5; exit }')
+
+    # For primary keys: sec (real key, not sec# stub) with no signing subkey.
+    echo "WARNING: No subkey found, checking primary keys instead." >&2
+    key_id=$(echo "${show_output}" | awk -F: '/^sec:/ { print $5; exit }')
+
+    if [ -z "${key_id}" ]; then
+      echo "ERROR: No signing key found in key material." >&2
+      return 1
+    else
+      echo "Importing GPG private primary key (${key_id}) ..." >&2
+    fi
+
+  else
+    echo "Importing GPG private subkey (${key_id}) ..." >&2
   fi
+
+  # Import the key into the GPG keyring.
+  # shellcheck disable=SC3043
+  local import_output
+  import_output=$(echo "${key_b64}" | base64 --decode | gpg --batch --import -- 2>&1)
+  echo "${import_output}" >&2
 
   echo "${key_id}"
 }
 
-# Get the master key fingerprint for a given key ID.
+# Get the primary key fingerprint for a given key ID.
+# Works for both subkey IDs (returns the primary's fingerprint) and
+# primary key IDs (returns the key's own fingerprint).
 # Args: $1=key_id
-# Output: master fingerprint
+# Output: primary key fingerprint
 get_master_fingerprint() {
   # shellcheck disable=SC3043
   local key_id="$1"
@@ -275,11 +306,11 @@ fetch_gcp_secrets() {
     return 1
   fi
 
-  # Fetch and import primary key
+  # Fetch and import the latest key (may be a primary key or a subkey)
   GPG_PRIVATE_KEY=$(fetch_secret "${token}" \
     "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_version_1}") || return 1
   GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}") || return 1
-  echo "Imported private key version ${priv_version_1} - key ID: ${GPG_KEY_ID}" >&2
+  echo "Imported stored private key (version ${priv_version_1}) - key ID: ${GPG_KEY_ID}" >&2
 
   # Fetch and import second key if available
   # shellcheck disable=SC3043
@@ -288,15 +319,18 @@ fetch_gcp_secrets() {
     GPG_PRIVATE_KEY_BIS=$(fetch_secret "${token}" \
       "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_version_2}") || return 1
     GPG_KEY_ID_BIS=$(import_gpg_key "${GPG_PRIVATE_KEY_BIS}") || return 1
-    echo "Imported private key version ${priv_version_2} - key ID: ${GPG_KEY_ID_BIS}" >&2
+    echo "Imported second stored private key (version ${priv_version_2}) - key ID: ${GPG_KEY_ID_BIS}" >&2
     has_second_key=true
   else
     echo "Only one private key version available - dual signing disabled." >&2
   fi
 
   ##############################################
-  # Step 2: Determine master key relationship  #
+  # Step 2: Determine primary key relationship #
   ##############################################
+  # For subkeys: get_master_fingerprint returns the primary key's fingerprint.
+  # For primary keys: get_master_fingerprint returns the key's own fingerprint.
+  # Either way, matching fingerprints means both keys share the same passphrase.
 
   # shellcheck disable=SC3043
   local same_master=false
@@ -308,9 +342,9 @@ fetch_gcp_secrets() {
 
     if [ "${master_fpr_1}" = "${master_fpr_2}" ]; then
       same_master=true
-      echo "Both subkeys share the same master key." >&2
+      echo "Both keys share the same primary key - one passphrase covers both." >&2
     else
-      echo "Subkeys have different master keys." >&2
+      echo "Keys have different primary keys - separate passphrases required." >&2
     fi
 
     GPG_DUAL_SIGNING="true"
@@ -328,14 +362,14 @@ fetch_gcp_secrets() {
   if [ "${has_second_key}" = "true" ]; then
     if [ "${same_master}" = "true" ]; then
       GPG_PASSPHRASE_BIS="${GPG_PASSPHRASE}"
-      echo "Same master key - reusing latest passphrase for both keys." >&2
+      echo "Same primary key - reusing latest passphrase for both keys." >&2
     else
       # shellcheck disable=SC3043
       local pass_list pass_version_2
       pass_list=$(list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" 2)
       pass_version_2=$(printf '%s\n' "${pass_list}" | sed -n '2p')
       if [ -z "${pass_version_2}" ]; then
-        echo "WARNING: Different master keys but only one passphrase version - falling back to single signing." >&2
+        echo "WARNING: Different primary keys but only one passphrase version - falling back to single signing." >&2
         GPG_PRIVATE_KEY_BIS=""
         GPG_KEY_ID_BIS=""
         GPG_PASSPHRASE_BIS=""
@@ -343,7 +377,7 @@ fetch_gcp_secrets() {
       else
         GPG_PASSPHRASE_BIS=$(fetch_secret "${token}" \
           "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "${pass_version_2}") || return 1
-        echo "Different master keys - fetched previous passphrase (version ${pass_version_2})." >&2
+        echo "Different primary keys - fetched previous passphrase (version ${pass_version_2})." >&2
       fi
     fi
   fi
