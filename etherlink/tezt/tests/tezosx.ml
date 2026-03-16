@@ -3254,6 +3254,134 @@ module Crac_runners = struct
     (module Helper)
 end
 
+(** Simple EVM-to-TEZ cross-runtime call.
+ *
+ *    EVM[evm_runner]
+ *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_runner]
+ *
+ *)
+let test_crac_evm_to_tez =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: EVM runner calls TEZ runner"
+    ~tags:["crac"; "runner"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate TEZ runner" ;
+  let* tez_runner = MultiRunCaller.tez_originate () in
+  Log.debug ~prefix "Deploy EVM bridge to TEZ runner" ;
+  let* evm_bridge = CrossRuntimeRunner.evm_deploy_from_tez tez_runner in
+  Log.debug ~prefix "Deploy EVM runner calling the bridge" ;
+  let* evm_runner =
+    MultiRunCaller.evm_deploy ~callees:[(evm_bridge, false)] ()
+  in
+  Log.debug ~prefix "Call EVM runner" ;
+  let* () = call_run evm_runner in
+  Log.debug ~prefix "Verify counters" ;
+  let* () = MultiRunCaller.check_storage ~expected_counter:2 evm_runner in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_runner in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_bridge in
+  unit
+
+(** Double CRAC crossing: EVM calls EVM inner both directly and through
+ *  an EVM->TEZ->EVM round-trip bridge chain.
+ *
+ *    EVM[evm_main]
+ *     |-> EVM[evm_inner]
+ *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_bridge] ~CRAC~> EVM[evm_inner]
+ *     |-> EVM[evm_inner]
+ *
+ *)
+let test_crac_double_crossing =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: double crossing EVM via TEZ back to EVM"
+    ~tags:["crac"; "runner"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Deploy EVM inner runner" ;
+  let* evm_inner = MultiRunCaller.evm_deploy () in
+  Log.debug ~prefix "Originate TEZ bridge to EVM inner" ;
+  let* tez_bridge = CrossRuntimeRunner.tez_originate_from_evm evm_inner in
+  Log.debug ~prefix "Deploy EVM bridge to TEZ bridge" ;
+  let* evm_bridge = CrossRuntimeRunner.evm_deploy_from_tez tez_bridge in
+  Log.debug ~prefix "Deploy EVM main calling inner directly and via bridges" ;
+  let* evm_main =
+    MultiRunCaller.evm_deploy
+      ~callees:[(evm_inner, false); (evm_bridge, false); (evm_inner, false)]
+      ()
+  in
+  Log.debug ~prefix "Call EVM main" ;
+  let* () = call_run evm_main in
+  Log.debug ~prefix "Verify counters" ;
+  (* TODO: expected counter of [evm_inner] should be 3. Currently 2
+     because the EVM journal is not preserved across cross-runtime calls. *)
+  let* () = MultiRunCaller.check_storage ~expected_counter:2 evm_inner in
+  let* () = MultiRunCaller.check_storage ~expected_counter:4 evm_main in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_bridge in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 tez_bridge in
+  unit
+
+(** Multiple independent CRAC crossings.
+ *
+ *    EVM[evm_main]
+ *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_runner_1]
+ *     |-> EVM[evm_bridge_2] ~CRAC~> TEZ[tez_runner_2]
+ *
+ *)
+let test_crac_multiple_independent_crossings =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: multiple independent crossings"
+    ~tags:["crac"; "runner"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate TEZ runners" ;
+  let* tez_runner_1 = MultiRunCaller.tez_originate () in
+  let* tez_runner_2 = MultiRunCaller.tez_originate () in
+  Log.debug ~prefix "Deploy EVM bridges" ;
+  let* evm_bridge_1 = CrossRuntimeRunner.evm_deploy_from_tez tez_runner_1 in
+  let* evm_bridge_2 = CrossRuntimeRunner.evm_deploy_from_tez tez_runner_2 in
+  Log.debug ~prefix "Deploy EVM main" ;
+  let* evm_main =
+    MultiRunCaller.evm_deploy
+      ~callees:[(evm_bridge_1, false); (evm_bridge_2, false)]
+      ()
+  in
+  Log.debug ~prefix "Call EVM main" ;
+  let* () = call_run evm_main in
+  Log.debug ~prefix "Verify counters" ;
+  let* () = MultiRunCaller.check_storage ~expected_counter:3 evm_main in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_runner_1 in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_runner_2 in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_bridge_1 in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_bridge_2 in
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -3288,4 +3416,7 @@ let () =
   test_get_ethereum_tezos_address_rpc ~runtime:Tezos () ;
   test_tx_queue_mixed_transaction_types ~runtime:Tezos () ;
   test_instant_confirmations ~runtime:Tezos () ;
-  test_nested_crac [Alpha]
+  test_nested_crac [Alpha] ;
+  test_crac_evm_to_tez [Alpha] ;
+  test_crac_double_crossing [Alpha] ;
+  test_crac_multiple_independent_crossings [Alpha]
