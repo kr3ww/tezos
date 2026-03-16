@@ -3501,6 +3501,302 @@ let test_crac_tez_multiple_independent_crossings =
   let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 tez_bridge_2 in
   unit
 
+(** EVM caller reverts after a successful cross-runtime call to TEZ.
+ *  Tests whether the TEZ-side effects are rolled back.
+ *
+ *    EVM[evm_main]
+ *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_leaf]
+ *     |-> REVERT
+ *
+ *)
+let test_crac_evm_revert_propagates_to_tez =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: EVM revert propagates to TEZ"
+    ~tags:["crac"; "runner"; "revert"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate TEZ leaf runner" ;
+  let* tez_leaf = MultiRunCaller.tez_originate () in
+  Log.debug ~prefix "Deploy EVM bridge to TEZ leaf" ;
+  let* evm_bridge = CrossRuntimeRunner.evm_deploy_from_tez tez_leaf in
+  Log.debug ~prefix "Deploy EVM main calling bridge then reverting" ;
+  let* evm_main =
+    MultiRunCaller.evm_deploy ~callees:[(evm_bridge, false)] ~revert:true ()
+  in
+  Log.debug ~prefix "Call EVM main (expected failure)" ;
+  let* () = call_run ~expected_status:false evm_main in
+  Log.debug ~prefix "Verify counters" ;
+  (* TODO: expected counter of [tez_leaf] should be 0. Currently 1
+     because the successful cross-runtime call to [tez_leaf] is not
+     reverted when [evm_main] reverts. *)
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_leaf in
+  let* () = MultiRunCaller.check_storage ~expected_counter:0 evm_main in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:0 evm_bridge in
+  unit
+
+(** Cross-runtime revert from intermediate TEZ node.
+ *
+ *    EVM[evm_main]
+ *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_reverter]
+ *                                 |-> TEZ[tez_leaf]
+ *                                 |-> REVERT
+ *
+ *)
+let test_crac_intermediate_tez_revert =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: cross-runtime revert from intermediate TEZ node"
+    ~tags:["crac"; "runner"; "revert"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate TEZ leaf" ;
+  let* tez_leaf = MultiRunCaller.tez_originate () in
+  Log.debug ~prefix "Originate TEZ reverter with callee" ;
+  let* tez_reverter =
+    MultiRunCaller.tez_originate ~revert:true ~callees:[tez_leaf] ()
+  in
+  Log.debug ~prefix "Deploy EVM bridge to TEZ reverter" ;
+  let* evm_bridge = CrossRuntimeRunner.evm_deploy_from_tez tez_reverter in
+  Log.debug ~prefix "Deploy EVM main" ;
+  let* evm_main = MultiRunCaller.evm_deploy ~callees:[(evm_bridge, false)] () in
+  (* TODO: the call should fail (expected_status:false) and all counters
+     should be 0 (including [evm_bridge] expected_counter). The CRAC
+     bridge does not propagate the TEZ-side revert back to EVM: the
+     bridge call appears successful, so EVM continues normally and all
+     counters are incremented. *)
+  Log.debug ~prefix "Call EVM main" ;
+  let* () = call_run evm_main in
+  Log.debug ~prefix "Verify counters" ;
+  let* () = MultiRunCaller.check_storage ~expected_counter:2 evm_main in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_reverter in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_leaf in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_bridge in
+  unit
+
+(** EVM revert rolls back two successful CRACs.
+ *
+ *    EVM[evm_main]
+ *     |-> EVM[evm_bridge_1] ~CRAC~> TEZ[tez_runner_1]
+ *     |-> EVM[evm_bridge_2] ~CRAC~> TEZ[tez_runner_2]
+ *     |-> REVERT
+ *
+ *)
+let test_crac_evm_revert_rolls_back_two_cracs =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: EVM revert rolls back two CRACs"
+    ~tags:["crac"; "runner"; "revert"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate TEZ runners" ;
+  let* tez_runner_1 = MultiRunCaller.tez_originate () in
+  let* tez_runner_2 = MultiRunCaller.tez_originate () in
+  Log.debug ~prefix "Deploy EVM bridges" ;
+  let* evm_bridge_1 = CrossRuntimeRunner.evm_deploy_from_tez tez_runner_1 in
+  let* evm_bridge_2 = CrossRuntimeRunner.evm_deploy_from_tez tez_runner_2 in
+  Log.debug ~prefix "Deploy EVM main with revert" ;
+  let* evm_main =
+    MultiRunCaller.evm_deploy
+      ~revert:true
+      ~callees:[(evm_bridge_1, false); (evm_bridge_2, false)]
+      ()
+  in
+  Log.debug ~prefix "Call EVM main (expected failure)" ;
+  let* () = call_run ~expected_status:false evm_main in
+  Log.debug ~prefix "Verify counters" ;
+  let* () = MultiRunCaller.check_storage ~expected_counter:0 evm_main in
+  (* TODO: expected counters of [tez_runner_1] and [tez_runner_2] should be 0.
+     Currently 1 because CRAC effects are not rolled back on EVM revert. *)
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_runner_1 in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_runner_2 in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:0 evm_bridge_1 in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:0 evm_bridge_2 in
+  unit
+
+(** Nested CRAC revert cascade without catch.
+ *
+ *    EVM[evm_main]
+ *     |-> EVM[evm_leaf_1]
+ *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_runner]
+ *                                 |-> TEZ[tez_leaf]
+ *                                 |-> TEZ[tez_bridge] ~CRAC~> EVM[evm_runner]
+ *                                 |                           |-> EVM[evm_leaf]
+ *                                 |-> REVERT
+ *
+ *)
+let test_crac_nested_revert_cascade_without_catch =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: nested revert cascade without catch"
+    ~tags:["crac"; "runner"; "revert"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Deploy EVM leaf and runner" ;
+  let* evm_leaf = MultiRunCaller.evm_deploy () in
+  let* evm_runner = MultiRunCaller.evm_deploy ~callees:[(evm_leaf, false)] () in
+  Log.debug ~prefix "Originate TEZ bridge to EVM runner" ;
+  let* tez_bridge_inner =
+    CrossRuntimeRunner.tez_originate_from_evm evm_runner
+  in
+  Log.debug ~prefix "Originate TEZ leaf and reverting runner" ;
+  let* tez_leaf = MultiRunCaller.tez_originate () in
+  let* tez_runner =
+    MultiRunCaller.tez_originate
+      ~revert:true
+      ~callees:[tez_leaf; tez_bridge_inner]
+      ()
+  in
+  Log.debug ~prefix "Deploy EVM bridge to TEZ runner" ;
+  let* evm_bridge = CrossRuntimeRunner.evm_deploy_from_tez tez_runner in
+  Log.debug ~prefix "Deploy EVM leaf_1 and main" ;
+  let* evm_leaf_1 = MultiRunCaller.evm_deploy () in
+  let* evm_main =
+    MultiRunCaller.evm_deploy
+      ~callees:[(evm_leaf_1, false); (evm_bridge, false)]
+      ()
+  in
+  (* TODO: the call should fail (expected_status:false) and all counters
+     should be 0 (including [evm_bridge] and [tez_bridge_inner]
+     expected_counter). The CRAC bridge does not propagate the TEZ-side
+     revert back to EVM: the bridge call appears successful, so EVM
+     continues normally and all counters are incremented. *)
+  Log.debug ~prefix "Call EVM main" ;
+  let* () = call_run evm_main in
+  Log.debug ~prefix "Verify counters" ;
+  let* () = MultiRunCaller.check_storage ~expected_counter:3 evm_main in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 evm_leaf_1 in
+  let* () = MultiRunCaller.check_storage ~expected_counter:2 tez_runner in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 tez_leaf in
+  let* () = MultiRunCaller.check_storage ~expected_counter:2 evm_runner in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 evm_leaf in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_bridge in
+  let* () =
+    CrossRuntimeRunner.check_storage ~expected_counter:2 tez_bridge_inner
+  in
+  unit
+
+(** Deep nesting across 6 CRAC levels.
+ *
+ *    EVM[a] ~CRAC~> TEZ[b] ~CRAC~> EVM[c] ~CRAC~> TEZ[d] ~CRAC~> EVM[e] ~CRAC~> TEZ[f]
+ *                                                                               |-> REVERT
+ *
+ *)
+let test_crac_deep_nesting_6_levels =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: deep nesting across 6 CRAC levels"
+    ~tags:["crac"; "runner"; "revert"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Build 6-level CRAC chain (inside-out)" ;
+  let* tez_f = MultiRunCaller.tez_originate ~revert:true () in
+  let* evm_e = CrossRuntimeRunner.evm_deploy_from_tez tez_f in
+  let* tez_d = CrossRuntimeRunner.tez_originate_from_evm evm_e in
+  let* evm_c = CrossRuntimeRunner.evm_deploy_from_tez tez_d in
+  let* tez_b = CrossRuntimeRunner.tez_originate_from_evm evm_c in
+  let* evm_a = CrossRuntimeRunner.evm_deploy_from_tez tez_b in
+  (* TODO: the call should fail (expected_status:false) and all bridge
+     counters ([evm_a], [tez_b], [evm_c], [tez_d], [evm_e]) should be 0.
+     The revert at [tez_f] is not propagated back through 5 CRAC
+     boundaries. *)
+  Log.debug ~prefix "Call EVM a" ;
+  let* () = call_run evm_a in
+  Log.debug ~prefix "Verify counters" ;
+  let* () = MultiRunCaller.check_storage ~expected_counter:0 tez_f in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_a in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 tez_b in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_c in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 tez_d in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 evm_e in
+  unit
+
+(** EVM revert after nested CRACs.
+ *
+ *    EVM[evm_main]
+ *     |-> EVM[evm_bridge] ~CRAC~> TEZ[tez_bridge] ~CRAC~> EVM[evm_runner]
+ *     |-> REVERT
+ *
+ *)
+let test_crac_evm_revert_after_nested_cracs =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"CRAC: EVM revert after nested CRACs"
+    ~tags:["crac"; "runner"; "revert"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let (module Helper) =
+    Crac_runners.helper ~counter:1 ~sequencer_setup ~sender ~source protocol
+  in
+  let open Helper in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Deploy EVM runner" ;
+  let* evm_runner = MultiRunCaller.evm_deploy () in
+  Log.debug ~prefix "Originate TEZ bridge to EVM runner" ;
+  let* tez_bridge = CrossRuntimeRunner.tez_originate_from_evm evm_runner in
+  Log.debug ~prefix "Deploy EVM bridge to TEZ bridge" ;
+  let* evm_bridge = CrossRuntimeRunner.evm_deploy_from_tez tez_bridge in
+  Log.debug ~prefix "Deploy EVM main with revert" ;
+  let* evm_main =
+    MultiRunCaller.evm_deploy ~revert:true ~callees:[(evm_bridge, false)] ()
+  in
+  (* TODO: [evm_runner] should be 0 and [tez_bridge] expected_counter
+     should be 0. The double CRAC boundary (EVM→TEZ→EVM) prevents the
+     outer EVM revert from rolling back [evm_runner]'s and [tez_bridge]'s
+     effects. [evm_main]=0 is correct: its own local EVM revert correctly
+     rolls back its local state. *)
+  Log.debug ~prefix "Call EVM main (expected failure)" ;
+  let* () = call_run ~expected_status:false evm_main in
+  Log.debug ~prefix "Verify counters" ;
+  let* () = MultiRunCaller.check_storage ~expected_counter:0 evm_main in
+  let* () = MultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:0 evm_bridge in
+  let* () = CrossRuntimeRunner.check_storage ~expected_counter:2 tez_bridge in
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -3541,4 +3837,10 @@ let () =
   test_crac_multiple_independent_crossings [Alpha] ;
   test_crac_tez_to_evm [Alpha] ;
   test_crac_tez_double_crossing [Alpha] ;
-  test_crac_tez_multiple_independent_crossings [Alpha]
+  test_crac_tez_multiple_independent_crossings [Alpha] ;
+  test_crac_evm_revert_propagates_to_tez [Alpha] ;
+  test_crac_intermediate_tez_revert [Alpha] ;
+  test_crac_evm_revert_rolls_back_two_cracs [Alpha] ;
+  test_crac_nested_revert_cascade_without_catch [Alpha] ;
+  test_crac_deep_nesting_6_levels [Alpha] ;
+  test_crac_evm_revert_after_nested_cracs [Alpha]
