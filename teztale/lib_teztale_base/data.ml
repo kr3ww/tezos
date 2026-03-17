@@ -467,4 +467,46 @@ module Dal = struct
          (req "slot_coverages" (list slot_coverage_encoding)))
 
   let dal_coverage_list_encoding = Data_encoding.list dal_coverage_encoding
+
+  type slot_attestation = {slot_index : int; attestation_lag : int}
+
+  type delegate_attestation = {
+    delegate : Tezos_crypto.Signature.public_key_hash;
+    attested_slots : slot_attestation list;
+  }
+
+  type attested_slots_at_level = {
+    published_level : int32;
+    delegate_attestations : delegate_attestation list;
+  }
+
+  let slot_attestation_encoding =
+    let open Data_encoding in
+    conv
+      (fun {slot_index; attestation_lag} -> (slot_index, attestation_lag))
+      (fun (slot_index, attestation_lag) -> {slot_index; attestation_lag})
+      (obj2 (req "slot_index" int31) (req "attestation_lag" int31))
+
+  let delegate_attestation_encoding =
+    let open Data_encoding in
+    conv
+      (fun {delegate; attested_slots} -> (delegate, attested_slots))
+      (fun (delegate, attested_slots) -> {delegate; attested_slots})
+      (obj2
+         (req "delegate" Tezos_crypto.Signature.Public_key_hash.encoding)
+         (req "attested_slots" (list slot_attestation_encoding)))
+
+  let attested_slots_at_level_encoding =
+    let open Data_encoding in
+    conv
+      (fun {published_level; delegate_attestations} ->
+        (published_level, delegate_attestations))
+      (fun (published_level, delegate_attestations) ->
+        {published_level; delegate_attestations})
+      (obj2
+         (req "published_level" int32)
+         (req "delegate_attestations" (list delegate_attestation_encoding)))
+
+  let attested_slots_list_encoding =
+    Data_encoding.list attested_slots_at_level_encoding
 end

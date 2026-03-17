@@ -299,15 +299,24 @@ let get_dal_coverage ~logger conf db_pool boundaries =
   let group_by_level rows =
     List.fold_left
       (fun acc (level, slot_index, shard_count) ->
-        let slot = Lib_teztale_base.Data.Dal.{slot_index; shard_count} in
+        let slot_coverage =
+          Lib_teztale_base.Data.Dal.{slot_index; shard_count}
+        in
         match acc with
-        | Lib_teztale_base.Data.Dal.{level = l; slot_coverages} :: rest
-          when Int32.equal l level ->
-            {level = l; slot_coverages = slot_coverages @ [slot]} :: rest
-        | _ -> {level; slot_coverages = [slot]} :: acc)
+        | Lib_teztale_base.Data.Dal.{level = current_level; slot_coverages}
+          :: other_levels
+          when Int32.equal current_level level ->
+            {
+              level = current_level;
+              slot_coverages = slot_coverage :: slot_coverages;
+            }
+            :: other_levels
+        | _ -> {level; slot_coverages = [slot_coverage]} :: acc)
       []
       rows
-    |> List.rev
+    |> List.rev_map (fun level ->
+           Lib_teztale_base.Data.Dal.
+             {level with slot_coverages = List.rev level.slot_coverages})
   in
   with_caqti_error
     ~logger
@@ -320,6 +329,97 @@ let get_dal_coverage ~logger conf db_pool boundaries =
       reply_public_json
         Lib_teztale_base.Data.Dal.dal_coverage_list_encoding
         (group_by_level (List.rev rows)))
+
+let get_dal_attested_slots ~logger conf db_pool boundaries =
+  let query =
+    Caqti_request.Infix.(
+      Caqti_type.(t2 int32 int32)
+      ->* Caqti_type.(
+            t2 (t2 int32 Sql_requests.Type.public_key_hash) (t2 int int)))
+      "SELECT (o.level - das.attestation_lag) as published_level,\n\
+      \  d.address, das.slot_index, das.attestation_lag\n\
+      \  FROM dal_attested_slots das\n\
+      \  JOIN operations o ON das.operation = o.id\n\
+      \  JOIN delegates d ON d.id = das.delegate\n\
+      \  WHERE (o.level - das.attestation_lag) >= ?\n\
+      \    AND (o.level - das.attestation_lag) <= ?\n\
+      \  GROUP BY published_level, d.address,\n\
+      \    das.slot_index, das.attestation_lag\n\
+      \  ORDER BY published_level, d.address,\n\
+      \    das.slot_index, das.attestation_lag"
+  in
+  let group_row ((published_level, delegate), (slot_index, attestation_lag)) acc
+      =
+    let open Lib_teztale_base.Data.Dal in
+    let slot_attestation = {slot_index; attestation_lag} in
+    match acc with
+    | {
+        published_level = current_level;
+        delegate_attestations =
+          current_delegate_attestation :: other_delegate_attestations;
+      }
+      :: other_levels
+      when Int32.equal current_level published_level -> (
+        match current_delegate_attestation with
+        | {delegate = current_delegate; _}
+          when Tezos_crypto.Signature.Public_key_hash.equal
+                 current_delegate
+                 delegate ->
+            {
+              published_level = current_level;
+              delegate_attestations =
+                {
+                  current_delegate_attestation with
+                  attested_slots =
+                    slot_attestation
+                    :: current_delegate_attestation.attested_slots;
+                }
+                :: other_delegate_attestations;
+            }
+            :: other_levels
+        | _ ->
+            {
+              published_level = current_level;
+              delegate_attestations =
+                {delegate; attested_slots = [slot_attestation]}
+                :: current_delegate_attestation :: other_delegate_attestations;
+            }
+            :: other_levels)
+    | _ ->
+        {
+          published_level;
+          delegate_attestations =
+            [{delegate; attested_slots = [slot_attestation]}];
+        }
+        :: acc
+  in
+  let reverse_grouped_rows =
+    List.rev_map (fun level ->
+        Lib_teztale_base.Data.Dal.
+          {
+            level with
+            delegate_attestations =
+              List.rev_map
+                (fun delegate_attestation ->
+                  {
+                    delegate_attestation with
+                    attested_slots =
+                      List.rev delegate_attestation.attested_slots;
+                  })
+                level.delegate_attestations;
+          })
+  in
+  with_caqti_error
+    ~logger
+    (Caqti_lwt_unix.Pool.use
+       (fun (module Db : Caqti_lwt.CONNECTION) ->
+         maybe_with_metrics conf "select_dal_attested_slots" @@ fun () ->
+         Db.fold query group_row boundaries [])
+       db_pool)
+    (fun rows ->
+      reply_public_json
+        Lib_teztale_base.Data.Dal.attested_slots_list_encoding
+        (reverse_grouped_rows rows))
 
 let get_head ~logger conf db_pool =
   let query =
@@ -1165,7 +1265,9 @@ let dal_shards_callback ~logger conf db_pool g shard_assignments =
         let* () =
           let delegates =
             List.map
-              (fun Lib_teztale_base.Data.Dal.{delegate; _} -> delegate)
+              (fun (shard_assignment :
+                     Lib_teztale_base.Data.Dal.shard_assignment)
+                 -> shard_assignment.delegate)
               shard_assignments
           in
           may_insert_delegates (module Db) conf delegates
@@ -1231,6 +1333,8 @@ let extract_boundaries g =
       Get the list of (level, round, baker).
   - /<LEVEL_MIN>-<LEVEL_MAX>/dal_shard_coverage.json
       Get number of attested DAL shards per attested slot for a range of levels.
+  - /<LEVEL_MIN>-<LEVEL_MAX>/dal_attested_slots.json
+      Get per-delegate DAL slot attestations grouped by published level.
   - /head.json
       Get the highest level recorded in database.
   - /metrics
@@ -1414,6 +1518,26 @@ let routes :
               in
               Cohttp_lwt_unix.Server.respond_error ~body ()
             else get_dal_coverage ~logger conf db_pool (min, max)) );
+    ( Re.seq
+        [
+          Re.str "/";
+          Re.group (Re.rep1 Re.digit);
+          Re.str "-";
+          Re.group (Re.rep1 Re.digit);
+          Re.str "/dal_attested_slots.json";
+        ],
+      fun g ~logger ~conf ~admins:_ ~users:_ db_pool _header meth _body ->
+        get_only_endpoint meth (fun () ->
+            let min, max = extract_boundaries g in
+            let range_size = Int32.succ (Int32.sub max min) in
+            if min > max || range_size > conf.Config.max_batch_size then
+              let body =
+                Printf.sprintf
+                  "Invalid level range. Maximum allowed range: %ld."
+                  conf.Config.max_batch_size
+              in
+              Cohttp_lwt_unix.Server.respond_error ~body ()
+            else get_dal_attested_slots ~logger conf db_pool (min, max)) );
     ( Re.str "/head.json",
       fun _g ~logger ~conf ~admins:_ ~users:_ db_pool _header _meth _body ->
         get_head conf ~logger db_pool );
