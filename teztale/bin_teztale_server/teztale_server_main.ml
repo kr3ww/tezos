@@ -281,6 +281,46 @@ let get_missing_data ~logger ~conf db_pool boundaries =
                bool))
         list)
 
+let get_dal_coverage ~logger conf db_pool boundaries =
+  let query =
+    Caqti_request.Infix.(
+      Caqti_type.(t2 int32 int32) ->* Caqti_type.(t3 int32 int int))
+      "SELECT o.level, das.slot_index,\n\
+      \  COUNT(DISTINCT dsa.shard_index) as shard_count\n\
+      \  FROM dal_attested_slots das\n\
+      \  JOIN operations o ON das.operation = o.id\n\
+      \  JOIN endorsing_rights er\n\
+      \    ON er.level = o.level AND er.delegate = das.delegate\n\
+      \  JOIN dal_shard_assignments dsa ON dsa.endorsing_right = er.id\n\
+      \  WHERE o.level >= ? AND o.level <= ?\n\
+      \  GROUP BY o.level, das.slot_index\n\
+      \  ORDER BY o.level, das.slot_index"
+  in
+  let group_by_level rows =
+    List.fold_left
+      (fun acc (level, slot_index, shard_count) ->
+        let slot = Lib_teztale_base.Data.Dal.{slot_index; shard_count} in
+        match acc with
+        | Lib_teztale_base.Data.Dal.{level = l; slot_coverages} :: rest
+          when Int32.equal l level ->
+            {level = l; slot_coverages = slot_coverages @ [slot]} :: rest
+        | _ -> {level; slot_coverages = [slot]} :: acc)
+      []
+      rows
+    |> List.rev
+  in
+  with_caqti_error
+    ~logger
+    (Caqti_lwt_unix.Pool.use
+       (fun (module Db : Caqti_lwt.CONNECTION) ->
+         maybe_with_metrics conf "select_dal_shard_coverage" @@ fun () ->
+         Db.fold query (fun row acc -> row :: acc) boundaries [])
+       db_pool)
+    (fun rows ->
+      reply_public_json
+        Lib_teztale_base.Data.Dal.dal_coverage_list_encoding
+        (group_by_level (List.rev rows)))
+
 let get_head ~logger conf db_pool =
   let query =
     Caqti_request.Infix.(Caqti_type.(unit ->? int32))
@@ -1189,6 +1229,8 @@ let extract_boundaries g =
       Get the list of (level, round) available in database.
   - /missing.json
       Get the list of (level, round, baker).
+  - /<LEVEL_MIN>-<LEVEL_MAX>/dal_shard_coverage.json
+      Get number of attested DAL shards per attested slot for a range of levels.
   - /head.json
       Get the highest level recorded in database.
   - /metrics
@@ -1352,6 +1394,26 @@ let routes :
       fun g ~logger ~conf ~admins:_ ~users:_ db_pool _header _meth _body ->
         let boundaries = extract_boundaries g in
         get_missing_data ~logger ~conf db_pool boundaries );
+    ( Re.seq
+        [
+          Re.str "/";
+          Re.group (Re.rep1 Re.digit);
+          Re.str "-";
+          Re.group (Re.rep1 Re.digit);
+          Re.str "/dal_shard_coverage.json";
+        ],
+      fun g ~logger ~conf ~admins:_ ~users:_ db_pool _header meth _body ->
+        get_only_endpoint meth (fun () ->
+            let min, max = extract_boundaries g in
+            let range_size = Int32.succ (Int32.sub max min) in
+            if min > max || range_size > conf.Config.max_batch_size then
+              let body =
+                Printf.sprintf
+                  "Invalid level range. Maximum allowed range: %ld."
+                  conf.Config.max_batch_size
+              in
+              Cohttp_lwt_unix.Server.respond_error ~body ()
+            else get_dal_coverage ~logger conf db_pool (min, max)) );
     ( Re.str "/head.json",
       fun _g ~logger ~conf ~admins:_ ~users:_ db_pool _header _meth _body ->
         get_head conf ~logger db_pool );

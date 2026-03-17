@@ -445,4 +445,26 @@ module Dal = struct
          (dft "assigned_shard_indices" (list int16) []))
 
   let shard_assignments_encoding = Data_encoding.list shard_assignment_encoding
+
+  type slot_coverage = {slot_index : int; shard_count : int}
+
+  type dal_coverage = {level : int32; slot_coverages : slot_coverage list}
+
+  let slot_coverage_encoding =
+    let open Data_encoding in
+    conv
+      (fun {slot_index; shard_count} -> (slot_index, shard_count))
+      (fun (slot_index, shard_count) -> {slot_index; shard_count})
+      (obj2 (req "slot_index" int31) (req "shard_count" int31))
+
+  let dal_coverage_encoding =
+    let open Data_encoding in
+    conv
+      (fun {level; slot_coverages} -> (level, slot_coverages))
+      (fun (level, slot_coverages) -> {level; slot_coverages})
+      (obj2
+         (req "level" int32)
+         (req "slot_coverages" (list slot_coverage_encoding)))
+
+  let dal_coverage_list_encoding = Data_encoding.list dal_coverage_encoding
 end
