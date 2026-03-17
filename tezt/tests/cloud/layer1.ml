@@ -1493,6 +1493,58 @@ let register (module Cli : Scenarios_cli.Layer1) =
     | None -> false
     | Some termination_level -> level >= termination_level
   in
+  (* [may_log_context_size] logs the size of the Irmin suffix files in
+     the node's context directory and pushes it as a Prometheus metric.
+     Uses [stat] on individual files (instant) rather than [du] on the
+     whole directory (slow over SSH). The suffix files (store.*.suffix)
+     are where context data accumulates at each level. Runs at every
+     level when migration is configured. *)
+  let may_log_context_size level =
+    match migration_level with
+    | Some _migration_level ->
+        Lwt.catch
+          (fun () ->
+            let node = t.bootstrap.node in
+            let runner = Node.runner node in
+            let context_dir = Node.data_dir node // "context" in
+            (* List suffix files and sum their sizes using stat.
+               Suffix files are named store.N.suffix where N is the
+               chunk index. This is much faster than du -sb over SSH. *)
+            let* output =
+              Process.spawn
+                ?runner
+                "sh"
+                [ "-c";
+                  sf
+                    "stat -c '%%s' %s/store.*.suffix 2>/dev/null | \
+                     awk '{s+=$1} END {print s}'"
+                    context_dir ]
+              |> Process.check_and_read_stdout
+            in
+            let size_str = String.trim output in
+            Log.info
+              "Context size at level %d: %s bytes (suffix files)"
+              level
+              size_str ;
+            (match float_of_string_opt size_str with
+            | Some size_bytes ->
+                Cloud.push_metric
+                  t.cloud
+                  ~help:"Context suffix files size in bytes"
+                  ~typ:`Gauge
+                  ~labels:[]
+                  ~name:"tezt_context_size_bytes"
+                  size_bytes
+            | None -> ()) ;
+            Lwt.return_unit)
+          (fun exn ->
+            Log.warn
+              "Context size check at level %d: %s"
+              level
+              (Printexc.to_string exn) ;
+            Lwt.return_unit)
+    | _ -> Lwt.return_unit
+  in
   (* [may_check_lost_dal_rewards] checks for lost DAL attesting rewards at
      cycle boundaries after migration. At each post-migration level, it
      fetches the block metadata and checks [cycle_position]: when a new
@@ -1618,6 +1670,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
              Lwt.return_unit
            else may_produce_slot t migration_level level
          in
+         let* () = may_log_context_size level in
          let* () = may_check_lost_dal_rewards level in
          loop state_opt stresstesting_started with_producers level
      in
