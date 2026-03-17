@@ -1,0 +1,15 @@
+# Rocq build artifacts
+theories/*.vo
+theories/*.vok
+theories/*.vos
+theories/*.glob
+theories/.*.aux
+
+# Rocq makefile internals
+.Makefile.coq.d
+Makefile.coq
+Makefile.coq.conf
+
+# Proof caches
+.lia.cache
+.nia.cache
