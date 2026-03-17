@@ -6,6 +6,7 @@ open! Bigarray
 
 type registry
 type registry_prove
+type proof
 type invalid_argument_error = Key_not_found | Key_too_long | Offset_too_large | Database_index_out_of_bounds | Registry_resize_too_large
 external octez_riscv_durable_in_memory_registry_new: unit -> registry = "octez_riscv_durable_in_memory_registry_new"
 external octez_riscv_durable_in_memory_registry_hash: registry -> bytes = "octez_riscv_durable_in_memory_registry_hash"
@@ -34,3 +35,8 @@ external octez_riscv_durable_in_memory_database_delete: registry -> int64 -> byt
 external octez_riscv_durable_in_memory_database_delete_prove: registry_prove -> int64 -> bytes -> (unit, invalid_argument_error) result = "octez_riscv_durable_in_memory_database_delete_prove"
 external octez_riscv_durable_in_memory_database_hash: registry -> int64 -> (bytes, invalid_argument_error) result = "octez_riscv_durable_in_memory_database_hash"
 external octez_riscv_durable_in_memory_database_hash_prove: registry_prove -> int64 -> (bytes, invalid_argument_error) result = "octez_riscv_durable_in_memory_database_hash_prove"
+external octez_riscv_durable_in_memory_start_proof: registry -> registry_prove = "octez_riscv_durable_in_memory_start_proof"
+external octez_riscv_durable_in_memory_produce_proof: registry_prove -> proof = "octez_riscv_durable_in_memory_produce_proof"
+external octez_riscv_durable_in_memory_proof_start_state: proof -> bytes = "octez_riscv_durable_in_memory_proof_start_state"
+external octez_riscv_durable_in_memory_proof_stop_state: proof -> bytes = "octez_riscv_durable_in_memory_proof_stop_state"
+external octez_riscv_durable_in_memory_serialise_proof: proof -> bytes = "octez_riscv_durable_in_memory_serialise_proof"
