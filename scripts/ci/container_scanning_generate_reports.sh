@@ -21,3 +21,10 @@ time trivy image --exit-code 0 --format template --template "@/contrib/gitlab.tp
 
 # Prints full report
 time trivy image --exit-code 0 "$FULL_IMAGE_NAME"
+
+# Generate cosign-vuln predicate for attestation if requested
+if [ -n "${VULN_PREDICATE:-}" ]; then
+  echo "==> Generating cosign-vuln predicate"
+  time trivy image --exit-code 0 --format cosign-vuln \
+    --output "$CI_PROJECT_DIR/$VULN_PREDICATE" "$FULL_IMAGE_NAME"
+fi
