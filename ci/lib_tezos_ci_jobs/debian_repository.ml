@@ -314,7 +314,8 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              "24.04"
              Tezos_ci.Images.Base_images.debian_version)
         [
-          "./scripts/ci/systemd-packages-test.sh \
+          "apk --no-cache add screen procps bash";
+          "./scripts/packaging/tests/systemd-docker-test.sh \
            scripts/packaging/tests/deb/install-bin-deb.sh \
            images/packages/debian-systemd-tests.Dockerfile";
         ];
@@ -329,7 +330,8 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              "22.04"
              Tezos_ci.Images.Base_images.debian_version)
         [
-          "./scripts/ci/systemd-packages-test.sh \
+          "apk --no-cache add screen procps bash";
+          "./scripts/packaging/tests/systemd-docker-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
            images/packages/debian-systemd-tests.Dockerfile";
         ];
@@ -344,6 +346,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              "24.04"
              Tezos_ci.Images.Base_images.debian_version)
         [
+          "apk --no-cache add screen procps bash";
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
            images/packages/debian-systemd-tests.Dockerfile";

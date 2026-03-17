@@ -555,7 +555,8 @@ oc.install_bin_ubuntu_24_04_systemd:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
+  - apk --no-cache add screen procps bash
+  - ./scripts/packaging/tests/systemd-docker-test.sh scripts/packaging/tests/deb/install-bin-deb.sh
     images/packages/debian-systemd-tests.Dockerfile
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
@@ -585,7 +586,8 @@ oc.upgrade_bin_ubuntu_22_04_systemd:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
+  - apk --no-cache add screen procps bash
+  - ./scripts/packaging/tests/systemd-docker-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
     images/packages/debian-systemd-tests.Dockerfile
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
@@ -615,6 +617,7 @@ oc.upgrade_bin_ubuntu_24_04_systemd:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
+  - apk --no-cache add screen procps bash
   - ./scripts/ci/systemd-packages-test.sh scripts/packaging/tests/deb/upgrade-systemd-test.sh
     images/packages/debian-systemd-tests.Dockerfile
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
