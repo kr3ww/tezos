@@ -1493,6 +1493,70 @@ let register (module Cli : Scenarios_cli.Layer1) =
     | None -> false
     | Some termination_level -> level >= termination_level
   in
+  (* [may_check_lost_dal_rewards] checks for lost DAL attesting rewards at
+     cycle boundaries after migration. At each post-migration level, it
+     fetches the block metadata and checks [cycle_position]: when a new
+     cycle starts ([cycle_position = 0]), it inspects the previous block's
+     [balance_updates] for any "lost DAL attesting rewards" entries. Found
+     entries are logged as warnings. Errors are caught so the experiment
+     is never interrupted. *)
+  let may_check_lost_dal_rewards level =
+    match migration_level with
+    | Some migration_level when level > migration_level ->
+        Lwt.catch
+          (fun () ->
+            let endpoint = Node.as_rpc_endpoint t.bootstrap.node in
+            let block = string_of_int level in
+            let* metadata =
+              RPC_core.call endpoint
+              @@ RPC.get_chain_block_metadata_raw ~block ()
+            in
+            let cycle_position =
+              JSON.(metadata |-> "level_info" |-> "cycle_position" |> as_int)
+            in
+            if cycle_position = 0 then (
+              let prev_block = string_of_int (level - 1) in
+              let* prev_metadata =
+                RPC_core.call endpoint
+                @@ RPC.get_chain_block_metadata_raw ~block:prev_block ()
+              in
+              let balance_updates =
+                JSON.(prev_metadata |-> "balance_updates" |> as_list)
+              in
+              let lost =
+                List.filter_map
+                  (fun bu ->
+                    match JSON.(bu |-> "category" |> as_string_opt) with
+                    | Some c when String.equal c "lost DAL attesting rewards" ->
+                        Some
+                          ( JSON.(bu |-> "delegate" |> as_string),
+                            JSON.(bu |-> "change" |> as_int) )
+                    | _ -> None)
+                  balance_updates
+              in
+              if List.is_empty lost then
+                Log.info
+                  "No lost DAL rewards at end of cycle (level %d)."
+                  (level - 1)
+              else
+                Log.warn
+                  "Lost DAL rewards at end of cycle (level %d): %s"
+                  (level - 1)
+                  (String.concat
+                     ", "
+                     (List.map
+                        (fun (d, c) -> Format.sprintf "%s lost %d mutez" d c)
+                        lost)) ;
+              Lwt.return_unit)
+            else Lwt.return_unit)
+          (fun exn ->
+            Log.warn
+              "DAL reward check at level %d: %s"
+              level
+              (Printexc.to_string exn) ;
+            Lwt.return_unit)
+    | _ -> Lwt.return_unit
+  in
   let may_start_stresstesting t stresstesting_started migration_level level =
     if stresstesting_started then Lwt.return_true
     else
@@ -1554,6 +1618,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
              Lwt.return_unit
            else may_produce_slot t migration_level level
          in
+         let* () = may_check_lost_dal_rewards level in
          loop state_opt stresstesting_started with_producers level
      in
      loop
