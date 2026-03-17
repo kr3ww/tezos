@@ -81,16 +81,11 @@ pub const TEZLINK_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tezl
 /// This path is under ETHERLINK_SAFE_STORAGE_ROOT_PATH so it's included in SafeStorage transactions.
 pub const TEZOS_BLOCKS_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/tezlink");
 
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Default)]
 pub enum ChainFamily {
+    #[default]
     Evm,
     Michelson,
-}
-
-impl Default for ChainFamily {
-    fn default() -> Self {
-        Self::Evm
-    }
 }
 
 impl From<String> for ChainFamily {
@@ -345,7 +340,7 @@ pub trait ChainConfigTrait: Debug {
 
     fn get_chain_family(&self) -> ChainFamily;
 
-    fn storage_root_paths(&self) -> Vec<RefPath>;
+    fn storage_root_paths(&self) -> Vec<RefPath<'_>>;
 
     fn constants(
         &self,
@@ -751,7 +746,7 @@ impl ChainConfigTrait for EvmChainConfig {
         start_simulation_mode(host, registry, &self.spec_id)
     }
 
-    fn storage_root_paths(&self) -> Vec<RefPath> {
+    fn storage_root_paths(&self) -> Vec<RefPath<'_>> {
         if self.enable_tezos_runtime() {
             vec![
                 ETHERLINK_SAFE_STORAGE_ROOT_PATH,
@@ -1366,7 +1361,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         Ok(())
     }
 
-    fn storage_root_paths(&self) -> Vec<RefPath> {
+    fn storage_root_paths(&self) -> Vec<RefPath<'_>> {
         vec![
             TEZLINK_SAFE_STORAGE_ROOT_PATH,
             ETHERLINK_SAFE_STORAGE_ROOT_PATH,

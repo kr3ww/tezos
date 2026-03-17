@@ -43,7 +43,7 @@ impl Key {
 
     /// Create a key from raw bytes.
     ///
-    /// Returns an error if `key` fails validation (see [`Key::check_bytes`] for rules).
+    /// Returns an error if `key` fails validation.
     pub fn from_bytes(key: &[u8]) -> Result<&Self, KeyError> {
         Self::check_bytes(key)?;
         // SAFETY: `Key` is `repr(transparent)` over `[u8]`, so `&[u8]` can be safely transmuted to `&Key`.
@@ -86,8 +86,7 @@ impl Name {
 
     /// Create a name from a string slice.
     ///
-    /// Returns an error if `name` fails validation (see [`Name::check_bytes`] for rules
-    /// when the `irmin-compat` feature is enabled).
+    /// Returns an error if `name` fails validation.
     pub fn from_slice(name: &str) -> Result<&Self, NameError> {
         Self::check_bytes(name.as_bytes())?;
         // SAFETY: `Name` is `repr(transparent)` over `str`, so `&str` can be safely transmuted to `&Name`.
@@ -96,8 +95,7 @@ impl Name {
 
     /// Create a name from a static string. Should only be used to create constant names.
     ///
-    /// Panics if the name fails validation (see [`Name::check_bytes`] for rules
-    /// when the `irmin-compat` feature is enabled).
+    /// Panics if the name fails validation.
     pub const fn from_static_str(name: &'static str) -> &'static Self {
         assert!(Self::check_bytes(name.as_bytes()).is_ok(), "Invalid name");
         // SAFETY: `Name` is `repr(transparent)` over `str`, so `&str` can be safely transmuted to `&Name`.
