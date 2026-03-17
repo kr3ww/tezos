@@ -78,4 +78,5 @@ let error_name = function
   | Clst_model.ErrFA2TokenUndefined -> "ErrFA2TokenUndefined"
   | Clst_model.ErrFA2NotOperator -> "ErrFA2NotOperator"
   | Clst_model.ErrFA2InsufficientBalance -> "ErrFA2InsufficientBalance"
+  | Clst_model.ErrFA2InsufficientAllowance -> "ErrFA2InsufficientAllowance"
   | Clst_model.ErrTotalSupplyUnderflow -> "ErrTotalSupplyUnderflow"

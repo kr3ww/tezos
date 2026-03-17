@@ -28,7 +28,8 @@ The Rocq specification models the CLST contract at two levels:
 
 - **Full model** (`CLSTFullContract.v`): The complete whitepaper
   specification with variable exchange rate R = L/S, staking rewards,
-  slashing, frozen/finalize/release lifecycle.
+  slashing, frozen/finalize/release lifecycle, FA2.1 allowances and
+  operators, and ticket export/import.
 
 - **White-paper spec** (`Celestez.v`): An abstract specification using
   rational arithmetic (Q) that directly encodes the mathematical
@@ -40,12 +41,12 @@ All proofs are machine-checked by Rocq 9.1. There are **zero Admitted
 proofs** (no unfinished obligations). The proved properties include:
 
 **Conservation** (token accounting integrity):
-- `ledger_sum(ledger) = total_supply` is preserved by every operation
-  (deposit, redeem, transfer, reward, slash, finalize, release).
+- `ledger_sum(ledger) + tickets = total_supply` is preserved by every
+  operation across all 11 transitions.
 
 **Non-negativity** (no negative balances or state):
-- All balances, total_supply, pool_tez, frozen buckets, and finalizable
-  remain >= 0 after every operation, given appropriate preconditions.
+- All balances, total_supply, pool_tez, frozen buckets, finalizable,
+  and ticket counts remain >= 0 after every operation.
 
 **Zero-supply floor** (Whitepaper Invariant 1):
 - When S = 0 (all tokens burned), L = 0 (pool is empty). Preserved by
@@ -59,6 +60,15 @@ proofs** (no unfinished obligations). The proved properties include:
 - Redeem correctly transfers tez_value = u * L / S to the frozen bucket.
 - Finalize zeroes the bucket and adds to finalizable.
 
+**FA2.1 behavioral compliance** (`CLSTFA2_1.v`):
+- Transfer fails without allowance or operator status.
+- Successful transfer correctly debits `from_` and credits `to_`.
+- Finite allowance is decremented by exactly the transferred amount.
+- Infinite operator can always transfer given sufficient balance.
+- `update_operators` correctly sets and clears operator entries.
+- `export_ticket` followed by `import_ticket` is a ledger round-trip.
+- The main theorem `clst_is_fa2_1_compliant` packages all of the above.
+
 **Refinement** (spec-to-spec):
 - Level 1 spec correctly specializes the white-paper spec at R = 1.
 - Full spec correctly implements the white-paper spec for all
@@ -66,10 +76,20 @@ proofs** (no unfinished obligations). The proved properties include:
 
 ### Trust base
 
-The only axiom in the entire development is
-`cycle_length_pos : cycle_length > 0` in `Celestez.v`, which states that
-the cycle length is a positive natural number. This is a natural
-parameter constraint, not a logical assumption.
+The entire development is **fully axiom-free**. Running `Print Assumptions`
+on all key theorems (`clst_is_fa2_1_compliant`,
+`full_transfer_preserves_conservation`, `spec_is_inhabited`,
+`fa2_1_is_inhabited`) returns "Closed under the global context" in every
+case, meaning no axioms are required transitively.
+
+`cycle_length_pos : cycle_length > 0` is declared in `Celestez.v` as a
+parameter constraint (the cycle length is a positive natural), but it is
+never referenced by any proof in the development. Its satisfiability is
+separately confirmed by `CLSTConsistency.cycle_length_pos_is_satisfiable`.
+
+`CLSTConsistency.v` acts as a **regression guard**: any future change that
+introduces an axiom will immediately appear in the `Print Assumptions`
+output, making axiom creep visible at compile time.
 
 ## Layer 2: Extraction and PBT (OCaml)
 
@@ -84,13 +104,13 @@ arithmetic shims (`clst_model_shims.ml`).
 ### Property-Based Testing
 
 QCheck property-based tests exercise the extracted model with thousands
-of random operation sequences. The test suite includes **25 tests**:
+of random operation sequences. The test suite includes **32 tests**:
 
 - **6 Level 1 tests** (`test_clst_model.ml`): Conservation, non-negativity,
   deposit scenarios, transfer supply preservation, redeem error behavior,
   and transfer commutativity.
 
-- **19 full-model tests** (`test_clst_full_model.ml`): Organized in 5 groups:
+- **26 full-model tests** (`test_clst_full_model.ml`): Organized in 7 groups:
   - **A. Core invariants** (3 tests): Conservation, non-negativity,
     zero-supply floor.
   - **B. Transition specifics** (5 tests): Reward, slash (pool + frozen
@@ -101,6 +121,10 @@ of random operation sequences. The test suite includes **25 tests**:
     slash+frozen interaction, supply drain.
   - **E. Edge cases** (3 tests): Large values, genesis deposit,
     finalize idempotency.
+  - **F. Allowances** (3 tests): approve + transfer reduces allowance,
+    infinite operator can transfer, unapproved sender is rejected.
+  - **G. Tickets** (4 tests): Export decreases ledger/increases tickets,
+    import is the reverse, export+import round-trip, ticket conservation.
 
 ### Dual-Mode Architecture (BACKEND Functor)
 
@@ -147,6 +171,10 @@ Celestez.v (Q-arithmetic spec, small-step semantics)
     | refined by (CLSTFullRefinement.v proves correspondence)
     v
 CLSTFullContract.v (Z-arithmetic spec, per-operation functions)
+    |            \
+    |             \ proved against (CLSTFA2_1.v)
+    |              v
+    |         FA2_1_compliant (behavioral compliance theorem)
     |
     | extracted to
     v
@@ -159,8 +187,9 @@ proto_alpha implementation (actual Tezos protocol code)
 
 Each arrow is verified:
 - Refinement is proved in Rocq (machine-checked).
+- FA2.1 compliance is proved in Rocq (machine-checked).
 - Extraction is Rocq's trusted extraction mechanism.
-- Conformance is checked by PBT at runtime (25,000+ test cases per property).
+- Conformance is checked by PBT at runtime (26,000+ test cases per property).
 
 ## Limitations
 

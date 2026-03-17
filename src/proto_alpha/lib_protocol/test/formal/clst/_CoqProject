@@ -9,6 +9,8 @@ theories/CLSTRefinement.v
 theories/CLSTFullTypes.v
 theories/CLSTFullContract.v
 theories/CLSTFullProofs.v
+theories/CLSTFA2_1.v
+theories/CLSTConsistency.v
 theories/CLSTFullRefinement.v
 theories/CLSTFullExtraction.v
 theories/CLSTExtraction.v

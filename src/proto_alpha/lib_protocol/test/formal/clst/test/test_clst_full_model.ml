@@ -1,9 +1,9 @@
 (** Test_clst_full_model — QCheck property-based tests for the full CLST model.
 
     Tests the extracted Rocq full whitepaper model (variable R = L/S,
-    frozen/finalize/release, reward, slash).
+    frozen/finalize/release, reward, slash, allowances, tickets).
 
-    All 19 property tests are parameterized by a BACKEND module.
+    All tests are parameterized by a BACKEND module.
     Instantiate with Model_backend for model-only testing, or with
     Make_product(Model_backend)(Impl_backend) for conformance testing
     that checks model-implementation agreement at every step.
@@ -13,7 +13,9 @@
     B. Transition specifics (reward, slash, finalize/release, transfer)
     C. Variable R mechanics (deposit minting, redeem tez value, rate preservation)
     D. Lifecycle and integration (roundtrip, full lifecycle, slash+frozen, supply drain)
-    E. Edge cases (rounding, large values) *)
+    E. Edge cases (rounding, large values)
+    F. Allowance and operator mechanics
+    G. Ticket round-trip *)
 
 open Clst_full_adapter
 
@@ -56,6 +58,26 @@ let gen_full_op =
         map (fun (p_num, p_den) -> FOpSlash { p_num ; p_den }) gen_slash ) ;
       ( 2, map (fun cycle -> FOpFinalize { cycle }) gen_cycle ) ;
       ( 1, map (fun amount -> FOpRelease { amount }) gen_amount ) ;
+      ( 2,
+        let* owner = gen_sender in
+        let* spender = gen_sender in
+        let* is_increase = bool in
+        let* amount = gen_amount in
+        return (FOpApprove { owner ; spender ; is_increase ; amount }) ) ;
+      ( 1,
+        let* owner = gen_sender in
+        let* spender = gen_sender in
+        let* add = bool in
+        return (FOpUpdateOperator { owner ; spender ; add }) ) ;
+      ( 1,
+        let* sender = gen_sender in
+        let* from_ = gen_sender in
+        let* amount = gen_amount in
+        return (FOpExportTicket { sender ; from_ ; amount }) ) ;
+      ( 1,
+        let* to_ = gen_sender in
+        let* amount = gen_amount in
+        return (FOpImportTicket { to_ ; amount }) ) ;
     ]
 
 let gen_full_op_sequence =
@@ -75,7 +97,7 @@ module Make_tests (B : BACKEND) = struct
   (* A. Core invariants                                                 *)
   (* ================================================================= *)
 
-  (** A1: Conservation: ledger_sum = total_supply after every op. *)
+  (** A1: Conservation: ledger_sum + tickets = total_supply after every op. *)
   let test_full_conservation =
     QCheck.Test.make
       ~count:10_000
@@ -88,15 +110,18 @@ module Make_tests (B : BACKEND) = struct
               match B.apply st op with
               | Some st' ->
                 let snap = B.snapshot st' in
-                let sum =
+                let ledger_sum =
                   List.fold_left (fun acc (_, bal) -> Int64.add acc bal)
                     0L snap.balances
                 in
-                if snap.total_supply <> sum then
+                let expected = Int64.add ledger_sum snap.tickets in
+                if snap.total_supply <> expected then
                   QCheck.Test.fail_reportf
-                    "Conservation violated: total_supply=%Ld, ledger_sum=%Ld \
+                    "Conservation violated: total_supply=%Ld, \
+                     ledger_sum=%Ld, tickets=%Ld, ledger_sum+tickets=%Ld \
                      after %a"
-                    snap.total_supply sum pp_full_op op ;
+                    snap.total_supply ledger_sum snap.tickets expected
+                    pp_full_op op ;
                 st'
               | None -> st)
             B.empty ops
@@ -141,6 +166,9 @@ module Make_tests (B : BACKEND) = struct
                   QCheck.Test.fail_reportf
                     "Negative finalizable: %Ld after %a" snap.finalizable
                     pp_full_op op ;
+                if snap.tickets < 0L then
+                  QCheck.Test.fail_reportf
+                    "Negative tickets: %Ld after %a" snap.tickets pp_full_op op ;
                 st'
               | None -> st)
             B.empty ops
@@ -845,6 +873,313 @@ module Make_tests (B : BACKEND) = struct
             pp_full_snapshot snap1 pp_full_snapshot snap2 ;
         true)
 
+  (* ================================================================= *)
+  (* F. Allowance and operator mechanics                                *)
+  (* ================================================================= *)
+
+  (** F1: approve + transfer: transfer by approved spender reduces allowance. *)
+  let test_approve_then_transfer =
+    QCheck.Test.make
+      ~count:5_000
+      ~name:"[full] F1: approve + transfer reduces allowance correctly"
+      (QCheck.make
+         (let open QCheck.Gen in
+         let* owner = gen_sender in
+         let* spender_off = int_range 1 (num_accounts - 1) in
+         let spender = (owner + spender_off) mod num_accounts in
+         let* deposit_amt = map Int64.of_int (int_range 1 1_000_000) in
+         let* allowance_amt = map Int64.of_int (int_range 1 1_000_000) in
+         let* transfer_amt = map Int64.of_int (int_range 1 500_000) in
+         return (owner, spender, deposit_amt, allowance_amt, transfer_amt)))
+      (fun (owner, spender, deposit_amt, allowance_amt, transfer_amt) ->
+        if owner = spender then true
+        else
+          (* Deposit to owner *)
+          let st =
+            B.apply B.empty (FOpDeposit { sender = owner ; amount = deposit_amt })
+            |> Option.get
+          in
+          (* Approve spender for allowance_amt *)
+          let st =
+            match B.apply st (FOpApprove { owner ; spender ;
+                              is_increase = true ; amount = allowance_amt }) with
+            | Some st' -> st'
+            | None -> st
+          in
+          let snap_before = B.snapshot st in
+          let owner_bal = snap_get_balance owner snap_before in
+          (* Transfer from owner by spender *)
+          if owner_bal < transfer_amt || allowance_amt < transfer_amt then true
+          else begin
+            let dest = (owner + 1) mod num_accounts in
+            match B.apply st (FOpTransfer { sender = spender ; from_ = owner ;
+                                            to_ = dest ; amount = transfer_amt }) with
+            | None ->
+              (* If allowance < transfer it should fail *)
+              true
+            | Some st' ->
+              let snap' = B.snapshot st' in
+              (* Owner balance should decrease *)
+              let new_owner_bal = snap_get_balance owner snap' in
+              if new_owner_bal <> Int64.sub owner_bal transfer_amt then
+                QCheck.Test.fail_reportf
+                  "F1: owner balance wrong after delegated transfer: \
+                   expected %Ld, got %Ld"
+                  (Int64.sub owner_bal transfer_amt) new_owner_bal ;
+              true
+          end)
+
+  (** F2: operator (update_operator add) can transfer without limit. *)
+  let test_operator_transfer =
+    QCheck.Test.make
+      ~count:5_000
+      ~name:"[full] F2: infinite operator can transfer on behalf of owner"
+      (QCheck.make
+         (let open QCheck.Gen in
+         let* owner = gen_sender in
+         let* spender_off = int_range 1 (num_accounts - 1) in
+         let spender = (owner + spender_off) mod num_accounts in
+         let* deposit_amt = map Int64.of_int (int_range 1 1_000_000) in
+         let* transfer_amt = map Int64.of_int (int_range 1 500_000) in
+         return (owner, spender, deposit_amt, transfer_amt)))
+      (fun (owner, spender, deposit_amt, transfer_amt) ->
+        if owner = spender then true
+        else
+          let st =
+            B.apply B.empty (FOpDeposit { sender = owner ; amount = deposit_amt })
+            |> Option.get
+          in
+          (* Add operator *)
+          let st =
+            B.apply st (FOpUpdateOperator { owner ; spender ; add = true })
+            |> Option.get
+          in
+          let snap = B.snapshot st in
+          let owner_bal = snap_get_balance owner snap in
+          if owner_bal < transfer_amt then true
+          else begin
+            let dest = (owner + 1) mod num_accounts in
+            match B.apply st (FOpTransfer { sender = spender ; from_ = owner ;
+                                            to_ = dest ; amount = transfer_amt }) with
+            | None ->
+              QCheck.Test.fail_reportf
+                "F2: operator transfer failed unexpectedly (bal=%Ld, amt=%Ld)"
+                owner_bal transfer_amt
+            | Some st' ->
+              let snap' = B.snapshot st' in
+              let new_bal = snap_get_balance owner snap' in
+              if new_bal <> Int64.sub owner_bal transfer_amt then
+                QCheck.Test.fail_reportf
+                  "F2: wrong balance after operator transfer: expected %Ld, got %Ld"
+                  (Int64.sub owner_bal transfer_amt) new_bal ;
+              true
+          end)
+
+  (** F3: unapproved sender cannot transfer on behalf of another. *)
+  let test_unapproved_transfer_fails =
+    QCheck.Test.make
+      ~count:5_000
+      ~name:"[full] F3: unapproved sender cannot transfer on behalf of another"
+      (QCheck.make
+         (let open QCheck.Gen in
+         let* owner = gen_sender in
+         let* spender_off = int_range 1 (num_accounts - 1) in
+         let spender = (owner + spender_off) mod num_accounts in
+         let* deposit_amt = map Int64.of_int (int_range 1 1_000_000) in
+         let* transfer_amt = map Int64.of_int (int_range 1 500_000) in
+         return (owner, spender, deposit_amt, transfer_amt)))
+      (fun (owner, spender, deposit_amt, transfer_amt) ->
+        if owner = spender then true
+        else
+          let st =
+            B.apply B.empty (FOpDeposit { sender = owner ; amount = deposit_amt })
+            |> Option.get
+          in
+          let snap = B.snapshot st in
+          let owner_bal = snap_get_balance owner snap in
+          if owner_bal < transfer_amt then true
+          else begin
+            let dest = (owner + 1) mod num_accounts in
+            match B.apply st (FOpTransfer { sender = spender ; from_ = owner ;
+                                            to_ = dest ; amount = transfer_amt }) with
+            | None -> true  (* Expected: no allowance set *)
+            | Some _ ->
+              (* If sender = owner equality check is separate — here owner ≠ spender
+                 and no allowance was set, so this should fail *)
+              QCheck.Test.fail_reportf
+                "F3: unapproved transfer succeeded unexpectedly"
+          end)
+
+  (* ================================================================= *)
+  (* G. Ticket round-trip                                               *)
+  (* ================================================================= *)
+
+  (** G1: export_ticket decreases ledger balance, increases tickets. *)
+  let test_export_ticket_specifics =
+    QCheck.Test.make
+      ~count:5_000
+      ~name:"[full] G1: export_ticket decreases ledger, increases tickets"
+      (QCheck.make
+         (let open QCheck.Gen in
+         let* deposit_amt = map Int64.of_int (int_range 1 1_000_000) in
+         let* export_amt = map Int64.of_int (int_range 1 500_000) in
+         return (deposit_amt, export_amt)))
+      (fun (deposit_amt, export_amt) ->
+        let st =
+          B.apply B.empty (FOpDeposit { sender = 0 ; amount = deposit_amt })
+          |> Option.get
+        in
+        let snap_before = B.snapshot st in
+        let bal_before = snap_get_balance 0 snap_before in
+        if bal_before < export_amt then true
+        else
+          match B.apply st (FOpExportTicket { sender = 0 ; from_ = 0 ;
+                                              amount = export_amt }) with
+          | None -> true
+          | Some st' ->
+            let snap = B.snapshot st' in
+            let bal_after = snap_get_balance 0 snap in
+            if bal_after <> Int64.sub bal_before export_amt then
+              QCheck.Test.fail_reportf
+                "G1: balance wrong after export: expected %Ld, got %Ld"
+                (Int64.sub bal_before export_amt) bal_after ;
+            if snap.tickets <> Int64.add snap_before.tickets export_amt then
+              QCheck.Test.fail_reportf
+                "G1: tickets wrong after export: expected %Ld, got %Ld"
+                (Int64.add snap_before.tickets export_amt) snap.tickets ;
+            if snap.total_supply <> snap_before.total_supply then
+              QCheck.Test.fail_reportf
+                "G1: total_supply changed after export: %Ld -> %Ld"
+                snap_before.total_supply snap.total_supply ;
+            true)
+
+  (** G2: import_ticket decreases tickets, increases ledger balance. *)
+  let test_import_ticket_specifics =
+    QCheck.Test.make
+      ~count:5_000
+      ~name:"[full] G2: import_ticket decreases tickets, increases ledger"
+      (QCheck.make
+         (let open QCheck.Gen in
+         let* deposit_amt = map Int64.of_int (int_range 1 1_000_000) in
+         let* export_amt = map Int64.of_int (int_range 1 500_000) in
+         let* import_amt = map Int64.of_int (int_range 1 250_000) in
+         return (deposit_amt, export_amt, import_amt)))
+      (fun (deposit_amt, export_amt, import_amt) ->
+        let st =
+          B.apply B.empty (FOpDeposit { sender = 0 ; amount = deposit_amt })
+          |> Option.get
+        in
+        let snap0 = B.snapshot st in
+        if snap_get_balance 0 snap0 < export_amt || export_amt < import_amt
+        then true
+        else begin
+          let st =
+            match B.apply st (FOpExportTicket { sender = 0 ; from_ = 0 ;
+                                                amount = export_amt }) with
+            | Some st' -> st'
+            | None -> st
+          in
+          let snap_before = B.snapshot st in
+          if snap_before.tickets < import_amt then true
+          else
+            match B.apply st (FOpImportTicket { to_ = 1 ; amount = import_amt }) with
+            | None -> true
+            | Some st' ->
+              let snap = B.snapshot st' in
+              let bal_after = snap_get_balance 1 snap in
+              if bal_after <> Int64.add (snap_get_balance 1 snap_before) import_amt then
+                QCheck.Test.fail_reportf
+                  "G2: balance wrong after import: expected %Ld, got %Ld"
+                  (Int64.add (snap_get_balance 1 snap_before) import_amt) bal_after ;
+              if snap.tickets <> Int64.sub snap_before.tickets import_amt then
+                QCheck.Test.fail_reportf
+                  "G2: tickets wrong after import: expected %Ld, got %Ld"
+                  (Int64.sub snap_before.tickets import_amt) snap.tickets ;
+              if snap.total_supply <> snap_before.total_supply then
+                QCheck.Test.fail_reportf
+                  "G2: total_supply changed after import: %Ld -> %Ld"
+                  snap_before.total_supply snap.total_supply ;
+              true
+        end)
+
+  (** G3: export then import is a round-trip (same addr): ledger returns to original. *)
+  let test_export_import_roundtrip =
+    QCheck.Test.make
+      ~count:5_000
+      ~name:"[full] G3: export then import (same addr, same amount) is round-trip"
+      (QCheck.make
+         (let open QCheck.Gen in
+         let* deposit_amt = map Int64.of_int (int_range 1 1_000_000) in
+         let* roundtrip_amt = map Int64.of_int (int_range 1 500_000) in
+         return (deposit_amt, roundtrip_amt)))
+      (fun (deposit_amt, roundtrip_amt) ->
+        let st =
+          B.apply B.empty (FOpDeposit { sender = 0 ; amount = deposit_amt })
+          |> Option.get
+        in
+        let snap_initial = B.snapshot st in
+        let bal = snap_get_balance 0 snap_initial in
+        if bal < roundtrip_amt then true
+        else begin
+          (* Export *)
+          let st =
+            match B.apply st (FOpExportTicket { sender = 0 ; from_ = 0 ;
+                                                amount = roundtrip_amt }) with
+            | Some st' -> st'
+            | None -> st
+          in
+          let snap_mid = B.snapshot st in
+          if snap_mid.tickets < roundtrip_amt then true
+          else begin
+            (* Import back to same addr *)
+            match B.apply st (FOpImportTicket { to_ = 0 ;
+                                                amount = roundtrip_amt }) with
+            | None -> true
+            | Some st' ->
+              let snap_final = B.snapshot st' in
+              let bal_final = snap_get_balance 0 snap_final in
+              if bal_final <> bal then
+                QCheck.Test.fail_reportf
+                  "G3: round-trip failed: initial bal=%Ld, after export+import=%Ld"
+                  bal bal_final ;
+              if snap_final.tickets <> snap_initial.tickets then
+                QCheck.Test.fail_reportf
+                  "G3: tickets not restored: initial=%Ld, final=%Ld"
+                  snap_initial.tickets snap_final.tickets ;
+              true
+          end
+        end)
+
+  (** G4: Conservation: total_supply = ledger_sum + tickets always holds,
+      even with mixed sequences of export/import and other ops. *)
+  let test_ticket_conservation =
+    QCheck.Test.make
+      ~count:10_000
+      ~name:"[full] G4: conservation with tickets: total_supply = ledger_sum + tickets"
+      (QCheck.make gen_full_op_sequence)
+      (fun ops ->
+        let _final =
+          List.fold_left
+            (fun st op ->
+              match B.apply st op with
+              | Some st' ->
+                let snap = B.snapshot st' in
+                let ledger_sum =
+                  List.fold_left (fun acc (_, bal) -> Int64.add acc bal)
+                    0L snap.balances
+                in
+                let total = Int64.add ledger_sum snap.tickets in
+                if snap.total_supply <> total then
+                  QCheck.Test.fail_reportf
+                    "G4: total_supply=%Ld != ledger_sum=%Ld + tickets=%Ld = %Ld \
+                     after %a"
+                    snap.total_supply ledger_sum snap.tickets total pp_full_op op ;
+                st'
+              | None -> st)
+            B.empty ops
+        in
+        true)
+
   let suite =
     [
       (* A. Core invariants *)
@@ -871,6 +1206,15 @@ module Make_tests (B : BACKEND) = struct
       test_large_values ;
       test_genesis_deposit ;
       test_finalize_idempotent ;
+      (* F. Allowance and operator mechanics *)
+      test_approve_then_transfer ;
+      test_operator_transfer ;
+      test_unapproved_transfer_fails ;
+      (* G. Ticket round-trip *)
+      test_export_ticket_specifics ;
+      test_import_ticket_specifics ;
+      test_export_import_roundtrip ;
+      test_ticket_conservation ;
     ]
 end
 

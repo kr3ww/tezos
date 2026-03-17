@@ -712,8 +712,6 @@ module AddrMap = Make(Nat_as_OT)
 
 type ledger = amount AddrMap.t
 
-type storage = { st_ledger : ledger; st_total_supply : amount }
-
 type tx_dest = { txd_to : address; txd_token_id : int; txd_amount : amount }
 
 type tx_item = { txi_from : address; txi_txs : tx_dest list }
@@ -727,6 +725,7 @@ type clst_error =
 | ErrFA2TokenUndefined
 | ErrFA2NotOperator
 | ErrFA2InsufficientBalance
+| ErrFA2InsufficientAllowance
 | ErrTotalSupplyUnderflow
 
 type 'a result = ('a, clst_error) sum
@@ -793,9 +792,40 @@ let int64_max =
 
 type cycle = int
 
+type allowance_value = amount option
+
+type operators_table = allowance_value AddrMap.t AddrMap.t
+
 type full_storage = { fst_ledger : ledger; fst_total_supply : amount;
                       fst_pool_tez : amount; fst_frozen : amount AddrMap.t;
-                      fst_finalizable : amount }
+                      fst_finalizable : amount;
+                      fst_allowances : operators_table; fst_tickets : 
+                      amount }
+
+(** val get_allowance :
+    address -> address -> operators_table -> allowance_value option **)
+
+let get_allowance owner spender ops =
+  match AddrMap.find owner ops with
+  | Some spender_map -> AddrMap.find spender spender_map
+  | None -> None
+
+(** val set_allowance :
+    address -> address -> allowance_value option -> operators_table ->
+    operators_table **)
+
+let set_allowance owner spender av ops =
+  let spender_map =
+    match AddrMap.find owner ops with
+    | Some m -> m
+    | None -> AddrMap.empty
+  in
+  let new_spender_map =
+    match av with
+    | Some v -> AddrMap.add spender v spender_map
+    | None -> AddrMap.remove spender spender_map
+  in
+  AddrMap.add owner new_spender_map ops
 
 (** val get_frozen : cycle -> amount AddrMap.t -> amount **)
 
@@ -803,66 +833,6 @@ let get_frozen c f =
   match AddrMap.find c f with
   | Some v -> v
   | None -> 0L
-
-(** val to_simple : full_storage -> storage **)
-
-let to_simple st =
-  { st_ledger = st.fst_ledger; st_total_supply = st.fst_total_supply }
-
-(** val from_simple : storage -> full_storage -> full_storage **)
-
-let from_simple simple full =
-  { fst_ledger = simple.st_ledger; fst_total_supply = simple.st_total_supply;
-    fst_pool_tez = full.fst_pool_tez; fst_frozen = full.fst_frozen;
-    fst_finalizable = full.fst_finalizable }
-
-(** val execute_one_transfer :
-    address -> address -> tx_dest -> storage -> storage result **)
-
-let execute_one_transfer sender from_ dest st =
-  if negb ((=) dest.txd_token_id clst_token_id)
-  then err ErrFA2TokenUndefined
-  else if negb ((=) from_ sender)
-       then err ErrFA2NotOperator
-       else let amt = dest.txd_amount in
-            let bal_from = get_balance from_ st.st_ledger in
-            if Clst_model_shims.z_ltb bal_from amt
-            then err ErrFA2InsufficientBalance
-            else let new_bal_from = Clst_model_shims.z_sub bal_from amt in
-                 let ledger1 = AddrMap.add from_ new_bal_from st.st_ledger in
-                 let bal_to = get_balance dest.txd_to ledger1 in
-                 let new_bal_to = Clst_model_shims.z_add bal_to amt in
-                 let ledger2 = AddrMap.add dest.txd_to new_bal_to ledger1 in
-                 ok { st_ledger = ledger2; st_total_supply =
-                   st.st_total_supply }
-
-(** val execute_txs :
-    address -> address -> tx_dest list -> storage -> storage result **)
-
-let rec execute_txs sender from_ dests st =
-  match dests with
-  | [] -> ok st
-  | d :: rest ->
-    bind (execute_one_transfer sender from_ d st) (fun st' ->
-      execute_txs sender from_ rest st')
-
-(** val execute_items :
-    address -> tx_item list -> storage -> storage result **)
-
-let rec execute_items sender items st =
-  match items with
-  | [] -> ok st
-  | it :: rest ->
-    bind (execute_txs sender it.txi_from it.txi_txs st) (fun st' ->
-      execute_items sender rest st')
-
-(** val execute_transfer_batch :
-    address -> tx_item list -> amount -> storage -> storage result **)
-
-let execute_transfer_batch sender batch attached_tez st =
-  if negb (Clst_model_shims.z_eqb attached_tez 0L)
-  then err ErrNonEmptyTransfer
-  else execute_items sender batch st
 
 (** val full_deposit : address -> amount -> full_storage -> full_storage **)
 
@@ -880,7 +850,8 @@ let full_deposit sender _UU0394_ st =
     st.fst_ledger);
   fst_total_supply = (Clst_model_shims.z_add s tokens_minted); fst_pool_tez =
   (Clst_model_shims.z_add l _UU0394_); fst_frozen = st.fst_frozen;
-  fst_finalizable = st.fst_finalizable }
+  fst_finalizable = st.fst_finalizable; fst_allowances = st.fst_allowances;
+  fst_tickets = st.fst_tickets }
 
 (** val full_redeem :
     address -> amount -> cycle -> full_storage -> full_storage **)
@@ -897,7 +868,8 @@ let full_redeem sender u c st =
   (AddrMap.add c
     (Clst_model_shims.z_add (get_frozen c st.fst_frozen) tez_value)
     st.fst_frozen);
-  fst_finalizable = st.fst_finalizable }
+  fst_finalizable = st.fst_finalizable; fst_allowances = st.fst_allowances;
+  fst_tickets = st.fst_tickets }
 
 (** val full_finalize : cycle -> full_storage -> full_storage **)
 
@@ -906,21 +878,24 @@ let full_finalize k st =
   { fst_ledger = st.fst_ledger; fst_total_supply = st.fst_total_supply;
   fst_pool_tez = st.fst_pool_tez; fst_frozen =
   (AddrMap.add k 0L st.fst_frozen); fst_finalizable =
-  (Clst_model_shims.z_add st.fst_finalizable bucket) }
+  (Clst_model_shims.z_add st.fst_finalizable bucket); fst_allowances =
+  st.fst_allowances; fst_tickets = st.fst_tickets }
 
 (** val full_release : amount -> full_storage -> full_storage **)
 
 let full_release a st =
   { fst_ledger = st.fst_ledger; fst_total_supply = st.fst_total_supply;
     fst_pool_tez = st.fst_pool_tez; fst_frozen = st.fst_frozen;
-    fst_finalizable = (Clst_model_shims.z_sub st.fst_finalizable a) }
+    fst_finalizable = (Clst_model_shims.z_sub st.fst_finalizable a);
+    fst_allowances = st.fst_allowances; fst_tickets = st.fst_tickets }
 
 (** val full_reward : amount -> full_storage -> full_storage **)
 
 let full_reward _UU0394_ st =
   { fst_ledger = st.fst_ledger; fst_total_supply = st.fst_total_supply;
     fst_pool_tez = (Clst_model_shims.z_add st.fst_pool_tez _UU0394_);
-    fst_frozen = st.fst_frozen; fst_finalizable = st.fst_finalizable }
+    fst_frozen = st.fst_frozen; fst_finalizable = st.fst_finalizable;
+    fst_allowances = st.fst_allowances; fst_tickets = st.fst_tickets }
 
 (** val full_slash : amount -> amount -> full_storage -> full_storage **)
 
@@ -936,12 +911,153 @@ let full_slash p_num p_den st =
     Clst_model_shims.z_sub v
       (Clst_model_shims.z_div (Clst_model_shims.z_mul v p_num) p_den))
     st.fst_frozen);
-  fst_finalizable = st.fst_finalizable }
+  fst_finalizable = st.fst_finalizable; fst_allowances = st.fst_allowances;
+  fst_tickets = st.fst_tickets }
+
+(** val check_and_consume_allowance :
+    address -> address -> amount -> full_storage -> full_storage result **)
+
+let check_and_consume_allowance sender from_ amount0 st =
+  if (=) sender from_
+  then ok st
+  else (match get_allowance from_ sender st.fst_allowances with
+        | Some a ->
+          (match a with
+           | Some allowance ->
+             if Clst_model_shims.z_ltb allowance amount0
+             then err ErrFA2InsufficientAllowance
+             else ok { fst_ledger = st.fst_ledger; fst_total_supply =
+                    st.fst_total_supply; fst_pool_tez = st.fst_pool_tez;
+                    fst_frozen = st.fst_frozen; fst_finalizable =
+                    st.fst_finalizable; fst_allowances =
+                    (set_allowance from_ sender (Some (Some
+                      (Clst_model_shims.z_sub allowance amount0)))
+                      st.fst_allowances);
+                    fst_tickets = st.fst_tickets }
+           | None -> ok st)
+        | None -> err ErrFA2NotOperator)
+
+(** val execute_one_full_transfer :
+    address -> address -> tx_dest -> full_storage -> full_storage result **)
+
+let execute_one_full_transfer sender from_ dest st =
+  if negb ((=) dest.txd_token_id clst_token_id)
+  then err ErrFA2TokenUndefined
+  else let amount0 = dest.txd_amount in
+       let to_ = dest.txd_to in
+       bind (check_and_consume_allowance sender from_ amount0 st) (fun st' ->
+         let bal_from = get_balance from_ st'.fst_ledger in
+         if Clst_model_shims.z_ltb bal_from amount0
+         then err ErrFA2InsufficientBalance
+         else let new_bal_from = Clst_model_shims.z_sub bal_from amount0 in
+              let ledger1 = AddrMap.add from_ new_bal_from st'.fst_ledger in
+              let bal_to = get_balance to_ ledger1 in
+              let new_bal_to = Clst_model_shims.z_add bal_to amount0 in
+              let ledger2 = AddrMap.add to_ new_bal_to ledger1 in
+              ok { fst_ledger = ledger2; fst_total_supply =
+                st'.fst_total_supply; fst_pool_tez = st'.fst_pool_tez;
+                fst_frozen = st'.fst_frozen; fst_finalizable =
+                st'.fst_finalizable; fst_allowances = st'.fst_allowances;
+                fst_tickets = st'.fst_tickets })
+
+(** val execute_full_txs :
+    address -> address -> tx_dest list -> full_storage -> full_storage result **)
+
+let rec execute_full_txs sender from_ dests st =
+  match dests with
+  | [] -> ok st
+  | d :: rest ->
+    bind (execute_one_full_transfer sender from_ d st) (fun st' ->
+      execute_full_txs sender from_ rest st')
+
+(** val execute_full_items :
+    address -> tx_item list -> full_storage -> full_storage result **)
+
+let rec execute_full_items sender items st =
+  match items with
+  | [] -> ok st
+  | it :: rest ->
+    bind (execute_full_txs sender it.txi_from it.txi_txs st) (fun st' ->
+      execute_full_items sender rest st')
 
 (** val full_transfer_batch :
     address -> tx_item list -> amount -> full_storage -> full_storage result **)
 
 let full_transfer_batch sender batch attached_tez st =
-  match execute_transfer_batch sender batch attached_tez (to_simple st) with
-  | Inl st' -> Inl (from_simple st' st)
-  | Inr e -> Inr e
+  if negb (Clst_model_shims.z_eqb attached_tez 0L)
+  then err ErrNonEmptyTransfer
+  else execute_full_items sender batch st
+
+(** val approve_delta : type **)
+
+type approve_delta =
+| Increase of amount
+| Decrease of amount
+
+(** val full_approve :
+    address -> address -> approve_delta -> full_storage -> full_storage result **)
+
+let full_approve owner spender d st =
+  let cur = get_allowance owner spender st.fst_allowances in
+  let new_av =
+    match (cur, d) with
+    | (Some None, _) -> None
+    | (Some (Some a), Increase n) -> Some (Clst_model_shims.z_add a n)
+    | (Some (Some a), Decrease n) ->
+      Some (if Clst_model_shims.z_ltb a n then 0L
+            else Clst_model_shims.z_sub a n)
+    | (None, Increase n) -> Some n
+    | (None, Decrease _) -> Some 0L
+  in
+  ok { fst_ledger = st.fst_ledger; fst_total_supply = st.fst_total_supply;
+       fst_pool_tez = st.fst_pool_tez; fst_frozen = st.fst_frozen;
+       fst_finalizable = st.fst_finalizable;
+       fst_allowances = set_allowance owner spender (Some new_av) st.fst_allowances;
+       fst_tickets = st.fst_tickets }
+
+(** val full_update_operator :
+    address -> address -> bool -> full_storage -> full_storage **)
+
+let full_update_operator owner spender add st =
+  let new_allowances =
+    if add
+    then set_allowance owner spender (Some None) st.fst_allowances
+    else set_allowance owner spender None st.fst_allowances
+  in
+  { fst_ledger = st.fst_ledger; fst_total_supply = st.fst_total_supply;
+    fst_pool_tez = st.fst_pool_tez; fst_frozen = st.fst_frozen;
+    fst_finalizable = st.fst_finalizable; fst_allowances = new_allowances;
+    fst_tickets = st.fst_tickets }
+
+(** val full_export_ticket :
+    address -> address -> amount -> full_storage -> full_storage result **)
+
+let full_export_ticket sender from_ amount0 st =
+  bind (check_and_consume_allowance sender from_ amount0 st) (fun st' ->
+    let bal_from = get_balance from_ st'.fst_ledger in
+    if Clst_model_shims.z_ltb bal_from amount0
+    then err ErrFA2InsufficientBalance
+    else
+      let new_bal = Clst_model_shims.z_sub bal_from amount0 in
+      let new_ledger = AddrMap.add from_ new_bal st'.fst_ledger in
+      ok { fst_ledger = new_ledger; fst_total_supply = st'.fst_total_supply;
+           fst_pool_tez = st'.fst_pool_tez; fst_frozen = st'.fst_frozen;
+           fst_finalizable = st'.fst_finalizable;
+           fst_allowances = st'.fst_allowances;
+           fst_tickets = Clst_model_shims.z_add st'.fst_tickets amount0 })
+
+(** val full_import_ticket :
+    address -> amount -> full_storage -> full_storage result **)
+
+let full_import_ticket to_ amount0 st =
+  if Clst_model_shims.z_ltb st.fst_tickets amount0
+  then err ErrFA2InsufficientBalance
+  else
+    let bal_to = get_balance to_ st.fst_ledger in
+    let new_ledger =
+      AddrMap.add to_ (Clst_model_shims.z_add bal_to amount0) st.fst_ledger
+    in
+    ok { fst_ledger = new_ledger; fst_total_supply = st.fst_total_supply;
+         fst_pool_tez = st.fst_pool_tez; fst_frozen = st.fst_frozen;
+         fst_finalizable = st.fst_finalizable; fst_allowances = st.fst_allowances;
+         fst_tickets = Clst_model_shims.z_sub st.fst_tickets amount0 }

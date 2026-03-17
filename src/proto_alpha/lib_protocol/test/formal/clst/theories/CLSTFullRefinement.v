@@ -274,7 +274,8 @@ Lemma full_relates_initial :
     (forall c : nat, σ.(F) c == 0) ->
     σ.(E) == 0 ->
     full_relates σ
-      (mkFullStorage (AddrMap.empty amount) 0%Z 0%Z (AddrMap.empty amount) 0%Z).
+      (mkFullStorage (AddrMap.empty amount) 0%Z 0%Z (AddrMap.empty amount) 0%Z
+                     (AddrMap.empty (AddrMap.t allowance_value)) 0%Z).
 Proof.
   intros σ HL HS HF HE.
   unfold full_relates. simpl.

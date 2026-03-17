@@ -558,8 +558,6 @@ module AddrMap :
 
 type ledger = amount AddrMap.t
 
-type storage = { st_ledger : ledger; st_total_supply : amount }
-
 type tx_dest = { txd_to : address; txd_token_id : int; txd_amount : amount }
 
 type tx_item = { txi_from : address; txi_txs : tx_dest list }
@@ -573,6 +571,7 @@ type clst_error =
 | ErrFA2TokenUndefined
 | ErrFA2NotOperator
 | ErrFA2InsufficientBalance
+| ErrFA2InsufficientAllowance
 | ErrTotalSupplyUnderflow
 
 type 'a result = ('a, clst_error) sum
@@ -589,26 +588,24 @@ val int64_max : int64
 
 type cycle = int
 
+type allowance_value = amount option
+
+type operators_table = allowance_value AddrMap.t AddrMap.t
+
 type full_storage = { fst_ledger : ledger; fst_total_supply : amount;
                       fst_pool_tez : amount; fst_frozen : amount AddrMap.t;
-                      fst_finalizable : amount }
+                      fst_finalizable : amount;
+                      fst_allowances : operators_table; fst_tickets : 
+                      amount }
+
+val get_allowance :
+  address -> address -> operators_table -> allowance_value option
+
+val set_allowance :
+  address -> address -> allowance_value option -> operators_table ->
+  operators_table
 
 val get_frozen : cycle -> amount AddrMap.t -> amount
-
-val to_simple : full_storage -> storage
-
-val from_simple : storage -> full_storage -> full_storage
-
-val execute_one_transfer :
-  address -> address -> tx_dest -> storage -> storage result
-
-val execute_txs :
-  address -> address -> tx_dest list -> storage -> storage result
-
-val execute_items : address -> tx_item list -> storage -> storage result
-
-val execute_transfer_batch :
-  address -> tx_item list -> amount -> storage -> storage result
 
 val full_deposit : address -> amount -> full_storage -> full_storage
 
@@ -622,5 +619,33 @@ val full_reward : amount -> full_storage -> full_storage
 
 val full_slash : amount -> amount -> full_storage -> full_storage
 
+val check_and_consume_allowance :
+  address -> address -> amount -> full_storage -> full_storage result
+
+val execute_one_full_transfer :
+  address -> address -> tx_dest -> full_storage -> full_storage result
+
+val execute_full_txs :
+  address -> address -> tx_dest list -> full_storage -> full_storage result
+
+val execute_full_items :
+  address -> tx_item list -> full_storage -> full_storage result
+
 val full_transfer_batch :
   address -> tx_item list -> amount -> full_storage -> full_storage result
+
+type approve_delta =
+| Increase of amount
+| Decrease of amount
+
+val full_approve :
+  address -> address -> approve_delta -> full_storage -> full_storage result
+
+val full_update_operator :
+  address -> address -> bool -> full_storage -> full_storage
+
+val full_export_ticket :
+  address -> address -> amount -> full_storage -> full_storage result
+
+val full_import_ticket :
+  address -> amount -> full_storage -> full_storage result

@@ -656,6 +656,7 @@ type clst_error =
 | ErrFA2TokenUndefined
 | ErrFA2NotOperator
 | ErrFA2InsufficientBalance
+| ErrFA2InsufficientAllowance
 | ErrTotalSupplyUnderflow
 
 type 'a result = ('a, clst_error) sum

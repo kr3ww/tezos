@@ -2,12 +2,14 @@
     for the full whitepaper specification.
 
     Defines:
-    - [full_conservation]: total_supply = ledger_sum(ledger)
+    - [full_conservation]: total_supply = ledger_sum(ledger) + tickets
     - [full_nonneg]: all numeric fields >= 0
     - [zero_supply_floor]: S = 0 -> L = 0  (Whitepaper Invariant 1)
     - [full_well_formed]: conjunction of all invariants
 
-    Proves preservation for all 7 transitions. *)
+    Proves preservation for all 11 transitions:
+    deposit, redeem, finalize, release, reward, slash, transfer (full),
+    approve, update_operator, export_ticket, import_ticket. *)
 
 From Stdlib Require Import ZArith List Lia Bool.
 From Stdlib Require Import FMapList OrderedTypeEx FMapFacts.
@@ -21,8 +23,10 @@ Open Scope Z_scope.
 (** Invariant definitions                                              *)
 (** ================================================================= *)
 
+(** Conservation now accounts for outstanding ticket tokens:
+    total_supply = ledger_sum(ledger) + tickets *)
 Definition full_conservation (st : full_storage) : Prop :=
-  fst_total_supply st = ledger_sum (fst_ledger st).
+  fst_total_supply st = ledger_sum (fst_ledger st) + fst_tickets st.
 
 Definition full_balances_nonneg (st : full_storage) : Prop :=
   forall addr, 0 <= get_balance addr (fst_ledger st).
@@ -35,7 +39,8 @@ Definition full_nonneg (st : full_storage) : Prop :=
   /\ 0 <= fst_pool_tez st
   /\ full_balances_nonneg st
   /\ frozen_nonneg st
-  /\ 0 <= fst_finalizable st.
+  /\ 0 <= fst_finalizable st
+  /\ 0 <= fst_tickets st.
 
 (** Whitepaper Invariant 1: Zero-supply floor.
     When all tokens have been burned (S = 0), the backing pool must
@@ -54,23 +59,25 @@ Definition full_well_formed (st : full_storage) : Prop :=
 
 Lemma full_initial_well_formed :
   full_well_formed
-    (mkFullStorage (AddrMap.empty amount) 0 0 (AddrMap.empty amount) 0).
+    (mkFullStorage (AddrMap.empty amount) 0 0 (AddrMap.empty amount) 0
+                   (AddrMap.empty (AddrMap.t allowance_value)) 0).
 Proof.
-  unfold full_well_formed, full_conservation, full_nonneg,
-         full_balances_nonneg, frozen_nonneg, zero_supply_floor.
-  simpl.
-  split; [|split].
-  - (* conservation: 0 = ledger_sum empty *)
-    symmetry. apply ledger_sum_empty.
+  unfold full_well_formed. split; [|split].
+  - (* conservation: 0 = ledger_sum empty + 0 *)
+    unfold full_conservation. simpl.
+    assert (H : ledger_sum (AddrMap.empty amount) = 0) by apply ledger_sum_empty.
+    lia.
   - (* nonneg *)
+    unfold full_nonneg, full_balances_nonneg, frozen_nonneg. simpl.
     repeat split.
     + lia.
     + lia.
     + intros addr. unfold get_balance. rewrite AddrMapFacts.empty_o. lia.
     + intros c. unfold get_frozen. rewrite AddrMapFacts.empty_o. lia.
     + lia.
+    + lia.
   - (* zero_supply_floor *)
-    intros _. reflexivity.
+    unfold zero_supply_floor. simpl. intros _. reflexivity.
 Qed.
 
 (** ================================================================= *)
@@ -78,7 +85,7 @@ Qed.
 (** ================================================================= *)
 
 (** Deposit preserves conservation: total_supply changes by tokens_minted,
-    ledger_sum changes by the same amount. *)
+    ledger_sum changes by the same amount, tickets unchanged. *)
 Theorem full_deposit_preserves_conservation :
   forall sender Δ st,
     full_conservation st ->
@@ -90,7 +97,7 @@ Proof.
 Qed.
 
 (** Redeem preserves conservation: total_supply decreases by u,
-    ledger_sum decreases by u. *)
+    ledger_sum decreases by u, tickets unchanged. *)
 Theorem full_redeem_preserves_conservation :
   forall sender u c st,
     full_conservation st ->
@@ -101,7 +108,7 @@ Proof.
   rewrite ledger_sum_add. lia.
 Qed.
 
-(** Finalize preserves conservation: ledger and total_supply unchanged. *)
+(** Finalize preserves conservation: ledger, total_supply, and tickets unchanged. *)
 Theorem full_finalize_preserves_conservation :
   forall k st,
     full_conservation st ->
@@ -111,7 +118,7 @@ Proof.
   exact Hcons.
 Qed.
 
-(** Release preserves conservation: ledger and total_supply unchanged. *)
+(** Release preserves conservation: ledger, total_supply, and tickets unchanged. *)
 Theorem full_release_preserves_conservation :
   forall a st,
     full_conservation st ->
@@ -121,7 +128,7 @@ Proof.
   exact Hcons.
 Qed.
 
-(** Reward preserves conservation: ledger and total_supply unchanged. *)
+(** Reward preserves conservation: ledger, total_supply, and tickets unchanged. *)
 Theorem full_reward_preserves_conservation :
   forall Δ st,
     full_conservation st ->
@@ -131,7 +138,7 @@ Proof.
   exact Hcons.
 Qed.
 
-(** Slash preserves conservation: ledger and total_supply unchanged. *)
+(** Slash preserves conservation: ledger, total_supply, and tickets unchanged. *)
 Theorem full_slash_preserves_conservation :
   forall p_num p_den st,
     full_conservation st ->
@@ -142,7 +149,126 @@ Proof.
   exact Hcons.
 Qed.
 
-(** Transfer preserves conservation (delegates to Level 1 proof). *)
+(** ================================================================= *)
+(** Transfer conservation (new allowance-aware version)               *)
+(** ================================================================= *)
+
+(** check_and_consume_allowance preserves ledger, supply, pool_tez, frozen,
+    finalizable, and tickets. Only allowances may change. *)
+Lemma check_and_consume_preserves_ledger :
+  forall sender from_ amount st st',
+    check_and_consume_allowance sender from_ amount st = inl st' ->
+    fst_ledger st' = fst_ledger st /\
+    fst_total_supply st' = fst_total_supply st /\
+    fst_tickets st' = fst_tickets st.
+Proof.
+  intros sender from_ amount st st' Hcheck.
+  unfold check_and_consume_allowance in Hcheck.
+  destruct (Nat.eqb sender from_) eqn:Heq.
+  - injection Hcheck as Hst'. subst st'. auto.
+  - destruct (get_allowance from_ sender (fst_allowances st)) as [[av|]|] eqn:Hav.
+    + destruct (av <? amount) eqn:Hlt; [discriminate|].
+      injection Hcheck as Hst'. subst st'. simpl. auto.
+    + injection Hcheck as Hst'. subst st'. auto.
+    + discriminate.
+Qed.
+
+(** check_and_consume also preserves pool_tez, frozen, finalizable. *)
+Lemma check_and_consume_preserves_pool :
+  forall sender from_ amount st st',
+    check_and_consume_allowance sender from_ amount st = inl st' ->
+    fst_pool_tez st' = fst_pool_tez st /\
+    fst_frozen st' = fst_frozen st /\
+    fst_finalizable st' = fst_finalizable st.
+Proof.
+  intros sender from_ amount st st' Hcheck.
+  unfold check_and_consume_allowance in Hcheck.
+  destruct (Nat.eqb sender from_) eqn:Heq.
+  - injection Hcheck as Hst'. subst st'. auto.
+  - destruct (get_allowance from_ sender (fst_allowances st)) as [[av|]|] eqn:Hav.
+    + destruct (av <? amount) eqn:Hlt; [discriminate|].
+      injection Hcheck as Hst'. subst st'. simpl. auto.
+    + injection Hcheck as Hst'. subst st'. auto.
+    + discriminate.
+Qed.
+
+Lemma execute_one_full_transfer_preserves_supply_and_tickets :
+  forall sender from_ dest st st',
+    execute_one_full_transfer sender from_ dest st = inl st' ->
+    fst_total_supply st' = fst_total_supply st /\
+    fst_tickets st' = fst_tickets st.
+Proof.
+  intros sender from_ dest st st' Hexec.
+  unfold execute_one_full_transfer, bind in Hexec.
+  destruct (negb (Nat.eqb (txd_token_id dest) clst_token_id)) eqn:H1; [discriminate|].
+  destruct (check_and_consume_allowance sender from_ (txd_amount dest) st)
+    as [st_mid|e] eqn:Hcheck; simpl in Hexec; [|discriminate].
+  destruct (get_balance from_ (fst_ledger st_mid) <? txd_amount dest) eqn:H3;
+    simpl in Hexec; [discriminate|].
+  apply check_and_consume_preserves_ledger in Hcheck as [_ [Hsup Htick]].
+  inversion Hexec. simpl. split; auto.
+Qed.
+
+Lemma execute_one_full_transfer_preserves_conservation :
+  forall sender from_ dest st st',
+    full_conservation st ->
+    execute_one_full_transfer sender from_ dest st = inl st' ->
+    full_conservation st'.
+Proof.
+  intros sender from_ dest st st' Hcons Hexec.
+  unfold execute_one_full_transfer, bind in Hexec.
+  destruct (negb (Nat.eqb (txd_token_id dest) clst_token_id)) eqn:H1; [discriminate|].
+  destruct (check_and_consume_allowance sender from_ (txd_amount dest) st)
+    as [st_mid|e] eqn:Hcheck; simpl in Hexec; [|discriminate].
+  destruct (get_balance from_ (fst_ledger st_mid) <? txd_amount dest) eqn:H3;
+    simpl in Hexec; [discriminate|].
+  injection Hexec as Hst'. subst st'.
+  apply check_and_consume_preserves_ledger in Hcheck as [Hled [Hsup Htick]].
+  (* Hcons: fst_total_supply st = ledger_sum(fst_ledger st) + fst_tickets st *)
+  (* Hled: fst_ledger st_mid = fst_ledger st *)
+  (* Hsup: fst_total_supply st_mid = fst_total_supply st *)
+  (* Htick: fst_tickets st_mid = fst_tickets st *)
+  unfold full_conservation in *. simpl.
+  (* Goal: fst_total_supply st_mid = ledger_sum ledger2 + fst_tickets st_mid *)
+  (* Rewrite Hcons to use st_mid terms *)
+  rewrite <- Hled in Hcons. rewrite <- Hsup in Hcons. rewrite <- Htick in Hcons.
+  rewrite ledger_sum_add.
+  rewrite ledger_sum_add.
+  lia.
+Qed.
+
+Lemma execute_full_txs_preserves_conservation :
+  forall sender from_ dests st st',
+    full_conservation st ->
+    execute_full_txs sender from_ dests st = inl st' ->
+    full_conservation st'.
+Proof.
+  intros sender from_ dests.
+  induction dests as [|d rest IH]; intros st st' Hcons Hexec; simpl in Hexec.
+  - injection Hexec as Hst'. subst. exact Hcons.
+  - destruct (execute_one_full_transfer sender from_ d st) as [st_mid|e] eqn:Hone.
+    + apply IH with (st := st_mid); auto.
+      apply execute_one_full_transfer_preserves_conservation with (sender := sender)
+        (from_ := from_) (dest := d) (st := st); auto.
+    + simpl in Hexec. discriminate.
+Qed.
+
+Lemma execute_full_items_preserves_conservation :
+  forall sender items st st',
+    full_conservation st ->
+    execute_full_items sender items st = inl st' ->
+    full_conservation st'.
+Proof.
+  intros sender items.
+  induction items as [|it rest IH]; intros st st' Hcons Hexec; simpl in Hexec.
+  - injection Hexec as Hst'. subst. exact Hcons.
+  - destruct (execute_full_txs sender (txi_from it) (txi_txs it) st) as [st_mid|e] eqn:Htxs.
+    + apply IH with (st := st_mid); auto.
+      apply execute_full_txs_preserves_conservation with (sender := sender)
+        (from_ := txi_from it) (dests := txi_txs it) (st := st); auto.
+    + simpl in Hexec. discriminate.
+Qed.
+
 Theorem full_transfer_preserves_conservation :
   forall sender batch attached_tez st st',
     full_conservation st ->
@@ -151,14 +277,70 @@ Theorem full_transfer_preserves_conservation :
 Proof.
   intros sender batch attached_tez st st' Hcons Hexec.
   unfold full_transfer_batch in Hexec.
-  destruct (execute_transfer_batch sender batch attached_tez (to_simple st))
-    as [simple'|e] eqn:Htrans; [|discriminate].
+  destruct (negb (attached_tez =? 0)) eqn:H1; [discriminate|].
+  apply execute_full_items_preserves_conservation with (sender := sender)
+    (items := batch) (st := st); auto.
+Qed.
+
+(** Approve preserves conservation: doesn't touch ledger, supply, or tickets. *)
+Theorem full_approve_preserves_conservation :
+  forall owner spender d st st',
+    full_conservation st ->
+    full_approve owner spender d st = inl st' ->
+    full_conservation st'.
+Proof.
+  intros owner spender d st st' Hcons Happ.
+  unfold full_approve in Happ.
+  injection Happ as Hst'. subst st'.
+  unfold full_conservation in *. simpl. exact Hcons.
+Qed.
+
+(** UpdateOperator preserves conservation: doesn't touch ledger, supply, or tickets. *)
+Theorem full_update_operator_preserves_conservation :
+  forall owner spender add st,
+    full_conservation st ->
+    full_conservation (full_update_operator owner spender add st).
+Proof.
+  intros owner spender add st Hcons.
+  unfold full_conservation in *. unfold full_update_operator. simpl. exact Hcons.
+Qed.
+
+(** ExportTicket preserves conservation: ledger_sum decreases by amount,
+    tickets increases by amount, total_supply unchanged.
+    total_supply = ledger_sum + tickets is maintained. *)
+Theorem full_export_ticket_preserves_conservation :
+  forall sender from_ amount st st',
+    full_conservation st ->
+    full_export_ticket sender from_ amount st = inl st' ->
+    full_conservation st'.
+Proof.
+  intros sender from_ amount st st' Hcons Hexec.
+  unfold full_export_ticket, bind in Hexec.
+  destruct (check_and_consume_allowance sender from_ amount st)
+    as [st_mid|e] eqn:Hcheck; simpl in Hexec; [|discriminate].
+  destruct (get_balance from_ (fst_ledger st_mid) <? amount) eqn:H1;
+    simpl in Hexec; [discriminate|].
+  injection Hexec as Hst'. subst st'.
+  apply check_and_consume_preserves_ledger in Hcheck as [Hled [Hsup Htick]].
+  unfold full_conservation in *. simpl.
+  rewrite <- Hled in Hcons. rewrite <- Hsup in Hcons. rewrite <- Htick in Hcons.
+  rewrite ledger_sum_add. lia.
+Qed.
+
+(** ImportTicket preserves conservation: ledger_sum increases by amount,
+    tickets decreases by amount, total_supply unchanged. *)
+Theorem full_import_ticket_preserves_conservation :
+  forall to_ amount st st',
+    full_conservation st ->
+    full_import_ticket to_ amount st = inl st' ->
+    full_conservation st'.
+Proof.
+  intros to_ amount st st' Hcons Hexec.
+  unfold full_import_ticket in Hexec.
+  destruct (fst_tickets st <? amount) eqn:H1; [discriminate|].
   injection Hexec as Hst'. subst st'.
   unfold full_conservation in *. simpl.
-  assert (Hcons_simple : conservation (to_simple st)).
-  { unfold conservation, to_simple. simpl. exact Hcons. }
-  apply transfer_preserves_conservation in Htrans; [|exact Hcons_simple].
-  unfold conservation in Htrans. simpl in Htrans. exact Htrans.
+  rewrite ledger_sum_add. lia.
 Qed.
 
 (** ================================================================= *)
@@ -173,7 +355,7 @@ Theorem full_deposit_preserves_nonneg :
     full_nonneg (full_deposit sender Δ st).
 Proof.
   intros sender Δ st Hnn HΔ.
-  destruct Hnn as [HS [HL [Hbal [Hfrz HE]]]].
+  destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
   unfold full_nonneg, full_deposit, full_balances_nonneg in *. simpl in *.
   destruct ((fst_pool_tez st =? 0) || (fst_total_supply st =? 0)) eqn:Hcase.
   - (* First deposit: 1:1, tokens_minted = Δ *)
@@ -238,7 +420,7 @@ Theorem full_redeem_preserves_nonneg :
     full_nonneg (full_redeem sender u c st).
 Proof.
   intros sender u c st Hnn Hcons Hu Hubal HSpos.
-  destruct Hnn as [HS [HL [Hbal [Hfrz HE]]]].
+  destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
   unfold full_redeem. simpl.
   set (L := fst_pool_tez st).
   set (S := fst_total_supply st).
@@ -273,6 +455,7 @@ Proof.
       specialize (Hfrz c). lia.
     + rewrite get_frozen_add_neq by auto. apply Hfrz.
   - (* finalizable nonneg *) exact HE.
+  - (* tickets nonneg *) exact Htick.
 Qed.
 
 (** Finalize preserves non-negativity. *)
@@ -282,7 +465,7 @@ Theorem full_finalize_preserves_nonneg :
     full_nonneg (full_finalize k st).
 Proof.
   intros k st Hnn.
-  destruct Hnn as [HS [HL [Hbal [Hfrz HE]]]].
+  destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
   unfold full_finalize. simpl.
   unfold full_nonneg. simpl.
   repeat split; try assumption.
@@ -301,7 +484,7 @@ Theorem full_release_preserves_nonneg :
     full_nonneg (full_release a st).
 Proof.
   intros a st Hnn Ha.
-  destruct Hnn as [HS [HL [Hbal [Hfrz HE]]]].
+  destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
   unfold full_release. simpl.
   unfold full_nonneg. simpl.
   repeat split; try assumption. lia.
@@ -315,7 +498,7 @@ Theorem full_reward_preserves_nonneg :
     full_nonneg (full_reward Δ st).
 Proof.
   intros Δ st Hnn HΔ.
-  destruct Hnn as [HS [HL [Hbal [Hfrz HE]]]].
+  destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
   unfold full_reward. simpl.
   unfold full_nonneg. simpl.
   repeat split; try assumption. lia.
@@ -378,7 +561,7 @@ Theorem full_slash_preserves_nonneg :
     full_nonneg (full_slash p_num p_den st).
 Proof.
   intros p_num p_den st Hnn Hp Hpq Hq.
-  destruct Hnn as [HS [HL [Hbal [Hfrz HE]]]].
+  destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
   unfold full_nonneg, frozen_nonneg in *.
   unfold full_slash.
   repeat split.
@@ -390,6 +573,102 @@ Proof.
   - intros c. simpl.
     apply slash_frozen_nonneg; [apply Hfrz | assumption | assumption | assumption].
   - simpl. assumption.
+  - simpl. assumption.
+Qed.
+
+(** Approve preserves non-negativity: doesn't touch any numeric fields. *)
+Theorem full_approve_preserves_nonneg :
+  forall owner spender d st st',
+    full_nonneg st ->
+    full_approve owner spender d st = inl st' ->
+    full_nonneg st'.
+Proof.
+  intros owner spender d st st' Hnn Happ.
+  unfold full_approve in Happ.
+  injection Happ as Hst'. subst st'.
+  unfold full_nonneg in *. simpl. exact Hnn.
+Qed.
+
+(** UpdateOperator preserves non-negativity. *)
+Theorem full_update_operator_preserves_nonneg :
+  forall owner spender add st,
+    full_nonneg st ->
+    full_nonneg (full_update_operator owner spender add st).
+Proof.
+  intros owner spender add st Hnn.
+  unfold full_nonneg in *. unfold full_update_operator. simpl. exact Hnn.
+Qed.
+
+(** Helper: check_and_consume preserves full_nonneg (the allowance
+    decrement cannot make balances or tickets negative). *)
+Lemma check_and_consume_preserves_nonneg :
+  forall sender from_ amount st st',
+    full_nonneg st ->
+    check_and_consume_allowance sender from_ amount st = inl st' ->
+    full_nonneg st'.
+Proof.
+  intros sender from_ amount st st' Hnn Hcheck.
+  unfold check_and_consume_allowance in Hcheck.
+  destruct (Nat.eqb sender from_) eqn:Heq.
+  - injection Hcheck as Hst'. subst st'. exact Hnn.
+  - destruct (get_allowance from_ sender (fst_allowances st)) as [[av|]|] eqn:Hav.
+    + destruct (av <? amount) eqn:Hlt; [discriminate|].
+      injection Hcheck as Hst'. subst st'.
+      destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
+      unfold full_nonneg. simpl. repeat split; assumption.
+    + injection Hcheck as Hst'. subst st'. exact Hnn.
+    + discriminate.
+Qed.
+
+(** ExportTicket preserves non-negativity under preconditions. *)
+Theorem full_export_ticket_preserves_nonneg :
+  forall sender from_ amount st st',
+    full_nonneg st ->
+    0 <= amount ->
+    full_export_ticket sender from_ amount st = inl st' ->
+    full_nonneg st'.
+Proof.
+  intros sender from_ amount st st' Hnn Hamt Hexec.
+  unfold full_export_ticket, bind in Hexec.
+  destruct (check_and_consume_allowance sender from_ amount st)
+    as [st_mid|e] eqn:Hcheck; simpl in Hexec; [|discriminate].
+  destruct (get_balance from_ (fst_ledger st_mid) <? amount) eqn:H1;
+    simpl in Hexec; [discriminate|].
+  injection Hexec as Hst'. subst st'.
+  apply check_and_consume_preserves_nonneg in Hcheck; [|exact Hnn].
+  destruct Hcheck as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
+  apply Z.ltb_ge in H1.
+  unfold full_nonneg, full_balances_nonneg in *.
+  repeat split; try assumption.
+  - intros addr. simpl.
+    destruct (Nat.eq_dec addr from_) as [Heq|Hne].
+    + subst.
+      rewrite get_balance_add_same. lia.
+    + rewrite get_balance_add_other by auto. apply Hbal.
+  - simpl. lia.
+Qed.
+
+(** ImportTicket preserves non-negativity when amount <= fst_tickets. *)
+Theorem full_import_ticket_preserves_nonneg :
+  forall to_ amount st st',
+    full_nonneg st ->
+    0 <= amount ->
+    full_import_ticket to_ amount st = inl st' ->
+    full_nonneg st'.
+Proof.
+  intros to_ amount st st' Hnn Hamt Hexec.
+  unfold full_import_ticket in Hexec.
+  destruct (fst_tickets st <? amount) eqn:H1; [discriminate|].
+  injection Hexec as Hst'. subst st'.
+  destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
+  apply Z.ltb_ge in H1.
+  unfold full_nonneg, full_balances_nonneg in *.
+  repeat split; try assumption.
+  - intros addr. simpl.
+    destruct (Nat.eq_dec addr to_) as [Heq|Hne].
+    + subst. rewrite get_balance_add_same. specialize (Hbal to_). lia.
+    + rewrite get_balance_add_other by auto. apply Hbal.
+  - simpl. lia.
 Qed.
 
 (** ================================================================= *)
@@ -409,7 +688,7 @@ Theorem full_deposit_preserves_zsf :
     zero_supply_floor (full_deposit sender Δ st).
 Proof.
   intros sender Δ st Hzsf Hnn HΔ.
-  destruct Hnn as [HS [HL [Hbal [Hfrz HE]]]].
+  destruct Hnn as [HS [HL [Hbal [Hfrz [HE Htick]]]]].
   unfold zero_supply_floor in *. unfold full_deposit. simpl.
   intros Hzero.
   destruct ((fst_pool_tez st =? 0) || (fst_total_supply st =? 0)) eqn:Hcase.
@@ -495,6 +774,64 @@ Proof.
   intros HS0. specialize (Hzsf HS0).
   (* L = 0, so penalty = 0 * p_num / p_den = 0 *)
   rewrite Hzsf. simpl. lia.
+Qed.
+
+(** Approve preserves zero-supply floor (S, L unchanged). *)
+Theorem full_approve_preserves_zsf :
+  forall owner spender d st st',
+    zero_supply_floor st ->
+    full_approve owner spender d st = inl st' ->
+    zero_supply_floor st'.
+Proof.
+  intros owner spender d st st' Hzsf Happ.
+  unfold full_approve in Happ.
+  injection Happ as Hst'. subst st'.
+  unfold zero_supply_floor in *. simpl. exact Hzsf.
+Qed.
+
+(** UpdateOperator preserves zero-supply floor. *)
+Theorem full_update_operator_preserves_zsf :
+  forall owner spender add st,
+    zero_supply_floor st ->
+    zero_supply_floor (full_update_operator owner spender add st).
+Proof.
+  intros owner spender add st Hzsf.
+  unfold zero_supply_floor in *. unfold full_update_operator. simpl. exact Hzsf.
+Qed.
+
+(** ExportTicket preserves zero-supply floor (S and L unchanged). *)
+Theorem full_export_ticket_preserves_zsf :
+  forall sender from_ amount st st',
+    zero_supply_floor st ->
+    full_export_ticket sender from_ amount st = inl st' ->
+    zero_supply_floor st'.
+Proof.
+  intros sender from_ amount st st' Hzsf Hexec.
+  unfold full_export_ticket, bind in Hexec.
+  destruct (check_and_consume_allowance sender from_ amount st)
+    as [st_mid|e] eqn:Hcheck; simpl in Hexec; [|discriminate].
+  destruct (get_balance from_ (fst_ledger st_mid) <? amount) eqn:H1;
+    simpl in Hexec; [discriminate|].
+  injection Hexec as Hst'. subst st'.
+  pose proof (check_and_consume_preserves_ledger _ _ _ _ _ Hcheck) as [_ [Hsup _]].
+  pose proof (check_and_consume_preserves_pool _ _ _ _ _ Hcheck) as [Hpool _].
+  unfold zero_supply_floor in *. simpl.
+  (* Goal: fst_total_supply st_mid = 0 -> fst_pool_tez st_mid = 0 *)
+  rewrite Hsup. rewrite Hpool. exact Hzsf.
+Qed.
+
+(** ImportTicket preserves zero-supply floor (S and L unchanged). *)
+Theorem full_import_ticket_preserves_zsf :
+  forall to_ amount st st',
+    zero_supply_floor st ->
+    full_import_ticket to_ amount st = inl st' ->
+    zero_supply_floor st'.
+Proof.
+  intros to_ amount st st' Hzsf Hexec.
+  unfold full_import_ticket in Hexec.
+  destruct (fst_tickets st <? amount) eqn:H1; [discriminate|].
+  injection Hexec as Hst'. subst st'.
+  unfold zero_supply_floor in *. simpl. exact Hzsf.
 Qed.
 
 (** ================================================================= *)

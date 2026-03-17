@@ -57,6 +57,7 @@ Inductive clst_error :=
   | ErrFA2TokenUndefined
   | ErrFA2NotOperator
   | ErrFA2InsufficientBalance
+  | ErrFA2InsufficientAllowance
   | ErrTotalSupplyUnderflow.
 
 (** Result type — models [tzresult]. *)

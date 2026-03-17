@@ -7,10 +7,13 @@
     4. Release  — release finalizable tez (Section 2.5)
     5. Reward   — accrue staking rewards, L += Δ (Section 2.4)
     6. Slash    — penalize: L -= p*L, F[k] -= p*F[k] (Section 2.6)
-    7. Transfer — FA2 token transfer (total_supply unchanged)
-
-    All functions are total (no result/error type). Preconditions for
-    validity are stated separately in the proof theorems. *)
+    7. Transfer — FA2.1 token transfer (allowance-aware; total_supply unchanged)
+    8. Approve  — set/adjust finite allowance for a spender
+    9. UpdateOperator — add/remove infinite operator permission
+    10. ExportTicket — burn tokens to external tickets (ledger_sum decreases,
+                       tickets increases; total_supply unchanged)
+    11. ImportTicket — credit tokens from external tickets (ledger_sum increases,
+                       tickets decreases; total_supply unchanged) *)
 
 From Stdlib Require Import ZArith List Bool.
 From CLSTSpec Require Import CLSTTypes CLSTContract CLSTFullTypes.
@@ -43,7 +46,9 @@ Definition full_deposit (sender : address) (Δ : amount)
     (S + tokens_minted)
     (L + Δ)
     (fst_frozen st)
-    (fst_finalizable st).
+    (fst_finalizable st)
+    (fst_allowances st)
+    (fst_tickets st).
 
 (** ================================================================= *)
 (** 2. Redeem (Section 2.5) — Burn tokens, freeze tez                 *)
@@ -68,7 +73,9 @@ Definition full_redeem (sender : address) (u : amount) (c : cycle)
     (S - u)
     (L - tez_value)
     (AddrMap.add c (get_frozen c (fst_frozen st) + tez_value) (fst_frozen st))
-    (fst_finalizable st).
+    (fst_finalizable st)
+    (fst_allowances st)
+    (fst_tickets st).
 
 (** ================================================================= *)
 (** 3. Finalize (Section 2.5) — Move frozen bucket to finalizable      *)
@@ -84,7 +91,9 @@ Definition full_finalize (k : cycle) (st : full_storage) : full_storage :=
     (fst_total_supply st)
     (fst_pool_tez st)
     (AddrMap.add k 0 (fst_frozen st))
-    (fst_finalizable st + bucket).
+    (fst_finalizable st + bucket)
+    (fst_allowances st)
+    (fst_tickets st).
 
 (** ================================================================= *)
 (** 4. Release (Section 2.5) — Release finalizable tez                 *)
@@ -99,7 +108,9 @@ Definition full_release (a : amount) (st : full_storage) : full_storage :=
     (fst_total_supply st)
     (fst_pool_tez st)
     (fst_frozen st)
-    (fst_finalizable st - a).
+    (fst_finalizable st - a)
+    (fst_allowances st)
+    (fst_tickets st).
 
 (** ================================================================= *)
 (** 5. Reward (Section 2.4) — Accrue staking rewards                   *)
@@ -115,7 +126,9 @@ Definition full_reward (Δ : amount) (st : full_storage) : full_storage :=
     (fst_total_supply st)
     (fst_pool_tez st + Δ)
     (fst_frozen st)
-    (fst_finalizable st).
+    (fst_finalizable st)
+    (fst_allowances st)
+    (fst_tickets st).
 
 (** ================================================================= *)
 (** 6. Slash (Section 2.6) — Penalize for misbehavior                  *)
@@ -135,21 +148,191 @@ Definition full_slash (p_num p_den : amount)
     (fst_total_supply st)
     (fst_pool_tez st - penalty_L)
     (AddrMap.map (fun v => v - v * p_num / p_den) (fst_frozen st))
-    (fst_finalizable st).
+    (fst_finalizable st)
+    (fst_allowances st)
+    (fst_tickets st).
 
 (** ================================================================= *)
-(** 7. Transfer — FA2 token transfer (reuses Level 1 logic)            *)
+(** 7. Transfer — FA2.1 token transfer (allowance-aware)               *)
 (** ================================================================= *)
 
-(** [full_transfer_batch sender batch attached_tez st] applies an FA2
-    transfer batch. Delegates to [execute_transfer_batch] from
-    CLSTContract, lifting the result back to full_storage.
-    Pool_tez, frozen, finalizable are unchanged. *)
+(** [check_and_consume_allowance sender from_ amount st]
+    If sender = from_: no-op (owner self-transfer).
+    If sender ≠ from_: look up allowance and:
+      - Not found → ErrFA2NotOperator
+      - Infinite (None) → OK, no state change
+      - Finite (Some allowance):
+          allowance < amount → ErrFA2InsufficientAllowance
+          else → decrement allowance *)
+
+Definition check_and_consume_allowance
+  (sender from_ : address) (amount : amount) (st : full_storage)
+  : result full_storage :=
+  if Nat.eqb sender from_
+  then Ok st
+  else
+    match get_allowance from_ sender (fst_allowances st) with
+    | None => Err ErrFA2NotOperator
+    | Some None => Ok st  (* infinite operator: no change *)
+    | Some (Some allowance) =>
+      if allowance <? amount
+      then Err ErrFA2InsufficientAllowance
+      else Ok (mkFullStorage
+        (fst_ledger st) (fst_total_supply st) (fst_pool_tez st)
+        (fst_frozen st) (fst_finalizable st)
+        (set_allowance from_ sender (Some (Some (allowance - amount))) (fst_allowances st))
+        (fst_tickets st))
+    end.
+
+(** [execute_one_full_transfer sender from_ dest st]
+    Checks token_id, allowance, balance; debits from_, credits to_. *)
+
+Definition execute_one_full_transfer
+  (sender from_ : address) (dest : tx_dest) (st : full_storage)
+  : result full_storage :=
+  if negb (Nat.eqb (txd_token_id dest) clst_token_id)
+  then Err ErrFA2TokenUndefined
+  else
+    let amount := txd_amount dest in
+    let to_ := txd_to dest in
+    let* st' := check_and_consume_allowance sender from_ amount st in
+    let bal_from := get_balance from_ (fst_ledger st') in
+    if bal_from <? amount
+    then Err ErrFA2InsufficientBalance
+    else
+      let new_bal_from := bal_from - amount in
+      let ledger1 := AddrMap.add from_ new_bal_from (fst_ledger st') in
+      let bal_to := get_balance to_ ledger1 in
+      let new_bal_to := bal_to + amount in
+      let ledger2 := AddrMap.add to_ new_bal_to ledger1 in
+      Ok (mkFullStorage ledger2 (fst_total_supply st') (fst_pool_tez st')
+            (fst_frozen st') (fst_finalizable st') (fst_allowances st') (fst_tickets st')).
+
+(** Process all destinations for one from_ address. *)
+
+Fixpoint execute_full_txs
+  (sender from_ : address) (dests : list tx_dest) (st : full_storage)
+  : result full_storage :=
+  match dests with
+  | []        => Ok st
+  | d :: rest =>
+    let* st' := execute_one_full_transfer sender from_ d st in
+    execute_full_txs sender from_ rest st'
+  end.
+
+Fixpoint execute_full_items
+  (sender : address) (items : list tx_item) (st : full_storage)
+  : result full_storage :=
+  match items with
+  | []        => Ok st
+  | it :: rest =>
+    let* st' := execute_full_txs sender (txi_from it) (txi_txs it) st in
+    execute_full_items sender rest st'
+  end.
+
+(** [full_transfer_batch sender batch attached_tez st] processes
+    the full FA2.1 transfer batch with allowance checks.
+    Pool_tez, frozen, finalizable, tickets are unchanged. *)
 
 Definition full_transfer_batch
   (sender : address) (batch : list tx_item) (attached_tez : amount)
   (st : full_storage) : result full_storage :=
-  match execute_transfer_batch sender batch attached_tez (to_simple st) with
-  | inl st' => inl (from_simple st' st)
-  | inr e   => inr e
-  end.
+  if negb (attached_tez =? 0)
+  then Err ErrNonEmptyTransfer
+  else execute_full_items sender batch st.
+
+(** ================================================================= *)
+(** 8. Approve — set/adjust allowance                                  *)
+(** ================================================================= *)
+
+(** Delta type for approve: increase or decrease by n. *)
+Inductive approve_delta := Increase (n : amount) | Decrease (n : amount).
+
+(** [full_approve owner spender d st]
+    Adjusts the allowance of [spender] to spend [owner]'s tokens.
+    - Infinite allowance stays infinite.
+    - Finite allowance is adjusted up or down (clamped at 0).
+    - No existing allowance + increase → Finite n.
+    - No existing allowance + decrease → Finite 0. *)
+
+Definition full_approve (owner spender : address) (d : approve_delta)
+  (st : full_storage) : result full_storage :=
+  let cur := get_allowance owner spender (fst_allowances st) in
+  let new_av : allowance_value :=
+    match (cur, d) with
+    | (Some None, _)           => None  (* infinite stays infinite *)
+    | (Some (Some a), Increase n) => Some (a + n)
+    | (Some (Some a), Decrease n) => Some (if a <? n then 0 else a - n)
+    | (None, Increase n)       => Some n
+    | (None, Decrease _)       => Some 0
+    end
+  in
+  Ok (mkFullStorage (fst_ledger st) (fst_total_supply st) (fst_pool_tez st)
+        (fst_frozen st) (fst_finalizable st)
+        (set_allowance owner spender (Some new_av) (fst_allowances st))
+        (fst_tickets st)).
+
+(** ================================================================= *)
+(** 9. UpdateOperator — add/remove infinite operator permission         *)
+(** ================================================================= *)
+
+(** [full_update_operator owner spender add st]
+    If [add]: sets spender as an infinite operator for owner.
+    If not [add]: removes the spender entry entirely. *)
+
+Definition full_update_operator (owner spender : address) (add : bool)
+  (st : full_storage) : full_storage :=
+  let new_allowances :=
+    if add
+    then set_allowance owner spender (Some None) (fst_allowances st)  (* infinite *)
+    else set_allowance owner spender None (fst_allowances st)          (* remove *)
+  in
+  mkFullStorage (fst_ledger st) (fst_total_supply st) (fst_pool_tez st)
+    (fst_frozen st) (fst_finalizable st) new_allowances (fst_tickets st).
+
+(** ================================================================= *)
+(** 10. ExportTicket — burn tokens to external FA2 tickets             *)
+(** ================================================================= *)
+
+(** [full_export_ticket sender from_ amount st]
+    Checks allowance (same as transfer), then burns [amount] tokens from
+    [from_]'s ledger balance. The tokens become external tickets:
+    - ledger_sum decreases by amount
+    - fst_tickets increases by amount
+    - total_supply unchanged
+    Conservation: total_supply = ledger_sum + fst_tickets (maintained). *)
+
+Definition full_export_ticket (sender from_ : address) (amount : amount)
+  (st : full_storage) : result full_storage :=
+  let* st' := check_and_consume_allowance sender from_ amount st in
+  let bal_from := get_balance from_ (fst_ledger st') in
+  if bal_from <? amount
+  then Err ErrFA2InsufficientBalance
+  else
+    let new_bal := bal_from - amount in
+    let new_ledger := AddrMap.add from_ new_bal (fst_ledger st') in
+    Ok (mkFullStorage new_ledger (fst_total_supply st') (fst_pool_tez st')
+          (fst_frozen st') (fst_finalizable st') (fst_allowances st')
+          (fst_tickets st' + amount)).
+
+(** ================================================================= *)
+(** 11. ImportTicket — credit tokens from external FA2 tickets          *)
+(** ================================================================= *)
+
+(** [full_import_ticket to_ amount st]
+    Credits [amount] tokens to [to_]'s ledger balance from the ticket pool.
+    - fst_tickets decreases by amount
+    - ledger_sum increases by amount
+    - total_supply unchanged
+    Precondition: fst_tickets >= amount. *)
+
+Definition full_import_ticket (to_ : address) (amount : amount)
+  (st : full_storage) : result full_storage :=
+  if fst_tickets st <? amount
+  then Err ErrFA2InsufficientBalance
+  else
+    let bal_to := get_balance to_ (fst_ledger st) in
+    let new_ledger := AddrMap.add to_ (bal_to + amount) (fst_ledger st) in
+    Ok (mkFullStorage new_ledger (fst_total_supply st) (fst_pool_tez st)
+          (fst_frozen st) (fst_finalizable st) (fst_allowances st)
+          (fst_tickets st - amount)).

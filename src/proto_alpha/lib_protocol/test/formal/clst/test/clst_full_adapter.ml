@@ -16,6 +16,10 @@ type full_op =
   | FOpSlash of { p_num : int64 ; p_den : int64 }
   | FOpFinalize of { cycle : int }
   | FOpRelease of { amount : int64 }
+  | FOpApprove of { owner : int ; spender : int ; is_increase : bool ; amount : int64 }
+  | FOpUpdateOperator of { owner : int ; spender : int ; add : bool }
+  | FOpExportTicket of { sender : int ; from_ : int ; amount : int64 }
+  | FOpImportTicket of { to_ : int ; amount : int64 }
 
 let pp_full_op fmt = function
   | FOpDeposit { sender ; amount } ->
@@ -34,6 +38,16 @@ let pp_full_op fmt = function
     Format.fprintf fmt "Finalize(cycle=%d)" cycle
   | FOpRelease { amount } ->
     Format.fprintf fmt "Release(amount=%Ld)" amount
+  | FOpApprove { owner ; spender ; is_increase ; amount } ->
+    Format.fprintf fmt "Approve(owner=%d, spender=%d, %s, amount=%Ld)"
+      owner spender (if is_increase then "increase" else "decrease") amount
+  | FOpUpdateOperator { owner ; spender ; add } ->
+    Format.fprintf fmt "UpdateOperator(owner=%d, spender=%d, %s)"
+      owner spender (if add then "add" else "remove")
+  | FOpExportTicket { sender ; from_ ; amount } ->
+    Format.fprintf fmt "ExportTicket(sender=%d, from=%d, amount=%Ld)" sender from_ amount
+  | FOpImportTicket { to_ ; amount } ->
+    Format.fprintf fmt "ImportTicket(to=%d, amount=%Ld)" to_ amount
 
 (** ========== Snapshot type ========== *)
 
@@ -44,6 +58,7 @@ type full_snapshot = {
   pool_tez : int64 ;
   frozen : (int * int64) list ;
   finalizable : int64 ;
+  tickets : int64 ;
 }
 
 (** Snapshot-based observers. *)
@@ -73,6 +88,7 @@ let snapshot_of_full (st : full_storage) : full_snapshot =
     pool_tez = st.fst_pool_tez ;
     frozen ;
     finalizable = st.fst_finalizable ;
+    tickets = st.fst_tickets ;
   }
 
 (** Pretty-print a full snapshot. *)
@@ -80,6 +96,7 @@ let pp_full_snapshot fmt snap =
   Format.fprintf fmt "@[<v>pool_tez: %Ld@," snap.pool_tez ;
   Format.fprintf fmt "total_supply: %Ld@," snap.total_supply ;
   Format.fprintf fmt "finalizable: %Ld@," snap.finalizable ;
+  Format.fprintf fmt "tickets: %Ld@," snap.tickets ;
   Format.fprintf fmt "balances:@," ;
   List.iter
     (fun (addr, bal) -> Format.fprintf fmt "  addr_%d -> %Ld@," addr bal)
@@ -95,6 +112,7 @@ let full_snapshots_equal s1 s2 =
   s1.total_supply = s2.total_supply
   && s1.pool_tez = s2.pool_tez
   && s1.finalizable = s2.finalizable
+  && s1.tickets = s2.tickets
   && List.length s1.balances = List.length s2.balances
   && List.for_all2
        (fun (a1, b1) (a2, b2) -> a1 = a2 && b1 = b2)
@@ -120,6 +138,8 @@ let empty_full_storage : full_storage =
     fst_pool_tez = 0L ;
     fst_frozen = AddrMap.empty ;
     fst_finalizable = 0L ;
+    fst_allowances = AddrMap.empty ;
+    fst_tickets = 0L ;
   }
 
 (** ========== Backend abstraction ========== *)
@@ -167,6 +187,21 @@ module Model_backend : BACKEND with type t = full_storage = struct
     | FOpRelease { amount } ->
       if amount < 0L || amount > st.fst_finalizable then None
       else Some (full_release amount st)
+    | FOpApprove { owner ; spender ; is_increase ; amount } ->
+      let d = if is_increase then Increase amount else Decrease amount in
+      (match full_approve owner spender d st with
+      | Inl st' -> Some st'
+      | Inr _ -> None)
+    | FOpUpdateOperator { owner ; spender ; add } ->
+      Some (full_update_operator owner spender add st)
+    | FOpExportTicket { sender ; from_ ; amount } ->
+      (match full_export_ticket sender from_ amount st with
+      | Inl st' -> Some st'
+      | Inr _ -> None)
+    | FOpImportTicket { to_ ; amount } ->
+      (match full_import_ticket to_ amount st with
+      | Inl st' -> Some st'
+      | Inr _ -> None)
 
   let snapshot = snapshot_of_full
 end
