@@ -379,6 +379,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              "bookworm"
              Tezos_ci.Images.Base_images.debian_version)
         [
+          "apk --no-cache add screen procps bash";
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/install-bin-deb.sh \
            images/packages/debian-systemd-tests.Dockerfile";
@@ -394,6 +395,7 @@ let jobs ?(limit_dune_build_jobs = false) ?(manual = false) pipeline_type =
              "bookworm"
              Tezos_ci.Images.Base_images.debian_version)
         [
+          "apk --no-cache add screen procps bash";
           "./scripts/ci/systemd-packages-test.sh \
            scripts/packaging/tests/deb/upgrade-systemd-test.sh \
            images/packages/debian-systemd-tests.Dockerfile";
