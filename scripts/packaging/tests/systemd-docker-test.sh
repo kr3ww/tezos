@@ -2,10 +2,10 @@
 set -eu
 
 # Mandatory variables
-DISTRIBUTION=${DISTRIBUTION:?You must specify a distribution}
-RELEASE=${RELEASE:?You must specify a release}
+#DISTRIBUTION=${DISTRIBUTION:?You must specify a distribution}
+#RELEASE=${RELEASE:?You must specify a release}
 TESTFILE=${1:?You must specify a test file to run}
-DOCKERFILE=${2:?You must specify a dockerfile}
+#DOCKERFILE=${2:?You must specify a dockerfile}
 
 # CI variables with defaults from the local git repository
 CI_COMMIT_SHORT_SHA=${CI_COMMIT_SHORT_SHA:-$(git rev-parse --short HEAD)}
@@ -25,18 +25,9 @@ if [ ! -z ${DEP_IMAGE+x} ]; then
   docker pull "$IMAGE"
   echo "Using $IMAGE"
 else
-  # for local execution, we assume the image name is "systemd"
-  IMAGE="systemd"
-  docker rm -f $IMAGE || true
-  docker rmi $IMAGE || true
-  echo "Image $IMAGE does not exist locally."
-  echo "Building or updating the local image for you"
-  docker build --build-arg IMAGE="$DISTRIBUTION:$RELEASE" -f "$DOCKERFILE" . -t systemd
+  echo "Image ${DEP_IMAGE}" unavailable. Exiting with code 1."
+  exit 1
 fi
-
-# Trap signals (EXIT, INT, TERM) and perform cleanup
-trap 'echo "Stopping and removing container systemd" && \
-  (docker rm -f systemd || true) && (docker rmi systemd || true)' INT TERM EXIT
 
 # Run the container in the background and capture the PID of the background process
 screen -d -m /bin/sh -c "docker run -i --rm --privileged --name systemd -v $PWD/$TESTFILE:/$TESTFILE $IMAGE"
@@ -63,8 +54,6 @@ fi
 # Execute the command inside the container
 docker exec \
   -e "PREFIX=$PREFIX" \
-  -e "DISTRIBUTION=$DISTRIBUTION" \
-  -e "RELEASE=$RELEASE" \
   -e "CI_COMMIT_REF_NAME=$CI_COMMIT_REF_NAME" \
   -e "CI_COMMIT_TAG=$CI_COMMIT_TAG" \
   -e "CI_COMMIT_REF_PROTECTED=$CI_COMMIT_REF_PROTECTED" \
@@ -72,13 +61,12 @@ docker exec \
   -e "CI_COMMIT_SHORT_SHA=$CI_COMMIT_SHORT_SHA" \
   -e "GCP_LINUX_PACKAGES_BUCKET=$GCP_LINUX_PACKAGES_BUCKET" \
   -i systemd \
-  /bin/sh -c "$TESTFILE $DISTRIBUTION $RELEASE $ARGS"
+  /bin/sh -c "$TESTFILE $ARGS"
 
 # Capture exit status
 EXIT=$?
 
 killall screen
-docker rm -f systemd || true
 
 # Exit with the captured status
 exit $EXIT

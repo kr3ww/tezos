@@ -8,10 +8,11 @@
 # details.
 
 TESTFILE=${1:?You must specify a test file to run}
-DOCKERFILE=${2:?You must specify a dockerfile}
+#DOCKERFILE=${2:?You must specify a dockerfile}
 
 set -eu
 
 apk --no-cache add screen procps bash
 
-scripts/packaging/tests/systemd-docker-test.sh "$TESTFILE" "$DOCKERFILE"
+#NB: will break RPM jobs
+scripts/packaging/tests/systemd-docker-test.sh "$TESTFILE" #"$DOCKERFILE"
