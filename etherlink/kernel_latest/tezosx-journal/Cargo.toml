@@ -12,6 +12,9 @@ license = "MIT"
 # VM
 revm.workspace = true
 
+# Crypto
+sha3.workspace = true
+
 # Types
 evm-types.workspace = true
 michelson-types.workspace = true
