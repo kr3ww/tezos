@@ -34,6 +34,7 @@ use tezos_evm_logging::{__trace_kernel, log, Level::*};
 use tezos_evm_runtime::extensions::WithGas;
 use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_evm_runtime::safe_storage::SafeStorage;
+use tezos_execution::OperationApplicationMode;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{OwnedPath, Path};
@@ -147,8 +148,6 @@ where
             return Ok(BlockInProgressComputationResult::RebootNeeded);
         }
 
-        let skip_signature_check = false;
-        let skip_fees_check = false;
         // If `apply_transaction` returns `None`, the transaction should be
         // ignored, i.e. invalid signature or nonce.
         match __trace_kernel!(
@@ -163,8 +162,11 @@ where
                 block_in_progress.index,
                 sequencer_pool_address,
                 tracer_input,
-                skip_signature_check,
-                skip_fees_check,
+                // Fees will be computed by get_fees_and_credit from the
+                // operation contents and block constants.
+                OperationApplicationMode::Prevalidation {
+                    required_fees: u64::MAX
+                },
             )?
         ) {
             ExecutionResult::Valid(execution_info) => {

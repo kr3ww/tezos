@@ -51,6 +51,7 @@ use tezos_execution::{
     context::{self, Context as _, TezlinkContext},
     get_required_da_fees,
     mir_ctx::BlockCtx,
+    OperationApplicationMode,
 };
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{Path, RefPath};
@@ -394,12 +395,7 @@ pub trait ChainConfigTrait: Debug {
         index: u32,
         sequencer_pool_address: Option<H160>,
         tracer_input: Option<TracerInput>,
-        // skip_signature_check can be used to simulate the application of
-        // ill-signed Tezos operations, it has no effect in the EVM case.
-        skip_signature_check: bool,
-        // skip_fees_check can be used to simulate the application of Tezos
-        // operations with no fees, it has no effect in the EVM case.
-        skip_fees_check: bool,
+        op_apply_mode: OperationApplicationMode,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
         Host: StorageV1 + Logging;
@@ -680,12 +676,7 @@ impl ChainConfigTrait for EvmChainConfig {
         index: u32,
         sequencer_pool_address: Option<H160>,
         tracer_input: Option<TracerInput>,
-        // skip_signature_check can be used to simulate the application of
-        // ill-signed Tezos operations, it has no effect in the EVM case.
-        skip_signature_check: bool,
-        // skip_fees_check can be used to simulate the application of Tezos
-        // operations with no fees, it has no effect in the EVM case.
-        skip_fees_check: bool,
+        op_apply_mode: OperationApplicationMode,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
         Host: StorageV1 + Logging,
@@ -711,8 +702,7 @@ impl ChainConfigTrait for EvmChainConfig {
                 &block_constants.michelson_runtime_block_constants,
                 operation,
                 sequencer_pool_address,
-                skip_signature_check,
-                skip_fees_check,
+                op_apply_mode,
                 Some(outbox_queue),
                 Some(&block_constants.evm_runtime_block_constants),
             ),
@@ -841,6 +831,67 @@ where
     Ok(())
 }
 
+#[allow(clippy::type_complexity)]
+fn get_fees_and_credit<Host>(
+    operation: &Operation,
+    op_apply_mode: OperationApplicationMode,
+    da_fee_per_byte_mutez: u64,
+    base_fee_per_gas: U256,
+    michelson_to_evm_gas_multiplier: u64,
+    sequencer_pool_address: Option<H160>,
+) -> Result<
+    (
+        OperationApplicationMode,
+        Box<dyn FnOnce(&mut Host) -> Result<(), anyhow::Error>>,
+    ),
+    anyhow::Error,
+>
+where
+    Host: Logging + StorageV1,
+{
+    match op_apply_mode {
+        // Simulation and default prevalidation (fees=0): no fee
+        // computation, no DA credit. Used for simulation paths and
+        // delayed operations that already paid L1 fees.
+        mode @ (OperationApplicationMode::Simulation
+        | OperationApplicationMode::Prevalidation { required_fees: 0 }) => {
+            Ok((mode, Box::new(|_host| Ok(()))))
+        }
+        // Real prevalidation: compute DA + execution gas fees from
+        // the operation contents and credit the sequencer pool.
+        OperationApplicationMode::Prevalidation { .. } => {
+            let required_da_fees =
+                get_required_da_fees(operation, da_fee_per_byte_mutez)?;
+
+            let required_execution_gas_fees = {
+                let total_gas_limit: u64 = operation
+                    .content
+                    .iter()
+                    .filter_map(|c| c.gas_limit().ok())
+                    .filter_map(|gl| gl.0.to_u64())
+                    .try_fold(0u64, |acc, x| acc.checked_add(x))
+                    .ok_or_else(|| anyhow::anyhow!("gas limit sum overflow"))?;
+                let gas_fee_wei = base_fee_per_gas
+                    * U256::from(michelson_to_evm_gas_multiplier)
+                    * U256::from(total_gas_limit);
+                // NB: Convert back to mutez with a floor division.
+                // (precision loss if gas_fee_wei < 1 mutez)
+                (gas_fee_wei / U256::exp10(12)).low_u64()
+            };
+
+            let required_fees =
+                required_da_fees.saturating_add(required_execution_gas_fees);
+
+            Ok((
+                OperationApplicationMode::Prevalidation { required_fees },
+                Box::new(move |host| {
+                    credit_da_fees(host, sequencer_pool_address, required_da_fees)
+                }),
+            ))
+        }
+    }
+}
+
 #[allow(clippy::too_many_arguments)]
 fn apply_tezos_operation<Host>(
     chain_id: &ChainId,
@@ -850,8 +901,7 @@ fn apply_tezos_operation<Host>(
     block_constants: &TezlinkBlockConstants<impl context::Context>,
     operation: TezlinkOperation,
     sequencer_pool_address: Option<H160>,
-    skip_signature_check: bool,
-    skip_fees_check: bool,
+    op_apply_mode: OperationApplicationMode,
     outbox_queue: Option<&OutboxQueue<'_, impl Path>>,
     evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
 ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
@@ -873,26 +923,14 @@ where
             // Compute the hash of the operation
             let hash = operation.hash()?;
 
-            let required_da_fees =
-                get_required_da_fees(&operation, block_constants.da_fee_per_byte_mutez)?;
-
-            let required_execution_gas_fees = {
-                let total_gas_limit: u64 = operation
-                    .content
-                    .iter()
-                    .filter_map(|c| c.gas_limit().ok())
-                    .filter_map(|gl| gl.0.to_u64())
-                    .try_fold(0u64, |acc, x| acc.checked_add(x))
-                    .ok_or_else(|| anyhow::anyhow!("gas limit sum overflow"))?;
-                let gas_fee_wei = block_in_progress.base_fee_per_gas
-                    * U256::from(block_constants.michelson_to_evm_gas_multiplier)
-                    * U256::from(total_gas_limit);
-                // NB: Convert back to mutez with a floor division.
-                // (precision loss if gas_fee_wei < 1 mutez)
-                (gas_fee_wei / U256::exp10(12)).low_u64()
-            };
-            let required_fees =
-                required_da_fees.saturating_add(required_execution_gas_fees);
+            let (op_apply_mode, credit_da_fees) = get_fees_and_credit::<Host>(
+                &operation,
+                op_apply_mode,
+                block_constants.da_fee_per_byte_mutez,
+                block_in_progress.base_fee_per_gas,
+                block_constants.michelson_to_evm_gas_multiplier,
+                sequencer_pool_address,
+            )?;
 
             let branch = operation.branch.clone();
             let signature = operation.signature.clone();
@@ -900,11 +938,6 @@ where
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let mut tezosx_journal = TezosXJournal::new();
-            let fees = if skip_fees_check {
-                None
-            } else {
-                Some(required_fees)
-            };
             let processed_operations = match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
@@ -913,8 +946,7 @@ where
                 hash.clone(),
                 operation,
                 &block_ctx,
-                skip_signature_check,
-                fees,
+                op_apply_mode,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {
@@ -943,7 +975,7 @@ where
                 ),
             };
 
-            credit_da_fees(host, sequencer_pool_address, required_da_fees)?;
+            credit_da_fees(host)?;
 
             if let (Some(outbox_queue), Some(evm_block_constants)) =
                 (outbox_queue, evm_block_constants)
@@ -1126,8 +1158,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         _index: u32,
         sequencer_pool_address: Option<H160>,
         _tracer_input: Option<TracerInput>,
-        skip_signature_check: bool,
-        skip_fees_check: bool,
+        op_apply_mode: OperationApplicationMode,
     ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
     where
         Host: StorageV1 + Logging,
@@ -1144,8 +1175,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 block_constants,
                 operation,
                 sequencer_pool_address,
-                skip_signature_check,
-                skip_fees_check,
+                op_apply_mode,
                 None::<&OutboxQueue<'_, RefPath>>,
                 None,
             ),
@@ -1221,11 +1251,11 @@ impl ChainConfigTrait for MichelsonChainConfig {
         // first message is a single byte indicating if signature must
         // be checked (0x01) or not (0x00); the second message is the
         // operation to simulate.
-        let skip_signature_check = {
+        let op_apply_mode = {
             let input = read_inbox_message(host)?;
             match input.as_ref() {
-                &[0x00] => true,
-                &[0x01] => false,
+                &[0x00] => OperationApplicationMode::Simulation,
+                &[0x01] => OperationApplicationMode::Prevalidation { required_fees: 0 },
                 input => {
                     return Err(
                         crate::error::TezlinkSimulationError::UnexpectedSkipSigTag(
@@ -1253,7 +1283,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         log!(
             host,
             Debug,
-            "Tezlink simulation starts for operation hash {hash:?}, skip signature flag: {skip_signature_check:?}, operation length: {:?}, number of chunks: {nb_chunks:?}",
+            "Tezlink simulation starts for operation hash {hash:?}, skip signature flag: {op_apply_mode:?}, operation length: {:?}, number of chunks: {nb_chunks:?}",
             operation_bytes.len()
         );
         let context =
@@ -1279,8 +1309,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             hash.clone(),
             operation.clone(),
             &block_ctx,
-            skip_signature_check,
-            None,
+            op_apply_mode,
         )?;
         let result = AppliedOperation {
             hash,

@@ -66,6 +66,27 @@ mod gas;
 pub mod mir_ctx;
 mod validate;
 
+#[derive(Debug, PartialEq)]
+pub enum OperationApplicationMode {
+    Simulation,
+    Prevalidation { required_fees: u64 },
+}
+
+impl OperationApplicationMode {
+    #[inline]
+    pub fn is_simulation(&self) -> bool {
+        self == &OperationApplicationMode::Simulation
+    }
+
+    /// Returns a prevalidation mode that enforces signature checks
+    /// but does not require any fees. Useful for simulation contexts
+    /// where signatures must still be verified.
+    #[inline]
+    pub fn default_prevalidation() -> Self {
+        OperationApplicationMode::Prevalidation { required_fees: 0 }
+    }
+}
+
 fn reveal<Host, C: Context>(
     tc_ctx: &mut TcCtx<'_, Host, C>,
     source_account: &C::ImplicitAccountType,
@@ -1082,8 +1103,7 @@ pub fn validate_and_apply_operation<Host, C: Context>(
     hash: OperationHash,
     operation: Operation,
     block_ctx: &BlockCtx,
-    skip_signature_check: bool,
-    required_fees: Option<u64>,
+    op_apply_mode: OperationApplicationMode,
 ) -> Result<Vec<OperationWithMetadata>, OperationError>
 where
     Host: StorageV1 + Logging,
@@ -1101,8 +1121,7 @@ where
         &mut safe_host,
         context,
         operation,
-        skip_signature_check,
-        required_fees,
+        op_apply_mode,
     ) {
         Ok(validation_info) => validation_info,
         Err(validity_err) => {

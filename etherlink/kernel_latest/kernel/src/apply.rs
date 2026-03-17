@@ -43,6 +43,7 @@ use tezos_evm_logging::Logging;
 use tezos_evm_logging::{log, tracing::instrument, Level::*};
 use tezos_execution::context::Context;
 use tezos_execution::mir_ctx::BlockCtx;
+use tezos_execution::OperationApplicationMode;
 use tezos_smart_rollup::outbox::{OutboxMessage, OutboxQueue};
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{Path, RefPath};
@@ -920,7 +921,9 @@ where
             // TODO: If we need to use storage root of tezlink pass it as parameter.
             let context =
                 TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
-            let skip_signature_check = false;
+            // Delayed operations already paid L1 fees through the delayed inbox,
+            // so DA fee check is not applicable.
+            let op_apply_mode = OperationApplicationMode::default_prevalidation();
             let i128_timestamp: i128 = block_constants
                 .timestamp
                 .try_into()
@@ -935,8 +938,7 @@ where
             let op_hash = op.hash().map_err(|e| {
                 Error::InvalidRunTransaction(revm_etherlink::Error::Custom(e.to_string()))
             })?;
-            // Delayed operations already paid L1 fees through the delayed inbox,
-            // so DA fee check is not applicable.
+
             let mut tezosx_journal = TezosXJournal::new();
             match tezos_execution::validate_and_apply_operation(
                 host,
@@ -957,8 +959,7 @@ where
                     // SAFETY: chain_id_bytes is defined as 32 bytes long.
                     chain_id: &ChainId::try_from_bytes(&chain_id_bytes[..4])?,
                 },
-                skip_signature_check,
-                None,
+                op_apply_mode,
             ) {
                 Ok(operations_with_metadata) => {
                     log!(

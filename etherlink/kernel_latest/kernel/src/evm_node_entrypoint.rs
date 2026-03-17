@@ -34,6 +34,7 @@ use tezos_ethereum::rlp_helpers::{
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::runtime::KernelHost;
 use tezos_execution::context::Context as _;
+use tezos_execution::OperationApplicationMode;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup_host::{path::RefPath, storage::StorageV1};
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
@@ -191,9 +192,10 @@ where
 
     let rlp = Rlp::new(&input);
     let mut it = rlp.iter();
-    let skip_signature_check: bool =
+    let op_apply_mode: OperationApplicationMode =
         match next(&mut it).and_then(|f| decode_field_bool(&f, "skip_signature_check")) {
-            Ok(v) => v,
+            Ok(true) => OperationApplicationMode::Simulation,
+            Ok(false) => OperationApplicationMode::default_prevalidation(),
             Err(err) => {
                 log!(
                     host,
@@ -221,7 +223,7 @@ where
     log!(
         host,
         Debug,
-        "Tezos X simulation starts, skip signature flag: {skip_signature_check:?}, \
+        "Tezos X simulation starts, mode: {op_apply_mode:?}, \
          input length: {:?}",
         transaction_bytes.len()
     );
@@ -303,7 +305,6 @@ where
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)
         .expect("WITHDRAWAL_OUTBOX_QUEUE is a valid path");
 
-    let skip_fees_check = true;
     let execution_result = match evm_config.apply_transaction(
         &block_in_progress,
         &mut host,
@@ -314,8 +315,7 @@ where
         0,
         None,
         None,
-        skip_signature_check,
-        skip_fees_check,
+        op_apply_mode,
     ) {
         Ok(result) => result,
         Err(err) => {

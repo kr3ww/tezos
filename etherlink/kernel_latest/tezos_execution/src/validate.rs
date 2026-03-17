@@ -22,7 +22,7 @@ use crate::{
     account_storage::{Manager, TezlinkAccount, TezosImplicitAccount},
     context::Context,
     gas::TezlinkOperationGas,
-    BalanceUpdate,
+    BalanceUpdate, OperationApplicationMode,
 };
 
 /// Inspired from `contract_storage.ml` in the Tezos protocol
@@ -251,8 +251,7 @@ pub fn execute_validation<Host, C: Context>(
     host: &mut Host,
     context: &C,
     operation: tezos_tezlink::operation::Operation,
-    skip_signature_check: bool,
-    required_fees: Option<u64>,
+    op_apply_mode: OperationApplicationMode,
 ) -> Result<ValidatedBatch<C::ImplicitAccountType>, ValidityError>
 where
     Host: StorageV1 + Logging,
@@ -277,7 +276,7 @@ where
     ) {
         Ok(true) => log!(host, Debug, "Validation: OK - Signature is valid."),
         _ => {
-            if skip_signature_check {
+            if op_apply_mode.is_simulation() {
                 log!(
                     host,
                     Debug,
@@ -331,7 +330,7 @@ where
     // The total fees of the batch must cover the DA cost of posting this
     // operation to L1 but also the execution gas cost that will be used.
     // During simulation, this check is omitted.
-    if let Some(required_fees) = required_fees {
+    if let OperationApplicationMode::Prevalidation { required_fees } = op_apply_mode {
         let total_fees: Narith = validated_operations
             .iter()
             .fold(Narith::from(0_u64), |acc, op| {
