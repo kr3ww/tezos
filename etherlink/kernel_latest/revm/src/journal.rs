@@ -552,6 +552,10 @@ pub trait CrossRuntimeCall {
         &mut self,
         http_request: http::Request<Vec<u8>>,
     ) -> Result<http::Response<Vec<u8>>, CustomPrecompileError>;
+
+    /// Get or allocate the CRAC ID for the current top-level transaction.
+    /// Multiple gateway calls within the same tx share the same CRAC ID.
+    fn get_or_allocate_crac_id(&mut self, block_level: u64) -> u128;
 }
 
 impl<'a, Host, R: Registry> CrossRuntimeCall for Journal<'a, EtherlinkVMDB<'a, Host, R>>
@@ -603,6 +607,10 @@ where
                     "Cross-runtime HTTP call failed: {e:?}"
                 ))
             })
+    }
+
+    fn get_or_allocate_crac_id(&mut self, block_level: u64) -> u128 {
+        self.journal.get_or_allocate_crac_id(block_level)
     }
 }
 
