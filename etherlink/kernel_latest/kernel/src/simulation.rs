@@ -78,7 +78,7 @@ pub struct ExecutionResult {
     gas_used: Option<u64>,
 }
 
-type CallResult = SimulationResult<ExecutionResult, Vec<u8>>;
+pub type CallResult = SimulationResult<ExecutionResult, Vec<u8>>;
 
 #[derive(Debug, PartialEq, Clone)]
 pub struct ValidationResult {

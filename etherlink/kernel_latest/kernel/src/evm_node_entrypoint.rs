@@ -10,13 +10,17 @@
 //! using the inbox and a specific message.
 
 use crate::{
-    apply::{ExecutionResult, RuntimeExecutionInfo, WITHDRAWAL_OUTBOX_QUEUE},
+    apply::{
+        EthereumExecutionInfo, ExecutionResult, RuntimeExecutionInfo,
+        WITHDRAWAL_OUTBOX_QUEUE,
+    },
     block::bip_from_blueprint,
     blueprint::Blueprint,
-    blueprint_storage::read_current_blueprint_header,
-    chains::{ChainConfigTrait, EvmChainConfig},
-    configuration::fetch_pure_evm_config,
+    blueprint_storage::{read_current_blueprint_header, BlueprintHeader},
+    chains::{ChainConfig, ChainConfigTrait, EvmChainConfig, TezosXTransaction},
+    configuration::fetch_chain_configuration,
     delayed_inbox::DelayedInbox,
+    simulation::{CallResult, SimulationResult},
     storage::read_chain_id,
     sub_block,
     transaction::Transaction,
@@ -30,8 +34,9 @@ use std::collections::HashMap;
 use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::rlp_helpers::{
     append_option_canonical, decode_field, decode_field_bool, next, FromRlpBytes,
+    VersionedEncoding,
 };
-use tezos_evm_logging::{log, Level::*};
+use tezos_evm_logging::{log, Level::*, Logging};
 use tezos_evm_runtime::runtime::KernelHost;
 use tezos_execution::context::Context as _;
 use tezos_smart_rollup::outbox::OutboxQueue;
@@ -155,6 +160,77 @@ where
     }
 }
 
+fn simulate_with_config<Host, C>(
+    host: &mut Host,
+    config: &C,
+    blueprint_header: &BlueprintHeader,
+    transaction: TezosXTransaction,
+    skip_signature_check: bool,
+) -> Option<RuntimeExecutionInfo>
+where
+    Host: StorageV1 + Logging,
+    C: ChainConfigTrait,
+{
+    let registry = config.init_registry();
+    let block_in_progress = bip_from_blueprint(
+        host,
+        config,
+        blueprint_header.number,
+        H256::zero(),
+        H256::zero(),
+        Blueprint {
+            transactions: vec![],
+            timestamp: blueprint_header.timestamp,
+        },
+    );
+    let block_constants =
+        match config.constants(host, &block_in_progress, U256::zero(), H160::zero()) {
+            Ok(c) => c,
+            Err(err) => {
+                log!(
+                    host,
+                    Error,
+                    "Tezos X simulation: failed to build block constants: {:?}",
+                    err
+                );
+                return None;
+            }
+        };
+
+    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)
+        .expect("WITHDRAWAL_OUTBOX_QUEUE is a valid path");
+
+    let skip_fees_check = true;
+    match config.apply_transaction(
+        &block_in_progress,
+        host,
+        &registry,
+        &outbox_queue,
+        &block_constants,
+        transaction,
+        0,
+        None,
+        None,
+        skip_signature_check,
+        skip_fees_check,
+    ) {
+        Ok(ExecutionResult::Valid(info)) => Some(info),
+        Ok(ExecutionResult::Invalid) => {
+            log!(host, Error, "Tezos X simulation: operation was invalid");
+            None
+        }
+        Err(err) => {
+            log!(
+                host,
+                Error,
+                "Tezos X simulation: operation execution failed: {:?}",
+                err
+            );
+            None
+        }
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 #[no_mangle]
 pub extern "C" fn tezosx_simulate() {
@@ -239,7 +315,7 @@ where
             return;
         }
     };
-    let evm_config = fetch_pure_evm_config(&mut host, eth_chain_id);
+    let chain_config = fetch_chain_configuration(&mut host, eth_chain_id);
     let blueprint_header = match read_current_blueprint_header(&host) {
         Ok(h) => h,
         Err(err) => {
@@ -252,7 +328,6 @@ where
             return;
         }
     };
-    let registry = evm_config.init_registry();
 
     // Parse the transaction bytes as a Tezos X transaction (blueprint
     // version 1 format: tag byte + raw bytes).
@@ -270,102 +345,52 @@ where
             }
         };
 
-    let block_in_progress = bip_from_blueprint(
-        &host,
-        &evm_config,
-        blueprint_header.number,
-        H256::zero(),
-        H256::zero(),
-        Blueprint {
-            transactions: vec![],
-            timestamp: blueprint_header.timestamp,
+    let maybe_applied = match chain_config {
+        ChainConfig::Evm(evm_config) => simulate_with_config(
+            &mut host,
+            &*evm_config,
+            &blueprint_header,
+            transaction,
+            skip_signature_check,
+        ),
+        ChainConfig::Michelson(michelson_config) => simulate_with_config(
+            &mut host,
+            &michelson_config,
+            &blueprint_header,
+            transaction,
+            skip_signature_check,
+        ),
+    };
+    let execution_info = match maybe_applied {
+        Some(info) => info,
+        None => return,
+    };
+
+    log!(host, Debug, "Tezos X simulation finished");
+
+    let result_bytes = match execution_info {
+        RuntimeExecutionInfo::Tezos(op) => match op.to_bytes() {
+            Ok(bytes) => bytes,
+            Err(err) => {
+                log!(
+                    host,
+                    Error,
+                    "Tezos X simulation: failed to serialize result: {:?}",
+                    err
+                );
+                return;
+            }
         },
-    );
-
-    let block_constants = match evm_config.constants(
-        &mut host,
-        &block_in_progress,
-        U256::zero(),
-        H160::zero(),
-    ) {
-        Ok(c) => c,
-        Err(err) => {
-            log!(
-                host,
-                Error,
-                "Tezos X simulation: failed to build block constants: {:?}",
-                err
-            );
-            return;
-        }
-    };
-
-    let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)
-        .expect("WITHDRAWAL_OUTBOX_QUEUE is a valid path");
-
-    let skip_fees_check = true;
-    let execution_result = match evm_config.apply_transaction(
-        &block_in_progress,
-        &mut host,
-        &registry,
-        &outbox_queue,
-        &block_constants,
-        transaction,
-        0,
-        None,
-        None,
-        skip_signature_check,
-        skip_fees_check,
-    ) {
-        Ok(result) => result,
-        Err(err) => {
-            log!(
-                host,
-                Error,
-                "Tezos X simulation: operation execution failed: {:?}",
-                err
-            );
-            return;
-        }
-    };
-
-    let applied_operation = match execution_result {
-        ExecutionResult::Valid(RuntimeExecutionInfo::Tezos(op)) => op,
-        ExecutionResult::Valid(RuntimeExecutionInfo::Ethereum(_)) => {
-            log!(
-                host,
-                Error,
-                "Tezos X simulation: unexpected Ethereum execution result"
-            );
-            return;
-        }
-        ExecutionResult::Invalid => {
-            log!(host, Error, "Tezos X simulation: operation was invalid");
-            return;
-        }
-    };
-
-    log!(
-        host,
-        Debug,
-        "Tezos X simulation finished, result: {:?}",
-        applied_operation
-    );
-    let op_bytes = match applied_operation.to_bytes() {
-        Ok(b) => b,
-        Err(err) => {
-            log!(
-                host,
-                Error,
-                "Tezos X simulation: failed to serialize result: {:?}",
-                err
-            );
-            return;
-        }
+        RuntimeExecutionInfo::Ethereum(EthereumExecutionInfo {
+            receipt_info, ..
+        }) => SimulationResult::<CallResult, String>::from(Ok(
+            receipt_info.execution_outcome
+        ))
+        .to_bytes(),
     };
     // Result is RLP-encoded as a value containing the serialized operation.
     let mut stream = RlpStream::new();
-    stream.append(&op_bytes);
+    stream.append(&result_bytes);
     if let Err(err) = host.store_write_all(&TEZOSX_SIMULATION_RESULT, &stream.out()) {
         log!(
             host,
