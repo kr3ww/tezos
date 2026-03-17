@@ -65,8 +65,6 @@ oc.build-debian:
   parallel:
     matrix:
     - RELEASE:
-      - unstable
-      - bookworm
       - trixie
       TAGS:
       - gcp_very_high_cpu_ramfs
@@ -168,7 +166,6 @@ oc.build-ubuntu:
   parallel:
     matrix:
     - RELEASE:
-      - "22.04"
       - "24.04"
       TAGS:
       - gcp_very_high_cpu_ramfs
