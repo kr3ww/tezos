@@ -262,11 +262,11 @@ pub enum RuntimeTransactionResult {
 /// during a Michelson transaction that may have CRACed into EVM.
 pub fn extract_cross_runtime_effects(
     journal: &mut TezosXJournal,
-) -> Vec<CrossRuntimeEffect> {
+) -> anyhow::Result<Vec<CrossRuntimeEffect>> {
     let mut effects = Vec::new();
 
     if let Some((logs, tx_info)) = journal.evm.take_crac_data() {
-        let crac_id = journal.crac_id().to_string();
+        let crac_id = journal.crac_id.map_or(String::new(), |id| id.to_string());
         effects.push(CrossRuntimeEffect::Evm(EvmCracEffect {
             crac_id,
             logs,
@@ -278,7 +278,7 @@ pub fn extract_cross_runtime_effects(
         }));
     }
 
-    effects
+    Ok(effects)
 }
 
 /// Technically incorrect: it is possible to do a call without sending any data,
@@ -435,7 +435,8 @@ where
     let call_data = transaction.data.clone();
     log_transaction_type(host, to, &call_data);
     let value = transaction.value;
-    let mut journal = TezosXJournal::new(crac_id);
+    let mut journal = TezosXJournal::new();
+    journal.crac_id = Some(crac_id);
     let execution_outcome = match revm_run_transaction(
         host,
         registry,
@@ -990,7 +991,8 @@ where
             })?;
             // Delayed operations already paid L1 fees through the delayed inbox,
             // so DA fee check is not applicable.
-            let mut tezosx_journal = TezosXJournal::new(crac_id);
+            let mut tezosx_journal = TezosXJournal::new();
+            tezosx_journal.crac_id = Some(crac_id);
             match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
@@ -1039,7 +1041,7 @@ where
                     // Extract cross-runtime side effects accumulated
                     // during the Michelson execution (e.g. CRAC into EVM).
                     let cross_runtime_effects =
-                        extract_cross_runtime_effects(&mut tezosx_journal);
+                        extract_cross_runtime_effects(&mut tezosx_journal)?;
                     Ok::<_, anyhow::Error>(ExecutionResult::Valid(
                         RuntimeTransactionResult::Tezos {
                             op: operation_and_receipt,

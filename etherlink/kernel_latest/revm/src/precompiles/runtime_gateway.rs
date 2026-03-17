@@ -111,7 +111,7 @@ fn inject_tezos_headers(
     gas_limit: u64,
     timestamp: U256,
     block_number: U256,
-    crac_id: &str,
+    crac_id: Option<&tezosx_journal::CracId>,
 ) -> Result<(), CustomPrecompileError> {
     let parse_value = |v: &str| -> Result<http::HeaderValue, CustomPrecompileError> {
         v.parse().map_err(|e| {
@@ -139,7 +139,9 @@ fn inject_tezos_headers(
         X_TEZOS_BLOCK_NUMBER,
         parse_value(&format!("{block_number}"))?,
     );
-    headers.insert(X_TEZOS_CRAC_ID, parse_value(crac_id)?);
+    if let Some(id) = crac_id {
+        headers.insert(X_TEZOS_CRAC_ID, parse_value(&id.to_string())?);
+    }
     Ok(())
 }
 
@@ -196,7 +198,7 @@ where
                     ))?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
-            let crac_id = context.journal().crac_id();
+            let crac_id = context.journal_mut().crac_id();
             let sender_alias = context
                 .journal_mut()
                 .tezosx_resolve_source_alias(inputs.caller)?;
@@ -212,7 +214,7 @@ where
                 gas_limit,
                 timestamp,
                 block_number,
-                &crac_id,
+                crac_id.as_ref(),
             )?;
 
             let response = context.journal_mut().tezosx_call_http(request)?;
@@ -224,18 +226,20 @@ where
                 )));
             }
 
-            // Emit CracSent event
-            let crac_log = Log {
-                address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
-                data: CracSent {
-                    cracId: crac_id,
-                    targetRuntime: "tezos".to_string(),
-                    targetAddress: implicit_address,
-                    amount,
-                }
-                .into_log_data(),
-            };
-            context.journal_mut().log(crac_log);
+            // Emit CracSent event only when a CRAC ID is present
+            if let Some(ref crac_id) = crac_id {
+                let crac_log = Log {
+                    address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
+                    data: CracSent {
+                        cracId: crac_id.to_string(),
+                        targetRuntime: "tezos".to_string(),
+                        targetAddress: implicit_address,
+                        amount,
+                    }
+                    .into_log_data(),
+                };
+                context.journal_mut().log(crac_log);
+            }
         }
         RuntimeGatewayCalls::callMichelson(call) => {
             if !gas.record_cost(RUNTIME_GATEWAY_TRANSFER_BASE_COST) {
@@ -274,7 +278,7 @@ where
                     ))?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
-            let crac_id = context.journal().crac_id();
+            let crac_id = context.journal_mut().crac_id();
             let sender_alias = context
                 .journal_mut()
                 .tezosx_resolve_source_alias(inputs.caller)?;
@@ -290,7 +294,7 @@ where
                 gas_limit,
                 timestamp,
                 block_number,
-                &crac_id,
+                crac_id.as_ref(),
             )?;
 
             let response = context.journal_mut().tezosx_call_http(request)?;
@@ -302,18 +306,20 @@ where
                 )));
             }
 
-            // Emit CracSent event
-            let crac_log = Log {
-                address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
-                data: CracSent {
-                    cracId: crac_id,
-                    targetRuntime: "tezos".to_string(),
-                    targetAddress: destination,
-                    amount,
-                }
-                .into_log_data(),
-            };
-            context.journal_mut().log(crac_log);
+            // Emit CracSent event only when a CRAC ID is present
+            if let Some(ref crac_id) = crac_id {
+                let crac_log = Log {
+                    address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
+                    data: CracSent {
+                        cracId: crac_id.to_string(),
+                        targetRuntime: "tezos".to_string(),
+                        targetAddress: destination,
+                        amount,
+                    }
+                    .into_log_data(),
+                };
+                context.journal_mut().log(crac_log);
+            }
         }
         RuntimeGatewayCalls::call(call) => {
             if !gas.record_cost(RUNTIME_GATEWAY_CALL_BASE_COST) {
@@ -343,7 +349,7 @@ where
                     ))?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
-            let crac_id = context.journal().crac_id();
+            let crac_id = context.journal_mut().crac_id();
             let sender_alias = context
                 .journal_mut()
                 .tezosx_resolve_source_alias(inputs.caller)?;
@@ -369,7 +375,7 @@ where
                 gas_limit,
                 timestamp,
                 block_number,
-                &crac_id,
+                crac_id.as_ref(),
             )?;
 
             // Extract URI info before the request is consumed by the call.
@@ -431,18 +437,20 @@ where
                 account_load.data.set_balance(U256::ZERO);
             }
 
-            // Emit CracSent event after the call succeeds.
-            let crac_log = Log {
-                address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
-                data: CracSent {
-                    cracId: crac_id,
-                    targetRuntime: target_rt,
-                    targetAddress: target_addr,
-                    amount,
-                }
-                .into_log_data(),
-            };
-            context.journal_mut().log(crac_log);
+            // Emit CracSent event after the call succeeds (only when CRAC ID present).
+            if let Some(ref crac_id) = crac_id {
+                let crac_log = Log {
+                    address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
+                    data: CracSent {
+                        cracId: crac_id.to_string(),
+                        targetRuntime: target_rt,
+                        targetAddress: target_addr,
+                        amount,
+                    }
+                    .into_log_data(),
+                };
+                context.journal_mut().log(crac_log);
+            }
 
             return Ok(InterpreterResult {
                 result: InstructionResult::Return,
@@ -616,7 +624,7 @@ mod tests {
             gas_limit,
             timestamp,
             block_number,
-            "test-crac-id",
+            Some(&tezosx_journal::CracId::new(1, 0)),
         )
         .unwrap();
 
@@ -690,7 +698,7 @@ mod tests {
                 .unwrap()
                 .to_str()
                 .unwrap(),
-            "test-crac-id"
+            "1-0"
         );
     }
 
@@ -743,7 +751,7 @@ mod tests {
             100_000,
             U256::from(1_700_000_000u64),
             U256::from(1u64),
-            "test-crac-id",
+            Some(&tezosx_journal::CracId::new(1, 0)),
         )
         .unwrap();
 
@@ -777,7 +785,7 @@ mod tests {
             100_000,
             U256::from(1_700_000_000u64),
             U256::from(1u64),
-            "test-crac-id",
+            Some(&tezosx_journal::CracId::new(1, 0)),
         )
         .unwrap();
 
@@ -809,7 +817,7 @@ mod tests {
             0,
             U256::ZERO,
             U256::ZERO,
-            "test-crac-id",
+            Some(&tezosx_journal::CracId::new(1, 0)),
         )
         .unwrap();
 
@@ -960,7 +968,7 @@ mod tests {
             50_000,
             U256::from(100u64),
             U256::from(42u64),
-            "test-crac-id",
+            Some(&tezosx_journal::CracId::new(1, 0)),
         )
         .unwrap();
 
