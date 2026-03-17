@@ -1525,6 +1525,7 @@ let register (module Cli : Scenarios_cli.Layer1) =
               (Tezt_migration_registry.Register.init_state
                  migration_level
                  t.bootstrap.node
+                 t.bootstrap.dal_node
                  configuration.network
                  next_protocol
                  artifacts_dir_path))
