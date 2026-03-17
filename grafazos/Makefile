@@ -1,7 +1,10 @@
-all: basic logs full compact dal-basic profiling tezt_cloud-layer1
+all: basic logs full compact dal-basic profiling tezt_cloud-layer1 compare-hardware
 
 NODE_INSTANCE_LABEL ?= instance
 LOGS_LABEL ?= job
+ENDPOINT_LABEL ?= endpoint
+# HARDWARE_SRC can be: netdata (default) or prom-exporters (node-exporter + process-exporter)
+HARDWARE_SRC ?= netdata
 STORAGE_MODE ?= default
 UID ?= default
 
@@ -10,6 +13,8 @@ UID ?= default
 		-J vendor/ \
 		--ext-str node_instance_label="$(NODE_INSTANCE_LABEL)" \
 		--ext-str logs_label="$(LOGS_LABEL)" \
+		--ext-str endpoint_label="$(ENDPOINT_LABEL)" \
+		--ext-str hardware_src="$(HARDWARE_SRC)" \
 		--ext-str storage_mode="$(STORAGE_MODE)" \
 		--ext-str mountpoint="$(MOUNTPOINT)" \
 		--ext-str logsrc="$(LOGSRC)" \
@@ -41,3 +46,5 @@ dal-basic: dal/dal-basic.jsonnet
 profiling: octez-profiling.jsonnet
 
 tezt_cloud-layer1: tezt_cloud-layer1.jsonnet
+
+compare-hardware: compare-hardware.jsonnet

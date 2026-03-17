@@ -8,6 +8,11 @@ It relies on the metrics exposed by the Octez node, see :doc:`../developer/openm
 Resources
 ---------
 
+.. toctree::
+   :maxdepth: 2
+
+   hardware-metrics-switching
+
 Jsonnet
 ~~~~~~~
 
@@ -74,6 +79,19 @@ using a particular label for the instance names, you can use ``NODE_INSTANCE_LAB
 
     NODE_INSTANCE_LABEL=my_instance_label
 
+By default, the logs are filtered using the ``job`` label. If you need to use
+a different label for filtering logs (e.g., ``service``), you can configure it with ``LOGS_LABEL``:
+
+.. code-block:: shell
+
+    LOGS_LABEL=service
+
+By default, the RPC endpoints label is set to ``endpoint``. If you need to use
+a different label for RPC endpoints (e.g., ``exported_endpoint``), you can configure it with ``ENDPOINT_LABEL``:
+
+.. code-block:: shell
+
+    ENDPOINT_LABEL=exported_endpoint
 
 By default, the logs are filtered using the ``job`` label. If you need to use
 a different label for filtering logs (e.g., ``service``), you can configure it with ``LOGS_LABEL``:
@@ -97,9 +115,9 @@ to ``/`` and another specific mountpoint, you can enable and add it with the ``M
 
     MOUNTPOINT="/opt"
 
-By default, the logs are fetched from Loki. If you want to use GCP logs, you can enable it with
-the ``LOGSRC`` variable, the GCP project id with the ``GCP`` variable and the
-``GCP_DATASOURCE_UID`` for it's unique id in grafana.
+By default, the logs are fetched from Loki. If you want to use GCP logs, you can enable them with
+the ``LOGSRC`` variable, specifying the GCP project id with the ``GCP_PROJECT_ID`` variable and the
+data source unique id with ``GCP_DATASOURCE_UID``.
 
 .. code-block:: shell
 
