@@ -23,18 +23,42 @@ let check_ff json name expected =
   let value = JSON.(json |-> name |> as_bool) in
   if value <> expected then Test.fail "%s should be %b" name expected
 
+let list_parameter_check json name expected =
+  let value = JSON.(json |-> name |> as_list |> List.map as_int) in
+  if value <> expected then
+    Test.fail
+      "Next proto: unexpected %s value, got [%s], expected [%s]"
+      name
+      (String.concat "; " (List.map string_of_int value))
+      (String.concat "; " (List.map string_of_int expected))
+
 let parameters_checks (state : Tezt_migration_registry.Register.state) =
   match state.network with
   | `Mainnet -> (
-      match state.next_protocol_parameters with
-      | Some next_parameters ->
+      match (state.protocol_parameters, state.next_protocol_parameters) with
+      | Some parameters, Some next_parameters ->
+          (* Feature flag checks *)
           check_ff next_parameters "tz5_account_enable" false ;
           check_ff next_parameters "native_contracts_enable" false ;
-          check_ff next_parameters "swrr_new_baker_lottery_enable" false
-      | None ->
+          check_ff next_parameters "swrr_new_baker_lottery_enable" false ;
+          (* DAL parameter checks: before migration (protocol T) *)
+          let dal_before = JSON.(parameters |-> "dal_parametric") in
+          parameter_check ~next:false dal_before "attestation_lag" 8 ;
+          parameter_check ~next:false dal_before "number_of_slots" 32 ;
+          (* DAL parameter checks: after migration (protocol Alpha) *)
+          let dal_after = JSON.(next_parameters |-> "dal_parametric") in
+          parameter_check ~next:true dal_after "attestation_lag" 5 ;
+          list_parameter_check dal_after "attestation_lags" [1; 2; 3; 4; 5] ;
+          check_ff dal_after "dynamic_lag_enable" true ;
+          parameter_check ~next:true dal_after "number_of_slots" 160
+      | None, _ ->
           Test.fail
-            "Next protocol parameter not retrieved, impossible to do the checks"
-      )
+            "Current protocol parameters not retrieved, impossible to do the \
+             checks"
+      | _, None ->
+          Test.fail
+            "Next protocol parameters not retrieved, impossible to do the \
+             checks")
   | _ -> ()
 
 let checks (state : Tezt_migration_registry.Register.state) current_level =
