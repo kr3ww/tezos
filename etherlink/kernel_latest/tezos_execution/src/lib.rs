@@ -1502,7 +1502,7 @@ mod tests {
     use crate::ORIGINATION_COST;
     use crate::{
         account_storage::{Manager, TezlinkAccount},
-        context, validate_and_apply_operation, OperationError,
+        context, validate_and_apply_operation, OperationApplicationMode, OperationError,
     };
     use crate::{get_required_da_fees, TcCtx};
     use crate::{make_default_ctx, COST_PER_BYTES};
@@ -1926,8 +1926,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         );
 
         let expected_error =
@@ -1962,8 +1961,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         );
 
         let expected_error =
@@ -1998,8 +1996,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         );
 
         let expected_error =
@@ -2048,8 +2045,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2116,8 +2112,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2179,8 +2174,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         );
 
         let expected_error = OperationError::Validation(ValidityError::InvalidSignature);
@@ -2224,8 +2218,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2302,8 +2295,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2384,8 +2376,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2480,8 +2471,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2601,8 +2591,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
         .remove(0);
@@ -2740,8 +2729,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2859,8 +2847,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -2943,8 +2930,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3012,8 +2998,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3098,8 +3083,7 @@ mod tests {
             OperationHash::default(),
             batch.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .unwrap();
 
@@ -3285,8 +3269,7 @@ mod tests {
             OperationHash::default(),
             batch,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         );
 
         let expected_error =
@@ -3382,8 +3365,7 @@ mod tests {
             OperationHash::default(),
             batch,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .unwrap();
 
@@ -3499,8 +3481,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3723,8 +3704,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3889,8 +3869,7 @@ mod tests {
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3955,8 +3934,7 @@ mod tests {
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4025,8 +4003,7 @@ mod tests {
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4106,8 +4083,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4305,8 +4281,7 @@ mod tests {
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4534,8 +4509,7 @@ mod tests {
             OperationHash::default(),
             batch.clone(),
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .unwrap();
 
@@ -4813,8 +4787,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4891,8 +4864,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4935,8 +4907,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -4980,8 +4951,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5033,8 +5003,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5129,8 +5098,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5237,8 +5205,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5537,8 +5504,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5785,8 +5751,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5852,8 +5817,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -5929,8 +5893,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         );
 
         assert!(
@@ -5981,8 +5944,9 @@ mod tests {
             OperationHash::default(),
             batch,
             &block_ctx!(),
-            false,
-            Some(required_da_fees),
+            OperationApplicationMode::Prevalidation {
+                required_fees: required_da_fees,
+            },
         );
 
         assert!(result.is_ok(), "Batch with sufficient fees should succeed");
@@ -6034,8 +5998,9 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            Some(required_da_fees),
+            OperationApplicationMode::Prevalidation {
+                required_fees: required_da_fees,
+            },
         );
 
         assert!(
@@ -6088,8 +6053,9 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            Some(required_da_fees),
+            OperationApplicationMode::Prevalidation {
+                required_fees: required_da_fees,
+            },
         );
 
         assert_eq!(
@@ -6140,8 +6106,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect("validate_and_apply_operation should not fail");
 
@@ -6211,8 +6176,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect("validate_and_apply_operation should not fail");
 
@@ -6312,8 +6276,7 @@ mod tests {
             OperationHash::default(),
             operation,
             &block_ctx!(),
-            false,
-            None,
+            OperationApplicationMode::default_prevalidation(),
         )
         .expect("validate_and_apply_operation should not fail at the protocol level");
 
