@@ -1940,6 +1940,213 @@ let test_scenario_m10 () =
   end in
   run ~config [(1, (module Node_a_hooks)); (1, (module Node_b_hooks))]
 
+(*
+
+Scenario R1: 2-level re-org
+
+This scenario demonstrates a 2-level re-org, which is the worst-case re-org
+depth in Tenderbake.
+
+Background: In Tenderbake, block fitness includes the predecessor's round
+as its 4th component (negated). A chain built on a lower-round predecessor
+has better head fitness. Attesting at different rounds of the same level is
+not double-attesting (the protocol only punishes same-level, same-round
+attestations with different payloads/branches, see misbehaviour_repr.ml).
+This allows validators to attest at both round 0 and round 1 for the same
+level when they miss the round-0 QC due to propagation delays.
+
+In a real network, the 2-level re-org arises from message propagation
+delays (not a clean partition):
+
+  1. At level 1, the round-0 proposer broadcasts its block. All validators
+     see it and preattest (PQC). All attest at round 0.
+  2. Some attestations propagate slowly. One group of nodes collects enough
+     attestations to form a QC and decides at round 0.
+  3. Another group does not receive enough attestations in time. After the
+     round timeout, the round-1 proposer proposes (reproposes the same
+     payload since it saw PQC). Validators on this side attest at round 1.
+  4. Both groups now have enough attestation power and decide level 1 at
+     different rounds. Both extend to level 2.
+  5. When the slow attestations finally arrive, nodes on the round-1 side
+     see the round-0 chain. Its level 2 block has better fitness (lower
+     predecessor round). They switch, replacing blocks at both level 1
+     and level 2: a 2-level re-org.
+
+The test uses 4 nodes (A, B, C, D) each with 1 delegate:
+
+  Level 1:
+  1. A proposes at round 0. All preattest (PQC). All level-1 round-0
+     attestations reach only A (blocked to B, C, D). A sees QC and decides
+     at round 0.
+  2. B proposes at round 1 (reproposes A's payload). B's proposal reaches
+     B, C, D but not A (A already decided). B, C, D preattest and attest
+     at round 1 -> QC -> decide at round 1.
+  Level 2:
+  3. A proposes at round 0 (predecessor round = 0, better fitness). A's
+     proposal is delayed to D by 2 seconds.
+  4. B proposes at round 1 (predecessor round = 1, worse fitness). D sees
+     B's proposal first and builds on it.
+  5. A's delayed level-2 proposal arrives at D. D sees that A's chain has
+     better fitness (predecessor round 0 vs 1) and switches to it,
+     replacing both level 1 (round 1 -> round 0) and level 2: the 2-level
+     re-org.
+  6. We wait 2 more levels before checking D's chain to verify the re-org.
+
+*)
+
+let test_scenario_r1 () =
+  let open Lwt_result_syntax in
+  let a_proposal_2_0 = ref None in
+  let stop_on_event0 = function
+    | Baking_state.New_head_proposal {block; _} -> block.shell.level > 4l
+    | _ -> false
+  in
+  (* Block all level-1 round-0 attestations from reaching B, C, D. Only A
+     collects them (forming the QC at round 0). This models the real-world
+     scenario where propagation delays prevent some nodes from seeing enough
+     round-0 attestations in time. *)
+  let on_inject_operation_block_l1r0 ~op_hash ~op =
+    let* is_l1r0_attestation =
+      op_is_attestation ~level:1l ~round:0l op_hash op
+    in
+    return
+      ( op_hash,
+        op,
+        if is_l1r0_attestation then [Pass; Block; Block; Block]
+        else [Pass; Pass; Pass; Pass] )
+  in
+  let module Node_a_hooks : Hooks = struct
+    include Default_hooks
+
+    let on_inject_block ~level ~round ~block_hash ~block_header ~operations
+        ~protocol_data =
+      let* () =
+        match (level, round) with
+        | 2l, 0l -> save_proposal_payload ~protocol_data ~var:a_proposal_2_0
+        | _ -> return_unit
+      in
+      let propagation_vector =
+        match (level, round) with
+        (* A's level-2 round-0 proposal: reaches A, B, C immediately, but is
+           delayed to D. When D eventually receives it, D re-orgs. *)
+        | 2l, 0l -> [Pass; Pass; Pass; Delay 2.0]
+        | _ -> [Pass; Pass; Pass; Pass]
+      in
+      return (block_hash, block_header, operations, propagation_vector)
+
+    let on_inject_operation = on_inject_operation_block_l1r0
+
+    let stop_on_event = stop_on_event0
+
+    let check_chain_on_success ~chain =
+      match List.nth (List.rev chain) 2 with
+      | None -> failwith "Node A has empty chain"
+      | Some (block : block) ->
+          verify_payload_hash
+            ~protocol_data:block.protocol_data
+            ~original_proposal:a_proposal_2_0
+            ~message:"A does not have its own proposal at level 2"
+  end in
+  let module Node_b_hooks : Hooks = struct
+    include Default_hooks
+
+    let on_inject_block ~level ~round ~block_hash ~block_header ~operations
+        ~protocol_data:_ =
+      let propagation_vector =
+        match (level, round) with
+        (* B's round-1 reproposal at level 1: reaches B, C, D but not A
+           (who already decided at round 0). *)
+        | 1l, 1l -> [Block; Delay 0.1; Delay 0.1; Delay 0.1]
+        | _ -> [Pass; Pass; Pass; Pass]
+      in
+      return (block_hash, block_header, operations, propagation_vector)
+
+    let on_inject_operation = on_inject_operation_block_l1r0
+
+    let stop_on_event = stop_on_event0
+  end in
+  let module Other_node : Hooks = struct
+    include Default_hooks
+
+    let on_inject_block ~level:_ ~round:_ ~block_hash ~block_header ~operations
+        ~protocol_data:_ =
+      return (block_hash, block_header, operations, [Pass; Pass; Pass; Pass])
+
+    let on_inject_operation = on_inject_operation_block_l1r0
+
+    let stop_on_event = stop_on_event0
+  end in
+  let module Node_d_hooks : Hooks = struct
+    include Default_hooks
+
+    let on_inject_block ~level:_ ~round:_ ~block_hash ~block_header ~operations
+        ~protocol_data:_ =
+      return (block_hash, block_header, operations, [Pass; Pass; Pass; Pass])
+
+    let on_inject_operation = on_inject_operation_block_l1r0
+
+    let stop_on_event = stop_on_event0
+
+    let check_chain_on_success ~chain =
+      (* Verify the 2-level re-org: D should have adopted A's chain.
+         Level 2 should have A's proposal (round 0, predecessor round 0). *)
+      let* () =
+        match List.nth (List.rev chain) 2 with
+        | None -> failwith "Node D has empty chain"
+        | Some (block : block) ->
+            verify_payload_hash
+              ~protocol_data:block.protocol_data
+              ~original_proposal:a_proposal_2_0
+              ~message:
+                "D did not adopt A's level-2 proposal -- expected 2-level \
+                 re-org"
+      in
+      (* Level 1 should be at round 0 (A's chain), not round 1 (B's). *)
+      match List.nth (List.rev chain) 1 with
+      | None -> failwith "Node D has no level-1 block"
+      | Some (block : block) ->
+          let* round = get_block_round block in
+          if Int32.equal round 0l then return_unit
+          else
+            failwith
+              "D's level-1 block is at round %ld, expected round 0 after \
+               2-level re-org"
+              round
+  end in
+  let config =
+    {
+      default_config with
+      initial_seed =
+        some_seed "rngGnwG2gApiRzo1kdbCgQheqtZroUsAjsJzyw2RBbtg3gtTeMQ9F";
+      delegate_selection =
+        [
+          ( 1l,
+            [
+              (0l, bootstrap1);
+              (1l, bootstrap2);
+              (2l, bootstrap3);
+              (3l, bootstrap4);
+            ] );
+          ( 2l,
+            [
+              (0l, bootstrap1);
+              (1l, bootstrap2);
+              (2l, bootstrap3);
+              (3l, bootstrap4);
+            ] );
+        ];
+      timeout = 60;
+    }
+  in
+  run
+    ~config
+    [
+      (1, (module Node_a_hooks));
+      (1, (module Node_b_hooks));
+      (1, (module Other_node));
+      (1, (module Node_d_hooks));
+    ]
+
 let () =
   let open Lwt_result_syntax in
   (* Activate a sink to record baker's events *)
@@ -1983,4 +2190,5 @@ let () =
       (Protocol.name ^ ": scenario m8", test_scenario_m8);
       (Protocol.name ^ ": scenario m9", test_scenario_m9);
       (Protocol.name ^ ": scenario m10", test_scenario_m10);
+      (Protocol.name ^ ": scenario r1", test_scenario_r1);
     ]
