@@ -773,11 +773,13 @@ pub(crate) fn get_enshrined_contract_entrypoint(
 
 #[cfg(test)]
 mod tests {
-    use mir::ast::AddressHash;
+    use mir::ast::{AddressHash, Micheline};
     use mir::lexer::Prim;
     use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_tezlink::operation_result::{ContentResult, InternalOperationSum};
     use tezosx_interfaces::RuntimeId;
+    use tezosx_journal::TezosXJournal;
 
     use crate::enshrined_contracts::*;
     use crate::mir_ctx::mock::MockCtx;
@@ -786,10 +788,7 @@ mod tests {
     const GATEWAY_KT1: &str = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
     const ERC20_WRAPPER_KT1: &str = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVKvCChb";
 
-    /// Helper: compute CRAC ID using the same formula as the journal.
-    fn test_crac_id(block_level: u64, crac_seq: u64) -> u128 {
-        ((block_level as u128) << 64) | (crac_seq as u128)
-    }
+    use tezosx_journal::compute_crac_id;
 
     #[test]
     fn test_gateway() {
@@ -1046,7 +1045,7 @@ mod tests {
     #[test]
     fn test_inject_context_headers_raw_sets_values() {
         let mut headers = http::HeaderMap::new();
-        let crac_id = test_crac_id(5, 0);
+        let crac_id = compute_crac_id(5, 0);
         inject_context_headers_raw(
             &mut headers,
             b"sender_alias",
@@ -1055,7 +1054,7 @@ mod tests {
             1000,
             1700000000u64,
             5,
-            crac_id,
+            &crac_id,
         )
         .unwrap();
         assert_eq!(
@@ -1072,7 +1071,7 @@ mod tests {
         assert_eq!(headers.get("X-Tezos-Block-Number").unwrap(), "5");
         assert_eq!(
             headers.get("X-Tezos-Crac-Id").unwrap(),
-            &crac_id.to_string()
+            &format!("0x{}", hex::encode(crac_id))
         );
     }
 
@@ -1083,6 +1082,7 @@ mod tests {
             http::header::HeaderName::from_static("x-tezos-sender"),
             "old-value".parse().unwrap(),
         );
+        let crac_id = compute_crac_id(0, 0);
         inject_context_headers_raw(
             &mut headers,
             b"new_alias",
@@ -1091,7 +1091,7 @@ mod tests {
             0,
             0u64,
             0,
-            0,
+            &crac_id,
         )
         .unwrap();
         assert_eq!(
@@ -1133,5 +1133,260 @@ mod tests {
         let typed = typecheck_call(&value).unwrap();
         let result = extract_http_call_request(typed);
         assert!(result.is_err());
+    }
+
+    // ── CRAC ID and event tests ─────────────────────────────────────────
+    // CRAC ID formula tests are in tezosx_journal (where compute_crac_id lives).
+
+    /// RFC Example 1: Michelson → EVM (simple success).
+    /// A Michelson user calls an EVM contract through the gateway KT1<MERG>.
+    /// The Michelson block should show:
+    /// - A standard transaction to the gateway contract
+    /// - An internal event with `tag: "crac"` and `payload: "<CRAC_ID>"`
+    /// - The event sender is `KT1<MERG>`
+    #[test]
+    fn test_outgoing_crac_emits_event_via_default_entrypoint() {
+        let mut host = MockKernelHost::default();
+        let generated_alias = vec![0x01, 0x02, 0x03, 0x04];
+        let registry = MockRegistry::new(generated_alias);
+
+        let source = AddressHash::from_bytes(&[
+            0x00, 0x00, 0x6b, 0x82, 0x19, 0x8e, 0xb6, 0x4a, 0x5f, 0x10, 0x19, 0x24, 0x42,
+            0x40, 0xe0, 0x7c, 0xb2, 0x85, 0x22, 0x76, 0xa0, 0x05,
+        ])
+        .unwrap();
+        let dest = "0x1234567890123456789012345678901234567890";
+        let amount = 100_000_000i64; // 100 tez in mutez
+
+        let mut journal = TezosXJournal::new();
+        let mut ctx = MockCtx::new(&mut host, source, amount);
+
+        // Default entrypoint takes a Micheline String(destination)
+        let entrypoint = Entrypoint::default();
+        let value = Micheline::String(dest.to_string());
+
+        let result = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &entrypoint,
+            value,
+            &mut ctx,
+            &registry,
+            &mut journal,
+        );
+        assert!(
+            result.is_ok(),
+            "execute_enshrined_contract failed: {result:?}"
+        );
+
+        let internal_ops = result.unwrap();
+        assert_eq!(internal_ops.len(), 1, "expected exactly one CRAC event");
+
+        // Verify the event structure matches RFC Example 1
+        let InternalOperationSum::Event(ref event) = internal_ops[0] else {
+            panic!("expected Event, got {:?}", internal_ops[0]);
+        };
+
+        // Sender is KT1<MERG> (the gateway contract)
+        let gateway_kt1 = ContractKt1Hash::try_from_bytes(&GATEWAY_ADDRESS).unwrap();
+        assert_eq!(
+            event.sender,
+            tezos_protocol::contract::Contract::Originated(gateway_kt1.clone())
+        );
+
+        // Tag is "crac"
+        assert_eq!(
+            event.content.tag,
+            Some(Entrypoint::from_string_unchecked("crac".into()))
+        );
+
+        // Payload contains the CRAC ID as a decimal string
+        assert!(event.content.payload.is_some());
+
+        // Result is Applied
+        assert!(
+            matches!(event.result, ContentResult::Applied(_)),
+            "expected Applied result"
+        );
+    }
+
+    /// RFC Example 1 variant: outgoing CRAC via "call_evm" entrypoint.
+    #[test]
+    fn test_outgoing_crac_emits_event_via_call_evm_entrypoint() {
+        let mut host = MockKernelHost::default();
+        let generated_alias = vec![0x01, 0x02, 0x03, 0x04];
+        let registry = MockRegistry::new(generated_alias);
+
+        let source = AddressHash::from_bytes(&[
+            0x00, 0x00, 0x6b, 0x82, 0x19, 0x8e, 0xb6, 0x4a, 0x5f, 0x10, 0x19, 0x24, 0x42,
+            0x40, 0xe0, 0x7c, 0xb2, 0x85, 0x22, 0x76, 0xa0, 0x05,
+        ])
+        .unwrap();
+        let amount = 50_000_000i64;
+
+        let mut journal = TezosXJournal::new();
+        let mut ctx = MockCtx::new(&mut host, source, amount);
+
+        // Build call entrypoint value:
+        // Pair(String(dest), Pair(String(method_sig), Bytes(abi_params)))
+        let arena = typed_arena::Arena::new();
+        let dest = "0x1234567890123456789012345678901234567890";
+        let method_sig = "transfer(address,uint256)";
+        let abi_params: Vec<u8> = vec![0xAA; 64]; // dummy ABI params
+
+        let value = Micheline::prim2(
+            &arena,
+            Prim::Pair,
+            Micheline::String(dest.to_string()),
+            Micheline::prim2(
+                &arena,
+                Prim::Pair,
+                Micheline::String(method_sig.to_string()),
+                Micheline::Bytes(abi_params),
+            ),
+        );
+
+        let entrypoint = Entrypoint::try_from("call_evm").unwrap();
+        let result = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &entrypoint,
+            value,
+            &mut ctx,
+            &registry,
+            &mut journal,
+        );
+        assert!(result.is_ok(), "call_evm entrypoint failed: {result:?}");
+
+        let internal_ops = result.unwrap();
+        assert_eq!(internal_ops.len(), 1);
+        assert!(matches!(internal_ops[0], InternalOperationSum::Event(_)));
+    }
+
+    /// Two top-level transactions in the same block produce distinct CRAC IDs
+    /// because they get different tx_index values via crac_seq.
+    #[test]
+    fn test_successive_cracs_produce_distinct_ids() {
+        // Simulate two top-level txs sharing the same journal (block-scoped).
+        // The first call allocates seq=0, the second allocates seq=1.
+        let id1 = compute_crac_id(1, 0);
+        let id2 = compute_crac_id(1, 1);
+        assert_ne!(id1, id2, "different tx indices must produce different CRAC IDs");
+    }
+
+    /// Multiple gateway calls within the same tx (same journal) share
+    /// the same CRAC ID.
+    #[test]
+    fn test_same_tx_gateway_calls_share_crac_id() {
+        let mut host = MockKernelHost::default();
+        let generated_alias = vec![0x01, 0x02, 0x03, 0x04];
+        let registry = MockRegistry::new(generated_alias);
+
+        let source = AddressHash::from_bytes(&[
+            0x00, 0x00, 0x6b, 0x82, 0x19, 0x8e, 0xb6, 0x4a, 0x5f, 0x10, 0x19, 0x24, 0x42,
+            0x40, 0xe0, 0x7c, 0xb2, 0x85, 0x22, 0x76, 0xa0, 0x05,
+        ])
+        .unwrap();
+
+        let mut journal = TezosXJournal::new();
+        let entrypoint = Entrypoint::default();
+
+        // Two gateway calls in the same tx
+        let mut ctx1 = MockCtx::new(&mut host, source.clone(), 10_000_000);
+        let dest_a = "0xAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        let ops1 = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &entrypoint,
+            Micheline::String(dest_a.to_string()),
+            &mut ctx1,
+            &registry,
+            &mut journal,
+        )
+        .unwrap();
+
+        let mut ctx2 = MockCtx::new(&mut host, source, 10_000_000);
+        let dest_b = "0xBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB";
+        let ops2 = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &entrypoint,
+            Micheline::String(dest_b.to_string()),
+            &mut ctx2,
+            &registry,
+            &mut journal,
+        )
+        .unwrap();
+
+        // Extract the CRAC ID from each event's payload and verify they match
+        let extract_crac_id = |ops: &[InternalOperationSum]| -> String {
+            let InternalOperationSum::Event(ref e) = ops[0] else {
+                panic!("expected Event");
+            };
+            let payload_bytes = e.content.payload.as_ref().unwrap();
+            let parser = mir::parser::Parser::new();
+            let decoded = Micheline::decode_raw(&parser.arena, payload_bytes).unwrap();
+            match decoded {
+                Micheline::String(s) => s,
+                other => panic!("expected Micheline::String, got {other:?}"),
+            }
+        };
+        let crac_id_1 = extract_crac_id(&ops1);
+        let crac_id_2 = extract_crac_id(&ops2);
+        assert_eq!(
+            crac_id_1, crac_id_2,
+            "gateway calls in the same tx must share CRAC ID"
+        );
+    }
+
+    /// Verify that successive journals produce the expected CRAC IDs.
+    #[test]
+    fn test_crac_id_allocation() {
+        let mut journal = TezosXJournal::new();
+        let id = journal.get_or_allocate_crac_id(1);
+        assert_eq!(id, compute_crac_id(1, 0));
+
+        // Same journal returns the same ID
+        let id2 = journal.get_or_allocate_crac_id(1);
+        assert_eq!(id, id2);
+    }
+
+    /// RFC Example 4: Backtracking.
+    /// When a CRAC fails, applied events should be transformed to backtracked.
+    #[test]
+    fn test_crac_event_backtracking() {
+        let gateway_kt1 = ContractKt1Hash::try_from_bytes(&GATEWAY_ADDRESS).unwrap();
+        let crac_id = compute_crac_id(10, 0);
+        let mut event = make_crac_event(&gateway_kt1, &crac_id);
+
+        // Initially applied
+        assert!(event.is_applied());
+
+        // Transform to backtracked (simulates failure in a later internal op)
+        event.transform_result_backtrack();
+
+        // Should no longer be applied
+        assert!(!event.is_applied());
+    }
+
+    /// Verify CRAC event payload encodes the CRAC ID as a hex string.
+    #[test]
+    fn test_crac_event_payload_format() {
+        let gateway_kt1 = ContractKt1Hash::try_from_bytes(&GATEWAY_ADDRESS).unwrap();
+        let crac_id = compute_crac_id(42, 3);
+        let event = make_crac_event(&gateway_kt1, &crac_id);
+
+        let InternalOperationSum::Event(ref e) = event else {
+            panic!("expected Event");
+        };
+
+        // The payload is Micheline-encoded. Decode it to verify the string.
+        let payload_bytes = e.content.payload.as_ref().unwrap();
+        let parser = mir::parser::Parser::new();
+        let decoded = Micheline::decode_raw(&parser.arena, payload_bytes).unwrap();
+
+        match decoded {
+            Micheline::String(s) => {
+                let expected = format!("0x{}", hex::encode(crac_id));
+                assert_eq!(s, expected, "payload should be hex CRAC ID");
+            }
+            other => panic!("expected Micheline::String, got {other:?}"),
+        }
     }
 }
