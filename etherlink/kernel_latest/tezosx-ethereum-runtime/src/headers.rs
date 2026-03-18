@@ -11,14 +11,14 @@
 //! headers produce a `HeaderError`.
 
 pub use tezosx_interfaces::{
-    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER,
-    X_TEZOS_TIMESTAMP,
+    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID, X_TEZOS_GAS_LIMIT,
+    X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
 };
 
 use alloy_primitives::{hex::FromHex, Address, U256 as AlloyU256};
 use primitive_types::U256;
 use tezosx_interfaces::headers::{
-    parse_tez_to_wei, require_str, require_u32, require_u64,
+    parse_str, parse_tez_to_wei, require_str, require_u32, require_u64,
 };
 use tezosx_interfaces::TezosXRuntimeError;
 
@@ -36,6 +36,11 @@ pub struct EthereumHeaders {
     pub timestamp: U256,
     /// Block level.
     pub block_number: U256,
+    /// Source EVM address (from `X-Tezos-Source`).
+    /// Present for incoming CRACs; this is alias(M_0).
+    pub source: Option<Address>,
+    /// Propagated CRAC ID from an incoming cross-runtime call.
+    pub crac_id: Option<[u8; 32]>,
 }
 
 /// Parse `X-Tezos-*` headers from `headers`.
@@ -46,12 +51,44 @@ pub fn parse_request_headers(
     headers: &http::HeaderMap,
 ) -> Result<EthereumHeaders, TezosXRuntimeError> {
     let amount_wei = require_tez_as_wei(headers, X_TEZOS_AMOUNT)?;
+
+    // Parse optional X-Tezos-Source (present for incoming CRACs).
+    let source = parse_str(headers, X_TEZOS_SOURCE)?
+        .map(|s| {
+            Address::from_hex(&s).map_err(|e| {
+                TezosXRuntimeError::HeaderError(format!(
+                    "Invalid {X_TEZOS_SOURCE}: expected hex EVM address: {e}"
+                ))
+            })
+        })
+        .transpose()?;
+
+    // Parse optional X-Tezos-Crac-Id (hex-encoded 32-byte hash).
+    let crac_id = parse_str(headers, X_TEZOS_CRAC_ID)?
+        .map(|s| {
+            let s = s.strip_prefix("0x").unwrap_or(&s);
+            let bytes = hex::decode(s).map_err(|_| {
+                TezosXRuntimeError::HeaderError(format!(
+                    "Invalid {X_TEZOS_CRAC_ID} header value: expected hex, got {s:?}"
+                ))
+            })?;
+            <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| {
+                TezosXRuntimeError::HeaderError(format!(
+                    "Invalid {X_TEZOS_CRAC_ID} header value: expected 32 bytes, got {}",
+                    bytes.len()
+                ))
+            })
+        })
+        .transpose()?;
+
     Ok(EthereumHeaders {
         sender: require_address(headers, X_TEZOS_SENDER)?,
         amount: amount_wei,
         gas_limit: require_u64(headers, X_TEZOS_GAS_LIMIT)?,
         timestamp: U256::from(require_u64(headers, X_TEZOS_TIMESTAMP)?),
         block_number: U256::from(require_u32(headers, X_TEZOS_BLOCK_NUMBER)?),
+        source,
+        crac_id,
     })
 }
 
