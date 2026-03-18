@@ -1575,8 +1575,8 @@ let test_nested_crac =
     ~sc_rollup_node:setup.sc_rollup_node
     ~contract_hex
     ~expected:
-      (* The source of a CRAC is address zero for now *)
-      (`O [("bytes", `String "00000000000000000000000000000000000000000000")])
+      (* The SOURCE of a CRAC is tz1TezosXMichelsonHandler (payload 0x00..01) *)
+      (`O [("bytes", `String "00000000000000000000000000000000000000000001")])
     ()
 
 let test_cross_runtime_call_executes_evm_bytecode =

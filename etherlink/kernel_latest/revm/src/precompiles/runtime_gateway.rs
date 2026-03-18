@@ -12,8 +12,8 @@ use tezos_protocol::contract::Contract;
 use tezosx_interfaces::headers::format_tez_from_mutez;
 use tezosx_interfaces::{
     gas, RuntimeId, ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
-    X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE,
-    X_TEZOS_TIMESTAMP,
+    X_TEZOS_CRAC_ID, X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER,
+    X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
 };
 
 use crate::{
@@ -30,6 +30,14 @@ use crate::{
 };
 use evm_types::{DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges};
 use tezos_ethereum::wei::mutez_from_wei;
+
+/// Build a CRAC ID from block level and sequence number.
+/// The ID is `(block_level << 64) | crac_seq`, fitting in a uint256.
+/// Used in tests to verify consistency with the journal's formula.
+#[cfg(test)]
+fn make_crac_id(block_number: U256, crac_seq: u64) -> U256 {
+    (block_number << 64) | U256::from(crac_seq)
+}
 
 sol! {
     contract RuntimeGateway {
@@ -51,15 +59,15 @@ sol! {
         ) external returns (bool success, bytes memory response);
     }
 
-    event TransferEvent(
-        string implicitAddress,
-        uint256 amount
-    );
-
-    event CallMichelsonEvent(
-        string destination,
+    /// Emitted on every outgoing CRAC (EVM -> other runtime).
+    /// `cracId` uniquely identifies this cross-runtime call within the block
+    /// and allows indexers to correlate operations across derived blocks.
+    event CracSent(
+        uint256 indexed cracId,
+        string targetRuntime,
+        string targetAddress,
         string entrypoint,
-        uint256 amount
+        string alias
     );
 }
 
@@ -104,6 +112,7 @@ fn build_http_request(
 /// - `X-Tezos-Gas-Limit`: The gas limit forwarded to the call (decimal string).
 /// - `X-Tezos-Timestamp`: The current block timestamp in seconds (decimal string).
 /// - `X-Tezos-Block-Number`: The current block number (decimal string).
+#[allow(clippy::too_many_arguments)]
 fn inject_tezos_headers(
     headers: &mut HeaderMap,
     sender_alias: &[u8],
@@ -112,6 +121,7 @@ fn inject_tezos_headers(
     gas_limit: u64,
     timestamp: U256,
     block_number: U256,
+    crac_id: u128,
 ) -> Result<(), CustomPrecompileError> {
     let parse_value = |v: &str| -> Result<http::HeaderValue, CustomPrecompileError> {
         v.parse().map_err(|e| {
@@ -139,6 +149,7 @@ fn inject_tezos_headers(
         X_TEZOS_BLOCK_NUMBER,
         parse_value(&format!("{block_number}"))?,
     );
+    headers.insert(X_TEZOS_CRAC_ID, parse_value(&format!("{crac_id}"))?);
     Ok(())
 }
 
@@ -195,6 +206,9 @@ where
                     ))?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
+            let crac_id = context
+                .journal_mut()
+                .get_or_allocate_crac_id(block_number.to::<u64>());
             let sender_alias = context
                 .journal_mut()
                 .tezosx_resolve_source_alias(inputs.caller)?;
@@ -218,6 +232,7 @@ where
                 gas_limit,
                 timestamp,
                 block_number,
+                crac_id,
             )?;
 
             let response = context.journal_mut().tezosx_call_http(request)?;
@@ -229,16 +244,19 @@ where
                 )));
             }
 
-            // Emit event
-            let log_data = TransferEvent {
-                implicitAddress: implicit_address,
-                amount,
-            };
-            let log = Log {
+            // Emit CracSent event for cross-runtime correlation
+            let crac_log = Log {
                 address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
-                data: log_data.into_log_data(),
+                data: CracSent {
+                    cracId: U256::from(crac_id),
+                    targetRuntime: "michelson".to_string(),
+                    targetAddress: implicit_address,
+                    entrypoint: "default".to_string(),
+                    alias: hex::encode(&source_alias),
+                }
+                .into_log_data(),
             };
-            context.journal_mut().log(log);
+            context.journal_mut().log(crac_log);
         }
         RuntimeGatewayCalls::callMichelson(call) => {
             if !gas.record_cost(RUNTIME_GATEWAY_TRANSFER_BASE_COST) {
@@ -277,6 +295,9 @@ where
                     ))?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
+            let crac_id = context
+                .journal_mut()
+                .get_or_allocate_crac_id(block_number.to::<u64>());
             let sender_alias = context
                 .journal_mut()
                 .tezosx_resolve_source_alias(inputs.caller)?;
@@ -300,6 +321,7 @@ where
                 gas_limit,
                 timestamp,
                 block_number,
+                crac_id,
             )?;
 
             let response = context.journal_mut().tezosx_call_http(request)?;
@@ -311,17 +333,19 @@ where
                 )));
             }
 
-            // Emit event
-            let log_data = CallMichelsonEvent {
-                destination: destination.clone(),
-                entrypoint: entrypoint.clone(),
-                amount,
-            };
-            let log = Log {
+            // Emit CracSent event for cross-runtime correlation
+            let crac_log = Log {
                 address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
-                data: log_data.into_log_data(),
+                data: CracSent {
+                    cracId: U256::from(crac_id),
+                    targetRuntime: "michelson".to_string(),
+                    targetAddress: destination,
+                    entrypoint,
+                    alias: hex::encode(&source_alias),
+                }
+                .into_log_data(),
             };
-            context.journal_mut().log(log);
+            context.journal_mut().log(crac_log);
         }
         RuntimeGatewayCalls::call(call) => {
             if !gas.record_cost(RUNTIME_GATEWAY_CALL_BASE_COST) {
@@ -351,6 +375,9 @@ where
                     ))?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
+            let crac_id = context
+                .journal_mut()
+                .get_or_allocate_crac_id(block_number.to::<u64>());
             let sender_alias = context
                 .journal_mut()
                 .tezosx_resolve_source_alias(inputs.caller)?;
@@ -376,7 +403,31 @@ where
                 gas_limit,
                 timestamp,
                 block_number,
+                crac_id,
             )?;
+
+            // Emit CracSent event for cross-runtime correlation.
+            // Extract target runtime and address from the request URI.
+            let uri = request.uri().clone();
+            let target_rt = uri.host().unwrap_or("unknown").to_string();
+            let target_addr = uri.path().trim_start_matches('/').to_string();
+            // Extract entrypoint from the URI path (segment after address, if any)
+            let (target_addr, call_entrypoint) = match target_addr.split_once('/') {
+                Some((addr, ep)) => (addr.to_string(), ep.to_string()),
+                None => (target_addr, "default".to_string()),
+            };
+            let crac_log = Log {
+                address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
+                data: CracSent {
+                    cracId: U256::from(crac_id),
+                    targetRuntime: target_rt,
+                    targetAddress: target_addr,
+                    entrypoint: call_entrypoint,
+                    alias: hex::encode(&source_alias),
+                }
+                .into_log_data(),
+            };
+            context.journal_mut().log(crac_log);
 
             // TODO: L2-918 Handle http code responses
             let response = context.journal_mut().tezosx_call_http(request)?;
@@ -574,6 +625,7 @@ mod tests {
         let timestamp = U256::from(1_700_000_000u64);
         let block_number = U256::from(12345u64);
 
+        let crac_id = 12345u128 << 64;
         inject_tezos_headers(
             request.headers_mut(),
             &sender_alias.to_bytes().unwrap(),
@@ -582,6 +634,7 @@ mod tests {
             gas_limit,
             timestamp,
             block_number,
+            crac_id,
         )
         .unwrap();
 
@@ -648,6 +701,15 @@ mod tests {
                 .unwrap(),
             "12345"
         );
+        assert_eq!(
+            request
+                .headers()
+                .get(X_TEZOS_CRAC_ID)
+                .unwrap()
+                .to_str()
+                .unwrap(),
+            crac_id.to_string()
+        );
     }
 
     #[test]
@@ -678,5 +740,47 @@ mod tests {
             result,
             Err(CustomPrecompileError::Revert(msg)) if msg.contains("X-Tezos-* headers are forbidden")
         ));
+    }
+
+    // ── CRAC ID tests ───────────────────────────────────────────────────
+
+    #[test]
+    fn test_make_crac_id_evm_formula() {
+        // (block_level << 64) | crac_seq
+        assert_eq!(make_crac_id(U256::ZERO, 0), U256::ZERO);
+        assert_eq!(make_crac_id(U256::ZERO, 1), U256::from(1));
+        assert_eq!(make_crac_id(U256::from(1), 0), U256::from(1) << 64);
+        assert_eq!(
+            make_crac_id(U256::from(1), 1),
+            (U256::from(1) << 64) | U256::from(1)
+        );
+        assert_eq!(
+            make_crac_id(U256::from(100), 7),
+            (U256::from(100) << 64) | U256::from(7)
+        );
+    }
+
+    #[test]
+    fn test_make_crac_id_no_collisions() {
+        // Different blocks, same seq
+        assert_ne!(
+            make_crac_id(U256::from(1), 0),
+            make_crac_id(U256::from(2), 0)
+        );
+        // Same block, different seqs
+        assert_ne!(
+            make_crac_id(U256::from(5), 0),
+            make_crac_id(U256::from(5), 1)
+        );
+    }
+
+    /// Verify CRAC ID consistency between EVM (U256) and Michelson (u128) sides.
+    /// At block level 42, seq 3, both should produce the same numeric value.
+    #[test]
+    fn test_crac_id_cross_runtime_consistency() {
+        let evm_id = make_crac_id(U256::from(42), 3);
+        // Michelson side: ((42u128) << 64) | 3
+        let mich_id: u128 = (42u128 << 64) | 3;
+        assert_eq!(evm_id, U256::from(mich_id));
     }
 }

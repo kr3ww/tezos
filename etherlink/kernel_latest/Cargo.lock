@@ -2571,6 +2571,7 @@ dependencies = [
  "tezosx-ethereum-runtime",
  "tezosx-interfaces",
  "tezosx-journal",
+ "tezosx-tezos-runtime",
  "thiserror 1.0.69",
  "tracing",
 ]
