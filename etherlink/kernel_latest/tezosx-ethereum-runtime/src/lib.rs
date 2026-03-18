@@ -839,4 +839,290 @@ mod tests {
             assert!(resp.headers().get(X_TEZOS_GAS_CONSUMED).is_none());
         }
     }
+
+    /// Test that an incoming CRAC with M_0 == M_1 (direct call) routes through
+    /// alias(M_0) as the top-level destination and the target sees
+    /// msg.sender = alias(M_0).
+    #[test]
+    fn test_crac_direct_call_routes_through_alias() {
+        use primitive_types::U256 as PU256;
+        use revm_etherlink::precompiles::initializer::init_precompile_bytecodes;
+
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = StubRegistry;
+        let block_constants = BlockConstants::test_block_with_no_fees();
+
+        // Initialize precompiles so AliasForwarder has code at its address.
+        init_precompile_bytecodes(&mut host, true).unwrap();
+
+        // Create alias(M_0) for "tz1CracDirect".
+        let ctx = CrossRuntimeContext {
+            gas_limit: u64::MAX,
+            timestamp: PU256::from(1),
+            block_number: PU256::from(1),
+        };
+        let mut journal = TezosXJournal::new();
+        let alias_m0_bytes = runtime
+            .generate_alias(&registry, &mut host, &mut journal, b"tz1CracDirect", ctx)
+            .unwrap();
+        let alias_m0 = Address::from_slice(&alias_m0_bytes);
+
+        // Deploy a target contract that stores CALLER (msg.sender) in slot 0:
+        //   CALLER (0x33)  PUSH1 0x00 (0x6000)  SSTORE (0x55)
+        let bytecode_raw = Bytes::from_hex("33600055").unwrap();
+        let code_hash = bytes_hash(&bytecode_raw);
+        let target = Address::from_slice(&[0x77; 20]);
+        let mut target_account = StorageAccount::from_address(&target).unwrap();
+        target_account
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: revm::primitives::U256::ZERO,
+                    nonce: 0,
+                    code_hash,
+                    account_id: None,
+                    code: Some(Bytecode::new_raw(bytecode_raw.clone())),
+                },
+            )
+            .unwrap();
+        CodeStorage::add(&mut host, &bytecode_raw, Some(code_hash)).unwrap();
+
+        // Send a CRAC request: sender == source (direct call: M_0 == M_1).
+        let url = format!(
+            "http://ethereum/{}",
+            alloy_primitives::hex::encode(target.0 .0)
+        );
+        let request = http::Request::builder()
+            .uri(&url)
+            .header(
+                tezosx_interfaces::X_TEZOS_SENDER,
+                format!("0x{}", alloy_primitives::hex::encode(alias_m0.0 .0)),
+            )
+            .header(
+                tezosx_interfaces::X_TEZOS_SOURCE,
+                format!("0x{}", alloy_primitives::hex::encode(alias_m0.0 .0)),
+            )
+            .header(tezosx_interfaces::X_TEZOS_AMOUNT, "0")
+            .header(tezosx_interfaces::X_TEZOS_GAS_LIMIT, u64::MAX.to_string())
+            .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, "1")
+            .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, "1")
+            .body(vec![])
+            .unwrap();
+
+        let resp = runtime
+            .serve(&registry, &mut host, &mut journal, request)
+            .unwrap();
+        assert_eq!(resp.status(), http::StatusCode::OK);
+        commit_evm_journal_from_external(
+            &mut host,
+            &registry,
+            &block_constants,
+            &mut journal,
+        )
+        .unwrap();
+
+        // The target stored CALLER in slot 0; it should be alias(M_0), not Handler_E.
+        let expected = {
+            let mut b = [0u8; 32];
+            b[12..].copy_from_slice(&alias_m0.0 .0);
+            revm::primitives::U256::from_be_bytes(b)
+        };
+        let slot_value = target_account
+            .get_storage(&host, &revm::primitives::U256::ZERO)
+            .unwrap();
+        assert_eq!(
+            slot_value, expected,
+            "Target should see msg.sender = alias(M_0) in direct CRAC call"
+        );
+    }
+
+    /// Test that an incoming CRAC with M_0 != M_1 (indirect call) routes through
+    /// alias(M_0) → alias(M_1) → E_1, so the target sees msg.sender = alias(M_1).
+    #[test]
+    fn test_crac_indirect_call_sender_alias_is_msg_sender() {
+        use primitive_types::U256 as PU256;
+        use revm_etherlink::precompiles::initializer::init_precompile_bytecodes;
+
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = StubRegistry;
+        let block_constants = BlockConstants::test_block_with_no_fees();
+
+        // Initialize precompiles so AliasForwarder has code at its address.
+        init_precompile_bytecodes(&mut host, true).unwrap();
+
+        let ctx = CrossRuntimeContext {
+            gas_limit: u64::MAX,
+            timestamp: PU256::from(1),
+            block_number: PU256::from(1),
+        };
+        let mut journal = TezosXJournal::new();
+
+        // Create alias(M_0) = source alias (the container in the two-step indirection).
+        let alias_m0_bytes = runtime
+            .generate_alias(
+                &registry,
+                &mut host,
+                &mut journal,
+                b"tz1CracSource",
+                ctx.clone(),
+            )
+            .unwrap();
+        let alias_m0 = Address::from_slice(&alias_m0_bytes);
+
+        // Create alias(M_1) = sender alias (the immediate Michelson caller).
+        let alias_m1_bytes = runtime
+            .generate_alias(&registry, &mut host, &mut journal, b"tz1CracSender", ctx)
+            .unwrap();
+        let alias_m1 = Address::from_slice(&alias_m1_bytes);
+
+        // alias(M_0) and alias(M_1) must be distinct addresses.
+        assert_ne!(alias_m0, alias_m1);
+
+        // Deploy a target contract that stores CALLER (msg.sender) in slot 0.
+        let bytecode_raw = Bytes::from_hex("33600055").unwrap();
+        let code_hash = bytes_hash(&bytecode_raw);
+        let target = Address::from_slice(&[0x88; 20]);
+        let mut target_account = StorageAccount::from_address(&target).unwrap();
+        target_account
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: revm::primitives::U256::ZERO,
+                    nonce: 0,
+                    code_hash,
+                    account_id: None,
+                    code: Some(Bytecode::new_raw(bytecode_raw.clone())),
+                },
+            )
+            .unwrap();
+        CodeStorage::add(&mut host, &bytecode_raw, Some(code_hash)).unwrap();
+
+        // Send an indirect CRAC: source = alias(M_0), sender = alias(M_1).
+        // Routing: Handler_E → alias(M_0) → alias(M_1) → target.
+        let url = format!(
+            "http://ethereum/{}",
+            alloy_primitives::hex::encode(target.0 .0)
+        );
+        let request = http::Request::builder()
+            .uri(&url)
+            .header(
+                tezosx_interfaces::X_TEZOS_SENDER,
+                format!("0x{}", alloy_primitives::hex::encode(alias_m1.0 .0)),
+            )
+            .header(
+                tezosx_interfaces::X_TEZOS_SOURCE,
+                format!("0x{}", alloy_primitives::hex::encode(alias_m0.0 .0)),
+            )
+            .header(tezosx_interfaces::X_TEZOS_AMOUNT, "0")
+            .header(tezosx_interfaces::X_TEZOS_GAS_LIMIT, u64::MAX.to_string())
+            .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, "1")
+            .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, "1")
+            .body(vec![])
+            .unwrap();
+
+        let resp = runtime
+            .serve(&registry, &mut host, &mut journal, request)
+            .unwrap();
+        assert_eq!(resp.status(), http::StatusCode::OK);
+        commit_evm_journal_from_external(
+            &mut host,
+            &registry,
+            &block_constants,
+            &mut journal,
+        )
+        .unwrap();
+
+        // The target stored CALLER in slot 0; it must be alias(M_1), not alias(M_0).
+        let expected_m1 = {
+            let mut b = [0u8; 32];
+            b[12..].copy_from_slice(&alias_m1.0 .0);
+            revm::primitives::U256::from_be_bytes(b)
+        };
+        let slot_value = target_account
+            .get_storage(&host, &revm::primitives::U256::ZERO)
+            .unwrap();
+        assert_eq!(
+            slot_value, expected_m1,
+            "Target should see msg.sender = alias(M_1), not alias(M_0)"
+        );
+    }
+
+    #[test]
+    fn test_serve_calls_contract() {
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = StubRegistry;
+
+        let contract = Address::from_slice(&[0x33; 20]);
+
+        // Deploy a contract that stores CALLVALUE to slot 0 and returns
+        // the value from slot 0 (32 bytes).
+        //   CALLVALUE      (0x34)
+        //   PUSH1 0x00     (0x6000)
+        //   SSTORE         (0x55)
+        //   PUSH1 0x20     (0x6020)  -- return size: 32 bytes
+        //   PUSH1 0x00     (0x6000)  -- return offset: 0
+        //   PUSH1 0x00     (0x6000)  -- slot 0
+        //   SLOAD          (0x54)    -- load slot 0
+        //   PUSH1 0x00     (0x6000)  -- memory offset: 0
+        //   MSTORE         (0x52)    -- store to memory
+        //   RETURN         (0xF3)
+        let bytecode_raw = Bytes::from_hex("34600055602060006000546000525AF3").unwrap();
+        let code_hash = bytes_hash(&bytecode_raw);
+        let mut contract_account = StorageAccount::from_address(&contract).unwrap();
+        contract_account
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: revm::primitives::U256::ZERO,
+                    nonce: 0,
+                    code_hash,
+                    account_id: None,
+                    code: Some(Bytecode::new_raw(bytecode_raw.clone())),
+                },
+            )
+            .unwrap();
+        CodeStorage::add(&mut host, &bytecode_raw, Some(code_hash)).unwrap();
+
+        // Fund the TEZOSX_CALLER_ADDRESS so run_transaction doesn't fail
+        let caller_addr = revm_etherlink::precompiles::constants::TEZOSX_CALLER_ADDRESS;
+        let mut caller_account = StorageAccount::from_address(&caller_addr).unwrap();
+        caller_account
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: revm::primitives::U256::MAX,
+                    nonce: 0,
+                    code_hash: revm::primitives::B256::ZERO,
+                    account_id: None,
+                    code: None,
+                },
+            )
+            .unwrap();
+
+        let url = format!(
+            "http://ethereum/{}",
+            alloy_primitives::hex::encode(contract.0 .0)
+        );
+        let request = http::Request::builder()
+            .uri(&url)
+            .header(
+                tezosx_interfaces::X_TEZOS_SENDER,
+                format!("0x{}", alloy_primitives::hex::encode(caller_addr.0 .0)),
+            )
+            .header(tezosx_interfaces::X_TEZOS_AMOUNT, "0")
+            .header(tezosx_interfaces::X_TEZOS_GAS_LIMIT, u64::MAX.to_string())
+            .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, "0")
+            .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, "0")
+            .body(vec![])
+            .unwrap();
+
+        let mut journal = TezosXJournal::new();
+        let resp = runtime
+            .serve(&registry, &mut host, &mut journal, request)
+            .unwrap();
+        assert_eq!(resp.status(), http::StatusCode::OK);
+    }
 }
