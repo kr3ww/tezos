@@ -16,6 +16,7 @@ rlp.workspace = true
 primitive-types.workspace = true
 num-bigint.workspace = true
 
+hex.workspace = true
 tezosx-interfaces.workspace = true
 tezosx-journal.workspace = true
 

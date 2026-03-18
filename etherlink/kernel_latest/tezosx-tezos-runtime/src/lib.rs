@@ -36,6 +36,15 @@ use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 
 const NULL_PKH: &str = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU";
 
+/// The implicit account used as SOURCE for CRAC-originated Michelson
+/// operations.  Michelson requires SOURCE to be an implicit account
+/// (tz1/tz2/tz3), but the alias of an EVM address is a KT1.  This
+/// dedicated handler fills that role.
+///
+/// Byte payload: 0x00..01 (20 bytes, last byte = 1).
+/// See RFC: CRAC Derived Block Contents.
+pub const MICHELSON_HANDLER_PKH: &str = "tz1Ke2h7sDdakHJQh8WX4Z372du1KCorkCT6";
+
 use crate::{
     account::{get_tezos_account_info_or_init, narith_to_u256, set_tezos_account_info},
     context::TezosRuntimeContext,
@@ -176,7 +185,7 @@ where
     };
     let parser = mir::parser::Parser::new();
 
-    cross_runtime_transfer(
+    let result = cross_runtime_transfer(
         &mut tc_ctx,
         &mut operation_ctx,
         registry,
@@ -187,8 +196,8 @@ where
         &parameters,
         &parser,
     )
-    .map(|s| s.into())
-    .map_err(|e| TezosXRuntimeError::Custom(format!("{e}")))
+    .map_err(|e| TezosXRuntimeError::Custom(format!("{e}")))?;
+    Ok(result.target.into())
 }
 
 impl RuntimeInterface for TezosRuntime {

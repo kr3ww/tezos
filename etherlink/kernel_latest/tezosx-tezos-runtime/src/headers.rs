@@ -9,8 +9,8 @@
 //! caller; absent or malformed headers produce a `HeaderError`.
 
 pub use tezosx_interfaces::{
-    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER,
-    X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
+    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID, X_TEZOS_GAS_LIMIT,
+    X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
 };
 
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
@@ -18,7 +18,7 @@ use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::{PublicKeyHash, Timestamp};
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezosx_interfaces::headers::{
-    parse_tez_to_mutez, require_i64, require_str, require_u32, require_u64,
+    parse_str, parse_tez_to_mutez, require_i64, require_str, require_u32, require_u64,
 };
 use tezosx_interfaces::TezosXRuntimeError;
 
@@ -38,9 +38,15 @@ pub struct MichelsonHeaders {
     pub block_number: BlockNumber,
     /// Sender KT1 contract address (for Michelson `SENDER`).
     pub sender: ContractKt1Hash,
-    /// Source implicit account address (for Michelson `SOURCE`).
+    /// CRAC origin implicit account address (handler for incoming CRACs).
     /// `None` if the header is absent.
-    pub source: Option<PublicKeyHash>,
+    pub crac_origin: Option<PublicKeyHash>,
+    /// CRAC origin KT1 contract address parsed from `X-Tezos-Source`.
+    /// Used for CRAC receipt construction (alias of E_0).
+    pub crac_origin_contract: Option<ContractKt1Hash>,
+    /// Propagated CRAC ID from an incoming cross-runtime call.
+    /// `None` if the header is absent (non-CRAC request).
+    pub crac_id: Option<[u8; 32]>,
 }
 
 /// Parse `X-Tezos-*` headers from `headers`.
@@ -50,6 +56,33 @@ pub struct MichelsonHeaders {
 pub fn parse_request_headers(
     headers: &http::HeaderMap,
 ) -> Result<MichelsonHeaders, TezosXRuntimeError> {
+    // Parse X-Tezos-Source as a KT1 if present (for CRAC receipt construction).
+    // The EVM gateway sends the source alias as a KT1 string. If the value
+    // is a tz1/tz2/tz3 (non-CRAC case), the KT1 parse will fail and we
+    // set crac_origin_contract to None.
+    let source_str = parse_str(headers, X_TEZOS_SOURCE)?;
+    let crac_origin_contract = source_str
+        .as_deref()
+        .and_then(|s| ContractKt1Hash::from_b58check(s).ok());
+
+    // Parse X-Tezos-Crac-Id if present (hex-encoded 32-byte hash).
+    let crac_id = parse_str(headers, X_TEZOS_CRAC_ID)?
+        .map(|s| {
+            let s = s.strip_prefix("0x").unwrap_or(&s);
+            let bytes = hex::decode(s).map_err(|_| {
+                TezosXRuntimeError::HeaderError(format!(
+                    "Invalid {X_TEZOS_CRAC_ID} header value: expected hex, got {s:?}"
+                ))
+            })?;
+            <[u8; 32]>::try_from(bytes.as_slice()).map_err(|_| {
+                TezosXRuntimeError::HeaderError(format!(
+                    "Invalid {X_TEZOS_CRAC_ID} header value: expected 32 bytes, got {}",
+                    bytes.len()
+                ))
+            })
+        })
+        .transpose()?;
+
     Ok(MichelsonHeaders {
         amount: Narith(
             parse_tez_to_mutez(&require_str(headers, X_TEZOS_AMOUNT)?)?.into(),
@@ -63,11 +96,13 @@ pub fn parse_request_headers(
         // as a source. If the original call was emitted from Michelson (i.e. it
         // hit EVM before re-entering the Michelson runtime), we might want to
         // retrieve the original tz source in the future.
-        source: Some(PublicKeyHash::from_b58check(NULL_PKH).map_err(|e| {
+        crac_origin: Some(PublicKeyHash::from_b58check(NULL_PKH).map_err(|e| {
             TezosXRuntimeError::ConversionError(format!(
                 "Failed to parse null address: {e}"
             ))
         })?),
+        crac_origin_contract,
+        crac_id,
     })
 }
 
@@ -112,20 +147,35 @@ mod tests {
         assert_eq!(parsed.block_number, BlockNumber::from(1u32));
         assert_eq!(parsed.sender, ContractKt1Hash::from_b58check(KT1).unwrap());
         assert_eq!(
-            parsed.source,
+            parsed.crac_origin,
             Some(PublicKeyHash::from_b58check(NULL_PKH).unwrap())
         );
     }
 
     #[test]
-    fn source_optional() {
+    fn source_optional_tz1() {
+        // tz1 source (non-CRAC): source_contract should be None
         let mut hdrs = required_headers();
         hdrs.push((X_TEZOS_SOURCE, TZ1));
         let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
+        assert!(parsed.crac_origin_contract.is_none());
+        assert!(parsed.crac_id.is_none());
+    }
+
+    #[test]
+    fn source_kt1_with_crac_id() {
+        // KT1 source (CRAC): crac_origin_contract should be set
+        let crac_id_hex = format!("0x{}", hex::encode(tezosx_journal::compute_crac_id(1, 0)));
+        let mut hdrs: Vec<(&str, &str)> = required_headers();
+        hdrs.push((X_TEZOS_SOURCE, KT1));
+        hdrs.push((X_TEZOS_CRAC_ID, &crac_id_hex));
+        let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
         assert_eq!(
-            parsed.source,
-            Some(PublicKeyHash::from_b58check(TZ1).unwrap())
+            parsed.crac_origin_contract,
+            Some(ContractKt1Hash::from_b58check(KT1).unwrap())
         );
+        let expected_id = tezosx_journal::compute_crac_id(1, 0);
+        assert_eq!(parsed.crac_id, Some(expected_id));
     }
 
     #[test]

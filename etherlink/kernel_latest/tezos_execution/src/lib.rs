@@ -670,6 +670,14 @@ where
 /// the snapshot is discarded; on failure it is restored, undoing any
 /// balance credits or storage writes that occurred before the error
 /// (e.g. Michelson `FAILWITH`).
+/// Result of a cross-runtime transfer, carrying both the transfer
+/// outcome and any internal operation receipts produced during
+/// Michelson execution (e.g. sub-transfers, originations, events).
+pub struct CrossRuntimeTransferResult {
+    pub target: TransferTarget,
+    pub internal_receipts: Vec<InternalOperationSum>,
+}
+
 // TODO: L2-888 replace the low level revert mechanism by more general one
 #[allow(clippy::too_many_arguments)]
 pub fn cross_runtime_transfer<'a, Host, C: Context>(
@@ -682,7 +690,7 @@ pub fn cross_runtime_transfer<'a, Host, C: Context>(
     dest: &Contract,
     parameters: &Parameters,
     parser: &'a Parser<'a>,
-) -> Result<TransferTarget, TransferError>
+) -> Result<CrossRuntimeTransferResult, TransferError>
 where
     Host: StorageV1 + Logging,
 {
@@ -717,7 +725,10 @@ where
         Ok(success) => {
             // promote: discard the snapshot, keep changes
             let _ = tc_ctx.host.store_delete(&tmp_path);
-            Ok(success.into())
+            Ok(CrossRuntimeTransferResult {
+                target: success.into(),
+                internal_receipts,
+            })
         }
         Err(e) => {
             // revert: restore the snapshot
