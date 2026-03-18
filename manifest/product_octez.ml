@@ -3794,10 +3794,10 @@ let octez_riscv_durable_storage_in_memory_api =
         ]
 
 let _octez_riscv_nds_memory =
-  public_lib
-    "octez-riscv-nds.memory"
+  octez_lib
+    "riscv-nds-memory"
+    ~internal_name:"octez_riscv_nds_memory"
     ~path:"src/lib_riscv_nds/memory"
-    ~synopsis:"RISC-V new durable storage - in-memory implementation"
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
