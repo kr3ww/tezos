@@ -103,6 +103,9 @@ pub enum InterpretError<'a> {
     /// `InterpretError` without detouring through `TcError`.
     #[error("internal interpreter error: {0}")]
     InternalError(InterpretInvariant),
+    /// Non-recoverable. Aborts contract execution. Produced by kernel storage I/O failures.
+    #[error("address registry error: {0}")]
+    AddressRegistryError(#[from] crate::context::AddressRegistryError),
 }
 
 /// Categorises invariant violations reachable only on a typechecker bug or
