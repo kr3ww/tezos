@@ -56,6 +56,8 @@ let wrap_error = function
 module Registry = struct
   type t = Api.registry
 
+  let create () = Api.octez_riscv_durable_in_memory_registry_new ()
+
   let size registry = Api.octez_riscv_durable_in_memory_registry_size registry
 
   let resize registry n =
@@ -67,5 +69,48 @@ module Registry = struct
 
   let move_database registry ~src ~dst =
     Api.octez_riscv_durable_in_memory_registry_move registry src dst
+    |> wrap_error
+end
+
+module Database = struct
+  let exists registry db_index key =
+    Api.octez_riscv_durable_in_memory_database_exists registry db_index key
+    |> wrap_error
+
+  let value_length registry db_index key =
+    Api.octez_riscv_durable_in_memory_database_value_length
+      registry
+      db_index
+      key
+    |> wrap_error
+
+  let read registry db_index key offset len =
+    Api.octez_riscv_durable_in_memory_database_read
+      registry
+      db_index
+      key
+      offset
+      len
+    |> wrap_error
+
+  let write registry db_index key offset value =
+    Api.octez_riscv_durable_in_memory_database_write
+      registry
+      db_index
+      key
+      offset
+      value
+    |> wrap_error
+
+  let set registry db_index key value =
+    Api.octez_riscv_durable_in_memory_database_set registry db_index key value
+    |> wrap_error
+
+  let delete registry db_index key =
+    Api.octez_riscv_durable_in_memory_database_delete registry db_index key
+    |> wrap_error
+
+  let hash registry db_index =
+    Api.octez_riscv_durable_in_memory_database_hash registry db_index
     |> wrap_error
 end

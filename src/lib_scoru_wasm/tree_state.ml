@@ -127,7 +127,7 @@ let pvm_state_encoding =
               ~default:(Z.succ maximum_reboots_per_input)
               (* One is used to read the inbox *)
               reboot_counter;
-          durable;
+          durable = Unique durable;
           buffers =
             (*`Gather_floppies` uses `get_info`, that decodes the state of the
             PVM, which at the start of the rollup doesn't exist. *)
@@ -159,7 +159,7 @@ let pvm_state_encoding =
       ( last_input_info,
         current_tick,
         Some reboot_counter,
-        durable,
+        primary_durable durable,
         Some buffers,
         tick_state,
         last_top_level_call,

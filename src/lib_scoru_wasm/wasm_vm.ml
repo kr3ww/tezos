@@ -89,8 +89,9 @@ let has_upgrade_error_flag durable =
   let+ error = Durable.(find_value durable Constants.upgrade_error_flag_key) in
   Option.is_some error
 
-let get_wasm_version {durable; _} =
+let get_wasm_version pvm_state =
   let open Lwt_syntax in
+  let durable = primary_durable pvm_state.durable in
   let* cbv = Durable.find_value_exn durable Constants.version_key in
   let+ bytes = Tezos_lazy_containers.Chunked_byte_vector.to_bytes cbv in
   Data_encoding.Binary.of_bytes_exn Wasm_pvm_state.version_encoding bytes
@@ -141,7 +142,8 @@ let patch_flags_on_eval_successful durable =
   in
   durable
 
-let mark_for_reboot {reboot_counter; durable; _} =
+let mark_for_reboot ({reboot_counter; durable; _} : pvm_state) =
+  let durable = primary_durable durable in
   let open Lwt_syntax in
   let+ has_reboot_flag = has_reboot_flag durable in
   if has_reboot_flag then
@@ -177,12 +179,39 @@ let save_fallback_kernel durable =
       Constants.kernel_fallback_key
   else Lwt.return durable
 
+(** Wraps [Eval.step], converting between the [ds] variant and the
+    raw [Durable_storage.t * Nds.t option] representation used by
+    the webassembly interpreter. *)
+let step_ds ~host_funcs durable module_reg config buffers =
+  let open Lwt_syntax in
+  let primary = primary_durable durable in
+  let store = Durable.to_storage primary in
+  let* store', nds', config =
+    Wasm.Eval.step
+      ~host_funcs
+      ~durable:store
+      ?nds:(secondary_nds durable)
+      module_reg
+      config
+      buffers
+  in
+  let primary' = Durable.of_storage ~default:primary store' in
+  let durable' =
+    match (durable, nds') with
+    | Unique _, None -> Unique primary'
+    | Unique _, Some _ -> assert false
+    | Pair _, Some secondary -> Pair {primary = primary'; secondary}
+    | Pair {secondary; _}, None -> Pair {primary = primary'; secondary}
+  in
+  Lwt.return (durable', config)
+
 let unsafe_next_tick_state ~wasm_entrypoint ~version ~stack_size_limit
     host_funcs ({buffers; durable; tick_state; _} as pvm_state) =
   let open Lwt_syntax in
   let return ?(status = Running) ?(durable = durable) state =
     Lwt.return (durable, state, status)
   in
+  let primary_durable = primary_durable durable in
   match tick_state with
   | Stuck ((Decode_error _ | Init_error _ | Link_error _) as e) ->
       let cause =
@@ -192,23 +221,23 @@ let unsafe_next_tick_state ~wasm_entrypoint ~version ~stack_size_limit
         | Init_error e -> Wasm_pvm_errors.Init_cause e
         | _ -> assert false
       in
-      let* has_fallback = has_fallback_kernel durable in
+      let* has_fallback = has_fallback_kernel primary_durable in
       if has_fallback then
-        let* durable =
+        let* primary_durable =
           Durable.copy_tree_exn
-            durable
+            primary_durable
             Constants.kernel_fallback_key
             Constants.kernel_key
         in
-        let* durable =
+        let* primary_durable =
           Durable.write_value_exn
             ~edit_readonly:true
-            durable
+            primary_durable
             Constants.upgrade_error_flag_key
             0L
             ""
         in
-        return ~durable Padding
+        return ~durable:(update_primary primary_durable durable) Padding
       else return ~status:Failing (Stuck (No_fallback_kernel cause))
   | Stuck e -> return ~status:Failing (Stuck e)
   | Snapshot -> return (initial_boot_state ())
@@ -234,7 +263,9 @@ let unsafe_next_tick_state ~wasm_entrypoint ~version ~stack_size_limit
              imports_offset = 0l;
            })
   | Decode m ->
-      let* kernel = Durable.find_value_exn durable Constants.kernel_key in
+      let* kernel =
+        Durable.find_value_exn primary_durable Constants.kernel_key
+      in
       let* m =
         Tezos_webassembly_interpreter.Decode.module_step
           ~allow_floats:false
@@ -304,8 +335,10 @@ let unsafe_next_tick_state ~wasm_entrypoint ~version ~stack_size_limit
           in
           (* Set kernel - now known to be valid - as fallback kernel,
              if it is not already *)
-          let* durable = save_fallback_kernel durable in
-          return ~durable (Eval {config; module_reg})
+          let* primary_durable = save_fallback_kernel primary_durable in
+          return
+            ~durable:(update_primary primary_durable durable)
+            (Eval {config; module_reg})
       | _ ->
           (* We require a function with the name [main] to be exported
              rather than any other structure. *)
@@ -332,27 +365,25 @@ let unsafe_next_tick_state ~wasm_entrypoint ~version ~stack_size_limit
       return (Init {self; ast_module; init_kont; module_reg})
   | Padding -> return Padding
   | Eval {config = {step_kont = Wasm.Eval.(SK_Trapped _msg); _}; _} ->
-      let* durable =
+      let* primary_durable =
         Durable.write_value_exn
           ~edit_readonly:true
-          durable
+          primary_durable
           Constants.stuck_flag_key
           0L
           ""
       in
-      return ~durable Padding
+      return ~durable:(update_primary primary_durable durable) Padding
   | _ when eval_has_finished tick_state ->
       (* We have an empty set of admin instructions, but need to wait until we can restart *)
-      let* durable = patch_flags_on_eval_successful durable in
-      return ~durable Padding
+      let* primary_durable = patch_flags_on_eval_successful primary_durable in
+      return ~durable:(update_primary primary_durable durable) Padding
   | Eval {config; module_reg} ->
       (* Continue execution. *)
-      let store = Durable.to_storage durable in
-      let* store', config =
-        Wasm.Eval.step ~host_funcs ~durable:store module_reg config buffers
+      let* durable, config =
+        step_ds ~host_funcs durable module_reg config buffers
       in
-      let durable' = Durable.of_storage ~default:durable store' in
-      return ~durable:durable' (Eval {config; module_reg})
+      return ~durable (Eval {config; module_reg})
 
 let exn_to_stuck pvm_state exn =
   let error = Wasm_pvm_errors.extract_interpreter_error exn in
@@ -490,15 +521,19 @@ let compute_step_with_host_functions ~wasm_entrypoint ~version ~stack_size_limit
   let current_tick = Z.succ pvm_state.current_tick in
   let last_top_level_call = next_last_top_level_call pvm_state status in
   let reboot_counter = next_reboot_counter pvm_state status in
-  let* durable = patch_too_many_reboot_flag durable status in
-  let* durable = patch_reboot_flag durable status in
-  let* durable = patch_reboot_counter durable reboot_counter status in
+  let* primary_durable =
+    patch_too_many_reboot_flag (primary_durable durable) status
+  in
+  let* primary_durable = patch_reboot_flag primary_durable status in
+  let* primary_durable =
+    patch_reboot_counter primary_durable reboot_counter status
+  in
   let () = clean_up_input_buffer pvm_state.buffers status in
   let pvm_state =
     {
       pvm_state with
       tick_state;
-      durable;
+      durable = update_primary primary_durable durable;
       current_tick;
       last_top_level_call;
       reboot_counter;
@@ -742,10 +777,10 @@ let set_input_step input_info message pvm_state =
         match Pvm_input_kind.from_raw_input message with
         | Internal End_of_level -> return Padding
         | Internal (Protocol_migration proto) ->
-            let* durable =
+            let* primary_durable =
               Durable.set_value_exn
                 ~edit_readonly:true
-                pvm_state.durable
+                (primary_durable pvm_state.durable)
                 Constants.version_key
                 (Data_encoding.Binary.to_string_exn
                    Wasm_pvm_state.version_encoding
@@ -754,7 +789,10 @@ let set_input_step input_info message pvm_state =
             let pvm_state =
               apply_migration (version_for_protocol proto) pvm_state
             in
-            return ~pvm_state ~durable Collect
+            return
+              ~pvm_state
+              ~durable:(update_primary primary_durable pvm_state.durable)
+              Collect
         | Internal Start_of_level ->
             update_output_buffer pvm_state raw_level ;
             return Collect

@@ -3794,10 +3794,10 @@ let octez_riscv_durable_storage_in_memory_api =
         ]
 
 let _octez_riscv_nds_memory =
-  public_lib
-    "octez-riscv-nds.memory"
+  octez_lib
+    "riscv-nds-memory"
+    ~internal_name:"octez_riscv_nds_memory"
     ~path:"src/lib_riscv_nds/memory"
-    ~synopsis:"RISC-V new durable storage - in-memory implementation"
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
@@ -6012,6 +6012,7 @@ let _octez_scoru_wasm_tests =
          Beware: there is a weird test failure when
          Durable snapshot test doesn't go first *)
       "test_durable_shapshot";
+      "test_dual_durable_storage";
       "test_durable_storage";
       "test_fixed_nb_ticks";
       "test_get_set";
