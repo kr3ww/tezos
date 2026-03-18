@@ -5710,6 +5710,21 @@ let _octez_sqlite_zstd_test =
         alcotezt;
       ]
 
+let _sqlite_zstd_bench =
+  private_exe
+    "bench"
+    ~path:"src/lib_sqlite_zstd/bench"
+    ~opam:""
+    ~deps:
+      [
+        octez_sqlite_zstd |> open_;
+        octez_sqlite |> open_;
+        octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib"
+        |> open_ ~m:"Error_monad";
+        lwt_unix;
+        unix;
+      ]
+
 let _octez_layer2_indexed_store_test =
   tezt
     ["test_indexed_store"]

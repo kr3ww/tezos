@@ -1,0 +1,19 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(executable
+ (name bench)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-l2-libs.sqlite_zstd
+  octez-l2-libs.sqlite
+  octez-libs.error-monad
+  lwt.unix
+  unix)
+ (flags
+  (:standard)
+  -open Sqlite_zstd
+  -open Octez_sqlite
+  -open Tezos_error_monad
+  -open Tezos_error_monad.TzLwtreslib
+  -open Tezos_error_monad.Error_monad))
