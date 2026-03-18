@@ -17,16 +17,19 @@ use primitive_types::U256;
 use sha3::{Digest, Keccak256};
 use std::collections::HashMap;
 use std::rc::Rc;
-use tezos_crypto_rs::hash::ContractKt1Hash;
+use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
+use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::Logging;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_tezlink::operation_result::{InternalOperationSum, TransferError};
-use tezosx_interfaces::headers::format_tez_from_mutez;
+use tezos_tezlink::operation_result::{
+    ContentResult, EventContent, EventSuccess, InternalContentWithMetadata,
+    InternalOperationSum, TransferError,
+};
 use tezosx_interfaces::{
-    gas::convert as convert_gas, CrossRuntimeContext, Registry, RuntimeId,
-    ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
-    X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE,
-    X_TEZOS_TIMESTAMP,
+    gas::convert as convert_gas, headers::format_tez_from_mutez, CrossRuntimeContext,
+    Registry, RuntimeId, ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT,
+    X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID, X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT,
+    X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
 };
 use tezosx_journal::TezosXJournal;
 
@@ -114,6 +117,43 @@ fn typecheck_entrypoint_value<'a>(
         .map_err(|e| TransferError::GatewayError(format!("Invalid parameters: {e}")))
 }
 
+/// Build a CRAC event internal operation for the Michelson block.
+///
+/// The event is emitted by the gateway contract (KT1<MERG>) and contains
+/// the CRAC ID as a Micheline string payload.  This allows indexers to
+/// correlate the outgoing CRAC with the resulting operation in the EVM
+/// block.
+fn make_crac_event(gateway_kt1: &ContractKt1Hash, crac_id: &[u8; 32]) -> InternalOperationSum {
+    use mir::{ast::annotations::NO_ANNS, lexer};
+    use tezos_protocol::contract::Contract;
+
+    // Type: string (Micheline prim0)
+    let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode();
+
+    // Payload: Micheline string with the hex CRAC ID.
+    // Typecheck to validate the payload matches the declared type.
+    let crac_id_hex = format!("0x{}", hex::encode(crac_id));
+    let payload_micheline = Micheline::from(crac_id_hex);
+    let mut gas = Gas::default();
+    let mut tc_ctx = PushableTypecheckingContext { gas: &mut gas };
+    let _typed = typecheck_value(&payload_micheline, &mut tc_ctx, &Type::String)
+        .expect("CRAC event payload must typecheck as string");
+    let payload = payload_micheline.encode();
+
+    InternalOperationSum::Event(InternalContentWithMetadata {
+        content: EventContent {
+            tag: Some(Entrypoint::from_string_unchecked("crac".into())),
+            payload: Some(payload),
+            ty,
+        },
+        sender: Contract::Originated(gateway_kt1.clone()),
+        nonce: 0,
+        result: ContentResult::Applied(EventSuccess {
+            consumed_milligas: Narith(0u64.into()),
+        }),
+    })
+}
+
 pub(crate) fn execute_enshrined_contract<'a, Host>(
     contract: EnshrinedContracts,
     entrypoint: &Entrypoint,
@@ -126,8 +166,18 @@ where
     Host: StorageV1 + Logging,
 {
     let typed = typecheck_entrypoint_value(contract, entrypoint, &value)?;
+    let block_level = ctx
+        .level()
+        .to_u32()
+        .ok_or_else(|| TransferError::GatewayError("Block level out of range".into()))?;
     match contract {
         EnshrinedContracts::TezosXGateway => {
+            let gateway_kt1 =
+                ContractKt1Hash::try_from_bytes(&GATEWAY_ADDRESS).map_err(|e| {
+                    TransferError::GatewayError(format!(
+                        "Failed to parse gateway address: {e}"
+                    ))
+                })?;
             if entrypoint.is_default() {
                 let TypedValue::String(dest) = typed else {
                     return Err(TransferError::GatewayError(
@@ -135,7 +185,8 @@ where
                     ));
                 };
                 tezosx_cross_runtime_call(registry, journal, ctx, &dest, &[])?;
-                Ok(vec![])
+                let crac_id = journal.get_or_allocate_crac_id(block_level);
+                Ok(vec![make_crac_event(&gateway_kt1, &crac_id)])
             } else if entrypoint.as_str() == "call_evm" {
                 let (dest, method_sig, abi_params) = extract_call_params(typed)?;
                 let selector = compute_selector(&method_sig);
@@ -143,7 +194,8 @@ where
                 calldata.extend_from_slice(&selector);
                 calldata.extend_from_slice(&abi_params);
                 tezosx_cross_runtime_call(registry, journal, ctx, &dest, &calldata)?;
-                Ok(vec![])
+                let crac_id = journal.get_or_allocate_crac_id(block_level);
+                Ok(vec![make_crac_event(&gateway_kt1, &crac_id)])
             } else if entrypoint.as_str() == "call" {
                 let mut request = extract_http_call_request(typed)?;
                 let target_host = request.uri().host().map(str::to_string);
@@ -162,7 +214,8 @@ where
                 ctx.operation_gas()
                     .cast_and_consume_milligas(consumed_milligas)
                     .map_err(|_| TransferError::OutOfGas)?;
-                Ok(vec![])
+                let crac_id = journal.get_or_allocate_crac_id(block_level);
+                Ok(vec![make_crac_event(&gateway_kt1, &crac_id)])
             } else {
                 Err(TransferError::GatewayError(format!(
                     "Unknown entrypoint: {entrypoint}"
@@ -184,7 +237,16 @@ where
                 extract_erc20_address_uint256_params(typed)?;
             let calldata = abi_encode_address_uint256(method_sig, &addr_bytes, &amount)?;
             tezosx_cross_runtime_call(registry, journal, ctx, &evm_contract, &calldata)?;
-            Ok(vec![])
+            // ERC-20 wrapper also goes through the gateway; emit a CRAC
+            // event so indexers can correlate the call.
+            let gateway_kt1 =
+                ContractKt1Hash::try_from_bytes(&GATEWAY_ADDRESS).map_err(|e| {
+                    TransferError::GatewayError(format!(
+                        "Failed to parse gateway address: {e}"
+                    ))
+                })?;
+            let crac_id = journal.get_or_allocate_crac_id(block_level);
+            Ok(vec![make_crac_event(&gateway_kt1, &crac_id)])
         }
     }
 }
@@ -324,6 +386,7 @@ fn build_http_request(
 /// `amount_mutez` is in mutez (10^-6 TEZ). It is formatted as a canonical
 /// TEZ decimal string in the header (see L2-969).
 /// `timestamp` is a Unix timestamp in seconds (must be non-negative).
+#[allow(clippy::too_many_arguments)]
 fn inject_context_headers_raw(
     headers: &mut http::HeaderMap,
     sender_alias: &[u8],
@@ -332,6 +395,7 @@ fn inject_context_headers_raw(
     gas_limit: u64,
     timestamp: u64,
     block_number: u32,
+    crac_id: &[u8; 32],
 ) -> Result<(), TransferError> {
     let parse_value = |v: &str| -> Result<http::HeaderValue, TransferError> {
         v.parse().map_err(|e| {
@@ -356,6 +420,10 @@ fn inject_context_headers_raw(
     headers.insert(
         X_TEZOS_BLOCK_NUMBER,
         parse_value(&format!("{block_number}"))?,
+    );
+    headers.insert(
+        X_TEZOS_CRAC_ID,
+        parse_value(&format!("0x{}", hex::encode(crac_id)))?,
     );
     Ok(())
 }
@@ -393,6 +461,7 @@ where
             u64::try_from(t)
                 .map_err(|_| TransferError::GatewayError("Negative timestamp".into()))
         })?;
+    let crac_id = journal.get_or_allocate_crac_id(block_number_u32);
     let context = cross_runtime_ctx_from_ctx(ctx)?;
     let tezos_gas_limit = context.gas_limit;
     let sender_alias =
@@ -421,6 +490,7 @@ where
         gas_limit,
         timestamp_u64,
         block_number_u32,
+        &crac_id,
     )
 }
 
@@ -716,6 +786,11 @@ mod tests {
     const GATEWAY_KT1: &str = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
     const ERC20_WRAPPER_KT1: &str = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVKvCChb";
 
+    /// Helper: compute CRAC ID using the same formula as the journal.
+    fn test_crac_id(block_level: u64, crac_seq: u64) -> u128 {
+        ((block_level as u128) << 64) | (crac_seq as u128)
+    }
+
     #[test]
     fn test_gateway() {
         let contract = ContractKt1Hash::try_from_bytes(&GATEWAY_ADDRESS).unwrap();
@@ -971,6 +1046,7 @@ mod tests {
     #[test]
     fn test_inject_context_headers_raw_sets_values() {
         let mut headers = http::HeaderMap::new();
+        let crac_id = test_crac_id(5, 0);
         inject_context_headers_raw(
             &mut headers,
             b"sender_alias",
@@ -979,6 +1055,7 @@ mod tests {
             1000,
             1700000000u64,
             5,
+            crac_id,
         )
         .unwrap();
         assert_eq!(
@@ -993,6 +1070,10 @@ mod tests {
         assert_eq!(headers.get("X-Tezos-Gas-Limit").unwrap(), "1000");
         assert_eq!(headers.get("X-Tezos-Timestamp").unwrap(), "1700000000");
         assert_eq!(headers.get("X-Tezos-Block-Number").unwrap(), "5");
+        assert_eq!(
+            headers.get("X-Tezos-Crac-Id").unwrap(),
+            &crac_id.to_string()
+        );
     }
 
     #[test]
@@ -1009,6 +1090,7 @@ mod tests {
             0u64,
             0,
             0u64,
+            0,
             0,
         )
         .unwrap();
