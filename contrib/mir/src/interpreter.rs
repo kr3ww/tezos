@@ -63,6 +63,9 @@ pub enum InterpretError<'a> {
     /// Error when typechecking unserialized data
     #[error(transparent)]
     TcError(#[from] TcError),
+    /// Non-recoverable. Aborts contract execution. Produced by kernel storage I/O failures.
+    #[error("address registry error: {0}")]
+    AddressRegistryError(#[from] crate::context::AddressRegistryError),
 }
 
 impl<'a> From<SigCostError> for InterpretError<'a> {

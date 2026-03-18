@@ -19,6 +19,16 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 use typed_arena::Arena;
 
+/// Non-recoverable errors from address registry I/O.
+/// In the in-memory [Ctx], these never occur.
+/// In the kernel, produced by durable storage failures (e.g. path encoding, host I/O).
+#[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
+pub enum AddressRegistryError {
+    /// Storage-layer error. Propagated from the kernel's `RuntimeError` or `PathError`.
+    #[error("address registry error: {0}")]
+    Other(String),
+}
+
 #[allow(missing_docs)]
 pub trait TypecheckingCtx<'a> {
     fn gas(&mut self) -> &mut Gas;
@@ -101,6 +111,16 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
         name: &str,
         arena: &'a Arena<Micheline<'a>>,
     ) -> Option<(MichelineView<Micheline<'a>>, (Micheline<'a>, Vec<u8>))>;
+
+    /// Idempotent: same address always returns same index.
+    /// Invariant: key is AddressHash — entrypoint is NOT part of the registry key.
+    fn index_address(&mut self, address: &AddressHash) -> Result<BigUint, AddressRegistryError>;
+
+    /// Returns Some(index) if registered, None otherwise.
+    fn get_address_index(
+        &self,
+        address: &AddressHash,
+    ) -> Result<Option<BigUint>, AddressRegistryError>;
 }
 
 /// [Ctx] includes "outer context" required for typechecking and interpreting
@@ -173,6 +193,9 @@ pub struct Ctx<'a> {
     pub big_map_storage: InMemoryLazyStorage<'a>,
     origination_counter: u32,
     operation_counter: u128,
+    /// Mapping from address to unique index. Populated by `index_address`.
+    pub address_registry: HashMap<AddressHash, BigUint>,
+    address_registry_counter: BigUint,
 }
 
 impl<'a> Ctx<'a> {
@@ -255,6 +278,8 @@ impl Default for Ctx<'_> {
             )
             .unwrap(),
             origination_counter: 0,
+            address_registry: HashMap::new(),
+            address_registry_counter: BigUint::from(0u32),
         }
     }
 }
@@ -363,5 +388,101 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
         let mich_storage_ty = storage_ty.into_micheline_optimized_legacy(arena);
         let mich_storage = storage.clone().into_micheline_optimized_legacy(arena);
         Some((view, (mich_storage_ty, mich_storage.encode())))
+    }
+
+    fn index_address(&mut self, address: &AddressHash) -> Result<BigUint, AddressRegistryError> {
+        let counter = &mut self.address_registry_counter;
+        let index = self
+            .address_registry
+            .entry(address.clone())
+            .or_insert_with(|| {
+                let idx = counter.clone();
+                *counter += BigUint::from(1u32);
+                idx
+            })
+            .clone();
+        Ok(index)
+    }
+
+    fn get_address_index(
+        &self,
+        address: &AddressHash,
+    ) -> Result<Option<BigUint>, AddressRegistryError> {
+        Ok(self.address_registry.get(address).cloned())
+    }
+}
+
+#[cfg(test)]
+mod address_registry_tests {
+    use super::*;
+    use crate::ast::byte_repr_trait::ByteReprTrait;
+    use crate::ast::michelson_address::Address;
+
+    fn tz1_addr() -> AddressHash {
+        "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap()
+    }
+
+    fn kt1_addr() -> AddressHash {
+        "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap()
+    }
+
+    fn sr1_addr() -> AddressHash {
+        Address::from_base58_check("sr1RYurGZtN8KNSpkMcCt9CgWeUaNkzsAfXf")
+            .unwrap()
+            .hash
+    }
+
+    #[test]
+    fn first_address_gets_index_zero() {
+        let mut ctx = Ctx::default();
+        assert_eq!(ctx.index_address(&tz1_addr()), Ok(BigUint::from(0u32)));
+    }
+
+    #[test]
+    fn second_address_gets_index_one() {
+        let mut ctx = Ctx::default();
+        let _ = ctx.index_address(&tz1_addr());
+        assert_eq!(ctx.index_address(&kt1_addr()), Ok(BigUint::from(1u32)));
+    }
+
+    #[test]
+    fn idempotent() {
+        let mut ctx = Ctx::default();
+        let idx1 = ctx.index_address(&tz1_addr()).unwrap();
+        let idx2 = ctx.index_address(&tz1_addr()).unwrap();
+        assert_eq!(idx1, idx2);
+    }
+
+    #[test]
+    fn distinct_addresses_get_consecutive_indices() {
+        let mut ctx = Ctx::default();
+        let i0 = ctx.index_address(&tz1_addr()).unwrap();
+        let i1 = ctx.index_address(&kt1_addr()).unwrap();
+        let i2 = ctx.index_address(&sr1_addr()).unwrap();
+        assert_eq!(i0, BigUint::from(0u32));
+        assert_eq!(i1, BigUint::from(1u32));
+        assert_eq!(i2, BigUint::from(2u32));
+    }
+
+    #[test]
+    fn get_unregistered_returns_none() {
+        let ctx = Ctx::default();
+        assert_eq!(ctx.get_address_index(&tz1_addr()), Ok(None));
+    }
+
+    #[test]
+    fn get_registered_returns_index() {
+        let mut ctx = Ctx::default();
+        let idx = ctx.index_address(&tz1_addr()).unwrap();
+        assert_eq!(ctx.get_address_index(&tz1_addr()), Ok(Some(idx)));
+    }
+
+    #[test]
+    fn zero_address_not_preregistered() {
+        let ctx = Ctx::default();
+        // tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU = Implicit(Ed25519([0u8; 20]))
+        // Protocol pre-registers this at index 0. MIR's Default does not (D5).
+        let zero: AddressHash = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU".try_into().unwrap();
+        assert_eq!(ctx.get_address_index(&zero), Ok(None));
     }
 }
