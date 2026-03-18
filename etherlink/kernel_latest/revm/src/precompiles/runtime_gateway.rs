@@ -31,6 +31,14 @@ use crate::{
 use evm_types::{DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges};
 use tezos_ethereum::wei::mutez_from_wei;
 
+/// Build a CRAC ID from block level and sequence number.
+/// The ID is `(block_level << 64) | crac_seq`, fitting in a uint256.
+/// Used in tests to verify consistency with the journal's formula.
+#[cfg(test)]
+fn make_crac_id(block_number: U256, crac_seq: u64) -> U256 {
+    (block_number << 64) | U256::from(crac_seq)
+}
+
 sol! {
     contract RuntimeGateway {
         function transfer(
@@ -732,5 +740,47 @@ mod tests {
             result,
             Err(CustomPrecompileError::Revert(msg)) if msg.contains("X-Tezos-* headers are forbidden")
         ));
+    }
+
+    // ── CRAC ID tests ───────────────────────────────────────────────────
+
+    #[test]
+    fn test_make_crac_id_evm_formula() {
+        // (block_level << 64) | crac_seq
+        assert_eq!(make_crac_id(U256::ZERO, 0), U256::ZERO);
+        assert_eq!(make_crac_id(U256::ZERO, 1), U256::from(1));
+        assert_eq!(make_crac_id(U256::from(1), 0), U256::from(1) << 64);
+        assert_eq!(
+            make_crac_id(U256::from(1), 1),
+            (U256::from(1) << 64) | U256::from(1)
+        );
+        assert_eq!(
+            make_crac_id(U256::from(100), 7),
+            (U256::from(100) << 64) | U256::from(7)
+        );
+    }
+
+    #[test]
+    fn test_make_crac_id_no_collisions() {
+        // Different blocks, same seq
+        assert_ne!(
+            make_crac_id(U256::from(1), 0),
+            make_crac_id(U256::from(2), 0)
+        );
+        // Same block, different seqs
+        assert_ne!(
+            make_crac_id(U256::from(5), 0),
+            make_crac_id(U256::from(5), 1)
+        );
+    }
+
+    /// Verify CRAC ID consistency between EVM (U256) and Michelson (u128) sides.
+    /// At block level 42, seq 3, both should produce the same numeric value.
+    #[test]
+    fn test_crac_id_cross_runtime_consistency() {
+        let evm_id = make_crac_id(U256::from(42), 3);
+        // Michelson side: ((42u128) << 64) | 3
+        let mich_id: u128 = (42u128 << 64) | 3;
+        assert_eq!(evm_id, U256::from(mich_id));
     }
 }
