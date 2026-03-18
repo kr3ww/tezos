@@ -594,4 +594,150 @@ mod tests {
             build_response(Err(TezosXRuntimeError::BadRequest("err".into()))).unwrap();
         assert!(resp.headers().get(X_TEZOS_GAS_CONSUMED).is_none());
     }
+
+    // ── RFC Example 2: EVM → Michelson (incoming CRAC receipt) ──────────
+    //
+    // When a CRAC enters Michelson, the Michelson block shows:
+    //
+    //   Top-level:
+    //     source: tz1<Handler_M>
+    //     destination: KT1<alias(E_0)>
+    //     Internal op #0:
+    //       sender: KT1<alias(E_1)>
+    //       destination: KT1<M_1>
+    //       amount: 50 tez
+    //       entrypoint: swap
+    //
+    // `build_crac_receipt` constructs this structure and serialises it.
+    // This test verifies the round-trip and the key structural properties.
+
+    #[test]
+    fn build_crac_receipt_top_level_source_is_handler() {
+        use tezos_data_encoding::nom::NomReader;
+
+        let handler_pkh = PublicKeyHash::from_b58check(MICHELSON_HANDLER_PKH).unwrap();
+        // alias(E_0) — container destination of the top-level op
+        let source_contract = Contract::Originated(
+            ContractKt1Hash::from_b58check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
+                .unwrap(),
+        );
+        // alias(E_1) — sender of the first internal op
+        let sender_contract = Contract::Originated(
+            ContractKt1Hash::from_b58check("KT1GRAN26ni19mgd6xpL6tsH52LNnhKSQzP2")
+                .unwrap(),
+        );
+        // M_1 — target Michelson contract
+        let destination = Contract::Originated(
+            ContractKt1Hash::from_b58check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .unwrap(),
+        );
+        let amount = Narith(50_000_000u64.into()); // 50 tez in mutez
+        let parameters = Parameters {
+            entrypoint: mir::ast::Entrypoint::from_string_unchecked("swap".into()),
+            value: mir::ast::micheline::Micheline::from(()).encode(),
+        };
+        let target = TransferTarget::from(TransferSuccess::default());
+
+        let bytes = build_crac_receipt(
+            &handler_pkh,
+            &source_contract,
+            &sender_contract,
+            &amount,
+            &destination,
+            &parameters,
+            target,
+            vec![],
+        )
+        .expect("build_crac_receipt should succeed");
+
+        assert!(!bytes.is_empty(), "receipt bytes must be non-empty");
+
+        // Deserialise and verify the structure.
+        let (remaining, decoded) =
+            OperationDataAndMetadata::nom_read(&bytes).expect("deserialisation failed");
+        assert!(remaining.is_empty(), "all bytes should be consumed");
+
+        let OperationDataAndMetadata::OperationWithMetadata(batch) = decoded;
+        assert_eq!(batch.operations.len(), 1, "one top-level operation");
+
+        let op = &batch.operations[0];
+
+        // Top-level source must be the handler implicit account.
+        let ManagerOperationContent::Transaction(ref mgr_op) = op.content else {
+            panic!("expected Transaction content");
+        };
+        assert_eq!(
+            mgr_op.source, handler_pkh,
+            "top-level source must be Handler_M"
+        );
+
+        // Top-level destination must be alias(E_0).
+        assert_eq!(
+            mgr_op.operation.destination, source_contract,
+            "top-level destination must be alias(E_0)"
+        );
+
+        // Internal op #0: alias(E_1) → M_1
+        let OperationResultSum::Transfer(ref result) = op.receipt else {
+            panic!("expected Transfer receipt");
+        };
+        assert_eq!(
+            result.internal_operation_results.len(),
+            1,
+            "one internal operation"
+        );
+        let InternalOperationSum::Transfer(ref internal) =
+            result.internal_operation_results[0]
+        else {
+            panic!("expected internal Transfer");
+        };
+        assert_eq!(
+            internal.sender, sender_contract,
+            "internal sender must be alias(E_1)"
+        );
+        assert_eq!(
+            internal.content.destination, destination,
+            "internal destination must be M_1"
+        );
+        assert_eq!(
+            internal.content.amount, amount,
+            "internal amount must match"
+        );
+    }
+
+    /// RFC Example 2 variant: when alias(E_0) == alias(E_1) (direct call,
+    /// no intermediary), the container and caller are the same alias.
+    #[test]
+    fn build_crac_receipt_direct_caller_alias_equals_source() {
+        let handler_pkh = PublicKeyHash::from_b58check(MICHELSON_HANDLER_PKH).unwrap();
+        // E_0 calls gateway directly: alias(E_0) == alias(E_1)
+        let alias = Contract::Originated(
+            ContractKt1Hash::from_b58check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT")
+                .unwrap(),
+        );
+        let destination = Contract::Originated(
+            ContractKt1Hash::from_b58check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .unwrap(),
+        );
+        let amount = Narith(100_000_000u64.into());
+        let parameters = Parameters {
+            entrypoint: mir::ast::Entrypoint::default(),
+            value: mir::ast::micheline::Micheline::from(()).encode(),
+        };
+        let target = TransferTarget::from(TransferSuccess::default());
+
+        let bytes = build_crac_receipt(
+            &handler_pkh,
+            &alias, // source_contract = alias(E_0)
+            &alias, // sender_contract = alias(E_1) = alias(E_0) when direct call
+            &amount,
+            &destination,
+            &parameters,
+            target,
+            vec![],
+        )
+        .expect("build_crac_receipt should succeed");
+
+        assert!(!bytes.is_empty());
+    }
 }

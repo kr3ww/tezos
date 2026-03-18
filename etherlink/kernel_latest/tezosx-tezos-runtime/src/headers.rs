@@ -146,14 +146,27 @@ mod tests {
     }
 
     #[test]
-    fn source_optional() {
+    fn source_optional_tz1() {
+        // tz1 source (non-CRAC): source_contract should be None
         let mut hdrs = required_headers();
         hdrs.push((X_TEZOS_SOURCE, TZ1));
         let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
+        assert!(parsed.source_contract.is_none());
+        assert!(parsed.crac_id.is_none());
+    }
+
+    #[test]
+    fn source_kt1_with_crac_id() {
+        // KT1 source (CRAC): source_contract should be set
+        let mut hdrs = required_headers();
+        hdrs.push((X_TEZOS_SOURCE, KT1));
+        hdrs.push((X_TEZOS_CRAC_ID, "12345"));
+        let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
         assert_eq!(
-            parsed.source,
-            Some(PublicKeyHash::from_b58check(TZ1).unwrap())
+            parsed.source_contract,
+            Some(ContractKt1Hash::from_b58check(KT1).unwrap())
         );
+        assert_eq!(parsed.crac_id, Some(12345));
     }
 
     #[test]
