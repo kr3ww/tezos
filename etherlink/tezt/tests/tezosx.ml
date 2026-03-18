@@ -3120,6 +3120,185 @@ let test_script_coherency_enshrined () =
          /script parameter type (%L)") ;
   unit
 
+(** Test INDEX_ADDRESS / GET_ADDRESS_INDEX instructions via MIR interpreter.
+
+    Tagged [ci_disabled] because the [enable_address_indexing] dynamic
+    feature flag must be set in the kernel's durable storage at boot.
+
+    To run: enable the flag via [--enable-address-indexing] boot parameter,
+    then: [dune exec etherlink/tezt/tests/main.exe -- \
+              -f tezosx.ml -m INDEX_ADDRESS]
+
+    Remove [ci_disabled] when address indexing is enabled by default.
+    Design: https://trilitech.github.io/tezosx-index-address/ *)
+let test_michelson_address_registry =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Michelson INDEX_ADDRESS and GET_ADDRESS_INDEX on Tezos X"
+    ~tags:["michelson"; "address_registry"; "ci_disabled"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      protocol
+    ->
+  let source = Constant.bootstrap5 in
+
+  (* Step 1: Originate index_address contract *)
+  let* idx_hex, idx_kt1 =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:1
+      ~script_name:["opcodes"; "index_address"]
+      ~init_storage_data:"None"
+      protocol
+  in
+  Log.info "Originated index_address contract: %s" idx_kt1 ;
+
+  (* Step 2: INDEX bootstrap1 — first index *)
+  let bootstrap1_pkh = Constant.bootstrap1.public_key_hash in
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:2
+      ~dest:idx_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap1_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:idx_hex
+      ~expected:
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "0")]])])
+      ()
+  in
+  Log.info "INDEX bootstrap1 → Some(0)" ;
+
+  (* Step 3: INDEX same address again — idempotent *)
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:3
+      ~dest:idx_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap1_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:idx_hex
+      ~expected:
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "0")]])])
+      ()
+  in
+  Log.info "INDEX bootstrap1 again → same index (idempotent)" ;
+
+  (* Step 4: INDEX bootstrap2 — distinct index *)
+  let bootstrap2_pkh = Constant.bootstrap2.public_key_hash in
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:4
+      ~dest:idx_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap2_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:idx_hex
+      ~expected:
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "1")]])])
+      ()
+  in
+  Log.info "INDEX bootstrap2 → Some(1) (distinct)" ;
+
+  (* Step 5: Originate get_address_index contract and query *)
+  let* get_hex, get_kt1 =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:5
+      ~script_name:["opcodes"; "get_address_index"]
+      ~init_storage_data:"None"
+      protocol
+  in
+  Log.info "Originated get_address_index contract: %s" get_kt1 ;
+
+  (* Step 6: GET bootstrap1 — registered, returns Some *)
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:6
+      ~dest:get_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap1_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:get_hex
+      ~expected:
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "0")]])])
+      ()
+  in
+  Log.info "GET bootstrap1 → Some(0) (cross-contract persistence)" ;
+
+  (* Step 7: GET bootstrap3 — never indexed, returns None *)
+  let bootstrap3_pkh = Constant.bootstrap3.public_key_hash in
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:7
+      ~dest:get_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap3_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:get_hex
+      ~expected:(`O [("prim", `String "None")])
+      ()
+  in
+  Log.info "GET bootstrap3 → None (never indexed)" ;
+
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -3160,4 +3339,5 @@ let () =
   test_call_from_michelson_to_evm ~runtime:Tezos () ;
   test_tezosx_simulation () ;
   test_entrypoints_enshrined () ;
-  test_script_coherency_enshrined ()
+  test_script_coherency_enshrined () ;
+  test_michelson_address_registry [Alpha]
