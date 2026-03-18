@@ -1,0 +1,3 @@
+code { CAR ; DUP ; INDEX_ADDRESS ; SWAP ; GET_ADDRESS_INDEX ; PAIR ; NIL operation ; PAIR } ;
+input { Stack_elt (pair address (pair (option nat) nat)) (Pair "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw" (Pair None 99)) } ;
+output { Stack_elt (pair (list operation) (pair (option nat) nat)) (Pair {} (Pair (Some 0) 0)) }
