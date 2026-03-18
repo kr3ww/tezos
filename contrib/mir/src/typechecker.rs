@@ -2223,6 +2223,22 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(IS_IMPLICIT_ACCOUNT, [], _), []) => no_overload!(IS_IMPLICIT_ACCOUNT, len 1),
         (App(IS_IMPLICIT_ACCOUNT, expect_args!(0), _), _) => unexpected_micheline!(),
 
+        (App(INDEX_ADDRESS, [], _), [.., T::Address]) => {
+            stack[0] = T::Nat;
+            I::IndexAddress
+        }
+        (App(INDEX_ADDRESS, [], _), [.., _]) => no_overload!(INDEX_ADDRESS),
+        (App(INDEX_ADDRESS, [], _), []) => no_overload!(INDEX_ADDRESS, len 1),
+        (App(INDEX_ADDRESS, expect_args!(0), _), _) => unexpected_micheline!(),
+
+        (App(GET_ADDRESS_INDEX, [], _), [.., T::Address]) => {
+            stack[0] = T::new_option(T::Nat);
+            I::GetAddressIndex
+        }
+        (App(GET_ADDRESS_INDEX, [], _), [.., _]) => no_overload!(GET_ADDRESS_INDEX),
+        (App(GET_ADDRESS_INDEX, [], _), []) => no_overload!(GET_ADDRESS_INDEX, len 1),
+        (App(GET_ADDRESS_INDEX, expect_args!(0), _), _) => unexpected_micheline!(),
+
         (App(TOTAL_VOTING_POWER, [], _), ..) => {
             stack.push(T::Nat);
             I::TotalVotingPower
@@ -8976,6 +8992,78 @@ mod typecheck_tests {
             Err(TcError::UnexpectedMicheline(
                 "App(RENAME, [App(bool, [], [])], [])".to_string()
             ))
+        );
+    }
+
+    #[test]
+    fn index_address() {
+        let stk = &mut tc_stk![Type::Address];
+        assert_eq!(
+            typecheck_instruction(&parse("INDEX_ADDRESS").unwrap(), &mut Gas::default(), stk),
+            Ok(IndexAddress)
+        );
+        assert_eq!(stk, &tc_stk![Type::Nat]);
+
+        let stk = &mut tc_stk![];
+        assert_eq!(
+            typecheck_instruction(&parse("INDEX_ADDRESS").unwrap(), &mut Gas::default(), stk),
+            Err(TcError::NoMatchingOverload {
+                instr: Prim::INDEX_ADDRESS,
+                stack: stk![],
+                reason: Some(NoMatchingOverloadReason::StackTooShort { expected: 1 })
+            })
+        );
+
+        let stk = &mut tc_stk![Type::Unit];
+        assert_eq!(
+            typecheck_instruction(&parse("INDEX_ADDRESS").unwrap(), &mut Gas::default(), stk),
+            Err(TcError::NoMatchingOverload {
+                instr: Prim::INDEX_ADDRESS,
+                stack: stk![Type::Unit],
+                reason: None
+            })
+        );
+    }
+
+    #[test]
+    fn get_address_index() {
+        let stk = &mut tc_stk![Type::Address];
+        assert_eq!(
+            typecheck_instruction(
+                &parse("GET_ADDRESS_INDEX").unwrap(),
+                &mut Gas::default(),
+                stk
+            ),
+            Ok(GetAddressIndex)
+        );
+        assert_eq!(stk, &tc_stk![Type::new_option(Type::Nat)]);
+
+        let stk = &mut tc_stk![];
+        assert_eq!(
+            typecheck_instruction(
+                &parse("GET_ADDRESS_INDEX").unwrap(),
+                &mut Gas::default(),
+                stk
+            ),
+            Err(TcError::NoMatchingOverload {
+                instr: Prim::GET_ADDRESS_INDEX,
+                stack: stk![],
+                reason: Some(NoMatchingOverloadReason::StackTooShort { expected: 1 })
+            })
+        );
+
+        let stk = &mut tc_stk![Type::Unit];
+        assert_eq!(
+            typecheck_instruction(
+                &parse("GET_ADDRESS_INDEX").unwrap(),
+                &mut Gas::default(),
+                stk
+            ),
+            Err(TcError::NoMatchingOverload {
+                instr: Prim::GET_ADDRESS_INDEX,
+                stack: stk![Type::Unit],
+                reason: None
+            })
         );
     }
 }
