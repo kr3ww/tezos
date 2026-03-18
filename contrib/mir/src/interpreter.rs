@@ -1810,10 +1810,20 @@ fn interpret_one<'a>(
             }));
         }
         I::IndexAddress => {
-            todo!("commit 4: interpreter implementation")
+            ctx.gas().consume(interpret_cost::INDEX_ADDRESS)?;
+            let addr = pop!(V::Address);
+            let was_registered = ctx.get_address_index(&addr.hash)?.is_some();
+            let index = ctx.index_address(&addr.hash)?;
+            if !was_registered {
+                ctx.gas().consume(interpret_cost::INDEX_ADDRESS_ALLOC)?;
+            }
+            stack.push(TypedValue::Nat(index));
         }
         I::GetAddressIndex => {
-            todo!("commit 4: interpreter implementation")
+            ctx.gas().consume(interpret_cost::GET_ADDRESS_INDEX)?;
+            let addr = pop!(V::Address);
+            let result = ctx.get_address_index(&addr.hash)?;
+            stack.push(TypedValue::new_option(result.map(TypedValue::Nat)));
         }
         I::VotingPower => {
             ctx.gas().consume(interpret_cost::VOTING_POWER)?;
@@ -7569,6 +7579,9 @@ mod interpreter_tests {
         fn index_gas_exact() {
             let mut ctx = Ctx::default();
             ctx.gas = Gas::new(interpret_cost::INDEX_ADDRESS + interpret_cost::INDEX_ADDRESS_ALLOC);
+            ctx.gas = Gas::new(
+                interpret_cost::INDEX_ADDRESS + interpret_cost::INDEX_ADDRESS_ALLOC,
+            );
             let mut s = stk![V::Address(tz1())];
             assert!(interpret_one(&IndexAddress, &mut ctx, &mut s).is_ok());
         }
