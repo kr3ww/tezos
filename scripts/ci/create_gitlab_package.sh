@@ -1,5 +1,4 @@
 #!/bin/sh
-set -eu
 
 ### Create a GitLab package with raw binaries and tarballs
 
@@ -10,13 +9,19 @@ set -eu
 
 # expected env vars
 # - architectures
+# - GCP_LINUX_PACKAGES_BUCKET
+
+# Env vars set by scripts/ci/repository-keys.sh
 # - GPG_DUAL_SIGNING
 # - GPG_KEY_ID
 # - GPG_KEY_ID_BIS
 # - GPG_PASSPHRASE
 # - GPG_PASSPHRASE_BIS
 # - GPG_PUBLIC_KEY
-# - GCP_LINUX_PACKAGES_BUCKET
+
+set -eu
+
+ROOT_DIR="$(pwd)"
 
 # shellcheck source=./scripts/releases/octez-release.sh
 . ./scripts/releases/octez-release.sh
@@ -31,10 +36,12 @@ for arg in "$@"; do
   esac
 done
 
+# Retrieve and import GPG keys (keyring is ready after this)
+. ./scripts/ci/repository-keys.sh
+
 # https://docs.gitlab.com/ee/user/packages/generic_packages/index.html#download-package-file
 # :gitlab_api_url/projects/:id/packages/generic/:package_name/:package_version/:file_name
 gitlab_octez_package_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${gitlab_octez_binaries_package_name}/${gitlab_package_version}"
-
 gitlab_octez_source_package_url="${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/${gitlab_octez_source_package_name}/${gitlab_package_version}"
 
 gitlab_upload() {
@@ -76,8 +83,44 @@ gitlab_upload() {
   fi
 }
 
-# Retrieve and import GPG keys (keyring is ready after this)
-. scripts/ci/repository-keys.sh
+# Signs a file with a detached GPG signature, optionally appending a second
+# signature if GPG_DUAL_SIGNING is true, then verifies the result.
+# The signature is written to <input_file>.sig.
+# File paths are relative to the caller's current directory.
+# Usage: gpg_detach_sign_and_verify <input_file> <label>
+gpg_detach_sign_and_verify() {
+  input_file="$1"
+  label="$2"
+  output_sig="${input_file}.sig"
+
+  echo "Signing: ${input_file}"
+  echo "Using key: $GPG_KEY_ID"
+  echo "Output: ${output_sig}"
+  echo "$GPG_PASSPHRASE" |
+    gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
+      -u "$GPG_KEY_ID" \
+      -o "${output_sig}" \
+      --detach-sign "${input_file}"
+
+  echo "GPG dual signing: $GPG_DUAL_SIGNING"
+  if [ "$GPG_DUAL_SIGNING" = "true" ]; then
+    echo "Signing: ${input_file}"
+    echo "Using key: $GPG_KEY_ID_BIS"
+    echo "Output: ${output_sig}.bis"
+    echo "$GPG_PASSPHRASE_BIS" |
+      gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
+        -u "$GPG_KEY_ID_BIS" \
+        -o "${output_sig}.bis" \
+        --detach-sign "${input_file}"
+
+    echo "Appending ${output_sig}.bis to ${output_sig}"
+    cat "${output_sig}.bis" >> "${output_sig}"
+    rm "${output_sig}.bis"
+  fi
+
+  # Verify GPG signatures against the exported public key
+  "${ROOT_DIR}/scripts/ci/verify_gpg_signature.sh" "${output_sig}" "${input_file}" "${ROOT_DIR}/public/octez.asc" "${label}"
+}
 
 # Create the repository root directory and copy the public key
 mkdir -p public
@@ -103,39 +146,10 @@ for architecture in ${architectures}; do
 
   # Loop over binaries
   for binary in ${binaries}; do
+
+    gpg_detach_sign_and_verify "octez-binaries/${architecture}/${binary}" "Octez-binary signature"
+
     gitlab_upload "octez-binaries/${architecture}/${binary}" "${architecture}-${binary}"
-
-    # GPG Signature
-    echo "Signing binary file: octez-binaries/${architecture}/${binary}"
-    echo "Using key: $GPG_KEY_ID"
-    echo "Output: octez-binaries/${architecture}/${binary}.sig"
-    echo "$GPG_PASSPHRASE" |
-      gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
-        -u "$GPG_KEY_ID" \
-        -o "octez-binaries/${architecture}/${binary}.sig" \
-        --detach-sign "octez-binaries/${architecture}/${binary}"
-
-    # GPG dual signing
-    echo "GPG dual signing: $GPG_DUAL_SIGNING"
-    if [ "$GPG_DUAL_SIGNING" = "true" ]; then
-      echo "Signing binary file: octez-binaries/${architecture}/${binary}"
-      echo "Using key: $GPG_KEY_ID_BIS"
-      echo "Output: octez-binaries/${architecture}/${binary}.sig.bis"
-      echo "$GPG_PASSPHRASE_BIS" |
-        gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
-          -u "$GPG_KEY_ID_BIS" \
-          -o "octez-binaries/${architecture}/${binary}.sig.bis" \
-          --detach-sign "octez-binaries/${architecture}/${binary}"
-
-      echo "Appending octez-binaries/${architecture}/${binary}.sig.bis to octez-binaries/${architecture}/${binary}.sig"
-      cat "octez-binaries/${architecture}/${binary}.sig.bis" \
-        >> "octez-binaries/${architecture}/${binary}.sig"
-      rm "octez-binaries/${architecture}/${binary}.sig.bis"
-    fi
-
-    # Verify GPG signatures against the exported public key
-    scripts/ci/verify_gpg_signature.sh "octez-binaries/${architecture}/${binary}.sig" "octez-binaries/${architecture}/${binary}" "public/octez.asc" "Octez-binary signature"
-
     gitlab_upload "octez-binaries/${architecture}/${binary}.sig" "${architecture}-${binary}.sig"
 
   done
@@ -147,39 +161,10 @@ for architecture in ${architectures}; do
 
   cd octez-binaries/
   tar -czf "octez-${architecture}.tar.gz" "octez-${architecture}/"
+
+  gpg_detach_sign_and_verify "octez-${architecture}.tar.gz" "Octez-tarball signature"
+
   gitlab_upload "octez-${architecture}.tar.gz" "${gitlab_octez_binaries_package_name}-linux-${architecture}.tar.gz"
-
-  # GPG Signature
-  echo "Signing tar file: octez-${architecture}.tar.gz"
-  echo "Using key: $GPG_KEY_ID"
-  echo "Output: octez-${architecture}.tar.gz.sig"
-  echo "$GPG_PASSPHRASE" |
-    gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
-      -u "$GPG_KEY_ID" \
-      -o "octez-${architecture}.tar.gz.sig" \
-      --detach-sign "octez-${architecture}.tar.gz"
-
-  # GPG dual signing
-  echo "GPG dual signing: $GPG_DUAL_SIGNING"
-  if [ "$GPG_DUAL_SIGNING" = "true" ]; then
-    echo "Signing tar file: octez-${architecture}.tar.gz"
-    echo "Using key: $GPG_KEY_ID_BIS"
-    echo "Output: octez-${architecture}.tar.gz.sig.bis"
-    echo "$GPG_PASSPHRASE_BIS" |
-      gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
-        -u "$GPG_KEY_ID_BIS" \
-        -o "octez-${architecture}.tar.gz.sig.bis" \
-        --detach-sign "octez-${architecture}.tar.gz"
-
-    echo "Appending octez-${architecture}.tar.gz.sig.bis to octez-${architecture}.tar.gz.sig"
-    cat "octez-${architecture}.tar.gz.sig.bis" \
-      >> "octez-${architecture}.tar.gz.sig"
-    rm "octez-${architecture}.tar.gz.sig.bis"
-  fi
-
-  # Verify GPG signatures against the exported public key
-  ../scripts/ci/verify_gpg_signature.sh "octez-${architecture}.tar.gz.sig" "octez-${architecture}.tar.gz" "../public/octez.asc" "Octez-tarball signature"
-
   gitlab_upload "octez-${architecture}.tar.gz.sig" "${gitlab_octez_binaries_package_name}-linux-${architecture}.tar.gz.sig"
 
   cd ..
@@ -209,36 +194,7 @@ tar -Oxf "${source_tarball}" "${gitlab_octez_source_package_name}/src/lib_versio
 sha256sum "${source_tarball}" > "${source_tarball}.sha256"
 sha512sum "${source_tarball}" > "${source_tarball}.sha512"
 
-# GPG Signature
-echo "Signing tar file: ${source_tarball}"
-echo "Using key: $GPG_KEY_ID"
-echo "Output: ${source_tarball}.sig"
-echo "$GPG_PASSPHRASE" |
-  gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
-    -u "$GPG_KEY_ID" \
-    -o "${source_tarball}.sig" \
-    --detach-sign "${source_tarball}"
-
-# GPG dual signing
-echo "GPG dual signing: $GPG_DUAL_SIGNING"
-if [ "$GPG_DUAL_SIGNING" = "true" ]; then
-  echo "Signing tar file: ${source_tarball}"
-  echo "Using key: $GPG_KEY_ID_BIS"
-  echo "Output: ${source_tarball}.sig.bis"
-  echo "$GPG_PASSPHRASE_BIS" |
-    gpg --batch --passphrase-fd 0 --pinentry-mode loopback \
-      -u "$GPG_KEY_ID_BIS" \
-      -o "${source_tarball}.sig.bis" \
-      --detach-sign "${source_tarball}"
-
-  echo "Appending ${source_tarball}.sig.bis to ${source_tarball}.sig"
-  cat "${source_tarball}.sig.bis" \
-    >> "${source_tarball}.sig"
-  rm "${source_tarball}.sig.bis"
-fi
-
-# Verify GPG signatures against the exported public key
-scripts/ci/verify_gpg_signature.sh "${source_tarball}.sig" "${source_tarball}" "public/octez.asc" "Octez-source-tarball signature"
+gpg_detach_sign_and_verify "${source_tarball}" "Octez-source-tarball signature"
 
 gitlab_upload "${source_tarball}" "${source_tarball}" "${gitlab_octez_source_package_url}"
 gitlab_upload "${source_tarball}.sha256" "${source_tarball}.sha256" "${gitlab_octez_source_package_url}"

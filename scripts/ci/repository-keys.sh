@@ -215,7 +215,8 @@ ${key_prev}"
 }
 
 # Import a base64-encoded GPG private key and return the signing key ID.
-# The key may be a full primary key export or a subkey-only export.
+# The key may be a full primary key export (e.g. for fallback keys or test keys)
+# or a subkey-only export (e.g. for keys stored in GCP Secret Manager).
 # Args: $1=base64_encoded_key
 # Output: signing subkey ID if one exists, else primary key ID
 import_gpg_key() {

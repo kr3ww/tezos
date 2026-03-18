@@ -1,20 +1,22 @@
 #!/bin/sh
 
-set -eu
-
 # Create the DNF repository for RPM packages and sign it using
 # the private key available as ENV variable for production repository
 # and using the file test_repo_private.key for test repositories.
 
 # expected env vars
 # - ARCHITECTURES
+# - GCP_LINUX_PACKAGES_BUCKET
+
+# Env vars set by scripts/ci/repository-keys.sh
 # - GPG_DUAL_SIGNING
 # - GPG_KEY_ID
 # - GPG_KEY_ID_BIS
 # - GPG_PASSPHRASE
 # - GPG_PASSPHRASE_BIS
 # - GPG_PUBLIC_KEY
-# - GCP_LINUX_PACKAGES_BUCKET
+
+set -eu
 
 if [ $# -lt 2 ]; then
   cat << EOF
