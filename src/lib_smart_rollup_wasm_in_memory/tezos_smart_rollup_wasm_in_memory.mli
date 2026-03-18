@@ -33,3 +33,24 @@ module Wasm_pvm_in_memory :
     with type context = State_in_memory.context
      and type state = State_in_memory.state
      and type proof = State_in_memory.proof
+
+(** In-memory dual-storage state. The state pairs a primary Irmin tree
+    with a secondary {!Nds_in_memory_backend.t} (NDS registry). *)
+module State_in_memory_dual :
+  Tezos_scoru_wasm.Wasm_pvm_sig.STATE_PROOF
+    with type context =
+      Tezos_context_memory.Context_binary.t * Nds_in_memory_backend.context
+     and type state =
+      Tezos_context_memory.Context_binary.tree * Nds_in_memory_backend.t
+     and type proof =
+      Tezos_context_memory.Context_binary.Proof.tree
+      Tezos_context_memory.Context_binary.Proof.t
+      * Nds_in_memory_backend.proof
+
+(** Full WASM PVM machine with dual durable storage (primary Irmin tree
+    + secondary NDS), instantiated over {!State_in_memory_dual}. *)
+module Wasm_pvm_in_memory_dual_state :
+  Tezos_scoru_wasm.Wasm_pvm_sig.S
+    with type context = State_in_memory_dual.context
+     and type state = State_in_memory_dual.state
+     and type proof = State_in_memory_dual.proof

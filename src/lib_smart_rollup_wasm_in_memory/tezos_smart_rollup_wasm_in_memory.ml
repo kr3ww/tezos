@@ -110,3 +110,139 @@ module Wasm_pvm_in_memory :
      and type state = State_in_memory.state
      and type proof = State_in_memory.proof =
   Tezos_scoru_wasm.Wasm_pvm.Make_pvm_machine (State_in_memory)
+
+module State_in_memory_dual = struct
+  module Internal_state = Tezos_scoru_wasm.Wasm_pvm_state.Internal_state
+
+  type context = State_in_memory.context * Nds_in_memory_backend.context
+
+  type state = State_in_memory.state * Nds_in_memory_backend.t
+
+  module Encoding_runner = struct
+    let encode pvm_state (tree, nds) =
+      let open Lwt_syntax in
+      let primary =
+        Internal_state.primary_durable pvm_state.Internal_state.durable
+      in
+      let pvm_state =
+        Internal_state.{pvm_state with durable = Unique primary}
+      in
+      let* tree = State_in_memory.Encoding_runner.encode pvm_state tree in
+      return (tree, nds)
+
+    let decode (tree, nds) =
+      let open Lwt_syntax in
+      let* pvm_state = State_in_memory.Encoding_runner.decode tree in
+      let primary =
+        Internal_state.primary_durable pvm_state.Internal_state.durable
+      in
+      return
+        Internal_state.
+          {
+            pvm_state with
+            durable =
+              Pair {primary; secondary = Nds_in_memory_backend.to_nds nds};
+          }
+
+    let encode_durable_storage durable (tree, nds) =
+      let open Lwt_syntax in
+      let* tree =
+        State_in_memory.Encoding_runner.encode_durable_storage durable tree
+      in
+      return (tree, nds)
+
+    let decode_durable_storage (tree, _nds) =
+      State_in_memory.Encoding_runner.decode_durable_storage tree
+
+    let decode_buffers (tree, _nds) =
+      State_in_memory.Encoding_runner.decode_buffers tree
+  end
+
+  module Internal_for_tests = struct
+    let insert_failure (tree, nds) =
+      let open Lwt_syntax in
+      let* tree = State_in_memory.Internal_for_tests.insert_failure tree in
+      return (tree, nds)
+  end
+
+  let empty_state () =
+    (State_in_memory.empty_state (), Nds_in_memory_backend.empty ())
+
+  let combine_hash (irmin_hash, nds_hash) =
+    Tezos_crypto.Hashed.Smart_rollup_state_hash.(
+      unsafe_hash_string [to_string irmin_hash; to_string nds_hash])
+
+  let state_hash (tree, nds) =
+    let open Lwt_syntax in
+    let* irmin_hash = State_in_memory.state_hash tree in
+    let* nds_hash = Nds_in_memory_backend.registry_hash nds in
+    return @@ combine_hash (irmin_hash, nds_hash)
+
+  type proof = State_in_memory.proof * Nds_in_memory_backend.proof
+
+  let nds_proof_encoding = Data_encoding.empty
+
+  let proof_encoding =
+    Data_encoding.tup2 State_in_memory.proof_encoding nds_proof_encoding
+
+  let proof_start_state (irmin_proof, nds_proof) =
+    let irmin_hash = State_in_memory.proof_start_state irmin_proof in
+    let nds_hash = Nds_in_memory_backend.proof_start_state nds_proof in
+    combine_hash (irmin_hash, nds_hash)
+
+  let proof_stop_state (irmin_proof, nds_proof) =
+    let irmin_hash = State_in_memory.proof_stop_state irmin_proof in
+    let nds_hash = Nds_in_memory_backend.proof_stop_state nds_proof in
+    combine_hash (irmin_hash, nds_hash)
+
+  let cast_read_only (irmin_proof, nds_proof) =
+    let irmin_proof = State_in_memory.cast_read_only irmin_proof in
+    let nds_proof = Nds_in_memory_backend.cast_read_only nds_proof in
+    (irmin_proof, nds_proof)
+
+  let produce_proof (irmin_context, nds_context) (tree, nds) step =
+    let open Lwt_syntax in
+    let nds_step tree nds =
+      let* (tree, nds), v = step (tree, nds) in
+      return (nds, (tree, v))
+    in
+    let tree_step tree =
+      let* opt =
+        Nds_in_memory_backend.produce_proof nds_context nds (nds_step tree)
+      in
+      match opt with
+      | Some (nds_proof, (tree, v)) -> return (tree, Some (nds_proof, v))
+      | None -> return (tree, None)
+    in
+    let* result = State_in_memory.produce_proof irmin_context tree tree_step in
+    match result with
+    | Some (irmin_proof, Some (nds_proof, v)) ->
+        return_some ((irmin_proof, nds_proof), v)
+    | Some (_irmin_proof, None) -> return_none
+    | None -> return_none
+
+  let verify_proof (irmin_proof, nds_proof) step =
+    let open Lwt_syntax in
+    let nds_step tree nds =
+      let* (tree, nds), v = step (tree, nds) in
+      return (nds, (tree, v))
+    in
+    let tree_step tree =
+      let* opt = Nds_in_memory_backend.verify_proof nds_proof (nds_step tree) in
+      match opt with
+      | Some (nds, (tree, v)) -> return (tree, Some (nds, v))
+      | None -> return (tree, None)
+    in
+    let* result = State_in_memory.verify_proof irmin_proof tree_step in
+    match result with
+    | Some (irmin, Some (nds, v)) -> return_some ((irmin, nds), v)
+    | Some (_irmin, None) -> return_none
+    | None -> return_none
+end
+
+module Wasm_pvm_in_memory_dual_state :
+  Tezos_scoru_wasm.Wasm_pvm_sig.S
+    with type context = State_in_memory_dual.context
+     and type state = State_in_memory_dual.state
+     and type proof = State_in_memory_dual.proof =
+  Tezos_scoru_wasm.Wasm_pvm.Make_pvm_machine (State_in_memory_dual)
