@@ -53,7 +53,12 @@ let common_needs =
     (Cacio.Artifacts, Kernels.job_build_kernels);
     (Cacio.Artifacts, Build.job_build_released Amd64);
     (Cacio.Artifacts, Build.job_build_extra_dev Amd64);
-    (Cacio.Artifacts, Build.job_build_exp Amd64);
+    (Cacio.Artifacts, Build.job_octez_build_exp Amd64);
+    (Cacio.Artifacts, Build.job_teztale_build Amd64);
+    (* TODO: it should be possible to move all Tezt tests that use Etherlink
+       executables to the [etherlink/] directory,
+       and thus to remove the following dependency. *)
+    (Cacio.Artifacts, Build.job_etherlink_build Amd64);
   ]
 
 (* Note: before the migration to Cacio, some jobs had a job timeout of 60 minutes.
@@ -159,7 +164,9 @@ let job_tezt_static_binaries =
         (* No need for kernels for this job. *)
         (Artifacts, Build.job_build_static_linux_binaries Amd64 `test);
         (Artifacts, Build.job_build_extra_dev Amd64);
-        (Artifacts, Build.job_build_exp Amd64);
+        (Artifacts, Build.job_octez_build_exp Amd64);
+        (Artifacts, Build.job_teztale_build Amd64);
+        (Artifacts, Build.job_etherlink_build Amd64);
       ]
     ~test_selection:(tests_tag_selector [Has_tag "cli"; Not (Has_tag "flaky")])
     ~parallel_tests:3

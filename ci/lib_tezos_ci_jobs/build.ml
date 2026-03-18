@@ -125,15 +125,41 @@ let job_build_extra_dev =
       ]
     ~dune_cache:(match arch with Amd64 -> true | Arm64 -> false)
 
-let job_build_exp =
+let job_octez_build_exp =
   Cacio.parameterize @@ fun arch ->
   build_job
     (sf "oc.build_%s-exp" (Tezos_ci.Runner.Arch.show_easy_to_distinguish arch))
     ~__POS__
-    ~description:"Build the set of experimental executables."
+    ~description:"Build the set of experimental Octez executables."
     ~arch
-    ~executable_files:"script-inputs/experimental-executables"
+    ~executable_files:"script-inputs/octez-experimental-executables"
     ~extra_artifacts:["src/proto_*/parameters/*.json"]
+    ~dune_cache:(match arch with Amd64 -> true | Arm64 -> false)
+
+let job_teztale_build =
+  Cacio.parameterize @@ fun arch ->
+  build_job
+    (sf "teztale.build_%s" (Tezos_ci.Runner.Arch.show_easy_to_distinguish arch))
+    ~__POS__
+    ~description:"Build the set of Teztale executables."
+    ~arch
+    ~executable_files:"script-inputs/teztale-experimental-executables"
+      (* At the time of writing, all Teztale executables are "experimental". *)
+    ~dune_cache:(match arch with Amd64 -> true | Arm64 -> false)
+
+let job_etherlink_build =
+  Cacio.parameterize @@ fun arch ->
+  build_job
+    (sf
+       "etherlink.build_%s"
+       (Tezos_ci.Runner.Arch.show_easy_to_distinguish arch))
+    ~__POS__
+    ~description:"Build the set of Etherlink executables."
+    ~arch
+    ~executable_files:"script-inputs/etherlink-experimental-executables"
+      (* We could also include [script-inputs/octez-evm-node-executable],
+         but at the time of writing it only contains [octez-evm-node],
+         which is already in [etherlink-experimental-executables]. *)
     ~dune_cache:(match arch with Amd64 -> true | Arm64 -> false)
 
 let job_build_layer1_profiling =
@@ -240,7 +266,9 @@ let register () =
       (Manual, build_octez_source);
       (Manual, job_build_released Arm64);
       (Manual, job_build_extra_dev Arm64);
-      (Manual, job_build_exp Arm64);
+      (Manual, job_octez_build_exp Arm64);
+      (Manual, job_teztale_build Arm64);
+      (Manual, job_etherlink_build Arm64);
       (Manual, job_build_static_linux_binaries Arm64 `test);
     ] ;
   (* Even though the build jobs are automatically added by Cacio as dependencies
@@ -250,7 +278,9 @@ let register () =
     [
       (Auto, job_build_released Amd64);
       (Auto, job_build_extra_dev Amd64);
-      (Auto, job_build_exp Amd64);
+      (Auto, job_octez_build_exp Amd64);
+      (Auto, job_teztale_build Amd64);
+      (Auto, job_etherlink_build Amd64);
       (Auto, job_build_layer1_profiling `test);
       (Auto, job_build_static_linux_binaries Amd64 `test);
     ] ;
@@ -260,10 +290,14 @@ let register () =
       (Auto, build_octez_source);
       (Auto, job_build_released Amd64);
       (Auto, job_build_extra_dev Amd64);
-      (Auto, job_build_exp Amd64);
+      (Auto, job_octez_build_exp Amd64);
+      (Auto, job_teztale_build Amd64);
+      (Auto, job_etherlink_build Amd64);
       (Auto, job_build_released Arm64);
       (Auto, job_build_extra_dev Arm64);
-      (Auto, job_build_exp Arm64);
+      (Auto, job_octez_build_exp Arm64);
+      (Auto, job_teztale_build Arm64);
+      (Auto, job_etherlink_build Arm64);
       (Auto, job_build_layer1_profiling `test);
       (Auto, job_build_static_linux_binaries Arm64 `test);
     ] ;
@@ -272,7 +306,9 @@ let register () =
     [
       (Manual, job_build_released Arm64);
       (Manual, job_build_extra_dev Arm64);
-      (Manual, job_build_exp Arm64);
+      (Auto, job_octez_build_exp Arm64);
+      (Auto, job_teztale_build Arm64);
+      (Auto, job_etherlink_build Arm64);
       (Auto, job_build_static_linux_binaries Amd64 `test);
       (Auto, job_build_static_linux_binaries Arm64 `test);
     ] ;

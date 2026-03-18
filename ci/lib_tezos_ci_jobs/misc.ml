@@ -145,7 +145,12 @@ let job_test_liquidity_baking_scripts =
       [
         (Artifacts, Build.job_build_released Amd64);
         (Artifacts, Build.job_build_extra_dev Amd64);
-        (Artifacts, Build.job_build_exp Amd64);
+        (Artifacts, Build.job_octez_build_exp Amd64);
+        (* TODO: it's probably the case that the tests make no use of the Teztale
+           and Etherlink executables, and thus that the following two dependencies
+           can be removed. *)
+        (Artifacts, Build.job_teztale_build Amd64);
+        (Artifacts, Build.job_etherlink_build Amd64);
       ]
     ~only_if_changed:
       [

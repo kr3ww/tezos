@@ -308,7 +308,9 @@ let tezt_job ?(retry_tests = 1) =
         (Artifacts, job_build_tezt);
         (Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels);
         (Artifacts, Tezos_ci_jobs.Build.job_build_released Amd64);
-        (Artifacts, Tezos_ci_jobs.Build.job_build_exp Amd64);
+        (Artifacts, Tezos_ci_jobs.Build.job_octez_build_exp Amd64);
+        (Artifacts, Tezos_ci_jobs.Build.job_teztale_build Amd64);
+        (Artifacts, Tezos_ci_jobs.Build.job_etherlink_build Amd64);
       ]
     ~retry_tests
 
