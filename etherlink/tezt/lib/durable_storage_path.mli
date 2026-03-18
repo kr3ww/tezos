@@ -121,6 +121,9 @@ val reveal_config : Kernel.t -> path
 (** [enable_fa_bridge] is the path to the feature flag to activate the FA bridge. *)
 val enable_fa_bridge : path
 
+(** [enable_address_indexing] is the path to the feature flag to activate address indexing. *)
+val enable_address_indexing : path
+
 (** [enable_multichain] is the path to the feature flag to activate multichain functions *)
 val enable_multichain : path
 
