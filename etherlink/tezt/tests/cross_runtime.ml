@@ -267,6 +267,64 @@ module TezContract = struct
             let kt1 = decode_michelson_contract_address contract_hex in
             Test.fail "Storage failed to be decoded for contract %s" kt1
         | Some storage -> return storage)
+
+  let tezlink_endpoint sequencer =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+
+  (** Originates a Michelson contract via the tezlink endpoint on the
+   *  sequencer.  Returns the KT1 address directly. *)
+  let originate_contract ~client ~sequencer ~src ~script_name ~init_storage_data
+      ?(init_balance = Tez.zero) protocol =
+    let endpoint = tezlink_endpoint sequencer in
+    let script_path = Michelson_script.(find script_name protocol |> path) in
+    let wait_for = Evm_node.wait_for_tx_queue_add_transaction sequencer in
+    let* kt1 =
+      Client.originate_contract
+        ~endpoint
+        ~amount:init_balance
+        ~alias:("crac_" ^ String.concat "_" script_name)
+        ~src
+        ~init:init_storage_data
+        ~prg:script_path
+        ~burn_cap:Tez.one
+        ~force:true
+        client
+    in
+    let* _ = wait_for in
+    let*@ _ = Rpc.produce_block sequencer in
+    return kt1
+
+  (** Calls a Michelson contract via the tezlink endpoint on the
+   *  sequencer. *)
+  let call_contract ~client ~sequencer ~src ~dest ~entrypoint ~arg
+      ?(amount = Tez.zero) ?gas_limit () =
+    let endpoint = tezlink_endpoint sequencer in
+    let wait_for = Evm_node.wait_for_tx_queue_add_transaction sequencer in
+    let* () =
+      Client.transfer
+        ~endpoint
+        ~amount
+        ~giver:src
+        ~receiver:dest
+        ~entrypoint
+        ~arg
+        ~burn_cap:Tez.one
+        ?gas_limit
+        client
+    in
+    let* _ = wait_for in
+    let*@ _ = Rpc.produce_block sequencer in
+    unit
+
+  (** Reads the storage of a Michelson contract via the tezlink
+   *  endpoint.  Takes a KT1 address, returns Micheline JSON. *)
+  let get_contract_storage ~client ~sequencer kt1 =
+    let endpoint = tezlink_endpoint sequencer in
+    Client.RPC.call ~endpoint client
+    @@ RPC.get_chain_block_context_contract_storage ~id:kt1 ()
 end
 
 (** Contracts *)
