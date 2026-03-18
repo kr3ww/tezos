@@ -18,6 +18,9 @@ module Registry : sig
       A registry manages a collection of databases. *)
   type t
 
+  (** [create ()] allocates a new empty registry. *)
+  val create : unit -> t
+
   (** [size registry] returns the number of databases currently held in
       [registry]. *)
   val size : t -> int64
@@ -36,4 +39,36 @@ module Registry : sig
       at index [src] to index [dst] in [registry]. The source database is
       replaced with an empty database. Moving to the same index is a no-op. *)
   val move_database : t -> src:int64 -> dst:int64 -> unit tzresult
+end
+
+(** Per-database operations within a registry. *)
+module Database : sig
+  (** [exists registry db_index key] returns [true] if [key] exists in the
+      database at [db_index]. *)
+  val exists : Registry.t -> int64 -> bytes -> bool tzresult
+
+  (** [value_length registry db_index key] returns the byte length of the
+      value stored at [key] in the database at [db_index]. *)
+  val value_length : Registry.t -> int64 -> bytes -> int64 tzresult
+
+  (** [read registry db_index key offset len] reads up to [len] bytes starting
+      at [offset] from the value at [key] in the database at [db_index]. *)
+  val read : Registry.t -> int64 -> bytes -> int64 -> int64 -> bytes tzresult
+
+  (** [write registry db_index key offset value] writes [value] at [offset]
+      within the entry at [key] in the database at [db_index], returning the
+      number of bytes written. *)
+  val write : Registry.t -> int64 -> bytes -> int64 -> bytes -> int64 tzresult
+
+  (** [set registry db_index key value] replaces the value at [key] with
+      [value] in the database at [db_index]. *)
+  val set : Registry.t -> int64 -> bytes -> bytes -> unit tzresult
+
+  (** [delete registry db_index key] removes the entry at [key] from the
+      database at [db_index]. *)
+  val delete : Registry.t -> int64 -> bytes -> unit tzresult
+
+  (** [hash registry db_index] returns the hash of the database at [db_index]
+      as raw bytes. *)
+  val hash : Registry.t -> int64 -> bytes tzresult
 end
