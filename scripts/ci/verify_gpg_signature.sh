@@ -1,5 +1,4 @@
 #!/bin/sh
-set -eu
 
 # Verify a GPG signature against a data file using an isolated keyring.
 # Handles both detached signatures and clearsigned files automatically.
@@ -9,6 +8,8 @@ set -eu
 #   data_file:       path to the signed file; pass "" for clearsigned files (not needed)
 #   public_key_file: path to the ASCII-armored public key file
 #   label:           optional label for messages (default: "Signature")
+
+set -eu
 
 echo "##############################" >&2
 echo "# GPG Signature Verification #" >&2
