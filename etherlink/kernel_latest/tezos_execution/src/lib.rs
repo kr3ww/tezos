@@ -538,9 +538,10 @@ where
                 exec_ctx,
                 operation_ctx,
             };
-            let (internal_operations, new_storage) = execute_smart_contract(
+            let exec_result = execute_smart_contract(
                 code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
             )?;
+            let new_storage = exec_result.storage;
             dest_account
                 .set_storage(ctx.host(), &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
@@ -557,7 +558,7 @@ where
                 ctx.operation_ctx,
                 registry,
                 journal,
-                internal_operations,
+                exec_result.internal_operations,
                 &dest_account,
                 parser,
                 all_internal_receipts,
@@ -565,6 +566,9 @@ where
             .map_err(|err| {
                 TransferError::FailedToExecuteInternalOperation(err.to_string())
             })?;
+            // Append any pre-built internal operations (e.g. CRAC events
+            // from enshrined gateway contracts).
+            all_internal_receipts.extend(exec_result.prebuilt_receipts);
             log!(ctx.host(), Debug, "Transfer operation succeeded");
             Ok(TransferSuccess {
                 storage: if new_storage.is_empty() {
@@ -1026,6 +1030,15 @@ where
     }
 }
 
+/// Result of executing a smart contract: an iterator of MIR internal
+/// operations, the new storage, and any pre-built receipt-level internal
+/// operations (e.g. CRAC events from enshrined contracts).
+struct ExecutionResult<'a, I: Iterator<Item = OperationInfo<'a>>> {
+    internal_operations: InternalOperationIterator<I>,
+    storage: Vec<u8>,
+    prebuilt_receipts: Vec<InternalOperationSum>,
+}
+
 #[allow(clippy::too_many_arguments)]
 fn execute_smart_contract<'a, Host>(
     code: account_storage::Code,
@@ -1036,7 +1049,7 @@ fn execute_smart_contract<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount + HasOperationGas),
     registry: &impl Registry,
     journal: &mut TezosXJournal,
-) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError>
+) -> Result<ExecutionResult<'a, impl Iterator<Item = OperationInfo<'a>>>, TransferError>
 where
     Host: StorageV1 + Logging,
 {
@@ -1046,14 +1059,21 @@ where
             let (iter, storage) = execute_smart_contract_originated(
                 code, storage, entrypoint, value, parser, ctx,
             )?;
-            Ok((InternalOperationIterator::Active(iter), storage))
+            Ok(ExecutionResult {
+                internal_operations: InternalOperationIterator::Active(iter),
+                storage,
+                prebuilt_receipts: vec![],
+            })
         }
         Code::Enshrined(contract) => {
-            // TODO POC
-            enshrined_contracts::execute_enshrined_contract(
+            let prebuilt = enshrined_contracts::execute_enshrined_contract(
                 contract, entrypoint, value, ctx, registry, journal,
             )?;
-            Ok((InternalOperationIterator::<_>::Empty, vec![]))
+            Ok(ExecutionResult {
+                internal_operations: InternalOperationIterator::<_>::Empty,
+                storage: vec![],
+                prebuilt_receipts: prebuilt,
+            })
         }
     }
 }
