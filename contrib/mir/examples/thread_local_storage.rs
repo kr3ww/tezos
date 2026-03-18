@@ -30,7 +30,12 @@ fn run_contract(parameter: Micheline) {
     let contract_typechecked = contract_micheline
         .split_script()
         .unwrap()
-        .typecheck_script(ctx.gas(), true, true)
+        .typecheck_script(
+            ctx.gas(),
+            true,
+            true,
+            &mir::context::FeatureFlags::all_enabled(),
+        )
         .unwrap();
     STORAGE.with(|storage| {
         storage.replace_with(|storage| {

@@ -236,6 +236,7 @@ fn execute_internal_operations<'a, Host, C: Context>(
     sender_account: &C::OriginatedAccountType,
     parser: &'a Parser<'a>,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
+    feature_flags: &mir::context::FeatureFlags,
 ) -> Result<(), ApplyOperationError>
 where
     Host: StorageV1,
@@ -301,6 +302,7 @@ where
                         parser,
                         all_internal_receipts,
                         false,
+                        feature_flags,
                     );
                     InternalOperationSum::Transfer(InternalContentWithMetadata {
                         content,
@@ -472,6 +474,7 @@ fn transfer<'a, Host, C: Context>(
     parser: &'a Parser<'a>,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
     skip_sender_debit: bool,
+    feature_flags: &mir::context::FeatureFlags,
 ) -> Result<TransferSuccess, TransferError>
 where
     Host: StorageV1,
@@ -549,7 +552,15 @@ where
                 operation_ctx,
             };
             let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
+                code,
+                storage,
+                entrypoint,
+                param,
+                parser,
+                &mut ctx,
+                registry,
+                journal,
+                feature_flags,
             )?;
             dest_account
                 .set_storage(ctx.host(), &new_storage)
@@ -574,6 +585,7 @@ where
                 &dest_account,
                 parser,
                 all_internal_receipts,
+                feature_flags,
             )
             .map_err(|err| {
                 TransferError::FailedToExecuteInternalOperation(err.to_string())
@@ -602,7 +614,12 @@ fn get_originated_contract_entrypoint(
     let typechecked = micheline
         .split_script()
         .ok()?
-        .typecheck_script(&mut Gas::default(), true, false)
+        .typecheck_script(
+            &mut Gas::default(),
+            true,
+            false,
+            &mir::context::FeatureFlags::all_enabled(),
+        )
         .ok()?;
     let entrypoints_annotations = typechecked.annotations;
     // Cast  the entry_points_annotations to the expected type
@@ -643,6 +660,7 @@ fn transfer_external<'a, Host, C: Context>(
     parameters: &Parameters,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
     parser: &'a Parser<'a>,
+    feature_flags: &mir::context::FeatureFlags,
 ) -> Result<TransferTarget, TransferError>
 where
     Host: StorageV1,
@@ -667,6 +685,7 @@ where
         parser,
         all_internal_receipts,
         false, // external operations always debit the sender
+        feature_flags,
     )
     .map(Into::into)
 }
@@ -693,6 +712,7 @@ pub fn cross_runtime_transfer<'a, Host, C: Context>(
     dest: &Contract,
     parameters: &Parameters,
     parser: &'a Parser<'a>,
+    feature_flags: &mir::context::FeatureFlags,
 ) -> Result<TransferTarget, TransferError>
 where
     Host: StorageV1,
@@ -720,6 +740,7 @@ where
         parser,
         &mut internal_receipts,
         true, // skip_sender_debit: the calling runtime already debited the sender
+        feature_flags,
     ) {
         Ok(success) => {
             // transfer() returns Ok even when internal operations FAILWITH,
@@ -764,6 +785,7 @@ fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
     ctx: &mut TcCtx<'a, Host, C>,
     parser: &'a Parser<'a>,
     script: &Script,
+    feature_flags: &mir::context::FeatureFlags,
 ) -> Result<TypedValue<'a>, OriginationError> {
     let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
@@ -773,7 +795,12 @@ fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
         .map_err(|e| {
             OriginationError::MirTypecheckingError(format!("Splitting script : {e}"))
         })?
-        .typecheck_script(ctx.gas(), allow_lazy_storage_in_storage, true)
+        .typecheck_script(
+            ctx.gas(),
+            allow_lazy_storage_in_storage,
+            true,
+            feature_flags,
+        )
         .map_err(|e| OriginationError::MirTypecheckingError(format!("Script : {e}")))?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
@@ -1000,13 +1027,16 @@ fn execute_smart_contract_originated<'a>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut impl CtxTrait<'a>,
+    feature_flags: &mir::context::FeatureFlags,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
-    let contract_typechecked =
-        contract_micheline
-            .split_script()?
-            .typecheck_script(ctx.gas(), true, false)?;
+    let contract_typechecked = contract_micheline.split_script()?.typecheck_script(
+        ctx.gas(),
+        true,
+        false,
+        feature_flags,
+    )?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
@@ -1074,15 +1104,21 @@ fn execute_smart_contract<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount + HasOperationGas),
     registry: &impl Registry,
     journal: &mut TezosXJournal,
+    feature_flags: &mir::context::FeatureFlags,
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError>
 where
     Host: StorageV1,
 {
     match code {
         Code::Code(code) => {
-            // Parse and typecheck the contract
             let (iter, storage) = execute_smart_contract_originated(
-                code, storage, entrypoint, value, parser, ctx,
+                code,
+                storage,
+                entrypoint,
+                value,
+                parser,
+                ctx,
+                feature_flags,
             )?;
             Ok((InternalOperationIterator::Active(iter), storage))
         }
@@ -1334,6 +1370,7 @@ where
                 parameters,
                 &mut internal_operations_receipts,
                 &parser,
+                &block_ctx.feature_flags,
             );
 
             if transfer_result.is_err() {
@@ -1356,8 +1393,12 @@ where
             ref script,
         }) => {
             let address = origination_nonce.generate_kt1();
-            let typechecked_storage =
-                typecheck_code_and_storage(&mut tc_ctx, &parser, script);
+            let typechecked_storage = typecheck_code_and_storage(
+                &mut tc_ctx,
+                &parser,
+                script,
+                &block_ctx.feature_flags,
+            );
             let origination_result = match typechecked_storage {
                 Ok(storage) => originate_contract(
                     &mut tc_ctx,
@@ -1633,6 +1674,7 @@ mod tests {
                 level: &0u32.into(),
                 now: &0i64.into(),
                 chain_id: &HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
+                feature_flags: mir::context::FeatureFlags::all_enabled(),
             }
         };
     }

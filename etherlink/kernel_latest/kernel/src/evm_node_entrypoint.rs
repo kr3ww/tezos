@@ -305,6 +305,7 @@ where
             Some(&outbox_queue),
             Some(&block_constants.evm_runtime_block_constants),
             &mut trace_journal,
+            evm_config.experimental_features.to_mir_feature_flags(),
         ),
         _ => evm_config.apply_transaction(
             &block_in_progress,

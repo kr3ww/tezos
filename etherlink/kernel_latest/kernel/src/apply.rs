@@ -957,6 +957,7 @@ pub fn apply_transaction<Host>(
     tracer_input: Option<TracerInput>,
     spec_id: &SpecId,
     limits: &EvmLimits,
+    feature_flags: mir::context::FeatureFlags,
 ) -> Result<ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
     Host: StorageV1,
@@ -1064,6 +1065,7 @@ where
                     now: &Timestamp::from(i64_timestamp),
                     // SAFETY: chain_id_bytes is defined as 32 bytes long.
                     chain_id: &ChainId::try_from_bytes(&chain_id_bytes[..4])?,
+                    feature_flags: feature_flags.clone(),
                 },
                 skip_signature_check,
                 None,

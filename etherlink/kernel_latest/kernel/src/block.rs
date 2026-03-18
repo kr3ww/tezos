@@ -836,6 +836,7 @@ mod tests {
     fn dummy_tez_config() -> MichelsonChainConfig {
         MichelsonChainConfig::create_config(
             ChainId::try_from_bytes(&1u32.to_le_bytes()).unwrap(),
+            ExperimentalFeatures::default(),
         )
     }
 

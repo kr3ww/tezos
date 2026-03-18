@@ -19,6 +19,26 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 use typed_arena::Arena;
 
+/// Controls which Michelson instructions are accepted by the typechecker.
+/// Default: all OFF (production behavior).
+/// The kernel overrides with values read from durable storage.
+#[derive(Debug, Clone, Default)]
+pub struct FeatureFlags {
+    /// INDEX_ADDRESS and GET_ADDRESS_INDEX (Tallinn protocol).
+    pub allow_address_indexing: bool,
+}
+
+impl FeatureFlags {
+    /// All features enabled. Used in MIR standalone tests, TZT runner,
+    /// and runtime re-typechecking (UNPACK, VIEW) where the contract was
+    /// already validated at origination.
+    pub fn all_enabled() -> Self {
+        Self {
+            allow_address_indexing: true,
+        }
+    }
+}
+
 #[allow(missing_docs)]
 pub trait TypecheckingCtx<'a> {
     fn gas(&mut self) -> &mut Gas;

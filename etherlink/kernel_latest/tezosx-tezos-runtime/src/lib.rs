@@ -165,6 +165,10 @@ where
     };
     let parser = mir::parser::Parser::new();
 
+    // Cross-runtime calls can only invoke contracts that were already
+    // originated (and thus typechecked). The feature flag is a one-way
+    // enablement switch, so re-typechecking with all flags enabled is safe.
+    let feature_flags = mir::context::FeatureFlags::all_enabled();
     let result = cross_runtime_transfer(
         &mut tc_ctx,
         &mut operation_ctx,
@@ -175,6 +179,7 @@ where
         &parsed.destination,
         &parameters,
         &parser,
+        &feature_flags,
     )
     .map(|s| s.into())
     .map_err(|e| TezosXRuntimeError::Custom(e.to_string()));

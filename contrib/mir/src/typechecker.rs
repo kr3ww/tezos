@@ -298,6 +298,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
         gas: &mut Gas,
         allow_lazy_storage_in_storage: bool,
         typecheck_views: bool,
+        feature_flags: &crate::context::FeatureFlags,
     ) -> Result<ContractScript<'arena>, TcError> {
         let MichelineContractScript {
             parameter_ty,
@@ -322,6 +323,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
                             gas,
                             Type::Pair(Rc::new((input_type.clone(), storage.clone()))),
                             output_type.clone(),
+                            feature_flags,
                         )?;
                     }
                     _ => return Err(TcError::NonSeqViewInstrs(name)),
@@ -349,7 +351,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
             },
         )?;
         let mut stack = tc_stk![Type::new_pair(parameter.clone(), storage.clone())];
-        let code = typecheck_instruction(code, gas, Some(&entrypoints), &mut stack, false)?;
+        let code = typecheck_instruction(code, gas, Some(&entrypoints), &mut stack, false, feature_flags)?;
         unify_stacks(
             gas,
             &mut tc_stk![Type::new_pair(
@@ -392,6 +394,7 @@ impl<'a> Micheline<'a> {
         gas: &mut Gas,
         self_type: Option<&Micheline<'a>>,
         stack: &[Micheline<'a>],
+        feature_flags: &crate::context::FeatureFlags,
     ) -> Result<Instruction<'a>, TcError> {
         let entrypoints = self_type
             .map(|ty| {
@@ -406,7 +409,14 @@ impl<'a> Micheline<'a> {
             .map(|ty| parse_ty(gas, ty))
             .collect::<Result<_, TcError>>()?;
         let mut opt_stack = FailingTypeStack::Ok(checked_stack);
-        typecheck_instruction(self, gas, entrypoints.as_ref(), &mut opt_stack, false)
+        typecheck_instruction(
+            self,
+            gas,
+            entrypoints.as_ref(),
+            &mut opt_stack,
+            false,
+            feature_flags,
+        )
     }
 
     /// Parse `Micheline` as a type. Validates the type.
@@ -726,9 +736,10 @@ fn typecheck<'a>(
     self_entrypoints: Option<&Entrypoints>,
     opt_stack: &mut FailingTypeStack,
     in_view: bool,
+    feature_flags: &crate::context::FeatureFlags,
 ) -> Result<Vec<Instruction<'a>>, TcError> {
     ast.iter()
-        .map(|i| typecheck_instruction(i, gas, self_entrypoints, opt_stack, in_view))
+        .map(|i| typecheck_instruction(i, gas, self_entrypoints, opt_stack, in_view, feature_flags))
         .collect()
 }
 
@@ -755,6 +766,7 @@ pub(crate) fn typecheck_instruction<'a>(
     self_entrypoints: Option<&Entrypoints>,
     opt_stack: &mut FailingTypeStack,
     in_view: bool,
+    feature_flags: &crate::context::FeatureFlags,
 ) -> Result<Instruction<'a>, TcError> {
     use Instruction as I;
     use NoMatchingOverloadReason as NMOR;
@@ -1180,7 +1192,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // Here we split off the protected portion of the stack, typecheck the code with the
             // remaining unprotected part, then append the protected portion back on top.
             let mut protected = stack.split_off(protected_height);
-            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view)?;
+            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
             opt_stack
                 .access_mut(TcError::FailNotInTail)?
                 .append(&mut protected);
@@ -1296,8 +1308,15 @@ pub(crate) fn typecheck_instruction<'a>(
             // Clone the stack so that we have a copy to run one branch on.
             // We can run the other branch on the live stack.
             let mut f_opt_stack = opt_stack.clone();
-            let nested_t = typecheck(nested_t, gas, self_entrypoints, opt_stack, in_view)?;
-            let nested_f = typecheck(nested_f, gas, self_entrypoints, &mut f_opt_stack, in_view)?;
+            let nested_t = typecheck(nested_t, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
+            let nested_f = typecheck(
+                nested_f,
+                gas,
+                self_entrypoints,
+                &mut f_opt_stack,
+                in_view,
+                feature_flags,
+            )?;
             // If stacks unify after typecheck, all is good.
             unify_stacks(gas, opt_stack, f_opt_stack)?;
             I::If(nested_t, nested_f)
@@ -1315,13 +1334,14 @@ pub(crate) fn typecheck_instruction<'a>(
             let mut some_stack: TypeStack = stack.clone();
             some_stack.push(ty.as_ref().clone());
             let mut some_opt_stack = FailingTypeStack::Ok(some_stack);
-            let when_none = typecheck(when_none, gas, self_entrypoints, opt_stack, in_view)?;
+            let when_none = typecheck(when_none, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
             let when_some = typecheck(
                 when_some,
                 gas,
                 self_entrypoints,
                 &mut some_opt_stack,
                 in_view,
+                feature_flags,
             )?;
             // If stacks unify, all is good
             unify_stacks(gas, opt_stack, some_opt_stack)?;
@@ -1347,8 +1367,9 @@ pub(crate) fn typecheck_instruction<'a>(
                 self_entrypoints,
                 &mut cons_opt_stack,
                 in_view,
+                feature_flags,
             )?;
-            let when_nil = typecheck(when_nil, gas, self_entrypoints, opt_stack, in_view)?;
+            let when_nil = typecheck(when_nil, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
             // If stacks unify, all is good
             unify_stacks(gas, opt_stack, cons_opt_stack)?;
             I::IfCons(when_cons, when_nil)
@@ -1367,13 +1388,14 @@ pub(crate) fn typecheck_instruction<'a>(
             stack.push(tl);
             right_stack.push(tr);
             let mut opt_right_stack = FailingTypeStack::Ok(right_stack);
-            let when_left = typecheck(when_left, gas, self_entrypoints, opt_stack, in_view)?;
+            let when_left = typecheck(when_left, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
             let when_right = typecheck(
                 when_right,
                 gas,
                 self_entrypoints,
                 &mut opt_right_stack,
                 in_view,
+                feature_flags,
             )?;
             // If stacks unify, all is good
             unify_stacks(gas, opt_stack, opt_right_stack)?;
@@ -1444,7 +1466,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // Pop the bool off the top
             pop!();
             // Typecheck body with the current stack
-            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view)?;
+            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
             // If the starting stack and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_copy)?;
             // pop the remaining bool off (if not failed)
@@ -1463,7 +1485,7 @@ pub(crate) fn typecheck_instruction<'a>(
             let (l_ty, r_ty) = pop!(T::Or).as_ref().clone();
             // loop body consumes left leaf and returns `or` again
             stack.push(l_ty);
-            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view)?;
+            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
             unify_stacks(gas, opt_stack, opt_copy)?;
             // the loop leaves the right leaf of `or` on the stack at the end
             // this FailNotInTail should be impossible to get
@@ -1484,7 +1506,14 @@ pub(crate) fn typecheck_instruction<'a>(
             // push the element type to the top of the inner stack and typecheck
             inner_stack.push(ty.as_ref().clone());
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
-            let nested = typecheck(nested, gas, self_entrypoints, &mut opt_inner_stack, in_view)?;
+            let nested = typecheck(
+                nested,
+                gas,
+                self_entrypoints,
+                &mut opt_inner_stack,
+                in_view,
+                feature_flags,
+            )?;
             // If the starting stack (sans list) and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::List, nested)
@@ -1497,7 +1526,14 @@ pub(crate) fn typecheck_instruction<'a>(
             // push the element type to the top of the inner stack and typecheck
             inner_stack.push(ty.as_ref().clone());
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
-            let nested = typecheck(nested, gas, self_entrypoints, &mut opt_inner_stack, in_view)?;
+            let nested = typecheck(
+                nested,
+                gas,
+                self_entrypoints,
+                &mut opt_inner_stack,
+                in_view,
+                feature_flags,
+            )?;
             // If the starting stack (sans set) and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::Set, nested)
@@ -1510,7 +1546,14 @@ pub(crate) fn typecheck_instruction<'a>(
             // push the element type to the top of the inner stack and typecheck
             inner_stack.push(T::Pair(kty_vty_box));
             let mut opt_inner_stack = FailingTypeStack::Ok(inner_stack);
-            let nested = typecheck(nested, gas, self_entrypoints, &mut opt_inner_stack, in_view)?;
+            let nested = typecheck(
+                nested,
+                gas,
+                self_entrypoints,
+                &mut opt_inner_stack,
+                in_view,
+                feature_flags,
+            )?;
             // If the starting stack (sans map) and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_inner_stack)?;
             I::Iter(overloads::Iter::Map, nested)
@@ -1524,8 +1567,15 @@ pub(crate) fn typecheck_instruction<'a>(
             let ty1 = pop!(T::List).as_ref().clone();
 
             // Typecheck the nested instructions.
-            let (nested_instrs, ty2) =
-                typecheck_map_block(nested_instrs, ty1, gas, self_entrypoints, stack, in_view)?;
+            let (nested_instrs, ty2) = typecheck_map_block(
+                nested_instrs,
+                ty1,
+                gas,
+                self_entrypoints,
+                stack,
+                in_view,
+                feature_flags,
+            )?;
 
             stack.push(Type::new_list(ty2));
             I::Map(overloads::Map::List, nested_instrs)
@@ -1535,8 +1585,15 @@ pub(crate) fn typecheck_instruction<'a>(
             let ty1 = pop!(T::Option).as_ref().clone();
 
             // Typecheck the nested instructions.
-            let (nested_instrs, ty2) =
-                typecheck_map_block(nested_instrs, ty1, gas, self_entrypoints, stack, in_view)?;
+            let (nested_instrs, ty2) = typecheck_map_block(
+                nested_instrs,
+                ty1,
+                gas,
+                self_entrypoints,
+                stack,
+                in_view,
+                feature_flags,
+            )?;
 
             stack.push(Type::new_option(ty2));
             I::Map(overloads::Map::Option, nested_instrs)
@@ -1553,6 +1610,7 @@ pub(crate) fn typecheck_instruction<'a>(
                 self_entrypoints,
                 stack,
                 in_view,
+                feature_flags,
             )?;
 
             stack.push(Type::new_map(kty, ty2));
@@ -2065,7 +2123,14 @@ pub(crate) fn typecheck_instruction<'a>(
             let in_ty = parse_ty(gas, ty1)?;
             let out_ty = parse_ty(gas, ty2)?;
             stack.push(Type::new_lambda(in_ty.clone(), out_ty.clone()));
-            let res = typecheck_lambda(instrs, gas, in_ty, out_ty, matches!(prim, LAMBDA_REC))?;
+            let res = typecheck_lambda(
+                instrs,
+                gas,
+                in_ty,
+                out_ty,
+                matches!(prim, LAMBDA_REC),
+                feature_flags,
+            )?;
             I::Lambda(res)
         }
         (App(LAMBDA | LAMBDA_REC, expect_args!(3 last_seq), _), _) => unexpected_micheline!(),
@@ -2342,9 +2407,12 @@ pub(crate) fn typecheck_instruction<'a>(
             let allow_lazy_storage_in_storage = true;
             #[cfg(not(feature = "allow_lazy_storage_transfer"))]
             let allow_lazy_storage_in_storage = false;
-            let contract_script =
-                cs.split_script()?
-                    .typecheck_script(gas, allow_lazy_storage_in_storage, false)?;
+            let contract_script = cs.split_script()?.typecheck_script(
+                gas,
+                allow_lazy_storage_in_storage,
+                false,
+                feature_flags,
+            )?;
             ensure_ty_eq(gas, &contract_script.storage, new_storage)?;
             stack.drop_top(3);
             stack.push(Type::Address);
@@ -2404,6 +2472,7 @@ pub(crate) fn typecheck_instruction<'a>(
             self_entrypoints,
             opt_stack,
             in_view,
+            feature_flags,
         )?),
     })
 }
@@ -2686,12 +2755,18 @@ pub fn typecheck_value<'a>(
             raw @ (V::Seq(instrs) | V::App(Prim::Lambda_rec, [V::Seq(instrs)], _)),
         ) => {
             let (in_ty, out_ty) = tys.as_ref();
+            // Safe to use FeatureFlags::all_enabled() (all enabled): a lambda can only
+            // exist if it was typechecked at origination with the correct flags.
+            // The feature flag is a one-way enablement switch — once enabled, never
+            // disabled — so re-typechecking during UNPACK is always permissive.
+            // Safe: lambda was already typechecked at origination (one-way enablement switch)
             TV::Lambda(Closure::Lambda(typecheck_lambda(
                 instrs,
                 ctx.gas(),
                 in_ty.clone(),
                 out_ty.clone(),
                 matches!(raw, V::App(Prim::Lambda_rec, ..)),
+                &crate::context::FeatureFlags::all_enabled(),
             )?))
         }
         (
@@ -2766,6 +2841,7 @@ pub fn typecheck_lambda<'a>(
     in_ty: Type,
     out_ty: Type,
     recursive: bool,
+    feature_flags: &crate::context::FeatureFlags,
 ) -> Result<Lambda<'a>, TcError> {
     let stk = &mut if recursive {
         let self_ty = Type::new_lambda(in_ty.clone(), out_ty.clone());
@@ -2774,7 +2850,7 @@ pub fn typecheck_lambda<'a>(
         tc_stk![in_ty.clone()]
     };
     // in_view=false: lambdas create a new scope, view restrictions don't propagate
-    let code = Rc::from(typecheck(instrs, gas, None, stk, false)?);
+    let code = Rc::from(typecheck(instrs, gas, None, stk, false, feature_flags)?);
     unify_stacks(gas, stk, tc_stk![out_ty.clone()])?;
     let micheline_code = Micheline::Seq(instrs);
     Ok(if recursive {
@@ -2800,9 +2876,10 @@ pub fn typecheck_view<'a>(
     gas: &mut Gas,
     in_ty: Type,
     out_ty: Type,
+    feature_flags: &crate::context::FeatureFlags,
 ) -> Result<Rc<[Instruction<'a>]>, TcError> {
     let stk = &mut tc_stk![in_ty];
-    let code = Rc::from(typecheck(instrs, gas, None, stk, true)?);
+    let code = Rc::from(typecheck(instrs, gas, None, stk, true, feature_flags)?);
     unify_stacks(gas, stk, tc_stk![out_ty])?;
     Ok(code)
 }
@@ -2820,6 +2897,7 @@ fn typecheck_map_block<'a>(
     self_entrypoints: Option<&Entrypoints>,
     stack: &TypeStack,
     in_view: bool,
+    feature_flags: &crate::context::FeatureFlags,
 ) -> Result<(Vec<Instruction<'a>>, Type), TcError> {
     let mut nested_stack = stack.clone();
     nested_stack.push(ty1);
@@ -2836,6 +2914,7 @@ fn typecheck_map_block<'a>(
         self_entrypoints,
         &mut opt_nested_stack,
         in_view,
+        feature_flags,
     )?;
 
     // Assert that the `opt_nested_stack` now has the type `ty2 : A`, for some `ty2`.
@@ -3090,7 +3169,14 @@ mod typecheck_tests {
         gas: &mut Gas,
         opt_stack: &mut FailingTypeStack,
     ) -> Result<Instruction<'a>, TcError> {
-        super::typecheck_instruction(i, gas, None, opt_stack, false)
+        super::typecheck_instruction(
+            i,
+            gas,
+            None,
+            opt_stack,
+            false,
+            &crate::context::FeatureFlags::all_enabled(),
+        )
     }
 
     #[test]
@@ -5302,7 +5388,8 @@ mod typecheck_tests {
                 &[
                     parse("map (list int) string").unwrap(),
                     parse("list int").unwrap(),
-                ]
+                ],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
@@ -5564,7 +5651,8 @@ mod typecheck_tests {
                 &[
                     parse("map (list int) string").unwrap(),
                     parse("list int").unwrap(),
-                ]
+                ],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
@@ -5630,7 +5718,8 @@ mod typecheck_tests {
                     parse("set (list int)").unwrap(),
                     parse("bool").unwrap(),
                     parse("list int").unwrap()
-                ]
+                ],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
@@ -5690,7 +5779,8 @@ mod typecheck_tests {
                     parse("map (list int) string").unwrap(),
                     parse("option string").unwrap(),
                     parse("list int").unwrap(),
-                ]
+                ],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
@@ -5774,7 +5864,8 @@ mod typecheck_tests {
                     parse("map (list int) string").unwrap(),
                     parse("option string").unwrap(),
                     parse("list int").unwrap(),
-                ]
+                ],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
@@ -6197,7 +6288,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Passable,
                 Type::Operation
@@ -6217,7 +6313,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Storable,
                 Type::Operation
@@ -6237,7 +6338,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -6274,7 +6380,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -6294,7 +6405,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Comparable,
                 Type::new_list(Type::Unit)
@@ -6314,7 +6430,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::BigMapValue,
                 Type::new_contract(Type::Unit)
@@ -6486,7 +6607,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Storable,
                 Type::new_contract(Type::Unit)
@@ -6522,7 +6648,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Passable,
                 Type::Operation
@@ -6542,7 +6673,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Ok(ContractScript {
                 parameter: Type::Unit,
                 storage: Type::Unit,
@@ -6569,7 +6705,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Ok(ContractScript {
                 parameter: Type::Unit,
                 storage: Type::Unit,
@@ -6604,7 +6745,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Ok(ContractScript {
                 parameter: Type::Unit,
                 storage: Type::Unit,
@@ -6696,7 +6842,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::ViewInput,
                 Type::BigMap(Rc::new((Type::String, Type::Nat)))
@@ -6715,7 +6866,7 @@ mod typecheck_tests {
                 r#"view "big_map_output_view" unit (big_map string nat) { DROP ; EMPTY_BIG_MAP string nat; };"#,
             ))
             .unwrap()
-            .split_script().unwrap().typecheck_script(&mut gas, true, true),
+            .split_script().unwrap().typecheck_script(&mut gas, true, true, &crate::context::FeatureFlags::all_enabled()),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::ViewOutput,
                 Type::BigMap(Rc::new((Type::String, Type::Nat)))
@@ -6736,7 +6887,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::MUL,
                 stack: stk![Type::String, Type::Nat],
@@ -6758,7 +6914,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::NonSeqViewInstrs("non_seq_view".into()))
         );
     }
@@ -6773,7 +6934,7 @@ mod typecheck_tests {
                 r#"code { CAR ; NIL operation ; PAIR ; PUSH address "KT1ThEdxfUcWUwqsdergy3QnbCWGHSUHeHJq" ; UNIT ; VIEW "hello_view" string ; DROP ; };"#
             ))
             .unwrap()
-            .split_script().unwrap().typecheck_script(&mut gas, true, true),
+            .split_script().unwrap().typecheck_script(&mut gas, true, true, &crate::context::FeatureFlags::all_enabled()),
             Ok(ContractScript {
                 parameter: Type::Unit,
                 storage: Type::Unit,
@@ -6813,7 +6974,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Ok(ContractScript {
                 parameter: Type::new_contract(Type::Unit),
                 storage: Type::Unit,
@@ -6839,7 +7005,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::InvalidTypeProperty(
                 TypeProperty::Pushable,
                 Type::new_contract(Type::Unit)
@@ -7166,7 +7337,8 @@ mod typecheck_tests {
                 &mut Gas::default(),
                 None,
                 stk,
-                false
+                false,
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Ok(Instruction::Pack)
         );
@@ -7198,6 +7370,7 @@ mod typecheck_tests {
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
                 stk,
                 false,
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Ok(Instruction::ISelf(Entrypoint::default()))
         );
@@ -7220,6 +7393,7 @@ mod typecheck_tests {
                 ),
                 stk,
                 false,
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Ok(Instruction::ISelf(Entrypoint::try_from("foo").unwrap()))
         );
@@ -7236,6 +7410,7 @@ mod typecheck_tests {
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
                 stk,
                 false,
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(TcError::NoSuchEntrypoint("bar".try_into().unwrap()))
         );
@@ -7251,6 +7426,7 @@ mod typecheck_tests {
                 Some(&[(Entrypoint::default(), Type::Nat)].into()),
                 stk,
                 false,
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(AnnotationError::TooManyFieldAnns("baz".into()).into())
         );
@@ -7268,7 +7444,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Ok(ContractScript {
                 parameter: Type::new_or(Type::Int, Type::Unit),
                 storage: Type::Unit,
@@ -7305,7 +7486,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::EntrypointError(ByteReprError::WrongFormat(
                 "entrypoint name must be at most 31 characters long, but it is 32 characters long"
                     .into()
@@ -7327,7 +7513,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true),
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Ok(ContractScript {
                 parameter: Type::new_or(Type::Int, Type::Unit),
                 storage: Type::Unit,
@@ -7427,7 +7618,12 @@ mod typecheck_tests {
             parse_contract_script(s)
                 .unwrap()
                 .split_script()?
-                .typecheck_script(&mut Gas::default(), true, true)
+                .typecheck_script(
+                    &mut Gas::default(),
+                    true,
+                    true,
+                    &crate::context::FeatureFlags::all_enabled(),
+                )
         };
 
         // duplicate
@@ -7461,21 +7657,30 @@ mod typecheck_tests {
     #[test]
     fn dip_dup_arg_too_large() {
         assert_eq!(
-            parse("DROP 1025")
-                .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+            parse("DROP 1025").unwrap().typecheck_instruction(
+                &mut Gas::default(),
+                None,
+                &[],
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::ExpectedU10(1025.into()))
         );
         assert_eq!(
-            parse("DIP 1024 {}")
-                .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+            parse("DIP 1024 {}").unwrap().typecheck_instruction(
+                &mut Gas::default(),
+                None,
+                &[],
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::ExpectedU10(1024.into()))
         );
         assert_eq!(
-            parse("DUP 65536")
-                .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+            parse("DUP 65536").unwrap().typecheck_instruction(
+                &mut Gas::default(),
+                None,
+                &[],
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Err(TcError::ExpectedU10(65536.into()))
         );
     }
@@ -7485,7 +7690,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH bytes 0xdeadf00d")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Ok(Push(TypedValue::Bytes(hex::decode("deadf00d").unwrap())))
         );
     }
@@ -7495,7 +7705,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key \"p2pk67K1dwkDFPB63RZU5H3SoMCvmJdKZDZszc7U4FiGKN2YypKdDCB\"")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Ok(Push(TypedValue::Key(
                 "p2pk67K1dwkDFPB63RZU5H3SoMCvmJdKZDZszc7U4FiGKN2YypKdDCB"
                     .try_into()
@@ -7507,7 +7722,12 @@ mod typecheck_tests {
                 "PUSH key 0x01022c380cd1ff286a0a1a7c3aad6e891d237fa82e2a7cdeec08ccb55e90fdef995f"
             )
             .unwrap()
-            .typecheck_instruction(&mut Gas::default(), None, &[]),
+            .typecheck_instruction(
+                &mut Gas::default(),
+                None,
+                &[],
+                &crate::context::FeatureFlags::all_enabled()
+            ),
             Ok(Push(TypedValue::Key(
                 "sppk7Ze7NMs6EHF2uB8qq8GrEgJvE9PWYkUijN3LcesafzQuGyniHBD"
                     .try_into()
@@ -7521,7 +7741,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key_hash \"tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw\"")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Ok(Push(TypedValue::KeyHash(
                 "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap()
             )))
@@ -7529,7 +7754,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH key_hash 0x036342f30484dd46b6074373aa6ddca9dfb70083d6")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Ok(Push(TypedValue::KeyHash(
                 "tz4J46gb6DxDFYxkex8k9sKiYZwjuiaoNSqN".try_into().unwrap()
             )))
@@ -7541,7 +7771,7 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH signature \"p2sigRmXDp38VNVaEQH28LYukfLPn8QB5hPEberhvQrrUpRscDZJrrApbRh2u46PTVTwKXjxTLKNN9dyLhPQU6U6jWPGxe4d9v\"")
             .unwrap()
-            .typecheck_instruction(&mut Gas::default(), None, &[]),
+            .typecheck_instruction(&mut Gas::default(), None, &[], &crate::context::FeatureFlags::all_enabled()),
             Ok(Push(TypedValue::Signature(
                         "p2sigRmXDp38VNVaEQH28LYukfLPn8QB5hPEberhvQrrUpRscDZJrrApbRh2u46PTVTwKXjxTLKNN9dyLhPQU6U6jWPGxe4d9v"
                         .try_into()
@@ -7554,7 +7784,7 @@ mod typecheck_tests {
                 "PUSH signature 0x22222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222222"
                 )
             .unwrap()
-            .typecheck_instruction(&mut Gas::default(), None, &[]),
+            .typecheck_instruction(&mut Gas::default(), None, &[], &crate::context::FeatureFlags::all_enabled()),
             Ok(Push(TypedValue::Signature(
                         "sigSTJNiwaPuZXmU2FscxNy9scPjjwpbxpPD5rY1QRBbyb4gHXYU7jN9Wcbs9sE4GMzuiSSG5S2egeyJhUjW1uJEgw4AWAXj"
                         .try_into()
@@ -7573,7 +7803,8 @@ mod typecheck_tests {
                     parse("bytes").unwrap(),
                     parse("signature").unwrap(),
                     parse("key").unwrap()
-                ]
+                ],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Ok(CheckSignature)
         );
@@ -7589,7 +7820,8 @@ mod typecheck_tests {
                     parse("bytes").unwrap(),
                     parse("key").unwrap(),
                     parse("key").unwrap()
-                ]
+                ],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::CHECK_SIGNATURE,
@@ -7610,7 +7842,8 @@ mod typecheck_tests {
             parse("PAIRING_CHECK").unwrap().typecheck_instruction(
                 &mut Gas::default(),
                 None,
-                &[parse("list (pair bls12_381_g1 bls12_381_g2)").unwrap()]
+                &[parse("list (pair bls12_381_g1 bls12_381_g2)").unwrap()],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Ok(PairingCheck)
         );
@@ -7622,7 +7855,8 @@ mod typecheck_tests {
             parse("PAIRING_CHECK").unwrap().typecheck_instruction(
                 &mut Gas::default(),
                 None,
-                &[parse("list (pair bls12_381_g1 bls12_381_g1)").unwrap()]
+                &[parse("list (pair bls12_381_g1 bls12_381_g1)").unwrap()],
+                &crate::context::FeatureFlags::all_enabled(),
             ),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::PAIRING_CHECK,
@@ -7707,7 +7941,8 @@ mod typecheck_tests {
                 parse("MUL").unwrap().typecheck_instruction(
                     &mut Gas::default(),
                     None,
-                    &[parse("unit").unwrap(), parse("unit").unwrap()]
+                    &[parse("unit").unwrap(), parse("unit").unwrap()],
+                    &crate::context::FeatureFlags::all_enabled(),
                 ),
                 Err(TcError::NoMatchingOverload {
                     instr: Prim::MUL,
@@ -7765,7 +8000,8 @@ mod typecheck_tests {
                 parse("NEG").unwrap().typecheck_instruction(
                     &mut Gas::default(),
                     None,
-                    &[parse("unit").unwrap()]
+                    &[parse("unit").unwrap()],
+                    &crate::context::FeatureFlags::all_enabled(),
                 ),
                 Err(TcError::NoMatchingOverload {
                     instr: Prim::NEG,
@@ -7904,7 +8140,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) Unit")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::InvalidValueForType(
                 "App(Unit, [], [])".to_owned(),
                 Type::new_lambda(Type::Unit, Type::Unit)
@@ -7917,7 +8158,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Ok(Push(TypedValue::Lambda(Closure::Lambda(Lambda::Lambda {
                 micheline_code: parse("{DROP; UNIT}").unwrap(),
                 code: vec![Drop(None), Unit].into()
@@ -7926,7 +8172,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA unit unit { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Ok(Lambda(Lambda::Lambda {
                 micheline_code: parse("{DROP; UNIT}").unwrap(),
                 code: vec![Drop(None), Unit].into()
@@ -7939,7 +8190,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit int) { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::StacksNotEqual(
                 stk![Type::Unit],
                 stk![Type::Int],
@@ -7949,7 +8205,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA unit int { DROP ; UNIT }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::StacksNotEqual(
                 stk![Type::Unit],
                 stk![Type::Int],
@@ -7963,7 +8224,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda int unit) { IF { UNIT } { UNIT } }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::Int],
@@ -7973,7 +8239,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA int unit { IF { UNIT } { UNIT } }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::Int],
@@ -7987,13 +8258,23 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) { SELF }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), Some(&parse("unit").unwrap()), &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    Some(&parse("unit").unwrap()),
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::SelfForbidden)
         );
         assert_eq!(
             parse("LAMBDA unit unit { SELF }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), Some(&parse("unit").unwrap()), &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    Some(&parse("unit").unwrap()),
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::SelfForbidden)
         );
     }
@@ -8003,13 +8284,23 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) (Lambda_rec { SELF })")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), Some(&parse("unit").unwrap()), &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    Some(&parse("unit").unwrap()),
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::SelfForbidden)
         );
         assert_eq!(
             parse("LAMBDA_REC unit unit { SELF }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), Some(&parse("unit").unwrap()), &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    Some(&parse("unit").unwrap()),
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::SelfForbidden)
         );
     }
@@ -8019,7 +8310,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) (Lambda_rec { SWAP ; DROP })")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Ok(Push(TypedValue::Lambda(Closure::Lambda(
                 Lambda::LambdaRec {
                     micheline_code: parse("{SWAP; DROP}").unwrap(),
@@ -8032,7 +8328,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC unit unit { SWAP ; DROP }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Ok(Lambda(Lambda::LambdaRec {
                 micheline_code: parse("{SWAP; DROP}").unwrap(),
                 code: vec![Swap, Drop(None)].into(),
@@ -8047,7 +8348,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda unit unit) (Lambda_rec { DROP })")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::StacksNotEqual(
                 stk![Type::new_lambda(Type::Unit, Type::Unit)],
                 stk![Type::Unit],
@@ -8057,7 +8363,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC unit unit { DROP }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::StacksNotEqual(
                 stk![Type::new_lambda(Type::Unit, Type::Unit)],
                 stk![Type::Unit],
@@ -8071,7 +8382,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("PUSH (lambda int unit) (Lambda_rec { IF { UNIT } { UNIT }; DIP { DROP } })")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::new_lambda(Type::Int, Type::Unit), Type::Int],
@@ -8081,7 +8397,12 @@ mod typecheck_tests {
         assert_eq!(
             parse("LAMBDA_REC int unit { IF { UNIT } { UNIT }; DIP { DROP } }")
                 .unwrap()
-                .typecheck_instruction(&mut Gas::default(), None, &[]),
+                .typecheck_instruction(
+                    &mut Gas::default(),
+                    None,
+                    &[],
+                    &crate::context::FeatureFlags::all_enabled()
+                ),
             Err(TcError::NoMatchingOverload {
                 instr: Prim::IF,
                 stack: stk![Type::new_lambda(Type::Int, Type::Unit), Type::Int],
@@ -8934,7 +9255,12 @@ mod typecheck_tests {
         let cs = cs_mich
             .split_script()
             .unwrap()
-            .typecheck_script(&mut gas, true, true)
+            .typecheck_script(
+                &mut gas,
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled(),
+            )
             .unwrap();
         assert_eq!(
             typecheck_instruction(
