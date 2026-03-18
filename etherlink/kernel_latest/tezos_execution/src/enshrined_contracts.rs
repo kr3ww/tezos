@@ -20,7 +20,7 @@ use std::rc::Rc;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::Logging;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_tezlink::operation_result::TransferError;
+use tezos_tezlink::operation_result::{InternalOperationSum, TransferError};
 use tezosx_interfaces::headers::format_tez_from_mutez;
 use tezosx_interfaces::{
     gas::convert as convert_gas, CrossRuntimeContext, Registry, RuntimeId,
@@ -121,7 +121,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount + HasOperationGas),
     registry: &impl Registry,
     journal: &mut TezosXJournal,
-) -> Result<(), TransferError>
+) -> Result<Vec<InternalOperationSum>, TransferError>
 where
     Host: StorageV1 + Logging,
 {
@@ -134,14 +134,16 @@ where
                         "Expected string for default entrypoint".into(),
                     ));
                 };
-                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &[])
+                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &[])?;
+                Ok(vec![])
             } else if entrypoint.as_str() == "call_evm" {
                 let (dest, method_sig, abi_params) = extract_call_params(typed)?;
                 let selector = compute_selector(&method_sig);
                 let mut calldata = Vec::with_capacity(4 + abi_params.len());
                 calldata.extend_from_slice(&selector);
                 calldata.extend_from_slice(&abi_params);
-                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &calldata)
+                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &calldata)?;
+                Ok(vec![])
             } else if entrypoint.as_str() == "call" {
                 let mut request = extract_http_call_request(typed)?;
                 let target_host = request.uri().host().map(str::to_string);
@@ -160,7 +162,7 @@ where
                 ctx.operation_gas()
                     .cast_and_consume_milligas(consumed_milligas)
                     .map_err(|_| TransferError::OutOfGas)?;
-                Ok(())
+                Ok(vec![])
             } else {
                 Err(TransferError::GatewayError(format!(
                     "Unknown entrypoint: {entrypoint}"
@@ -181,7 +183,8 @@ where
             let (evm_contract, addr_bytes, amount) =
                 extract_erc20_address_uint256_params(typed)?;
             let calldata = abi_encode_address_uint256(method_sig, &addr_bytes, &amount)?;
-            tezosx_cross_runtime_call(registry, journal, ctx, &evm_contract, &calldata)
+            tezosx_cross_runtime_call(registry, journal, ctx, &evm_contract, &calldata)?;
+            Ok(vec![])
         }
     }
 }
