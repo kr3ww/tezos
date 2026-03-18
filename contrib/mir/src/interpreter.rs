@@ -2765,6 +2765,12 @@ fn interpret_one<'a>(
                 _ => None,
             }));
         }
+        I::IndexAddress => {
+            todo!("commit 4: interpreter implementation")
+        }
+        I::GetAddressIndex => {
+            todo!("commit 4: interpreter implementation")
+        }
         I::VotingPower => {
             ctx.gas().consume(interpret_cost::VOTING_POWER)?;
             let keyhash = pop!(V::KeyHash);
