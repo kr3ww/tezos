@@ -9,7 +9,7 @@ use crate::account_storage::{
     TezosOriginatedAccount,
 };
 use crate::address::OriginationNonce;
-use crate::context::{big_maps::*, Context};
+use crate::context::{address_registry, big_maps::*, Context};
 use crate::get_contract_entrypoint;
 use mir::parser::Parser;
 use mir::typechecker::{MichelineContractScript, MichelineView};
@@ -18,7 +18,7 @@ use mir::{
         big_map::{BigMapId, LazyStorage, LazyStorageError},
         AddressHash, IntoMicheline, Micheline, PublicKeyHash, Type, TypedValue,
     },
-    context::{CtxTrait, TypecheckingCtx},
+    context::{AddressRegistryError, CtxTrait, TypecheckingCtx},
     gas::Gas,
 };
 use num_bigint::BigUint;
@@ -71,6 +71,11 @@ pub struct OperationCtx<'operation, A: TezosImplicitAccount> {
     /// instead of collapsing onto this runtime's null operation source
     /// (L2-1363).
     pub crac_origin: Option<ContractKt1Hash>,
+    /// New (address, index) pairs registered by INDEX_ADDRESS during this
+    /// operation, in registration order. Drained into the operation's
+    /// TransferSuccess receipt, mirroring L1's address_registry_diff_rev /
+    /// get_diffs mechanism (proto_024_PtTALLiN/raw_context.ml).
+    pub address_registry_diff: Vec<tezos_tezlink::operation_result::AddressRegistry>,
 }
 
 pub struct ExecCtx {
@@ -438,6 +443,88 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> CtxTrait<'
                  enshrined_synthetic_views but has no dispatch arm in \
                  try_dispatch_enshrined_view"
             ),
+        }
+    }
+
+    /// Register an address or return its existing index from durable storage.
+    ///
+    /// Invariants maintained:
+    /// - Each `AddressHash` receives exactly one index (no duplicates).
+    /// - Indices are assigned sequentially starting at `0` (no gaps).
+    ///
+    /// The method performs two writes (address entry + counter). They are not
+    /// individually atomic, but `SafeStorage` reverts the entire transaction
+    /// batch on any error, so partial writes cannot persist. A caller that
+    /// detects an error must abort the enclosing batch to preserve the
+    /// invariants above.
+    fn index_address(
+        &mut self,
+        address: &AddressHash,
+    ) -> Result<BigUint, AddressRegistryError> {
+        let entry = address_registry::entry_path(self.tc_ctx.context, address)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+
+        // read_optional_nom_value checks for ValueType::Value specifically,
+        // so subtrees don't produce false positives. It also distinguishes
+        // PathNotFound (→ None) from genuine I/O errors (→ Err), ensuring
+        // we never silently assign a duplicate index.
+        match read_optional_nom_value::<Narith>(self.tc_ctx.host, &entry) {
+            Ok(Some(n)) => return Ok(n.0),
+            Ok(None) => {}
+            Err(e) => return Err(AddressRegistryError::Other(e.to_string())),
+        }
+
+        let counter_path = address_registry::counter_path(self.tc_ctx.context)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+        // PathNotFound on the counter means the registry is empty → counter = 0.
+        // Genuine I/O errors are propagated to avoid assigning a duplicate index.
+        let counter: BigUint =
+            match read_optional_nom_value::<Narith>(self.tc_ctx.host, &counter_path) {
+                Ok(Some(n)) => n.0,
+                Ok(None) => BigUint::default(),
+                Err(e) => return Err(AddressRegistryError::Other(e.to_string())),
+            };
+        store_bin(&Narith(counter.clone()), self.tc_ctx.host, &entry)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+        store_bin(&Narith(&counter + 1u32), self.tc_ctx.host, &counter_path)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+        // L2-1459: emit the (address, index) pair on the receipt diff,
+        // matching L1 proto_024_PtTALLiN. Sr1 (smart-rollup) addresses
+        // have no Contract variant — skip them rather than break the
+        // diff; they are not currently a registry use case.
+        match address.clone() {
+            AddressHash::Implicit(pkh) => {
+                self.operation_ctx.address_registry_diff.push(
+                    tezos_tezlink::operation_result::AddressRegistry {
+                        address: Contract::Implicit(pkh),
+                        index: Zarith(counter.clone().into()),
+                    },
+                );
+            }
+            AddressHash::Kt1(kt1) => {
+                self.operation_ctx.address_registry_diff.push(
+                    tezos_tezlink::operation_result::AddressRegistry {
+                        address: Contract::Originated(kt1),
+                        index: Zarith(counter.clone().into()),
+                    },
+                );
+            }
+            AddressHash::Sr1(_) => {}
+        }
+        Ok(counter)
+    }
+
+    fn get_address_index(
+        &self,
+        address: &AddressHash,
+    ) -> Result<Option<BigUint>, AddressRegistryError> {
+        let entry = address_registry::entry_path(self.tc_ctx.context, address)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+
+        match read_optional_nom_value::<Narith>(self.tc_ctx.host, &entry) {
+            Ok(Some(n)) => Ok(Some(n.0)),
+            Ok(None) => Ok(None),
+            Err(e) => Err(AddressRegistryError::Other(e.to_string())),
         }
     }
 }
@@ -1630,6 +1717,7 @@ pub mod tests {
             source_public_key: &source_public_key,
             crac_chain_depth: 0,
             crac_origin: None,
+            address_registry_diff: Vec::new(),
         };
 
         let exec_ctx = ExecCtx {
@@ -2169,6 +2257,7 @@ pub mod tests {
             source_public_key: &source_public_key,
             crac_chain_depth: 0,
             crac_origin: None,
+            address_registry_diff: Vec::new(),
         };
 
         let exec_ctx = ExecCtx {
@@ -2228,6 +2317,52 @@ pub mod tests {
                 );
             }
         }
+    }
+
+    // -- Address registry: durable storage tests --
+
+    #[test]
+    fn test_address_registry_entry_path_roundtrip() {
+        // Verify that address_registry::entry_path produces a path that
+        // store_bin / read_optional_nom_value can write and read back correctly.
+        let mut host = MockKernelHost::default();
+        let context = TezlinkContext::init_context();
+        let addr: AddressHash =
+            "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap();
+
+        let entry = super::address_registry::entry_path(&context, &addr).unwrap();
+        let counter_path = super::address_registry::counter_path(&context).unwrap();
+
+        // Initially absent.
+        assert!(read_optional_nom_value::<Narith>(&host, &entry)
+            .unwrap()
+            .is_none());
+        assert!(read_optional_nom_value::<Narith>(&host, &counter_path)
+            .unwrap()
+            .is_none());
+
+        // Simulate first registration: write index 0, advance counter to 1.
+        store_bin(&Narith(BigUint::from(0u32)), &mut host, &entry).unwrap();
+        store_bin(&Narith(BigUint::from(1u32)), &mut host, &counter_path).unwrap();
+
+        // Both values survive the round-trip.
+        let stored = read_optional_nom_value::<Narith>(&host, &entry)
+            .unwrap()
+            .unwrap();
+        assert_eq!(stored.0, BigUint::from(0u32));
+        let counter = read_optional_nom_value::<Narith>(&host, &counter_path)
+            .unwrap()
+            .unwrap();
+        assert_eq!(counter.0, BigUint::from(1u32));
+
+        // A second distinct address gets a different path.
+        let addr2: AddressHash =
+            "KT1BEqzn5Wx8uJrZNvuS9DVHmLvG9td3fDLi".try_into().unwrap();
+        let entry2 = super::address_registry::entry_path(&context, &addr2).unwrap();
+        assert_ne!(entry, entry2);
+        assert!(read_optional_nom_value::<Narith>(&host, &entry2)
+            .unwrap()
+            .is_none());
     }
 }
 
@@ -2491,6 +2626,28 @@ pub(crate) mod mock {
             _balance: i64,
         ) {
             // MockCtx does not support views
+        }
+
+        /// Not implemented: `MockCtx` is used only for enshrined (pre-deployed)
+        /// contracts, whose bytecode does not contain `INDEX_ADDRESS` or
+        /// `GET_ADDRESS_INDEX`. Panics if called.
+        ///
+        /// If a future test needs to execute user-supplied code through `MockCtx`
+        /// that calls these instructions, implement using a
+        /// `HashMap<AddressHash, BigUint>`.
+        fn index_address(
+            &mut self,
+            _address: &AddressHash,
+        ) -> Result<BigUint, mir::context::AddressRegistryError> {
+            unimplemented!("MockCtx does not support address registry")
+        }
+
+        /// Not implemented for the same reason as `index_address`. Panics if called.
+        fn get_address_index(
+            &self,
+            _address: &AddressHash,
+        ) -> Result<Option<BigUint>, mir::context::AddressRegistryError> {
+            unimplemented!("MockCtx does not support address registry")
         }
     }
 }

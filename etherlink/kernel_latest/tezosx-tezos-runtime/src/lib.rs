@@ -726,6 +726,7 @@ where
         // invariant across runtime hops (L2-1363). `None` for a
         // top-level Michelson tx (non-KT1 `X-Tezos-Source`).
         crac_origin: hdrs.crac_origin_contract.clone(),
+        address_registry_diff: Vec::new(),
     };
     let parser = mir::parser::Parser::new();
 

@@ -771,6 +771,9 @@ where
                 consumed_milligas,
                 storage_size: used_bytes,
                 paid_storage_size_diff,
+                address_registry_diff: std::mem::take(
+                    &mut operation_ctx.address_registry_diff,
+                ),
                 ..receipt
             })
         }
@@ -1605,6 +1608,7 @@ where
                 source_public_key,
                 crac_chain_depth: 0,
                 crac_origin: None,
+                address_registry_diff: Vec::new(),
             };
             let transfer_result = transfer_external(
                 &mut tc_ctx,
