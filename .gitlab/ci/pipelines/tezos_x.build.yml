@@ -110,7 +110,7 @@ tezos_x.build_released:
     when: on_success
 
 oc.build_kernels:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-emturner-rust-images-1-93-arm64
   stage: build
   tags:
   - gcp_very_high_cpu

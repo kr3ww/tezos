@@ -301,7 +301,7 @@ build_octez_source:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 check_riscv_kernels:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-emturner-rust-images-1-93-arm64
   stage: test
   tags:
   - gcp
@@ -342,7 +342,7 @@ check_riscv_kernels:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 audit_riscv_deps:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-emturner-rust-images-1-93-arm64
   stage: test
   tags:
   - gcp
@@ -382,7 +382,7 @@ audit_riscv_deps:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 test_kernels:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-emturner-rust-images-1-93-arm64
   stage: test
   tags:
   - gcp
@@ -422,7 +422,7 @@ test_kernels:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.build_kernels:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-emturner-rust-images-1-93-arm64
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -774,7 +774,7 @@ check_jsonnet:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 check_rust_fmt:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-emturner-rust-images-1-93-arm64
   stage: sanity
   tags:
   - gcp
@@ -1413,7 +1413,7 @@ ocaml-check:
     DUNE_CACHE_ROOT: $CI_PROJECT_DIR/_dune_cache
 
 test_sdk_rust:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-rust:trixie-master-3bb7eddc
+  image: ${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-emturner-rust-images-1-93-arm64
   stage: test
   tags:
   - gcp

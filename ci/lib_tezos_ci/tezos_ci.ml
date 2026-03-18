@@ -1615,10 +1615,15 @@ module Images = struct
 
     let homebrew = make_img "debian-homebrew:trixie" homebrew_version
 
-    let rust_toolchain_version = common_version
+    (* cf. e.g. https://gitlab.com/tezos/tezos/-/jobs/13542214185#L131 *)
+    let rust_toolchain_version = "emturner-rust-images-1-93-arm64"
 
     let rust_toolchain_trixie =
-      make_img "debian-rust:trixie" rust_toolchain_version
+      Image.mk_external
+        ~image_path:
+          (sf
+             "${GCP_REGISTRY}/tezos/tezos/debian-rust:trixie-%s"
+             rust_toolchain_version)
 
     let _ci_release_version = common_version
 
