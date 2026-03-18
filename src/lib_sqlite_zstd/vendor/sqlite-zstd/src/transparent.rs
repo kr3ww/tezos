@@ -722,7 +722,7 @@ fn maintenance_for_config(
             "select
             ({chooser}) as dict_choice,
             count(*) as count,
-            sum(length({datacol})) as total_bytes
+            sum(length(cast({datacol} as blob))) as total_bytes
         from {tbl} where {dictcol} is null group by dict_choice",
             tbl = esc_names.compressed_tablename,
             dictcol = esc_names.dict_colname,
@@ -866,7 +866,7 @@ fn maintenance_for_todo(
 
     let (total_size_after, total_count_after): (i64, i64) = db.query_row(
         &format!(
-            "select sum(length({datacol})), count(*) from {tbl} where {dictcol} = ?",
+            "select sum(length(cast({datacol} as blob))), count(*) from {tbl} where {dictcol} = ?",
             tbl = esc_names.compressed_tablename,
             datacol = esc_names.data_colname,
             dictcol = esc_names.dict_colname
