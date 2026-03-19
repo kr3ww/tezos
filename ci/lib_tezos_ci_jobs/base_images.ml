@@ -99,7 +99,7 @@ module Files = struct
     ]
     @ build_script
 
-  let jsonnet = ["images/base-images/Dockerfile.debian-jsonnet"] @ build_script
+  let debian_jsonnet = ["images/base-images/Dockerfile.debian-jsonnet"] @ build_script
 
   let debian_rust_build =
     [
@@ -294,7 +294,7 @@ let jobs ?start_job ?(changeset = false) () =
          [debian-rust] jobs *)
       Changeset.make
         (Files.debian_base @ Files.debian_homebrew @ Files.debian_rust_build
-       @ Files.debian_rust_merge @ Files.debian_systemd @ Files.jsonnet)
+       @ Files.debian_rust_merge @ Files.debian_systemd @ Files.debian_jsonnet)
     in
     make_job_base_image_distribution ~changes Distribution.Debian
   in
@@ -471,7 +471,7 @@ let jobs ?start_job ?(changeset = false) () =
       ~dependencies:(Dependent [Job job_debian_based_images])
       ~matrix:[("RELEASE", ["trixie"])]
       ~compilation:Amd64_only
-      ~changes:(Changeset.make (Files.jsonnet @ Files.debian_base))
+      ~changes:(Changeset.make (Files.debian_jsonnet @ Files.debian_base))
       "images/base-images/Dockerfile.debian-jsonnet"
   in
   [
