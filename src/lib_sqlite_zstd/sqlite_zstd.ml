@@ -5,6 +5,25 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+module Log = struct
+  type level = Off | Error | Warn | Info | Debug | Trace
+
+  let set_level level =
+    match Sys.getenv_opt "SQLITE_ZSTD_LOG" with
+    | Some _ -> ()
+    | None ->
+        let s =
+          match level with
+          | Off -> "off"
+          | Error -> "error"
+          | Warn -> "warn"
+          | Info -> "info"
+          | Debug -> "debug"
+          | Trace -> "trace"
+        in
+        Unix.putenv "SQLITE_ZSTD_LOG" s
+end
+
 external register : Sqlite3.db -> unit = "caml_sqlite3_register_zstd"
 
 type dict_chooser =

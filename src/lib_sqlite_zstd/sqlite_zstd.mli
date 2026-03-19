@@ -7,6 +7,19 @@
 
 (** {1 Low-level: extension registration} *)
 
+(** Logging configuration for the sqlite-zstd Rust library. *)
+module Log : sig
+  type level = Off | Error | Warn | Info | Debug | Trace
+
+  (** [set_level level] sets the log verbosity for sqlite-zstd,
+      unless the [SQLITE_ZSTD_LOG] environment variable is already set
+      (in which case this is a no-op).
+      Must be called {b before} the first call to {!register} (the Rust
+      [env_logger] is initialised once and ignores later changes).
+      Default is [Info] when not set. *)
+  val set_level : level -> unit
+end
+
 (** Register sqlite-zstd extension functions (including
     [zstd_enable_transparent]) on the given SQLite connection. *)
 val register : Sqlite3.db -> unit
