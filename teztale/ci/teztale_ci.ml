@@ -106,36 +106,31 @@ let job_release_page =
     ["eval $(opam env)"; "./teztale/scripts/releases/publish_release_page.sh"]
 
 let register () =
-  Cacio.register_merge_request_jobs
+  CI.register_merge_request_jobs
     [(Auto, job_build `test Amd64); (Auto, job_build `test Arm64)] ;
   CI.register_scheduled_pipeline
     "daily"
     ~description:"Daily tests to run for Teztale."
     [(Auto, job_build `test Amd64); (Auto, job_build `test Arm64)] ;
-  Cacio.register_jobs
-    Release
+  CI.register_global_release_jobs
     [(Manual, job_release_page `real `build_dependencies)] ;
-  Cacio.register_jobs
-    Test_release
+  CI.register_global_test_release_jobs
     [(Manual, job_release_page `test `build_dependencies)] ;
-  Cacio.register_jobs
-    Publish_release_page
+  CI.register_global_publish_release_page_jobs
     [
       ( Manual,
         (* [no_build_dependencies] because we don't want the build job to run
            as their artifacts are not needed to update the release page. *)
         job_release_page `real `no_build_dependencies );
     ] ;
-  Cacio.register_jobs
-    Test_publish_release_page
+  CI.register_global_test_publish_release_page_jobs
     [
       ( Manual,
         (* [no_build_dependencies] because we don't want the build job to run
            as their artifacts are not needed to update the release page. *)
         job_release_page `test `no_build_dependencies );
     ] ;
-  Cacio.register_jobs
-    Scheduled_test_release
+  CI.register_global_scheduled_test_release_jobs
     [
       (* Explicitly include the build jobs so that they have trigger [Auto]. *)
       (Auto, job_build `release Amd64);
@@ -152,8 +147,7 @@ let register () =
       (Auto, job_gitlab_release);
       (Manual, job_release_page `test `build_dependencies);
     ] ;
-  Cacio.register_jobs
-    Octez_monitoring
+  CI.register_octez_monitoring_jobs
     [
       (Auto, job_build `octez_monitoring Amd64);
       (Auto, job_build `octez_monitoring Arm64);

@@ -101,10 +101,9 @@ let job_compile_sources_doc =
     ~image_name:"build-debian:trixie"
 
 let register () =
-  Cacio.register_merge_request_jobs
+  CI.register_merge_request_jobs
     [(Manual, job_install_opam_ubuntu); (Auto, job_compile_sources_doc)] ;
-  Cacio.register_jobs
-    Schedule_extended_test
+  CI.register_schedule_extended_test_jobs
     [
       (Auto, job_install_opam_ubuntu);
       (Auto, job_compile_sources_doc_deps_debian);

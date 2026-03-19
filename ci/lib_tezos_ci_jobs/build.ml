@@ -208,8 +208,7 @@ let job_build_layer1_profiling =
 let register () =
   (* We do not add manual jobs to [merge_train] pipelines,
      only to [before_merging] pipelines. *)
-  Cacio.register_jobs
-    Before_merging
+  CI.register_before_merging_jobs
     [
       (Manual, build_octez_source);
       (Manual, job_build_released Arm64);
@@ -219,15 +218,14 @@ let register () =
   (* Even though the build jobs are automatically added by Cacio as dependencies
      of test jobs, we explicitly want to make sure that the build jobs run
      even if the tests need not be run. *)
-  Cacio.register_merge_request_jobs
+  CI.register_merge_request_jobs
     [
       (Auto, job_build_released Amd64);
       (Auto, job_build_extra_dev Amd64);
       (Auto, job_build_exp Amd64);
       (Auto, job_build_layer1_profiling `test);
     ] ;
-  Cacio.register_jobs
-    Schedule_extended_test
+  CI.register_schedule_extended_test_jobs
     [
       (Auto, build_octez_source);
       (Auto, job_build_released Amd64);
@@ -238,14 +236,12 @@ let register () =
       (Auto, job_build_exp Arm64);
       (Auto, job_build_layer1_profiling `test);
     ] ;
-  Cacio.register_jobs
-    Master
+  CI.register_master_jobs
     [
       (Manual, job_build_released Arm64);
       (Manual, job_build_extra_dev Arm64);
       (Manual, job_build_exp Arm64);
     ] ;
-  Cacio.register_jobs
-    Octez_monitoring
+  CI.register_octez_monitoring_jobs
     [(Auto, job_build_layer1_profiling `octez_monitoring)] ;
   ()
