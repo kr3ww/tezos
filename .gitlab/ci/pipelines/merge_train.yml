@@ -523,7 +523,7 @@ images.debian:
     - images/base-images/Dockerfile.debian
     - images/base-images/Dockerfile.debian-homebrew
     - images/base-images/Dockerfile.debian-systemd
-    - images/base-images/Dockerfile.jsonnet
+    - images/base-images/Dockerfile.debian-jsonnet
     - images/base-images/Dockerfile.rust
     - images/scripts/install-gcloud-apt.sh
     - images/scripts/install_datadog_static.sh
@@ -954,7 +954,7 @@ images.jsonnet:
   rules:
   - changes:
     - images/base-images/Dockerfile.debian
-    - images/base-images/Dockerfile.jsonnet
+    - images/base-images/Dockerfile.debian-jsonnet
     - images/scripts/install-gcloud-apt.sh
     - images/scripts/install_datadog_static.sh
     - scripts/ci/build-base-images.sh
@@ -970,7 +970,7 @@ images.jsonnet:
   - ./scripts/ci/docker_initialize.sh
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
-  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-jsnet
+  - scripts/ci/build-base-images.sh images/base-images/Dockerfile.debian-jsonnet
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -978,7 +978,7 @@ images.jsonnet:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_VERSION: 24.0.7
-    DISTRIBUTION: jsonnet
+    DISTRIBUTION: jsnet
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: linux/amd64
   parallel:
