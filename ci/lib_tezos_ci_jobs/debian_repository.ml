@@ -37,7 +37,7 @@ let debian_package_release_matrix ?(ramfs = false) ?(arm64 = true) = function
   | Full ->
       [
         [
-          ("RELEASE", [(* "unstable"; "bookworm"; *) "trixie"]);
+          ("RELEASE", ["unstable"; "bookworm"; "trixie"]);
           ("TAGS", tag_amd64 ~ramfs :: (if arm64 then [tag_arm64] else []));
         ];
       ]
@@ -121,7 +121,7 @@ let ubuntu_package_release_matrix ?(ramfs = false) ?(arm64 = true) = function
   | Full | Release ->
       [
         [
-          ("RELEASE", [(*"22.04"; *) "24.04"]);
+          ("RELEASE", ["22.04"; "24.04"]);
           ("TAGS", tag_amd64 ~ramfs :: (if arm64 then [tag_arm64] else []));
         ];
       ]
