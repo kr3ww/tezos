@@ -220,7 +220,7 @@ let job_build_released_sccache_dune =
     ~variables:
       [
         ("EXECUTABLE_FILES", "script-inputs/released-executables");
-        ("SCCACHE_DUNE_VERSION", "v1.1.0-beta.4");
+        ("SCCACHE_DUNE_VERSION", "v1.1.0-beta.5");
         ("SCCACHE_DUNE_BACKEND", "redis");
         ( "SCCACHE_DUNE_REDIS_HOST",
           "sscache-dune-redis.sscache-dune-redis.svc.cluster.local" );
