@@ -99,6 +99,8 @@ module Files = struct
     ]
     @ build_script
 
+  let jsonnet = ["images/base-images/Dockerfile.debian-jsonnet"] @ build_script
+
   let debian_rust_build =
     [
       "images/base-images/Dockerfile.rust";
@@ -199,8 +201,9 @@ let jobs ?start_job ?(changeset = false) () =
      a native runner. In this case we also must add a merge manifest job.
      *)
   let make_job_base_images ~__POS__ ?(matrix = []) ~image_name
-      ?(base_name = Upstream image_name) ?(changes = Changeset.make [])
-      ?(compilation = Emulated) ?(variables = []) ?dependencies dockerfile =
+      ?(distribution = image_name) ?(base_name = Upstream image_name)
+      ?(changes = Changeset.make []) ?(compilation = Emulated) ?(variables = [])
+      ?dependencies dockerfile =
     let script =
       Printf.sprintf "scripts/ci/build-base-images.sh %s" dockerfile
     in
@@ -234,7 +237,7 @@ let jobs ?start_job ?(changeset = false) () =
     let emulated = tags = [] in
     let variables =
       [
-        ("DISTRIBUTION", image_name);
+        ("DISTRIBUTION", distribution);
         (* if the base name is passed explicitely, then we assume is a
            fully qualified image, otherwise we add the release component
            to the image name *)
@@ -291,7 +294,7 @@ let jobs ?start_job ?(changeset = false) () =
          [debian-rust] jobs *)
       Changeset.make
         (Files.debian_base @ Files.debian_homebrew @ Files.debian_rust_build
-       @ Files.debian_rust_merge @ Files.debian_systemd)
+       @ Files.debian_rust_merge @ Files.debian_systemd @ Files.jsonnet)
     in
     make_job_base_image_distribution ~changes Distribution.Debian
   in
@@ -458,6 +461,19 @@ let jobs ?start_job ?(changeset = false) () =
       ~changes:(Changeset.make (Files.debian_systemd @ Files.debian_base))
       "images/base-images/Dockerfile.debian-systemd"
   in
+  (* jsonnet: based on [debian:trixie] *)
+  let job_jsonnet_base_images =
+    make_job_base_images
+      ~__POS__
+      ~image_name:"jsonnet"
+      ~distribution:"jsnet"
+      ~base_name:(Pipeline_dep "debian")
+      ~dependencies:(Dependent [Job job_debian_based_images])
+      ~matrix:[("RELEASE", ["trixie"])]
+      ~compilation:Amd64_only
+      ~changes:(Changeset.make (Files.jsonnet @ Files.debian_base))
+      "images/base-images/Dockerfile.debian-jsonnet"
+  in
   [
     job_debian_based_images;
     job_ubuntu_based_images;
@@ -469,6 +485,7 @@ let jobs ?start_job ?(changeset = false) () =
     job_docker_ci_based_images;
     job_debian_systemd_base_images;
     job_ubuntu_systemd_base_images;
+    job_jsonnet_base_images;
     job_ci_release_based_images;
   ]
 
