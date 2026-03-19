@@ -169,7 +169,7 @@ pub enum Noun {
     MacroPrim(Macro),
 }
 
-pub(crate) fn try_ann_from_str(value: &str) -> Option<Annotation> {
+pub(crate) fn try_ann_from_str(value: &str) -> Option<Annotation<'_>> {
     match value {
         s @ ("@%" | "@%%" | "%@") => Some(Annotation::Special(Cow::Borrowed(s))),
         s => match s.as_bytes()[0] {

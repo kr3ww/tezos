@@ -324,10 +324,9 @@ fn execute_transaction<'a, Host, R: Registry>(
 where
     Host: Logging + StorageV1,
 {
-    let opt_attrs_fun: Box<dyn FnOnce(&mut Host)> =
-        if transaction_hash.is_some() && cfg!(feature = "tracing") {
-            // The following unwrap is safe, see condition above.
-            let hash = B256::from(transaction_hash.unwrap());
+    let opt_attrs_fun: Box<dyn FnOnce(&mut Host)> = match transaction_hash {
+        Some(hash) if cfg!(feature = "tracing") => {
+            let hash = B256::from(hash);
             let pretty_hash = format!("{hash}");
             let __attrs = [(
                 "etherlink.transaction.hash".to_string(),
@@ -337,9 +336,9 @@ where
                 let _ = __host;
                 __trace_kernel_add_attrs!(__attrs);
             })
-        } else {
-            Box::new(|__host| ())
-        };
+        }
+        _ => Box::new(|__host| ()),
+    };
     __trace_kernel!("evm_context.transact_commit", {
         opt_attrs_fun(evm_context.db_mut().host);
         evm_context.transact_one(tx)
@@ -3007,8 +3006,6 @@ mod test {
     #[test]
     fn test_alias_forwarder_transfers_preexisting_balance() {
         let mut host = MockKernelHost::default();
-        let mut block_constants = BlockConstants::test_block_with_no_fees();
-        block_constants.tezos_experimental_features = true;
 
         // Initialize all precompiles (including AliasForwarder)
         init_precompile_bytecodes(&mut host, true).unwrap();
