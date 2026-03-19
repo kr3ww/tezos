@@ -369,7 +369,7 @@ trigger:octez_monitoring:
     strategy: depend
 
 oc.build-debian:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-3bb7eddc
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-88cab62c
   stage: build
   tags:
   - $TAGS
@@ -410,7 +410,7 @@ oc.build-debian:
       - gcp_arm64
 
 oc.build-data_packages:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-3bb7eddc
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-88cab62c
   stage: build
   tags:
   - $TAGS
@@ -436,7 +436,7 @@ oc.build-data_packages:
     - packages/$DISTRIBUTION/$RELEASE
 
 apt_repo_debian:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-3bb7eddc
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-88cab62c
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -468,7 +468,7 @@ apt_repo_debian:
   retry: 0
 
 oc.build-ubuntu:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-3bb7eddc
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-88cab62c
   stage: build
   tags:
   - $TAGS
@@ -509,7 +509,7 @@ oc.build-ubuntu:
       - gcp_arm64
 
 apt_repo_ubuntu:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:24.04-master-3bb7eddc
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:24.04-master-88cab62c
   stage: publish
   tags:
   - gcp_not_interruptible

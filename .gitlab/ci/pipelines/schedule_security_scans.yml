@@ -147,7 +147,7 @@ container_scanning_tezos-tezos-master:
     paths:
     - gl-container-scanning-report-tezos-tezos-master.json
 
-container_scanning_tezos-debian-unstable-master-3bb7eddc:
+container_scanning_tezos-debian-unstable-master-88cab62c:
   image: aquasec/trivy:latest
   stage: test
   tags:
@@ -172,13 +172,13 @@ container_scanning_tezos-debian-unstable-master-3bb7eddc:
   variables:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
-    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:unstable-master-3bb7eddc
-    REPORT: gl-container-scanning-report-tezos-debian-unstable-master-3bb7eddc.json
+    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:unstable-master-88cab62c
+    REPORT: gl-container-scanning-report-tezos-debian-unstable-master-88cab62c.json
   artifacts:
     paths:
-    - gl-container-scanning-report-tezos-debian-unstable-master-3bb7eddc.json
+    - gl-container-scanning-report-tezos-debian-unstable-master-88cab62c.json
 
-container_scanning_tezos-debian-bookworm-master-3bb7eddc:
+container_scanning_tezos-debian-bookworm-master-88cab62c:
   image: aquasec/trivy:latest
   stage: test
   tags:
@@ -203,13 +203,13 @@ container_scanning_tezos-debian-bookworm-master-3bb7eddc:
   variables:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
-    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm-master-3bb7eddc
-    REPORT: gl-container-scanning-report-tezos-debian-bookworm-master-3bb7eddc.json
+    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm-master-88cab62c
+    REPORT: gl-container-scanning-report-tezos-debian-bookworm-master-88cab62c.json
   artifacts:
     paths:
-    - gl-container-scanning-report-tezos-debian-bookworm-master-3bb7eddc.json
+    - gl-container-scanning-report-tezos-debian-bookworm-master-88cab62c.json
 
-container_scanning_tezos-debian-trixie-master-3bb7eddc:
+container_scanning_tezos-debian-trixie-master-88cab62c:
   image: aquasec/trivy:latest
   stage: test
   tags:
@@ -234,13 +234,13 @@ container_scanning_tezos-debian-trixie-master-3bb7eddc:
   variables:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
-    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-3bb7eddc
-    REPORT: gl-container-scanning-report-tezos-debian-trixie-master-3bb7eddc.json
+    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:trixie-master-88cab62c
+    REPORT: gl-container-scanning-report-tezos-debian-trixie-master-88cab62c.json
   artifacts:
     paths:
-    - gl-container-scanning-report-tezos-debian-trixie-master-3bb7eddc.json
+    - gl-container-scanning-report-tezos-debian-trixie-master-88cab62c.json
 
-container_scanning_tezos-ubuntu-22.04-master-3bb7eddc:
+container_scanning_tezos-ubuntu-22.04-master-88cab62c:
   image: aquasec/trivy:latest
   stage: test
   tags:
@@ -265,13 +265,13 @@ container_scanning_tezos-ubuntu-22.04-master-3bb7eddc:
   variables:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
-    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:22.04-master-3bb7eddc
-    REPORT: gl-container-scanning-report-tezos-ubuntu-22.04-master-3bb7eddc.json
+    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:22.04-master-88cab62c
+    REPORT: gl-container-scanning-report-tezos-ubuntu-22.04-master-88cab62c.json
   artifacts:
     paths:
-    - gl-container-scanning-report-tezos-ubuntu-22.04-master-3bb7eddc.json
+    - gl-container-scanning-report-tezos-ubuntu-22.04-master-88cab62c.json
 
-container_scanning_tezos-ubuntu-24.04-master-3bb7eddc:
+container_scanning_tezos-ubuntu-24.04-master-88cab62c:
   image: aquasec/trivy:latest
   stage: test
   tags:
@@ -296,13 +296,13 @@ container_scanning_tezos-ubuntu-24.04-master-3bb7eddc:
   variables:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
-    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:24.04-master-3bb7eddc
-    REPORT: gl-container-scanning-report-tezos-ubuntu-24.04-master-3bb7eddc.json
+    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:24.04-master-88cab62c
+    REPORT: gl-container-scanning-report-tezos-ubuntu-24.04-master-88cab62c.json
   artifacts:
     paths:
-    - gl-container-scanning-report-tezos-ubuntu-24.04-master-3bb7eddc.json
+    - gl-container-scanning-report-tezos-ubuntu-24.04-master-88cab62c.json
 
-container_scanning_tezos-ubuntu-25.10-master-3bb7eddc:
+container_scanning_tezos-ubuntu-25.10-master-88cab62c:
   image: aquasec/trivy:latest
   stage: test
   tags:
@@ -327,11 +327,11 @@ container_scanning_tezos-ubuntu-25.10-master-3bb7eddc:
   variables:
     TRIVY_NO_PROGRESS: "true"
     TRIVY_CACHE_DIR: .trivycache/
-    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:25.10-master-3bb7eddc
-    REPORT: gl-container-scanning-report-tezos-ubuntu-25.10-master-3bb7eddc.json
+    FULL_IMAGE_NAME: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu:25.10-master-88cab62c
+    REPORT: gl-container-scanning-report-tezos-ubuntu-25.10-master-88cab62c.json
   artifacts:
     paths:
-    - gl-container-scanning-report-tezos-ubuntu-25.10-master-3bb7eddc.json
+    - gl-container-scanning-report-tezos-ubuntu-25.10-master-88cab62c.json
 
 container_scanning_tezos-fedora-39-master-3bb7eddc:
   image: aquasec/trivy:latest
@@ -467,12 +467,12 @@ container_scanning_merge_reports:
   - container_scanning_tezos-tezos-latest
   - container_scanning_tezos-tezos-octez-evm-node-latest
   - container_scanning_tezos-tezos-master
-  - container_scanning_tezos-debian-unstable-master-3bb7eddc
-  - container_scanning_tezos-debian-bookworm-master-3bb7eddc
-  - container_scanning_tezos-debian-trixie-master-3bb7eddc
-  - container_scanning_tezos-ubuntu-22.04-master-3bb7eddc
-  - container_scanning_tezos-ubuntu-24.04-master-3bb7eddc
-  - container_scanning_tezos-ubuntu-25.10-master-3bb7eddc
+  - container_scanning_tezos-debian-unstable-master-88cab62c
+  - container_scanning_tezos-debian-bookworm-master-88cab62c
+  - container_scanning_tezos-debian-trixie-master-88cab62c
+  - container_scanning_tezos-ubuntu-22.04-master-88cab62c
+  - container_scanning_tezos-ubuntu-24.04-master-88cab62c
+  - container_scanning_tezos-ubuntu-25.10-master-88cab62c
   - container_scanning_tezos-fedora-39-master-3bb7eddc
   - container_scanning_tezos-fedora-42-master-3bb7eddc
   - container_scanning_tezos-rockylinux-9-master-3bb7eddc
@@ -482,12 +482,12 @@ container_scanning_merge_reports:
   - container_scanning_tezos-tezos-latest
   - container_scanning_tezos-tezos-octez-evm-node-latest
   - container_scanning_tezos-tezos-master
-  - container_scanning_tezos-debian-unstable-master-3bb7eddc
-  - container_scanning_tezos-debian-bookworm-master-3bb7eddc
-  - container_scanning_tezos-debian-trixie-master-3bb7eddc
-  - container_scanning_tezos-ubuntu-22.04-master-3bb7eddc
-  - container_scanning_tezos-ubuntu-24.04-master-3bb7eddc
-  - container_scanning_tezos-ubuntu-25.10-master-3bb7eddc
+  - container_scanning_tezos-debian-unstable-master-88cab62c
+  - container_scanning_tezos-debian-bookworm-master-88cab62c
+  - container_scanning_tezos-debian-trixie-master-88cab62c
+  - container_scanning_tezos-ubuntu-22.04-master-88cab62c
+  - container_scanning_tezos-ubuntu-24.04-master-88cab62c
+  - container_scanning_tezos-ubuntu-25.10-master-88cab62c
   - container_scanning_tezos-fedora-39-master-3bb7eddc
   - container_scanning_tezos-fedora-42-master-3bb7eddc
   - container_scanning_tezos-rockylinux-9-master-3bb7eddc

@@ -4045,7 +4045,7 @@ documentation.linkcheck:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 documentation.install_python_bookworm:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm-master-3bb7eddc
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian:bookworm-master-88cab62c
   stage: test
   tags:
   - gcp

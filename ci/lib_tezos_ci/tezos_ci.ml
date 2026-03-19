@@ -1587,7 +1587,8 @@ module Images = struct
      *)
     let common_version = "master-3bb7eddc"
 
-    let debian_version = common_version
+    (* pipeline: https://gitlab.com/tezos/tezos/-/pipelines/2395195268 *)
+    let debian_version = "master-88cab62c"
 
     let debian_bookworm = make_img "debian:bookworm" debian_version
 
