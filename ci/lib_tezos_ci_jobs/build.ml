@@ -190,6 +190,54 @@ let job_build_layer1_profiling =
       "mv " ^ profiled_binaries_string ^ " octez-binaries/x86_64/telemetry";
     ]
 
+let job_build_released_sccache_dune =
+  CI.job
+    "oc.build_x86_64-released-sccache-dune"
+    ~__POS__
+    ~description:
+      "Build the set of released executables for Octez using sccache-dune with \
+       Redis backend."
+    ~stage:Build
+    ~provider:GCP_dev
+    ~tag:Gcp_very_high_cpu_dev
+    ~image:Tezos_ci.Images.CI.build
+    ~only_if_changed:(Tezos_ci.Changeset.encode Changesets.changeset_octez)
+    ~variables:
+      [
+        ("EXECUTABLE_FILES", "script-inputs/released-executables");
+        ("SCCACHE_DUNE_VERSION", "v1.1.0-beta.5");
+        ("SCCACHE_DUNE_BACKEND", "redis");
+        ( "SCCACHE_DUNE_REDIS_HOST",
+          "sscache-dune-redis.sscache-dune-redis.svc.cluster.local" );
+        ("SCCACHE_DUNE_REDIS_PORT", "6379");
+        ("SCCACHE_DUNE_PREFIX", "sccache-dune/released");
+        ("SCCACHE_DUNE_CACHE_ARCHIVE", "1");
+        ("SCCACHE_DUNE_CACHE_SIZE", "64");
+      ]
+    ~artifacts:
+      (Gitlab_ci.Util.artifacts
+         ~name:"build-x86_64-$CI_COMMIT_REF_SLUG"
+         ~when_:On_success
+         ~expire_in:(Duration (Days 1))
+         ["octez-*"; "src/proto_*/parameters/*.json"])
+    ~cargo_cache:true
+    ~sccache:(Cacio.sccache ~policy:Pull_push ())
+    [
+      "./scripts/ci/take_ownership.sh";
+      ". ./scripts/version.sh";
+      "eval $(opam env)";
+      ". ./scripts/ci/sccache-dune-start.sh";
+      (* Inline build_full_unreleased.sh steps instead of calling it,
+         because that script calls [eval "$(opam env)"] which prepends
+         the opam bin dir to PATH, pushing the sccache-dune wrapper dir
+         down. Dune then finds the real ocamlc first and bypasses the
+         sccache-dune wrapper entirely. *)
+      "./scripts/slim-mode.sh on";
+      "make build OCTEZ_EXECUTABLES=\"$(cat $EXECUTABLE_FILES)\"";
+      "chmod +w $(cat $EXECUTABLE_FILES) && strip -s $(cat $EXECUTABLE_FILES)";
+      "./scripts/ci/sccache-dune-stop.sh";
+    ]
+
 let register () =
   (* We do not add manual jobs to [merge_train] pipelines,
      only to [before_merging] pipelines. *)
@@ -200,6 +248,7 @@ let register () =
       (Manual, job_build_released Arm64);
       (Manual, job_build_extra_dev Arm64);
       (Manual, job_build_exp Arm64);
+      (Manual, job_build_released_sccache_dune);
     ] ;
   (* Even though the build jobs are automatically added by Cacio as dependencies
      of test jobs, we explicitly want to make sure that the build jobs run
