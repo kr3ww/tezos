@@ -42,8 +42,8 @@ let build_octez_source =
     ]
 
 (* Common features of build jobs that use [build_full_unreleased.sh]. *)
-let build_job ~__POS__ ~arch ?storage ~executable_files ?(extra = []) ~artifacts
-    ?dune_cache name =
+let build_job ~__POS__ ~arch ?storage ~executable_files ?(extra = [])
+    ?(extra_artifacts = []) ?dune_cache name =
   CI.job
     name
     ~__POS__
@@ -67,7 +67,9 @@ let build_job ~__POS__ ~arch ?storage ~executable_files ?(extra = []) ~artifacts
               (Tezos_ci.Runner.Arch.show_easy_to_distinguish arch))
          ~when_:On_success
          ~expire_in:(Duration (Days 1))
-         artifacts)
+         (read_lines_from_file executable_files
+         @ List.map (( // ) "_build/default") extra
+         @ extra_artifacts))
     ?dune_cache
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ~policy:Pull_push ())
@@ -89,7 +91,7 @@ let job_build_released =
     ~arch
     ~storage:Ramfs
     ~executable_files:"script-inputs/released-executables"
-    ~artifacts:["octez-*"; "src/proto_*/parameters/*.json"]
+    ~extra_artifacts:["src/proto_*/parameters/*.json"]
 
 let job_build_extra_dev =
   Cacio.parameterize @@ fun arch ->
@@ -114,41 +116,50 @@ let job_build_extra_dev =
       match arch with
       | Amd64 -> ["contrib/octez_injector_server/octez_injector_server.exe"]
       | _ -> [])
-    ~artifacts:
+    ~extra_artifacts:
       [
-        "octez-*";
-        "octez-teztale-*";
         "src/proto_*/parameters/*.json";
+        (* TODO: the protocol compiler executable is already at the root
+           as octez-protocol-compiler, do we actually need the following line? *)
         "_build/default/src/lib_protocol_compiler/bin/main_native.exe";
-        "_build/default/tezt/tests/main.exe";
-        "_build/default/contrib/octez_injector_server/octez_injector_server.exe";
-        "etherlink-governance-observer";
-        "fa-bridge-watchtower";
       ]
     ~dune_cache:(match arch with Amd64 -> true | Arm64 -> false)
 
-let job_build_exp =
+let job_octez_build_exp =
   Cacio.parameterize @@ fun arch ->
   build_job
     (sf "oc.build_%s-exp" (Tezos_ci.Runner.Arch.show_easy_to_distinguish arch))
     ~__POS__
-    ~description:"Build the set of experimental executables."
+    ~description:"Build the set of experimental Octez executables."
     ~arch
-    ~executable_files:"script-inputs/experimental-executables"
-    ~artifacts:
-      [
-        (* TODO: clean up this list, which was originally shared with
-           [job_build_x86_64_extra_dev] but with no good reason since the two jobs
-           do not build the same set of executables. *)
-        "octez-*";
-        "octez-teztale-*";
-        "src/proto_*/parameters/*.json";
-        "_build/default/src/lib_protocol_compiler/bin/main_native.exe";
-        "_build/default/tezt/tests/main.exe";
-        "_build/default/contrib/octez_injector_server/octez_injector_server.exe";
-        "etherlink-governance-observer";
-        "fa-bridge-watchtower";
-      ]
+    ~executable_files:"script-inputs/octez-experimental-executables"
+    ~extra_artifacts:["src/proto_*/parameters/*.json"]
+    ~dune_cache:(match arch with Amd64 -> true | Arm64 -> false)
+
+let job_teztale_build =
+  Cacio.parameterize @@ fun arch ->
+  build_job
+    (sf "teztale.build_%s" (Tezos_ci.Runner.Arch.show_easy_to_distinguish arch))
+    ~__POS__
+    ~description:"Build the set of Teztale executables."
+    ~arch
+    ~executable_files:"script-inputs/teztale-experimental-executables"
+      (* At the time of writing, all Teztale executables are "experimental". *)
+    ~dune_cache:(match arch with Amd64 -> true | Arm64 -> false)
+
+let job_etherlink_build =
+  Cacio.parameterize @@ fun arch ->
+  build_job
+    (sf
+       "etherlink.build_%s"
+       (Tezos_ci.Runner.Arch.show_easy_to_distinguish arch))
+    ~__POS__
+    ~description:"Build the set of Etherlink executables."
+    ~arch
+    ~executable_files:"script-inputs/etherlink-experimental-executables"
+      (* We could also include [script-inputs/octez-evm-node-executable],
+         but at the time of writing it only contains [octez-evm-node],
+         which is already in [etherlink-experimental-executables]. *)
     ~dune_cache:(match arch with Amd64 -> true | Arm64 -> false)
 
 let job_build_layer1_profiling =
@@ -205,43 +216,103 @@ let job_build_layer1_profiling =
       "mv " ^ profiled_binaries_string ^ " octez-binaries/x86_64/telemetry";
     ]
 
+let job_build_static_linux_binaries =
+  Cacio.parameterize @@ fun arch ->
+  Cacio.parameterize @@ fun mode ->
+  let arch_string = Tezos_ci.Runner.Arch.show_easy_to_distinguish arch in
+  CI.job
+    ("oc.build:static-" ^ arch_string ^ "-linux-binaries")
+    ~__POS__
+    ~description:("Build the static Octez binaries for " ^ arch_string ^ ".")
+    ~stage:Build
+    ?allow_failure:(match mode with `test -> None | `release -> Some No)
+    ~only_if_changed:(Tezos_ci.Changeset.encode Changesets.changeset_octez)
+    ~arch
+    ?cpu:(match arch with Amd64 -> Some Very_high | _ -> None)
+    ~storage:Ramfs
+    ~image:Tezos_ci.Images.CI.build
+    ~variables:
+      [
+        ("ARCH", arch_string);
+        ( "EXECUTABLE_FILES",
+          match mode with
+          | `test ->
+              "script-inputs/octez-released-executables \
+               script-inputs/octez-experimental-executables"
+          | `release -> "script-inputs/octez-released-executables" );
+        ("DUNE_BUILD_JOBS", "-j 12");
+      ]
+    ~artifacts:
+      (Gitlab_ci.Util.artifacts
+         ?expire_in:
+           (match mode with
+           | `test -> None
+           | `release -> Some (Duration (Days 90)))
+         ["octez-binaries/$ARCH/*"])
+    ~cargo_cache:true
+    ~sccache:(Cacio.sccache ())
+    [
+      "./scripts/ci/take_ownership.sh";
+      "eval $(opam env)";
+      "./scripts/ci/build_static_binaries.sh";
+    ]
+
 let register () =
   (* We do not add manual jobs to [merge_train] pipelines,
      only to [before_merging] pipelines. *)
-  CI.register_before_merging_jobs
+  Cacio.register_jobs
+    Before_merging
     [
       (Manual, build_octez_source);
       (Manual, job_build_released Arm64);
       (Manual, job_build_extra_dev Arm64);
-      (Manual, job_build_exp Arm64);
+      (Manual, job_octez_build_exp Arm64);
+      (Manual, job_teztale_build Arm64);
+      (Manual, job_etherlink_build Arm64);
+      (Manual, job_build_static_linux_binaries Arm64 `test);
     ] ;
   (* Even though the build jobs are automatically added by Cacio as dependencies
      of test jobs, we explicitly want to make sure that the build jobs run
      even if the tests need not be run. *)
-  CI.register_merge_request_jobs
+  Cacio.register_merge_request_jobs
     [
       (Auto, job_build_released Amd64);
       (Auto, job_build_extra_dev Amd64);
-      (Auto, job_build_exp Amd64);
+      (Auto, job_octez_build_exp Amd64);
+      (Auto, job_teztale_build Amd64);
+      (Auto, job_etherlink_build Amd64);
       (Auto, job_build_layer1_profiling `test);
+      (Auto, job_build_static_linux_binaries Amd64 `test);
     ] ;
-  CI.register_schedule_extended_test_jobs
+  Cacio.register_jobs
+    Schedule_extended_test
     [
       (Auto, build_octez_source);
       (Auto, job_build_released Amd64);
       (Auto, job_build_extra_dev Amd64);
-      (Auto, job_build_exp Amd64);
+      (Auto, job_octez_build_exp Amd64);
+      (Auto, job_teztale_build Amd64);
+      (Auto, job_etherlink_build Amd64);
       (Auto, job_build_released Arm64);
       (Auto, job_build_extra_dev Arm64);
-      (Auto, job_build_exp Arm64);
+      (Auto, job_octez_build_exp Arm64);
+      (Auto, job_teztale_build Arm64);
+      (Auto, job_etherlink_build Arm64);
       (Auto, job_build_layer1_profiling `test);
+      (Auto, job_build_static_linux_binaries Arm64 `test);
     ] ;
-  CI.register_master_jobs
+  Cacio.register_jobs
+    Master
     [
       (Manual, job_build_released Arm64);
       (Manual, job_build_extra_dev Arm64);
-      (Manual, job_build_exp Arm64);
+      (Auto, job_octez_build_exp Arm64);
+      (Auto, job_teztale_build Arm64);
+      (Auto, job_etherlink_build Arm64);
+      (Auto, job_build_static_linux_binaries Amd64 `test);
+      (Auto, job_build_static_linux_binaries Arm64 `test);
     ] ;
-  CI.register_octez_monitoring_jobs
+  Cacio.register_jobs
+    Octez_monitoring
     [(Auto, job_build_layer1_profiling `octez_monitoring)] ;
   ()

@@ -132,8 +132,7 @@ let () =
   register
     "before_merging"
     If.(merge_request && not merge_train)
-    ~jobs:
-      (Code_verification.jobs Before_merging @ Cacio.get_before_merging_jobs ())
+    ~jobs:(Code_verification.jobs Before_merging @ Cacio.get_jobs Before_merging)
     ~description:
       "Lints code in merge requests, checks that it compiles and runs tests.\n\n\
        This pipeline is created on each push to a branch with an associated \
@@ -144,7 +143,7 @@ let () =
     "merge_train"
     ~auto_cancel:{on_job_failure = true; on_new_commit = false}
     If.(on_tezos_namespace && merge_request && merge_train)
-    ~jobs:(Code_verification.jobs Merge_train @ Cacio.get_merge_train_jobs ())
+    ~jobs:(Code_verification.jobs Merge_train @ Cacio.get_jobs Merge_train)
     ~description:
       "A merge-train-specific version of 'before_merging'.\n\n\
        This pipeline contains the same set of jobs as 'before_merging' but \
@@ -158,7 +157,7 @@ let () =
   register
     "master_branch"
     If.(on_tezos_namespace && push && on_branch "master")
-    ~jobs:(Master_branch.jobs @ Cacio.get_master_jobs ())
+    ~jobs:(Master_branch.jobs @ Cacio.get_jobs Master)
     ~description:
       "Publishes artifacts (docs, static binaries) from master on each merge.\n\n\
        This pipeline publishes the documentation at tezos.gitlab.io, builds \
@@ -240,7 +239,7 @@ let () =
   register
     "octez_major_release_tag"
     If.(on_tezos_namespace && push && has_tag_match octez_major_release_tag_re)
-    ~jobs:(Release_tag.octez_jobs ~major:true Release_tag)
+    ~jobs:(Release_tag.octez_jobs Major_release_tag)
     ~variables:[("DOCKER_FORCE_BUILD", "true")]
     ~description:
       ("Release tag pipelines for major Octez release.\n\n\
@@ -251,7 +250,7 @@ let () =
   register
     "octez_minor_release_tag"
     If.(on_tezos_namespace && push && has_tag_match octez_minor_release_tag_re)
-    ~jobs:(Release_tag.octez_jobs ~major:false Release_tag)
+    ~jobs:(Release_tag.octez_jobs Minor_release_tag)
     ~variables:[("DOCKER_FORCE_BUILD", "true")]
     ~description:
       ("Release tag pipelines for minor Octez release.\n\n\
@@ -271,7 +270,7 @@ let () =
     "octez_major_release_tag_test"
     If.(
       not_on_tezos_namespace && push && has_tag_match octez_major_release_tag_re)
-    ~jobs:(Release_tag.octez_jobs ~major:true ~test:true Release_tag)
+    ~jobs:(Release_tag.octez_jobs Major_release_tag_test)
     ~description:
       "Dry-run pipeline for 'octez_major_release_tag'.\n\n\
        This pipeline checks that 'octez_major_release_tag' pipelines work as \
@@ -282,7 +281,7 @@ let () =
     "octez_minor_release_tag_test"
     If.(
       not_on_tezos_namespace && push && has_tag_match octez_minor_release_tag_re)
-    ~jobs:(Release_tag.octez_jobs ~major:false ~test:true Release_tag)
+    ~jobs:(Release_tag.octez_jobs Minor_release_tag_test)
     ~description:
       "Dry-run pipeline for 'octez_minor_release_tag'.\n\n\
        This pipeline checks that 'octez_minor_release_tag' pipelines work as \
@@ -293,7 +292,7 @@ let () =
     "octez_beta_release_tag_test"
     If.(
       not_on_tezos_namespace && push && has_tag_match octez_beta_release_tag_re)
-    ~jobs:(Release_tag.octez_jobs ~test:true Beta_release_tag)
+    ~jobs:(Release_tag.octez_jobs Beta_release_tag_test)
     ~description:
       "Dry run pipeline for 'octez_beta_release_tag'.\n\n\
        This pipeline checks that 'octez_beta_release_tag' pipelines work as \
@@ -337,7 +336,7 @@ let () =
   register
     "non_release_tag_test"
     If.(not_on_tezos_namespace && push && has_non_release_tag)
-    ~jobs:(Release_tag.octez_jobs ~test:true Non_release_tag)
+    ~jobs:(Release_tag.octez_jobs Non_release_tag_test)
     ~description:
       "Dry-run pipeline for 'non_release_tag'.\n\n\
        This pipeline checks that 'non_release_tag' pipelines work as intended, \
@@ -360,7 +359,7 @@ let () =
     ~jobs:
       ((Code_verification.jobs Schedule_extended_test
        |> List.map (with_interruptible false))
-      @ Cacio.get_schedule_extended_test_jobs ())
+      @ Cacio.get_jobs Schedule_extended_test)
     ~description:
       "Scheduled, full version of 'before_merging', daily on 'master'.\n\n\
        This pipeline unconditionally executes all jobs in 'before_merging' \
@@ -417,7 +416,7 @@ let () =
      to testing the special options, and there is no reason why at least some tests
      could be run with special options in dedicated jobs in [before_merging] pipelines. *)
   let custom_extended_test_jobs =
-    Cacio.get_custom_extended_test_jobs () @ [job_datadog_pipeline_trace]
+    Cacio.get_jobs Custom_extended_test @ [job_datadog_pipeline_trace]
   in
   register
     "schedule_extended_rpc_test"
@@ -456,7 +455,7 @@ let () =
   register
     "schedule_test_release"
     schedule_test_release
-    ~jobs:(Release_tag.octez_jobs ~test:true Schedule_test)
+    ~jobs:(Release_tag.octez_jobs Scheduled_test_release)
     ~description:
       "Scheduled pipeline that runs a test release pipeline. The jobs are the \
        same as a release pipeline but run in dry-mode." ;
@@ -548,21 +547,15 @@ let () =
     "publish_test_release_page"
     If.(api_release_page && not_on_tezos_namespace)
     ~jobs:
-      ([
-         Tezos_ci.job_datadog_pipeline_trace;
-         Release_tag.job_release_page `test `wait_for_nothing;
-       ]
-      @ Cacio.get_global_test_publish_release_page_jobs ())
+      ([Tezos_ci.job_datadog_pipeline_trace]
+      @ Cacio.get_jobs Test_publish_release_page)
     ~description:"Pipeline that updates and publishes the test release page." ;
   register
     "publish_release_page"
     If.(api_release_page && on_tezos_namespace)
     ~jobs:
-      ([
-         Tezos_ci.job_datadog_pipeline_trace;
-         Release_tag.job_release_page `real `wait_for_nothing;
-       ]
-      @ Cacio.get_global_publish_release_page_jobs ())
+      ([Tezos_ci.job_datadog_pipeline_trace]
+      @ Cacio.get_jobs Publish_release_page)
     ~description:"Pipeline that updates and publishes the release page."
 
 (** {2 Entry point of the generator binary} *)

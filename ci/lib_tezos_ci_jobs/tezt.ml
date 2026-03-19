@@ -53,7 +53,12 @@ let common_needs =
     (Cacio.Artifacts, Kernels.job_build_kernels);
     (Cacio.Artifacts, Build.job_build_released Amd64);
     (Cacio.Artifacts, Build.job_build_extra_dev Amd64);
-    (Cacio.Artifacts, Build.job_build_exp Amd64);
+    (Cacio.Artifacts, Build.job_octez_build_exp Amd64);
+    (Cacio.Artifacts, Build.job_teztale_build Amd64);
+    (* TODO: it should be possible to move all Tezt tests that use Etherlink
+       executables to the [etherlink/] directory,
+       and thus to remove the following dependency. *)
+    (Cacio.Artifacts, Build.job_etherlink_build Amd64);
   ]
 
 (* Note: before the migration to Cacio, some jobs had a job timeout of 60 minutes.
@@ -154,26 +159,21 @@ let job_tezt_static_binaries =
     ~description:
       "Run Tezt tests tagged as cli and not flaky, using static executables."
     ~cpu:Normal
-    ~needs_legacy:
-      [
-        (* The static job should actually be taken from Code_verification,
-           but it is only defined at toplevel in Master_branch.
-           Since we only need the name, this is fine.
-           We did the same in the docs/ci. *)
-        (Artifacts, Master_branch.job_static_x86_64);
-      ]
     ~needs:
       [
         (* No need for kernels for this job. *)
-        (Cacio.Artifacts, Build.job_build_extra_dev Amd64);
-        (Cacio.Artifacts, Build.job_build_exp Amd64);
+        (Artifacts, Build.job_build_static_linux_binaries Amd64 `test);
+        (Artifacts, Build.job_build_extra_dev Amd64);
+        (Artifacts, Build.job_octez_build_exp Amd64);
+        (Artifacts, Build.job_teztale_build Amd64);
+        (Artifacts, Build.job_etherlink_build Amd64);
       ]
     ~test_selection:(tests_tag_selector [Has_tag "cli"; Not (Has_tag "flaky")])
     ~parallel_tests:3
     ~before_script:["mv octez-binaries/x86_64/octez-* ."]
 
 let register () =
-  CI.register_merge_request_jobs
+  Cacio.register_merge_request_jobs
     [
       (Auto, job_tezt `merge_request);
       (Auto, job_tezt_time_sensitive `merge_request);
@@ -183,7 +183,8 @@ let register () =
       (Manual, job_tezt_flaky `merge_request);
       (Auto, job_tezt_static_binaries `merge_request);
     ] ;
-  CI.register_schedule_extended_test_jobs
+  Cacio.register_jobs
+    Schedule_extended_test
     [
       (Auto, job_tezt `scheduled);
       (Auto, job_tezt_time_sensitive `scheduled);
@@ -193,7 +194,8 @@ let register () =
       (Auto, job_tezt_flaky `scheduled);
       (Auto, job_tezt_static_binaries `scheduled);
     ] ;
-  CI.register_custom_extended_test_jobs
+  Cacio.register_jobs
+    Custom_extended_test
     [
       (Auto, job_tezt `scheduled);
       (Auto, job_tezt_time_sensitive `scheduled);

@@ -308,7 +308,9 @@ let tezt_job ?(retry_tests = 1) =
         (Artifacts, job_build_tezt);
         (Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels);
         (Artifacts, Tezos_ci_jobs.Build.job_build_released Amd64);
-        (Artifacts, Tezos_ci_jobs.Build.job_build_exp Amd64);
+        (Artifacts, Tezos_ci_jobs.Build.job_octez_build_exp Amd64);
+        (Artifacts, Tezos_ci_jobs.Build.job_teztale_build Amd64);
+        (Artifacts, Tezos_ci_jobs.Build.job_etherlink_build Amd64);
       ]
     ~retry_tests
 
@@ -428,7 +430,7 @@ let job_docker_promote_to_latest =
 
 let register () =
   let open Runner.Arch in
-  CI.register_merge_request_jobs
+  Cacio.register_merge_request_jobs
     [
       (Manual, job_build_evm_node_static Amd64 Test);
       (Manual, job_build_evm_node_static Arm64 Test);
