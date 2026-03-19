@@ -1,0 +1,8 @@
+(library
+ (name op_compare_model)
+ (wrapped false)
+ (modules op_compare)
+ ; Suppress warnings on the auto-generated extracted file.
+ ; -39: unused rec flag (Rocq emits 'let rec' even for non-recursive defs)
+ ; -26: unused module binding (extracted helper modules may be unused)
+ (flags (:standard -w -26-39)))

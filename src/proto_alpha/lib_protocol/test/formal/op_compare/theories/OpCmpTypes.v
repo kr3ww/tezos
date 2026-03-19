@@ -110,10 +110,11 @@ Inductive operation_weight : Set :=
       Compared by (level, dal_weight). *)
   | OW_dal_entrapment      : Z -> nat -> operation_weight
 
-  (** [OW_vdf_revelation result_bytes proof_bytes]
+  (** [OW_vdf_revelation result_bytes]
       Mirrors [Weight_vdf_revelation].
-      Compared by (result_bytes, proof_bytes) lexicographically. *)
-  | OW_vdf_revelation      : list Z -> list Z -> operation_weight
+      Compared by [result_bytes] only, matching [Seed_repr.compare_vdf_solution]
+      which ignores the proof component. *)
+  | OW_vdf_revelation      : list Z -> operation_weight
 
   (** [OW_seed_nonce level]
       Mirrors [Weight_seed_nonce_revelation].
@@ -163,7 +164,7 @@ Definition pass_of (w : operation_weight) : nat :=
   | OW_double_consensus _ _     => pass_anonymous
   | OW_double_baking _ _ _      => pass_anonymous
   | OW_dal_entrapment _ _       => pass_anonymous
-  | OW_vdf_revelation _ _       => pass_anonymous
+  | OW_vdf_revelation _         => pass_anonymous
   | OW_seed_nonce _             => pass_anonymous
   | OW_activate_account _       => pass_anonymous
   | OW_drain_delegate _         => pass_anonymous

@@ -192,7 +192,7 @@ Definition compare_vote_weight (w1 w2 : operation_weight) : comparison :=
       - double_consensus : (level, round) lex
       - double_baking    : (level, round) lex, then bh_hash_bytes lex
       - dal_entrapment   : (level, dal_weight) lex
-      - vdf_revelation   : (result_bytes, proof_bytes) lex
+      - vdf_revelation   : result_bytes only (proof ignored, matching Seed_repr)
       - seed_nonce       : level
       - activate_account : pkh_bytes lex
       - drain_delegate   : pkh_bytes lex *)
@@ -225,12 +225,12 @@ Definition compare_anonymous_weight (w1 w2 : operation_weight) : comparison :=
   | _, OW_dal_entrapment _ _ => Lt
 
   (* ── VDF revelation vs VDF revelation ────────────────────────── *)
-  | OW_vdf_revelation r1 p1, OW_vdf_revelation r2 p2 =>
-      cmp_lexico (cmp_list_Z r1 r2) (cmp_list_Z p1 p2)
+  | OW_vdf_revelation r1, OW_vdf_revelation r2 =>
+      cmp_list_Z r1 r2
 
   (* ── VDF revelation beats the rest ────────────────────────────── *)
-  | OW_vdf_revelation _ _, _ => Gt
-  | _, OW_vdf_revelation _ _ => Lt
+  | OW_vdf_revelation _, _ => Gt
+  | _, OW_vdf_revelation _ => Lt
 
   (* ── Seed nonce vs Seed nonce ─────────────────────────────────── *)
   | OW_seed_nonce l1, OW_seed_nonce l2 => cmp_Z l1 l2
@@ -266,7 +266,7 @@ Definition compare_anonymous_weight (w1 w2 : operation_weight) : comparison :=
     Then compared by source key hash bytes. *)
 
 Definition effective_gas (gas : Z) : Z :=
-  if gas =? 0 then 1 else gas.
+  if gas <=? 0 then 1 else gas.
 
 Definition compare_manager_weight (w1 w2 : operation_weight) : comparison :=
   match w1, w2 with
@@ -318,7 +318,7 @@ Definition compare_weight (w1 w2 : operation_weight) : comparison :=
       | OW_double_consensus _ _,   _
       | OW_double_baking _ _ _,    _
       | OW_dal_entrapment _ _,     _
-      | OW_vdf_revelation _ _,     _
+      | OW_vdf_revelation _,       _
       | OW_seed_nonce _,           _
       | OW_activate_account _,     _
       | OW_drain_delegate _,       _ => compare_anonymous_weight w1 w2
