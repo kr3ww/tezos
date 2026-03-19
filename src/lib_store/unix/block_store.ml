@@ -1677,6 +1677,7 @@ let merge_stores block_store ~(on_error : tztrace -> unit tzresult Lwt.t)
             return_unit)
       in
       return_unit)
+  |> fun p -> Lwt.finalize (fun () -> p) (fun () -> Lwt.return_unit)
 
 let get_merge_status block_store =
   match block_store.merging_thread with
