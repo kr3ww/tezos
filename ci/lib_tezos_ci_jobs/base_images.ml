@@ -201,7 +201,7 @@ let jobs ?start_job ?(changeset = false) () =
      a native runner. In this case we also must add a merge manifest job.
      *)
   let make_job_base_images ~__POS__ ?(matrix = []) ~image_name
-      ?(distribution = image_name) ?(base_name = Upstream image_name)
+      ?(base_name = Upstream image_name)
       ?(changes = Changeset.make []) ?(compilation = Emulated) ?(variables = [])
       ?dependencies dockerfile =
     let script =
@@ -237,7 +237,7 @@ let jobs ?start_job ?(changeset = false) () =
     let emulated = tags = [] in
     let variables =
       [
-        ("DISTRIBUTION", distribution);
+        ("DISTRIBUTION", image_name);
         (* if the base name is passed explicitely, then we assume is a
            fully qualified image, otherwise we add the release component
            to the image name *)
@@ -466,7 +466,6 @@ let jobs ?start_job ?(changeset = false) () =
     make_job_base_images
       ~__POS__
       ~image_name:"jsonnet"
-      ~distribution:"jsnet"
       ~base_name:(Pipeline_dep "debian")
       ~dependencies:(Dependent [Job job_debian_based_images])
       ~matrix:[("RELEASE", ["trixie"])]
