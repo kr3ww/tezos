@@ -465,7 +465,7 @@ let jobs ?start_job ?(changeset = false) () =
   let job_jsonnet_base_images =
     make_job_base_images
       ~__POS__
-      ~image_name:"jsonnet"
+      ~image_name:"debian-jsonnet"
       ~base_name:(Pipeline_dep "debian")
       ~dependencies:(Dependent [Job job_debian_based_images])
       ~matrix:[("RELEASE", ["trixie"])]
