@@ -472,8 +472,10 @@ let jobs ?start_job ?(changeset = false) () =
       ~base_name:(Pipeline_dep "debian")
       ~dependencies:(Dependent [Job job_debian_based_images])
       ~matrix:Distribution.(release_matrix Debian)
-      ~compilation:Amd64_only
-      ~changes:(Changeset.make (Files.debian_build @ Files.debian_base))
+      ~compilation:Native
+      ~changes:
+        (Changeset.make
+           (Files.debian_build @ Files.debian_base @ Files.debian_build_merge))
       "images/base-images/Dockerfile.debian-build"
   in
   let job_ubuntu_build_base_images =

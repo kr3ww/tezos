@@ -865,7 +865,7 @@ images.debian-build:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: build
   tags:
-  - gcp_very_high_cpu
+  - $TAGS
   rules:
   - changes:
     - images/base-images/Dockerfile.debian
@@ -875,6 +875,7 @@ images.debian-build:
     - images/scripts/install_opam_static.sh
     - images/scripts/install_sccache_static.sh
     - scripts/ci/build-base-images.sh
+    - scripts/ci/docker-merge-base-images.sh
     - scripts/kiss-fetch.sh
     - scripts/kiss-logs.sh
     - scripts/version.sh
@@ -899,13 +900,16 @@ images.debian-build:
     DOCKER_VERSION: 24.0.7
     DISTRIBUTION: debian-build
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
-    PLATFORM: linux/amd64
+    PLATFORM: ""
   parallel:
     matrix:
     - RELEASE:
       - unstable
       - bookworm
       - trixie
+      TAGS:
+      - gcp_very_high_cpu
+      - gcp_arm64
 
 images.ubuntu-build:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
