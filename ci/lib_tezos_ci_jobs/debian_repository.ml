@@ -53,8 +53,8 @@ let build_dependency_image =
   Image.mk_external
     ~image_path:
       (sf
-         "${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-%s"
-         Tezos_ci.Images.Base_images.debian_version)
+         "${GCP_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-%s"
+         "8199-build-distro-use")
 
 let make_job_build_packages ~__POS__ ?(limit_dune_build_jobs = false) ~name
     ~matrix ~distribution ~script ~dependencies ?(manual = false) () =

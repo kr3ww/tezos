@@ -370,7 +370,7 @@ trigger:octez_monitoring:
     strategy: depend
 
 oc.build-debian:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-88cab62c
+  image: ${GCP_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-8199-build-distro-use
   stage: build
   tags:
   - $TAGS
@@ -411,7 +411,7 @@ oc.build-debian:
       - gcp_arm64
 
 oc.build-data_packages:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-88cab62c
+  image: ${GCP_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-8199-build-distro-use
   stage: build
   tags:
   - $TAGS
@@ -469,7 +469,7 @@ apt_repo_debian:
   retry: 0
 
 oc.build-ubuntu:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-master-88cab62c
+  image: ${GCP_REGISTRY}/tezos/tezos/$DISTRIBUTION-build:$RELEASE-8199-build-distro-use
   stage: build
   tags:
   - $TAGS
