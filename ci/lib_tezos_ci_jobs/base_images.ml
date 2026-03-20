@@ -514,6 +514,29 @@ let jobs ?start_job ?(changeset = false) () =
            (Files.debian_build @ Files.debian_base @ Files.debian_build_merge))
       "images/base-images/Dockerfile.debian-build"
   in
+  let job_ubuntu_build_base_images_merge =
+    job_docker_authenticated
+      ~__POS__
+      ~name:"images.ubuntu-build.merge"
+      ~stage:Stages.build
+      ~dependencies:(Dependent [Job job_ubuntu_build_base_images])
+      ~rules:
+        (if changeset then
+           [
+             job_rule
+               ~changes:
+                 (Changeset.encode
+                    (Changeset.make
+                       (Files.debian_build_merge @ Files.debian_build
+                      @ Files.debian_base)))
+               ~when_:On_success
+               ();
+           ]
+         else [job_rule ~when_:Always ()])
+      ~parallel:(Matrix [Distribution.(release_matrix Ubuntu)])
+      ~variables:[("IMAGE_NAME", "${GCP_REGISTRY}/tezos/tezos/ubuntu-build")]
+      ["scripts/ci/docker-merge-base-images.sh"]
+  in
   let job_debian_systemd_base_images =
     make_job_base_images
       ~__POS__
@@ -548,6 +571,7 @@ let jobs ?start_job ?(changeset = false) () =
     job_debian_build_base_images;
     job_debian_build_base_images_merge;
     job_ubuntu_build_base_images;
+    job_ubuntu_build_base_images_merge;
     job_debian_systemd_base_images;
     job_ubuntu_systemd_base_images;
     job_ci_release_based_images;
