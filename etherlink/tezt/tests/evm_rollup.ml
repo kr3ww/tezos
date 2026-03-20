@@ -3053,6 +3053,208 @@ let test_kernel_upgrade_via_kernel_security_governance =
   in
   unit
 
+let test_kernel_upgrade_activates_michelson_runtime =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["migration"; "upgrade"; "kernel_governance"; "michelson_runtime"]
+    ~uses:(fun _protocol ->
+      [
+        Constant.octez_smart_rollup_node;
+        Constant.octez_evm_node;
+        Constant.smart_rollup_installer;
+        Constant.WASM.evm_kernel;
+      ])
+    ~title:"Kernel upgrade activates the Michelson runtime"
+  @@ fun protocol ->
+  let admin = Constant.bootstrap1 in
+  let setup_mode =
+    Setup_sequencer
+      {
+        return_sequencer = true;
+        time_between_blocks = Some Nothing;
+        sequencer = admin;
+        max_blueprints_ahead = None;
+        genesis_timestamp = None;
+      }
+  in
+  let* common_setup, mode =
+    setup_evm_kernel
+      ~with_administrator:true
+      ~admin:(Some admin)
+      ~setup_mode
+      protocol
+  in
+  let {
+    client;
+    sc_rollup_node;
+    sc_rollup_address;
+    produce_block;
+    l1_contracts;
+    _;
+  } : common_setup =
+    common_setup
+  in
+  let l1_contracts = Option.get l1_contracts in
+  let evm_node =
+    match mode with Sequencer {evm_node} -> evm_node | Proxy -> assert false
+  in
+  (* Confirm genesis before sending the upgrade governance message.
+     Without this, the upgrade message could be processed by the rollup
+     before the genesis blueprint, causing the upgrade to trigger during
+     genesis block production. The sequencer computes genesis without the
+     upgrade active, but the rollup would compute it with the upgrade
+     active, leading to a genesis hash divergence. *)
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node () in
+  (* Produce a few EVM blocks before the upgrade to exercise the case where
+     the observer is initialised from a state that already has pre-upgrade
+     blocks (i.e. blocks that were never served by the Tezlink RPC). *)
+  let* _ = produce_block () in
+  let* _ = produce_block () in
+  let* _ = produce_block () in
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node () in
+  (* Prepare an installer that sets the Tezos runtime feature flag.
+     The upgrade mechanism uses upgrade_reveal_flow which directly installs the
+     kernel at the given root hash. To have the installer process the Set
+     instruction, we must:
+     1. Create the installer WASM with the config (saved as .wasm for raw bytes).
+     2. Store the installer WASM itself as preimages to get its root hash.
+     3. Use the installer's root hash in the upgrade payload, so the upgrade
+        downloads and runs the installer, which then writes the feature flag
+        and installs the target kernel. *)
+  let preimages_dir = Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0" in
+  let config =
+    Sc_rollup_helpers.Installer_kernel_config.
+      [
+        Set
+          {value = "01"; to_ = Tezosx_runtime.feature_flag Tezosx_runtime.Tezos};
+      ]
+  in
+  (* Step 1: create installer WASM with config; save as .wasm (raw bytes). *)
+  let installer_wasm_path = Temp.file "installer.wasm" in
+  let* _ =
+    Sc_rollup_helpers.prepare_installer_kernel_with_arbitrary_file
+      ~output:installer_wasm_path
+      ~preimages_dir
+      ~config:(`Config config)
+      (Uses.path Constant.WASM.evm_kernel)
+  in
+  (* Step 2: store the installer WASM as preimages; root_hash is the installer's
+     preimage hash. *)
+  let* {root_hash = installer_root_hash; _} =
+    Sc_rollup_helpers.prepare_installer_kernel_with_arbitrary_file
+      ~preimages_dir
+      installer_wasm_path
+  in
+  let* payload =
+    Evm_node.upgrade_payload
+      ~root_hash:installer_root_hash
+      ~activation_timestamp:"0"
+  in
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:admin.public_key_hash
+      ~receiver:l1_contracts.kernel_governance
+      ~arg:(sf {|Pair "%s" 0x%s|} sc_rollup_address payload)
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () =
+    repeat 3 (fun () ->
+        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+        unit)
+  in
+  let* _ = produce_block () in
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node () in
+  (* Verify the feature flag is present in durable storage. *)
+  let* flag_value =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind
+         ~operation:Sc_rollup_rpc.Value
+         ~key:(Tezosx_runtime.feature_flag Tezosx_runtime.Tezos)
+         ()
+  in
+  Check.((flag_value <> None) (option string))
+    ~error_msg:
+      "Michelson runtime feature flag should be set after kernel upgrade" ;
+  (* Advance the rollup node's finalized pointer past block 4.
+     [init_from_rollup_node_data_dir] copies the state at the FINALIZED L2
+     block (rollup uses block_finality_time = 2, so the finalized block is
+     2 L1 levels behind the current head).  After [bake_until_sync] block 4
+     is *confirmed* but not yet *finalized*.  Baking 2 extra L1 blocks makes
+     the rollup advance its finalized pointer to block 4, so the observer
+     initialises from block 4's state (with the Michelson runtime flag set). *)
+  let* () =
+    repeat 2 (fun () ->
+        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+        unit)
+  in
+  (* The /tezlink RPC directory is registered once at EVM node startup based on
+     the runtime feature flags in durable storage at that time. Start a fresh
+     observer after the upgrade by initialising it from the rollup node's
+     current Irmin state (which already has the Michelson runtime flag set),
+     so it registers the /tezlink endpoint from the start. *)
+  let observer =
+    Evm_node.create
+      ~node_setup:
+        (Evm_node.make_setup
+           ~preimages_dir:(Evm_node.preimages_dir evm_node)
+           ())
+      ~mode:
+        (Evm_node.Observer
+           {
+             rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
+             evm_node_endpoint = Evm_node.endpoint evm_node;
+           })
+      ()
+  in
+  let* () = Process.check @@ Evm_node.spawn_init_config observer in
+  let* () = Evm_node.init_from_rollup_node_data_dir observer sc_rollup_node in
+  let* () = Evm_node.run ~end_test_on_failure:true observer in
+  let* () = Evm_node.wait_for_drift_monitor_ready observer in
+  (* Produce 3 EVM blocks on the sequencer while the observer catches up, then
+     wait until the observer has applied the last of those blocks. *)
+  let wait_applied = Evm_node.wait_for_blueprint_applied observer 7 in
+  let* _ = produce_block () in
+  let* _ = produce_block () in
+  let* _ = produce_block () in
+  let* () = wait_applied in
+  (* Query the /tezlink/chains/main/blocks/head/header endpoint directly via
+     curl. The octez-client probes /protocols before any RPC call, which is
+     not registered on the tezlink sub-API, so we bypass it with a raw GET. *)
+  let* header_str =
+    Curl.get_raw
+      ~name:(sf "curl#%s" (Evm_node.name observer))
+      (Evm_node.endpoint observer ^ "/tezlink/chains/main/blocks/head/header")
+    |> Runnable.run
+  in
+  let header = JSON.parse ~origin:"tezlink_block_header" header_str in
+  let level = JSON.(header |-> "level" |> as_int) in
+  Check.((level = 7) int)
+    ~error_msg:
+      "Expected Michelson runtime block level to be %L after the upgrade and 3 \
+       blocks, got %R" ;
+  let show_block_header i =
+    let* header_str =
+      Curl.get_raw
+        ~name:(sf "curl#%s" (Evm_node.name observer))
+        (Evm_node.endpoint observer
+        ^ sf "/tezlink/chains/main/blocks/%d/header" i)
+      |> Runnable.run
+    in
+    Printf.printf "%s\n%!" header_str ;
+    unit
+  in
+  let rec show_block_headers i =
+    if i > level then unit
+    else
+      let* () = show_block_header i in
+      show_block_headers (i + 1)
+  in
+  let* () = show_block_headers 0 in
+  unit
+
 let test_sequencer_and_kernel_upgrade_via_kernel_admin =
   Protocol.register_test
     ~__FILE__
@@ -6287,6 +6489,7 @@ let register_evm_node ~protocols =
   test_kernel_upgrade_version_change protocols ;
   test_kernel_upgrade_via_governance protocols ;
   test_kernel_upgrade_via_kernel_security_governance protocols ;
+  test_kernel_upgrade_activates_michelson_runtime protocols ;
   test_sequencer_and_kernel_upgrade_via_kernel_admin protocols ;
   test_rpc_sendRawTransaction protocols ;
   test_cannot_prepayed_with_delay_leads_to_no_injection protocols ;
