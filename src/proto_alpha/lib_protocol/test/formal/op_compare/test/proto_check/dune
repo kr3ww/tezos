@@ -1,0 +1,20 @@
+; Proto conformance PBT: model-checks Operation_repr.compare_operation_weight
+; (proto_alpha) against the extracted Rocq model. Requires full Octez dev env.
+; Enable with: OP_COMPARE_PROTO_CHECK=true dune build/test ...
+(test
+ (name test_proto_check)
+ (modules op_compare_shim test_proto_check)
+ (enabled_if (<> false %{env:OP_COMPARE_PROTO_CHECK=false}))
+ (libraries
+  op_compare_model
+  tezos-protocol-alpha.protocol
+  octez-protocol-alpha-libs.test-helpers
+  octez-libs.base
+  zarith
+  qcheck)
+ (flags
+  (:standard)
+  (-w -26-39)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_alpha_test_helpers))

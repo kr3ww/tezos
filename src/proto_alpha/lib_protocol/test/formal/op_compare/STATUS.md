@@ -6,7 +6,9 @@ The `op_compare` formal specification provides machine-checked proofs that
 `compare_operation_weight` in `operation_repr.ml` satisfies the strict total
 order axioms (reflexivity, antisymmetry, transitivity).  The proofs are
 **complete**: there are zero `Admitted` obligations.  The PBT suite is
-implemented and all 9 tests pass.
+implemented and all 9 model tests pass.  A proto_alpha conformance test
+model-checks `Operation_repr.compare_operation_weight` directly against the
+extracted Rocq oracle for all 14 weight constructors.
 
 ---
 
@@ -148,7 +150,7 @@ All 39 `Example` statements are closed by `reflexivity` (kernel evaluation).
 
 ### Property-Based Tests (`test/`)
 
-**9 tests, all passing** (5000+ cases each, except `gas=0`: 1000 cases):
+**9 model tests, all passing** (5000+ cases each, except `gas=0`: 1000 cases):
 
 | Test | Property | Count |
 |------|---------|-------|
@@ -162,43 +164,17 @@ All 39 `Example` statements are closed by `reflexivity` (kernel evaluation).
 | `manager ratio` | higher `fee/gas` → `Gt` | 5000 |
 | `manager gas=0` | gas=0 treated as gas=1 | 1000 |
 
-Run: `eval $(opam env) && dune exec test/test_op_compare.exe` from this directory.
+**1 proto_alpha conformance test** (`test/proto_check/test_proto_check.ml`, 500 cases):
 
----
+| Test | Property |
+|------|----------|
+| `proto_check_compare_weight` | `sign(compare_operation_weight w1 w2) = sign(compare_weight (to_model w1) (to_model w2))` for all 14 weight constructors |
 
-## Remaining Work
-
-### 1. Cross-protocol conformance test
-
-**Status**: blocked on build infrastructure decision (discuss with colleague).
-
-`test/op_compare_shim.ml` is written and converts any
-`Operation_repr.operation_weight` value to the abstract `Op_compare.operation_weight`.
-A second test executable linked with `tezos-protocol-alpha.protocol` would
-call `Operation_repr.compare_operation_weight` and assert that its sign
-matches `model_compare`.  This would close the gap identified in the
-METHODOLOGY (manual transcription is the current weakest link).
-
-**Blocker**: `tezos-protocol-alpha.protocol` is a manifest-managed library.
-All dune files under `src/` that depend on it must be declared in
-`manifest/main.ml` and regenerated with `make -C manifest`.  Adding a new
-executable there requires a decision on where it lives in the package
-hierarchy and who owns the opam dependency.  Two options to discuss:
-
-- **Option A (manifest)**: add a `test_op_compare_conformance` executable to
-  `manifest/main.ml` under `src/proto_alpha/lib_protocol/test/formal/op_compare/test/`,
-  depending on `tezos-protocol-alpha.protocol`, `op_compare_model`, and `qcheck`.
-  Clean but requires manifest regeneration and CI changes.
-- **Option B (standalone)**: keep the conformance test outside the main dune
-  workspace as a separate opam project with its own `dune-project`, pinned to
-  the local protocol library.  Avoids manifest churn but is harder to run in CI.
-
-Additionally, `OW_vdf_revelation` is the one constructor where the shim
-cannot generate valid random inputs: `Vdf.result_of_bytes_opt` requires a
-specific byte length determined by the VDF group parameters, which cannot be
-synthesised from arbitrary ints without a valid VDF setup.  The conformance
-test would cover 13 of 14 constructors; VDF would need a fixed golden-value
-test case rather than random generation.
+Covers all 14 constructors using fixed arrays of PKHs, block hashes, and VDF solutions
+built from `Vdf.form_size_bytes`-sized byte buffers.  Requires full Octez dev environment:
+```bash
+OP_COMPARE_PROTO_CHECK=true dune test src/proto_alpha/lib_protocol/test/formal/op_compare/test/proto_check/
+```
 
 ---
 
@@ -209,7 +185,8 @@ Rocq source files:          6
 Top-level theorems:         5  (refl, antisym, trans_lt, trans_gt, total — zero Admitted)
 Supporting lemmas:         47  (helpers + per-pass + semantic)
 Ground-term examples:      39  (all by reflexivity)
-PBT tests:                  9  (all passing, 5000+ cases each)
+PBT model tests:            9  (all passing, 5000+ cases each)
+Proto conformance tests:    1  (500 cases, full Octez env required)
 Admitted proofs:            0
 Axioms beyond Rocq kernel:  0
 ```

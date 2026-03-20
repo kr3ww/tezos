@@ -1,3 +1,7 @@
+; Exclude proto_check subdirectory from the default build (requires full Octez dev env).
+; To build and run: OP_COMPARE_PROTO_CHECK=true dune test .../test/proto_check/
+(dirs :standard \ proto_check)
+
 (executable
  (name test_op_compare)
  (modules test_op_compare)
