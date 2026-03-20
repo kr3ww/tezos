@@ -48,6 +48,10 @@ RUN . /root/tezos/scripts/version.sh && \
     ./rustup-init.sh --profile minimal \
       --default-toolchain "$recommended_rust_version" -y
 
+# Set KISSCACHE before install scripts so kiss-fetch.sh can use the
+# cluster proxy instead of falling back to direct downloads.
+ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
+
 # opam_version set in scripts/version.sh
 #hadolint ignore=SC2154
 RUN /tmp/install_sccache_static.sh && \
@@ -70,7 +74,6 @@ COPY --link opam /root/tezos/
 
 WORKDIR /root/tezos
 
-ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
 ENV OPAMFETCH="/tmp/kiss-fetch.sh"
 
 #hadolint ignore=SC2154, SC1091
