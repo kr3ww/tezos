@@ -1,0 +1,4 @@
+(library
+ (name token_model)
+ (wrapped false)
+ (flags (:standard -w -26-39)))

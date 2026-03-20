@@ -1,0 +1,10 @@
+; Exclude proto_check subdirectory from the default build (requires full Octez dev env).
+; To build and run: TOKEN_PROTO_CHECK=true dune test src/.../pbt/proto_check/
+(dirs :standard \ proto_check)
+
+; Pure-model PBT: runs in any environment with token_model and qcheck.
+(test
+ (name test_token_model)
+ (libraries token_model qcheck))
+
+

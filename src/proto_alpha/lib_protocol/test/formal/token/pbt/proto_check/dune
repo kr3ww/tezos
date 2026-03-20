@@ -1,0 +1,18 @@
+; Proto conformance PBT: model-checks Token.transfer (proto_alpha) against
+; the extracted Rocq model. Requires full Octez dev environment.
+; Enable with: TOKEN_PROTO_CHECK=true dune build/test ...
+(test
+ (name test_proto_check)
+ (enabled_if (<> false %{env:TOKEN_PROTO_CHECK=false}))
+ (libraries
+  token_model
+  tezos-protocol-alpha.protocol
+  octez-protocol-alpha-libs.test-helpers
+  octez-libs.base
+  qcheck)
+ (flags
+  (:standard)
+  (-w -26-39)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_alpha_test_helpers))
