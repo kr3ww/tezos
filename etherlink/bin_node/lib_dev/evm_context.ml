@@ -2988,6 +2988,31 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
       (Evm_state.read evm_state)
       ~full_transaction_object:true
   in
+  (* If the Tezos runtime is active, also read the Tezos block produced
+     alongside the EVM block.  When initialising from the rollup node the
+     observer does not re-execute the initialisation block, so this is the
+     only opportunity to populate the [tez_block] column for it.  Without
+     this, any Tezos RPC query for the initialisation block would fail with
+     a caqti NULL error (the [tez_block] column would be NULL while the RPC
+     path tries to decode it as a non-nullable value).
+     The block already carries the predecessor computed by the kernel: the
+     hash of the previous Tezos block, or the Tezos genesis block hash if
+     this is the first Tezos block ever produced (making it act as the
+     Michelson runtime genesis from the observer's perspective). *)
+  let* tez_block =
+    let* runtimes = Durable_storage.list_runtimes (Evm_state.read evm_state) in
+    if List.mem ~equal:( = ) Tezosx.Tezos runtimes then
+      let* tez_block =
+        Evm_state.retrieve_block_at_root
+          ~chain_family:Michelson
+          ~root:Durable_storage_path.tezosx_tezos_blocks_root
+          evm_state
+      in
+      match tez_block with
+      | Some (Tez block) -> return_some block
+      | _ -> return_none
+    else return_none
+  in
   (* Init the store *)
   let* store =
     Evm_store.init ~chain_family:L2_types.EVM ~data_dir ~perm:Read_write ()
@@ -2997,7 +3022,22 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
       use store @@ fun conn ->
       Context_hashes.store conn (Qty current_blueprint_number) checkpoint)
   in
-  Evm_store.(use store @@ fun conn -> Blocks.store conn block)
+  (* When the observer is initialised from the rollup node and the Tezos
+     runtime has just activated, the initialisation block is the Michelson
+     runtime genesis: its predecessor ([genesis_parent_hash]) does not
+     correspond to any block in the store.  Make it self-referential
+     (parent_hash = own hash) so that it behaves as a proper genesis block,
+     matching the Tezos convention where the genesis block is its own
+     predecessor. *)
+  let tez_block =
+    match tez_block with
+    | Some tez_block
+      when tez_block.L2_types.Tezos_block.parent_hash
+           = L2_types.Tezos_block.genesis_parent_hash ->
+        Some {tez_block with L2_types.Tezos_block.parent_hash = tez_block.hash}
+    | _ -> tez_block
+  in
+  Evm_store.(use store @@ fun conn -> Blocks.store ?tez_block conn block)
 
 let reset = State.reset
 
