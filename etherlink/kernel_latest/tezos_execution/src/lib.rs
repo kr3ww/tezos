@@ -799,6 +799,57 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
     // Dump big_map allocation, starting with empty big_maps
     mir::ast::big_map::dump_big_map_updates(ctx, &[], &mut big_maps, false)
         .map_err(|err| OriginationError::MirBigMapAllocation(err.to_string()))?;
+
+    // Handle sapling states: allocate IDs and initialize durable storage
+    let mut sapling_states = vec![];
+    storage.view_sapling_states_mut(&mut sapling_states);
+    for state in sapling_states {
+        if state.id.is_none() {
+            // Allocate a permanent ID from the global counter
+            let next_id_path = context::sapling::next_id_path(ctx.context)
+                .map_err(|_| OriginationError::CantInitContract)?;
+            let current_id: i64 = ctx
+                .host
+                .store_read_all(&next_id_path)
+                .ok()
+                .and_then(|bytes| bytes.try_into().ok())
+                .map(u64::from_be_bytes)
+                .unwrap_or(0) as i64;
+            ctx.host
+                .store_write_all(&next_id_path, &((current_id + 1) as u64).to_be_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            // Initialize sapling state metadata in durable storage
+            let memo_size_path = context::sapling::memo_size_path(ctx.context, current_id)
+                .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&memo_size_path, &(state.memo_size as u64).to_be_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            let tree_size_path = context::sapling::tree_size_path(ctx.context, current_id)
+                .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&tree_size_path, &0u64.to_be_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            let nf_size_path =
+                context::sapling::nullifiers_size_path(ctx.context, current_id)
+                    .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&nf_size_path, &0u64.to_be_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            let roots_pos_path = context::sapling::roots_pos_path(ctx.context, current_id)
+                .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&roots_pos_path, &0u64.to_be_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            // Set the ID in the TypedValue so into_micheline serializes it correctly
+            state.id = Some(mir::ast::big_map::BigMapId::from(current_id));
+        }
+    }
+
     let storage = storage
         .into_micheline_optimized_legacy(&parser.arena)
         .encode();

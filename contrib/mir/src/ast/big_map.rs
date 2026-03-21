@@ -723,6 +723,35 @@ impl<'a> TypedValue<'a> {
             }
         });
     }
+
+    /// Traverses a `TypedValue` and collects mutable references to all
+    /// `SaplingState` values inside it.
+    pub fn view_sapling_states_mut<'b>(
+        &'b mut self,
+        out: &mut Vec<&'b mut crate::ast::SaplingState>,
+    ) {
+        use crate::ast::Or::*;
+        use TypedValue::*;
+        match self {
+            SaplingState(s) => out.push(s),
+            Pair(l, r) => {
+                Rc::make_mut(l).view_sapling_states_mut(out);
+                Rc::make_mut(r).view_sapling_states_mut(out);
+            }
+            Or(p) => match p {
+                Left(l) => Rc::make_mut(l).view_sapling_states_mut(out),
+                Right(r) => Rc::make_mut(r).view_sapling_states_mut(out),
+            },
+            Option(Some(v)) => Rc::make_mut(v).view_sapling_states_mut(out),
+            List(l) => {
+                for item in l.iter_mut() {
+                    Rc::make_mut(item).view_sapling_states_mut(out);
+                }
+            }
+            // All other types cannot contain sapling_state
+            _ => {}
+        }
+    }
 }
 
 /// Given big map IDs before contract execution and big maps after the
