@@ -62,6 +62,19 @@ pub struct Ticket<'a> {
     pub amount: BigUint,
 }
 
+/// Representation for values of the Michelson `sapling_state` type.
+/// The actual Merkle tree, nullifiers, and roots live in durable storage
+/// behind the SaplingBackend trait. This struct only holds the lazy storage
+/// ID and the memo_size.
+#[derive(Debug, Clone, Eq, PartialEq)]
+pub struct SaplingState {
+    /// Lazy storage ID. None = not yet allocated (fresh from SAPLING_EMPTY_STATE).
+    /// Negative = temporary. Positive = permanent.
+    pub id: Option<big_map::BigMapId>,
+    /// Memo size for this state. Immutable after creation.
+    pub memo_size: u16,
+}
+
 /// Representation for a Michelson type. Used primarily in the typechecker. Note
 /// this representation doesn't store annotations, as annotations are mostly
 /// deprecated and ingored. For entrypoints, see
@@ -97,6 +110,10 @@ pub enum Type {
     Lambda(Rc<(Type, Type)>),
     Ticket(Rc<Type>),
     Timestamp,
+    /// Sapling state with a given memo size.
+    SaplingState(u16),
+    /// Sapling transaction with a given memo size.
+    SaplingTransaction(u16),
     #[cfg(feature = "bls")]
     Bls12381Fr,
     #[cfg(feature = "bls")]
@@ -112,7 +129,8 @@ impl Type {
         use Type::*;
         match self {
             Nat | Int | Bool | Mutez | String | Unit | Never | Operation | Address | ChainId
-            | Bytes | Key | Signature | KeyHash | Timestamp => 1,
+            | Bytes | Key | Signature | KeyHash | Timestamp
+            | SaplingState(_) | SaplingTransaction(_) => 1,
 
             #[cfg(feature = "bls")]
             Bls12381Fr | Bls12381G1 | Bls12381G2 => 1,
@@ -233,6 +251,8 @@ impl<'a> IntoMicheline<'a> for &'_ Type {
             Bls12381G1 => Micheline::prim0(Prim::bls12_381_g1),
             #[cfg(feature = "bls")]
             Bls12381G2 => Micheline::prim0(Prim::bls12_381_g2),
+            SaplingState(ms) => Micheline::prim1(arena, Prim::sapling_state, Micheline::Int((*ms as i64).into())),
+            SaplingTransaction(ms) => Micheline::prim1(arena, Prim::sapling_transaction, Micheline::Int((*ms as i64).into())),
 
             Option(x) => Micheline::prim1(
                 arena,
@@ -333,6 +353,9 @@ pub enum TypedValue<'a> {
     Operation(Box<OperationInfo<'a>>),
     Ticket(Box<Ticket<'a>>),
     Timestamp(BigInt),
+    /// Sapling state. Contains a lazy storage ID (like BigMap).
+    /// The actual state (tree, nullifiers, roots) lives in durable storage.
+    SaplingState(Box<SaplingState>),
     #[cfg(feature = "bls")]
     Bls12381Fr(bls::Fr),
     // G1 and G2 are a bit too large to lug them about on-stack
@@ -407,6 +430,10 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
             TV::KeyHash(s) => V::Bytes(s.to_bytes().unwrap()),
             TV::Timestamp(s) => V::Int(s),
             TV::Contract(x) => go(TV::Address(x)),
+            TV::SaplingState(s) => match s.id {
+                Some(ref id) => V::Int(id.value.clone().into()),
+                None => V::Seq(&[]), // empty state = empty sequence
+            },
             TV::Operation(operation_info) => match operation_info.operation {
                 Operation::TransferTokens(tt) => Micheline::prim3(
                     arena,
@@ -1000,6 +1027,8 @@ pub mod test_strategies {
             T::Operation => panic!("Cannot generate typed value for operation"),
             T::Lambda(_) => panic!("Cannot generate typed value for lambda"),
             T::Never =>  panic!("Cannot generate typed value for never"),
+            T::SaplingState(_) => panic!("Cannot generate typed value for sapling_state"),
+            T::SaplingTransaction(_) => panic!("Cannot generate typed value for sapling_transaction"),
             // NOTE: if you append clauses here, you likely need to update other generators too
         }
     }

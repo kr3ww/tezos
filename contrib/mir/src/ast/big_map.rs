@@ -666,6 +666,7 @@ impl<'a> TypedValue<'a> {
             Bls12381G1(_) => {}
             #[cfg(feature = "bls")]
             Bls12381G2(_) => {}
+            SaplingState(_) => {}
             Pair(l, r) => {
                 Rc::make_mut(l).collect_big_maps(put_res);
                 Rc::make_mut(r).collect_big_maps(put_res);

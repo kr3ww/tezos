@@ -125,6 +125,34 @@ impl Type {
                 | TypeProperty::ViewOutput
                 | TypeProperty::ViewInput => p.1.ensure_prop(gas, prop)?,
             },
+            // sapling_state: dupable, storable, passable (with lazy storage transfer).
+            // NOT: comparable, packable, pushable, big_map_value, view_output, view_input.
+            SaplingState(_) => match prop {
+                TypeProperty::Comparable
+                | TypeProperty::BigMapValue
+                | TypeProperty::Packable
+                | TypeProperty::Pushable
+                | TypeProperty::ViewOutput
+                | TypeProperty::ViewInput => return invalid_type_prop(),
+                #[cfg(feature = "allow_lazy_storage_transfer")]
+                TypeProperty::Passable => (),
+                #[cfg(not(feature = "allow_lazy_storage_transfer"))]
+                TypeProperty::Passable => return invalid_type_prop(),
+                TypeProperty::Duplicable | TypeProperty::Storable => (),
+            },
+            // sapling_transaction: dupable, passable, packable.
+            // NOT: comparable, storable, pushable, big_map_value.
+            SaplingTransaction(_) => match prop {
+                TypeProperty::Comparable
+                | TypeProperty::Storable
+                | TypeProperty::Pushable
+                | TypeProperty::BigMapValue => return invalid_type_prop(),
+                TypeProperty::Passable
+                | TypeProperty::Duplicable
+                | TypeProperty::Packable
+                | TypeProperty::ViewOutput
+                | TypeProperty::ViewInput => (),
+            },
             BigMap(p) => match prop {
                 TypeProperty::Comparable
                 | TypeProperty::BigMapValue
