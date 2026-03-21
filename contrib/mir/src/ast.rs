@@ -13,6 +13,7 @@ pub mod micheline;
 pub mod michelson_address;
 pub mod michelson_lambda;
 pub mod michelson_list;
+pub mod sapling;
 pub mod michelson_operation;
 pub mod or;
 pub mod overloads;
