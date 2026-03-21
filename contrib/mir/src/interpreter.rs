@@ -1933,6 +1933,21 @@ fn interpret_one<'a>(
                 stack.push(V::Option(None));
             }
         }
+
+        I::SaplingEmptyState(memo_size) => {
+            stack.push(V::SaplingState(Box::new(crate::ast::SaplingState {
+                id: None,
+                memo_size: *memo_size,
+            })));
+        }
+
+        I::SaplingVerifyUpdate => {
+            // Stub: always return None (verification not implemented yet).
+            // Phase 3 will wire this to the real validator + SaplingBackend.
+            let _tx = stack.pop().unwrap_or_else(|| unreachable_state());
+            let _state = stack.pop().unwrap_or_else(|| unreachable_state());
+            stack.push(V::Option(None));
+        }
     }
     Ok(())
 }

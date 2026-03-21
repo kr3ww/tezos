@@ -720,6 +720,10 @@ pub enum Instruction<'a> {
         name: String,
         return_type: Type,
     },
+    /// `SAPLING_EMPTY_STATE n` — push an empty sapling_state with memo_size n.
+    SaplingEmptyState(u16),
+    /// `SAPLING_VERIFY_UPDATE` — verify a sapling transaction against a state.
+    SaplingVerifyUpdate,
 }
 
 /// An untyped view, as it appears in a script

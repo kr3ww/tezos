@@ -643,6 +643,22 @@ fn parse_ty_with_entrypoints<'a>(
         #[cfg(feature = "bls")]
         App(bls12_381_g2, ..) => unexpected()?,
 
+        App(sapling_state, [Micheline::Int(ms)], _) => {
+            let ms: u16 = ms.try_into().map_err(|_| TcError::UnexpectedMicheline(
+                format!("expected a positive 16-bit integer for sapling_state memo_size, got {ms}")
+            ))?;
+            Type::SaplingState(ms)
+        }
+        App(sapling_state, ..) => unexpected()?,
+
+        App(sapling_transaction, [Micheline::Int(ms)], _) => {
+            let ms: u16 = ms.try_into().map_err(|_| TcError::UnexpectedMicheline(
+                format!("expected a positive 16-bit integer for sapling_transaction memo_size, got {ms}")
+            ))?;
+            Type::SaplingTransaction(ms)
+        }
+        App(sapling_transaction, ..) => unexpected()?,
+
         Seq(..)
         | micheline_fields!()
         | micheline_instructions!()
@@ -2357,6 +2373,36 @@ pub(crate) fn typecheck_instruction<'a>(
             I::Seq(Vec::new())
         }
         (App(RENAME, expect_args!(0), _), _) => unexpected_micheline!(),
+
+        // SAPLING_EMPTY_STATE n : :: 'S -> sapling_state n : 'S
+        (App(SAPLING_EMPTY_STATE, [Micheline::Int(ms)], _), _) => {
+            let ms: u16 = ms.try_into().map_err(|_| TcError::UnexpectedMicheline(
+                format!("expected a positive 16-bit integer for SAPLING_EMPTY_STATE, got {ms}")
+            ))?;
+            stack.push(T::SaplingState(ms));
+            I::SaplingEmptyState(ms)
+        }
+        (App(SAPLING_EMPTY_STATE, ..), _) => unexpected_micheline!(),
+
+        // SAPLING_VERIFY_UPDATE : sapling_transaction ms : sapling_state ms : 'S
+        //                      -> option (pair (sapling_state ms) int) : 'S
+        (App(SAPLING_VERIFY_UPDATE, [], _), [T::SaplingTransaction(ms_tx), T::SaplingState(ms_st), ..])
+            if ms_tx == ms_st =>
+        {
+            let ms = *ms_tx;
+            stack.pop();
+            stack.pop();
+            stack.push(T::new_option(T::new_pair(T::SaplingState(ms), T::Int)));
+            I::SaplingVerifyUpdate
+        }
+        (App(SAPLING_VERIFY_UPDATE, [], _), _) => {
+            Err(TcError::NoMatchingOverload {
+                instr: Prim::SAPLING_VERIFY_UPDATE,
+                stack: stack.clone(),
+                reason: Option::None,
+            })?
+        }
+        (App(SAPLING_VERIFY_UPDATE, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(prim @ micheline_unsupported_instructions!(), ..), _) => {
             Err(TcError::TodoInstr(*prim))?
