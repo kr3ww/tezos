@@ -129,6 +129,15 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
         &mut self.operation_gas.remaining
     }
 
+    fn feature_flags(&self) -> &mir::context::FeatureFlags {
+        // TODO: read from block context / ExperimentalFeatures
+        // For now, all features enabled (matches standalone MIR behavior)
+        const ALL_ENABLED: mir::context::FeatureFlags = mir::context::FeatureFlags {
+            allow_sapling: true,
+        };
+        &ALL_ENABLED
+    }
+
     fn lookup_entrypoints(
         &self,
         address: &AddressHash,
@@ -168,6 +177,10 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
 impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for Ctx<'_, '_, Host, C> {
     fn gas(&mut self) -> &mut mir::gas::Gas {
         self.tc_ctx.gas()
+    }
+
+    fn feature_flags(&self) -> &mir::context::FeatureFlags {
+        self.tc_ctx.feature_flags()
     }
 
     fn lookup_entrypoints(
@@ -1144,6 +1157,13 @@ pub(crate) mod mock {
     impl<'a, Host: StorageV1> TypecheckingCtx<'a> for MockCtx<'a, Host> {
         fn gas(&mut self) -> &mut mir::gas::Gas {
             &mut self.operation_gas.remaining
+        }
+
+        fn feature_flags(&self) -> &mir::context::FeatureFlags {
+            const ALL_ENABLED: mir::context::FeatureFlags = mir::context::FeatureFlags {
+                allow_sapling: true,
+            };
+            &ALL_ENABLED
         }
 
         fn lookup_entrypoints(

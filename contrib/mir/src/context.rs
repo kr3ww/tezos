@@ -19,9 +19,37 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 use typed_arena::Arena;
 
+/// Feature flags controlling which Michelson instructions are enabled.
+/// Default: all flags off (production). Use `all_enabled()` for standalone MIR tests.
+#[derive(Debug, Clone)]
+pub struct FeatureFlags {
+    /// Enable SAPLING_EMPTY_STATE and SAPLING_VERIFY_UPDATE instructions.
+    pub allow_sapling: bool,
+}
+
+impl Default for FeatureFlags {
+    fn default() -> Self {
+        Self {
+            allow_sapling: false,
+        }
+    }
+}
+
+impl FeatureFlags {
+    /// All features enabled. Used for standalone MIR tests.
+    pub fn all_enabled() -> Self {
+        Self {
+            allow_sapling: true,
+        }
+    }
+}
+
 #[allow(missing_docs)]
 pub trait TypecheckingCtx<'a> {
     fn gas(&mut self) -> &mut Gas;
+
+    /// Feature flags for instruction gating. Default: all off.
+    fn feature_flags(&self) -> &FeatureFlags;
 
     fn lookup_entrypoints(
         &self,
@@ -46,6 +74,15 @@ pub struct PushableTypecheckingContext<'a> {
 impl<'a, 'b> TypecheckingCtx<'a> for PushableTypecheckingContext<'b> {
     fn gas(&mut self) -> &mut Gas {
         self.gas
+    }
+
+    fn feature_flags(&self) -> &FeatureFlags {
+        // PUSH context doesn't need feature flags — pushable values
+        // don't include sapling types.
+        const DEFAULT: FeatureFlags = FeatureFlags {
+            allow_sapling: false,
+        };
+        &DEFAULT
     }
 
     fn lookup_entrypoints(
@@ -196,6 +233,8 @@ pub struct Ctx<'a> {
     /// Used by [`lookup_view_storage_balance`](CtxTrait::lookup_view_storage_balance) to
     /// return the target contract's balance during view execution. Defaults to empty.
     pub balances: HashMap<ContractKt1Hash, i64>,
+    /// Feature flags. Defaults to all enabled for standalone MIR tests.
+    pub feature_flags: FeatureFlags,
 }
 
 impl<'a> Ctx<'a> {
@@ -260,6 +299,7 @@ impl Default for Ctx<'_> {
             .unwrap(),
             origination_counter: 0,
             balances: HashMap::new(),
+            feature_flags: FeatureFlags::all_enabled(),
         }
     }
 }
@@ -267,6 +307,10 @@ impl Default for Ctx<'_> {
 impl<'a> TypecheckingCtx<'a> for Ctx<'a> {
     fn gas(&mut self) -> &mut Gas {
         &mut self.gas
+    }
+
+    fn feature_flags(&self) -> &FeatureFlags {
+        &self.feature_flags
     }
 
     fn lookup_entrypoints(
