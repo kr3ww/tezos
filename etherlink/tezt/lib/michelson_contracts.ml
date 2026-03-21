@@ -92,3 +92,13 @@ let storage_normalization () =
       initial_storage =
         sf "Pair %S Unit Unit Unit" Constant.bootstrap1.public_key_hash;
     }
+
+let sapling_pool () =
+  Evm_node.
+    {
+      address = "KT1NTWWs3mib3gnTZ7XDpyn5wY4N8tYjqvBS";
+      path =
+        Michelson_script.(
+          find ["mini_scenarios"; "sapling_contract"] tezlink_protocol |> path);
+      initial_storage = "{}";
+    }
