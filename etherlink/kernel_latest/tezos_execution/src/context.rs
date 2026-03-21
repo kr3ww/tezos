@@ -201,6 +201,82 @@ pub mod big_maps {
     }
 }
 
+pub mod sapling {
+    use super::*;
+
+    const SAPLING_PATH: RefPath = RefPath::assert_from(b"/sapling");
+    const NEXT_ID_PATH: RefPath = RefPath::assert_from(b"/next_id");
+    const MEMO_SIZE_PATH: RefPath = RefPath::assert_from(b"/memo_size");
+    const TREE_SIZE_PATH: RefPath = RefPath::assert_from(b"/tree_size");
+    const NULLIFIERS_SIZE_PATH: RefPath = RefPath::assert_from(b"/nullifiers_size");
+    const TREE_PATH: RefPath = RefPath::assert_from(b"/tree");
+    const NULLIFIERS_HASHED_PATH: RefPath = RefPath::assert_from(b"/nullifiers/hashed");
+    const NULLIFIERS_ORDERED_PATH: RefPath = RefPath::assert_from(b"/nullifiers/ordered");
+    const ROOTS_BUFFER_PATH: RefPath = RefPath::assert_from(b"/roots/buffer");
+    const ROOTS_POS_PATH: RefPath = RefPath::assert_from(b"/roots/pos");
+    const CIPHERTEXTS_PATH: RefPath = RefPath::assert_from(b"/ciphertexts");
+
+    fn root<C: Context>(context: &C) -> Result<OwnedPath, PathError> {
+        concat(&context.path(), &SAPLING_PATH)
+    }
+
+    /// Path to the next sapling state ID counter.
+    pub fn next_id_path<C: Context>(context: &C) -> Result<OwnedPath, PathError> {
+        concat(&root(context)?, &NEXT_ID_PATH)
+    }
+
+    /// Path to a specific sapling state: /tezlink/context/sapling/{id}
+    pub fn state_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+        concat(&root(context)?, &OwnedPath::try_from(format!("/{id}"))?)
+    }
+
+    /// Path to memo_size for a sapling state.
+    pub fn memo_size_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+        concat(&state_path(context, id)?, &MEMO_SIZE_PATH)
+    }
+
+    /// Path to tree_size (number of commitments) for a sapling state.
+    pub fn tree_size_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+        concat(&state_path(context, id)?, &TREE_SIZE_PATH)
+    }
+
+    /// Path to a tree node at a given position.
+    pub fn tree_node_path<C: Context>(context: &C, id: i64, pos: u64) -> Result<OwnedPath, PathError> {
+        concat(&concat(&state_path(context, id)?, &TREE_PATH)?, &OwnedPath::try_from(format!("/{pos}"))?)
+    }
+
+    /// Path to nullifiers_size for a sapling state.
+    pub fn nullifiers_size_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+        concat(&state_path(context, id)?, &NULLIFIERS_SIZE_PATH)
+    }
+
+    /// Path to check nullifier existence (hashed index for O(1) lookup).
+    pub fn nullifier_hashed_path<C: Context>(context: &C, id: i64, nf: &[u8; 32]) -> Result<OwnedPath, PathError> {
+        let nf_hex = hex::encode(nf);
+        concat(&concat(&state_path(context, id)?, &NULLIFIERS_HASHED_PATH)?, &OwnedPath::try_from(format!("/{nf_hex}"))?)
+    }
+
+    /// Path to ordered nullifier at a given index (for RPC scan).
+    pub fn nullifier_ordered_path<C: Context>(context: &C, id: i64, index: u64) -> Result<OwnedPath, PathError> {
+        concat(&concat(&state_path(context, id)?, &NULLIFIERS_ORDERED_PATH)?, &OwnedPath::try_from(format!("/{index}"))?)
+    }
+
+    /// Path to root buffer entry at a given position.
+    pub fn root_buffer_path<C: Context>(context: &C, id: i64, pos: u32) -> Result<OwnedPath, PathError> {
+        concat(&concat(&state_path(context, id)?, &ROOTS_BUFFER_PATH)?, &OwnedPath::try_from(format!("/{pos}"))?)
+    }
+
+    /// Path to root buffer current position.
+    pub fn roots_pos_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+        concat(&state_path(context, id)?, &ROOTS_POS_PATH)
+    }
+
+    /// Path to ciphertext at a given position.
+    pub fn ciphertext_path<C: Context>(context: &C, id: i64, pos: u64) -> Result<OwnedPath, PathError> {
+        concat(&concat(&state_path(context, id)?, &CIPHERTEXTS_PATH)?, &OwnedPath::try_from(format!("/{pos}"))?)
+    }
+}
+
 pub mod code {
     use crate::account_storage::TezosOriginatedAccount;
 
