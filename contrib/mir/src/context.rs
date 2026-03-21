@@ -100,6 +100,48 @@ impl<'a, 'b> TypecheckingCtx<'a> for PushableTypecheckingContext<'b> {
     }
 }
 
+/// Backend trait for Sapling cryptographic verification and storage operations.
+/// MIR controls the orchestration; the kernel provides the implementation.
+pub trait SaplingBackend {
+    /// Check a Sapling spend (input) proof and signature.
+    /// Returns true if the spend is valid.
+    fn check_spend(
+        &mut self,
+        cv: &[u8; 32],
+        anchor: &[u8; 32],
+        nullifier: &[u8; 32],
+        rk: &[u8; 32],
+        sighash: &[u8; 32],
+        spend_auth_sig: &[u8; 64],
+        proof: &[u8],
+    ) -> bool;
+
+    /// Check a Sapling output proof.
+    /// Returns true if the output is valid.
+    fn check_output(
+        &mut self,
+        cv: &[u8; 32],
+        cm: &[u8; 32],
+        epk: &[u8; 32],
+        proof: &[u8],
+    ) -> bool;
+
+    /// Verify the binding signature and value balance.
+    /// Must be called after all check_spend and check_output calls.
+    fn final_check(
+        &self,
+        balance: i64,
+        sighash: &[u8; 32],
+        binding_sig: &[u8; 64],
+    ) -> bool;
+
+    /// Check if a root exists in the root buffer for the given state.
+    fn root_mem(&self, state_id: i64, root: &[u8; 32]) -> bool;
+
+    /// Check if a nullifier exists in persistent storage for the given state.
+    fn nullifier_mem(&self, state_id: i64, nullifier: &[u8; 32]) -> bool;
+}
+
 #[allow(missing_docs)]
 pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
     fn amount(&self) -> i64;
@@ -156,6 +198,18 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
         amount: i64,
         balance: i64,
     );
+
+    /// Access the Sapling backend for proof verification and storage queries.
+    /// Returns None if Sapling is not supported in this context.
+    fn sapling_backend(&mut self) -> Option<&mut dyn SaplingBackend> {
+        Option::None
+    }
+
+    /// Get the anti-replay string for Sapling binding signature verification.
+    /// Format: contract_b58check + chain_id_b58check.
+    fn sapling_anti_replay(&self) -> std::string::String {
+        std::string::String::new()
+    }
 }
 
 /// Standalone implementation of the MIR execution context, used for tests,
