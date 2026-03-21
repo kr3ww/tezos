@@ -4632,6 +4632,53 @@ let test_entrypoints_originated =
     parameter for an originated Michelson contract.  Uses [fa12_reference.tz]
     whose [%transfer] entrypoint carries [:from], [:to] and [:value] variable
     annotations that are stripped when [normalize_types=true]. *)
+(* Phase 0: Sapling baseline test. Verifies that the sapling contract
+   can be originated and called with an empty transaction list.
+   This is the foundation for Phase 1+ tests that will add real
+   Sapling transactions. *)
+let test_sapling_origination_rejected =
+  register_tezlink_test
+    ~title:"Sapling contract origination and empty call"
+    ~tags:["sapling"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Originate sapling contract *)
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  (* Call the contract with an empty transaction list.
+     This works because ITER on {} does nothing — MIR never
+     encounters SAPLING_VERIFY_UPDATE. *)
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:Constant.bootstrap2.public_key_hash
+      ~receiver:contract_address
+      ~arg:"{}"
+      ~burn_cap:(Tez.of_int 2)
+      ~endpoint
+      client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Empty call succeeded" ;
+  unit
+
 let test_entrypoints_normalize_types =
   register_tezlink_test
     ~title:"Entrypoints RPC normalize_types for originated Michelson contract"
@@ -4758,4 +4805,5 @@ let () =
   test_big_map_transfer [Alpha] ;
   test_tezlink_upgrade_kernel_auto_sync [Alpha] ;
   test_entrypoints_originated [Alpha] ;
-  test_entrypoints_normalize_types [Alpha]
+  test_entrypoints_normalize_types [Alpha] ;
+  test_sapling_origination_rejected [Alpha]
