@@ -64,6 +64,7 @@ pub mod context;
 pub mod enshrined_contracts;
 mod gas;
 pub mod mir_ctx;
+pub mod sapling_backend;
 mod validate;
 
 fn reveal<Host, C: Context>(
