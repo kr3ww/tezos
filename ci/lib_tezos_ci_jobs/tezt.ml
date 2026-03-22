@@ -82,7 +82,7 @@ let job_tezt =
     ~description:"Run normal Tezt tests."
     ~test_selection:(tests_tag_selector [Not (Has_tag "flaky")])
     ~parallel_jobs:34
-    ~parallel_tests:6
+    ~parallel_tests:8
     ~retry_jobs:2
 
 let job_tezt_time_sensitive =
@@ -93,7 +93,7 @@ let job_tezt_time_sensitive =
     ~pipeline
     ~description:"Run Tezt tests tagged as time_sensitive."
     ~test_selection:(tests_tag_selector ~time_sensitive:true [])
-    ~parallel_jobs:2
+    ~parallel_jobs:4
     ~retry_jobs:2
 
 let job_tezt_riscv_slow_sequential =
