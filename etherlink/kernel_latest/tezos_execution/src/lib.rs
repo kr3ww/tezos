@@ -876,29 +876,19 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
             state.id = Some(mir::ast::big_map::BigMapId::from(current_id));
         }
 
-        // Apply accumulated diff to durable storage
-        if !state.diff.commitments_and_ciphertexts.is_empty()
-            || !state.diff.nullifiers.is_empty()
-        {
-            if let Some(ref id) = state.id {
-                let big: num_bigint::BigInt = id.value.clone().into();
-                let state_id = i64::try_from(big)
-                    .map_err(|_| OriginationError::CantInitContract)?;
-                let sapling_config = ctx.sapling_config;
-                crate::sapling_backend::apply_sapling_diff(
-                    ctx.host,
-                    ctx.context,
-                    state_id,
-                    &state.diff,
-                    &sapling_config,
-                )
-                .map_err(|_| {
-                    OriginationError::CantInitContract
-                })?;
-            }
-            // Clear the diff after applying
-            state.diff = Default::default();
-        }
+    }
+
+    // Extract and apply sapling diffs (shared with transfer path)
+    let sapling_diffs = extract_sapling_diffs(&mut storage);
+    for (state_id, diff) in &sapling_diffs {
+        crate::sapling_backend::apply_sapling_diff(
+            ctx.host,
+            ctx.context,
+            *state_id,
+            diff,
+            &ctx.sapling_config,
+        )
+        .map_err(|_| OriginationError::CantInitContract)?;
     }
 
     let storage = storage

@@ -219,6 +219,107 @@ mod tests {
     // Shield transaction from Phase -1 (0 inputs, 1 output, balance=-100000000)
     const SHIELD_TX_HEX: &str = "00000000000001f33dcbf4f0bf8d7594459c311a4a67d9a7c17f98681bf0a5ad57fa7da86d6f120499e1eb6d8d1fa4273f6fb681e6a606e2c46797d11ca5aa6e34edc922be887aa896b14c16eeef88cb782516226fa3dd3280662f182d1e619caae56c2ad2b613dfa85c4f5d1bf3ebd878e28e354e3d52630f8706e80b7e39aafd1408affd8c3184142800eace989ceeb6df95d93bd7bd0829d18d23b6b918a86f99c72a44aa40ba57fc9deba126e9327f15c3c5f7daaa3e831d16e2d929d7aa2550a1375673174df78d085f14e27c8cfd250c9f0230b57b7706ebc1f13a33b547e656f837a50caa0136b209659ab6322aef3409524b601d5264b7b0fbeb4aa3413e50285a65410ad4ea63c4b15d97c0c817e73f7bee2b30c6b7a6839544ab7bbdb5e0ec78bb44f20000004fa6dd7f716e153b575d20c31de60c9c0c1f82aec1dbaced9a2e7f0057f553c8d78d9372fc7c762139858d29d79499cd5985bde6a03b21d1e8d6a38b879c45f7fe981e2007ab5f9fd297416d0b5598bdc5f30fb3df1143a87ad1a6de37801ed3d911735f288633b6f2aa6a6fa761eec52da02102fb370b238540eb6cd41f334133fcee06cb80f43870f3e937084f97a45dc7ee9c91c85b8d7f3aa6f20ffdecddcb1e7679c2da427ad0e898a0a265cdbe06142e8d7cc18c02665af9150923e4a41bfa317d4db7763b3b54d6db23670de4d16b04b902d6a25b6dce3afc5f910516bd9eeb2a62ca378e5bc9b5039804328f2d872bff6d866e5058234548785dc3d91026f6118a7b83770cf94f4d4ba05c01fffffffffa0a1f00fbc2f4300c01f0b7820d00e3347c8da4ee614674376cbc45359daa54f9b5493e00000000";
 
+    /// Mock backend that accepts or rejects based on configuration.
+    struct MockBackend {
+        root_valid: bool,
+        nullifier_spent: bool,
+        check_output_ok: bool,
+        check_spend_ok: bool,
+        final_check_ok: bool,
+    }
+
+    impl MockBackend {
+        fn all_pass() -> Self {
+            Self {
+                root_valid: true,
+                nullifier_spent: false,
+                check_output_ok: true,
+                check_spend_ok: true,
+                final_check_ok: true,
+            }
+        }
+    }
+
+    impl crate::context::SaplingBackend for MockBackend {
+        fn check_spend(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32],
+            _: &[u8; 32], _: &[u8; 32], _: &[u8; 64], _: &[u8]) -> bool {
+            self.check_spend_ok
+        }
+        fn check_output(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32], _: &[u8]) -> bool {
+            self.check_output_ok
+        }
+        fn final_check(&self, _: i64, _: &[u8; 32], _: &[u8; 64]) -> bool {
+            self.final_check_ok
+        }
+        fn root_mem(&self, _: i64, _: &[u8; 32]) -> bool {
+            self.root_valid
+        }
+        fn nullifier_mem(&self, _: i64, _: &[u8; 32]) -> bool {
+            self.nullifier_spent
+        }
+    }
+
+    fn make_test_state() -> SaplingState {
+        SaplingState {
+            id: Some(crate::ast::big_map::BigMapId::from(0i64)),
+            memo_size: 8,
+            diff: Default::default(),
+        }
+    }
+
+    fn decode_test_tx() -> SaplingTransaction {
+        let data = hex::decode(SHIELD_TX_HEX).unwrap();
+        SaplingTransaction::decode(&data).unwrap()
+    }
+
+    #[test]
+    fn test_verify_no_state_id() {
+        let tx = decode_test_tx();
+        let state = SaplingState { id: None, memo_size: 8, diff: Default::default() };
+        let mut backend = MockBackend::all_pass();
+        let result = sapling_verify_update(&tx, &state, &mut backend, "test");
+        assert!(matches!(result, Err(VerifyError::NoStateId)));
+    }
+
+    #[test]
+    fn test_verify_root_not_found() {
+        let tx = decode_test_tx();
+        let state = make_test_state();
+        let mut backend = MockBackend { root_valid: false, ..MockBackend::all_pass() };
+        let result = sapling_verify_update(&tx, &state, &mut backend, "test");
+        assert!(matches!(result, Err(VerifyError::RootNotFound { .. })));
+    }
+
+    #[test]
+    fn test_verify_check_output_failed() {
+        let tx = decode_test_tx();
+        let state = make_test_state();
+        let mut backend = MockBackend { check_output_ok: false, ..MockBackend::all_pass() };
+        let result = sapling_verify_update(&tx, &state, &mut backend, "test");
+        assert!(matches!(result, Err(VerifyError::CheckOutputFailed { output_idx: 0 })));
+    }
+
+    #[test]
+    fn test_verify_final_check_failed() {
+        let tx = decode_test_tx();
+        let state = make_test_state();
+        let mut backend = MockBackend { final_check_ok: false, ..MockBackend::all_pass() };
+        let result = sapling_verify_update(&tx, &state, &mut backend, "test");
+        assert!(matches!(result, Err(VerifyError::FinalCheckFailed { .. })));
+    }
+
+    #[test]
+    fn test_verify_success_accumulates_diff() {
+        let tx = decode_test_tx();
+        let state = make_test_state();
+        let mut backend = MockBackend::all_pass();
+        let result = sapling_verify_update(&tx, &state, &mut backend, "test");
+        let r = result.unwrap();
+        assert_eq!(r.balance, -100_000_000);
+        assert_eq!(r.new_state.diff.commitments_and_ciphertexts.len(), 1);
+        assert_eq!(r.new_state.diff.nullifiers.len(), 0); // shield has 0 inputs
+    }
+
     #[test]
     fn test_chain_id_bytes_to_base58check() {
         use tezos_crypto_rs::hash::{ChainId, HashTrait};
