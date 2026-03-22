@@ -78,8 +78,7 @@ module Path = struct
 
   let sapling_tree_size id = sapling_id id ^ "/tree_size"
 
-  let sapling_tree_node id pos =
-    sapling_id id ^ "/tree/" ^ string_of_int pos
+  let sapling_tree_node id pos = sapling_id id ^ "/tree/" ^ string_of_int pos
 
   let sapling_ciphertext id pos =
     sapling_id id ^ "/ciphertexts/" ^ string_of_int pos

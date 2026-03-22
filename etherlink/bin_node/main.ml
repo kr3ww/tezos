@@ -2773,9 +2773,7 @@ let make_kernel_config_command =
           (config_key_flag ~name:"disable_legacy_dal_signals")
           (config_key_flag ~name:"enable_multichain")
           (config_key_flag ~name:"enable_sapling")
-          (config_key_arg
-             ~name:"sapling_root_buffer_size"
-             ~placeholder:"120")
+          (config_key_arg ~name:"sapling_root_buffer_size" ~placeholder:"120")
           l2_chain_ids_arg
           (config_key_arg
              ~name:"max_delayed_inbox_blueprint_length"

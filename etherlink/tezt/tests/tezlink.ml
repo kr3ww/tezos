@@ -34,7 +34,8 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?max_blueprints_catchup ?max_blueprints_lag ?catchup_cooldown
     ?(kernels = [Kernel.Latest]) ?(wait_for_valid_block = true) ?da_fee
-    ?sequencer_pool_address ?sapling_root_buffer_size ?enable_sapling scenario protocols =
+    ?sequencer_pool_address ?sapling_root_buffer_size ?enable_sapling scenario
+    protocols =
   (* Most of the RPCs tezt tests are RPC that are enable on a real Tezos protocol.
        Now that block 0 and 1 are set on protocol Zero and Genesis, we produce two
        blocks to skip the two first blocks. *)
@@ -4633,13 +4634,14 @@ let test_entrypoints_originated =
   Check.((ep_json = expected) json ~error_msg:"Expected %R but got %L") ;
   unit
 
+(* Phase 4.1: Expired root test. Uses a small root_buffer_size (2) so
+   that after 3 shields, the first root expires and a transaction
+   forged with that root is rejected. *)
+
 (** Test that the /entrypoints RPC respects the [normalize_types] query
     parameter for an originated Michelson contract.  Uses [fa12_reference.tz]
     whose [%transfer] entrypoint carries [:from], [:to] and [:value] variable
     annotations that are stripped when [normalize_types=true]. *)
-(* Phase 4.1: Expired root test. Uses a small root_buffer_size (2) so
-   that after 3 shields, the first root expires and a transaction
-   forged with that root is rejected. *)
 let test_sapling_expired_root =
   register_tezlink_only_test
     ~title:"Sapling expired root"
@@ -4763,7 +4765,7 @@ let test_sapling_expired_root =
       tezlink_client
   in
   let* status = Process.wait submit_process in
-  (match status with
+  match status with
   | WEXITED 0 ->
       (* If submission was accepted at RPC level, produce block and check *)
       let*@ _ = Rpc.produce_block sequencer in
@@ -4774,16 +4776,19 @@ let test_sapling_expired_root =
           ~contract:"sapling_pool"
           tezlink_client
       in
-      Log.info "Bob balance after expired root submit: %s" (Tez.to_string balance) ;
+      Log.info
+        "Bob balance after expired root submit: %s"
+        (Tez.to_string balance) ;
       Check.(
         (balance = Tez.zero)
           Tez.typ
           ~error_msg:
-            "Expired root tx should be rejected! Bob balance should be %R, got %L") ;
+            "Expired root tx should be rejected! Bob balance should be %R, got \
+             %L") ;
       unit
   | _ ->
       Log.info "Expired root transaction correctly rejected at RPC level" ;
-      unit)
+      unit
 
 (* Phase 4.5: Sapling instructions rejected when FF is disabled *)
 let test_sapling_ff_disabled =
@@ -4850,12 +4855,11 @@ let test_sapling_ff_disabled =
       tezlink_client
   in
   let* status = Process.wait shield_process in
-  (match status with
-  | WEXITED 0 ->
-      Test.fail "Shield should have been rejected with FF disabled"
+  match status with
+  | WEXITED 0 -> Test.fail "Shield should have been rejected with FF disabled"
   | _ ->
       Log.info "Shield correctly rejected — sapling FF is disabled" ;
-      unit)
+      unit
 
 (* Phase 4.5: Edge case — memo_size = 0 should work *)
 let test_sapling_memo_size_zero =
@@ -4876,7 +4880,7 @@ let test_sapling_memo_size_zero =
       ~src:Constant.bootstrap1.public_key_hash
       ~prg:
         (Tezt.Base.project_root
-        // "michelson_test_scripts/mini_scenarios/sapling_contract_memo0.tz")
+       // "michelson_test_scripts/mini_scenarios/sapling_contract_memo0.tz")
       ~init:"{}"
       ~burn_cap:(Tez.of_int 10)
       ~force:true
@@ -4999,12 +5003,12 @@ let test_sapling_wrong_memo_size =
       tezlink_client
   in
   let* status = Process.wait shield_process in
-  (match status with
+  match status with
   | WEXITED 0 ->
       Test.fail "Shield with wrong memo_size should have been rejected"
   | _ ->
       Log.info "Shield with wrong memo_size correctly rejected" ;
-      unit)
+      unit
 
 (* Phase 4.4: Multiple independent sapling pools *)
 let test_sapling_multiple_pools =
@@ -5143,8 +5147,10 @@ let test_sapling_multiple_pools =
   let* contract_b =
     Client.get_balance_for ~account:pool_b_address tezlink_client
   in
-  Log.info "Contract A: %s, Contract B: %s"
-    (Tez.to_string contract_a) (Tez.to_string contract_b) ;
+  Log.info
+    "Contract A: %s, Contract B: %s"
+    (Tez.to_string contract_a)
+    (Tez.to_string contract_b) ;
   Check.(
     (contract_a = Tez.of_int 10)
       Tez.typ
@@ -5318,12 +5324,9 @@ let test_sapling_shield =
   in
   Log.info "Tezlink RPC chain_id: %s" tezlink_chain_id ;
   (* Read kernel chain_id from durable storage *)
-  let* kernel_chain_id_result =
-    Rpc.state_value sequencer "/tezlink/chain_id"
-  in
+  let* kernel_chain_id_result = Rpc.state_value sequencer "/tezlink/chain_id" in
   (match kernel_chain_id_result with
-  | Ok (Some hex_str) ->
-      Log.info "Kernel chain_id hex: %s" hex_str
+  | Ok (Some hex_str) -> Log.info "Kernel chain_id hex: %s" hex_str
   | _ -> Log.info "Kernel chain_id not found in durable storage") ;
   let* _balance_diff =
     Client.sapling_shield
@@ -5363,7 +5366,10 @@ let test_sapling_shield =
   in
   (match cm_result with
   | Ok (Some hex_str) ->
-      Log.info "commitment at pos 0: %s (len=%d)" hex_str (String.length hex_str) ;
+      Log.info
+        "commitment at pos 0: %s (len=%d)"
+        hex_str
+        (String.length hex_str) ;
       Check.(
         (String.length hex_str = 64)
           int
@@ -5424,7 +5430,9 @@ let test_sapling_shield =
       ~contract:"sapling_pool"
       tezlink_client
   in
-  Log.info "Sapling balance after unshield: %s" (Tez.to_string sapling_balance_after) ;
+  Log.info
+    "Sapling balance after unshield: %s"
+    (Tez.to_string sapling_balance_after) ;
   Check.(
     (sapling_balance_after = Tez.of_int 7)
       Tez.typ
@@ -5433,7 +5441,9 @@ let test_sapling_shield =
   let* contract_balance_after =
     Client.get_balance_for ~account:contract_address tezlink_client
   in
-  Log.info "Contract balance after unshield: %s" (Tez.to_string contract_balance_after) ;
+  Log.info
+    "Contract balance after unshield: %s"
+    (Tez.to_string contract_balance_after) ;
   Check.(
     (contract_balance_after = Tez.of_int 7)
       Tez.typ
@@ -5481,7 +5491,9 @@ let test_sapling_shield =
       ~contract:"sapling_pool"
       tezlink_client
   in
-  Log.info "Alice balance after transfer: %s" (Tez.to_string alice_balance_final) ;
+  Log.info
+    "Alice balance after transfer: %s"
+    (Tez.to_string alice_balance_final) ;
   Check.(
     (alice_balance_final = Tez.of_int 5)
       Tez.typ
@@ -5559,7 +5571,7 @@ let test_sapling_shield =
       tezlink_client
   in
   let* status = Process.wait submit_process in
-  (match status with
+  match status with
   | WEXITED 0 ->
       (* Submission succeeded at the RPC level — produce block and check
          if the tx was actually applied or silently rejected *)
@@ -5580,7 +5592,7 @@ let test_sapling_shield =
       unit
   | _ ->
       Log.info "Second submission correctly rejected at RPC level" ;
-      unit)
+      unit
 
 let test_entrypoints_normalize_types =
   register_tezlink_test

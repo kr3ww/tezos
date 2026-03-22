@@ -553,11 +553,11 @@ let make (ctxt : Evm_ro_context.t) =
       let _ = (offset_commitment, offset_nullifier) in
       let module S = Tezlink_imports.Imported_context.Sapling in
       let root =
-        Data_encoding.Binary.of_bytes_exn S.root_encoding
-          (Bytes.make 32 '\000')
+        Data_encoding.Binary.of_bytes_exn S.root_encoding (Bytes.make 32 '\000')
       in
       let empty_diff =
-        Data_encoding.Binary.of_bytes_exn S.diff_encoding
+        Data_encoding.Binary.of_bytes_exn
+          S.diff_encoding
           (Bytes.of_string "\000\000\000\000\000\000\000\000")
       in
       return (root, empty_diff)

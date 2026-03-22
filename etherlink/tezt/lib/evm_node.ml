@@ -186,8 +186,8 @@ let make_kernel_setup ?kernel ?l2_chain_ids ?max_delayed_inbox_blueprint_length
     ?set_account_code ?enable_fa_bridge ?enable_revm ?enable_dal ?dal_slots
     ?dal_publishers_whitelist ?disable_legacy_dal_signals
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?enable_multichain
-    ?enable_sapling ?sapling_root_buffer_size
-    ?evm_version ?with_runtimes ?michelson_runtime_chain_id () =
+    ?enable_sapling ?sapling_root_buffer_size ?evm_version ?with_runtimes
+    ?michelson_runtime_chain_id () =
   let tez_bootstrap_accounts =
     match tez_bootstrap_accounts with
     | Some _ -> tez_bootstrap_accounts
