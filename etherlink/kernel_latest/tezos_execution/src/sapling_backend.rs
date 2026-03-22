@@ -400,7 +400,9 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
         // Simple approach: use sapling_crypto::CommitmentTree to maintain the frontier.
         // For now, rebuild the full root from all stored commitments.
         // TODO: optimize with incremental frontier for large trees.
-        let new_root = compute_root_from_commitments(host, context, state_id, new_tree_size)?;
+        let new_root = compute_root_and_persist_frontier(
+            host, context, state_id, tree_size, new_tree_size,
+        )?;
 
         // Store root in circular buffer
         let roots_pos_path = sapling::roots_pos_path(context, state_id)?;
@@ -424,29 +426,90 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
     Ok(())
 }
 
-/// Compute the Merkle tree root from stored commitments.
-/// Rebuilds the full CommitmentTree from all commitments (positions 0 to tree_size).
-///
-/// Note: this is O(tree_size) in host reads. For large pools, consider
-/// persisting the CommitmentTree frontier (~2KB) to avoid re-reading all
-/// commitments. The `incrementalmerkletree` 0.8 crate does not provide
-/// built-in serialization for CommitmentTree, so frontier persistence
-/// would require a custom serialization format.
-fn compute_root_from_commitments<Host: tezos_smart_rollup_host::storage::StorageV1>(
-    host: &Host,
+/// Serialize a CommitmentTree frontier to bytes for durable storage persistence.
+fn serialize_frontier(tree: &sapling_crypto::CommitmentTree) -> Vec<u8> {
+    use sapling_crypto::Node;
+    let frontier = tree.to_frontier();
+    let mut out = Vec::new();
+    match frontier.value() {
+        None => {
+            out.extend_from_slice(&0u64.to_le_bytes());
+        }
+        Some(nef) => {
+            let pos: u64 = nef.position().into();
+            out.extend_from_slice(&(pos + 1).to_le_bytes());
+            out.extend_from_slice(&nef.leaf().to_bytes());
+            let ommers: Vec<_> = nef.ommers().to_vec();
+            out.extend_from_slice(&(ommers.len() as u32).to_le_bytes());
+            for ommer in &ommers {
+                out.extend_from_slice(&ommer.to_bytes());
+            }
+        }
+    }
+    out
+}
+
+/// Deserialize a CommitmentTree frontier from bytes.
+fn deserialize_frontier(bytes: &[u8]) -> Option<sapling_crypto::CommitmentTree> {
+    use incrementalmerkletree::Position;
+    use sapling_crypto::Node;
+
+    if bytes.len() < 8 {
+        return None;
+    }
+    let pos_marker = u64::from_le_bytes(bytes[0..8].try_into().ok()?);
+    if pos_marker == 0 {
+        return Some(sapling_crypto::CommitmentTree::empty());
+    }
+    let position = Position::from(pos_marker - 1);
+    let leaf_bytes: [u8; 32] = bytes[8..40].try_into().ok()?;
+    let leaf: Node = Option::from(Node::from_bytes(leaf_bytes))?;
+    let ommers_count = u32::from_le_bytes(bytes[40..44].try_into().ok()?) as usize;
+    let mut ommers = Vec::with_capacity(ommers_count);
+    for i in 0..ommers_count {
+        let start = 44 + i * 32;
+        let ommer_bytes: [u8; 32] = bytes[start..start + 32].try_into().ok()?;
+        ommers.push(Option::from(Node::from_bytes(ommer_bytes))?);
+    }
+    let frontier = incrementalmerkletree::frontier::Frontier::from_parts(
+        position, leaf, ommers,
+    )
+    .ok()?;
+    Some(sapling_crypto::CommitmentTree::from_frontier(&frontier))
+}
+
+/// Compute the Merkle tree root, using the persisted frontier for incremental updates.
+/// On first call (no frontier), rebuilds from all commitments.
+/// On subsequent calls, loads the frontier and appends only new commitments.
+/// Persists the updated frontier after computation.
+fn compute_root_and_persist_frontier<Host: tezos_smart_rollup_host::storage::StorageV1>(
+    host: &mut Host,
     context: &impl crate::context::Context,
     state_id: i64,
-    tree_size: u64,
+    old_tree_size: u64,
+    new_tree_size: u64,
 ) -> Result<[u8; 32], anyhow::Error> {
     use crate::context::sapling;
     use sapling_crypto::Node;
 
-    if tree_size == 0 {
+    if new_tree_size == 0 {
         return Ok(sapling_crypto::Anchor::empty_tree().to_bytes());
     }
 
-    let mut tree = sapling_crypto::CommitmentTree::empty();
-    for pos in 0..tree_size {
+    // Try to load persisted frontier
+    let frontier_path = sapling::frontier_path(context, state_id)?;
+    let (mut tree, start_pos) = match host.store_read_all(&frontier_path) {
+        Ok(bytes) if !bytes.is_empty() => {
+            match deserialize_frontier(&bytes) {
+                Some(t) if t.size() > 0 => (t, old_tree_size),
+                _ => (sapling_crypto::CommitmentTree::empty(), 0),
+            }
+        }
+        _ => (sapling_crypto::CommitmentTree::empty(), 0),
+    };
+
+    // Append only new commitments
+    for pos in start_pos..new_tree_size {
         let cm_path = sapling::tree_node_path(context, state_id, pos)?;
         let cm_bytes = host.store_read_all(&cm_path)?;
         let mut cm_arr = [0u8; 32];
@@ -456,6 +519,10 @@ fn compute_root_from_commitments<Host: tezos_smart_rollup_host::storage::Storage
         tree.append(node)
             .map_err(|_| anyhow::anyhow!("tree full at position {}", pos))?;
     }
+
+    // Persist the updated frontier
+    let frontier_bytes = serialize_frontier(&tree);
+    host.store_write_all(&frontier_path, &frontier_bytes)?;
 
     Ok(tree.root().to_bytes())
 }
