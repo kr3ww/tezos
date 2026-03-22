@@ -28,6 +28,8 @@ pub struct KernelSaplingBackend {
     empty_root: [u8; 32],
     /// Known roots preloaded from durable storage (for root_mem).
     known_roots: Vec<[u8; 32]>,
+    /// Nullifiers known to be spent (preloaded from durable storage).
+    spent_nullifiers: Vec<[u8; 32]>,
 }
 
 impl KernelSaplingBackend {
@@ -59,12 +61,30 @@ impl KernelSaplingBackend {
             ctx: SaplingVerificationContext::new(),
             empty_root,
             known_roots: Vec::new(),
+            spent_nullifiers: Vec::new(),
         }
     }
 
     /// Reset the verification context for a new transaction.
     pub fn reset_ctx(&mut self) {
         self.ctx = SaplingVerificationContext::new();
+    }
+
+    /// Preload nullifiers: check which of the given nullifiers are already
+    /// spent in durable storage. Store the spent ones for nullifier_mem.
+    pub fn preload_nullifiers<Host: tezos_smart_rollup_host::storage::StorageV1>(
+        &mut self,
+        host: &Host,
+        context: &impl crate::context::Context,
+        state_id: i64,
+        nullifiers: &[[u8; 32]],
+    ) {
+        self.spent_nullifiers.clear();
+        for nf in nullifiers {
+            if nullifier_mem_storage(host, context, state_id, nf) {
+                self.spent_nullifiers.push(*nf);
+            }
+        }
     }
 
     /// Preload known roots from durable storage for a given state_id.
@@ -200,13 +220,8 @@ impl SaplingBackend for KernelSaplingBackend {
         self.known_roots.contains(root)
     }
 
-    fn nullifier_mem(&self, _state_id: i64, _nullifier: &[u8; 32]) -> bool {
-        // Nullifier check against persistent storage is done by preloading
-        // nullifiers before verification. For now, the validator checks
-        // nullifiers against the in-memory diff (state.diff.nullifiers).
-        // Full persistent nullifier check requires host access — we'll
-        // preload relevant nullifiers before calling the validator.
-        false
+    fn nullifier_mem(&self, _state_id: i64, nullifier: &[u8; 32]) -> bool {
+        self.spent_nullifiers.contains(nullifier)
     }
 }
 

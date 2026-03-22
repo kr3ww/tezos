@@ -4977,6 +4977,43 @@ let test_sapling_shield =
     (bob_balance = Tez.of_int 2)
       Tez.typ
       ~error_msg:"Expected bob balance %R after transfer, got %L") ;
+  (* Verify nullifiers are persisted in durable storage *)
+  let* nf_size_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/nullifiers_size"
+  in
+  (match nf_size_result with
+  | Ok (Some hex_str) ->
+      Log.info "nullifiers_size: %s" hex_str ;
+      (* After unshield (1 input) + transfer (1 input from alice) = 2 nullifiers *)
+      Check.(
+        (hex_str <> "0000000000000000")
+          string
+          ~error_msg:"nullifiers_size should be > 0 after spend operations")
+  | _ -> Test.fail "nullifiers_size not found after spend operations") ;
+  (* Unshield all remaining: alice 5 tez *)
+  let* _balance_diff =
+    Client.sapling_unshield
+      ~qty:(Tez.of_int 5)
+      ~src_sap:"alice"
+      ~dst_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Unshield all alice funds succeeded!" ;
+  (* Alice balance should be 0 *)
+  let* alice_final =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info "Alice final balance: %s" (Tez.to_string alice_final) ;
+  Check.(
+    (alice_final = Tez.zero)
+      Tez.typ
+      ~error_msg:"Expected alice balance %R (all unshielded), got %L") ;
   unit
 
 let test_entrypoints_normalize_types =

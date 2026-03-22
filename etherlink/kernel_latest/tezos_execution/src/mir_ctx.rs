@@ -337,6 +337,20 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         }
     }
 
+    fn sapling_preload_nullifiers(&mut self, state_id: i64, nullifiers: &[[u8; 32]]) {
+        if self.sapling.is_none() {
+            self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
+        }
+        if let Some(ref mut backend) = self.sapling {
+            backend.preload_nullifiers(
+                self.tc_ctx.host,
+                self.tc_ctx.context,
+                state_id,
+                nullifiers,
+            );
+        }
+    }
+
     fn sapling_anti_replay(&self) -> String {
         use mir::ast::byte_repr_trait::ByteReprTrait;
         let contract = self.exec_ctx.self_address.to_base58_check();
