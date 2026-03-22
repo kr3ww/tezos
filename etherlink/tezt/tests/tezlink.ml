@@ -4990,31 +4990,77 @@ let test_sapling_shield =
           string
           ~error_msg:"nullifiers_size should be > 0 after spend operations")
   | _ -> Test.fail "nullifiers_size not found after spend operations") ;
-  (* Unshield all remaining: alice 5 tez *)
-  let* _balance_diff =
-    Client.sapling_unshield
-      ~qty:(Tez.of_int 5)
-      ~src_sap:"alice"
-      ~dst_tz:Constant.bootstrap2.alias
+  (* Double-spend test: forge a transfer, submit twice.
+     Second submission should fail because nullifiers are already spent. *)
+  let double_spend_file = Temp.file "double_spend_tx.bin" in
+  (* Forge a transfer of 1 tez from bob to alice *)
+  let* alice_address_2, _idx =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  let* () =
+    Client.sapling_forge_transaction
+      ~qty:(Tez.of_int 1)
+      ~src_sap:"bob"
+      ~dst_sap:alice_address_2
+      ~sapling_contract:"sapling_pool"
+      ~file:double_spend_file
+      tezlink_client
+  in
+  Log.info "Double-spend tx forged" ;
+  (* First submission: should succeed *)
+  let* () =
+    Client.sapling_submit
+      ~file:double_spend_file
+      ~alias_tz:Constant.bootstrap2.alias
       ~sapling_contract:"sapling_pool"
       ~burn_cap:(Tez.of_int 2)
       tezlink_client
   in
   let*@ _ = Rpc.produce_block sequencer in
-  Log.info "Unshield all alice funds succeeded!" ;
-  (* Alice balance should be 0 *)
-  let* alice_final =
+  Log.info "First submission succeeded" ;
+  let* bob_after_1st =
     Client.sapling_get_balance
-      ~sapling_key:"alice"
+      ~sapling_key:"bob"
       ~contract:"sapling_pool"
       tezlink_client
   in
-  Log.info "Alice final balance: %s" (Tez.to_string alice_final) ;
+  Log.info "Bob after first submission: %s" (Tez.to_string bob_after_1st) ;
   Check.(
-    (alice_final = Tez.zero)
+    (bob_after_1st = Tez.of_int 1)
       Tez.typ
-      ~error_msg:"Expected alice balance %R (all unshielded), got %L") ;
-  unit
+      ~error_msg:"Expected bob balance %R after transfer, got %L") ;
+  (* Second submission of the SAME transaction: should fail (double-spend) *)
+  let submit_process =
+    Client.spawn_sapling_submit
+      ~file:double_spend_file
+      ~alias_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let* status = Process.wait submit_process in
+  (match status with
+  | WEXITED 0 ->
+      (* Submission succeeded at the RPC level — produce block and check
+         if the tx was actually applied or silently rejected *)
+      let*@ _ = Rpc.produce_block sequencer in
+      let* bob_after_2nd =
+        Client.sapling_get_balance
+          ~sapling_key:"bob"
+          ~contract:"sapling_pool"
+          tezlink_client
+      in
+      Log.info "Bob after 2nd submission: %s" (Tez.to_string bob_after_2nd) ;
+      (* Balance should NOT have changed — the double-spend should be rejected *)
+      Check.(
+        (bob_after_2nd = Tez.of_int 1)
+          Tez.typ
+          ~error_msg:
+            "Double-spend should be rejected! Bob balance should be %R, got %L") ;
+      unit
+  | _ ->
+      Log.info "Second submission correctly rejected at RPC level" ;
+      unit)
 
 let test_entrypoints_normalize_types =
   register_tezlink_test
