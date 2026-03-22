@@ -424,7 +424,14 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
     Ok(())
 }
 
-/// Compute the Merkle tree root from all stored commitments.
+/// Compute the Merkle tree root from stored commitments.
+/// Rebuilds the full CommitmentTree from all commitments (positions 0 to tree_size).
+///
+/// Note: this is O(tree_size) in host reads. For large pools, consider
+/// persisting the CommitmentTree frontier (~2KB) to avoid re-reading all
+/// commitments. The `incrementalmerkletree` 0.8 crate does not provide
+/// built-in serialization for CommitmentTree, so frontier persistence
+/// would require a custom serialization format.
 fn compute_root_from_commitments<Host: tezos_smart_rollup_host::storage::StorageV1>(
     host: &Host,
     context: &impl crate::context::Context,
@@ -432,14 +439,12 @@ fn compute_root_from_commitments<Host: tezos_smart_rollup_host::storage::Storage
     tree_size: u64,
 ) -> Result<[u8; 32], anyhow::Error> {
     use crate::context::sapling;
-    use incrementalmerkletree::Hashable;
     use sapling_crypto::Node;
 
     if tree_size == 0 {
         return Ok(sapling_crypto::Anchor::empty_tree().to_bytes());
     }
 
-    // Build tree using CommitmentTree (handles frontier efficiently)
     let mut tree = sapling_crypto::CommitmentTree::empty();
     for pos in 0..tree_size {
         let cm_path = sapling::tree_node_path(context, state_id, pos)?;

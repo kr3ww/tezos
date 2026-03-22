@@ -215,6 +215,7 @@ pub mod sapling {
     const ROOTS_BUFFER_PATH: RefPath = RefPath::assert_from(b"/roots/buffer");
     const ROOTS_POS_PATH: RefPath = RefPath::assert_from(b"/roots/pos");
     const CIPHERTEXTS_PATH: RefPath = RefPath::assert_from(b"/ciphertexts");
+    const FRONTIER_PATH: RefPath = RefPath::assert_from(b"/frontier");
 
     fn root<C: Context>(context: &C) -> Result<OwnedPath, PathError> {
         concat(&context.path(), &SAPLING_PATH)
@@ -274,6 +275,11 @@ pub mod sapling {
     /// Path to ciphertext at a given position.
     pub fn ciphertext_path<C: Context>(context: &C, id: i64, pos: u64) -> Result<OwnedPath, PathError> {
         concat(&concat(&state_path(context, id)?, &CIPHERTEXTS_PATH)?, &OwnedPath::try_from(format!("/{pos}"))?)
+    }
+
+    /// Path to the serialized CommitmentTree frontier (~2KB).
+    pub fn frontier_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+        concat(&state_path(context, id)?, &FRONTIER_PATH)
     }
 }
 
