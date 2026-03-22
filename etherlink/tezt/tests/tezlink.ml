@@ -4918,6 +4918,65 @@ let test_sapling_shield =
     (contract_balance_after = Tez.of_int 7)
       Tez.typ
       ~error_msg:"Expected contract balance %R after unshield, got %L") ;
+  (* Transfer: alice sends 2 tez to bob (shielded → shielded) *)
+  let* _mnemonic_bob =
+    Client.sapling_gen_key ~name:"bob" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"bob"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* bob_address, _index =
+    Client.sapling_gen_address ~name:"bob" tezlink_client
+  in
+  Log.info "Bob address: %s" bob_address ;
+  let tx_file = Temp.file "sapling_tx.bin" in
+  let* () =
+    Client.sapling_forge_transaction
+      ~qty:(Tez.of_int 2)
+      ~src_sap:"alice"
+      ~dst_sap:bob_address
+      ~sapling_contract:"sapling_pool"
+      ~file:tx_file
+      tezlink_client
+  in
+  Log.info "Transaction forged to %s" tx_file ;
+  let* () =
+    Client.sapling_submit
+      ~file:tx_file
+      ~alias_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Transfer succeeded!" ;
+  (* Verify balances *)
+  let* alice_balance_final =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info "Alice balance after transfer: %s" (Tez.to_string alice_balance_final) ;
+  Check.(
+    (alice_balance_final = Tez.of_int 5)
+      Tez.typ
+      ~error_msg:"Expected alice balance %R after transfer, got %L") ;
+  let* bob_balance =
+    Client.sapling_get_balance
+      ~sapling_key:"bob"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info "Bob balance after transfer: %s" (Tez.to_string bob_balance) ;
+  Check.(
+    (bob_balance = Tez.of_int 2)
+      Tez.typ
+      ~error_msg:"Expected bob balance %R after transfer, got %L") ;
   unit
 
 let test_entrypoints_normalize_types =
