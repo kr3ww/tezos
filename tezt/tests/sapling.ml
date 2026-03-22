@@ -423,7 +423,7 @@ let test_sapling_shielded_tez =
   Protocol.register_test
     ~__FILE__
     ~title:"test sapling with shielded tez"
-    ~tags:["sapling"; "shield"]
+    ~tags:["sapling"; "shield"; "slow"]
     ~uses_node:false
   @@ fun protocol ->
   let burn_cap = Tez.of_int 3 in
@@ -1067,7 +1067,7 @@ let successful_roundtrip =
   Protocol.register_test
     ~__FILE__
     ~title:"successful_roundtrip"
-    ~tags:["sapling"]
+    ~tags:["sapling"; "slow"]
   @@ fun protocol ->
   let open Helpers in
   let* c = init protocol (sapling_contract_path protocol) in

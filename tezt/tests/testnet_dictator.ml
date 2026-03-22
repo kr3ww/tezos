@@ -148,6 +148,7 @@ let register_test chain_id period =
         "amendment";
         string_of_chain_id chain_id;
         Voting.period_kind_to_string period;
+        "slow";
       ]
     ~supports:(From_protocol 014)
   @@ fun protocol ->

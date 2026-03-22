@@ -159,7 +159,7 @@ let check_default_limit_metadata =
   Protocol.register_test
     ~__FILE__
     ~title:"Large metadata with default limit"
-    ~tags:[team; "large_metadata"; "default"]
+    ~tags:[team; "large_metadata"; "default"; "slow"]
   @@ fun protocol ->
   let* contract_id, client, _node = setup_node ~limit:None protocol in
   let small_exponent = 23 in
@@ -260,7 +260,7 @@ let check_unlimited_metadata =
   Protocol.register_test
     ~__FILE__
     ~title:"Large metadata without limit"
-    ~tags:[team; "large_metadata"; "unlimited"]
+    ~tags:[team; "large_metadata"; "unlimited"; "slow"]
   @@ fun protocol ->
   let* contract_id, client, _node =
     setup_node ~limit:(Some (Node.Metadata_size_limit None)) protocol

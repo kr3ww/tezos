@@ -330,7 +330,7 @@ let test_tx_kernel_e2e =
   register_test
     ~regression:true
     ~__FILE__
-    ~tags:["wasm"; "kernel"; "wasm_2_0_0"; "kernel_e2e"]
+    ~tags:["wasm"; "kernel"; "wasm_2_0_0"; "kernel_e2e"; "slow"]
     ~uses:(fun _protocol ->
       [
         Constant.octez_smart_rollup_node;
@@ -344,7 +344,7 @@ let test_bootstrapped_tx_kernel_e2e =
   register_test
     ~supports:(Protocol.From_protocol 018)
     ~__FILE__
-    ~tags:["wasm"; "kernel"; "wasm_2_0_0"; "kernel_e2e"; "bootstrap"]
+    ~tags:["wasm"; "kernel"; "wasm_2_0_0"; "kernel_e2e"; "bootstrap"; "slow"]
     ~uses:(fun _protocol ->
       [
         Constant.octez_smart_rollup_node;

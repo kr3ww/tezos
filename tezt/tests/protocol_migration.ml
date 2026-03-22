@@ -250,7 +250,7 @@ let test_migration_for_whole_cycle ~migrate_from ~migrate_to =
     Test.register
       ~__FILE__
       ~title:(Printf.sprintf "protocol migration at level %d" migration_level)
-      ~tags:[team; "protocol"; "migration"; "sandbox"]
+      ~tags:[team; "protocol"; "migration"; "sandbox"; "slow"]
     @@ fun () ->
     let* _client, _node =
       perform_protocol_migration
@@ -287,7 +287,7 @@ let test_migration_with_snapshots ~migrate_from ~migrate_to =
   Test.register
     ~__FILE__
     ~title:(Printf.sprintf "protocol migration with snapshots")
-    ~tags:[team; "protocol"; "migration"; "sandbox"; "snapshot"]
+    ~tags:[team; "protocol"; "migration"; "sandbox"; "snapshot"; "slow"]
   @@ fun () ->
   let* client0, node0 =
     perform_protocol_migration
@@ -1309,7 +1309,7 @@ let test_unstaked_requests_many_delegates () =
   Test.register
     ~__FILE__
     ~title:"protocol migration for unstaked_requests with many delegates"
-    ~tags:[team; "protocol"; "migration"; "unstaked_requests"]
+    ~tags:[team; "protocol"; "migration"; "unstaked_requests"; "slow"]
   @@ fun () ->
   let* parameter_file =
     Protocol.write_parameter_file
@@ -1428,7 +1428,7 @@ let test_unstaked_requests_and_min_delegated () =
   Test.register
     ~__FILE__
     ~title:"protocol migration for unstaked_requests and min_delegated"
-    ~tags:[team; "protocol"; "migration"; "unstaked_requests"]
+    ~tags:[team; "protocol"; "migration"; "unstaked_requests"; "slow"]
   @@ fun () ->
   let* parameter_file =
     Protocol.write_parameter_file

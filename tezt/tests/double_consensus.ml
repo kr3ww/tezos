@@ -650,7 +650,7 @@ let double_aggregation_wrong_payload_hash =
   Protocol.register_test
     ~__FILE__
     ~title:"double aggregation wrong payload hash"
-    ~tags:[team; "double"; "aggregation"]
+    ~tags:[team; "double"; "aggregation"; "slow"]
     ~supports:Protocol.(From_protocol 023)
     ~uses:(fun _protocol -> [Constant.octez_accuser])
   @@ fun protocol ->
@@ -898,7 +898,7 @@ let preattestation_and_aggregation_wrong_payload_hash =
   Protocol.register_test
     ~__FILE__
     ~title:"preattestation and aggregation wrong payload_hash"
-    ~tags:[Tag.layer1; "preattestation"; "aggregation"]
+    ~tags:[Tag.layer1; "preattestation"; "aggregation"; "slow"]
     ~supports:Protocol.(From_protocol 023)
     ~uses:(fun _protocol -> [Constant.octez_accuser])
   @@ fun protocol ->

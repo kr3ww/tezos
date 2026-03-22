@@ -195,11 +195,12 @@ let mk_batch client op_data size =
    to check which one is validated, which one is removed, ...)
 *)
 let replacement_test_helper ~title ~__LOC__ ~op1 ?(size1 = 1) ~op2 ?(size2 = 1)
-    ~incheck1 ~incheck2 ~postcheck2 ?op3 ?(size3 = 1) ?incheck3 ?postcheck3 () =
+    ~incheck1 ~incheck2 ~postcheck2 ?op3 ?(size3 = 1) ?incheck3 ?postcheck3
+    ?(extra_tags = []) () =
   Protocol.register_test
     ~__FILE__
     ~title
-    ~tags:[team; "replace"; "fee"; "manager"]
+    ~tags:([team; "replace"; "fee"; "manager"] @ extra_tags)
     ~supports:(Protocol.From_protocol 015)
   @@ fun protocol ->
   let* nodes = Helpers.init ~protocol () in
@@ -236,6 +237,7 @@ let identical_operations =
     ~postcheck2:(fun _nodes h1 h2 ->
       assert (h1 = h2) ;
       unit)
+    ~extra_tags:["slow"]
     ()
 
 (* 2nd operation's gas and fees are equal and not the hash. *)

@@ -78,12 +78,13 @@ let endpoint_of_test_mode_tag node = function
    Additionally, since this uses [Protocol.register_regression_test], this has an
    implicit argument to specify the list of protocols to test. *)
 let check_rpc_regression ~test_mode_tag ~test_function ?supports
-    ?parameter_overrides ?nodes_args ?event_sections_levels sub_group =
+    ?parameter_overrides ?nodes_args ?event_sections_levels ?(extra_tags = [])
+    sub_group =
   let client_mode_tag, title_tag, uses = metadata_of_test_mode test_mode_tag in
   Protocol.register_regression_test
     ~__FILE__
     ~title:(sf "(mode %s) RPC regression tests: %s" title_tag sub_group)
-    ~tags:["rpc"; title_tag; sub_group]
+    ~tags:(["rpc"; title_tag; sub_group] @ extra_tags)
     ~uses:(fun _protocol -> uses)
     ?supports
   @@ fun protocol ->
@@ -1698,12 +1699,13 @@ let register protocols =
     binary_regression_test ;
   let register protocols test_mode_tag =
     let check_rpc_regression ?parameter_overrides ?supports ?nodes_args
-        ?event_sections_levels ~test_function sub_group =
+        ?event_sections_levels ?(extra_tags = []) ~test_function sub_group =
       check_rpc_regression
         ~test_mode_tag
         ?parameter_overrides
         ?nodes_args
         ?event_sections_levels
+        ~extra_tags
         ~test_function
         sub_group
         ?supports
@@ -1734,6 +1736,7 @@ let register protocols =
     in
     check_rpc_regression
       "contracts"
+      ~extra_tags:["slow"]
       ~test_function:test_contracts
       ~parameter_overrides:consensus_threshold ;
     check_rpc_regression
@@ -1785,6 +1788,7 @@ let register protocols =
           ~test_function:test_mempool
           ~nodes_args:mempool_node_flags
           ~event_sections_levels:[("prevalidator", `Debug)]
+          ~extra_tags:["slow"]
         (* Level [Debug] is needed to witness prevalidator event
            [invalid_mempool_filter_configuration]. *)) ;
     check_rpc

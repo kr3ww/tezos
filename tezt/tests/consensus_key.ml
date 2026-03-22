@@ -97,7 +97,7 @@ let test_update_consensus_key =
   Protocol.register_regression_test
     ~__FILE__
     ~title:"update consensus key"
-    ~tags:[team; "consensus_key"]
+    ~tags:[team; "consensus_key"; "slow"]
   @@ fun protocol ->
   let parameters =
     (* we update paramaters for faster testing: no need to wait

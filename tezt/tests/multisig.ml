@@ -189,6 +189,7 @@ let test_multisig ~sig_algs ~supports protocols =
         "multisig";
         (if by_address then "by_address" else "by_alias");
         show_msig_version version;
+        "slow";
       ]
     ~uses_node:false
     (fun protocol ->

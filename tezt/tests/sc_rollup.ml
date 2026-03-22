@@ -1194,8 +1194,8 @@ let test_gc variant ?(tags = []) ~challenge_window ~commitment_period
    - we import the snapshot in the second and a fresh rollup node
    - we ensure they are all synchronized
    - we also try to import invalid snapshots to make sure they are rejected. *)
-let test_snapshots ?(unsafe_pvm_patches = false) ~kind ~challenge_window
-    ~commitment_period ~history_mode ~compact ?preimages_dir =
+let test_snapshots ?(unsafe_pvm_patches = false) ?(extra_tags = []) ~kind
+    ~challenge_window ~commitment_period ~history_mode ~compact ?preimages_dir =
   let history_mode_str = Sc_rollup_node.string_of_history_mode history_mode in
 
   let whitelist =
@@ -1206,9 +1206,10 @@ let test_snapshots ?(unsafe_pvm_patches = false) ~kind ~challenge_window
     ?whitelist
     {
       tags =
-        (["snapshot"; history_mode_str]
+        ["snapshot"; history_mode_str]
         @ (if compact then ["compact"] else [])
-        @ if unsafe_pvm_patches then ["unsafe_pvm_patches"] else []);
+        @ (if unsafe_pvm_patches then ["unsafe_pvm_patches"] else [])
+        @ extra_tags;
       variant = None;
       description =
         sf
@@ -3478,6 +3479,7 @@ let test_refutation protocols ~kind =
         ~challenge_window
         ~commitment_period
         ~variant
+        ~extra_tags:["slow"]
         inputs
         protocols)
     tests
@@ -3493,6 +3495,7 @@ let test_invalid_dal_parameters protocols =
     ~challenge_window:10
     ~timeout:160
     ~commitment_period:10
+    ~extra_tags:["slow"]
     ~variant:"invalid_dal_parameters"
     ~boot_sector:(fun () ->
       read_kernel
@@ -3734,6 +3737,7 @@ let test_refutation_with_dal_page_import protocols =
         ~commitment_period:10
         ~dal_attested_slots_validity_lag:dal_ttl
         ~variant
+        ~extra_tags:["slow"]
         ~boot_sector:(fun () ->
           read_kernel
             ~base:""
@@ -3828,6 +3832,7 @@ let test_refutation_with_dal_page_import_id_far_in_the_future protocols =
         ~commitment_period:10
         ~dal_attested_slots_validity_lag:dal_ttl
         ~variant
+        ~extra_tags:["slow"]
         ~boot_sector:(fun () ->
           read_kernel
             ~base:""
@@ -4112,7 +4117,7 @@ let test_forking_scenario ~kind ~variant scenario =
     ~timeout
     ~kind
     {
-      tags = ["refutation"; "game"; "commitment"];
+      tags = ["refutation"; "game"; "commitment"; "slow"];
       variant = Some variant;
       description = "rollup with a commitment dispute";
     }
@@ -4357,7 +4362,7 @@ let test_late_rollup_node ~kind =
     ~commitment_period:3
     ~kind
     {
-      tags = ["late"];
+      tags = ["late"; "slow"];
       variant = None;
       description = "a late rollup should catch up";
     }
@@ -4409,7 +4414,7 @@ let test_late_rollup_node_2 ~kind =
     ~challenge_window:10
     ~kind
     {
-      tags = ["late"; "gc"];
+      tags = ["late"; "gc"; "slow"];
       variant = None;
       description = "a late alternative rollup should catch up";
     }
@@ -4620,7 +4625,7 @@ let test_refutation_reward_and_punishment ~kind =
     ~regression:true
     ~hooks
     {
-      tags = ["refutation"; "reward"; "punishment"];
+      tags = ["refutation"; "reward"; "punishment"; "slow"];
       variant = None;
       description = "participant of a refutation game are slashed/rewarded";
     }
@@ -5402,7 +5407,7 @@ let test_rpcs ~kind
     ~whitelist_enable:true
     ?preimages_dir
     {
-      tags = ["rpc"; "api"];
+      tags = ["rpc"; "api"; "slow"];
       variant = None;
       description = "RPC API should work and be stable";
     }
@@ -5663,7 +5668,7 @@ let test_messages_processed_by_commitment ~kind =
   test_full_scenario
     {
       variant = None;
-      tags = ["commitment"; "evaluation"];
+      tags = ["commitment"; "evaluation"; "slow"];
       description = "checks messages processed during a commitment period";
     }
     ~kind
@@ -5717,7 +5722,7 @@ let test_recover_bond_of_stakers =
     ~commitment_period:10
     {
       variant = None;
-      tags = ["commitment"; "staker"; "recover"];
+      tags = ["commitment"; "staker"; "recover"; "slow"];
       description = "recover bond of stakers";
     }
   @@ fun protocol sc_rollup _tezos_node tezos_client ->
@@ -5794,7 +5799,7 @@ let test_injector_auto_discard =
   test_full_scenario
     {
       variant = None;
-      tags = ["injector"];
+      tags = ["injector"; "slow"];
       description = "Injector discards repeatedly failing operations";
     }
     ~kind
@@ -6439,7 +6444,7 @@ let bailout_mode_not_publish ~kind =
   let challenge_window = 5 in
   test_full_scenario
     {
-      tags = ["node"; "mode"; "bailout"];
+      tags = ["node"; "mode"; "bailout"; "slow"];
       variant = None;
       description = "rollup node - bailout mode does not publish";
     }
@@ -7709,6 +7714,7 @@ let register_riscv ~protocols =
     ~preimages_dir ;
   test_snapshots
     ~kind
+    ~extra_tags:["slow"]
     ~challenge_window:10
     ~commitment_period:10
     ~history_mode:Full
@@ -7918,7 +7924,7 @@ let register ~kind ~protocols =
     protocols
     ~kind ;
   test_commitment_scenario
-    ~extra_tags:["modes"; "maintenance"]
+    ~extra_tags:["modes"; "maintenance"; "slow"]
     ~variant:"maintenance_publishes"
     (mode_publish Maintenance true)
     protocols
@@ -7930,12 +7936,13 @@ let register ~kind ~protocols =
     protocols
     ~kind ;
   test_commitment_scenario
-    ~extra_tags:["modes"; "operator"]
+    ~extra_tags:["modes"; "operator"; "slow"]
     ~variant:"operator_publishes"
     (mode_publish Operator true)
     protocols
     ~kind ;
   test_commitment_scenario
+    ~extra_tags:["slow"]
     ~commitment_period:15
     ~challenge_window:10080
     ~variant:"node_use_proto_param"
@@ -7949,6 +7956,7 @@ let register ~kind ~protocols =
     protocols
     ~kind ;
   test_commitment_scenario
+    ~extra_tags:["slow"]
     ~variant:"messages_reset"
     (commitments_messages_reset kind)
     protocols
@@ -8133,6 +8141,7 @@ let register_protocol_independent () =
     protocols ;
   test_snapshots
     ~kind
+    ~extra_tags:["slow"]
     ~challenge_window:10
     ~commitment_period:10
     ~history_mode:Full
