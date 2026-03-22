@@ -553,6 +553,7 @@ where
                 tc_ctx,
                 exec_ctx,
                 operation_ctx,
+                sapling: None,
             };
             let (internal_operations, new_storage) = execute_smart_contract(
                 code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
@@ -843,6 +844,14 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
                 .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
                 .store_write_all(&roots_pos_path, &0u64.to_be_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            // Store the empty tree root at position 0 in the root buffer
+            let empty_root = sapling_crypto::Anchor::empty_tree().to_bytes();
+            let root_path = context::sapling::root_buffer_path(ctx.context, current_id, 0)
+                .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&root_path, &empty_root)
                 .map_err(|_| OriginationError::CantInitContract)?;
 
             // Set the ID in the TypedValue so into_micheline serializes it correctly

@@ -72,6 +72,12 @@ pub struct SaplingTransaction {
     pub root: [u8; 32],
     /// Bound data (packed key_hash for unshield, empty otherwise).
     pub bound_data: Vec<u8>,
+    /// Raw bytes of each input (for sighash computation).
+    /// Each entry = Data_encoding.Binary of one input (352 bytes).
+    pub raw_inputs: Vec<Vec<u8>>,
+    /// Raw bytes of each output (for sighash computation).
+    /// Each entry = Data_encoding.Binary of one output (variable).
+    pub raw_outputs: Vec<Vec<u8>>,
 }
 
 /// Errors during Sapling transaction decoding.
@@ -179,13 +185,16 @@ impl SaplingTransaction {
     pub fn decode(data: &[u8]) -> Result<Self, SaplingDecodeError> {
         let mut pos = 0;
 
-        // Inputs
+        // Inputs (capture raw bytes for sighash)
         let (inputs_len, p) = read_u32_be(data, pos)?;
         pos = p;
         let inputs_end = pos + inputs_len as usize;
         let mut inputs = Vec::new();
+        let mut raw_inputs = Vec::new();
         while pos < inputs_end {
+            let input_start = pos;
             let (input, p) = SaplingInput::decode(data, pos)?;
+            raw_inputs.push(data[input_start..p].to_vec());
             pos = p;
             inputs.push(input);
         }
@@ -193,13 +202,16 @@ impl SaplingTransaction {
             return Err(SaplingDecodeError::InvalidLength(inputs_len));
         }
 
-        // Outputs
+        // Outputs (capture raw bytes for sighash)
         let (outputs_len, p) = read_u32_be(data, pos)?;
         pos = p;
         let outputs_end = pos + outputs_len as usize;
         let mut outputs = Vec::new();
+        let mut raw_outputs = Vec::new();
         while pos < outputs_end {
+            let output_start = pos;
             let (output, p) = SaplingOutput::decode(data, pos)?;
+            raw_outputs.push(data[output_start..p].to_vec());
             pos = p;
             outputs.push(output);
         }
@@ -231,6 +243,8 @@ impl SaplingTransaction {
             balance,
             root,
             bound_data,
+            raw_inputs,
+            raw_outputs,
         })
     }
 }

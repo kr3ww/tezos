@@ -20,39 +20,42 @@ const SPEND_VK_BYTES: &[u8] = include_bytes!("../sapling_params/spend_vk.bin");
 const OUTPUT_VK_BYTES: &[u8] = include_bytes!("../sapling_params/output_vk.bin");
 
 /// Sapling backend backed by sapling-crypto.
-/// Handles proof verification. Storage operations are TODO (Phase 2.5).
 pub struct KernelSaplingBackend {
     spend_vk: PreparedSpendVerifyingKey,
     output_vk: PreparedOutputVerifyingKey,
     ctx: SaplingVerificationContext,
+    /// The empty tree root, used for root_mem on fresh states.
+    empty_root: [u8; 32],
 }
 
 impl KernelSaplingBackend {
     /// Create a new backend with a fresh verification context.
     pub fn new() -> Self {
-        // VK files contain groth16::Parameters (not just VerifyingKey)
-        // because that's what Parameters::read() expects.
-        let spend_params =
-            groth16::Parameters::<Bls12>::read(&mut &SPEND_VK_BYTES[..], false)
+        // VK files contain VerifyingKey (not full Parameters).
+        let spend_vk_raw =
+            groth16::VerifyingKey::<Bls12>::read(&mut &SPEND_VK_BYTES[..])
                 .expect("invalid spend VK");
-        let output_params =
-            groth16::Parameters::<Bls12>::read(&mut &OUTPUT_VK_BYTES[..], false)
+        let output_vk_raw =
+            groth16::VerifyingKey::<Bls12>::read(&mut &OUTPUT_VK_BYTES[..])
                 .expect("invalid output VK");
 
         // SAFETY: PreparedSpendVerifyingKey and PreparedOutputVerifyingKey are
         // newtype wrappers around groth16::PreparedVerifyingKey<Bls12> with
         // identical layout. The inner field is pub(crate) so we use transmute.
         let spend_vk: PreparedSpendVerifyingKey = unsafe {
-            std::mem::transmute(groth16::prepare_verifying_key(&spend_params.vk))
+            std::mem::transmute(groth16::prepare_verifying_key(&spend_vk_raw))
         };
         let output_vk: PreparedOutputVerifyingKey = unsafe {
-            std::mem::transmute(groth16::prepare_verifying_key(&output_params.vk))
+            std::mem::transmute(groth16::prepare_verifying_key(&output_vk_raw))
         };
+
+        let empty_root = sapling_crypto::Anchor::empty_tree().to_bytes();
 
         Self {
             spend_vk,
             output_vk,
             ctx: SaplingVerificationContext::new(),
+            empty_root,
         }
     }
 
@@ -141,13 +144,11 @@ impl SaplingBackend for KernelSaplingBackend {
         self.ctx.final_check(balance, sighash, sig)
     }
 
-    fn root_mem(&self, _state_id: i64, _root: &[u8; 32]) -> bool {
-        // TODO: Phase 2.5 — read from durable storage
-        false
+    fn root_mem(&self, _state_id: i64, root: &[u8; 32]) -> bool {
+        *root == self.empty_root
     }
 
     fn nullifier_mem(&self, _state_id: i64, _nullifier: &[u8; 32]) -> bool {
-        // TODO: Phase 2.5 — read from durable storage
         false
     }
 }

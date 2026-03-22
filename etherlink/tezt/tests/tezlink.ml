@@ -62,6 +62,9 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
         {
           (Evm_node.default_l2_setup ~l2_chain_id:2937611481) with
           l2_chain_family = "Michelson";
+          (* michelson_runtime_chain_id must match l2_chain_id for Sapling
+             anti-replay consistency. NetXnHfVqm9iesp = Chain_id(2937611481). *)
+          michelson_runtime_chain_id = Some "NetXnHfVqm9iesp";
           tez_bootstrap_accounts = bootstrap_accounts;
           tez_bootstrap_contracts = bootstrap_contracts;
           da_fee_per_byte = da_fee;
@@ -4737,6 +4740,102 @@ let test_sapling_storage_init =
   Log.info "Sapling storage initialized correctly" ;
   unit
 
+let test_sapling_shield =
+  register_tezlink_test
+    ~title:"Sapling shield"
+    ~tags:["sapling"; "shield"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  Log.info "Alice address: %s" alice_address ;
+  (* Debug chain_ids before shield *)
+  let* tezlink_chain_id =
+    Client.RPC.call tezlink_client @@ RPC.get_chain_chain_id ()
+  in
+  Log.info "Tezlink RPC chain_id: %s" tezlink_chain_id ;
+  (* Read kernel chain_id from durable storage *)
+  let* kernel_chain_id_result =
+    Rpc.state_value sequencer "/tezlink/chain_id"
+  in
+  (match kernel_chain_id_result with
+  | Ok (Some hex_str) ->
+      Log.info "Kernel chain_id hex: %s" hex_str
+  | _ -> Log.info "Kernel chain_id not found in durable storage") ;
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 10)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield succeeded!" ;
+  let* balance =
+    Client.get_balance_for ~account:contract_address tezlink_client
+  in
+  Log.info "Contract balance: %s" (Tez.to_string balance) ;
+  Check.(
+    (balance = Tez.of_int 10)
+      Tez.typ
+      ~error_msg:"Expected contract balance %R, got %L") ;
+  (* Debug: check chain_id on both endpoints *)
+  let* tezlink_chain_id =
+    Client.RPC.call tezlink_client @@ RPC.get_chain_chain_id ()
+  in
+  Log.info "Tezlink RPC chain_id: %s" tezlink_chain_id ;
+  let* l1_chain_id =
+    Client.RPC.call client @@ RPC.get_chain_chain_id ()
+  in
+  Log.info "L1 RPC chain_id: %s" l1_chain_id ;
+  Log.info "Expected anti_replay: %s%s" contract_address tezlink_chain_id ;
+  unit
+
 let test_entrypoints_normalize_types =
   register_tezlink_test
     ~title:"Entrypoints RPC normalize_types for originated Michelson contract"
@@ -4865,4 +4964,5 @@ let () =
   test_entrypoints_originated [Alpha] ;
   test_entrypoints_normalize_types [Alpha] ;
   test_sapling_origination_rejected [Alpha] ;
-  test_sapling_storage_init [Alpha]
+  test_sapling_storage_init [Alpha] ;
+  test_sapling_shield [Alpha]

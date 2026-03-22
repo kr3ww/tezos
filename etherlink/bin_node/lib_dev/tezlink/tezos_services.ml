@@ -963,45 +963,13 @@ module Forge = struct
     import_service Imported_protocol_plugin.RPC.Forge.S.operations
 end
 
-module Sapling_rpc = struct
-  type diff_query = {
-    offset_commitment : Int64.t option;
-    offset_nullifier : Int64.t option;
-  }
-
-  let diff_query : diff_query Tezos_rpc.Query.t =
-    let open Tezos_rpc.Query in
-    query (fun offset_commitment offset_nullifier ->
-        {offset_commitment; offset_nullifier})
-    |+ opt_field "offset_commitment" Tezos_rpc.Arg.int64 (fun q ->
-           q.offset_commitment)
-    |+ opt_field "offset_nullifier" Tezos_rpc.Arg.int64 (fun q ->
-           q.offset_nullifier)
-    |> seal
-
-  (* JSON encoding matching sapling_repr.ml diff_encoding + root *)
-  let diff_encoding =
-    let open Data_encoding in
-    obj3
-      (req "root" (Fixed.bytes 32))
-      (req "commitments_and_ciphertexts" (list (tup2 bytes bytes)))
-      (req "nullifiers" (list (Fixed.bytes 32)))
-
-  let single_sapling_get_diff :
-      ( [`GET],
-        tezlink_rpc_context,
-        tezlink_rpc_context * string,
-        diff_query,
-        unit,
-        Bytes.t * (Bytes.t * Bytes.t) list * Bytes.t list )
-      Tezos_rpc.Service.t =
-    Tezos_rpc.Service.get_service
-      ~description:
-        "Returns the root and a diff of a Sapling state starting from an \
-         optional offset."
-      ~query:diff_query
-      ~output:diff_encoding
-      Tezos_rpc.Path.(
-        open_root / "context" / "contracts" /: Tezos_rpc.Arg.string
-        / "single_sapling_get_diff")
-end
+let single_sapling_get_diff :
+    ( [`GET],
+      tezlink_rpc_context,
+      tezlink_rpc_context * Tezos_types.Contract.t,
+      _,
+      unit,
+      _ )
+    Tezos_rpc.Service.t =
+  import_service_with_arg
+    (fst Imported_protocol_plugin.Contract_services.S.Sapling.get_diff)

@@ -519,6 +519,11 @@ let setup_kernel_multichain ~(l2_setups : Evm_node.l2_setup list) ~l1_contracts
       ?eth_bootstrap_accounts
       ?enable_fa_bridge
       ?evm_version
+      (* Propagate michelson_runtime_chain_id from l2_setup if single chain *)
+      ?michelson_runtime_chain_id:
+        (match l2_setups with
+        | [l2] -> l2.Evm_node.michelson_runtime_chain_id
+        | _ -> None)
       ()
   in
   let*! () =
