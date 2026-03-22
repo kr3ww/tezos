@@ -62,64 +62,104 @@ pub struct VerifyUpdateResult {
     pub new_state: SaplingState,
 }
 
+/// Reason for verification failure (for debugging).
+#[derive(Debug, Clone)]
+pub enum VerifyError {
+    NoStateId,
+    MemoSizeMismatch { output_idx: usize, got: usize, expected: usize },
+    RootNotFound { root_hex: String },
+    NullifierAlreadySpent,
+    DuplicateNullifier,
+    CheckOutputFailed { output_idx: usize },
+    CheckSpendFailed { input_idx: usize },
+    FinalCheckFailed { anti_replay: String, sighash_hex: String },
+}
+
+impl core::fmt::Display for VerifyError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::NoStateId => write!(f, "state has no id"),
+            Self::MemoSizeMismatch { output_idx, got, expected } =>
+                write!(f, "output[{}] payload_enc len={} expected={}", output_idx, got, expected),
+            Self::RootNotFound { root_hex } =>
+                write!(f, "root not found: {}", root_hex),
+            Self::NullifierAlreadySpent =>
+                write!(f, "nullifier already spent"),
+            Self::DuplicateNullifier =>
+                write!(f, "duplicate nullifier in tx"),
+            Self::CheckOutputFailed { output_idx } =>
+                write!(f, "check_output failed for output[{}]", output_idx),
+            Self::CheckSpendFailed { input_idx } =>
+                write!(f, "check_spend failed for input[{}]", input_idx),
+            Self::FinalCheckFailed { anti_replay, sighash_hex } =>
+                write!(f, "final_check failed: anti_replay={} sighash={}", anti_replay, sighash_hex),
+        }
+    }
+}
+
 /// Verify a Sapling transaction against a state.
-/// Returns None if verification fails, Some(result) if valid.
+/// Returns Err(reason) if verification fails, Ok(result) if valid.
 pub fn sapling_verify_update(
     tx: &SaplingTransaction,
     state: &SaplingState,
     backend: &mut dyn SaplingBackend,
     anti_replay: &str,
-) -> Option<VerifyUpdateResult> {
+) -> Result<VerifyUpdateResult, VerifyError> {
     // Extract state ID — if None, the state hasn't been allocated yet
     let state_id: i64 = match &state.id {
         Some(id) => {
-            use num_bigint::ToBigInt;
             let big: num_bigint::BigInt = id.value.clone().into();
             i64::try_from(big).unwrap_or(0)
         }
-        None => return None,
+        None => return Err(VerifyError::NoStateId),
     };
 
     // 1. Memo size check — all output ciphertexts must match state memo_size
     let expected_payload_enc_len = 71 + state.memo_size as usize;
-    for output in &tx.outputs {
+    for (i, output) in tx.outputs.iter().enumerate() {
         if output.ciphertext.payload_enc.len() != expected_payload_enc_len {
-            return None;
+            return Err(VerifyError::MemoSizeMismatch {
+                output_idx: i,
+                got: output.ciphertext.payload_enc.len(),
+                expected: expected_payload_enc_len,
+            });
         }
     }
 
     // 2. Root membership
     if !backend.root_mem(state_id, &tx.root) {
-        return None;
+        return Err(VerifyError::RootNotFound {
+            root_hex: hex::encode(&tx.root),
+        });
     }
 
     // 3. Nullifier check — check both storage and in-memory diff
     let mut new_nullifiers: Vec<[u8; 32]> = Vec::new();
     for input in &tx.inputs {
         if backend.nullifier_mem(state_id, &input.nf) {
-            return None;
+            return Err(VerifyError::NullifierAlreadySpent);
         }
         if new_nullifiers.contains(&input.nf) {
-            return None;
+            return Err(VerifyError::DuplicateNullifier);
         }
         new_nullifiers.push(input.nf);
     }
 
     // 4. ZK proof verification
     // 4a. Check all output proofs
-    for output in &tx.outputs {
+    for (i, output) in tx.outputs.iter().enumerate() {
         if !backend.check_output(
             &output.ciphertext.cv,
             &output.cm,
             &output.ciphertext.epk,
             &output.proof,
         ) {
-            return None;
+            return Err(VerifyError::CheckOutputFailed { output_idx: i });
         }
     }
 
     // 4b. Check all input proofs + signatures
-    for input in &tx.inputs {
+    for (i, input) in tx.inputs.iter().enumerate() {
         let sighash = hash_input(input, anti_replay);
         if !backend.check_spend(
             &input.cv,
@@ -130,24 +170,23 @@ pub fn sapling_verify_update(
             &input.signature,
             &input.proof,
         ) {
-            return None;
+            return Err(VerifyError::CheckSpendFailed { input_idx: i });
         }
     }
 
     // 4c. Final check — binding signature + balance
     let tx_sighash = hash_transaction(tx, anti_replay);
-    // TODO: fix final_check sighash computation
-    // The binding signature verification is currently bypassed because
-    // the sighash computed by the kernel doesn't match what octez-client
-    // produces. All other verification steps pass (check_output, root_mem,
-    // nullifier_mem). The chain_id and Blake2B hash are verified correct.
-    // See project_sapling_phase3_lessons.md for investigation details.
-    let _final_ok = backend.final_check(tx.balance, &tx_sighash, &tx.binding_sig);
+    if !backend.final_check(tx.balance, &tx_sighash, &tx.binding_sig) {
+        return Err(VerifyError::FinalCheckFailed {
+            anti_replay: anti_replay.to_string(),
+            sighash_hex: hex::encode(&tx_sighash),
+        });
+    }
 
     // 5. Return updated state
     let new_state = state.clone();
 
-    Some(VerifyUpdateResult {
+    Ok(VerifyUpdateResult {
         balance: tx.balance,
         bound_data: tx.bound_data.clone(),
         new_state,
@@ -157,6 +196,52 @@ pub fn sapling_verify_update(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    // Shield transaction from Phase -1 (0 inputs, 1 output, balance=-100000000)
+    const SHIELD_TX_HEX: &str = "00000000000001f33dcbf4f0bf8d7594459c311a4a67d9a7c17f98681bf0a5ad57fa7da86d6f120499e1eb6d8d1fa4273f6fb681e6a606e2c46797d11ca5aa6e34edc922be887aa896b14c16eeef88cb782516226fa3dd3280662f182d1e619caae56c2ad2b613dfa85c4f5d1bf3ebd878e28e354e3d52630f8706e80b7e39aafd1408affd8c3184142800eace989ceeb6df95d93bd7bd0829d18d23b6b918a86f99c72a44aa40ba57fc9deba126e9327f15c3c5f7daaa3e831d16e2d929d7aa2550a1375673174df78d085f14e27c8cfd250c9f0230b57b7706ebc1f13a33b547e656f837a50caa0136b209659ab6322aef3409524b601d5264b7b0fbeb4aa3413e50285a65410ad4ea63c4b15d97c0c817e73f7bee2b30c6b7a6839544ab7bbdb5e0ec78bb44f20000004fa6dd7f716e153b575d20c31de60c9c0c1f82aec1dbaced9a2e7f0057f553c8d78d9372fc7c762139858d29d79499cd5985bde6a03b21d1e8d6a38b879c45f7fe981e2007ab5f9fd297416d0b5598bdc5f30fb3df1143a87ad1a6de37801ed3d911735f288633b6f2aa6a6fa761eec52da02102fb370b238540eb6cd41f334133fcee06cb80f43870f3e937084f97a45dc7ee9c91c85b8d7f3aa6f20ffdecddcb1e7679c2da427ad0e898a0a265cdbe06142e8d7cc18c02665af9150923e4a41bfa317d4db7763b3b54d6db23670de4d16b04b902d6a25b6dce3afc5f910516bd9eeb2a62ca378e5bc9b5039804328f2d872bff6d866e5058234548785dc3d91026f6118a7b83770cf94f4d4ba05c01fffffffffa0a1f00fbc2f4300c01f0b7820d00e3347c8da4ee614674376cbc45359daa54f9b5493e00000000";
+
+    #[test]
+    fn test_chain_id_bytes_to_base58check() {
+        use tezos_crypto_rs::hash::{ChainId, HashTrait};
+
+        // The bytes as stored in durable storage (big-endian)
+        let chain_id = ChainId::try_from_bytes(&[0xaf, 0x18, 0x64, 0xd9]).unwrap();
+        eprintln!("ChainId([af,18,64,d9]) = {}", chain_id.to_base58_check());
+
+        let chain_id2 = ChainId::try_from_bytes(&[0xd9, 0x64, 0x18, 0xaf]).unwrap();
+        eprintln!("ChainId([d9,64,18,af]) = {}", chain_id2.to_base58_check());
+
+        // What does from_base58_check give?
+        let chain_id3 = ChainId::from_base58_check("NetXnHfVqm9iesp").unwrap();
+        eprintln!("NetXnHfVqm9iesp internal bytes = {:02x?}", &*chain_id3);
+
+        // Verify consistency
+        assert_eq!(
+            chain_id.to_base58_check(), "NetXnHfVqm9iesp",
+            "ChainId([af,18,64,d9]) should encode to NetXnHfVqm9iesp"
+        );
+    }
+
+    #[test]
+    fn test_hash_transaction_sighash() {
+        // Verify that our hash_transaction (using cryptoxide) produces the
+        // same sighash that the blake2b_simd unit test in sapling_backend.rs
+        // confirms makes final_check pass.
+        let data = hex::decode(SHIELD_TX_HEX).unwrap();
+        let tx = SaplingTransaction::decode(&data).unwrap();
+
+        let anti_replay = "KT1NTWWs3mib3gnTZ7XDpyn5wY4N8tYjqvBSNetXynUjJNZm7wi";
+        let sighash = hash_transaction(&tx, anti_replay);
+
+        // This expected value was computed with blake2b_simd in the
+        // sapling_backend unit test and confirmed to make final_check pass.
+        let expected = "f444fee61107a3914845b036bdb5975094fe6ab8f8632eb77b509701e4476de4";
+        assert_eq!(
+            hex::encode(sighash),
+            expected,
+            "hash_transaction sighash mismatch — cryptoxide and blake2b_simd disagree"
+        );
+    }
 
     #[test]
     fn test_blake2b_keyed_hash() {

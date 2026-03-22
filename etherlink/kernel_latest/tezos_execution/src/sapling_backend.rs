@@ -152,3 +152,63 @@ impl SaplingBackend for KernelSaplingBackend {
         false
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use mir::ast::sapling::SaplingTransaction;
+    use mir::context::SaplingBackend;
+
+    // Shield transaction from Phase -1 (0 inputs, 1 output, balance=-100000000)
+    const SHIELD_TX_HEX: &str = "00000000000001f33dcbf4f0bf8d7594459c311a4a67d9a7c17f98681bf0a5ad57fa7da86d6f120499e1eb6d8d1fa4273f6fb681e6a606e2c46797d11ca5aa6e34edc922be887aa896b14c16eeef88cb782516226fa3dd3280662f182d1e619caae56c2ad2b613dfa85c4f5d1bf3ebd878e28e354e3d52630f8706e80b7e39aafd1408affd8c3184142800eace989ceeb6df95d93bd7bd0829d18d23b6b918a86f99c72a44aa40ba57fc9deba126e9327f15c3c5f7daaa3e831d16e2d929d7aa2550a1375673174df78d085f14e27c8cfd250c9f0230b57b7706ebc1f13a33b547e656f837a50caa0136b209659ab6322aef3409524b601d5264b7b0fbeb4aa3413e50285a65410ad4ea63c4b15d97c0c817e73f7bee2b30c6b7a6839544ab7bbdb5e0ec78bb44f20000004fa6dd7f716e153b575d20c31de60c9c0c1f82aec1dbaced9a2e7f0057f553c8d78d9372fc7c762139858d29d79499cd5985bde6a03b21d1e8d6a38b879c45f7fe981e2007ab5f9fd297416d0b5598bdc5f30fb3df1143a87ad1a6de37801ed3d911735f288633b6f2aa6a6fa761eec52da02102fb370b238540eb6cd41f334133fcee06cb80f43870f3e937084f97a45dc7ee9c91c85b8d7f3aa6f20ffdecddcb1e7679c2da427ad0e898a0a265cdbe06142e8d7cc18c02665af9150923e4a41bfa317d4db7763b3b54d6db23670de4d16b04b902d6a25b6dce3afc5f910516bd9eeb2a62ca378e5bc9b5039804328f2d872bff6d866e5058234548785dc3d91026f6118a7b83770cf94f4d4ba05c01fffffffffa0a1f00fbc2f4300c01f0b7820d00e3347c8da4ee614674376cbc45359daa54f9b5493e00000000";
+
+    #[test]
+    fn test_check_output_with_real_data() {
+        let data = hex::decode(SHIELD_TX_HEX).unwrap();
+        let tx = SaplingTransaction::decode(&data).unwrap();
+
+        assert_eq!(tx.inputs.len(), 0);
+        assert_eq!(tx.outputs.len(), 1);
+        assert_eq!(tx.balance, -100_000_000);
+
+        let mut backend = KernelSaplingBackend::new();
+
+        // check_output should pass (verified in Phase -1 PoC)
+        let output = &tx.outputs[0];
+        let ok = backend.check_output(
+            &output.ciphertext.cv,
+            &output.cm,
+            &output.ciphertext.epk,
+            &output.proof,
+        );
+        assert!(ok, "check_output should pass for real Sapling proof");
+
+        // Now test final_check with known anti-replay
+        // The original transaction was forged on L1 mockup with:
+        //   contract = KT1NTWWs3mib3gnTZ7XDpyn5wY4N8tYjqvBS
+        //   chain_id = NetXynUjJNZm7wi (mockup default)
+        let anti_replay = "KT1NTWWs3mib3gnTZ7XDpyn5wY4N8tYjqvBSNetXynUjJNZm7wi";
+
+        // Compute sighash using raw bytes
+        let mut params = blake2b_simd::Params::new();
+        params.hash_length(32);
+        params.key(anti_replay.as_bytes());
+        let mut state = params.to_state();
+        for raw in &tx.raw_outputs {
+            state.update(raw);
+        }
+        state.update(&tx.bound_data);
+        let hash = state.finalize();
+        let mut sighash = [0u8; 32];
+        sighash.copy_from_slice(hash.as_bytes());
+
+        eprintln!("sighash: {}", hex::encode(&sighash));
+        eprintln!("binding_sig: {}", hex::encode(&tx.binding_sig));
+        eprintln!("balance: {}", tx.balance);
+        eprintln!("anti_replay: {}", anti_replay);
+        eprintln!("raw_output len: {}", tx.raw_outputs[0].len());
+
+        let final_ok = backend.final_check(tx.balance, &sighash, &tx.binding_sig);
+        assert!(final_ok, "final_check must pass for real Sapling shield transaction");
+    }
+}

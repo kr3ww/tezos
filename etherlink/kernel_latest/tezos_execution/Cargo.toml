@@ -46,3 +46,4 @@ tezosx-journal.workspace = true
 [dev-dependencies]
 pretty_assertions = "1.4.0"
 http.workspace = true
+blake2b_simd = "1.0"

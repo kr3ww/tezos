@@ -210,6 +210,11 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
     fn sapling_anti_replay(&self) -> std::string::String {
         std::string::String::new()
     }
+
+    /// Log a debug message. The kernel implementation routes this through
+    /// the host's write_debug. Default is no-op.
+    fn debug_log(&self, _msg: &str) {}
+
 }
 
 /// Standalone implementation of the MIR execution context, used for tests,

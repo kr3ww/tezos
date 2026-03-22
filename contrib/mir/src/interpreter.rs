@@ -1955,11 +1955,11 @@ fn interpret_one<'a>(
                         &tx, &state, backend, &anti_replay,
                     )
                 }
-                None => None,
+                None => Err(crate::sapling_validator::VerifyError::NoStateId),
             };
 
             match result {
-                Some(r) => {
+                Ok(r) => {
                     // Push Some(pair(bytes, pair(int, sapling_state)))
                     let bound_data = V::Bytes(r.bound_data);
                     let balance = V::Int(r.balance.into());
@@ -1968,7 +1968,8 @@ fn interpret_one<'a>(
                     let outer_pair = V::new_pair(bound_data, inner_pair);
                     stack.push(V::new_option(Some(outer_pair)));
                 }
-                None => {
+                Err(e) => {
+                    ctx.debug_log(&format!("SAPLING_VERIFY_UPDATE failed: {}", e));
                     stack.push(V::Option(None));
                 }
             }

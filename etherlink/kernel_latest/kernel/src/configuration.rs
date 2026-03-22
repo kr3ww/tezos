@@ -253,7 +253,7 @@ fn try_chain_id_from_u256(host: &impl Logging, chain_id: U256) -> Option<ChainId
         return None;
     }
 
-    match ChainId::try_from_bytes(&chain_id_low_bytes.to_le_bytes()) {
+    match ChainId::try_from_bytes(&chain_id_low_bytes.to_be_bytes()) {
         Err(_) => {
             // This is unexpected, any u32 should be decodable as a chain id
             log!(
