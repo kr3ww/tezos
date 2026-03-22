@@ -34,7 +34,7 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?max_blueprints_catchup ?max_blueprints_lag ?catchup_cooldown
     ?(kernels = [Kernel.Latest]) ?(wait_for_valid_block = true) ?da_fee
-    ?sequencer_pool_address ?sapling_root_buffer_size scenario protocols =
+    ?sequencer_pool_address ?sapling_root_buffer_size ?enable_sapling scenario protocols =
   (* Most of the RPCs tezt tests are RPC that are enable on a real Tezos protocol.
        Now that block 0 and 1 are set on protocol Zero and Genesis, we produce two
        blocks to skip the two first blocks. *)
@@ -58,6 +58,7 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
     ~title
     ~tags:("tezlink" :: tags)
     ?sapling_root_buffer_size
+    ?enable_sapling
     ~l2_setups:
       [
         {
@@ -4784,6 +4785,78 @@ let test_sapling_expired_root =
       Log.info "Expired root transaction correctly rejected at RPC level" ;
       unit)
 
+(* Phase 4.5: Sapling instructions rejected when FF is disabled *)
+let test_sapling_ff_disabled =
+  register_tezlink_only_test
+    ~title:"Sapling rejected without feature flag"
+    ~tags:["sapling"; "feature_flag"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:false
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Origination should succeed — FF is checked at execution, not origination *)
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  (* Shield should fail — FF disabled *)
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  let shield_process =
+    Client.spawn_sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let* status = Process.wait shield_process in
+  (match status with
+  | WEXITED 0 ->
+      Test.fail "Shield should have been rejected with FF disabled"
+  | _ ->
+      Log.info "Shield correctly rejected — sapling FF is disabled" ;
+      unit)
+
 (* Phase 0: Sapling baseline test. Verifies that the sapling contract
    can be originated and called with an empty transaction list.
    This is the foundation for Phase 1+ tests that will add real
@@ -5339,6 +5412,7 @@ let () =
   test_entrypoints_originated [Alpha] ;
   test_entrypoints_normalize_types [Alpha] ;
   test_sapling_expired_root [Alpha] ;
+  test_sapling_ff_disabled [Alpha] ;
   test_sapling_origination_rejected [Alpha] ;
   test_sapling_storage_init [Alpha] ;
   test_sapling_shield [Alpha]

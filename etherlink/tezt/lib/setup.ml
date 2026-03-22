@@ -436,7 +436,7 @@ let setup_kernel_multichain ~(l2_setups : Evm_node.l2_setup list) ~l1_contracts
     ?delayed_inbox_min_levels ?maximum_allowed_ticks
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ~enable_dal ?dal_slots
-    ?sapling_root_buffer_size
+    ?sapling_root_buffer_size ?enable_sapling
     ~sequencer ~preimages_dir ?evm_version ~kernel ~client protocol () =
   let l2_chain_ids = List.map (fun l2 -> l2.Evm_node.l2_chain_id) l2_setups in
   let* l2_configs =
@@ -516,7 +516,7 @@ let setup_kernel_multichain ~(l2_setups : Evm_node.l2_setup list) ~l1_contracts
       ?dal_slots
       ~disable_legacy_dal_signals
       ~enable_multichain:true
-      ~enable_sapling:true
+      ~enable_sapling:(Option.value ~default:true enable_sapling)
       ?sapling_root_buffer_size
       ?max_blueprint_lookahead_in_seconds
       ?eth_bootstrap_accounts
@@ -545,7 +545,7 @@ let setup_kernel ~enable_multichain ~l2_chains ~l1_contracts
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?maximum_allowed_ticks
     ~enable_dal ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?dal_slots
     ?dal_publishers_whitelist ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?sapling_root_buffer_size
+    ?enable_fa_bridge ?sapling_root_buffer_size ?enable_sapling
     ~preimages_dir ~kernel ?evm_version ?with_runtimes ~client
     protocol () =
   if not enable_multichain then (
@@ -598,7 +598,7 @@ let setup_kernel ~enable_multichain ~l2_chains ~l1_contracts
       ?enable_fast_withdrawal
       ?enable_fast_fa_withdrawal
       ?dal_slots
-      ?sapling_root_buffer_size
+      ?sapling_root_buffer_size ?enable_sapling
       ?max_blueprint_lookahead_in_seconds
       ?evm_version
       ~preimages_dir
@@ -623,7 +623,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
     ~l2_chains ?rpc_server ?websockets ?history_mode ?spawn_rpc
     ?periodic_snapshot_path ?(signatory = false) ?tx_queue
     ?(sequencer_sunset_sec = 0) ?with_runtimes ?instant_confirmations
-    ?sapling_root_buffer_size protocol =
+    ?sapling_root_buffer_size ?enable_sapling protocol =
   let* node, client =
     setup_l1
       ?commitment_period
@@ -724,7 +724,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
       ?evm_version
       ?max_blueprint_lookahead_in_seconds
       ?enable_fa_bridge
-      ?sapling_root_buffer_size
+      ?sapling_root_buffer_size ?enable_sapling
       ?with_runtimes
       ~preimages_dir
       ~kernel
@@ -872,7 +872,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
     ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
     ?websockets ?history_mode ?spawn_rpc ?periodic_snapshot_path ?signatory
     ?l2_chains ?sequencer_sunset_sec ?with_runtimes ?instant_confirmations
-    ?sapling_root_buffer_size
+    ?sapling_root_buffer_size ?enable_sapling
     protocol =
   (* Note that the chain_id is not important (it will become important later) *)
   let l2_chains =
@@ -935,7 +935,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
       ?sequencer_sunset_sec
       ?with_runtimes
       ?instant_confirmations
-      ?sapling_root_buffer_size
+      ?sapling_root_buffer_size ?enable_sapling
       protocol
   in
   return (multichain_setup_to_single ~setup:sequencer_setup)
@@ -959,7 +959,7 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?dal_publishers_whitelist ~enable_multichain ~l2_setups ?rpc_server
     ?websockets ?history_mode ?tx_queue ?spawn_rpc ?periodic_snapshot_path
     ?signatory ?sequencer_sunset_sec ?with_runtimes ?instant_confirmations
-    ?sapling_root_buffer_size body
+    ?sapling_root_buffer_size ?enable_sapling body
     ~title ~tags protocols =
   let kernel_tag, kernel_use = Kernel.to_uses_and_tags kernel in
   let tags = kernel_tag :: tags in
@@ -1035,7 +1035,7 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
         ?sequencer_sunset_sec
         ?with_runtimes
         ?instant_confirmations
-        ?sapling_root_buffer_size
+        ?sapling_root_buffer_size ?enable_sapling
         protocol
     in
     body sequencer_setup protocol
@@ -1088,7 +1088,7 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?dal_slots ?dal_publishers_whitelist ~enable_multichain ?rpc_server
     ?websockets ?history_mode ?tx_queue ?spawn_rpc ?periodic_snapshot_path
     ?signatory ?l2_setups ?sequencer_sunset_sec ?with_runtimes
-    ?instant_confirmations ?sapling_root_buffer_size body ~title ~tags protocols =
+    ?instant_confirmations ?sapling_root_buffer_size ?enable_sapling body ~title ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -1144,7 +1144,7 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?sequencer_sunset_sec
     ?with_runtimes
     ?instant_confirmations
-    ?sapling_root_buffer_size
+    ?sapling_root_buffer_size ?enable_sapling
     body
     ~title
     ~tags
@@ -1166,7 +1166,7 @@ let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
     ~enable_multichain ?rpc_server ?websockets ?enable_fast_withdrawal
     ?enable_fast_fa_withdrawal ?history_mode ?tx_queue ?spawn_rpc
     ?periodic_snapshot_path ?signatory ?l2_setups ?sequencer_sunset_sec
-    ?instant_confirmations ?sapling_root_buffer_size ~title ~tags body protocols =
+    ?instant_confirmations ?sapling_root_buffer_size ?enable_sapling ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -1217,7 +1217,7 @@ let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
         ?l2_setups
         ?sequencer_sunset_sec
         ?instant_confirmations
-        ?sapling_root_buffer_size
+        ?sapling_root_buffer_size ?enable_sapling
         ~title
         ~tags
         body
@@ -1260,7 +1260,7 @@ let register_all ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?tx_queue ?spawn_rpc
     ?periodic_snapshot_path ?signatory ?l2_setups ?sequencer_sunset_sec
-    ?instant_confirmations ?sapling_root_buffer_size ~title ~tags body protocols =
+    ?instant_confirmations ?sapling_root_buffer_size ?enable_sapling ~title ~tags body protocols =
   let register_cases = function
     | Register_both {additional_tags_with; additional_tags_without} ->
         [(false, additional_tags_without); (true, additional_tags_with)]
@@ -1328,7 +1328,7 @@ let register_all ~__FILE__ ?max_delayed_inbox_blueprint_length
             ?l2_setups
             ?sequencer_sunset_sec
             ?instant_confirmations
-            ?sapling_root_buffer_size
+            ?sapling_root_buffer_size ?enable_sapling
             ~title
             ~tags:(dal_tags @ multichain_tags @ tags)
             body

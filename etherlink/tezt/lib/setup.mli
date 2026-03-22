@@ -137,6 +137,7 @@ val register_test :
   ?with_runtimes:Tezosx_runtime.t list ->
   ?instant_confirmations:bool ->
   ?sapling_root_buffer_size:int ->
+  ?enable_sapling:bool ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
   tags:string list ->
@@ -196,6 +197,7 @@ val register_multichain_test :
   ?with_runtimes:Tezosx_runtime.t list ->
   ?instant_confirmations:bool ->
   ?sapling_root_buffer_size:int ->
+  ?enable_sapling:bool ->
   (multichain_sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
   tags:string list ->
@@ -254,6 +256,7 @@ val register_test_for_kernels :
   ?sequencer_sunset_sec:int ->
   ?instant_confirmations:bool ->
   ?sapling_root_buffer_size:int ->
+  ?enable_sapling:bool ->
   title:string ->
   tags:string list ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
@@ -310,6 +313,7 @@ val setup_sequencer :
   ?with_runtimes:Tezosx_runtime.t list ->
   ?instant_confirmations:bool ->
   ?sapling_root_buffer_size:int ->
+  ?enable_sapling:bool ->
   Protocol.t ->
   sequencer_setup Lwt.t
 
@@ -377,6 +381,7 @@ val register_all :
   ?sequencer_sunset_sec:int ->
   ?instant_confirmations:bool ->
   ?sapling_root_buffer_size:int ->
+  ?enable_sapling:bool ->
   title:string ->
   tags:string list ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
