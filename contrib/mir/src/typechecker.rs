@@ -2386,13 +2386,18 @@ pub(crate) fn typecheck_instruction<'a>(
 
         // SAPLING_VERIFY_UPDATE : sapling_transaction ms : sapling_state ms : 'S
         //                      -> option (pair (sapling_state ms) int) : 'S
-        (App(SAPLING_VERIFY_UPDATE, [], _), [T::SaplingTransaction(ms_tx), T::SaplingState(ms_st), ..])
+        (App(SAPLING_VERIFY_UPDATE, [], _), [.., T::SaplingState(ms_st), T::SaplingTransaction(ms_tx)])
             if ms_tx == ms_st =>
         {
             let ms = *ms_tx;
             stack.pop();
             stack.pop();
-            stack.push(T::new_option(T::new_pair(T::SaplingState(ms), T::Int)));
+            // L1 return type: option(pair(bytes, pair(int, sapling_state ms)))
+            // bytes = bound_data, int = balance, sapling_state = updated state
+            stack.push(T::new_option(T::new_pair(
+                T::Bytes,
+                T::new_pair(T::Int, T::SaplingState(ms)),
+            )));
             I::SaplingVerifyUpdate
         }
         (App(SAPLING_VERIFY_UPDATE, [], _), _) => {
@@ -2593,6 +2598,19 @@ pub fn typecheck_value<'a>(
                 key_type: tk.clone(),
                 value_type: tv.clone(),
             })
+        }
+        // sapling_state: Seq([]) = empty state (at origination), Int(id) = from storage
+        (T::SaplingState(ms), V::Seq([])) => {
+            TV::SaplingState(Box::new(crate::ast::SaplingState {
+                id: None,
+                memo_size: *ms,
+            }))
+        }
+        (T::SaplingState(ms), V::Int(id)) => {
+            TV::SaplingState(Box::new(crate::ast::SaplingState {
+                id: Some(id.clone().into()),
+                memo_size: *ms,
+            }))
         }
         (T::Address, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_READABLE)?;

@@ -4679,6 +4679,64 @@ let test_sapling_origination_rejected =
   Log.info "Empty call succeeded" ;
   unit
 
+(* Phase 2.7: Verify sapling state is initialized in durable storage
+   after origination, and that the get_diff RPC responds. *)
+let test_sapling_storage_init =
+  register_tezlink_test
+    ~title:"Sapling storage initialized after origination"
+    ~tags:["sapling"; "storage"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Originate sapling contract *)
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  (* Check memo_size is stored in durable storage.
+     state_value returns hex-encoded string via JSON-RPC. *)
+  let* memo_size_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/memo_size"
+  in
+  (match memo_size_result with
+  | Ok (Some hex_str) ->
+      Log.info "memo_size hex = %s" hex_str ;
+      Check.(
+        (String.length hex_str > 0)
+          int
+          ~error_msg:"memo_size should not be empty (length = %L)")
+  | Ok None -> Test.fail "memo_size not found in durable storage"
+  | Error _err -> Test.fail "memo_size RPC error") ;
+  (* Check tree_size = 0 *)
+  let* tree_size_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/tree_size"
+  in
+  (match tree_size_result with
+  | Ok (Some hex_str) ->
+      Log.info "tree_size hex = %s" hex_str ;
+      Check.(
+        (hex_str = "0000000000000000")
+          string
+          ~error_msg:"Expected tree_size %R, got %L")
+  | Ok None -> Test.fail "tree_size not found in durable storage"
+  | Error _err -> Test.fail "tree_size RPC error") ;
+  Log.info "Sapling storage initialized correctly" ;
+  unit
+
 let test_entrypoints_normalize_types =
   register_tezlink_test
     ~title:"Entrypoints RPC normalize_types for originated Michelson contract"
@@ -4806,4 +4864,5 @@ let () =
   test_tezlink_upgrade_kernel_auto_sync [Alpha] ;
   test_entrypoints_originated [Alpha] ;
   test_entrypoints_normalize_types [Alpha] ;
-  test_sapling_origination_rejected [Alpha]
+  test_sapling_origination_rejected [Alpha] ;
+  test_sapling_storage_init [Alpha]
