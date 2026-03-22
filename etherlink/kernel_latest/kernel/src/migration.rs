@@ -806,6 +806,26 @@ where
 
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V51 => {
+            // Initialize Sapling config defaults in durable storage.
+            // This ensures the config is on-chain state (deterministic,
+            // determined solely by the kernel hash at migration time),
+            // not implicit defaults in the code.
+            let config_paths: &[(&[u8], u32)] = &[
+                (b"/tezlink/sapling/config/sapling_root_buffer_size", 120),
+                (b"/tezlink/sapling/config/batch_insert_limit", 1000),
+                (b"/tezlink/sapling/config/max_inputs", 5208),
+                (b"/tezlink/sapling/config/max_outputs", 2019),
+            ];
+            for (path_bytes, default_value) in config_paths {
+                let path = RefPath::assert_from(path_bytes);
+                // Only write if not already set (preserves operator overrides)
+                if host.store_has(&path).unwrap_or(None).is_none() {
+                    host.store_write_all(&path, &default_value.to_le_bytes())?;
+                }
+            }
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
