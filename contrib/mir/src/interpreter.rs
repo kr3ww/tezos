@@ -1935,6 +1935,12 @@ fn interpret_one<'a>(
         }
 
         I::SaplingEmptyState(memo_size) => {
+            if !ctx.feature_flags().allow_sapling {
+                return Err(InterpretError::FailedWith(
+                    Type::String,
+                    V::String("SAPLING_EMPTY_STATE is disabled".into()),
+                ));
+            }
             stack.push(V::SaplingState(Box::new(crate::ast::SaplingState {
                 id: None,
                 memo_size: *memo_size,
@@ -1943,6 +1949,12 @@ fn interpret_one<'a>(
         }
 
         I::SaplingVerifyUpdate => {
+            if !ctx.feature_flags().allow_sapling {
+                return Err(InterpretError::FailedWith(
+                    Type::String,
+                    V::String("SAPLING_VERIFY_UPDATE is disabled".into()),
+                ));
+            }
             let tx = TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
             let state = TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
 
