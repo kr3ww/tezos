@@ -4857,6 +4857,77 @@ let test_sapling_ff_disabled =
       Log.info "Shield correctly rejected — sapling FF is disabled" ;
       unit)
 
+(* Phase 4.1: Wrong memo_size — contract has memo_size 8, forge with 16 *)
+let test_sapling_wrong_memo_size =
+  register_tezlink_only_test
+    ~title:"Sapling wrong memo_size rejected"
+    ~tags:["sapling"; "memo_size"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated (memo_size 8) at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  (* Use key with WRONG memo_size (16 instead of 8) *)
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:16
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  (* Shield should fail — memo_size mismatch *)
+  let shield_process =
+    Client.spawn_sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let* status = Process.wait shield_process in
+  (match status with
+  | WEXITED 0 ->
+      Test.fail "Shield with wrong memo_size should have been rejected"
+  | _ ->
+      Log.info "Shield with wrong memo_size correctly rejected" ;
+      unit)
+
 (* Phase 4.4: Multiple independent sapling pools *)
 let test_sapling_multiple_pools =
   register_tezlink_only_test
@@ -5563,6 +5634,7 @@ let () =
   test_sapling_expired_root [Alpha] ;
   test_sapling_ff_disabled [Alpha] ;
   test_sapling_multiple_pools [Alpha] ;
+  test_sapling_wrong_memo_size [Alpha] ;
   test_sapling_origination_rejected [Alpha] ;
   test_sapling_storage_init [Alpha] ;
   test_sapling_shield [Alpha]
