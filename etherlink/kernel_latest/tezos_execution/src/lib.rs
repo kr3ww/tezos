@@ -1437,6 +1437,9 @@ where
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         next_temporary_id,
+        mir_feature_flags: mir::context::FeatureFlags {
+            allow_sapling: block_ctx.allow_sapling,
+        },
     };
     let parser = Parser::new();
     match &validated_operation.content.operation {
@@ -1783,6 +1786,7 @@ mod tests {
                 level: &0u32.into(),
                 now: &0i64.into(),
                 chain_id: &HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
+                allow_sapling: true,
             }
         };
     }

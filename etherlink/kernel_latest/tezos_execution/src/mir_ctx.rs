@@ -44,6 +44,7 @@ pub struct TcCtx<'operation, Host: StorageV1, C: Context> {
     pub operation_gas: &'operation mut crate::gas::TezlinkOperationGas,
     pub big_map_diff: BTreeMap<Zarith, StorageDiff>,
     pub next_temporary_id: &'operation mut BigMapId,
+    pub mir_feature_flags: mir::context::FeatureFlags,
 }
 
 pub struct OperationCtx<'operation, A: TezosImplicitAccount> {
@@ -80,6 +81,7 @@ pub struct BlockCtx<'block> {
     pub level: &'block BlockNumber,
     pub now: &'block Timestamp,
     pub chain_id: &'block ChainId,
+    pub allow_sapling: bool,
 }
 
 fn address_from_contract(contract: Contract) -> AddressHash {
@@ -131,12 +133,7 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
     }
 
     fn feature_flags(&self) -> &mir::context::FeatureFlags {
-        // TODO: read from block context / ExperimentalFeatures
-        // For now, all features enabled (matches standalone MIR behavior)
-        const ALL_ENABLED: mir::context::FeatureFlags = mir::context::FeatureFlags {
-            allow_sapling: true,
-        };
-        &ALL_ENABLED
+        &self.mir_feature_flags
     }
 
     fn lookup_entrypoints(
@@ -808,6 +805,7 @@ pub mod tests {
                 operation_gas: &mut operation_gas,
                 big_map_diff: BTreeMap::new(),
                 next_temporary_id: &mut BigMapId { value: (-1).into() },
+                mir_feature_flags: mir::context::FeatureFlags::all_enabled(),
             };
         };
     }

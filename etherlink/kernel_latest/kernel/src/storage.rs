@@ -148,6 +148,9 @@ pub const ENABLE_MULTICHAIN: RefPath =
 pub const ENABLE_TEZOS_RUNTIME: RefPath =
     RefPath::assert_from(b"/evm/feature_flags/enable_tezos_runtime");
 
+pub const ENABLE_SAPLING: RefPath =
+    RefPath::assert_from(b"/evm/feature_flags/enable_sapling");
+
 // Root for chain configurations. Informations about a chain are available by appending its chain ID.
 pub const CHAIN_CONFIGURATIONS: RefPath =
     RefPath::assert_from(b"/evm/chain_configurations");
@@ -825,6 +828,10 @@ where
 
 pub fn enable_tezos_runtime(host: &impl StorageV1) -> bool {
     Some(ValueType::Value) == host.store_has(&ENABLE_TEZOS_RUNTIME).unwrap_or(None)
+}
+
+pub fn enable_sapling(host: &impl StorageV1) -> bool {
+    Some(ValueType::Value) == host.store_has(&ENABLE_SAPLING).unwrap_or(None)
 }
 
 pub fn tweak_dal_activation(

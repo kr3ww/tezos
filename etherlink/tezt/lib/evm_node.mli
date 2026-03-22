@@ -203,6 +203,7 @@ type kernel_setup = {
   enable_fast_withdrawal : bool option;
   enable_fast_fa_withdrawal : bool option;
   enable_multichain : bool option;
+  enable_sapling : bool option;
   evm_version : Evm_version.t option;
   with_runtimes : Tezosx_runtime.t list option;
   michelson_runtime_chain_id : string option;
@@ -253,6 +254,7 @@ val make_kernel_setup :
   ?enable_fast_withdrawal:bool ->
   ?enable_fast_fa_withdrawal:bool ->
   ?enable_multichain:bool ->
+  ?enable_sapling:bool ->
   ?evm_version:Evm_version.t ->
   ?with_runtimes:Tezosx_runtime.t list ->
   ?michelson_runtime_chain_id:string ->
