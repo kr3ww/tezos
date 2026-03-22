@@ -520,7 +520,7 @@ tezt-time-sensitive:
       junit: $JUNIT
     when: always
   retry: 2
-  parallel: 2
+  parallel: 4
 
 tezt:
   image: ${ci_image_name}/e2etest:${ci_image_tag}
@@ -570,7 +570,7 @@ tezt:
     TEZT_VARIANT: ""
     TESTS: /ci_disabled && /time_sensitive && /slow && /extra && /cloud && /flaky
     TEZT_RETRY: "1"
-    TEZT_PARALLEL: "6"
+    TEZT_PARALLEL: "8"
     TEZT_NO_NPX: "true"
   artifacts:
     expire_in: 7 days
