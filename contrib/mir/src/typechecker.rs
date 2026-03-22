@@ -2599,6 +2599,15 @@ pub fn typecheck_value<'a>(
                 value_type: tv.clone(),
             })
         }
+        // sapling_transaction: Bytes = binary-encoded transaction
+        (T::SaplingTransaction(_ms), V::Bytes(bytes)) => {
+            use crate::ast::sapling::SaplingTransaction;
+            let tx = SaplingTransaction::decode(bytes)
+                .map_err(|e| TcError::InvalidValueForType(
+                    format!("sapling_transaction decode error: {e}"), t.clone(),
+                ))?;
+            TV::SaplingTransaction(Box::new(tx))
+        }
         // sapling_state: Seq([]) = empty state (at origination), Int(id) = from storage
         (T::SaplingState(ms), V::Seq([])) => {
             TV::SaplingState(Box::new(crate::ast::SaplingState {

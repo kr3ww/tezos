@@ -357,6 +357,8 @@ pub enum TypedValue<'a> {
     /// Sapling state. Contains a lazy storage ID (like BigMap).
     /// The actual state (tree, nullifiers, roots) lives in durable storage.
     SaplingState(Box<SaplingState>),
+    /// Sapling transaction (decoded from binary).
+    SaplingTransaction(Box<sapling::SaplingTransaction>),
     #[cfg(feature = "bls")]
     Bls12381Fr(bls::Fr),
     // G1 and G2 are a bit too large to lug them about on-stack
@@ -434,6 +436,10 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
             TV::SaplingState(s) => match s.id {
                 Some(ref id) => V::Int(id.value.clone().into()),
                 None => V::Seq(&[]), // empty state = empty sequence
+            },
+            TV::SaplingTransaction(_) => {
+                // Sapling transactions are opaque — shouldn't be serialized back
+                V::Seq(&[])
             },
             TV::Operation(operation_info) => match operation_info.operation {
                 Operation::TransferTokens(tt) => Micheline::prim3(

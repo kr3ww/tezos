@@ -1942,11 +1942,36 @@ fn interpret_one<'a>(
         }
 
         I::SaplingVerifyUpdate => {
-            // Stub: always return None (verification not implemented yet).
-            // Phase 3 will wire this to the real validator + SaplingBackend.
-            let _tx = stack.pop().unwrap_or_else(|| unreachable_state());
-            let _state = stack.pop().unwrap_or_else(|| unreachable_state());
-            stack.push(V::Option(None));
+            let tx = TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
+            let state = TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
+
+            let tx = irrefutable_match!(tx; V::SaplingTransaction);
+            let state = irrefutable_match!(state; V::SaplingState);
+
+            let anti_replay = ctx.sapling_anti_replay();
+            let result = match ctx.sapling_backend() {
+                Some(backend) => {
+                    crate::sapling_validator::sapling_verify_update(
+                        &tx, &state, backend, &anti_replay,
+                    )
+                }
+                None => None,
+            };
+
+            match result {
+                Some(r) => {
+                    // Push Some(pair(bytes, pair(int, sapling_state)))
+                    let bound_data = V::Bytes(r.bound_data);
+                    let balance = V::Int(r.balance.into());
+                    let new_state = V::SaplingState(Box::new(r.new_state));
+                    let inner_pair = V::new_pair(balance, new_state);
+                    let outer_pair = V::new_pair(bound_data, inner_pair);
+                    stack.push(V::new_option(Some(outer_pair)));
+                }
+                None => {
+                    stack.push(V::Option(None));
+                }
+            }
         }
     }
     Ok(())

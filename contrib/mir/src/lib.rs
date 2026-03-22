@@ -141,6 +141,7 @@ pub mod parser;
 pub mod serializer;
 pub mod stack;
 mod syntax;
+pub mod sapling_validator;
 pub mod typechecker;
 pub mod tzt;
 
