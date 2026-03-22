@@ -349,7 +349,21 @@ let make (ctxt : Evm_ro_context.t) =
             else None)
       in
       let roots_pos = Option.value ~default:0 @@ Option.join roots_pos in
-      let root_buffer_size = 120 in
+      (* Read root_buffer_size from durable storage, fallback to L1 default (120).
+         Must match SaplingConfig::DEFAULT_ROOT_BUFFER_SIZE on the Rust side. *)
+      let* root_buffer_size_opt =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          (Tezlink_durable_storage.Path.sapling_id 0
+           |> fun _ -> "/tezlink/sapling/config/sapling_root_buffer_size")
+          (fun bytes ->
+            if Bytes.length bytes >= 4 then
+              Some (Bytes.get_int32_le bytes 0 |> Int32.to_int)
+            else None)
+      in
+      let root_buffer_size =
+        Option.value ~default:120 @@ Option.join root_buffer_size_opt
+      in
       let latest_root_idx =
         if roots_pos = 0 then 0
         else (roots_pos - 1) mod root_buffer_size

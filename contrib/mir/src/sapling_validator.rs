@@ -115,7 +115,8 @@ pub fn sapling_verify_update(
     };
 
     // 1. Memo size check — all output ciphertexts must match state memo_size
-    let expected_payload_enc_len = 71 + state.memo_size as usize;
+    let expected_payload_enc_len =
+        crate::ast::sapling::NOTE_PLAINTEXT_BASE_SIZE + state.memo_size as usize;
     for (i, output) in tx.outputs.iter().enumerate() {
         if output.ciphertext.payload_enc.len() != expected_payload_enc_len {
             return Err(VerifyError::MemoSizeMismatch {

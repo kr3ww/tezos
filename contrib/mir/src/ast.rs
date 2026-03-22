@@ -73,6 +73,11 @@ pub struct SaplingDiff {
     pub nullifiers: Vec<[u8; 32]>,
 }
 
+/// Type alias for sapling state IDs. Reuses BigMapId's representation
+/// (Zarith integer) but sapling states have an independent counter from
+/// big maps — allocated via `/tezlink/context/sapling/next_id`.
+pub type SaplingStateId = big_map::BigMapId;
+
 /// Representation for values of the Michelson `sapling_state` type.
 /// The actual Merkle tree, nullifiers, and roots live in durable storage
 /// behind the SaplingBackend trait. This struct holds the lazy storage

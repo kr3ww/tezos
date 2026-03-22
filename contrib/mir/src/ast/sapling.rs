@@ -14,6 +14,15 @@
 //!   root:        32 bytes fixed
 //!   bound_data:  bytes with 4B length prefix
 
+/// Groth16 proof size: 48 (A, G1) + 96 (B, G2) + 48 (C, G1) = 192 bytes.
+/// Fixed by the Groth16 proof system over BLS12-381.
+pub const GROTH16_PROOF_SIZE: usize = 192;
+
+/// Sapling note plaintext base size before memo (in encrypted ciphertext payload):
+/// 11 (diversifier) + 8 (value) + 32 (rcm) + 4 (memo_size prefix) + 16 (AEAD tag) = 71 bytes.
+/// The full payload_enc size is NOTE_PLAINTEXT_BASE_SIZE + memo_size.
+pub const NOTE_PLAINTEXT_BASE_SIZE: usize = 71;
+
 /// A Sapling spend input.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SaplingInput {
@@ -146,7 +155,7 @@ impl SaplingInput {
         let (cv, pos) = read_fixed::<32>(data, pos)?;
         let (nf, pos) = read_fixed::<32>(data, pos)?;
         let (rk, pos) = read_fixed::<32>(data, pos)?;
-        let (proof, pos) = read_vec(data, pos, 192)?;
+        let (proof, pos) = read_vec(data, pos, GROTH16_PROOF_SIZE)?;
         let (signature, pos) = read_fixed::<64>(data, pos)?;
         Ok((Self { cv, nf, rk, proof, signature }, pos))
     }
@@ -184,7 +193,7 @@ impl SaplingOutput {
     /// Order: cm(32) + proof(192) + ciphertext(variable).
     pub fn decode(data: &[u8], pos: usize) -> Result<(Self, usize), SaplingDecodeError> {
         let (cm, pos) = read_fixed::<32>(data, pos)?;
-        let (proof, pos) = read_vec(data, pos, 192)?;
+        let (proof, pos) = read_vec(data, pos, GROTH16_PROOF_SIZE)?;
         let (ciphertext, pos) = SaplingCiphertext::decode(data, pos)?;
         Ok((Self { cm, proof, ciphertext }, pos))
     }

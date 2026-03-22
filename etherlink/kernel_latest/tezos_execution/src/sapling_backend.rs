@@ -19,6 +19,21 @@ use sapling_crypto::{
 const SPEND_VK_BYTES: &[u8] = include_bytes!("../sapling_params/spend_vk.bin");
 const OUTPUT_VK_BYTES: &[u8] = include_bytes!("../sapling_params/output_vk.bin");
 
+// Compile-time layout assertions for the unsafe transmute below.
+// PreparedSpendVerifyingKey and PreparedOutputVerifyingKey are newtype
+// wrappers around groth16::PreparedVerifyingKey<Bls12> in sapling-crypto 0.6.
+// If the crate is updated and the layout changes, these assertions fail.
+const _: () = {
+    assert!(
+        std::mem::size_of::<PreparedSpendVerifyingKey>()
+            == std::mem::size_of::<groth16::PreparedVerifyingKey<Bls12>>()
+    );
+    assert!(
+        std::mem::size_of::<PreparedOutputVerifyingKey>()
+            == std::mem::size_of::<groth16::PreparedVerifyingKey<Bls12>>()
+    );
+};
+
 /// Sapling backend backed by sapling-crypto.
 pub struct KernelSaplingBackend {
     spend_vk: PreparedSpendVerifyingKey,
@@ -45,7 +60,8 @@ impl KernelSaplingBackend {
 
         // SAFETY: PreparedSpendVerifyingKey and PreparedOutputVerifyingKey are
         // newtype wrappers around groth16::PreparedVerifyingKey<Bls12> with
-        // identical layout. The inner field is pub(crate) so we use transmute.
+        // identical layout (verified by compile-time assertions above).
+        // Pinned to sapling-crypto = "0.6".
         let spend_vk: PreparedSpendVerifyingKey = unsafe {
             std::mem::transmute(groth16::prepare_verifying_key(&spend_vk_raw))
         };

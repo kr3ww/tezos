@@ -1,3 +1,6 @@
+# Copy of sapling_contract.tz with memo_size=0 instead of 8.
+# Used for memo_size edge case testing. Keep in sync with sapling_contract.tz.
+#
 # This contract manages a shielded pool with a 1 to 1 conversion with respect to
 # the mutez, updated by a list of Sapling transactions.
 # As a convention, all unshield transactions must contain in their `bound_data`
