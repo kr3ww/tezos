@@ -574,9 +574,12 @@ where
                         diff,
                         &sapling_config,
                     )
-                    .map_err(|e| TransferError::MichelsonContractInterpretError(
-                        format!("apply_sapling_diff failed: {}", e),
-                    ))?;
+                    .map_err(|e| {
+                        TransferError::MichelsonContractInterpretError(format!(
+                            "apply_sapling_diff failed: {}",
+                            e
+                        ))
+                    })?;
                 }
             }
 
@@ -839,14 +842,16 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
                 .map_err(|_| OriginationError::CantInitContract)?;
 
             // Initialize sapling state metadata in durable storage
-            let memo_size_path = context::sapling::memo_size_path(ctx.context, current_id)
-                .map_err(|_| OriginationError::CantInitContract)?;
+            let memo_size_path =
+                context::sapling::memo_size_path(ctx.context, current_id)
+                    .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
                 .store_write_all(&memo_size_path, &(state.memo_size as u64).to_le_bytes())
                 .map_err(|_| OriginationError::CantInitContract)?;
 
-            let tree_size_path = context::sapling::tree_size_path(ctx.context, current_id)
-                .map_err(|_| OriginationError::CantInitContract)?;
+            let tree_size_path =
+                context::sapling::tree_size_path(ctx.context, current_id)
+                    .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
                 .store_write_all(&tree_size_path, &0u64.to_le_bytes())
                 .map_err(|_| OriginationError::CantInitContract)?;
@@ -858,16 +863,18 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
                 .store_write_all(&nf_size_path, &0u64.to_le_bytes())
                 .map_err(|_| OriginationError::CantInitContract)?;
 
-            let roots_pos_path = context::sapling::roots_pos_path(ctx.context, current_id)
-                .map_err(|_| OriginationError::CantInitContract)?;
+            let roots_pos_path =
+                context::sapling::roots_pos_path(ctx.context, current_id)
+                    .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
                 .store_write_all(&roots_pos_path, &0u32.to_le_bytes())
                 .map_err(|_| OriginationError::CantInitContract)?;
 
             // Store the empty tree root at position 0 in the root buffer
             let empty_root = sapling_crypto::Anchor::empty_tree().to_bytes();
-            let root_path = context::sapling::root_buffer_path(ctx.context, current_id, 0)
-                .map_err(|_| OriginationError::CantInitContract)?;
+            let root_path =
+                context::sapling::root_buffer_path(ctx.context, current_id, 0)
+                    .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
                 .store_write_all(&root_path, &empty_root)
                 .map_err(|_| OriginationError::CantInitContract)?;
@@ -875,7 +882,6 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
             // Set the ID in the TypedValue so into_micheline serializes it correctly
             state.id = Some(mir::ast::big_map::BigMapId::from(current_id));
         }
-
     }
 
     // Extract and apply sapling diffs (shared with transfer path)
@@ -1134,7 +1140,9 @@ fn execute_smart_contract_originated<'a>(
 
 /// Walk a TypedValue tree and extract all non-empty SaplingDiffs.
 /// The diffs are removed from the state values (cleared to default).
-fn extract_sapling_diffs(value: &mut TypedValue<'_>) -> Vec<(i64, mir::ast::SaplingDiff)> {
+fn extract_sapling_diffs(
+    value: &mut TypedValue<'_>,
+) -> Vec<(i64, mir::ast::SaplingDiff)> {
     let mut diffs = Vec::new();
     let mut states = Vec::new();
     value.view_sapling_states_mut(&mut states);
@@ -1224,7 +1232,11 @@ where
             let (iter, storage, sapling_diffs) = execute_smart_contract_originated(
                 code, storage, entrypoint, value, parser, ctx,
             )?;
-            Ok((InternalOperationIterator::Active(iter), storage, sapling_diffs))
+            Ok((
+                InternalOperationIterator::Active(iter),
+                storage,
+                sapling_diffs,
+            ))
         }
         Code::Enshrined(contract) => {
             enshrined_contracts::execute_enshrined_contract(

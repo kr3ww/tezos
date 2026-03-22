@@ -1046,7 +1046,10 @@ where
                     // SAFETY: chain_id_bytes is defined as 32 bytes long.
                     chain_id: &ChainId::try_from_bytes(&chain_id_bytes[..4])?,
                     allow_sapling: crate::storage::enable_sapling(host),
-                    sapling_config: tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host),
+                    sapling_config:
+                        tezos_execution::sapling_backend::SaplingConfig::read_from_storage(
+                            host,
+                        ),
                 },
                 skip_signature_check,
                 None,

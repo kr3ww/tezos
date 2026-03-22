@@ -51,9 +51,8 @@ impl KernelSaplingBackend {
     /// Create a new backend with a fresh verification context.
     pub fn new() -> Self {
         // VK files contain VerifyingKey (not full Parameters).
-        let spend_vk_raw =
-            groth16::VerifyingKey::<Bls12>::read(&mut &SPEND_VK_BYTES[..])
-                .expect("invalid spend VK");
+        let spend_vk_raw = groth16::VerifyingKey::<Bls12>::read(&mut &SPEND_VK_BYTES[..])
+            .expect("invalid spend VK");
         let output_vk_raw =
             groth16::VerifyingKey::<Bls12>::read(&mut &OUTPUT_VK_BYTES[..])
                 .expect("invalid output VK");
@@ -62,9 +61,8 @@ impl KernelSaplingBackend {
         // newtype wrappers around groth16::PreparedVerifyingKey<Bls12> with
         // identical layout (verified by compile-time assertions above).
         // Pinned to sapling-crypto = "0.6".
-        let spend_vk: PreparedSpendVerifyingKey = unsafe {
-            std::mem::transmute(groth16::prepare_verifying_key(&spend_vk_raw))
-        };
+        let spend_vk: PreparedSpendVerifyingKey =
+            unsafe { std::mem::transmute(groth16::prepare_verifying_key(&spend_vk_raw)) };
         let output_vk: PreparedOutputVerifyingKey = unsafe {
             std::mem::transmute(groth16::prepare_verifying_key(&output_vk_raw))
         };
@@ -219,7 +217,8 @@ impl SaplingBackend for KernelSaplingBackend {
             Ok(p) => p,
             Err(_) => return false,
         };
-        self.ctx.check_output(&cv, cmu, epk_point, zkproof, &self.output_vk)
+        self.ctx
+            .check_output(&cv, cmu, epk_point, zkproof, &self.output_vk)
     }
 
     fn final_check(
@@ -281,12 +280,16 @@ impl SaplingConfig {
     ) -> Self {
         let mut config = Self::default();
 
-        if let Some(v) = read_config_u32(host, "/tezlink/sapling/config/sapling_root_buffer_size") {
+        if let Some(v) =
+            read_config_u32(host, "/tezlink/sapling/config/sapling_root_buffer_size")
+        {
             if v >= 1 && v <= 10_000 {
                 config.root_buffer_size = v;
             }
         }
-        if let Some(v) = read_config_u32(host, "/tezlink/sapling/config/batch_insert_limit") {
+        if let Some(v) =
+            read_config_u32(host, "/tezlink/sapling/config/batch_insert_limit")
+        {
             if v >= 1 && v <= 100_000 {
                 config.batch_insert_limit = v;
             }
@@ -310,7 +313,8 @@ fn read_config_u32<Host: tezos_smart_rollup_host::storage::StorageV1>(
     host: &Host,
     path_str: &str,
 ) -> Option<u32> {
-    let path = tezos_smart_rollup_host::path::OwnedPath::try_from(path_str.to_string()).ok()?;
+    let path =
+        tezos_smart_rollup_host::path::OwnedPath::try_from(path_str.to_string()).ok()?;
     let bytes = host.store_read_all(&path).ok()?;
     if bytes.len() == 4 {
         Some(u32::from_le_bytes(bytes.try_into().unwrap()))
@@ -347,7 +351,8 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
     };
 
     // 2. Insert commitments into Merkle tree + store ciphertexts
-    for (i, (cm, ciphertext_bytes)) in diff.commitments_and_ciphertexts.iter().enumerate() {
+    for (i, (cm, ciphertext_bytes)) in diff.commitments_and_ciphertexts.iter().enumerate()
+    {
         let pos = tree_size + i as u64;
 
         // Store the commitment as a tree leaf node
@@ -383,7 +388,8 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
         host.store_write_all(&hashed_path, &[])?;
 
         // Ordered index: sequential scan for RPC
-        let ordered_path = sapling::nullifier_ordered_path(context, state_id, nf_size + i as u64)?;
+        let ordered_path =
+            sapling::nullifier_ordered_path(context, state_id, nf_size + i as u64)?;
         host.store_write_all(&ordered_path, nf)?;
     }
 
@@ -401,7 +407,11 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
         // For now, rebuild the full root from all stored commitments.
         // TODO: optimize with incremental frontier for large trees.
         let new_root = compute_root_and_persist_frontier(
-            host, context, state_id, tree_size, new_tree_size,
+            host,
+            context,
+            state_id,
+            tree_size,
+            new_tree_size,
         )?;
 
         // Store root in circular buffer
@@ -471,10 +481,9 @@ fn deserialize_frontier(bytes: &[u8]) -> Option<sapling_crypto::CommitmentTree> 
         let ommer_bytes: [u8; 32] = bytes[start..start + 32].try_into().ok()?;
         ommers.push(Option::from(Node::from_bytes(ommer_bytes))?);
     }
-    let frontier = incrementalmerkletree::frontier::Frontier::from_parts(
-        position, leaf, ommers,
-    )
-    .ok()?;
+    let frontier =
+        incrementalmerkletree::frontier::Frontier::from_parts(position, leaf, ommers)
+            .ok()?;
     Some(sapling_crypto::CommitmentTree::from_frontier(&frontier))
 }
 
@@ -482,7 +491,9 @@ fn deserialize_frontier(bytes: &[u8]) -> Option<sapling_crypto::CommitmentTree> 
 /// On first call (no frontier), rebuilds from all commitments.
 /// On subsequent calls, loads the frontier and appends only new commitments.
 /// Persists the updated frontier after computation.
-fn compute_root_and_persist_frontier<Host: tezos_smart_rollup_host::storage::StorageV1>(
+fn compute_root_and_persist_frontier<
+    Host: tezos_smart_rollup_host::storage::StorageV1,
+>(
     host: &mut Host,
     context: &impl crate::context::Context,
     state_id: i64,
@@ -499,12 +510,10 @@ fn compute_root_and_persist_frontier<Host: tezos_smart_rollup_host::storage::Sto
     // Try to load persisted frontier
     let frontier_path = sapling::frontier_path(context, state_id)?;
     let (mut tree, start_pos) = match host.store_read_all(&frontier_path) {
-        Ok(bytes) if !bytes.is_empty() => {
-            match deserialize_frontier(&bytes) {
-                Some(t) if t.size() > 0 => (t, old_tree_size),
-                _ => (sapling_crypto::CommitmentTree::empty(), 0),
-            }
-        }
+        Ok(bytes) if !bytes.is_empty() => match deserialize_frontier(&bytes) {
+            Some(t) if t.size() > 0 => (t, old_tree_size),
+            _ => (sapling_crypto::CommitmentTree::empty(), 0),
+        },
         _ => (sapling_crypto::CommitmentTree::empty(), 0),
     };
 
@@ -636,7 +645,10 @@ mod tests {
         sighash.copy_from_slice(hash.as_bytes());
 
         let final_ok = backend.final_check(tx.balance, &sighash, &tx.binding_sig);
-        assert!(final_ok, "final_check must pass for real Sapling shield transaction");
+        assert!(
+            final_ok,
+            "final_check must pass for real Sapling shield transaction"
+        );
     }
 
     /// Reverse bytes from big-endian hex to little-endian (matching OCaml's ba_of_hex_be)
@@ -652,47 +664,70 @@ mod tests {
     #[test]
     fn test_merkle_hash_pedersen_vector() {
         // From L1 test_merkle.ml — Zcash Pedersen hash test vector at height 25
-        let a = hex_be_to_le("87a086ae7d2252d58729b30263fb7b66308bf94ef59a76c9c86e7ea016536505");
-        let b = hex_be_to_le("a75b84a125b2353da7e8d96ee2a15efe4de23df9601b9d9564ba59de57130406");
-        let expected = hex_be_to_le("5bf43b5736c19b714d1f462c9d22ba3492c36e3d9bbd7ca24d94b440550aa561");
+        let a = hex_be_to_le(
+            "87a086ae7d2252d58729b30263fb7b66308bf94ef59a76c9c86e7ea016536505",
+        );
+        let b = hex_be_to_le(
+            "a75b84a125b2353da7e8d96ee2a15efe4de23df9601b9d9564ba59de57130406",
+        );
+        let expected = hex_be_to_le(
+            "5bf43b5736c19b714d1f462c9d22ba3492c36e3d9bbd7ca24d94b440550aa561",
+        );
 
         let result = sapling_crypto::merkle_hash(25, &a, &b);
-        assert_eq!(result, expected, "Pedersen hash mismatch with L1 test vector");
+        assert_eq!(
+            result, expected,
+            "Pedersen hash mismatch with L1 test vector"
+        );
     }
 
     #[test]
     fn test_empty_tree_root() {
         // From L1 test_merkle.ml: empty tree root (height 32)
-        let expected_root = hex_be_to_le("3e49b5f954aa9d3545bc6c37744661eea48d7c34e3000d82b7f0010c30f4c2fb");
+        let expected_root = hex_be_to_le(
+            "3e49b5f954aa9d3545bc6c37744661eea48d7c34e3000d82b7f0010c30f4c2fb",
+        );
         let empty_root = sapling_crypto::Anchor::empty_tree().to_bytes();
-        assert_eq!(empty_root, expected_root, "Empty tree root mismatch with L1");
+        assert_eq!(
+            empty_root, expected_root,
+            "Empty tree root mismatch with L1"
+        );
     }
 
     #[test]
     fn test_uncommitted_leaf() {
         // From L1 rustzcash.ml: tree_uncommitted = 0x01 followed by 31 zero bytes
         let expected = "0100000000000000000000000000000000000000000000000000000000000000";
-        use sapling_crypto::Node;
         use incrementalmerkletree::Hashable;
+        use sapling_crypto::Node;
         let leaf = Node::empty_leaf();
-        assert_eq!(hex::encode(leaf.to_bytes()), expected, "Uncommitted leaf mismatch");
+        assert_eq!(
+            hex::encode(leaf.to_bytes()),
+            expected,
+            "Uncommitted leaf mismatch"
+        );
     }
 
     #[test]
     fn test_merkle_tree_first_commitment_root() {
         // Zcash commitment test vector (ba_of_hex_be = reversed to little-endian)
-        let cm_bytes = hex_be_to_le("556f3af94225d46b1ef652abc9005dee873b2e245eef07fd5be587e0f21023b0");
+        let cm_bytes = hex_be_to_le(
+            "556f3af94225d46b1ef652abc9005dee873b2e245eef07fd5be587e0f21023b0",
+        );
 
         // Expected root verified against zcash_primitives 0.6 in a standalone test.
         // Note: the L1 test_merkle.ml expected root (8c3daa30...) differs because
         // it uses Storage.add which stores intermediate nodes differently.
         // Both sapling-crypto 0.6 and zcash_primitives 0.6 agree on this value.
         let expected_root: [u8; 32] = hex::decode(
-            "ee880ed73e96ba0739578c87ba8e6a4bc33b5e63bb98875e6e2f04b214e9fb59"
-        ).unwrap().try_into().unwrap();
+            "ee880ed73e96ba0739578c87ba8e6a4bc33b5e63bb98875e6e2f04b214e9fb59",
+        )
+        .unwrap()
+        .try_into()
+        .unwrap();
 
-        use sapling_crypto::{CommitmentTree, Node};
         use incrementalmerkletree::Hashable;
+        use sapling_crypto::{CommitmentTree, Node};
 
         // Method 1: CommitmentTree API
         let cm_node: Node = Option::from(Node::from_bytes(cm_bytes))
@@ -705,10 +740,17 @@ mod tests {
         let mut manual_root = cm_bytes;
         for depth in 0..32u8 {
             let empty = Node::empty_root(depth.into()).to_bytes();
-            manual_root = sapling_crypto::merkle_hash(depth as usize, &manual_root, &empty);
+            manual_root =
+                sapling_crypto::merkle_hash(depth as usize, &manual_root, &empty);
         }
 
-        assert_eq!(tree_root, manual_root, "CommitmentTree and manual computation must agree");
-        assert_eq!(tree_root, expected_root, "Root must match zcash_primitives reference");
+        assert_eq!(
+            tree_root, manual_root,
+            "CommitmentTree and manual computation must agree"
+        );
+        assert_eq!(
+            tree_root, expected_root,
+            "Root must match zcash_primitives reference"
+        );
     }
 }

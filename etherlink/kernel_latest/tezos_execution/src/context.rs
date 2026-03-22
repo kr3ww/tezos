@@ -232,53 +232,103 @@ pub mod sapling {
     }
 
     /// Path to memo_size for a sapling state.
-    pub fn memo_size_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+    pub fn memo_size_path<C: Context>(
+        context: &C,
+        id: i64,
+    ) -> Result<OwnedPath, PathError> {
         concat(&state_path(context, id)?, &MEMO_SIZE_PATH)
     }
 
     /// Path to tree_size (number of commitments) for a sapling state.
-    pub fn tree_size_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+    pub fn tree_size_path<C: Context>(
+        context: &C,
+        id: i64,
+    ) -> Result<OwnedPath, PathError> {
         concat(&state_path(context, id)?, &TREE_SIZE_PATH)
     }
 
     /// Path to a tree node at a given position.
-    pub fn tree_node_path<C: Context>(context: &C, id: i64, pos: u64) -> Result<OwnedPath, PathError> {
-        concat(&concat(&state_path(context, id)?, &TREE_PATH)?, &OwnedPath::try_from(format!("/{pos}"))?)
+    pub fn tree_node_path<C: Context>(
+        context: &C,
+        id: i64,
+        pos: u64,
+    ) -> Result<OwnedPath, PathError> {
+        concat(
+            &concat(&state_path(context, id)?, &TREE_PATH)?,
+            &OwnedPath::try_from(format!("/{pos}"))?,
+        )
     }
 
     /// Path to nullifiers_size for a sapling state.
-    pub fn nullifiers_size_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+    pub fn nullifiers_size_path<C: Context>(
+        context: &C,
+        id: i64,
+    ) -> Result<OwnedPath, PathError> {
         concat(&state_path(context, id)?, &NULLIFIERS_SIZE_PATH)
     }
 
     /// Path to check nullifier existence (hashed index for O(1) lookup).
-    pub fn nullifier_hashed_path<C: Context>(context: &C, id: i64, nf: &[u8; 32]) -> Result<OwnedPath, PathError> {
+    pub fn nullifier_hashed_path<C: Context>(
+        context: &C,
+        id: i64,
+        nf: &[u8; 32],
+    ) -> Result<OwnedPath, PathError> {
         let nf_hex = hex::encode(nf);
-        concat(&concat(&state_path(context, id)?, &NULLIFIERS_HASHED_PATH)?, &OwnedPath::try_from(format!("/{nf_hex}"))?)
+        concat(
+            &concat(&state_path(context, id)?, &NULLIFIERS_HASHED_PATH)?,
+            &OwnedPath::try_from(format!("/{nf_hex}"))?,
+        )
     }
 
     /// Path to ordered nullifier at a given index (for RPC scan).
-    pub fn nullifier_ordered_path<C: Context>(context: &C, id: i64, index: u64) -> Result<OwnedPath, PathError> {
-        concat(&concat(&state_path(context, id)?, &NULLIFIERS_ORDERED_PATH)?, &OwnedPath::try_from(format!("/{index}"))?)
+    pub fn nullifier_ordered_path<C: Context>(
+        context: &C,
+        id: i64,
+        index: u64,
+    ) -> Result<OwnedPath, PathError> {
+        concat(
+            &concat(&state_path(context, id)?, &NULLIFIERS_ORDERED_PATH)?,
+            &OwnedPath::try_from(format!("/{index}"))?,
+        )
     }
 
     /// Path to root buffer entry at a given position.
-    pub fn root_buffer_path<C: Context>(context: &C, id: i64, pos: u32) -> Result<OwnedPath, PathError> {
-        concat(&concat(&state_path(context, id)?, &ROOTS_BUFFER_PATH)?, &OwnedPath::try_from(format!("/{pos}"))?)
+    pub fn root_buffer_path<C: Context>(
+        context: &C,
+        id: i64,
+        pos: u32,
+    ) -> Result<OwnedPath, PathError> {
+        concat(
+            &concat(&state_path(context, id)?, &ROOTS_BUFFER_PATH)?,
+            &OwnedPath::try_from(format!("/{pos}"))?,
+        )
     }
 
     /// Path to root buffer current position.
-    pub fn roots_pos_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+    pub fn roots_pos_path<C: Context>(
+        context: &C,
+        id: i64,
+    ) -> Result<OwnedPath, PathError> {
         concat(&state_path(context, id)?, &ROOTS_POS_PATH)
     }
 
     /// Path to ciphertext at a given position.
-    pub fn ciphertext_path<C: Context>(context: &C, id: i64, pos: u64) -> Result<OwnedPath, PathError> {
-        concat(&concat(&state_path(context, id)?, &CIPHERTEXTS_PATH)?, &OwnedPath::try_from(format!("/{pos}"))?)
+    pub fn ciphertext_path<C: Context>(
+        context: &C,
+        id: i64,
+        pos: u64,
+    ) -> Result<OwnedPath, PathError> {
+        concat(
+            &concat(&state_path(context, id)?, &CIPHERTEXTS_PATH)?,
+            &OwnedPath::try_from(format!("/{pos}"))?,
+        )
     }
 
     /// Path to the serialized CommitmentTree frontier (~2KB).
-    pub fn frontier_path<C: Context>(context: &C, id: i64) -> Result<OwnedPath, PathError> {
+    pub fn frontier_path<C: Context>(
+        context: &C,
+        id: i64,
+    ) -> Result<OwnedPath, PathError> {
         concat(&state_path(context, id)?, &FRONTIER_PATH)
     }
 }

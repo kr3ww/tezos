@@ -1241,7 +1241,9 @@ impl ChainConfigTrait for MichelsonChainConfig {
                     None,
                     &mut journal,
                     true,
-                    tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host), // standalone Michelson — host is global
+                    tezos_execution::sapling_backend::SaplingConfig::read_from_storage(
+                        host,
+                    ), // standalone Michelson — host is global
                 )
             }
         }
@@ -1360,7 +1362,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
             now: &timestamp,
             chain_id: &self.chain_id,
             allow_sapling: crate::storage::enable_sapling(host),
-                    sapling_config: tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host),
+            sapling_config:
+                tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host),
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();

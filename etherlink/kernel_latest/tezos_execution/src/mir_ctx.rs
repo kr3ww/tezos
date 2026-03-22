@@ -322,7 +322,9 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         if self.sapling.is_none() {
             self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
         }
-        self.sapling.as_mut().map(|b| b as &mut dyn mir::context::SaplingBackend)
+        self.sapling
+            .as_mut()
+            .map(|b| b as &mut dyn mir::context::SaplingBackend)
     }
 
     fn sapling_preload(&mut self, state_id: i64) {

@@ -160,8 +160,12 @@ where
     let enable_sapling_path = tezos_smart_rollup_host::path::RefPath::assert_from(
         b"/evm/feature_flags/enable_sapling",
     );
-    let allow_sapling = host.store_has(&enable_sapling_path).unwrap_or(None).is_some();
-    let sapling_config = tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host);
+    let allow_sapling = host
+        .store_has(&enable_sapling_path)
+        .unwrap_or(None)
+        .is_some();
+    let sapling_config =
+        tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host);
     let mut tc_ctx = TcCtx {
         host,
         context: &context,
