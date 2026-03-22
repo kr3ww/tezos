@@ -47,3 +47,4 @@ tezosx-journal.workspace = true
 pretty_assertions = "1.4.0"
 http.workspace = true
 blake2b_simd = "1.0"
+incrementalmerkletree = "0.8"

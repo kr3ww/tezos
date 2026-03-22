@@ -3520,6 +3520,7 @@ dependencies = [
  "bls12_381",
  "hex",
  "http",
+ "incrementalmerkletree",
  "jubjub",
  "mir",
  "nom",
