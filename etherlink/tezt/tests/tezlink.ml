@@ -4824,16 +4824,55 @@ let test_sapling_shield =
     (balance = Tez.of_int 10)
       Tez.typ
       ~error_msg:"Expected contract balance %R, got %L") ;
-  (* Debug: check chain_id on both endpoints *)
-  let* tezlink_chain_id =
-    Client.RPC.call tezlink_client @@ RPC.get_chain_chain_id ()
+  (* Verify sapling diff was persisted to durable storage *)
+  let* tree_size_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/tree_size"
   in
-  Log.info "Tezlink RPC chain_id: %s" tezlink_chain_id ;
-  let* l1_chain_id =
-    Client.RPC.call client @@ RPC.get_chain_chain_id ()
+  (match tree_size_result with
+  | Ok (Some hex_str) ->
+      Log.info "tree_size after shield: %s" hex_str ;
+      (* tree_size should be > 0 (at least 1 commitment added) *)
+      Check.(
+        (hex_str <> "0000000000000000")
+          string
+          ~error_msg:"tree_size should be non-zero after shield")
+  | _ -> Test.fail "tree_size not found in durable storage after shield") ;
+  (* Verify a commitment was stored at position 0 *)
+  let* cm_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/tree/0"
   in
-  Log.info "L1 RPC chain_id: %s" l1_chain_id ;
-  Log.info "Expected anti_replay: %s%s" contract_address tezlink_chain_id ;
+  (match cm_result with
+  | Ok (Some hex_str) ->
+      Log.info "commitment at pos 0: %s (len=%d)" hex_str (String.length hex_str) ;
+      Check.(
+        (String.length hex_str = 64)
+          int
+          ~error_msg:"commitment should be 32 bytes (64 hex chars), got %L")
+  | _ -> Test.fail "commitment not found at tree/0 after shield") ;
+  (* Verify root buffer was updated (roots/pos > 0) *)
+  let* roots_pos_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/roots/pos"
+  in
+  (match roots_pos_result with
+  | Ok (Some hex_str) ->
+      Log.info "roots/pos after shield: %s" hex_str ;
+      Check.(
+        (hex_str <> "00000000")
+          string
+          ~error_msg:"roots/pos should be > 0 after shield")
+  | _ -> Test.fail "roots/pos not found after shield") ;
+  (* Verify a ciphertext was stored *)
+  let* ct_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/ciphertexts/0"
+  in
+  (match ct_result with
+  | Ok (Some hex_str) ->
+      Log.info "ciphertext at pos 0: len=%d" (String.length hex_str) ;
+      Check.(
+        (String.length hex_str > 0)
+          int
+          ~error_msg:"ciphertext length should be > 0, got %L")
+  | _ -> Test.fail "ciphertext not found at ciphertexts/0 after shield") ;
   unit
 
 let test_entrypoints_normalize_types =

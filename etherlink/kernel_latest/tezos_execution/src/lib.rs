@@ -555,12 +555,33 @@ where
                 operation_ctx,
                 sapling: None,
             };
-            let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
-            )?;
+            let (internal_operations, new_storage, sapling_diffs) =
+                execute_smart_contract(
+                    code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
+                )?;
             dest_account
                 .set_storage(ctx.host(), &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
+
+            // Apply sapling diffs to durable storage
+            if !sapling_diffs.is_empty() {
+                let sapling_config =
+                    crate::sapling_backend::SaplingConfig::read_from_storage(
+                        ctx.tc_ctx.host,
+                    );
+                for (state_id, diff) in &sapling_diffs {
+                    crate::sapling_backend::apply_sapling_diff(
+                        ctx.tc_ctx.host,
+                        ctx.tc_ctx.context,
+                        *state_id,
+                        diff,
+                        &sapling_config,
+                    )
+                    .map_err(|e| TransferError::MichelsonContractInterpretError(
+                        format!("apply_sapling_diff failed: {}", e),
+                    ))?;
+                }
+            }
 
             // In L1, the receipt of an operation only shows its own gas
             // consumption, i.e. it does not include that of its internal
@@ -1089,7 +1110,14 @@ fn execute_smart_contract_originated<'a>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut impl CtxTrait<'a>,
-) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
+) -> Result<
+    (
+        impl Iterator<Item = OperationInfo<'a>>,
+        Vec<u8>,
+        Vec<(i64, mir::ast::SaplingDiff)>,
+    ),
+    TransferError,
+> {
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
     let contract_typechecked =
@@ -1099,7 +1127,7 @@ fn execute_smart_contract_originated<'a>(
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
-    let (internal_operations, new_storage) = contract_typechecked.interpret(
+    let (internal_operations, mut new_storage) = contract_typechecked.interpret(
         ctx,
         &parser.arena,
         value,
@@ -1107,12 +1135,36 @@ fn execute_smart_contract_originated<'a>(
         &storage_micheline,
     )?;
 
+    // Extract sapling diffs before serialization (diffs are cleared from the state)
+    let sapling_diffs = extract_sapling_diffs(&mut new_storage);
+
     // Encode the new storage
     let new_storage = new_storage
         .into_micheline_optimized_legacy(&parser.arena)
         .encode();
 
-    Ok((internal_operations, new_storage))
+    Ok((internal_operations, new_storage, sapling_diffs))
+}
+
+/// Walk a TypedValue tree and extract all non-empty SaplingDiffs.
+/// The diffs are removed from the state values (cleared to default).
+fn extract_sapling_diffs(value: &mut TypedValue<'_>) -> Vec<(i64, mir::ast::SaplingDiff)> {
+    let mut diffs = Vec::new();
+    let mut states = Vec::new();
+    value.view_sapling_states_mut(&mut states);
+    for state in states {
+        if !state.diff.commitments_and_ciphertexts.is_empty()
+            || !state.diff.nullifiers.is_empty()
+        {
+            if let Some(ref id) = state.id {
+                let big: num_bigint::BigInt = id.value.clone().into();
+                if let Ok(state_id) = i64::try_from(big) {
+                    diffs.push((state_id, std::mem::take(&mut state.diff)));
+                }
+            }
+        }
+    }
+    diffs
 }
 
 /// A type-unifying wrapper for internal operation iterators.
@@ -1161,24 +1213,29 @@ fn execute_smart_contract<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount + HasOperationGas),
     registry: &impl Registry,
     journal: &mut TezosXJournal,
-) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError>
+) -> Result<
+    (
+        impl Iterator<Item = OperationInfo<'a>>,
+        Vec<u8>,
+        Vec<(i64, mir::ast::SaplingDiff)>,
+    ),
+    TransferError,
+>
 where
     Host: StorageV1 + Logging,
 {
     match code {
         Code::Code(code) => {
-            // Parse and typecheck the contract
-            let (iter, storage) = execute_smart_contract_originated(
+            let (iter, storage, sapling_diffs) = execute_smart_contract_originated(
                 code, storage, entrypoint, value, parser, ctx,
             )?;
-            Ok((InternalOperationIterator::Active(iter), storage))
+            Ok((InternalOperationIterator::Active(iter), storage, sapling_diffs))
         }
         Code::Enshrined(contract) => {
-            // TODO POC
             enshrined_contracts::execute_enshrined_contract(
                 contract, entrypoint, value, ctx, registry, journal,
             )?;
-            Ok((InternalOperationIterator::<_>::Empty, vec![]))
+            Ok((InternalOperationIterator::<_>::Empty, vec![], vec![]))
         }
     }
 }
