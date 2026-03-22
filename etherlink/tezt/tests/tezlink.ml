@@ -4857,6 +4857,155 @@ let test_sapling_ff_disabled =
       Log.info "Shield correctly rejected — sapling FF is disabled" ;
       unit)
 
+(* Phase 4.4: Multiple independent sapling pools *)
+let test_sapling_multiple_pools =
+  register_tezlink_only_test
+    ~title:"Sapling multiple independent pools"
+    ~tags:["sapling"; "multiple_pools"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Originate pool A *)
+  let* _alias, pool_a_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Pool A originated at %s" pool_a_address ;
+  (* Originate pool B *)
+  let* _alias, pool_b_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Pool B originated at %s" pool_b_address ;
+  (* Setup tezlink client with both pools *)
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"pool_a"
+      ~address:pool_a_address
+      tezlink_client
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"pool_b"
+      ~address:pool_b_address
+      tezlink_client
+  in
+  (* Gen key for alice, use in both pools *)
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"pool_a"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"pool_b"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_addr_a, _idx =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  (* Shield 10 into pool A *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 10)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_addr_a
+      ~sapling_contract:"pool_a"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 10 into pool A" ;
+  (* Shield 5 into pool B *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_addr_a
+      ~sapling_contract:"pool_b"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 5 into pool B" ;
+  (* Verify independent balances *)
+  let* balance_a =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"pool_a"
+      tezlink_client
+  in
+  Log.info "Pool A balance: %s" (Tez.to_string balance_a) ;
+  Check.(
+    (balance_a = Tez.of_int 10)
+      Tez.typ
+      ~error_msg:"Pool A balance should be %R, got %L") ;
+  let* balance_b =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"pool_b"
+      tezlink_client
+  in
+  Log.info "Pool B balance: %s" (Tez.to_string balance_b) ;
+  Check.(
+    (balance_b = Tez.of_int 5)
+      Tez.typ
+      ~error_msg:"Pool B balance should be %R, got %L") ;
+  (* Verify contract balances are also independent *)
+  let* contract_a =
+    Client.get_balance_for ~account:pool_a_address tezlink_client
+  in
+  let* contract_b =
+    Client.get_balance_for ~account:pool_b_address tezlink_client
+  in
+  Log.info "Contract A: %s, Contract B: %s"
+    (Tez.to_string contract_a) (Tez.to_string contract_b) ;
+  Check.(
+    (contract_a = Tez.of_int 10)
+      Tez.typ
+      ~error_msg:"Contract A balance should be %R, got %L") ;
+  Check.(
+    (contract_b = Tez.of_int 5)
+      Tez.typ
+      ~error_msg:"Contract B balance should be %R, got %L") ;
+  unit
+
 (* Phase 0: Sapling baseline test. Verifies that the sapling contract
    can be originated and called with an empty transaction list.
    This is the foundation for Phase 1+ tests that will add real
@@ -5413,6 +5562,7 @@ let () =
   test_entrypoints_normalize_types [Alpha] ;
   test_sapling_expired_root [Alpha] ;
   test_sapling_ff_disabled [Alpha] ;
+  test_sapling_multiple_pools [Alpha] ;
   test_sapling_origination_rejected [Alpha] ;
   test_sapling_storage_init [Alpha] ;
   test_sapling_shield [Alpha]

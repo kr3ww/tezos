@@ -305,12 +305,28 @@ let make (ctxt : Evm_ro_context.t) =
       | Some code -> Tezlink_mock.list_entrypoints code normalize_types
 
     let single_sapling_get_diff chain block
-        (_contract : Tezos_types.Contract.t) ?offset_commitment
+        (contract : Tezos_types.Contract.t) ?offset_commitment
         ?offset_nullifier () =
       let open Lwt_result_syntax in
       let `Main = chain in
       let module S = Tezlink_imports.Imported_context.Sapling in
-      let sapling_id = 0 in
+      (* Read the contract storage to extract the sapling state ID.
+         The storage type is sapling_state, serialized as Int(id) in Micheline. *)
+      let* storage_opt = get_storage chain block contract in
+      let sapling_id =
+        match storage_opt with
+        | Some expr -> (
+            (* The storage is a Micheline canonical expression.
+               For sapling_state, it's Int(id).
+               For pair(sapling_state, mutez), unwrap the Pair. *)
+            let node = Tezos_micheline.Micheline.root expr in
+            match node with
+            | Tezos_micheline.Micheline.Int (_, z) -> Z.to_int z
+            | Tezos_micheline.Micheline.Prim (_, _, [Tezos_micheline.Micheline.Int (_, z); _], _) ->
+                Z.to_int z
+            | _ -> 0)
+        | None -> 0
+      in
       let offset_cm =
         Option.value ~default:0L offset_commitment |> Int64.to_int
       in
