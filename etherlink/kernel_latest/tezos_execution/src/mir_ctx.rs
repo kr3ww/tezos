@@ -330,11 +330,6 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
             self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
         }
         if let Some(ref mut backend) = self.sapling {
-            let debug_msg = format!(
-                "[Debug] sapling_preload: state_id={} root_buffer_size={}\n",
-                state_id, self.tc_ctx.sapling_config.root_buffer_size
-            );
-            tezos_evm_logging::debug_str!(&debug_msg);
             backend.preload_roots(
                 self.tc_ctx.host,
                 self.tc_ctx.context,
@@ -361,17 +356,8 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
     fn sapling_anti_replay(&self) -> String {
         use mir::ast::byte_repr_trait::ByteReprTrait;
         let contract = self.exec_ctx.self_address.to_base58_check();
-        let chain_id_bytes: &[u8] = self.operation_ctx.chain_id.as_ref();
-        let chain_id_hex = hex::encode(chain_id_bytes);
         let chain_id = self.operation_ctx.chain_id.to_base58_check();
-        let anti_replay = format!("{}{}", contract, chain_id);
-        // Debug: log chain_id raw bytes for endianness investigation
-        let debug_msg = format!(
-            "[Debug] sapling_anti_replay: chain_id_raw_hex={} chain_id_b58={} contract={} anti_replay={}\n",
-            chain_id_hex, chain_id, contract, anti_replay
-        );
-        tezos_evm_logging::debug_str!(&debug_msg);
-        anti_replay
+        format!("{}{}", contract, chain_id)
     }
 
     fn debug_log(&self, msg: &str) {

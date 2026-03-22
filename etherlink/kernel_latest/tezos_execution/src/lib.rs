@@ -842,26 +842,26 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
             let memo_size_path = context::sapling::memo_size_path(ctx.context, current_id)
                 .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
-                .store_write_all(&memo_size_path, &(state.memo_size as u64).to_be_bytes())
+                .store_write_all(&memo_size_path, &(state.memo_size as u64).to_le_bytes())
                 .map_err(|_| OriginationError::CantInitContract)?;
 
             let tree_size_path = context::sapling::tree_size_path(ctx.context, current_id)
                 .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
-                .store_write_all(&tree_size_path, &0u64.to_be_bytes())
+                .store_write_all(&tree_size_path, &0u64.to_le_bytes())
                 .map_err(|_| OriginationError::CantInitContract)?;
 
             let nf_size_path =
                 context::sapling::nullifiers_size_path(ctx.context, current_id)
                     .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
-                .store_write_all(&nf_size_path, &0u64.to_be_bytes())
+                .store_write_all(&nf_size_path, &0u64.to_le_bytes())
                 .map_err(|_| OriginationError::CantInitContract)?;
 
             let roots_pos_path = context::sapling::roots_pos_path(ctx.context, current_id)
                 .map_err(|_| OriginationError::CantInitContract)?;
             ctx.host
-                .store_write_all(&roots_pos_path, &0u64.to_be_bytes())
+                .store_write_all(&roots_pos_path, &0u32.to_le_bytes())
                 .map_err(|_| OriginationError::CantInitContract)?;
 
             // Store the empty tree root at position 0 in the root buffer
@@ -882,19 +882,19 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
         {
             if let Some(ref id) = state.id {
                 let big: num_bigint::BigInt = id.value.clone().into();
-                if let Ok(state_id) = i64::try_from(big) {
-                    let sapling_config = ctx.sapling_config;
-                    crate::sapling_backend::apply_sapling_diff(
-                        ctx.host,
-                        ctx.context,
-                        state_id,
-                        &state.diff,
-                        &sapling_config,
-                    )
-                    .map_err(|_| {
-                        OriginationError::CantInitContract
-                    })?;
-                }
+                let state_id = i64::try_from(big)
+                    .map_err(|_| OriginationError::CantInitContract)?;
+                let sapling_config = ctx.sapling_config;
+                crate::sapling_backend::apply_sapling_diff(
+                    ctx.host,
+                    ctx.context,
+                    state_id,
+                    &state.diff,
+                    &sapling_config,
+                )
+                .map_err(|_| {
+                    OriginationError::CantInitContract
+                })?;
             }
             // Clear the diff after applying
             state.diff = Default::default();
@@ -1154,8 +1154,17 @@ fn extract_sapling_diffs(value: &mut TypedValue<'_>) -> Vec<(i64, mir::ast::Sapl
         {
             if let Some(ref id) = state.id {
                 let big: num_bigint::BigInt = id.value.clone().into();
-                if let Ok(state_id) = i64::try_from(big) {
-                    diffs.push((state_id, std::mem::take(&mut state.diff)));
+                match i64::try_from(big) {
+                    Ok(state_id) => {
+                        diffs.push((state_id, std::mem::take(&mut state.diff)));
+                    }
+                    Err(_) => {
+                        // State IDs are allocated sequentially from 0.
+                        // Overflow to i64 requires 2^63 originations — unreachable.
+                        // If somehow reached, the diff is dropped and the sapling
+                        // state update is lost. This is safer than applying to a
+                        // wrong state.
+                    }
                 }
             }
         }

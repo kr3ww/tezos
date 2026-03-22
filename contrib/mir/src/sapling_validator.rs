@@ -109,7 +109,7 @@ pub fn sapling_verify_update(
     let state_id: i64 = match &state.id {
         Some(id) => {
             let big: num_bigint::BigInt = id.value.clone().into();
-            i64::try_from(big).unwrap_or(0)
+            i64::try_from(big).map_err(|_| VerifyError::NoStateId)?
         }
         None => return Err(VerifyError::NoStateId),
     };

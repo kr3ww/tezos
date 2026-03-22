@@ -117,13 +117,6 @@ impl ExperimentalFeatures {
         let sapling_config =
             tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host);
 
-        {
-            let msg = format!(
-                "[Debug] ExperimentalFeatures: enable_sapling={} sapling_root_buffer_size={}\n",
-                enable_sapling, sapling_config.root_buffer_size
-            );
-            tezos_evm_logging::debug_str!(&msg);
-        }
         ExperimentalFeatures {
             enable_tezos_runtime,
             enable_sapling,

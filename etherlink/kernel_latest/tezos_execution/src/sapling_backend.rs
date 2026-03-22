@@ -294,27 +294,8 @@ fn read_config_u32<Host: tezos_smart_rollup_host::storage::StorageV1>(
     host: &Host,
     path_str: &str,
 ) -> Option<u32> {
-    let path = match tezos_smart_rollup_host::path::OwnedPath::try_from(path_str.to_string()) {
-        Ok(p) => p,
-        Err(_) => {
-            let msg = format!("[Debug] read_config_u32: path '{}' invalid\n", path_str);
-            tezos_evm_logging::debug_str!(&msg);
-            return None;
-        }
-    };
-    let has = host.store_has(&path);
-    let msg = format!("[Debug] read_config_u32: path='{}' store_has={:?}\n", path_str, has);
-    tezos_evm_logging::debug_str!(&msg);
-    let bytes = match host.store_read_all(&path) {
-        Ok(b) => b,
-        Err(e) => {
-            let msg = format!("[Debug] read_config_u32: store_read_all err={:?}\n", e);
-            tezos_evm_logging::debug_str!(&msg);
-            return None;
-        }
-    };
-    let msg = format!("[Debug] read_config_u32: bytes_len={} bytes={}\n", bytes.len(), hex::encode(&bytes));
-    tezos_evm_logging::debug_str!(&msg);
+    let path = tezos_smart_rollup_host::path::OwnedPath::try_from(path_str.to_string()).ok()?;
+    let bytes = host.store_read_all(&path).ok()?;
     if bytes.len() == 4 {
         Some(u32::from_le_bytes(bytes.try_into().unwrap()))
     } else {

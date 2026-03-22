@@ -201,7 +201,8 @@ impl SaplingTransaction {
         // Inputs (capture raw bytes for sighash)
         let (inputs_len, p) = read_u32_be(data, pos)?;
         pos = p;
-        let inputs_end = pos + inputs_len as usize;
+        let inputs_end = pos.checked_add(inputs_len as usize)
+            .ok_or(SaplingDecodeError::UnexpectedEof { expected: 0, remaining: 0 })?;
         let mut inputs = Vec::new();
         let mut raw_inputs = Vec::new();
         while pos < inputs_end {
@@ -218,7 +219,8 @@ impl SaplingTransaction {
         // Outputs (capture raw bytes for sighash)
         let (outputs_len, p) = read_u32_be(data, pos)?;
         pos = p;
-        let outputs_end = pos + outputs_len as usize;
+        let outputs_end = pos.checked_add(outputs_len as usize)
+            .ok_or(SaplingDecodeError::UnexpectedEof { expected: 0, remaining: 0 })?;
         let mut outputs = Vec::new();
         let mut raw_outputs = Vec::new();
         while pos < outputs_end {
