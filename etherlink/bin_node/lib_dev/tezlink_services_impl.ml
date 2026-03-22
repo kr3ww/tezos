@@ -317,9 +317,30 @@ let make (ctxt : Evm_ro_context.t) =
       let offset_nf =
         Option.value ~default:0L offset_nullifier |> Int64.to_int
       in
-      (* Read root from durable storage *)
+      (* Read the latest root from the circular buffer.
+         roots_pos is the NEXT write position, so the latest root
+         is at (roots_pos - 1) mod buffer_size. *)
+      let roots_pos_path =
+        Tezlink_durable_storage.Path.sapling_roots_pos sapling_id
+      in
+      let* roots_pos =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          roots_pos_path
+          (fun bytes ->
+            if Bytes.length bytes >= 4 then
+              Some (Bytes.get_int32_le bytes 0 |> Int32.to_int)
+            else None)
+      in
+      let roots_pos = Option.value ~default:0 @@ Option.join roots_pos in
+      let root_buffer_size = 120 in
+      let latest_root_idx =
+        if roots_pos = 0 then 0
+        else (roots_pos - 1) mod root_buffer_size
+      in
       let root_path =
-        Tezlink_durable_storage.Path.sapling_root sapling_id
+        Tezlink_durable_storage.Path.sapling_id sapling_id ^
+        "/roots/buffer/" ^ string_of_int latest_root_idx
       in
       let* root_bytes_opt =
         Durable_storage.inspect_durable_and_decode_opt

@@ -211,6 +211,11 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
         std::string::String::new()
     }
 
+    /// Preload roots (and potentially nullifiers) from storage for a given
+    /// sapling state_id. Called before sapling_verify_update so that root_mem
+    /// can check against persistent storage.
+    fn sapling_preload(&mut self, _state_id: i64) {}
+
     /// Log a debug message. The kernel implementation routes this through
     /// the host's write_debug. Default is no-op.
     fn debug_log(&self, _msg: &str) {}

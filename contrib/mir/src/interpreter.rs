@@ -1949,6 +1949,14 @@ fn interpret_one<'a>(
             let tx = irrefutable_match!(tx; V::SaplingTransaction);
             let state = irrefutable_match!(state; V::SaplingState);
 
+            // Preload roots from durable storage so root_mem can check them
+            if let Some(ref id) = state.id {
+                let big: num_bigint::BigInt = id.value.clone().into();
+                if let Ok(state_id) = i64::try_from(big) {
+                    ctx.sapling_preload(state_id);
+                }
+            }
+
             let anti_replay = ctx.sapling_anti_replay();
             let result = match ctx.sapling_backend() {
                 Some(backend) => {

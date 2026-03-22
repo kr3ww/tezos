@@ -4885,6 +4885,39 @@ let test_sapling_shield =
     (sapling_balance = Tez.of_int 10)
       Tez.typ
       ~error_msg:"Expected sapling balance %R, got %L") ;
+  (* Unshield: alice sends 3 tez back to bootstrap2 *)
+  let* _balance_diff =
+    Client.sapling_unshield
+      ~qty:(Tez.of_int 3)
+      ~src_sap:"alice"
+      ~dst_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Unshield succeeded!" ;
+  (* Verify sapling balance decreased *)
+  let* sapling_balance_after =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info "Sapling balance after unshield: %s" (Tez.to_string sapling_balance_after) ;
+  Check.(
+    (sapling_balance_after = Tez.of_int 7)
+      Tez.typ
+      ~error_msg:"Expected sapling balance %R after unshield, got %L") ;
+  (* Verify contract mutez balance decreased *)
+  let* contract_balance_after =
+    Client.get_balance_for ~account:contract_address tezlink_client
+  in
+  Log.info "Contract balance after unshield: %s" (Tez.to_string contract_balance_after) ;
+  Check.(
+    (contract_balance_after = Tez.of_int 7)
+      Tez.typ
+      ~error_msg:"Expected contract balance %R after unshield, got %L") ;
   unit
 
 let test_entrypoints_normalize_types =

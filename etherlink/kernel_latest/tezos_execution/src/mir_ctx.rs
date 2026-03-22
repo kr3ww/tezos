@@ -322,18 +322,19 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
     fn sapling_backend(&mut self) -> Option<&mut dyn mir::context::SaplingBackend> {
         if self.sapling.is_none() {
             self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
-            // Debug: store anti_replay in durable storage
-            use mir::ast::byte_repr_trait::ByteReprTrait;
-            let contract = self.exec_ctx.self_address.to_base58_check();
-            let chain_id = self.operation_ctx.chain_id.to_base58_check();
-            let anti_replay = format!("{}{}", contract, chain_id);
-            if let Ok(path) = tezos_smart_rollup_host::path::OwnedPath::try_from(
-                "/tezlink/debug/sapling_anti_replay".to_string(),
-            ) {
-                let _ = self.tc_ctx.host.store_write_all(&path, anti_replay.as_bytes());
-            }
         }
         self.sapling.as_mut().map(|b| b as &mut dyn mir::context::SaplingBackend)
+    }
+
+    fn sapling_preload(&mut self, state_id: i64) {
+        if self.sapling.is_none() {
+            self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
+        }
+        if let Some(ref mut backend) = self.sapling {
+            let config =
+                crate::sapling_backend::SaplingConfig::read_from_storage(self.tc_ctx.host);
+            backend.preload_roots(self.tc_ctx.host, self.tc_ctx.context, state_id, &config);
+        }
     }
 
     fn sapling_anti_replay(&self) -> String {
