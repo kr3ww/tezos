@@ -324,6 +324,7 @@ where
             Some(&block_constants.evm_runtime_block_constants),
             &mut trace_journal,
             evm_config.experimental_features.is_sapling_enabled(),
+            evm_config.experimental_features.sapling_config,
         ),
         _ => evm_config.apply_transaction(
             &block_in_progress,

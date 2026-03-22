@@ -565,10 +565,7 @@ where
 
             // Apply sapling diffs to durable storage
             if !sapling_diffs.is_empty() {
-                let sapling_config =
-                    crate::sapling_backend::SaplingConfig::read_from_storage(
-                        ctx.tc_ctx.host,
-                    );
+                let sapling_config = ctx.tc_ctx.sapling_config;
                 for (state_id, diff) in &sapling_diffs {
                     crate::sapling_backend::apply_sapling_diff(
                         ctx.tc_ctx.host,
@@ -886,8 +883,7 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
             if let Some(ref id) = state.id {
                 let big: num_bigint::BigInt = id.value.clone().into();
                 if let Ok(state_id) = i64::try_from(big) {
-                    let sapling_config =
-                        crate::sapling_backend::SaplingConfig::read_from_storage(ctx.host);
+                    let sapling_config = ctx.sapling_config;
                     crate::sapling_backend::apply_sapling_diff(
                         ctx.host,
                         ctx.context,
@@ -1440,6 +1436,7 @@ where
         mir_feature_flags: mir::context::FeatureFlags {
             allow_sapling: block_ctx.allow_sapling,
         },
+        sapling_config: block_ctx.sapling_config,
     };
     let parser = Parser::new();
     match &validated_operation.content.operation {
@@ -1787,6 +1784,7 @@ mod tests {
                 now: &0i64.into(),
                 chain_id: &HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
                 allow_sapling: true,
+                sapling_config: crate::sapling_backend::SaplingConfig::default(),
             }
         };
     }

@@ -107,16 +107,27 @@ impl From<String> for ChainFamily {
 pub struct ExperimentalFeatures {
     enable_tezos_runtime: bool,
     enable_sapling: bool,
+    pub sapling_config: tezos_execution::sapling_backend::SaplingConfig,
 }
 
 impl ExperimentalFeatures {
     pub fn read_from_storage(host: &mut impl StorageV1) -> Self {
         let enable_tezos_runtime = crate::storage::enable_tezos_runtime(host);
         let enable_sapling = crate::storage::enable_sapling(host);
+        let sapling_config =
+            tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host);
 
+        {
+            let msg = format!(
+                "[Debug] ExperimentalFeatures: enable_sapling={} sapling_root_buffer_size={}\n",
+                enable_sapling, sapling_config.root_buffer_size
+            );
+            tezos_evm_logging::debug_str!(&msg);
+        }
         ExperimentalFeatures {
             enable_tezos_runtime,
             enable_sapling,
+            sapling_config,
         }
     }
 
@@ -727,6 +738,7 @@ impl ChainConfigTrait for EvmChainConfig {
                     Some(&block_constants.evm_runtime_block_constants),
                     &mut journal,
                     self.experimental_features.is_sapling_enabled(),
+                    self.experimental_features.sapling_config,
                 )
             }
         }
@@ -940,6 +952,7 @@ pub fn apply_tezos_operation<Host>(
     evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
     external_journal: &mut TezosXJournal,
     allow_sapling: bool,
+    sapling_config: tezos_execution::sapling_backend::SaplingConfig,
 ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
     Host: StorageV1 + Logging,
@@ -953,6 +966,7 @@ where
         now: &now,
         chain_id,
         allow_sapling,
+        sapling_config, // passed from caller (read from global host)
     };
 
     match operation.content {
@@ -1234,6 +1248,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                     None,
                     &mut journal,
                     true,
+                    tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host), // standalone Michelson — host is global
                 )
             }
         }
@@ -1352,6 +1367,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             now: &timestamp,
             chain_id: &self.chain_id,
             allow_sapling: crate::storage::enable_sapling(host),
+                    sapling_config: tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host),
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();

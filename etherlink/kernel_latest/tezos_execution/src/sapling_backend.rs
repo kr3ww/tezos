@@ -265,22 +265,22 @@ impl SaplingConfig {
     ) -> Self {
         let mut config = Self::default();
 
-        if let Some(v) = read_config_u32(host, "/evm/sapling/config/root_buffer_size") {
-            if v >= 10 && v <= 10_000 {
+        if let Some(v) = read_config_u32(host, "/tezlink/sapling/config/sapling_root_buffer_size") {
+            if v >= 1 && v <= 10_000 {
                 config.root_buffer_size = v;
             }
         }
-        if let Some(v) = read_config_u32(host, "/evm/sapling/config/batch_insert_limit") {
+        if let Some(v) = read_config_u32(host, "/tezlink/sapling/config/batch_insert_limit") {
             if v >= 1 && v <= 100_000 {
                 config.batch_insert_limit = v;
             }
         }
-        if let Some(v) = read_config_u32(host, "/evm/sapling/config/max_inputs") {
+        if let Some(v) = read_config_u32(host, "/tezlink/sapling/config/max_inputs") {
             if v >= 1 && v <= DEFAULT_MAX_INPUTS {
                 config.max_inputs = v;
             }
         }
-        if let Some(v) = read_config_u32(host, "/evm/sapling/config/max_outputs") {
+        if let Some(v) = read_config_u32(host, "/tezlink/sapling/config/max_outputs") {
             if v >= 2 && v <= DEFAULT_MAX_OUTPUTS {
                 config.max_outputs = v;
             }
@@ -294,8 +294,27 @@ fn read_config_u32<Host: tezos_smart_rollup_host::storage::StorageV1>(
     host: &Host,
     path_str: &str,
 ) -> Option<u32> {
-    let path = tezos_smart_rollup_host::path::OwnedPath::try_from(path_str.to_string()).ok()?;
-    let bytes = host.store_read_all(&path).ok()?;
+    let path = match tezos_smart_rollup_host::path::OwnedPath::try_from(path_str.to_string()) {
+        Ok(p) => p,
+        Err(_) => {
+            let msg = format!("[Debug] read_config_u32: path '{}' invalid\n", path_str);
+            tezos_evm_logging::debug_str!(&msg);
+            return None;
+        }
+    };
+    let has = host.store_has(&path);
+    let msg = format!("[Debug] read_config_u32: path='{}' store_has={:?}\n", path_str, has);
+    tezos_evm_logging::debug_str!(&msg);
+    let bytes = match host.store_read_all(&path) {
+        Ok(b) => b,
+        Err(e) => {
+            let msg = format!("[Debug] read_config_u32: store_read_all err={:?}\n", e);
+            tezos_evm_logging::debug_str!(&msg);
+            return None;
+        }
+    };
+    let msg = format!("[Debug] read_config_u32: bytes_len={} bytes={}\n", bytes.len(), hex::encode(&bytes));
+    tezos_evm_logging::debug_str!(&msg);
     if bytes.len() == 4 {
         Some(u32::from_le_bytes(bytes.try_into().unwrap()))
     } else {

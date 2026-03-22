@@ -34,7 +34,7 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?max_blueprints_catchup ?max_blueprints_lag ?catchup_cooldown
     ?(kernels = [Kernel.Latest]) ?(wait_for_valid_block = true) ?da_fee
-    ?sequencer_pool_address scenario protocols =
+    ?sequencer_pool_address ?sapling_root_buffer_size scenario protocols =
   (* Most of the RPCs tezt tests are RPC that are enable on a real Tezos protocol.
        Now that block 0 and 1 are set on protocol Zero and Genesis, we produce two
        blocks to skip the two first blocks. *)
@@ -57,6 +57,7 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
     ~kernels
     ~title
     ~tags:("tezlink" :: tags)
+    ?sapling_root_buffer_size
     ~l2_setups:
       [
         {
@@ -4635,6 +4636,154 @@ let test_entrypoints_originated =
     parameter for an originated Michelson contract.  Uses [fa12_reference.tz]
     whose [%transfer] entrypoint carries [:from], [:to] and [:value] variable
     annotations that are stripped when [normalize_types=true]. *)
+(* Phase 4.1: Expired root test. Uses a small root_buffer_size (2) so
+   that after 3 shields, the first root expires and a transaction
+   forged with that root is rejected. *)
+let test_sapling_expired_root =
+  register_tezlink_only_test
+    ~title:"Sapling expired root"
+    ~tags:["sapling"; "expired_root"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~sapling_root_buffer_size:2
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  (* Shield 1: creates root #1 in buffer *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 1 succeeded" ;
+  (* Forge a transfer NOW (using current root = root #1) but don't submit yet *)
+  let* _mnemonic_bob =
+    Client.sapling_gen_key ~name:"bob" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"bob"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* bob_address, _index =
+    Client.sapling_gen_address ~name:"bob" tezlink_client
+  in
+  let delayed_tx_file = Temp.file "delayed_sapling_tx.bin" in
+  let* () =
+    Client.sapling_forge_transaction
+      ~qty:(Tez.of_int 1)
+      ~src_sap:"alice"
+      ~dst_sap:bob_address
+      ~sapling_contract:"sapling_pool"
+      ~file:delayed_tx_file
+      tezlink_client
+  in
+  Log.info "Transaction forged with current root" ;
+  (* Shield 2: creates root #2, root buffer now [#1, #2] *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 3)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 2 succeeded" ;
+  (* Shield 3: creates root #3, root buffer now [#3, #2] — root #1 is evicted! *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 1)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 3 succeeded — root #1 should now be expired" ;
+  (* Submit the delayed transaction — should fail because root #1 is expired *)
+  let submit_process =
+    Client.spawn_sapling_submit
+      ~file:delayed_tx_file
+      ~alias_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let* status = Process.wait submit_process in
+  (match status with
+  | WEXITED 0 ->
+      (* If submission was accepted at RPC level, produce block and check *)
+      let*@ _ = Rpc.produce_block sequencer in
+      (* The transaction should have been rejected by the kernel *)
+      let* balance =
+        Client.sapling_get_balance
+          ~sapling_key:"bob"
+          ~contract:"sapling_pool"
+          tezlink_client
+      in
+      Log.info "Bob balance after expired root submit: %s" (Tez.to_string balance) ;
+      Check.(
+        (balance = Tez.zero)
+          Tez.typ
+          ~error_msg:
+            "Expired root tx should be rejected! Bob balance should be %R, got %L") ;
+      unit
+  | _ ->
+      Log.info "Expired root transaction correctly rejected at RPC level" ;
+      unit)
+
 (* Phase 0: Sapling baseline test. Verifies that the sapling contract
    can be originated and called with an empty transaction list.
    This is the foundation for Phase 1+ tests that will add real
@@ -5189,6 +5338,7 @@ let () =
   test_tezlink_upgrade_kernel_auto_sync [Alpha] ;
   test_entrypoints_originated [Alpha] ;
   test_entrypoints_normalize_types [Alpha] ;
+  test_sapling_expired_root [Alpha] ;
   test_sapling_origination_rejected [Alpha] ;
   test_sapling_storage_init [Alpha] ;
   test_sapling_shield [Alpha]

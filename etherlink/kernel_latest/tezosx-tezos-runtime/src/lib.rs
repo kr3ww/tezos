@@ -161,6 +161,7 @@ where
         b"/evm/feature_flags/enable_sapling",
     );
     let allow_sapling = host.store_has(&enable_sapling_path).unwrap_or(None).is_some();
+    let sapling_config = tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host);
     let mut tc_ctx = TcCtx {
         host,
         context: &context,
@@ -168,6 +169,7 @@ where
         big_map_diff: BTreeMap::new(),
         next_temporary_id: &mut next_temp_id,
         mir_feature_flags: mir::context::FeatureFlags { allow_sapling },
+        sapling_config,
     };
     let chain_id = ChainId::try_from_bytes(&[0u8; 4]).unwrap();
     let mut nonce = OriginationNonce::initial(OperationHash::default());

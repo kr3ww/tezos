@@ -45,6 +45,7 @@ pub struct TcCtx<'operation, Host: StorageV1, C: Context> {
     pub big_map_diff: BTreeMap<Zarith, StorageDiff>,
     pub next_temporary_id: &'operation mut BigMapId,
     pub mir_feature_flags: mir::context::FeatureFlags,
+    pub sapling_config: crate::sapling_backend::SaplingConfig,
 }
 
 pub struct OperationCtx<'operation, A: TezosImplicitAccount> {
@@ -82,6 +83,7 @@ pub struct BlockCtx<'block> {
     pub now: &'block Timestamp,
     pub chain_id: &'block ChainId,
     pub allow_sapling: bool,
+    pub sapling_config: crate::sapling_backend::SaplingConfig,
 }
 
 fn address_from_contract(contract: Contract) -> AddressHash {
@@ -328,9 +330,17 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
             self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
         }
         if let Some(ref mut backend) = self.sapling {
-            let config =
-                crate::sapling_backend::SaplingConfig::read_from_storage(self.tc_ctx.host);
-            backend.preload_roots(self.tc_ctx.host, self.tc_ctx.context, state_id, &config);
+            let debug_msg = format!(
+                "[Debug] sapling_preload: state_id={} root_buffer_size={}\n",
+                state_id, self.tc_ctx.sapling_config.root_buffer_size
+            );
+            tezos_evm_logging::debug_str!(&debug_msg);
+            backend.preload_roots(
+                self.tc_ctx.host,
+                self.tc_ctx.context,
+                state_id,
+                &self.tc_ctx.sapling_config,
+            );
         }
     }
 
@@ -806,6 +816,7 @@ pub mod tests {
                 big_map_diff: BTreeMap::new(),
                 next_temporary_id: &mut BigMapId { value: (-1).into() },
                 mir_feature_flags: mir::context::FeatureFlags::all_enabled(),
+                sapling_config: crate::sapling_backend::SaplingConfig::default(),
             };
         };
     }

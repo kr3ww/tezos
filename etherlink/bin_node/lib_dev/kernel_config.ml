@@ -562,7 +562,7 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_multichain
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_sapling
     @ make_instr
-        ~path_prefix:["evm"; "sapling"; "config"]
+        ~path_prefix:["tezlink"; "sapling"; "config"]
         ~convert:(fun s ->
           let n = int_of_string s in
           let bytes = Bytes.make 4 '\000' in
