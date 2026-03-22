@@ -19,6 +19,7 @@ bellman = { version = "0.14", default-features = false, features = ["groth16"] }
 bls12_381 = { version = "0.8", default-features = false, features = ["pairings", "alloc", "bits"] }
 jubjub = { version = "0.10", default-features = false }
 redjubjub = { version = "0.8", default-features = false }
+incrementalmerkletree = "0.8"
 hex.workspace = true
 num-bigint.workspace = true
 num-traits.workspace = true
@@ -47,4 +48,3 @@ tezosx-journal.workspace = true
 pretty_assertions = "1.4.0"
 http.workspace = true
 blake2b_simd = "1.0"
-incrementalmerkletree = "0.8"

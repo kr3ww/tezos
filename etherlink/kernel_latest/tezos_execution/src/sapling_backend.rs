@@ -153,6 +153,209 @@ impl SaplingBackend for KernelSaplingBackend {
     }
 }
 
+/// Default root buffer size (number of historical roots kept).
+const ROOT_BUFFER_SIZE: u32 = 120;
+
+/// Apply a sapling diff to durable storage after successful contract execution.
+/// Order is strict: commitments → ciphertexts → nullifiers → root.
+pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
+    host: &mut Host,
+    context: &impl crate::context::Context,
+    state_id: i64,
+    diff: &mir::ast::SaplingDiff,
+) -> Result<(), anyhow::Error> {
+    use crate::context::sapling;
+    use incrementalmerkletree::Hashable;
+    use sapling_crypto::Node;
+
+    if diff.commitments_and_ciphertexts.is_empty() && diff.nullifiers.is_empty() {
+        return Ok(());
+    }
+
+    // 1. Read current tree_size
+    let tree_size_path = sapling::tree_size_path(context, state_id)?;
+    let tree_size: u64 = match host.store_has(&tree_size_path)? {
+        Some(_) => {
+            let bytes = host.store_read_all(&tree_size_path)?;
+            u64::from_le_bytes(bytes.try_into().unwrap_or([0; 8]))
+        }
+        None => 0,
+    };
+
+    // 2. Insert commitments into Merkle tree + store ciphertexts
+    for (i, (cm, ciphertext_bytes)) in diff.commitments_and_ciphertexts.iter().enumerate() {
+        let pos = tree_size + i as u64;
+
+        // Store the commitment as a tree leaf node
+        // Tree nodes are indexed from 1 (root). Leaf at position `pos` is at
+        // node index `2^32 + pos` in a perfect binary tree of height 32.
+        // But we use a simpler flat approach: just store the commitment and
+        // recompute the root from the frontier.
+        let cm_path = sapling::tree_node_path(context, state_id, pos)?;
+        host.store_write_all(&cm_path, cm)?;
+
+        // Store the ciphertext at the same position
+        let ct_path = sapling::ciphertext_path(context, state_id, pos)?;
+        host.store_write_all(&ct_path, ciphertext_bytes)?;
+    }
+
+    // Update tree_size
+    let new_tree_size = tree_size + diff.commitments_and_ciphertexts.len() as u64;
+    host.store_write_all(&tree_size_path, &new_tree_size.to_le_bytes())?;
+
+    // 3. Add nullifiers (dual-indexed: hashed for O(1) lookup + ordered for scan)
+    let nf_size_path = sapling::nullifiers_size_path(context, state_id)?;
+    let nf_size: u64 = match host.store_has(&nf_size_path)? {
+        Some(_) => {
+            let bytes = host.store_read_all(&nf_size_path)?;
+            u64::from_le_bytes(bytes.try_into().unwrap_or([0; 8]))
+        }
+        None => 0,
+    };
+
+    for (i, nf) in diff.nullifiers.iter().enumerate() {
+        // Hashed index: O(1) existence check
+        let hashed_path = sapling::nullifier_hashed_path(context, state_id, nf)?;
+        host.store_write_all(&hashed_path, &[])?;
+
+        // Ordered index: sequential scan for RPC
+        let ordered_path = sapling::nullifier_ordered_path(context, state_id, nf_size + i as u64)?;
+        host.store_write_all(&ordered_path, nf)?;
+    }
+
+    let new_nf_size = nf_size + diff.nullifiers.len() as u64;
+    host.store_write_all(&nf_size_path, &new_nf_size.to_le_bytes())?;
+
+    // 4. Compute and store new root (only if commitments were added)
+    if !diff.commitments_and_ciphertexts.is_empty() {
+        // Compute root by hashing all commitments bottom-up
+        // For each commitment at position `pos`, hash it with siblings up to height 32.
+        // For an incremental tree, we only need to recompute the path from the new
+        // leaves to the root.
+        //
+        // Simple approach: use sapling_crypto::CommitmentTree to maintain the frontier.
+        // For now, rebuild the full root from all stored commitments.
+        // TODO: optimize with incremental frontier for large trees.
+        let new_root = compute_root_from_commitments(host, context, state_id, new_tree_size)?;
+
+        // Store root in circular buffer
+        let roots_pos_path = sapling::roots_pos_path(context, state_id)?;
+        let roots_pos: u32 = match host.store_has(&roots_pos_path)? {
+            Some(_) => {
+                let bytes = host.store_read_all(&roots_pos_path)?;
+                u32::from_le_bytes(bytes.try_into().unwrap_or([0; 4]))
+            }
+            None => 0,
+        };
+
+        let buffer_idx = roots_pos % ROOT_BUFFER_SIZE;
+        let root_path = sapling::root_buffer_path(context, state_id, buffer_idx)?;
+        host.store_write_all(&root_path, &new_root)?;
+
+        // Advance position
+        let new_pos = roots_pos + 1;
+        host.store_write_all(&roots_pos_path, &new_pos.to_le_bytes())?;
+    }
+
+    Ok(())
+}
+
+/// Compute the Merkle tree root from all stored commitments.
+fn compute_root_from_commitments<Host: tezos_smart_rollup_host::storage::StorageV1>(
+    host: &Host,
+    context: &impl crate::context::Context,
+    state_id: i64,
+    tree_size: u64,
+) -> Result<[u8; 32], anyhow::Error> {
+    use crate::context::sapling;
+    use incrementalmerkletree::Hashable;
+    use sapling_crypto::Node;
+
+    if tree_size == 0 {
+        return Ok(sapling_crypto::Anchor::empty_tree().to_bytes());
+    }
+
+    // Build tree using CommitmentTree (handles frontier efficiently)
+    let mut tree = sapling_crypto::CommitmentTree::empty();
+    for pos in 0..tree_size {
+        let cm_path = sapling::tree_node_path(context, state_id, pos)?;
+        let cm_bytes = host.store_read_all(&cm_path)?;
+        let mut cm_arr = [0u8; 32];
+        cm_arr.copy_from_slice(&cm_bytes);
+        let node: Node = Option::from(Node::from_bytes(cm_arr))
+            .ok_or_else(|| anyhow::anyhow!("invalid commitment at position {}", pos))?;
+        tree.append(node)
+            .map_err(|_| anyhow::anyhow!("tree full at position {}", pos))?;
+    }
+
+    Ok(tree.root().to_bytes())
+}
+
+/// Check if a root exists in the root buffer for a given sapling state.
+pub fn root_mem_storage<Host: tezos_smart_rollup_host::storage::StorageV1>(
+    host: &Host,
+    context: &impl crate::context::Context,
+    state_id: i64,
+    root: &[u8; 32],
+) -> bool {
+    use crate::context::sapling;
+
+    // Check empty tree root
+    if *root == sapling_crypto::Anchor::empty_tree().to_bytes() {
+        return true;
+    }
+
+    // Read roots_pos to know how many roots are stored
+    let roots_pos_path = match sapling::roots_pos_path(context, state_id) {
+        Ok(p) => p,
+        Err(_) => return false,
+    };
+    let roots_pos: u32 = match host.store_has(&roots_pos_path) {
+        Ok(Some(_)) => {
+            let bytes = host.store_read_all(&roots_pos_path).unwrap_or_default();
+            u32::from_le_bytes(bytes.try_into().unwrap_or([0; 4]))
+        }
+        _ => return false,
+    };
+
+    // Check all entries in the circular buffer
+    let entries = roots_pos.min(ROOT_BUFFER_SIZE);
+    for i in 0..entries {
+        let idx = if roots_pos <= ROOT_BUFFER_SIZE {
+            i
+        } else {
+            (roots_pos - ROOT_BUFFER_SIZE + i) % ROOT_BUFFER_SIZE
+        };
+        let root_path = match sapling::root_buffer_path(context, state_id, idx) {
+            Ok(p) => p,
+            Err(_) => continue,
+        };
+        if let Ok(stored) = host.store_read_all(&root_path) {
+            if stored.len() == 32 && stored[..] == root[..] {
+                return true;
+            }
+        }
+    }
+
+    false
+}
+
+/// Check if a nullifier exists in persistent storage for a given sapling state.
+pub fn nullifier_mem_storage<Host: tezos_smart_rollup_host::storage::StorageV1>(
+    host: &Host,
+    context: &impl crate::context::Context,
+    state_id: i64,
+    nullifier: &[u8; 32],
+) -> bool {
+    use crate::context::sapling;
+
+    let hashed_path = match sapling::nullifier_hashed_path(context, state_id, nullifier) {
+        Ok(p) => p,
+        Err(_) => return false,
+    };
+    matches!(host.store_has(&hashed_path), Ok(Some(_)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -857,6 +857,28 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
             // Set the ID in the TypedValue so into_micheline serializes it correctly
             state.id = Some(mir::ast::big_map::BigMapId::from(current_id));
         }
+
+        // Apply accumulated diff to durable storage
+        if !state.diff.commitments_and_ciphertexts.is_empty()
+            || !state.diff.nullifiers.is_empty()
+        {
+            if let Some(ref id) = state.id {
+                let big: num_bigint::BigInt = id.value.clone().into();
+                if let Ok(state_id) = i64::try_from(big) {
+                    crate::sapling_backend::apply_sapling_diff(
+                        ctx.host,
+                        ctx.context,
+                        state_id,
+                        &state.diff,
+                    )
+                    .map_err(|e| {
+                        OriginationError::CantInitContract
+                    })?;
+                }
+            }
+            // Clear the diff after applying
+            state.diff = Default::default();
+        }
     }
 
     let storage = storage

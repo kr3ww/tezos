@@ -2613,12 +2613,14 @@ pub fn typecheck_value<'a>(
             TV::SaplingState(Box::new(crate::ast::SaplingState {
                 id: None,
                 memo_size: *ms,
+                diff: Default::default(),
             }))
         }
         (T::SaplingState(ms), V::Int(id)) => {
             TV::SaplingState(Box::new(crate::ast::SaplingState {
                 id: Some(id.clone().into()),
                 memo_size: *ms,
+                diff: Default::default(),
             }))
         }
         (T::Address, V::String(str)) => {

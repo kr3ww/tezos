@@ -1938,6 +1938,7 @@ fn interpret_one<'a>(
             stack.push(V::SaplingState(Box::new(crate::ast::SaplingState {
                 id: None,
                 memo_size: *memo_size,
+                diff: Default::default(),
             })));
         }
 

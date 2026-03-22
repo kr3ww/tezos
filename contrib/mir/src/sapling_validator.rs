@@ -133,12 +133,19 @@ pub fn sapling_verify_update(
         });
     }
 
-    // 3. Nullifier check — check both storage and in-memory diff
+    // 3. Nullifier check — check storage, in-memory diff from prior verify_update
+    //    calls on the same state, AND duplicates within this transaction
     let mut new_nullifiers: Vec<[u8; 32]> = Vec::new();
     for input in &tx.inputs {
+        // Check persistent storage
         if backend.nullifier_mem(state_id, &input.nf) {
             return Err(VerifyError::NullifierAlreadySpent);
         }
+        // Check nullifiers accumulated in earlier verify_update calls (same execution)
+        if state.diff.nullifiers.contains(&input.nf) {
+            return Err(VerifyError::NullifierAlreadySpent);
+        }
+        // Check duplicates within this transaction
         if new_nullifiers.contains(&input.nf) {
             return Err(VerifyError::DuplicateNullifier);
         }
@@ -183,8 +190,19 @@ pub fn sapling_verify_update(
         });
     }
 
-    // 5. Return updated state
-    let new_state = state.clone();
+    // 5. Accumulate diff in the new state
+    let mut new_state = state.clone();
+    // Add commitments + ciphertexts from outputs
+    for output in &tx.outputs {
+        new_state.diff.commitments_and_ciphertexts.push((
+            output.cm,
+            crate::ast::sapling::SaplingCiphertext::encode_to_bytes(&output.ciphertext),
+        ));
+    }
+    // Add nullifiers from inputs
+    for nf in &new_nullifiers {
+        new_state.diff.nullifiers.push(*nf);
+    }
 
     Ok(VerifyUpdateResult {
         balance: tx.balance,

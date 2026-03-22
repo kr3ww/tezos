@@ -63,10 +63,20 @@ pub struct Ticket<'a> {
     pub amount: BigUint,
 }
 
+/// Ephemeral diff accumulated during contract execution.
+/// Applied to durable storage after successful execution.
+#[derive(Debug, Clone, Eq, PartialEq, Default)]
+pub struct SaplingDiff {
+    /// Commitments (cm bytes) and their associated ciphertexts (raw bytes).
+    pub commitments_and_ciphertexts: Vec<([u8; 32], Vec<u8>)>,
+    /// Nullifiers consumed by this transaction.
+    pub nullifiers: Vec<[u8; 32]>,
+}
+
 /// Representation for values of the Michelson `sapling_state` type.
 /// The actual Merkle tree, nullifiers, and roots live in durable storage
-/// behind the SaplingBackend trait. This struct only holds the lazy storage
-/// ID and the memo_size.
+/// behind the SaplingBackend trait. This struct holds the lazy storage
+/// ID, the memo_size, and an ephemeral diff accumulated during execution.
 #[derive(Debug, Clone, Eq, PartialEq)]
 pub struct SaplingState {
     /// Lazy storage ID. None = not yet allocated (fresh from SAPLING_EMPTY_STATE).
@@ -74,6 +84,8 @@ pub struct SaplingState {
     pub id: Option<big_map::BigMapId>,
     /// Memo size for this state. Immutable after creation.
     pub memo_size: u16,
+    /// Ephemeral diff accumulated during execution. Cleared after apply.
+    pub diff: SaplingDiff,
 }
 
 /// Representation for a Michelson type. Used primarily in the typechecker. Note

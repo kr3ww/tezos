@@ -153,6 +153,19 @@ impl SaplingInput {
 }
 
 impl SaplingCiphertext {
+    /// Encode a ciphertext to binary bytes (matching L1's Ciphertext.encoding).
+    pub fn encode_to_bytes(ct: &SaplingCiphertext) -> Vec<u8> {
+        let mut out = Vec::new();
+        out.extend_from_slice(&ct.cv);
+        out.extend_from_slice(&ct.epk);
+        out.extend_from_slice(&(ct.payload_enc.len() as u32).to_be_bytes());
+        out.extend_from_slice(&ct.payload_enc);
+        out.extend_from_slice(&ct.nonce_enc);
+        out.extend_from_slice(&ct.payload_out);
+        out.extend_from_slice(&ct.nonce_out);
+        out
+    }
+
     /// Decode a ciphertext. Variable size (depends on memo_size via payload_enc).
     pub fn decode(data: &[u8], pos: usize) -> Result<(Self, usize), SaplingDecodeError> {
         let (cv, pos) = read_fixed::<32>(data, pos)?;
