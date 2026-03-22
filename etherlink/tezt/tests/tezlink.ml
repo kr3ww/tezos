@@ -4857,6 +4857,84 @@ let test_sapling_ff_disabled =
       Log.info "Shield correctly rejected — sapling FF is disabled" ;
       unit)
 
+(* Phase 4.5: Edge case — memo_size = 0 should work *)
+let test_sapling_memo_size_zero =
+  register_tezlink_only_test
+    ~title:"Sapling memo_size zero"
+    ~tags:["sapling"; "memo_size_zero"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* contract_address =
+    Client.originate_contract
+      ~alias:"sapling_memo0"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~prg:
+        (Tezt.Base.project_root
+        // "michelson_test_scripts/mini_scenarios/sapling_contract_memo0.tz")
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract (memo_size=0) originated at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"memo0_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"memo0_pool"
+      ~memo_size:0
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 3)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"memo0_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield with memo_size=0 succeeded!" ;
+  let* balance =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"memo0_pool"
+      tezlink_client
+  in
+  Log.info "Balance (memo_size=0): %s" (Tez.to_string balance) ;
+  Check.(
+    (balance = Tez.of_int 3)
+      Tez.typ
+      ~error_msg:"Expected balance %R with memo_size=0, got %L") ;
+  unit
+
 (* Phase 4.1: Wrong memo_size — contract has memo_size 8, forge with 16 *)
 let test_sapling_wrong_memo_size =
   register_tezlink_only_test
@@ -5635,6 +5713,7 @@ let () =
   test_sapling_ff_disabled [Alpha] ;
   test_sapling_multiple_pools [Alpha] ;
   test_sapling_wrong_memo_size [Alpha] ;
+  test_sapling_memo_size_zero [Alpha] ;
   test_sapling_origination_rejected [Alpha] ;
   test_sapling_storage_init [Alpha] ;
   test_sapling_shield [Alpha]
