@@ -153,8 +153,83 @@ impl SaplingBackend for KernelSaplingBackend {
     }
 }
 
-/// Default root buffer size (number of historical roots kept).
-const ROOT_BUFFER_SIZE: u32 = 120;
+/// Sapling configurable parameters (D17).
+/// Read from durable storage at `/evm/sapling/config/`.
+/// Falls back to L1 defaults if absent or out of bounds.
+#[derive(Debug, Clone, Copy)]
+pub struct SaplingConfig {
+    /// Number of historical roots kept in the circular buffer.
+    pub root_buffer_size: u32,
+    /// Maximum commitments inserted per batch operation.
+    pub batch_insert_limit: u32,
+    /// Maximum spend inputs per transaction.
+    pub max_inputs: u32,
+    /// Maximum outputs per transaction.
+    pub max_outputs: u32,
+}
+
+// L1 default values
+const DEFAULT_ROOT_BUFFER_SIZE: u32 = 120;
+const DEFAULT_BATCH_INSERT_LIMIT: u32 = 1000;
+const DEFAULT_MAX_INPUTS: u32 = 5208;
+const DEFAULT_MAX_OUTPUTS: u32 = 2019;
+
+impl Default for SaplingConfig {
+    fn default() -> Self {
+        Self {
+            root_buffer_size: DEFAULT_ROOT_BUFFER_SIZE,
+            batch_insert_limit: DEFAULT_BATCH_INSERT_LIMIT,
+            max_inputs: DEFAULT_MAX_INPUTS,
+            max_outputs: DEFAULT_MAX_OUTPUTS,
+        }
+    }
+}
+
+impl SaplingConfig {
+    /// Read sapling config from durable storage. Falls back to L1 defaults
+    /// for absent or out-of-bounds values.
+    pub fn read_from_storage<Host: tezos_smart_rollup_host::storage::StorageV1>(
+        host: &Host,
+    ) -> Self {
+        let mut config = Self::default();
+
+        if let Some(v) = read_config_u32(host, "/evm/sapling/config/root_buffer_size") {
+            if v >= 10 && v <= 10_000 {
+                config.root_buffer_size = v;
+            }
+        }
+        if let Some(v) = read_config_u32(host, "/evm/sapling/config/batch_insert_limit") {
+            if v >= 1 && v <= 100_000 {
+                config.batch_insert_limit = v;
+            }
+        }
+        if let Some(v) = read_config_u32(host, "/evm/sapling/config/max_inputs") {
+            if v >= 1 && v <= DEFAULT_MAX_INPUTS {
+                config.max_inputs = v;
+            }
+        }
+        if let Some(v) = read_config_u32(host, "/evm/sapling/config/max_outputs") {
+            if v >= 2 && v <= DEFAULT_MAX_OUTPUTS {
+                config.max_outputs = v;
+            }
+        }
+
+        config
+    }
+}
+
+fn read_config_u32<Host: tezos_smart_rollup_host::storage::StorageV1>(
+    host: &Host,
+    path_str: &str,
+) -> Option<u32> {
+    let path = tezos_smart_rollup_host::path::OwnedPath::try_from(path_str.to_string()).ok()?;
+    let bytes = host.store_read_all(&path).ok()?;
+    if bytes.len() == 4 {
+        Some(u32::from_le_bytes(bytes.try_into().unwrap()))
+    } else {
+        None
+    }
+}
 
 /// Apply a sapling diff to durable storage after successful contract execution.
 /// Order is strict: commitments → ciphertexts → nullifiers → root.
@@ -163,6 +238,7 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
     context: &impl crate::context::Context,
     state_id: i64,
     diff: &mir::ast::SaplingDiff,
+    config: &SaplingConfig,
 ) -> Result<(), anyhow::Error> {
     use crate::context::sapling;
     use incrementalmerkletree::Hashable;
@@ -248,7 +324,7 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
             None => 0,
         };
 
-        let buffer_idx = roots_pos % ROOT_BUFFER_SIZE;
+        let buffer_idx = roots_pos % config.root_buffer_size;
         let root_path = sapling::root_buffer_path(context, state_id, buffer_idx)?;
         host.store_write_all(&root_path, &new_root)?;
 
@@ -297,6 +373,7 @@ pub fn root_mem_storage<Host: tezos_smart_rollup_host::storage::StorageV1>(
     context: &impl crate::context::Context,
     state_id: i64,
     root: &[u8; 32],
+    config: &SaplingConfig,
 ) -> bool {
     use crate::context::sapling;
 
@@ -319,12 +396,12 @@ pub fn root_mem_storage<Host: tezos_smart_rollup_host::storage::StorageV1>(
     };
 
     // Check all entries in the circular buffer
-    let entries = roots_pos.min(ROOT_BUFFER_SIZE);
+    let entries = roots_pos.min(config.root_buffer_size);
     for i in 0..entries {
-        let idx = if roots_pos <= ROOT_BUFFER_SIZE {
+        let idx = if roots_pos <= config.root_buffer_size {
             i
         } else {
-            (roots_pos - ROOT_BUFFER_SIZE + i) % ROOT_BUFFER_SIZE
+            (roots_pos - config.root_buffer_size + i) % config.root_buffer_size
         };
         let root_path = match sapling::root_buffer_path(context, state_id, idx) {
             Ok(p) => p,

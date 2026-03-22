@@ -865,13 +865,16 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
             if let Some(ref id) = state.id {
                 let big: num_bigint::BigInt = id.value.clone().into();
                 if let Ok(state_id) = i64::try_from(big) {
+                    let sapling_config =
+                        crate::sapling_backend::SaplingConfig::read_from_storage(ctx.host);
                     crate::sapling_backend::apply_sapling_diff(
                         ctx.host,
                         ctx.context,
                         state_id,
                         &state.diff,
+                        &sapling_config,
                     )
-                    .map_err(|e| {
+                    .map_err(|_| {
                         OriginationError::CantInitContract
                     })?;
                 }
