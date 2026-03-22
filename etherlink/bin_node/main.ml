@@ -2765,7 +2765,7 @@ let make_kernel_config_command =
           (config_key_flag ~name:"enable_fa_bridge")
           (config_key_flag ~name:"enable_revm")
           (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
-       (args17
+       (args18
           (config_key_arg
              ~name:"dal_publishers_whitelist"
              ~placeholder:"tz1...,tz2...,...")
@@ -2773,6 +2773,9 @@ let make_kernel_config_command =
           (config_key_flag ~name:"disable_legacy_dal_signals")
           (config_key_flag ~name:"enable_multichain")
           (config_key_flag ~name:"enable_sapling")
+          (config_key_arg
+             ~name:"sapling_root_buffer_size"
+             ~placeholder:"120")
           l2_chain_ids_arg
           (config_key_arg
              ~name:"max_delayed_inbox_blueprint_length"
@@ -2824,6 +2827,7 @@ let make_kernel_config_command =
              disable_legacy_dal_signals,
              enable_multichain,
              enable_sapling,
+             sapling_root_buffer_size,
              l2_chain_ids,
              max_delayed_inbox_blueprint_length,
              enable_fast_withdrawal,
@@ -2873,6 +2877,7 @@ let make_kernel_config_command =
         ?disable_legacy_dal_signals
         ?enable_multichain
         ?enable_sapling
+        ?sapling_root_buffer_size
         ?set_account_code
         ?max_delayed_inbox_blueprint_length
         ?enable_fast_withdrawal

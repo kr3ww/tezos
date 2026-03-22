@@ -362,7 +362,8 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
     ?max_blueprint_lookahead_in_seconds ?remove_whitelist ?enable_fa_bridge
     ?enable_revm ?enable_dal ?dal_slots ?dal_publishers_whitelist
     ?disable_legacy_dal_signals ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?enable_multichain ?enable_sapling ?set_account_code
+    ?enable_fast_fa_withdrawal ?enable_multichain ?enable_sapling
+    ?sapling_root_buffer_size ?set_account_code
     ?max_delayed_inbox_blueprint_length ?evm_version ?(with_runtimes = [])
     ?tez_bootstrap_accounts ~tez_bootstrap_balance ?tez_bootstrap_contracts
     ~output () =
@@ -560,6 +561,14 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
         dal_publishers_whitelist
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_multichain
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_sapling
+    @ make_instr
+        ~path_prefix:["evm"; "sapling"; "config"]
+        ~convert:(fun s ->
+          let n = int_of_string s in
+          let bytes = Bytes.make 4 '\000' in
+          Bytes.set_int32_le bytes 0 (Int32.of_int n) ;
+          Bytes.to_string bytes)
+        sapling_root_buffer_size
     @ make_instr
         ~convert:(fun s -> Ethereum_types.u16_to_bytes (int_of_string s))
         max_delayed_inbox_blueprint_length
