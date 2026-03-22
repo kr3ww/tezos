@@ -125,4 +125,13 @@ module type S = sig
     Tezos_types.Contract.t ->
     normalize_types:bool ->
     entrypoints_info option tzresult Lwt.t
+
+  val single_sapling_get_diff :
+    [`Main] ->
+    block_param ->
+    string ->
+    ?offset_commitment:Int64.t ->
+    ?offset_nullifier:Int64.t ->
+    unit ->
+    (Bytes.t * (Bytes.t * Bytes.t) list * Bytes.t list) option tzresult Lwt.t
 end

@@ -303,4 +303,29 @@ let make (ctxt : Evm_ro_context.t) =
       match code with
       | None -> return_none
       | Some code -> Tezlink_mock.list_entrypoints code normalize_types
+
+    let single_sapling_get_diff chain block _contract ?offset_commitment
+        ?offset_nullifier () =
+      let open Lwt_result_syntax in
+      let `Main = chain in
+      let _ = (offset_commitment, offset_nullifier) in
+      (* Read the sapling root from durable storage.
+         Assumes the contract has a single sapling_state with ID 0. *)
+      let sapling_id = 0 in
+      let root_path =
+        Tezlink_durable_storage.Path.sapling_root sapling_id
+      in
+      let* root_opt =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          root_path
+          (fun bytes ->
+            if Bytes.length bytes >= 32 then Some (Bytes.sub bytes 0 32)
+            else None)
+      in
+      let root =
+        Option.value ~default:(Bytes.make 32 '\000')
+        @@ Option.join root_opt
+      in
+      return_some (root, [], [])
   end : Tezlink_backend_sig.S)

@@ -545,4 +545,10 @@ let make (ctxt : Evm_ro_context.t) =
                 in
                 return_some (unreachable, normalized)
               else return_some (unreachable, entries))
+
+    let single_sapling_get_diff _chain _block (_contract : string)
+        ?offset_commitment ?offset_nullifier () =
+      let open Lwt_result_syntax in
+      let _ = (offset_commitment, offset_nullifier) in
+      return_none
   end : Tezlink_backend_sig.S)
