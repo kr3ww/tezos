@@ -4873,6 +4873,18 @@ let test_sapling_shield =
           int
           ~error_msg:"ciphertext length should be > 0, got %L")
   | _ -> Test.fail "ciphertext not found at ciphertexts/0 after shield") ;
+  (* Verify octez-client can scan the pool and find the shielded balance *)
+  let* sapling_balance =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info "Sapling balance (alice): %s" (Tez.to_string sapling_balance) ;
+  Check.(
+    (sapling_balance = Tez.of_int 10)
+      Tez.typ
+      ~error_msg:"Expected sapling balance %R, got %L") ;
   unit
 
 let test_entrypoints_normalize_types =

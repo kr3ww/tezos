@@ -309,10 +309,15 @@ let make (ctxt : Evm_ro_context.t) =
         ?offset_nullifier () =
       let open Lwt_result_syntax in
       let `Main = chain in
-      let _ = (offset_commitment, offset_nullifier) in
       let module S = Tezlink_imports.Imported_context.Sapling in
-      (* Read root from durable storage *)
       let sapling_id = 0 in
+      let offset_cm =
+        Option.value ~default:0L offset_commitment |> Int64.to_int
+      in
+      let offset_nf =
+        Option.value ~default:0L offset_nullifier |> Int64.to_int
+      in
+      (* Read root from durable storage *)
       let root_path =
         Tezlink_durable_storage.Path.sapling_root sapling_id
       in
@@ -331,9 +336,141 @@ let make (ctxt : Evm_ro_context.t) =
       let root =
         Data_encoding.Binary.of_bytes_exn S.root_encoding root_bytes
       in
-      let empty_diff =
-        Data_encoding.Binary.of_bytes_exn S.diff_encoding
-          (Bytes.of_string "\000\000\000\000\000\000\000\000")
+      (* Read tree_size to know how many commitments exist *)
+      let tree_size_path =
+        Tezlink_durable_storage.Path.sapling_tree_size sapling_id
       in
-      return (root, empty_diff)
+      let* tree_size =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          tree_size_path
+          (fun bytes ->
+            if Bytes.length bytes >= 8 then
+              Some
+                (Bytes.get_int64_le bytes 0 |> Int64.to_int)
+            else None)
+      in
+      let tree_size = Option.value ~default:0 @@ Option.join tree_size in
+      (* Read commitments and ciphertexts from offset_cm to tree_size *)
+      let* commitments_and_ciphertexts =
+        let rec read_entries acc pos =
+          if pos >= tree_size then return (List.rev acc)
+          else
+            let cm_path =
+              Tezlink_durable_storage.Path.sapling_tree_node sapling_id pos
+            in
+            let ct_path =
+              Tezlink_durable_storage.Path.sapling_ciphertext sapling_id pos
+            in
+            let* cm_opt =
+              Durable_storage.inspect_durable_and_decode_opt
+                (read ~block)
+                cm_path
+                (fun bytes -> Some bytes)
+            in
+            let* ct_opt =
+              Durable_storage.inspect_durable_and_decode_opt
+                (read ~block)
+                ct_path
+                (fun bytes -> Some bytes)
+            in
+            match (Option.join cm_opt, Option.join ct_opt) with
+            | Some cm_bytes, Some ct_bytes ->
+                let cm =
+                  Data_encoding.Binary.of_bytes_exn
+                    Tezos_sapling.Core.Client.Commitment.encoding
+                    cm_bytes
+                in
+                let ct =
+                  Data_encoding.Binary.of_bytes_exn
+                    Tezos_sapling.Core.Client.Ciphertext.encoding
+                    ct_bytes
+                in
+                read_entries ((cm, ct) :: acc) (pos + 1)
+            | _ -> return (List.rev acc)
+        in
+        read_entries [] offset_cm
+      in
+      (* Read nullifiers from offset_nf *)
+      let nf_size_path =
+        Tezlink_durable_storage.Path.sapling_nullifiers_size sapling_id
+      in
+      let* nf_size =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          nf_size_path
+          (fun bytes ->
+            if Bytes.length bytes >= 8 then
+              Some (Bytes.get_int64_le bytes 0 |> Int64.to_int)
+            else None)
+      in
+      let nf_size = Option.value ~default:0 @@ Option.join nf_size in
+      let* nullifiers =
+        let rec read_nfs acc idx =
+          if idx >= nf_size then return (List.rev acc)
+          else
+            let nf_path =
+              Tezlink_durable_storage.Path.sapling_nullifier_ordered
+                sapling_id
+                idx
+            in
+            let* nf_opt =
+              Durable_storage.inspect_durable_and_decode_opt
+                (read ~block)
+                nf_path
+                (fun bytes -> Some bytes)
+            in
+            match Option.join nf_opt with
+            | Some nf_bytes ->
+                let nf =
+                  Data_encoding.Binary.of_bytes_exn
+                    Tezos_sapling.Core.Client.Nullifier.encoding
+                    nf_bytes
+                in
+                read_nfs (nf :: acc) (idx + 1)
+            | None -> return (List.rev acc)
+        in
+        read_nfs [] offset_nf
+      in
+      (* Build the diff binary encoding manually:
+         obj2(list(tup2(commitment, ciphertext)), list(nullifier))
+         Each list is prefixed with a 4-byte BE length *)
+      let buf = Buffer.create 1024 in
+      (* commitments_and_ciphertexts list *)
+      let cc_bytes = Buffer.create 512 in
+      List.iter
+        (fun (cm, ct) ->
+          Buffer.add_bytes cc_bytes
+            (Data_encoding.Binary.to_bytes_exn
+               Tezos_sapling.Core.Client.Commitment.encoding
+               cm) ;
+          Buffer.add_bytes cc_bytes
+            (Data_encoding.Binary.to_bytes_exn
+               Tezos_sapling.Core.Client.Ciphertext.encoding
+               ct))
+        commitments_and_ciphertexts ;
+      let cc_len = Buffer.length cc_bytes in
+      Buffer.add_bytes buf
+        (Bytes.init 4 (fun i ->
+             Char.chr (cc_len lsr ((3 - i) * 8) land 0xFF))) ;
+      Buffer.add_buffer buf cc_bytes ;
+      (* nullifiers list *)
+      let nf_bytes = Buffer.create 256 in
+      List.iter
+        (fun nf ->
+          Buffer.add_bytes nf_bytes
+            (Data_encoding.Binary.to_bytes_exn
+               Tezos_sapling.Core.Client.Nullifier.encoding
+               nf))
+        nullifiers ;
+      let nf_len = Buffer.length nf_bytes in
+      Buffer.add_bytes buf
+        (Bytes.init 4 (fun i ->
+             Char.chr (nf_len lsr ((3 - i) * 8) land 0xFF))) ;
+      Buffer.add_buffer buf nf_bytes ;
+      let diff =
+        Data_encoding.Binary.of_bytes_exn S.diff_encoding
+          (Buffer.to_bytes buf)
+      in
+      return (root, diff)
   end : Tezlink_backend_sig.S)
