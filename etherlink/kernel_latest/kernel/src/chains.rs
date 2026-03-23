@@ -37,7 +37,7 @@ use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
 use std::fmt::{Debug, Display};
 use tezos_crypto_rs::hash::{BlockHash, ChainId, UnknownSignature};
-use tezos_data_encoding::{enc::BinWriter, nom::NomReader};
+use tezos_data_encoding::{enc::BinWriter, nom::NomReader, types::Narith};
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::{
     rlp_helpers::{decode_field, decode_tx_hash, next},
@@ -1057,6 +1057,7 @@ where
                                 result: deposit_result.outcome.0,
                                 internal_operation_results: vec![],
                             }),
+                            consumed_milligas: Narith::from(0u64),
                         }],
                         signature: UnknownSignature::nom_read_exact(&[0u8; 64]).unwrap(),
                     },

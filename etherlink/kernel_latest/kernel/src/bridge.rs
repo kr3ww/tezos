@@ -19,6 +19,7 @@ use sha3::{Digest, Keccak256};
 use tezos_crypto_rs::hash::{BlockHash, HashTrait};
 use tezos_data_encoding::enc::BinWriter;
 use tezos_data_encoding::nom::NomReader;
+use tezos_data_encoding::types::Narith;
 use tezos_ethereum::block::BlockConstants;
 use tezos_ethereum::rlp_helpers::{decode_field_u256_le, decode_option_explicit};
 use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
@@ -480,6 +481,7 @@ where
                                 result,
                                 internal_operation_results: vec![],
                             }),
+                            consumed_milligas: Narith::from(0u64),
                         }],
                         signature: dummy_signature,
                     },
