@@ -275,6 +275,21 @@ where
                     return Ok(BlueprintParsing::None);
                 }
             }
+            // Check if a pending Michelson runtime sunrise timestamp has been reached.
+            if let Some(sunrise_ts) =
+                storage::read_michelson_runtime_sunrise_timestamp(host)
+            {
+                if blueprint.timestamp >= sunrise_ts {
+                    storage::enable_michelson_runtime_flag(host)?;
+                    storage::store_michelson_runtime_sunrise_level(
+                        host,
+                        next_bip_number
+                            .try_into()
+                            .map_err(|_| anyhow::anyhow!("block number overflow"))?,
+                    )?;
+                    storage::delete_michelson_runtime_sunrise_timestamp(host)?;
+                }
+            }
             let tezos_parent_hash =
                 block_storage::read_current_hash(host, &crate::chains::TEZOS_BLOCKS_PATH)
                     .unwrap_or_else(|_| {
@@ -2590,6 +2605,60 @@ mod tests {
             .expect("The block production should have succeeded.");
         assert_eq!(ComputationResult::Finished, computation);
         assert_eq!(U256::from(2), read_current_number(&host).unwrap());
+    }
+
+    #[test]
+    // Test that the Michelson runtime is activated when the sunrise timestamp is reached.
+    fn test_michelson_runtime_sunrise_activation() {
+        let mut host = MockKernelHost::default();
+        let chain_config = dummy_evm_config(SpecId::default());
+        let mut config = dummy_configuration();
+
+        // Store a pending sunrise timestamp.
+        let sunrise_ts = Timestamp::from(100i64);
+        storage::store_michelson_runtime_sunrise_timestamp(&mut host, sunrise_ts)
+            .expect("Should store sunrise timestamp");
+
+        // Tezos runtime is not yet active.
+        assert!(!storage::enable_tezos_runtime(&host));
+        assert!(storage::read_michelson_runtime_sunrise_timestamp(&host).is_some());
+        assert_eq!(storage::read_michelson_runtime_sunrise_level(&host), None);
+
+        // Block 0: timestamp 50, before sunrise — no activation.
+        store_blueprints::<_, EvmChainConfig>(
+            &mut host,
+            vec![Blueprint {
+                transactions: vec![],
+                timestamp: Timestamp::from(50i64),
+            }],
+        );
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+        produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("Block 0 should be produced");
+
+        assert!(!storage::enable_tezos_runtime(&host));
+        assert!(storage::read_michelson_runtime_sunrise_timestamp(&host).is_some());
+        assert_eq!(storage::read_michelson_runtime_sunrise_level(&host), None);
+
+        // Block 1: timestamp 100, at sunrise — activation should occur.
+        store_blueprints_from_number::<_, EvmChainConfig>(
+            &mut host,
+            U256::from(1),
+            vec![Blueprint {
+                transactions: vec![],
+                timestamp: Timestamp::from(100i64),
+            }],
+        );
+        produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("Block 1 should be produced");
+
+        // Michelson runtime activated, timestamp cleared, sunrise level stored.
+        assert!(storage::enable_tezos_runtime(&host));
+        assert!(storage::read_michelson_runtime_sunrise_timestamp(&host).is_none());
+        assert_eq!(
+            storage::read_michelson_runtime_sunrise_level(&host),
+            Some(1)
+        );
     }
 
     #[test]
