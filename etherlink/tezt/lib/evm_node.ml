@@ -1389,6 +1389,7 @@ let patch_config_with_experimental_feature
        preconfirmation_stream_enabled
        ~name:"preconfirmation_stream_enabled"
        (fun bool -> `Bool bool)
+  |> conditional_json_put true ~name:"enable_slim_commit" (`Bool true)
 
 let patch_config_websockets_if_enabled ?max_message_length
     ?(monitor_heartbeat = true) ?rate_limit =

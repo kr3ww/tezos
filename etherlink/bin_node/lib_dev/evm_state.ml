@@ -614,6 +614,18 @@ let delete ~kind evm_state path =
   let* durable = Tezos_scoru_wasm.Durable.delete ~kind pvm_state.durable key in
   Pvm.Kernel.encode {pvm_state with durable} evm_state
 
+let write ~path evm_state bytes =
+  let open Lwt_syntax in
+  let key = Tezos_scoru_wasm.Durable.key_of_string_exn path in
+  let* pvm_state = Pvm.Kernel.decode evm_state in
+  let* durable =
+    Tezos_scoru_wasm.Durable.set_value_exn
+      pvm_state.durable
+      key
+      (Bytes.to_string bytes)
+  in
+  Pvm.Kernel.encode {pvm_state with durable} evm_state
+
 let clear_delayed_inbox evm_state =
   delete ~kind:Directory evm_state Durable_storage_path.delayed_inbox
 
@@ -715,6 +727,67 @@ let clear_block_storage chain_family block evm_state =
         ~kind:Directory
         evm_state
         Durable_storage_path.Transaction_object.objects
+    in
+    return evm_state
+
+(* [slim evm_state] removes durable storage paths that are now persisted in
+   SQLite (blueprints, transaction receipts, transaction objects), reducing
+   the size of the resulting Irmin commit. Intended for retroactive slimming
+   of historical archive commits. Deleting absent paths is a no-op. *)
+let current_block_path =
+  Durable_storage_path.Block.current_block
+    ~root:Durable_storage_path.etherlink_root
+
+let slim ~storage_version evm_state =
+  let open Lwt_result_syntax in
+  (* Blueprints are stored in SQLite before execution; safe to delete for all
+     storage versions. *)
+  let*! evm_state = delete ~kind:Directory evm_state "/evm/blueprints" in
+  (* The block blob is persisted to SQLite before the Irmin commit and must be
+     re-injected before the next kernel execution; delete it for all versions.
+     For storage_version < 41 states the current kernel runs the V41 migration
+     inside [apply_unsigned_chunks], which moves the block to this path. *)
+  let*! evm_state = delete ~kind:Value evm_state current_block_path in
+  (* Events are write-only from the kernel's perspective and are not written
+     at all when running in EVM node mode (is_evm_node = true).  Previously
+     they were committed to Irmin and only cleared from the in-memory session
+     state afterwards (for V<43) or not at all (for V>=43).  Deleting them
+     here prevents stale or empty event data from reaching Irmin. *)
+  let*! evm_state =
+    delete ~kind:Directory evm_state Durable_storage_path.Evm_events.events
+  in
+  if Storage_version.legacy_storage_compatible ~storage_version then
+    (* storage_version < 41: receipts and objects are stored at per-tx paths
+       that are persisted to SQLite at block commit time. *)
+    let*! evm_state =
+      delete
+        ~kind:Directory
+        evm_state
+        Durable_storage_path.Transaction_receipt.receipts
+    in
+    let*! evm_state =
+      delete
+        ~kind:Directory
+        evm_state
+        Durable_storage_path.Transaction_object.objects
+    in
+    return evm_state
+  else
+    (* storage_version >= 41: receipts and objects are stored as per-block
+       blobs under /evm/world_state/blocks/current/, persisted to SQLite
+       before the Irmin commit. *)
+    let root = Durable_storage_path.etherlink_root in
+    let*! evm_state =
+      delete
+        ~kind:Value
+        evm_state
+        (Durable_storage_path.Block.current_receipts ~root)
+    in
+    let*! evm_state =
+      delete
+        ~kind:Value
+        evm_state
+        (Durable_storage_path.Block.current_transactions_objects ~root)
     in
     return evm_state
 

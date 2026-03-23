@@ -816,6 +816,71 @@ let block_from_rlp_v2 bytes =
               "0000000000000000000000000000000000000000000000000000000000000000"));
   }
 
+(* Encode a Z as a fixed-width little-endian byte string, matching the
+   kernel's [append_u256_le] (32 bytes) and [append_u64_le] (8 bytes). *)
+let encode_z_le ~width z =
+  let bits = Z.to_bits z in
+  let len = String.length bits in
+  let buf = Bytes.make width '\000' in
+  Bytes.blit_string bits 0 buf 0 (min len width) ;
+  buf
+
+let encode_option_bytes = function Some b -> b | None -> Bytes.empty
+
+let block_to_rlp (block : _ block) =
+  let (Qty number) = block.number in
+  let items =
+    Rlp.
+      [
+        Value (encode_z_le ~width:32 number);
+        Value (encode_block_hash block.hash);
+        Value (encode_block_hash block.parent);
+        Value (encode_hex block.logsBloom);
+        Value
+          (encode_option_bytes
+             (Option.map encode_hash (Some block.transactionRoot)));
+        Value
+          (encode_option_bytes (Option.map encode_hash (Some block.stateRoot)));
+        Value
+          (encode_option_bytes
+             (Option.map encode_hash (Some block.receiptRoot)));
+        Value (encode_hex block.miner);
+        Value (encode_hex block.extraData);
+        Value
+          (let (Qty g) = block.gasLimit in
+           encode_z_le ~width:8 g);
+        List
+          (match block.transactions with
+          | TxHash hashes ->
+              List.map (fun h -> Rlp.Value (encode_hash h)) hashes
+          | TxFull _ ->
+              (* The kernel always stores tx hashes, not full objects. If we
+                 have full objects here, fall back to an empty list — callers
+                 should use blocks with TxHash. *)
+              []);
+        Value
+          (let (Qty g) = block.gasUsed in
+           encode_z_le ~width:32 g);
+        Value
+          (let (Qty t) = block.timestamp in
+           encode_z_le ~width:8 t);
+        Value
+          (match block.baseFeePerGas with
+          | Some (Qty f) -> encode_z_le ~width:32 f
+          | None -> encode_z_le ~width:32 Z.zero);
+        Value
+          (match block.prevRandao with
+          | Some h -> encode_block_hash h
+          | None -> Bytes.make 32 '\000');
+      ]
+  in
+  let rlp_bytes = Rlp.encode (Rlp.List items) in
+  (* Prepend version tag 0x02, matching the kernel's VersionedEncoding. *)
+  let tagged = Bytes.make (1 + Bytes.length rlp_bytes) '\000' in
+  Bytes.set tagged 0 '\002' ;
+  Bytes.blit rlp_bytes 0 tagged 1 (Bytes.length rlp_bytes) ;
+  tagged
+
 let block_from_rlp bytes =
   let first_byte = Bytes.get bytes 0 in
   let length = Bytes.length bytes in

@@ -18,12 +18,41 @@ type t = {
   trace_host_funs : bool;
 }
 
+let reinject_current_block ctxt evm_state =
+  let open Lwt_result_syntax in
+  let*! block_blob = Evm_state.inspect evm_state Evm_state.current_block_path in
+  match block_blob with
+  | Some _ ->
+      (* Block blob already present (state was not slimmed). *)
+      return evm_state
+  | None -> (
+      (* Slimmed state: reconstruct the block blob from SQLite. *)
+      let read path =
+        let*! res = Evm_state.inspect evm_state path in
+        return res
+      in
+      let* level = Etherlink_durable_storage.current_block_number read in
+      let* block_opt =
+        Evm_store.(
+          use ctxt.store @@ fun conn ->
+          Blocks.find_with_level ~full_transaction_object:false conn level)
+      in
+      match block_opt with
+      | Some block ->
+          let bytes = Ethereum_types.block_to_rlp block in
+          let*! evm_state =
+            Evm_state.write ~path:Evm_state.current_block_path evm_state bytes
+          in
+          return evm_state
+      | None -> return evm_state)
+
 let get_evm_state ctxt hash =
   let open Lwt_result_syntax in
   Pvm.Context.reload ctxt.index ;
   let*! context = Pvm.Context.checkout_exn ctxt.index hash in
-  let*! res = Pvm.State.get context in
-  return res
+  let*! evm_state = Pvm.State.get context in
+  let* evm_state = reinject_current_block ctxt evm_state in
+  return evm_state
 
 let read state path =
   let open Lwt_result_syntax in

@@ -489,6 +489,7 @@ let _etherlink_tezts =
       "validate";
       "dal_sequencer";
       "eth_call";
+      "slim_commit";
       "gc";
       "tezlink";
       "preconfirmation";
