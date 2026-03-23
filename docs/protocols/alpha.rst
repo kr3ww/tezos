@@ -21,6 +21,12 @@ Smart Rollups
 Data Availability Layer
 -----------------------
 
+- Attestation operations with a structurally invalid DAL bitset are now
+  rejected during validation. Previously, only the bitset size and committee
+  membership were checked; malformed chunk encodings (e.g. missing ``is_last``
+  markers or out-of-bounds lag indices) could pass validation and be included
+  in blocks.
+
 Adaptive Issuance
 -----------------
 
@@ -55,5 +61,3 @@ Minor Changes
 
 Internal
 --------
-
-
