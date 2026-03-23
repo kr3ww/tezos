@@ -1,6 +1,6 @@
 services:
   otelcol:
-    image: otel/opentelemetry-collector-contrib:latest
+    image: otel/opentelemetry-collector-contrib:0.148.0@sha256:8164eab2e6bca9c9b0837a8d2f118a6618489008a839db7f9d6510e66be3923c
     container_name: otelcol
     volumes:
       - ./config/otelcol-config.yaml:/etc/otelcol-config.yaml
@@ -12,7 +12,7 @@ services:
       - "4318:4318"
 
   tempo:
-    image: grafana/tempo:latest
+    image: grafana/tempo:2.10.3@sha256:5aa154fa48559125e89a99154fb9a1c39cdb1f971d9bd922c5588b00dc30e16d
     container_name: tempo
     command: ["-config.file=/etc/tempo.yaml"]
     volumes:
@@ -23,7 +23,7 @@ services:
       - "4317:4317" # OTLP gRPC receiver
 
   loki:
-    image: grafana/loki:latest
+    image: grafana/loki:3.6.7@sha256:3c8fd3570dd9219951a60d3f919c7f31923d10baee578b77bc26c4a0b32d092d
     command: ["-config.file=/etc/loki.yaml"]
     volumes:
       - ./config/loki-config.yml:/etc/loki.yaml
@@ -32,7 +32,7 @@ services:
       - "3100:3100"
 
   grafana:
-    image: grafana/grafana:latest
+    image: grafana/grafana:12.4.1@sha256:e932bd6ed0e026595b08483cd0141e5103e1ab7ff8604839ff899b8dc54cabcb
     container_name: grafana
     volumes:
       - ./config/grafana/provisioning:/etc/grafana/provisioning

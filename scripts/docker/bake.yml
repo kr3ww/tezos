@@ -1,7 +1,7 @@
 services:
   node:
     container_name: octez-node-box
-    image: tezos/tezos-bare:latest
+    image: tezos/tezos-bare:octez-v24.2@sha256:a9a4256c75ded4f2b7e1f721dd44c89c187feca7207ba270d9f87ffc7c6c1d52
     hostname: octez-node
     command: octez-node run --data-dir /var/run/tezos/node/data
     ports:
@@ -14,7 +14,7 @@ services:
 
   dal-node:
     container_name: octez-dal-box
-    image: tezos/tezos-bare:latest
+    image: tezos/tezos-bare:octez-v24.2@sha256:a9a4256c75ded4f2b7e1f721dd44c89c187feca7207ba270d9f87ffc7c6c1d52
     hostname: octez-dal
     command: octez-dal-node run --endpoint http://node:8732 --attester-profile=$BAKER_ADDRESS
     volumes:
@@ -24,7 +24,7 @@ services:
 
   baker:
     container_name: octez-baker-box
-    image: tezos/tezos-bare:latest
+    image: tezos/tezos-bare:octez-v24.2@sha256:a9a4256c75ded4f2b7e1f721dd44c89c187feca7207ba270d9f87ffc7c6c1d52
     hostname: octez-baker
     command: octez-baker --base-dir /var/run/tezos/node/data --endpoint http://node:8732 run with local node /var/run/tezos/node/data --liquidity-baking-toggle-vote $LIQUIDITY_BAKING_VOTE --dal-node http://dal-node:10732
     volumes:
@@ -34,7 +34,7 @@ services:
 
   accuser:
     container_name: octez-accuser-box
-    image: tezos/tezos-bare:latest
+    image: tezos/tezos-bare:octez-v24.2@sha256:a9a4256c75ded4f2b7e1f721dd44c89c187feca7207ba270d9f87ffc7c6c1d52
     hostname: octez-accuser
     command: octez-accuser --base-dir /var/run/tezos/node/data --endpoint http://node:8732 run
     volumes:

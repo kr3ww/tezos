@@ -93,7 +93,7 @@ services:
     depends_on:
       - blockscout-db
       - blockscout-redis-db
-    image: blockscout/blockscout:${DOCKER_TAG:-latest}
+    image: blockscout/blockscout:${DOCKER_TAG:-v7.0.2}@sha256:909089adf4b0d290cd8e1213e889fc123f475d64a7b56b25a335b9ede901e74f
     container_name: blockscout
     profiles: [frontend]
     restart: always
