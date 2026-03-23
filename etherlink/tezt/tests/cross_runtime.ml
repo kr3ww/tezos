@@ -846,7 +846,7 @@ let test_crac_tez_to_evm =
   Log.debug ~prefix "Originate TEZ runner calling the bridge" ;
   let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
   Log.debug ~prefix "Call TEZ runner" ;
-  let* () = TezRunner.call_run tez_runner in
+  let* () = TezRunner.call_run ~gas_limit:20_000 tez_runner in
   Log.debug ~prefix "Verify counters" ;
   let* () = TezMultiRunCaller.check_storage ~expected_counter:2 tez_runner in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
@@ -879,7 +879,7 @@ let test_crac_tez_multiple_independent_crossings =
     TezMultiRunCaller.originate ~callees:[tez_bridge_1; tez_bridge_2] ()
   in
   Log.debug ~prefix "Call TEZ main" ;
-  let* () = TezRunner.call_run tez_main in
+  let* () = TezRunner.call_run ~gas_limit:20_000 tez_main in
   Log.debug ~prefix "Verify counters" ;
   let* () = TezMultiRunCaller.check_storage ~expected_counter:3 tez_main in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner_1 in
@@ -916,7 +916,7 @@ let test_crac_tez_double_crossing =
     TezMultiRunCaller.originate ~callees:[tez_inner; tez_bridge; tez_inner] ()
   in
   Log.debug ~prefix "Call TEZ main" ;
-  let* () = TezRunner.call_run tez_main in
+  let* () = TezRunner.call_run ~gas_limit:20_000 tez_main in
   Log.debug ~prefix "Verify counters" ;
   let* () = TezMultiRunCaller.check_storage ~expected_counter:4 tez_main in
   let* () = TezMultiRunCaller.check_storage ~expected_counter:3 tez_inner in
@@ -960,7 +960,7 @@ let test_crac_tez_shared_leaf_via_direct_and_chain =
       ()
   in
   Log.debug ~prefix "Call TEZ main" ;
-  let* () = TezRunner.call_run tez_main in
+  let* () = TezRunner.call_run ~gas_limit:20_000 tez_main in
   Log.debug ~prefix "Verify counters" ;
   let* () = TezMultiRunCaller.check_storage ~expected_counter:4 tez_main in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:3 evm_leaf in
