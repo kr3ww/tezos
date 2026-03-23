@@ -609,12 +609,19 @@ let swap ~src ~dst =
   let* () = close dst in
   let dst_floating_store_dir_path = Naming.dir_path dst.floating_blocks_dir in
   let src_floating_store_dir_path = Naming.dir_path src.floating_blocks_dir in
-  let* () = delete_files dst in
-  (* Replace dst's directory by src's directory *)
+  let tmp_dir_path = dst_floating_store_dir_path ^ ".tmp" in
+  (* First, move dst out of the way to a tmp location. If we crash after
+     this but before the next rename, recovery can detect the .tmp directory
+     and clean it up, while src is still intact. *)
+  let* () = Lwt_unix.rename dst_floating_store_dir_path tmp_dir_path in
+  (* Then, move src into dst's place. If we crash after this, the swap is
+     effectively complete — only the tmp directory remains to be cleaned. *)
   let* () =
     Lwt_unix.rename src_floating_store_dir_path dst_floating_store_dir_path
   in
-  Lwt.return_unit
+  (* Finally, remove the tmp directory. If we crash here, the .tmp
+     directory is orphaned but harmless and can be cleaned on next startup. *)
+  Lwt_utils_unix.remove_dir tmp_dir_path
 
 (* Call this function when full_integrity_check has failed. *)
 let fix_integrity chain_dir kind =
