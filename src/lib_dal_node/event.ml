@@ -1399,6 +1399,20 @@ open struct
       ("kind", Data_encoding.string)
       ~pp3:Format.pp_print_string
 
+  let invalid_attestation_bitset =
+    declare_2
+      ~section
+      ~prefix_name_with_section:true
+      ~name:"invalid_attestation_bitset"
+      ~msg:
+        "ignoring attestation with invalid DAL bitset at Tenderbake slot \
+         {tb_slot}: {error}"
+      ~level:Warning
+      ~pp1:Format.pp_print_int
+      ~pp2:Error_monad.pp_print_trace
+      ("tb_slot", Data_encoding.int31)
+      ("error", Error_monad.trace_encoding)
+
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/8064 *)
   let publish_crosses_migration =
     declare_3
@@ -1811,6 +1825,9 @@ let emit_skip_lists_exported_successfully () =
 
 let emit_snapshot_exported_successfully ~dst_root_dir =
   emit snapshot_exported_successfully dst_root_dir
+
+let emit_invalid_attestation_bitset ~tb_slot ~error =
+  emit invalid_attestation_bitset (tb_slot, error)
 
 let emit_publish_crosses_migration ~published_level ~migration_level
     ~attested_level =

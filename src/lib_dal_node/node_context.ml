@@ -370,22 +370,27 @@ let convert_attestations_to_cache_format (type tb_slot dal_attestations)
       with type tb_slot = tb_slot
        and type dal_attestations = dal_attestations) ~number_of_slots
     ~number_of_lags attestations =
-  let open Result_syntax in
-  List.map_e
+  let open Lwt_syntax in
+  List.filter_map_s
     (fun (tb_slot, _op, dal_att_opt) ->
-      let* dal_att =
-        match dal_att_opt with
-        | None -> return_none
-        | Some dal_att ->
-            let* decoded =
-              Plugin.decode_baker_attestations
-                dal_att
-                ~number_of_slots
-                ~number_of_lags
-            in
-            return_some decoded
-      in
-      return (Plugin.tb_slot_to_int tb_slot, dal_att))
+      let tb_slot_int = Plugin.tb_slot_to_int tb_slot in
+      match dal_att_opt with
+      | None -> return_some (tb_slot_int, None)
+      | Some dal_att -> (
+          match
+            Plugin.decode_baker_attestations
+              dal_att
+              ~number_of_slots
+              ~number_of_lags
+          with
+          | Ok decoded -> return_some (tb_slot_int, Some decoded)
+          | Error error ->
+              let* () =
+                Event.emit_invalid_attestation_bitset
+                  ~tb_slot:tb_slot_int
+                  ~error
+              in
+              return_none))
     attestations
 
 let store_attestations_in_cache (type tb_slot dal_attestations)
@@ -395,7 +400,7 @@ let store_attestations_in_cache (type tb_slot dal_attestations)
     attestations ~block_level =
   let open Lwt_result_syntax in
   let cache = get_attestation_ops_cache node_ctxt in
-  let*? attestation_ops =
+  let*! attestation_ops =
     convert_attestations_to_cache_format
       (module Plugin)
       ~number_of_slots:parameters.Types.number_of_slots

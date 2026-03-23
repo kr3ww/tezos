@@ -194,6 +194,10 @@ DAL node
 - ``octez-dal-node config update`` now fails if no configuration file exists. (MR
   :gl:`!20584`)
 
+- The DAL node now gracefully handles attestations with malformed DAL bitsets
+  in finalized blocks: invalid attestations are skipped with a warning instead
+  of aborting block processing. (MR :gl:`!21359`)
+
 - The DAL node now refuses to publish a slot during the last ``attestation_lag = 8``
   levels before the migration to protocol U to avoid publishing a slot that cannot
   be attested under the new protocol. (MR :gl:`!20957`)
