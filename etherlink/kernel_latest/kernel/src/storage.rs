@@ -152,8 +152,7 @@ pub const ENABLE_TEZOS_RUNTIME: RefPath =
 pub const ENABLE_SAPLING: RefPath =
     RefPath::assert_from(b"/evm/feature_flags/enable_sapling");
 
-pub const SAPLING_ROOT_BUFFER_SIZE: RefPath =
-    RefPath::assert_from(b"/tezlink/sapling/config/sapling_root_buffer_size");
+
 
 // Root for chain configurations. Informations about a chain are available by appending its chain ID.
 pub const CHAIN_CONFIGURATIONS: RefPath =
