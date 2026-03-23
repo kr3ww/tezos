@@ -105,6 +105,10 @@ pub fn sapling_verify_update(
     backend: &mut dyn SaplingBackend,
     anti_replay: &str,
 ) -> Result<VerifyUpdateResult, VerifyError> {
+    // Reset the verification context — each verify_update must use a fresh
+    // context to prevent cv value contamination between transactions.
+    backend.reset_verification_ctx();
+
     // Extract state ID — if None, the state hasn't been allocated yet
     let state_id: i64 = match &state.id {
         Some(id) => {
@@ -318,6 +322,44 @@ mod tests {
         assert_eq!(r.balance, -100_000_000);
         assert_eq!(r.new_state.diff.commitments_and_ciphertexts.len(), 1);
         assert_eq!(r.new_state.diff.nullifiers.len(), 0); // shield has 0 inputs
+    }
+
+    #[test]
+    fn test_reset_ctx_between_verify_update_calls() {
+        // Verify that reset_verification_ctx is called between transactions.
+        // Without reset, the 2nd verify_update would have a contaminated
+        // verification context (accumulated cv values from the 1st tx).
+        // With the mock backend, we track whether reset was called.
+        struct ResetTrackingBackend {
+            reset_count: u32,
+        }
+        impl crate::context::SaplingBackend for ResetTrackingBackend {
+            fn reset_verification_ctx(&mut self) {
+                self.reset_count += 1;
+            }
+            fn check_spend(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32],
+                _: &[u8; 32], _: &[u8; 32], _: &[u8; 64], _: &[u8]) -> bool { true }
+            fn check_output(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32], _: &[u8]) -> bool { true }
+            fn final_check(&self, _: i64, _: &[u8; 32], _: &[u8; 64]) -> bool { true }
+            fn root_mem(&self, _: i64, _: &[u8; 32]) -> bool { true }
+            fn nullifier_mem(&self, _: i64, _: &[u8; 32]) -> bool { false }
+        }
+
+        let tx = decode_test_tx();
+        let state = make_test_state();
+        let mut backend = ResetTrackingBackend { reset_count: 0 };
+
+        // First verify_update
+        let result1 = sapling_verify_update(&tx, &state, &mut backend, "test");
+        assert!(result1.is_ok());
+        assert_eq!(backend.reset_count, 1, "reset_ctx should be called once");
+
+        // Second verify_update on the updated state
+        let state2 = result1.unwrap().new_state;
+        let result2 = sapling_verify_update(&tx, &state2, &mut backend, "test");
+        // This would fail without reset (final_check sees accumulated cv from both txs)
+        assert!(result2.is_ok());
+        assert_eq!(backend.reset_count, 2, "reset_ctx should be called for each verify_update");
     }
 
     #[test]

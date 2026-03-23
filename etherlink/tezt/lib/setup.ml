@@ -516,7 +516,7 @@ let setup_kernel_multichain ~(l2_setups : Evm_node.l2_setup list) ~l1_contracts
       ?dal_slots
       ~disable_legacy_dal_signals
       ~enable_multichain:true
-      ~enable_sapling:(Option.value ~default:true enable_sapling)
+      ~enable_sapling:(Option.value ~default:false enable_sapling)
       ?sapling_root_buffer_size
       ?max_blueprint_lookahead_in_seconds
       ?eth_bootstrap_accounts

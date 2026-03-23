@@ -103,6 +103,11 @@ impl<'a, 'b> TypecheckingCtx<'a> for PushableTypecheckingContext<'b> {
 /// Backend trait for Sapling cryptographic verification and storage operations.
 /// MIR controls the orchestration; the kernel provides the implementation.
 pub trait SaplingBackend {
+    /// Reset the verification context for a new transaction.
+    /// Must be called before each SAPLING_VERIFY_UPDATE to prevent
+    /// cv value contamination between transactions in the same call.
+    fn reset_verification_ctx(&mut self) {}
+
     /// Check a Sapling spend (input) proof and signature.
     /// Returns true if the spend is valid.
     fn check_spend(

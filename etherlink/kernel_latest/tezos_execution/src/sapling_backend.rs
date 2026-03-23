@@ -152,6 +152,10 @@ impl KernelSaplingBackend {
 }
 
 impl SaplingBackend for KernelSaplingBackend {
+    fn reset_verification_ctx(&mut self) {
+        self.ctx = SaplingVerificationContext::new();
+    }
+
     fn check_spend(
         &mut self,
         cv: &[u8; 32],
