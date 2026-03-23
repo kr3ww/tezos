@@ -2,7 +2,7 @@ version: "3"
 services:
   octez-node:
     container_name: octez-node-alpha
-    image: tezos/tezos:latest
+    image: tezos/tezos:octez-v24.2@sha256:3a9a90700584a04fbe6e415e7387433904114b7e8aa97dfcc093f3c43cd2ca4c
     hostname: octez-node
     command: octez-node
     ports:
@@ -18,7 +18,7 @@ services:
 
   octez-baker:
     container_name: octez-baker-alpha
-    image: tezos/tezos-bare:latest
+    image: tezos/tezos-bare:octez-v24.2@sha256:a9a4256c75ded4f2b7e1f721dd44c89c187feca7207ba270d9f87ffc7c6c1d52
     hostname: octez-baker
     command: octez-baker-alpha run with local node /var/run/tezos/node/data --liquidity-baking-toggle-vote $LIQUIDITY_BAKING_VOTE
     environment:
@@ -32,7 +32,7 @@ services:
 
   octez-accuser:
     container_name: octez-accuser-alpha
-    image: tezos/tezos:latest
+    image: tezos/tezos:octez-v24.2@sha256:3a9a90700584a04fbe6e415e7387433904114b7e8aa97dfcc093f3c43cd2ca4c
     hostname: octez-accuser
     command: octez-accuser
     environment:
