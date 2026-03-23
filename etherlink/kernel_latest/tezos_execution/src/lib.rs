@@ -576,8 +576,7 @@ where
                     )
                     .map_err(|e| {
                         TransferError::MichelsonContractInterpretError(format!(
-                            "apply_sapling_diff failed: {}",
-                            e
+                            "apply_sapling_diff failed: {e}"
                         ))
                     })?;
                 }
@@ -1095,6 +1094,7 @@ where
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
+#[allow(clippy::type_complexity)]
 fn execute_smart_contract_originated<'a>(
     code: Vec<u8>,
     storage: Vec<u8>,
@@ -1206,7 +1206,7 @@ where
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn execute_smart_contract<'a, Host>(
     code: account_storage::Code,
     storage: Vec<u8>,

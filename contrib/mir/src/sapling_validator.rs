@@ -65,14 +65,43 @@ pub struct VerifyUpdateResult {
 /// Reason for verification failure (for debugging).
 #[derive(Debug, Clone)]
 pub enum VerifyError {
+    /// Sapling state has no allocated ID.
     NoStateId,
-    MemoSizeMismatch { output_idx: usize, got: usize, expected: usize },
-    RootNotFound { root_hex: String },
+    /// Output ciphertext memo size doesn't match the state's memo_size.
+    MemoSizeMismatch {
+        /// Index of the mismatched output.
+        output_idx: usize,
+        /// Actual payload_enc length.
+        got: usize,
+        /// Expected payload_enc length.
+        expected: usize,
+    },
+    /// Transaction root not found in the root buffer.
+    RootNotFound {
+        /// Hex encoding of the unknown root.
+        root_hex: String,
+    },
+    /// Nullifier already spent in persistent storage or prior diff.
     NullifierAlreadySpent,
+    /// Duplicate nullifier within the same transaction.
     DuplicateNullifier,
-    CheckOutputFailed { output_idx: usize },
-    CheckSpendFailed { input_idx: usize },
-    FinalCheckFailed { anti_replay: String, sighash_hex: String },
+    /// ZK output proof verification failed.
+    CheckOutputFailed {
+        /// Index of the failed output.
+        output_idx: usize,
+    },
+    /// ZK spend proof verification failed.
+    CheckSpendFailed {
+        /// Index of the failed input.
+        input_idx: usize,
+    },
+    /// Binding signature verification failed.
+    FinalCheckFailed {
+        /// Anti-replay string used.
+        anti_replay: String,
+        /// Hex encoding of the computed sighash.
+        sighash_hex: String,
+    },
 }
 
 impl core::fmt::Display for VerifyError {

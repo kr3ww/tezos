@@ -47,6 +47,12 @@ pub struct KernelSaplingBackend {
     spent_nullifiers: Vec<[u8; 32]>,
 }
 
+impl Default for KernelSaplingBackend {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl KernelSaplingBackend {
     /// Create a new backend with a fresh verification context.
     pub fn new() -> Self {
@@ -175,7 +181,7 @@ impl SaplingBackend for KernelSaplingBackend {
             Err(_) => return false,
         };
         let sig = redjubjub::Signature::from(*spend_auth_sig);
-        let zkproof = match Proof::read(&proof[..]) {
+        let zkproof = match Proof::read(proof) {
             Ok(p) => p,
             Err(_) => return false,
         };
@@ -216,7 +222,7 @@ impl SaplingBackend for KernelSaplingBackend {
             Some(p) => jubjub::ExtendedPoint::from(p),
             None => return false,
         };
-        let zkproof = match Proof::read(&proof[..]) {
+        let zkproof = match Proof::read(proof) {
             Ok(p) => p,
             Err(_) => return false,
         };
@@ -286,24 +292,24 @@ impl SaplingConfig {
         if let Some(v) =
             read_config_u32(host, "/tezlink/sapling/config/sapling_root_buffer_size")
         {
-            if v >= 1 && v <= 10_000 {
+            if (1..=10_000).contains(&v) {
                 config.root_buffer_size = v;
             }
         }
         if let Some(v) =
             read_config_u32(host, "/tezlink/sapling/config/batch_insert_limit")
         {
-            if v >= 1 && v <= 100_000 {
+            if (1..=100_000).contains(&v) {
                 config.batch_insert_limit = v;
             }
         }
         if let Some(v) = read_config_u32(host, "/tezlink/sapling/config/max_inputs") {
-            if v >= 1 && v <= DEFAULT_MAX_INPUTS {
+            if (1..=DEFAULT_MAX_INPUTS).contains(&v) {
                 config.max_inputs = v;
             }
         }
         if let Some(v) = read_config_u32(host, "/tezlink/sapling/config/max_outputs") {
-            if v >= 2 && v <= DEFAULT_MAX_OUTPUTS {
+            if (2..=DEFAULT_MAX_OUTPUTS).contains(&v) {
                 config.max_outputs = v;
             }
         }
@@ -336,8 +342,6 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
     config: &SaplingConfig,
 ) -> Result<(), anyhow::Error> {
     use crate::context::sapling;
-    use incrementalmerkletree::Hashable;
-    use sapling_crypto::Node;
 
     if diff.commitments_and_ciphertexts.is_empty() && diff.nullifiers.is_empty() {
         return Ok(());
@@ -441,7 +445,6 @@ pub fn apply_sapling_diff<Host: tezos_smart_rollup_host::storage::StorageV1>(
 
 /// Serialize a CommitmentTree frontier to bytes for durable storage persistence.
 fn serialize_frontier(tree: &sapling_crypto::CommitmentTree) -> Vec<u8> {
-    use sapling_crypto::Node;
     let frontier = tree.to_frontier();
     let mut out = Vec::new();
     match frontier.value() {

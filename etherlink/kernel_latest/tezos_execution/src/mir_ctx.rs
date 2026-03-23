@@ -359,11 +359,11 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         use mir::ast::byte_repr_trait::ByteReprTrait;
         let contract = self.exec_ctx.self_address.to_base58_check();
         let chain_id = self.operation_ctx.chain_id.to_base58_check();
-        format!("{}{}", contract, chain_id)
+        format!("{contract}{chain_id}")
     }
 
     fn debug_log(&self, msg: &str) {
-        let formatted = format!("[Debug] {}\n", msg);
+        let formatted = format!("[Debug] {msg}\n");
         tezos_evm_logging::debug_str!(&formatted);
     }
 }
@@ -804,7 +804,7 @@ pub mod tests {
                 big_map_diff: BTreeMap::new(),
                 next_temporary_id: &mut BigMapId { value: (-1).into() },
                 mir_feature_flags: mir::context::FeatureFlags::all_enabled(),
-                sapling_config: crate::sapling_backend::SaplingConfig::default(),
+                sapling_config: $crate::sapling_backend::SaplingConfig::default(),
             };
         };
     }
