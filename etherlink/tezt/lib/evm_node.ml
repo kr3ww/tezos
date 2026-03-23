@@ -2018,6 +2018,23 @@ let switch_history_mode evm_node history =
   let process = spawn_command evm_node args in
   {Runnable.value = process; run}
 
+let slim_replay_blueprints evm_node ~from_level ~upto_level =
+  let process =
+    spawn_command
+      evm_node
+      ([
+         "slim";
+         "replay";
+         "blueprints";
+         "from";
+         string_of_int from_level;
+         "to";
+         string_of_int upto_level;
+       ]
+      @ ["--data-dir"; data_dir evm_node])
+  in
+  Runnable.{value = process; run = Process.check}
+
 let trace_block evm_node block_number =
   let process =
     spawn_command

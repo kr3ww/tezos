@@ -496,6 +496,7 @@ let _etherlink_tezts =
       "tezosx";
       "dev_commands";
       "cross_runtime";
+      "slim_replay";
     ]
     ~path:"etherlink/tezt/tests"
     ~opam:"tezt-etherlink"

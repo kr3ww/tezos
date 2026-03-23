@@ -836,6 +836,12 @@ val list_events :
 (** Switch history mode of an EVM node with command switch history. *)
 val switch_history_mode : t -> history_mode -> (Process.t, unit) runnable
 
+(** [slim_replay_blueprints evm_node ~from_level ~upto_level] runs
+    [slim replay blueprints from <from_level> to <upto_level>] against
+    [evm_node]'s data dir. The node must be stopped before calling this. *)
+val slim_replay_blueprints :
+  t -> from_level:int -> upto_level:int -> (Process.t, unit) runnable
+
 (** [trace_block evm_node block_number] traces all transactions in the block at
     the given [block_number] using the CLI and returns the parsed JSON list. *)
 val trace_block : t -> int -> (Process.t, JSON.t list) runnable

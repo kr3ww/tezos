@@ -5,6 +5,19 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(** [slim_replay_blueprint ~number ?upto config] re-executes each blueprint
+    from [number] to [upto] carrying the EVM state forward in memory, slims
+    the result at each level (removing blueprints, transaction receipts, and
+    transaction objects), and commits the slim state back to the Irmin store,
+    updating [context_hashes] in SQLite. Only a single Irmin checkout is
+    performed (for level [number - 1]). A subsequent pack compaction is needed
+    to reclaim disk space from the now-unreferenced fat objects. *)
+val slim_replay_blueprint :
+  number:Ethereum_types.quantity ->
+  ?upto:Ethereum_types.quantity ->
+  Configuration.t ->
+  unit tzresult Lwt.t
+
 (** [replay_blueprint ~profile ~disable_da_fees ?kernel ?kernel_verbosity ~number ?upto config]
     Replays the blueprint at the given [number] (Ethereum block level) on top of the expected context.
 

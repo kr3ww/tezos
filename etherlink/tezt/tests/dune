@@ -40,7 +40,8 @@
   preconfirmation
   tezosx
   dev_commands
-  cross_runtime))
+  cross_runtime
+  slim_replay))
 
 (executable
  (name main)

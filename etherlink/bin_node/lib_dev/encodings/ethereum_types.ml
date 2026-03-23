@@ -854,10 +854,9 @@ let block_to_rlp (block : _ block) =
           | TxHash hashes ->
               List.map (fun h -> Rlp.Value (encode_hash h)) hashes
           | TxFull _ ->
-              (* The kernel always stores tx hashes, not full objects. If we
-                 have full objects here, fall back to an empty list — callers
-                 should use blocks with TxHash. *)
-              []);
+              invalid_arg
+                "Blocks RLP must only contains tx_hashs, invalid blocks \
+                 provided");
         Value
           (let (Qty g) = block.gasUsed in
            encode_z_le ~width:32 g);

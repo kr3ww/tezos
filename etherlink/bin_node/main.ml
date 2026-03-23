@@ -2182,6 +2182,60 @@ let replay_command =
         ~upto
         configuration)
 
+let slim_replay_args =
+  Tezos_clic.args4
+    data_dir_arg
+    config_path_arg
+    preimages_arg
+    native_execution_policy_arg
+
+let slim_replay_command =
+  let open Tezos_clic in
+  command
+    ~group:Groups.storage
+    ~desc:
+      "Re-execute blueprints from a given level, carrying EVM state forward in \
+       memory. After each execution the state is slimmed (blueprints, \
+       transaction receipts, and transaction objects removed) and committed \
+       back to the Irmin store, with context_hashes updated in SQLite. Only a \
+       single Irmin checkout is performed (for the starting level), making \
+       this more I/O efficient than the checkout-per-level approach. A pack \
+       compaction step is still required afterwards to reclaim disk space. The \
+       node must be stopped before running this command."
+    slim_replay_args
+    (prefixes ["slim"; "replay"; "blueprints"; "from"]
+    @@ Tezos_clic.param
+         ~name:"level"
+         ~desc:"First block level to process."
+         Params.l2_level
+    @@ prefix "to"
+    @@ Tezos_clic.param
+         ~name:"level"
+         ~desc:"Last block level to process (inclusive)."
+         Params.l2_level
+    @@ stop)
+    (fun (data_dir, config_file, preimages, native_execution_policy)
+         from_level
+         upto_level
+         ()
+       ->
+      let open Lwt_result_syntax in
+      let config_file =
+        Configuration.config_filename ~data_dir ?config_file ()
+      in
+      let* configuration =
+        Cli.create_or_read_config
+          ~data_dir
+          ?preimages
+          ?native_execution_policy
+          config_file
+      in
+      let*! () = init_logs ~daily_logs:false configuration in
+      Evm_node_lib_dev.Replay.slim_replay_blueprint
+        ~number:from_level
+        ~upto:upto_level
+        configuration)
+
 let trace_block_command =
   let open Tezos_clic in
   command
@@ -4038,6 +4092,7 @@ let commands =
     reset_command;
     replay_command;
     replay_many_command;
+    slim_replay_command;
     trace_block_command;
     trace_transaction_command;
     patch_kernel_command;

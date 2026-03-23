@@ -88,36 +88,25 @@ let test_eth_call_historical_block_with_slim_commit =
     Rpc.send_raw_transaction ~raw_tx:raw_deploy_tx sequencer
   in
   let*@ _ = produce_block sequencer in
-  let*@ receipt =
-    Rpc.get_transaction_receipt ~tx_hash:deploy_hash sequencer
-  in
+  let*@ receipt = Rpc.get_transaction_receipt ~tx_hash:deploy_hash sequencer in
   let receipt = Option.get receipt in
   let contract_address = Option.get receipt.contractAddress in
   Log.info "BASEFEE contract deployed at %s" contract_address ;
   (* Record the block number where the contract was deployed. *)
-  let deploy_block =
-    Format.asprintf "0x%lx" receipt.blockNumber
-  in
+  let deploy_block = Format.asprintf "0x%lx" receipt.blockNumber in
   (* Produce more blocks so the deploy block is historical. *)
   let*@ _ = produce_block sequencer in
   let*@ _ = produce_block sequencer in
   (* eth_call to BASEFEE contract at the deploy block.
      The call has no data (just calls the fallback which returns basefee). *)
   let call_obj =
-    `O
-      [
-        ("to", `String contract_address);
-        ("data", `String "0x");
-      ]
+    `O [("to", `String contract_address); ("data", `String "0x")]
   in
   let* response =
     Evm_node.(
       call_evm_rpc
         sequencer
-        {
-          method_ = "eth_call";
-          parameters = `A [call_obj; `String deploy_block];
-        })
+        {method_ = "eth_call"; parameters = `A [call_obj; `String deploy_block]})
   in
   let result = Evm_node.extract_result response |> JSON.as_string in
   Log.info "eth_call at block %s returned: %s" deploy_block result ;
@@ -131,4 +120,5 @@ let test_eth_call_historical_block_with_slim_commit =
     (Z.to_string base_fee_from_call) ;
   unit
 
-let register protocols = test_eth_call_historical_block_with_slim_commit protocols
+let register protocols =
+  test_eth_call_historical_block_with_slim_commit protocols
