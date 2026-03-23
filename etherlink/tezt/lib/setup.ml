@@ -284,8 +284,8 @@ let setup_kernel_singlechain ~l1_contracts ?max_delayed_inbox_blueprint_length
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ~enable_dal ?dal_slots
-    ?dal_publishers_whitelist ?evm_version ?with_runtimes ~sequencer
-    ~preimages_dir ~kernel protocol () =
+    ?dal_publishers_whitelist ?evm_version ?with_runtimes ?enable_sapling
+    ~sequencer ~preimages_dir ~kernel protocol () =
   let output_config = Temp.file "config.yaml" in
   let tez_bootstrap_accounts =
     (* Tezos bootstrap accounts are only relevant if the runtime is activated *)
@@ -367,6 +367,7 @@ let setup_kernel_singlechain ~l1_contracts ?max_delayed_inbox_blueprint_length
       ?michelson_runtime_chain_id
       ?evm_version
       ?enable_fa_bridge
+      ?enable_sapling
       ?with_runtimes
       ()
   in
@@ -576,6 +577,7 @@ let setup_kernel ~enable_multichain ~l2_chains ~l1_contracts
       ?michelson_runtime_chain_id:
         chain_config.Evm_node.michelson_runtime_chain_id
       ?enable_fa_bridge
+      ?enable_sapling
       ?evm_version
       ?with_runtimes
       ~preimages_dir

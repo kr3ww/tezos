@@ -5174,7 +5174,7 @@ let test_sapling_multiple_pools =
    This is the foundation for Phase 1+ tests that will add real
    Sapling transactions. *)
 let test_sapling_origination_rejected =
-  register_tezlink_test
+  register_tezlink_only_test
     ~title:"Sapling contract origination and empty call"
     ~tags:["sapling"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
@@ -5220,7 +5220,7 @@ let test_sapling_origination_rejected =
 (* Phase 2.7: Verify sapling state is initialized in durable storage
    after origination, and that the get_diff RPC responds. *)
 let test_sapling_storage_init =
-  register_tezlink_test
+  register_tezlink_only_test
     ~title:"Sapling storage initialized after origination"
     ~tags:["sapling"; "storage"]
     ~bootstrap_accounts:[Constant.bootstrap1]
@@ -5277,7 +5277,7 @@ let test_sapling_storage_init =
   unit
 
 let test_sapling_shield =
-  register_tezlink_test
+  register_tezlink_only_test
     ~title:"Sapling shield"
     ~tags:["sapling"; "shield"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]

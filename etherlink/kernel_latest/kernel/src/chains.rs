@@ -1240,10 +1240,10 @@ impl ChainConfigTrait for MichelsonChainConfig {
                     None::<&OutboxQueue<'_, RefPath>>,
                     None,
                     &mut journal,
-                    true,
+                    crate::storage::enable_sapling(host),
                     tezos_execution::sapling_backend::SaplingConfig::read_from_storage(
                         host,
-                    ), // standalone Michelson — host is global
+                    ),
                 )
             }
         }

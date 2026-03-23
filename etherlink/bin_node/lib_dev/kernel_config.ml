@@ -560,7 +560,7 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
           Bytes.to_string (encode rlp_item))
         dal_publishers_whitelist
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_multichain
-    @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_sapling
+    @ make_instr ~path_prefix:["tezlink"; "feature_flags"] enable_sapling
     @ make_instr
         ~path_prefix:["tezlink"; "sapling"; "config"]
         ~convert:(fun s ->

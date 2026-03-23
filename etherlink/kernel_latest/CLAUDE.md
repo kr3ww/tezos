@@ -58,11 +58,13 @@ dune build etherlink/tezt/tests/main.exe
 
 ## Adding a Feature Flag (Dynamic)
 
-Feature flags control instruction availability at runtime via durable storage. Follow this exact pattern (same as `enable_tezos_runtime`, `enable_sapling`):
+Feature flags for new Michelson instructions are stored under **`/tezlink/feature_flags/`** (NOT `/evm/feature_flags/`).
+
+**Why `/tezlink/` and not `/evm/`**: In multichain setup, the host in `apply_tezos_operation` and `tezosx-tezos-runtime` is a **prefixed SafeStorage** scoped to the `/tezlink/` subtree. Paths under `/evm/` are NOT accessible from this host. Existing FFs like `enable_tezos_runtime` use `/evm/` because they are read from `ExperimentalFeatures` at boot (global host), but FFs read directly by `crate::storage::enable_*()` MUST be under `/tezlink/`.
 
 ### 1. Storage path + reader (`kernel/src/storage.rs`)
 ```rust
-pub const ENABLE_MY_FEATURE: RefPath = RefPath::assert_from(b"/evm/feature_flags/enable_my_feature");
+pub const ENABLE_MY_FEATURE: RefPath = RefPath::assert_from(b"/tezlink/feature_flags/enable_my_feature");
 
 pub fn enable_my_feature(host: &impl StorageV1) -> bool {
     Some(ValueType::Value) == host.store_has(&ENABLE_MY_FEATURE).unwrap_or(None)
@@ -82,18 +84,16 @@ ExperimentalFeatures (read from global host at config time)
           → CtxTrait::feature_flags()
 ```
 
-**Critical**: The host in `apply_tezos_operation` may be a **prefixed SafeStorage** (in multichain setup). Feature flags at `/evm/feature_flags/*` are in the **global** durable storage, NOT in the per-chain subtree. Always read FFs from `ExperimentalFeatures` (read at config time from global host), never from the prefixed host inside `apply_tezos_operation`.
-
 ### 4. OCaml CLI (`bin_node/main.ml` + `kernel_config.ml`)
 - Add `(config_key_flag ~name:"enable_my_feature")` to the args tuple
 - Update `argsN` → `argsN+1` if the tuple overflows (max ~24 per group)
 - Add `?enable_my_feature` parameter to `kernel_config.ml:make`
-- Add `make_instr ~path_prefix:["evm"; "feature_flags"] enable_my_feature`
+- Add `make_instr ~path_prefix:["tezlink"; "feature_flags"] enable_my_feature`
 
 ### 5. Tezt setup
 - Add `enable_my_feature : bool option` to `evm_node.ml` kernel_setup record + `.mli`
 - Add `?enable_my_feature` to `make_kernel_setup`
-- Wire in `setup.ml`: `~enable_my_feature:true`
+- Wire `~enable_my_feature:true` explicitly in relevant tests (default is `false`)
 - Pass via `Cli_arg.optional_switch "enable-my-feature" ...`
 
 ### 6. MIR guard (`contrib/mir/src/interpreter.rs`)

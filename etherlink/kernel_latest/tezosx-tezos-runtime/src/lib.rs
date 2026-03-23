@@ -158,7 +158,7 @@ where
         value: Zarith(0.into()),
     };
     let enable_sapling_path = tezos_smart_rollup_host::path::RefPath::assert_from(
-        b"/evm/feature_flags/enable_sapling",
+        b"/tezlink/feature_flags/enable_sapling",
     );
     let allow_sapling = host
         .store_has(&enable_sapling_path)
