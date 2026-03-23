@@ -264,6 +264,35 @@ let check_consistency chain_dir genesis =
       let*! () = Lwt_unix.close lockfile_fd in
       Block_store.close block_store)
 
+(* [fix_swap_tmp chain_dir] cleans up leftover .tmp directories
+   from an interrupted floating store swap operation. If the real
+   directory exists alongside .tmp, the swap completed and .tmp is
+   stale. If the real directory is missing, the swap was incomplete and
+   .tmp must be renamed back. *)
+let fix_swap_tmp chain_dir =
+  let open Lwt_syntax in
+  let store_kinds = [Floating_block_store.RO; RW; RW_TMP; RO_TMP] in
+  List.iter_s
+    (fun kind ->
+      let dir_path =
+        Naming.floating_blocks_dir chain_dir kind |> Naming.dir_path
+      in
+      let tmp_path = dir_path ^ ".tmp" in
+      let* tmp_exists = Lwt_unix.file_exists tmp_path in
+      if tmp_exists then
+        let* real_exists = Lwt_unix.file_exists dir_path in
+        let* () =
+          if real_exists then
+            (* Swap completed: real dir has new data, .tmp is stale *)
+            Lwt_utils_unix.remove_dir tmp_path
+          else
+            (* Swap incomplete: restore .tmp back to real dir *)
+            Lwt_unix.rename tmp_path dir_path
+        in
+        Store_events.(emit clean_swap_tmp tmp_path)
+      else Lwt.return_unit)
+    store_kinds
+
 (* [fix_floating_stores chain_dir] fixes the floating store by
    removing the potential leftover from an interrupted store
    merge. In addition to that, it fixes the integrity of the existing
@@ -271,6 +300,8 @@ let check_consistency chain_dir genesis =
 let fix_floating_stores chain_dir =
   let open Lwt_result_syntax in
   let store_kinds = [Floating_block_store.RO; RW; RW_TMP; RO_TMP] in
+  (* First, clean up any leftover .tmp directories from interrupted swaps *)
+  let*! () = fix_swap_tmp chain_dir in
   let*! existing_floating_stores, incomplete_floating_stores =
     List.partition_s
       (fun kind -> Floating_block_store.all_files_exists chain_dir kind)
