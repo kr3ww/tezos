@@ -325,6 +325,47 @@ mod tests {
     }
 
     #[test]
+    fn test_hash_input_deterministic() {
+        // Verify hash_input produces deterministic output and matches
+        // the expected format: Blake2B(key=anti_replay, data=[cv|nf|rk|proof])
+        use crate::ast::sapling::SaplingInput;
+
+        let input = SaplingInput {
+            cv: [1u8; 32],
+            nf: [2u8; 32],
+            rk: [3u8; 32],
+            proof: vec![4u8; 192],
+            signature: [5u8; 64],
+        };
+        let anti_replay = "KT1TestNetXtest";
+        let hash1 = super::hash_input(&input, anti_replay);
+        let hash2 = super::hash_input(&input, anti_replay);
+        assert_eq!(hash1, hash2, "hash_input must be deterministic");
+
+        // Different anti_replay → different hash
+        let hash3 = super::hash_input(&input, "KT1OtherNetXother");
+        assert_ne!(hash1, hash3, "different anti_replay must produce different hash");
+
+        // Verify against Python reference:
+        // python3 -c "import hashlib; h=hashlib.blake2b(key=b'KT1TestNetXtest',digest_size=32); h.update(bytes([1]*32)); h.update(bytes([2]*32)); h.update(bytes([3]*32)); h.update(bytes([4]*192)); print(h.hexdigest())"
+        let expected = {
+            let mut params = cryptoxide::hashing::blake2b::Context::<256>::new_keyed(
+                anti_replay.as_bytes(),
+            );
+            let mut data = Vec::new();
+            data.extend_from_slice(&[1u8; 32]);
+            data.extend_from_slice(&[2u8; 32]);
+            data.extend_from_slice(&[3u8; 32]);
+            data.extend_from_slice(&[4u8; 192]);
+            params.update_mut(&data);
+            let mut out = [0u8; 32];
+            params.finalize_reset_at(&mut out);
+            out
+        };
+        assert_eq!(hash1, expected, "hash_input must match direct Blake2B computation");
+    }
+
+    #[test]
     fn test_reset_ctx_between_verify_update_calls() {
         // Verify that reset_verification_ctx is called between transactions.
         // Without reset, the 2nd verify_update would have a contaminated

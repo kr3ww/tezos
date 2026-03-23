@@ -109,3 +109,13 @@ if !ctx.feature_flags().allow_my_feature {
 - Backend initialization MUST be lazy (only on first `sapling_backend()` call) — eager VK loading panics in WASM
 - Anti-replay format: `contract_b58check + chain_id_b58check` (concatenated, no separator)
 - Sighash: `Blake2B(key=anti_replay, data=[raw_inputs... + raw_outputs... + bound_data])`
+- `reset_verification_ctx()` MUST be called before each `SAPLING_VERIFY_UPDATE` — the SaplingVerificationContext accumulates cv values across check_output/check_spend calls. Without reset, a contract that ITERs over multiple transactions would contaminate the second tx's final_check.
+
+## Feature Flag Lifecycle
+
+When `enable_sapling` is toggled OFF after contracts with shielded funds exist:
+- `SAPLING_VERIFY_UPDATE` returns `FailedWith("disabled")` → contract FAILWITH
+- Shielded funds are **frozen** (cannot shield, unshield, or transfer)
+- The funds are **NOT lost** — re-enabling the FF makes them accessible again
+- Durable storage (commitments, nullifiers, roots) is preserved across toggles
+- Non-sapling operations on the same contract still work (the FF only guards sapling instructions)

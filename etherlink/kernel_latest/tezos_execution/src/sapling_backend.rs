@@ -183,7 +183,6 @@ impl SaplingBackend for KernelSaplingBackend {
             Some(s) => s,
             None => return false,
         };
-        let _ = nullifier; // nullifier check is done by the validator, not here
         self.ctx.check_spend(
             &cv,
             scalar_anchor,
