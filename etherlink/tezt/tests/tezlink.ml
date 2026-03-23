@@ -90,7 +90,7 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
     ?catchup_cooldown ?da_fee ?sequencer_pool_address
-    ?michelson_to_evm_gas_multiplier scenario =
+    ?michelson_to_evm_gas_multiplier ?enable_sapling scenario =
   let scenario setup protocol =
     let* () =
       if wait_for_valid_block then
@@ -127,13 +127,15 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ~enable_dal:false
     ~enable_multichain:false
     ~instant_confirmations:false
+    ?enable_sapling
     scenario
 
 let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
     ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
-    ?catchup_cooldown ?da_fee ?sequencer_pool_address scenario protocols =
+    ?catchup_cooldown ?da_fee ?sequencer_pool_address ?enable_sapling scenario
+    protocols =
   register_tezlink_only_test
     ~title:(title ^ " (tezlink)")
     ~tags
@@ -149,6 +151,7 @@ let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
     ~wait_for_valid_block
     ?da_fee
     ?sequencer_pool_address
+    ?enable_sapling
     scenario
     protocols ;
   register_tezosx_test
@@ -166,6 +169,7 @@ let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
     ~wait_for_valid_block
     ?da_fee
     ?sequencer_pool_address
+    ?enable_sapling
     scenario
     protocols
 
@@ -4647,6 +4651,7 @@ let test_sapling_expired_root =
     ~title:"Sapling expired root"
     ~tags:["sapling"; "expired_root"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
     ~sapling_root_buffer_size:2
   @@ fun {sequencer; client; _} _protocol ->
   let endpoint =
@@ -4867,6 +4872,7 @@ let test_sapling_memo_size_zero =
     ~title:"Sapling memo_size zero"
     ~tags:["sapling"; "memo_size_zero"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
   @@ fun {sequencer; client; _} _protocol ->
   let endpoint =
     Client.(
@@ -4945,6 +4951,7 @@ let test_sapling_wrong_memo_size =
     ~title:"Sapling wrong memo_size rejected"
     ~tags:["sapling"; "memo_size"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
   @@ fun {sequencer; client; _} _protocol ->
   let endpoint =
     Client.(
@@ -5016,6 +5023,7 @@ let test_sapling_multiple_pools =
     ~title:"Sapling multiple independent pools"
     ~tags:["sapling"; "multiple_pools"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
   @@ fun {sequencer; client; _} _protocol ->
   let endpoint =
     Client.(
@@ -5170,6 +5178,7 @@ let test_sapling_origination_rejected =
     ~title:"Sapling contract origination and empty call"
     ~tags:["sapling"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
   @@ fun {sequencer; client; _} _protocol ->
   let endpoint =
     Client.(
@@ -5215,6 +5224,7 @@ let test_sapling_storage_init =
     ~title:"Sapling storage initialized after origination"
     ~tags:["sapling"; "storage"]
     ~bootstrap_accounts:[Constant.bootstrap1]
+    ~enable_sapling:true
   @@ fun {sequencer; client; _} _protocol ->
   let endpoint =
     Client.(
@@ -5271,6 +5281,7 @@ let test_sapling_shield =
     ~title:"Sapling shield"
     ~tags:["sapling"; "shield"]
     ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
   @@ fun {sequencer; client; _} _protocol ->
   let endpoint =
     Client.(
