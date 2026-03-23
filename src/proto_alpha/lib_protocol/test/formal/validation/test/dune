@@ -1,0 +1,7 @@
+(dirs :standard \ proto_check)
+
+(test
+ (name test_validation)
+ (modules test_validation)
+ (libraries validation_model qcheck qcheck-core)
+ (flags (:standard) (-w -26-39)))

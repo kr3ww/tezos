@@ -1,0 +1,28 @@
+; Proto-alpha conformance tests (Tier 1/2).
+; Excluded from the default build — requires dev dependencies (alcotest, qcheck-alcotest)
+; installed via:  make build-dev-deps
+;
+; Build and run explicitly after installing dev deps:
+;   dune exec \
+;     src/proto_alpha/lib_protocol/test/formal/validation/test/proto_check/test_proto_check.exe
+;
+; For exhaustive Tier-3 coverage (all 23 manager sub-kinds + consensus +
+; anonymous), see integration/validate/test_formal_conformance.ml instead.
+
+(test
+ (name test_proto_check)
+ (modules test_proto_check)
+ (libraries
+  tezos-protocol-alpha.protocol
+  octez-protocol-alpha-libs.test-helpers
+  validation_model
+  octez-alcotezt
+  tezt.core)
+ (flags
+  (:standard)
+  (-open Tezos_base.TzPervasives)
+  (-open Tezos_protocol_alpha)
+  (-open Tezos_alpha_test_helpers)
+  (-open Octez_alcotezt)
+  (-w -26-39)))
+

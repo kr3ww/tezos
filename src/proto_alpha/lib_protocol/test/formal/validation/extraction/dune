@@ -1,0 +1,4 @@
+(library
+ (name validation_model)
+ (modules validation_model)
+ (flags (:standard) (-w -26-27-32-33-39)))

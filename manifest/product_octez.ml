@@ -6520,36 +6520,41 @@ end = struct
       let _integration_validate =
         only_if N.(number >= 014) @@ fun () ->
         tezt
-          [
-            "generator_descriptors";
-            "generators";
-            "manager_operation_helpers";
-            "test_1m_restriction";
-            "test_covalidity";
-            "test_manager_operation_validation";
-            "test_mempool";
-            "test_sanity";
-            "test_validation_batch";
-            "valid_operations_generators";
-            "validate_helpers";
-          ]
+          ([
+             "generator_descriptors";
+             "generators";
+             "manager_operation_helpers";
+             "test_1m_restriction";
+             "test_covalidity";
+             "test_manager_operation_validation";
+             "test_mempool";
+             "test_sanity";
+             "test_validation_batch";
+             "valid_operations_generators";
+             "validate_helpers";
+           ]
+          @ conditional_list
+              [("test_formal_conformance", N.(number >= 025))])
           ~path:(path // "lib_protocol/test/integration/validate")
           ~opam:(sf "tezos-protocol-%s-tests" name_dash)
           ~with_macos_security_framework:true
           ~deps:
-            [
-              alcotezt |> if_ N.(number <= 018);
-              octez_base |> open_ ~m:"TzPervasives"
-              |> error_monad_module N.(number <= 018);
-              main |> open_;
-              qcheck_alcotest;
-              client |> if_some |> open_;
-              octez_test_helpers |> open_;
-              test_helpers |> if_some |> open_;
-              octez_base_test_helpers |> open_;
-              parameters |> if_some |> if_ N.(number >= 019) |> open_;
-              plugin |> if_some |> open_;
-            ]
+            ([
+               alcotezt |> if_ N.(number <= 018);
+               octez_base |> open_ ~m:"TzPervasives"
+               |> error_monad_module N.(number <= 018);
+               main |> open_;
+               qcheck_alcotest;
+               client |> if_some |> open_;
+               octez_test_helpers |> open_;
+               test_helpers |> if_some |> open_;
+               octez_base_test_helpers |> open_;
+               parameters |> if_some |> if_ N.(number >= 019) |> open_;
+               plugin |> if_some |> open_;
+             ]
+            @ (if N.(number >= 025) then
+                 [external_lib ~opam:"" "validation_model" V.True]
+               else []))
       in
       let _integration =
         let modules =

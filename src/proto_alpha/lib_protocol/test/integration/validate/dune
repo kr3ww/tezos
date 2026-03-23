@@ -15,7 +15,8 @@
   octez-protocol-alpha-libs.test-helpers
   octez-libs.base-test-helpers
   tezos-protocol-alpha.parameters
-  octez-protocol-alpha-libs.plugin)
+  octez-protocol-alpha-libs.plugin
+  validation_model)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
@@ -40,7 +41,8 @@
   test_sanity
   test_validation_batch
   valid_operations_generators
-  validate_helpers))
+  validate_helpers
+  test_formal_conformance))
 
 (executable
  (name main)
