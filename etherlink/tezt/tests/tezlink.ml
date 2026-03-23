@@ -5605,6 +5605,212 @@ let test_sapling_shield =
       Log.info "Second submission correctly rejected at RPC level" ;
       unit
 
+(* Phase 4.6: get_diff RPC with offset_commitment and offset_nullifier *)
+let test_sapling_get_diff_offsets =
+  register_tezlink_only_test
+    ~title:"Sapling get_diff with offsets"
+    ~tags:["sapling"; "get_diff"; "offset"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Originate sapling contract *)
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  (* Shield 1: creates 1 commitment *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 10)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 1 succeeded (10 tez)" ;
+  (* Shield 2: creates a 2nd commitment *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 2 succeeded (5 tez)" ;
+  (* Helper: call get_diff RPC with optional offsets *)
+  let get_diff_json ?offset_commitment ?offset_nullifier () =
+    let query_string =
+      List.filter_map
+        Fun.id
+        [
+          Option.map
+            (fun v -> ("offset_commitment", string_of_int v))
+            offset_commitment;
+          Option.map
+            (fun v -> ("offset_nullifier", string_of_int v))
+            offset_nullifier;
+        ]
+    in
+    let path =
+      [
+        "chains";
+        "main";
+        "blocks";
+        "head";
+        "context";
+        "contracts";
+        contract_address;
+        "single_sapling_get_diff";
+      ]
+    in
+    Client.rpc ~query_string GET path tezlink_client
+  in
+  (* Test 1: No offsets — should return 2 commitments *)
+  let* json_no_offset = get_diff_json () in
+  let cms_no_offset =
+    JSON.(json_no_offset |-> "commitments_and_ciphertexts" |> as_list)
+  in
+  Log.info
+    "get_diff (no offset): %d commitments"
+    (List.length cms_no_offset) ;
+  Check.(
+    (List.length cms_no_offset = 2)
+      int
+      ~error_msg:"Expected %R commitments without offset, got %L") ;
+  (* Test 2: offset_commitment=1 — should return 1 commitment (the 2nd) *)
+  let* json_offset_1 = get_diff_json ~offset_commitment:1 () in
+  let cms_offset_1 =
+    JSON.(json_offset_1 |-> "commitments_and_ciphertexts" |> as_list)
+  in
+  Log.info "get_diff (offset_cm=1): %d commitments" (List.length cms_offset_1) ;
+  Check.(
+    (List.length cms_offset_1 = 1)
+      int
+      ~error_msg:"Expected %R commitment with offset_cm=1, got %L") ;
+  (* Test 3: offset_commitment=2 — should return 0 commitments *)
+  let* json_offset_2 = get_diff_json ~offset_commitment:2 () in
+  let cms_offset_2 =
+    JSON.(json_offset_2 |-> "commitments_and_ciphertexts" |> as_list)
+  in
+  Log.info "get_diff (offset_cm=2): %d commitments" (List.length cms_offset_2) ;
+  Check.(
+    (List.length cms_offset_2 = 0)
+      int
+      ~error_msg:"Expected %R commitments with offset_cm=2, got %L") ;
+  (* Now unshield to create a nullifier *)
+  let* _balance_diff =
+    Client.sapling_unshield
+      ~qty:(Tez.of_int 3)
+      ~src_sap:"alice"
+      ~dst_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Unshield succeeded (3 tez)" ;
+  (* Test 4: No offsets after unshield — should have nullifiers *)
+  let* json_after_unshield = get_diff_json () in
+  let nfs_no_offset =
+    JSON.(json_after_unshield |-> "nullifiers" |> as_list)
+  in
+  Log.info
+    "get_diff after unshield (no offset): %d nullifiers"
+    (List.length nfs_no_offset) ;
+  Check.(
+    (List.length nfs_no_offset >= 1)
+      int
+      ~error_msg:"Expected at least %R nullifier after unshield, got %L") ;
+  let nf_count = List.length nfs_no_offset in
+  (* Test 5: offset_nullifier=nf_count — should return 0 nullifiers *)
+  let* json_nf_offset = get_diff_json ~offset_nullifier:nf_count () in
+  let nfs_offset =
+    JSON.(json_nf_offset |-> "nullifiers" |> as_list)
+  in
+  Log.info
+    "get_diff (offset_nf=%d): %d nullifiers"
+    nf_count
+    (List.length nfs_offset) ;
+  Check.(
+    (List.length nfs_offset = 0)
+      int
+      ~error_msg:"Expected %R nullifiers with offset_nf=count, got %L") ;
+  (* Test 6: Both offsets — offset_commitment=1, offset_nullifier=nf_count *)
+  let* json_both =
+    get_diff_json ~offset_commitment:1 ~offset_nullifier:nf_count ()
+  in
+  let cms_both =
+    JSON.(json_both |-> "commitments_and_ciphertexts" |> as_list)
+  in
+  let nfs_both = JSON.(json_both |-> "nullifiers" |> as_list) in
+  Log.info
+    "get_diff (offset_cm=1, offset_nf=%d): %d commitments, %d nullifiers"
+    nf_count
+    (List.length cms_both)
+    (List.length nfs_both) ;
+  (* After unshield, the tree has 3 commitments total (2 shields + 1 change output).
+     offset_commitment=1 means we skip the first one. *)
+  let total_cms =
+    JSON.(
+      json_after_unshield |-> "commitments_and_ciphertexts" |> as_list
+      |> List.length)
+  in
+  Check.(
+    (List.length cms_both = total_cms - 1)
+      int
+      ~error_msg:"Expected %R commitments with offset_cm=1, got %L") ;
+  Check.(
+    (List.length nfs_both = 0)
+      int
+      ~error_msg:"Expected %R nullifiers with both offsets, got %L") ;
+  unit
+
 let test_entrypoints_normalize_types =
   register_tezlink_test
     ~title:"Entrypoints RPC normalize_types for originated Michelson contract"
@@ -5739,4 +5945,5 @@ let () =
   test_sapling_memo_size_zero [Alpha] ;
   test_sapling_origination_rejected [Alpha] ;
   test_sapling_storage_init [Alpha] ;
-  test_sapling_shield [Alpha]
+  test_sapling_shield [Alpha] ;
+  test_sapling_get_diff_offsets [Alpha]
