@@ -20,20 +20,6 @@ val is_attestable_slot_with_traps :
   Types.slot_id ->
   (bool, [> Errors.not_found | Errors.other]) result Lwt.t
 
-(** Let M = migration level (last block of the old protocol). This function
-    attempts to determine whether [~published_level] is included in `[M - lag + 1 .. M]`
-    (inclusively), where [lag] is the lag at [~published_level].
-    In this case, the corresponding attested levels would fall in the new protocol. *)
-val published_just_before_migration :
-  Node_context.t -> published_level:int32 -> bool tzresult
-
-(** Let M = migration level (last block of the old protocol). This function
-    attempts to determine whether [~attested_level] is included in `[M + 1 .. M + lag]`
-    (inclusively), where [lag] is the lag at [~attested_level].
-    In this case, the corresponding attested levels would fall in the old protocol. *)
-val attested_just_after_migration :
-  Node_context.t -> attested_level:int32 -> bool tzresult
-
 (** [may_notify_attestable_slot_or_trap ctxt ~slot_id] checks, for each subscribed [pkh],
     whether all shards assigned to [pkh] at the attestation level corresponding to [~slot_id]
     are available; if so, it emits an event to that [pkh]’s stream. *)

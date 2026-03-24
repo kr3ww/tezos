@@ -39,38 +39,6 @@ let is_attestable_slot_with_traps shards_store traps_fraction pkh
           return_false)
     assigned_shard_indexes
 
-let published_just_before_migration ctxt ~published_level =
-  let open Result_syntax in
-  let open Node_context in
-  let migration_level = get_last_migration_level ctxt in
-  let* old_lag = get_attestation_lag ctxt ~level:published_level in
-  let* new_lag =
-    let attested_level = Int32.(add published_level old_lag) in
-    get_attestation_lag ctxt ~level:attested_level
-  in
-  return
-  @@ (old_lag > new_lag
-     && Int32.sub migration_level old_lag < published_level
-     && published_level <= migration_level)
-
-let attested_just_after_migration ctxt ~attested_level =
-  let open Result_syntax in
-  let open Node_context in
-  let migration_level = get_last_migration_level ctxt in
-  let* new_lag = get_attestation_lag ctxt ~level:attested_level in
-  let* old_lag =
-    let published_level = Int32.(sub attested_level new_lag) in
-    if published_level < 1l then
-      (* This makes the condition below false; which is correct assuming there's
-         no migration before level [new_lag + 1] (or so). *)
-      return new_lag
-    else get_attestation_lag ctxt ~level:published_level
-  in
-  return
-    (old_lag > new_lag
-    && migration_level < attested_level
-    && attested_level <= Int32.add migration_level new_lag)
-
 let check_is_attestable_slot_or_trap ~pkh ~(slot_id : Types.slot_id)
     ~last_known_parameters ~shard_indices ~shards_store
     ~number_of_assigned_shards =
@@ -109,33 +77,28 @@ let is_attestable_slot_or_trap ctxt ~pkh ~(slot_id : Types.slot_id) =
   let*? lag = get_attestation_lag ctxt ~level:published_level in
   let attested_level = Int32.(add published_level lag) in
   let committee_level = Int32.pred attested_level in
-  (* TODO: https://gitlab.com/tezos/tezos/-/work_items/8064
-     Omit this check after the T->U migration is no longer relevant. *)
-  let*? should_drop = published_just_before_migration ctxt ~published_level in
-  if should_drop then return_none
-  else
-    let*? params = get_proto_parameters ctxt ~level:(`Level attested_level) in
-    let last_known_parameters =
-      let traps_fraction =
-        get_traps_fraction ctxt ~published_level ~default:params.traps_fraction
-      in
-      {params with traps_fraction}
+  let*? params = get_proto_parameters ctxt ~level:(`Level attested_level) in
+  let last_known_parameters =
+    let traps_fraction =
+      get_traps_fraction ctxt ~published_level ~default:params.traps_fraction
     in
-    let shards_store = Store.shards (get_store ctxt) in
-    (* For retrieving the assigned shard indexes, we consider the committee
-       at [committee_level], because the (DAL) attestations in the blocks
-       at level [attested_level] refer to the predecessor level. *)
-    let* shard_indices =
-      fetch_assigned_shard_indices ctxt ~pkh ~level:committee_level
-    in
-    let number_of_assigned_shards = List.length shard_indices in
-    check_is_attestable_slot_or_trap
-      ~pkh
-      ~slot_id
-      ~last_known_parameters
-      ~shard_indices
-      ~shards_store
-      ~number_of_assigned_shards
+    {params with traps_fraction}
+  in
+  let shards_store = Store.shards (get_store ctxt) in
+  (* For retrieving the assigned shard indexes, we consider the committee
+     at [committee_level], because the (DAL) attestations in the blocks
+     at level [attested_level] refer to the predecessor level. *)
+  let* shard_indices =
+    fetch_assigned_shard_indices ctxt ~pkh ~level:committee_level
+  in
+  let number_of_assigned_shards = List.length shard_indices in
+  check_is_attestable_slot_or_trap
+    ~pkh
+    ~slot_id
+    ~last_known_parameters
+    ~shard_indices
+    ~shards_store
+    ~number_of_assigned_shards
 
 let may_notify_attestable_slot_or_trap ctxt ~(slot_id : Types.slot_id) =
   let open Lwt_result_syntax in
@@ -239,106 +202,96 @@ let get_backfill_payload ctxt ~pkh =
   in
   List.fold_left_es
     (fun acc published_level ->
-      let*? should_drop =
-        published_just_before_migration ctxt ~published_level
+      let*? attestation_lag = get_attestation_lag ctxt ~level:published_level in
+      let committee_level =
+        Int32.(pred (add published_level attestation_lag))
       in
-      if should_drop then return acc
+      let* committee =
+        Node_context.fetch_committees ctxt ~level:committee_level
+      in
+      if is_not_in_committee committee ~pkh then
+        (* If not in committee, record and skip per-slot checks. *)
+        return
+          E.
+            {
+              acc with
+              no_shards_committee_levels =
+                committee_level :: acc.no_shards_committee_levels;
+            }
       else
-        let*? attestation_lag =
-          get_attestation_lag ctxt ~level:published_level
+        let*? proto_params =
+          get_proto_parameters ctxt ~level:(`Level published_level)
         in
-        let committee_level =
-          Int32.(pred (add published_level attestation_lag))
+        let slot_indices =
+          Stdlib.List.init proto_params.number_of_slots Fun.id
         in
-        let* committee =
-          Node_context.fetch_committees ctxt ~level:committee_level
+        let store = get_store ctxt in
+        let candidate_slot_indices =
+          let statuses_cache = Store.statuses_cache store in
+          List.filter_map
+            (fun index ->
+              let status_opt =
+                Store.Statuses_cache.get_slot_status
+                  statuses_cache
+                  {slot_level = published_level; slot_index = index}
+              in
+              match status_opt with
+              | Some `Unpublished -> None
+              | _ -> Some index)
+            slot_indices
         in
-        if is_not_in_committee committee ~pkh then
-          (* If not in committee, record and skip per-slot checks. *)
+        if candidate_slot_indices = [] then return acc
+        else
+          (* Check each slot for attestability. *)
+          let*? params =
+            let attested_level = Int32.(add published_level attestation_lag) in
+            get_proto_parameters ctxt ~level:(`Level attested_level)
+          in
+          let last_known_parameters =
+            let traps_fraction =
+              get_traps_fraction
+                ctxt
+                ~published_level
+                ~default:params.traps_fraction
+            in
+            {params with traps_fraction}
+          in
+          let shards_store = Store.shards store in
+          let* shard_indices =
+            fetch_assigned_shard_indices ctxt ~pkh ~level:committee_level
+          in
+          let number_of_assigned_shards = List.length shard_indices in
+          let* new_slot_ids, new_trap_slot_ids =
+            List.fold_left_es
+              (fun (slot_ids_acc, trap_slot_ids_acc) slot_index ->
+                let slot_id =
+                  Types.Slot_id.{slot_level = published_level; slot_index}
+                in
+                let* is_attestable_slot_or_trap =
+                  check_is_attestable_slot_or_trap
+                    ~pkh
+                    ~slot_id
+                    ~last_known_parameters
+                    ~shard_indices
+                    ~shards_store
+                    ~number_of_assigned_shards
+                in
+                match is_attestable_slot_or_trap with
+                | Some `Attestable_slot ->
+                    return (slot_id :: slot_ids_acc, trap_slot_ids_acc)
+                | Some `Trap ->
+                    return (slot_ids_acc, slot_id :: trap_slot_ids_acc)
+                | None -> return (slot_ids_acc, trap_slot_ids_acc))
+              ([], [])
+              candidate_slot_indices
+          in
           return
             E.
               {
-                acc with
-                no_shards_committee_levels =
-                  committee_level :: acc.no_shards_committee_levels;
-              }
-        else
-          let*? proto_params =
-            get_proto_parameters ctxt ~level:(`Level published_level)
-          in
-          let slot_indices =
-            Stdlib.List.init proto_params.number_of_slots Fun.id
-          in
-          let store = get_store ctxt in
-          let candidate_slot_indices =
-            let statuses_cache = Store.statuses_cache store in
-            List.filter_map
-              (fun index ->
-                let status_opt =
-                  Store.Statuses_cache.get_slot_status
-                    statuses_cache
-                    {slot_level = published_level; slot_index = index}
-                in
-                match status_opt with
-                | Some `Unpublished -> None
-                | _ -> Some index)
-              slot_indices
-          in
-          if candidate_slot_indices = [] then return acc
-          else
-            (* Check each slot for attestability. *)
-            let*? params =
-              let attested_level =
-                Int32.(add published_level attestation_lag)
-              in
-              get_proto_parameters ctxt ~level:(`Level attested_level)
-            in
-            let last_known_parameters =
-              let traps_fraction =
-                get_traps_fraction
-                  ctxt
-                  ~published_level
-                  ~default:params.traps_fraction
-              in
-              {params with traps_fraction}
-            in
-            let shards_store = Store.shards store in
-            let* shard_indices =
-              fetch_assigned_shard_indices ctxt ~pkh ~level:committee_level
-            in
-            let number_of_assigned_shards = List.length shard_indices in
-            let* new_slot_ids, new_trap_slot_ids =
-              List.fold_left_es
-                (fun (slot_ids_acc, trap_slot_ids_acc) slot_index ->
-                  let slot_id =
-                    Types.Slot_id.{slot_level = published_level; slot_index}
-                  in
-                  let* is_attestable_slot_or_trap =
-                    check_is_attestable_slot_or_trap
-                      ~pkh
-                      ~slot_id
-                      ~last_known_parameters
-                      ~shard_indices
-                      ~shards_store
-                      ~number_of_assigned_shards
-                  in
-                  match is_attestable_slot_or_trap with
-                  | Some `Attestable_slot ->
-                      return (slot_id :: slot_ids_acc, trap_slot_ids_acc)
-                  | Some `Trap ->
-                      return (slot_ids_acc, slot_id :: trap_slot_ids_acc)
-                  | None -> return (slot_ids_acc, trap_slot_ids_acc))
-                ([], [])
-                candidate_slot_indices
-            in
-            return
-              E.
-                {
-                  slot_ids = List.append new_slot_ids acc.slot_ids;
-                  trap_slot_ids =
-                    List.append new_trap_slot_ids acc.trap_slot_ids;
-                  no_shards_committee_levels = acc.no_shards_committee_levels;
-                })
+                slot_ids = List.append new_slot_ids acc.slot_ids;
+                trap_slot_ids = List.append new_trap_slot_ids acc.trap_slot_ids;
+                no_shards_committee_levels = acc.no_shards_committee_levels;
+              })
     {slot_ids = []; trap_slot_ids = []; no_shards_committee_levels = []}
     published_levels
 
