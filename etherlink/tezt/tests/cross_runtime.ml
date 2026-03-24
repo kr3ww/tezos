@@ -65,7 +65,7 @@ module EvmContract = struct
         ~source_private_key:sender.Eth_account.private_key
         ~chain_id:1337
         ~nonce
-        ~gas:300_000
+        ~gas:3_000_000
         ~gas_price:1_000_000_000
         ~value
         ~address
