@@ -3,11 +3,12 @@
 # Retrieve a secret from GCP Secret Manager using a GCP Access Token.
 #
 # Usage:
-#   ./gcp_sm_get_secret.sh ACCESS_TOKEN SECRET_PATH
+#   printf '%s' ACCESS_TOKEN | ./gcp_sm_get_secret.sh SECRET_PATH
 #
 # Arguments:
-#   ACCESS_TOKEN  - An OIDC access token issued by GCP WIF.
-#   SECRET_PATH   - GCP secret resource path (projects/PROJECT_ID/secrets/NAME/versions/VERSION).
+#   stdin        - An OIDC access token issued by GCP WIF (passed via stdin to avoid
+#                  exposing it in the process table).
+#   SECRET_PATH  - GCP secret resource path (projects/PROJECT_ID/secrets/NAME/versions/VERSION).
 #
 # Output:
 #   stdout: The decoded secret value (only output on success).
@@ -22,13 +23,19 @@ readonly CURL_RETRIES=3
 # Validate arguments                         #
 ##############################################
 
-if [ "$#" -ne 2 ]; then
-  echo "Usage: $0 ACCESS_TOKEN \"projects/PROJECT_ID/secrets/NAME/versions/VERSION\"" >&2
+if [ "$#" -ne 1 ]; then
+  echo "Usage: printf '%s' ACCESS_TOKEN | $0 \"projects/PROJECT_ID/secrets/NAME/versions/VERSION\"" >&2
   exit 2
 fi
 
-readonly ACCESS_TOKEN="$1"
-readonly GCP_SECRET_PATH="$2"
+readonly GCP_SECRET_PATH="$1"
+
+# Read access token from stdin to avoid exposing it in the process table.
+ACCESS_TOKEN=$(cat)
+if [ -z "${ACCESS_TOKEN}" ]; then
+  echo "ERROR: ACCESS_TOKEN is empty (expected on stdin)." >&2
+  exit 1
+fi
 
 # Basic format check
 if ! echo "${GCP_SECRET_PATH}" | grep -qE '^projects/[^/]+/secrets/[^/]+/versions/[^/]+$'; then

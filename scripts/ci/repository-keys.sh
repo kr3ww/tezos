@@ -70,12 +70,13 @@ list_latest_versions() {
 }
 
 # Fetch a secret at a specific version.
+# The access token is passed via stdin to avoid exposing it in the process table.
 # Args: $1=access_token, $2=secret_base_path, $3=version
 # Output: decoded secret value on stdout
 fetch_secret() {
   # shellcheck disable=SC3043
   local token="$1" path="$2" version="$3"
-  "./scripts/ci/gcp_sm_get_secret.sh" "${token}" "${path}/versions/${version}"
+  printf '%s' "${token}" | "./scripts/ci/gcp_sm_get_secret.sh" "${path}/versions/${version}"
 }
 
 # Parse a gs:// URI into bucket and object components.
@@ -311,6 +312,7 @@ fetch_gcp_secrets() {
   GPG_PRIVATE_KEY=$(fetch_secret "${token}" \
     "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_version_1}") || return 1
   GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}") || return 1
+  GPG_PRIVATE_KEY=""
   echo "Imported stored private key (version ${priv_version_1}) - key ID: ${GPG_KEY_ID}" >&2
 
   # Fetch and import second key if available
@@ -320,6 +322,7 @@ fetch_gcp_secrets() {
     GPG_PRIVATE_KEY_BIS=$(fetch_secret "${token}" \
       "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY}" "${priv_version_2}") || return 1
     GPG_KEY_ID_BIS=$(import_gpg_key "${GPG_PRIVATE_KEY_BIS}") || return 1
+    GPG_PRIVATE_KEY_BIS=""
     echo "Imported second stored private key (version ${priv_version_2}) - key ID: ${GPG_KEY_ID_BIS}" >&2
     has_second_key=true
   else
@@ -462,6 +465,7 @@ if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
 
     GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY}"
     GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}")
+    GPG_PRIVATE_KEY=""
     GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE}"
     GPG_PUBLIC_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY}"
 
@@ -484,6 +488,7 @@ else
 
   # Import test key into GPG keyring
   echo "${GPG_PRIVATE_KEY}" | base64 --decode | gpg --batch --import -- 2> /dev/null
+  GPG_PRIVATE_KEY=""
   echo "Test key imported into GPG keyring." >&2
 fi
 
