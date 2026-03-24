@@ -61,6 +61,11 @@ impl Gas {
         self.milligas_amount
             .expect("Access to gas after exhaustion")
     }
+
+    /// Get the remaining milligas amount, or `None` if gas was exhausted.
+    pub fn milligas_opt(&self) -> Option<u32> {
+        self.milligas_amount
+    }
 }
 
 trait AsGasCost {

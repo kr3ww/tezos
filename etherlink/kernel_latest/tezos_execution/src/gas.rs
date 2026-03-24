@@ -109,8 +109,9 @@ impl TezlinkOperationGas {
     }
 
     /// Resets the internal limit to the current remaining milligas.
+    /// When gas is exhausted, resets to 0.
     fn start_internal(&mut self) {
-        self.limit = self.remaining.milligas();
+        self.limit = self.remaining.milligas_opt().unwrap_or(0);
     }
 
     /// Calculates the amount of milligas consumed by the current operation and resets the gas tracker.
@@ -145,7 +146,10 @@ impl TezlinkOperationGas {
     /// println!("Operation consumed {:?} milligas", consumed);
     /// ```
     pub fn milligas_consumed_by_operation(&mut self) -> Narith {
-        let consumed = self.limit - self.remaining.milligas();
+        // When gas is exhausted (OutOfGas), remaining.milligas() panics.
+        // In that case, the entire limit was consumed.
+        let remaining = self.remaining.milligas_opt().unwrap_or(0);
+        let consumed = self.limit - remaining;
         self.start_internal();
         Narith::from(consumed as u64)
     }
