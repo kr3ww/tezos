@@ -36,8 +36,8 @@ pub struct EthereumHeaders {
     pub timestamp: U256,
     /// Block level.
     pub block_number: U256,
-    /// CRAC-ID from `X-Tezos-CRAC-ID` (present for incoming CRACs).
-    pub crac_id: Option<String>,
+    /// CRAC-ID from `X-Tezos-Crac-Id` (present for incoming CRACs).
+    pub crac_id: Option<tezosx_journal::CracId>,
     /// Source address from `X-Tezos-Source` (present for incoming CRACs).
     pub source: Option<Address>,
 }
@@ -50,7 +50,29 @@ pub fn parse_request_headers(
     headers: &http::HeaderMap,
 ) -> Result<EthereumHeaders, TezosXRuntimeError> {
     let amount_wei = require_tez_as_wei(headers, X_TEZOS_AMOUNT)?;
-    let crac_id = parse_str(headers, X_TEZOS_CRAC_ID)?;
+    let crac_id = parse_str(headers, X_TEZOS_CRAC_ID)?
+        .map(|s| {
+            let parts: Vec<&str> = s.splitn(2, '-').collect();
+            if parts.len() != 2 {
+                return Err(TezosXRuntimeError::HeaderError(format!(
+                    "Invalid {X_TEZOS_CRAC_ID}: expected \"runtime_id-tx_index\", got {s:?}"
+                )));
+            }
+            let runtime_id: u8 = parts[0].parse().map_err(|_| {
+                TezosXRuntimeError::HeaderError(format!(
+                    "Invalid {X_TEZOS_CRAC_ID} runtime_id: {}",
+                    parts[0]
+                ))
+            })?;
+            let tx_index: u32 = parts[1].parse().map_err(|_| {
+                TezosXRuntimeError::HeaderError(format!(
+                    "Invalid {X_TEZOS_CRAC_ID} tx_index: {}",
+                    parts[1]
+                ))
+            })?;
+            Ok(tezosx_journal::CracId::new(runtime_id, tx_index))
+        })
+        .transpose()?;
     let source = match parse_str(headers, X_TEZOS_SOURCE)? {
         Some(s) => Some(Address::from_hex(&s).map_err(|e| {
             TezosXRuntimeError::HeaderError(format!(

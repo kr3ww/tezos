@@ -553,8 +553,8 @@ pub trait CrossRuntimeCall {
         http_request: http::Request<Vec<u8>>,
     ) -> Result<http::Response<Vec<u8>>, CustomPrecompileError>;
 
-    /// Get the CRAC-ID for the current transaction.
-    fn crac_id(&self) -> String;
+    /// Get the CRAC-ID for the current transaction from the journal.
+    fn crac_id(&self) -> Option<tezosx_journal::CracId>;
 }
 
 impl<'a, Host, R: Registry> CrossRuntimeCall for Journal<'a, EtherlinkVMDB<'a, Host, R>>
@@ -608,8 +608,8 @@ where
             })
     }
 
-    fn crac_id(&self) -> String {
-        self.journal.crac_id().to_string()
+    fn crac_id(&self) -> Option<tezosx_journal::CracId> {
+        self.journal.crac_id
     }
 }
 

@@ -705,7 +705,8 @@ impl ChainConfigTrait for EvmChainConfig {
             ),
             TezosXTransaction::Tezos(operation) => {
                 let crac_id = tezosx_journal::CracId::new(0, index);
-                let mut journal = TezosXJournal::new(crac_id);
+                let mut journal = TezosXJournal::new();
+                journal.crac_id = Some(crac_id);
                 apply_tezos_operation(
                     &self.michelson_chain_config.chain_id,
                     block_in_progress,
@@ -1018,7 +1019,7 @@ where
             }
 
             // Extract cross-runtime side effects from the journal.
-            let cross_runtime_effects = extract_cross_runtime_effects(journal);
+            let cross_runtime_effects = extract_cross_runtime_effects(journal)?;
 
             Ok(crate::apply::ExecutionResult::Valid(
                 RuntimeExecutionInfo::Tezos {
@@ -1207,7 +1208,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
             }
             TezosXTransaction::Tezos(operation) => {
                 let crac_id = tezosx_journal::CracId::new(0, index);
-                let mut journal = TezosXJournal::new(crac_id);
+                let mut journal = TezosXJournal::new();
+                journal.crac_id = Some(crac_id);
                 apply_tezos_operation(
                     &self.chain_id,
                     block_in_progress,

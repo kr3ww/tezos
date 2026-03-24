@@ -162,14 +162,9 @@ where
 
     // Verify CRAC-ID from incoming header (debug/consistency check).
     if let Some(crac_id) = hdrs.crac_id {
-        journal
-            .verify_crac_id(&crac_id)
-            .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
+        journal.crac_id = Some(crac_id);
     }
-    // Save transaction info for building the fake EVM transaction.
-    // set_crac_tx_info is only called once subsequent calls in the same CRAC execution will
-    // result in an error.
-    if !journal.evm.has_crac_data() {
+    if hdrs.source.is_some() {
         journal
             .evm
             .set_crac_tx_info(tezosx_journal::CracTransactionInfo {

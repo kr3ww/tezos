@@ -1023,7 +1023,8 @@ mod test {
         let caller = Address::from(&[1; 20]);
         let destination = Address::from(&[2; 20]);
         let registry = Registry::new();
-        let mut journal = TezosXJournal::default();
+        let mut journal = TezosXJournal::new();
+        journal.crac_id = Some(tezosx_journal::CracId::new(1, 0));
         let alias = registry
             .generate_alias(
                 &mut host,
@@ -1062,7 +1063,8 @@ mod test {
         .abi_encode();
 
         let registry = Registry::new();
-        let mut journal = TezosXJournal::default();
+        let mut journal = TezosXJournal::new();
+        journal.crac_id = Some(tezosx_journal::CracId::new(1, 0));
         let execution_result = run_transaction(
             &mut host,
             &registry,
@@ -2985,7 +2987,8 @@ mod test {
 
         // Create the Ethereum alias for this native address
         let registry = Registry::new();
-        let mut journal = TezosXJournal::default();
+        let mut journal = TezosXJournal::new();
+        journal.crac_id = Some(tezosx_journal::CracId::new(1, 0));
         let alias_bytes = registry
             .generate_alias(
                 &mut host,
@@ -3067,7 +3070,8 @@ mod test {
 
         // Create the Ethereum alias - this should forward the pre-existing balance
         let registry = Registry::new();
-        let mut journal = TezosXJournal::default();
+        let mut journal = TezosXJournal::new();
+        journal.crac_id = Some(tezosx_journal::CracId::new(1, 0));
         let alias_bytes = registry
             .generate_alias(
                 &mut host,
@@ -3118,7 +3122,8 @@ mod test {
 
         // Create the Ethereum alias for this native address
         let registry = Registry::new();
-        let mut journal = TezosXJournal::default();
+        let mut journal = TezosXJournal::new();
+        journal.crac_id = Some(tezosx_journal::CracId::new(1, 0));
         let alias_bytes = registry
             .generate_alias(
                 &mut host,
