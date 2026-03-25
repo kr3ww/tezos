@@ -125,7 +125,9 @@ where
     // This is required for implicit account transfers where the Michelson VM
     // checks that param == Unit.
     let value = if body.is_empty() {
-        mir::ast::micheline::Micheline::from(()).encode()
+        mir::ast::micheline::Micheline::from(())
+            .encode()
+            .map_err(|e| TezosXRuntimeError::Custom(format!("Failed to encode Unit: {e}")))?
     } else {
         body
     };
@@ -225,7 +227,11 @@ impl RuntimeInterface for TezosRuntime {
                 "Failed to decode forwarder code from hex: {e}"
             ))
         })?;
-        let storage = alias_forwarder::forwarder_storage(&native_address_str);
+        let storage = alias_forwarder::forwarder_storage(&native_address_str).map_err(|e| {
+            TezosXRuntimeError::Custom(format!(
+                "Failed to encode forwarder storage: {e}"
+            ))
+        })?;
 
         account.init(host, &code, &storage).map_err(|e| {
             TezosXRuntimeError::Custom(format!(
@@ -557,7 +563,8 @@ mod tests {
         let storage = account.storage(&host).unwrap();
         let expected = alias_forwarder::forwarder_storage(
             "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef",
-        );
+        )
+        .unwrap();
         assert_eq!(storage, expected);
     }
 
@@ -674,7 +681,8 @@ mod tests {
         let storage = account.storage(&host).unwrap();
         let expected = alias_forwarder::forwarder_storage(
             "0x2e2ac8699ad02e710951ea0f56b892ed36916cd5",
-        );
+        )
+        .unwrap();
         assert_eq!(storage, expected);
     }
 }
