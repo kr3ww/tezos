@@ -25,7 +25,7 @@ use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
 use crate::context::{CtxTrait, TypecheckingCtx};
-use crate::gas::{interpret_cost, OutOfGas};
+use crate::gas::{interpret_cost, CompareError, OutOfGas};
 use crate::interpreter::interpret_cost::SigCostError;
 use crate::irrefutable_match::irrefutable_match;
 use crate::lexer::Prim;
@@ -66,6 +66,9 @@ pub enum InterpretError<'a> {
     /// Error when typechecking unserialized data
     #[error(transparent)]
     TcError(#[from] TcError),
+    /// Values were not comparable when a comparison was required.
+    #[error("comparison failed")]
+    ComparisonFailed,
 }
 
 impl<'a> From<SigCostError> for InterpretError<'a> {
@@ -73,6 +76,15 @@ impl<'a> From<SigCostError> for InterpretError<'a> {
         match e {
             SigCostError::Crypto(err) => err.into(),
             SigCostError::OutOfGas(err) => err.into(),
+        }
+    }
+}
+
+impl<'a> From<CompareError> for InterpretError<'a> {
+    fn from(e: CompareError) -> Self {
+        match e {
+            CompareError::OutOfGas(err) => err.into(),
+            CompareError::Incomparable => InterpretError::ComparisonFailed,
         }
     }
 }
