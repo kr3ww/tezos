@@ -39,12 +39,11 @@ impl Gas {
 
     /// Try to consume the specified milligas `cost`. If not enough gas left,
     /// return [OutOfGas], and mark gas as exhausted.
-    ///
-    /// # Panics
-    ///
-    /// If gas was previously exhausted.
     pub fn consume(&mut self, cost: u32) -> Result<(), OutOfGas> {
-        self.milligas_amount = self.milligas().checked_sub(cost);
+        let Some(remaining) = self.milligas_amount else {
+            return Err(OutOfGas);
+        };
+        self.milligas_amount = remaining.checked_sub(cost);
         if self.milligas_amount.is_none() {
             Err(OutOfGas)
         } else {
@@ -53,13 +52,8 @@ impl Gas {
     }
 
     /// Get the remaining milligas amount.
-    ///
-    /// # Panics
-    ///
-    /// If gas was previously exhausted.
     pub fn milligas(&self) -> u32 {
-        self.milligas_amount
-            .expect("Access to gas after exhaustion")
+        self.milligas_amount.unwrap_or(0)
     }
 }
 
@@ -993,12 +987,12 @@ mod test {
     }
 
     #[test]
-    #[should_panic(expected = "Access to gas after exhaustion")]
-    fn gas_exhaustion_panic() {
+    fn gas_exhaustion_no_panic() {
         let mut gas = Gas::new(100);
         assert_eq!(gas.consume(1000), Err(OutOfGas));
 
-        let _ = gas.consume(1000); // panics
+        // Accessing gas after exhaustion should not panic.
+        assert_eq!(gas.consume(1000), Err(OutOfGas));
     }
 
     #[test]
