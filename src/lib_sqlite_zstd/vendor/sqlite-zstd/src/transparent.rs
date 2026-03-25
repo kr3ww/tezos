@@ -928,6 +928,9 @@ fn get_or_train_dict(
         None => {
             let dict_target_size = (todo.total_bytes as f32 * config.dict_size_ratio) as i64;
 
+            // Skip if not enough data to train a meaningful dictionary.
+            // With default ratio=0.01 and min=5KB, this skips when
+            // total_bytes < 500KB.
             if dict_target_size < config.min_dict_size_bytes_for_training {
                 log::debug!(
                     "Dictionary for group '{}' would be smaller than minimum ({} * {:.3} = {} < {}), ignoring",
@@ -939,8 +942,15 @@ fn get_or_train_dict(
                 );
                 return Ok(TrainDictReturn::Skip);
             }
-            let target_samples = (dict_target_size as f32 * config.train_dict_samples_ratio
-                / avg_sample_bytes as f32) as i64; // use roughly 100x the size of the dictionary as data
+            // Cap dict target size: diminishing returns past ~100KB, and large
+            // dicts use more memory per connection for the encoder/decoder.
+            let dict_target_size = dict_target_size.min(100_000);
+
+            // Decouple training sample count from dict target size.
+            // Use 1% of estimated rows, clamped between 10K and a memory-based
+            // cap (500MB / avg_row_size).
+            let mem_cap = 500_000_000 / avg_sample_bytes.max(1); // ~500MB of training data
+            let target_samples = (todo.count / 100).max(10_000).min(mem_cap);
 
             log::debug!(
                 "Training dict for key {} of max size {}",
@@ -948,12 +958,12 @@ fn get_or_train_dict(
                 pretty_bytes(dict_target_size)
             );
             let dict_id = db.query_row(&format!(
-                "select zstd_train_dict_and_save({datacol}, ?, ?, ?) as dictid from {tbl} where {dictcol} is null and ? = ({chooser})",
+                "select zstd_train_dict_and_save({datacol}, ?, ?, ?) as dictid from (select {datacol} from {tbl} where {dictcol} is null and ? = ({chooser}) limit ?)",
                 datacol=esc_names.data_colname,
                 tbl=esc_names.compressed_tablename,
                 dictcol=esc_names.dict_colname,
                 chooser=config.dict_chooser
-            ), params![dict_target_size, target_samples, dict_choice, dict_choice], |row| row.get("dictid"))?;
+            ), params![dict_target_size, target_samples, dict_choice, dict_choice, target_samples], |row| row.get("dictid"))?;
             TrainDictReturn::Done { dict_id }
         }
     })
