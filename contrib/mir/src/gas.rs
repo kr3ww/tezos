@@ -93,21 +93,27 @@ trait Log2i {
     /// &c
     ///
     /// `log2i(0)` is not well-defined, and likely is a logic error, hence the
-    /// function will panic on `0`.
-    fn log2i(self) -> u32;
+    /// function returns [OutOfGas] on `0`.
+    fn log2i(self) -> Result<u32, OutOfGas>;
 }
 
 impl Log2i for usize {
-    fn log2i(self) -> u32 {
-        assert!(self != 0);
-        self.next_power_of_two().trailing_zeros()
+    fn log2i(self) -> Result<u32, OutOfGas> {
+        if self == 0 {
+            Err(OutOfGas)
+        } else {
+            Ok(self.next_power_of_two().trailing_zeros())
+        }
     }
 }
 
 impl Log2i for u64 {
-    fn log2i(self) -> u32 {
-        assert!(self != 0);
-        self.next_power_of_two().trailing_zeros()
+    fn log2i(self) -> Result<u32, OutOfGas> {
+        if self == 0 {
+            Err(OutOfGas)
+        } else {
+            Ok(self.next_power_of_two().trailing_zeros())
+        }
     }
 }
 
@@ -210,7 +216,7 @@ pub mod tc_cost {
         // to avoid log2(0) it's more practical to compute log2(n + 1)
         let n = Checked::from(sz);
         let key_size = Checked::from(key_size);
-        let log2n = (n + 1).ok_or(OutOfGas)?.log2i() as usize;
+        let log2n = (n + 1).ok_or(OutOfGas)?.log2i()? as usize;
         (80 * n + key_size * n * log2n).as_gas_cost()
     }
 
@@ -218,7 +224,7 @@ pub mod tc_cost {
         // Similar to `construct_map`, only the coefficient differs
         let n = Checked::from(sz);
         let key_size = Checked::from(val_size);
-        let log2n = (n + 1).ok_or(OutOfGas)?.log2i() as usize;
+        let log2n = (n + 1).ok_or(OutOfGas)?.log2i()? as usize;
         (130 * n + key_size * n * log2n).as_gas_cost()
     }
 
@@ -542,7 +548,7 @@ pub mod interpret_cost {
         let v0 = if a.is_zero() {
             Checked::from(0)
         } else {
-            a * (a.ok_or(OutOfGas)?.log2i() as u64)
+            a * (a.ok_or(OutOfGas)?.log2i()? as u64)
         };
         (55 + (v0 >> 1) + (v0 >> 2) + (v0 >> 4)).as_gas_cost()
     }
@@ -716,7 +722,7 @@ pub mod interpret_cost {
         // exactly one comparison.
         let map_size = Checked::from(map_size);
         let compare_cost = compare(k, k)?;
-        let size_log = (map_size + 1).ok_or(OutOfGas)?.log2i();
+        let size_log = (map_size + 1).ok_or(OutOfGas)?.log2i()?;
         let lookup_cost = Checked::from(compare_cost) * size_log;
         (80 + lookup_cost).as_gas_cost()
     }
@@ -724,7 +730,7 @@ pub mod interpret_cost {
     pub fn set_mem(k: &TypedValue, map_size: usize) -> Result<u32, OutOfGas> {
         // NB: same considerations as for map_get
         let compare_cost = compare(k, k)?;
-        let size_log = (Checked::from(map_size) + 1).ok_or(OutOfGas)?.log2i();
+        let size_log = (Checked::from(map_size) + 1).ok_or(OutOfGas)?.log2i()?;
         let lookup_cost = Checked::from(compare_cost) * size_log;
         (115 + lookup_cost).as_gas_cost()
     }
@@ -733,7 +739,7 @@ pub mod interpret_cost {
         // NB: same considerations as for map_get
         let map_size = Checked::from(map_size);
         let compare_cost = compare(k, k)?;
-        let size_log = (map_size + 1).ok_or(OutOfGas)?.log2i();
+        let size_log = (map_size + 1).ok_or(OutOfGas)?.log2i()?;
         let lookup_cost = Checked::from(compare_cost) * size_log;
         // NB: 2 factor copied from Tezos protocol, in principle it should
         // reflect update vs get overhead.
@@ -743,7 +749,7 @@ pub mod interpret_cost {
     pub fn set_update(k: &TypedValue, map_size: usize) -> Result<u32, OutOfGas> {
         // NB: same considerations as for map_update
         let compare_cost = compare(k, k)?;
-        let size_log = (Checked::from(map_size) + 1).ok_or(OutOfGas)?.log2i();
+        let size_log = (Checked::from(map_size) + 1).ok_or(OutOfGas)?.log2i()?;
         let lookup_cost = Checked::from(compare_cost) * size_log;
         // coefficient larger than in case of Map looks suspicious, something
         // to benchmark later
@@ -753,7 +759,7 @@ pub mod interpret_cost {
     pub fn map_get_and_update(k: &TypedValue, map_size: usize) -> Result<u32, OutOfGas> {
         // NB: same considerations as for map_get
         let compare_cost = compare(k, k)?;
-        let size_log = (Checked::from(map_size) + 1).ok_or(OutOfGas)?.log2i();
+        let size_log = (Checked::from(map_size) + 1).ok_or(OutOfGas)?.log2i()?;
         let lookup_cost = Checked::from(compare_cost) * size_log;
         // NB: 3 factor copied from Tezos protocol, in principle it should
         // reflect update vs get overhead, but it seems like an overestimation,
@@ -1004,34 +1010,32 @@ mod test {
 
     #[test]
     fn log2i_test() {
-        assert_eq!(1usize.log2i(), 0);
-        assert_eq!(2usize.log2i(), 1);
-        assert_eq!(3usize.log2i(), 2);
-        assert_eq!(4usize.log2i(), 2);
-        assert_eq!(5usize.log2i(), 3);
-        assert_eq!(70_000usize.log2i(), 17);
-        assert_eq!(100_000usize.log2i(), 17);
-        assert_eq!(300_000usize.log2i(), 19);
+        assert_eq!(1usize.log2i(), Ok(0));
+        assert_eq!(2usize.log2i(), Ok(1));
+        assert_eq!(3usize.log2i(), Ok(2));
+        assert_eq!(4usize.log2i(), Ok(2));
+        assert_eq!(5usize.log2i(), Ok(3));
+        assert_eq!(70_000usize.log2i(), Ok(17));
+        assert_eq!(100_000usize.log2i(), Ok(17));
+        assert_eq!(300_000usize.log2i(), Ok(19));
 
-        assert_eq!(1u64.log2i(), 0);
-        assert_eq!(2u64.log2i(), 1);
-        assert_eq!(3u64.log2i(), 2);
-        assert_eq!(4u64.log2i(), 2);
-        assert_eq!(5u64.log2i(), 3);
-        assert_eq!(70_000u64.log2i(), 17);
-        assert_eq!(100_000u64.log2i(), 17);
-        assert_eq!(300_000u64.log2i(), 19);
+        assert_eq!(1u64.log2i(), Ok(0));
+        assert_eq!(2u64.log2i(), Ok(1));
+        assert_eq!(3u64.log2i(), Ok(2));
+        assert_eq!(4u64.log2i(), Ok(2));
+        assert_eq!(5u64.log2i(), Ok(3));
+        assert_eq!(70_000u64.log2i(), Ok(17));
+        assert_eq!(100_000u64.log2i(), Ok(17));
+        assert_eq!(300_000u64.log2i(), Ok(19));
     }
 
     #[test]
-    #[should_panic(expected = "assertion failed: self != 0")]
-    fn log2i_test_panic_usize() {
-        0usize.log2i();
+    fn log2i_zero_usize() {
+        assert_eq!(0usize.log2i(), Err(OutOfGas));
     }
 
     #[test]
-    #[should_panic(expected = "assertion failed: self != 0")]
-    fn log2i_test_panic_u64() {
-        0u64.log2i();
+    fn log2i_zero_u64() {
+        assert_eq!(0u64.log2i(), Err(OutOfGas));
     }
 }
