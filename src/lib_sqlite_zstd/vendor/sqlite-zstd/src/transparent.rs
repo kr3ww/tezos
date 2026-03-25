@@ -717,26 +717,50 @@ fn maintenance_for_config(
 ) -> anyhow::Result<MaintRet> {
     let esc_names = EscapedNames::from(&config);
 
-    let todos = db
-        .prepare(&format!(
-            "select
-            ({chooser}) as dict_choice,
-            count(*) as count,
-            sum(length(cast({datacol} as blob))) as total_bytes
-        from {tbl} where {dictcol} is null group by dict_choice",
-            tbl = esc_names.compressed_tablename,
-            dictcol = esc_names.dict_colname,
-            datacol = esc_names.data_colname,
-            chooser = config.dict_chooser
-        ))?
-        .query_map(params![], |row| {
-            Ok(TodoInfo {
-                dict_choice: row.get("dict_choice")?,
-                count: row.get("count")?,
-                total_bytes: row.get("total_bytes")?,
+    // Use a two-step approach to avoid a full SUM(LENGTH(...)) scan on large
+    // tables.  First, get the group keys and row counts (cheap — only reads the
+    // index on the dict column).  Then estimate total_bytes from a small sample.
+    let todos = {
+        // Step 1: cheap count per group
+        let groups: Vec<(Option<String>, i64)> = db
+            .prepare(&format!(
+                "select ({chooser}) as dict_choice, count(*) as count \
+                 from {tbl} where {dictcol} is null group by dict_choice",
+                tbl = esc_names.compressed_tablename,
+                dictcol = esc_names.dict_colname,
+                chooser = config.dict_chooser
+            ))?
+            .query_map(params![], |row| Ok((row.get("dict_choice")?, row.get("count")?)))?
+            .collect::<Result<Vec<_>, _>>()?;
+
+        // Step 2: estimate avg row size from a sample (up to 1000 rows).
+        // LENGTH is computed inside the subquery on the CAST'd blob so it
+        // sees the full byte length (TEXT LENGTH stops at \0 bytes).
+        let (sample_sum, sample_count): (i64, i64) = db
+            .query_row(
+                &format!(
+                    "select coalesce(sum(len), 0), count(*) \
+                     from (select length(cast({datacol} as blob)) as len \
+                     from {tbl} where {dictcol} is null limit 1000)",
+                    tbl = esc_names.compressed_tablename,
+                    dictcol = esc_names.dict_colname,
+                    datacol = esc_names.data_colname,
+                ),
+                params![],
+                |row| Ok((row.get(0)?, row.get(1)?)),
+            )
+            .unwrap_or((0, 0));
+        let sample_avg = if sample_count > 0 { sample_sum / sample_count } else { 0 };
+
+        groups
+            .into_iter()
+            .map(|(dict_choice, count)| TodoInfo {
+                dict_choice,
+                total_bytes: count * sample_avg.max(1),
+                count,
             })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
+            .collect::<Vec<_>>()
+    };
 
     let total_bytes_to_compress: i64 = todos
         .iter()
@@ -797,14 +821,10 @@ fn maintenance_for_todo(
         pretty_bytes(todo.total_bytes)
     );
 
-    let (dict_id, dict_is_new) =
-        match get_or_train_dict(db, config, todo, esc_names).context("getting dict")? {
-            TrainDictReturn::Skip => return Ok(0),
-            TrainDictReturn::Done {
-                dict_id,
-                dict_is_new,
-            } => (dict_id, dict_is_new),
-        };
+    let dict_id = match get_or_train_dict(db, config, todo, esc_names).context("getting dict")? {
+        TrainDictReturn::Skip => return Ok(0),
+        TrainDictReturn::Done { dict_id, .. } => dict_id,
+    };
 
     let mut total_updated: i64 = 0;
     let mut chunk_size = config.incremental_compression_step_bytes / avg_sample_bytes;
@@ -864,34 +884,12 @@ fn maintenance_for_todo(
         }
     }
 
-    let (total_size_after, total_count_after): (i64, i64) = db.query_row(
-        &format!(
-            "select sum(length(cast({datacol} as blob))), count(*) from {tbl} where {dictcol} = ?",
-            tbl = esc_names.compressed_tablename,
-            datacol = esc_names.data_colname,
-            dictcol = esc_names.dict_colname
-        ),
-        params![dict_id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    if dict_is_new {
-        log::info!(
-            "Compressed {} rows with dict_choice={} (dict_id={}). Total size of entries before: {}, afterwards: {}, (average: before={}, after={})",
-            total_updated,
-            dict_choice,
-            dict_id,
-            pretty_bytes(todo.total_bytes),
-            pretty_bytes(total_size_after),
-            pretty_bytes(avg_sample_bytes),
-            pretty_bytes(total_size_after / total_count_after),
-        );
-    }
     Ok(total_updated)
 }
 
 enum TrainDictReturn {
     Skip,
-    Done { dict_id: i32, dict_is_new: bool },
+    Done { dict_id: i32 },
 }
 fn get_or_train_dict(
     db: &Connection,
@@ -907,10 +905,7 @@ fn get_or_train_dict(
         Some(e) => e,
     };
     if dict_choice == "[nodict]" {
-        return Ok(TrainDictReturn::Done {
-            dict_id: -1,
-            dict_is_new: false,
-        });
+        return Ok(TrainDictReturn::Done { dict_id: -1 });
     }
 
     let avg_sample_bytes = todo.total_bytes / todo.count;
@@ -928,10 +923,7 @@ fn get_or_train_dict(
                 dict_id,
                 dict_choice
             );
-            TrainDictReturn::Done {
-                dict_id,
-                dict_is_new: false,
-            }
+            TrainDictReturn::Done { dict_id }
         }
         None => {
             let dict_target_size = (todo.total_bytes as f32 * config.dict_size_ratio) as i64;
@@ -962,10 +954,7 @@ fn get_or_train_dict(
                 dictcol=esc_names.dict_colname,
                 chooser=config.dict_chooser
             ), params![dict_target_size, target_samples, dict_choice, dict_choice], |row| row.get("dictid"))?;
-            TrainDictReturn::Done {
-                dict_id,
-                dict_is_new: true,
-            }
+            TrainDictReturn::Done { dict_id }
         }
     })
 }
