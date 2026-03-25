@@ -26,6 +26,7 @@ type error +=
   | Missing_vote_on_startup
   | No_dal_node_endpoint
   | Incompatible_dal_options
+  | Incompatible_keep_alive_and_extra_nodes
 
 let () =
   Error_monad.register_error_kind
@@ -273,4 +274,19 @@ let () =
          do not pass '--without-dal' option.")
     Data_encoding.unit
     (function Incompatible_dal_options -> Some () | _ -> None)
-    (fun () -> Incompatible_dal_options)
+    (fun () -> Incompatible_dal_options) ;
+  register_error_kind
+    `Permanent
+    ~id:"Client_commands.incompatible_keep_alive_and_extra_nodes"
+    ~title:"Incompatible keep-alive and extra-node options"
+    ~description:"'--keep-alive' and '--extra-node' are incompatible."
+    ~pp:(fun ppf () ->
+      Format.fprintf
+        ppf
+        "The '--keep-alive' and '--extra-node' options are incompatible. When \
+         using '--extra-node', the baker will automatically attempt failover \
+         to backup nodes. If all connected nodes become unreachable, the baker \
+         will shutdown.")
+    Data_encoding.unit
+    (function Incompatible_keep_alive_and_extra_nodes -> Some () | _ -> None)
+    (fun () -> Incompatible_keep_alive_and_extra_nodes)
