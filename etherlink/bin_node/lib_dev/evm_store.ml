@@ -191,6 +191,8 @@ module Q = struct
       ~decode:(fun x -> Ok (Qty Z.(of_bits x)))
       string
 
+  (* WARNING: uses [octets] — SELECT queries must use
+     [CAST(payload AS BLOB)] to support old TEXT rows. *)
   let payload =
     custom
       ~encode:(fun payload ->
@@ -203,7 +205,7 @@ module Q = struct
         @@ Data_encoding.Binary.of_string_opt
              Blueprint_types.payload_encoding
              bytes)
-      string
+      octets
 
   let context_hash =
     custom
@@ -260,6 +262,8 @@ module Q = struct
         Ok (Block_hash (Hex hash)))
       string
 
+  (* WARNING: uses [octets] — SELECT queries must use
+     [CAST(block AS BLOB)] to support old TEXT rows. *)
   let block =
     custom
       ~encode:(fun payload ->
@@ -287,13 +291,15 @@ module Q = struct
                Data_encoding.Binary.of_string
                  Legacy_encodings.block_encoding
                  bytes)))
-      string
+      octets
 
+  (* WARNING: uses [octets] — SELECT queries must use
+     [CAST(tez_block AS BLOB)] to support old TEXT rows. *)
   let tezos_block =
     custom
       ~encode:L2_types.Tezos_block.encode_block_for_store
       ~decode:L2_types.Tezos_block.decode_block_for_store
-      string
+      octets
 
   let timestamp =
     custom
@@ -318,6 +324,8 @@ module Q = struct
         Ok Evm_events.Sequencer_upgrade.{sequencer; pool_address; timestamp})
       (t3 public_key address timestamp)
 
+  (* WARNING: uses [octets] — SELECT queries must use
+     [CAST(payload AS BLOB)] to support old TEXT rows. *)
   let delayed_transaction =
     custom
       ~encode:(fun payload ->
@@ -330,7 +338,7 @@ module Q = struct
         @@ Data_encoding.Binary.of_string_opt
              Evm_events.Delayed_transaction.encoding
              bytes)
-      string
+      octets
 
   let smart_rollup_address =
     custom
@@ -387,103 +395,6 @@ module Q = struct
     @@ proj timestamp (fun k -> k.sequencer_upgrade.timestamp)
     @@ proj_end
 
-  let table_exists =
-    (string ->! bool)
-    @@ {|
-    SELECT EXISTS (
-      SELECT name FROM sqlite_master
-      WHERE type='table'
-        AND name=?
-    )|}
-
-  module Schemas = struct
-    let get_all =
-      (unit ->* string)
-      @@ {|SELECT sql FROM sqlite_schema WHERE name
-           NOT LIKE 'sqlite_%' AND name != 'migrations'|}
-  end
-
-  module Migrations = struct
-    let create_table =
-      (unit ->. unit)
-      @@ {|
-      CREATE TABLE migrations (
-        id SERIAL PRIMARY KEY,
-        name TEXT
-      )|}
-
-    let current_migration =
-      (unit ->? int) @@ {|SELECT id FROM migrations ORDER BY id DESC LIMIT 1|}
-
-    let register_migration =
-      (t2 int string ->. unit)
-      @@ {|
-      INSERT INTO migrations (id, name) VALUES (?, ?)
-      |}
-
-    (*
-      To introduce a new migration
-
-        - Create a .sql file led by the next migration number [N = version + 1]
-          (with leading 0s) followed by the name of the migration (e.g.
-          [005_create_blueprints_table.sql])
-        - Run [etherlink/scripts/check_evm_store_migrations.sh promote]
-        - Increment [version]
-        - Regenerate the schemas, using [[
-              dune exec -- etherlink/tezt/tests/main.exe --file evm_sequencer.ml \
-                evm store schemas regression --reset-regressions
-          ]]
-
-      You can review the result at
-      [etherlink/tezt/tests/expected/evm_sequencer.ml/EVM Node- debug print store schemas.out].
-    *)
-    let version = 24
-
-    let all : Evm_node_migrations.migration list =
-      Evm_node_migrations.migrations version
-  end
-
-  (* Specific module for Tezlink migration, should NEVER be used for an Etherlink evm_node*)
-  module Tezlink_migration = struct
-    let create_table =
-      (unit ->. unit)
-      @@ {|
-      CREATE TABLE tezlink_migrations (
-        id SERIAL PRIMARY KEY,
-        name TEXT
-      )|}
-
-    let current_migration =
-      (unit ->? int)
-      @@ {|SELECT id FROM tezlink_migrations ORDER BY id DESC LIMIT 1|}
-
-    let register_migration =
-      (t2 int string ->. unit)
-      @@ {|
-      INSERT INTO tezlink_migrations (id, name) VALUES (?, ?)
-      |}
-
-    (*
-      To introduce a new migration
-        - Create a .sql file in tezlink_migrations led by the next migration number
-          [N = version + 1] (with leading 0s) followed by the name of the migration
-          (e.g. 000_tezlink_add_version.sql])
-        - Run [etherlink/scripts/check_evm_store_migrations.sh promote]
-        - Increment [version]
-        - Regenerate the schemas, using [[
-              dune exec -- etherlink/tezt/tests/main.exe --file evm_sequencer.ml \
-                evm store schemas regression --reset-regressions
-          ]]
-
-      You can review the result at
-      [etherlink/tezt/tests/expected/evm_sequencer.ml/EVM Node- debug print store schemas.out].
-    *)
-    let version = 0
-
-    let all : Evm_node_migrations.migration list =
-      Tezlink_node_migrations.tezlink_migrations version
-  end
-
   module Blueprints = struct
     let table = "blueprints" (* For opentelemetry *)
 
@@ -491,13 +402,15 @@ module Q = struct
       (t3 level timestamp payload ->. unit) ~name:__FUNCTION__ ~table
       @@ {eos|INSERT INTO blueprints (id, timestamp, payload) VALUES (?, ?, ?)|eos}
 
+    (* See {Note cast} *)
     let select =
       (level ->? t2 payload timestamp) ~name:__FUNCTION__ ~table
-      @@ {eos|SELECT payload, timestamp FROM blueprints WHERE id = ?|eos}
+      @@ {eos|SELECT CAST(payload AS BLOB), timestamp FROM blueprints WHERE id = ?|eos}
 
+    (* See {Note cast} *)
     let select_range =
       (t2 level level ->* t2 level payload) ~name:__FUNCTION__ ~table
-      @@ {|SELECT id, payload FROM blueprints
+      @@ {|SELECT id, CAST(payload AS BLOB) FROM blueprints
            WHERE ? <= id AND id <= ?
            ORDER BY id ASC|}
 
@@ -654,13 +567,15 @@ module Q = struct
         ~table
       @@ {|INSERT INTO delayed_transactions (injected_before, hash, payload) VALUES (?, ?, ?)|}
 
+    (* See {Note cast} *)
     let select_at_level =
       (level ->* delayed_transaction) ~name:__FUNCTION__ ~table
-      @@ {|SELECT payload FROM delayed_transactions WHERE ? = injected_before|}
+      @@ {|SELECT CAST(payload AS BLOB) FROM delayed_transactions WHERE ? = injected_before|}
 
+    (* See {Note cast} *)
     let select_at_hash =
       (root_hash ->? delayed_transaction) ~name:__FUNCTION__ ~table
-      @@ {|SELECT payload FROM delayed_transactions WHERE ? = hash|}
+      @@ {|SELECT CAST(payload AS BLOB) FROM delayed_transactions WHERE ? = hash|}
 
     let clear_after =
       (level ->. unit) ~name:__FUNCTION__ ~table
@@ -789,6 +704,8 @@ DO UPDATE SET value = excluded.value
        database storing receipts with [Transaction_info.receipt_fields_encoding]
        to work. If it is ever changed, the SQLite extension will also need to be
        adapted. *)
+    (* WARNING: uses [octets] — SELECT queries must use
+       [CAST(receipt_fields AS BLOB)] to support old TEXT rows. *)
     let receipt_fields =
       custom
         ~encode:(fun payload ->
@@ -801,8 +718,10 @@ DO UPDATE SET value = excluded.value
           @@ Data_encoding.Binary.of_string_opt
                Transaction_info.receipt_fields_encoding
                bytes)
-        string
+        octets
 
+    (* WARNING: uses [octets] — SELECT queries must use
+       [CAST(object_fields AS BLOB)] to support old TEXT rows. *)
     let object_fields =
       custom
         ~encode:(fun payload ->
@@ -815,7 +734,7 @@ DO UPDATE SET value = excluded.value
           @@ Data_encoding.Binary.of_string_opt
                Transaction_info.object_fields_encoding
                bytes)
-        string
+        octets
 
     let insert =
       (t8
@@ -846,7 +765,8 @@ DO UPDATE SET value = excluded.value
             receipt_fields)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT block_hash, block_number, index_, hash, from_, to_, receipt_fields FROM transactions WHERE hash = ?|eos}
+      (* See {Note cast} *)
+      @@ {eos|SELECT block_hash, block_number, index_, hash, from_, to_, CAST(receipt_fields AS BLOB) FROM transactions WHERE hash = ?|eos}
 
     let select_receipts_from_block_number =
       (level
@@ -859,7 +779,8 @@ DO UPDATE SET value = excluded.value
             receipt_fields)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT block_hash, index_, hash, from_, to_, receipt_fields FROM transactions WHERE block_number = ? ORDER BY index_ DESC|eos}
+      (* See {Note cast} *)
+      @@ {eos|SELECT block_hash, index_, hash, from_, to_, CAST(receipt_fields AS BLOB) FROM transactions WHERE block_number = ? ORDER BY index_ DESC|eos}
 
     let select_receipts_from_block_range =
       (t3 level level (option octets)
@@ -872,7 +793,8 @@ DO UPDATE SET value = excluded.value
             receipt_fields)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT block_hash, index_, hash, from_, to_, receipt_fields FROM transactions
+      (* See {Note cast} *)
+      @@ {eos|SELECT block_hash, index_, hash, from_, to_, CAST(receipt_fields AS BLOB) FROM transactions
               WHERE $1 <= block_number AND block_number < $2
               AND ($3 IS NULL OR
                    receipt_contains_bloom_filter(receipt_fields, $3))
@@ -890,13 +812,15 @@ DO UPDATE SET value = excluded.value
             object_fields)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT block_hash, block_number, index_, hash, from_, to_, object_fields FROM transactions WHERE hash = ?|eos}
+      (* See {Note cast} *)
+      @@ {eos|SELECT block_hash, block_number, index_, hash, from_, to_, CAST(object_fields AS BLOB) FROM transactions WHERE hash = ?|eos}
 
     let select_objects_from_block_number =
       (level ->* t5 quantity root_hash address (option address) object_fields)
         ~name:__FUNCTION__
         ~table
-      @@ {eos|SELECT index_, hash, from_, to_, object_fields FROM transactions WHERE block_number = ?|eos}
+      (* See {Note cast} *)
+      @@ {eos|SELECT index_, hash, from_, to_, CAST(object_fields AS BLOB) FROM transactions WHERE block_number = ?|eos}
 
     let clear_after =
       (level ->. unit) ~name:__FUNCTION__ ~table
@@ -933,21 +857,25 @@ DO UPDATE SET value = excluded.value
       (t3 level block_hash tezos_block ->. unit) ~name:__FUNCTION__ ~table
       @@ {eos|INSERT INTO blocks (level, hash, block) VALUES (?, ?, ?)|eos}
 
+    (* See {Note cast} *)
     let select_with_level =
       (level ->? block) ~name:__FUNCTION__ ~table
-      @@ {eos|SELECT block FROM blocks WHERE level = ?|eos}
+      @@ {eos|SELECT CAST(block AS BLOB) FROM blocks WHERE level = ?|eos}
 
+    (* See {Note cast} *)
     let tez_select_with_level =
       (level ->? tezos_block) ~name:__FUNCTION__ ~table
-      @@ {eos|SELECT block FROM blocks WHERE level = ?|eos}
+      @@ {eos|SELECT CAST(block AS BLOB) FROM blocks WHERE level = ?|eos}
 
+    (* See {Note cast} *)
     let tezosx_select_tez_block_with_level =
       (level ->? tezos_block) ~name:__FUNCTION__ ~table
-      @@ {eos|SELECT tez_block FROM blocks WHERE level = ?|eos}
+      @@ {eos|SELECT CAST(tez_block AS BLOB) FROM blocks WHERE level = ?|eos}
 
+    (* See {Note cast} *)
     let select_with_hash =
       (block_hash ->? block) ~name:__FUNCTION__ ~table
-      @@ {eos|SELECT block FROM blocks WHERE hash = ?|eos}
+      @@ {eos|SELECT CAST(block AS BLOB) FROM blocks WHERE hash = ?|eos}
 
     let select_hash_of_number =
       (level ->? block_hash) ~name:__FUNCTION__ ~table
@@ -1030,87 +958,40 @@ DO UPDATE SET value = excluded.value
   end
 end
 
-module Schemas = struct
-  let get_all store =
-    with_connection store @@ fun conn ->
-    Db.collect_list conn Q.Schemas.get_all ()
-end
+(*
+  To introduce a new migration
 
-module Migrations = struct
-  let create_table store =
-    with_connection store @@ fun conn ->
-    Db.exec conn Q.Migrations.create_table ()
+    - Create a .sql file led by the next migration number [N = version + 1]
+      (with leading 0s) followed by the name of the migration (e.g.
+      [005_create_blueprints_table.sql]), or
+    - Create a .ml file of with name [mN_migration_name.ml] (e.g.
+      [m005_create_blueprints_table.ml])
+    - Run [etherlink/scripts/check_evm_store_migrations.sh promote]
+    - Increment [Evm_migration.version] or [Tezlink_migration.version] below
+      depending on the context
+    - Regenerate the schemas, using [[
+          dune exec -- etherlink/tezt/tests/main.exe --file evm_sequencer.ml \
+            evm store schemas regression --reset-regressions
+      ]]
 
-  let table_exists store =
-    with_connection store @@ fun conn ->
-    Db.find conn Q.table_exists "migrations"
+  You can review the result at
+  [etherlink/tezt/tests/expected/evm_sequencer.ml/EVM Node- debug print store schemas.out].
+*)
+module Evm_migration = Sqlite.Migration.Make (struct
+  let table_name = "migrations"
 
-  let missing_migrations store =
-    let open Lwt_result_syntax in
-    let all_migrations = List.mapi (fun i m -> (i, m)) Q.Migrations.all in
-    let* current =
-      with_connection store @@ fun conn ->
-      Db.find_opt conn Q.Migrations.current_migration ()
-    in
-    match current with
-    | Some current ->
-        let applied = current + 1 in
-        let known = List.length all_migrations in
-        if applied <= known then return (List.drop_n applied all_migrations)
-        else
-          let*! () =
-            Evm_store_events.migrations_from_the_future ~applied ~known
-          in
-          failwith
-            "Cannot use a store modified by a more up-to-date version of the \
-             EVM node"
-    | None -> return all_migrations
+  let version = 24
 
-  let apply_migration store id (module M : Evm_node_migrations.S) =
-    let open Lwt_result_syntax in
-    with_connection store @@ fun conn ->
-    let* () = List.iter_es (fun up -> Db.exec conn up ()) M.up in
-    Db.exec conn Q.Migrations.register_migration (id, M.name)
-end
+  let all_migrations = Evm_node_migrations.all
+end)
 
-module Tezlink_migrations = struct
-  let create_table store =
-    with_connection store @@ fun conn ->
-    Db.exec conn Q.Tezlink_migration.create_table ()
+module Tezlink_migration = Sqlite.Migration.Make (struct
+  let table_name = "tezlink_migrations"
 
-  let table_exists store =
-    with_connection store @@ fun conn ->
-    Db.find conn Q.table_exists "tezlink_migrations"
+  let version = 0
 
-  let missing_migrations store =
-    let open Lwt_result_syntax in
-    let all_migrations =
-      List.mapi (fun i m -> (i, m)) Q.Tezlink_migration.all
-    in
-    let* current =
-      with_connection store @@ fun conn ->
-      Db.find_opt conn Q.Tezlink_migration.current_migration ()
-    in
-    match current with
-    | Some current ->
-        let applied = current + 1 in
-        let known = List.length all_migrations in
-        if applied <= known then return (List.drop_n applied all_migrations)
-        else
-          let*! () =
-            Evm_store_events.migrations_from_the_future ~applied ~known
-          in
-          failwith
-            "Cannot use a store modified by a more up-to-date version of the \
-             EVM node"
-    | None -> return all_migrations
-
-  let apply_migration store id (module M : Evm_node_migrations.S) =
-    let open Lwt_result_syntax in
-    with_connection store @@ fun conn ->
-    let* () = List.iter_es (fun up -> Db.exec conn up ()) M.up in
-    Db.exec conn Q.Tezlink_migration.register_migration (id, M.name)
-end
+  let all_migrations = Tezlink_node_migrations.all
+end)
 
 let sqlite_file_name = "store.sqlite"
 
@@ -1118,74 +999,32 @@ let init (type f) ?max_conn_reuse_count
     ~(chain_family : f L2_types.chain_family) ~data_dir ~perm () =
   let open Lwt_result_syntax in
   let path = data_dir // sqlite_file_name in
-  let*! exists = Lwt_unix.file_exists path in
+  let read_only = match perm with Read_only _ -> true | Read_write -> false in
   let migration conn =
     Sqlite.assert_in_transaction conn ;
+    with_connection conn @@ fun db_conn ->
     let* () =
-      if not exists then
-        let* () = Migrations.create_table conn in
-        let* () =
-          match chain_family with
-          | L2_types.Michelson -> Tezlink_migrations.create_table conn
-          | _ -> return_unit
-        in
-        let*! () = Evm_store_events.init_store () in
-        return_unit
-      else
-        let* table_exists = Migrations.table_exists conn in
-        let* tezlink_migrations_exist =
-          match chain_family with
-          | L2_types.Michelson -> Tezlink_migrations.table_exists conn
-          | _ -> return_true
-        in
-        let* () =
-          when_
-            (not (table_exists && tezlink_migrations_exist))
-            (fun () ->
-              failwith "A store already exists, but its content is incorrect.")
-        in
-        return_unit
+      Evm_migration.apply
+        db_conn
+        ~read_only
+        ~on_init:Evm_store_events.init_store
+        ~on_future:Evm_store_events.migrations_from_the_future
+        ~on_applied:Evm_store_events.applied_migration
+        ()
     in
-    let* migrations = Migrations.missing_migrations conn in
-    let* tezlink_migrations =
+    let* () =
       match chain_family with
-      | L2_types.Michelson -> Tezlink_migrations.missing_migrations conn
-      | _ -> return []
-    in
-    let*? () =
-      match (perm, migrations, tezlink_migrations) with
-      | Read_only _, _ :: _, _ | Read_only _, _, _ :: _ ->
-          error_with
-            "The store has %d missing migrations but was opened in read-only \
-             mode."
-            (List.length migrations)
-      | _, _, _ -> Ok ()
-    in
-    let* () =
-      List.iter_es
-        (fun (i, ((module M : Evm_node_migrations.S) as mig)) ->
-          let start_t = Time.System.now () in
-          let* () = Migrations.apply_migration conn i mig in
-          let end_t = Time.System.now () in
-          let migration_time = Ptime.diff end_t start_t in
-          let*! () = Evm_store_events.applied_migration M.name migration_time in
-          return_unit)
-        migrations
-    in
-    let* () =
-      List.iter_es
-        (fun (i, ((module M : Evm_node_migrations.S) as mig)) ->
-          let start_t = Time.System.now () in
-          let* () = Tezlink_migrations.apply_migration conn i mig in
-          let end_t = Time.System.now () in
-          let migration_time = Ptime.diff end_t start_t in
-          let*! () = Evm_store_events.applied_migration M.name migration_time in
-          return_unit)
-        tezlink_migrations
+      | L2_types.Michelson ->
+          Tezlink_migration.apply
+            db_conn
+            ~read_only
+            ~on_future:Evm_store_events.migrations_from_the_future
+            ~on_applied:Evm_store_events.applied_migration
+            ()
+      | _ -> return_unit
     in
     let* legacy_block_storage_mode =
-      with_connection conn @@ fun conn ->
-      Db.find conn Q.Block_storage_mode.legacy ()
+      Db.find db_conn Q.Block_storage_mode.legacy ()
     in
     let* () =
       when_ legacy_block_storage_mode @@ fun () ->
@@ -2045,3 +1884,8 @@ let reset_before store ~l2_level ~history_mode =
      number of splits plus an additional one. *)
   let* () = Irmin_chunks.clear_before_included store l2_level in
   return_unit
+
+(* {Note cast}
+
+   Backward compatibility cast to avoid a costly migration, as some
+   columns have been stored as TEXT instead of BLOB. *)

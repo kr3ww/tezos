@@ -1,18 +1,10 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* Copyright (c) 2024 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* SPDX-FileCopyrightText: 2025 Nomadic Labs <contact@nomadic-labs.com>      *)
 (*                                                                           *)
 (*****************************************************************************)
 
-(* Top-level module shadowing the other modules of the library. *)
+(** Tezos - ML-DSA-44 cryptography *)
 
-module type S = sig
-  val name : string
-
-  val up : (unit, unit, [`Zero]) Sqlite.Request.t list
-end
-
-type migration = (module S)
-
-val tezlink_migrations : int -> migration list
+include S.SIGNATURE with type watermark := bytes

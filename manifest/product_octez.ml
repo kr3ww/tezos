@@ -3879,7 +3879,7 @@ let tezos_protocol_environment_sigs =
                  ];
                ])
        in
-       let latest_environment_number = 16 in
+       let latest_environment_number = 17 in
        List.init (latest_environment_number + 1) gen |> Dune.of_list)
 
 let octez_protocol_environment_structs =
@@ -5364,7 +5364,14 @@ let _octez_embedded_protocol_packer =
 
 let _octez_riscv_pvm_test =
   tezt
-    ["test_main"; "test_backend"; "test_storage"; "test_rust_bindings"; "utils"]
+    [
+      "test_main";
+      "test_backend";
+      "test_outbox";
+      "test_storage";
+      "test_rust_bindings";
+      "utils";
+    ]
     ~path:"src/lib_riscv/pvm/test"
     ~opam:"octez-riscv-pvm-test"
     ~synopsis:"Tests for RISC-V OCaml API"
@@ -5495,6 +5502,17 @@ let octez_sqlite =
     ~linkall:true
     ~conflicts:[Conflicts.checkseum]
 
+let _gen_migrations =
+  public_exe
+    "gen-migrations"
+    ~internal_name:"gen_migrations"
+    ~path:("src" // "lib_sqlite" // "gen_migrations")
+    ~release_status:Unreleased
+    ~synopsis:"Internal dev tools"
+    ~opam:"internal-devtools"
+    ~deps:[re]
+    ~bisect_ppx:No
+
 let _octez_layer2_indexed_store_test =
   tezt
     ["test_indexed_store"]
@@ -5529,36 +5547,19 @@ let octez_dal_node_migrations =
     "dal_node_migrations"
     ~path:"src/lib_dal_node/migrations"
     ~synopsis:"Tezos: SQL migrations for the DAL node store"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        caqti_lwt;
-        crunch;
-        re;
-        octez_sqlite |> open_;
-      ]
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_sqlite |> open_]
     ~dune:
       Dune.
         [
           [
             S "rule";
-            [S "target"; S "migrations.ml"];
-            [S "deps"; [S "glob_files"; S "*.sql"]];
+            [S "target"; S "dal_node_migrations.ml"];
             [
-              S "action";
-              [
-                S "run";
-                S "ocaml-crunch";
-                S "-e";
-                S "sql";
-                S "-m";
-                S "plain";
-                S "-o";
-                S "%{target}";
-                S "-s";
-                S ".";
-              ];
+              S "deps";
+              [S "glob_files"; S "*.sql"];
+              [S "glob_files"; S "m[0-9]*.ml"];
             ];
+            [S "action"; [S "run"; S "gen-migrations"; S "."; S "%{target}"]];
           ];
         ]
 
@@ -5782,36 +5783,19 @@ let rollup_node_sqlite_migrations =
     "rollup_node_sqlite_migrations"
     ~path:"src/lib_smart_rollup_node/migrations"
     ~synopsis:"SQL migrations for the Rollup node store"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        caqti_lwt;
-        crunch;
-        re;
-        octez_sqlite |> open_;
-      ]
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"; octez_sqlite |> open_]
     ~dune:
       Dune.
         [
           [
             S "rule";
-            [S "target"; S "migrations.ml"];
-            [S "deps"; [S "glob_files"; S "*.sql"]];
+            [S "target"; S "rollup_node_sqlite_migrations.ml"];
             [
-              S "action";
-              [
-                S "run";
-                S "ocaml-crunch";
-                S "-e";
-                S "sql";
-                S "-m";
-                S "plain";
-                S "-o";
-                S "%{target}";
-                S "-s";
-                S ".";
-              ];
+              S "deps";
+              [S "glob_files"; S "*.sql"];
+              [S "glob_files"; S "m[0-9]*.ml"];
             ];
+            [S "action"; [S "run"; S "gen-migrations"; S "."; S "%{target}"]];
           ];
         ]
 
@@ -7860,7 +7844,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
     let _forge_worker_tests =
       opt_map mockup_simulator @@ fun mockup_simulator ->
       opt_map (both baking test_helpers) @@ fun (baking, test_helpers) ->
-      only_if (active && N.(number >= 025)) @@ fun () ->
+      only_if (active && N.(number >= 024)) @@ fun () ->
       tezt
         ["test_forge_worker"]
         ~path:(path // "lib_delegate/test/workers")

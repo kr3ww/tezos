@@ -1121,22 +1121,36 @@ let test_get_tezos_ethereum_address_rpc ~runtime () =
     ~tags:["rpc"]
     ~with_runtimes:[runtime]
   @@ fun sandbox ->
-  let tezos_address = "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx" in
-  let expected = "0x341af4de1e67241d8d2536b2ea47c7e9debf7cb2" in
-  let* rpc_result =
-    Rpc.Tezosx.tez_getTezosEthereumAddress tezos_address sandbox
+  let check_rpc_result tezos_address expected_evm_address_opt =
+    let* rpc_result =
+      Rpc.Tezosx.tez_getTezosEthereumAddress tezos_address sandbox
+    in
+    match (rpc_result, expected_evm_address_opt) with
+    | Ok evm_address, Some expected ->
+        Check.(
+          (evm_address = expected) string ~error_msg:"Expected %R but got %L") ;
+        unit
+    | Error _, None -> unit
+    | Error err, Some _ ->
+        Test.fail
+          "Could not get the EVM address corresponding to the Tezos address \
+           %s: %s"
+          tezos_address
+          err.Rpc.message
+    | Ok evm_address, None ->
+        Test.fail
+          "Expected an error for address %s but got the result %s"
+          tezos_address
+          evm_address
   in
-  match rpc_result with
-  | Ok evm_address ->
-      Check.(
-        (evm_address = expected) string ~error_msg:"Expected %R but got %L") ;
-      unit
-  | Error err ->
-      Test.fail
-        "Could not get the EVM address corresponding to the Tezos address %s: \
-         %s"
-        tezos_address
-        err.Rpc.message
+  let* () =
+    check_rpc_result
+      "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx"
+      (Some "0xccef676171871a48bbd6e2be75bbcc09d38830c5")
+  in
+  check_rpc_result
+    "KT1Uik8kf8QBs4JoFCbeJBVaEwozebEjoEXQ"
+    (Some "0x9ae7fe293cbb7c039fd4139295f60fd945d99b5c")
 
 let test_get_ethereum_tezos_address_rpc ~runtime () =
   Setup.register_sandbox_test
@@ -1355,6 +1369,12 @@ let gateway_address = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw"
     Runtime bytecode: PUSH1 04 | CALLDATALOAD | PUSH1 00 | SSTORE | STOP
     = 60 04 35 60 00 55 00 (7 bytes) *)
 let evm_storer_init_code = "600780600b6000396000f360043560005500"
+
+(** Init code for a minimal EVM contract that stores msg.sender (CALLER) in
+    slot 0 and stops.
+    Runtime bytecode: CALLER | PUSH1 00 | SSTORE | STOP
+    = 33 60 00 55 00 (5 bytes) *)
+let evm_caller_storer_init_code = "600580600b6000396000f33360005500"
 
 (** Init code for a minimal EVM contract that always REVERTs.
     Runtime bytecode: PUSH1 00 | PUSH1 00 | REVERT
@@ -3248,6 +3268,92 @@ let test_cross_runtime_evm_sender_is_alias =
   Check.((storage = expected) string ~error_msg:"Expected %R but got %L") ;
   unit
 
+(** Test cross-runtime Michelson to EVM: msg.sender is the Ethereum alias of
+    the Michelson source. *)
+let test_cross_runtime_michelson_sender_is_alias =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:
+      "Cross-runtime Michelson to EVM: msg.sender is alias of Michelson source"
+    ~tags:["cross_runtime"; "sender"; "alias"]
+    ~with_runtimes:[Tezos]
+  @@ fun ({sequencer; _} as setup) _protocol ->
+  let source = Constant.bootstrap1 in
+  (* Step 1: Deploy an EVM contract that stores msg.sender (CALLER) in slot 0. *)
+  let deployer = Eth_account.bootstrap_accounts.(0) in
+  let* contract_address =
+    deploy_evm_contract
+      ~sequencer
+      ~sender:deployer
+      ~nonce:0
+      ~init_code:evm_caller_storer_init_code
+      ()
+  in
+  (* Step 2: Call the EVM contract from the Michelson source via the gateway. *)
+  let* () =
+    michelson_to_evm_transfer
+      ~source
+      ~evm_destination:contract_address
+      ~transfer_amount:Tez.zero
+      ~call:("store()", "")
+      setup
+  in
+  (* Step 3: Read msg.sender recorded by the EVM contract. *)
+  let*@ stored_sender =
+    Rpc.get_storage_at ~address:contract_address ~pos:"0x0" sequencer
+  in
+  (* Step 4: Resolve the alias via the RPC. *)
+  let* alias_result =
+    Rpc.Tezosx.tez_getTezosEthereumAddress source.public_key_hash sequencer
+  in
+  let rpc_address = Result.get_ok alias_result in
+  let expected_stored_sender =
+    (* 32 bytes with 0x moved at the beginning. *)
+    "0x000000000000000000000000" ^ String.sub rpc_address 2 40
+  in
+  Check.(
+    (stored_sender = expected_stored_sender)
+      string
+      ~error_msg:"Expected stored msg.sender %R but got %L") ;
+  unit
+
+(** Transfer tez between two accounts on the Michelson runtime and verify
+    that the receiver balance is updated. *)
+let test_tez_transfer =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Transfer for Michelson runtime"
+    ~tags:["transfer"; "michelson"]
+    ~with_runtimes:[Tezos]
+    ~tez_bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; _} _protocol ->
+  let* client = tezos_client sequencer in
+
+  let amount = Tez.one in
+
+  let giver = Constant.bootstrap1.alias in
+  let receiver = Constant.bootstrap2.alias in
+
+  let wait_for_tx_in_tx_queue =
+    Evm_node.wait_for_tx_queue_add_transaction sequencer
+  in
+  let* () = Client.transfer ~amount ~giver ~receiver ~burn_cap:Tez.one client in
+  let* _tx_hash = wait_for_tx_in_tx_queue in
+
+  let*@ nb_txs = Rpc.produce_block sequencer in
+  Check.(
+    (nb_txs = 1)
+      int
+      ~error_msg:"Expected %R transactions in the block but got %L") ;
+
+  let* receiver_balance = Client.get_balance_for ~account:receiver client in
+  Check.(
+    (receiver_balance = amount)
+      Tez.typ
+      ~error_msg:"Expected receiver balance %R mutez but got %L") ;
+
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -3290,4 +3396,6 @@ let () =
   test_entrypoints_enshrined () ;
   test_script_coherency_enshrined () ;
   test_trace_call_evm ~runtime:Tezos () ;
-  test_cross_runtime_evm_sender_is_alias [Alpha]
+  test_cross_runtime_evm_sender_is_alias [Alpha] ;
+  test_cross_runtime_michelson_sender_is_alias [Alpha] ;
+  test_tez_transfer [Alpha]
