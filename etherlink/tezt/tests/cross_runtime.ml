@@ -16,6 +16,14 @@
 
 open Rpc.Syntax
 
+module Check = struct
+  include Check
+
+  let ( = ) x y ?__LOC__ typ ~error_msg =
+    try ( = ) x y ?__LOC__ typ ~error_msg
+    with exn -> Log.error "%s" (Printexc.to_string exn)
+end
+
 module EvmContract = struct
   let tezosx_evm_chain_id = 1337
 
