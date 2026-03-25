@@ -20,6 +20,4 @@ RUN apt-get update && \
 
 RUN /tmp/install_sccache_static.sh
 RUN /tmp/install_datadog_static.sh
-RUN /tmp/install-release-cli.sh && \
-    kiss-logs.sh /tmp/kiss.log && \
-    rm -f /tmp/kiss.log
+RUN /tmp/install-release-cli.sh
