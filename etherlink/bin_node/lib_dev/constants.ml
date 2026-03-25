@@ -121,5 +121,5 @@ let root_hash_from_released_kernel = function
   | FarfadetR2 ->
       Some
         (`Hex
-           "0031c5d2a4b555d151cc521a42500f61db12898cd4f7178aac42541b0c81a82e74")
+           "00a932181ea0b3446ec1d509c33680a473f133bd1aa92d144d2011fe9fd1e2787f")
   | Latest -> None
