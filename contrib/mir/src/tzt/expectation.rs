@@ -74,7 +74,9 @@ fn unify_interpreter_error<'a>(
         }
         (MutezOverflow(_, _), InterpretError::MutezOverflow) => true,
         (Overflow, InterpretError::Overflow) => true,
-        (GeneralOverflow(_, _), _) => todo!("General overflow is unsupported on interpreter"),
+        // The MIR interpreter currently doesn't distinguish a "general overflow"
+        // error from other failures. Treat this expectation as unmet.
+        (GeneralOverflow(_, _), _) => false,
         (OutOfGas(_), InterpretError::OutOfGas(gas::OutOfGas)) => true,
         (_, _) => false, //Some error that we didn't expect happened.
     }
