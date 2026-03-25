@@ -28,6 +28,7 @@ mangled_url="${KISSCACHE}/api/v1/fetch?url=${encoded_url}"
 touch /tmp/kiss.log
 chmod a+rw /tmp/kiss.log
 
+set -x
 KISSFAIL=0
 CURL_RETRY="--ipv4 --max-time 20 --retry 2 --retry-delay 5 --retry-max-time 60"
 # shellcheck disable=SC2086
