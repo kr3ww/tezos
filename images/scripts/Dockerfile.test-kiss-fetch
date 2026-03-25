@@ -12,6 +12,10 @@ COPY images/scripts/install_sccache_static.sh \
 
 ENV PATH=/usr/local/bin:$PATH
 
+# Set KISSCACHE before install scripts so kiss-fetch.sh can use the
+# cluster proxy instead of falling back to direct downloads.
+ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
+
 #hadolint ignore=DL3008
 RUN apt-get update && \
     apt-get install --no-install-recommends -y curl ca-certificates && \
