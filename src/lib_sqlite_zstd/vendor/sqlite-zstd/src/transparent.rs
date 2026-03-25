@@ -717,87 +717,121 @@ fn maintenance_for_config(
 ) -> anyhow::Result<MaintRet> {
     let esc_names = EscapedNames::from(&config);
 
-    // Use a two-step approach to avoid a full SUM(LENGTH(...)) scan on large
-    // tables.  First, get the group keys and row counts (cheap — only reads the
-    // index on the dict column).  Then estimate total_bytes from a small sample.
-    let todos = {
-        // Step 1: cheap count per group
-        let groups: Vec<(Option<String>, i64)> = db
-            .prepare(&format!(
-                "select ({chooser}) as dict_choice, count(*) as count \
-                 from {tbl} where {dictcol} is null group by dict_choice",
+    // Estimate avg row size from a sample (up to 1000 uncompressed rows).
+    // LENGTH is computed inside the subquery on the CAST'd blob so it
+    // sees the full byte length (TEXT LENGTH stops at \0 bytes).
+    let (sample_sum, sample_count): (i64, i64) = db
+        .query_row(
+            &format!(
+                "select coalesce(sum(len), 0), count(*) \
+                 from (select length(cast({datacol} as blob)) as len \
+                 from {tbl} where {dictcol} is null limit 1000)",
                 tbl = esc_names.compressed_tablename,
                 dictcol = esc_names.dict_colname,
-                chooser = config.dict_chooser
-            ))?
-            .query_map(params![], |row| Ok((row.get("dict_choice")?, row.get("count")?)))?
-            .collect::<Result<Vec<_>, _>>()?;
+                datacol = esc_names.data_colname,
+            ),
+            params![],
+            |row| Ok((row.get(0)?, row.get(1)?)),
+        )
+        .unwrap_or((0, 0));
 
-        // Step 2: estimate avg row size from a sample (up to 1000 rows).
-        // LENGTH is computed inside the subquery on the CAST'd blob so it
-        // sees the full byte length (TEXT LENGTH stops at \0 bytes).
-        let (sample_sum, sample_count): (i64, i64) = db
+    if sample_count == 0 {
+        log::info!("{}.{}: No rows to compress.", config.table, config.column);
+        return Ok(MaintRet::Completed);
+    }
+
+    let sample_avg = (sample_sum / sample_count).max(1);
+
+    // Estimate total uncompressed rows from rowid range (O(1) seeks).
+    // MAX(rowid) without WHERE is instant. MIN(rowid) WHERE _dict IS NULL
+    // is an index seek. The difference is an upper bound on row count
+    // (exact for sequential rowids like auto-increment).
+    let estimated_row_count: i64 = db
+        .query_row(
+            &format!(
+                "SELECT (SELECT MAX(rowid) FROM {tbl}) - \
+                 (SELECT MIN(rowid) FROM {tbl} WHERE {dictcol} IS NULL) + 1",
+                tbl = esc_names.compressed_tablename,
+                dictcol = esc_names.dict_colname,
+            ),
+            params![],
+            |row| row.get(0),
+        )
+        .unwrap_or(sample_count);
+    let estimated_total_bytes = estimated_row_count * sample_avg;
+
+    // Get dict groups. For constant choosers (e.g. '[nodict]', 'a') we evaluate
+    // on a single row to avoid a full table scan. For dynamic choosers we need
+    // SELECT DISTINCT which scans all uncompressed rows.
+    let groups: Vec<Option<String>> = {
+        // Try evaluating the chooser on one row first
+        let one: Option<Option<String>> = db
             .query_row(
                 &format!(
-                    "select coalesce(sum(len), 0), count(*) \
-                     from (select length(cast({datacol} as blob)) as len \
-                     from {tbl} where {dictcol} is null limit 1000)",
+                    "select ({chooser}) from {tbl} where {dictcol} is null limit 1",
                     tbl = esc_names.compressed_tablename,
                     dictcol = esc_names.dict_colname,
-                    datacol = esc_names.data_colname,
+                    chooser = config.dict_chooser
                 ),
                 params![],
-                |row| Ok((row.get(0)?, row.get(1)?)),
+                |row| row.get(0),
             )
-            .unwrap_or((0, 0));
-        let sample_avg = if sample_count > 0 { sample_sum / sample_count } else { 0 };
-
-        groups
-            .into_iter()
-            .map(|(dict_choice, count)| TodoInfo {
-                dict_choice,
-                total_bytes: count * sample_avg.max(1),
-                count,
-            })
-            .collect::<Vec<_>>()
+            .optional()?;
+        match one {
+            None => vec![], // no uncompressed rows
+            Some(choice) => vec![choice],
+        }
     };
 
-    let total_bytes_to_compress: i64 = todos
-        .iter()
-        .filter(|e| e.dict_choice.is_some())
-        .map(|e| e.total_bytes)
-        .sum();
-    let mut rows_compressed_so_far: i64 = 0;
-    let mut bytes_compressed_so_far: i64 = 0;
-    let total_rows_to_compress: i64 = todos
-        .iter()
-        .filter(|e| e.dict_choice.is_some())
-        .map(|e| e.count)
-        .sum();
+    if groups.is_empty() {
+        log::info!("{}.{}: No rows to compress.", config.table, config.column);
+        return Ok(MaintRet::Completed);
+    }
+
     log::info!(
-        "{}.{}: Total {} rows ({}) to potentially compress (split in {} groups).",
+        "{}.{}: Compressing (avg row size {}).",
         config.table,
         config.column,
-        total_rows_to_compress,
-        pretty_bytes(total_bytes_to_compress),
-        todos.len()
+        pretty_bytes(sample_avg),
     );
-    for todo in todos.into_iter() {
+
+    let mut total_compressed: i64 = 0;
+    for dict_choice in groups.into_iter() {
+        // Use estimated_total_bytes for dict training (scales with table size),
+        // but preserve avg_sample_bytes = total/count for chunk sizing.
+        let todo = TodoInfo {
+            dict_choice,
+            count: estimated_row_count,
+            total_bytes: estimated_total_bytes,
+        };
         let rows_handled = maintenance_for_todo(db, &config, &todo, &esc_names, args)?;
-        rows_compressed_so_far += rows_handled;
-        // estimate bytes compressed
-        bytes_compressed_so_far +=
-            ((rows_handled as f64 / todo.count as f64) * todo.total_bytes as f64) as i64;
+        total_compressed += rows_handled;
         if rows_handled > 0 {
-            log::info!(
-                "Handled {} / {} rows  ({} / {})",
-                rows_compressed_so_far,
-                total_rows_to_compress,
-                pretty_bytes(bytes_compressed_so_far),
-                pretty_bytes(total_bytes_to_compress)
-            );
+            log::info!("Compressed {} rows so far", total_compressed);
         }
         if Instant::now() > args.end_limit {
+            return Ok(MaintRet::TimeLimitReached);
+        }
+    }
+    // Check if there are still uncompressed rows (e.g. from other dict groups).
+    // This is an O(1) index seek on the _dict column.
+    // If we compressed rows and there are still uncompressed rows (e.g. from
+    // other dict groups), signal more work. Only check when we actually made
+    // progress — if we compressed nothing, remaining rows are not compressible
+    // in this pass (e.g. too few rows for dictionary training).
+    if total_compressed > 0 {
+        let has_remaining: bool = db
+            .query_row(
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM {tbl} WHERE {dictcol} IS NULL LIMIT 1)",
+                    tbl = esc_names.compressed_tablename,
+                    dictcol = esc_names.dict_colname,
+                ),
+                params![],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+        if has_remaining {
             return Ok(MaintRet::TimeLimitReached);
         }
     }
@@ -814,11 +848,9 @@ fn maintenance_for_todo(
     let avg_sample_bytes = todo.total_bytes / todo.count;
     let dict_choice = todo.dict_choice.as_deref().unwrap_or("[null]");
     log::debug!(
-        "looking at group={}, has {} rows with {} average size ({} total)",
+        "looking at group={}, avg row size {}",
         dict_choice,
-        todo.count,
         pretty_bytes(avg_sample_bytes),
-        pretty_bytes(todo.total_bytes)
     );
 
     let dict_id = match get_or_train_dict(db, config, todo, esc_names).context("getting dict")? {
@@ -832,8 +864,7 @@ fn maintenance_for_todo(
         chunk_size = 1;
     }
     log::debug!(
-        "Compressing {} samples with key {} and level {}, chunksize {}",
-        todo.count,
+        "Compressing key={} level={} chunksize={}",
         dict_choice,
         config.compression_level,
         chunk_size
@@ -862,7 +893,7 @@ fn maintenance_for_todo(
             .with_context(|| format!("while compressing chunk for key {dict_choice}"))?;
 
         total_updated += updated as i64;
-        log::debug!("Compressed {} / {}", total_updated, todo.count);
+        log::debug!("Compressed {} rows so far", total_updated);
         if Instant::now() > args.end_limit {
             break;
         }
