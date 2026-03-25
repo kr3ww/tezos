@@ -172,12 +172,16 @@ pub enum Noun {
 pub(crate) fn try_ann_from_str(value: &str) -> Option<Annotation> {
     match value {
         s @ ("@%" | "@%%" | "%@") => Some(Annotation::Special(Cow::Borrowed(s))),
-        s => match s.as_bytes()[0] {
-            b'@' => Some(Annotation::Variable(Cow::Borrowed(&s[1..]))),
-            b'%' => Some(Annotation::Field(Cow::Borrowed(&s[1..]))),
-            b':' => Some(Annotation::Type(Cow::Borrowed(&s[1..]))),
-            _ => None,
-        },
+        "" => None,
+        s => {
+            let first = s.as_bytes().first().copied()?;
+            match first {
+                b'@' => Some(Annotation::Variable(Cow::Borrowed(&s[1..]))),
+                b'%' => Some(Annotation::Field(Cow::Borrowed(&s[1..]))),
+                b':' => Some(Annotation::Type(Cow::Borrowed(&s[1..]))),
+                _ => None,
+            }
+        }
     }
 }
 
@@ -325,8 +329,9 @@ fn lex_bytes(lex: &mut Lexer) -> Result<Vec<u8>, LexerError> {
     Ok(hex::decode(&lex.slice()[2..])?)
 }
 
-fn lex_annotation<'a>(lex: &mut Lexer<'a>) -> Annotation<'a> {
-    try_ann_from_str(lex.slice()).expect("regex from annotation ensures it's valid")
+fn lex_annotation<'a>(lex: &mut Lexer<'a>) -> Result<Annotation<'a>, LexerError> {
+    try_ann_from_str(lex.slice())
+        .ok_or_else(|| LexerError::InvalidAnnotation(lex.slice().to_owned()))
 }
 
 #[cfg(test)]
