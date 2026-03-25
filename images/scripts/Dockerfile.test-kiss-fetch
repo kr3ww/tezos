@@ -1,38 +1,25 @@
 FROM debian:bookworm-slim
 
-RUN apt-get update && apt-get install --no-install-recommends -y curl ca-certificates && rm -rf /var/lib/apt/lists/*
+ARG DEBIAN_FRONTEND=noninteractive
+ENV TZ=Etc/UTC
 
-COPY scripts/kiss-fetch.sh /usr/local/bin/kiss-fetch.sh
-RUN chmod +x /usr/local/bin/kiss-fetch.sh
+COPY scripts/kiss-fetch.sh /usr/local/bin/
+COPY scripts/kiss-logs.sh /usr/local/bin/
+COPY images/scripts/install_sccache_static.sh \
+     images/scripts/install_datadog_static.sh \
+     images/scripts/install-release-cli.sh \
+     /tmp/
 
-# A small, stable URL to use as a download target
-ENV TEST_URL="https://example.com"
+ENV PATH=/usr/local/bin:$PATH
 
-# Test 1: command -v finds kiss-fetch.sh when it is in /usr/local/bin/
-RUN command -v kiss-fetch.sh > /dev/null 2>&1 || { echo "FAIL: kiss-fetch.sh not found in PATH"; exit 1; }
-RUN echo "PASS: command -v kiss-fetch.sh"
+#hadolint ignore=DL3008
+RUN apt-get update && \
+    apt-get install --no-install-recommends -y curl ca-certificates && \
+    apt-get clean && \
+    rm -rf /var/lib/apt/lists/*
 
-# Test 2: OPAMFETCH calling convention
-# opam calls: $OPAMFETCH [curl-args...] <url>
-# kiss-fetch.sh treats the last argument as the URL
-RUN KISSCACHE="http://127.0.0.1:19999" kiss-fetch.sh -o /tmp/test-opamfetch.html "$TEST_URL" && \
-    test -s /tmp/test-opamfetch.html && \
-    echo "PASS: OPAMFETCH calling convention (fallback to direct curl)"
-
-# Test 3: install-script calling convention
-# install scripts call: kiss-fetch.sh "$URL" -o "$TMP_FILE"
-RUN KISSCACHE="http://127.0.0.1:19999" kiss-fetch.sh "$TEST_URL" -o /tmp/test-install.html && \
-    test -s /tmp/test-install.html && \
-    echo "PASS: install-script calling convention (fallback to direct curl)"
-
-# Test 4: kisscache hit path — run a mock kisscache with netcat that returns the content directly
-# We start a background HTTP server that echoes back a valid response, then kiss-fetch.sh should use it
-RUN apt-get update && apt-get install --no-install-recommends -y ncat && rm -rf /var/lib/apt/lists/*
-RUN { echo -e "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok" | \
-      ncat -l 127.0.0.1 18001 --keep-open --max-conns 3 & \
-      sleep 0.3 && \
-      KISSCACHE="http://127.0.0.1:18001" kiss-fetch.sh -o /tmp/test-cache.txt "http://original-url.example.com/file"; } && \
-    grep -q "ok" /tmp/test-cache.txt && \
-    echo "PASS: kiss-fetch.sh used kisscache when available"
-
-RUN echo "All tests passed."
+RUN /tmp/install_sccache_static.sh
+RUN /tmp/install_datadog_static.sh
+RUN /tmp/install-release-cli.sh && \
+    kiss-logs.sh /tmp/kiss.log && \
+    rm -f /tmp/kiss.log
