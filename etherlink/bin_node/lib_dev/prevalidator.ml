@@ -871,14 +871,28 @@ let prevalidate_raw_transaction raw_transaction =
 
 let refresh_state () = worker_add_request ~request:Request.Refresh_state
 
-let get_da_fee_per_byte () =
+let get_da_fee_per_byte_nanotez () =
   let open Lwt_result_syntax in
   let* w = get_worker () in
   let state = Worker.state w in
   let da_fee_wei =
     Tezos_types.Tez.Wei state.session.tezosx_infos.da_fee_per_bytes
   in
-  return (Tezos_types.Tez.nanotez_of_wei da_fee_wei)
+  let (Tezos_types.Tez.Nanotez nanotez) =
+    Tezos_types.Tez.nanotez_of_wei da_fee_wei
+  in
+  return nanotez
+
+let get_michelson_base_fee_per_gas_nanotez () =
+  let open Lwt_result_syntax in
+  let* w = get_worker () in
+  let state = Worker.state w in
+  let base_fee_wei = state.session.tezosx_infos.base_fee_per_gas in
+  let multiplier = state.session.tezosx_infos.michelson_to_evm_gas_multiplier in
+  let (Tezos_types.Tez.Nanotez nanotez_per_evm_gas) =
+    Tezos_types.Tez.nanotez_of_wei (Tezos_types.Tez.Wei base_fee_wei)
+  in
+  return Q.(nanotez_per_evm_gas * of_int64 multiplier)
 
 let prevalidate_raw_transaction_tezlink ~simulator_mode raw_transaction =
   worker_wait_for_request
