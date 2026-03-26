@@ -1238,9 +1238,25 @@ module State = struct
               Storage_version.tezosx_tezos_blocks
                 ~storage_version:ctxt.session.storage_version
             then
-              failwith
-                "Expected to find a Tezos block alongside the EVM block, but \
-                 none was found."
+              (* The activation block (where the runtime feature flag is first
+                 written) has no Tezos block yet.  Detect it by comparing the
+                 sunrise_level value to the current block number: if they match,
+                 this is the first block with the runtime active and no Tezos
+                 block is expected. *)
+              let* sunrise_level_opt =
+                Durable_storage.michelson_runtime_sunrise_level
+                  (read_from_state evm_state)
+              in
+              let is_activation_block =
+                match sunrise_level_opt with
+                | Some level -> Ethereum_types.(Qty level) = block_number
+                | None -> false
+              in
+              if is_activation_block then return_none
+              else
+                failwith
+                  "Expected to find a Tezos block alongside the EVM block, but \
+                   none was found."
             else return_none
       else return_none
     in
