@@ -3640,3 +3640,88 @@ let () =
   Assert.is_true
     ~loc:__LOC__
     Q.(leq (abs (sub (div r_clst r_staker) one)) (of_ints 1 100))
+
+(* Negative control for the [stez_parameters = None] branch of
+   [Shared_stake.compute_reward_distrib]: a delegate that never calls
+   [clst_register_delegate] must receive no CLST allocation, and tez sitting in
+   CLST must therefore earn nothing.
+
+   Note the deliberate asymmetry with the slashing tests below, which zero
+   [base_total_issued_per_minute]: here issuance is left at its default so that
+   the network *is* minting rewards throughout. That is the point — it shows
+   the CLST total is unmoved by network-wide issuance rather than merely
+   unmoved because nothing was issued. It is also the guard against the
+   [native_contracts_enable] feature-flag path leaking rewards into CLST. *)
+let () =
+  register_test ~title:"Test no rewards for non-registered CLST delegate"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, delegate =
+    Context.init1 ~consensus_threshold_size:0 ~cost_per_byte:Tez.zero ()
+  in
+  let delegate_pkh = pkh_of_contract delegate in
+  (* Set staking parameters *)
+  let limit_of_staking_over_baking_millionth =
+    Q.mul (Q.of_int 5) (Q.of_int 1_000_000) |> Q.to_int
+  in
+  let edge_of_baking_over_staking_billionth =
+    Q.mul Q.one (Q.of_int 1_000_000_000) |> Q.to_int
+  in
+  let set_params_parameters =
+    Script.lazy_expr
+      (Expr.from_string
+         (Printf.sprintf
+            "Pair %d (Pair %d Unit)"
+            limit_of_staking_over_baking_millionth
+            edge_of_baking_over_staking_billionth))
+  in
+  let* op =
+    Op.transaction
+      ~force_reveal:true
+      ~entrypoint:Entrypoint.set_delegate_parameters
+      ~parameters:set_params_parameters
+      ~fee:Tez.zero
+      (B b)
+      delegate
+      delegate
+      Tez.zero
+  in
+  let* b = Block.bake ~operation:op b in
+  let* b =
+    Block.bake_until_n_cycle_end
+      (Default_parameters.constants_test.delegate_parameters_activation_delay
+     + 1)
+      b
+  in
+  (* Fund a depositor and deposit to CLST — but do NOT register delegate *)
+  let deposit_mutez = 100_000_000_000L in
+  let* sender, b =
+    create_funded_account ~funder:delegate ~amount_mutez:deposit_mutez b
+  in
+  let* deposit_tx =
+    Op.clst_deposit
+      ~force_reveal:true
+      (Context.B b)
+      sender
+      (Tez.of_mutez_exn deposit_mutez)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  (* Record state *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* alloc_before =
+    Delegate_services.stez_staking_power Block.rpc_ctxt b delegate_pkh
+  in
+  let* () = Assert.equal_tez ~loc:__LOC__ Tez.zero alloc_before in
+  (* Bake several cycles. Network issuance is active (init1 keeps the default
+     issuance weights), but with no delegate registered with CLST there is no
+     allocation, so the CLST total — which is independent of network-wide
+     issuance — must stay constant. *)
+  let* b = Block.bake_until_n_cycle_end 3 b in
+  (* Check: total_amount_of_tez unchanged (no rewards to CLST) *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* () = Assert.equal_tez ~loc:__LOC__ total_before total_after in
+  (* Check: CLST allocation is still zero *)
+  let* alloc_after =
+    Delegate_services.stez_staking_power Block.rpc_ctxt b delegate_pkh
+  in
+  Assert.equal_tez ~loc:__LOC__ Tez.zero alloc_after
