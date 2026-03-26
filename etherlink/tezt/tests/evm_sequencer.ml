@@ -13694,8 +13694,8 @@ let test_durable_storage_consistency =
     ~tags:["durable_storage"; "consistency"]
     ~time_between_blocks:Nothing
     ~title:"Everyone agrees on L1 level"
-  @@ fun {sequencer; observer; sc_rollup_node; _} _protocol ->
-  let key = Durable_storage_path.storage_version in
+  @@ fun {sequencer; observer; sc_rollup_node; kernel; _} _protocol ->
+  let key = Durable_storage_path.storage_version kernel in
   let* val_from_rollup_node_opt =
     Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks:Tezos_regression.rpc_hooks
     @@ Sc_rollup_rpc.get_global_block_durable_state_value
