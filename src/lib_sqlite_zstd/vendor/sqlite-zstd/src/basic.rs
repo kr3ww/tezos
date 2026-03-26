@@ -122,9 +122,24 @@ pub(crate) fn zstd_decompress_fn<'a>(
         // if the dict id is null, pass through data
 
         if let ValueRef::Null = ctx.get_raw(arg_dict) {
-            // TODO: figure out if sqlite3_result_blob can be passed a pointer into sqlite3_context to avoid copying??
+            // TODO: figure out if sqlite3_result_blob can be passed a pointer
+            // into sqlite3_context to avoid copying.
             // return Ok(ToSqlOutput::Borrowed(ctx.get_raw(arg_data)));
-            return Ok(ToSqlOutput::Owned(ctx.get_raw(arg_data).into()));
+            //
+            // Passthrough: return the original value without type conversion.
+            // We avoid ValueRef::into() because rusqlite's Text→Value conversion
+            // panics on invalid UTF-8, which happens when binary data (e.g. BLOBs
+            // with \0 bytes) is stored in TEXT columns.
+            return Ok(ToSqlOutput::Owned(match ctx.get_raw(arg_data) {
+                ValueRef::Null => Value::Null,
+                ValueRef::Integer(i) => Value::Integer(i),
+                ValueRef::Real(r) => Value::Real(r),
+                ValueRef::Blob(b) => Value::Blob(b.to_vec()),
+                ValueRef::Text(s) => match std::str::from_utf8(s) {
+                    Ok(valid) => Value::Text(valid.to_string()),
+                    Err(_) => Value::Blob(s.to_vec()),
+                },
+            }));
         }
     }
 
