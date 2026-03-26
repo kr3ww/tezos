@@ -145,6 +145,26 @@ let stez_exchange_rate b =
 (* A [Tez.t] amount as a [Q.t] number of mutez. *)
 let q_mutez t = Q.of_int64 (Tez.to_mutez t)
 
+(* sTez token balance of [account] as an int64 (token count). *)
+let stez_balance_int64 b account =
+  let open Lwt_result_wrap_syntax in
+  let* balance =
+    Plugin.Contract_services.stez_balance Block.rpc_ctxt b account
+  in
+  return
+    (Option.value_f
+       ~default:(fun () -> assert false)
+       (Script_int.to_int64 balance))
+
+(* Redeemable tez value backing [account]'s sTez tokens: token balance times the
+   current exchange rate, as a [Q.t] (sub-mutez precision). Token counts are
+   invariant under rewards and slashing, so this moves only with the rate. *)
+let redeemable_value b account =
+  let open Lwt_result_wrap_syntax in
+  let* balance = stez_balance_int64 b account in
+  let* rate = stez_exchange_rate b in
+  return Q.(of_int64 balance * rate)
+
 (* Staker's own staked tez via the [staked_balance] RPC (0 if none). *)
 let staker_staked_balance b account =
   let open Lwt_result_wrap_syntax in
@@ -3897,3 +3917,86 @@ let () =
     ~tolerance:(Q.of_ints 1 1_000_000_000)
     f_clst
     f_frozen
+
+let () =
+  register_test
+    ~title:"Test CLST slashing with multiple depositors is proportional"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* First depositor is created by the helper *)
+  let deposit1_mutez = 100_000_000_000L in
+  let* ( b,
+         baker1_c,
+         baker1_pkh,
+         _baker2_c,
+         baker2_pkh,
+         depositor1,
+         activation_cycle ) =
+    setup_two_bakers_with_clst_deposit ~deposit_mutez:deposit1_mutez ()
+  in
+  let baker2_c = Contract.Implicit baker2_pkh in
+  (* Add a second depositor with a different amount, so proportionality is
+     actually distinguishable from any per-depositor scaling. *)
+  let deposit2_mutez = 50_000_000_000L in
+  let* depositor2, b =
+    create_funded_account
+      ~funder:baker1_c
+      ~amount_mutez:(Int64.add deposit2_mutez 1_000_000L)
+      b
+  in
+  let* deposit2_tx =
+    Op.clst_deposit
+      ~force_reveal:true
+      (Context.B b)
+      depositor2
+      (Tez.of_mutez_exn deposit2_mutez)
+  in
+  let* b = Block.bake ~operation:deposit2_tx b in
+  (* Bake to activation and trigger allocation *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* Record balances and redeemable values before slashing *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* rate_before = stez_exchange_rate b in
+  let* bal1_before = stez_balance_int64 b depositor1 in
+  let* bal2_before = stez_balance_int64 b depositor2 in
+  let* redeem1_before = redeemable_value b depositor1 in
+  let* redeem2_before = redeemable_value b depositor2 in
+  (* Double bake with baker1 *)
+  let* operation = Op.transaction (B b) baker1_c baker2_c Tez.one_cent in
+  let* blk_a = Block.bake ~policy:(By_account baker1_pkh) ~operation b in
+  let* blk_b = Block.bake ~policy:(By_account baker1_pkh) b in
+  let bh1, bh2 = order_block_hashes blk_a.header blk_b.header in
+  let evidence = Op.double_baking (B blk_a) bh1 bh2 in
+  let* b =
+    Block.bake ~policy:(By_account baker2_pkh) ~operation:evidence blk_a
+  in
+  (* Wait for slashing *)
+  let* b = Block.bake_until_n_cycle_end ~policy:(By_account baker2_pkh) 2 b in
+  let* total_after = total_amount_of_tez (B b) in
+  let* rate_after = stez_exchange_rate b in
+  let* bal1_after = stez_balance_int64 b depositor1 in
+  let* bal2_after = stez_balance_int64 b depositor2 in
+  let* redeem1_after = redeemable_value b depositor1 in
+  let* redeem2_after = redeemable_value b depositor2 in
+  (* Proportionality: each depositor's redeemable tez value (token balance times
+     exchange rate) loses the same fraction, equal to the fraction lost by the
+     total. *)
+  let loss_fraction before after = Q.sub Q.one (Q.div after before) in
+  let f1 = loss_fraction redeem1_before redeem1_after in
+  let f2 = loss_fraction redeem2_before redeem2_after in
+  let f_total = loss_fraction (q_mutez total_before) (q_mutez total_after) in
+  (* Slashing actually hit CLST: the tez backing each token dropped. *)
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(total_after < total_before) in
+  let* () = Assert.is_true ~loc:__LOC__ (Q.lt rate_after rate_before) in
+  (* The actual "proportional" claim: equal loss fraction across depositors, and
+     equal to the total's loss fraction. Token counts are unchanged, so this is
+     exact up to the rate RPC's rational arithmetic. *)
+  let tolerance = Q.of_ints 1 1_000_000_000 in
+  let* () = assert_fraction_equal ~loc:__LOC__ ~tolerance f1 f2 in
+  let* () = assert_fraction_equal ~loc:__LOC__ ~tolerance f1 f_total in
+  (* Secondary sanity check only: slashing affects the tez backing tokens, not
+     the token counts, so individual balances are unchanged. This is NOT by
+     itself evidence of proportional slashing. *)
+  let* () = Assert.equal_int64 ~loc:__LOC__ bal1_before bal1_after in
+  Assert.equal_int64 ~loc:__LOC__ bal2_before bal2_after
