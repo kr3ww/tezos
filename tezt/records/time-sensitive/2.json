@@ -1,0 +1,437 @@
+[
+  {
+    "file": "src/proto_alpha/lib_delegate/test/test_scenario.ml",
+    "title": "alpha: reset delayed pqc",
+    "tags": [
+      "alpha",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "4461468",
+      "count": "1"
+    },
+    "peak_memory_usage": 179909000
+  },
+  {
+    "file": "src/proto_alpha/lib_delegate/test/test_scenario.ml",
+    "title": "alpha: scenario m1",
+    "tags": [
+      "alpha",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "20164940",
+      "count": "1"
+    },
+    "peak_memory_usage": 280801000
+  },
+  {
+    "file": "src/proto_alpha/lib_delegate/test/test_scenario.ml",
+    "title": "alpha: scenario m4",
+    "tags": [
+      "alpha",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "699471",
+      "count": "1"
+    },
+    "peak_memory_usage": 303835000
+  },
+  {
+    "file": "src/proto_alpha/lib_delegate/test/test_scenario.ml",
+    "title": "alpha: scenario m5",
+    "tags": [
+      "alpha",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "2299193",
+      "count": "1"
+    },
+    "peak_memory_usage": 331681000
+  },
+  {
+    "file": "src/proto_alpha/lib_delegate/test/test_scenario.ml",
+    "title": "alpha: scenario m7",
+    "tags": [
+      "alpha",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "10999042",
+      "count": "1"
+    },
+    "peak_memory_usage": 365621000
+  },
+  {
+    "file": "src/proto_alpha/lib_delegate/test/test_scenario.ml",
+    "title": "alpha: scenario m8",
+    "tags": [
+      "alpha",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "25994635",
+      "count": "1"
+    },
+    "peak_memory_usage": 402591000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: reaches level 5",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "9965918",
+      "count": "1"
+    },
+    "peak_memory_usage": 406415000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: scenario t1",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "1887864",
+      "count": "1"
+    },
+    "peak_memory_usage": 420451000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: scenario t3",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "5095669",
+      "count": "1"
+    },
+    "peak_memory_usage": 436113000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: scenario f1",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "5426676",
+      "count": "1"
+    },
+    "peak_memory_usage": 443699000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: scenario m1",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "19632623",
+      "count": "1"
+    },
+    "peak_memory_usage": 467201000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: scenario m2",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "12993113",
+      "count": "1"
+    },
+    "peak_memory_usage": 482647000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: scenario m4",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "709242",
+      "count": "1"
+    },
+    "peak_memory_usage": 499947000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: scenario m6",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "25294085",
+      "count": "1"
+    },
+    "peak_memory_usage": 531009000
+  },
+  {
+    "file": "src/proto_025_PsGXQmSv/lib_delegate/test/test_scenario.ml",
+    "title": "025-PsGXQmSv: scenario m8",
+    "tags": [
+      "025_psgxqmsv",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "25994799",
+      "count": "1"
+    },
+    "peak_memory_usage": 551947000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: reaches level 5",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "9955453",
+      "count": "1"
+    },
+    "peak_memory_usage": 563849000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: reset delayed pqc",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "1879452",
+      "count": "1"
+    },
+    "peak_memory_usage": 565727000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario t1",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "2015146",
+      "count": "1"
+    },
+    "peak_memory_usage": 567687000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario t3",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "5101198",
+      "count": "1"
+    },
+    "peak_memory_usage": 559855000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario t4",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "9004631",
+      "count": "1"
+    },
+    "peak_memory_usage": 586679000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario f1",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "5430186",
+      "count": "1"
+    },
+    "peak_memory_usage": 601747000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario f2",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "15514775",
+      "count": "1"
+    },
+    "peak_memory_usage": 611285000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario m3",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "27181855",
+      "count": "1"
+    },
+    "peak_memory_usage": 615617000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario m4",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "714128",
+      "count": "1"
+    },
+    "peak_memory_usage": 616161000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario m5",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "3196027",
+      "count": "1"
+    },
+    "peak_memory_usage": 647647000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario m6",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "25997107",
+      "count": "1"
+    },
+    "peak_memory_usage": 669299000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario m7",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "11000665",
+      "count": "1"
+    },
+    "peak_memory_usage": 672663000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario m8",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "22995458",
+      "count": "1"
+    },
+    "peak_memory_usage": 715419000
+  },
+  {
+    "file": "src/proto_024_PtTALLiN/lib_delegate/test/test_scenario.ml",
+    "title": "024-PtTALLiN: scenario m9",
+    "tags": [
+      "024_pttallin",
+      "baker",
+      "mockup",
+      "time_sensitive"
+    ],
+    "successful_runs": {
+      "total_time": "2964254",
+      "count": "1"
+    },
+    "peak_memory_usage": 720543000
+  }
+]

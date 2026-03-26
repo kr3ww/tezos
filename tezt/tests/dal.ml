@@ -4384,7 +4384,7 @@ let test_migration_plugin ~migrate_from ~migrate_to =
 *)
 let test_migration_accuser_issue ~migrate_from ~migrate_to =
   let slot_index = 0 in
-  let tags = ["accuser"; "migration"] in
+  let tags = ["accuser"; "migration"; "slow"] in
   let description = "test accuser" in
   let scenario ~migration_level dal_parameters client node dal_node =
     let* proto_params =
@@ -4519,7 +4519,7 @@ let test_migration_accuser_issue ~migrate_from ~migrate_to =
    M - previous_attestations_lag + 1 and M are not attested.
 *)
 let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
-  let tags = ["migration"; "dal"; "attestation_lag"] in
+  let tags = ["migration"; "dal"; "attestation_lag"; "slow"] in
   let description = "test migration with reduction of the attestation_lag" in
   let {log_step} = init_logger () in
   (* We select a slot index to publish on. *)
@@ -4751,7 +4751,9 @@ let boot_sector kernel_path =
    In this test, we enforce that the migration level (M) is such that A < M < I. *)
 
 let test_migration_with_rollup ~migrate_from ~migrate_to =
-  let tags = ["migration"; "dal"; "rollup"; "page_import"; "page_size"] in
+  let tags =
+    ["migration"; "dal"; "rollup"; "page_import"; "page_size"; "slow"]
+  in
   let description =
     "rollup DAL page import across migration uses DAL parameters at \
      publication level"
@@ -5638,7 +5640,7 @@ let test_skip_list_store_with_migration ~migrate_from ~migrate_to
     ~migrate_to
     ~migration_level
     ~scenario
-    ~tags:["skip_list"; "store"]
+    ~tags:["skip_list"; "store"; "slow"]
     ~description:"test skip-list store across migration"
     ~operator_profiles:[slot_index]
     ~parameter_overrides
@@ -5671,7 +5673,7 @@ let get_delegate client ~protocol ~level ~tb_index =
 let test_accusation_migration_with_attestation_lag_decrease ~migrate_from
     ~migrate_to =
   let slot_index = 0 in
-  let tags = ["migration"; "dal"; "accusation"; "attestation_lag"] in
+  let tags = ["migration"; "dal"; "accusation"; "attestation_lag"; "slow"] in
   let description =
     "test accusation during migration with reduction of the attestation_lag"
   in
@@ -7201,7 +7203,7 @@ module Skip_list_rpcs = struct
     in
 
     let description = "test skip-list RPCs with migration" in
-    let tags = ["rpc"; "skip_list"] in
+    let tags = ["rpc"; "skip_list"; "slow"] in
     test_l1_migration_scenario
       ~migrate_from
       ~migrate_to
@@ -14044,6 +14046,7 @@ let register ~protocols =
     test_slot_management_logic
     protocols ;
   scenario_with_layer1_node
+    ~tags:["slow"]
     "attesters receive expected DAL rewards depending on participation"
     test_dal_rewards_distribution
     (List.filter (fun p -> Protocol.number p >= 022) protocols)
@@ -14081,6 +14084,7 @@ let register ~protocols =
     test_one_committee_per_level
     protocols ;
   scenario_with_layer1_and_dal_nodes
+    ~tags:["slow"]
     ~operator_profiles:[0]
     "slot is protocol attested even if attestations are aggregated"
     test_aggregation_required_to_pass_quorum
@@ -14093,18 +14097,20 @@ let register ~protocols =
   scenario_with_layer1_node
     ~traps_fraction:Q.one
     "inject accusation with dynamic multi-lag attestations"
-    ~tags:["traps"; "denunciation"; "multi_lag"]
+    ~tags:["traps"; "denunciation"; "multi_lag"; "slow"]
     test_inject_accusation_dynamic_multi_lag
     (List.filter (fun p -> Protocol.number p >= 025) protocols) ;
   scenario_with_layer1_and_dal_nodes
     ~traps_fraction:Q.one
     ~operator_profiles:[0]
+    ~tags:["slow"]
     "inject accusation of aggregated attestation"
     (test_inject_accusation_aggregated_attestation 1)
     (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
   scenario_with_layer1_and_dal_nodes
     ~traps_fraction:Q.one
     ~operator_profiles:[0]
+    ~tags:["slow"]
     "inject several accusations for the same aggregated attestation"
     (test_inject_accusation_aggregated_attestation 2)
     (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
@@ -14123,6 +14129,7 @@ let register ~protocols =
     ~number_of_slots:1
     ~operator_profiles:[0]
     ~traps_fraction:Q.one
+    ~tags:["slow"]
     "faulty DAL node entrapment"
     test_e2e_trap_faulty_dal_node
     (List.filter (fun p -> Protocol.number p >= 022) protocols) ;
@@ -14135,6 +14142,7 @@ let register ~protocols =
     protocols ;
   scenario_with_layer1_and_dal_nodes
     ~operator_profiles:[0; 1; 2; 3; 4; 5; 6]
+    ~tags:["slow"]
     "dal node slot headers tracking"
     test_dal_node_slots_headers_tracking
     protocols ;
@@ -14152,11 +14160,13 @@ let register ~protocols =
     protocols ;
   scenario_with_layer1_and_dal_nodes
     ~operator_profiles:[0]
+    ~tags:["slow"]
     "dal node POST /slots"
     test_dal_node_test_post_slot
     protocols ;
   scenario_with_layer1_and_dal_nodes
     ~operator_profiles:[0]
+    ~tags:["slow"]
     "dal node GET /levels/<level>/slots/<index>/content"
     test_dal_node_test_get_level_slot_content
     protocols ;
@@ -14178,6 +14188,7 @@ let register ~protocols =
     test_dal_node_get_attestable_slots
     protocols ;
   scenario_with_layer1_and_dal_nodes
+    ~tags:["slow"]
     ~attestation_threshold:100
     ~number_of_slots:8
     ~operator_profiles:[0; 1; 2; 3; 4; 5; 6; 7]
@@ -14185,6 +14196,7 @@ let register ~protocols =
     test_attester_with_bake_for
     protocols ;
   scenario_with_layer1_and_dal_nodes
+    ~tags:["slow"]
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
     ~attestation_threshold:100
     ~attestation_lag:8
@@ -14205,7 +14217,7 @@ let register ~protocols =
     test_dal_node_import_l1_snapshot
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["snapshot"]
+    ~tags:["snapshot"; "slow"]
     ~operator_profiles:[0; 3]
     ~l1_history_mode:(Custom Node.Archive)
     ~history_mode:Full
@@ -14214,7 +14226,7 @@ let register ~protocols =
     protocols ;
   scenario_with_layer1_and_dal_nodes
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
-    ~tags:["baker"; "dal"; "attestation"; "redundant"; "multi_lag"]
+    ~tags:["baker"; "dal"; "attestation"; "redundant"; "multi_lag"; "slow"]
     ~operator_profiles:[0]
     ~activation_timestamp:Now
     ~consensus_committee_size:256
@@ -14257,7 +14269,7 @@ let register ~protocols =
         (test_dal_node_gs_invalid_messages_exchange ~batching_time_interval)
         protocols ;
       scenario_with_layer1_and_dal_nodes
-        ~tags:["attestation"; "p2p"]
+        ~tags:["attestation"; "p2p"; "slow"]
         ~batching_time_interval
         ~attestation_threshold:100
         ~bootstrap_profile:true
@@ -14320,7 +14332,7 @@ let register ~protocols =
     protocols ;
   Skip_list_rpcs.test_skip_list_rpcs protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["amplification"; Tag.memory_hungry]
+    ~tags:["amplification"; Tag.memory_hungry; "slow"]
     ~bootstrap_profile:true
     ~l1_history_mode:Default_with_refutation
     ~redundancy_factor:2
@@ -14335,7 +14347,7 @@ let register ~protocols =
     Amplification.test_amplification
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["amplification"; "simple"; Tag.memory_hungry]
+    ~tags:["amplification"; "simple"; Tag.memory_hungry; "slow"]
     ~bootstrap_profile:true
     ~l1_history_mode:Default_with_refutation
       (* In this test, receiving all shards should happen before amplification
@@ -14364,7 +14376,7 @@ let register ~protocols =
     Garbage_collection.test_gc_producer_and_attester
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["gc"; "multi"; Tag.memory_hungry]
+    ~tags:["gc"; "multi"; Tag.memory_hungry; "slow"]
     ~bootstrap_profile:true
     ~l1_history_mode:Default_with_refutation
     ~number_of_slots:1
@@ -14393,6 +14405,7 @@ let register ~protocols =
     test_new_attester_attests
     protocols ;
   scenario_with_layer1_and_dal_nodes
+    ~tags:["slow"]
     ~operator_profiles:[0]
     ~l1_history_mode:Default_with_refutation
     ~traps_fraction:(Q.of_float 0.5)
@@ -14401,6 +14414,7 @@ let register ~protocols =
     test_dal_low_stake_attester_attestable_slots
     protocols ;
   scenario_with_layer1_and_dal_nodes
+    ~tags:["slow"]
     ~operator_profiles:[0]
     ~l1_history_mode:Default_with_refutation
     ~traps_fraction:(Q.of_float 0.5)
@@ -14413,6 +14427,7 @@ let register ~protocols =
     ~bootstrap_profile:true
     ~l1_history_mode:Default_with_refutation
     ~number_of_slots:1
+    ~tags:["slow"]
     "publish slot in one level reorganisation"
     test_dal_one_level_reorg
     protocols ;
@@ -14466,7 +14481,7 @@ let register ~protocols =
     (dal_slots_retrievability ~store_kind:`Shards)
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["traps"]
+    ~tags:["traps"; "slow"]
     ~operator_profiles:[0]
     ~traps_fraction:Q.one
     ~all_bakers_attest_activation_threshold:Q.(Z.one /// Z.of_int 2)
@@ -14623,7 +14638,7 @@ let register ~protocols =
     test_ignore_topics_wrong_env
     protocols ;
   scenario_with_layer1_and_dal_nodes
-    ~tags:["amplification"; "ignore_topics"]
+    ~tags:["amplification"; "ignore_topics"; "slow"]
     ~bootstrap_profile:true
     ~wait_ready:true
     "Test amplification by ignoring topics"
@@ -14884,6 +14899,7 @@ let test_snapshot_export_over_migration ~migrate_from ~migrate_to =
   let operators = [0; 3] in
   test_l1_migration_scenario
     ~description:"snapshot over migration"
+    ~tags:["slow"]
     ~migrate_from
     ~migrate_to
     ~migration_level:10
@@ -14923,7 +14939,7 @@ let register_migration ~migrate_from ~migrate_to =
   test_l1_migration_scenario
     ~scenario:(fun ~migration_level:_ dal_params client node dal_node ->
       Amplification.test_amplification () dal_params () node client dal_node)
-    ~tags:["migration"; "dal"; "amplification"]
+    ~tags:["migration"; "dal"; "amplification"; "slow"]
     ~description:"Test amplification after migration"
     ~bootstrap_profile:true
     ~activation_timestamp:Now

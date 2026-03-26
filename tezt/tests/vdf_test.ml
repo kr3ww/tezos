@@ -242,7 +242,7 @@ let vdf_cycles : Protocol.t list -> unit =
   Protocol.register_test
     ~__FILE__
     ~title:"VDF daemon"
-    ~tags:[team; "vdf"]
+    ~tags:[team; "vdf"; "slow"]
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
   let n_cycles = 2 in

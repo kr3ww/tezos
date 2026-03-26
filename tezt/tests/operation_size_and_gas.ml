@@ -461,7 +461,8 @@ let test_staking_operations =
     ~__FILE__
     ~title:"operation size and gas for staking operations"
     ~tags:
-      (operation_size_and_gas_tags @ ["stake"; "unstake"; "finalize_unstake"])
+      (operation_size_and_gas_tags
+      @ ["stake"; "unstake"; "finalize_unstake"; "slow"])
   @@ fun protocol ->
   let* parameter_file =
     Protocol.write_parameter_file

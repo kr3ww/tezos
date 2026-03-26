@@ -1,275 +1,263 @@
 [
   {
-    "file": "etherlink/lib_wasm_runtime_callbacks/test/test_vector.ml",
-    "title": "test vector load_bytes",
+    "file": "etherlink/lib_wasm_runtime_callbacks/test/test_store.ml",
+    "title": "store_move host function",
     "tags": [
-      "vector"
+      "get_hash",
+      "mem_tree",
+      "store",
+      "store_move"
     ],
     "successful_runs": {
-      "total_time": "72262",
+      "total_time": "74257",
       "count": "1"
     }
   },
   {
     "file": "etherlink/tezt/tests/validate.ml",
-    "title": "Legacy: Validate chain id (mainnet)",
+    "title": "Legacy: Validate recovers caller (latest)",
     "tags": [
-      "chain_id",
-      "evm_node",
-      "legacy",
-      "mainnet",
-      "mainnet_kernel",
-      "smart_rollup_installer"
-    ],
-    "successful_runs": {
-      "total_time": "9628137",
-      "count": "1"
-    },
-    "peak_memory_usage": 267976000
-  },
-  {
-    "file": "etherlink/tezt/tests/validate.ml",
-    "title": "Legacy: Validate gas limit above the maximum (latest)",
-    "tags": [
+      "caller",
       "evm_kernel",
       "evm_node",
-      "gas_limit",
       "latest",
       "legacy",
       "smart_rollup_installer"
     ],
     "successful_runs": {
-      "total_time": "9836356",
+      "total_time": "8209352",
       "count": "1"
     },
-    "peak_memory_usage": 349552000
+    "peak_memory_usage": 310402000
   },
   {
     "file": "etherlink/tezt/tests/validate.ml",
-    "title": "Eip1559: Validate gas limit above the maximum (mainnet)",
-    "tags": [
-      "eip1559",
-      "evm_node",
-      "gas_limit",
-      "mainnet",
-      "mainnet_kernel",
-      "smart_rollup_installer"
-    ],
-    "successful_runs": {
-      "total_time": "9594447",
-      "count": "1"
-    },
-    "peak_memory_usage": 269978000
-  },
-  {
-    "file": "etherlink/tezt/tests/validate.ml",
-    "title": "Legacy: Transactions with gas limit below the base gas cost (which includes inclusion fees) are rejected (mainnet)",
+    "title": "Eip1559: Transactions with gas limit below the base gas cost (which includes inclusion fees) are rejected (latest)",
     "tags": [
       "base_gas_cost_minimum_limit",
+      "eip1559",
+      "evm_kernel",
       "evm_node",
-      "legacy",
-      "mainnet",
-      "mainnet_kernel",
+      "latest",
       "smart_rollup_installer"
     ],
     "successful_runs": {
-      "total_time": "9581605",
+      "total_time": "8240915",
       "count": "1"
     },
-    "peak_memory_usage": 267278000
+    "peak_memory_usage": 314546000
   },
   {
-    "file": "etherlink/tezt/tests/tezosx.ml",
-    "title": "Set Tezos runtime feature flag",
+    "file": "etherlink/tezt/tests/tezlink.ml",
+    "title": "Alpha: Test of the contract info rpc (michelson runtime) (latest, without dal, single chain)",
     "tags": [
+      "admin_client",
+      "alpha",
+      "client",
+      "contract",
       "evm_kernel",
       "evm_node",
-      "feature_flag",
+      "info",
       "latest",
+      "node",
+      "rpc",
       "smart_rollup_installer",
-      "tezos_runtime",
+      "smart_rollup_node",
+      "tezlink",
       "tezosx"
     ],
     "successful_runs": {
-      "total_time": "9725986",
+      "total_time": "49701319",
       "count": "1"
     },
-    "peak_memory_usage": 297588000
+    "peak_memory_usage": 2170884000
   },
   {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Sequencer publishes the blueprints to L1 (latest, with dal, single chain)",
+    "file": "etherlink/tezt/tests/tezlink.ml",
+    "title": "Alpha: Test of the counter rpc (latest, without dal, multichain)",
     "tags": [
       "admin_client",
       "alpha",
       "client",
-      "dal",
-      "dal_node",
-      "data",
+      "counter",
       "evm",
       "evm_kernel",
       "evm_node",
       "latest",
+      "multichain_enabled",
       "node",
-      "sequencer",
+      "rpc",
       "smart_rollup_installer",
-      "smart_rollup_node"
+      "smart_rollup_node",
+      "tezlink"
     ],
     "successful_runs": {
-      "total_time": "81745793",
+      "total_time": "58797274",
       "count": "1"
     },
-    "peak_memory_usage": 3070811000
+    "peak_memory_usage": 2444338000
   },
   {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Send a deposit to the delayed inbox (mainnet, without dal, single chain)",
+    "file": "etherlink/tezt/tests/tezlink.ml",
+    "title": "Alpha: Test Tezlink validation of counters (michelson runtime) (latest, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
       "client",
-      "delayed_inbox",
-      "deposit",
-      "evm",
+      "counter",
+      "evm_kernel",
       "evm_node",
-      "mainnet",
-      "mainnet_kernel",
+      "kernel",
+      "latest",
+      "node",
+      "smart_rollup_installer",
+      "smart_rollup_node",
+      "tezlink",
+      "tezosx",
+      "validation"
+    ],
+    "successful_runs": {
+      "total_time": "51253772",
+      "count": "1"
+    },
+    "peak_memory_usage": 2364586000
+  },
+  {
+    "file": "etherlink/tezt/tests/tezlink.ml",
+    "title": "Alpha: EVM node catchup on multichain (latest, without dal, multichain)",
+    "tags": [
+      "admin_client",
+      "alpha",
+      "blueprint",
+      "catchup",
+      "client",
+      "evm_kernel",
+      "evm_node",
+      "latest",
+      "multichain_enabled",
+      "node",
+      "smart_rollup_installer",
+      "smart_rollup_node",
+      "tezlink"
+    ],
+    "successful_runs": {
+      "total_time": "96949989",
+      "count": "1"
+    },
+    "peak_memory_usage": 2601712000
+  },
+  {
+    "file": "etherlink/tezt/tests/tezlink.ml",
+    "title": "Alpha: Tezlink rollup-node kernel upgrade is applied to the sequencer state. (tezlink_shadownet -> latest) (tezlink_shadownet, without dal, multichain)",
+    "tags": [
+      "admin_client",
+      "alpha",
+      "auto",
+      "client",
+      "evm_kernel",
+      "evm_node",
+      "latest",
+      "multichain_enabled",
       "node",
       "sequencer",
       "smart_rollup_installer",
-      "smart_rollup_node"
+      "smart_rollup_node",
+      "sync",
+      "tezlink",
+      "tezlink_shadownet",
+      "tezlink_shadownet_kernel",
+      "upgrade",
+      "upgrade_scenario"
     ],
     "successful_runs": {
-      "total_time": "53995390",
+      "total_time": "101288727",
       "count": "1"
     },
-    "peak_memory_usage": 2136639000
+    "peak_memory_usage": 2970223000
+  },
+  {
+    "file": "etherlink/tezt/tests/tezlink.ml",
+    "title": "Alpha: Entrypoints RPC for originated Michelson contract (tezlink) (latest, without dal, multichain)",
+    "tags": [
+      "admin_client",
+      "alpha",
+      "client",
+      "entrypoints",
+      "evm_kernel",
+      "evm_node",
+      "latest",
+      "multichain_enabled",
+      "node",
+      "originated",
+      "rpc",
+      "smart_rollup_installer",
+      "smart_rollup_node",
+      "tezlink"
+    ],
+    "successful_runs": {
+      "total_time": "61072848",
+      "count": "1"
+    },
+    "peak_memory_usage": 2396368000
   },
   {
     "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Delayed FA deposit is included (latest, without dal, single chain)",
+    "title": "Alpha: FA Deposit cannot do reentrancy (latest, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
       "client",
       "codec",
-      "delayed_inbox",
+      "delayed_outbox",
       "enabled",
       "evm",
       "evm_kernel",
       "evm_node",
       "fa_deposit",
-      "inclusion",
       "latest",
       "node",
+      "reentrancy",
       "sequencer",
       "smart_rollup_installer",
       "smart_rollup_node"
     ],
     "successful_runs": {
-      "total_time": "63064818",
+      "total_time": "75341034",
       "count": "1"
     },
-    "peak_memory_usage": 2248449000
+    "peak_memory_usage": 2386506000
   },
   {
     "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Init evm node sequencer data dir from a rollup node data dir with delayed items (latest, without dal, single chain)",
+    "title": "Alpha: Rollup-node kernel upgrade is applied to the sequencer state. (mainnet -> latest) (mainnet, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
-      "client",
-      "delayed_inbox",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "init",
-      "latest",
-      "node",
-      "omit",
-      "rollup_node",
-      "smart_rollup_installer",
-      "smart_rollup_node"
-    ],
-    "successful_runs": {
-      "total_time": "79062532",
-      "count": "1"
-    },
-    "peak_memory_usage": 2225240000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Can start an Observer node without a rollup node (latest, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "dont_track_rollup_node",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "node",
-      "observer",
-      "smart_rollup_installer",
-      "smart_rollup_node"
-    ],
-    "successful_runs": {
-      "total_time": "66673995",
-      "count": "1"
-    },
-    "peak_memory_usage": 2022105000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Observer timeouts when blocks do not arrive quickly enough (latest, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
+      "auto",
       "client",
       "evm",
       "evm_kernel",
       "evm_node",
       "latest",
-      "node",
-      "observer",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "timeout"
-    ],
-    "successful_runs": {
-      "total_time": "59785912",
-      "count": "1"
-    },
-    "peak_memory_usage": 2002690000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Delayed transaction timeout (mainnet, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "delayed_inbox",
-      "evm",
-      "evm_node",
       "mainnet",
       "mainnet_kernel",
       "node",
       "sequencer",
       "smart_rollup_installer",
       "smart_rollup_node",
-      "timeout"
+      "sync",
+      "upgrade",
+      "upgrade_scenario"
     ],
     "successful_runs": {
-      "total_time": "67934067",
+      "total_time": "102107213",
       "count": "1"
     },
-    "peak_memory_usage": 1979317000
+    "peak_memory_usage": 2665741000
   },
   {
     "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Delayed transaction timeout (latest, without dal, single chain)",
+    "title": "Alpha: Sending an external transaction to the delayed inbox fails (latest, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
@@ -278,205 +266,80 @@
       "evm",
       "evm_kernel",
       "evm_node",
+      "external",
       "latest",
-      "node",
-      "sequencer",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "timeout"
-    ],
-    "successful_runs": {
-      "total_time": "67592627",
-      "count": "1"
-    },
-    "peak_memory_usage": 2026886000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Delayed transaction timeout considers l1 level (latest, with dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "dal",
-      "dal_node",
-      "delayed_inbox",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "min_levels",
-      "node",
-      "sequencer",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "timeout"
-    ],
-    "successful_runs": {
-      "total_time": "91528800",
-      "count": "1"
-    },
-    "peak_memory_usage": 2841233000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Upgrade injected before flushed level (latest, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "before",
-      "client",
-      "delayed_inbox",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "flush",
-      "latest",
-      "node",
-      "reorg",
-      "sequencer",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "timeout",
-      "upgrade"
-    ],
-    "successful_runs": {
-      "total_time": "81504287",
-      "count": "1"
-    },
-    "peak_memory_usage": 2346348000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Delayed inbox flushing (latest, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "delayed_inbox",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "node",
-      "sequencer",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "timeout"
-    ],
-    "successful_runs": {
-      "total_time": "80327965",
-      "count": "1"
-    },
-    "peak_memory_usage": 2038505000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Checks the sequencer doesn't produce blueprint bigger than the given maximum number of chunks and count delayed transactions size in the blueprint (latest, with dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "blueprint",
-      "client",
-      "dal",
-      "dal_node",
-      "delayed",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "limit",
       "node",
       "sequencer",
       "smart_rollup_installer",
       "smart_rollup_node"
     ],
     "successful_runs": {
-      "total_time": "68074541",
+      "total_time": "64654576",
       "count": "1"
     },
-    "peak_memory_usage": 2931116000
+    "peak_memory_usage": 2425033000
   },
   {
     "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Sequencer pool address is the block's miner (latest, without dal, single chain)",
+    "title": "Alpha: Timestamp from the future are refused (latest, with dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
+      "block",
       "client",
-      "coinbase",
+      "dal",
+      "dal_node",
       "evm",
       "evm_kernel",
       "evm_node",
       "latest",
-      "miner",
       "node",
+      "sequencer",
       "smart_rollup_installer",
-      "smart_rollup_node"
+      "smart_rollup_node",
+      "timestamp"
     ],
     "successful_runs": {
-      "total_time": "61194046",
+      "total_time": "113651391",
       "count": "1"
     },
-    "peak_memory_usage": 2190562000
+    "peak_memory_usage": 3274931000
   },
   {
     "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: FA bridge feature is set in storage (latest, without dal, single chain)",
+    "title": "Alpha: Fast withdrawal feature is set in storage (mainnet, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
       "client",
-      "evm_kernel",
       "evm_node",
-      "fa_bridge",
+      "fast_withdrawal",
       "feature_flag",
-      "latest",
+      "mainnet",
+      "mainnet_kernel",
       "node",
       "smart_rollup_installer",
       "smart_rollup_node"
     ],
     "successful_runs": {
-      "total_time": "54966706",
+      "total_time": "54016134",
       "count": "1"
     },
-    "peak_memory_usage": 2037880000
+    "peak_memory_usage": 1877151000
   },
   {
     "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: Test that the command make_l2_kernel_installer setup bootstrap account at the right path with EVM family",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "installer",
-      "multichain",
-      "node",
-      "smart_rollup_installer",
-      "smart_rollup_node"
-    ],
-    "successful_runs": {
-      "total_time": "14326916",
-      "count": "1"
-    },
-    "peak_memory_usage": 858407000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: debug_traceTransaction handles blocks containing several transactions (latest, without dal, single chain)",
+    "title": "Alpha: debug_traceTransaction with calltracer to see difficult depth (latest, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
       "call_trace",
       "client",
+      "depth",
       "evm",
       "evm_kernel",
       "evm_node",
       "latest",
-      "multi_txs",
       "node",
       "rpc",
       "smart_rollup_installer",
@@ -484,120 +347,114 @@
       "trace"
     ],
     "successful_runs": {
-      "total_time": "60595032",
+      "total_time": "65556358",
       "count": "1"
     },
-    "peak_memory_usage": 2190469000
+    "peak_memory_usage": 2359542000
   },
   {
     "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: debug_traceTransaction with calltracer can trace precompiles (latest, without dal, single chain)",
+    "title": "Alpha: Check that websocket event `newHeads` is behaving correctly (mainnet, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
-      "call_trace",
-      "client",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "node",
-      "precompiles",
-      "rpc",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "trace"
-    ],
-    "successful_runs": {
-      "total_time": "63619093",
-      "count": "1"
-    },
-    "peak_memory_usage": 2250254000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_sequencer.ml",
-    "title": "Alpha: eth_estimateGas with block parameter (latest, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "earliest",
-      "estimate_gas",
-      "eth_estimategas",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "node",
-      "simulate",
-      "smart_rollup_installer",
-      "smart_rollup_node"
-    ],
-    "successful_runs": {
-      "total_time": "62955327",
-      "count": "1"
-    },
-    "peak_memory_usage": 2191895000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: RPC method eth_blockNumber (sequencer, mainnet, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "block_number",
       "client",
       "evm",
       "evm_node",
       "mainnet",
       "mainnet_kernel",
+      "new_heads",
       "node",
       "rpc",
+      "smart_rollup_installer",
+      "smart_rollup_node",
+      "websocket"
+    ],
+    "successful_runs": {
+      "total_time": "56663442",
+      "count": "1"
+    },
+    "peak_memory_usage": 2161720000
+  },
+  {
+    "file": "etherlink/tezt/tests/evm_sequencer.ml",
+    "title": "Alpha: Submits a transaction to an observer with a tx queue. (latest, without dal, single chain)",
+    "tags": [
+      "admin_client",
+      "alpha",
+      "client",
+      "evm_kernel",
+      "evm_node",
+      "latest",
+      "node",
+      "observer",
+      "smart_rollup_installer",
+      "smart_rollup_node",
+      "tx_queue"
+    ],
+    "successful_runs": {
+      "total_time": "57142307",
+      "count": "1"
+    },
+    "peak_memory_usage": 2287129000
+  },
+  {
+    "file": "etherlink/tezt/tests/evm_rollup.ml",
+    "title": "Alpha: Originate EVM kernel with installer (sequencer, latest, without dal, single chain)",
+    "tags": [
+      "admin_client",
+      "alpha",
+      "client",
+      "evm",
+      "evm_kernel",
+      "evm_node",
+      "latest",
+      "node",
       "sequencer",
       "smart_rollup_installer",
       "smart_rollup_node"
     ],
     "successful_runs": {
-      "total_time": "47345944",
+      "total_time": "51134771",
       "count": "1"
     },
-    "peak_memory_usage": 1856365000
+    "peak_memory_usage": 2353147000
   },
   {
     "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: Check `eth_getBlockByNumber` with full blocks returns the correct informations (proxy, mainnet, without dal, single chain)",
+    "title": "Alpha: Check L2 blocks progression (sequencer, latest, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
       "client",
       "evm",
+      "evm_kernel",
       "evm_node",
-      "full_blocks",
-      "mainnet",
-      "mainnet_kernel",
+      "l2_blocks_progression",
+      "latest",
       "node",
-      "proxy",
+      "sequencer",
       "smart_rollup_installer",
       "smart_rollup_node"
     ],
     "successful_runs": {
-      "total_time": "48873059",
+      "total_time": "48937546",
       "count": "1"
     },
-    "peak_memory_usage": 1746921000
+    "peak_memory_usage": 2218718000
   },
   {
     "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: Call a view (sequencer, mainnet, without dal, single chain)",
+    "title": "Alpha: Call a view through an ethereum client (sequencer, latest, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
       "client",
       "eth_call",
       "evm",
+      "evm_kernel",
       "evm_node",
-      "mainnet",
-      "mainnet_kernel",
+      "latest",
       "node",
       "sequencer",
       "simple_storage",
@@ -606,199 +463,33 @@
       "smart_rollup_node"
     ],
     "successful_runs": {
-      "total_time": "47972651",
+      "total_time": "54311105",
       "count": "1"
     },
-    "peak_memory_usage": 2054730000
+    "peak_memory_usage": 2482862000
   },
   {
     "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: Sequencer and kernel upgrades using admin contract",
-    "tags": [
-      "admin_client",
-      "administrator",
-      "alpha",
-      "client",
-      "debug_kernel",
-      "evm_kernel",
-      "evm_node",
-      "node",
-      "sequencer",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "upgrade"
-    ],
-    "successful_runs": {
-      "total_time": "44154482",
-      "count": "1"
-    },
-    "peak_memory_usage": 1948497000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: RPC methods eth_getStorageAt (sequencer, mainnet, without dal, single chain)",
+    "title": "Alpha: Check that log index is correctly computed (sequencer, mainnet, without dal, single chain)",
     "tags": [
       "admin_client",
       "alpha",
       "client",
+      "events",
       "evm",
       "evm_node",
-      "get_storage_at",
+      "log_index",
       "mainnet",
       "mainnet_kernel",
-      "mapping_storage",
-      "node",
-      "rpc",
-      "sequencer",
-      "smart_rollup_installer",
-      "smart_rollup_node"
-    ],
-    "successful_runs": {
-      "total_time": "45661719",
-      "count": "1"
-    },
-    "peak_memory_usage": 2074476000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: Originate EVM kernel with installer and dump PVM state (proxy, mainnet, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "evm",
-      "evm_node",
-      "mainnet",
-      "mainnet_kernel",
-      "node",
-      "proxy",
-      "smart_rollup_installer",
-      "smart_rollup_node"
-    ],
-    "successful_runs": {
-      "total_time": "32423907",
-      "count": "1"
-    },
-    "peak_memory_usage": 1750415000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: Originate EVM kernel with installer and dump PVM state (proxy, latest, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "node",
-      "proxy",
-      "smart_rollup_installer",
-      "smart_rollup_node"
-    ],
-    "successful_runs": {
-      "total_time": "33319163",
-      "count": "1"
-    },
-    "peak_memory_usage": 1755753000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: Check MCOPY's behavior as stated by Cancun's EIP-5656 (sequencer, latest, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "cancun",
-      "client",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "mcopy",
       "node",
       "sequencer",
       "smart_rollup_installer",
       "smart_rollup_node"
     ],
     "successful_runs": {
-      "total_time": "55608291",
+      "total_time": "47995800",
       "count": "1"
     },
-    "peak_memory_usage": 2090299000
-  },
-  {
-    "file": "etherlink/tezt/tests/evm_rollup.ml",
-    "title": "Alpha: Check that the kernel submit a whitelist update message when flag is set. (sequencer, latest, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "evm",
-      "evm_kernel",
-      "evm_node",
-      "latest",
-      "node",
-      "sequencer",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "update",
-      "whitelist"
-    ],
-    "successful_runs": {
-      "total_time": "64442277",
-      "count": "1"
-    },
-    "peak_memory_usage": 2661041000
-  },
-  {
-    "file": "etherlink/tezt/tests/eth_call.ml",
-    "title": "Alpha: Can override code in eth_call and eth_estimateGas (mainnet, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "code_override",
-      "eth_call",
-      "eth_estimategas",
-      "evm",
-      "evm_node",
-      "mainnet",
-      "mainnet_kernel",
-      "node",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "state_override"
-    ],
-    "successful_runs": {
-      "total_time": "49250127",
-      "count": "1"
-    },
-    "peak_memory_usage": 2189917000
-  },
-  {
-    "file": "etherlink/tezt/tests/eth_call.ml",
-    "title": "Alpha: Can override completely account storage in eth_call and eth_estimateGas (mainnet, without dal, single chain)",
-    "tags": [
-      "admin_client",
-      "alpha",
-      "client",
-      "eth_call",
-      "eth_estimategas",
-      "evm",
-      "evm_node",
-      "mainnet",
-      "mainnet_kernel",
-      "node",
-      "smart_rollup_installer",
-      "smart_rollup_node",
-      "state_override",
-      "state_replace"
-    ],
-    "successful_runs": {
-      "total_time": "48074846",
-      "count": "1"
-    },
-    "peak_memory_usage": 2308646000
+    "peak_memory_usage": 2083386000
   }
 ]

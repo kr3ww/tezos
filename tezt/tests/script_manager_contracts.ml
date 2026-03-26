@@ -36,7 +36,7 @@ let test_manager_contracts =
   Protocol.register_test
     ~__FILE__
     ~title:"Manager"
-    ~tags:[team; "manager"]
+    ~tags:[team; "manager"; "slow"]
     ~uses_node:false
   @@ fun protocol ->
   let* client = Client.init_mockup ~protocol () in

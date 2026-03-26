@@ -296,6 +296,7 @@ let test_staking =
         "node";
         "rewards";
         "slashing";
+        "slow";
       ]
     ~uses:(fun _protocol -> [Constant.octez_accuser])
   @@ fun protocol ->
@@ -1334,7 +1335,7 @@ let test_fix_delegated_balance =
   Protocol.register_test
     ~__FILE__
     ~title:"Test protocol fix for delegated balance rpc"
-    ~tags:["rpc"; "delegated_balance"]
+    ~tags:["rpc"; "delegated_balance"; "slow"]
   @@ fun protocol ->
   let* _proto_hash, endpoint, client, _node = init protocol in
   let stake_amount = Tez.of_int 6_000 in

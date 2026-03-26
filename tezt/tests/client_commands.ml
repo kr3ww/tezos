@@ -367,7 +367,7 @@ module Transfer = struct
     Protocol.register_test
       ~__FILE__
       ~title:"Transfer from and to accounts"
-      ~tags:[team; "client"; "transfer"; "bls"; "tz4"]
+      ~tags:[team; "client"; "transfer"; "bls"; "tz4"; "slow"]
     @@ fun protocol ->
     let* _node, client = Client.init_with_protocol `Client ~protocol () in
     Log.info "Generating new accounts" ;
@@ -413,7 +413,7 @@ module Transfer = struct
     Protocol.register_test
       ~__FILE__
       ~title:"Batch transfers"
-      ~tags:[team; "client"; "batch"; "transfer"; "bls"; "tz4"]
+      ~tags:[team; "client"; "batch"; "transfer"; "bls"; "tz4"; "slow"]
     @@ fun protocol ->
     let* _node, client = Client.init_with_protocol `Client ~protocol () in
     Log.info "Generating new accounts" ;

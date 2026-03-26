@@ -22,7 +22,7 @@ let test_l1_migration_scenario ?parameters_ty ?(src = Constant.bootstrap1.alias)
     ~migrate_from ~migrate_to ~scenario_prior ~scenario_after ~description () =
   let tags =
     Tag.etherlink :: Protocol.tag migrate_from :: Protocol.tag migrate_to
-    :: kind :: "migration" :: tags
+    :: kind :: "migration" :: "slow" :: tags
   in
   Test.register
     ~__FILE__
@@ -441,7 +441,7 @@ let test_l2_migration_scenario ?parameters_ty ?(mode = Sc_rollup_node.Operator)
     ~description () =
   let tags =
     Tag.etherlink :: Protocol.tag migrate_from :: Protocol.tag migrate_to
-    :: kind :: "l2" :: "migration" :: tags
+    :: kind :: "l2" :: "migration" :: "slow" :: tags
   in
   Test.register
     ~__FILE__
@@ -900,7 +900,7 @@ let test_l2_migration_scenario_event ?parameters_ty
     ~description scenario =
   let tags =
     Tag.etherlink :: Protocol.tag migrate_from :: Protocol.tag migrate_to
-    :: kind :: "l2" :: "migration" :: tags
+    :: kind :: "l2" :: "migration" :: "slow" :: tags
   in
   Test.register
     ~__FILE__

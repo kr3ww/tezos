@@ -267,7 +267,7 @@ let test_voting ~from_protocol ~(to_protocol : target_protocol) ~loser_protocols
          (if loser_protocols = [] then "none"
           else String.concat ", " (List.map Protocol.tag loser_protocols)))
     ~tags:
-      (team :: "amendment"
+      (team :: "amendment" :: "slow"
        :: ("from_" ^ Protocol.tag from_protocol)
        :: ("to_" ^ target_protocol_tag to_protocol)
        :: List.map (fun p -> "loser_" ^ Protocol.tag p) loser_protocols
@@ -885,6 +885,7 @@ let test_user_activated_protocol_override_baker_vote ~from_protocol ~to_protocol
         "protocol_override";
         "baker";
         "voting";
+        "slow";
         "from_" ^ Protocol.tag from_protocol;
         "to_" ^ Protocol.tag to_protocol;
       ]

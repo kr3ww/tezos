@@ -348,7 +348,7 @@ let force_apply_from_round ~abaab =
   Protocol.register_test
     ~__FILE__
     ~title:(title_abaab ~abaab "Baker check force apply from round")
-    ~tags:[team; "baker"; "force_apply_from_round"]
+    ~tags:[team; "baker"; "force_apply_from_round"; "slow"]
     ~supports:Protocol.(From_protocol 021)
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
@@ -1217,7 +1217,16 @@ let attestations_aggregation_on_reproposal_local_context ~abaab =
       (title_abaab
          ~abaab
          "Attestations aggregation on reproposal local context")
-    ~tags:[team; "baker"; "attestation"; "aggregation"; "reproposal"; "local"]
+    ~tags:
+      [
+        team;
+        "baker";
+        "attestation";
+        "aggregation";
+        "reproposal";
+        "local";
+        "slow";
+      ]
     ~supports:Protocol.(From_protocol 023)
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
@@ -1228,7 +1237,16 @@ let attestations_aggregation_on_reproposal_remote_node ~abaab =
     ~__FILE__
     ~title:
       (title_abaab ~abaab "Attestations aggregation on reproposal remote node")
-    ~tags:[team; "baker"; "attestation"; "aggregation"; "reproposal"; "remote"]
+    ~tags:
+      [
+        team;
+        "baker";
+        "attestation";
+        "aggregation";
+        "reproposal";
+        "remote";
+        "slow";
+      ]
     ~supports:Protocol.(From_protocol 023)
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
@@ -1341,7 +1359,7 @@ let unable_to_reach_node_mempool =
   Protocol.register_test
     ~__FILE__
     ~title:"Baker shuts down when unable to reach the node mempool"
-    ~tags:[team; "operation_worker"; "shutdown"]
+    ~tags:[team; "operation_worker"; "shutdown"; "slow"]
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
     ~supports:Protocol.(From_protocol 023)
   @@ fun protocol ->
@@ -1441,6 +1459,7 @@ let test_reproposal_at_abaab_activation_level =
         "reproposal";
         "remote";
         "abaab";
+        "slow";
       ]
     ~supports:Protocol.(From_protocol 024)
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
@@ -1800,7 +1819,7 @@ let test_abaab_with_small_baker =
   Protocol.register_test
     ~__FILE__
     ~title:"All bakers attest with a small baker"
-    ~tags:[team; "baker"; "attestation"; "abaab"]
+    ~tags:[team; "baker"; "attestation"; "abaab"; "slow"]
     ~supports:Protocol.(From_protocol 024)
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->

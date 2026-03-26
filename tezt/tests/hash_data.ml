@@ -55,7 +55,7 @@ let test_good_hash_data =
   Protocol.register_regression_test
     ~__FILE__
     ~title:"hash data ... of type ... (good)"
-    ~tags:[team; "hash"; "data"; "mockup"]
+    ~tags:[team; "hash"; "data"; "mockup"; "slow"]
     ~uses_node:false
   @@ fun protocol ->
   let* client = Client.init_mockup ~protocol () in

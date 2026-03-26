@@ -276,7 +276,7 @@ let signer_highwatermark_test =
   register_signer_test
     ~__FILE__
     ~title:"Check highwatermark consistency"
-    ~tags:[team; "signer"; "highwatermark"]
+    ~tags:[team; "signer"; "highwatermark"; "slow"]
     ~uses:(fun _ -> [Constant.octez_signer])
     ~supports:Protocol.(From_protocol (number S023))
   @@ fun launch_mode protocol ->

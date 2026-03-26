@@ -8,10 +8,10 @@
       "node"
     ],
     "successful_runs": {
-      "total_time": "10011993",
+      "total_time": "9835222",
       "count": "1"
     },
-    "peak_memory_usage": 1343171000
+    "peak_memory_usage": 1370080000
   },
   {
     "file": "tezt/tests/cli_tezos.ml",
@@ -23,10 +23,10 @@
       "node"
     ],
     "successful_runs": {
-      "total_time": "1493175",
+      "total_time": "1504179",
       "count": "1"
     },
-    "peak_memory_usage": 430436000
+    "peak_memory_usage": 428744000
   },
   {
     "file": "tezt/tests/cli_tezos.ml",
@@ -37,10 +37,10 @@
       "node"
     ],
     "successful_runs": {
-      "total_time": "14598134",
+      "total_time": "14196496",
       "count": "1"
     },
-    "peak_memory_usage": 1725449000
+    "peak_memory_usage": 1769635000
   },
   {
     "file": "tezt/tests/light.ml",
@@ -53,10 +53,10 @@
       "light"
     ],
     "successful_runs": {
-      "total_time": "1255711",
+      "total_time": "1268630",
       "count": "1"
     },
-    "peak_memory_usage": 433462000
+    "peak_memory_usage": 433269000
   },
   {
     "file": "tezt/tests/light.ml",
@@ -70,10 +70,10 @@
       "node"
     ],
     "successful_runs": {
-      "total_time": "1319455",
+      "total_time": "1239367",
       "count": "1"
     },
-    "peak_memory_usage": 403422000
+    "peak_memory_usage": 421543000
   },
   {
     "file": "tezt/tests/p2p.ml",
@@ -86,10 +86,31 @@
       "p2p"
     ],
     "successful_runs": {
-      "total_time": "24957387",
+      "total_time": "24277904",
       "count": "1"
     },
-    "peak_memory_usage": 2527433000
+    "peak_memory_usage": 2621746000
+  },
+  {
+    "file": "tezt/tests/agnostic_baker_test.ml",
+    "title": "U025-: Agnostic baker CLI",
+    "tags": [
+      "admin_client",
+      "agnostic",
+      "agnostic_baker",
+      "baker",
+      "cli",
+      "client",
+      "layer1",
+      "node",
+      "sandbox",
+      "u025"
+    ],
+    "successful_runs": {
+      "total_time": "14881057",
+      "count": "1"
+    },
+    "peak_memory_usage": 1714068000
   },
   {
     "file": "tezt/tests/agnostic_baker_test.ml",
@@ -107,31 +128,10 @@
       "t024"
     ],
     "successful_runs": {
-      "total_time": "14360769",
+      "total_time": "14710117",
       "count": "1"
     },
-    "peak_memory_usage": 1660660000
-  },
-  {
-    "file": "tezt/tests/agnostic_baker_test.ml",
-    "title": "S023-: Agnostic baker CLI",
-    "tags": [
-      "admin_client",
-      "agnostic",
-      "agnostic_baker",
-      "baker",
-      "cli",
-      "client",
-      "layer1",
-      "node",
-      "s023",
-      "sandbox"
-    ],
-    "successful_runs": {
-      "total_time": "14077237",
-      "count": "1"
-    },
-    "peak_memory_usage": 1623520000
+    "peak_memory_usage": 1700530000
   },
   {
     "file": "tezt/tests/agnostic_baker_test.ml",
@@ -149,10 +149,29 @@
       "sandbox"
     ],
     "successful_runs": {
-      "total_time": "14308954",
+      "total_time": "14698287",
       "count": "1"
     },
-    "peak_memory_usage": 1662011000
+    "peak_memory_usage": 1735042000
+  },
+  {
+    "file": "tezt/tests/p2p.ml",
+    "title": "U025-: check peer option",
+    "tags": [
+      "admin_client",
+      "cli",
+      "client",
+      "layer1",
+      "node",
+      "p2p",
+      "peer",
+      "u025"
+    ],
+    "successful_runs": {
+      "total_time": "20489331",
+      "count": "1"
+    },
+    "peak_memory_usage": 2624108000
   },
   {
     "file": "tezt/tests/p2p.ml",
@@ -168,29 +187,10 @@
       "t024"
     ],
     "successful_runs": {
-      "total_time": "21355823",
+      "total_time": "20696601",
       "count": "1"
     },
-    "peak_memory_usage": 2529154000
-  },
-  {
-    "file": "tezt/tests/p2p.ml",
-    "title": "S023-: check peer option",
-    "tags": [
-      "admin_client",
-      "cli",
-      "client",
-      "layer1",
-      "node",
-      "p2p",
-      "peer",
-      "s023"
-    ],
-    "successful_runs": {
-      "total_time": "21362349",
-      "count": "1"
-    },
-    "peak_memory_usage": 2526887000
+    "peak_memory_usage": 2627056000
   },
   {
     "file": "tezt/tests/p2p.ml",
@@ -206,10 +206,29 @@
       "peer"
     ],
     "successful_runs": {
-      "total_time": "21839440",
+      "total_time": "20935343",
       "count": "1"
     },
-    "peak_memory_usage": 2566734000
+    "peak_memory_usage": 2656266000
+  },
+  {
+    "file": "tezt/tests/p2p.ml",
+    "title": "U025-: check --connection=1 option",
+    "tags": [
+      "admin_client",
+      "cli",
+      "client",
+      "connections",
+      "layer1",
+      "node",
+      "p2p",
+      "u025"
+    ],
+    "successful_runs": {
+      "total_time": "21069391",
+      "count": "1"
+    },
+    "peak_memory_usage": 2624107000
   },
   {
     "file": "tezt/tests/p2p.ml",
@@ -225,29 +244,10 @@
       "t024"
     ],
     "successful_runs": {
-      "total_time": "22553601",
+      "total_time": "20679013",
       "count": "1"
     },
-    "peak_memory_usage": 2526853000
-  },
-  {
-    "file": "tezt/tests/p2p.ml",
-    "title": "S023-: check --connection=1 option",
-    "tags": [
-      "admin_client",
-      "cli",
-      "client",
-      "connections",
-      "layer1",
-      "node",
-      "p2p",
-      "s023"
-    ],
-    "successful_runs": {
-      "total_time": "22730872",
-      "count": "1"
-    },
-    "peak_memory_usage": 2529472000
+    "peak_memory_usage": 2629369000
   },
   {
     "file": "tezt/tests/p2p.ml",
@@ -263,9 +263,9 @@
       "p2p"
     ],
     "successful_runs": {
-      "total_time": "22073602",
+      "total_time": "20462290",
       "count": "1"
     },
-    "peak_memory_usage": 2574104000
+    "peak_memory_usage": 2663651000
   }
 ]

@@ -188,7 +188,9 @@ let register_gen ~from_binary ~fail_on_stuck ?ticks_per_snapshot ~tag ~inputs
         ~title:
           Format.(
             sprintf "kernel %s run (%s, %s)" name tag (version_name version))
-        ~tags:["wasm_2_0_0"; name; tag; version_name version]
+        ~tags:
+          (["wasm_2_0_0"; name; tag; version_name version]
+          @ if tag = "proof" || tag = "hash" then ["slow"] else [])
         (fun () ->
           let context = Prover.make_empty_context () in
           let* tree =

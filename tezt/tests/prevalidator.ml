@@ -157,7 +157,7 @@ module Revamped = struct
     Protocol.register_test
       ~__FILE__
       ~title:"Flush mempool"
-      ~tags:[team; "mempool"; "flush"]
+      ~tags:[team; "mempool"; "flush"; "slow"]
     @@ fun protocol ->
     log_step
       1

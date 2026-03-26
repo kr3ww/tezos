@@ -818,7 +818,10 @@ let test_all_stakers_sign_staking_operation_external_delegate ~kind =
       (sf
          "all stakers sign a staking operation with an external delegate (%s)"
          (kind_to_string kind))
-    ~tags:(threshold_bls_tags @ ["multiple"; "external_delegate"])
+    ~tags:
+      (threshold_bls_tags
+      @ ["multiple"; "external_delegate"]
+      @ if kind = RPC then ["slow"] else [])
     ~supports:(Protocol.From_protocol 023)
   @@ fun protocol ->
   let* _parameters, client, default_baker, funder, delegate =

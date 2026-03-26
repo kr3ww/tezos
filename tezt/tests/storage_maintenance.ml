@@ -147,7 +147,7 @@ let test_custom_maintenance_delay =
   Protocol.register_test
     ~__FILE__
     ~title:"storage maintenance custom delay"
-    ~tags:[team; "storage"; "maintenance"; "delay"; "custom"]
+    ~tags:[team; "storage"; "maintenance"; "delay"; "custom"; "slow"]
   @@ fun protocol ->
   let custom_delay = 2 in
   let* delayed_node =
