@@ -142,6 +142,15 @@ let create_funded_account ~funder ~amount_mutez b =
 let stez_exchange_rate b =
   Plugin.Contract_services.stez_exchange_rate Block.rpc_ctxt b
 
+(* A [Tez.t] amount as a [Q.t] number of mutez. *)
+let q_mutez t = Q.of_int64 (Tez.to_mutez t)
+
+(* Staker's own staked tez via the [staked_balance] RPC (0 if none). *)
+let staker_staked_balance b account =
+  let open Lwt_result_wrap_syntax in
+  let* bal = Context.Contract.staked_balance (B b) account in
+  return (Option.value ~default:Tez.zero bal)
+
 (* Checks the difference [diff] between an initial [init] and a
    current CLST balances. Both [init] and [diff] are given in
    mutez. *)
@@ -2645,6 +2654,7 @@ let delegate_own_frozen ctxt delegate_pkh =
 let setup_delegate_with_clst_deposit
     ?(limit_of_staking_over_baking = Q.of_int 5)
     ?(edge_of_clst_staking_over_baking_millionth = 50_000l)
+    ?(edge_of_baking_over_staking_billionth = Z.of_int 1_000_000_000)
     ?(ratio_of_clst_staking_over_direct_staking_billionth = 200_000_000l)
     ?adaptive_issuance
     ?(issuance_weights =
@@ -2667,7 +2677,6 @@ let setup_delegate_with_clst_deposit
   let limit_of_staking_over_baking_millionth =
     Q.mul limit_of_staking_over_baking (Q.of_int 1_000_000) |> Q.to_bigint
   in
-  let edge_of_baking_over_staking_billionth = Z.of_int 1_000_000_000 in
   let* op =
     Op.set_delegate_parameters
       ~force_reveal:true
@@ -3539,3 +3548,95 @@ let () =
   (* Mechanism: rewards reach sTez holders as a higher tez-per-token rate, i.e.
      the exchange rate strictly increases (not merely some aggregate moving). *)
   Assert.is_true ~loc:__LOC__ (Q.gt rate_after rate_before)
+
+let () =
+  register_test ~title:"Test mixed staking reward distribution" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let deposit_mutez = 100_000_000_000L in
+  (* Both edges are 0 here: the baker takes no cut of either the direct staker's
+     or the CLST stake's rewards, so both earn the same raw reward-per-tez and
+     the equal-rate invariant below is meaningful. *)
+  let* b, baker, baker_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit
+      ~deposit_mutez
+      ~edge_of_baking_over_staking_billionth:Z.zero
+      ~edge_of_clst_staking_over_baking_millionth:0l
+      ~issuance_weights:Default_parameters.constants_test.issuance_weights
+      ()
+  in
+  (* Add a direct staker on top of the CLST deposit setup *)
+  let staker_mutez = 200_001_000_000L in
+  let* staker, b =
+    create_funded_account ~funder:baker ~amount_mutez:staker_mutez b
+  in
+  let* set_delegate_op =
+    Op.delegation ~force_reveal:true (B b) staker (Some baker_pkh)
+  in
+  let* b = Block.bake ~operation:set_delegate_op b in
+  (* Stake the same order of magnitude as the CLST deposit. With a large
+     imbalance (e.g. 100 tez against 100_000 tez of CLST) the direct staker's
+     per-block share truncates to a few mutez and the measured rates diverge by
+     a factor of ~2 for purely arithmetic reasons. *)
+  let stake_amount = Tez.of_mutez_exn 100_000_000_000L in
+  let* stake_op = Adaptive_issuance_helpers.stake (B b) staker stake_amount in
+  let* b = Block.bake ~operation:stake_op b in
+  (* Bake to activation cycle and trigger first allocation *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* Record state BEFORE reward cycle *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* rate_before = stez_exchange_rate b in
+  let* alloc_before =
+    Delegate_services.stez_staking_power Block.rpc_ctxt b baker_pkh
+  in
+  let* baker_frozen_before =
+    Context.Delegate.current_frozen_deposits (B b) baker_pkh
+  in
+  (* Direct staker's reward must be measured on the staked tez, not the full
+     balance (which moves for unrelated reasons). *)
+  let* staker_staked_before = staker_staked_balance b staker in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc_before > zero) in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(staker_staked_before > zero) in
+  (* Bake several cycles for rewards *)
+  let* b = Block.bake_until_n_cycle_end 3 b in
+  (* Check: total_amount_of_tez increased (CLST portion of rewards), baker has received rewards *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* rate_after = stez_exchange_rate b in
+  let* baker_frozen_after =
+    Context.Delegate.current_frozen_deposits (B b) baker_pkh
+  in
+  let* staker_staked_after = staker_staked_balance b staker in
+  (* CLST and the direct staker stake to the same baker, so their
+     reward-per-tez-staked must match. CLST staked tez = [alloc_before];
+     CLST reward = increase in [total_amount_of_tez]. *)
+  let r_clst =
+    Q.div
+      (Q.sub (q_mutez total_after) (q_mutez total_before))
+      (q_mutez alloc_before)
+  in
+  let r_staker =
+    Q.div
+      (Q.sub (q_mutez staker_staked_after) (q_mutez staker_staked_before))
+      (q_mutez staker_staked_before)
+  in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(total_after > total_before) in
+  let* () =
+    Assert.is_true ~loc:__LOC__ Tez.(baker_frozen_after > baker_frozen_before)
+  in
+  (* Mechanism: the CLST reward shows up as a higher exchange rate (CLST
+     specific — this cannot be satisfied by the direct staker growing). *)
+  let* () = Assert.is_true ~loc:__LOC__ (Q.gt rate_after rate_before) in
+  (* Both the CLST share and the direct staker actually earn in the mixed
+     setup. *)
+  let* () = Assert.is_true ~loc:__LOC__ (Q.gt r_clst Q.zero) in
+  let* () = Assert.is_true ~loc:__LOC__ (Q.gt r_staker Q.zero) in
+  (* The equal-rate claim above, stated exactly.
+     [Full_staking_balance_repr.distribution_ratios] splits the external share
+     in the proportion [allowed_staked_frozen : stez_frozen], so with both
+     edges at zero the reward-per-tez-staked is *equal* by construction, not
+     merely comparable. The 1% tolerance covers the per-block truncation of
+     [Tez.mul_ratio] and nothing more. A regression where CLST stops earning
+     drives [r_clst] to 0 and the deviation to 1. *)
+  Assert.is_true
+    ~loc:__LOC__
+    Q.(leq (abs (sub (div r_clst r_staker) one)) (of_ints 1 100))
