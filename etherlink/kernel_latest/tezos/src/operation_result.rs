@@ -766,6 +766,15 @@ impl OperationResultSum {
         }
     }
 
+    /// Mutable access to the operation-level balance updates.
+    pub fn balance_updates_mut(&mut self) -> &mut Vec<BalanceUpdate> {
+        match self {
+            OperationResultSum::Reveal(r) => &mut r.balance_updates,
+            OperationResultSum::Transfer(r) => &mut r.balance_updates,
+            OperationResultSum::Origination(r) => &mut r.balance_updates,
+        }
+    }
+
     pub fn transform_result_backtrack(&mut self) {
         match self {
             OperationResultSum::Transfer(op_result) => {

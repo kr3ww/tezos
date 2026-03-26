@@ -48,10 +48,12 @@ use tezos_evm_logging::{log, Level::*, Logging};
 use tezos_tezlink::operation::ManagerOperationField;
 
 use tezos_execution::{
+    account_storage::TezlinkAccount as _,
     context::{self, Context as _, TezlinkContext},
     get_required_da_fees,
     mir_ctx::BlockCtx,
 };
+use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -62,8 +64,9 @@ use tezos_tezlink::{
     enc_wrappers::BlockNumber,
     operation::{ManagerOperation, ManagerOperationContent, Operation},
     operation_result::{
-        OperationBatchWithMetadata, OperationDataAndMetadata, OperationError,
-        OperationResult, OperationResultSum, OperationWithMetadata,
+        Balance, BalanceUpdate, OperationBatchWithMetadata, OperationDataAndMetadata,
+        OperationError, OperationResult, OperationResultSum, OperationWithMetadata,
+        UpdateOrigin,
     },
 };
 use tezosx_interfaces::{Registry, RuntimeId};
@@ -850,6 +853,14 @@ where
     Ok(())
 }
 
+/// Convert Michelson gas units to mutez via the EVM gas price.
+///
+/// Formula: `floor(base_fee_per_gas × multiplier × gas / 10^12)`
+fn gas_to_mutez(base_fee_per_gas: U256, multiplier: u64, gas: u64) -> u64 {
+    let wei = base_fee_per_gas * U256::from(multiplier) * U256::from(gas);
+    (wei / U256::exp10(12)).low_u64()
+}
+
 enum CreditDaFees {
     Skip,
     Execute {
@@ -883,9 +894,9 @@ fn get_fees_data(
     base_fee_per_gas: U256,
     michelson_to_evm_gas_multiplier: u64,
     sequencer_pool_address: Option<H160>,
-) -> Result<(Option<u64>, CreditDaFees), anyhow::Error> {
+) -> Result<(Option<u64>, u64, CreditDaFees), anyhow::Error> {
     if skip_fees_check {
-        Ok((None, CreditDaFees::Skip))
+        Ok((None, 0, CreditDaFees::Skip))
     } else {
         let required_da_fees = get_required_da_fees(operation, da_fee_per_byte_mutez)?;
 
@@ -897,18 +908,14 @@ fn get_fees_data(
                 .filter_map(|gl| gl.0.to_u64())
                 .try_fold(0u64, |acc, x| acc.checked_add(x))
                 .ok_or_else(|| anyhow::anyhow!("gas limit sum overflow"))?;
-            let gas_fee_wei = base_fee_per_gas
-                * U256::from(michelson_to_evm_gas_multiplier)
-                * U256::from(total_gas_limit);
-            // NB: Convert back to mutez with a floor division.
-            // (precision loss if gas_fee_wei < 1 mutez)
-            (gas_fee_wei / U256::exp10(12)).low_u64()
+            gas_to_mutez(base_fee_per_gas, michelson_to_evm_gas_multiplier, total_gas_limit)
         };
 
         let required_fees = required_da_fees.saturating_add(required_execution_gas_fees);
 
         Ok((
             Some(required_fees),
+            required_execution_gas_fees,
             CreditDaFees::Execute {
                 sequencer_pool_address,
                 da_fees_mutez: required_da_fees,
@@ -950,7 +957,7 @@ where
             // Compute the hash of the operation
             let hash = operation.hash()?;
 
-            let (fees, credit_da_fees) = get_fees_data(
+            let (fees, required_execution_gas_fees, credit_da_fees) = get_fees_data(
                 &operation,
                 skip_fees_check,
                 block_constants.da_fee_per_byte_mutez,
@@ -965,7 +972,7 @@ where
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let journal = external_journal;
-            let processed_operations = match tezos_execution::validate_and_apply_operation(
+            let mut processed_operations = match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
                 journal,
@@ -990,6 +997,61 @@ where
                     return Err(err.into());
                 }
             };
+
+            // Gas refund: credit back unused execution gas fees to the source
+            let consumed_gas = {
+                let mg: u64 = processed_operations
+                    .iter()
+                    .filter_map(|op| op.consumed_milligas.0.to_u64())
+                    .fold(0u64, u64::saturating_add);
+                mg.div_ceil(1000)
+            };
+            let gas_refund = required_execution_gas_fees.saturating_sub(gas_to_mutez(
+                block_in_progress.base_fee_per_gas,
+                block_constants.michelson_to_evm_gas_multiplier,
+                consumed_gas,
+            ));
+            if gas_refund > 0 {
+                let source_pkh = processed_operations[0].content.source()?.clone();
+                let source_account = context
+                    .implicit_from_public_key_hash(&source_pkh)
+                    .context("gas refund: source account")?;
+                // Read-modify-write via the overridden balance()/set_balance()
+                // (add_balance's default impl reads from a path that doesn't
+                // exist for TezosImplicitAccount's RLP-blob storage)
+                let current = source_account
+                    .balance(host)
+                    .context("gas refund: read balance")?;
+                source_account
+                    .set_balance(host, &Narith(current.0 + gas_refund))
+                    .context("gas refund: credit balance")?;
+                // Record the refund in the first operation's balance updates
+                let refund_i64 = gas_refund as i64;
+                processed_operations[0]
+                    .receipt
+                    .balance_updates_mut()
+                    .extend([
+                        BalanceUpdate {
+                            balance: Balance::Account(Contract::Implicit(
+                                source_pkh.clone(),
+                            )),
+                            changes: refund_i64,
+                            update_origin: UpdateOrigin::BlockApplication,
+                        },
+                        BalanceUpdate {
+                            balance: Balance::BlockFees,
+                            changes: -refund_i64,
+                            update_origin: UpdateOrigin::BlockApplication,
+                        },
+                    ]);
+                log!(
+                    host,
+                    Debug,
+                    "Gas refund: credited {} mutez to {}",
+                    gas_refund,
+                    source_pkh
+                );
+            }
 
             // Add the applied operation in the block in progress
             let applied_operation = AppliedOperation {
