@@ -2211,6 +2211,7 @@ let test_crac_catch_tez_revert_with_nested_crac =
       ()
   in
   Log.debug ~prefix "Call EVM main" ;
+  (* [error] WASM RuntimeError — kernel crash *)
   let* _ = EvmRunner.call_run evm_main in
   Log.debug ~prefix "Verify counters" ;
   let* () =
@@ -2271,6 +2272,7 @@ let test_crac_catch_deep_evm_revert_through_double_crac =
       ()
   in
   Log.debug ~prefix "Call EVM main" ;
+  (* [error] WASM RuntimeError — kernel crash *)
   let* _ = EvmRunner.call_run evm_main in
   Log.debug ~prefix "Verify counters" ;
   let* () =
@@ -2337,11 +2339,16 @@ let test_crac_tez_catch_evm_revert_between_cracs =
   Log.debug ~prefix "Call TEZ main" ;
   let* () = TezRunner.call_run tez_main in
   Log.debug ~prefix "Verify counters" ;
+  (* [error] Expected TezMultiRunCaller `count` 4 but got 0 *)
   let* () = TezMultiRunCaller.check_storage ~expected_counter:4 tez_main in
+  (* [error] Expected TezMultiRunCaller `count` 2 but got 0 *)
   let* () = TezMultiRunCaller.check_storage ~expected_counter:2 tez_leaf in
+  (* [error] Expected TezCrossRuntimeRunnerEvm `count` 2 but got 0 *)
   let* () =
     TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:2 tez_bridge
   in
+  (* [error] Expected EvmMultiRunCaller `catches` 1 but got 0 *)
+  (* [error] Expected EvmMultiRunCaller `count` 2 but got 0 *)
   let* () =
     EvmMultiRunCaller.check_storage
       ~expected_catches:1
@@ -2399,16 +2406,22 @@ let test_crac_tez_catch_tez_revert_between_cracs =
   Log.debug ~prefix "Call TEZ main" ;
   let* () = TezRunner.call_run ~gas_limit:20_000 tez_main in
   Log.debug ~prefix "Verify counters" ;
+  (* [error] Expected TezMultiRunCaller `count` 4 but got 0 *)
   let* () = TezMultiRunCaller.check_storage ~expected_counter:4 tez_main in
+  (* [error] Expected TezCrossRuntimeRunnerEvm `count` 4 but got 0 *)
   let* () =
     TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:4 tez_bridge_leaf
   in
+  (* [error] Expected EvmMultiRunCaller `count` 2 but got 0 *)
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:2 evm_leaf in
+  (* [error] Expected TezCrossRuntimeRunnerEvm `count` 2 but got 0 *)
   let* () =
     TezCrossRuntimeRunnerEvm.check_storage
       ~expected_counter:2
       tez_bridge_catcher
   in
+  (* [error] Expected EvmMultiRunCaller `catches` 1 but got 0 *)
+  (* [error] Expected EvmMultiRunCaller `count` 2 but got 0 *)
   let* () =
     EvmMultiRunCaller.check_storage
       ~expected_catches:1
@@ -2468,16 +2481,22 @@ let test_crac_tez_catch_deep_revert_through_double_crac =
   Log.debug ~prefix "Call TEZ main" ;
   let* () = TezRunner.call_run tez_main in
   Log.debug ~prefix "Verify counters" ;
+  (* [error] Expected TezMultiRunCaller `count` 4 but got 0 *)
   let* () = TezMultiRunCaller.check_storage ~expected_counter:4 tez_main in
+  (* [error] Expected TezCrossRuntimeRunnerEvm `count` 4 but got 0 *)
   let* () =
     TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:4 tez_bridge_leaf
   in
+  (* [error] Expected EvmMultiRunCaller `count` 2 but got 0 *)
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:2 evm_leaf in
+  (* [error] Expected TezCrossRuntimeRunnerEvm `count` 2 but got 0 *)
   let* () =
     TezCrossRuntimeRunnerEvm.check_storage
       ~expected_counter:2
       tez_bridge_catcher
   in
+  (* [error] Expected EvmMultiRunCaller `catches` 1 but got 0 *)
+  (* [error] Expected EvmMultiRunCaller `count` 2 but got 0 *)
   let* () =
     EvmMultiRunCaller.check_storage
       ~expected_catches:1
@@ -2688,7 +2707,10 @@ let test_crac_tez_catch_4_crossing_chain_revert =
   Log.debug ~prefix "Call TEZ x" ;
   let* () = TezRunner.call_run ~gas_limit:20_000 tez_x in
   Log.debug ~prefix "Verify counters" ;
+  (* [error] Expected TezCrossRuntimeRunnerEvm `count` 2 but got 0 *)
   let* () = TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:2 tez_x in
+  (* [error] Expected EvmMultiRunCaller `catches` 1 but got 0 *)
+  (* [error] Expected EvmMultiRunCaller `count` 2 but got 0 *)
   let* () =
     EvmMultiRunCaller.check_storage
       ~expected_catches:1
@@ -2774,7 +2796,10 @@ let test_crac_tez_catch_5_crossing_chain_revert =
   Log.debug ~prefix "Call TEZ x" ;
   let* () = TezRunner.call_run ~gas_limit:20_000 tez_x in
   Log.debug ~prefix "Verify counters" ;
+  (* [error] Expected TezCrossRuntimeRunnerEvm `count` 2 but got 0 *)
   let* () = TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:2 tez_x in
+  (* [error] Expected EvmMultiRunCaller `catches` 1 but got 0 *)
+  (* [error] Expected EvmMultiRunCaller `count` 2 but got 0 *)
   let* () =
     EvmMultiRunCaller.check_storage
       ~expected_catches:1
@@ -2876,8 +2901,11 @@ let test_crac_nested_catches_with_multiple_reverts =
       ()
   in
   Log.debug ~prefix "Call EVM main" ;
+  (* [error] Expected receipt status true but got false *)
   let* _ = EvmRunner.call_run evm_main in
   Log.debug ~prefix "Verify counters" ;
+  (* [error] Expected EvmMultiRunCaller `catches` 2 but got 0 *)
+  (* [error] Expected EvmMultiRunCaller `count` 4 but got 0 *)
   let* () =
     EvmMultiRunCaller.check_storage
       ~expected_catches:2
@@ -2900,9 +2928,11 @@ let test_crac_nested_catches_with_multiple_reverts =
   let* () =
     EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:0 evm_bridge_3
   in
+  (* [error] Expected EvmCrossRuntimeRunnerTez `count` 2 but got 0 *)
   let* () =
     EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:2 evm_bridge_4
   in
+  (* [error] Expected TezMultiRunCaller `count` 1 but got 0 *)
   let* () = TezMultiRunCaller.check_storage ~expected_counter:1 tez_leaf in
   unit
 
@@ -2954,3 +2984,35 @@ let () =
   test_crac_tez_catch_5_crossing_chain_revert [Alpha] ;
   test_crac_chained_tez_calls_behind_crac [Alpha] ;
   test_crac_nested_catches_with_multiple_reverts [Alpha]
+
+(*
+Tests that still have [error] annotations (8/47):
+
+WASM crashes (2):
+  - CRAC: catch TEZ revert with nested CRAC
+  - CRAC: catch deep EVM revert through double CRAC
+
+TEZ-initiated catch failures (5):
+  - CRAC: TEZ-initiated catch EVM revert between CRACs
+  - CRAC: TEZ-initiated catch TEZ revert between CRACs
+  - CRAC: TEZ-initiated catch deep revert through double CRAC
+  - CRAC: TEZ-initiated catch 4-crossing chain revert
+  - CRAC: TEZ-initiated catch 5-crossing chain revert
+
+Complex catch scenario (1):
+  - CRAC: nested catches with multiple reverts
+
+Command to run only failing tests:
+
+   dune exec etherlink/tezt/tests/main.exe -- --file cross_runtime.ml \
+     -m 'CRAC: catch TEZ revert with nested CRAC' \
+     -m 'CRAC: catch deep EVM revert through double CRAC' \
+     -m 'CRAC: TEZ-initiated catch EVM revert between CRACs' \
+     -m 'CRAC: TEZ-initiated catch TEZ revert between CRACs' \
+     -m 'CRAC: TEZ-initiated catch deep revert through double CRAC' \
+     -m 'CRAC: TEZ-initiated catch 4-crossing chain revert' \
+     -m 'CRAC: TEZ-initiated catch 5-crossing chain revert' \
+     -m 'CRAC: nested catches with multiple reverts' \
+     -v -k > tmp
+
+*)
