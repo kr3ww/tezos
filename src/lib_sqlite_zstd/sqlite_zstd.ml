@@ -196,6 +196,62 @@ let update_config conn ~table ~column ?compression_level ?dict_chooser
       Sqlite.with_connection conn @@ fun conn ->
       Sqlite.Db.exec conn req (patch_json, table, column)
 
+let compression_progress_reqs = Stdlib.Hashtbl.create 16
+
+let compression_progress_req ~table ~column =
+  let key = (table, column) in
+  match Stdlib.Hashtbl.find_opt compression_progress_reqs key with
+  | Some req -> req
+  | None ->
+      let zstd_table = Printf.sprintf "`_%s_zstd`" table in
+      let dict_col = Printf.sprintf "`_%s_dict`" column in
+      let req =
+        Sqlite.Request.(
+          Caqti_type.unit
+          ->! Caqti_type.(t3 (option int) (option int) (option int)))
+        @@ Printf.sprintf
+             "SELECT (SELECT MIN(rowid) FROM %s WHERE %s IS NULL), (SELECT \
+              MAX(rowid) FROM %s), (SELECT MIN(rowid) FROM %s)"
+             zstd_table
+             dict_col
+             zstd_table
+             zstd_table
+      in
+      Stdlib.Hashtbl.add compression_progress_reqs key req ;
+      req
+
+let compression_progress conn ~table ~column =
+  let open Lwt_result_syntax in
+  Sqlite.with_connection conn @@ fun conn ->
+  let* exists = Sqlite.Db.find conn configs_table_exists_req () in
+  if not exists then return 0.0
+  else
+    let+ min_null, max_rowid, min_rowid =
+      Sqlite.Db.find conn (compression_progress_req ~table ~column) ()
+    in
+    match (min_null, max_rowid, min_rowid) with
+    | None, _, _ ->
+        (* No uncompressed rows — fully compressed *)
+        1.0
+    | _, None, _ | _, _, None ->
+        (* Empty table *)
+        0.0
+    | Some min_null, Some max_rowid, Some min_rowid ->
+        let total_range = Float.of_int (max_rowid - min_rowid) in
+        if total_range <= 0.0 then 0.0
+        else Float.min 1.0 (Float.of_int (min_null - min_rowid) /. total_range)
+
+let db_compression_progress conn =
+  let open Lwt_result_syntax in
+  let* configs = get_configs conn in
+  List.map_es
+    (fun (config : transparent_config) ->
+      let+ progress =
+        compression_progress conn ~table:config.table ~column:config.column
+      in
+      ((config.table, config.column), progress))
+    configs
+
 let incremental_maintenance conn ~duration ~db_load =
   let open Lwt_result_syntax in
   Sqlite.with_connection conn @@ fun conn ->

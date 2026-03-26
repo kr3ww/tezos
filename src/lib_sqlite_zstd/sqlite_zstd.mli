@@ -124,6 +124,19 @@ val update_config :
   unit ->
   unit tzresult Lwt.t
 
+(** [compression_progress conn ~table ~column] returns a float between
+    [0.0] (no rows compressed) and [1.0] (all rows compressed), estimated
+    from rowid ranges. Cost: three cheap index seeks, no table scan.
+    Returns [0.0] if compression is not enabled on this column. *)
+val compression_progress :
+  Sqlite.conn -> table:string -> column:string -> float tzresult Lwt.t
+
+(** [db_compression_progress conn] returns the compression progress for
+    all enabled columns as an association list [((table, column), progress)].
+    Each progress value is between [0.0] and [1.0]. *)
+val db_compression_progress :
+  Sqlite.conn -> ((string * string) * float) list tzresult Lwt.t
+
 (** [incremental_maintenance conn ~duration ~db_load] compresses pending
     (uncompressed) rows. It never decompresses anything.
 
