@@ -119,6 +119,58 @@ let decrement_total_supply storage removed_amount =
   | None -> error Total_supply_underflow
   | Some total_supply -> ok {storage with total_supply}
 
+let tez_to_clst_tokens ctxt tez_amount =
+  let open Lwt_result_syntax in
+  let* total_supply, ctxt = get_total_supply ctxt in
+  let* total_tez = Clst.total_amount_of_tez ctxt in
+  let total_tez_mutez = Tez.to_mutez total_tez in
+  let tez_amount_mutez = Tez.to_mutez tez_amount in
+  if
+    Compare.Int64.(total_tez_mutez = 0L)
+    || Compare.Int.(Script_int.(compare zero_n total_supply) = 0)
+  then
+    (* When either total is zero, exchange rate is 1:1 *)
+    return (Script_int.(abs (of_int64 tez_amount_mutez)), ctxt)
+  else
+    let total_supply_int64 =
+      Option.value ~default:0L (Script_int.to_int64 total_supply)
+    in
+    let*? result =
+      Tez.mul_ratio
+        ~rounding:`Down
+        tez_amount
+        ~num:total_supply_int64
+        ~den:total_tez_mutez
+    in
+    return (Script_int.(abs (of_int64 (Tez.to_mutez result))), ctxt)
+
+let clst_tokens_to_tez ctxt token_amount =
+  let open Lwt_result_syntax in
+  let* total_supply, ctxt = get_total_supply ctxt in
+  let* total_tez = Clst.total_amount_of_tez ctxt in
+  let total_supply_int64 =
+    Option.value ~default:0L (Script_int.to_int64 total_supply)
+  in
+  if
+    Compare.Int64.(Tez.to_mutez total_tez = 0L)
+    || Compare.Int64.(total_supply_int64 = 0L)
+  then
+    (* When either total is zero, exchange rate is 1:1 *)
+    let mutez = Option.value ~default:0L (Script_int.to_int64 token_amount) in
+    return (Tez.of_mutez_exn mutez, ctxt)
+  else
+    let token_amount_int64 =
+      Option.value ~default:0L (Script_int.to_int64 token_amount)
+    in
+    let*? result =
+      Tez.mul_ratio
+        ~rounding:`Down
+        total_tez
+        ~num:token_amount_int64
+        ~den:total_supply_int64
+    in
+    return (result, ctxt)
+
 let deposit_to_clst_deposits ctxt ~clst_contract_hash amount =
   let clst_contract = Contract.Originated clst_contract_hash in
   Token.transfer ctxt (`Contract clst_contract) `CLST_deposits amount
