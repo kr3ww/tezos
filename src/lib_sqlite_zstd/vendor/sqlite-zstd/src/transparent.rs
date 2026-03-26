@@ -788,6 +788,26 @@ fn maintenance_for_config(
         return Ok(MaintRet::Completed);
     }
 
+    // Compute progress range from rowids (O(1) index seeks), only if logging.
+    // MIN(rowid) WHERE _dict IS NULL = first uncompressed row (index seek).
+    // MAX(rowid) without WHERE = table max (instant).
+    let progress_range = if log::log_enabled!(log::Level::Info) {
+        db.query_row(
+            &format!(
+                "SELECT \
+                 (SELECT MIN(rowid) FROM {tbl} WHERE {dictcol} IS NULL), \
+                 (SELECT MAX(rowid) FROM {tbl})",
+                tbl = esc_names.compressed_tablename,
+                dictcol = esc_names.dict_colname,
+            ),
+            params![],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .ok()
+    } else {
+        None
+    };
+
     log::info!(
         "{}.{}: Compressing (avg row size {}).",
         config.table,
@@ -807,7 +827,30 @@ fn maintenance_for_config(
         let rows_handled = maintenance_for_todo(db, &config, &todo, &esc_names, args)?;
         total_compressed += rows_handled;
         if rows_handled > 0 {
-            log::info!("Compressed {} rows so far", total_compressed);
+            if let Some((initial_min_rowid, max_rowid)) = progress_range {
+                let rowid_range = (max_rowid - initial_min_rowid).max(1);
+                let current_min: i64 = db
+                    .query_row(
+                        &format!(
+                            "SELECT MIN(rowid) FROM {tbl} WHERE {dictcol} IS NULL",
+                            tbl = esc_names.compressed_tablename,
+                            dictcol = esc_names.dict_colname,
+                        ),
+                        params![],
+                        |row| row.get(0),
+                    )
+                    .unwrap_or(max_rowid);
+                let progress_pct = ((current_min - initial_min_rowid) as f64 / rowid_range as f64
+                    * 100.0)
+                    .min(100.0);
+                log::info!(
+                    "{}.{}: Compressed {} rows so far (~{:.0}%)",
+                    config.table,
+                    config.column,
+                    total_compressed,
+                    progress_pct
+                );
+            }
         }
         if Instant::now() > args.end_limit {
             return Ok(MaintRet::TimeLimitReached);
