@@ -733,11 +733,15 @@ impl ChainConfigTrait for EvmChainConfig {
     where
         Host: StorageV1 + Logging,
     {
-        block_in_progress.finalize_and_store(
-            host,
-            block_constants,
-            self.enable_tezos_runtime(),
-        )
+        // Use the cached flag OR the BIP's sunrise_activated flag. The cached
+        // chain config is fetched before the sunrise check runs in the same
+        // kernel invocation, so it may be stale for the activation block. The
+        // BIP carries sunrise_activated=true in that case. After a reboot the
+        // config is re-read from storage and enable_tezos_runtime() is already
+        // true, so sunrise_activated (which is not persisted) is not needed.
+        let enable_tezos_runtime =
+            self.enable_tezos_runtime() || block_in_progress.sunrise_activated;
+        block_in_progress.finalize_and_store(host, block_constants, enable_tezos_runtime)
     }
 
     fn start_simulation_mode<Host>(

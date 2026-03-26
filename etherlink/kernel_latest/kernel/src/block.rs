@@ -276,6 +276,7 @@ where
                 }
             }
             // Check if a pending Michelson runtime sunrise timestamp has been reached.
+            let mut sunrise_activated = false;
             if let Some(sunrise_ts) =
                 storage::read_michelson_runtime_sunrise_timestamp(host)
             {
@@ -288,6 +289,7 @@ where
                                 .try_into()
                                 .map_err(|_| anyhow::anyhow!("block number overflow"))?,
                         )?;
+                        sunrise_activated = true;
                     }
                     storage::delete_michelson_runtime_sunrise_timestamp(host)?;
                 }
@@ -297,7 +299,7 @@ where
                     .unwrap_or_else(|_| {
                         H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
                     });
-            let bip: BlockInProgress = bip_from_blueprint(
+            let mut bip: BlockInProgress = bip_from_blueprint(
                 host,
                 chain_config,
                 next_bip_number,
@@ -305,6 +307,7 @@ where
                 tezos_parent_hash,
                 blueprint,
             );
+            bip.sunrise_activated = sunrise_activated;
             Ok(BlueprintParsing::Next(Box::new(bip)))
         }
         None => Ok(BlueprintParsing::None),

@@ -80,6 +80,10 @@ pub struct BlockInProgress {
     pub cumulative_tezos_operation_receipts: OperationsWithReceipts,
     /// Hash of the previous Tezos block (used for TezBlock chaining in EVM mode)
     pub tezos_parent_hash: H256,
+    /// True when the Michelson runtime sunrise was triggered for this block.
+    /// Not persisted in RLP (defaults to false on restore; the re-fetched
+    /// chain config will have enable_tezos_runtime=true after a reboot).
+    pub sunrise_activated: bool,
 }
 
 impl Encodable for BlockInProgress {
@@ -101,6 +105,7 @@ impl Encodable for BlockInProgress {
             cumulative_tx_objects: cumulative_objects,
             cumulative_tezos_operation_receipts,
             tezos_parent_hash,
+            sunrise_activated: _,
         } = self;
         stream.begin_list(16);
         stream.append(number);
@@ -199,6 +204,7 @@ impl Decodable for BlockInProgress {
             cumulative_tx_objects,
             cumulative_tezos_operation_receipts,
             tezos_parent_hash,
+            sunrise_activated: false,
         };
         Ok(bip)
     }
@@ -291,6 +297,7 @@ impl BlockInProgress {
             cumulative_tx_objects: Vec::new(),
             cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
             tezos_parent_hash,
+            sunrise_activated: false,
         }
     }
 
@@ -519,7 +526,7 @@ impl BlockInProgress {
                 Ok(previous_header) => previous_header.next_protocol,
                 Err(_) => TARGET_TEZOS_PROTOCOL,
             };
-            let tez_block = TezBlock::new(
+            let mut tez_block = TezBlock::new(
                 protocol,
                 TARGET_TEZOS_PROTOCOL,
                 block_constants.michelson_runtime_block_constants.level,
@@ -527,6 +534,10 @@ impl BlockInProgress {
                 self.tezos_parent_hash,
                 self.cumulative_tezos_operation_receipts.list,
             )?;
+            // Genesis convention: the first Tezos block is its own predecessor.
+            if self.tezos_parent_hash == H256(*TezBlock::genesis_block_hash()) {
+                tez_block.previous_hash = tez_block.hash.clone();
+            }
             let new_header = TezBlockHeader {
                 hash: H256(*tez_block.hash),
                 next_protocol: tez_block.next_protocol,
@@ -705,6 +716,7 @@ mod tests {
             cumulative_tx_objects: vec![],
             cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
             tezos_parent_hash: H256::zero(),
+            sunrise_activated: false,
         };
 
         let encoded = bip.rlp_bytes();
@@ -738,6 +750,7 @@ mod tests {
             cumulative_tx_objects: vec![],
             cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
             tezos_parent_hash: H256::zero(),
+            sunrise_activated: false,
         };
 
         let encoded = bip.rlp_bytes();
@@ -771,6 +784,7 @@ mod tests {
             cumulative_tx_objects: vec![],
             cumulative_tezos_operation_receipts: OperationsWithReceipts::default(),
             tezos_parent_hash: H256::zero(),
+            sunrise_activated: false,
         };
 
         let encoded = bip.rlp_bytes();
