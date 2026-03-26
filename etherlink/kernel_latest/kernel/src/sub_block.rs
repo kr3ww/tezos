@@ -277,6 +277,7 @@ where
                 .unwrap_or_else(|_| {
                     H256(*tezos_tezlink::block::TezBlock::genesis_block_hash())
                 }),
+                sunrise_activated: false,
             }
         }
     };
