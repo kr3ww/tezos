@@ -1384,20 +1384,24 @@ where
             delegate: _,
             ref script,
         }) => {
-            let address = origination_nonce.generate_kt1();
-            let typechecked_storage =
-                typecheck_code_and_storage(&mut tc_ctx, &parser, script);
-            let origination_result = match typechecked_storage {
-                Ok(storage) => originate_contract(
-                    &mut tc_ctx,
-                    address,
-                    source_account,
-                    source_account,
-                    balance,
-                    &script.code,
-                    storage,
-                ),
-                Err(err) => Err(err),
+            let origination_result = match origination_nonce.generate_kt1() {
+                Err(e) => Err(OriginationError::MirContractAddressError(e.to_string())),
+                Ok(address) => {
+                    let typechecked_storage =
+                        typecheck_code_and_storage(&mut tc_ctx, &parser, script);
+                    match typechecked_storage {
+                        Ok(storage) => originate_contract(
+                            &mut tc_ctx,
+                            address,
+                            source_account,
+                            source_account,
+                            balance,
+                            &script.code,
+                            storage,
+                        ),
+                        Err(err) => Err(err),
+                    }
+                }
             };
 
             if origination_result.is_err() {
@@ -3531,7 +3535,8 @@ mod tests {
 
         // Storage must have reverted
         assert!(
-            succ_account.storage(&host).unwrap() == Micheline::from("initial").encode().unwrap(),
+            succ_account.storage(&host).unwrap()
+                == Micheline::from("initial").encode().unwrap(),
         );
 
         assert_eq!(
@@ -3614,7 +3619,7 @@ mod tests {
         );
 
         let mut origination_nonce = OriginationNonce::default();
-        let expected_kt1 = origination_nonce.generate_kt1();
+        let expected_kt1 = origination_nonce.generate_kt1().unwrap();
 
         let expected_receipt = OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -4005,7 +4010,9 @@ mod tests {
 
         assert_eq!(
             src_contract.storage(&host).unwrap(),
-            Micheline::from(i128::from(transfer_amount)).encode().unwrap(),
+            Micheline::from(i128::from(transfer_amount))
+                .encode()
+                .unwrap(),
             "Storage should contain the amount sent"
         );
     }
@@ -4071,7 +4078,9 @@ mod tests {
 
         assert_eq!(
             src_contract.storage(&host).unwrap(),
-            Micheline::from(i128::from(initial_balance + transfer_amount)).encode().unwrap(),
+            Micheline::from(i128::from(initial_balance + transfer_amount))
+                .encode()
+                .unwrap(),
             "Storage should contain the balance of the contract"
         );
     }
@@ -4242,8 +4251,9 @@ mod tests {
             1,
             "There should be one internal operation"
         );
-        let expected_address =
-            OriginationNonce::initial(OperationHash::default()).generate_kt1();
+        let expected_address = OriginationNonce::initial(OperationHash::default())
+            .generate_kt1()
+            .unwrap();
 
         assert_eq!(
             internal_receipts[0],
@@ -4443,9 +4453,9 @@ mod tests {
         );
         let (_expected_address_1, expected_address_2, expected_address_3) = {
             let mut nonce = OriginationNonce::initial(OperationHash::default());
-            let expected_address_1 = nonce.generate_kt1();
-            let expected_address_2 = nonce.generate_kt1();
-            let expected_address_3 = nonce.generate_kt1();
+            let expected_address_1 = nonce.generate_kt1().unwrap();
+            let expected_address_2 = nonce.generate_kt1().unwrap();
+            let expected_address_3 = nonce.generate_kt1().unwrap();
             (expected_address_1, expected_address_2, expected_address_3)
         };
 
@@ -4510,7 +4520,8 @@ mod tests {
                     script: Script {
                         code: parsed_script_2.encode().unwrap(),
                         storage: Micheline::from(num_bigint::BigUint::from(1u32))
-                            .encode().unwrap(),
+                            .encode()
+                            .unwrap(),
                     },
                 },
                 result: ContentResult::Applied(OriginationSuccess {
@@ -4586,7 +4597,11 @@ mod tests {
             balance: 15.into(),
             delegate: None,
             script: Script {
-                code: parser.parse_top_level(UNIT_SCRIPT).unwrap().encode().unwrap(),
+                code: parser
+                    .parse_top_level(UNIT_SCRIPT)
+                    .unwrap()
+                    .encode()
+                    .unwrap(),
                 storage: Micheline::from(()).encode().unwrap(),
             },
         });
@@ -4596,7 +4611,11 @@ mod tests {
             balance: 20.into(),
             delegate: None,
             script: Script {
-                code: parser.parse_top_level(UNIT_SCRIPT).unwrap().encode().unwrap(),
+                code: parser
+                    .parse_top_level(UNIT_SCRIPT)
+                    .unwrap()
+                    .encode()
+                    .unwrap(),
                 storage: Micheline::from(()).encode().unwrap(),
             },
         });
@@ -4606,7 +4625,11 @@ mod tests {
             balance: 999999.into(),
             delegate: None,
             script: Script {
-                code: parser.parse_top_level(UNIT_SCRIPT).unwrap().encode().unwrap(),
+                code: parser
+                    .parse_top_level(UNIT_SCRIPT)
+                    .unwrap()
+                    .encode()
+                    .unwrap(),
                 storage: Micheline::from(()).encode().unwrap(),
             },
         });
@@ -4647,8 +4670,8 @@ mod tests {
         .unwrap();
 
         let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
-        let expected_kt1_1 = orignation_nonce.generate_kt1();
-        let expected_kt1_2 = orignation_nonce.generate_kt1();
+        let expected_kt1_1 = orignation_nonce.generate_kt1().unwrap();
+        let expected_kt1_2 = orignation_nonce.generate_kt1().unwrap();
         let expected_receipts = zip_operations(
             batch,
             vec![
@@ -4897,7 +4920,8 @@ mod tests {
         let code = mir::parser::Parser::new()
             .parse_top_level(UNIT_SCRIPT)
             .expect("Should have succeeded to parse the script")
-            .encode().unwrap();
+            .encode()
+            .unwrap();
         let storage = Micheline::from(42).encode().unwrap();
         let origination_content = OriginationContent {
             balance,
@@ -5076,7 +5100,9 @@ mod tests {
             Parameters {
                 entrypoint: Entrypoint::try_from("call")
                     .expect("Entrypoint should be valid"),
-                value: Micheline::from(src.clone().pkh.to_b58check()).encode().unwrap(),
+                value: Micheline::from(src.clone().pkh.to_b58check())
+                    .encode()
+                    .unwrap(),
             },
         );
         let receipts3 = validate_and_apply_operation(
@@ -5171,8 +5197,8 @@ mod tests {
         let context = context::TezlinkContext::init_context();
         let src = bootstrap1();
         let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
-        let view_addr = orignation_nonce.generate_kt1();
-        let caller_addr = orignation_nonce.generate_kt1();
+        let view_addr = orignation_nonce.generate_kt1().unwrap();
+        let caller_addr = orignation_nonce.generate_kt1().unwrap();
 
         let arena = Arena::new();
 
@@ -5265,8 +5291,8 @@ mod tests {
         let context = context::TezlinkContext::init_context();
         let src = bootstrap1();
         let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
-        let view_addr = orignation_nonce.generate_kt1();
-        let caller_addr = orignation_nonce.generate_kt1();
+        let view_addr = orignation_nonce.generate_kt1().unwrap();
+        let caller_addr = orignation_nonce.generate_kt1().unwrap();
 
         let arena = Arena::new();
 
@@ -5973,7 +5999,9 @@ mod tests {
             Contract::Originated(second_sender_contract),
             Parameters {
                 entrypoint: Entrypoint::default(),
-                value: Micheline::from(receiver.kt1().to_base58_check()).encode().unwrap(),
+                value: Micheline::from(receiver.kt1().to_base58_check())
+                    .encode()
+                    .unwrap(),
             },
         );
 
@@ -6328,7 +6356,8 @@ mod tests {
                 value: Micheline::String(
                     "0x1111111111111111111111111111111111111111".to_string(),
                 )
-                .encode().unwrap(),
+                .encode()
+                .unwrap(),
             },
         );
 
@@ -6501,7 +6530,8 @@ mod tests {
                 value: Micheline::String(
                     "0x3333333333333333333333333333333333333333".to_string(),
                 )
-                .encode().unwrap(),
+                .encode()
+                .unwrap(),
             },
         );
 

@@ -127,7 +127,9 @@ where
     let value = if body.is_empty() {
         mir::ast::micheline::Micheline::from(())
             .encode()
-            .map_err(|e| TezosXRuntimeError::Custom(format!("Failed to encode Unit: {e}")))?
+            .map_err(|e| {
+                TezosXRuntimeError::Custom(format!("Failed to encode Unit: {e}"))
+            })?
     } else {
         body
     };
@@ -227,11 +229,12 @@ impl RuntimeInterface for TezosRuntime {
                 "Failed to decode forwarder code from hex: {e}"
             ))
         })?;
-        let storage = alias_forwarder::forwarder_storage(&native_address_str).map_err(|e| {
-            TezosXRuntimeError::Custom(format!(
-                "Failed to encode forwarder storage: {e}"
-            ))
-        })?;
+        let storage =
+            alias_forwarder::forwarder_storage(&native_address_str).map_err(|e| {
+                TezosXRuntimeError::Custom(format!(
+                    "Failed to encode forwarder storage: {e}"
+                ))
+            })?;
 
         account.init(host, &code, &storage).map_err(|e| {
             TezosXRuntimeError::Custom(format!(

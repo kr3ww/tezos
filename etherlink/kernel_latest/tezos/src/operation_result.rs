@@ -193,6 +193,8 @@ pub enum OriginationError {
     MirTypecheckingError(String),
     #[error("Failed because of micheline decoding {0}")]
     MichelineDecodeError(String),
+    #[error("Mir failed to compute contract address: {0}")]
+    MirContractAddressError(String),
 }
 
 impl From<mir::serializer::DecodeError> for TransferError {

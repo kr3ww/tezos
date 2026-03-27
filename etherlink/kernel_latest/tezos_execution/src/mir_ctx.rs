@@ -444,7 +444,12 @@ pub fn clear_temporary_big_maps<Host: StorageV1, C: Context>(
 /// to match L1's Script_expr_hash.
 /// See: https://gitlab.com/tezos/tezos/-/blob/master/src/proto_023_PtSeouLo/lib_protocol/script_ir_translator.ml#L159
 fn hash_micheline_expr(expr: &Micheline<'_>) -> ScriptExprHash {
-    digest_256(&expr.encode_for_pack().expect("encoding well-formed Micheline")).into()
+    digest_256(
+        &expr
+            .encode_for_pack()
+            .expect("encoding well-formed Micheline"),
+    )
+    .into()
 }
 
 /// Computes the hash of a big_map key (TypedValue), used for storage path
@@ -668,8 +673,9 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         let id = self.generate_id(temporary)?;
         let key_type_path = key_type_path(self.context, &id)?;
         let value_type_path = value_type_path(self.context, &id)?;
-        let encode_err =
-            |e: tezos_data_encoding::enc::BinError| LazyStorageError::BinWriteError(e.to_string());
+        let encode_err = |e: tezos_data_encoding::enc::BinError| {
+            LazyStorageError::BinWriteError(e.to_string())
+        };
         let key_type_encoded = key_type
             .into_micheline_optimized_legacy(&arena)
             .encode()
@@ -1052,8 +1058,12 @@ pub mod tests {
     // except such an order.
     #[test]
     fn test_convert_big_map_diff_order() {
-        let key_type = mir::ast::Micheline::prim0(mir::lexer::Prim::nat).encode().unwrap();
-        let value_type = mir::ast::Micheline::prim0(mir::lexer::Prim::unit).encode().unwrap();
+        let key_type = mir::ast::Micheline::prim0(mir::lexer::Prim::nat)
+            .encode()
+            .unwrap();
+        let value_type = mir::ast::Micheline::prim0(mir::lexer::Prim::unit)
+            .encode()
+            .unwrap();
         let alloc_0 = StorageDiff::Alloc(Alloc {
             updates: vec![],
             key_type: key_type.clone(),
