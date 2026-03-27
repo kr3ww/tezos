@@ -1673,9 +1673,8 @@ where
             ref script,
         }) => {
             let address = origination_nonce.generate_kt1();
-            let typechecked_storage =
-                typecheck_code_and_storage(&mut tc_ctx, &parser, script);
-            let origination_result = match typechecked_storage {
+            let origination_result = match typecheck_code_and_storage(&mut tc_ctx, &parser, script)
+            {
                 Ok(storage) => originate_contract(
                     &mut tc_ctx,
                     address,

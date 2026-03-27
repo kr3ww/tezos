@@ -166,8 +166,8 @@ fn build_crac_receipt(
         use mir::{
             ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
         };
-        let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode();
-        let payload = Micheline::from(id.to_string()).encode();
+        let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode().expect("infallible: encoding a literal Micheline");
+        let payload = Micheline::from(id.to_string()).encode().expect("infallible: encoding a literal Micheline");
         let event_nonce = next_nonce;
         next_nonce = next_nonce.saturating_add(1);
         all_internal.push(InternalOperationSum::Event(InternalContentWithMetadata {
@@ -280,8 +280,8 @@ fn build_failed_crac_receipt(
         use mir::{
             ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
         };
-        let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode();
-        let payload = Micheline::from(id.to_string()).encode();
+        let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode().expect("infallible: encoding a literal Micheline");
+        let payload = Micheline::from(id.to_string()).encode().expect("infallible: encoding a literal Micheline");
         let event_nonce = next_nonce;
         next_nonce = next_nonce.saturating_add(1);
         all_internal.push(InternalOperationSum::Event(InternalContentWithMetadata {
@@ -1224,7 +1224,7 @@ mod tests {
         let amount = Narith(50_000_000u64.into()); // 50 tez in mutez
         let parameters = Parameters {
             entrypoint: mir::ast::Entrypoint::from_string_unchecked("swap".into()),
-            value: mir::ast::micheline::Micheline::from(()).encode(),
+            value: mir::ast::micheline::Micheline::from(()).encode().unwrap(),
         };
         let target = TransferTarget::from(TransferSuccess::default());
 
@@ -1342,7 +1342,7 @@ mod tests {
         let amount = Narith(100_000_000u64.into());
         let parameters = Parameters {
             entrypoint: mir::ast::Entrypoint::default(),
-            value: mir::ast::micheline::Micheline::from(()).encode(),
+            value: mir::ast::micheline::Micheline::from(()).encode().unwrap(),
         };
         let target = TransferTarget::from(TransferSuccess::default());
 
@@ -1433,7 +1433,7 @@ mod tests {
         let amount = Narith(50_000_000u64.into());
         let parameters = Parameters {
             entrypoint: mir::ast::Entrypoint::from_string_unchecked("swap".into()),
-            value: mir::ast::micheline::Micheline::from(()).encode(),
+            value: mir::ast::micheline::Micheline::from(()).encode().unwrap(),
         };
         let error =
             TransferError::FailedToExecuteInternalOperation("test failure".into());
