@@ -197,6 +197,8 @@ pub enum OriginationError {
     MichelineDecodeError(String),
     #[error("Gas exhaustion")]
     OutOfGas,
+    #[error("Mir failed to compute contract address: {0}")]
+    MirContractAddressError(String),
 }
 
 impl From<mir::serializer::DecodeError> for TransferError {

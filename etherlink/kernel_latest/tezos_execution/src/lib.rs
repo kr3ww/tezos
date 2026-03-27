@@ -1398,20 +1398,24 @@ where
             delegate: _,
             ref script,
         }) => {
-            let address = origination_nonce.generate_kt1();
-            let typechecked_storage =
-                typecheck_code_and_storage(&mut tc_ctx, &parser, script);
-            let origination_result = match typechecked_storage {
-                Ok(storage) => originate_contract(
-                    &mut tc_ctx,
-                    address,
-                    source_account,
-                    source_account,
-                    balance,
-                    &script.code,
-                    storage,
-                ),
-                Err(err) => Err(err),
+            let origination_result = match origination_nonce.generate_kt1() {
+                Err(e) => Err(OriginationError::MirContractAddressError(e.to_string())),
+                Ok(address) => {
+                    let typechecked_storage =
+                        typecheck_code_and_storage(&mut tc_ctx, &parser, script);
+                    match typechecked_storage {
+                        Ok(storage) => originate_contract(
+                            &mut tc_ctx,
+                            address,
+                            source_account,
+                            source_account,
+                            balance,
+                            &script.code,
+                            storage,
+                        ),
+                        Err(err) => Err(err),
+                    }
+                }
             };
 
             if origination_result.is_err() {
@@ -3629,7 +3633,7 @@ mod tests {
         );
 
         let mut origination_nonce = OriginationNonce::default();
-        let expected_kt1 = origination_nonce.generate_kt1();
+        let expected_kt1 = origination_nonce.generate_kt1().unwrap();
 
         let expected_receipt = OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -4261,8 +4265,9 @@ mod tests {
             1,
             "There should be one internal operation"
         );
-        let expected_address =
-            OriginationNonce::initial(OperationHash::default()).generate_kt1();
+        let expected_address = OriginationNonce::initial(OperationHash::default())
+            .generate_kt1()
+            .unwrap();
 
         assert_eq!(
             internal_receipts[0],
@@ -4462,9 +4467,9 @@ mod tests {
         );
         let (_expected_address_1, expected_address_2, expected_address_3) = {
             let mut nonce = OriginationNonce::initial(OperationHash::default());
-            let expected_address_1 = nonce.generate_kt1();
-            let expected_address_2 = nonce.generate_kt1();
-            let expected_address_3 = nonce.generate_kt1();
+            let expected_address_1 = nonce.generate_kt1().unwrap();
+            let expected_address_2 = nonce.generate_kt1().unwrap();
+            let expected_address_3 = nonce.generate_kt1().unwrap();
             (expected_address_1, expected_address_2, expected_address_3)
         };
 
@@ -4679,8 +4684,8 @@ mod tests {
         .unwrap();
 
         let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
-        let expected_kt1_1 = orignation_nonce.generate_kt1();
-        let expected_kt1_2 = orignation_nonce.generate_kt1();
+        let expected_kt1_1 = orignation_nonce.generate_kt1().unwrap();
+        let expected_kt1_2 = orignation_nonce.generate_kt1().unwrap();
         let expected_receipts = zip_operations(
             batch,
             vec![
@@ -5206,8 +5211,8 @@ mod tests {
         let context = context::TezlinkContext::init_context();
         let src = bootstrap1();
         let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
-        let view_addr = orignation_nonce.generate_kt1();
-        let caller_addr = orignation_nonce.generate_kt1();
+        let view_addr = orignation_nonce.generate_kt1().unwrap();
+        let caller_addr = orignation_nonce.generate_kt1().unwrap();
 
         let arena = Arena::new();
 
@@ -5300,8 +5305,8 @@ mod tests {
         let context = context::TezlinkContext::init_context();
         let src = bootstrap1();
         let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
-        let view_addr = orignation_nonce.generate_kt1();
-        let caller_addr = orignation_nonce.generate_kt1();
+        let view_addr = orignation_nonce.generate_kt1().unwrap();
+        let caller_addr = orignation_nonce.generate_kt1().unwrap();
 
         let arena = Arena::new();
 
