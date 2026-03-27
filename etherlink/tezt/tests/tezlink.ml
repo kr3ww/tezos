@@ -458,6 +458,52 @@ let test_tezlink_expected_issuance =
       ~error_msg:"Expected %R (consensus_rights_delay + 1) but got %L") ;
   unit
 
+(** Extract the total gas refund (in mutez) from the fee-level
+    balance_updates of the given block's first manager operation for
+    the given source.  Gas refund entries are the positive changes on
+    the source's contract at the fee level.  Returns 0 when no
+    refund or when the operation is not found. *)
+let get_gas_refund_from_block ~sequencer ~source_pkh ?(block = "head") () =
+  let path = sf "/tezlink/chains/main/blocks/%s/operations/3/0" block in
+  let* res =
+    Curl.get_raw
+      ~name:("gas_refund#" ^ Evm_node.name sequencer)
+      ~args:["-s"]
+      (Evm_node.endpoint sequencer ^ path)
+    |> Runnable.run
+  in
+  if String.length (String.trim res) = 0 then return 0
+  else
+    let json = JSON.parse ~origin:"gas_refund" res in
+    let contents =
+      JSON.(json |-> "contents" |> as_list_opt |> Option.value ~default:[])
+    in
+    let refund =
+      List.fold_left
+        (fun acc content ->
+          let source = JSON.(content |-> "source" |> as_string_opt) in
+          if source <> Some source_pkh then acc
+          else
+            let fee_bus =
+              JSON.(
+                content |-> "metadata" |-> "balance_updates" |> as_list_opt
+                |> Option.value ~default:[])
+            in
+            List.fold_left
+              (fun acc bu ->
+                let kind = JSON.(bu |-> "kind" |> as_string) in
+                let contract = JSON.(bu |-> "contract" |> as_string_opt) in
+                let change = JSON.(bu |-> "change" |> as_int) in
+                if kind = "contract" && contract = Some source_pkh && change > 0
+                then acc + change
+                else acc)
+              acc
+              fee_bus)
+        0
+        contents
+    in
+    return refund
+
 let test_tezlink_balance =
   register_tezlink_test
     ~title:"Test of the balance rpc"
@@ -856,21 +902,6 @@ let test_tezlink_contracts_rpc =
         (list string)
         ~error_msg:"Expected contracts %L, got %R")
   in
-  (* Helper to check that the balance of a given account is as expected. *)
-  let check_balance account expected =
-    let* balance =
-      Client.get_balance_for
-        ~endpoint
-        ~account:account.Account.public_key_hash
-        client
-    in
-    Tez.(
-      Check.(
-        (balance = of_int expected)
-          typ
-          ~error_msg:"Wrong balance: expected %R, got %L")) ;
-    unit
-  in
   (* 1. Contracts & funded implicit accounts appear in /contracts RPC result's *)
   let* contracts_before = contracts_rpc () in
   let* fresh_account = Client.gen_and_show_keys client in
@@ -900,7 +931,25 @@ let test_tezlink_contracts_rpc =
     Client.reveal ~endpoint ~fee:(Tez.of_int 1) ~src:fresh_account.alias client
   in
   let*@ _ = produce_block sequencer in
-  let* () = check_balance fresh_account 9 in
+  let* gas_refund_reveal =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:fresh_account.public_key_hash
+      ()
+  in
+  let* balance_after_reveal =
+    Client.get_balance_for
+      ~endpoint
+      ~account:fresh_account.public_key_hash
+      client
+  in
+  Check.(
+    (Tez.to_mutez balance_after_reveal
+    = Tez.to_mutez (Tez.of_int 10)
+      - Tez.to_mutez (Tez.of_int 1)
+      + gas_refund_reveal)
+      int
+      ~error_msg:"Wrong balance after reveal: expected %R, got %L") ;
 
   let* () =
     Client.transfer
@@ -912,7 +961,26 @@ let test_tezlink_contracts_rpc =
       client
   in
   let*@ _ = produce_block sequencer in
-  let* () = check_balance fresh_account 0 in
+  let* gas_refund_transfer =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:fresh_account.public_key_hash
+      ()
+  in
+  let* balance_after_transfer =
+    Client.get_balance_for
+      ~endpoint
+      ~account:fresh_account.public_key_hash
+      client
+  in
+  Check.(
+    (Tez.to_mutez balance_after_transfer
+    = Tez.to_mutez balance_after_reveal
+      - Tez.to_mutez (Tez.of_int 8)
+      - Tez.to_mutez (Tez.of_int 1)
+      + gas_refund_transfer)
+      int
+      ~error_msg:"Wrong balance after transfer: expected %R, got %L") ;
 
   let* contracts_final = contracts_rpc () in
   check_contracts_eq expected_contracts contracts_final ;
@@ -1606,6 +1674,12 @@ let test_tezlink_transfer =
       client
   in
   let*@ _ = produce_block sequencer in
+  let* gas_refund =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:Constant.bootstrap1.public_key_hash
+      ()
+  in
   let* balance1 =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
   in
@@ -1614,7 +1688,8 @@ let test_tezlink_transfer =
   in
   Check.(
     (Tez.to_mutez balance1
-    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount - Tez.to_mutez fee)
+    = Tez.to_mutez bootstrap_balance
+      - Tez.to_mutez amount - Tez.to_mutez fee + gas_refund)
       int)
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   Check.((Tez.to_mutez balance2 = Tez.to_mutez amount) int)
@@ -1653,6 +1728,12 @@ let test_tezlink_observer_transfer =
   Check.((nb_txs = 1) int)
     ~error_msg:"Expected %R transaction in the block, got %L" ;
   let* () = Evm_node.wait_for_blueprint_applied observer 3 in
+  let* gas_refund =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:Constant.bootstrap1.public_key_hash
+      ()
+  in
   let* balance1 =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
   in
@@ -1661,7 +1742,8 @@ let test_tezlink_observer_transfer =
   in
   Check.(
     (Tez.to_mutez balance1
-    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount - Tez.to_mutez fee)
+    = Tez.to_mutez bootstrap_balance
+      - Tez.to_mutez amount - Tez.to_mutez fee + gas_refund)
       int)
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   Check.((Tez.to_mutez balance2 = Tez.to_mutez amount) int)
@@ -1702,6 +1784,19 @@ let test_tezlink_transfer_and_wait =
       ~burn_cap:Tez.one
       client
   in
+  (* With --wait 2, the operation is confirmed; search recent blocks *)
+  let* gas_refund =
+    let source_pkh = Constant.bootstrap1.public_key_hash in
+    let rec try_blocks = function
+      | [] -> return 0
+      | block :: rest ->
+          let* refund =
+            get_gas_refund_from_block ~sequencer ~source_pkh ~block ()
+          in
+          if refund > 0 then return refund else try_blocks rest
+    in
+    try_blocks ["head"; "head~1"; "head~2"]
+  in
   let* balance1 =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
   in
@@ -1710,7 +1805,8 @@ let test_tezlink_transfer_and_wait =
   in
   Check.(
     (Tez.to_mutez balance1
-    = Tez.to_mutez bootstrap_balance - Tez.to_mutez amount - Tez.to_mutez fee)
+    = Tez.to_mutez bootstrap_balance
+      - Tez.to_mutez amount - Tez.to_mutez fee + gas_refund)
       int)
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   Check.((Tez.to_mutez balance2 = Tez.to_mutez amount) int)
@@ -2125,6 +2221,12 @@ let test_tezlink_reveal_transfer_batch =
   let fee_bootstrap1 = List.fold_left ( + ) 0 !collected_fees in
   collected_fees := [] ;
   let*@ _ = produce_block sequencer in
+  let* gas_refund_bootstrap1 =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:Constant.bootstrap1.public_key_hash
+      ()
+  in
   let* () =
     Client.transfer
       ~endpoint
@@ -2137,6 +2239,12 @@ let test_tezlink_reveal_transfer_batch =
   in
   let fee_bootstrap2 = List.fold_left ( + ) 0 !collected_fees in
   let*@ _ = produce_block sequencer in
+  let* gas_refund_bootstrap2 =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:Constant.bootstrap2.public_key_hash
+      ()
+  in
   let* balance1 =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
   in
@@ -2147,10 +2255,15 @@ let test_tezlink_reveal_transfer_batch =
   Log.info "bootstrap_2 fees: %d" fee_bootstrap2 ;
   Check.(
     (Tez.to_mutez balance1
-    = Tez.to_mutez bootstrap_balance - Tez.(to_mutez one) - fee_bootstrap1)
+    = Tez.to_mutez bootstrap_balance
+      - Tez.(to_mutez one)
+      - fee_bootstrap1 + gas_refund_bootstrap1)
       int)
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
-  Check.((Tez.to_mutez balance2 = Tez.(to_mutez one) - fee_bootstrap2) int)
+  Check.(
+    (Tez.to_mutez balance2
+    = Tez.(to_mutez one) - fee_bootstrap2 + gas_refund_bootstrap2)
+      int)
     ~error_msg:"Wrong balance for bootstrap2: expected %R, actual %L" ;
   unit
 
@@ -2205,6 +2318,12 @@ let test_tezlink_batch =
       client
   in
   let*@ _ = produce_block sequencer in
+  let* gas_refund =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:Constant.bootstrap1.public_key_hash
+      ()
+  in
   let* end_balance1 =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
   in
@@ -2217,7 +2336,7 @@ let test_tezlink_batch =
   Check.(
     (Tez.to_mutez end_balance1
     = Tez.to_mutez init_balance1 - Tez.to_mutez amount2 - Tez.to_mutez amount3
-      - Tez.to_mutez fee_2 - Tez.to_mutez fee_3)
+      - Tez.to_mutez fee_2 - Tez.to_mutez fee_3 + gas_refund)
       int)
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   Check.(
@@ -2404,11 +2523,18 @@ let test_tezlink_internal_operation =
       client
   in
   let*@ _ = produce_block sequencer in
+  let* gas_refund =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:Constant.bootstrap1.public_key_hash
+      ()
+  in
   let* balance =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
   in
   Check.(
-    (Tez.to_mutez balance = Tez.to_mutez bootstrap_balance + Tez.(to_mutez one))
+    (Tez.to_mutez balance
+    = Tez.to_mutez bootstrap_balance + Tez.(to_mutez one) + gas_refund)
       int)
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   unit
@@ -2591,11 +2717,18 @@ let test_tezlink_origination =
       client
   in
   let*@ _ = produce_block sequencer in
+  let* gas_refund =
+    get_gas_refund_from_block
+      ~sequencer
+      ~source_pkh:Constant.bootstrap1.public_key_hash
+      ()
+  in
   let* balance =
     Client.get_balance_for ~endpoint ~account:Constant.bootstrap1.alias client
   in
   Check.(
-    (Tez.to_mutez balance = Tez.to_mutez bootstrap_balance + Tez.(to_mutez one))
+    (Tez.to_mutez balance
+    = Tez.to_mutez bootstrap_balance + Tez.(to_mutez one) + gas_refund)
       int)
     ~error_msg:"Wrong balance for bootstrap1: expected %R, actual %L" ;
   unit

@@ -117,6 +117,52 @@ let tezos_client node =
   in
   Client.init ~endpoint ()
 
+(** Extract the total gas refund (in mutez) from the fee-level
+    balance_updates of the latest block's first manager operation for
+    the given source.  Gas refund entries are the positive changes on
+    the source's contract at the fee level.  Returns 0 when no
+    refund or when the operation is not found. *)
+let get_gas_refund_from_block ~sequencer ~source_pkh =
+  let path = "/tezlink/chains/main/blocks/head/operations/3/0" in
+  let* res =
+    Curl.get_raw
+      ~name:("gas_refund#" ^ Evm_node.name sequencer)
+      ~args:["-s"]
+      (Evm_node.endpoint sequencer ^ path)
+    |> Runnable.run
+  in
+  if String.length (String.trim res) = 0 then return 0
+  else
+    let json = JSON.parse ~origin:"gas_refund" res in
+    let contents =
+      JSON.(json |-> "contents" |> as_list_opt |> Option.value ~default:[])
+    in
+    let refund =
+      List.fold_left
+        (fun acc content ->
+          let source = JSON.(content |-> "source" |> as_string_opt) in
+          if source <> Some source_pkh then acc
+          else
+            let fee_bus =
+              JSON.(
+                content |-> "metadata" |-> "balance_updates" |> as_list_opt
+                |> Option.value ~default:[])
+            in
+            List.fold_left
+              (fun acc bu ->
+                let kind = JSON.(bu |-> "kind" |> as_string) in
+                let contract = JSON.(bu |-> "contract" |> as_string_opt) in
+                let change = JSON.(bu |-> "change" |> as_int) in
+                if kind = "contract" && contract = Some source_pkh && change > 0
+                then acc + change
+                else acc)
+              acc
+              fee_bus)
+        0
+        contents
+    in
+    return refund
+
 let get_tezlink_block_header node =
   let path = "/tezlink/chains/main/blocks/head/header" in
   let* res =
@@ -412,13 +458,14 @@ let call_evm_gateway ~sequencer ~sender ~nonce ~value ~destination
     ?expected_status
     ()
 
-(** [with_check_source_delta_balance ~source ~tez_client ~expected_consumed action]
-    reads the balance of [source] before and after running [action ()], then
-    checks that exactly [expected_consumed] mutez were consumed. The balance
-    check always runs, even if [action] fails. Returns the result of
-    [action]. *)
-let with_check_source_delta_balance ~source ~tez_client ~expected_consumed
-    action =
+(** [with_check_source_delta_balance ~source ~tez_client ~sequencer
+    ~expected_consumed action] reads the balance of [source] before and
+    after running [action ()], then checks that exactly
+    [expected_consumed] mutez were consumed (accounting for any gas
+    refund credited back to the source).  The balance check always
+    runs, even if [action] fails.  Returns the result of [action]. *)
+let with_check_source_delta_balance ~source ~tez_client ~sequencer
+    ~expected_consumed action =
   let* balance_before =
     Client.get_balance_for ~account:source.Account.public_key_hash tez_client
   in
@@ -428,13 +475,19 @@ let with_check_source_delta_balance ~source ~tez_client ~expected_consumed
           ~account:source.Account.public_key_hash
           tez_client
       in
+      let* gas_refund =
+        get_gas_refund_from_block
+          ~sequencer
+          ~source_pkh:source.Account.public_key_hash
+      in
       let consumed = Tez.to_mutez balance_before - Tez.to_mutez balance_after in
       Log.info
-        "Balance consumed: %d mutez (expected %d)"
+        "Balance consumed: %d mutez (gas refund: %d, expected %d)"
         consumed
+        gas_refund
         expected_consumed ;
       Check.(
-        (consumed = expected_consumed)
+        (consumed + gas_refund = expected_consumed)
           int
           ~error_msg:"Expected %R mutez consumed but got %L") ;
       Lwt.return_unit)
@@ -667,6 +720,7 @@ let test_michelson_origination_and_call =
     with_check_source_delta_balance
       ~source
       ~tez_client
+      ~sequencer
         (* 72500 = origination burn: 257 * 250 (base) + 33 * 250 (script) *)
       ~expected_consumed:(1000 + init_balance + 72500)
       (fun () ->
@@ -691,6 +745,7 @@ let test_michelson_origination_and_call =
     with_check_source_delta_balance
       ~source
       ~tez_client
+      ~sequencer
       ~expected_consumed:(1000 + call_amount)
       (fun () ->
         call_michelson_contract_via_delayed_inbox
@@ -771,6 +826,7 @@ let test_michelson_call_nonexistent_contract =
   with_check_source_delta_balance
     ~source
     ~tez_client
+    ~sequencer
     ~expected_consumed:1000
     (fun () ->
       call_michelson_contract_via_delayed_inbox
@@ -818,6 +874,7 @@ let test_michelson_call_wrong_entrypoint =
   with_check_source_delta_balance
     ~source
     ~tez_client
+    ~sequencer
     ~expected_consumed:1000
     (fun () ->
       call_michelson_contract_via_delayed_inbox
@@ -860,6 +917,7 @@ let test_michelson_origination_wrong_storage_type =
     with_check_source_delta_balance
       ~source
       ~tez_client
+      ~sequencer
       ~expected_consumed:1000
       (fun () ->
         let script_path =
@@ -934,6 +992,7 @@ let test_michelson_call_failwith =
   with_check_source_delta_balance
     ~source
     ~tez_client
+    ~sequencer
     ~expected_consumed:1000
     (fun () ->
       call_michelson_contract_via_delayed_inbox
@@ -1093,6 +1152,7 @@ let test_michelson_internal_call_revert =
     with_check_source_delta_balance
       ~source
       ~tez_client
+      ~sequencer
       ~expected_consumed:1000
       (fun () ->
         call_michelson_contract_via_delayed_inbox
@@ -2109,6 +2169,7 @@ let test_michelson_gateway_evm_revert =
     with_check_source_delta_balance
       ~source
       ~tez_client
+      ~sequencer
       ~expected_consumed:1000
       (fun () ->
         call_michelson_contract_via_delayed_inbox
@@ -2133,6 +2194,7 @@ let test_michelson_gateway_evm_revert =
     with_check_source_delta_balance
       ~source
       ~tez_client
+      ~sequencer
       ~expected_consumed:1000
       (fun () ->
         call_michelson_contract_via_delayed_inbox

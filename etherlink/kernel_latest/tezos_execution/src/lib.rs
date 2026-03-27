@@ -1285,18 +1285,25 @@ where
         OperationContent::Reveal(RevealContent { pk, .. }) => {
             let reveal_result = reveal(&mut tc_ctx, source_account, pk);
 
-            if reveal_result.is_err() {
+            let failed_milligas = if reveal_result.is_err() {
+                let milligas = tc_ctx.operation_gas.milligas_consumed_by_operation();
                 log!(host, Error, "Reveal failed because of: {reveal_result:?}");
-            }
+                Some(milligas)
+            } else {
+                None
+            };
 
             let manager_result = produce_operation_result(
                 validated_operation.balance_updates,
                 reveal_result.map_err(Into::into),
                 internal_operations_receipts,
             );
+            let consumed_milligas = failed_milligas
+                .unwrap_or_else(|| manager_result.result.consumed_milligas());
             OperationWithMetadata {
                 content: validated_operation.content.into_manager_operation_content(),
                 receipt: OperationResultSum::Reveal(manager_result),
+                consumed_milligas,
             }
         }
         OperationContent::Transfer(TransferContent {
@@ -1324,22 +1331,29 @@ where
                 &parser,
             );
 
-            if transfer_result.is_err() {
+            let failed_milligas = if transfer_result.is_err() {
+                let milligas = tc_ctx.operation_gas.milligas_consumed_by_operation();
                 log!(
                     host,
                     Error,
                     "Transfer failed because of: {transfer_result:?}"
                 );
-            }
+                Some(milligas)
+            } else {
+                None
+            };
 
             let manager_result = produce_operation_result(
                 validated_operation.balance_updates,
                 transfer_result.map_err(Into::into),
                 internal_operations_receipts,
             );
+            let consumed_milligas = failed_milligas
+                .unwrap_or_else(|| manager_result.result.consumed_milligas());
             OperationWithMetadata {
                 content: validated_operation.content.into_manager_operation_content(),
                 receipt: OperationResultSum::Transfer(manager_result),
+                consumed_milligas,
             }
         }
         OperationContent::Origination(OriginationContent {
@@ -1363,22 +1377,29 @@ where
                 Err(err) => Err(err),
             };
 
-            if origination_result.is_err() {
+            let failed_milligas = if origination_result.is_err() {
+                let milligas = tc_ctx.operation_gas.milligas_consumed_by_operation();
                 log!(
                     host,
                     Error,
                     "Origination failed because of: {origination_result:?}"
                 );
-            }
+                Some(milligas)
+            } else {
+                None
+            };
 
             let manager_result = produce_operation_result(
                 validated_operation.balance_updates,
                 origination_result.map_err(|e| e.into()),
                 internal_operations_receipts,
             );
+            let consumed_milligas = failed_milligas
+                .unwrap_or_else(|| manager_result.result.consumed_milligas());
             OperationWithMetadata {
                 content: validated_operation.content.into_manager_operation_content(),
                 receipt: OperationResultSum::Origination(manager_result),
+                consumed_milligas,
             }
         }
     }
@@ -1965,9 +1986,13 @@ mod tests {
             .content
             .into_iter()
             .zip(receipt)
-            .map(|(c, r)| OperationWithMetadata {
-                content: c,
-                receipt: r,
+            .map(|(c, r)| {
+                let consumed_milligas = r.consumed_milligas();
+                OperationWithMetadata {
+                    content: c,
+                    receipt: r,
+                    consumed_milligas,
+                }
             })
             .collect::<Vec<OperationWithMetadata>>()
     }
@@ -2126,7 +2151,7 @@ mod tests {
         );
 
         // Reveal operation should fail
-        let expected_receipt = vec![OperationWithMetadata {
+        let mut expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
             receipt: OperationResultSum::Reveal(OperationResult {
                 balance_updates: vec![
@@ -2146,6 +2171,7 @@ mod tests {
                 ),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: Narith::from(0u64),
         }];
 
         assert_eq!(
@@ -2154,6 +2180,9 @@ mod tests {
             "Counter should have been incremented"
         );
 
+        // L2-1034: Failed operations now report consumed gas
+        assert_ne!(receipt[0].consumed_milligas, Narith::from(0u64));
+        expected_receipt[0].consumed_milligas = receipt[0].consumed_milligas.clone();
         assert_eq!(receipt, expected_receipt);
     }
 
@@ -2193,7 +2222,7 @@ mod tests {
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
-        let expected_receipt = vec![OperationWithMetadata {
+        let mut expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
             receipt: OperationResultSum::Reveal(OperationResult {
                 balance_updates: vec![
@@ -2213,8 +2242,12 @@ mod tests {
                 ),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: Narith::from(0u64),
         }];
 
+        // L2-1034: Failed operations now report consumed gas
+        assert_ne!(receipt[0].consumed_milligas, Narith::from(0u64));
+        expected_receipt[0].consumed_milligas = receipt[0].consumed_milligas.clone();
         assert_eq!(receipt, expected_receipt);
         assert_eq!(
             account.counter(&host).unwrap(),
@@ -2321,6 +2354,7 @@ mod tests {
                 }),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: 168913_u64.into(),
         }];
 
         assert_eq!(receipt, expected_receipt);
@@ -2379,7 +2413,7 @@ mod tests {
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
-        let expected_receipt = vec![OperationWithMetadata {
+        let mut expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
             receipt: OperationResultSum::Transfer(OperationResult {
                 balance_updates: vec![
@@ -2405,7 +2439,12 @@ mod tests {
                 ),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: Narith::from(0u64),
         }];
+
+        // L2-1034: Failed operations now report consumed gas
+        assert_ne!(receipt[0].consumed_milligas, Narith::from(0u64));
+        expected_receipt[0].consumed_milligas = receipt[0].consumed_milligas.clone();
 
         assert_eq!(receipt, expected_receipt);
 
@@ -2503,6 +2542,7 @@ mod tests {
                 )),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: 2168615_u64.into(),
         }];
         assert_eq!(receipt, expected_receipt);
 
@@ -2599,6 +2639,7 @@ mod tests {
                 )),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: 2168615_u64.into(),
         }];
 
         // Verify that balance was only debited for fees
@@ -2752,7 +2793,8 @@ mod tests {
                             )),
                         }
                     )],
-                })
+                }),
+                consumed_milligas: 176061_u64.into(),
             }
         );
         assert_eq!(
@@ -2863,6 +2905,7 @@ mod tests {
                 )),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: 171923_u64.into(),
         }];
 
         // Verify that source and destination balances changed
@@ -2936,7 +2979,7 @@ mod tests {
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
-        let expected_receipt = vec![OperationWithMetadata {
+        let mut expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
             receipt: OperationResultSum::Transfer(OperationResult {
             balance_updates: vec![
@@ -2958,12 +3001,18 @@ mod tests {
             )
         )].into()),
             internal_operation_results: vec![],
-            })}];
+            }),
+            consumed_milligas: Narith::from(0u64),
+        }];
 
         // Verify that source and destination balances changed
         // Transfer should be free as it got reverted + 15 for fees, 5 should be left
         assert_eq!(source.balance(&host).unwrap(), 35_u64.into());
         assert_eq!(destination.balance(&host).unwrap(), 50_u64.into());
+
+        // L2-1034: Failed operations now report consumed gas
+        assert_ne!(receipt[0].consumed_milligas, Narith::from(0u64));
+        expected_receipt[0].consumed_milligas = receipt[0].consumed_milligas.clone();
 
         assert_eq!(receipt, expected_receipt);
 
@@ -3020,7 +3069,7 @@ mod tests {
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
-        let expected_receipt = vec![OperationWithMetadata {
+        let mut expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
             receipt: OperationResultSum::Transfer(OperationResult {
                 balance_updates: vec![
@@ -3043,7 +3092,12 @@ mod tests {
                 ),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: Narith::from(0u64),
         }];
+
+        // L2-1034: Failed operations now report consumed gas
+        assert_ne!(receipt[0].consumed_milligas, Narith::from(0u64));
+        expected_receipt[0].consumed_milligas = receipt[0].consumed_milligas.clone();
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -3089,7 +3143,7 @@ mod tests {
             "validate_and_apply_operation should not have failed with a kernel error",
         );
 
-        let expected_receipt = vec![OperationWithMetadata {
+        let mut expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
             receipt: OperationResultSum::Transfer(OperationResult {
                 balance_updates: vec![
@@ -3112,7 +3166,12 @@ mod tests {
                 ),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: Narith::from(0u64),
         }];
+
+        // L2-1034: Failed operations now report consumed gas
+        assert_ne!(receipt[0].consumed_milligas, Narith::from(0u64));
+        expected_receipt[0].consumed_milligas = receipt[0].consumed_milligas.clone();
 
         assert_eq!(receipt, expected_receipt);
     }
@@ -3645,6 +3704,7 @@ mod tests {
                 }),
                 internal_operation_results: vec![],
             }),
+            consumed_milligas: 171777u64.into(),
         };
 
         assert_eq!(receipt, vec![expected_receipt]);
@@ -4612,7 +4672,7 @@ mod tests {
         let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
         let expected_kt1_1 = orignation_nonce.generate_kt1();
         let expected_kt1_2 = orignation_nonce.generate_kt1();
-        let expected_receipts = zip_operations(
+        let mut expected_receipts = zip_operations(
             batch,
             vec![
                 OperationResultSum::Reveal(OperationResult {
@@ -4814,6 +4874,9 @@ mod tests {
                 }),
             ],
         );
+        // L2-1034: Failed operations now report consumed gas (op at index 3 is Failed)
+        assert_ne!(receipts[3].consumed_milligas, Narith::from(0u64));
+        expected_receipts[3].consumed_milligas = receipts[3].consumed_milligas.clone();
         assert_eq!(
             receipts, expected_receipts,
             "Receipts do not match the expected ones"

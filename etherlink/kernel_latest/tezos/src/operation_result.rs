@@ -574,15 +574,15 @@ pub struct BacktrackedResult<M: OperationKind> {
 }
 
 impl<M: OperationKind> ContentResult<M> {
+    /// Returns the gas stored in Applied/BackTracked success structs.
+    ///
+    /// Returns 0 for Failed and Skipped variants. For uniform gas access
+    /// across all result statuses, use [`OperationWithMetadata::consumed_milligas()`].
     pub fn consumed_milligas(&self) -> Narith {
         match self {
             ContentResult::Applied(success) => success.consumed_milligas().clone(),
             ContentResult::BackTracked(bt) => bt.result.consumed_milligas().clone(),
-            ContentResult::Failed(_) | ContentResult::Skipped => {
-                // TODO: L2-1034
-                // Handle `Failed` seperatly from `Skipped`.
-                Narith::from(0u64)
-            }
+            ContentResult::Failed(_) | ContentResult::Skipped => Narith::from(0u64),
         }
     }
 
@@ -754,6 +754,27 @@ impl OperationResultSum {
         }
     }
 
+    /// Returns the gas from the inner [`ContentResult`].
+    ///
+    /// Delegates to [`ContentResult::consumed_milligas()`], which returns 0
+    /// for Failed/Skipped variants.
+    pub fn consumed_milligas(&self) -> Narith {
+        match self {
+            OperationResultSum::Reveal(r) => r.result.consumed_milligas(),
+            OperationResultSum::Transfer(r) => r.result.consumed_milligas(),
+            OperationResultSum::Origination(r) => r.result.consumed_milligas(),
+        }
+    }
+
+    /// Mutable access to the operation-level balance updates.
+    pub fn balance_updates_mut(&mut self) -> &mut Vec<BalanceUpdate> {
+        match self {
+            OperationResultSum::Reveal(r) => &mut r.balance_updates,
+            OperationResultSum::Transfer(r) => &mut r.balance_updates,
+            OperationResultSum::Origination(r) => &mut r.balance_updates,
+        }
+    }
+
     pub fn transform_result_backtrack(&mut self) {
         match self {
             OperationResultSum::Transfer(op_result) => {
@@ -808,18 +829,21 @@ pub fn produce_skipped_receipt(
         OperationContent::Reveal(_) => OperationWithMetadata {
             content: op.into_manager_operation_content(),
             receipt: OperationResultSum::Reveal(produce_skipped_result(balance_updates)),
+            consumed_milligas: Narith::from(0u64),
         },
         OperationContent::Transfer(_) => OperationWithMetadata {
             content: op.into_manager_operation_content(),
             receipt: OperationResultSum::Transfer(produce_skipped_result(
                 balance_updates,
             )),
+            consumed_milligas: Narith::from(0u64),
         },
         OperationContent::Origination(_) => OperationWithMetadata {
             content: op.into_manager_operation_content(),
             receipt: OperationResultSum::Origination(produce_skipped_result(
                 balance_updates,
             )),
+            consumed_milligas: Narith::from(0u64),
         },
     }
 }
@@ -850,19 +874,30 @@ pub struct OperationBatchWithMetadata {
 pub struct OperationWithMetadata {
     pub content: ManagerOperationContent,
     pub receipt: OperationResultSum,
+    /// Gas consumed by this operation, in milligas.
+    ///
+    /// Always populated by `apply_operation()`:
+    /// - For Applied/BackTracked: duplicates the value already stored in the
+    ///   Success struct (e.g. `RevealSuccess::consumed_milligas`) for uniform
+    ///   access. The duplication is intentional — removing the Success struct
+    ///   fields would break binary/JSON encoding compatibility.
+    /// - For Failed: this is the only place where gas is recorded, since
+    ///   `ContentResult::Failed` only carries errors.
+    /// - For Skipped: always 0.
+    ///
+    /// Not serialized: excluded from the manual `BinWriter`/`NomReader` impls
+    /// below. Initialized to 0 on deserialization.
+    pub consumed_milligas: Narith,
 }
 
 impl OperationWithMetadata {
+    /// Returns the gas consumed by this operation, in milligas.
+    ///
+    /// This is the canonical accessor for gas consumption. Unlike
+    /// [`ContentResult::consumed_milligas()`] which returns 0 for Failed
+    /// operations, this method returns the actual gas consumed before failure.
     pub fn consumed_milligas(&self) -> Narith {
-        match &self.receipt {
-            OperationResultSum::Reveal(op_result) => op_result.result.consumed_milligas(),
-            OperationResultSum::Transfer(op_result) => {
-                op_result.result.consumed_milligas()
-            }
-            OperationResultSum::Origination(op_result) => {
-                op_result.result.consumed_milligas()
-            }
-        }
+        self.consumed_milligas.clone()
     }
 }
 
@@ -891,7 +926,16 @@ impl NomReader<'_> for OperationWithMetadata {
                 )))
             }
         };
-        Ok((input, Self { content, receipt }))
+        // consumed_milligas is not part of the binary encoding.
+        // It is populated at runtime by apply_operation() for all statuses.
+        Ok((
+            input,
+            Self {
+                content,
+                receipt,
+                consumed_milligas: Narith::from(0u64),
+            },
+        ))
     }
 }
 
@@ -965,7 +1009,8 @@ mod tests {
                                                 ].into()),
                                         internal_operation_results: vec![]
                                     }
-                                )
+                                ),
+                        consumed_milligas: Narith::from(0u64),
                     }],
                     signature:  UnknownSignature::from_base58_check(
                        "sigvVF2FguUHvZHytQ4AoRn4R6tSMteAt4nEHfYEbwQi3nXa3xvsgE93V1XYL99FYFUAH83iSpcAe7KxGaAeE1tLJ3M2jGJT"
@@ -991,7 +1036,8 @@ mod tests {
                             ], ticket_receipt: vec![], originated_contracts: vec![], consumed_milligas: 2169000.into(), storage_size: 0.into(), paid_storage_size_diff: 0.into(), allocated_destination_contract: false, address_registry_diff: vec![] }
                             ))
 
-                        , internal_operation_results: vec![] })
+                        , internal_operation_results: vec![] }),
+                        consumed_milligas: Narith::from(0u64),
                     }],
                     signature:  UnknownSignature::from_base58_check(
                         "sigPc9gwEse2o5nsicnNeWLjLgoMbEGumXw7PErAkMMa1asXVKRq43RPd7TnUKYwuHmejxEu15XTyV1iKGiaa8akFHK7CCEF"
@@ -1042,7 +1088,8 @@ mod tests {
                                     lazy_storage_diff: None,
                                 }),
                             internal_operation_results: vec![]
-                        })
+                        }),
+                    consumed_milligas: Narith::from(0u64),
                     }
                ],
                signature:  UnknownSignature::from_base58_check(
