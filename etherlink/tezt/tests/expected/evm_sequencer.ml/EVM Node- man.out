@@ -830,7 +830,8 @@ Kernel commands:
       [--eth-bootstrap-balance <9999000000000000000000>] [--eth-bootstrap-account <0x...>]
       [--enable-fa-bridge] [--enable-revm] [--dal-slots <0,1,4,6,...>]
       [--dal-publishers-whitelist <tz1...,tz2...,...>] [--enable-dal]
-      [--disable-legacy-dal-signals] [--enable-multichain] [--l2-chain-id <1>]
+      [--disable-legacy-dal-signals] [--enable-multichain] [--enable-sapling]
+      [--sapling-root-buffer-size <120>] [--l2-chain-id <1>]
       [--max-delayed-inbox-blueprint-length <1000>] [--enable-fast-withdrawal]
       [--enable-fast-fa-withdrawal] [--evm-version <cancun|shanghai|prague|osaka>]
       [--set-code <0x...,0x....>] [-r --with-runtime <RUNTIME>]
@@ -883,6 +884,9 @@ Kernel commands:
     --disable-legacy-dal-signals: Enable flag disable_legacy_dal_signals in the installer
       config.
     --enable-multichain: Enable flag enable_multichain in the installer config.
+    --enable-sapling: Enable flag enable_sapling in the installer config.
+    --sapling-root-buffer-size <120>: Value for sapling_root_buffer_size in the installer
+      config.
     --l2-chain-id <1>: Specify one of the chain ids in the kernel, can be used several times
     --max-delayed-inbox-blueprint-length <1000>: Value for max_delayed_inbox_blueprint_length
       in the installer config.

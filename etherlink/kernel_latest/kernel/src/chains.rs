@@ -106,19 +106,30 @@ impl From<String> for ChainFamily {
 #[derive(Debug, Default)]
 pub struct ExperimentalFeatures {
     enable_tezos_runtime: bool,
+    enable_sapling: bool,
+    pub sapling_config: tezos_execution::sapling_backend::SaplingConfig,
 }
 
 impl ExperimentalFeatures {
     pub fn read_from_storage(host: &mut impl StorageV1) -> Self {
         let enable_tezos_runtime = crate::storage::enable_tezos_runtime(host);
+        let enable_sapling = crate::storage::enable_sapling(host);
+        let sapling_config =
+            tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host);
 
         ExperimentalFeatures {
             enable_tezos_runtime,
+            enable_sapling,
+            sapling_config,
         }
     }
 
     pub fn is_tezos_runtime_enabled(&self) -> bool {
         self.enable_tezos_runtime
+    }
+
+    pub fn is_sapling_enabled(&self) -> bool {
+        self.enable_sapling
     }
 }
 
@@ -719,6 +730,8 @@ impl ChainConfigTrait for EvmChainConfig {
                     Some(outbox_queue),
                     Some(&block_constants.evm_runtime_block_constants),
                     &mut journal,
+                    self.experimental_features.is_sapling_enabled(),
+                    self.experimental_features.sapling_config,
                 )
             }
         }
@@ -931,6 +944,8 @@ pub fn apply_tezos_operation<Host>(
     outbox_queue: Option<&OutboxQueue<'_, impl Path>>,
     evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
     external_journal: &mut TezosXJournal,
+    allow_sapling: bool,
+    sapling_config: tezos_execution::sapling_backend::SaplingConfig,
 ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
     Host: StorageV1 + Logging,
@@ -943,6 +958,8 @@ where
         level: &level,
         now: &now,
         chain_id,
+        allow_sapling,
+        sapling_config, // passed from caller (read from global host)
     };
 
     match operation.content {
@@ -1208,6 +1225,8 @@ impl ChainConfigTrait for MichelsonChainConfig {
             TezosXTransaction::Tezos(operation) => {
                 let crac_id = tezosx_journal::CracId::new(0, index);
                 let mut journal = TezosXJournal::new(crac_id);
+                // For standalone Michelson chains, sapling is always enabled
+                // (the FF is only meaningful in EVM multichain context)
                 apply_tezos_operation(
                     &self.chain_id,
                     block_in_progress,
@@ -1221,6 +1240,10 @@ impl ChainConfigTrait for MichelsonChainConfig {
                     None::<&OutboxQueue<'_, RefPath>>,
                     None,
                     &mut journal,
+                    crate::storage::enable_sapling(host),
+                    tezos_execution::sapling_backend::SaplingConfig::read_from_storage(
+                        host,
+                    ),
                 )
             }
         }
@@ -1338,6 +1361,9 @@ impl ChainConfigTrait for MichelsonChainConfig {
             level: &number.as_u32().into(),
             now: &timestamp,
             chain_id: &self.chain_id,
+            allow_sapling: crate::storage::enable_sapling(host),
+            sapling_config:
+                tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host),
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();

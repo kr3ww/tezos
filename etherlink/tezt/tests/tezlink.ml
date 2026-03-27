@@ -34,7 +34,8 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?max_blueprints_catchup ?max_blueprints_lag ?catchup_cooldown
     ?(kernels = [Kernel.Latest]) ?(wait_for_valid_block = true) ?da_fee
-    ?sequencer_pool_address scenario protocols =
+    ?sequencer_pool_address ?sapling_root_buffer_size ?enable_sapling scenario
+    protocols =
   (* Most of the RPCs tezt tests are RPC that are enable on a real Tezos protocol.
        Now that block 0 and 1 are set on protocol Zero and Genesis, we produce two
        blocks to skip the two first blocks. *)
@@ -57,11 +58,16 @@ let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
     ~kernels
     ~title
     ~tags:("tezlink" :: tags)
+    ?sapling_root_buffer_size
+    ?enable_sapling
     ~l2_setups:
       [
         {
           (Evm_node.default_l2_setup ~l2_chain_id:2937611481) with
           l2_chain_family = "Michelson";
+          (* michelson_runtime_chain_id must match l2_chain_id for Sapling
+             anti-replay consistency. NetXnHfVqm9iesp = Chain_id(2937611481). *)
+          michelson_runtime_chain_id = Some "NetXnHfVqm9iesp";
           tez_bootstrap_accounts = bootstrap_accounts;
           tez_bootstrap_contracts = bootstrap_contracts;
           da_fee_per_byte = da_fee;
@@ -84,7 +90,7 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
     ?catchup_cooldown ?da_fee ?sequencer_pool_address
-    ?michelson_to_evm_gas_multiplier scenario =
+    ?michelson_to_evm_gas_multiplier ?enable_sapling scenario =
   let scenario setup protocol =
     let* () =
       if wait_for_valid_block then
@@ -121,13 +127,15 @@ let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
     ~enable_dal:false
     ~enable_multichain:false
     ~instant_confirmations:false
+    ?enable_sapling
     scenario
 
 let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
     ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
     ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
     ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
-    ?catchup_cooldown ?da_fee ?sequencer_pool_address scenario protocols =
+    ?catchup_cooldown ?da_fee ?sequencer_pool_address ?enable_sapling scenario
+    protocols =
   register_tezlink_only_test
     ~title:(title ^ " (tezlink)")
     ~tags
@@ -143,6 +151,7 @@ let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
     ~wait_for_valid_block
     ?da_fee
     ?sequencer_pool_address
+    ?enable_sapling
     scenario
     protocols ;
   register_tezosx_test
@@ -160,6 +169,7 @@ let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
     ~wait_for_valid_block
     ?da_fee
     ?sequencer_pool_address
+    ?enable_sapling
     scenario
     protocols
 
@@ -4671,10 +4681,1173 @@ let test_entrypoints_originated =
   Check.((ep_json = expected) json ~error_msg:"Expected %R but got %L") ;
   unit
 
+(* Phase 4.1: Expired root test. Uses a small root_buffer_size (2) so
+   that after 3 shields, the first root expires and a transaction
+   forged with that root is rejected. *)
+
 (** Test that the /entrypoints RPC respects the [normalize_types] query
     parameter for an originated Michelson contract.  Uses [fa12_reference.tz]
     whose [%transfer] entrypoint carries [:from], [:to] and [:value] variable
     annotations that are stripped when [normalize_types=true]. *)
+let test_sapling_expired_root =
+  register_tezlink_only_test
+    ~title:"Sapling expired root"
+    ~tags:["sapling"; "expired_root"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
+    ~sapling_root_buffer_size:2
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  (* Shield 1: creates root #1 in buffer *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 1 succeeded" ;
+  (* Forge a transfer NOW (using current root = root #1) but don't submit yet *)
+  let* _mnemonic_bob =
+    Client.sapling_gen_key ~name:"bob" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"bob"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* bob_address, _index =
+    Client.sapling_gen_address ~name:"bob" tezlink_client
+  in
+  let delayed_tx_file = Temp.file "delayed_sapling_tx.bin" in
+  let* () =
+    Client.sapling_forge_transaction
+      ~qty:(Tez.of_int 1)
+      ~src_sap:"alice"
+      ~dst_sap:bob_address
+      ~sapling_contract:"sapling_pool"
+      ~file:delayed_tx_file
+      tezlink_client
+  in
+  Log.info "Transaction forged with current root" ;
+  (* Shield 2: creates root #2, root buffer now [#1, #2] *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 3)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 2 succeeded" ;
+  (* Shield 3: creates root #3, root buffer now [#3, #2] — root #1 is evicted! *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 1)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 3 succeeded — root #1 should now be expired" ;
+  (* Submit the delayed transaction — should fail because root #1 is expired *)
+  let submit_process =
+    Client.spawn_sapling_submit
+      ~file:delayed_tx_file
+      ~alias_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let* status = Process.wait submit_process in
+  match status with
+  | WEXITED 0 ->
+      (* If submission was accepted at RPC level, produce block and check *)
+      let*@ _ = Rpc.produce_block sequencer in
+      (* The transaction should have been rejected by the kernel *)
+      let* balance =
+        Client.sapling_get_balance
+          ~sapling_key:"bob"
+          ~contract:"sapling_pool"
+          tezlink_client
+      in
+      Log.info
+        "Bob balance after expired root submit: %s"
+        (Tez.to_string balance) ;
+      Check.(
+        (balance = Tez.zero)
+          Tez.typ
+          ~error_msg:
+            "Expired root tx should be rejected! Bob balance should be %R, got \
+             %L") ;
+      unit
+  | _ ->
+      Log.info "Expired root transaction correctly rejected at RPC level" ;
+      unit
+
+(* Phase 4.5: Sapling instructions rejected when FF is disabled *)
+let test_sapling_ff_disabled =
+  register_tezlink_only_test
+    ~title:"Sapling rejected without feature flag"
+    ~tags:["sapling"; "feature_flag"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:false
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Origination should succeed — FF is checked at execution, not origination *)
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  (* Shield should fail — FF disabled *)
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  let shield_process =
+    Client.spawn_sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let* status = Process.wait shield_process in
+  match status with
+  | WEXITED 0 -> Test.fail "Shield should have been rejected with FF disabled"
+  | _ ->
+      Log.info "Shield correctly rejected — sapling FF is disabled" ;
+      unit
+
+(* Phase 4.5: Edge case — memo_size = 0 should work *)
+let test_sapling_memo_size_zero =
+  register_tezlink_only_test
+    ~title:"Sapling memo_size zero"
+    ~tags:["sapling"; "memo_size_zero"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* contract_address =
+    Client.originate_contract
+      ~alias:"sapling_memo0"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~prg:
+        (Tezt.Base.project_root
+       // "michelson_test_scripts/mini_scenarios/sapling_contract_memo0.tz")
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract (memo_size=0) originated at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"memo0_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"memo0_pool"
+      ~memo_size:0
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 3)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"memo0_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield with memo_size=0 succeeded!" ;
+  let* balance =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"memo0_pool"
+      tezlink_client
+  in
+  Log.info "Balance (memo_size=0): %s" (Tez.to_string balance) ;
+  Check.(
+    (balance = Tez.of_int 3)
+      Tez.typ
+      ~error_msg:"Expected balance %R with memo_size=0, got %L") ;
+  unit
+
+(* Phase 4.1: Wrong memo_size — contract has memo_size 8, forge with 16 *)
+let test_sapling_wrong_memo_size =
+  register_tezlink_only_test
+    ~title:"Sapling wrong memo_size rejected"
+    ~tags:["sapling"; "memo_size"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated (memo_size 8) at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  (* Use key with WRONG memo_size (16 instead of 8) *)
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:16
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  (* Shield should fail — memo_size mismatch *)
+  let shield_process =
+    Client.spawn_sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let* status = Process.wait shield_process in
+  match status with
+  | WEXITED 0 ->
+      Test.fail "Shield with wrong memo_size should have been rejected"
+  | _ ->
+      Log.info "Shield with wrong memo_size correctly rejected" ;
+      unit
+
+(* Phase 4.4: Multiple independent sapling pools *)
+let test_sapling_multiple_pools =
+  register_tezlink_only_test
+    ~title:"Sapling multiple independent pools"
+    ~tags:["sapling"; "multiple_pools"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Originate pool A *)
+  let* _alias, pool_a_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Pool A originated at %s" pool_a_address ;
+  (* Originate pool B *)
+  let* _alias, pool_b_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Pool B originated at %s" pool_b_address ;
+  (* Setup tezlink client with both pools *)
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"pool_a"
+      ~address:pool_a_address
+      tezlink_client
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"pool_b"
+      ~address:pool_b_address
+      tezlink_client
+  in
+  (* Gen key for alice, use in both pools *)
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"pool_a"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"pool_b"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_addr_a, _idx =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  (* Shield 10 into pool A *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 10)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_addr_a
+      ~sapling_contract:"pool_a"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 10 into pool A" ;
+  (* Shield 5 into pool B *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_addr_a
+      ~sapling_contract:"pool_b"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 5 into pool B" ;
+  (* Verify independent balances *)
+  let* balance_a =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"pool_a"
+      tezlink_client
+  in
+  Log.info "Pool A balance: %s" (Tez.to_string balance_a) ;
+  Check.(
+    (balance_a = Tez.of_int 10)
+      Tez.typ
+      ~error_msg:"Pool A balance should be %R, got %L") ;
+  let* balance_b =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"pool_b"
+      tezlink_client
+  in
+  Log.info "Pool B balance: %s" (Tez.to_string balance_b) ;
+  Check.(
+    (balance_b = Tez.of_int 5)
+      Tez.typ
+      ~error_msg:"Pool B balance should be %R, got %L") ;
+  (* Verify contract balances are also independent *)
+  let* contract_a =
+    Client.get_balance_for ~account:pool_a_address tezlink_client
+  in
+  let* contract_b =
+    Client.get_balance_for ~account:pool_b_address tezlink_client
+  in
+  Log.info
+    "Contract A: %s, Contract B: %s"
+    (Tez.to_string contract_a)
+    (Tez.to_string contract_b) ;
+  Check.(
+    (contract_a = Tez.of_int 10)
+      Tez.typ
+      ~error_msg:"Contract A balance should be %R, got %L") ;
+  Check.(
+    (contract_b = Tez.of_int 5)
+      Tez.typ
+      ~error_msg:"Contract B balance should be %R, got %L") ;
+  unit
+
+(* Phase 0: Sapling baseline test. Verifies that the sapling contract
+   can be originated and called with an empty transaction list.
+   This is the foundation for Phase 1+ tests that will add real
+   Sapling transactions. *)
+let test_sapling_origination_rejected =
+  register_tezlink_only_test
+    ~title:"Sapling contract origination and empty call"
+    ~tags:["sapling"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Originate sapling contract *)
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  (* Call the contract with an empty transaction list.
+     This works because ITER on {} does nothing — MIR never
+     encounters SAPLING_VERIFY_UPDATE. *)
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:Constant.bootstrap2.public_key_hash
+      ~receiver:contract_address
+      ~arg:"{}"
+      ~burn_cap:(Tez.of_int 2)
+      ~endpoint
+      client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Empty call succeeded" ;
+  unit
+
+(* Phase 2.7: Verify sapling state is initialized in durable storage
+   after origination, and that the get_diff RPC responds. *)
+let test_sapling_storage_init =
+  register_tezlink_only_test
+    ~title:"Sapling storage initialized after origination"
+    ~tags:["sapling"; "storage"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+    ~enable_sapling:true
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Originate sapling contract *)
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  (* Check memo_size is stored in durable storage.
+     state_value returns hex-encoded string via JSON-RPC. *)
+  let* memo_size_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/memo_size"
+  in
+  (match memo_size_result with
+  | Ok (Some hex_str) ->
+      Log.info "memo_size hex = %s" hex_str ;
+      Check.(
+        (String.length hex_str > 0)
+          int
+          ~error_msg:"memo_size should not be empty (length = %L)")
+  | Ok None -> Test.fail "memo_size not found in durable storage"
+  | Error _err -> Test.fail "memo_size RPC error") ;
+  (* Check tree_size = 0 *)
+  let* tree_size_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/tree_size"
+  in
+  (match tree_size_result with
+  | Ok (Some hex_str) ->
+      Log.info "tree_size hex = %s" hex_str ;
+      Check.(
+        (hex_str = "0000000000000000")
+          string
+          ~error_msg:"Expected tree_size %R, got %L")
+  | Ok None -> Test.fail "tree_size not found in durable storage"
+  | Error _err -> Test.fail "tree_size RPC error") ;
+  Log.info "Sapling storage initialized correctly" ;
+  unit
+
+let test_sapling_shield =
+  register_tezlink_only_test
+    ~title:"Sapling shield"
+    ~tags:["sapling"; "shield"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  Log.info "Alice address: %s" alice_address ;
+  (* Debug chain_ids before shield *)
+  let* tezlink_chain_id =
+    Client.RPC.call tezlink_client @@ RPC.get_chain_chain_id ()
+  in
+  Log.info "Tezlink RPC chain_id: %s" tezlink_chain_id ;
+  (* Read kernel chain_id from durable storage *)
+  let* kernel_chain_id_result = Rpc.state_value sequencer "/tezlink/chain_id" in
+  (match kernel_chain_id_result with
+  | Ok (Some hex_str) -> Log.info "Kernel chain_id hex: %s" hex_str
+  | _ -> Log.info "Kernel chain_id not found in durable storage") ;
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 10)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield succeeded!" ;
+  let* balance =
+    Client.get_balance_for ~account:contract_address tezlink_client
+  in
+  Log.info "Contract balance: %s" (Tez.to_string balance) ;
+  Check.(
+    (balance = Tez.of_int 10)
+      Tez.typ
+      ~error_msg:"Expected contract balance %R, got %L") ;
+  (* Verify sapling diff was persisted to durable storage *)
+  let* tree_size_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/tree_size"
+  in
+  (match tree_size_result with
+  | Ok (Some hex_str) ->
+      Log.info "tree_size after shield: %s" hex_str ;
+      (* tree_size should be > 0 (at least 1 commitment added) *)
+      Check.(
+        (hex_str <> "0000000000000000")
+          string
+          ~error_msg:"tree_size should be non-zero after shield")
+  | _ -> Test.fail "tree_size not found in durable storage after shield") ;
+  (* Verify a commitment was stored at position 0 *)
+  let* cm_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/tree/0"
+  in
+  (match cm_result with
+  | Ok (Some hex_str) ->
+      Log.info
+        "commitment at pos 0: %s (len=%d)"
+        hex_str
+        (String.length hex_str) ;
+      Check.(
+        (String.length hex_str = 64)
+          int
+          ~error_msg:"commitment should be 32 bytes (64 hex chars), got %L")
+  | _ -> Test.fail "commitment not found at tree/0 after shield") ;
+  (* Verify root buffer was updated (roots/pos > 0) *)
+  let* roots_pos_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/roots/pos"
+  in
+  (match roots_pos_result with
+  | Ok (Some hex_str) ->
+      Log.info "roots/pos after shield: %s" hex_str ;
+      Check.(
+        (hex_str <> "00000000")
+          string
+          ~error_msg:"roots/pos should be > 0 after shield")
+  | _ -> Test.fail "roots/pos not found after shield") ;
+  (* Verify a ciphertext was stored *)
+  let* ct_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/ciphertexts/0"
+  in
+  (match ct_result with
+  | Ok (Some hex_str) ->
+      Log.info "ciphertext at pos 0: len=%d" (String.length hex_str) ;
+      Check.(
+        (String.length hex_str > 0)
+          int
+          ~error_msg:"ciphertext length should be > 0, got %L")
+  | _ -> Test.fail "ciphertext not found at ciphertexts/0 after shield") ;
+  (* Verify octez-client can scan the pool and find the shielded balance *)
+  let* sapling_balance =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info "Sapling balance (alice): %s" (Tez.to_string sapling_balance) ;
+  Check.(
+    (sapling_balance = Tez.of_int 10)
+      Tez.typ
+      ~error_msg:"Expected sapling balance %R, got %L") ;
+  (* Unshield: alice sends 3 tez back to bootstrap2 *)
+  let* _balance_diff =
+    Client.sapling_unshield
+      ~qty:(Tez.of_int 3)
+      ~src_sap:"alice"
+      ~dst_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Unshield succeeded!" ;
+  (* Verify sapling balance decreased *)
+  let* sapling_balance_after =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info
+    "Sapling balance after unshield: %s"
+    (Tez.to_string sapling_balance_after) ;
+  Check.(
+    (sapling_balance_after = Tez.of_int 7)
+      Tez.typ
+      ~error_msg:"Expected sapling balance %R after unshield, got %L") ;
+  (* Verify contract mutez balance decreased *)
+  let* contract_balance_after =
+    Client.get_balance_for ~account:contract_address tezlink_client
+  in
+  Log.info
+    "Contract balance after unshield: %s"
+    (Tez.to_string contract_balance_after) ;
+  Check.(
+    (contract_balance_after = Tez.of_int 7)
+      Tez.typ
+      ~error_msg:"Expected contract balance %R after unshield, got %L") ;
+  (* Transfer: alice sends 2 tez to bob (shielded → shielded) *)
+  let* _mnemonic_bob =
+    Client.sapling_gen_key ~name:"bob" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"bob"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* bob_address, _index =
+    Client.sapling_gen_address ~name:"bob" tezlink_client
+  in
+  Log.info "Bob address: %s" bob_address ;
+  let tx_file = Temp.file "sapling_tx.bin" in
+  let* () =
+    Client.sapling_forge_transaction
+      ~qty:(Tez.of_int 2)
+      ~src_sap:"alice"
+      ~dst_sap:bob_address
+      ~sapling_contract:"sapling_pool"
+      ~file:tx_file
+      tezlink_client
+  in
+  Log.info "Transaction forged to %s" tx_file ;
+  let* () =
+    Client.sapling_submit
+      ~file:tx_file
+      ~alias_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Transfer succeeded!" ;
+  (* Verify balances *)
+  let* alice_balance_final =
+    Client.sapling_get_balance
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info
+    "Alice balance after transfer: %s"
+    (Tez.to_string alice_balance_final) ;
+  Check.(
+    (alice_balance_final = Tez.of_int 5)
+      Tez.typ
+      ~error_msg:"Expected alice balance %R after transfer, got %L") ;
+  let* bob_balance =
+    Client.sapling_get_balance
+      ~sapling_key:"bob"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info "Bob balance after transfer: %s" (Tez.to_string bob_balance) ;
+  Check.(
+    (bob_balance = Tez.of_int 2)
+      Tez.typ
+      ~error_msg:"Expected bob balance %R after transfer, got %L") ;
+  (* Verify nullifiers are persisted in durable storage *)
+  let* nf_size_result =
+    Rpc.state_value sequencer "/tezlink/context/sapling/0/nullifiers_size"
+  in
+  (match nf_size_result with
+  | Ok (Some hex_str) ->
+      Log.info "nullifiers_size: %s" hex_str ;
+      (* After unshield (1 input) + transfer (1 input from alice) = 2 nullifiers *)
+      Check.(
+        (hex_str <> "0000000000000000")
+          string
+          ~error_msg:"nullifiers_size should be > 0 after spend operations")
+  | _ -> Test.fail "nullifiers_size not found after spend operations") ;
+  (* Double-spend test: forge a transfer, submit twice.
+     Second submission should fail because nullifiers are already spent. *)
+  let double_spend_file = Temp.file "double_spend_tx.bin" in
+  (* Forge a transfer of 1 tez from bob to alice *)
+  let* alice_address_2, _idx =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  let* () =
+    Client.sapling_forge_transaction
+      ~qty:(Tez.of_int 1)
+      ~src_sap:"bob"
+      ~dst_sap:alice_address_2
+      ~sapling_contract:"sapling_pool"
+      ~file:double_spend_file
+      tezlink_client
+  in
+  Log.info "Double-spend tx forged" ;
+  (* First submission: should succeed *)
+  let* () =
+    Client.sapling_submit
+      ~file:double_spend_file
+      ~alias_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "First submission succeeded" ;
+  let* bob_after_1st =
+    Client.sapling_get_balance
+      ~sapling_key:"bob"
+      ~contract:"sapling_pool"
+      tezlink_client
+  in
+  Log.info "Bob after first submission: %s" (Tez.to_string bob_after_1st) ;
+  Check.(
+    (bob_after_1st = Tez.of_int 1)
+      Tez.typ
+      ~error_msg:"Expected bob balance %R after transfer, got %L") ;
+  (* Second submission of the SAME transaction: should fail (double-spend) *)
+  let submit_process =
+    Client.spawn_sapling_submit
+      ~file:double_spend_file
+      ~alias_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let* status = Process.wait submit_process in
+  match status with
+  | WEXITED 0 ->
+      (* Submission succeeded at the RPC level — produce block and check
+         if the tx was actually applied or silently rejected *)
+      let*@ _ = Rpc.produce_block sequencer in
+      let* bob_after_2nd =
+        Client.sapling_get_balance
+          ~sapling_key:"bob"
+          ~contract:"sapling_pool"
+          tezlink_client
+      in
+      Log.info "Bob after 2nd submission: %s" (Tez.to_string bob_after_2nd) ;
+      (* Balance should NOT have changed — the double-spend should be rejected *)
+      Check.(
+        (bob_after_2nd = Tez.of_int 1)
+          Tez.typ
+          ~error_msg:
+            "Double-spend should be rejected! Bob balance should be %R, got %L") ;
+      unit
+  | _ ->
+      Log.info "Second submission correctly rejected at RPC level" ;
+      unit
+
+(* Phase 4.6: get_diff RPC with offset_commitment and offset_nullifier *)
+let test_sapling_get_diff_offsets =
+  register_tezlink_only_test
+    ~title:"Sapling get_diff with offsets"
+    ~tags:["sapling"; "get_diff"; "offset"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_sapling:true
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Originate sapling contract *)
+  let* _alias, contract_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"{}"
+      ~burn_cap:(Tez.of_int 10)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "sapling_contract"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Contract originated at %s" contract_address ;
+  let* tezlink_client =
+    Client.init
+      ~endpoint:
+        (Client.Foreign_endpoint
+           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+      ()
+  in
+  let* () =
+    Client.remember_contract
+      ~alias:"sapling_pool"
+      ~address:contract_address
+      tezlink_client
+  in
+  let* _mnemonic =
+    Client.sapling_gen_key ~name:"alice" ~unencrypted:true tezlink_client
+  in
+  let* () =
+    Client.sapling_use_key
+      ~sapling_key:"alice"
+      ~contract:"sapling_pool"
+      ~memo_size:8
+      tezlink_client
+  in
+  let* alice_address, _index =
+    Client.sapling_gen_address ~name:"alice" tezlink_client
+  in
+  (* Shield 1: creates 1 commitment *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 10)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 1 succeeded (10 tez)" ;
+  (* Shield 2: creates a 2nd commitment *)
+  let* _balance_diff =
+    Client.sapling_shield
+      ~qty:(Tez.of_int 5)
+      ~src_tz:Constant.bootstrap2.alias
+      ~dst_sap:alice_address
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Shield 2 succeeded (5 tez)" ;
+  (* Helper: call get_diff RPC with optional offsets *)
+  let get_diff_json ?offset_commitment ?offset_nullifier () =
+    let query_string =
+      List.filter_map
+        Fun.id
+        [
+          Option.map
+            (fun v -> ("offset_commitment", string_of_int v))
+            offset_commitment;
+          Option.map
+            (fun v -> ("offset_nullifier", string_of_int v))
+            offset_nullifier;
+        ]
+    in
+    let path =
+      [
+        "chains";
+        "main";
+        "blocks";
+        "head";
+        "context";
+        "contracts";
+        contract_address;
+        "single_sapling_get_diff";
+      ]
+    in
+    Client.rpc ~query_string GET path tezlink_client
+  in
+  (* Test 1: No offsets — should return 2 commitments *)
+  let* json_no_offset = get_diff_json () in
+  let cms_no_offset =
+    JSON.(json_no_offset |-> "commitments_and_ciphertexts" |> as_list)
+  in
+  Log.info "get_diff (no offset): %d commitments" (List.length cms_no_offset) ;
+  Check.(
+    (List.length cms_no_offset = 2)
+      int
+      ~error_msg:"Expected %R commitments without offset, got %L") ;
+  (* Test 2: offset_commitment=1 — should return 1 commitment (the 2nd) *)
+  let* json_offset_1 = get_diff_json ~offset_commitment:1 () in
+  let cms_offset_1 =
+    JSON.(json_offset_1 |-> "commitments_and_ciphertexts" |> as_list)
+  in
+  Log.info "get_diff (offset_cm=1): %d commitments" (List.length cms_offset_1) ;
+  Check.(
+    (List.length cms_offset_1 = 1)
+      int
+      ~error_msg:"Expected %R commitment with offset_cm=1, got %L") ;
+  (* Test 3: offset_commitment=2 — should return 0 commitments *)
+  let* json_offset_2 = get_diff_json ~offset_commitment:2 () in
+  let cms_offset_2 =
+    JSON.(json_offset_2 |-> "commitments_and_ciphertexts" |> as_list)
+  in
+  Log.info "get_diff (offset_cm=2): %d commitments" (List.length cms_offset_2) ;
+  Check.(
+    (List.length cms_offset_2 = 0)
+      int
+      ~error_msg:"Expected %R commitments with offset_cm=2, got %L") ;
+  (* Now unshield to create a nullifier *)
+  let* _balance_diff =
+    Client.sapling_unshield
+      ~qty:(Tez.of_int 3)
+      ~src_sap:"alice"
+      ~dst_tz:Constant.bootstrap2.alias
+      ~sapling_contract:"sapling_pool"
+      ~burn_cap:(Tez.of_int 2)
+      tezlink_client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  Log.info "Unshield succeeded (3 tez)" ;
+  (* Test 4: No offsets after unshield — should have nullifiers *)
+  let* json_after_unshield = get_diff_json () in
+  let nfs_no_offset = JSON.(json_after_unshield |-> "nullifiers" |> as_list) in
+  Log.info
+    "get_diff after unshield (no offset): %d nullifiers"
+    (List.length nfs_no_offset) ;
+  Check.(
+    (List.length nfs_no_offset >= 1)
+      int
+      ~error_msg:"Expected at least %R nullifier after unshield, got %L") ;
+  let nf_count = List.length nfs_no_offset in
+  (* Test 5: offset_nullifier=nf_count — should return 0 nullifiers *)
+  let* json_nf_offset = get_diff_json ~offset_nullifier:nf_count () in
+  let nfs_offset = JSON.(json_nf_offset |-> "nullifiers" |> as_list) in
+  Log.info
+    "get_diff (offset_nf=%d): %d nullifiers"
+    nf_count
+    (List.length nfs_offset) ;
+  Check.(
+    (List.length nfs_offset = 0)
+      int
+      ~error_msg:"Expected %R nullifiers with offset_nf=count, got %L") ;
+  (* Test 6: Both offsets — offset_commitment=1, offset_nullifier=nf_count *)
+  let* json_both =
+    get_diff_json ~offset_commitment:1 ~offset_nullifier:nf_count ()
+  in
+  let cms_both =
+    JSON.(json_both |-> "commitments_and_ciphertexts" |> as_list)
+  in
+  let nfs_both = JSON.(json_both |-> "nullifiers" |> as_list) in
+  Log.info
+    "get_diff (offset_cm=1, offset_nf=%d): %d commitments, %d nullifiers"
+    nf_count
+    (List.length cms_both)
+    (List.length nfs_both) ;
+  (* After unshield, the tree has 3 commitments total (2 shields + 1 change output).
+     offset_commitment=1 means we skip the first one. *)
+  let total_cms =
+    JSON.(
+      json_after_unshield |-> "commitments_and_ciphertexts" |> as_list
+      |> List.length)
+  in
+  Check.(
+    (List.length cms_both = total_cms - 1)
+      int
+      ~error_msg:"Expected %R commitments with offset_cm=1, got %L") ;
+  Check.(
+    (List.length nfs_both = 0)
+      int
+      ~error_msg:"Expected %R nullifiers with both offsets, got %L") ;
+  unit
+
 let test_entrypoints_normalize_types =
   register_tezlink_test
     ~title:"Entrypoints RPC normalize_types for originated Michelson contract"
@@ -4802,4 +5975,13 @@ let () =
   test_big_map_transfer [Alpha] ;
   test_tezlink_upgrade_kernel_auto_sync [Alpha] ;
   test_entrypoints_originated [Alpha] ;
-  test_entrypoints_normalize_types [Alpha]
+  test_entrypoints_normalize_types [Alpha] ;
+  test_sapling_expired_root [Alpha] ;
+  test_sapling_ff_disabled [Alpha] ;
+  test_sapling_multiple_pools [Alpha] ;
+  test_sapling_wrong_memo_size [Alpha] ;
+  test_sapling_memo_size_zero [Alpha] ;
+  test_sapling_origination_rejected [Alpha] ;
+  test_sapling_storage_init [Alpha] ;
+  test_sapling_shield [Alpha] ;
+  test_sapling_get_diff_offsets [Alpha]

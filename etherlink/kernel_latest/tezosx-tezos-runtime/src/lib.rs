@@ -157,12 +157,23 @@ where
     let mut next_temp_id = BigMapId {
         value: Zarith(0.into()),
     };
+    let enable_sapling_path = tezos_smart_rollup_host::path::RefPath::assert_from(
+        b"/tezlink/feature_flags/enable_sapling",
+    );
+    let allow_sapling = host
+        .store_has(&enable_sapling_path)
+        .unwrap_or(None)
+        .is_some();
+    let sapling_config =
+        tezos_execution::sapling_backend::SaplingConfig::read_from_storage(host);
     let mut tc_ctx = TcCtx {
         host,
         context: &context,
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         next_temporary_id: &mut next_temp_id,
+        mir_feature_flags: mir::context::FeatureFlags { allow_sapling },
+        sapling_config,
     };
     let chain_id = ChainId::try_from_bytes(&[0u8; 4]).unwrap();
     let mut nonce = OriginationNonce::initial(OperationHash::default());

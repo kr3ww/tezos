@@ -19,9 +19,37 @@ use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_crypto_rs::{hash::OperationHash, public_key_hash::PublicKeyHash};
 use typed_arena::Arena;
 
+/// Feature flags controlling which Michelson instructions are enabled.
+/// Default: all flags off (production). Use `all_enabled()` for standalone MIR tests.
+#[derive(Debug, Clone)]
+pub struct FeatureFlags {
+    /// Enable SAPLING_EMPTY_STATE and SAPLING_VERIFY_UPDATE instructions.
+    pub allow_sapling: bool,
+}
+
+impl Default for FeatureFlags {
+    fn default() -> Self {
+        Self {
+            allow_sapling: false,
+        }
+    }
+}
+
+impl FeatureFlags {
+    /// All features enabled. Used for standalone MIR tests.
+    pub fn all_enabled() -> Self {
+        Self {
+            allow_sapling: true,
+        }
+    }
+}
+
 #[allow(missing_docs)]
 pub trait TypecheckingCtx<'a> {
     fn gas(&mut self) -> &mut Gas;
+
+    /// Feature flags for instruction gating. Default: all off.
+    fn feature_flags(&self) -> &FeatureFlags;
 
     fn lookup_entrypoints(
         &self,
@@ -48,6 +76,15 @@ impl<'a, 'b> TypecheckingCtx<'a> for PushableTypecheckingContext<'b> {
         self.gas
     }
 
+    fn feature_flags(&self) -> &FeatureFlags {
+        // PUSH context doesn't need feature flags — pushable values
+        // don't include sapling types.
+        const DEFAULT: FeatureFlags = FeatureFlags {
+            allow_sapling: false,
+        };
+        &DEFAULT
+    }
+
     fn lookup_entrypoints(
         &self,
         _address: &AddressHash,
@@ -61,6 +98,42 @@ impl<'a, 'b> TypecheckingCtx<'a> for PushableTypecheckingContext<'b> {
     ) -> Result<Option<(Type, Type)>, LazyStorageError> {
         Ok(None)
     }
+}
+
+/// Backend trait for Sapling cryptographic verification and storage operations.
+/// MIR controls the orchestration; the kernel provides the implementation.
+pub trait SaplingBackend {
+    /// Reset the verification context for a new transaction.
+    /// Must be called before each SAPLING_VERIFY_UPDATE to prevent
+    /// cv value contamination between transactions in the same call.
+    fn reset_verification_ctx(&mut self) {}
+
+    /// Check a Sapling spend (input) proof and signature.
+    /// Returns true if the spend is valid.
+    fn check_spend(
+        &mut self,
+        cv: &[u8; 32],
+        anchor: &[u8; 32],
+        nullifier: &[u8; 32],
+        rk: &[u8; 32],
+        sighash: &[u8; 32],
+        spend_auth_sig: &[u8; 64],
+        proof: &[u8],
+    ) -> bool;
+
+    /// Check a Sapling output proof.
+    /// Returns true if the output is valid.
+    fn check_output(&mut self, cv: &[u8; 32], cm: &[u8; 32], epk: &[u8; 32], proof: &[u8]) -> bool;
+
+    /// Verify the binding signature and value balance.
+    /// Must be called after all check_spend and check_output calls.
+    fn final_check(&self, balance: i64, sighash: &[u8; 32], binding_sig: &[u8; 64]) -> bool;
+
+    /// Check if a root exists in the root buffer for the given state.
+    fn root_mem(&self, state_id: i64, root: &[u8; 32]) -> bool;
+
+    /// Check if a nullifier exists in persistent storage for the given state.
+    fn nullifier_mem(&self, state_id: i64, nullifier: &[u8; 32]) -> bool;
 }
 
 #[allow(missing_docs)]
@@ -119,6 +192,28 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
         amount: i64,
         balance: i64,
     );
+
+    /// Access the Sapling backend for proof verification and storage queries.
+    /// Returns None if Sapling is not supported in this context.
+    fn sapling_backend(&mut self) -> Option<&mut dyn SaplingBackend> {
+        Option::None
+    }
+
+    /// Get the anti-replay string for Sapling binding signature verification.
+    /// Format: contract_b58check + chain_id_b58check.
+    fn sapling_anti_replay(&self) -> std::string::String {
+        std::string::String::new()
+    }
+
+    /// Preload roots from storage for a given sapling state_id.
+    fn sapling_preload(&mut self, _state_id: i64) {}
+
+    /// Preload nullifiers: check which are already spent in persistent storage.
+    fn sapling_preload_nullifiers(&mut self, _state_id: i64, _nullifiers: &[[u8; 32]]) {}
+
+    /// Log a debug message. The kernel implementation routes this through
+    /// the host's write_debug. Default is no-op.
+    fn debug_log(&self, _msg: &str) {}
 }
 
 /// Standalone implementation of the MIR execution context, used for tests,
@@ -196,6 +291,8 @@ pub struct Ctx<'a> {
     /// Used by [`lookup_view_storage_balance`](CtxTrait::lookup_view_storage_balance) to
     /// return the target contract's balance during view execution. Defaults to empty.
     pub balances: HashMap<ContractKt1Hash, i64>,
+    /// Feature flags. Defaults to all enabled for standalone MIR tests.
+    pub feature_flags: FeatureFlags,
 }
 
 impl<'a> Ctx<'a> {
@@ -260,6 +357,7 @@ impl Default for Ctx<'_> {
             .unwrap(),
             origination_counter: 0,
             balances: HashMap::new(),
+            feature_flags: FeatureFlags::all_enabled(),
         }
     }
 }
@@ -267,6 +365,10 @@ impl Default for Ctx<'_> {
 impl<'a> TypecheckingCtx<'a> for Ctx<'a> {
     fn gas(&mut self) -> &mut Gas {
         &mut self.gas
+    }
+
+    fn feature_flags(&self) -> &FeatureFlags {
+        &self.feature_flags
     }
 
     fn lookup_entrypoints(

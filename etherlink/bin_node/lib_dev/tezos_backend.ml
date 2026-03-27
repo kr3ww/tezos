@@ -545,4 +545,20 @@ let make (ctxt : Evm_ro_context.t) =
                 in
                 return_some (unreachable, normalized)
               else return_some (unreachable, entries))
+
+    let single_sapling_get_diff _chain _block
+        (_contract : Tezos_types.Contract.t) ?offset_commitment
+        ?offset_nullifier () =
+      let open Lwt_result_syntax in
+      let _ = (offset_commitment, offset_nullifier) in
+      let module S = Tezlink_imports.Imported_context.Sapling in
+      let root =
+        Data_encoding.Binary.of_bytes_exn S.root_encoding (Bytes.make 32 '\000')
+      in
+      let empty_diff =
+        Data_encoding.Binary.of_bytes_exn
+          S.diff_encoding
+          (Bytes.of_string "\000\000\000\000\000\000\000\000")
+      in
+      return (root, empty_diff)
   end : Tezlink_backend_sig.S)

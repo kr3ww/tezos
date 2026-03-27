@@ -125,4 +125,16 @@ module type S = sig
     Tezos_types.Contract.t ->
     normalize_types:bool ->
     entrypoints_info option tzresult Lwt.t
+
+  val single_sapling_get_diff :
+    [`Main] ->
+    block_param ->
+    Tezos_types.Contract.t ->
+    ?offset_commitment:Int64.t ->
+    ?offset_nullifier:Int64.t ->
+    unit ->
+    (Tezlink_imports.Imported_context.Sapling.root
+    * Tezlink_imports.Imported_context.Sapling.diff)
+    tzresult
+    Lwt.t
 end

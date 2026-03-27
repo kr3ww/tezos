@@ -507,6 +507,24 @@ let build_block_static_directory ~l2_chain_id
          let*? chain = check_chain chain in
          let*? block = check_block block in
          Backend.big_map_raw_info chain block id)
+  |> register
+       ~service:Tezos_services.single_sapling_get_diff
+       ~impl:(fun
+           ((((), chain), block), contract)
+           (query :
+             Tezlink_imports.Imported_protocol_plugin.Sapling_services
+             .diff_query)
+           ()
+         ->
+         let*? chain = check_chain chain in
+         let*? block = check_block block in
+         Backend.single_sapling_get_diff
+           chain
+           block
+           contract
+           ?offset_commitment:query.offset_commitment
+           ?offset_nullifier:query.offset_nullifier
+           ())
 
 let retrieve_block (module Backend : Tezlink_backend_sig.S) chain block =
   let open Lwt_result_syntax in

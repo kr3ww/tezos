@@ -643,6 +643,24 @@ fn parse_ty_with_entrypoints<'a>(
         #[cfg(feature = "bls")]
         App(bls12_381_g2, ..) => unexpected()?,
 
+        App(sapling_state, [Micheline::Int(ms)], _) => {
+            let ms: u16 = ms.try_into().map_err(|_| {
+                TcError::UnexpectedMicheline(format!(
+                    "expected a positive 16-bit integer for sapling_state memo_size, got {ms}"
+                ))
+            })?;
+            Type::SaplingState(ms)
+        }
+        App(sapling_state, ..) => unexpected()?,
+
+        App(sapling_transaction, [Micheline::Int(ms)], _) => {
+            let ms: u16 = ms.try_into().map_err(|_| TcError::UnexpectedMicheline(
+                format!("expected a positive 16-bit integer for sapling_transaction memo_size, got {ms}")
+            ))?;
+            Type::SaplingTransaction(ms)
+        }
+        App(sapling_transaction, ..) => unexpected()?,
+
         Seq(..)
         | micheline_fields!()
         | micheline_instructions!()
@@ -2358,6 +2376,42 @@ pub(crate) fn typecheck_instruction<'a>(
         }
         (App(RENAME, expect_args!(0), _), _) => unexpected_micheline!(),
 
+        // SAPLING_EMPTY_STATE n : :: 'S -> sapling_state n : 'S
+        (App(SAPLING_EMPTY_STATE, [Micheline::Int(ms)], _), _) => {
+            let ms: u16 = ms.try_into().map_err(|_| {
+                TcError::UnexpectedMicheline(format!(
+                    "expected a positive 16-bit integer for SAPLING_EMPTY_STATE, got {ms}"
+                ))
+            })?;
+            stack.push(T::SaplingState(ms));
+            I::SaplingEmptyState(ms)
+        }
+        (App(SAPLING_EMPTY_STATE, ..), _) => unexpected_micheline!(),
+
+        // SAPLING_VERIFY_UPDATE : sapling_transaction ms : sapling_state ms : 'S
+        //                      -> option (pair (sapling_state ms) int) : 'S
+        (
+            App(SAPLING_VERIFY_UPDATE, [], _),
+            [.., T::SaplingState(ms_st), T::SaplingTransaction(ms_tx)],
+        ) if ms_tx == ms_st => {
+            let ms = *ms_tx;
+            stack.pop();
+            stack.pop();
+            // L1 return type: option(pair(bytes, pair(int, sapling_state ms)))
+            // bytes = bound_data, int = balance, sapling_state = updated state
+            stack.push(T::new_option(T::new_pair(
+                T::Bytes,
+                T::new_pair(T::Int, T::SaplingState(ms)),
+            )));
+            I::SaplingVerifyUpdate
+        }
+        (App(SAPLING_VERIFY_UPDATE, [], _), _) => Err(TcError::NoMatchingOverload {
+            instr: Prim::SAPLING_VERIFY_UPDATE,
+            stack: stack.clone(),
+            reason: Option::None,
+        })?,
+        (App(SAPLING_VERIFY_UPDATE, expect_args!(0), _), _) => unexpected_micheline!(),
+
         (App(prim @ micheline_unsupported_instructions!(), ..), _) => {
             Err(TcError::TodoInstr(*prim))?
         }
@@ -2548,6 +2602,28 @@ pub fn typecheck_value<'a>(
                 value_type: tv.clone(),
             })
         }
+        // sapling_transaction: Bytes = binary-encoded transaction
+        (T::SaplingTransaction(_ms), V::Bytes(bytes)) => {
+            use crate::ast::sapling::SaplingTransaction;
+            let tx = SaplingTransaction::decode(bytes).map_err(|e| {
+                TcError::InvalidValueForType(
+                    format!("sapling_transaction decode error: {e}"),
+                    t.clone(),
+                )
+            })?;
+            TV::SaplingTransaction(Box::new(tx))
+        }
+        // sapling_state: Seq([]) = empty state (at origination), Int(id) = from storage
+        (T::SaplingState(ms), V::Seq([])) => TV::SaplingState(Box::new(crate::ast::SaplingState {
+            id: None,
+            memo_size: *ms,
+            diff: Default::default(),
+        })),
+        (T::SaplingState(ms), V::Int(id)) => TV::SaplingState(Box::new(crate::ast::SaplingState {
+            id: Some(id.clone().into()),
+            memo_size: *ms,
+            diff: Default::default(),
+        })),
         (T::Address, V::String(str)) => {
             ctx.gas().consume(gas::tc_cost::KEY_HASH_READABLE)?;
             TV::Address(

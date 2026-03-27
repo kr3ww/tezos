@@ -672,7 +672,9 @@ pub mod interpret_cost {
                 | V::Contract(_)
                 | V::Operation(_)
                 | V::Ticket(_)
-                | V::Lambda(_),
+                | V::Lambda(_)
+                | V::SaplingState(_)
+                | V::SaplingTransaction(_),
                 _,
             ) => incomparable(),
         })

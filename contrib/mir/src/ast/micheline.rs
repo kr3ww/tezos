@@ -178,8 +178,6 @@ macro_rules! micheline_unsupported_types_common {
         Prim::chest
             | Prim::chest_key
             | Prim::tx_rollup_l2_address
-            | Prim::sapling_state
-            | Prim::sapling_transaction
             | Prim::sapling_transaction_deprecated
     };
 }
@@ -273,9 +271,7 @@ macro_rules! micheline_fields {
 #[macro_export]
 macro_rules! micheline_unsupported_instructions_common {
     () => {
-        Prim::SAPLING_EMPTY_STATE
-            | Prim::SAPLING_VERIFY_UPDATE
-            | Prim::OPEN_CHEST
+        Prim::OPEN_CHEST
             | Prim::CREATE_ACCOUNT
             | Prim::STEPS_TO_QUOTA
             | Prim::TICKET_DEPRECATED

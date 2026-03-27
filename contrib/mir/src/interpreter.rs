@@ -1933,6 +1933,74 @@ fn interpret_one<'a>(
                 stack.push(V::Option(None));
             }
         }
+
+        I::SaplingEmptyState(memo_size) => {
+            if !ctx.feature_flags().allow_sapling {
+                return Err(InterpretError::FailedWith(
+                    Type::String,
+                    V::String("SAPLING_EMPTY_STATE is disabled".into()),
+                ));
+            }
+            stack.push(V::SaplingState(Box::new(crate::ast::SaplingState {
+                id: None,
+                memo_size: *memo_size,
+                diff: Default::default(),
+            })));
+        }
+
+        I::SaplingVerifyUpdate => {
+            if !ctx.feature_flags().allow_sapling {
+                return Err(InterpretError::FailedWith(
+                    Type::String,
+                    V::String("SAPLING_VERIFY_UPDATE is disabled".into()),
+                ));
+            }
+            let tx = TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
+            let state = TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
+
+            let tx = irrefutable_match!(tx; V::SaplingTransaction);
+            let state = irrefutable_match!(state; V::SaplingState);
+
+            // Preload roots and nullifiers from durable storage
+            if let Some(ref id) = state.id {
+                let big: num_bigint::BigInt = id.value.clone().into();
+                if let Ok(state_id) = i64::try_from(big) {
+                    ctx.sapling_preload(state_id);
+                    // Preload nullifiers from the transaction inputs
+                    let nfs: Vec<[u8; 32]> = tx.inputs.iter().map(|i| i.nf).collect();
+                    if !nfs.is_empty() {
+                        ctx.sapling_preload_nullifiers(state_id, &nfs);
+                    }
+                }
+            }
+
+            let anti_replay = ctx.sapling_anti_replay();
+            let result = match ctx.sapling_backend() {
+                Some(backend) => crate::sapling_validator::sapling_verify_update(
+                    &tx,
+                    &state,
+                    backend,
+                    &anti_replay,
+                ),
+                None => Err(crate::sapling_validator::VerifyError::NoStateId),
+            };
+
+            match result {
+                Ok(r) => {
+                    // Push Some(pair(bytes, pair(int, sapling_state)))
+                    let bound_data = V::Bytes(r.bound_data);
+                    let balance = V::Int(r.balance.into());
+                    let new_state = V::SaplingState(Box::new(r.new_state));
+                    let inner_pair = V::new_pair(balance, new_state);
+                    let outer_pair = V::new_pair(bound_data, inner_pair);
+                    stack.push(V::new_option(Some(outer_pair)));
+                }
+                Err(e) => {
+                    ctx.debug_log(&format!("SAPLING_VERIFY_UPDATE failed: {}", e));
+                    stack.push(V::Option(None));
+                }
+            }
+        }
     }
     Ok(())
 }

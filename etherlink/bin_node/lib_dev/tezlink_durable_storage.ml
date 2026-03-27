@@ -63,6 +63,30 @@ module Path = struct
   let big_map_key_type id = big_map_id id ^ "/key_type"
 
   let big_map_value_type id = big_map_id id ^ "/value_type"
+
+  let sapling = "/tezlink/context/sapling"
+
+  let sapling_id id = sapling ^ "/" ^ string_of_int id
+
+  let sapling_root id =
+    (* Read the first root from the buffer — this is the current root *)
+    sapling_id id ^ "/roots/buffer/0"
+
+  let sapling_roots_pos id = sapling_id id ^ "/roots/pos"
+
+  let sapling_memo_size id = sapling_id id ^ "/memo_size"
+
+  let sapling_tree_size id = sapling_id id ^ "/tree_size"
+
+  let sapling_tree_node id pos = sapling_id id ^ "/tree/" ^ string_of_int pos
+
+  let sapling_ciphertext id pos =
+    sapling_id id ^ "/ciphertexts/" ^ string_of_int pos
+
+  let sapling_nullifiers_size id = sapling_id id ^ "/nullifiers_size"
+
+  let sapling_nullifier_ordered id idx =
+    sapling_id id ^ "/nullifiers/ordered/" ^ string_of_int idx
 end
 
 let contract_of_path = Contract.of_hex

@@ -48,10 +48,57 @@ pub struct BigMapDiff {
     pub storage_diff: StorageDiff,
 }
 
+/// Sapling state allocation metadata.
+#[derive(PartialEq, Debug, BinWriter, NomReader, Clone)]
+pub struct SaplingAlloc {
+    /// Memo size for this sapling state.
+    pub memo_size: u16,
+}
+
+/// Sapling state diff (commitments + nullifiers accumulated during execution).
+#[derive(PartialEq, Debug, Clone)]
+pub struct SaplingDiffData {
+    /// New commitments with their ciphertexts.
+    pub commitments_and_ciphertexts: Vec<(Vec<u8>, Vec<u8>)>,
+    /// New nullifiers.
+    pub nullifiers: Vec<[u8; 32]>,
+}
+
+/// Sapling storage diff operations.
+#[derive(PartialEq, Debug, Clone)]
+pub enum SaplingStorageDiff {
+    /// Update existing sapling state with new commitments/nullifiers.
+    Update(SaplingDiffData),
+    /// Remove sapling state.
+    Remove,
+    /// Allocate a new sapling state.
+    Alloc(SaplingAlloc),
+}
+
+/// Sapling state diff entry.
+#[derive(PartialEq, Debug, Clone)]
+pub struct SaplingStateDiff {
+    /// Sapling state ID.
+    pub id: Zarith,
+    /// Storage diff operation.
+    pub storage_diff: SaplingStorageDiff,
+}
+
 #[derive(PartialEq, Debug, BinWriter, NomReader, Clone)]
 #[encoding(tags = "u8")]
 pub enum LazyStorageDiff {
     BigMap(BigMapDiff),
+    SaplingState(SaplingStateDiffSerializable),
+}
+
+/// Serializable version of SaplingStateDiff for the receipt.
+/// Uses the same tag encoding as the L1.
+#[derive(PartialEq, Debug, BinWriter, NomReader, Clone)]
+pub struct SaplingStateDiffSerializable {
+    /// Sapling state ID.
+    pub id: Zarith,
+    // TODO: Full serialization of sapling diffs for receipts.
+    // For now this is a minimal placeholder.
 }
 
 #[derive(PartialEq, Debug, BinWriter, NomReader, Clone)]

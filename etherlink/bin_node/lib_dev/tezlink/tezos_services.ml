@@ -962,3 +962,14 @@ module Forge = struct
       Tezos_rpc.Service.t =
     import_service Imported_protocol_plugin.RPC.Forge.S.operations
 end
+
+let single_sapling_get_diff :
+    ( [`GET],
+      tezlink_rpc_context,
+      tezlink_rpc_context * Tezos_types.Contract.t,
+      _,
+      unit,
+      _ )
+    Tezos_rpc.Service.t =
+  import_service_with_arg
+    (fst Imported_protocol_plugin.Contract_services.S.Sapling.get_diff)

@@ -44,6 +44,8 @@ pub struct TcCtx<'operation, Host: StorageV1, C: Context> {
     pub operation_gas: &'operation mut crate::gas::TezlinkOperationGas,
     pub big_map_diff: BTreeMap<Zarith, StorageDiff>,
     pub next_temporary_id: &'operation mut BigMapId,
+    pub mir_feature_flags: mir::context::FeatureFlags,
+    pub sapling_config: crate::sapling_backend::SaplingConfig,
 }
 
 pub struct OperationCtx<'operation, A: TezosImplicitAccount> {
@@ -73,12 +75,15 @@ pub struct Ctx<'a, 'operation, Host: StorageV1, C: Context> {
     pub tc_ctx: &'a mut TcCtx<'operation, Host, C>,
     pub exec_ctx: ExecCtx,
     pub operation_ctx: &'a mut OperationCtx<'operation, C::ImplicitAccountType>,
+    pub sapling: Option<crate::sapling_backend::KernelSaplingBackend>,
 }
 
 pub struct BlockCtx<'block> {
     pub level: &'block BlockNumber,
     pub now: &'block Timestamp,
     pub chain_id: &'block ChainId,
+    pub allow_sapling: bool,
+    pub sapling_config: crate::sapling_backend::SaplingConfig,
 }
 
 fn address_from_contract(contract: Contract) -> AddressHash {
@@ -129,6 +134,10 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
         &mut self.operation_gas.remaining
     }
 
+    fn feature_flags(&self) -> &mir::context::FeatureFlags {
+        &self.mir_feature_flags
+    }
+
     fn lookup_entrypoints(
         &self,
         address: &AddressHash,
@@ -168,6 +177,10 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
 impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for Ctx<'_, '_, Host, C> {
     fn gas(&mut self) -> &mut mir::gas::Gas {
         self.tc_ctx.gas()
+    }
+
+    fn feature_flags(&self) -> &mir::context::FeatureFlags {
+        self.tc_ctx.feature_flags()
     }
 
     fn lookup_entrypoints(
@@ -303,6 +316,55 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         self.exec_ctx.sender = sender;
         self.exec_ctx.amount = amount;
         self.exec_ctx.balance = balance;
+    }
+
+    fn sapling_backend(&mut self) -> Option<&mut dyn mir::context::SaplingBackend> {
+        if self.sapling.is_none() {
+            self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
+        }
+        self.sapling
+            .as_mut()
+            .map(|b| b as &mut dyn mir::context::SaplingBackend)
+    }
+
+    fn sapling_preload(&mut self, state_id: i64) {
+        if self.sapling.is_none() {
+            self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
+        }
+        if let Some(ref mut backend) = self.sapling {
+            backend.preload_roots(
+                self.tc_ctx.host,
+                self.tc_ctx.context,
+                state_id,
+                &self.tc_ctx.sapling_config,
+            );
+        }
+    }
+
+    fn sapling_preload_nullifiers(&mut self, state_id: i64, nullifiers: &[[u8; 32]]) {
+        if self.sapling.is_none() {
+            self.sapling = Some(crate::sapling_backend::KernelSaplingBackend::new());
+        }
+        if let Some(ref mut backend) = self.sapling {
+            backend.preload_nullifiers(
+                self.tc_ctx.host,
+                self.tc_ctx.context,
+                state_id,
+                nullifiers,
+            );
+        }
+    }
+
+    fn sapling_anti_replay(&self) -> String {
+        use mir::ast::byte_repr_trait::ByteReprTrait;
+        let contract = self.exec_ctx.self_address.to_base58_check();
+        let chain_id = self.operation_ctx.chain_id.to_base58_check();
+        format!("{contract}{chain_id}")
+    }
+
+    fn debug_log(&self, msg: &str) {
+        let formatted = format!("[Debug] {msg}\n");
+        tezos_evm_logging::debug_str!(&formatted);
     }
 }
 
@@ -741,6 +803,8 @@ pub mod tests {
                 operation_gas: &mut operation_gas,
                 big_map_diff: BTreeMap::new(),
                 next_temporary_id: &mut BigMapId { value: (-1).into() },
+                mir_feature_flags: mir::context::FeatureFlags::all_enabled(),
+                sapling_config: $crate::sapling_backend::SaplingConfig::default(),
             };
         };
     }
@@ -1144,6 +1208,13 @@ pub(crate) mod mock {
     impl<'a, Host: StorageV1> TypecheckingCtx<'a> for MockCtx<'a, Host> {
         fn gas(&mut self) -> &mut mir::gas::Gas {
             &mut self.operation_gas.remaining
+        }
+
+        fn feature_flags(&self) -> &mir::context::FeatureFlags {
+            const ALL_ENABLED: mir::context::FeatureFlags = mir::context::FeatureFlags {
+                allow_sapling: true,
+            };
+            &ALL_ENABLED
         }
 
         fn lookup_entrypoints(

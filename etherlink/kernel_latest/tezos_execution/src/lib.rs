@@ -64,6 +64,7 @@ pub mod context;
 pub mod enshrined_contracts;
 mod gas;
 pub mod mir_ctx;
+pub mod sapling_backend;
 mod validate;
 
 fn reveal<Host, C: Context>(
@@ -552,13 +553,34 @@ where
                 tc_ctx,
                 exec_ctx,
                 operation_ctx,
+                sapling: None,
             };
-            let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
-            )?;
+            let (internal_operations, new_storage, sapling_diffs) =
+                execute_smart_contract(
+                    code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
+                )?;
             dest_account
                 .set_storage(ctx.host(), &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
+
+            // Apply sapling diffs to durable storage
+            if !sapling_diffs.is_empty() {
+                let sapling_config = ctx.tc_ctx.sapling_config;
+                for (state_id, diff) in &sapling_diffs {
+                    crate::sapling_backend::apply_sapling_diff(
+                        ctx.tc_ctx.host,
+                        ctx.tc_ctx.context,
+                        *state_id,
+                        diff,
+                        &sapling_config,
+                    )
+                    .map_err(|e| {
+                        TransferError::MichelsonContractInterpretError(format!(
+                            "apply_sapling_diff failed: {e}"
+                        ))
+                    })?;
+                }
+            }
 
             // In L1, the receipt of an operation only shows its own gas
             // consumption, i.e. it does not include that of its internal
@@ -798,6 +820,82 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
     // Dump big_map allocation, starting with empty big_maps
     mir::ast::big_map::dump_big_map_updates(ctx, &[], &mut big_maps, false)
         .map_err(|err| OriginationError::MirBigMapAllocation(err.to_string()))?;
+
+    // Handle sapling states: allocate IDs and initialize durable storage
+    let mut sapling_states = vec![];
+    storage.view_sapling_states_mut(&mut sapling_states);
+    for state in sapling_states {
+        if state.id.is_none() {
+            // Allocate a permanent ID from the global counter
+            let next_id_path = context::sapling::next_id_path(ctx.context)
+                .map_err(|_| OriginationError::CantInitContract)?;
+            let current_id: i64 = ctx
+                .host
+                .store_read_all(&next_id_path)
+                .ok()
+                .and_then(|bytes| bytes.try_into().ok())
+                .map(u64::from_be_bytes)
+                .unwrap_or(0) as i64;
+            ctx.host
+                .store_write_all(&next_id_path, &((current_id + 1) as u64).to_be_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            // Initialize sapling state metadata in durable storage
+            let memo_size_path =
+                context::sapling::memo_size_path(ctx.context, current_id)
+                    .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&memo_size_path, &(state.memo_size as u64).to_le_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            let tree_size_path =
+                context::sapling::tree_size_path(ctx.context, current_id)
+                    .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&tree_size_path, &0u64.to_le_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            let nf_size_path =
+                context::sapling::nullifiers_size_path(ctx.context, current_id)
+                    .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&nf_size_path, &0u64.to_le_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            let roots_pos_path =
+                context::sapling::roots_pos_path(ctx.context, current_id)
+                    .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&roots_pos_path, &0u32.to_le_bytes())
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            // Store the empty tree root at position 0 in the root buffer
+            let empty_root = sapling_crypto::Anchor::empty_tree().to_bytes();
+            let root_path =
+                context::sapling::root_buffer_path(ctx.context, current_id, 0)
+                    .map_err(|_| OriginationError::CantInitContract)?;
+            ctx.host
+                .store_write_all(&root_path, &empty_root)
+                .map_err(|_| OriginationError::CantInitContract)?;
+
+            // Set the ID in the TypedValue so into_micheline serializes it correctly
+            state.id = Some(mir::ast::big_map::BigMapId::from(current_id));
+        }
+    }
+
+    // Extract and apply sapling diffs (shared with transfer path)
+    let sapling_diffs = extract_sapling_diffs(&mut storage);
+    for (state_id, diff) in &sapling_diffs {
+        crate::sapling_backend::apply_sapling_diff(
+            ctx.host,
+            ctx.context,
+            *state_id,
+            diff,
+            &ctx.sapling_config,
+        )
+        .map_err(|_| OriginationError::CantInitContract)?;
+    }
+
     let storage = storage
         .into_micheline_optimized_legacy(&parser.arena)
         .encode();
@@ -996,6 +1094,7 @@ where
 }
 
 /// Executes the entrypoint logic of an originated smart contract and returns the new storage.
+#[allow(clippy::type_complexity)]
 fn execute_smart_contract_originated<'a>(
     code: Vec<u8>,
     storage: Vec<u8>,
@@ -1003,7 +1102,14 @@ fn execute_smart_contract_originated<'a>(
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
     ctx: &mut impl CtxTrait<'a>,
-) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
+) -> Result<
+    (
+        impl Iterator<Item = OperationInfo<'a>>,
+        Vec<u8>,
+        Vec<(i64, mir::ast::SaplingDiff)>,
+    ),
+    TransferError,
+> {
     // Parse and typecheck the contract
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
     let contract_typechecked =
@@ -1013,7 +1119,7 @@ fn execute_smart_contract_originated<'a>(
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
-    let (internal_operations, new_storage) = contract_typechecked.interpret(
+    let (internal_operations, mut new_storage) = contract_typechecked.interpret(
         ctx,
         &parser.arena,
         value,
@@ -1021,12 +1127,47 @@ fn execute_smart_contract_originated<'a>(
         &storage_micheline,
     )?;
 
+    // Extract sapling diffs before serialization (diffs are cleared from the state)
+    let sapling_diffs = extract_sapling_diffs(&mut new_storage);
+
     // Encode the new storage
     let new_storage = new_storage
         .into_micheline_optimized_legacy(&parser.arena)
         .encode();
 
-    Ok((internal_operations, new_storage))
+    Ok((internal_operations, new_storage, sapling_diffs))
+}
+
+/// Walk a TypedValue tree and extract all non-empty SaplingDiffs.
+/// The diffs are removed from the state values (cleared to default).
+fn extract_sapling_diffs(
+    value: &mut TypedValue<'_>,
+) -> Vec<(i64, mir::ast::SaplingDiff)> {
+    let mut diffs = Vec::new();
+    let mut states = Vec::new();
+    value.view_sapling_states_mut(&mut states);
+    for state in states {
+        if !state.diff.commitments_and_ciphertexts.is_empty()
+            || !state.diff.nullifiers.is_empty()
+        {
+            if let Some(ref id) = state.id {
+                let big: num_bigint::BigInt = id.value.clone().into();
+                match i64::try_from(big) {
+                    Ok(state_id) => {
+                        diffs.push((state_id, std::mem::take(&mut state.diff)));
+                    }
+                    Err(_) => {
+                        // State IDs are allocated sequentially from 0.
+                        // Overflow to i64 requires 2^63 originations — unreachable.
+                        // If somehow reached, the diff is dropped and the sapling
+                        // state update is lost. This is safer than applying to a
+                        // wrong state.
+                    }
+                }
+            }
+        }
+    }
+    diffs
 }
 
 /// A type-unifying wrapper for internal operation iterators.
@@ -1065,7 +1206,7 @@ where
     }
 }
 
-#[allow(clippy::too_many_arguments)]
+#[allow(clippy::too_many_arguments, clippy::type_complexity)]
 fn execute_smart_contract<'a, Host>(
     code: account_storage::Code,
     storage: Vec<u8>,
@@ -1075,24 +1216,33 @@ fn execute_smart_contract<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount + HasOperationGas),
     registry: &impl Registry,
     journal: &mut TezosXJournal,
-) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError>
+) -> Result<
+    (
+        impl Iterator<Item = OperationInfo<'a>>,
+        Vec<u8>,
+        Vec<(i64, mir::ast::SaplingDiff)>,
+    ),
+    TransferError,
+>
 where
     Host: StorageV1 + Logging,
 {
     match code {
         Code::Code(code) => {
-            // Parse and typecheck the contract
-            let (iter, storage) = execute_smart_contract_originated(
+            let (iter, storage, sapling_diffs) = execute_smart_contract_originated(
                 code, storage, entrypoint, value, parser, ctx,
             )?;
-            Ok((InternalOperationIterator::Active(iter), storage))
+            Ok((
+                InternalOperationIterator::Active(iter),
+                storage,
+                sapling_diffs,
+            ))
         }
         Code::Enshrined(contract) => {
-            // TODO POC
             enshrined_contracts::execute_enshrined_contract(
                 contract, entrypoint, value, ctx, registry, journal,
             )?;
-            Ok((InternalOperationIterator::<_>::Empty, vec![]))
+            Ok((InternalOperationIterator::<_>::Empty, vec![], vec![]))
         }
     }
 }
@@ -1299,6 +1449,10 @@ where
         operation_gas: &mut gas,
         big_map_diff: BTreeMap::new(),
         next_temporary_id,
+        mir_feature_flags: mir::context::FeatureFlags {
+            allow_sapling: block_ctx.allow_sapling,
+        },
+        sapling_config: block_ctx.sapling_config,
     };
     let parser = Parser::new();
     match &validated_operation.content.operation {
@@ -1645,6 +1799,8 @@ mod tests {
                 level: &0u32.into(),
                 now: &0i64.into(),
                 chain_id: &HashTrait::try_from_bytes(&[0, 0, 0, 0]).unwrap(),
+                allow_sapling: true,
+                sapling_config: crate::sapling_backend::SaplingConfig::default(),
             }
         };
     }

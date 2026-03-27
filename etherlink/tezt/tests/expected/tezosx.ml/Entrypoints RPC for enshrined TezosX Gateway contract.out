@@ -1,5 +1,8 @@
 {
   "entrypoints": {
+    "default": {
+      "prim": "string"
+    },
     "call_evm": {
       "prim": "pair",
       "args": [
@@ -43,9 +46,6 @@
           "prim": "nat"
         }
       ]
-    },
-    "default": {
-      "prim": "string"
     }
   }
 }

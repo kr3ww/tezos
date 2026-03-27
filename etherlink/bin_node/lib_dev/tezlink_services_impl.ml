@@ -303,4 +303,224 @@ let make (ctxt : Evm_ro_context.t) =
       match code with
       | None -> return_none
       | Some code -> Tezlink_mock.list_entrypoints code normalize_types
+
+    let single_sapling_get_diff chain block (contract : Tezos_types.Contract.t)
+        ?offset_commitment ?offset_nullifier () =
+      let open Lwt_result_syntax in
+      let `Main = chain in
+      let module S = Tezlink_imports.Imported_context.Sapling in
+      (* Read the contract storage to extract the sapling state ID.
+         The storage type is sapling_state, serialized as Int(id) in Micheline. *)
+      let* storage_opt = get_storage chain block contract in
+      let sapling_id =
+        match storage_opt with
+        | Some expr -> (
+            (* The storage is a Micheline canonical expression.
+               For sapling_state, it's Int(id).
+               For pair(sapling_state, mutez), unwrap the Pair. *)
+            let node = Tezos_micheline.Micheline.root expr in
+            match node with
+            | Tezos_micheline.Micheline.Int (_, z) -> Z.to_int z
+            | Tezos_micheline.Micheline.Prim
+                (_, _, [Tezos_micheline.Micheline.Int (_, z); _], _) ->
+                Z.to_int z
+            | _ -> 0)
+        | None -> 0
+      in
+      let offset_cm =
+        Option.value ~default:0L offset_commitment |> Int64.to_int
+      in
+      let offset_nf =
+        Option.value ~default:0L offset_nullifier |> Int64.to_int
+      in
+      (* Read the latest root from the circular buffer.
+         roots_pos is the NEXT write position, so the latest root
+         is at (roots_pos - 1) mod buffer_size. *)
+      let roots_pos_path =
+        Tezlink_durable_storage.Path.sapling_roots_pos sapling_id
+      in
+      let* roots_pos =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          roots_pos_path
+          (fun bytes ->
+            if Bytes.length bytes >= 4 then
+              Some (Bytes.get_int32_le bytes 0 |> Int32.to_int)
+            else None)
+      in
+      let roots_pos = Option.value ~default:0 @@ Option.join roots_pos in
+      (* Read root_buffer_size from durable storage, fallback to L1 default (120).
+         Must match SaplingConfig::DEFAULT_ROOT_BUFFER_SIZE on the Rust side. *)
+      let* root_buffer_size_opt =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          ( Tezlink_durable_storage.Path.sapling_id 0 |> fun _ ->
+            "/tezlink/sapling/config/sapling_root_buffer_size" )
+          (fun bytes ->
+            if Bytes.length bytes >= 4 then
+              Some (Bytes.get_int32_le bytes 0 |> Int32.to_int)
+            else None)
+      in
+      let root_buffer_size =
+        Option.value ~default:120 @@ Option.join root_buffer_size_opt
+      in
+      let latest_root_idx =
+        if roots_pos = 0 then 0 else (roots_pos - 1) mod root_buffer_size
+      in
+      let root_path =
+        Tezlink_durable_storage.Path.sapling_id sapling_id
+        ^ "/roots/buffer/"
+        ^ string_of_int latest_root_idx
+      in
+      let* root_bytes_opt =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          root_path
+          (fun bytes ->
+            if Bytes.length bytes >= 32 then Some (Bytes.sub bytes 0 32)
+            else None)
+      in
+      let root_bytes =
+        Option.value ~default:(Bytes.make 32 '\000')
+        @@ Option.join root_bytes_opt
+      in
+      let root = Data_encoding.Binary.of_bytes_exn S.root_encoding root_bytes in
+      (* Read tree_size to know how many commitments exist *)
+      let tree_size_path =
+        Tezlink_durable_storage.Path.sapling_tree_size sapling_id
+      in
+      let* tree_size =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          tree_size_path
+          (fun bytes ->
+            if Bytes.length bytes >= 8 then
+              Some (Bytes.get_int64_le bytes 0 |> Int64.to_int)
+            else None)
+      in
+      let tree_size = Option.value ~default:0 @@ Option.join tree_size in
+      (* Read commitments and ciphertexts from offset_cm to tree_size *)
+      let* commitments_and_ciphertexts =
+        let rec read_entries acc pos =
+          if pos >= tree_size then return (List.rev acc)
+          else
+            let cm_path =
+              Tezlink_durable_storage.Path.sapling_tree_node sapling_id pos
+            in
+            let ct_path =
+              Tezlink_durable_storage.Path.sapling_ciphertext sapling_id pos
+            in
+            let* cm_opt =
+              Durable_storage.inspect_durable_and_decode_opt
+                (read ~block)
+                cm_path
+                (fun bytes -> Some bytes)
+            in
+            let* ct_opt =
+              Durable_storage.inspect_durable_and_decode_opt
+                (read ~block)
+                ct_path
+                (fun bytes -> Some bytes)
+            in
+            match (Option.join cm_opt, Option.join ct_opt) with
+            | Some cm_bytes, Some ct_bytes ->
+                let cm =
+                  Data_encoding.Binary.of_bytes_exn
+                    Tezos_sapling.Core.Client.Commitment.encoding
+                    cm_bytes
+                in
+                let ct =
+                  Data_encoding.Binary.of_bytes_exn
+                    Tezos_sapling.Core.Client.Ciphertext.encoding
+                    ct_bytes
+                in
+                read_entries ((cm, ct) :: acc) (pos + 1)
+            | _ -> return (List.rev acc)
+        in
+        read_entries [] offset_cm
+      in
+      (* Read nullifiers from offset_nf *)
+      let nf_size_path =
+        Tezlink_durable_storage.Path.sapling_nullifiers_size sapling_id
+      in
+      let* nf_size =
+        Durable_storage.inspect_durable_and_decode_opt
+          (read ~block)
+          nf_size_path
+          (fun bytes ->
+            if Bytes.length bytes >= 8 then
+              Some (Bytes.get_int64_le bytes 0 |> Int64.to_int)
+            else None)
+      in
+      let nf_size = Option.value ~default:0 @@ Option.join nf_size in
+      let* nullifiers =
+        let rec read_nfs acc idx =
+          if idx >= nf_size then return (List.rev acc)
+          else
+            let nf_path =
+              Tezlink_durable_storage.Path.sapling_nullifier_ordered
+                sapling_id
+                idx
+            in
+            let* nf_opt =
+              Durable_storage.inspect_durable_and_decode_opt
+                (read ~block)
+                nf_path
+                (fun bytes -> Some bytes)
+            in
+            match Option.join nf_opt with
+            | Some nf_bytes ->
+                let nf =
+                  Data_encoding.Binary.of_bytes_exn
+                    Tezos_sapling.Core.Client.Nullifier.encoding
+                    nf_bytes
+                in
+                read_nfs (nf :: acc) (idx + 1)
+            | None -> return (List.rev acc)
+        in
+        read_nfs [] offset_nf
+      in
+      (* Build the diff binary encoding manually:
+         obj2(list(tup2(commitment, ciphertext)), list(nullifier))
+         Each list is prefixed with a 4-byte BE length *)
+      let buf = Buffer.create 1024 in
+      (* commitments_and_ciphertexts list *)
+      let cc_bytes = Buffer.create 512 in
+      List.iter
+        (fun (cm, ct) ->
+          Buffer.add_bytes
+            cc_bytes
+            (Data_encoding.Binary.to_bytes_exn
+               Tezos_sapling.Core.Client.Commitment.encoding
+               cm) ;
+          Buffer.add_bytes
+            cc_bytes
+            (Data_encoding.Binary.to_bytes_exn
+               Tezos_sapling.Core.Client.Ciphertext.encoding
+               ct))
+        commitments_and_ciphertexts ;
+      let cc_len = Buffer.length cc_bytes in
+      Buffer.add_bytes
+        buf
+        (Bytes.init 4 (fun i -> Char.chr ((cc_len lsr ((3 - i) * 8)) land 0xFF))) ;
+      Buffer.add_buffer buf cc_bytes ;
+      (* nullifiers list *)
+      let nf_bytes = Buffer.create 256 in
+      List.iter
+        (fun nf ->
+          Buffer.add_bytes
+            nf_bytes
+            (Data_encoding.Binary.to_bytes_exn
+               Tezos_sapling.Core.Client.Nullifier.encoding
+               nf))
+        nullifiers ;
+      let nf_len = Buffer.length nf_bytes in
+      Buffer.add_bytes
+        buf
+        (Bytes.init 4 (fun i -> Char.chr ((nf_len lsr ((3 - i) * 8)) land 0xFF))) ;
+      Buffer.add_buffer buf nf_bytes ;
+      let diff =
+        Data_encoding.Binary.of_bytes_exn S.diff_encoding (Buffer.to_bytes buf)
+      in
+      return (root, diff)
   end : Tezlink_backend_sig.S)

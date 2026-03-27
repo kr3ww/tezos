@@ -67,8 +67,16 @@ impl PartialOrd for TypedValue<'_> {
 
             // non-comparable types
             (
-                List(..) | Set(..) | Map(..) | BigMap(..) | Contract(..) | Operation(_)
-                | Ticket(..) | Lambda(..),
+                List(..)
+                | Set(..)
+                | Map(..)
+                | BigMap(..)
+                | Contract(..)
+                | Operation(_)
+                | Ticket(..)
+                | Lambda(..)
+                | SaplingState(..)
+                | SaplingTransaction(..),
                 _,
             ) => None,
             #[cfg(feature = "bls")]

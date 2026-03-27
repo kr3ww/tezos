@@ -138,6 +138,7 @@ pub mod interpreter;
 mod irrefutable_match;
 pub mod lexer;
 pub mod parser;
+pub mod sapling_validator;
 pub mod serializer;
 pub mod stack;
 mod syntax;
