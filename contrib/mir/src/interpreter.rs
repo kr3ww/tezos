@@ -27,6 +27,7 @@ use crate::bls;
 use crate::context::{CtxTrait, TypecheckingCtx};
 use crate::gas::{interpret_cost, CompareError, OutOfGas};
 use crate::interpreter::interpret_cost::SigCostError;
+#[cfg(test)]
 use crate::irrefutable_match::irrefutable_match;
 use crate::lexer::Prim;
 use crate::serializer::DecodeError;
@@ -66,9 +67,28 @@ pub enum InterpretError<'a> {
     /// Error when typechecking unserialized data
     #[error(transparent)]
     TcError(#[from] TcError),
+    /// Interpreter was invoked with a stack that is too short.
+    #[error("stack too short: expected at least {expected}, got {actual}")]
+    StackTooShort {
+        /// Minimum expected stack length.
+        expected: usize,
+        /// Actual stack length.
+        actual: usize,
+    },
+    /// Stack element had an unexpected type/shape.
+    #[error("type mismatch: expected {expected}, got {actual}")]
+    TypeMismatch {
+        /// Expected value kind.
+        expected: &'static str,
+        /// Actual value kind.
+        actual: &'static str,
+    },
     /// Values were not comparable when a comparison was required.
     #[error("comparison failed")]
     ComparisonFailed,
+    /// Internal invariant violation. This should be unreachable for typechecked code.
+    #[error("internal interpreter error: {0}")]
+    InternalError(String),
 }
 
 impl<'a> From<SigCostError> for InterpretError<'a> {
@@ -86,6 +106,42 @@ impl<'a> From<CompareError> for InterpretError<'a> {
             CompareError::OutOfGas(err) => err.into(),
             CompareError::Incomparable => InterpretError::ComparisonFailed,
         }
+    }
+}
+
+fn typed_value_kind(v: &TypedValue) -> &'static str {
+    use TypedValue as V;
+    match v {
+        V::Int(_) => "int",
+        V::Nat(_) => "nat",
+        V::Mutez(_) => "mutez",
+        V::Bool(_) => "bool",
+        V::String(_) => "string",
+        V::Unit => "unit",
+        V::Pair(_, _) => "pair",
+        V::Option(_) => "option",
+        V::List(_) => "list",
+        V::Set(_) => "set",
+        V::Map(_) => "map",
+        V::BigMap(_) => "big_map",
+        V::Or(_) => "or",
+        V::Address(_) => "address",
+        V::ChainId(_) => "chain_id",
+        V::Contract(_) => "contract",
+        V::Bytes(_) => "bytes",
+        V::Key(_) => "key",
+        V::Signature(_) => "signature",
+        V::Lambda(_) => "lambda",
+        V::KeyHash(_) => "key_hash",
+        V::Operation(_) => "operation",
+        V::Ticket(_) => "ticket",
+        V::Timestamp(_) => "timestamp",
+        #[cfg(feature = "bls")]
+        V::Bls12381Fr(_) => "bls12_381_fr",
+        #[cfg(feature = "bls")]
+        V::Bls12381G1(_) => "bls12_381_g1",
+        #[cfg(feature = "bls")]
+        V::Bls12381G2(_) => "bls12_381_g2",
     }
 }
 
@@ -134,41 +190,68 @@ impl<'a> ContractScript<'a> {
 
         use TypedValue as V;
 
-        // TODO: https://gitlab.com/tezos/tezos/-/issues/8061
-        // Handle errors instead of panicking.
-        let result = TypedValue::unwrap_rc(stack.pop().expect("empty execution stack"));
-        match result {
-            V::Pair(operation_list, storage) => {
-                let mut operation_list = TypedValue::unwrap_rc(operation_list);
-                let mut storage = TypedValue::unwrap_rc(storage);
-                // Handle storage big_maps (those big_maps are definitive and will be stored in the durable_storage)
-                let mut storage_big_maps = vec![];
-                storage.view_big_maps_mut(&mut storage_big_maps);
-                let lazy_storage = *ctx.lazy_storage();
-                dump_big_map_updates(
-                    lazy_storage,
-                    &started_with_map_ids,
-                    &mut storage_big_maps,
-                    false,
-                )?;
-                // Handle big_maps that appears in the operation list, those big_maps are temporary and it depends to
-                // the internal operation to determine what to do with it
-                let mut operations_big_maps = vec![];
-                operation_list.view_big_maps_mut(&mut operations_big_maps);
-                dump_big_map_updates(lazy_storage, &[], &mut operations_big_maps, true)?;
+        let actual = stack.len();
+        let result = stack
+            .pop()
+            .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+        let result = TypedValue::unwrap_rc(result);
 
-                match operation_list {
-                    V::List(vec) => Ok((
-                        vec.into_iter()
-                            .map(|x| *irrefutable_match!(TypedValue::unwrap_rc(x); V::Operation)),
-                        storage,
-                    )),
-                    v => panic!("expected `list operation`, got {v:?}"),
+        let (operation_list, storage) = match result {
+            V::Pair(operation_list, storage) => (operation_list, storage),
+            other => {
+                return Err(InterpretError::TypeMismatch {
+                    expected: "pair",
+                    actual: typed_value_kind(&other),
+                }
+                .into())
+            }
+        };
+
+        let mut operation_list = TypedValue::unwrap_rc(operation_list);
+        let mut storage = TypedValue::unwrap_rc(storage);
+
+        // Handle storage big_maps (those big_maps are definitive and will be stored in the durable_storage)
+        let mut storage_big_maps = vec![];
+        storage.view_big_maps_mut(&mut storage_big_maps);
+        let lazy_storage = *ctx.lazy_storage();
+        dump_big_map_updates(
+            lazy_storage,
+            &started_with_map_ids,
+            &mut storage_big_maps,
+            false,
+        )?;
+        // Handle big_maps that appears in the operation list, those big_maps are temporary and it depends to
+        // the internal operation to determine what to do with it
+        let mut operations_big_maps = vec![];
+        operation_list.view_big_maps_mut(&mut operations_big_maps);
+        dump_big_map_updates(lazy_storage, &[], &mut operations_big_maps, true)?;
+
+        let vec = match operation_list {
+            V::List(vec) => vec,
+            other => {
+                return Err(InterpretError::TypeMismatch {
+                    expected: "list",
+                    actual: typed_value_kind(&other),
+                }
+                .into())
+            }
+        };
+
+        let mut ops = Vec::with_capacity(vec.len());
+        for op in vec {
+            match TypedValue::unwrap_rc(op) {
+                V::Operation(op) => ops.push(*op),
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: "operation",
+                        actual: typed_value_kind(&other),
+                    }
+                    .into())
                 }
             }
-
-            v => panic!("expected `pair 'a 'b`, got {v:?}"),
         }
+
+        Ok((ops.into_iter(), storage))
     }
 
     /// Wrap the input in the entrypoint with the given name.
@@ -219,13 +302,7 @@ impl<'a> ContractScript<'a> {
 }
 
 impl<'a> Instruction<'a> {
-    /// Interpret the instruction with the given `Ctx` and input stack. Note the
-    /// interpreter assumes the instruction can execute on the provided stack,
-    /// otherwise this function will panic.
-    ///
-    /// # Panics
-    ///
-    /// When the instruction can't be executed on the provided stack.
+    /// Interpret the instruction with the given `Ctx` and input stack.
     pub fn interpret(
         &self,
         ctx: &mut impl CtxTrait<'a>,
@@ -249,13 +326,6 @@ fn interpret<'a>(
     Ok(())
 }
 
-#[track_caller]
-fn unreachable_state() -> ! {
-    // If the typechecking of the program being interpreted was successful and if this is reached
-    // during interpreting, then the typechecking should be broken, and needs to be fixed.
-    panic!("Unreachable state reached during interpreting, possibly broken typechecking!")
-}
-
 fn interpret_one<'a>(
     i: &Instruction<'a>,
     ctx: &mut impl CtxTrait<'a>,
@@ -266,8 +336,7 @@ fn interpret_one<'a>(
     use TypedValue as V;
 
     // helper to reduce boilerplate. Usage:
-    // `pop!()` force-pops the top elements from the stack (panics if nothing to
-    // pop), returning it
+    // `pop!()` force-pops the top elements from the stack, returning it.
     // `let x = pop!()` is roughly equivalent to `let x = stack.pop().unwrap()`
     // but with a clear error message
     // `pop!(T::Foo)` force-pops the stack and unwraps `T::Foo(x)`, returning
@@ -279,21 +348,64 @@ fn interpret_one<'a>(
     // `pop!(T::Bar, x, y, z)` is roughly equivalent to `let T::Bar(x, y, z) =
     // pop!() else {panic!()}` but with a clear error message.
     macro_rules! pop_rc {
-        ($($args:tt)*) => {
-            crate::irrefutable_match::irrefutable_match!(
-                stack.pop().unwrap_or_else(|| unreachable_state());
-                $($args)*
-                )
-        };
+        () => {{
+            let actual = stack.len();
+            stack
+                .pop()
+                .ok_or(InterpretError::StackTooShort { expected: 1, actual })?
+        }};
     }
 
     macro_rules! pop {
-        ($($args:tt)*) => {
-            crate::irrefutable_match::irrefutable_match!(
-                TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
-                $($args)*
-                )
+        () => {{
+            TypedValue::unwrap_rc(pop_rc!())
+        }};
+        ($p:path) => {{
+            let v = pop!();
+            match v {
+                #[allow(unused_parens)]
+                $p(i) => i,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: stringify!($p),
+                        actual: typed_value_kind(&other),
+                    })
+                }
+            }
+        }};
+        ($p:path, $( $a:ident ),+) => {
+            let v = pop!();
+            #[allow(unused_parens)]
+            let ($($a),*) = match v {
+                $p($($a),*) => ($($a),*),
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: stringify!($p),
+                        actual: typed_value_kind(&other),
+                    })
+                }
+            };
         };
+    }
+
+    macro_rules! top_mut {
+        ($p:path) => {{
+            let actual = stack.len();
+            let top_rc = stack
+                .get_mut(0)
+                .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+            let top = Rc::make_mut(top_rc);
+            match top {
+                #[allow(unused_parens)]
+                $p(i) => i,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: stringify!($p),
+                        actual: typed_value_kind(other),
+                    })
+                }
+            }
+        }};
     }
 
     match i {
