@@ -152,7 +152,7 @@ mod tests {
     use crate::ast::annotations::FieldAnnotation;
     use crate::ast::*;
     use crate::context::{Ctx, TypecheckingCtx};
-    use crate::gas::Gas;
+    use crate::gas::{self, Gas};
 
     use crate::interpreter;
     use crate::parser::test_helpers::{parse, parse_contract_script};
@@ -226,7 +226,7 @@ mod tests {
         ctx.gas = Gas::new(1);
         assert_eq!(
             ast.interpret(ctx, &temp, &mut istack),
-            Err(interpreter::InterpretError::OutOfGas),
+            Err(interpreter::InterpretError::OutOfGas(gas::OutOfGas)),
         );
     }
 
