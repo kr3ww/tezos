@@ -2135,12 +2135,8 @@ fn interpret_one<'a>(
             let amount = pop!(V::Mutez);
             let storage = pop!();
             let origination_counter = ctx.origination_counter();
-            let address = compute_contract_address(ctx.operation_group_hash(), origination_counter)
-                .map_err(|e| {
-                    InterpretError::InternalError(format!(
-                        "failed to compute created contract address: {e}"
-                    ))
-                })?;
+            let address =
+                compute_contract_address(ctx.operation_group_hash(), origination_counter);
             stack.push(TypedValue::Address(Address {
                 hash: AddressHash::Kt1(address.clone()),
                 entrypoint: Entrypoint::default(),
@@ -2229,17 +2225,6 @@ fn interpret_one<'a>(
     Ok(())
 }
 
-/// Errors that can occur when computing a KT1 contract address.
-#[derive(Debug, thiserror::Error)]
-pub enum ContractAddressError {
-    /// Invalid requested Blake2b digest length.
-    #[error(transparent)]
-    Blake2b(#[from] tezos_crypto_rs::blake2b::Blake2bError),
-    /// Invalid computed bytes for the KT1 hash.
-    #[error(transparent)]
-    HashBytes(#[from] tezos_crypto_rs::hash::FromBytesError),
-}
-
 /// Computes the contract address based on the operation group hash and an
 /// origination index.
 ///
@@ -2247,19 +2232,15 @@ pub enum ContractAddressError {
 ///
 /// * `operation_group_hash` - A 32-byte array representing the hash of the operation group.
 /// * `o_index` - A 32-bit unsigned integer representing the origination index.
-///
-/// # Errors
-///
-/// Returns an error if the computed bytes are not a valid `ContractKt1Hash`.
 pub fn compute_contract_address(
     operation_group_hash: &OperationHash,
     o_index: u32,
-) -> Result<ContractKt1Hash, ContractAddressError> {
+) -> ContractKt1Hash {
     let mut input: [u8; 36] = [0; 36];
     input[..32].copy_from_slice(operation_group_hash.as_ref());
     // append bytes representing o_index
     input[32..36].copy_from_slice(&o_index.to_be_bytes());
-    Ok(ContractKt1Hash::from(digest_160(&input)))
+    ContractKt1Hash::from(digest_160(&input))
 }
 
 fn get_nth_field_ref<'a, 'b>(
@@ -5039,17 +5020,19 @@ mod interpreter_tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "Unreachable state reached during interpreting, possibly broken typechecking!"
-    )]
     fn trigger_unreachable_state() {
         let mut stack = Stack::new();
-        interpret(
-            &[Add(overloads::Add::NatInt)],
-            &mut Ctx::default(),
-            &mut stack,
-        )
-        .unwrap(); // panics
+        assert!(matches!(
+            interpret(
+                &[Add(overloads::Add::NatInt)],
+                &mut Ctx::default(),
+                &mut stack,
+            ),
+            Err(InterpretError::StackTooShort {
+                expected: 1,
+                actual: 0
+            })
+        ));
     }
 
     #[test]
