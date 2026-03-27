@@ -5033,17 +5033,19 @@ mod interpreter_tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "Unreachable state reached during interpreting, possibly broken typechecking!"
-    )]
     fn trigger_unreachable_state() {
         let mut stack = Stack::new();
-        interpret(
-            &[Add(overloads::Add::NatInt)],
-            &mut Ctx::default(),
-            &mut stack,
-        )
-        .unwrap(); // panics
+        assert!(matches!(
+            interpret(
+                &[Add(overloads::Add::NatInt)],
+                &mut Ctx::default(),
+                &mut stack,
+            ),
+            Err(InterpretError::StackTooShort {
+                expected: 1,
+                actual: 0
+            })
+        ));
     }
 
     #[test]
@@ -7713,7 +7715,8 @@ mod interpreter_tests {
                 )
                 .unwrap(),
                 0
-            ),
+            )
+            .unwrap(),
             ContractKt1Hash::try_from("KT1UvfyLytrt71jh63YV4Yex5SmbNXpWHxtg").unwrap(),
         );
     }
