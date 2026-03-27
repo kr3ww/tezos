@@ -1976,11 +1976,12 @@ fn interpret_one<'a>(
 
             let anti_replay = ctx.sapling_anti_replay();
             let result = match ctx.sapling_backend() {
-                Some(backend) => {
-                    crate::sapling_validator::sapling_verify_update(
-                        &tx, &state, backend, &anti_replay,
-                    )
-                }
+                Some(backend) => crate::sapling_validator::sapling_verify_update(
+                    &tx,
+                    &state,
+                    backend,
+                    &anti_replay,
+                ),
                 None => Err(crate::sapling_validator::VerifyError::NoStateId),
             };
 

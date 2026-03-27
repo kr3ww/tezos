@@ -117,7 +117,10 @@ impl std::fmt::Display for SaplingDecodeError {
 
 // --- Decoding helpers ---
 
-fn read_fixed<const N: usize>(data: &[u8], pos: usize) -> Result<([u8; N], usize), SaplingDecodeError> {
+fn read_fixed<const N: usize>(
+    data: &[u8],
+    pos: usize,
+) -> Result<([u8; N], usize), SaplingDecodeError> {
     if pos + N > data.len() {
         return Err(SaplingDecodeError::UnexpectedEof {
             expected: N,
@@ -157,7 +160,16 @@ impl SaplingInput {
         let (rk, pos) = read_fixed::<32>(data, pos)?;
         let (proof, pos) = read_vec(data, pos, GROTH16_PROOF_SIZE)?;
         let (signature, pos) = read_fixed::<64>(data, pos)?;
-        Ok((Self { cv, nf, rk, proof, signature }, pos))
+        Ok((
+            Self {
+                cv,
+                nf,
+                rk,
+                proof,
+                signature,
+            },
+            pos,
+        ))
     }
 }
 
@@ -184,7 +196,17 @@ impl SaplingCiphertext {
         let (nonce_enc, pos) = read_fixed::<24>(data, pos)?;
         let (payload_out, pos) = read_fixed::<80>(data, pos)?;
         let (nonce_out, pos) = read_fixed::<24>(data, pos)?;
-        Ok((Self { cv, epk, payload_enc, nonce_enc, payload_out, nonce_out }, pos))
+        Ok((
+            Self {
+                cv,
+                epk,
+                payload_enc,
+                nonce_enc,
+                payload_out,
+                nonce_out,
+            },
+            pos,
+        ))
     }
 }
 
@@ -195,7 +217,14 @@ impl SaplingOutput {
         let (cm, pos) = read_fixed::<32>(data, pos)?;
         let (proof, pos) = read_vec(data, pos, GROTH16_PROOF_SIZE)?;
         let (ciphertext, pos) = SaplingCiphertext::decode(data, pos)?;
-        Ok((Self { cm, proof, ciphertext }, pos))
+        Ok((
+            Self {
+                cm,
+                proof,
+                ciphertext,
+            },
+            pos,
+        ))
     }
 }
 
@@ -210,8 +239,12 @@ impl SaplingTransaction {
         // Inputs (capture raw bytes for sighash)
         let (inputs_len, p) = read_u32_be(data, pos)?;
         pos = p;
-        let inputs_end = pos.checked_add(inputs_len as usize)
-            .ok_or(SaplingDecodeError::UnexpectedEof { expected: 0, remaining: 0 })?;
+        let inputs_end =
+            pos.checked_add(inputs_len as usize)
+                .ok_or(SaplingDecodeError::UnexpectedEof {
+                    expected: 0,
+                    remaining: 0,
+                })?;
         let mut inputs = Vec::new();
         let mut raw_inputs = Vec::new();
         while pos < inputs_end {
@@ -228,8 +261,12 @@ impl SaplingTransaction {
         // Outputs (capture raw bytes for sighash)
         let (outputs_len, p) = read_u32_be(data, pos)?;
         pos = p;
-        let outputs_end = pos.checked_add(outputs_len as usize)
-            .ok_or(SaplingDecodeError::UnexpectedEof { expected: 0, remaining: 0 })?;
+        let outputs_end =
+            pos.checked_add(outputs_len as usize)
+                .ok_or(SaplingDecodeError::UnexpectedEof {
+                    expected: 0,
+                    remaining: 0,
+                })?;
         let mut outputs = Vec::new();
         let mut raw_outputs = Vec::new();
         while pos < outputs_end {

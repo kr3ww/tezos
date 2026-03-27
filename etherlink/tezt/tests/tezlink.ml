@@ -5716,9 +5716,7 @@ let test_sapling_get_diff_offsets =
   let cms_no_offset =
     JSON.(json_no_offset |-> "commitments_and_ciphertexts" |> as_list)
   in
-  Log.info
-    "get_diff (no offset): %d commitments"
-    (List.length cms_no_offset) ;
+  Log.info "get_diff (no offset): %d commitments" (List.length cms_no_offset) ;
   Check.(
     (List.length cms_no_offset = 2)
       int
@@ -5757,9 +5755,7 @@ let test_sapling_get_diff_offsets =
   Log.info "Unshield succeeded (3 tez)" ;
   (* Test 4: No offsets after unshield — should have nullifiers *)
   let* json_after_unshield = get_diff_json () in
-  let nfs_no_offset =
-    JSON.(json_after_unshield |-> "nullifiers" |> as_list)
-  in
+  let nfs_no_offset = JSON.(json_after_unshield |-> "nullifiers" |> as_list) in
   Log.info
     "get_diff after unshield (no offset): %d nullifiers"
     (List.length nfs_no_offset) ;
@@ -5770,9 +5766,7 @@ let test_sapling_get_diff_offsets =
   let nf_count = List.length nfs_no_offset in
   (* Test 5: offset_nullifier=nf_count — should return 0 nullifiers *)
   let* json_nf_offset = get_diff_json ~offset_nullifier:nf_count () in
-  let nfs_offset =
-    JSON.(json_nf_offset |-> "nullifiers" |> as_list)
-  in
+  let nfs_offset = JSON.(json_nf_offset |-> "nullifiers" |> as_list) in
   Log.info
     "get_diff (offset_nf=%d): %d nullifiers"
     nf_count

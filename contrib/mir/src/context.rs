@@ -123,22 +123,11 @@ pub trait SaplingBackend {
 
     /// Check a Sapling output proof.
     /// Returns true if the output is valid.
-    fn check_output(
-        &mut self,
-        cv: &[u8; 32],
-        cm: &[u8; 32],
-        epk: &[u8; 32],
-        proof: &[u8],
-    ) -> bool;
+    fn check_output(&mut self, cv: &[u8; 32], cm: &[u8; 32], epk: &[u8; 32], proof: &[u8]) -> bool;
 
     /// Verify the binding signature and value balance.
     /// Must be called after all check_spend and check_output calls.
-    fn final_check(
-        &self,
-        balance: i64,
-        sighash: &[u8; 32],
-        binding_sig: &[u8; 64],
-    ) -> bool;
+    fn final_check(&self, balance: i64, sighash: &[u8; 32], binding_sig: &[u8; 64]) -> bool;
 
     /// Check if a root exists in the root buffer for the given state.
     fn root_mem(&self, state_id: i64, root: &[u8; 32]) -> bool;
@@ -225,7 +214,6 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
     /// Log a debug message. The kernel implementation routes this through
     /// the host's write_debug. Default is no-op.
     fn debug_log(&self, _msg: &str) {}
-
 }
 
 /// Standalone implementation of the MIR execution context, used for tests,

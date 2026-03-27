@@ -108,20 +108,32 @@ impl core::fmt::Display for VerifyError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
             Self::NoStateId => write!(f, "state has no id"),
-            Self::MemoSizeMismatch { output_idx, got, expected } =>
-                write!(f, "output[{}] payload_enc len={} expected={}", output_idx, got, expected),
-            Self::RootNotFound { root_hex } =>
-                write!(f, "root not found: {}", root_hex),
-            Self::NullifierAlreadySpent =>
-                write!(f, "nullifier already spent"),
-            Self::DuplicateNullifier =>
-                write!(f, "duplicate nullifier in tx"),
-            Self::CheckOutputFailed { output_idx } =>
-                write!(f, "check_output failed for output[{}]", output_idx),
-            Self::CheckSpendFailed { input_idx } =>
-                write!(f, "check_spend failed for input[{}]", input_idx),
-            Self::FinalCheckFailed { anti_replay, sighash_hex } =>
-                write!(f, "final_check failed: anti_replay={} sighash={}", anti_replay, sighash_hex),
+            Self::MemoSizeMismatch {
+                output_idx,
+                got,
+                expected,
+            } => write!(
+                f,
+                "output[{}] payload_enc len={} expected={}",
+                output_idx, got, expected
+            ),
+            Self::RootNotFound { root_hex } => write!(f, "root not found: {}", root_hex),
+            Self::NullifierAlreadySpent => write!(f, "nullifier already spent"),
+            Self::DuplicateNullifier => write!(f, "duplicate nullifier in tx"),
+            Self::CheckOutputFailed { output_idx } => {
+                write!(f, "check_output failed for output[{}]", output_idx)
+            }
+            Self::CheckSpendFailed { input_idx } => {
+                write!(f, "check_spend failed for input[{}]", input_idx)
+            }
+            Self::FinalCheckFailed {
+                anti_replay,
+                sighash_hex,
+            } => write!(
+                f,
+                "final_check failed: anti_replay={} sighash={}",
+                anti_replay, sighash_hex
+            ),
         }
     }
 }
@@ -274,8 +286,16 @@ mod tests {
     }
 
     impl crate::context::SaplingBackend for MockBackend {
-        fn check_spend(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32],
-            _: &[u8; 32], _: &[u8; 32], _: &[u8; 64], _: &[u8]) -> bool {
+        fn check_spend(
+            &mut self,
+            _: &[u8; 32],
+            _: &[u8; 32],
+            _: &[u8; 32],
+            _: &[u8; 32],
+            _: &[u8; 32],
+            _: &[u8; 64],
+            _: &[u8],
+        ) -> bool {
             self.check_spend_ok
         }
         fn check_output(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32], _: &[u8]) -> bool {
@@ -308,7 +328,11 @@ mod tests {
     #[test]
     fn test_verify_no_state_id() {
         let tx = decode_test_tx();
-        let state = SaplingState { id: None, memo_size: 8, diff: Default::default() };
+        let state = SaplingState {
+            id: None,
+            memo_size: 8,
+            diff: Default::default(),
+        };
         let mut backend = MockBackend::all_pass();
         let result = sapling_verify_update(&tx, &state, &mut backend, "test");
         assert!(matches!(result, Err(VerifyError::NoStateId)));
@@ -318,7 +342,10 @@ mod tests {
     fn test_verify_root_not_found() {
         let tx = decode_test_tx();
         let state = make_test_state();
-        let mut backend = MockBackend { root_valid: false, ..MockBackend::all_pass() };
+        let mut backend = MockBackend {
+            root_valid: false,
+            ..MockBackend::all_pass()
+        };
         let result = sapling_verify_update(&tx, &state, &mut backend, "test");
         assert!(matches!(result, Err(VerifyError::RootNotFound { .. })));
     }
@@ -327,16 +354,25 @@ mod tests {
     fn test_verify_check_output_failed() {
         let tx = decode_test_tx();
         let state = make_test_state();
-        let mut backend = MockBackend { check_output_ok: false, ..MockBackend::all_pass() };
+        let mut backend = MockBackend {
+            check_output_ok: false,
+            ..MockBackend::all_pass()
+        };
         let result = sapling_verify_update(&tx, &state, &mut backend, "test");
-        assert!(matches!(result, Err(VerifyError::CheckOutputFailed { output_idx: 0 })));
+        assert!(matches!(
+            result,
+            Err(VerifyError::CheckOutputFailed { output_idx: 0 })
+        ));
     }
 
     #[test]
     fn test_verify_final_check_failed() {
         let tx = decode_test_tx();
         let state = make_test_state();
-        let mut backend = MockBackend { final_check_ok: false, ..MockBackend::all_pass() };
+        let mut backend = MockBackend {
+            final_check_ok: false,
+            ..MockBackend::all_pass()
+        };
         let result = sapling_verify_update(&tx, &state, &mut backend, "test");
         assert!(matches!(result, Err(VerifyError::FinalCheckFailed { .. })));
     }
@@ -373,14 +409,16 @@ mod tests {
 
         // Different anti_replay → different hash
         let hash3 = super::hash_input(&input, "KT1OtherNetXother");
-        assert_ne!(hash1, hash3, "different anti_replay must produce different hash");
+        assert_ne!(
+            hash1, hash3,
+            "different anti_replay must produce different hash"
+        );
 
         // Verify against Python reference:
         // python3 -c "import hashlib; h=hashlib.blake2b(key=b'KT1TestNetXtest',digest_size=32); h.update(bytes([1]*32)); h.update(bytes([2]*32)); h.update(bytes([3]*32)); h.update(bytes([4]*192)); print(h.hexdigest())"
         let expected = {
-            let mut params = cryptoxide::hashing::blake2b::Context::<256>::new_keyed(
-                anti_replay.as_bytes(),
-            );
+            let mut params =
+                cryptoxide::hashing::blake2b::Context::<256>::new_keyed(anti_replay.as_bytes());
             let mut data = Vec::new();
             data.extend_from_slice(&[1u8; 32]);
             data.extend_from_slice(&[2u8; 32]);
@@ -391,7 +429,10 @@ mod tests {
             params.finalize_reset_at(&mut out);
             out
         };
-        assert_eq!(hash1, expected, "hash_input must match direct Blake2B computation");
+        assert_eq!(
+            hash1, expected,
+            "hash_input must match direct Blake2B computation"
+        );
     }
 
     #[test]
@@ -407,12 +448,30 @@ mod tests {
             fn reset_verification_ctx(&mut self) {
                 self.reset_count += 1;
             }
-            fn check_spend(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32],
-                _: &[u8; 32], _: &[u8; 32], _: &[u8; 64], _: &[u8]) -> bool { true }
-            fn check_output(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32], _: &[u8]) -> bool { true }
-            fn final_check(&self, _: i64, _: &[u8; 32], _: &[u8; 64]) -> bool { true }
-            fn root_mem(&self, _: i64, _: &[u8; 32]) -> bool { true }
-            fn nullifier_mem(&self, _: i64, _: &[u8; 32]) -> bool { false }
+            fn check_spend(
+                &mut self,
+                _: &[u8; 32],
+                _: &[u8; 32],
+                _: &[u8; 32],
+                _: &[u8; 32],
+                _: &[u8; 32],
+                _: &[u8; 64],
+                _: &[u8],
+            ) -> bool {
+                true
+            }
+            fn check_output(&mut self, _: &[u8; 32], _: &[u8; 32], _: &[u8; 32], _: &[u8]) -> bool {
+                true
+            }
+            fn final_check(&self, _: i64, _: &[u8; 32], _: &[u8; 64]) -> bool {
+                true
+            }
+            fn root_mem(&self, _: i64, _: &[u8; 32]) -> bool {
+                true
+            }
+            fn nullifier_mem(&self, _: i64, _: &[u8; 32]) -> bool {
+                false
+            }
         }
 
         let tx = decode_test_tx();
@@ -429,7 +488,10 @@ mod tests {
         let result2 = sapling_verify_update(&tx, &state2, &mut backend, "test");
         // This would fail without reset (final_check sees accumulated cv from both txs)
         assert!(result2.is_ok());
-        assert_eq!(backend.reset_count, 2, "reset_ctx should be called for each verify_update");
+        assert_eq!(
+            backend.reset_count, 2,
+            "reset_ctx should be called for each verify_update"
+        );
     }
 
     #[test]
@@ -449,7 +511,8 @@ mod tests {
 
         // Verify consistency
         assert_eq!(
-            chain_id.to_base58_check(), "NetXnHfVqm9iesp",
+            chain_id.to_base58_check(),
+            "NetXnHfVqm9iesp",
             "ChainId([af,18,64,d9]) should encode to NetXnHfVqm9iesp"
         );
     }

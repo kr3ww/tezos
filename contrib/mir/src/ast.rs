@@ -13,10 +13,10 @@ pub mod micheline;
 pub mod michelson_address;
 pub mod michelson_lambda;
 pub mod michelson_list;
-pub mod sapling;
 pub mod michelson_operation;
 pub mod or;
 pub mod overloads;
+pub mod sapling;
 
 pub use micheline::Micheline;
 use num_bigint::{BigInt, BigUint};
@@ -146,9 +146,23 @@ impl Type {
     pub fn size_for_gas(&self) -> usize {
         use Type::*;
         match self {
-            Nat | Int | Bool | Mutez | String | Unit | Never | Operation | Address | ChainId
-            | Bytes | Key | Signature | KeyHash | Timestamp
-            | SaplingState(_) | SaplingTransaction(_) => 1,
+            Nat
+            | Int
+            | Bool
+            | Mutez
+            | String
+            | Unit
+            | Never
+            | Operation
+            | Address
+            | ChainId
+            | Bytes
+            | Key
+            | Signature
+            | KeyHash
+            | Timestamp
+            | SaplingState(_)
+            | SaplingTransaction(_) => 1,
 
             #[cfg(feature = "bls")]
             Bls12381Fr | Bls12381G1 | Bls12381G2 => 1,
@@ -269,8 +283,16 @@ impl<'a> IntoMicheline<'a> for &'_ Type {
             Bls12381G1 => Micheline::prim0(Prim::bls12_381_g1),
             #[cfg(feature = "bls")]
             Bls12381G2 => Micheline::prim0(Prim::bls12_381_g2),
-            SaplingState(ms) => Micheline::prim1(arena, Prim::sapling_state, Micheline::Int((*ms as i64).into())),
-            SaplingTransaction(ms) => Micheline::prim1(arena, Prim::sapling_transaction, Micheline::Int((*ms as i64).into())),
+            SaplingState(ms) => Micheline::prim1(
+                arena,
+                Prim::sapling_state,
+                Micheline::Int((*ms as i64).into()),
+            ),
+            SaplingTransaction(ms) => Micheline::prim1(
+                arena,
+                Prim::sapling_transaction,
+                Micheline::Int((*ms as i64).into()),
+            ),
 
             Option(x) => Micheline::prim1(
                 arena,
@@ -457,7 +479,7 @@ impl<'a> IntoMicheline<'a> for TypedValue<'a> {
             TV::SaplingTransaction(_) => {
                 // Sapling transactions are opaque — shouldn't be serialized back
                 V::Seq(&[])
-            },
+            }
             TV::Operation(operation_info) => match operation_info.operation {
                 Operation::TransferTokens(tt) => Micheline::prim3(
                     arena,
