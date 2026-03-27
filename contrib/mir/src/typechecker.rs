@@ -8,7 +8,6 @@
 use chrono::prelude::DateTime;
 use num_bigint::{BigInt, BigUint, TryFromBigIntError};
 use num_traits::{Signed, Zero};
-use regex::Regex;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
@@ -33,7 +32,6 @@ use crate::bls;
 use crate::context::TypecheckingCtx;
 use crate::gas::OutOfGas;
 use crate::gas::{self, tc_cost, CompareError, Gas};
-use crate::irrefutable_match::irrefutable_match;
 use crate::lexer::Prim;
 use crate::stack::*;
 
@@ -170,7 +168,7 @@ pub enum TcError {
     /// View instructions must be a sequence
     #[error("{0} instructions are not a sequence")]
     NonSeqViewInstrs(String),
-    /// Internal invariant violation.
+    /// Internal invariant violation. This should be unreachable for valid Micheline.
     #[error("internal typechecker error: {0}")]
     InternalError(String),
 }
@@ -270,8 +268,19 @@ pub struct TypesNotEqual(Type, Type);
 
 /// Check that name is a valid view name
 pub fn check_view_name(name: &str) -> Result<(), TcError> {
-    let re = Regex::new(r"^[a-zA-Z0-9_.%@]*$").expect("view name regex should be valid");
-    if name.len() > 31 || !re.is_match(name) {
+    let is_valid = name.bytes().all(|b| {
+        matches!(
+            b,
+            b'a'..=b'z'
+                | b'A'..=b'Z'
+                | b'0'..=b'9'
+                | b'_'
+                | b'.'
+                | b'%'
+                | b'@'
+        )
+    });
+    if name.len() > 31 || !is_valid {
         return Err(TcError::InvalidViewName(name.to_owned()));
     };
     Ok(())
@@ -667,8 +676,12 @@ fn parse_ty_with_entrypoints<'a>(
     };
 
     if let Option::Some(eps) = entrypoints {
-        // we just ensured it's an application of some type primitive
-        irrefutable_match!(ty; App, _prim, _args, anns);
+        // We just ensured it's an application of some type primitive.
+        let Micheline::App(_, _, anns) = ty else {
+            return Err(TcError::InternalError(format!(
+                "expected Micheline::App, got {ty:?}"
+            )));
+        };
         if let Option::Some(field_ann) = anns.get_single_field_ann()? {
             // NB: field annotations may be longer than entrypoints; however
             // it's not an error to have an overly-long field annotation, it
@@ -782,12 +795,57 @@ pub(crate) fn typecheck_instruction<'a>(
     // `pop!(T::Bar, x, y, z)` is roughly equivalent to `let T::Bar(x, y, z) =
     // pop!() else {panic!()}` but with a clear error message.
     macro_rules! pop {
-        ($($args:tt)*) => {
-            irrefutable_match!(
-                stack.pop().expect("pop from empty stack!");
-                $($args)*
-                )
-        };
+        () => {{
+            stack.pop().ok_or_else(|| {
+                TcError::InternalError("attempted to pop from an empty type stack".to_owned())
+            })?
+        }};
+        ($p:path) => {{
+            let v = pop!();
+            match v {
+                #[allow(unused_parens)]
+                $p(i) => i,
+                other => {
+                    return Err(TcError::InternalError(format!(
+                        "type mismatch: expected {}, got {other:?}",
+                        stringify!($p(_))
+                    )))
+                }
+            }
+        }};
+        ($p:path, $( $a:ident ),+) => {{
+            let v = pop!();
+            #[allow(unused_parens)]
+            let ($($a),*) = match v {
+                $p($($a),*) => ($($a),*),
+                other => {
+                    return Err(TcError::InternalError(format!(
+                        "type mismatch: expected {}, got {other:?}",
+                        stringify!($p($($a),*))
+                    )))
+                }
+            };
+        }};
+    }
+
+    macro_rules! stack_get {
+        ($idx:expr) => {{
+            let idx = $idx;
+            stack.get(idx).ok_or_else(|| {
+                TcError::InternalError(format!(
+                    "type stack too short: attempted to access index {idx}, len {}",
+                    stack.len()
+                ))
+            })?
+        }};
+    }
+
+    macro_rules! stack_top_mut {
+        () => {{
+            stack.get_mut(0).ok_or_else(|| {
+                TcError::InternalError("type stack unexpectedly empty".to_owned())
+            })?
+        }};
     }
 
     // Error handling when stack isn't matched for an instruction. Two forms:
