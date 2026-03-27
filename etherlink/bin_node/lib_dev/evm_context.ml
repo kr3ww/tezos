@@ -2994,6 +2994,22 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
       (Evm_state.read evm_state)
       ~full_transaction_object:true
   in
+  (* If the Tezos runtime is active, also fetch the current Tezos block so it
+     can be stored alongside the EVM block in the SQLite store. *)
+  let* tez_block =
+    let* runtimes = Evm_state.tezosx_runtimes evm_state in
+    if List.mem ~equal:( = ) Tezosx.Tezos runtimes then
+      let* tez_block_opt =
+        Evm_state.retrieve_block_at_root
+          ~chain_family:Michelson
+          ~root:Durable_storage_path.tezosx_tezos_blocks_root
+          evm_state
+      in
+      match tez_block_opt with
+      | Some (L2_types.Tez block) -> return_some block
+      | _ -> return_none
+    else return_none
+  in
   (* Init the store *)
   let* store =
     Evm_store.init ~chain_family:L2_types.EVM ~data_dir ~perm:Read_write ()
@@ -3003,7 +3019,7 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
       use store @@ fun conn ->
       Context_hashes.store conn (Qty current_blueprint_number) checkpoint)
   in
-  Evm_store.(use store @@ fun conn -> Blocks.store conn block)
+  Evm_store.(use store @@ fun conn -> Blocks.store ?tez_block conn block)
 
 let reset = State.reset
 
