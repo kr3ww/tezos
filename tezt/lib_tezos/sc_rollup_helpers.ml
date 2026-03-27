@@ -84,7 +84,7 @@ module Installer_kernel_config = struct
   to: %s
 |} hash to_
     | Set {value; to_} -> sf {|- set:
-    value: %s
+    value: "%s"
     to: %s
 |} value to_
 
