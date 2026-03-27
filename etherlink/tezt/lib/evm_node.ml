@@ -182,8 +182,8 @@ let make_kernel_setup ?kernel ?l2_chain_ids ?max_delayed_inbox_blueprint_length
     ?michelson_to_evm_gas_multiplier ?da_fee_per_byte ?delayed_inbox_timeout
     ?delayed_inbox_min_levels ?sequencer_pool_address ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?set_account_code ?enable_fa_bridge ?enable_address_indexing ?enable_revm ?enable_dal ?dal_slots
-    ?dal_publishers_whitelist ?disable_legacy_dal_signals
+    ?set_account_code ?enable_fa_bridge ?enable_address_indexing ?enable_revm
+    ?enable_dal ?dal_slots ?dal_publishers_whitelist ?disable_legacy_dal_signals
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?enable_multichain
     ?evm_version ?with_runtimes ?michelson_runtime_chain_id () =
   let tez_bootstrap_accounts =

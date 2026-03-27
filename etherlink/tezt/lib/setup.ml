@@ -283,10 +283,9 @@ let setup_kernel_singlechain ~l1_contracts ?max_delayed_inbox_blueprint_length
     ?da_fee_per_byte ?minimum_base_fee_per_gas ?michelson_to_evm_gas_multiplier
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_address_indexing
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ~enable_dal ?dal_slots
-    ?dal_publishers_whitelist ?evm_version ?with_runtimes ~sequencer
-    ~preimages_dir ~kernel protocol () =
+    ?enable_address_indexing ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ~enable_dal ?dal_slots ?dal_publishers_whitelist ?evm_version ?with_runtimes
+    ~sequencer ~preimages_dir ~kernel protocol () =
   let output_config = Temp.file "config.yaml" in
   let tez_bootstrap_accounts =
     (* Tezos bootstrap accounts are only relevant if the runtime is activated *)
@@ -437,9 +436,9 @@ let setup_kernel_multichain ~(l2_setups : Evm_node.l2_setup list) ~l1_contracts
     ?max_delayed_inbox_blueprint_length ?kernel_compat ?delayed_inbox_timeout
     ?delayed_inbox_min_levels ?maximum_allowed_ticks
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_address_indexing
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ~enable_dal ?dal_slots
-    ~sequencer ~preimages_dir ?evm_version ~kernel ~client protocol () =
+    ?enable_address_indexing ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ~enable_dal ?dal_slots ~sequencer ~preimages_dir ?evm_version ~kernel
+    ~client protocol () =
   let l2_chain_ids = List.map (fun l2 -> l2.Evm_node.l2_chain_id) l2_setups in
   let* l2_configs =
     Lwt_list.map_s (fun s -> generate_l2_kernel_config s client) l2_setups
@@ -541,8 +540,8 @@ let setup_kernel ~enable_multichain ~l2_chains ~l1_contracts
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?maximum_allowed_ticks
     ~enable_dal ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?dal_slots
     ?dal_publishers_whitelist ?max_blueprint_lookahead_in_seconds
-    ?enable_fa_bridge ?enable_address_indexing ~preimages_dir ~kernel ?evm_version ?with_runtimes ~client
-    protocol () =
+    ?enable_fa_bridge ?enable_address_indexing ~preimages_dir ~kernel
+    ?evm_version ?with_runtimes ~client protocol () =
   if not enable_multichain then (
     assert (List.length l2_chains = 1) ;
     let chain_config : Evm_node.l2_setup = List.hd l2_chains in
@@ -613,8 +612,7 @@ let setup_sequencer_internal ?max_delayed_inbox_blueprint_length
     ?(additional_sequencer_keys = []) ?(kernel = Kernel.Latest) ?evm_version
     ?preimages_dir ?maximum_allowed_ticks ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?enable_address_indexing ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal
-    ?(drop_duplicate_when_injection = true)
+    ?enable_fast_fa_withdrawal ?(drop_duplicate_when_injection = true)
     ?(blueprints_publisher_order_enabled = true) ?rollup_history_mode
     ~enable_dal ?dal_slots ?dal_publishers_whitelist ~enable_multichain
     ~l2_chains ?rpc_server ?websockets ?history_mode ?spawn_rpc
@@ -863,8 +861,7 @@ let setup_sequencer ?max_delayed_inbox_blueprint_length ?next_wasm_runtime
     ?da_fee ?minimum_base_fee_per_gas ?michelson_to_evm_gas_multiplier
     ?preimages_dir ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_address_indexing
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?enable_address_indexing ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
     ?drop_duplicate_when_injection ?blueprints_publisher_order_enabled
     ?rollup_history_mode ~enable_dal ?dal_slots ~enable_multichain ?rpc_server
     ?websockets ?history_mode ?spawn_rpc ?periodic_snapshot_path ?signatory
@@ -948,9 +945,8 @@ let register_multichain_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?minimum_base_fee_per_gas ?michelson_to_evm_gas_multiplier ?preimages_dir
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_address_indexing
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
-    ?challenge_window ?(uses = uses) ?(additional_uses = [])
+    ?enable_address_indexing ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?commitment_period ?challenge_window ?(uses = uses) ?(additional_uses = [])
     ?rollup_history_mode ~enable_dal
     ?(dal_slots = if enable_dal then Some [0; 1; 2; 3] else None)
     ?dal_publishers_whitelist ~enable_multichain ~l2_setups ?rpc_server
@@ -1079,13 +1075,13 @@ let register_test ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?minimum_base_fee_per_gas ?michelson_to_evm_gas_multiplier ?preimages_dir
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_address_indexing
-    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?commitment_period
-    ?challenge_window ?uses ?additional_uses ?rollup_history_mode ~enable_dal
-    ?dal_slots ?dal_publishers_whitelist ~enable_multichain ?rpc_server
-    ?websockets ?history_mode ?tx_queue ?spawn_rpc ?periodic_snapshot_path
-    ?signatory ?l2_setups ?sequencer_sunset_sec ?with_runtimes
-    ?instant_confirmations body ~title ~tags protocols =
+    ?enable_address_indexing ?enable_fast_withdrawal ?enable_fast_fa_withdrawal
+    ?commitment_period ?challenge_window ?uses ?additional_uses
+    ?rollup_history_mode ~enable_dal ?dal_slots ?dal_publishers_whitelist
+    ~enable_multichain ?rpc_server ?websockets ?history_mode ?tx_queue
+    ?spawn_rpc ?periodic_snapshot_path ?signatory ?l2_setups
+    ?sequencer_sunset_sec ?with_runtimes ?instant_confirmations body ~title
+    ~tags protocols =
   let body sequencer_setup =
     body (multichain_setup_to_single ~setup:sequencer_setup)
   in
@@ -1159,12 +1155,11 @@ let register_test_for_kernels ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?minimum_base_fee_per_gas ?preimages_dir ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
     ?enable_fa_bridge ?enable_address_indexing ?rollup_history_mode
-    ?commitment_period ?challenge_window
-    ?additional_uses ~enable_dal ?dal_slots ?dal_publishers_whitelist
-    ~enable_multichain ?rpc_server ?websockets ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?history_mode ?tx_queue ?spawn_rpc
-    ?periodic_snapshot_path ?signatory ?l2_setups ?sequencer_sunset_sec
-    ?instant_confirmations ~title ~tags body protocols =
+    ?commitment_period ?challenge_window ?additional_uses ~enable_dal ?dal_slots
+    ?dal_publishers_whitelist ~enable_multichain ?rpc_server ?websockets
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode ?tx_queue
+    ?spawn_rpc ?periodic_snapshot_path ?signatory ?l2_setups
+    ?sequencer_sunset_sec ?instant_confirmations ~title ~tags body protocols =
   List.iter
     (fun kernel ->
       register_test
@@ -1253,9 +1248,9 @@ let register_all ~__FILE__ ?max_delayed_inbox_blueprint_length
     ?minimum_base_fee_per_gas ?michelson_to_evm_gas_multiplier ?preimages_dir
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?enable_fa_bridge
-    ?enable_address_indexing ?rollup_history_mode
-    ?commitment_period ?challenge_window ?additional_uses ?rpc_server
-    ?websockets ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
+    ?enable_address_indexing ?rollup_history_mode ?commitment_period
+    ?challenge_window ?additional_uses ?rpc_server ?websockets
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?history_mode
     ?(use_dal = default_dal_registration)
     ?(use_multichain = default_multichain_registration) ?tx_queue ?spawn_rpc
     ?periodic_snapshot_path ?signatory ?l2_setups ?sequencer_sunset_sec

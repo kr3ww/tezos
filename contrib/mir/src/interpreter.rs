@@ -7579,9 +7579,7 @@ mod interpreter_tests {
         fn index_gas_exact() {
             let mut ctx = Ctx::default();
             ctx.gas = Gas::new(interpret_cost::INDEX_ADDRESS + interpret_cost::INDEX_ADDRESS_ALLOC);
-            ctx.gas = Gas::new(
-                interpret_cost::INDEX_ADDRESS + interpret_cost::INDEX_ADDRESS_ALLOC,
-            );
+            ctx.gas = Gas::new(interpret_cost::INDEX_ADDRESS + interpret_cost::INDEX_ADDRESS_ALLOC);
             let mut s = stk![V::Address(tz1())];
             assert!(interpret_one(&IndexAddress, &mut ctx, &mut s).is_ok());
         }

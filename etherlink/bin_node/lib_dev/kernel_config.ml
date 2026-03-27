@@ -360,13 +360,12 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?sequencer_pool_address
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?remove_whitelist ?enable_fa_bridge
-    ?enable_address_indexing
-    ?enable_revm ?enable_dal ?dal_slots ?dal_publishers_whitelist
-    ?disable_legacy_dal_signals ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?enable_multichain ?set_account_code
-    ?max_delayed_inbox_blueprint_length ?evm_version ?(with_runtimes = [])
-    ?tez_bootstrap_accounts ~tez_bootstrap_balance ?tez_bootstrap_contracts
-    ~output () =
+    ?enable_address_indexing ?enable_revm ?enable_dal ?dal_slots
+    ?dal_publishers_whitelist ?disable_legacy_dal_signals
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?enable_multichain
+    ?set_account_code ?max_delayed_inbox_blueprint_length ?evm_version
+    ?(with_runtimes = []) ?tez_bootstrap_accounts ~tez_bootstrap_balance
+    ?tez_bootstrap_contracts ~output () =
   let eth_bootstrap_accounts =
     let open Ethereum_types in
     match eth_bootstrap_accounts with
@@ -517,9 +516,7 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
     @ set_first_big_map_id @ set_account_code
     @ make_instr remove_whitelist
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_fa_bridge
-    @ make_instr
-        ~path_prefix:["evm"; "feature_flags"]
-        enable_address_indexing
+    @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_address_indexing
     @ make_instr
         ~path_prefix:["evm"; "world_state"; "feature_flags"]
         enable_revm
