@@ -3053,6 +3053,282 @@ let test_kernel_upgrade_via_kernel_security_governance =
   in
   unit
 
+(* The test follows the steps below.
+   1. Start an EVM-only instance of Tezos X (i.e. no additional runtime) and
+      produce a few blocks in order to simulate the activation of the Michelson
+      runtime on an already running Tezos X instance.
+   2. Prepare a kernel installer that sets the Micheson runtime sunrise timestamp
+      a bit in the future.
+   3. Upgrade the kernel through governance.
+   4. Produce blocks until activation is triggered.
+   5. Start an EVM node so that it takes into account the activated Michelson
+      runtime.
+   6. Produce more blocks so that the Michelson runtime produces some too.
+   7. Check three blocks:
+      * after activation: it should exist;
+      * before activation: it shouldn't exist;
+      * at the activation level: it should exist with the predecessor = hash. *)
+let test_sunrise_activates_michelson_runtime =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["tezosx"; "sunrise"; "michelson_runtime"]
+    ~uses:(fun _protocol ->
+      [
+        Constant.octez_smart_rollup_node;
+        Constant.octez_evm_node;
+        Constant.smart_rollup_installer;
+        Constant.WASM.evm_kernel;
+      ])
+    ~title:"Sunrise activates Michelson runtime"
+  @@ fun protocol ->
+  let admin = Constant.bootstrap1 in
+  let setup_mode =
+    Setup_sequencer
+      {
+        return_sequencer = true;
+        time_between_blocks = Some Nothing;
+        sequencer = admin;
+        max_blueprints_ahead = None;
+        genesis_timestamp = None;
+      }
+  in
+  let* common_setup, mode =
+    setup_evm_kernel
+      ~with_administrator:true
+      ~admin:(Some admin)
+      ~setup_mode
+      protocol
+  in
+  let {
+    client;
+    sc_rollup_node;
+    sc_rollup_address;
+    produce_block;
+    l1_contracts;
+    _;
+  } : common_setup =
+    common_setup
+  in
+  let l1_contracts = Option.get l1_contracts in
+  let evm_node =
+    match mode with Sequencer {evm_node} -> evm_node | Proxy -> assert false
+  in
+  (* Encode [n] as a little-endian int64 hex string (16 hex chars = 8 bytes),
+     matching the format expected by the installer [Set] instruction. *)
+  let int64_to_le_hex n =
+    let buf = Bytes.create 8 in
+    Bytes.set_int64_le buf 0 n ;
+    String.concat
+      ""
+      (List.init 8 (fun i ->
+           Printf.sprintf "%02x" (Char.code (Bytes.get buf i))))
+  in
+  (* 1. Start an EVM-only instance of Tezos X (i.e. no additional runtime) and
+        produce a few blocks in order to simulate the activation of the Michelson
+        runtime on an already running Tezos X instance. *)
+  (* Confirm genesis before sending the upgrade governance message.
+     Without this, the upgrade message could be processed by the rollup
+     before the genesis blueprint, causing the upgrade to trigger during
+     genesis block production. *)
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node () in
+  (* Produce a few EVM blocks before the upgrade to exercise the case where
+     the observer is initialised from a state that already has EVM blocks. *)
+  let* _ = produce_block () in
+  let* _ = produce_block () in
+  let* _ = produce_block () in
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node () in
+  (* Sample the wall-clock time now (after blocks 1-3 are confirmed) and set
+     the sunrise timestamp to [base_ts + 1000].  Block 4 will be produced via
+     [produce_block ()] to trigger the kernel upgrade on the sequencer; its
+     wall-clock timestamp is well below [base_ts + 1000] so it does not
+     accidentally trigger the sunrise activation.  Block 5 will be produced
+     with explicit timestamp [base_ts + 500] (before the sunrise timestamp,
+     no activation), and block 6 with [base_ts + 1500] (after the sunrise
+     timestamp, triggers activation). *)
+  let base_ts = Unix.gettimeofday () |> Int64.of_float in
+  let sunrise_ts = Int64.add base_ts 1000L in
+  let add_base_ts i =
+    (* Format [secs] (Unix timestamp) as an ISO-8601 string accepted by
+       [Rpc.produce_block ~timestamp]. *)
+    let int64_to_timestamp secs =
+      let tm = Unix.gmtime (Int64.to_float secs) in
+      Printf.sprintf
+        "%04d-%02d-%02dT%02d:%02d:%02dZ"
+        (1900 + tm.Unix.tm_year)
+        (1 + tm.Unix.tm_mon)
+        tm.Unix.tm_mday
+        tm.Unix.tm_hour
+        tm.Unix.tm_min
+        tm.Unix.tm_sec
+    in
+    int64_to_timestamp (Int64.add base_ts i)
+  in
+  (* 2. Prepare a kernel installer that sets the Micheson runtime sunrise
+        timestamp a bit in the future. *)
+  (* Prepare an installer that sets the Michelson runtime sunrise timestamp.
+     The installer runs the config instructions (Set sunrise_timestamp) and
+     then installs the EVM kernel.  We use [prepare_installer_kernel] which
+     produces the installer in a single step and returns the root hash
+     directly. *)
+  let preimages_dir = Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0" in
+  let config =
+    Sc_rollup_helpers.Installer_kernel_config.
+      [
+        Set
+          {
+            value = int64_to_le_hex sunrise_ts;
+            to_ = Tezosx_runtime.sunrise_timestamp Tezosx_runtime.Tezos;
+          };
+      ]
+  in
+  let installer_wasm_path = Temp.file "installer.wasm" in
+  let* _ =
+    Sc_rollup_helpers.prepare_installer_kernel_with_arbitrary_file
+      ~output:installer_wasm_path
+      ~preimages_dir
+      ~config:(`Config config)
+      (Uses.path Constant.WASM.evm_kernel)
+  in
+  let* {root_hash = installer_root_hash; _} =
+    Sc_rollup_helpers.prepare_installer_kernel_with_arbitrary_file
+      ~preimages_dir
+      installer_wasm_path
+  in
+  let* payload =
+    Evm_node.upgrade_payload
+      ~root_hash:installer_root_hash
+      ~activation_timestamp:"0"
+  in
+  (* 3. Upgrade the kernel through governance. *)
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:admin.public_key_hash
+      ~receiver:l1_contracts.kernel_governance
+      ~arg:(sf {|Pair "%s" 0x%s|} sc_rollup_address payload)
+      ~burn_cap:Tez.one
+      client
+  in
+  let* () =
+    repeat 3 (fun () ->
+        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+        unit)
+  in
+  (* Produce one block to activate the kernel upgrade on both the sequencer
+     and the rollup node, following the pattern in [gen_test_kernel_upgrade].
+     After [bake_until_sync] the installer has run and [sunrise_ts] is in
+     durable storage, ready for the subsequent timestamp-explicit blocks. *)
+  let* _ = produce_block () in
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node () in
+  (* Block 5 is produced with a timestamp below the sunrise threshold
+     (base_ts + 500 < base_ts + 1000): no activation yet.
+     Block 6 is produced with timestamp base_ts + 1500, which exceeds the
+     sunrise timestamp base_ts + 1000: the kernel activates the Michelson
+     runtime and writes sunrise_level = 6. *)
+  let* _ = Rpc.produce_block ~timestamp:(add_base_ts 500L) evm_node in
+  let* _ = Rpc.produce_block ~timestamp:(add_base_ts 1500L) evm_node in
+  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer:evm_node () in
+  (* Verify that the sunrise level was written to durable storage. *)
+  let* sunrise_level_value =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind
+         ~operation:Sc_rollup_rpc.Value
+         ~key:(Tezosx_runtime.sunrise_level Tezosx_runtime.Tezos)
+         ()
+  in
+  Check.((sunrise_level_value = Some "06000000") (option string))
+    ~error_msg:
+      "Michelson runtime sunrise level should be set after kernel upgrade" ;
+  (* Advance the rollup node's finalized pointer past block 6.
+     [init_from_rollup_node_data_dir] copies the state at the FINALIZED L2
+     block (rollup uses block_finality_time = 2, so the finalized block is
+     2 L1 levels behind the current head).  After [bake_until_sync] block 6
+     is *confirmed* but not yet *finalized*.  Baking 2 extra L1 blocks makes
+     the rollup advance its finalized pointer to block 6, so the observer
+     initialises from block 6's state (with the sunrise level set). *)
+  let* () =
+    repeat 2 (fun () ->
+        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+        unit)
+  in
+  (* 5. Start an EVM node so that it takes into account the activated Michelson
+        runtime. *)
+  (* Start a fresh observer initialised from the rollup node's current state.
+     Since sunrise_level is already set, the observer registers the /tezlink
+     endpoint and serves Tezos blocks at levels >= sunrise_level. *)
+  let observer =
+    Evm_node.create
+      ~node_setup:
+        (Evm_node.make_setup
+           ~preimages_dir:(Evm_node.preimages_dir evm_node)
+           ())
+      ~mode:
+        (Evm_node.Observer
+           {
+             rollup_node_endpoint = Some (Sc_rollup_node.endpoint sc_rollup_node);
+             evm_node_endpoint = Evm_node.endpoint evm_node;
+           })
+      ()
+  in
+  let* () = Process.check @@ Evm_node.spawn_init_config observer in
+  let* () = Evm_node.init_from_rollup_node_data_dir observer sc_rollup_node in
+  let* () = Evm_node.run ~end_test_on_failure:true observer in
+  let* () = Evm_node.wait_for_drift_monitor_ready observer in
+  (* 6. Produce more blocks so that the Michelson runtime produces some too. *)
+  (* Produce 3 EVM blocks on the sequencer while the observer catches up, then
+     wait until the observer has applied the last of those blocks. *)
+  let wait_applied = Evm_node.wait_for_blueprint_applied observer 9 in
+  let* _ = Rpc.produce_block ~timestamp:(add_base_ts 1600L) evm_node in
+  let* _ = Rpc.produce_block ~timestamp:(add_base_ts 1700L) evm_node in
+  let* _ = Rpc.produce_block ~timestamp:(add_base_ts 1800L) evm_node in
+  let* () = wait_applied in
+  (* 7. Check three blocks:
+        * after activation: it should exist;
+        * before activation: it shouldn't exist;
+        * at the activation level: it should exist with the predecessor = hash.
+  *)
+  let check_tezos_block level f_check =
+    let* header_str =
+      Curl.get_raw
+        ~name:(sf "curl#%s" (Evm_node.name observer))
+        (Evm_node.endpoint observer
+        ^ sf "/tezlink/chains/main/blocks/%s/header" level)
+      |> Runnable.run
+    in
+    let header = JSON.parse ~origin:"tezlink_block_header" header_str in
+    f_check header ;
+    unit
+  in
+  (* Check that a Tezos block has been produced after activation. *)
+  let* () =
+    check_tezos_block "head" @@ fun header ->
+    let head_level = JSON.(header |-> "level" |> as_int) in
+    Check.((head_level = 9) int)
+      ~error_msg:
+        "Expected Michelson runtime block level to be %R after the upgrade and \
+         3 blocks, got %L"
+  in
+  (* Check that a Tezos block has not been produced before activation. *)
+  let* () =
+    check_tezos_block "5" @@ fun header ->
+    let error_msg = JSON.(header |=> 0 |-> "msg" |> as_string) in
+    Check.((error_msg = "TezosX Tezos block 5 not found") string)
+      ~error_msg:
+        "Expected block error message to be %R before activation, got %L"
+  in
+  (* Check the activation block on Michelson runtime activation, i.e.
+     predecessor = own hash. *)
+  let* () =
+    check_tezos_block "6" @@ fun header ->
+    let hash = JSON.(header |-> "hash" |> as_string) in
+    let predecessor = JSON.(header |-> "predecessor" |> as_string) in
+    Check.((predecessor = hash) string)
+      ~error_msg:
+        "Expected predecessor in activation block to be own hash (%R), got %L"
+  in
+  unit
+
 let test_sequencer_and_kernel_upgrade_via_kernel_admin =
   Protocol.register_test
     ~__FILE__
@@ -6287,6 +6563,7 @@ let register_evm_node ~protocols =
   test_kernel_upgrade_version_change protocols ;
   test_kernel_upgrade_via_governance protocols ;
   test_kernel_upgrade_via_kernel_security_governance protocols ;
+  test_sunrise_activates_michelson_runtime protocols ;
   test_sequencer_and_kernel_upgrade_via_kernel_admin protocols ;
   test_rpc_sendRawTransaction protocols ;
   test_cannot_prepayed_with_delay_leads_to_no_injection protocols ;
