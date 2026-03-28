@@ -38,6 +38,12 @@ let michelson_runtime_chain_id read =
     Durable_storage_path.michelson_runtime_chain_id
     L2_types.Chain_id.decode_be
 
+let michelson_runtime_activation_level read =
+  inspect_durable_and_decode_opt
+    read
+    Durable_storage_path.michelson_runtime_sunrise_level
+    (fun bytes -> Helpers.decode_z_le bytes |> Z.to_int32)
+
 let l2_minimum_base_fee_per_gas read chain_id =
   inspect_durable_and_decode
     read

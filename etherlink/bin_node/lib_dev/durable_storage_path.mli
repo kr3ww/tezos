@@ -32,6 +32,8 @@ val chain_id : path
 
 val michelson_runtime_chain_id : path
 
+val michelson_runtime_sunrise_level : path
+
 val minimum_base_fee_per_gas : path
 
 val backlog : path
