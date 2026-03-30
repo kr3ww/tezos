@@ -127,6 +127,8 @@ module LAYER1 : sig
     fixed_random_seed : int option;
     octez_release : string option;
     auto_faketime : bool;
+    parameter_file : string option;
+    client_dir : string option;
   }
 
   val encoding : t Data_encoding.t

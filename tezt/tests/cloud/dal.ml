@@ -570,6 +570,7 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
                of a priority this is. *)
             Lwt.fail_with "URL snapshot not available for sandbox case"
         | No_snapshot -> Lwt.return "ghostnet"
+        | Sandbox -> Lwt.return "sandbox"
       in
       let* _filename =
         Yes_wallet.create_from_context

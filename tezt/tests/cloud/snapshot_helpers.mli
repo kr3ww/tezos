@@ -21,6 +21,7 @@ type t =
   | Local_file of string
   | Url of string
   | No_snapshot
+  | Sandbox
 
 (** Parse a raw snapshot CLI argument into a [Snapshot_helpers.t]. *)
 val parse_snapshot : string option -> t
@@ -59,12 +60,13 @@ val download_snapshot :
     - Returning a local Docker-embedded path
     - Copying a local file to the [~agent]
     - Downloading it from a remote URL provided in [snapshot]
-    - Fallback to [~network] snapshot service for [No_snapshot] *)
+    - Fallback to [~network] snapshot service for [No_snapshot]
+    - Raises for [Sandbox] (sandbox mode does not use snapshots) *)
 val ensure_snapshot :
   agent:Agent.t -> name:string -> network:Network.public -> t -> string Lwt.t
 
 (** Like [ensure_snapshot], but returns [None] for [No_snapshot]
-    cases instead of downloading. *)
+    and [Sandbox] cases instead of downloading. *)
 val ensure_snapshot_opt :
   agent:Agent.t -> name:string -> t -> string option Lwt.t
 

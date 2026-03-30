@@ -358,6 +358,8 @@ module LAYER1 = struct
     fixed_random_seed : int option;
     octez_release : string option;
     auto_faketime : bool;
+    parameter_file : string option;
+    client_dir : string option;
   }
 
   let encoding =
@@ -378,6 +380,8 @@ module LAYER1 = struct
              fixed_random_seed;
              octez_release;
              auto_faketime;
+             parameter_file;
+             client_dir;
            }
          ->
         ( ( stake,
@@ -390,7 +394,12 @@ module LAYER1 = struct
             migration,
             ppx_profiling_verbosity,
             ppx_profiling_backends ),
-          (signing_delay, fixed_random_seed, octez_release, auto_faketime) ))
+          ( signing_delay,
+            fixed_random_seed,
+            octez_release,
+            auto_faketime,
+            parameter_file,
+            client_dir ) ))
       (fun ( ( stake,
                network,
                snapshot,
@@ -401,7 +410,12 @@ module LAYER1 = struct
                migration,
                ppx_profiling_verbosity,
                ppx_profiling_backends ),
-             (signing_delay, fixed_random_seed, octez_release, auto_faketime) )
+             ( signing_delay,
+               fixed_random_seed,
+               octez_release,
+               auto_faketime,
+               parameter_file,
+               client_dir ) )
          ->
         {
           stake;
@@ -418,6 +432,8 @@ module LAYER1 = struct
           fixed_random_seed;
           octez_release;
           auto_faketime;
+          parameter_file;
+          client_dir;
         })
       (merge_objs
          (obj10
@@ -434,9 +450,11 @@ module LAYER1 = struct
                "ppx_profiling_backends"
                (list string)
                Default.ppx_profiling_backends))
-         (obj4
+         (obj6
             (opt "signing_delay" (tup2 float float))
             (opt "fixed_random_seed" int31)
             (opt "octez_release" string)
-            (dft "auto_faketime" bool Default.auto_faketime)))
+            (dft "auto_faketime" bool Default.auto_faketime)
+            (opt "parameter_file" string)
+            (opt "client_dir" string)))
 end

@@ -343,43 +343,88 @@ module Node = struct
       create the associated client,
       create the yes-wallet.
     *)
+  let init_node_from_genesis ~peers ~ppx_profiling_verbosity
+      ~ppx_profiling_backends ~network (_, node, name) =
+    toplog "Initializing an L1 node (sandbox/genesis): %s" name ;
+    let config =
+      Node_helpers.isolated_config
+        ~auto_synchronisation_threshold:true
+        ~auto_connections:true
+        ~no_bootstrap_peers:true
+        ~peers
+        ~network
+        ~delay:0
+    in
+    let* () = Node.config_init node config in
+    let arguments = Node_helpers.isolated_args ~private_mode:false peers in
+    let synchronisation_waiter =
+      Node.wait_for_synchronisation ~statuses:["synced"; "stuck"] node
+    in
+    let* () =
+      Node.Agent.run
+        ~ppx_profiling_verbosity
+        ~ppx_profiling_backends
+        node
+        arguments
+    in
+    let* () = wait_for_ready node in
+    synchronisation_waiter
+
   let init_node_with_wallet ?(delay = 0) ~accounts ~peers
       ~ppx_profiling_verbosity ~ppx_profiling_backends ~snapshot ~network
       ~migration_offset (agent, node, name) =
-    toplog "Initializing an L1 node (public network): %s" name ;
     let* () =
-      init_node_from_snapshot
-        ~delay
-        ~peers
-        ~ppx_profiling_verbosity
-        ~ppx_profiling_backends
-        ~snapshot
-        ~network
-        ~migration_offset
-        (agent, node, name)
+      match snapshot with
+      | Snapshot_helpers.Sandbox ->
+          init_node_from_genesis
+            ~peers
+            ~ppx_profiling_verbosity
+            ~ppx_profiling_backends
+            ~network
+            (agent, node, name)
+      | _ ->
+          init_node_from_snapshot
+            ~delay
+            ~peers
+            ~ppx_profiling_verbosity
+            ~ppx_profiling_backends
+            ~snapshot
+            ~network
+            ~migration_offset
+            (agent, node, name)
     in
     toplog "L1 node %s initialized" name ;
-    let* client =
-      (* [~local] is set to false since the client might be called from the localhost/orchestrator *)
-      client ~local:false ~node agent
-    in
-    let* yes_wallet = Node_helpers.yes_wallet agent in
+    let* client = client ~local:false ~node agent in
     let* () =
-      let client_import_pks =
-        Lwt_list.iter_s (fun (account : Account.key) ->
-            Client.import_public_key
-              ~force:true
-              ~alias:account.public_key_hash
-              ~public_key:account.public_key
-              client)
-      in
-      Lwt_list.iter_s
-        (fun account ->
-          let* () = client_import_pks account.consensus in
-          client_import_pks account.companion)
-        accounts
+      match snapshot with
+      | Snapshot_helpers.Sandbox ->
+          (* In sandbox mode, import baker secret keys directly *)
+          Lwt_list.iter_s
+            (fun (account : baker_account) ->
+              Client.import_secret_key
+                client
+                ~alias:account.delegate.alias
+                account.delegate.secret_key)
+            accounts
+      | _ ->
+          let* yes_wallet = Node_helpers.yes_wallet agent in
+          let* () =
+            let client_import_pks =
+              Lwt_list.iter_s (fun (account : Account.key) ->
+                  Client.import_public_key
+                    ~force:true
+                    ~alias:account.public_key_hash
+                    ~public_key:account.public_key
+                    client)
+            in
+            Lwt_list.iter_s
+              (fun account ->
+                let* () = client_import_pks account.consensus in
+                client_import_pks account.companion)
+              accounts
+          in
+          Yes_wallet.convert_wallet_inplace ~client yes_wallet
     in
-    let* () = Yes_wallet.convert_wallet_inplace ~client yes_wallet in
     Lwt.return client
 
   (** Prerequisite: the chain is running (i.e. bakers are baking blocks) *)
@@ -497,7 +542,11 @@ let init_baker_i i (configuration : Scenarios_configuration.LAYER1.t) cloud
     toplog "init_baker: Initialize agnostic baker" ;
     let name = name ^ "-agnostic-baker" in
     let open Signing_delay in
-    let env = yes_crypto_env in
+    let env =
+      match configuration.snapshot with
+      | Snapshot_helpers.Sandbox -> String_map.empty
+      | _ -> yes_crypto_env
+    in
     let env =
       match configuration.fixed_random_seed with
       | None ->
@@ -518,7 +567,14 @@ let init_baker_i i (configuration : Scenarios_configuration.LAYER1.t) cloud
       Agnostic_baker.Agent.init
         ~env
         ~name
-        ~delegates:(List.concat_map baking_keys accounts)
+        ~delegates:
+          (match configuration.snapshot with
+          | Snapshot_helpers.Sandbox ->
+              (* In sandbox mode, use delegate pkh directly (no consensus keys) *)
+              List.map
+                (fun (a : baker_account) -> a.delegate.public_key_hash)
+                accounts
+          | _ -> List.concat_map baking_keys accounts)
         ?dal_node_rpc_endpoint
         ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
         ~ppx_profiling_backends:configuration.ppx_profiling_backends
@@ -621,24 +677,125 @@ let init_stresstest_i i (configuration : Scenarios_configuration.LAYER1.t) ~pkh
   in
   Lwt.return {agent; node; client; accounts}
 
+let init_sandbox_bootstrap ~peers
+    ~(configuration : Scenarios_configuration.LAYER1.t) (_agent, node, name) =
+  toplog "init_sandbox_bootstrap: Starting sandbox from genesis for %s" name ;
+  let config =
+    Node_helpers.isolated_config
+      ~auto_synchronisation_threshold:false
+      ~auto_connections:true
+      ~no_bootstrap_peers:true
+      ~peers
+      ~network:configuration.network
+      ~delay:0
+  in
+  let* () = Node.config_init node config in
+  (* Sandbox mode uses real crypto — no yes-crypto needed *)
+  let* () =
+    Node.Agent.run
+      ~event_level:`Notice
+      ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
+      ~ppx_profiling_backends:configuration.ppx_profiling_backends
+      node
+      []
+  in
+  let* () = Node.wait_for_ready node in
+  let* client = Client.init ~endpoint:(Node node) () in
+  (* Generate baker accounts from stake weights *)
+  let stake_weights =
+    match configuration.stake with Auto -> [1] | Manual weights -> weights
+  in
+  let num_bakers = List.length stake_weights in
+  let* baker_keys =
+    Lwt_list.mapi_s
+      (fun i _ ->
+        Client.stresstest_gen_keys
+          ~alias_prefix:(Format.sprintf "baker-%d" i)
+          1
+          client)
+      stake_weights
+  in
+  let baker_keys = List.map (fun l -> List.hd l) baker_keys in
+  (* Compute balances from stake weights *)
+  let total_tez = 2_000_000_000_000L in
+  let sum_weights = List.fold_left (fun acc w -> acc + w) 0 stake_weights in
+  let bootstrap_accounts =
+    List.mapi
+      (fun i key ->
+        let weight = List.nth stake_weights i in
+        let balance =
+          Int64.div
+            (Int64.mul total_tez (Int64.of_int weight))
+            (Int64.of_int sum_weights)
+        in
+        ( key,
+          Some
+            {
+              Protocol.balance = Some balance;
+              consensus_key = None;
+              delegate = None;
+            } ))
+      baker_keys
+  in
+  (* Build parameter file *)
+  let* parameter_file =
+    match configuration.parameter_file with
+    | Some path ->
+        Protocol.write_parameter_file
+          ~overwrite_bootstrap_accounts:(Some bootstrap_accounts)
+          ~base:(Either.left path)
+          []
+    | None ->
+        Protocol.write_parameter_file
+          ~overwrite_bootstrap_accounts:(Some bootstrap_accounts)
+          ~base:(Either.right (Protocol.Alpha, Some Protocol.Constants_sandbox))
+          []
+  in
+  (* Activate protocol *)
+  let* () =
+    Client.activate_protocol_and_wait
+      ~timestamp:Client.Now
+      ~parameter_file
+      ~protocol:Protocol.Alpha
+      client
+  in
+  (* Build baker_accounts map *)
+  let baker_accounts =
+    List.fold_left
+      (fun acc (i, key) ->
+        let alias = Format.sprintf "baker-%d" i in
+        let account = {delegate = key; consensus = []; companion = []} in
+        String_map.add alias account acc)
+      String_map.empty
+      (List.mapi (fun i k -> (i, k)) baker_keys)
+  in
+  toplog
+    "init_sandbox_bootstrap: Protocol activated, %d bakers configured"
+    num_bakers ;
+  Lwt.return (client, baker_accounts, [])
+
 let init_network ~peers (configuration : Scenarios_configuration.LAYER1.t) cloud
     teztale ((agent, node, _) as resources) =
   toplog "init_network: Initializing the bootstrap node" ;
   let* client, delegates, rich_account =
-    Node.init_bootstrap_node
-      ?stresstest:configuration.stresstest
-      ?dal_node_producers:configuration.dal_node_producers
-      ~peers
-      ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
-      ~ppx_profiling_backends:configuration.ppx_profiling_backends
-      ~snapshot:configuration.snapshot
-      ~network:configuration.network
-      ~migration_offset:
-        (Option.map
-           (fun ({migration_offset; _} : Protocol_migration.t) ->
-             migration_offset)
-           configuration.migration)
-      resources
+    match configuration.snapshot with
+    | Snapshot_helpers.Sandbox ->
+        init_sandbox_bootstrap ~peers ~configuration resources
+    | _ ->
+        Node.init_bootstrap_node
+          ?stresstest:configuration.stresstest
+          ?dal_node_producers:configuration.dal_node_producers
+          ~peers
+          ~ppx_profiling_verbosity:configuration.ppx_profiling_verbosity
+          ~ppx_profiling_backends:configuration.ppx_profiling_backends
+          ~snapshot:configuration.snapshot
+          ~network:configuration.network
+          ~migration_offset:
+            (Option.map
+               (fun ({migration_offset; _} : Protocol_migration.t) ->
+                 migration_offset)
+               configuration.migration)
+          resources
   in
   let* dal_node =
     if configuration.without_dal then Lwt.return_none
@@ -996,6 +1153,41 @@ let init ~(configuration : Scenarios_configuration.LAYER1.t) cloud =
         add_prometheus_source ~node cloud agent (Agent.name agent))
       stresstesters
   in
+  let* () =
+    match configuration.client_dir with
+    | None -> Lwt.return_unit
+    | Some dir ->
+        toplog "Exporting client keys to %s" dir ;
+        let client_base_dir = Client.base_dir bootstrap.client in
+        let* () =
+          Lwt_unix.system (Format.sprintf "mkdir -p %s" dir)
+          |> Lwt.map (fun _ -> ())
+        in
+        let files = ["secret_keys"; "public_keys"; "public_key_hashs"] in
+        let* () =
+          Lwt_list.iter_s
+            (fun f ->
+              let src = Filename.concat client_base_dir f in
+              let dst = Filename.concat dir f in
+              Lwt_unix.system
+                (Format.sprintf "cp %s %s 2>/dev/null || true" src dst)
+              |> Lwt.map (fun _ -> ()))
+            files
+        in
+        (* Write endpoint config *)
+        let endpoint =
+          Format.sprintf "http://127.0.0.1:%d" (Node.rpc_port bootstrap.node)
+        in
+        let config_json =
+          Format.sprintf {|{ "endpoint": "%s", "web_port": 8080 }|} endpoint
+        in
+        let config_path = Filename.concat dir "config" in
+        let oc = open_out config_path in
+        output_string oc config_json ;
+        close_out oc ;
+        toplog "Client keys exported to %s (endpoint: %s)" dir endpoint ;
+        Lwt.return_unit
+  in
   Lwt.return {cloud; configuration; bootstrap; bakers; producers; stresstesters}
 
 type docker_image = Agent.Configuration.docker_image =
@@ -1131,6 +1323,10 @@ let local_snapshot =
                 ~url:(Network.snapshot_service @@ Network.to_public network)
                 ~name:"host"
                 ()
+          | Sandbox ->
+              Test.fail
+                "local_snapshot called with Sandbox — sandbox mode does not \
+                 use snapshots"
         in
         Hashtbl.add cache (snapshot, network) path ;
         Lwt.return path
@@ -1285,6 +1481,8 @@ let register (module Cli : Scenarios_cli.Layer1) =
       fixed_random_seed = Tezt.Cli.Options.seed;
       octez_release = Cli.octez_release;
       auto_faketime = Cli.auto_faketime;
+      parameter_file = Cli.parameter_file;
+      client_dir = Cli.client_dir;
     }
   in
   let with_dal_producers =
@@ -1429,7 +1627,11 @@ let register (module Cli : Scenarios_cli.Layer1) =
   let agents = Cloud.agents cloud in
   toplog "Created %d agents" (List.length agents) ;
   let* () =
-    if configuration.auto_faketime && Tezt_cloud_cli.faketime = None then
+    if
+      configuration.auto_faketime
+      && Tezt_cloud_cli.faketime = None
+      && configuration.snapshot <> Snapshot_helpers.Sandbox
+    then
       let* snapshot_timestamp =
         snapshot_timestamp
           ~network:configuration.network

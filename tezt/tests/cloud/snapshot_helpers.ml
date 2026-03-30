@@ -13,6 +13,7 @@ type t =
   | Local_file of string
   | Url of string
   | No_snapshot
+  | Sandbox
 
 (** Parse raw snapshot CLI option. *)
 let parse_snapshot =
@@ -27,6 +28,7 @@ let parse_snapshot =
   in
   function
   | None -> No_snapshot
+  | Some s when String.equal s "sandbox" -> Sandbox
   | Some s when Re.Str.(string_match (regexp "^https?://.+$") s 0) -> Url s
   | Some s when String.equal s "docker" ->
       (* This hardcoded path must be defined as the location path of the snapshot
@@ -40,6 +42,7 @@ let parse_snapshot =
 
 let to_string = function
   | No_snapshot -> "No_snapshot"
+  | Sandbox -> "Sandbox"
   | Docker_embedded path -> Format.sprintf "Docker_embedded: %s" path
   | Local_file path -> Format.sprintf "Local_file: %s" path
   | Url url -> Format.sprintf "Url: %s" url
@@ -72,6 +75,12 @@ let encoding =
         (obj1 (req "url" string))
         (function Url s -> Some s | _ -> None)
         (fun s -> Url s);
+      case
+        (Tag 4)
+        ~title:"Sandbox"
+        (constant "sandbox")
+        (function Sandbox -> Some () | _ -> None)
+        (fun () -> Sandbox);
     ]
 
 let get_snapshot_info_timestamp node snapshot_path =
@@ -139,11 +148,15 @@ let ensure_snapshot_opt ~agent ~name = function
   | Url url ->
       let* path = download_snapshot ~agent ~url ~name () in
       Lwt.return_some path
-  | No_snapshot -> Lwt.return_none
+  | No_snapshot | Sandbox -> Lwt.return_none
 
 let ensure_snapshot ~agent ~name ~network = function
   | No_snapshot ->
       download_snapshot ~agent ~url:(Network.snapshot_service network) ~name ()
+  | Sandbox ->
+      Test.fail
+        "ensure_snapshot called with Sandbox — sandbox mode does not use \
+         snapshots"
   | snapshot ->
       let* path = ensure_snapshot_opt ~agent ~name snapshot in
       Lwt.return @@ Option.get path

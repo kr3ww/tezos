@@ -872,6 +872,10 @@ module type Layer1 = sig
   val ppx_profiling_backends : string list
 
   val auto_faketime : bool
+
+  val parameter_file : string option
+
+  val client_dir : string option
 end
 
 module Layer1 () = struct
@@ -1106,6 +1110,44 @@ module Layer1 () = struct
       snapshot_typ
       ~from_config:(fun c -> c.snapshot)
       ()
+
+  let parameter_file =
+    let from_cli =
+      Clap.optional_string
+        ~section
+        ~long:"parameter-file"
+        ~placeholder:"<path>"
+        ~description:
+          "Path to a custom protocol parameter file. Used with --snapshot \
+           sandbox to activate the protocol with specific parameters."
+        ()
+    in
+    let from_config =
+      Option.fold
+        ~none:None
+        ~some:(fun (c : Scenarios_configuration.LAYER1.t) -> c.parameter_file)
+        config
+    in
+    Option.fold ~none:from_config ~some:Option.some from_cli
+
+  let client_dir =
+    let from_cli =
+      Clap.optional_string
+        ~section
+        ~long:"client-dir"
+        ~placeholder:"<path>"
+        ~description:
+          "Directory to export client keys and configuration to, enabling \
+           interaction with the sandbox via an external octez-client."
+        ()
+    in
+    let from_config =
+      Option.fold
+        ~none:None
+        ~some:(fun (c : Scenarios_configuration.LAYER1.t) -> c.client_dir)
+        config
+    in
+    Option.fold ~none:from_config ~some:Option.some from_cli
 
   let octez_release =
     let from_cli =
