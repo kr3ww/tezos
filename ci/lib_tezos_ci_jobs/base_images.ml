@@ -215,16 +215,14 @@ let jobs ?start_job ?(changeset = false) () =
     in
     (* if provided, add [start_job] to the dependencies. *)
     let dependencies =
-      match start_job with
-      | None -> dependencies
-      | Some job -> (
-          match dependencies with
-          | None -> Some (Dependent [Job job])
-          | Some (Dependent lst) -> Some (Dependent (Job job :: lst))
-          | Some (Staged _) ->
-              failwith
+      match start_job, dependencies with
+      | _, Some (Staged _) ->  failwith
                 "Only job dependencies in base_image jobs. Stage dependencies \
-                 are not allowed.")
+                 are not allowed."
+      | None, None -> Some (Dependent [])
+      | None, Some dependencies -> Some dependencies
+      | Some job, None -> Some (Dependent [Job job])
+      | Some job, Some (Dependent lst) -> Some (Dependent (Job job :: lst))
     in
     (* cf. [scripts/ci/build-base-images.sh] for more details on the coupling between $PLATFORM and $TAGS *)
     let platform, tags =
