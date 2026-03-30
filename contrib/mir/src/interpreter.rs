@@ -25,8 +25,9 @@ use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
 use crate::context::{CtxTrait, TypecheckingCtx};
-use crate::gas::{interpret_cost, OutOfGas};
+use crate::gas::{interpret_cost, CompareError, OutOfGas};
 use crate::interpreter::interpret_cost::SigCostError;
+#[cfg(test)]
 use crate::irrefutable_match::irrefutable_match;
 use crate::lexer::Prim;
 use crate::serializer::DecodeError;
@@ -57,12 +58,37 @@ pub enum InterpretError<'a> {
     /// An error occurred when working with `big_map` storage.
     #[error("lazy storage error: {0}")]
     LazyStorageError(#[from] LazyStorageError),
+    /// Error when encoding serialized data
+    #[error("encoding error: {0}")]
+    EncodeError(String),
     /// Error when decoding serialized data
     #[error(transparent)]
     DecodeError(#[from] DecodeError),
     /// Error when typechecking unserialized data
     #[error(transparent)]
     TcError(#[from] TcError),
+    /// Interpreter was invoked with a stack that is too short.
+    #[error("stack too short: expected at least {expected}, got {actual}")]
+    StackTooShort {
+        /// Minimum expected stack length.
+        expected: usize,
+        /// Actual stack length.
+        actual: usize,
+    },
+    /// Stack element had an unexpected type/shape.
+    #[error("type mismatch: expected {expected}, got {actual}")]
+    TypeMismatch {
+        /// Expected value kind.
+        expected: &'static str,
+        /// Actual value kind.
+        actual: &'static str,
+    },
+    /// Values were not comparable when a comparison was required.
+    #[error("comparison failed")]
+    ComparisonFailed,
+    /// Internal invariant violation. This should be unreachable for typechecked code.
+    #[error("internal interpreter error: {0}")]
+    InternalError(String),
 }
 
 impl<'a> From<SigCostError> for InterpretError<'a> {
@@ -71,6 +97,51 @@ impl<'a> From<SigCostError> for InterpretError<'a> {
             SigCostError::Crypto(err) => err.into(),
             SigCostError::OutOfGas(err) => err.into(),
         }
+    }
+}
+
+impl<'a> From<CompareError> for InterpretError<'a> {
+    fn from(e: CompareError) -> Self {
+        match e {
+            CompareError::OutOfGas(err) => err.into(),
+            CompareError::Incomparable => InterpretError::ComparisonFailed,
+        }
+    }
+}
+
+fn typed_value_kind(v: &TypedValue) -> &'static str {
+    use TypedValue as V;
+    match v {
+        V::Int(_) => "int",
+        V::Nat(_) => "nat",
+        V::Mutez(_) => "mutez",
+        V::Bool(_) => "bool",
+        V::String(_) => "string",
+        V::Unit => "unit",
+        V::Pair(_, _) => "pair",
+        V::Option(_) => "option",
+        V::List(_) => "list",
+        V::Set(_) => "set",
+        V::Map(_) => "map",
+        V::BigMap(_) => "big_map",
+        V::Or(_) => "or",
+        V::Address(_) => "address",
+        V::ChainId(_) => "chain_id",
+        V::Contract(_) => "contract",
+        V::Bytes(_) => "bytes",
+        V::Key(_) => "key",
+        V::Signature(_) => "signature",
+        V::Lambda(_) => "lambda",
+        V::KeyHash(_) => "key_hash",
+        V::Operation(_) => "operation",
+        V::Ticket(_) => "ticket",
+        V::Timestamp(_) => "timestamp",
+        #[cfg(feature = "bls")]
+        V::Bls12381Fr(_) => "bls12_381_fr",
+        #[cfg(feature = "bls")]
+        V::Bls12381G1(_) => "bls12_381_g1",
+        #[cfg(feature = "bls")]
+        V::Bls12381G2(_) => "bls12_381_g2",
     }
 }
 
@@ -119,41 +190,68 @@ impl<'a> ContractScript<'a> {
 
         use TypedValue as V;
 
-        // TODO: https://gitlab.com/tezos/tezos/-/issues/8061
-        // Handle errors instead of panicking.
-        let result = TypedValue::unwrap_rc(stack.pop().expect("empty execution stack"));
-        match result {
-            V::Pair(operation_list, storage) => {
-                let mut operation_list = TypedValue::unwrap_rc(operation_list);
-                let mut storage = TypedValue::unwrap_rc(storage);
-                // Handle storage big_maps (those big_maps are definitive and will be stored in the durable_storage)
-                let mut storage_big_maps = vec![];
-                storage.view_big_maps_mut(&mut storage_big_maps);
-                let lazy_storage = *ctx.lazy_storage();
-                dump_big_map_updates(
-                    lazy_storage,
-                    &started_with_map_ids,
-                    &mut storage_big_maps,
-                    false,
-                )?;
-                // Handle big_maps that appears in the operation list, those big_maps are temporary and it depends to
-                // the internal operation to determine what to do with it
-                let mut operations_big_maps = vec![];
-                operation_list.view_big_maps_mut(&mut operations_big_maps);
-                dump_big_map_updates(lazy_storage, &[], &mut operations_big_maps, true)?;
+        let actual = stack.len();
+        let result = stack
+            .pop()
+            .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+        let result = TypedValue::unwrap_rc(result);
 
-                match operation_list {
-                    V::List(vec) => Ok((
-                        vec.into_iter()
-                            .map(|x| *irrefutable_match!(TypedValue::unwrap_rc(x); V::Operation)),
-                        storage,
-                    )),
-                    v => panic!("expected `list operation`, got {v:?}"),
+        let (operation_list, storage) = match result {
+            V::Pair(operation_list, storage) => (operation_list, storage),
+            other => {
+                return Err(InterpretError::TypeMismatch {
+                    expected: "pair",
+                    actual: typed_value_kind(&other),
+                }
+                .into())
+            }
+        };
+
+        let mut operation_list = TypedValue::unwrap_rc(operation_list);
+        let mut storage = TypedValue::unwrap_rc(storage);
+
+        // Handle storage big_maps (those big_maps are definitive and will be stored in the durable_storage)
+        let mut storage_big_maps = vec![];
+        storage.view_big_maps_mut(&mut storage_big_maps);
+        let lazy_storage = *ctx.lazy_storage();
+        dump_big_map_updates(
+            lazy_storage,
+            &started_with_map_ids,
+            &mut storage_big_maps,
+            false,
+        )?;
+        // Handle big_maps that appears in the operation list, those big_maps are temporary and it depends to
+        // the internal operation to determine what to do with it
+        let mut operations_big_maps = vec![];
+        operation_list.view_big_maps_mut(&mut operations_big_maps);
+        dump_big_map_updates(lazy_storage, &[], &mut operations_big_maps, true)?;
+
+        let vec = match operation_list {
+            V::List(vec) => vec,
+            other => {
+                return Err(InterpretError::TypeMismatch {
+                    expected: "list",
+                    actual: typed_value_kind(&other),
+                }
+                .into())
+            }
+        };
+
+        let mut ops = Vec::with_capacity(vec.len());
+        for op in vec {
+            match TypedValue::unwrap_rc(op) {
+                V::Operation(op) => ops.push(*op),
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: "operation",
+                        actual: typed_value_kind(&other),
+                    }
+                    .into())
                 }
             }
-
-            v => panic!("expected `pair 'a 'b`, got {v:?}"),
         }
+
+        Ok((ops.into_iter(), storage))
     }
 
     /// Wrap the input in the entrypoint with the given name.
@@ -204,13 +302,7 @@ impl<'a> ContractScript<'a> {
 }
 
 impl<'a> Instruction<'a> {
-    /// Interpret the instruction with the given `Ctx` and input stack. Note the
-    /// interpreter assumes the instruction can execute on the provided stack,
-    /// otherwise this function will panic.
-    ///
-    /// # Panics
-    ///
-    /// When the instruction can't be executed on the provided stack.
+    /// Interpret the instruction with the given `Ctx` and input stack.
     pub fn interpret(
         &self,
         ctx: &mut impl CtxTrait<'a>,
@@ -234,13 +326,6 @@ fn interpret<'a>(
     Ok(())
 }
 
-#[track_caller]
-fn unreachable_state() -> ! {
-    // If the typechecking of the program being interpreted was successful and if this is reached
-    // during interpreting, then the typechecking should be broken, and needs to be fixed.
-    panic!("Unreachable state reached during interpreting, possibly broken typechecking!")
-}
-
 fn interpret_one<'a>(
     i: &Instruction<'a>,
     ctx: &mut impl CtxTrait<'a>,
@@ -251,8 +336,7 @@ fn interpret_one<'a>(
     use TypedValue as V;
 
     // helper to reduce boilerplate. Usage:
-    // `pop!()` force-pops the top elements from the stack (panics if nothing to
-    // pop), returning it
+    // `pop!()` force-pops the top elements from the stack, returning it.
     // `let x = pop!()` is roughly equivalent to `let x = stack.pop().unwrap()`
     // but with a clear error message
     // `pop!(T::Foo)` force-pops the stack and unwraps `T::Foo(x)`, returning
@@ -264,21 +348,64 @@ fn interpret_one<'a>(
     // `pop!(T::Bar, x, y, z)` is roughly equivalent to `let T::Bar(x, y, z) =
     // pop!() else {panic!()}` but with a clear error message.
     macro_rules! pop_rc {
-        ($($args:tt)*) => {
-            crate::irrefutable_match::irrefutable_match!(
-                stack.pop().unwrap_or_else(|| unreachable_state());
-                $($args)*
-                )
-        };
+        () => {{
+            let actual = stack.len();
+            stack
+                .pop()
+                .ok_or(InterpretError::StackTooShort { expected: 1, actual })?
+        }};
     }
 
     macro_rules! pop {
-        ($($args:tt)*) => {
-            crate::irrefutable_match::irrefutable_match!(
-                TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
-                $($args)*
-                )
+        () => {{
+            TypedValue::unwrap_rc(pop_rc!())
+        }};
+        ($p:path) => {{
+            let v = pop!();
+            match v {
+                #[allow(unused_parens)]
+                $p(i) => i,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: stringify!($p),
+                        actual: typed_value_kind(&other),
+                    })
+                }
+            }
+        }};
+        ($p:path, $( $a:ident ),+) => {
+            let v = pop!();
+            #[allow(unused_parens)]
+            let ($($a),*) = match v {
+                $p($($a),*) => ($($a),*),
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: stringify!($p),
+                        actual: typed_value_kind(&other),
+                    })
+                }
+            };
         };
+    }
+
+    macro_rules! top_mut {
+        ($p:path) => {{
+            let actual = stack.len();
+            let top_rc = stack
+                .get_mut(0)
+                .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+            let top = Rc::make_mut(top_rc);
+            match top {
+                #[allow(unused_parens)]
+                $p(i) => i,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: stringify!($p),
+                        actual: typed_value_kind(other),
+                    })
+                }
+            }
+        }};
     }
 
     match i {
@@ -641,7 +768,8 @@ fn interpret_one<'a>(
                 } else {
                     let (quotient, remainder) = Integer::div_rem(&x1, &x2);
                     stack.push(V::new_option(Some(V::new_pair(
-                        V::Nat(BigUint::try_from(quotient).unwrap()), // cannot fail because `x1` and `x2` are of Mutez type and thus non-negative
+                        // Cannot fail: x1 and x2 are Mutez, hence non-negative.
+                        V::Nat(BigUint::try_from(quotient).unwrap()),
                         V::Mutez(remainder),
                     ))));
                 }
@@ -661,19 +789,19 @@ fn interpret_one<'a>(
             #[cfg(feature = "bls")]
             overloads::Neg::Bls12381G1 => {
                 ctx.gas().consume(interpret_cost::NEG_G1)?;
-                let v = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bls12381G1).as_mut();
+                let v = top_mut!(V::Bls12381G1).as_mut();
                 *v = -(v as &bls::G1);
             }
             #[cfg(feature = "bls")]
             overloads::Neg::Bls12381G2 => {
                 ctx.gas().consume(interpret_cost::NEG_G2)?;
-                let v = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bls12381G2).as_mut();
+                let v = top_mut!(V::Bls12381G2).as_mut();
                 *v = -(v as &bls::G2);
             }
             #[cfg(feature = "bls")]
             overloads::Neg::Bls12381Fr => {
                 ctx.gas().consume(interpret_cost::NEG_FR)?;
-                let v = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bls12381Fr);
+                let v = top_mut!(V::Bls12381Fr);
                 *v = -(v as &bls::Fr);
             }
         },
@@ -686,7 +814,7 @@ fn interpret_one<'a>(
                     return Err(InterpretError::Overflow);
                 }
 
-                let o2_usize = o2.to_usize().unwrap();
+                let o2_usize = o2.to_usize().ok_or(InterpretError::Overflow)?;
                 ctx.gas().consume(interpret_cost::lsl_nat(&o1)?)?;
                 stack.push(V::Nat(o1.shl(o2_usize)));
             }
@@ -698,7 +826,7 @@ fn interpret_one<'a>(
                     return Err(InterpretError::Overflow);
                 }
 
-                let o2_usize = o2.to_usize().unwrap();
+                let o2_usize = o2.to_usize().ok_or(InterpretError::Overflow)?;
                 ctx.gas()
                     .consume(interpret_cost::lsl_bytes(&o1, &o2_usize)?)?;
 
@@ -733,7 +861,7 @@ fn interpret_one<'a>(
                     return Err(InterpretError::Overflow);
                 }
 
-                let o2_usize = o2.to_usize().unwrap();
+                let o2_usize = o2.to_usize().ok_or(InterpretError::Overflow)?;
                 ctx.gas().consume(interpret_cost::lsr_nat(&o1)?)?;
                 stack.push(V::Nat(o1.shr(o2_usize)));
             }
@@ -778,13 +906,13 @@ fn interpret_one<'a>(
         I::And(overload) => match overload {
             overloads::And::Bool => {
                 let o1 = pop!(V::Bool);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bool);
+                let o2 = top_mut!(V::Bool);
                 ctx.gas().consume(interpret_cost::AND_BOOL)?;
                 *o2 &= o1;
             }
             overloads::And::NatNat => {
                 let o1 = pop!(V::Nat);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Nat);
+                let o2 = top_mut!(V::Nat);
                 ctx.gas().consume(interpret_cost::and_num(&o1, o2)?)?;
                 *o2 &= o1;
             }
@@ -792,14 +920,13 @@ fn interpret_one<'a>(
                 let o1 = pop!(V::Int);
                 let o2 = pop!(V::Nat);
                 ctx.gas().consume(interpret_cost::and_num(&o1, &o2)?)?;
-                let res = BigUint::try_from(o1 & BigInt::from(o2))
-                    // safe, `neg` & `pos` = `pos`
-                    .unwrap();
+                // Cannot fail: AND of int with nat always yields a non-negative value.
+                let res = BigUint::try_from(o1 & BigInt::from(o2)).unwrap();
                 stack.push(V::Nat(res));
             }
             overloads::And::Bytes => {
                 let mut o1 = pop!(V::Bytes);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+                let o2 = top_mut!(V::Bytes);
                 ctx.gas().consume(interpret_cost::and_bytes(&o1, o2)?)?;
 
                 // The resulting vector length is the smallest length among the
@@ -816,19 +943,19 @@ fn interpret_one<'a>(
         I::Or(overload) => match overload {
             overloads::Or::Bool => {
                 let o1 = pop!(V::Bool);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bool);
+                let o2 = top_mut!(V::Bool);
                 ctx.gas().consume(interpret_cost::OR_BOOL)?;
                 *o2 |= o1;
             }
             overloads::Or::Nat => {
                 let o1 = pop!(V::Nat);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Nat);
+                let o2 = top_mut!(V::Nat);
                 ctx.gas().consume(interpret_cost::or_num(&o1, o2)?)?;
                 *o2 |= o1;
             }
             overloads::Or::Bytes => {
                 let mut o1 = pop!(V::Bytes);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+                let o2 = top_mut!(V::Bytes);
                 ctx.gas().consume(interpret_cost::or_bytes(&o1, o2)?)?;
 
                 // The resulting vector length is the largest length among the
@@ -845,19 +972,19 @@ fn interpret_one<'a>(
         I::Xor(overloads) => match overloads {
             overloads::Xor::Bool => {
                 let o1 = pop!(V::Bool);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bool);
+                let o2 = top_mut!(V::Bool);
                 ctx.gas().consume(interpret_cost::XOR_BOOL)?;
                 *o2 ^= o1;
             }
             overloads::Xor::Nat => {
                 let o1 = pop!(V::Nat);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Nat);
+                let o2 = top_mut!(V::Nat);
                 ctx.gas().consume(interpret_cost::xor_nat(&o1, o2)?)?;
                 *o2 ^= o1;
             }
             overloads::Xor::Bytes => {
                 let mut o1 = pop!(V::Bytes);
-                let o2 = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+                let o2 = top_mut!(V::Bytes);
 
                 // The resulting vector length is the largest length among the
                 // operands, so to reuse memory we put the largest vector to
@@ -872,7 +999,7 @@ fn interpret_one<'a>(
         },
         I::Not(overload) => match overload {
             overloads::Not::Bool => {
-                let o = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bool);
+                let o = top_mut!(V::Bool);
                 ctx.gas().consume(interpret_cost::NOT_BOOL)?;
                 *o = !*o;
             }
@@ -887,7 +1014,7 @@ fn interpret_one<'a>(
                 stack.push(V::Int(!BigInt::from(o)))
             }
             overloads::Not::Bytes => {
-                let o = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+                let o = top_mut!(V::Bytes);
                 ctx.gas().consume(interpret_cost::not_bytes(o)?)?;
                 for b in o.iter_mut() {
                     *b = !*b
@@ -897,26 +1024,57 @@ fn interpret_one<'a>(
         I::Dip(opt_height, nested) => {
             ctx.gas().consume(interpret_cost::dip(*opt_height)?)?;
             let protected_height: u16 = opt_height.unwrap_or(1);
-            let mut protected = stack.split_off(protected_height as usize);
+            let protected_height = protected_height as usize;
+            let actual = stack.len();
+            if actual < protected_height {
+                return Err(InterpretError::StackTooShort {
+                    expected: protected_height,
+                    actual,
+                });
+            }
+            let mut protected = stack.split_off(protected_height);
             interpret(nested, ctx, arena, stack)?;
             ctx.gas()
-                .consume(interpret_cost::undip(protected_height)?)?;
+                .consume(interpret_cost::undip(protected_height as u16)?)?;
             stack.append(&mut protected);
         }
         I::Drop(opt_height) => {
             ctx.gas().consume(interpret_cost::drop(*opt_height)?)?;
             let drop_height: usize = opt_height.unwrap_or(1) as usize;
+            let actual = stack.len();
+            if actual < drop_height {
+                return Err(InterpretError::StackTooShort {
+                    expected: drop_height,
+                    actual,
+                });
+            }
             stack.drop_top(drop_height);
         }
         I::Dup(opt_height) => {
             ctx.gas().consume(interpret_cost::dup(*opt_height)?)?;
             let dup_height: usize = opt_height.unwrap_or(1) as usize;
-            stack.push(stack[dup_height - 1].clone());
+            let actual = stack.len();
+            let v = stack
+                .get(dup_height - 1)
+                .cloned()
+                .ok_or(InterpretError::StackTooShort {
+                    expected: dup_height,
+                    actual,
+                })?;
+            stack.push(v);
         }
         I::Dig(dig_height) => {
             ctx.gas().consume(interpret_cost::dig(*dig_height)?)?;
             if *dig_height > 0 {
-                let e = stack.remove(*dig_height as usize);
+                let idx = *dig_height as usize;
+                let actual = stack.len();
+                if actual <= idx {
+                    return Err(InterpretError::StackTooShort {
+                        expected: idx + 1,
+                        actual,
+                    });
+                }
+                let e = stack.remove(idx);
                 stack.push(e);
             }
         }
@@ -924,7 +1082,15 @@ fn interpret_one<'a>(
             ctx.gas().consume(interpret_cost::dug(*dug_height)?)?;
             if *dug_height > 0 {
                 let e = pop_rc!();
-                stack.insert(*dug_height as usize, e);
+                let idx = *dug_height as usize;
+                let actual = stack.len();
+                if idx > actual {
+                    return Err(InterpretError::StackTooShort {
+                        expected: idx,
+                        actual,
+                    });
+                }
+                stack.insert(idx, e);
             }
         }
         I::Gt => {
@@ -977,7 +1143,7 @@ fn interpret_one<'a>(
         }
         I::IfCons(when_cons, when_nil) => {
             ctx.gas().consume(interpret_cost::IF_CONS)?;
-            let lst = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::List);
+            let lst = top_mut!(V::List);
             match lst.uncons() {
                 Some(x) => {
                     stack.push(x);
@@ -1162,13 +1328,24 @@ fn interpret_one<'a>(
         }
         I::Swap => {
             ctx.gas().consume(interpret_cost::SWAP)?;
+            let actual = stack.len();
+            if actual < 2 {
+                return Err(InterpretError::StackTooShort {
+                    expected: 2,
+                    actual,
+                });
+            }
             stack.swap(0, 1);
         }
         I::Failwith(ty) => {
             let x = pop!();
             return Err(InterpretError::FailedWith(ty.clone(), x));
         }
-        I::Never => unreachable_state(),
+        I::Never => {
+            return Err(InterpretError::InternalError(
+                "executed NEVER instruction".to_owned(),
+            ));
+        }
         I::Unit => {
             ctx.gas().consume(interpret_cost::UNIT)?;
             stack.push(V::Unit);
@@ -1191,11 +1368,18 @@ fn interpret_one<'a>(
         }
         I::PairN(n) => {
             ctx.gas().consume(interpret_cost::pair_n(*n as usize)?)?;
+            let n = *n as usize;
+            let actual = stack.len();
+            if actual < n {
+                return Err(InterpretError::StackTooShort { expected: n, actual });
+            }
             let res = stack
-                .drain_top(*n as usize)
+                .drain_top(n)
                 .rev()
                 .reduce(|acc, e| V::new_pair_rc(e, acc).into())
-                .unwrap();
+                .ok_or_else(|| {
+                    InterpretError::InternalError("PAIR 0 should have been rejected".to_owned())
+                })?;
             stack.push(res);
         }
         I::Unpair => {
@@ -1206,19 +1390,32 @@ fn interpret_one<'a>(
         }
         I::UnpairN(n) => {
             ctx.gas().consume(interpret_cost::unpair_n(*n as usize)?)?;
-            fn fill<'a>(n: u16, stack: &mut IStack<'a>, p: Rc<TypedValue<'a>>) {
-                if n == 0 {
-                    stack.push(p);
-                } else if let V::Pair(l, r) = p.as_ref() {
-                    fill(n - 1, stack, r.clone());
-                    stack.push(l.clone());
-                } else {
-                    unreachable_state();
+            if *n < 2 {
+                return Err(InterpretError::InternalError(format!(
+                    "UNPAIR {n} should have been rejected"
+                )));
+            }
+            let mut current = pop_rc!();
+            let mut lefts = Vec::with_capacity(*n as usize);
+            for _ in 0..(*n - 1) {
+                match current.as_ref() {
+                    V::Pair(l, r) => {
+                        lefts.push(l.clone());
+                        current = r.clone();
+                    }
+                    other => {
+                        return Err(InterpretError::TypeMismatch {
+                            expected: "pair",
+                            actual: typed_value_kind(other),
+                        })
+                    }
                 }
             }
-            let p = pop_rc!();
             stack.reserve(*n as usize);
-            fill(n - 1, stack, p);
+            stack.push(current);
+            for l in lefts.into_iter().rev() {
+                stack.push(l);
+            }
         }
         I::ISome => {
             ctx.gas().consume(interpret_cost::SOME)?;
@@ -1233,7 +1430,7 @@ fn interpret_one<'a>(
             let l = pop!();
             let r = pop!();
             ctx.gas().consume(interpret_cost::compare(&l, &r)?)?;
-            let cmp = l.partial_cmp(&r).expect("comparison failed") as i8;
+            let cmp = l.partial_cmp(&r).ok_or(InterpretError::ComparisonFailed)? as i8;
             stack.push(V::Int(cmp.into()));
         }
         I::Amount => {
@@ -1279,7 +1476,12 @@ fn interpret_one<'a>(
                 for val in &list {
                     let s = match val.as_ref() {
                         V::String(s) => s,
-                        _ => unreachable_state(),
+                        other => {
+                            return Err(InterpretError::TypeMismatch {
+                                expected: "string",
+                                actual: typed_value_kind(other),
+                            })
+                        }
                     };
                     total_len += s.len()
                 }
@@ -1290,7 +1492,12 @@ fn interpret_one<'a>(
                 for val in list {
                     let s = match val.as_ref() {
                         V::String(s) => s,
-                        _ => unreachable_state(),
+                        other => {
+                            return Err(InterpretError::TypeMismatch {
+                                expected: "string",
+                                actual: typed_value_kind(other),
+                            })
+                        }
                     };
                     result.push_str(s);
                 }
@@ -1305,7 +1512,12 @@ fn interpret_one<'a>(
                 for val in &list {
                     let bs = match val.as_ref() {
                         V::Bytes(bs) => bs,
-                        _ => unreachable_state(),
+                        other => {
+                            return Err(InterpretError::TypeMismatch {
+                                expected: "bytes",
+                                actual: typed_value_kind(other),
+                            })
+                        }
                     };
                     total_len += bs.len()
                 }
@@ -1316,7 +1528,12 @@ fn interpret_one<'a>(
                 for val in &list {
                     let bs = match val.as_ref() {
                         V::Bytes(bs) => bs,
-                        _ => unreachable_state(),
+                        other => {
+                            return Err(InterpretError::TypeMismatch {
+                                expected: "bytes",
+                                actual: typed_value_kind(other),
+                            })
+                        }
                     };
                     result.extend_from_slice(bs);
                 }
@@ -1385,15 +1602,23 @@ fn interpret_one<'a>(
         },
         I::GetN(n) => {
             ctx.gas().consume(interpret_cost::get_n(*n as usize)?)?;
-            let res = get_nth_field_ref(*n, Rc::make_mut(&mut stack[0]));
+            let actual = stack.len();
+            let top_rc = stack
+                .get_mut(0)
+                .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+            let field_val = {
+                let top = Rc::make_mut(top_rc);
+                let field_ref = get_nth_field_ref(*n, top)?;
+                std::mem::replace(field_ref, V::Unit)
+            };
             // this is a bit hacky, but borrow rules leave few other options
-            stack[0] = Rc::new(std::mem::replace(res, V::Unit));
+            *top_rc = Rc::new(field_val);
         }
         I::Update(overload) => match overload {
             overloads::Update::Set => {
                 let key = pop!();
                 let new_present = pop!(V::Bool);
-                let set = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Set);
+                let set = top_mut!(V::Set);
                 ctx.gas()
                     .consume(interpret_cost::set_update(&key, set.len())?)?;
                 if new_present {
@@ -1405,7 +1630,7 @@ fn interpret_one<'a>(
             overloads::Update::Map => {
                 let key = pop!();
                 let opt_new_val = pop!(V::Option);
-                let map = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Map);
+                let map = top_mut!(V::Map);
                 ctx.gas()
                     .consume(interpret_cost::map_update(&key, map.len())?)?;
                 match opt_new_val {
@@ -1416,7 +1641,7 @@ fn interpret_one<'a>(
             overloads::Update::BigMap => {
                 let key = pop!();
                 let opt_new_val = pop!(V::Option).map(TypedValue::unwrap_rc);
-                let map = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::BigMap);
+                let map = top_mut!(V::BigMap);
                 let len = map.len_for_gas();
                 // the protocol deliberately uses map costs for the overlay
                 ctx.gas().consume(interpret_cost::map_update(&key, len)?)?;
@@ -1427,7 +1652,7 @@ fn interpret_one<'a>(
             overloads::GetAndUpdate::Map => {
                 let key = pop!();
                 let opt_new_val = pop!(V::Option);
-                let map = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Map);
+                let map = top_mut!(V::Map);
                 ctx.gas()
                     .consume(interpret_cost::map_get_and_update(&key, map.len())?)?;
                 let opt_old_val = match opt_new_val {
@@ -1440,7 +1665,7 @@ fn interpret_one<'a>(
             overloads::GetAndUpdate::BigMap => {
                 let key = pop!();
                 let opt_new_val = pop!(V::Option).map(TypedValue::unwrap_rc);
-                let map = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::BigMap);
+                let map = top_mut!(V::BigMap);
                 let len = map.len_for_gas();
                 // the protocol deliberately uses map costs for the overlay
                 ctx.gas()
@@ -1470,7 +1695,12 @@ fn interpret_one<'a>(
         I::UpdateN(n) => {
             ctx.gas().consume(interpret_cost::update_n(*n as usize)?)?;
             let new_val = pop!();
-            let field = get_nth_field_ref(*n, Rc::make_mut(&mut stack[0]));
+            let actual = stack.len();
+            let top_rc = stack
+                .get_mut(0)
+                .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+            let top = Rc::make_mut(top_rc);
+            let field = get_nth_field_ref(*n, top)?;
             *field = new_val;
         }
         I::ChainId => {
@@ -1493,7 +1723,9 @@ fn interpret_one<'a>(
             let mich = v.into_micheline_optimized_legacy(&arena);
             ctx.gas()
                 .consume(interpret_cost::micheline_encoding(&mich)?)?;
-            let encoded = mich.encode_for_pack();
+            let encoded = mich
+                .encode_for_pack()
+                .map_err(|e| InterpretError::EncodeError(e.to_string()))?;
             stack.push(V::Bytes(encoded));
         }
         I::Unpack(ty) => {
@@ -1530,8 +1762,15 @@ fn interpret_one<'a>(
             ));
         }
         I::SetDelegate => {
-            let opt_keyhash =
-                pop!(V::Option).map(|kh| irrefutable_match!(TypedValue::unwrap_rc(kh); V::KeyHash));
+            let opt_keyhash = pop!(V::Option)
+                .map(|kh| match TypedValue::unwrap_rc(kh) {
+                    V::KeyHash(kh) => Ok(kh),
+                    other => Err(InterpretError::TypeMismatch {
+                        expected: "key_hash",
+                        actual: typed_value_kind(&other),
+                    }),
+                })
+                .transpose()?;
             let counter: u128 = ctx.operation_counter();
             ctx.gas().consume(interpret_cost::SET_DELEGATE)?;
             stack.push(V::new_operation(
@@ -1625,7 +1864,11 @@ fn interpret_one<'a>(
                                 stk
                             }
                         };
-                        stack.push(res_stk.pop().unwrap_or_else(|| unreachable_state()));
+                        let actual = res_stk.len();
+                        let res = res_stk
+                            .pop()
+                            .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+                        stack.push(res);
                         break;
                     }
                     Closure::Apply {
@@ -1675,14 +1918,42 @@ fn interpret_one<'a>(
         }
         I::ReadTicket => {
             ctx.gas().consume(interpret_cost::READ_TICKET)?;
-            let ticket = irrefutable_match!(stack[0].as_ref(); V::Ticket);
+            let actual = stack.len();
+            let ticket = stack
+                .get(0)
+                .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+            let ticket = match ticket.as_ref() {
+                V::Ticket(ticket) => ticket,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: "ticket",
+                        actual: typed_value_kind(other),
+                    })
+                }
+            };
             stack.push(unwrap_ticket(ticket.as_ref().clone()));
         }
         I::SplitTicket => {
             let ticket = *pop!(V::Ticket);
             pop!(V::Pair, amount_left, amount_right);
-            let amount_left = irrefutable_match!(TypedValue::unwrap_rc(amount_left); V::Nat);
-            let amount_right = irrefutable_match!(TypedValue::unwrap_rc(amount_right); V::Nat);
+            let amount_left = match TypedValue::unwrap_rc(amount_left) {
+                V::Nat(amount_left) => amount_left,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: "nat",
+                        actual: typed_value_kind(&other),
+                    })
+                }
+            };
+            let amount_right = match TypedValue::unwrap_rc(amount_right) {
+                V::Nat(amount_right) => amount_right,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: "nat",
+                        actual: typed_value_kind(&other),
+                    })
+                }
+            };
 
             ctx.gas()
                 .consume(interpret_cost::split_ticket(&amount_left, &amount_right)?)?;
@@ -1706,8 +1977,24 @@ fn interpret_one<'a>(
         }
         I::JoinTickets => {
             pop!(V::Pair, ticket_left, ticket_right);
-            let mut ticket_left = irrefutable_match!(TypedValue::unwrap_rc(ticket_left); V::Ticket);
-            let ticket_right = irrefutable_match!(TypedValue::unwrap_rc(ticket_right); V::Ticket);
+            let mut ticket_left = match TypedValue::unwrap_rc(ticket_left) {
+                V::Ticket(ticket_left) => ticket_left,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: "ticket",
+                        actual: typed_value_kind(&other),
+                    })
+                }
+            };
+            let ticket_right = match TypedValue::unwrap_rc(ticket_right) {
+                V::Ticket(ticket_right) => ticket_right,
+                other => {
+                    return Err(InterpretError::TypeMismatch {
+                        expected: "ticket",
+                        actual: typed_value_kind(&other),
+                    })
+                }
+            };
             ctx.gas()
                 .consume(interpret_cost::join_tickets(&ticket_left, &ticket_right)?)?;
             if ticket_left.content == ticket_right.content
@@ -1720,27 +2007,27 @@ fn interpret_one<'a>(
             }
         }
         I::Blake2b => {
-            let msg = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+            let msg = top_mut!(V::Bytes);
             ctx.gas().consume(interpret_cost::blake2b(msg)?)?;
             *msg = blake2b_256(msg).to_vec();
         }
         I::Keccak => {
-            let msg = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+            let msg = top_mut!(V::Bytes);
             ctx.gas().consume(interpret_cost::keccak(msg)?)?;
             *msg = keccak256(msg).to_vec();
         }
         I::Sha256 => {
-            let msg = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+            let msg = top_mut!(V::Bytes);
             ctx.gas().consume(interpret_cost::sha256(msg)?)?;
             *msg = sha256(msg).to_vec();
         }
         I::Sha3 => {
-            let msg = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+            let msg = top_mut!(V::Bytes);
             ctx.gas().consume(interpret_cost::sha3(msg)?)?;
             *msg = sha3_256(msg).to_vec();
         }
         I::Sha512 => {
-            let msg = irrefutable_match!(Rc::make_mut(&mut stack[0]); V::Bytes);
+            let msg = top_mut!(V::Bytes);
             ctx.gas().consume(interpret_cost::sha512(msg)?)?;
             *msg = sha512(msg).to_vec();
         }
@@ -1833,25 +2120,64 @@ fn interpret_one<'a>(
             let list = pop!(V::List);
             ctx.gas()
                 .consume(interpret_cost::pairing_check(list.len())?)?;
-            let it = list.iter().map(|elt| {
-                irrefutable_match!(elt.as_ref(); V::Pair, g1, g2);
-                (
-                    irrefutable_match!(g1.as_ref(); V::Bls12381G1).as_ref(),
-                    irrefutable_match!(g2.as_ref(); V::Bls12381G2).as_ref(),
-                )
-            });
-            let res = bls::pairing::pairing_check(it);
+            let mut pairs = Vec::with_capacity(list.len());
+            for elt in list.iter() {
+                let (g1, g2) = match elt.as_ref() {
+                    V::Pair(g1, g2) => (g1, g2),
+                    other => {
+                        return Err(InterpretError::TypeMismatch {
+                            expected: "pair",
+                            actual: typed_value_kind(other),
+                        })
+                    }
+                };
+
+                let g1 = match g1.as_ref() {
+                    V::Bls12381G1(g1) => g1.as_ref(),
+                    other => {
+                        return Err(InterpretError::TypeMismatch {
+                            expected: "bls12_381_g1",
+                            actual: typed_value_kind(other),
+                        })
+                    }
+                };
+                let g2 = match g2.as_ref() {
+                    V::Bls12381G2(g2) => g2.as_ref(),
+                    other => {
+                        return Err(InterpretError::TypeMismatch {
+                            expected: "bls12_381_g2",
+                            actual: typed_value_kind(other),
+                        })
+                    }
+                };
+
+                pairs.push((g1, g2));
+            }
+
+            let res = bls::pairing::pairing_check(pairs.into_iter());
             stack.push(V::Bool(res));
         }
         I::CreateContract(cs, micheline) => {
             ctx.gas().consume(interpret_cost::CREATE_CONTRACT)?;
             let counter: u128 = ctx.operation_counter();
             let opt_keyhash = pop!(V::Option)
-                .map(|keyhash| irrefutable_match!(TypedValue::unwrap_rc(keyhash); V::KeyHash));
+                .map(|keyhash| match TypedValue::unwrap_rc(keyhash) {
+                    V::KeyHash(kh) => Ok(kh),
+                    other => Err(InterpretError::TypeMismatch {
+                        expected: "key_hash",
+                        actual: typed_value_kind(&other),
+                    }),
+                })
+                .transpose()?;
             let amount = pop!(V::Mutez);
             let storage = pop!();
             let origination_counter = ctx.origination_counter();
-            let address = compute_contract_address(ctx.operation_group_hash(), origination_counter);
+            let address = compute_contract_address(ctx.operation_group_hash(), origination_counter)
+                .map_err(|e| {
+                    InterpretError::InternalError(format!(
+                        "failed to compute created contract address: {e}"
+                    ))
+                })?;
             stack.push(TypedValue::Address(Address {
                 hash: AddressHash::Kt1(address.clone()),
                 entrypoint: Entrypoint::default(),
@@ -1873,7 +2199,7 @@ fn interpret_one<'a>(
             name,
             return_type: _,
         } => {
-            let input = TypedValue::unwrap_rc(stack.pop().unwrap_or_else(|| unreachable_state()));
+            let input = pop!();
             let Address {
                 hash,
                 entrypoint: _,
@@ -1911,7 +2237,7 @@ fn interpret_one<'a>(
                     Type::Pair(Rc::new((input_type, storage_ty))),
                     output_type,
                     false,
-                ) {
+                    ) {
                     let mut stk = stk![TypedValue::new_pair(input, storage)];
                     let old = (
                         ctx.self_address(),
@@ -1923,8 +2249,11 @@ fn interpret_one<'a>(
                     let result = interpret(code.as_ref(), ctx, arena, &mut stk);
                     ctx.set_view_context(old.0, old.1, old.2, old.3);
                     result?;
-                    let result =
-                        TypedValue::unwrap_rc(stk.pop().unwrap_or_else(|| unreachable_state()));
+                    let actual = stk.len();
+                    let result = stk
+                        .pop()
+                        .ok_or(InterpretError::StackTooShort { expected: 1, actual })?;
+                    let result = TypedValue::unwrap_rc(result);
                     stack.push(V::new_option(Some(result)));
                 } else {
                     stack.push(V::Option(None));
@@ -1937,44 +2266,59 @@ fn interpret_one<'a>(
     Ok(())
 }
 
-/// Computes the contract address based on the operation group hash and an origination index.
+/// Errors that can occur when computing a KT1 contract address.
+#[derive(Debug, thiserror::Error)]
+pub enum ContractAddressError {
+    /// Invalid requested Blake2b digest length.
+    #[error(transparent)]
+    Blake2b(#[from] tezos_crypto_rs::blake2b::Blake2bError),
+    /// Invalid computed bytes for the KT1 hash.
+    #[error(transparent)]
+    HashBytes(#[from] tezos_crypto_rs::hash::FromBytesError),
+}
+
+/// Computes the contract address based on the operation group hash and an
+/// origination index.
 ///
 /// # Arguments
 ///
 /// * `operation_group_hash` - A 32-byte array representing the hash of the operation group.
 /// * `o_index` - A 32-bit unsigned integer representing the origination index.
 ///
-/// # Returns
+/// # Errors
 ///
-/// Returns a `ContractKt1Hash` struct containing the computed contract address.
+/// Returns an error if the computed bytes are not a valid `ContractKt1Hash`.
 pub fn compute_contract_address(
     operation_group_hash: &OperationHash,
     o_index: u32,
-) -> ContractKt1Hash {
+) -> Result<ContractKt1Hash, ContractAddressError> {
     let mut input: [u8; 36] = [0; 36];
     input[..32].copy_from_slice(operation_group_hash.as_ref());
     // append bytes representing o_index
     input[32..36].copy_from_slice(&o_index.to_be_bytes());
-    ContractKt1Hash::from(digest_160(&input))
+    Ok(ContractKt1Hash::from(digest_160(&input)))
 }
 
 fn get_nth_field_ref<'a, 'b>(
     mut m: u16,
     mut val: &'a mut TypedValue<'b>,
-) -> &'a mut TypedValue<'b> {
+) -> Result<&'a mut TypedValue<'b>, InterpretError<'b>> {
     use TypedValue as V;
     loop {
         match (m, val) {
-            (0, val_) => break val_,
-            (1, V::Pair(l, _)) => {
-                break Rc::make_mut(l);
-            }
+            (0, val_) => break Ok(val_),
+            (1, V::Pair(l, _)) => break Ok(Rc::make_mut(l)),
 
             (_, V::Pair(_, r)) => {
                 val = Rc::make_mut(r);
                 m -= 2;
             }
-            _ => unreachable_state(),
+            (_, other) => {
+                break Err(InterpretError::TypeMismatch {
+                    expected: "pair",
+                    actual: typed_value_kind(other),
+                })
+            }
         }
     }
 }
@@ -4689,17 +5033,19 @@ mod interpreter_tests {
     }
 
     #[test]
-    #[should_panic(
-        expected = "Unreachable state reached during interpreting, possibly broken typechecking!"
-    )]
     fn trigger_unreachable_state() {
         let mut stack = Stack::new();
-        interpret(
-            &[Add(overloads::Add::NatInt)],
-            &mut Ctx::default(),
-            &mut stack,
-        )
-        .unwrap(); // panics
+        assert!(matches!(
+            interpret(
+                &[Add(overloads::Add::NatInt)],
+                &mut Ctx::default(),
+                &mut stack,
+            ),
+            Err(InterpretError::StackTooShort {
+                expected: 1,
+                actual: 0
+            })
+        ));
     }
 
     #[test]
@@ -7369,7 +7715,8 @@ mod interpreter_tests {
                 )
                 .unwrap(),
                 0
-            ),
+            )
+            .unwrap(),
             ContractKt1Hash::try_from("KT1UvfyLytrt71jh63YV4Yex5SmbNXpWHxtg").unwrap(),
         );
     }

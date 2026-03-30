@@ -119,7 +119,8 @@
 //! // same arena everywhere.
 //! let packed_new_storage = new_storage
 //!     .into_micheline_optimized_legacy(&Arena::new())
-//!     .encode();
+//!     .encode()
+//!     .unwrap();
 //! assert_eq!(
 //!     packed_new_storage,
 //!     vec![0x00, 0x82, 0x81, 0x8d, 0xe6, 0xdf, 0x96, 0x8c, 0xad, 0xa5, 0xc5, 0xb4, 0xac, 0x02]
@@ -135,6 +136,7 @@ pub mod bls;
 pub mod context;
 pub mod gas;
 pub mod interpreter;
+#[cfg(test)]
 mod irrefutable_match;
 pub mod lexer;
 pub mod parser;
@@ -1202,8 +1204,21 @@ mod multisig_tests {
         Micheline::seq(arena(), xs)
     }
 
+    fn with_big_stack<T>(f: impl FnOnce() -> T + Send + 'static) -> T
+    where
+        T: Send + 'static,
+    {
+        std::thread::Builder::new()
+            .stack_size(4 * 1024 * 1024)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap()
+    }
+
     #[test]
     fn multisig_transfer() {
+        with_big_stack(|| {
         let temp = Arena::new();
         let mut ctx = make_ctx();
         let threshold = BigUint::from(1u32);
@@ -1276,10 +1291,12 @@ mod multisig_tests {
                 )
             ))
         );
+        })
     }
 
     #[test]
     fn multisig_set_delegate() {
+        with_big_stack(|| {
         let temp = Arena::new();
         let mut ctx = make_ctx();
         let threshold = BigUint::from(1u32);
@@ -1348,10 +1365,12 @@ mod multisig_tests {
                 )
             ))
         );
+        })
     }
 
     #[test]
     fn invalid_signature() {
+        with_big_stack(|| {
         let temp = Arena::new();
         let mut ctx = make_ctx();
         let threshold = 1;
@@ -1392,6 +1411,7 @@ mod multisig_tests {
                 InterpretError::FailedWith(T::Unit, TV::Unit)
             ))
         );
+        })
     }
 
     // The interpretation result contains an iterator of operations,

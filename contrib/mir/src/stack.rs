@@ -81,9 +81,15 @@ impl<T> Stack<T> {
     }
 
     /// Convert stack index to vec index.
-    fn vec_index(&self, i: usize) -> usize {
+    fn vec_index_checked(&self, i: usize) -> Option<usize> {
         let len = self.len();
-        len.checked_sub(i + 1).expect("out of bounds stack access")
+        len.checked_sub(i + 1)
+    }
+
+    /// Convert stack index to vec index.
+    fn vec_index(&self, i: usize) -> usize {
+        self.vec_index_checked(i)
+            .expect("out of bounds stack access")
     }
 
     /// Removes and returns the element at position `i` within the stack, where
@@ -129,6 +135,18 @@ impl<T> Stack<T> {
     /// Pop an element off the top of the stack.
     pub fn pop(&mut self) -> Option<T> {
         self.0.pop()
+    }
+
+    /// Borrow an element by stack index, where `0` corresponds to the top.
+    pub fn get(&self, index: usize) -> Option<&T> {
+        let i = self.vec_index_checked(index)?;
+        self.0.get(i)
+    }
+
+    /// Mutably borrow an element by stack index, where `0` corresponds to the top.
+    pub fn get_mut(&mut self, index: usize) -> Option<&mut T> {
+        let i = self.vec_index_checked(index)?;
+        self.0.get_mut(i)
     }
 
     /// Get the stack's element count.
