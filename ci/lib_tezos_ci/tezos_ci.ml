@@ -381,6 +381,32 @@ module Pipeline = struct
 
        If two different image paths are required that are built by the
        same job, then make sure it is only include once. *)
+    (* In [merge_train] pipelines, image builder jobs (except the CI
+       images built by [oc.docker:ci:amd64/arm64]) should start as soon
+       as the pipeline is created, without waiting for the [start] stage.
+       Setting [needs: []] achieves this. In [before_merging] pipelines,
+       these jobs must not bypass the manual [trigger] gate, so they
+       rely on stage ordering (no [needs:] key). *)
+    let transform_for_merge_train (tezos_job : tezos_job) : tezos_job =
+      let builder_name = name_of_tezos_job tezos_job in
+      let is_ci_image =
+        (* The oc.docker:ci:* jobs are excluded from this optimisation
+           per the original issue scope. *)
+        let prefix = "oc.docker:ci:" in
+        String.length builder_name >= String.length prefix
+        && String.sub builder_name 0 (String.length prefix) = prefix
+      in
+      if is_ci_image then tezos_job
+      else
+        match tezos_job.job with
+        | Job j -> {tezos_job with job = Job {j with needs = Some []}}
+        | Trigger_job _ -> tezos_job
+    in
+    let transform =
+      match name pipeline with
+      | "merge_train" -> transform_for_merge_train
+      | _ -> Fun.id
+    in
     let image_builders =
       (* TODO: we currently do not support image_builders that use internal images *)
       (* [image_builder_jobs] maps image builder job names to the actual job. *)
@@ -394,7 +420,7 @@ module Pipeline = struct
       in
       ( Fun.flip List.iter image_dependencies @@ fun builder ->
         let builder_name = name_of_tezos_job builder in
-        Hashtbl.replace image_builder_jobs builder_name builder ) ;
+        Hashtbl.replace image_builder_jobs builder_name (transform builder) ) ;
       image_builder_jobs |> Hashtbl.to_seq_values |> List.of_seq
     in
     set_jobs (image_builders @ jobs pipeline) pipeline
@@ -1451,7 +1477,7 @@ let opt_var name f = function Some value -> [(name, f value)] | None -> []
     [CI_DOCKER_AUTH] contains the appropriate credentials. *)
 let job_docker_authenticated ?(skip_docker_initialization = false)
     ?ci_docker_hub ?artifacts ?(variables = []) ?rules
-    ?(dependencies = Dependent []) ?image_dependencies ?arch ?storage ?tag
+    ?(dependencies = Staged []) ?image_dependencies ?arch ?storage ?tag
     ?allow_failure ?parallel ?timeout ?retry ?description ?dev_infra ~__POS__
     ~stage ~name script : tezos_job =
   let docker_version = "24.0.7" in
