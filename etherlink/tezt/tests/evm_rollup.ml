@@ -3327,6 +3327,10 @@ let test_sunrise_activates_michelson_runtime =
       ~error_msg:
         "Expected predecessor in activation block to be own hash (%R), got %L"
   in
+  (* Check that tez_getMichelsonActivationLevel returns the activation level. *)
+  let*@ activation_level = Rpc.tez_getMichelsonActivationLevel observer in
+  Check.((activation_level = Some 6l) (option int32))
+    ~error_msg:"Expected tez_getMichelsonActivationLevel to return %R, got %L" ;
   unit
 
 let test_sequencer_and_kernel_upgrade_via_kernel_admin =

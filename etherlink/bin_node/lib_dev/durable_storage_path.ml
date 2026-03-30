@@ -79,6 +79,8 @@ let chain_id = EVM.make "/chain_id"
 
 let michelson_runtime_chain_id = "/tezlink/chain_id"
 
+let michelson_runtime_sunrise_level = "/evm/michelson_runtime/sunrise_level"
+
 let minimum_base_fee_per_gas = World_state.make "/fees/minimum_base_fee_per_gas"
 
 let backlog = World_state.make "/fees/backlog"
