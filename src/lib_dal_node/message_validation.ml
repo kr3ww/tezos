@@ -111,33 +111,38 @@ let gossipsub_message_id_commitment_validation ctxt proto_parameters message_id
       else `Invalid
 
 let gossipsub_message_id_topic_validation ctxt proto_parameters message_id =
-  let committee_level =
-    Int32.(
-      pred
-      @@ add
-           message_id.Types.Message_id.level
-           (of_int proto_parameters.Types.attestation_lag))
-  in
-  let shard_indices_opt =
-    Node_context.get_fetched_assigned_shard_indices
-      ctxt
-      ~pkh:message_id.Types.Message_id.pkh
-      ~level:committee_level
-  in
-  match shard_indices_opt with
-  | None ->
-      (* If DAL committees of [committee_level] are fetched each time the
+  if Types.Topic.is_rendezvous (Types.Message_id.get_topic message_id) then
+    (* The rendezvous topic is used for peer discovery only. No application
+       messages should be sent on it. *)
+    `Invalid
+  else
+    let committee_level =
+      Int32.(
+        pred
+        @@ add
+             message_id.Types.Message_id.level
+             (of_int proto_parameters.Types.attestation_lag))
+    in
+    let shard_indices_opt =
+      Node_context.get_fetched_assigned_shard_indices
+        ctxt
+        ~pkh:message_id.Types.Message_id.pkh
+        ~level:committee_level
+    in
+    match shard_indices_opt with
+    | None ->
+        (* If DAL committees of [committee_level] are fetched each time the
          corresponding published/finalized_level is processed, this should not
          happen. *)
-      `Unknown
-  | Some shard_indices ->
-      if
-        List.mem
-          ~equal:( = )
-          message_id.Types.Message_id.shard_index
-          shard_indices
-      then `Valid
-      else `Invalid
+        `Unknown
+    | Some shard_indices ->
+        if
+          List.mem
+            ~equal:( = )
+            message_id.Types.Message_id.shard_index
+            shard_indices
+        then `Valid
+        else `Invalid
 
 let gossipsub_message_id_validation ctxt proto_parameters message_id =
   match
