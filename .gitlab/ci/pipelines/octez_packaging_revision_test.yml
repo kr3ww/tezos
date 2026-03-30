@@ -12,7 +12,6 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
-  needs: []
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -40,7 +39,6 @@ oc.docker:ci:arm64:
   stage: images
   tags:
   - gcp_arm64
-  needs: []
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -197,7 +195,6 @@ oc.docker-build-debian-dependencies:
   rules:
   - when: manual
     allow_failure: true
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -375,7 +372,6 @@ oc.docker-build-ubuntu-dependencies:
   rules:
   - when: manual
     allow_failure: true
-  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:

@@ -35,7 +35,6 @@ oc.docker-build-rockylinux-dependencies:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -229,7 +228,6 @@ oc.docker-build-fedora-dependencies:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -423,7 +421,6 @@ oc.docker-systemd-tests-rpm-fedora:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   interruptible: false
@@ -548,7 +545,6 @@ oc.docker-systemd-tests-rpm-rockylinux:
   stage: images
   tags:
   - $TAGS
-  needs: []
   dependencies: []
   timeout: 60 minutes
   interruptible: false
