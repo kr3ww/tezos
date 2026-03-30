@@ -69,6 +69,14 @@ module Topic : sig
   (** Definition of a topic used for gossipsub. *)
   type t = {slot_index : int; pkh : Signature.Public_key_hash.t}
 
+  (** The rendezvous topic. All DAL nodes join this topic at startup for
+      peer discovery. No application messages should be sent on it. It uses
+      a sentinel value (slot_index = 0xFF, pkh = zero). *)
+  val rendezvous : t
+
+  (** [is_rendezvous t] returns [true] if [t] is the rendezvous topic. *)
+  val is_rendezvous : t -> bool
+
   include PRINTABLE with type t := t
 
   include ENCODABLE with type t := t
