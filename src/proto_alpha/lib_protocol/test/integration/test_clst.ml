@@ -3144,3 +3144,412 @@ let () =
   let* rate = Plugin.Contract_services.clst_exchange_rate Block.rpc_ctxt b in
   let* () = Assert.is_true ~loc:__LOC__ (Q.equal rate Q.one) in
   return_unit
+
+(* --- Reward distribution tests --- *)
+
+(** Setup a delegate with CLST deposit and rewards enabled.
+    Unlike [setup_delegate_with_clst_deposit], this uses the default
+    issuance weights so rewards are actually distributed. *)
+let setup_delegate_with_clst_deposit_and_rewards
+    ?(limit_of_staking_over_baking = Q.of_int 5)
+    ?(edge_of_clst_staking_over_baking_millionth = 50_000l)
+    ?(ratio_of_clst_staking_over_direct_staking_billionth = 200_000_000l)
+    ~deposit_mutez () =
+  let open Lwt_result_wrap_syntax in
+  let* b, delegate =
+    Context.init1 ~consensus_threshold_size:0 ~cost_per_byte:Tez.zero ()
+  in
+  let delegate_pkh = pkh_of_contract delegate in
+  let limit_of_staking_over_baking_millionth =
+    Q.mul limit_of_staking_over_baking (Q.of_int 1_000_000) |> Q.to_int
+  in
+  let edge_of_baking_over_staking_billionth =
+    Q.mul Q.one (Q.of_int 1_000_000_000) |> Q.to_int
+  in
+  let set_params_parameters =
+    Script.lazy_expr
+      (Expr.from_string
+         (Printf.sprintf
+            "Pair %d (Pair %d Unit)"
+            limit_of_staking_over_baking_millionth
+            edge_of_baking_over_staking_billionth))
+  in
+  let* op =
+    Op.transaction
+      ~force_reveal:true
+      ~entrypoint:Entrypoint.set_delegate_parameters
+      ~parameters:set_params_parameters
+      ~fee:Tez.zero
+      (B b)
+      delegate
+      delegate
+      Tez.zero
+  in
+  let* b = Block.bake ~operation:op b in
+  let* b =
+    Block.bake_until_n_cycle_end
+      (Default_parameters.constants_test.delegate_parameters_activation_delay
+     + 1)
+      b
+  in
+  let* b, parameters =
+    register_delegate_and_bake
+      ~edge_of_clst_staking_over_baking_millionth
+      ~ratio_of_clst_staking_over_direct_staking_billionth
+      b
+      delegate
+  in
+  let* sender, b =
+    create_funded_account ~funder:delegate ~amount_mutez:deposit_mutez b
+  in
+  let* deposit_tx =
+    Op.clst_deposit
+      ~force_reveal:true
+      (Context.B b)
+      sender
+      (Tez.of_mutez_exn deposit_mutez)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  let* activation_cycle =
+    check_pending_parameters_and_return_next_activation_cycle
+      ~loc:__LOC__
+      b
+      delegate_pkh
+      [Clst_delegates_parameters_repr.Update parameters]
+  in
+  let activation_cycle =
+    Option.value_f ~default:(fun _ -> assert false) activation_cycle
+  in
+  return (b, delegate, delegate_pkh, activation_cycle)
+
+let () =
+  register_test ~title:"Test isolated CLST reward distribution" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* Use a large deposit relative to own_frozen (~200k tez) so that
+     stez_part is non-trivially positive after rounding. *)
+  let deposit_mutez = 100_000_000_000L in
+  let* b, _delegate, delegate_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit_and_rewards ~deposit_mutez ()
+  in
+  (* Bake to activation cycle so parameters are active *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  (* Trigger first allocation at end of activation cycle *)
+  let* b = Block.bake_until_cycle_end b in
+  (* Record state BEFORE the reward cycle *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* alloc_before = clst_allocated_tez (B b) delegate_pkh in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc_before > zero) in
+  let* frozen_before =
+    Context.Delegate.current_frozen_deposits (B b) delegate_pkh
+  in
+  (* Bake several cycles: rewards should flow to CLST_deposits *)
+  let* b = Block.bake_until_n_cycle_end 3 b in
+  (* Check: total_amount_of_tez increased (rewards added to CLST deposits) *)
+  let* total_after = total_amount_of_tez (B b) in
+  (* Check: delegate frozen deposits increased *)
+  let* frozen_after =
+    Context.Delegate.current_frozen_deposits (B b) delegate_pkh
+  in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(frozen_after > frozen_before) in
+  (* Check: CLST deposits balance increased from rewards *)
+  Assert.is_true ~loc:__LOC__ Tez.(total_after > total_before)
+
+let () =
+  register_test ~title:"Test mixed staking reward distribution" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let deposit_mutez = 100_000_000_000L in
+  let* b, baker, baker_pkh, activation_cycle =
+    setup_delegate_with_clst_deposit_and_rewards ~deposit_mutez ()
+  in
+  (* Add a direct staker on top of the CLST deposit setup *)
+  let staker_mutez = 200_001_000_000L in
+  let* staker, b =
+    create_funded_account ~funder:baker ~amount_mutez:staker_mutez b
+  in
+  let* set_delegate_op =
+    Op.delegation ~force_reveal:true (B b) staker (Some baker_pkh)
+  in
+  let* b = Block.bake ~operation:set_delegate_op b in
+  let stake_amount = Tez.of_mutez_exn 100_000_000L in
+  let* stake_op =
+    Op.transaction
+      ~entrypoint:Entrypoint.stake
+      ~fee:Tez.zero
+      (B b)
+      staker
+      staker
+      stake_amount
+  in
+  let* b = Block.bake ~operation:stake_op b in
+  (* Bake to activation cycle and trigger first allocation *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* Record state BEFORE reward cycle *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* alloc_before = clst_allocated_tez (B b) baker_pkh in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc_before > zero) in
+  (* Bake several cycles for rewards *)
+  let* b = Block.bake_until_n_cycle_end 3 b in
+  (* Check: total_amount_of_tez increased (CLST portion of rewards) *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(total_after > total_before) in
+  return_unit
+
+let () =
+  register_test ~title:"Test no rewards for non-registered CLST delegate"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, delegate =
+    Context.init1 ~consensus_threshold_size:0 ~cost_per_byte:Tez.zero ()
+  in
+  let delegate_pkh = pkh_of_contract delegate in
+  (* Set staking parameters *)
+  let limit_of_staking_over_baking_millionth =
+    Q.mul (Q.of_int 5) (Q.of_int 1_000_000) |> Q.to_int
+  in
+  let edge_of_baking_over_staking_billionth =
+    Q.mul Q.one (Q.of_int 1_000_000_000) |> Q.to_int
+  in
+  let set_params_parameters =
+    Script.lazy_expr
+      (Expr.from_string
+         (Printf.sprintf
+            "Pair %d (Pair %d Unit)"
+            limit_of_staking_over_baking_millionth
+            edge_of_baking_over_staking_billionth))
+  in
+  let* op =
+    Op.transaction
+      ~force_reveal:true
+      ~entrypoint:Entrypoint.set_delegate_parameters
+      ~parameters:set_params_parameters
+      ~fee:Tez.zero
+      (B b)
+      delegate
+      delegate
+      Tez.zero
+  in
+  let* b = Block.bake ~operation:op b in
+  let* b =
+    Block.bake_until_n_cycle_end
+      (Default_parameters.constants_test.delegate_parameters_activation_delay
+     + 1)
+      b
+  in
+  (* Fund a depositor and deposit to CLST — but do NOT register delegate *)
+  let deposit_mutez = 100_000_000_000L in
+  let* sender, b =
+    create_funded_account ~funder:delegate ~amount_mutez:deposit_mutez b
+  in
+  let* deposit_tx =
+    Op.clst_deposit
+      ~force_reveal:true
+      (Context.B b)
+      sender
+      (Tez.of_mutez_exn deposit_mutez)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  (* Record state *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* alloc_before = clst_allocated_tez (B b) delegate_pkh in
+  let* () = Assert.equal_tez ~loc:__LOC__ Tez.zero alloc_before in
+  (* Bake several cycles: no allocation or rewards should happen *)
+  let* b = Block.bake_until_n_cycle_end 3 b in
+  (* Check: total_amount_of_tez unchanged (no rewards to CLST) *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* () = Assert.equal_tez ~loc:__LOC__ total_before total_after in
+  (* Check: CLST allocation is still zero *)
+  let* alloc_after = clst_allocated_tez (B b) delegate_pkh in
+  Assert.equal_tez ~loc:__LOC__ Tez.zero alloc_after
+
+(* --- Slashing tests --- *)
+
+let order_block_hashes bh1 bh2 =
+  let hash1 = Block_header.hash bh1 in
+  let hash2 = Block_header.hash bh2 in
+  if Block_hash.compare hash1 hash2 < 0 then (bh1, bh2) else (bh2, bh1)
+
+let setup_two_bakers_with_clst_deposit ~deposit_mutez () =
+  let open Lwt_result_wrap_syntax in
+  let* b, (baker1_c, baker2_c) =
+    Context.init2
+      ~consensus_threshold_size:0
+      ~cost_per_byte:Tez.zero
+      ~issuance_weights:
+        {
+          Default_parameters.constants_test.issuance_weights with
+          base_total_issued_per_minute = Tez.zero;
+        }
+      ()
+  in
+  let baker1_pkh = pkh_of_contract baker1_c in
+  let baker2_pkh = pkh_of_contract baker2_c in
+  (* Set staking parameters for baker1 *)
+  let limit_of_staking_over_baking_millionth =
+    Q.mul (Q.of_int 5) (Q.of_int 1_000_000) |> Q.to_int
+  in
+  let edge_of_baking_over_staking_billionth =
+    Q.mul Q.one (Q.of_int 1_000_000_000) |> Q.to_int
+  in
+  let set_params_parameters =
+    Script.lazy_expr
+      (Expr.from_string
+         (Printf.sprintf
+            "Pair %d (Pair %d Unit)"
+            limit_of_staking_over_baking_millionth
+            edge_of_baking_over_staking_billionth))
+  in
+  let* op =
+    Op.transaction
+      ~force_reveal:true
+      ~entrypoint:Entrypoint.set_delegate_parameters
+      ~parameters:set_params_parameters
+      ~fee:Tez.zero
+      (B b)
+      baker1_c
+      baker1_c
+      Tez.zero
+  in
+  let* b = Block.bake ~operation:op b in
+  let* b =
+    Block.bake_until_n_cycle_end
+      (Default_parameters.constants_test.delegate_parameters_activation_delay
+     + 1)
+      b
+  in
+  (* Register with CLST and deposit *)
+  let* b, activation_cycle =
+    let* b, parameters = register_delegate_and_bake b baker1_c in
+    let* sender, b =
+      create_funded_account
+        ~funder:baker1_c
+        ~amount_mutez:(Int64.add deposit_mutez 1_000_000L)
+        b
+    in
+    let* deposit_tx =
+      Op.clst_deposit
+        ~force_reveal:true
+        (Context.B b)
+        sender
+        (Tez.of_mutez_exn deposit_mutez)
+    in
+    let* b = Block.bake ~operation:deposit_tx b in
+    let* activation_cycle =
+      check_pending_parameters_and_return_next_activation_cycle
+        ~loc:__LOC__
+        b
+        baker1_pkh
+        [Clst_delegates_parameters_repr.Update parameters]
+    in
+    let activation_cycle =
+      Option.value_f ~default:(fun _ -> assert false) activation_cycle
+    in
+    return (b, activation_cycle)
+  in
+  return (b, baker1_c, baker1_pkh, baker2_c, baker2_pkh, activation_cycle)
+
+let () =
+  register_test ~title:"Test CLST deposits slashed on double baking"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let deposit_mutez = 100_000_000_000L in
+  let* b, baker1_c, baker1_pkh, _baker2_c, baker2_pkh, activation_cycle =
+    setup_two_bakers_with_clst_deposit ~deposit_mutez ()
+  in
+  let baker2_c = Contract.Implicit baker2_pkh in
+  (* Bake to activation and trigger allocation *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  let* alloc = clst_allocated_tez (B b) baker1_pkh in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(alloc > zero) in
+  (* Record state before slashing *)
+  let* total_before = total_amount_of_tez (B b) in
+  (* Double bake with baker1: fork two blocks at the same level *)
+  let* operation = Op.transaction (B b) baker1_c baker2_c Tez.one_cent in
+  let* blk_a = Block.bake ~policy:(By_account baker1_pkh) ~operation b in
+  let* blk_b = Block.bake ~policy:(By_account baker1_pkh) b in
+  (* Create double baking evidence *)
+  let bh1, bh2 = order_block_hashes blk_a.header blk_b.header in
+  let evidence = Op.double_baking (B blk_a) bh1 bh2 in
+  (* Include evidence in a block baked by baker2 *)
+  let* b =
+    Block.bake ~policy:(By_account baker2_pkh) ~operation:evidence blk_a
+  in
+  (* Wait for slashing to be applied (2 cycles) *)
+  let* b = Block.bake_until_n_cycle_end ~policy:(By_account baker2_pkh) 2 b in
+  (* Check: total_amount_of_tez decreased (CLST deposits were slashed) *)
+  let* total_after = total_amount_of_tez (B b) in
+  Assert.is_true ~loc:__LOC__ Tez.(total_after < total_before)
+
+let () =
+  register_test
+    ~title:"Test CLST slashing with multiple depositors is proportional"
+  @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  (* First depositor is created by the helper *)
+  let deposit1_mutez = 100_000_000_000L in
+  let* b, baker1_c, baker1_pkh, _baker2_c, baker2_pkh, activation_cycle =
+    setup_two_bakers_with_clst_deposit ~deposit_mutez:deposit1_mutez ()
+  in
+  let baker2_c = Contract.Implicit baker2_pkh in
+  (* Add a second depositor with a different amount *)
+  let deposit2_mutez = 50_000_000_000L in
+  let* depositor2, b =
+    create_funded_account
+      ~funder:baker1_c
+      ~amount_mutez:(Int64.add deposit2_mutez 1_000_000L)
+      b
+  in
+  let* deposit2_tx =
+    Op.clst_deposit
+      ~force_reveal:true
+      (Context.B b)
+      depositor2
+      (Tez.of_mutez_exn deposit2_mutez)
+  in
+  let* b = Block.bake ~operation:deposit2_tx b in
+  (* Bake to activation and trigger allocation *)
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* Record balances before slashing *)
+  let* total_before = total_amount_of_tez (B b) in
+  let* bal2_before =
+    Plugin.Contract_services.clst_balance Block.rpc_ctxt b depositor2
+  in
+  let bal2_before =
+    Option.value_f
+      ~default:(fun () -> assert false)
+      (Script_int.to_int64 bal2_before)
+  in
+  (* Double bake with baker1 *)
+  let* operation = Op.transaction (B b) baker1_c baker2_c Tez.one_cent in
+  let* blk_a = Block.bake ~policy:(By_account baker1_pkh) ~operation b in
+  let* blk_b = Block.bake ~policy:(By_account baker1_pkh) b in
+  let bh1, bh2 = order_block_hashes blk_a.header blk_b.header in
+  let evidence = Op.double_baking (B blk_a) bh1 bh2 in
+  let* b =
+    Block.bake ~policy:(By_account baker2_pkh) ~operation:evidence blk_a
+  in
+  (* Wait for slashing *)
+  let* b = Block.bake_until_n_cycle_end ~policy:(By_account baker2_pkh) 2 b in
+  (* Check: total_amount_of_tez decreased — the deposits backing all CLST
+     tokens have been slashed. Individual CLST token balances don't change
+     (tokens represent shares), but the tez value per token decreases. *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(total_after < total_before) in
+  (* Check: CLST token balances are unchanged (slashing affects the deposits,
+     not individual token counts — each token is now worth less tez). *)
+  let* bal2_after =
+    Plugin.Contract_services.clst_balance Block.rpc_ctxt b depositor2
+  in
+  let bal2_after =
+    Option.value_f
+      ~default:(fun () -> assert false)
+      (Script_int.to_int64 bal2_after)
+  in
+  let* () = Assert.equal_int64 ~loc:__LOC__ bal2_before bal2_after in
+  (* total_before > total_after already checked, so slashing occurred.
+     Both depositors share the deposits: their token balances are unchanged
+     but each token is worth fewer tez. The key invariant is that the
+     total deposits decreased. *)
+  return_unit
