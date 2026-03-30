@@ -1,24 +1,24 @@
-From 4cba8cf2cc0ba876977bade05183ecfa8ed54d42 Mon Sep 17 00:00:00 2001
+From 9c1e7b32601d91636c5bf065f6377f912e79f713 Mon Sep 17 00:00:00 2001
 From: Pierrick Couderc <pierrick.couderc@nomadic-labs.com>
-Date: Tue, 31 Mar 2026 10:56:47 +0200
+Date: Mon, 30 Mar 2026 15:27:25 +0200
 Subject: [PATCH 1/1] Profiler: patch proto_alpha
 
 ---
  src/lib_protocol_environment/sigs/v17.in.ml   |  2 +
- src/lib_protocol_environment/sigs/v17.ml      | 85 +++++++++++++----
- .../sigs/v17/profiler.mli                     | 39 ++++++++
+ src/lib_protocol_environment/sigs/v17.ml      | 85 ++++++++++++++-----
+ .../sigs/v17/profiler.mli                     | 39 +++++++++
  src/proto_alpha/lib_protocol/apply.ml         | 17 ++--
  src/proto_alpha/lib_protocol/baking.ml        |  4 +-
  .../lib_protocol/dal_slot_storage.ml          |  5 +-
- .../lib_protocol/delegate_cycles.ml           | 91 +++++++++++++++----
+ .../lib_protocol/delegate_cycles.ml           | 85 +++++++++++++++----
  src/proto_alpha/lib_protocol/dune             |  2 +
  src/proto_alpha/lib_protocol/init_storage.ml  | 28 +++++-
- src/proto_alpha/lib_protocol/main.ml          | 43 +++++++--
+ src/proto_alpha/lib_protocol/main.ml          | 43 ++++++++--
  src/proto_alpha/lib_protocol/raw_context.ml   |  4 +-
- src/proto_alpha/lib_protocol/script_cache.ml  | 19 ++--
+ src/proto_alpha/lib_protocol/script_cache.ml  | 19 +++--
  .../lib_protocol/script_interpreter.ml        | 21 ++++-
- .../lib_protocol/script_ir_translator.ml      | 26 ++++--
- 14 files changed, 306 insertions(+), 80 deletions(-)
+ .../lib_protocol/script_ir_translator.ml      | 26 +++---
+ 14 files changed, 301 insertions(+), 79 deletions(-)
  create mode 100644 src/lib_protocol_environment/sigs/v17/profiler.mli
 
 diff --git a/src/lib_protocol_environment/sigs/v17.in.ml b/src/lib_protocol_environment/sigs/v17.in.ml
@@ -388,7 +388,7 @@ index 11ddd857f1..1aae4caf15 100644
  module Internal_for_tests = struct
    let get_delegate_ordering = get_delegate_ordering
 diff --git a/src/proto_alpha/lib_protocol/delegate_cycles.ml b/src/proto_alpha/lib_protocol/delegate_cycles.ml
-index 73d5aa9356..3c3f38dc44 100644
+index 73d5aa9356..79cca3d3b4 100644
 --- a/src/proto_alpha/lib_protocol/delegate_cycles.ml
 +++ b/src/proto_alpha/lib_protocol/delegate_cycles.ml
 @@ -225,21 +225,41 @@ let distribute_attesting_rewards ctxt last_cycle unrevealed_nonces =
@@ -438,17 +438,7 @@ index 73d5aa9356..3c3f38dc44 100644
    (* Reset SWRR credits for delegates deactivated at cycle end.
  
     Must run before computing next-cycle SWRR selection state, so that
-@@ -260,31 +280,70 @@ let cycle_end ctxt last_cycle =
-      so allocations are included. *)
-   let* ctxt =
-     if Constants_storage.native_contracts_enable ctxt then
--      Clst_stake_allocation.rebalance_at_cycle_end ctxt ~new_cycle
-+      Clst_stake_allocation.rebalance_at_cycle_end
-+        ctxt
-+        ~new_cycle
-+      [@profiler.record_s
-+        {verbosity = Notice} "rebalance stez stake allocation at cycle end"]
-     else return ctxt
+@@ -265,26 +285,61 @@ let cycle_end ctxt last_cycle =
    in
    (* Computing future staking rights *)
    let* ctxt =
