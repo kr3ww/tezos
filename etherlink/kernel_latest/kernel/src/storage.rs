@@ -884,7 +884,6 @@ pub fn store_michelson_runtime_sunrise_level(
     Ok(())
 }
 
-#[allow(dead_code)]
 pub fn read_michelson_runtime_sunrise_level(host: &impl StorageV1) -> Option<u32> {
     if Some(ValueType::Value)
         == host
