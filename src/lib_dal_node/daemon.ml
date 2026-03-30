@@ -643,7 +643,7 @@ let run ?(disable_shard_validation = false) ?(ignore_l1_history_check = false)
           limits
           peer_filter_parameters)
     in
-    Gossipsub.Worker.start [] gs_worker ;
+    Gossipsub.Worker.start [Types.Topic.rendezvous] gs_worker ;
     gs_worker
   in
   let points = get_initial_points () in
