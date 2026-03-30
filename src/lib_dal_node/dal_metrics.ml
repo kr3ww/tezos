@@ -309,11 +309,14 @@ module GS = struct
         Prometheus.Sample_set.sample trace Prometheus.LabelSetMap.t ref =
       ref Prometheus.LabelSetMap.empty
 
-    let topic_as_label Types.Topic.{pkh; slot_index} =
-      [
-        string_of_int slot_index;
-        Format.asprintf "%a" Signature.Public_key_hash.pp pkh;
-      ]
+    let topic_as_label topic =
+      if Types.Topic.is_rendezvous topic then ["rendezvous"; ""]
+      else
+        let Types.Topic.{pkh; slot_index} = topic in
+        [
+          string_of_int slot_index;
+          Format.asprintf "%a" Signature.Public_key_hash.pp pkh;
+        ]
 
     let collect_peers_per_topic_metrics gs_state =
       let module W = Gossipsub.Worker in
