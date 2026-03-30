@@ -49,6 +49,7 @@ images.debian:
   - gcp_very_high_cpu
   rules:
   - when: always
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -82,6 +83,7 @@ images.ubuntu:
   - gcp_very_high_cpu
   rules:
   - when: always
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
@@ -459,6 +461,7 @@ images.ci-release:
   - gcp_very_high_cpu
   rules:
   - when: always
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:

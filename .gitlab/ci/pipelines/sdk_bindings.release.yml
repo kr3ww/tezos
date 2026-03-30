@@ -13,6 +13,7 @@ oc.docker:rust-sdk-bindings:amd64:
   stage: images
   tags:
   - gcp
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:

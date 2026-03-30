@@ -12,6 +12,7 @@ oc.docker:ci:amd64:
   stage: images
   tags:
   - gcp
+  needs: []
   dependencies: []
   timeout: 90 minutes
   before_script:
@@ -39,6 +40,7 @@ oc.docker:jsonnet:amd64:
   stage: images
   tags:
   - gcp
+  needs: []
   dependencies: []
   timeout: 60 minutes
   before_script:
