@@ -838,7 +838,6 @@ pub fn enable_tezos_runtime(host: &impl StorageV1) -> bool {
     Some(ValueType::Value) == host.store_has(&ENABLE_TEZOS_RUNTIME).unwrap_or(None)
 }
 
-#[allow(dead_code)]
 pub fn enable_michelson_runtime_flag(host: &mut impl StorageV1) -> Result<(), Error> {
     host.store_write(&ENABLE_TEZOS_RUNTIME, &[1u8], 0)
         .map_err(Error::from)
@@ -856,7 +855,6 @@ pub fn store_michelson_runtime_sunrise_timestamp(
     )
 }
 
-#[allow(dead_code)]
 pub fn read_michelson_runtime_sunrise_timestamp(
     host: &impl StorageV1,
 ) -> Option<Timestamp> {
@@ -871,7 +869,6 @@ pub fn read_michelson_runtime_sunrise_timestamp(
     }
 }
 
-#[allow(dead_code)]
 pub fn delete_michelson_runtime_sunrise_timestamp(
     host: &mut impl StorageV1,
 ) -> Result<(), Error> {
@@ -879,7 +876,6 @@ pub fn delete_michelson_runtime_sunrise_timestamp(
         .map_err(Error::from)
 }
 
-#[allow(dead_code)]
 pub fn store_michelson_runtime_sunrise_level(
     host: &mut impl StorageV1,
     level: u32,
