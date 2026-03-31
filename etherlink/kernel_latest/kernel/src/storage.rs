@@ -229,7 +229,7 @@ pub const ENABLE_FA_BRIDGE: RefPath =
     RefPath::assert_from(b"/evm/feature_flags/enable_fa_bridge");
 
 const MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: RefPath =
-    RefPath::assert_from(b"/evm/max_blueprint_lookahead_in_seconds");
+    RefPath::assert_from(b"/base/blueprints/max_lookahead_in_seconds");
 
 pub fn chain_config_path(chain_id: &U256) -> Result<OwnedPath, Error> {
     let raw_chain_id_path: Vec<u8> = format!("/{chain_id}").into();

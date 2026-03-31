@@ -297,12 +297,13 @@ let execute_and_inspect ~pool ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint
   let*! values = List.map_p (fun key -> inspect evm_state key) keys in
   return values
 
-let store_blueprint_chunk evm_state (chunk : Sequencer_blueprint.unsigned_chunk)
-    =
+let store_blueprint_chunk ~storage_version evm_state
+    (chunk : Sequencer_blueprint.unsigned_chunk) =
   let open Lwt_result_syntax in
   let (Qty number) = chunk.number in
   let key =
     Durable_storage_path.Blueprint.chunk
+      ~storage_version
       ~blueprint_number:number
       ~chunk_index:chunk.chunk_index
   in
@@ -317,30 +318,37 @@ let store_blueprint_chunk evm_state (chunk : Sequencer_blueprint.unsigned_chunk)
   let*! evm_state = modify ~key ~value evm_state in
   return evm_state
 
-let store_blueprint_chunks ~blueprint_number evm_state
+let store_blueprint_chunks ~storage_version ~blueprint_number evm_state
     (chunks : Sequencer_blueprint.unsigned_chunked_blueprint) =
   let open Lwt_result_syntax in
   let chunks = (chunks :> Sequencer_blueprint.unsigned_chunk list) in
   let nb_chunks = List.length chunks in
-  let* evm_state = List.fold_left_es store_blueprint_chunk evm_state chunks in
+  let* evm_state =
+    List.fold_left_es (store_blueprint_chunk ~storage_version) evm_state chunks
+  in
   let*! evm_state =
     modify
-      ~key:(Durable_storage_path.Blueprint.nb_chunks ~blueprint_number)
+      ~key:
+        (Durable_storage_path.Blueprint.nb_chunks
+           ~storage_version
+           ~blueprint_number)
       ~value:(Z.to_bits (Z.of_int nb_chunks))
       evm_state
   in
-  let* version = storage_version evm_state in
-  if version >= 39 then
+  if storage_version >= 39 then
     let* current_generation =
       Durable_storage.inspect_durable_and_decode_default
         ~default:Qty.zero
         (read evm_state)
-        Durable_storage_path.Blueprint.current_generation
+        (Durable_storage_path.Blueprint.current_generation ~storage_version)
         Ethereum_types.decode_number_le
     in
     let*! evm_state =
       modify
-        ~key:(Durable_storage_path.Blueprint.generation ~blueprint_number)
+        ~key:
+          (Durable_storage_path.Blueprint.generation
+             ~storage_version
+             ~blueprint_number)
         ~value:(encode_u256_le current_generation |> Bytes.to_string)
         evm_state
     in
@@ -578,8 +586,10 @@ let apply_unsigned_chunks ~pool ?wasm_pvm_fallback ?log_file ?profile ~data_dir
   let open Lwt_result_syntax in
   let root = Durable_storage_path.root_of_chain_family chain_family in
   let*! (Qty before_height) = current_block_height ~root evm_state in
+  let* storage_version = storage_version evm_state in
   let* evm_state =
     store_blueprint_chunks
+      ~storage_version
       ~blueprint_number:(Z.succ before_height)
       evm_state
       chunks

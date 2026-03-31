@@ -245,17 +245,26 @@ module Code = struct
 end
 
 module Blueprint = struct
-  let current_generation = EVM.make "/blueprints/generation"
+  let blueprints_root ~storage_version =
+    if Storage_version.governance_config_moved_to_base ~storage_version then
+      BASE.make "/blueprints"
+    else EVM.make "/blueprints"
 
-  let blueprint blueprint_number =
-    EVM.make "/blueprints/" ^ Z.to_string blueprint_number
+  let current_generation ~storage_version =
+    blueprints_root ~storage_version ^ "/generation"
 
-  let chunk ~blueprint_number ~chunk_index =
-    blueprint blueprint_number ^ "/" ^ string_of_int chunk_index
+  let blueprint ~storage_version blueprint_number =
+    blueprints_root ~storage_version ^ "/" ^ Z.to_string blueprint_number
 
-  let nb_chunks ~blueprint_number = blueprint blueprint_number ^ "/nb_chunks"
+  let chunk ~storage_version ~blueprint_number ~chunk_index =
+    blueprint ~storage_version blueprint_number
+    ^ "/" ^ string_of_int chunk_index
 
-  let generation ~blueprint_number = blueprint blueprint_number ^ "/generation"
+  let nb_chunks ~storage_version ~blueprint_number =
+    blueprint ~storage_version blueprint_number ^ "/nb_chunks"
+
+  let generation ~storage_version ~blueprint_number =
+    blueprint ~storage_version blueprint_number ^ "/generation"
 end
 
 module Block = struct

@@ -905,6 +905,25 @@ where
                 &RefPath::assert_from(b"/base/dal_publishers_whitelist"),
             ))?;
 
+            // Subtrees: move first so that renamed scalars can land
+            // inside the already-moved /base/blueprints/.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/blueprints"),
+                &RefPath::assert_from(b"/base/blueprints"),
+            ))?;
+
+            // Scalars with rename, relocated under blueprints/.
+            // Moved AFTER the subtree so they add to the already-moved
+            // /base/blueprints/.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/max_blueprint_lookahead_in_seconds"),
+                &RefPath::assert_from(b"/base/blueprints/max_lookahead_in_seconds"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/max_delayed_inbox_blueprint_length"),
+                &RefPath::assert_from(b"/base/blueprints/max_delayed_inbox_length"),
+            ))?;
+
             Ok(MigrationStatus::Done)
         }
     }
