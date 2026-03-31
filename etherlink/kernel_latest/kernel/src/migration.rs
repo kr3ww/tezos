@@ -833,6 +833,28 @@ where
 
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V52 => {
+            // Phase 2 of the durable storage reorganization: move
+            // governance paths from /evm/ to /base/.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/admin"),
+                &RefPath::assert_from(b"/base/admin"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_governance"),
+                &RefPath::assert_from(b"/base/kernel_governance"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_security_governance"),
+                &RefPath::assert_from(b"/base/kernel_security_governance"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/delayed_bridge"),
+                &RefPath::assert_from(b"/base/delayed_bridge"),
+            ))?;
+
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 

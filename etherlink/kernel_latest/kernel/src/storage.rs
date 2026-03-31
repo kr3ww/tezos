@@ -88,6 +88,7 @@ pub enum StorageVersion {
     V49,
     V50,
     V51,
+    V52,
 }
 
 impl From<StorageVersion> for u64 {
@@ -102,7 +103,7 @@ impl StorageVersion {
     }
 }
 
-pub const STORAGE_VERSION: StorageVersion = StorageVersion::V51;
+pub const STORAGE_VERSION: StorageVersion = StorageVersion::V52;
 
 pub const PRIVATE_FLAG_PATH: RefPath = RefPath::assert_from(b"/evm/remove_whitelist");
 
@@ -112,13 +113,13 @@ pub const LEGACY_STORAGE_VERSION_PATH: RefPath =
 
 const KERNEL_VERSION_PATH: RefPath = RefPath::assert_from(b"/evm/kernel_version");
 
-pub const ADMIN: RefPath = RefPath::assert_from(b"/evm/admin");
+pub const ADMIN: RefPath = RefPath::assert_from(b"/base/admin");
 pub const SEQUENCER_GOVERNANCE: RefPath =
     RefPath::assert_from(b"/evm/sequencer_governance");
-pub const KERNEL_GOVERNANCE: RefPath = RefPath::assert_from(b"/evm/kernel_governance");
+pub const KERNEL_GOVERNANCE: RefPath = RefPath::assert_from(b"/base/kernel_governance");
 pub const KERNEL_SECURITY_GOVERNANCE: RefPath =
-    RefPath::assert_from(b"/evm/kernel_security_governance");
-pub const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/evm/delayed_bridge");
+    RefPath::assert_from(b"/base/kernel_security_governance");
+pub const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/base/delayed_bridge");
 
 pub const MAXIMUM_ALLOWED_TICKS: RefPath =
     RefPath::assert_from(b"/evm/maximum_allowed_ticks");

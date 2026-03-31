@@ -464,6 +464,11 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
         Installer_config.make ~key:(Tezosx.feature_flag runtime) ~value:"")
       with_runtimes
   in
+  (* Phase 2 (V52): governance paths move to /base/. *)
+  let base_or_evm =
+    if Constants.(kernel_is_newer ~than:FarfadetR2 kernel_compat) then ["base"]
+    else ["evm"]
+  in
   let instrs =
     (if Constants.(kernel_is_newer ~than:Mainnet_beta kernel_compat) then
        make_instr ~path_prefix:["evm"; "world_state"] ticketer
@@ -484,10 +489,11 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
              |> Bytes.to_string
              |> fun s -> ("chain_id", s))
            michelson_runtime_chain_id)
-    @ make_instr delayed_bridge @ make_instr admin
+    @ make_instr ~path_prefix:base_or_evm delayed_bridge
+    @ make_instr ~path_prefix:base_or_evm admin
     @ make_instr sequencer_governance
-    @ make_instr kernel_governance
-    @ make_instr kernel_security_governance
+    @ make_instr ~path_prefix:base_or_evm kernel_governance
+    @ make_instr ~path_prefix:base_or_evm kernel_security_governance
     @ make_instr evm_version
     @ make_instr
         ~path_prefix:["evm"; "world_state"; "fees"]
