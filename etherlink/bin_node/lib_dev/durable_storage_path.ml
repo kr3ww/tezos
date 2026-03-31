@@ -279,7 +279,10 @@ module Block = struct
 end
 
 module BlockHeader = struct
-  let current = "/evm/current_block_header"
+  let current ~storage_version =
+    if Storage_version.governance_config_moved_to_base ~storage_version then
+      BASE.make "/current_block_header"
+    else EVM.make "/current_block_header"
 end
 
 module Indexes = struct

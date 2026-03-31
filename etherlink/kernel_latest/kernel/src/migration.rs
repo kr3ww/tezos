@@ -868,6 +868,34 @@ where
                 &RefPath::assert_from(b"/evm/logging_verbosity"),
                 &RefPath::assert_from(b"/base/logging_verbosity"),
             ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/l1_level"),
+                &RefPath::assert_from(b"/base/l1_level"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/messages"),
+                &RefPath::assert_from(b"/base/messages"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/remove_whitelist"),
+                &RefPath::assert_from(b"/base/remove_whitelist"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/maximum_allowed_ticks"),
+                &RefPath::assert_from(b"/base/maximum_allowed_ticks"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/delayed_inbox_timeout"),
+                &RefPath::assert_from(b"/base/delayed_inbox_timeout"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/delayed_inbox_min_levels"),
+                &RefPath::assert_from(b"/base/delayed_inbox_min_levels"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/current_block_header"),
+                &RefPath::assert_from(b"/base/current_block_header"),
+            ))?;
 
             Ok(MigrationStatus::Done)
         }

@@ -48,7 +48,7 @@ const EVM_BLUEPRINT_NB_CHUNKS: RefPath = RefPath::assert_from(b"/nb_chunks");
 const EVM_BLUEPRINT_GENERATION: RefPath = RefPath::assert_from(b"/generation");
 
 const EVM_CURRENT_BLOCK_HEADER: RefPath =
-    RefPath::assert_from(b"/evm/current_block_header");
+    RefPath::assert_from(b"/base/current_block_header");
 
 const EVM_CURRENT_TEZ_BLOCK_HEADER: RefPath =
     RefPath::assert_from(b"/evm/world_state/tezlink/current_chain_header");

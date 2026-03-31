@@ -105,7 +105,7 @@ impl StorageVersion {
 
 pub const STORAGE_VERSION: StorageVersion = StorageVersion::V52;
 
-pub const PRIVATE_FLAG_PATH: RefPath = RefPath::assert_from(b"/evm/remove_whitelist");
+pub const PRIVATE_FLAG_PATH: RefPath = RefPath::assert_from(b"/base/remove_whitelist");
 
 pub const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/storage_version");
 pub const LEGACY_STORAGE_VERSION_PATH: RefPath =
@@ -122,7 +122,7 @@ pub const KERNEL_SECURITY_GOVERNANCE: RefPath =
 pub const DELAYED_BRIDGE: RefPath = RefPath::assert_from(b"/base/delayed_bridge");
 
 pub const MAXIMUM_ALLOWED_TICKS: RefPath =
-    RefPath::assert_from(b"/evm/maximum_allowed_ticks");
+    RefPath::assert_from(b"/base/maximum_allowed_ticks");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
     RefPath::assert_from(b"/evm/maximum_gas_per_transaction");
@@ -174,7 +174,7 @@ pub const SEQUENCER_POOL_PATH: RefPath =
     RefPath::assert_from(b"/evm/sequencer_pool_address");
 
 /// Path to the last L1 level seen.
-const EVM_L1_LEVEL: RefPath = RefPath::assert_from(b"/evm/l1_level");
+const EVM_L1_LEVEL: RefPath = RefPath::assert_from(b"/base/l1_level");
 
 const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/burned");
 
@@ -188,12 +188,12 @@ pub const SIMULATION_HTTP_TRACES: RefPath =
 
 // Path to the number of seconds until delayed txs are timed out.
 const EVM_DELAYED_INBOX_TIMEOUT: RefPath =
-    RefPath::assert_from(b"/evm/delayed_inbox_timeout");
+    RefPath::assert_from(b"/base/delayed_inbox_timeout");
 
 // Path to the number of l1 levels that need to pass for a
 // delayed tx to be timed out.
 const EVM_DELAYED_INBOX_MIN_LEVELS: RefPath =
-    RefPath::assert_from(b"/evm/delayed_inbox_min_levels");
+    RefPath::assert_from(b"/base/delayed_inbox_min_levels");
 
 // Path to the tz1 administrating the sequencer. If there is nothing
 // at this path, the kernel is in proxy mode.

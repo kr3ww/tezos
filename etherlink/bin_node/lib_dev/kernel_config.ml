@@ -508,20 +508,29 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
         ~path_prefix:["evm"; "world_state"; "fees"]
         ~convert:parse_z_to_padded_32_le_int_bytes
         da_fee_per_byte
-    @ make_instr ~convert:le_int64_bytes delayed_inbox_timeout
-    @ make_instr ~convert:le_int64_bytes delayed_inbox_min_levels
+    @ make_instr
+        ~path_prefix:base_or_evm
+        ~convert:le_int64_bytes
+        delayed_inbox_timeout
+    @ make_instr
+        ~path_prefix:base_or_evm
+        ~convert:le_int64_bytes
+        delayed_inbox_min_levels
     @ make_instr
         ~convert:(fun addr ->
           match Misc.normalize_hex addr with
           | Ok hex -> Hex.to_bytes_exn hex |> String.of_bytes
           | Error _ -> raise (Invalid_argument "sequencer_pool_address"))
         sequencer_pool_address
-    @ make_instr ~convert:le_int64_bytes maximum_allowed_ticks
+    @ make_instr
+        ~path_prefix:base_or_evm
+        ~convert:le_int64_bytes
+        maximum_allowed_ticks
     @ make_instr ~convert:le_int64_bytes maximum_gas_per_transaction
     @ make_instr ~convert:le_int64_bytes max_blueprint_lookahead_in_seconds
     @ eth_bootstrap_accounts @ tez_bootstrap_accounts @ tez_bootstrap_contracts
     @ set_first_big_map_id @ set_account_code
-    @ make_instr remove_whitelist
+    @ make_instr ~path_prefix:base_or_evm remove_whitelist
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_fa_bridge
     @ make_instr
         ~path_prefix:["evm"; "world_state"; "feature_flags"]
