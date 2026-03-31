@@ -831,6 +831,39 @@ let test_attestation_through_p2p ~batching_time_interval _protocol
   Log.info "Slot sucessfully attested" ;
   unit
 
+let rendezvous_slot_index = 0xFF
+
+let rendezvous_pkh = Tezos_crypto.Signature.Public_key_hash.(to_b58check zero)
+
+(** Wait for a join event on the rendezvous topic. *)
+let wait_for_rendezvous_join dal_node =
+  Dal_common.Helpers.wait_for_gossipsub_worker_event
+    dal_node
+    ~name:"join"
+    (fun event ->
+      let slot_index = JSON.(event |-> "slot_index" |> as_int) in
+      let pkh = JSON.(event |-> "pkh" |> as_string) in
+      if slot_index = rendezvous_slot_index && pkh = rendezvous_pkh then Some ()
+      else (
+        Format.printf
+          "Currently checking %i %s whereas rendezvous_pkh is %s"
+          slot_index
+          pkh
+          rendezvous_pkh ;
+        None))
+
+let test_dal_node_rendezvous_topic _protocol _parameters _cryptobox node _client
+    _dal_node =
+  (* We create a fresh DAL node so that we can register the event waiter
+     before the node starts. The rendezvous topic is joined at startup,
+     so the waiter must be set up before [run]. *)
+  let dal_node = Dal_node.create ~node () in
+  let* () = Dal_node.init_config dal_node in
+  let join_waiter = wait_for_rendezvous_join dal_node in
+  let* () = Dal_node.run dal_node ~wait_ready:false in
+  let* () = Dal_node.wait_for_ready dal_node in
+  join_waiter
+
 let register ~__FILE__ ~protocols =
   scenario_with_layer1_and_dal_nodes
     ~__FILE__
@@ -906,4 +939,18 @@ let register ~__FILE__ ~protocols =
     ~prover:false
     ~l1_history_mode:Default_with_refutation
     test_peers_reconnection
+    protocols ;
+  scenario_with_layer1_and_dal_nodes
+    ~__FILE__
+    ~tags:["gossipsub"]
+    ~bootstrap_profile:true
+    "GS rendezvous topic (bootstrap)"
+    test_dal_node_rendezvous_topic
+    protocols ;
+  scenario_with_layer1_and_dal_nodes
+    ~__FILE__
+    ~tags:["gossipsub"]
+    ~operator_profiles:[2]
+    "GS rendezvous topic (operator)"
+    test_dal_node_rendezvous_topic
     protocols
