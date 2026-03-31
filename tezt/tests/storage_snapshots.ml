@@ -270,7 +270,7 @@ let test_export_import_snapshots =
   Protocol.register_test
     ~__FILE__
     ~title:"storage snapshot export and import"
-    ~tags:[team; "storage"; "snapshot"; "export"; "import"]
+    ~tags:[team; "storage"; "snapshot"; "export"; "import"; Tag.slow]
   @@ fun protocol ->
   let archive_node =
     Node.create
