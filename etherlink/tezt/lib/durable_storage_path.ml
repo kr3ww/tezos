@@ -83,7 +83,9 @@ let sequencer = function
 
 let sequencer_pool_address = evm "/sequencer_pool_address"
 
-let dal_publishers_whitelist = evm "/dal_publishers_whitelist"
+let dal_publishers_whitelist = function
+  | Kernel.Latest -> base "/dal_publishers_whitelist"
+  | Kernel.Mainnet | Kernel.Tezlink_shadownet -> evm "/dal_publishers_whitelist"
 
 let kernel_boot_wasm = kernel "/boot.wasm"
 

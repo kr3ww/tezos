@@ -896,6 +896,14 @@ where
                 &RefPath::assert_from(b"/evm/current_block_header"),
                 &RefPath::assert_from(b"/base/current_block_header"),
             ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/dal_slots"),
+                &RefPath::assert_from(b"/base/dal_slots"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/dal_publishers_whitelist"),
+                &RefPath::assert_from(b"/base/dal_publishers_whitelist"),
+            ))?;
 
             Ok(MigrationStatus::Done)
         }

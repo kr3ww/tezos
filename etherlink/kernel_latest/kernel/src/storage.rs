@@ -213,13 +213,13 @@ pub const DISABLE_LEGACY_DAL_SIGNALS: RefPath =
     RefPath::assert_from(b"/evm/feature_flags/disable_legacy_dal_signals");
 
 // Path to the DAL slot indices to use.
-pub const DAL_SLOTS: RefPath = RefPath::assert_from(b"/evm/dal_slots");
+pub const DAL_SLOTS: RefPath = RefPath::assert_from(b"/base/dal_slots");
 
 // Path to the whitelist of authorized DAL publishers (public key hashes).
 // These are the keys authorized to publish DAL slots that the kernel will accept.
 // NOTE: Empty whitelist means reject all publishers (therefore all slots).
 pub const DAL_PUBLISHERS_WHITELIST: RefPath =
-    RefPath::assert_from(b"/evm/dal_publishers_whitelist");
+    RefPath::assert_from(b"/base/dal_publishers_whitelist");
 
 // Path where the input for the tracer is stored by the sequencer.
 const TRACER_INPUT: RefPath = RefPath::assert_from(b"/evm/trace/input");

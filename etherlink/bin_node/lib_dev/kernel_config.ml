@@ -545,8 +545,12 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
     @ make_instr
         ~path_prefix:["evm"; "world_state"; "feature_flags"]
         enable_fast_fa_withdrawal
-    @ make_instr ~convert:decimal_list_to_bytes dal_slots
     @ make_instr
+        ~path_prefix:base_or_evm
+        ~convert:decimal_list_to_bytes
+        dal_slots
+    @ make_instr
+        ~path_prefix:base_or_evm
         ~convert:(fun s ->
           let open Evm_node_lib_dev_encoding.Rlp in
           let pkh_list =
