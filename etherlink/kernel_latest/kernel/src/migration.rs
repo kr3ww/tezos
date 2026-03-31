@@ -908,6 +908,10 @@ where
             // Subtrees: move first so that renamed scalars can land
             // inside the already-moved /base/blueprints/.
             allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/delayed-inbox"),
+                &RefPath::assert_from(b"/base/delayed-inbox"),
+            ))?;
+            allow_path_not_found(host.store_move(
                 &RefPath::assert_from(b"/evm/blueprints"),
                 &RefPath::assert_from(b"/base/blueprints"),
             ))?;

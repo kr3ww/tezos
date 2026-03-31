@@ -146,7 +146,10 @@ let sequencer_upgrade ~storage_version =
   then World_state.make "/sequencer_upgrade"
   else EVM.make "/sequencer_upgrade"
 
-let delayed_inbox = EVM.make "/delayed-inbox"
+let delayed_inbox ~storage_version =
+  if Storage_version.governance_config_moved_to_base ~storage_version then
+    BASE.make "/delayed-inbox"
+  else EVM.make "/delayed-inbox"
 
 let sequencer_pool_address = EVM.make "/sequencer_pool_address"
 
@@ -322,9 +325,13 @@ module Transaction_object = struct
 end
 
 module Delayed_transaction = struct
-  let hashes = EVM.make "/delayed-inbox"
+  let hashes ~storage_version =
+    if Storage_version.governance_config_moved_to_base ~storage_version then
+      BASE.make "/delayed-inbox"
+    else EVM.make "/delayed-inbox"
 
-  let transaction (Hash (Hex tx_hash)) = hashes ^ "/" ^ tx_hash ^ "/data"
+  let transaction ~storage_version (Hash (Hex tx_hash)) =
+    hashes ~storage_version ^ "/" ^ tx_hash ^ "/data"
 end
 
 module Evm_events = struct

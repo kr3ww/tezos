@@ -58,7 +58,7 @@ val kernel_upgrade : storage_version:int -> path
 
 val sequencer_upgrade : storage_version:int -> path
 
-val delayed_inbox : path
+val delayed_inbox : storage_version:int -> path
 
 val sequencer_pool_address : path
 
@@ -194,10 +194,10 @@ end
 
 module Delayed_transaction : sig
   (** Path to the list of hashes of the delayed inbox. *)
-  val hashes : path
+  val hashes : storage_version:int -> path
 
   (** Path to the delayed transaction. *)
-  val transaction : hash -> path
+  val transaction : storage_version:int -> hash -> path
 end
 
 module Evm_events : sig

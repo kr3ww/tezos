@@ -99,7 +99,7 @@ val dal_publishers_whitelist : Kernel.t -> path
 val kernel_boot_wasm : path
 
 (** [delayed_bridge_path] is the path to the delayed transaction bridge contract. *)
-val delayed_bridge_path : path
+val delayed_bridge_path : Kernel.t -> path
 
 (** [da_fee_per_byte_path] is the path to the da fee per byte, charged on every transaction. *)
 val da_fee_per_byte_path : path
@@ -109,11 +109,11 @@ val minimum_base_fee_per_gas : path
 
 (** [delayed_inbox_timeout] is the path to the timeout for
     delayed transactions. *)
-val delayed_inbox_timeout : path
+val delayed_inbox_timeout : Kernel.t -> path
 
 (** [delayed_inbox_min_levels] is the path to the minimum number of L1 levels
     needed to have passed to consider a timeout. *)
-val delayed_inbox_min_levels : path
+val delayed_inbox_min_levels : Kernel.t -> path
 
 (** [reveal_config] is the path to the storage configuration. *)
 val reveal_config : Kernel.t -> path

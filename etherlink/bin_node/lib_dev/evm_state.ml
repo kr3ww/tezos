@@ -629,8 +629,11 @@ let delete ~kind evm_state path =
   let* durable = Tezos_scoru_wasm.Durable.delete ~kind pvm_state.durable key in
   Pvm.Kernel.encode {pvm_state with durable} evm_state
 
-let clear_delayed_inbox evm_state =
-  delete ~kind:Directory evm_state Durable_storage_path.delayed_inbox
+let clear_delayed_inbox ~storage_version evm_state =
+  delete
+    ~kind:Directory
+    evm_state
+    (Durable_storage_path.delayed_inbox ~storage_version)
 
 let wasm_pvm_version state = Pvm.Kernel.get_wasm_version state
 
@@ -653,12 +656,14 @@ let preload_kernel ~pool evm_state =
     | None -> return_unit
   else return_unit
 
-let get_delayed_inbox_item evm_state hash =
+let get_delayed_inbox_item ~storage_version evm_state hash =
   let open Lwt_result_syntax in
   let*! bytes =
     inspect
       evm_state
-      (Durable_storage_path.Delayed_transaction.transaction hash)
+      (Durable_storage_path.Delayed_transaction.transaction
+         ~storage_version
+         hash)
   in
   let*? bytes =
     Option.to_result ~none:[error_of_fmt "missing delayed inbox item"] bytes
@@ -740,10 +745,12 @@ let clear_block_storage chain_family block evm_state =
     in
     return evm_state
 
-let delayed_inbox_hashes evm_state =
+let delayed_inbox_hashes ~storage_version evm_state =
   let open Lwt_syntax in
   let* keys =
-    subkeys evm_state Durable_storage_path.Delayed_transaction.hashes
+    subkeys
+      evm_state
+      (Durable_storage_path.Delayed_transaction.hashes ~storage_version)
   in
   let hashes =
     (* Remove the empty, meta keys *)

@@ -89,15 +89,21 @@ let dal_publishers_whitelist = function
 
 let kernel_boot_wasm = kernel "/boot.wasm"
 
-let delayed_bridge_path = evm "/delayed_bridge"
+let delayed_bridge_path = function
+  | Kernel.Latest -> base "/delayed_bridge"
+  | Kernel.Mainnet | Kernel.Tezlink_shadownet -> evm "/delayed_bridge"
 
 let da_fee_per_byte_path = world_state "/fees/da_fee_per_byte"
 
 let minimum_base_fee_per_gas = world_state "/fees/minimum_base_fee_per_gas"
 
-let delayed_inbox_timeout = evm "/delayed_inbox_timeout"
+let delayed_inbox_timeout = function
+  | Kernel.Latest -> base "/delayed_inbox_timeout"
+  | Kernel.Mainnet | Kernel.Tezlink_shadownet -> evm "/delayed_inbox_timeout"
 
-let delayed_inbox_min_levels = evm "/delayed_inbox_min_levels"
+let delayed_inbox_min_levels = function
+  | Kernel.Latest -> base "/delayed_inbox_min_levels"
+  | Kernel.Mainnet | Kernel.Tezlink_shadownet -> evm "/delayed_inbox_min_levels"
 
 let reveal_config = function
   | Kernel.Latest -> base "/__tmp/reveal_config"
