@@ -1,0 +1,77 @@
+# runtime + end-to-end test dependencies
+#
+# This image builds on the runtime build test dependencies and additionally
+# includes:
+#
+# - kaitai-struct-compiler installed from the source.
+# - xxd.
+# - java.
+# - node version $recommended_node_version and dependencies from package.json
+#   in the root.
+
+# This image is intended for
+# - Running end-to-end semantic validation of automatically generated
+#   kaitai struct files (.ksy files).
+
+ARG IMAGE=invalid
+# the image with proper version is set as ARG
+#hadolint ignore=DL3006
+FROM ${IMAGE}
+
+LABEL org.opencontainers.image.title="client-libs-dependencies"
+
+USER root
+WORKDIR /tmp
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# hadolint ignore=DL3008
+RUN apt-get update && apt-get install -y --no-install-recommends \
+    # Install xxd that is required for input generation of
+    # e2e kaitai semantic validation.
+    xxd \
+    coreutils \
+    # Required to clone "kaitai-struct-compiler"
+    git \
+    # Install Java for building and running "kaitai-struct-compiler".
+    openjdk-21-jdk-headless \
+    # deps for nodejs/install-nvm.sh
+    bash wget gcc make unzip \
+    # Common build deps often missing in slim images
+    curl ca-certificates gnupg \
+    # deps for running compiled executables: bin_codec_kaitai/codec.exe
+    libev-dev libhidapi-dev \
+    && rm -rf /var/lib/apt/lists/*
+
+# Install "kaitai-struct-compiler".
+ARG KSC_VERSION=0.11-SNAPSHOT
+COPY images/scripts/install-kaitai.sh /tmp
+RUN /tmp/install-kaitai.sh && rm /tmp/install-kaitai.sh
+ENV PATH="/usr/local/kaitai-struct-compiler-${KSC_VERSION}/bin:${PATH}"
+
+# Create system group and user
+RUN useradd --create-home --shell /bin/sh tezos
+
+USER tezos
+ENV USER=tezos
+WORKDIR /home/tezos
+
+COPY --chown=tezos:tezos images/scripts/install-nvm.sh /tmp/install-nvm.sh
+RUN /tmp/install-nvm.sh && rm -rf /tmp/install-nvm.sh
+
+# Install the recommended Node version and the Octez JS dependencies.
+# Use official Node.js distribution for glibc-based images (Debian).
+# The unofficial-builds mirror does not provide standard-named x64 binaries.
+ENV NVM_NODEJS_ORG_MIRROR=https://nodejs.org/dist
+ARG recommended_node_version=18.18.2
+COPY --chown=tezos:tezos images/scripts/install_build_deps.js.sh \
+      /tmp/install_build_deps.js.sh
+COPY --chown=tezos:tezos images/client-libs-dependencies/package.json \
+  /home/tezos/package.json
+COPY --chown=tezos:tezos images/client-libs-dependencies/package-lock.json \
+  /home/tezos/package-lock.json
+
+RUN /tmp/install_build_deps.js.sh && \
+    rm -rf /tmp/install_build_deps.js.sh \
+      /home/tezos/package.json \
+      /home/tezos/package-lock.json

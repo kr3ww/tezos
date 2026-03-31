@@ -141,6 +141,21 @@ module Files = struct
       "images/scripts/install-gcloud-apt.sh";
       "images/base-images/Dockerfile.debian-release";
     ]
+
+  let client_libs_common =
+    [
+      (* scripts used in Dockerfiles *)
+      "images/scripts/install-kaitai.sh";
+      "images/scripts/install-nvm.sh";
+      "images/scripts/install_build_deps.js.sh";
+      (* npm dependencies *)
+      "images/client-libs-dependencies/package.json";
+      "images/client-libs-dependencies/package-lock.json";
+    ]
+    @ build_script
+
+  let client_libs_debian =
+    ["images/base-images/Dockerfile.debian-client-libs"] @ client_libs_common
 end
 
 module Distribution = struct
@@ -559,6 +574,16 @@ let jobs ?start_job ?(changeset = false) () =
       ~changes:(Changeset.make (Files.debian_jsonnet @ Files.debian_base))
       "images/base-images/Dockerfile.debian-jsonnet"
   in
+  let job_debian_client_libs_base_images =
+    make_job_base_images
+      ~__POS__
+      ~image_name:"client-lib-dependencies-debian"
+      ~base_name:(Upstream "debian")
+      ~matrix:[("RELEASE", ["trixie"])]
+      ~compilation:Amd64_only
+      ~changes:(Changeset.make Files.client_libs_debian)
+      "images/base-images/Dockerfile.debian-client-libs"
+  in
   [
     job_debian_based_images;
     job_ubuntu_based_images;
@@ -574,6 +599,7 @@ let jobs ?start_job ?(changeset = false) () =
     job_ubuntu_systemd_base_images;
     job_jsonnet_base_images;
     job_ci_release_based_images;
+    job_debian_client_libs_base_images;
   ]
   @
   if enable_rpm_images then

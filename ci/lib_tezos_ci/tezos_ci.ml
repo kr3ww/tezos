@@ -1630,6 +1630,11 @@ module Images = struct
         ~image_path:
           "${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-release:v1.8.0"
 
+    let client_libs_version = common_version
+
+    let client_libs =
+      make_img "client-lib-dependencies-debian:" client_libs_version
+
     let pp = Image.pp
   end
 

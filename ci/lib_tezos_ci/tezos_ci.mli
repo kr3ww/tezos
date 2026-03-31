@@ -613,6 +613,8 @@ module Images : sig
 
     val rust_toolchain_version : string
 
+    val client_libs_version : string
+
     val debian_unstable : Image.t
 
     val debian_bookworm : Image.t
@@ -643,6 +645,8 @@ module Images : sig
     val homebrew : Image.t
 
     val rust_toolchain_trixie : Image.t
+
+    val client_libs : Image.t
 
     val ci_release : Image.t
   end
