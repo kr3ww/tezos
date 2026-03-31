@@ -116,9 +116,7 @@ append_query() {
 # Prints the response body to stdout.
 api_get() {
   local url="$1"
-  local http_code body
-  # Write body to a temp file so we can capture both body and status code
-  local tmp
+  local tmp http_code body
   tmp=$(mktemp)
   http_code=$(curl --silent --write-out "%{http_code}" \
     --output "$tmp" \
@@ -141,30 +139,26 @@ api_get() {
 }
 
 # Fetch all pages of a paginated endpoint.
-# Prints one JSON object per line.
+# Prints one JSON object per line to stdout.
 fetch_all_pages() {
   local base_url="$1"
   local page=1
   while true; do
-    local url
+    local url response count
     url=$(append_query "$base_url" "per_page=100&page=${page}")
-    local response
     response=$(api_get "$url")
-
-    local count
     count=$(echo "$response" | python3 -c "
 import sys, json
 data = json.load(sys.stdin)
 if not isinstance(data, list):
-    print(0, file=sys.stderr)
-    print('Error: expected a JSON array, got: ' + str(type(data)), file=sys.stderr)
+    sys.stderr.write('Error: expected JSON array\n')
     sys.exit(1)
 print(len(data))
 ")
     [[ "$count" -eq 0 ]] && break
-
     echo "$response" | python3 -c "
-import sys, json
+import sys, json, signal
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 for item in json.load(sys.stdin):
     print(json.dumps(item))
 "
@@ -172,11 +166,12 @@ for item in json.load(sys.stdin):
   done
 }
 
-# Print a list of CI/CD variables as a formatted table.
+# Print CI/CD variables as a formatted table.
 # Reads one JSON variable object per line from stdin.
 print_variables_table() {
   python3 - << 'PYEOF'
-import sys, json
+import sys, json, signal
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
 
 rows = []
 for line in sys.stdin:
@@ -188,13 +183,9 @@ if not rows:
     print("  (no variables)")
     sys.exit(0)
 
-KEY_W = max(len(v["key"]) for v in rows)
-KEY_W = max(KEY_W, 3)
-
-header = f"  {'KEY':<{KEY_W}}  {'TYPE':<8}  {'PROTECTED':<9}  {'MASKED':<6}  {'HIDDEN':<6}  SCOPE"
-sep    = f"  {'-'*KEY_W}  {'-'*8}  {'-'*9}  {'-'*6}  {'-'*6}  {'-'*20}"
-print(header)
-print(sep)
+KEY_W = max(max(len(v["key"]) for v in rows), 3)
+print(f"  {'KEY':<{KEY_W}}  {'TYPE':<8}  {'PROTECTED':<9}  {'MASKED':<6}  {'HIDDEN':<6}  SCOPE")
+print(f"  {'-'*KEY_W}  {'-'*8}  {'-'*9}  {'-'*6}  {'-'*6}  {'-'*20}")
 for v in sorted(rows, key=lambda x: x["key"]):
     print(
         f"  {v['key']:<{KEY_W}}"
@@ -227,21 +218,34 @@ if $INCLUDE_PROJECTS; then
   echo ""
   echo "=== Project variables ==="
 
-  fetch_all_pages \
-    "${API}/groups/${GROUP_ENC}/projects?include_subgroups=true" |
-    python3 -c "
-import sys, json
+  # Collect all project paths first into an array to avoid running the
+  # while loop inside a pipeline subshell (which would lose exit codes
+  # and interact badly with set -euo pipefail).
+  mapfile -t project_paths < <(
+    fetch_all_pages \
+      "${API}/groups/${GROUP_ENC}/projects?include_subgroups=true" |
+      python3 -c "
+import sys, json, signal
+signal.signal(signal.SIGPIPE, signal.SIG_DFL)
+paths = []
 for line in sys.stdin:
     item = json.loads(line)
-    path = item.get('path_with_namespace','')
+    path = item.get('path_with_namespace', '')
     if path:
-        print(path)
-" |
-    sort |
-    while IFS= read -r project_path; do
+        paths.append(path)
+for p in sorted(paths):
+    print(p)
+"
+  )
+
+  if [[ ${#project_paths[@]} -eq 0 ]]; then
+    echo "  (no projects found)"
+  else
+    for project_path in "${project_paths[@]}"; do
       echo ""
       proj_enc=$(urlencode "$project_path")
       show_variables "--- Project: ${project_path} ---" \
         "${API}/projects/${proj_enc}/variables"
     done
+  fi
 fi
