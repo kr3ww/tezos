@@ -44,17 +44,17 @@ val da_fee_per_byte : path
 
 val michelson_to_evm_gas_multiplier : path
 
-val kernel_version : path
+val kernel_version : storage_version:int -> path
 
-val kernel_verbosity : path
+val kernel_verbosity : storage_version:int -> path
 
 val storage_version_base : path
 
 val storage_version_legacy : path
 
-val kernel_root_hash : path
+val kernel_root_hash : storage_version:int -> path
 
-val kernel_upgrade : path
+val kernel_upgrade : storage_version:int -> path
 
 val sequencer_upgrade : storage_version:int -> path
 

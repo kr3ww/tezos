@@ -53,10 +53,11 @@ let current_block_number_durable ctxt ~root =
 
 let storage_version ctxt = with_latest_read ctxt Durable_storage.storage_version
 
-let kernel_version ctxt = with_latest_read ctxt Durable_storage.kernel_version
+let kernel_version ~storage_version ctxt =
+  with_latest_read ctxt (Durable_storage.kernel_version ~storage_version)
 
-let kernel_root_hash ctxt =
-  with_latest_read ctxt Durable_storage.kernel_root_hash
+let kernel_root_hash ~storage_version ctxt =
+  with_latest_read ctxt (Durable_storage.kernel_root_hash ~storage_version)
 
 let list_runtimes ctxt = with_latest_read ctxt Durable_storage.list_runtimes
 

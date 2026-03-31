@@ -227,9 +227,11 @@ let storage_version state = Durable_storage.storage_version (read state)
 
 let tezosx_runtimes state = Durable_storage.list_runtimes (read state)
 
-let kernel_version evm_state =
+let kernel_version ~storage_version evm_state =
   let open Lwt_syntax in
-  let+ version = inspect evm_state Durable_storage_path.kernel_version in
+  let+ version =
+    inspect evm_state (Durable_storage_path.kernel_version ~storage_version)
+  in
   match version with Some v -> Bytes.unsafe_to_string v | None -> "(unknown)"
 
 let current_block_height ~root evm_state =
@@ -630,8 +632,15 @@ let preload_kernel ~pool evm_state =
     Wasm_runtime.preload_kernel ~pool (Pvm.Wasm_internal.to_irmin_exn evm_state)
   in
   if loaded then
-    let* version = kernel_version evm_state in
-    Events.preload_kernel version
+    let* storage_version =
+      let+ r = storage_version evm_state in
+      Result.to_option r
+    in
+    match storage_version with
+    | Some storage_version ->
+        let* version = kernel_version ~storage_version evm_state in
+        Events.preload_kernel version
+    | None -> return_unit
   else return_unit
 
 let get_delayed_inbox_item evm_state hash =

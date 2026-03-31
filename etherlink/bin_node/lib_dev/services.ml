@@ -1639,13 +1639,19 @@ let dispatch_request (type f) ~websocket
         (* Internal RPC methods *)
         | Kernel_version.Method ->
             let f (_ : unit option) =
-              let* kernel_version = Evm_ro_context.kernel_version ro_ctxt in
+              let* storage_version = Evm_ro_context.storage_version ro_ctxt in
+              let* kernel_version =
+                Evm_ro_context.kernel_version ~storage_version ro_ctxt
+              in
               rpc_ok kernel_version
             in
             build ~f module_ parameters
         | Kernel_root_hash.Method ->
             let f (_ : unit option) =
-              let* kernel_root_hash = Evm_ro_context.kernel_root_hash ro_ctxt in
+              let* storage_version = Evm_ro_context.storage_version ro_ctxt in
+              let* kernel_root_hash =
+                Evm_ro_context.kernel_root_hash ~storage_version ro_ctxt
+              in
               rpc_ok kernel_root_hash
             in
             build ~f module_ parameters

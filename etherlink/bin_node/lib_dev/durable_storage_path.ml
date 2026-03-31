@@ -115,17 +115,29 @@ let da_fee_per_byte = World_state.make "/fees/da_fee_per_byte"
 let michelson_to_evm_gas_multiplier =
   World_state.make "/fees/michelson_to_evm_gas_multiplier"
 
-let kernel_version = EVM.make "/kernel_version"
+let kernel_version ~storage_version =
+  if Storage_version.governance_config_moved_to_base ~storage_version then
+    BASE.make "/kernel_version"
+  else EVM.make "/kernel_version"
 
-let kernel_verbosity = EVM.make "/logging_verbosity"
+let kernel_verbosity ~storage_version =
+  if Storage_version.governance_config_moved_to_base ~storage_version then
+    BASE.make "/logging_verbosity"
+  else EVM.make "/logging_verbosity"
 
 let storage_version_base = BASE.make "/storage_version"
 
 let storage_version_legacy = EVM.make "/storage_version"
 
-let kernel_root_hash = EVM.make "/kernel_root_hash"
+let kernel_root_hash ~storage_version =
+  if Storage_version.governance_config_moved_to_base ~storage_version then
+    BASE.make "/kernel_root_hash"
+  else EVM.make "/kernel_root_hash"
 
-let kernel_upgrade = EVM.make "/kernel_upgrade"
+let kernel_upgrade ~storage_version =
+  if Storage_version.governance_config_moved_to_base ~storage_version then
+    BASE.make "/kernel_upgrade"
+  else EVM.make "/kernel_upgrade"
 
 let sequencer_upgrade ~storage_version =
   if

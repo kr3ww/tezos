@@ -111,7 +111,7 @@ pub const STORAGE_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/storage_v
 pub const LEGACY_STORAGE_VERSION_PATH: RefPath =
     RefPath::assert_from(b"/evm/storage_version");
 
-const KERNEL_VERSION_PATH: RefPath = RefPath::assert_from(b"/evm/kernel_version");
+const KERNEL_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/kernel_version");
 
 pub const ADMIN: RefPath = RefPath::assert_from(b"/base/admin");
 pub const SEQUENCER_GOVERNANCE: RefPath =

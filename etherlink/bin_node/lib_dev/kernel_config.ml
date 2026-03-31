@@ -477,6 +477,7 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
          make_instr ~path_prefix:["evm"; "world_state"] sequencer
        else make_instr sequencer)
     @ make_instr
+        ~path_prefix:base_or_evm
         ~convert:(fun s -> Hex.to_bytes_exn (`Hex s) |> Bytes.to_string)
         kernel_root_hash
     @ make_instr ~convert:parse_z_to_padded_32_le_int_bytes chain_id

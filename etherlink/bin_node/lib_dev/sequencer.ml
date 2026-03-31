@@ -322,8 +322,10 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
         let* () =
           Option.iter_es
             (fun kernel_verbosity ->
+              let*! head = Evm_context.head_info () in
+              let* storage_version = Evm_state.storage_version head.evm_state in
               Evm_context.patch_state
-                ~key:Durable_storage_path.kernel_verbosity
+                ~key:(Durable_storage_path.kernel_verbosity ~storage_version)
                 ~value:(Events.string_from_kernel_log_level kernel_verbosity)
                 ())
             kernel_verbosity

@@ -852,6 +852,22 @@ where
                 &RefPath::assert_from(b"/evm/delayed_bridge"),
                 &RefPath::assert_from(b"/base/delayed_bridge"),
             ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_version"),
+                &RefPath::assert_from(b"/base/kernel_version"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_root_hash"),
+                &RefPath::assert_from(b"/base/kernel_root_hash"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_upgrade"),
+                &RefPath::assert_from(b"/base/kernel_upgrade"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/logging_verbosity"),
+                &RefPath::assert_from(b"/base/logging_verbosity"),
+            ))?;
 
             Ok(MigrationStatus::Done)
         }

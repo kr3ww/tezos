@@ -103,16 +103,16 @@ let sequencer =
     inspect_durable_and_decode read sequencer_path (fun bytes ->
         Signature.Public_key.of_b58check_exn (String.of_bytes bytes))
 
-let kernel_version read =
+let kernel_version ~storage_version read =
   inspect_durable_and_decode
     read
-    Durable_storage_path.kernel_version
+    (Durable_storage_path.kernel_version ~storage_version)
     Bytes.to_string
 
-let kernel_root_hash read =
+let kernel_root_hash ~storage_version read =
   inspect_durable_and_decode_opt
     read
-    Durable_storage_path.kernel_root_hash
+    (Durable_storage_path.kernel_root_hash ~storage_version)
     Bytes.to_string
 
 let is_multichain_enabled read =

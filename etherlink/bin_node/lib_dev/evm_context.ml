@@ -741,7 +741,10 @@ module State = struct
         Evm_store.{kernel_upgrade = Evm_events.Upgrade.{hash = root_hash; _}; _}
       ->
         let*! bytes =
-          Evm_state.inspect evm_state Durable_storage_path.kernel_root_hash
+          Evm_state.inspect
+            evm_state
+            (Durable_storage_path.kernel_root_hash
+               ~storage_version:ctxt.session.storage_version)
         in
         let new_hash_candidate =
           Option.map
@@ -1666,7 +1669,9 @@ module State = struct
         let*! () =
           modify_in_place
             ctxt
-            ~key:Durable_storage_path.kernel_upgrade
+            ~key:
+              (Durable_storage_path.kernel_upgrade
+                 ~storage_version:ctxt.session.storage_version)
             ~value:payload
         in
         let* () =
@@ -3013,11 +3018,14 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
 
 let reset = State.reset
 
-let get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state =
+let get_evm_events_from_rollup_node_state ~storage_version
+    ~omit_delayed_tx_events evm_state =
   let open Lwt_result_syntax in
   let* kernel_upgrade =
     let*! kernel_upgrade_payload =
-      Evm_state.inspect evm_state Durable_storage_path.kernel_upgrade
+      Evm_state.inspect
+        evm_state
+        (Durable_storage_path.kernel_upgrade ~storage_version)
     in
     Option.bind kernel_upgrade_payload Evm_events.Upgrade.of_bytes
     |> Option.map (fun e -> Evm_events.Upgrade_event e)
@@ -3025,7 +3033,6 @@ let get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state =
   in
 
   let* sequencer_upgrade =
-    let* storage_version = Evm_state.storage_version evm_state in
     let*! sequencer_upgrade_payload =
       Evm_state.inspect
         evm_state
@@ -3070,8 +3077,12 @@ let init_from_rollup_node ~(configuration : Configuration.t)
       ~data_dir:configuration.data_dir
       ~rollup_node_data_dir
   in
+  let* storage_version = Evm_state.storage_version evm_state in
   let* evm_events =
-    get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state
+    get_evm_events_from_rollup_node_state
+      ~storage_version
+      ~omit_delayed_tx_events
+      evm_state
   in
   let (Ex_chain_family chain_family) =
     Configuration.retrieve_chain_family
