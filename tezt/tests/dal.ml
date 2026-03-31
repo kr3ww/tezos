@@ -14097,6 +14097,7 @@ let register ~protocols =
     protocols ;
   scenario_with_layer1_and_dal_nodes
     ~operator_profiles:[0]
+    ~tags:[Tag.slow]
     "slot is protocol attested even if attestations are aggregated"
     test_aggregation_required_to_pass_quorum
     (List.filter (fun p -> Protocol.number p >= 023) protocols) ;
