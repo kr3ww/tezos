@@ -1030,8 +1030,12 @@ let dispatch_request (type f) ~websocket
             build ~f module_ parameters
         | Rpc_encodings.Chain_family.Method ->
             let f chain_id =
+              let* storage_version = Evm_ro_context.storage_version ro_ctxt in
               let* chain_family =
-                Evm_ro_context.read_chain_family ro_ctxt chain_id
+                Evm_ro_context.read_chain_family
+                  ~storage_version
+                  ro_ctxt
+                  chain_id
               in
               rpc_ok chain_family
             in

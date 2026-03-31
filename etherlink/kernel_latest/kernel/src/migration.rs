@@ -915,6 +915,14 @@ where
                 &RefPath::assert_from(b"/evm/blueprints"),
                 &RefPath::assert_from(b"/base/blueprints"),
             ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/chain_configurations"),
+                &RefPath::assert_from(b"/base/chain_configurations"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/info_per_level"),
+                &RefPath::assert_from(b"/base/info_per_level"),
+            ))?;
 
             // Scalars with rename, relocated under blueprints/.
             // Moved AFTER the subtree so they add to the already-moved

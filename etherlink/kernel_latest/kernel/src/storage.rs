@@ -154,7 +154,7 @@ pub const ENABLE_TEZOS_RUNTIME: RefPath =
 
 // Root for chain configurations. Informations about a chain are available by appending its chain ID.
 pub const CHAIN_CONFIGURATIONS: RefPath =
-    RefPath::assert_from(b"/evm/chain_configurations");
+    RefPath::assert_from(b"/base/chain_configurations");
 
 const EVM_MINIMUM_BASE_FEE_PER_GAS: RefPath =
     RefPath::assert_from(b"/evm/world_state/fees/minimum_base_fee_per_gas");
@@ -180,7 +180,7 @@ const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/bu
 
 /// Path to the last info per level timestamp seen.
 const EVM_INFO_PER_LEVEL_TIMESTAMP: RefPath =
-    RefPath::assert_from(b"/evm/info_per_level/timestamp");
+    RefPath::assert_from(b"/base/info_per_level/timestamp");
 
 pub const SIMULATION_RESULT: RefPath = RefPath::assert_from(b"/evm/simulation_result");
 pub const SIMULATION_HTTP_TRACES: RefPath =

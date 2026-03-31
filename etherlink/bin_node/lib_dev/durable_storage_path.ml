@@ -382,20 +382,28 @@ end
 module Chain_configuration = struct
   open L2_types
 
-  let root chain_id =
-    EVM.make "/chain_configurations/" ^ Chain_id.to_string chain_id
+  let root ~storage_version chain_id =
+    let prefix =
+      if Storage_version.governance_config_moved_to_base ~storage_version then
+        BASE.make "/chain_configurations/"
+      else EVM.make "/chain_configurations/"
+    in
+    prefix ^ Chain_id.to_string chain_id
 
-  let minimum_base_fee_per_gas chain_id =
-    root chain_id ^ "/minimum_base_fee_per_gas"
+  let minimum_base_fee_per_gas ~storage_version chain_id =
+    root ~storage_version chain_id ^ "/minimum_base_fee_per_gas"
 
-  let da_fee_per_byte chain_id = root chain_id ^ "/da_fee_per_byte"
+  let da_fee_per_byte ~storage_version chain_id =
+    root ~storage_version chain_id ^ "/da_fee_per_byte"
 
-  let maximum_gas_per_transaction chain_id =
-    root chain_id ^ "/maximum_gas_per_transaction"
+  let maximum_gas_per_transaction ~storage_version chain_id =
+    root ~storage_version chain_id ^ "/maximum_gas_per_transaction"
 
-  let chain_family chain_id = root chain_id ^ "/chain_family"
+  let chain_family ~storage_version chain_id =
+    root ~storage_version chain_id ^ "/chain_family"
 
-  let world_state chain_id = root chain_id ^ "/world_state"
+  let world_state ~storage_version chain_id =
+    root ~storage_version chain_id ^ "/world_state"
 end
 
 module Feature_flags = struct
