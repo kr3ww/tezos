@@ -1800,7 +1800,7 @@ let test_abaab_with_small_baker =
   Protocol.register_test
     ~__FILE__
     ~title:"All bakers attest with a small baker"
-    ~tags:[team; "baker"; "attestation"; "abaab"]
+    ~tags:[team; "baker"; "attestation"; "abaab"; Tag.slow]
     ~supports:Protocol.(From_protocol 024)
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
