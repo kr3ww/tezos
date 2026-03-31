@@ -833,6 +833,133 @@ where
 
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V52 => {
+            // Phase 2 of the durable storage reorganization: move
+            // governance paths from /evm/ to /base/.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/admin"),
+                &RefPath::assert_from(b"/base/admin"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_governance"),
+                &RefPath::assert_from(b"/base/kernel_governance"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_security_governance"),
+                &RefPath::assert_from(b"/base/kernel_security_governance"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/delayed_bridge"),
+                &RefPath::assert_from(b"/base/delayed_bridge"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_version"),
+                &RefPath::assert_from(b"/base/kernel_version"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_root_hash"),
+                &RefPath::assert_from(b"/base/kernel_root_hash"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/kernel_upgrade"),
+                &RefPath::assert_from(b"/base/kernel_upgrade"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/logging_verbosity"),
+                &RefPath::assert_from(b"/base/logging_verbosity"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/l1_level"),
+                &RefPath::assert_from(b"/base/l1_level"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/messages"),
+                &RefPath::assert_from(b"/base/messages"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/remove_whitelist"),
+                &RefPath::assert_from(b"/base/remove_whitelist"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/maximum_allowed_ticks"),
+                &RefPath::assert_from(b"/base/maximum_allowed_ticks"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/delayed_inbox_timeout"),
+                &RefPath::assert_from(b"/base/delayed_inbox_timeout"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/delayed_inbox_min_levels"),
+                &RefPath::assert_from(b"/base/delayed_inbox_min_levels"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/current_block_header"),
+                &RefPath::assert_from(b"/base/current_block_header"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/dal_slots"),
+                &RefPath::assert_from(b"/base/dal_slots"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/dal_publishers_whitelist"),
+                &RefPath::assert_from(b"/base/dal_publishers_whitelist"),
+            ))?;
+
+            // Subtrees: move first so that renamed scalars can land
+            // inside the already-moved /base/blueprints/.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/delayed-inbox"),
+                &RefPath::assert_from(b"/base/delayed-inbox"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/blueprints"),
+                &RefPath::assert_from(b"/base/blueprints"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/chain_configurations"),
+                &RefPath::assert_from(b"/base/chain_configurations"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/info_per_level"),
+                &RefPath::assert_from(b"/base/info_per_level"),
+            ))?;
+
+            // Scalars with rename, relocated under blueprints/.
+            // Moved AFTER the subtree so they add to the already-moved
+            // /base/blueprints/.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/max_blueprint_lookahead_in_seconds"),
+                &RefPath::assert_from(b"/base/blueprints/max_lookahead_in_seconds"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/max_delayed_inbox_blueprint_length"),
+                &RefPath::assert_from(b"/base/blueprints/max_delayed_inbox_length"),
+            ))?;
+
+            // Renamed: events -> rollup_events
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/events"),
+                &RefPath::assert_from(b"/base/rollup_events"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/keep_events"),
+                &RefPath::assert_from(b"/base/keep_rollup_events"),
+            ))?;
+
+            // Paths from /evm/world_state/ to /base/ (safe storage
+            // boundary crossing).
+            // ticketer: configuration, not modified during execution.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/world_state/ticketer"),
+                &RefPath::assert_from(b"/base/ticketer"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/world_state/__outbox_queue"),
+                &RefPath::assert_from(b"/base/__outbox_queue"),
+            ))?;
+
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 

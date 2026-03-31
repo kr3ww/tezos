@@ -741,7 +741,10 @@ module State = struct
         Evm_store.{kernel_upgrade = Evm_events.Upgrade.{hash = root_hash; _}; _}
       ->
         let*! bytes =
-          Evm_state.inspect evm_state Durable_storage_path.kernel_root_hash
+          Evm_state.inspect
+            evm_state
+            (Durable_storage_path.kernel_root_hash
+               ~storage_version:ctxt.session.storage_version)
         in
         let new_hash_candidate =
           Option.map
@@ -1305,7 +1308,11 @@ module State = struct
 
     let* evm_state =
       if ctxt.session.storage_version >= 43 then return evm_state
-      else Lwt_result.ok (Evm_state.clear_events evm_state)
+      else
+        Lwt_result.ok
+          (Evm_state.clear_events
+             ~storage_version:ctxt.session.storage_version
+             evm_state)
     in
 
     return
@@ -1569,7 +1576,9 @@ module State = struct
   let clear_head_delayed_inbox ctxt =
     let open Lwt_result_syntax in
     let*! cleaned_evm_state =
-      Evm_state.clear_delayed_inbox ctxt.session.evm_state
+      Evm_state.clear_delayed_inbox
+        ~storage_version:ctxt.session.storage_version
+        ctxt.session.evm_state
     in
     ctxt.session.evm_state <- cleaned_evm_state ;
     return_unit
@@ -1666,7 +1675,9 @@ module State = struct
         let*! () =
           modify_in_place
             ctxt
-            ~key:Durable_storage_path.kernel_upgrade
+            ~key:
+              (Durable_storage_path.kernel_upgrade
+                 ~storage_version:ctxt.session.storage_version)
             ~value:payload
         in
         let* () =
@@ -2967,16 +2978,15 @@ let init_context_from_rollup_node ~data_dir ~rollup_node_data_dir =
   let*! evm_state = Pvm.State.get evm_node_context in
   return (evm_node_context, evm_state, final_l2_block.header.level)
 
-let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
-    ~irmin_context =
+let init_store_from_rollup_node ~storage_version ~chain_family ~data_dir
+    ~evm_state ~irmin_context =
   let open Lwt_result_syntax in
   let root = Durable_storage_path.root_of_chain_family chain_family in
-  let* storage_version = Evm_state.storage_version evm_state in
   (* Tell the kernel that it is executed by an EVM node *)
   let*! evm_state = Evm_state.flag_local_exec evm_state ~storage_version in
   (* We remove the delayed inbox from the EVM state. Its contents will be
      retrieved by the sequencer by inspecting the evm events. *)
-  let*! evm_state = Evm_state.clear_delayed_inbox evm_state in
+  let*! evm_state = Evm_state.clear_delayed_inbox ~storage_version evm_state in
 
   (* For changes made to [evm_state] to take effect, we commit the result *)
   let*! evm_node_context = Pvm.State.set irmin_context evm_state in
@@ -3013,11 +3023,14 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
 
 let reset = State.reset
 
-let get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state =
+let get_evm_events_from_rollup_node_state ~storage_version
+    ~omit_delayed_tx_events evm_state =
   let open Lwt_result_syntax in
   let* kernel_upgrade =
     let*! kernel_upgrade_payload =
-      Evm_state.inspect evm_state Durable_storage_path.kernel_upgrade
+      Evm_state.inspect
+        evm_state
+        (Durable_storage_path.kernel_upgrade ~storage_version)
     in
     Option.bind kernel_upgrade_payload Evm_events.Upgrade.of_bytes
     |> Option.map (fun e -> Evm_events.Upgrade_event e)
@@ -3025,7 +3038,6 @@ let get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state =
   in
 
   let* sequencer_upgrade =
-    let* storage_version = Evm_state.storage_version evm_state in
     let*! sequencer_upgrade_payload =
       Evm_state.inspect
         evm_state
@@ -3039,11 +3051,15 @@ let get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state =
   let* new_delayed_transactions =
     if omit_delayed_tx_events then return []
     else
-      let*! hashes = Evm_state.delayed_inbox_hashes evm_state in
+      let*! hashes =
+        Evm_state.delayed_inbox_hashes ~storage_version evm_state
+      in
       let* events =
         List.map_es
           (fun hash ->
-            let* item = Evm_state.get_delayed_inbox_item evm_state hash in
+            let* item =
+              Evm_state.get_delayed_inbox_item ~storage_version evm_state hash
+            in
             return (Evm_events.New_delayed_transaction item))
           hashes
       in
@@ -3070,8 +3086,12 @@ let init_from_rollup_node ~(configuration : Configuration.t)
       ~data_dir:configuration.data_dir
       ~rollup_node_data_dir
   in
+  let* storage_version = Evm_state.storage_version evm_state in
   let* evm_events =
-    get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state
+    get_evm_events_from_rollup_node_state
+      ~storage_version
+      ~omit_delayed_tx_events
+      evm_state
   in
   let (Ex_chain_family chain_family) =
     Configuration.retrieve_chain_family
@@ -3079,6 +3099,7 @@ let init_from_rollup_node ~(configuration : Configuration.t)
   in
   let* () =
     init_store_from_rollup_node
+      ~storage_version
       ~chain_family
       ~data_dir:configuration.data_dir
       ~evm_state

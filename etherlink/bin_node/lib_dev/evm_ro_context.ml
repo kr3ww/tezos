@@ -36,8 +36,9 @@ let with_latest_read ctxt f =
   let* evm_state = get_evm_state ctxt hash in
   f (read evm_state)
 
-let read_chain_family ctxt chain_id =
-  with_latest_read ctxt (fun read -> Durable_storage.chain_family read chain_id)
+let read_chain_family ~storage_version ctxt chain_id =
+  with_latest_read ctxt (fun read ->
+      Durable_storage.chain_family ~storage_version read chain_id)
 
 let read_enable_multichain_flag ctxt =
   with_latest_read ctxt Durable_storage.is_multichain_enabled
@@ -53,10 +54,11 @@ let current_block_number_durable ctxt ~root =
 
 let storage_version ctxt = with_latest_read ctxt Durable_storage.storage_version
 
-let kernel_version ctxt = with_latest_read ctxt Durable_storage.kernel_version
+let kernel_version ~storage_version ctxt =
+  with_latest_read ctxt (Durable_storage.kernel_version ~storage_version)
 
-let kernel_root_hash ctxt =
-  with_latest_read ctxt Durable_storage.kernel_root_hash
+let kernel_root_hash ~storage_version ctxt =
+  with_latest_read ctxt (Durable_storage.kernel_root_hash ~storage_version)
 
 let list_runtimes ctxt = with_latest_read ctxt Durable_storage.list_runtimes
 
@@ -126,7 +128,8 @@ let single_chain_id_and_family ctxt ~(config : Configuration.t)
       return (Some l2_chain.chain_id, L2_types.Ex_chain_family EVM)
   | Some [l2_chain], true ->
       let chain_id = l2_chain.chain_id in
-      let* chain_family = read_chain_family ctxt chain_id in
+      let* storage_version = storage_version ctxt in
+      let* chain_family = read_chain_family ~storage_version ctxt chain_id in
       if l2_chain.chain_family = chain_family then
         return (Some chain_id, chain_family)
       else

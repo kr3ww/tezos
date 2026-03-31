@@ -1030,8 +1030,12 @@ let dispatch_request (type f) ~websocket
             build ~f module_ parameters
         | Rpc_encodings.Chain_family.Method ->
             let f chain_id =
+              let* storage_version = Evm_ro_context.storage_version ro_ctxt in
               let* chain_family =
-                Evm_ro_context.read_chain_family ro_ctxt chain_id
+                Evm_ro_context.read_chain_family
+                  ~storage_version
+                  ro_ctxt
+                  chain_id
               in
               rpc_ok chain_family
             in
@@ -1639,13 +1643,19 @@ let dispatch_request (type f) ~websocket
         (* Internal RPC methods *)
         | Kernel_version.Method ->
             let f (_ : unit option) =
-              let* kernel_version = Evm_ro_context.kernel_version ro_ctxt in
+              let* storage_version = Evm_ro_context.storage_version ro_ctxt in
+              let* kernel_version =
+                Evm_ro_context.kernel_version ~storage_version ro_ctxt
+              in
               rpc_ok kernel_version
             in
             build ~f module_ parameters
         | Kernel_root_hash.Method ->
             let f (_ : unit option) =
-              let* kernel_root_hash = Evm_ro_context.kernel_root_hash ro_ctxt in
+              let* storage_version = Evm_ro_context.storage_version ro_ctxt in
+              let* kernel_root_hash =
+                Evm_ro_context.kernel_root_hash ~storage_version ro_ctxt
+              in
               rpc_ok kernel_root_hash
             in
             build ~f module_ parameters

@@ -38,35 +38,44 @@ let michelson_runtime_chain_id read =
     Durable_storage_path.michelson_runtime_chain_id
     L2_types.Chain_id.decode_be
 
-let l2_minimum_base_fee_per_gas read chain_id =
+let l2_minimum_base_fee_per_gas ~storage_version read chain_id =
   inspect_durable_and_decode
     read
-    (Durable_storage_path.Chain_configuration.minimum_base_fee_per_gas chain_id)
-    Helpers.decode_z_le
-
-let l2_da_fee_per_byte read chain_id =
-  inspect_durable_and_decode
-    read
-    (Durable_storage_path.Chain_configuration.da_fee_per_byte chain_id)
-    Helpers.decode_z_le
-
-let l2_maximum_gas_per_transaction read chain_id =
-  inspect_durable_and_decode
-    read
-    (Durable_storage_path.Chain_configuration.maximum_gas_per_transaction
+    (Durable_storage_path.Chain_configuration.minimum_base_fee_per_gas
+       ~storage_version
        chain_id)
     Helpers.decode_z_le
 
-let chain_family read chain_id =
+let l2_da_fee_per_byte ~storage_version read chain_id =
   inspect_durable_and_decode
     read
-    (Durable_storage_path.Chain_configuration.chain_family chain_id)
+    (Durable_storage_path.Chain_configuration.da_fee_per_byte
+       ~storage_version
+       chain_id)
+    Helpers.decode_z_le
+
+let l2_maximum_gas_per_transaction ~storage_version read chain_id =
+  inspect_durable_and_decode
+    read
+    (Durable_storage_path.Chain_configuration.maximum_gas_per_transaction
+       ~storage_version
+       chain_id)
+    Helpers.decode_z_le
+
+let chain_family ~storage_version read chain_id =
+  inspect_durable_and_decode
+    read
+    (Durable_storage_path.Chain_configuration.chain_family
+       ~storage_version
+       chain_id)
     (fun x -> L2_types.Chain_family.of_string_exn (Bytes.to_string x))
 
-let world_state read chain_id =
+let world_state ~storage_version read chain_id =
   inspect_durable_and_decode
     read
-    (Durable_storage_path.Chain_configuration.world_state chain_id)
+    (Durable_storage_path.Chain_configuration.world_state
+       ~storage_version
+       chain_id)
     Bytes.to_string
 
 let storage_version read =
@@ -103,16 +112,16 @@ let sequencer =
     inspect_durable_and_decode read sequencer_path (fun bytes ->
         Signature.Public_key.of_b58check_exn (String.of_bytes bytes))
 
-let kernel_version read =
+let kernel_version ~storage_version read =
   inspect_durable_and_decode
     read
-    Durable_storage_path.kernel_version
+    (Durable_storage_path.kernel_version ~storage_version)
     Bytes.to_string
 
-let kernel_root_hash read =
+let kernel_root_hash ~storage_version read =
   inspect_durable_and_decode_opt
     read
-    Durable_storage_path.kernel_root_hash
+    (Durable_storage_path.kernel_root_hash ~storage_version)
     Bytes.to_string
 
 let is_multichain_enabled read =

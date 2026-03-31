@@ -240,8 +240,12 @@ module Worker = struct
         {key = path}
         ()
     in
+    let* storage_version =
+      Durable_storage.storage_version read_from_rollup_node
+    in
     let* finalized_current_block_header =
-      read_from_rollup_node Durable_storage_path.BlockHeader.current
+      read_from_rollup_node
+        (Durable_storage_path.BlockHeader.current ~storage_version)
     in
     match finalized_current_block_header with
     | Some bytes -> (

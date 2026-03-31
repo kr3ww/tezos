@@ -37,7 +37,10 @@ val load :
 (** [read_chain_family chain_id] returns the chain_family associated to the
     chain_id passed on parameter. *)
 val read_chain_family :
-  t -> L2_types.chain_id -> L2_types.ex_chain_family tzresult Lwt.t
+  storage_version:int ->
+  t ->
+  L2_types.chain_id ->
+  L2_types.ex_chain_family tzresult Lwt.t
 
 (** [read_enable_multichain_flag] reads the value of the `enable_multichain`
     feature_flag that enables multichain and tezos compatibility on the l2_node. *)
@@ -68,11 +71,11 @@ val current_block_number_durable :
     current kernel. *)
 val storage_version : t -> int tzresult Lwt.t
 
-(** [kernel_version ctxt] returns the internal kernel version. *)
-val kernel_version : t -> string tzresult Lwt.t
+(** [kernel_version ~storage_version ctxt] returns the internal kernel version. *)
+val kernel_version : storage_version:int -> t -> string tzresult Lwt.t
 
-(** [kernel_root_hash ctxt] returns the internal kernel root hash. *)
-val kernel_root_hash : t -> string option tzresult Lwt.t
+(** [kernel_root_hash ~storage_version ctxt] returns the internal kernel root hash. *)
+val kernel_root_hash : storage_version:int -> t -> string option tzresult Lwt.t
 
 (** [list_runtimes ctxt] returns the list of runtimes activated in the kernel. *)
 val list_runtimes : t -> Tezosx.runtime list tzresult Lwt.t

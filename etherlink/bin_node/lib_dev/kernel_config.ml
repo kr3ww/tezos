@@ -464,14 +464,21 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
         Installer_config.make ~key:(Tezosx.feature_flag runtime) ~value:"")
       with_runtimes
   in
+  (* Phase 2 (V52): governance, sequencing, and config paths move to /base/. *)
+  let governance_moved =
+    Constants.(kernel_is_newer ~than:FarfadetR2 kernel_compat)
+  in
+  let base_or_evm = if governance_moved then ["base"] else ["evm"] in
   let instrs =
-    (if Constants.(kernel_is_newer ~than:Mainnet_beta kernel_compat) then
+    (if governance_moved then make_instr ~path_prefix:["base"] ticketer
+     else if Constants.(kernel_is_newer ~than:Mainnet_beta kernel_compat) then
        make_instr ~path_prefix:["evm"; "world_state"] ticketer
      else make_instr ticketer)
     @ (if Constants.(kernel_is_newer ~than:FarfadetR2 kernel_compat) then
          make_instr ~path_prefix:["evm"; "world_state"] sequencer
        else make_instr sequencer)
     @ make_instr
+        ~path_prefix:base_or_evm
         ~convert:(fun s -> Hex.to_bytes_exn (`Hex s) |> Bytes.to_string)
         kernel_root_hash
     @ make_instr ~convert:parse_z_to_padded_32_le_int_bytes chain_id
@@ -484,10 +491,11 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
              |> Bytes.to_string
              |> fun s -> ("chain_id", s))
            michelson_runtime_chain_id)
-    @ make_instr delayed_bridge @ make_instr admin
+    @ make_instr ~path_prefix:base_or_evm delayed_bridge
+    @ make_instr ~path_prefix:base_or_evm admin
     @ make_instr sequencer_governance
-    @ make_instr kernel_governance
-    @ make_instr kernel_security_governance
+    @ make_instr ~path_prefix:base_or_evm kernel_governance
+    @ make_instr ~path_prefix:base_or_evm kernel_security_governance
     @ make_instr evm_version
     @ make_instr
         ~path_prefix:["evm"; "world_state"; "fees"]
@@ -501,20 +509,29 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
         ~path_prefix:["evm"; "world_state"; "fees"]
         ~convert:parse_z_to_padded_32_le_int_bytes
         da_fee_per_byte
-    @ make_instr ~convert:le_int64_bytes delayed_inbox_timeout
-    @ make_instr ~convert:le_int64_bytes delayed_inbox_min_levels
+    @ make_instr
+        ~path_prefix:base_or_evm
+        ~convert:le_int64_bytes
+        delayed_inbox_timeout
+    @ make_instr
+        ~path_prefix:base_or_evm
+        ~convert:le_int64_bytes
+        delayed_inbox_min_levels
     @ make_instr
         ~convert:(fun addr ->
           match Misc.normalize_hex addr with
           | Ok hex -> Hex.to_bytes_exn hex |> String.of_bytes
           | Error _ -> raise (Invalid_argument "sequencer_pool_address"))
         sequencer_pool_address
-    @ make_instr ~convert:le_int64_bytes maximum_allowed_ticks
+    @ make_instr
+        ~path_prefix:base_or_evm
+        ~convert:le_int64_bytes
+        maximum_allowed_ticks
     @ make_instr ~convert:le_int64_bytes maximum_gas_per_transaction
     @ make_instr ~convert:le_int64_bytes max_blueprint_lookahead_in_seconds
     @ eth_bootstrap_accounts @ tez_bootstrap_accounts @ tez_bootstrap_contracts
     @ set_first_big_map_id @ set_account_code
-    @ make_instr remove_whitelist
+    @ make_instr ~path_prefix:base_or_evm remove_whitelist
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_fa_bridge
     @ make_instr
         ~path_prefix:["evm"; "world_state"; "feature_flags"]
@@ -529,8 +546,12 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
     @ make_instr
         ~path_prefix:["evm"; "world_state"; "feature_flags"]
         enable_fast_fa_withdrawal
-    @ make_instr ~convert:decimal_list_to_bytes dal_slots
     @ make_instr
+        ~path_prefix:base_or_evm
+        ~convert:decimal_list_to_bytes
+        dal_slots
+    @ make_instr
+        ~path_prefix:base_or_evm
         ~convert:(fun s ->
           let open Evm_node_lib_dev_encoding.Rlp in
           let pkh_list =

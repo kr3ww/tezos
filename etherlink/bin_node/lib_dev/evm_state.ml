@@ -227,9 +227,11 @@ let storage_version state = Durable_storage.storage_version (read state)
 
 let tezosx_runtimes state = Durable_storage.list_runtimes (read state)
 
-let kernel_version evm_state =
+let kernel_version ~storage_version evm_state =
   let open Lwt_syntax in
-  let+ version = inspect evm_state Durable_storage_path.kernel_version in
+  let+ version =
+    inspect evm_state (Durable_storage_path.kernel_version ~storage_version)
+  in
   match version with Some v -> Bytes.unsafe_to_string v | None -> "(unknown)"
 
 let current_block_height ~root evm_state =
@@ -295,12 +297,13 @@ let execute_and_inspect ~pool ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint
   let*! values = List.map_p (fun key -> inspect evm_state key) keys in
   return values
 
-let store_blueprint_chunk evm_state (chunk : Sequencer_blueprint.unsigned_chunk)
-    =
+let store_blueprint_chunk ~storage_version evm_state
+    (chunk : Sequencer_blueprint.unsigned_chunk) =
   let open Lwt_result_syntax in
   let (Qty number) = chunk.number in
   let key =
     Durable_storage_path.Blueprint.chunk
+      ~storage_version
       ~blueprint_number:number
       ~chunk_index:chunk.chunk_index
   in
@@ -315,30 +318,37 @@ let store_blueprint_chunk evm_state (chunk : Sequencer_blueprint.unsigned_chunk)
   let*! evm_state = modify ~key ~value evm_state in
   return evm_state
 
-let store_blueprint_chunks ~blueprint_number evm_state
+let store_blueprint_chunks ~storage_version ~blueprint_number evm_state
     (chunks : Sequencer_blueprint.unsigned_chunked_blueprint) =
   let open Lwt_result_syntax in
   let chunks = (chunks :> Sequencer_blueprint.unsigned_chunk list) in
   let nb_chunks = List.length chunks in
-  let* evm_state = List.fold_left_es store_blueprint_chunk evm_state chunks in
+  let* evm_state =
+    List.fold_left_es (store_blueprint_chunk ~storage_version) evm_state chunks
+  in
   let*! evm_state =
     modify
-      ~key:(Durable_storage_path.Blueprint.nb_chunks ~blueprint_number)
+      ~key:
+        (Durable_storage_path.Blueprint.nb_chunks
+           ~storage_version
+           ~blueprint_number)
       ~value:(Z.to_bits (Z.of_int nb_chunks))
       evm_state
   in
-  let* version = storage_version evm_state in
-  if version >= 39 then
+  if storage_version >= 39 then
     let* current_generation =
       Durable_storage.inspect_durable_and_decode_default
         ~default:Qty.zero
         (read evm_state)
-        Durable_storage_path.Blueprint.current_generation
+        (Durable_storage_path.Blueprint.current_generation ~storage_version)
         Ethereum_types.decode_number_le
     in
     let*! evm_state =
       modify
-        ~key:(Durable_storage_path.Blueprint.generation ~blueprint_number)
+        ~key:
+          (Durable_storage_path.Blueprint.generation
+             ~storage_version
+             ~blueprint_number)
         ~value:(encode_u256_le current_generation |> Bytes.to_string)
         evm_state
     in
@@ -576,8 +586,10 @@ let apply_unsigned_chunks ~pool ?wasm_pvm_fallback ?log_file ?profile ~data_dir
   let open Lwt_result_syntax in
   let root = Durable_storage_path.root_of_chain_family chain_family in
   let*! (Qty before_height) = current_block_height ~root evm_state in
+  let* storage_version = storage_version evm_state in
   let* evm_state =
     store_blueprint_chunks
+      ~storage_version
       ~blueprint_number:(Z.succ before_height)
       evm_state
       chunks
@@ -617,8 +629,11 @@ let delete ~kind evm_state path =
   let* durable = Tezos_scoru_wasm.Durable.delete ~kind pvm_state.durable key in
   Pvm.Kernel.encode {pvm_state with durable} evm_state
 
-let clear_delayed_inbox evm_state =
-  delete ~kind:Directory evm_state Durable_storage_path.delayed_inbox
+let clear_delayed_inbox ~storage_version evm_state =
+  delete
+    ~kind:Directory
+    evm_state
+    (Durable_storage_path.delayed_inbox ~storage_version)
 
 let wasm_pvm_version state = Pvm.Kernel.get_wasm_version state
 
@@ -630,16 +645,25 @@ let preload_kernel ~pool evm_state =
     Wasm_runtime.preload_kernel ~pool (Pvm.Wasm_internal.to_irmin_exn evm_state)
   in
   if loaded then
-    let* version = kernel_version evm_state in
-    Events.preload_kernel version
+    let* storage_version =
+      let+ r = storage_version evm_state in
+      Result.to_option r
+    in
+    match storage_version with
+    | Some storage_version ->
+        let* version = kernel_version ~storage_version evm_state in
+        Events.preload_kernel version
+    | None -> return_unit
   else return_unit
 
-let get_delayed_inbox_item evm_state hash =
+let get_delayed_inbox_item ~storage_version evm_state hash =
   let open Lwt_result_syntax in
   let*! bytes =
     inspect
       evm_state
-      (Durable_storage_path.Delayed_transaction.transaction hash)
+      (Durable_storage_path.Delayed_transaction.transaction
+         ~storage_version
+         hash)
   in
   let*? bytes =
     Option.to_result ~none:[error_of_fmt "missing delayed inbox item"] bytes
@@ -659,8 +683,11 @@ let get_delayed_inbox_item evm_state hash =
       return res
   | _ -> failwith "invalid delayed inbox item"
 
-let clear_events evm_state =
-  delete ~kind:Directory evm_state Durable_storage_path.Evm_events.events
+let clear_events ~storage_version evm_state =
+  delete
+    ~kind:Directory
+    evm_state
+    (Durable_storage_path.Rollup_events.events ~storage_version)
 
 let clear_block_storage chain_family block evm_state =
   let open Lwt_syntax in
@@ -721,10 +748,12 @@ let clear_block_storage chain_family block evm_state =
     in
     return evm_state
 
-let delayed_inbox_hashes evm_state =
+let delayed_inbox_hashes ~storage_version evm_state =
   let open Lwt_syntax in
   let* keys =
-    subkeys evm_state Durable_storage_path.Delayed_transaction.hashes
+    subkeys
+      evm_state
+      (Durable_storage_path.Delayed_transaction.hashes ~storage_version)
   in
   let hashes =
     (* Remove the empty, meta keys *)

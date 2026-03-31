@@ -241,7 +241,8 @@ module Worker = Octez_telemetry.Worker.MakeSingle (Name) (Request) (Types)
 
 type worker = Worker.infinite Worker.queue Worker.t
 
-let take_delayed_transactions evm_state maximum_number_of_chunks =
+let take_delayed_transactions ~storage_version evm_state
+    maximum_number_of_chunks =
   let open Lwt_result_syntax in
   let maximum_cumulative_size =
     Sequencer_blueprint.maximum_usable_space_in_blueprint
@@ -250,7 +251,9 @@ let take_delayed_transactions evm_state maximum_number_of_chunks =
   let maximum_delayed_transactions =
     maximum_cumulative_size / maximum_delayed_transaction_size
   in
-  let*! delayed_transactions = Evm_state.delayed_inbox_hashes evm_state in
+  let*! delayed_transactions =
+    Evm_state.delayed_inbox_hashes ~storage_version evm_state
+  in
   let delayed_transactions =
     List.take_n maximum_delayed_transactions delayed_transactions
   in
@@ -288,7 +291,10 @@ let produce_block_with_transactions ~signer ~timestamp ~transactions_and_objects
   let* delayed_transactions =
     List.map_es
       (fun delayed_hash ->
-        Evm_state.get_delayed_inbox_item head_info.evm_state delayed_hash)
+        Evm_state.get_delayed_inbox_item
+          ~storage_version
+          head_info.evm_state
+          delayed_hash)
       delayed_hashes
   in
   let* blueprint_chunks, payload, confirmed_txs =
@@ -469,15 +475,18 @@ let produce_block_if_needed ~signer ~timestamp ~delayed_hashes
     return (`Block_produced n)
   else return `No_block
 
-let head_info_and_delayed_transactions ~with_delayed_transactions evm_state
-    maximum_number_of_chunks =
+let head_info_and_delayed_transactions ~with_delayed_transactions
+    ~storage_version evm_state maximum_number_of_chunks =
   let open Lwt_result_syntax in
   (* We need to first fetch the delayed transactions then requests the head info.
      If the order is swapped, we might face a race condition where the delayed
      transactions are fetched from state more recent than head info. *)
   let* delayed_hashes, remaining_cumulative_size =
     if with_delayed_transactions then
-      take_delayed_transactions evm_state maximum_number_of_chunks
+      take_delayed_transactions
+        ~storage_version
+        evm_state
+        maximum_number_of_chunks
     else
       return
         ( [],
@@ -537,7 +546,10 @@ let add_selected_delayed_txs (head_info : Evm_context.head)
           ~next_blueprint_number:head_info.next_blueprint_number
       in
       let* raw_tx =
-        Evm_state.get_delayed_inbox_item head_info.evm_state delayed_hash
+        Evm_state.get_delayed_inbox_item
+          ~storage_version:head_info.storage_version
+          head_info.evm_state
+          delayed_hash
       in
       let*! () = notify_delayed_tx ~raw_tx ~tx_hash:delayed_hash in
       return
@@ -546,7 +558,10 @@ let add_selected_delayed_txs (head_info : Evm_context.head)
   | Selecting_delayed_txs
       {timestamp; rev_delayed_txs = rev_current; current_size} ->
       let* raw_tx =
-        Evm_state.get_delayed_inbox_item head_info.evm_state delayed_hash
+        Evm_state.get_delayed_inbox_item
+          ~storage_version:head_info.storage_version
+          head_info.evm_state
+          delayed_hash
       in
       let*! () = notify_delayed_tx ~raw_tx ~tx_hash:delayed_hash in
       let rev_delayed_txs = delayed_hash :: rev_current in
@@ -700,6 +715,7 @@ let produce_block (state : Types.state) ~force ~with_delayed_transactions =
             let* delayed_hashes, remaining_cumulative_size =
               head_info_and_delayed_transactions
                 ~with_delayed_transactions
+                ~storage_version:head_info.storage_version
                 head_info.evm_state
                 state.maximum_number_of_chunks
             in
@@ -714,6 +730,7 @@ let produce_block (state : Types.state) ~force ~with_delayed_transactions =
             let* delayed_hashes, _rem_size =
               head_info_and_delayed_transactions
                 ~with_delayed_transactions
+                ~storage_version:head_info.storage_version
                 head_info.evm_state
                 state.maximum_number_of_chunks
             in
@@ -760,6 +777,7 @@ let preconfirm_delayed_transactions
   let* delayed_hashes, remaining_cumulative_size =
     head_info_and_delayed_transactions
       ~with_delayed_transactions:true
+      ~storage_version:head_info.storage_version
       head_info.evm_state
       maximum_number_of_chunks
   in

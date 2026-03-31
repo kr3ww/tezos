@@ -22,11 +22,11 @@ let patch_kernel ~kernel evm_state =
   in
   return evm_state
 
-let patch_verbosity ~kernel_verbosity evm_state =
+let patch_verbosity ~storage_version ~kernel_verbosity evm_state =
   let open Lwt_result_syntax in
   let*! evm_state =
     Evm_state.modify
-      ~key:Durable_storage_path.kernel_verbosity
+      ~key:(Durable_storage_path.kernel_verbosity ~storage_version)
       ~value:(Events.string_from_kernel_log_level kernel_verbosity)
       evm_state
   in
@@ -44,7 +44,9 @@ let alter_evm_state ~disable_da_fees ~kernel ~kernel_verbosity evm_state =
   in
   match kernel_verbosity with
   | None -> return evm_state
-  | Some kernel_verbosity -> patch_verbosity ~kernel_verbosity evm_state
+  | Some kernel_verbosity ->
+      let* storage_version = Evm_state.storage_version evm_state in
+      patch_verbosity ~storage_version ~kernel_verbosity evm_state
 
 let make_executor ro_ctxt ~disable_da_fees ~kernel ~kernel_verbosity ?profile ()
     =
