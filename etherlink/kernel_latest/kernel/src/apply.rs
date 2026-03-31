@@ -757,7 +757,7 @@ where
 }
 
 pub const WITHDRAWAL_OUTBOX_QUEUE: RefPath =
-    RefPath::assert_from(b"/evm/world_state/__outbox_queue");
+    RefPath::assert_from(b"/base/__outbox_queue");
 
 /// Execution info for an Ethereum transaction.
 pub struct EthereumExecutionInfo {

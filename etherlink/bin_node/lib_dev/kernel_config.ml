@@ -464,13 +464,14 @@ let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
         Installer_config.make ~key:(Tezosx.feature_flag runtime) ~value:"")
       with_runtimes
   in
-  (* Phase 2 (V52): governance paths move to /base/. *)
-  let base_or_evm =
-    if Constants.(kernel_is_newer ~than:FarfadetR2 kernel_compat) then ["base"]
-    else ["evm"]
+  (* Phase 2 (V52): governance, sequencing, and config paths move to /base/. *)
+  let governance_moved =
+    Constants.(kernel_is_newer ~than:FarfadetR2 kernel_compat)
   in
+  let base_or_evm = if governance_moved then ["base"] else ["evm"] in
   let instrs =
-    (if Constants.(kernel_is_newer ~than:Mainnet_beta kernel_compat) then
+    (if governance_moved then make_instr ~path_prefix:["base"] ticketer
+     else if Constants.(kernel_is_newer ~than:Mainnet_beta kernel_compat) then
        make_instr ~path_prefix:["evm"; "world_state"] ticketer
      else make_instr ticketer)
     @ (if Constants.(kernel_is_newer ~than:FarfadetR2 kernel_compat) then

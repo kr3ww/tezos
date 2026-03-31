@@ -946,6 +946,18 @@ where
                 &RefPath::assert_from(b"/base/keep_rollup_events"),
             ))?;
 
+            // Paths from /evm/world_state/ to /base/ (safe storage
+            // boundary crossing).
+            // ticketer: configuration, not modified during execution.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/world_state/ticketer"),
+                &RefPath::assert_from(b"/base/ticketer"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/world_state/__outbox_queue"),
+                &RefPath::assert_from(b"/base/__outbox_queue"),
+            ))?;
+
             Ok(MigrationStatus::Done)
         }
     }
