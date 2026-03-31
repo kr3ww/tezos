@@ -131,7 +131,7 @@ pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
 const EVM_BLOCK_IN_PROGRESS: RefPath =
     RefPath::assert_from(b"/evm/world_state/blocks/in_progress");
 
-const EVENTS: RefPath = RefPath::assert_from(b"/evm/events");
+const EVENTS: RefPath = RefPath::assert_from(b"/base/rollup_events");
 
 pub const EVM_TRANSACTIONS_RECEIPTS: RefPath =
     RefPath::assert_from(b"/evm/world_state/transactions_receipts");
@@ -199,7 +199,7 @@ const EVM_DELAYED_INBOX_MIN_LEVELS: RefPath =
 // at this path, the kernel is in proxy mode.
 use revm_etherlink::storage::world_state_handler::SEQUENCER_KEY_PATH;
 
-pub const KEEP_EVENTS: RefPath = RefPath::assert_from(b"/evm/keep_events");
+pub const KEEP_EVENTS: RefPath = RefPath::assert_from(b"/base/keep_rollup_events");
 
 // Path to the DAL feature flag. If there is nothing at this path, DAL
 // is not used.

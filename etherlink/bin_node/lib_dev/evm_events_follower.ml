@@ -57,9 +57,11 @@ let read_from_rollup_node ~keep_alive path level rollup_node_endpoint =
 
 let fetch_event
     ({rollup_node_endpoint; keep_alive; rpc_timeout; _} : Types.state)
-    rollup_block_lvl event_index =
+    ~storage_version rollup_block_lvl event_index =
   let open Lwt_result_syntax in
-  let path = Durable_storage_path.Evm_events.nth_event event_index in
+  let path =
+    Durable_storage_path.Rollup_events.nth_event ~storage_version event_index
+  in
   let* bytes_opt =
     read_from_rollup_node
       ~keep_alive
@@ -81,15 +83,32 @@ let fetch_event
   in
   return event_opt
 
+let read_storage_version_from_rollup_node ~keep_alive ~rpc_timeout
+    rollup_node_endpoint rollup_block_lvl =
+  Durable_storage.storage_version (fun path ->
+      read_from_rollup_node
+        ~keep_alive
+        ~timeout:rpc_timeout
+        path
+        rollup_block_lvl
+        rollup_node_endpoint)
+
 let fetch_events_one_by_one
     ({rollup_node_endpoint; keep_alive; rpc_timeout; filter_event; _} as state :
       Types.state) rollup_block_lvl =
   let open Lwt_result_syntax in
+  let* storage_version =
+    read_storage_version_from_rollup_node
+      ~keep_alive
+      ~rpc_timeout
+      rollup_node_endpoint
+      rollup_block_lvl
+  in
   let* nb_of_events_bytes =
     read_from_rollup_node
       ~keep_alive
       ~timeout:rpc_timeout
-      Durable_storage_path.Evm_events.length
+      (Durable_storage_path.Rollup_events.length ~storage_version)
       rollup_block_lvl
       rollup_node_endpoint
   in
@@ -107,7 +126,7 @@ let fetch_events_one_by_one
                "Internal error: the rollup node advertised a negative length \
                 for the events stream")
           nb_of_events
-          (fetch_event state rollup_block_lvl)
+          (fetch_event state ~storage_version rollup_block_lvl)
       in
       List.filter_map
         (function
@@ -118,7 +137,14 @@ let fetch_events_at_once
     ({rollup_node_endpoint; keep_alive; rpc_timeout; filter_event; _} :
       Types.state) rollup_block_lvl =
   let open Lwt_result_syntax in
-  let path = Durable_storage_path.Evm_events.events in
+  let* storage_version =
+    read_storage_version_from_rollup_node
+      ~keep_alive
+      ~rpc_timeout
+      rollup_node_endpoint
+      rollup_block_lvl
+  in
+  let path = Durable_storage_path.Rollup_events.events ~storage_version in
   let* bindings =
     let open Rollup_services in
     call_service

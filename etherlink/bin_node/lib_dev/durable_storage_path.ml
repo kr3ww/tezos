@@ -334,12 +334,16 @@ module Delayed_transaction = struct
     hashes ~storage_version ^ "/" ^ tx_hash ^ "/data"
 end
 
-module Evm_events = struct
-  let events = EVM.make "/events"
+module Rollup_events = struct
+  let events ~storage_version =
+    if Storage_version.governance_config_moved_to_base ~storage_version then
+      BASE.make "/rollup_events"
+    else EVM.make "/events"
 
-  let length = events ^ "/" ^ "length"
+  let length ~storage_version = events ~storage_version ^ "/" ^ "length"
 
-  let nth_event i = events ^ "/" ^ string_of_int i
+  let nth_event ~storage_version i =
+    events ~storage_version ^ "/" ^ string_of_int i
 end
 
 module Trace = struct

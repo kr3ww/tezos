@@ -1308,7 +1308,11 @@ module State = struct
 
     let* evm_state =
       if ctxt.session.storage_version >= 43 then return evm_state
-      else Lwt_result.ok (Evm_state.clear_events evm_state)
+      else
+        Lwt_result.ok
+          (Evm_state.clear_events
+             ~storage_version:ctxt.session.storage_version
+             evm_state)
     in
 
     return

@@ -200,15 +200,15 @@ module Delayed_transaction : sig
   val transaction : storage_version:int -> hash -> path
 end
 
-module Evm_events : sig
+module Rollup_events : sig
   (** Path to the list of events of the kernel. *)
-  val events : path
+  val events : storage_version:int -> path
 
   (** Path to the length. *)
-  val length : path
+  val length : storage_version:int -> path
 
   (** Path to the nth event of the kernel. *)
-  val nth_event : int -> path
+  val nth_event : storage_version:int -> int -> path
 end
 
 module Trace : sig

@@ -936,6 +936,16 @@ where
                 &RefPath::assert_from(b"/base/blueprints/max_delayed_inbox_length"),
             ))?;
 
+            // Renamed: events -> rollup_events
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/events"),
+                &RefPath::assert_from(b"/base/rollup_events"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/keep_events"),
+                &RefPath::assert_from(b"/base/keep_rollup_events"),
+            ))?;
+
             Ok(MigrationStatus::Done)
         }
     }
