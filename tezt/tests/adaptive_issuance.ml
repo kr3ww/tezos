@@ -296,6 +296,7 @@ let test_staking =
         "node";
         "rewards";
         "slashing";
+        "slow";
       ]
     ~uses:(fun _protocol -> [Constant.octez_accuser])
   @@ fun protocol ->
