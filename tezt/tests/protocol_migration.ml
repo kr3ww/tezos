@@ -287,7 +287,7 @@ let test_migration_with_snapshots ~migrate_from ~migrate_to =
   Test.register
     ~__FILE__
     ~title:(Printf.sprintf "protocol migration with snapshots")
-    ~tags:[team; "protocol"; "migration"; "sandbox"; "snapshot"]
+    ~tags:[team; "protocol"; "migration"; "sandbox"; "snapshot"; Tag.slow]
   @@ fun () ->
   let* client0, node0 =
     perform_protocol_migration
