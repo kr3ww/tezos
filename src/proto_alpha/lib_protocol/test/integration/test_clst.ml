@@ -2547,3 +2547,158 @@ let () =
   (* total_amount_of_tez is preserved *)
   let* total_after = total_amount_of_tez (B b) in
   Assert.equal_tez ~loc:__LOC__ total_with_clst total_after
+
+let () =
+  register_test ~title:"Test allocation across multiple delegates" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, (d1, d2, d3) =
+    Context.init3
+      ~consensus_threshold_size:0
+      ~cost_per_byte:Tez.zero
+      ~issuance_weights:
+        {
+          Default_parameters.constants_test.issuance_weights with
+          base_total_issued_per_minute = Tez.zero;
+        }
+      ()
+  in
+  let delegates = [d1; d2; d3] in
+  (* Set staking parameters for all delegates *)
+  let limit_of_staking_over_baking_millionth =
+    Q.mul (Q.of_int 5) (Q.of_int 1_000_000) |> Q.to_int
+  in
+  let edge_of_baking_over_staking_billionth =
+    Q.mul Q.one (Q.of_int 1_000_000_000) |> Q.to_int
+  in
+  let set_params_parameters =
+    Script.lazy_expr
+      (Expr.from_string
+         (Printf.sprintf
+            "Pair %d (Pair %d Unit)"
+            limit_of_staking_over_baking_millionth
+            edge_of_baking_over_staking_billionth))
+  in
+  let* b =
+    List.fold_left_es
+      (fun b d ->
+        let* op =
+          Op.transaction
+            ~force_reveal:true
+            ~entrypoint:Entrypoint.set_delegate_parameters
+            ~parameters:set_params_parameters
+            ~fee:Tez.zero
+            (B b)
+            d
+            d
+            Tez.zero
+        in
+        Block.bake ~operation:op b)
+      b
+      delegates
+  in
+  (* Wait for staking parameters to activate *)
+  let* b =
+    Block.bake_until_n_cycle_end
+      (Default_parameters.constants_test.delegate_parameters_activation_delay
+     + 1)
+      b
+  in
+  (* Register all delegates with CLST (ratio = 20%) *)
+  let clst_ratio = 200_000_000l in
+  let clst_limit = 50_000l in
+  let* b, clst_params =
+    register_delegate_and_bake
+      ~edge_of_clst_staking_over_baking_millionth:clst_limit
+      ~ratio_of_clst_staking_over_direct_staking_billionth:clst_ratio
+      b
+      d1
+  in
+  let* b =
+    List.fold_left_es
+      (fun b d ->
+        let* b, _params =
+          register_delegate_and_bake
+            ~edge_of_clst_staking_over_baking_millionth:clst_limit
+            ~ratio_of_clst_staking_over_direct_staking_billionth:clst_ratio
+            b
+            d
+        in
+        return b)
+      b
+      [d2; d3]
+  in
+  (* Deposit an amount that exceeds 2 caps but not 3.
+     With the global-limit formula: cap = min(own_frozen * ratio, own_frozen *
+     global_limit - staked_frozen).  Each delegate has ~200k tez own_frozen.
+     ratio = 20%, global_limit = 9.  The ratio bound dominates:
+     cap ~ 200k * 0.2 = 40k tez per delegate.
+     Deposit 100k tez: enough for 2.5 caps — first two get full cap (40k),
+     last one gets the remainder (20k). *)
+  let deposit_mutez = 100_000_000_000L in
+  let* sender, b =
+    create_funded_account ~funder:d1 ~amount_mutez:deposit_mutez b
+  in
+  let* deposit_tx =
+    Op.clst_deposit
+      ~force_reveal:true
+      (Context.B b)
+      sender
+      (Tez.of_mutez_exn deposit_mutez)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  let* total_before = total_amount_of_tez (B b) in
+  let pkhs = List.map pkh_of_contract delegates in
+  (* Bake until CLST params activate *)
+  let first_pkh = pkh_of_contract d1 in
+  let* activation_cycle =
+    check_pending_parameters_and_return_next_activation_cycle
+      ~loc:__LOC__
+      b
+      first_pkh
+      [Clst_delegates_parameters_repr.Update clst_params]
+  in
+  let activation_cycle =
+    Option.value_f ~default:(fun _ -> assert false) activation_cycle
+  in
+  let* b = Block.bake_until_cycle activation_cycle b in
+  let* b = Block.bake_until_cycle_end b in
+  (* Check: total_amount_of_tez is preserved *)
+  let* total_after = total_amount_of_tez (B b) in
+  let* () = Assert.equal_tez ~loc:__LOC__ total_before total_after in
+  (* Collect allocations sorted by pkh order (same as greedy order) *)
+  let pkhs_sorted = List.sort Signature.Public_key_hash.compare pkhs in
+  let* allocs =
+    List.map_es (fun pkh -> clst_allocated_tez (B b) pkh) pkhs_sorted
+  in
+  let* () =
+    List.iter_es
+      (fun alloc -> Assert.is_true ~loc:__LOC__ Tez.(alloc > zero))
+      allocs
+  in
+  (* All delegates have the same cap (same ratio, similar own_frozen, no
+     direct stakers).  The first two should get equal amounts (full cap),
+     and the last gets the remainder from the pool.  Verify exact sum. *)
+  let first_alloc, second_alloc, last_alloc =
+    match allocs with
+    | [first; second; last] -> (first, second, last)
+    | _ -> Test.fail ~loc:__LOC__ "Expected exactly 3 allocations"
+  in
+  (* First two delegates get equal amounts (full cap) *)
+  let* () = Assert.equal_tez ~loc:__LOC__ first_alloc second_alloc in
+  (* Sum of all allocations equals the deposit *)
+  let total_alloc_mutez =
+    Int64.add
+      (Int64.add (Tez.to_mutez first_alloc) (Tez.to_mutez second_alloc))
+      (Tez.to_mutez last_alloc)
+  in
+  let* () = Assert.equal_int64 ~loc:__LOC__ deposit_mutez total_alloc_mutez in
+  (* The last delegate received strictly less (pool exhausted before cap) *)
+  let* () = Assert.is_true ~loc:__LOC__ Tez.(last_alloc < first_alloc) in
+  (* Exact difference: last_alloc = deposit - 2 * first_alloc *)
+  let expected_last_mutez =
+    Int64.sub deposit_mutez (Int64.mul 2L (Tez.to_mutez first_alloc))
+  in
+  Assert.equal_tez
+    ~loc:__LOC__
+    (Tez.of_mutez_exn expected_last_mutez)
+    last_alloc
