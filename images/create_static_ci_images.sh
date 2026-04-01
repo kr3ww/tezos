@@ -219,7 +219,7 @@ build() {
   # add a local tag ( not pushed )
   docker image tag "$f_image_name" "$f_LAYER_TARGET"
 }
-
+exit 1 # temp
 for target in $layer_targets; do
   build "$target" "$@"
 done
