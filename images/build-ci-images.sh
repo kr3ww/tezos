@@ -40,7 +40,7 @@ docker buildx build --push \
   --cache-to="type=registry,ref=${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/${IMAGE_NAME}:${IMAGE_TAG}-cache" \
   --secret "id=npm_token,src=/tmp/npm_token.txt" \
   --build-arg=BUILDKIT_INLINE_CACHE=1 \
-  --build-arg IMAGE="$IMAGE_PATH" \
+  --build-arg IMAGE="${IMAGE_NAME}:${IMAGE_TAG}" \
   --build-arg APT_PROXY="${APT_PROXY_DEB:-}" \
   --build-arg NPM_REGISTRY_DOMAIN="${NPM_REGISTRY_DOMAIN:-}" \
   --build-arg NPM_REGISTRY="${NPM_REGISTRY:-}" \
