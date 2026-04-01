@@ -73,7 +73,6 @@ arch=${ARCH:-amd64}
 # TODO add common_version
 image_tag_suffix="${ci_image_tag:-}"
 
-# TODO move this in the job script? Already the case for other base images but not sure how it is done.
 ./scripts/ci/docker_initialize.sh
 
 # Enforce image rebuild ignoring inputs changes (i.e. rebuild the image
