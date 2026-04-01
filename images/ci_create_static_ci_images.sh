@@ -64,7 +64,7 @@ docker_tag() {
 
 # ci_image_name is set in the variables of '.gitlab-ci.yml'
 # shellcheck disable=SC2154
-image_base="${ci_image_name}"
+image_base="${GCP_REGISTRY}/${CI_PROJECT_PATH}/ci"
 # shellcheck disable=SC2154
 image_name_protected="${ci_image_name_protected}"
 
