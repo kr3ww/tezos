@@ -1025,9 +1025,6 @@ images.alpine-ci-all:amd64:
     CI_DOCKER_HUB: "false"
     ARCH: amd64
     GCLOUD_VERSION: 543.0.0
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
 
 images.alpine-ci-all:arm64:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
@@ -1052,9 +1049,6 @@ images.alpine-ci-all:arm64:
     CI_DOCKER_HUB: "false"
     ARCH: arm64
     GCLOUD_VERSION: 543.0.0
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
   retry:
     max: 1
     when:

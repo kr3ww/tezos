@@ -198,7 +198,6 @@ let job_docker_ci arch ?storage () =
     ~description:
       ("Build internal CI images for " ^ Runner.Arch.show_uniform arch)
     ~ci_docker_hub:false
-    ~artifacts:(artifacts ~reports:(reports ~dotenv:"ci_image_tag.env" ()) [])
     ["./images/ci_create_ci_images.sh"]
 
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.
