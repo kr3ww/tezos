@@ -198,7 +198,11 @@ let job_docker_ci arch ?storage () =
     ~description:
       ("Build internal CI images for " ^ Runner.Arch.show_uniform arch)
     ~ci_docker_hub:false
-    ["./images/ci_create_static_ci_images.sh"]
+      (* TODO docker_initialize.sh present in distro base jobs. how? maybe not needed to add it here?*)
+    [
+      "./scripts/ci/docker_initialize.sh";
+      "./images/ci_create_static_ci_images.sh";
+    ]
 
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.
 

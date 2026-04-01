@@ -73,8 +73,6 @@ arch=${ARCH:-amd64}
 # TODO add common_version
 image_tag_suffix="${ci_image_tag:-}"
 
-./scripts/ci/docker_initialize.sh
-
 # Enforce image rebuild ignoring inputs changes (i.e. rebuild the image
 # for security updates purposes)
 skip_registry_cache_check=${DOCKER_FORCE_BUILD:-"false"}
