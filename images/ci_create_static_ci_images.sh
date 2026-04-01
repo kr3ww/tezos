@@ -80,9 +80,6 @@ echo "ci_image_tag=$image_tag" > ci_image_tag.env
 # TODO move this in the job script? Already the case for other base images but not sure how it is done.
 ./scripts/ci/docker_initialize.sh
 
-# Build images unless they already exists in the registry..
-exists="true"
-
 # Enforce image rebuild ignoring inputs changes (i.e. rebuild the image
 # for security updates purposes)
 skip_registry_cache_check=${DOCKER_FORCE_BUILD:-"false"}
@@ -90,21 +87,6 @@ docker_no_cache_option_placeholder="--no-cache"
 
 if [ "$skip_registry_cache_check" != "true" ]; then
   docker_no_cache_option_placeholder=""
-  for layer_target in $valid_layer_targets; do
-    image_name="${image_base}/${layer_target}:${image_tag}"
-    if ! docker manifest inspect "${image_name}" > /dev/null 2>&1; then
-      echo "Image ${image_name} does not exist in the registry, re-build."
-      exists="false"
-    else
-      image_name_extra=${image_base}/${layer_target}:${arch}--${CI_COMMIT_REF_SLUG}
-      echo "Image ${image_name} already exists in the registry, update tag ${image_name_extra}."
-      regctl image copy "${image_name}" "${image_name_extra}"
-    fi
-  done
-  if [ "$exists" = "true" ]; then
-    echo "CI images at ${image_base} with tag suffix ${image_tag_suffix} already exists in the registry, do nothing."
-    exit 0
-  fi
 fi
 if [ "$skip_registry_cache_check" = "true" ]; then
   echo "Force rebuild of CI images, using no cached layers"
