@@ -66,7 +66,7 @@ docker_tag() {
 # shellcheck disable=SC2154
 image_base="${GCP_REGISTRY}/${CI_PROJECT_PATH}/ci"
 # shellcheck disable=SC2154
-image_name_protected="${ci_image_name_protected}"
+image_name_protected="${GCP_PROTECTED_REGISTRY}/${CI_PROJECT_PATH}/ci"
 
 arch=${ARCH:-amd64}
 
