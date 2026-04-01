@@ -175,13 +175,10 @@ end
 let enable_rpm_images = false
 
 let job_docker_ci arch ?storage () =
-  let variables =
-    Some
-      [("ARCH", Runner.Arch.show_uniform arch); ("GCLOUD_VERSION", "543.0.0")]
-  in
+  let variables = Some [("GCLOUD_VERSION", "543.0.0")] in
   let retry =
     match arch with
-    | Amd64 -> None
+    | Runner.Arch.Amd64 -> None
     (* We're currently seeing flakiness in the arm64 jobs *)
     | Arm64 -> Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
   in
@@ -201,7 +198,9 @@ let job_docker_ci arch ?storage () =
       (* TODO docker_initialize.sh present in distro base jobs. how? maybe not needed to add it here?*)
     [
       "./scripts/ci/docker_initialize.sh";
-      "./images/ci_create_static_ci_images.sh";
+      sf
+        "./images/build-ci-images.sh %s runtime"
+        (Runner.Arch.show_uniform arch);
     ]
 
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.

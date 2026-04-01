@@ -529,7 +529,7 @@ images.alpine-ci-all:amd64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - ./images/ci_create_static_ci_images.sh
+  - ./images/build-ci-images.sh amd64 runtime
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -538,7 +538,6 @@ images.alpine-ci-all:amd64:
   variables:
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
-    ARCH: amd64
     GCLOUD_VERSION: 543.0.0
 
 images.alpine-ci-all:arm64:
@@ -555,7 +554,7 @@ images.alpine-ci-all:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - ./images/ci_create_static_ci_images.sh
+  - ./images/build-ci-images.sh arm64 runtime
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -564,7 +563,6 @@ images.alpine-ci-all:arm64:
   variables:
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
-    ARCH: arm64
     GCLOUD_VERSION: 543.0.0
   retry:
     max: 1
