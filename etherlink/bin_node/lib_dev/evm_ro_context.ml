@@ -22,8 +22,9 @@ let get_evm_state ctxt hash =
   let open Lwt_result_syntax in
   Pvm.Context.reload ctxt.index ;
   let*! context = Pvm.Context.checkout_exn ctxt.index hash in
-  let*! res = Pvm.State.get context in
-  return res
+  let*! evm_state = Pvm.State.get context in
+  let* () = Evm_state.init_storage_version evm_state in
+  return evm_state
 
 let read state path =
   let open Lwt_result_syntax in

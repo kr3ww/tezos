@@ -232,6 +232,11 @@ val clear_events : t -> t Lwt.t
     given feature is implemented by the kernel or not. *)
 val storage_version : t -> int tzresult Lwt.t
 
+(** [init_storage_version state] reads the current storage version from
+    [state]'s durable storage and sets the global {!Storage_version}
+    reference. *)
+val init_storage_version : t -> unit tzresult Lwt.t
+
 (** [tezosx_runtimes tree] returns the current list of active extra
     Tezos X runtimes set by the kernel. When this list is not empty,
     the EVM runtime is implicitly assumed and the list contains the

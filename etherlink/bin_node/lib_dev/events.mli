@@ -248,3 +248,6 @@ val patched_sequencer_key : Signature.Public_key.t -> unit Lwt.t
     native execution policy is being overridden for instant confirmation
     compatibility. *)
 val forced_native_execution_instant_confirmation : unit -> unit Lwt.t
+
+(** [storage_version_set v] logs the storage version [v] at Debug level. *)
+val storage_version_set : int -> unit Lwt.t

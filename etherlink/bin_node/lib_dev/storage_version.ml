@@ -7,9 +7,20 @@
 (*****************************************************************************)
 
 (* This file reflects the storage version logic found at:
-   * `etherlink/kernel_latest/kernel/src/migration.rs`
+   `etherlink/kernel_latest/kernel/src/migration.rs`
    It centralizes the EVM node's gates so it becomes easy to identify breaking
-   changes. *)
+   changes.
+
+   The current storage version is held in a mutable reference and set once the
+   value has been read from the kernel's durable storage.  All predicate
+   functions consult the reference directly, removing the need for callers to
+   thread a [~storage_version] parameter.
+
+   See {!Evm_state.init_storage_version} for the initialization point. *)
+
+let version = ref 0
+
+let set v = version := v
 
 let simulation_v0 ~storage_version = storage_version < 12
 

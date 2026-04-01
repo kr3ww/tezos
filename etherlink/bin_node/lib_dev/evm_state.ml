@@ -225,6 +225,13 @@ let read state key =
 
 let storage_version state = Durable_storage.storage_version (read state)
 
+let init_storage_version state =
+  let open Lwt_result_syntax in
+  let* v = Durable_storage.storage_version (read state) in
+  Storage_version.set v ;
+  let*! () = Events.storage_version_set v in
+  return_unit
+
 let tezosx_runtimes state = Durable_storage.list_runtimes (read state)
 
 let kernel_version evm_state =

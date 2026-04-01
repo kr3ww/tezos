@@ -608,6 +608,7 @@ module State = struct
     let*! context = Pvm.Context.checkout_exn ctxt.index checkpoint in
     let*! evm_state = Pvm.State.get context in
     let* storage_version = Evm_state.storage_version evm_state in
+    let* () = Evm_state.init_storage_version evm_state in
     let* tezosx_runtimes = Evm_state.tezosx_runtimes evm_state in
     (* Clear the TX queue if needed, to preserve its invariants about nonces always increasing. *)
     let* () = Tx_queue.clear () in
@@ -1487,6 +1488,7 @@ module State = struct
       ctxt.session.pending_sequencer_upgrade <- None ;
     let* () =
       if kernel_change then (
+        let* _ = Evm_state.init_storage_version evm_state in
         let* storage_version = Evm_state.storage_version evm_state in
         let* tezosx_runtimes = Evm_state.tezosx_runtimes evm_state in
         ctxt.session.kernel_change <- No ;
@@ -2068,6 +2070,7 @@ module State = struct
     let open Lwt_result_syntax in
     let*! evm_state = Pvm.State.get context in
     let* storage_version = Evm_state.storage_version evm_state in
+    let* () = Evm_state.init_storage_version evm_state in
     let sequencer_key_path =
       Durable_storage_path.sequencer_key ~storage_version
     in
@@ -2137,6 +2140,7 @@ module State = struct
         (`Inbox [])
     in
     let* storage_version = Evm_state.storage_version evm_state in
+    let* () = Evm_state.init_storage_version evm_state in
     let*! evm_state = Evm_state.flag_local_exec evm_state ~storage_version in
     (* Now that the storage version is known, remove whichever
        key path is not canonical for this version, so no stale
@@ -2984,6 +2988,7 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
     ~irmin_context =
   let open Lwt_result_syntax in
   let root = Durable_storage_path.root_of_chain_family chain_family in
+  let* () = Evm_state.init_storage_version evm_state in
   let* storage_version = Evm_state.storage_version evm_state in
   (* Tell the kernel that it is executed by an EVM node *)
   let*! evm_state = Evm_state.flag_local_exec evm_state ~storage_version in
