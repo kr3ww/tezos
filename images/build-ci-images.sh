@@ -19,12 +19,14 @@ set -eu
 if [ -n "${TRACE:-}" ]; then set -x; fi
 
 ARCHITECTURE=${1:?"Architecture missing"}
-IMAGE_NAME=${2:?"Image name missing"}
+IMAGE_NAME="alpine-${2:?\"Image name missing\"}"
 DOCKERFILE="images/ci/Dockerfile.${IMAGE_NAME}"
 PLATFORM="linux/${ARCHITECTURE}"
 IMAGE_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-${ARCHITECTURE}"
 # If in a protected branche, GCP_REGISTRY should point to the protected registry
 FULL_IMAGE_TAG="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/${IMAGE_NAME}:${IMAGE_TAG}"
+
+docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"
 
 # shellcheck disable=SC2046
 docker buildx build --push \
