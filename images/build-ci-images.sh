@@ -29,6 +29,9 @@ FULL_IMAGE_TAG="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/${IMAGE_NAME}:${IMAG
 
 docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"
 
+# FIXME So far we only need alpine_version
+. ./scripts/version.sh
+
 # shellcheck disable=SC2046
 docker buildx build --push \
   --platform "$PLATFORM" \
@@ -44,6 +47,7 @@ docker buildx build --push \
   --secret "id=npm_token,src=/tmp/npm_token.txt" \
   --build-arg=BUILDKIT_INLINE_CACHE=1 \
   --build-arg IMAGE="${IMAGE_NAME}:${IMAGE_TAG}" \
+  --build-arg BUILD_IMAGE="alpine:${alpine_version}" \
   --build-arg APT_PROXY="${APT_PROXY_DEB:-}" \
   --build-arg NPM_REGISTRY_DOMAIN="${NPM_REGISTRY_DOMAIN:-}" \
   --build-arg NPM_REGISTRY="${NPM_REGISTRY:-}" \
