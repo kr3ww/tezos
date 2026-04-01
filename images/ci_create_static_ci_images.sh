@@ -57,7 +57,7 @@ docker_tag() {
 
   f_image_tag="${f_target_arch}"
   if [ -n "${f_suffix}" ]; then
-    f_image_tag="${f_image_tag}--${f_suffix}"
+    f_image_tag="${f_image_tag}-${f_suffix}"
   fi
   echo "$f_image_tag"
 }
@@ -70,12 +70,8 @@ image_name_protected="${ci_image_name_protected}"
 
 arch=${ARCH:-amd64}
 
+# TODO add common_version
 image_tag_suffix="${ci_image_tag:-}"
-if [ -z "$image_tag_suffix" ]; then
-  # by default, tag with the hash of this image's input which is the set of paths
-  # defined in images/ci/inputs. Requires wordsplitting on the inputs.
-  image_tag_suffix=$(./images/image_tag.sh images/ci)
-fi
 image_tag=$(docker_tag "$arch" "$image_tag_suffix")
 
 # Store the image name for jobs that use it.
