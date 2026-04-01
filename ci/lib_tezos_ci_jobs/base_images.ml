@@ -199,7 +199,7 @@ let job_docker_ci arch ?storage () =
     [
       "./scripts/ci/docker_initialize.sh";
       sf
-        "./images/build-ci-images.sh %s runtime"
+        "TRACE=true ./images/build-ci-images.sh %s runtime"
         (Runner.Arch.show_uniform arch);
     ]
 
@@ -588,28 +588,30 @@ let jobs ?start_job ?(changeset = false) () =
       ~changes:(Changeset.make (Files.debian_jsonnet @ Files.debian_base))
       "images/base-images/Dockerfile.debian-jsonnet"
   in
-  [
-    job_debian_based_images;
-    job_ubuntu_based_images;
-    job_rust_based_images;
-    job_rust_based_images_merge;
-    job_debian_homebrew_base_images;
-    job_docker_ci_based_images;
-    job_debian_build_base_images;
-    job_debian_build_base_images_merge;
-    job_ubuntu_build_base_images;
-    job_ubuntu_build_base_images_merge;
-    job_debian_systemd_base_images;
-    job_ubuntu_systemd_base_images;
-    job_jsonnet_base_images;
-    job_ci_release_based_images;
-    job_docker_ci Amd64 ();
-    job_docker_ci Arm64 ~storage:Ramfs ();
-  ]
-  @
-  if enable_rpm_images then
-    [job_fedora_based_images; job_rockylinux_based_images]
-  else []
+  ignore
+    ([
+       job_debian_based_images;
+       job_ubuntu_based_images;
+       job_rust_based_images;
+       job_rust_based_images_merge;
+       job_debian_homebrew_base_images;
+       job_docker_ci_based_images;
+       job_debian_build_base_images;
+       job_debian_build_base_images_merge;
+       job_ubuntu_build_base_images;
+       job_ubuntu_build_base_images_merge;
+       job_debian_systemd_base_images;
+       job_ubuntu_systemd_base_images;
+       job_jsonnet_base_images;
+       job_ci_release_based_images;
+       job_docker_ci Amd64 ();
+       job_docker_ci Arm64 ~storage:Ramfs ();
+     ]
+    @
+    if enable_rpm_images then
+      [job_fedora_based_images; job_rockylinux_based_images]
+    else []) ;
+  [job_docker_ci Amd64 (); job_docker_ci Arm64 ~storage:Ramfs ()]
 
 let child_pipeline =
   Pipeline.register_child
