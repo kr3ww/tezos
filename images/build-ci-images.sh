@@ -19,8 +19,9 @@ set -eu
 if [ -n "${TRACE:-}" ]; then set -x; fi
 
 ARCHITECTURE=${1:?"Architecture missing"}
-IMAGE_NAME="alpine-${2:?\"Image name missing\"}"
-DOCKERFILE="images/ci/Dockerfile.${IMAGE_NAME}"
+SHORT_IMAGE_NAME=${2:?"Image name missing"}
+IMAGE_NAME="alpine-${SHORT_IMAGE_NAME}"
+DOCKERFILE="images/ci/Dockerfile.${SHORT_IMAGE_NAME}"
 PLATFORM="linux/${ARCHITECTURE}"
 IMAGE_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-${ARCHITECTURE}"
 # If in a protected branche, GCP_REGISTRY should point to the protected registry
