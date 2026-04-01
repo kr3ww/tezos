@@ -100,7 +100,7 @@ if [ "$skip_registry_cache_check" = "true" ]; then
 fi
 echo "Build CI images with image_tag_suffix $image_tag_suffix"
 
-./images/create_ci_images.sh \
+./images/create_static_ci_images.sh \
   --image-base "${image_base}" \
   --image-base-protected "${image_name_protected}" \
   --tag-suffix "${image_tag_suffix}" \
