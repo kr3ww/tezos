@@ -382,12 +382,6 @@ images.alpine-ci-all:amd64:
   script:
   - ./scripts/ci/docker_initialize.sh
   - TRACE=true ./images/build-ci-images.sh amd64 runtime
-  - TRACE=true ./images/build-ci-images.sh amd64 monitoring
-  - TRACE=true ./images/build-ci-images.sh amd64 prebuild
-  - TRACE=true ./images/build-ci-images.sh amd64 build
-  - TRACE=true ./images/build-ci-images.sh amd64 test
-  - TRACE=true ./images/build-ci-images.sh amd64 e2etest
-  - TRACE=true ./images/build-ci-images.sh amd64 release-page
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
