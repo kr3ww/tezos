@@ -174,6 +174,33 @@ end
    See https://gitlab.com/tezos/tezos/-/work_items/8205 *)
 let enable_rpm_images = false
 
+let job_docker_ci arch ?storage () =
+  let variables =
+    Some
+      [("ARCH", Runner.Arch.show_uniform arch); ("GCLOUD_VERSION", "543.0.0")]
+  in
+  let retry =
+    match arch with
+    | Amd64 -> None
+    (* We're currently seeing flakiness in the arm64 jobs *)
+    | Arm64 -> Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
+  in
+  job_docker_authenticated
+    ?variables
+    ?retry
+    ~__POS__
+    ~arch
+    ?storage
+    ~skip_docker_initialization:true
+    ~stage:Stages.build
+    ~timeout:(Minutes 90)
+    ~name:("images.alpine-ci-all:" ^ Runner.Arch.show_uniform arch)
+    ~description:
+      ("Build internal CI images for " ^ Runner.Arch.show_uniform arch)
+    ~ci_docker_hub:false
+    ~artifacts:(artifacts ~reports:(reports ~dotenv:"ci_image_tag.env" ()) [])
+    ["./images/ci_create_ci_images.sh"]
+
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.
 
    [changeset] should be set to [true] for [before_merging]/[merge_train] parent pipelines only.
@@ -574,6 +601,8 @@ let jobs ?start_job ?(changeset = false) () =
     job_ubuntu_systemd_base_images;
     job_jsonnet_base_images;
     job_ci_release_based_images;
+    job_docker_ci Amd64 ();
+    job_docker_ci Arm64 ~storage:Ramfs ();
   ]
   @
   if enable_rpm_images then
