@@ -57,4 +57,4 @@ docker buildx build --push \
   --build-arg REGCTL_VERSION="${REGCTL_VERSION:-}" \
   --tag "${FULL_IMAGE_TAG}" \
   $(if [ "${DOCKER_FORCE_BUILD:-false}" = "true" ]; then echo "--no-cache"; fi) \
-  -f "$DOCKERFILE" .
+  -f "$DOCKERFILE" images/ci
