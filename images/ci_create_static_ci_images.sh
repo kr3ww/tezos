@@ -4,15 +4,15 @@
 #
 # Reads the following environment variables:
 #  - 'ci_image_name'
-#  - 'ci_image_tag' (optional)
+#  NO - 'ci_image_tag' (optional)
 #  - 'DOCKER_FORCE_BUILD': set by the operator
 #  - 'ARCH'
 #  - 'CI_COMMIT_REF_SLUG': set by GitLab CI
-#  - 'CI_DEFAULT_BRANCH': set by GitLab CI
-#  - 'CI_PIPELINE_ID': set by GitLab CI
-#  - 'CI_PIPELINE_URL': set by GitLab CI
-#  - 'CI_JOB_ID': set by GitLab CI
-#  - 'CI_JOB_URL': set by GitLab CI
+#  NO - 'CI_DEFAULT_BRANCH': set by GitLab CI
+#  NO - 'CI_PIPELINE_ID': set by GitLab CI
+#  NO - 'CI_PIPELINE_URL': set by GitLab CI
+#  NO - 'CI_JOB_ID': set by GitLab CI
+#  NO - 'CI_JOB_URL': set by GitLab CI
 #  - 'CI_COMMIT_SHA': set by GitLab CI
 #
 # The image is tagged with
