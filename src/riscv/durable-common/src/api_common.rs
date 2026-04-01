@@ -244,7 +244,7 @@ where
         let key = Key::try_from(key)?;
         let db = registry.database(db_index)?;
 
-        db.read(&key, offset, &mut read)
+        db.read(&key, offset, &mut read.as_mut_slice())
     });
 
     let res = split_ds_errors(res)?.map(|read_bytes| {
