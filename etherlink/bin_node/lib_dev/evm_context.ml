@@ -1292,7 +1292,7 @@ module State = struct
     let* context, split_info = commit_next_head ctxt conn timestamp evm_state in
 
     let* evm_state =
-      if ctxt.session.storage_version >= 43 then return evm_state
+      if Storage_version.delayed_inbox_v2 () then return evm_state
       else Lwt_result.ok (Evm_state.clear_events evm_state)
     in
 
