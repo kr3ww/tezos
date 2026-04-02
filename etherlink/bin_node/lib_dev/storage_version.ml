@@ -36,8 +36,7 @@ let is_prague_enabled () = !version >= 37
 
 let legacy_storage_compatible ~storage_version = storage_version < 41
 
-let sub_block_latency_entrypoints_disabled ~storage_version =
-  storage_version < 42
+let sub_block_latency_entrypoints () = !version >= 42
 
 let tezosx_tezos_blocks () = !version >= 49
 
