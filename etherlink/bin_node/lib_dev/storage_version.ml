@@ -22,9 +22,9 @@ let version = ref 0
 
 let set v = version := v
 
-let simulation_v0 ~storage_version = storage_version < 12
+let simulation_v0 () = !version < 12
 
-let simulation_v2 ~storage_version = storage_version > 12
+let simulation_v2 () = !version > 12
 
 let populate_delayed_inbox_disabled () = !version < 15
 
