@@ -1233,10 +1233,7 @@ module State = struct
         match tez_block with
         | Some (Tez block) -> return_some block
         | _ ->
-            if
-              Storage_version.tezosx_tezos_blocks
-                ~storage_version:ctxt.session.storage_version
-            then
+            if Storage_version.tezosx_tezos_blocks () then
               failwith
                 "Expected to find a Tezos block alongside the EVM block, but \
                  none was found."
