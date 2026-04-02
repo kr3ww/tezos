@@ -536,10 +536,7 @@ module State = struct
       ctxt.configuration.kernel_execution.native_execution_policy
       = Configuration.Always
     in
-    if
-      Storage_version.populate_delayed_inbox_disabled
-        ~storage_version:ctxt.session.storage_version
-    then
+    if Storage_version.populate_delayed_inbox_disabled () then
       execute_in_place
         ctxt
         ~native_execution

@@ -26,7 +26,7 @@ let simulation_v0 ~storage_version = storage_version < 12
 
 let simulation_v2 ~storage_version = storage_version > 12
 
-let populate_delayed_inbox_disabled ~storage_version = storage_version < 15
+let populate_delayed_inbox_disabled () = !version < 15
 
 let kernel_has_txs_in_storage ~storage_version = storage_version < 17
 
