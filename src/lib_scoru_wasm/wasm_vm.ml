@@ -708,19 +708,39 @@ let update_output_buffer pvm_state level =
   else Wasm.Output_buffer.initialize_outbox output_buffer level
 
 let apply_migration version pvm_state =
+  let open Lwt_syntax in
   match version with
-  | Wasm_pvm_state.V5 | V6 | VExperimental -> pvm_state
+  | Wasm_pvm_state.VExperimental -> (
+      let write_nds_flag durable =
+        Durable.write_value_exn
+          ~edit_readonly:true
+          durable
+          Constants.nds_activated_key
+          0L
+          ""
+      in
+      match pvm_state.storage with
+      | Irmin_only _ ->
+          Lwt.fail
+            (invalid_arg
+               "VExperimental migration requires NDS backend (Dual storage)")
+      | Dual {durable; nds} ->
+          let* durable = write_nds_flag durable in
+          return {pvm_state with storage = Dual {durable; nds}})
+  | V5 | V6 -> return pvm_state
   | V4 ->
-      {
-        pvm_state with
-        max_nb_ticks = Z.of_int64 50_000_000_000_000L;
-        buffers =
-          {
-            pvm_state.buffers with
-            output = {pvm_state.buffers.output with validity_period = 241_920l};
-          };
-      }
-  | V0 | V1 | V2 | V3 -> pvm_state
+      return
+        {
+          pvm_state with
+          max_nb_ticks = Z.of_int64 50_000_000_000_000L;
+          buffers =
+            {
+              pvm_state.buffers with
+              output =
+                {pvm_state.buffers.output with validity_period = 241_920l};
+            };
+        }
+  | V0 | V1 | V2 | V3 -> return pvm_state
 
 let set_input_step input_info message pvm_state =
   let open Lwt_syntax in
@@ -759,12 +779,15 @@ let set_input_step input_info message pvm_state =
                    (version_for_protocol proto))
             in
             let pvm_state =
+              {
+                pvm_state with
+                storage = update_durable pvm_state.storage durable;
+              }
+            in
+            let* pvm_state =
               apply_migration (version_for_protocol proto) pvm_state
             in
-            return
-              ~pvm_state
-              ~storage:(update_durable pvm_state.storage durable)
-              Collect
+            return ~pvm_state Collect
         | Internal Start_of_level ->
             update_output_buffer pvm_state raw_level ;
             return Collect
