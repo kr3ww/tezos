@@ -32,7 +32,7 @@ let kernel_has_txs_in_storage () = !version < 17
 
 let gas_limit_validation_enabled () = !version < 34
 
-let is_prague_enabled ~storage_version = storage_version >= 37
+let is_prague_enabled () = !version >= 37
 
 let legacy_storage_compatible ~storage_version = storage_version < 41
 

@@ -490,9 +490,7 @@ let initial_tx_gas_computation ~(transaction : Transaction_object.t)
 let validate_minimum_gas_requirement ~session
     ~(transaction : Transaction_object.t) =
   let open Lwt_result_syntax in
-  let is_prague_enabled =
-    Storage_version.is_prague_enabled ~storage_version:session.storage_version
-  in
+  let is_prague_enabled = Storage_version.is_prague_enabled () in
   let initial_gas, floor_gas =
     initial_tx_gas_computation ~transaction ~is_prague_enabled
   in
@@ -634,9 +632,7 @@ module Handlers = struct
     let* () =
       when_
         (Transaction_object.is_eip7702 transaction_object
-        && not
-             (Storage_version.is_prague_enabled
-                ~storage_version:session.storage_version))
+        && not (Storage_version.is_prague_enabled ()))
       @@ fun () -> tzfail Prague_not_enabled
     in
     let** next_nonce =
