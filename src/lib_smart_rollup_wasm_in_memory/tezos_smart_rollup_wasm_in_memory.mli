@@ -18,14 +18,23 @@
 
     Uses {!Tezos_context_memory.Context_binary} as the underlying tree
     backend, providing proof production and verification over binary
-    Merkle trees. *)
-module State_in_memory :
-  Tezos_scoru_wasm.Wasm_pvm_sig.STATE_PROOF
-    with type context = Tezos_context_memory.Context_binary.t
-     and type state = Tezos_context_memory.Context_binary.tree
-     and type proof =
-      Tezos_context_memory.Context_binary.Proof.tree
-      Tezos_context_memory.Context_binary.Proof.t
+    Merkle trees.
+
+    The proof type is a composite: [Irmin_proof] for ticks at protocol
+    versions below [VExperimental], and [Dual_proof] when an NDS
+    backend is active. Both variants carry an Irmin Merkle tree proof;
+    [Dual_proof] additionally carries an {!Tezos_scoru_wasm.Nds_proof.nds_proof}. *)
+module State_in_memory : sig
+  include
+    Tezos_scoru_wasm.Wasm_pvm_sig.STATE_PROOF
+      with type context = Tezos_context_memory.Context_binary.t
+       and type state = Tezos_context_memory.Context_binary.tree
+
+  (** The Irmin Merkle tree proof type used as a component of {!proof}. *)
+  type irmin_proof =
+    Tezos_context_memory.Context_binary.Proof.tree
+    Tezos_context_memory.Context_binary.Proof.t
+end
 
 (** Full WASM PVM machine instantiated over {!State_in_memory}. *)
 module Wasm_pvm_in_memory :

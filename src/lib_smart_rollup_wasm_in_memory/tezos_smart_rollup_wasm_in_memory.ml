@@ -35,24 +35,70 @@ module State_in_memory = struct
     |> Tezos_crypto.Hashed.Smart_rollup_state_hash.context_hash_to_state_hash
     |> Lwt.return
 
-  type proof = Context.Proof.(tree t)
+  type irmin_proof = Context.Proof.tree Context.Proof.t
 
-  let proof_encoding =
+  type proof =
+    | Irmin_proof of irmin_proof
+    | Dual_proof of irmin_proof * Tezos_scoru_wasm.Nds_proof.nds_proof
+
+  let irmin_proof_encoding =
     Tezos_context_merkle_proof_encoding.Merkle_proof_encoding.V2.Tree2
     .tree_proof_encoding
+
+  let proof_encoding =
+    let open Data_encoding in
+    union
+      [
+        case
+          ~title:"irmin_only"
+          (Tag 0)
+          irmin_proof_encoding
+          (function Irmin_proof p -> Some p | Dual_proof _ -> None)
+          (fun p -> Irmin_proof p);
+        case
+          ~title:"dual"
+          (Tag 1)
+          (obj2
+             (req "irmin" irmin_proof_encoding)
+             (req "nds" Tezos_scoru_wasm.Nds_proof.nds_proof_encoding))
+          (function
+            | Dual_proof (irmin_pf, nds_pf) -> Some (irmin_pf, nds_pf)
+            | Irmin_proof _ -> None)
+          (fun (irmin_pf, nds_pf) -> Dual_proof (irmin_pf, nds_pf));
+      ]
 
   let kinded_hash_to_state_hash = function
     | `Value hash | `Node hash ->
         Tezos_crypto.Hashed.Smart_rollup_state_hash.context_hash_to_state_hash
           hash
 
-  let proof_start_state proof =
-    kinded_hash_to_state_hash proof.Context.Proof.before
+  let irmin_start_state irmin_pf =
+    kinded_hash_to_state_hash irmin_pf.Context.Proof.before
 
-  let proof_stop_state proof =
-    kinded_hash_to_state_hash proof.Context.Proof.after
+  let irmin_stop_state irmin_pf =
+    kinded_hash_to_state_hash irmin_pf.Context.Proof.after
 
-  let cast_read_only proof = Context.Proof.{proof with after = proof.before}
+  let proof_start_state = function
+    | Irmin_proof irmin_pf -> irmin_start_state irmin_pf
+    | Dual_proof (irmin_pf, nds_pf) ->
+        Tezos_scoru_wasm.Nds_proof.combine_state_hashes
+          ~irmin_hash:(irmin_start_state irmin_pf)
+          ~nds_hash:nds_pf.start_hash
+
+  let proof_stop_state = function
+    | Irmin_proof irmin_pf -> irmin_stop_state irmin_pf
+    | Dual_proof (irmin_pf, nds_pf) ->
+        Tezos_scoru_wasm.Nds_proof.combine_state_hashes
+          ~irmin_hash:(irmin_stop_state irmin_pf)
+          ~nds_hash:nds_pf.stop_hash
+
+  let cast_read_only = function
+    | Irmin_proof irmin_pf ->
+        Irmin_proof Context.Proof.{irmin_pf with after = irmin_pf.before}
+    | Dual_proof (irmin_pf, nds_pf) ->
+        Dual_proof
+          ( Context.Proof.{irmin_pf with after = irmin_pf.before},
+            {nds_pf with stop_hash = nds_pf.start_hash} )
 
   let produce_proof context tree step =
     let open Lwt_syntax in
@@ -61,8 +107,8 @@ module State_in_memory = struct
     let index = Context.index context in
     match Context.Tree.kinded_key tree with
     | Some k ->
-        let* p = Context.produce_tree_proof index k step in
-        return_some p
+        let* irmin_pf, a = Context.produce_tree_proof index k step in
+        return_some (Irmin_proof irmin_pf, a)
     | None -> return_none
 
   type error += Expected_binary_proof
@@ -98,10 +144,19 @@ module State_in_memory = struct
     let is_binary = extract_bit proof.Context.Proof.version binary_mask in
     error_unless is_binary Expected_binary_proof
 
-  let verify_proof p f =
+  let verify_proof proof f =
     let open Lwt_option_syntax in
-    let*? () = Result.to_option (check_is_binary p) in
-    Lwt.map Result.to_option (Context.verify_tree_proof p f)
+    match proof with
+    | Irmin_proof irmin_pf ->
+        let*? () = Result.to_option (check_is_binary irmin_pf) in
+        Lwt.map Result.to_option (Context.verify_tree_proof irmin_pf f)
+    | Dual_proof (irmin_pf, _nds_pf) ->
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+           Full NDS proof verification requires the Rust
+           registry_verify implementation. For now, verify only the
+           Irmin component. *)
+        let*? () = Result.to_option (check_is_binary irmin_pf) in
+        Lwt.map Result.to_option (Context.verify_tree_proof irmin_pf f)
 end
 
 module Wasm_pvm_in_memory :
