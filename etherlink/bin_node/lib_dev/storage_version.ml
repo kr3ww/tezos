@@ -57,6 +57,8 @@ let sub_block_latency_entrypoints () = !version >= 42
 
 let delayed_inbox_v2 () = !version >= 43
 
+let tezosx_blueprints_v1 () = !version >= 48
+
 let tezosx_tezos_blocks () = !version >= 49
 
 let sequencer_key_storage_migrated_to_world_state () = !version >= 50
