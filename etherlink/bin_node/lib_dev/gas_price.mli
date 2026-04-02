@@ -7,18 +7,21 @@
 
 type constants = {target : Z.t; alpha : float}
 
-(** Returns the gas constants depending on the storage version set by the
-    kernel. *)
-val gas_constants : storage_version:int -> constants
+(** Gas constants for the latest kernel version. *)
+val latest_gas_constants : constants
 
-(** [price_from_backlog ~version ~minimum backlog] mimics the computation
+(** Returns the gas constants depending on the current storage version set by
+    the kernel. *)
+val gas_constants : unit -> constants
+
+(** [price_from_backlog ~minimum backlog] mimics the computation
     performed by the kernel in order to compute the base fee per gas for the
     next block.
 
     See the [gas_price] Rust module in [kernel_latest/kernel].
 
-    [version] is used to decide what is the unit of backlog. If it is recent
-    enough, the backlog is interpreted as a gas quantity. Otherwise, it
-    fallbacks to the initial behavior of the kernel where the backlog was
-    counted in estimated ticks. *)
-val price_from_backlog : version:int -> minimum:Z.t -> Z.t -> Z.t
+    The current storage version is used to decide what is the unit of backlog.
+    If it is recent enough, the backlog is interpreted as a gas quantity.
+    Otherwise, it fallbacks to the initial behavior of the kernel where the
+    backlog was counted in estimated ticks. *)
+val price_from_backlog : minimum:Z.t -> Z.t -> Z.t

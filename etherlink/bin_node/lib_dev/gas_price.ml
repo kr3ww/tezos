@@ -14,25 +14,28 @@ type constants = {target : Z.t; alpha : float}
 let ticks_constants =
   {target = Z.of_int (40_000_000 * 50); alpha = 0.000_000_000_007}
 
-let gas_constants ~storage_version =
-  let capacity, alpha =
-    if storage_version < 35 (* Calypso or before *) then
-      (4_000_000, 0.000_000_007)
-    else if storage_version < 38 then (* Dionysus *) (8_000_000, 0.000_000_004)
-    else if storage_version < 44 then (* Ebisu *) (14_000_000, 0.000_000_0019)
-    else (27_000_000, 0.000_000_000_99)
-  in
-  {target = Z.of_int (capacity / 2); alpha}
+let mk ~capacity ~alpha = {target = Z.of_int (capacity / 2); alpha}
+
+let latest_gas_constants = mk ~capacity:27_000_000 ~alpha:0.000_000_000_99
+
+let gas_constants () =
+  if Storage_version.gas_price_calypso () then
+    mk ~capacity:4_000_000 ~alpha:0.000_000_007
+  else if Storage_version.gas_price_dionysus () then
+    mk ~capacity:8_000_000 ~alpha:0.000_000_004
+  else if Storage_version.gas_price_ebisu () then
+    mk ~capacity:14_000_000 ~alpha:0.000_000_0019
+  else latest_gas_constants
 
 let tolerance {target; _} = Z.(mul target (of_int 10))
 
-let constants_from_storage_version storage_version =
+let constants_from_storage_version () =
   (* See migrations V32 in [migration.rs] *)
-  if storage_version < 32 then ticks_constants
-  else gas_constants ~storage_version
+  if Storage_version.backlog_uses_gas () then gas_constants ()
+  else ticks_constants
 
-let price_from_backlog ~version ~minimum backlog =
-  let constants = constants_from_storage_version version in
+let price_from_backlog ~minimum backlog =
+  let constants = constants_from_storage_version () in
   let tolerance = tolerance constants in
   if Compare.Z.(backlog < tolerance) then minimum
   else

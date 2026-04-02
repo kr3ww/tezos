@@ -34,9 +34,20 @@ let call_tracer_activated () = !version >= 16
 
 let kernel_has_txs_in_storage () = !version < 17
 
+let backlog_uses_gas () = !version >= 32
+
 let gas_limit_validation_enabled () = !version < 34
 
+(* Etherlink 3 — Calypso: kernel storage versions 32–34 *)
+let gas_price_calypso () = !version >= 32 && !version < 35
+
 let is_prague_enabled () = !version >= 37
+
+(* Etherlink 4 — Dionysus: kernel storage versions 35–37 *)
+let gas_price_dionysus () = !version >= 35 && !version < 38
+
+(* Etherlink 5 — Ebisu: kernel storage versions 38–43 *)
+let gas_price_ebisu () = !version >= 38 && !version < 44
 
 let block_storage_v2 () = !version >= 41
 

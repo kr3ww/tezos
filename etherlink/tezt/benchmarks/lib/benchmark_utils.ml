@@ -445,9 +445,7 @@ let capacity_mgas_sec ~gas ~time =
 let pp_capacity fmt capacity = Format.fprintf fmt "%.3f MGas/s" capacity
 
 let current_target =
-  (* Use max int to always get the latest gas constants independently of what is
-   set by the kernel. *)
-  let c = Evm_node_lib_dev.Gas_price.gas_constants ~storage_version:max_int in
+  let c = Evm_node_lib_dev.Gas_price.latest_gas_constants in
   Z.to_float c.target /. 1_000_000.
 
 let capacity_color ~bg capacity =
