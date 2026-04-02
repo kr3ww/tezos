@@ -40,6 +40,13 @@ module Error = struct
     | Full_outbox
     | Store_invalid_subkey_index
     | Store_value_already_exists
+    | Nds_database_not_found
+    | Nds_key_not_found
+    | Nds_key_too_long
+    | Nds_offset_too_large
+    | Nds_resize_too_large
+    | Nds_unavailable
+    | Nds_output_buffer_too_small
 
   (** [code error] returns the error code associated to the error. *)
   let code = function
@@ -56,6 +63,13 @@ module Error = struct
     | Full_outbox -> -11l
     | Store_invalid_subkey_index -> -12l
     | Store_value_already_exists -> -13l
+    | Nds_database_not_found -> -14l
+    | Nds_key_not_found -> -15l
+    | Nds_key_too_long -> -16l
+    | Nds_offset_too_large -> -17l
+    | Nds_resize_too_large -> -18l
+    | Nds_unavailable -> -19l
+    | Nds_output_buffer_too_small -> -20l
 end
 
 module type Memory_access = sig
@@ -712,6 +726,60 @@ module Tick_model = struct
 
   let with_error result compute_ticks =
     if result < 0l then nop else compute_ticks ()
+
+  (** {2 NDS backend tick costs}
+
+      TODO L2-1164:
+      Placeholder values for NDS backend access. To be replaced with
+      benchmarked values before production activation. *)
+
+  (** [nds_access] is the tick cost of one NDS backend call through the
+      Rust FFI. Placeholder: 1 tick. *)
+  let nds_access = one
+
+  (** [nds_store_read_ticks ~key_len ~bytes_read] computes the tick cost
+      for [nds_store_read]: reading the key from memory, the backend call,
+      and writing the result to memory. *)
+  let nds_store_read_ticks ~key_len ~bytes_read =
+    read_key_in_memory key_len + nds_access + value_written_in_memory bytes_read
+
+  (** [nds_store_write_ticks ~key_len ~num_bytes] computes the tick cost
+      for [nds_store_write]: reading the key and value from memory, plus
+      the backend call. *)
+  let nds_store_write_ticks ~key_len ~num_bytes =
+    read_key_in_memory key_len + nds_access + value_read_from_memory num_bytes
+
+  (** [nds_store_set_ticks ~key_len ~num_bytes] computes the tick cost
+      for [nds_store_set]: reading the key and value from memory, plus
+      the backend call. Same formula as [nds_store_write_ticks]. *)
+  let nds_store_set_ticks ~key_len ~num_bytes =
+    read_key_in_memory key_len + nds_access + value_read_from_memory num_bytes
+
+  (** [nds_store_exists_ticks ~key_len] computes the tick cost for
+      [nds_store_exists]: reading the key from memory plus the backend call. *)
+  let nds_store_exists_ticks ~key_len = read_key_in_memory key_len + nds_access
+
+  (** [nds_store_delete_ticks ~key_len] computes the tick cost for
+      [nds_store_delete]: reading the key from memory plus the backend call. *)
+  let nds_store_delete_ticks ~key_len = read_key_in_memory key_len + nds_access
+
+  (** [nds_store_value_size_ticks ~key_len] computes the tick cost for
+      [nds_store_value_size]: reading the key from memory plus the backend call. *)
+  let nds_store_value_size_ticks ~key_len =
+    read_key_in_memory key_len + nds_access
+
+  (** [nds_database_get_hash_ticks] is the tick cost for [nds_database_get_hash]:
+      the backend call plus writing the 32-byte hash to memory. *)
+  let nds_database_get_hash_ticks = nds_access + value_written_in_memory 32l
+
+  (** [nds_registry_get_hash_ticks] is the tick cost for [nds_registry_get_hash]:
+      the backend call plus writing the 32-byte hash to memory. *)
+  let nds_registry_get_hash_ticks = nds_access + value_written_in_memory 32l
+
+  (** [nds_registry_op_ticks] is the tick cost for registry-level operations
+      ([nds_registry_resize], [nds_registry_copy], [nds_registry_move],
+      [nds_registry_clear]): a single backend call with no memory I/O. *)
+  let nds_registry_op_ticks = nds_access
 end
 
 let value i = Values.(Num (I32 i))
@@ -731,21 +799,22 @@ let read_input_ticks input_size =
 
 let read_input =
   Host_funcs.Host_func
-    (fun input_buffer _output_buffer durable memories inputs ->
-      let open Lwt.Syntax in
-      match inputs with
-      | [
-       Values.(Num (I32 info_addr));
-       Values.(Num (I32 dst));
-       Values.(Num (I32 max_bytes));
-      ] ->
-          let* memory = retrieve_memory memories in
-          let* written_bytes =
-            Aux.read_input ~input_buffer ~memory ~info_addr ~dst ~max_bytes
-          in
-          Lwt.return
-            (durable, [value written_bytes], read_input_ticks written_bytes)
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun input_buffer _output_buffer durable memories inputs ->
+        let open Lwt.Syntax in
+        match inputs with
+        | [
+         Values.(Num (I32 info_addr));
+         Values.(Num (I32 dst));
+         Values.(Num (I32 max_bytes));
+        ] ->
+            let* memory = retrieve_memory memories in
+            let* written_bytes =
+              Aux.read_input ~input_buffer ~memory ~info_addr ~dst ~max_bytes
+            in
+            Lwt.return
+              (durable, [value written_bytes], read_input_ticks written_bytes)
+        | _ -> raise Bad_input )
 
 let write_output_name = "tezos_write_output"
 
@@ -763,16 +832,18 @@ let write_output_ticks output_size =
 
 let write_output =
   Host_funcs.Host_func
-    (fun _input_buffer output_buffer durable memories inputs ->
-      let open Lwt.Syntax in
-      match inputs with
-      | [Values.(Num (I32 src)); Values.(Num (I32 num_bytes))] ->
-          let* memory = retrieve_memory memories in
-          let* read_bytes =
-            Aux.write_output ~output_buffer ~memory ~src ~num_bytes
-          in
-          Lwt.return (durable, [value read_bytes], write_output_ticks read_bytes)
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer output_buffer durable memories inputs ->
+        let open Lwt.Syntax in
+        match inputs with
+        | [Values.(Num (I32 src)); Values.(Num (I32 num_bytes))] ->
+            let* memory = retrieve_memory memories in
+            let* read_bytes =
+              Aux.write_output ~output_buffer ~memory ~src ~num_bytes
+            in
+            Lwt.return
+              (durable, [value read_bytes], write_output_ticks read_bytes)
+        | _ -> raise Bad_input )
 
 let write_debug_name = "tezos_write_debug"
 
@@ -792,15 +863,16 @@ let write_debug ~implem =
   let open Lwt.Syntax in
   let run = Aux.write_debug ~implem in
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      let* memory = retrieve_memory memories in
-      match inputs with
-      | [Values.(Num (I32 src)); Values.(Num (I32 num_bytes))] ->
-          let+ () = run ~memory ~src ~num_bytes in
-          (* Write_debug is considered a no-op, it shouldn't take more than the
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        let* memory = retrieve_memory memories in
+        match inputs with
+        | [Values.(Num (I32 src)); Values.(Num (I32 num_bytes))] ->
+            let+ () = run ~memory ~src ~num_bytes in
+            (* Write_debug is considered a no-op, it shouldn't take more than the
              default ticks. *)
-          (durable, [], Tick_model.(to_z nop))
-      | _ -> raise Bad_input)
+            (durable, [], Tick_model.(to_z nop))
+        | _ -> raise Bad_input )
 
 let store_exists_name = "tezos_store_exists"
 
@@ -818,20 +890,21 @@ let store_exists_ticks key_size result =
 
 let store_exists =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      let open Lwt.Syntax in
-      match inputs with
-      | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
-          let* memory = retrieve_memory memories in
-          let+ r =
-            Aux.store_exists
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-          in
-          (durable, [value r], store_exists_ticks key_length r)
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        let open Lwt.Syntax in
+        match inputs with
+        | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
+            let* memory = retrieve_memory memories in
+            let+ r =
+              Aux.store_exists
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+            in
+            (durable, [value r], store_exists_ticks key_length r)
+        | _ -> raise Bad_input )
 
 let store_has_name = "tezos_store_has"
 
@@ -849,20 +922,21 @@ let store_has_ticks key_size result =
 
 let store_has =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      let open Lwt.Syntax in
-      match inputs with
-      | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
-          let* memory = retrieve_memory memories in
-          let+ r =
-            Aux.store_has
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-          in
-          (durable, [value r], store_has_ticks key_length r)
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        let open Lwt.Syntax in
+        match inputs with
+        | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
+            let* memory = retrieve_memory memories in
+            let+ r =
+              Aux.store_has
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+            in
+            (durable, [value r], store_has_ticks key_length r)
+        | _ -> raise Bad_input )
 
 let store_delete_ticks key_size result =
   Tick_model.(
@@ -871,23 +945,24 @@ let store_delete_ticks key_size result =
 
 let generic_store_delete ~kind =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      match inputs with
-      | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
-          let open Lwt.Syntax in
-          let* memory = retrieve_memory memories in
-          let+ durable, code =
-            Aux.generic_store_delete
-              ~kind
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-          in
-          ( Durable.to_storage durable,
-            [value code],
-            store_delete_ticks key_length code )
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        match inputs with
+        | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
+            let open Lwt.Syntax in
+            let* memory = retrieve_memory memories in
+            let+ durable, code =
+              Aux.generic_store_delete
+                ~kind
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+            in
+            ( Durable.to_storage durable,
+              [value code],
+              store_delete_ticks key_length code )
+        | _ -> raise Bad_input )
 
 let store_delete_name = "tezos_store_delete"
 
@@ -928,22 +1003,23 @@ let store_create =
   let open Lwt_syntax in
   let open Values in
   Host_funcs.Host_func
-    (fun _input _output durable memories inputs ->
-      match inputs with
-      | [Num (I32 key_offset); Num (I32 key_length); Num (I32 size)] ->
-          let* memory = retrieve_memory memories in
-          let+ durable, res =
-            Aux.store_create
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-              ~size
-          in
-          ( Durable.to_storage durable,
-            [value res],
-            store_create_ticks key_length res )
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input _output durable memories inputs ->
+        match inputs with
+        | [Num (I32 key_offset); Num (I32 key_length); Num (I32 size)] ->
+            let* memory = retrieve_memory memories in
+            let+ durable, res =
+              Aux.store_create
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+                ~size
+            in
+            ( Durable.to_storage durable,
+              [value res],
+              store_create_ticks key_length res )
+        | _ -> raise Bad_input )
 
 let store_value_size_name = "tezos_store_value_size"
 
@@ -964,19 +1040,20 @@ let store_value_size =
   let open Lwt_syntax in
   let open Values in
   Host_funcs.Host_func
-    (fun _input _output durable memories inputs ->
-      match inputs with
-      | [Num (I32 key_offset); Num (I32 key_length)] ->
-          let* memory = retrieve_memory memories in
-          let+ res =
-            Aux.store_value_size
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-          in
-          (durable, [value res], store_value_size_ticks key_length res)
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input _output durable memories inputs ->
+        match inputs with
+        | [Num (I32 key_offset); Num (I32 key_length)] ->
+            let* memory = retrieve_memory memories in
+            let+ res =
+              Aux.store_value_size
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+            in
+            (durable, [value res], store_value_size_ticks key_length res)
+        | _ -> raise Bad_input )
 
 let store_list_size_name = "tezos_store_list_size"
 
@@ -995,22 +1072,23 @@ let store_list_size_ticks key_size result =
 
 let store_list_size =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      let open Lwt.Syntax in
-      match inputs with
-      | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
-          let* memory = retrieve_memory memories in
-          let+ durable, result =
-            Aux.store_list_size
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-          in
-          ( Durable.to_storage durable,
-            [Values.(Num (I64 result))],
-            store_list_size_ticks key_length (Int64.to_int32 result) )
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        let open Lwt.Syntax in
+        match inputs with
+        | [Values.(Num (I32 key_offset)); Values.(Num (I32 key_length))] ->
+            let* memory = retrieve_memory memories in
+            let+ durable, result =
+              Aux.store_list_size
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+            in
+            ( Durable.to_storage durable,
+              [Values.(Num (I64 result))],
+              store_list_size_ticks key_length (Int64.to_int32 result) )
+        | _ -> raise Bad_input )
 
 let store_get_nth_key_name = "tezos_store_get_nth_key_list"
 
@@ -1036,30 +1114,31 @@ let store_get_nth_key_ticks key_size result =
 
 let store_get_nth_key =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      let open Lwt.Syntax in
-      match inputs with
-      | Values.
-          [
-            Num (I32 key_offset);
-            Num (I32 key_length);
-            Num (I64 index);
-            Num (I32 dst);
-            Num (I32 max_size);
-          ] ->
-          let* memory = retrieve_memory memories in
-          let+ result =
-            Aux.store_get_nth_key
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-              ~index
-              ~dst
-              ~max_size
-          in
-          (durable, [value result], store_get_nth_key_ticks key_length result)
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        let open Lwt.Syntax in
+        match inputs with
+        | Values.
+            [
+              Num (I32 key_offset);
+              Num (I32 key_length);
+              Num (I64 index);
+              Num (I32 dst);
+              Num (I32 max_size);
+            ] ->
+            let* memory = retrieve_memory memories in
+            let+ result =
+              Aux.store_get_nth_key
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+                ~index
+                ~dst
+                ~max_size
+            in
+            (durable, [value result], store_get_nth_key_ticks key_length result)
+        | _ -> raise Bad_input )
 
 let store_get_hash_name = "tezos_internal_store_get_hash"
 
@@ -1078,28 +1157,29 @@ let store_get_hash_ticks key_size result =
 
 let store_get_hash =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      let open Lwt.Syntax in
-      match inputs with
-      | Values.
-          [
-            Num (I32 key_offset);
-            Num (I32 key_length);
-            Num (I32 dst);
-            Num (I32 max_size);
-          ] ->
-          let* memory = retrieve_memory memories in
-          let+ result =
-            Aux.store_get_hash
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-              ~dst
-              ~max_size
-          in
-          (durable, [value result], store_get_hash_ticks key_length result)
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        let open Lwt.Syntax in
+        match inputs with
+        | Values.
+            [
+              Num (I32 key_offset);
+              Num (I32 key_length);
+              Num (I32 dst);
+              Num (I32 max_size);
+            ] ->
+            let* memory = retrieve_memory memories in
+            let+ result =
+              Aux.store_get_hash
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+                ~dst
+                ~max_size
+            in
+            (durable, [value result], store_get_hash_ticks key_length result)
+        | _ -> raise Bad_input )
 
 let store_copy_name = "tezos_store_copy"
 
@@ -1122,30 +1202,31 @@ let store_copy_ticks from_key_size to_key_size result =
 
 let store_copy =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      match inputs with
-      | [
-       Values.(Num (I32 from_key_offset));
-       Values.(Num (I32 from_key_length));
-       Values.(Num (I32 to_key_offset));
-       Values.(Num (I32 to_key_length));
-      ] ->
-          let open Lwt.Syntax in
-          let* memory = retrieve_memory memories in
-          let durable = Durable.of_storage_exn durable in
-          let+ durable, code =
-            Aux.store_copy
-              ~durable
-              ~memory
-              ~from_key_offset
-              ~from_key_length
-              ~to_key_offset
-              ~to_key_length
-          in
-          ( Durable.to_storage durable,
-            [value code],
-            store_copy_ticks from_key_length to_key_length code )
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I32 from_key_offset));
+         Values.(Num (I32 from_key_length));
+         Values.(Num (I32 to_key_offset));
+         Values.(Num (I32 to_key_length));
+        ] ->
+            let open Lwt.Syntax in
+            let* memory = retrieve_memory memories in
+            let durable = Durable.of_storage_exn durable in
+            let+ durable, code =
+              Aux.store_copy
+                ~durable
+                ~memory
+                ~from_key_offset
+                ~from_key_length
+                ~to_key_offset
+                ~to_key_length
+            in
+            ( Durable.to_storage durable,
+              [value code],
+              store_copy_ticks from_key_length to_key_length code )
+        | _ -> raise Bad_input )
 
 let store_move_name = "tezos_store_move"
 
@@ -1168,30 +1249,31 @@ let store_move_ticks from_key_size to_key_size result =
 
 let store_move =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      match inputs with
-      | [
-       Values.(Num (I32 from_key_offset));
-       Values.(Num (I32 from_key_length));
-       Values.(Num (I32 to_key_offset));
-       Values.(Num (I32 to_key_length));
-      ] ->
-          let open Lwt.Syntax in
-          let* memory = retrieve_memory memories in
-          let durable = Durable.of_storage_exn durable in
-          let+ durable, code =
-            Aux.store_move
-              ~durable
-              ~memory
-              ~from_key_offset
-              ~from_key_length
-              ~to_key_offset
-              ~to_key_length
-          in
-          ( Durable.to_storage durable,
-            [value code],
-            store_move_ticks to_key_length from_key_length code )
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I32 from_key_offset));
+         Values.(Num (I32 from_key_length));
+         Values.(Num (I32 to_key_offset));
+         Values.(Num (I32 to_key_length));
+        ] ->
+            let open Lwt.Syntax in
+            let* memory = retrieve_memory memories in
+            let durable = Durable.of_storage_exn durable in
+            let+ durable, code =
+              Aux.store_move
+                ~durable
+                ~memory
+                ~from_key_offset
+                ~from_key_length
+                ~to_key_offset
+                ~to_key_length
+            in
+            ( Durable.to_storage durable,
+              [value code],
+              store_move_ticks to_key_length from_key_length code )
+        | _ -> raise Bad_input )
 
 let store_read_name = "tezos_store_read"
 
@@ -1220,29 +1302,30 @@ let store_read_ticks key_size value_size =
 
 let store_read =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      match inputs with
-      | [
-       Values.(Num (I32 key_offset));
-       Values.(Num (I32 key_length));
-       Values.(Num (I32 value_offset));
-       Values.(Num (I32 dest));
-       Values.(Num (I32 max_bytes));
-      ] ->
-          let open Lwt.Syntax in
-          let* memory = retrieve_memory memories in
-          let+ len =
-            Aux.store_read
-              ~durable:(Durable.of_storage_exn durable)
-              ~memory
-              ~key_offset
-              ~key_length
-              ~value_offset
-              ~dest
-              ~max_bytes
-          in
-          (durable, [value len], store_read_ticks key_length len)
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I32 key_offset));
+         Values.(Num (I32 key_length));
+         Values.(Num (I32 value_offset));
+         Values.(Num (I32 dest));
+         Values.(Num (I32 max_bytes));
+        ] ->
+            let open Lwt.Syntax in
+            let* memory = retrieve_memory memories in
+            let+ len =
+              Aux.store_read
+                ~durable:(Durable.of_storage_exn durable)
+                ~memory
+                ~key_offset
+                ~key_length
+                ~value_offset
+                ~dest
+                ~max_bytes
+            in
+            (durable, [value len], store_read_ticks key_length len)
+        | _ -> raise Bad_input )
 
 let reveal_preimage_name = "tezos_reveal_preimage"
 
@@ -1352,32 +1435,562 @@ let store_write_ticks key_size value_size result =
 
 let store_write =
   Host_funcs.Host_func
-    (fun _input_buffer _output_buffer durable memories inputs ->
-      match inputs with
-      | [
-       Values.(Num (I32 key_offset));
-       Values.(Num (I32 key_length));
-       Values.(Num (I32 value_offset));
-       Values.(Num (I32 src));
-       Values.(Num (I32 num_bytes));
-      ] ->
-          let open Lwt.Syntax in
-          let* memory = retrieve_memory memories in
-          let durable = Durable.of_storage_exn durable in
-          let+ durable, code =
-            Aux.store_write
-              ~durable
-              ~memory
-              ~key_offset
-              ~key_length
-              ~value_offset
-              ~src
-              ~num_bytes
-          in
-          ( Durable.to_storage durable,
-            [value code],
-            store_write_ticks key_length num_bytes code )
-      | _ -> raise Bad_input)
+    ( Sel_durable,
+      fun _input_buffer _output_buffer durable memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I32 key_offset));
+         Values.(Num (I32 key_length));
+         Values.(Num (I32 value_offset));
+         Values.(Num (I32 src));
+         Values.(Num (I32 num_bytes));
+        ] ->
+            let open Lwt.Syntax in
+            let* memory = retrieve_memory memories in
+            let durable = Durable.of_storage_exn durable in
+            let+ durable, code =
+              Aux.store_write
+                ~durable
+                ~memory
+                ~key_offset
+                ~key_length
+                ~value_offset
+                ~src
+                ~num_bytes
+            in
+            ( Durable.to_storage durable,
+              [value code],
+              store_write_ticks key_length num_bytes code )
+        | _ -> raise Bad_input )
+
+(* -- NDS host function helpers ----------------------------------------------- *)
+
+open Wasm_pvm_state.Internal_state
+
+(** Extension of [New_durable_storage.t] to carry an NDS handle.
+    NDS host functions (registered as [Host_func (Sel_nds, ...)]) receive
+    this via the NDS field of [eval_storage] threaded through
+    [Eval.step]. *)
+type Tezos_webassembly_interpreter.New_durable_storage.t += Nds_handle of Nds.t
+
+(** [nds_of_pvm_storage storage] extracts the [New_durable_storage.t]
+    from a [pvm_storage], suitable for the [nds] field of
+    {!Host_funcs.eval_storage}. *)
+let nds_of_pvm_storage = function
+  | Irmin_only _ -> Tezos_webassembly_interpreter.New_durable_storage.Empty
+  | Dual {nds; _} -> Nds_handle nds
+
+(** [update_nds_in_storage pvm_storage eval_storage] propagates any
+    updated NDS handle from [eval_storage] back into [pvm_storage].
+    For [Dual] storage, extracts the [Nds.t] from the [Nds_handle]
+    wrapper and replaces it in the existing storage, preserving the
+    current [durable] field.  For [Irmin_only], this is a no-op. *)
+let update_nds_in_storage pvm_storage
+    (eval_storage : Tezos_webassembly_interpreter.Host_funcs.eval_storage) =
+  match pvm_storage with
+  | Irmin_only _ -> pvm_storage
+  | Dual r -> (
+      match eval_storage.nds with
+      | Nds_handle nds -> Dual {r with nds}
+      | _ -> pvm_storage)
+
+(** [load_bytes_from_memory mem offset len] reads [len] bytes from [mem] at
+    [offset]. Returns the raw bytes as a [bytes] value. *)
+let load_bytes_from_memory mem offset len =
+  let open Lwt.Syntax in
+  let+ raw = Memory.load_bytes mem offset (Int32.to_int len) in
+  Bytes.of_string raw
+
+(** [nds_return_error32 nds_storage err] returns [err] as a negative [i32]
+    error code with zero ticks consumed. *)
+let nds_return_error32 nds_storage err =
+  let code = Error.code err in
+  Lwt.return (nds_storage, [Values.(Num (I32 code))], Z.zero)
+
+(** [nds_return_error64 nds_storage err] returns [err] as a negative [i64]
+    error code with zero ticks consumed. *)
+let nds_return_error64 nds_storage err =
+  let code = Int64.of_int32 (Error.code err) in
+  Lwt.return (nds_storage, [Values.(Num (I64 code))], Z.zero)
+
+(** [nds_access_ticks] is the placeholder tick cost for one NDS backend call. *)
+let nds_access_ticks = Z.one
+
+(** [nds_ticks_per_byte] is the number of ticks per byte read/written in WASM
+    memory. Matches the constant in [Tick_model]. *)
+let nds_ticks_per_byte = Z.of_int 42
+
+(** [nds_memory_io_ticks bytes] computes the tick cost of reading or writing
+    [bytes] bytes in WASM linear memory. *)
+let nds_memory_io_ticks bytes = Z.mul (Z.of_int32 bytes) nds_ticks_per_byte
+
+(** [map_tztrace_to_host_error trace] converts a [tztrace] from an NDS
+    operation into the corresponding [Error.t] variant. *)
+let map_tztrace_to_host_error (trace : tztrace) =
+  match trace with
+  | [Octez_riscv_nds_common.Nds_errors.Invalid_argument e] -> (
+      match e with
+      | Key_not_found -> Error.Nds_key_not_found
+      | Key_too_long -> Error.Nds_key_too_long
+      | Offset_too_large -> Error.Nds_offset_too_large
+      | Database_index_out_of_bounds -> Error.Nds_database_not_found
+      | Registry_resize_too_large -> Error.Nds_resize_too_large)
+  | _ -> Error.Nds_database_not_found
+
+(** [nds_result32_to_response result ~on_ok nds_storage] maps a synchronous
+    NDS result into a host function response with [i32] output. *)
+let nds_result32_to_response result ~on_ok nds_storage =
+  match result with
+  | Error e -> nds_return_error32 nds_storage (map_tztrace_to_host_error e)
+  | Ok v -> on_ok v
+
+(* -- NDS registry-level host functions -------------------------------------- *)
+
+let nds_registry_resize =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage _memories inputs ->
+        match inputs with
+        | [Values.(Num (I64 n))] -> (
+            match nds_storage with
+            | Nds_handle nds ->
+                nds_result32_to_response
+                  (Nds.resize nds n)
+                  nds_storage
+                  ~on_ok:(fun () ->
+                    Lwt.return
+                      (nds_storage, [Values.(Num (I32 0l))], nds_access_ticks))
+            | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_registry_copy =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage _memories inputs ->
+        match inputs with
+        | [Values.(Num (I64 src)); Values.(Num (I64 dst))] -> (
+            match nds_storage with
+            | Nds_handle nds ->
+                nds_result32_to_response
+                  (Nds.copy_database nds ~src ~dst)
+                  nds_storage
+                  ~on_ok:(fun () ->
+                    Lwt.return
+                      (nds_storage, [Values.(Num (I32 0l))], nds_access_ticks))
+            | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_registry_move =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage _memories inputs ->
+        match inputs with
+        | [Values.(Num (I64 src)); Values.(Num (I64 dst))] -> (
+            match nds_storage with
+            | Nds_handle nds ->
+                nds_result32_to_response
+                  (Nds.move_database nds ~src ~dst)
+                  nds_storage
+                  ~on_ok:(fun () ->
+                    Lwt.return
+                      (nds_storage, [Values.(Num (I32 0l))], nds_access_ticks))
+            | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_registry_clear =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage _memories inputs ->
+        match inputs with
+        | [Values.(Num (I64 db))] -> (
+            match nds_storage with
+            | Nds_handle nds ->
+                nds_result32_to_response
+                  (Nds.clear_database nds db)
+                  nds_storage
+                  ~on_ok:(fun () ->
+                    Lwt.return
+                      (nds_storage, [Values.(Num (I32 0l))], nds_access_ticks))
+            | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_registry_get_hash =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage memories inputs ->
+        match inputs with
+        | [Values.(Num (I32 dst)); Values.(Num (I32 max_bytes))] -> (
+            let open Lwt.Syntax in
+            let* mem = retrieve_memory memories in
+            if Int32.compare max_bytes 32l < 0 then
+              nds_return_error32 nds_storage Error.Nds_output_buffer_too_small
+            else
+              match nds_storage with
+              | Nds_handle nds -> (
+                  match Nds.registry_hash nds with
+                  | Error e ->
+                      nds_return_error32
+                        nds_storage
+                        (map_tztrace_to_host_error e)
+                  | Ok hash ->
+                      let ticks =
+                        Z.add nds_access_ticks (nds_memory_io_ticks 32l)
+                      in
+                      let+ () =
+                        Memory.store_bytes mem dst (Bytes.to_string hash)
+                      in
+                      (nds_storage, [Values.(Num (I32 32l))], ticks))
+              | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+(* -- NDS per-database host functions ---------------------------------------- *)
+
+let nds_store_exists =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I64 db));
+         Values.(Num (I32 key_offset));
+         Values.(Num (I32 key_len));
+        ] -> (
+            let open Lwt.Syntax in
+            let* mem = retrieve_memory memories in
+            let ticks = Z.add (nds_memory_io_ticks key_len) nds_access_ticks in
+            match nds_storage with
+            | Nds_handle nds -> (
+                let+ key = load_bytes_from_memory mem key_offset key_len in
+                match Nds.exists nds ~db ~key with
+                | Error e ->
+                    let code = Error.code (map_tztrace_to_host_error e) in
+                    (nds_storage, [Values.(Num (I32 code))], Z.zero)
+                | Ok true -> (nds_storage, [Values.(Num (I32 1l))], ticks)
+                | Ok false -> (nds_storage, [Values.(Num (I32 0l))], ticks))
+            | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_store_read =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I64 db));
+         Values.(Num (I32 key_offset));
+         Values.(Num (I32 key_len));
+         Values.(Num (I64 offset));
+         Values.(Num (I32 dst));
+         Values.(Num (I32 max_bytes));
+        ] -> (
+            let open Lwt.Syntax in
+            let* mem = retrieve_memory memories in
+            match nds_storage with
+            | Nds_handle nds -> (
+                let* key = load_bytes_from_memory mem key_offset key_len in
+                let len = Int64.of_int32 max_bytes in
+                match Nds.read nds ~db ~key ~offset ~len with
+                | Error e ->
+                    nds_return_error32 nds_storage (map_tztrace_to_host_error e)
+                | Ok data ->
+                    let bytes_read = Int32.of_int (Bytes.length data) in
+                    let ticks =
+                      Z.add
+                        (Z.add (nds_memory_io_ticks key_len) nds_access_ticks)
+                        (nds_memory_io_ticks bytes_read)
+                    in
+                    let+ () =
+                      Memory.store_bytes mem dst (Bytes.to_string data)
+                    in
+                    (nds_storage, [Values.(Num (I32 bytes_read))], ticks))
+            | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_store_write =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I64 db));
+         Values.(Num (I32 key_offset));
+         Values.(Num (I32 key_len));
+         Values.(Num (I64 offset));
+         Values.(Num (I32 src));
+         Values.(Num (I32 num_bytes));
+        ] -> (
+            let open Lwt.Syntax in
+            let* mem = retrieve_memory memories in
+            match nds_storage with
+            | Nds_handle nds -> (
+                let* key = load_bytes_from_memory mem key_offset key_len in
+                let+ data = load_bytes_from_memory mem src num_bytes in
+                match Nds.write nds ~db ~key ~offset ~value:data with
+                | Error e ->
+                    let code =
+                      Int64.of_int32 (Error.code (map_tztrace_to_host_error e))
+                    in
+                    (nds_storage, [Values.(Num (I64 code))], Z.zero)
+                | Ok total_len ->
+                    let ticks =
+                      Z.add
+                        (Z.add (nds_memory_io_ticks key_len) nds_access_ticks)
+                        (nds_memory_io_ticks num_bytes)
+                    in
+                    (nds_storage, [Values.(Num (I64 total_len))], ticks))
+            | _ -> nds_return_error64 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_store_set =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I64 db));
+         Values.(Num (I32 key_offset));
+         Values.(Num (I32 key_len));
+         Values.(Num (I32 src));
+         Values.(Num (I32 num_bytes));
+        ] -> (
+            let open Lwt.Syntax in
+            let* mem = retrieve_memory memories in
+            match nds_storage with
+            | Nds_handle nds -> (
+                let* key = load_bytes_from_memory mem key_offset key_len in
+                let+ data = load_bytes_from_memory mem src num_bytes in
+                match Nds.set nds ~db ~key ~value:data with
+                | Error e ->
+                    let code = Error.code (map_tztrace_to_host_error e) in
+                    (nds_storage, [Values.(Num (I32 code))], Z.zero)
+                | Ok () ->
+                    let ticks =
+                      Z.add
+                        (Z.add (nds_memory_io_ticks key_len) nds_access_ticks)
+                        (nds_memory_io_ticks num_bytes)
+                    in
+                    (nds_storage, [Values.(Num (I32 0l))], ticks))
+            | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_store_delete =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I64 db));
+         Values.(Num (I32 key_offset));
+         Values.(Num (I32 key_len));
+        ] -> (
+            let open Lwt.Syntax in
+            let* mem = retrieve_memory memories in
+            match nds_storage with
+            | Nds_handle nds -> (
+                let+ key = load_bytes_from_memory mem key_offset key_len in
+                let ticks =
+                  Z.add (nds_memory_io_ticks key_len) nds_access_ticks
+                in
+                match Nds.delete nds ~db ~key with
+                | Error e ->
+                    let code = Error.code (map_tztrace_to_host_error e) in
+                    (nds_storage, [Values.(Num (I32 code))], Z.zero)
+                | Ok () -> (nds_storage, [Values.(Num (I32 0l))], ticks))
+            | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_store_value_size =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I64 db));
+         Values.(Num (I32 key_offset));
+         Values.(Num (I32 key_len));
+        ] -> (
+            let open Lwt.Syntax in
+            let* mem = retrieve_memory memories in
+            match nds_storage with
+            | Nds_handle nds -> (
+                let+ key = load_bytes_from_memory mem key_offset key_len in
+                let ticks =
+                  Z.add (nds_memory_io_ticks key_len) nds_access_ticks
+                in
+                match Nds.value_length nds ~db ~key with
+                | Error e ->
+                    let code =
+                      Int64.of_int32 (Error.code (map_tztrace_to_host_error e))
+                    in
+                    (nds_storage, [Values.(Num (I64 code))], Z.zero)
+                | Ok len -> (nds_storage, [Values.(Num (I64 len))], ticks))
+            | _ -> nds_return_error64 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+let nds_database_get_hash =
+  Host_funcs.Host_func
+    ( Sel_nds,
+      fun _input_buffer _output_buffer nds_storage memories inputs ->
+        match inputs with
+        | [
+         Values.(Num (I64 db));
+         Values.(Num (I32 dst));
+         Values.(Num (I32 max_bytes));
+        ] -> (
+            let open Lwt.Syntax in
+            let* mem = retrieve_memory memories in
+            if Int32.compare max_bytes 32l < 0 then
+              nds_return_error32 nds_storage Error.Nds_output_buffer_too_small
+            else
+              match nds_storage with
+              | Nds_handle nds -> (
+                  match Nds.hash nds ~db with
+                  | Error e ->
+                      nds_return_error32
+                        nds_storage
+                        (map_tztrace_to_host_error e)
+                  | Ok hash ->
+                      let ticks =
+                        Z.add nds_access_ticks (nds_memory_io_ticks 32l)
+                      in
+                      let+ () =
+                        Memory.store_bytes mem dst (Bytes.to_string hash)
+                      in
+                      (nds_storage, [Values.(Num (I32 32l))], ticks))
+              | _ -> nds_return_error32 nds_storage Error.Nds_unavailable)
+        | _ -> raise Bad_input )
+
+(* -- NDS host function name and type constants ------------------------------ *)
+
+let nds_registry_resize_name = "nds_registry_resize"
+
+let nds_registry_resize_type =
+  let input_types = Types.[NumType I64Type] |> Vector.of_list in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_copy_name = "nds_registry_copy"
+
+let nds_registry_copy_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I64Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_move_name = "nds_registry_move"
+
+let nds_registry_move_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I64Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_clear_name = "nds_registry_clear"
+
+let nds_registry_clear_type =
+  let input_types = Types.[NumType I64Type] |> Vector.of_list in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_get_hash_name = "nds_registry_get_hash"
+
+let nds_registry_get_hash_type =
+  let input_types =
+    Types.[NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_exists_name = "nds_store_exists"
+
+let nds_store_exists_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_read_name = "nds_store_read"
+
+let nds_store_read_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_write_name = "nds_store_write"
+
+let nds_store_write_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I64Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_set_name = "nds_store_set"
+
+let nds_store_set_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_delete_name = "nds_store_delete"
+
+let nds_store_delete_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_value_size_name = "nds_store_value_size"
+
+let nds_store_value_size_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I64Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_database_get_hash_name = "nds_database_get_hash"
+
+let nds_database_get_hash_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
 
 let lookup_opt ~version name =
   let v1_and_above ty name =
@@ -1397,6 +2010,11 @@ let lookup_opt ~version name =
     | Wasm_pvm_state.V0 | V1 | V2 -> None
     | V3 | V4 | V5 | V6 | VExperimental ->
         Some (ExternFunc (HostFunc (ty, name)))
+  in
+  let v_experimental ty name =
+    match version with
+    | Wasm_pvm_state.V0 | V1 | V2 | V3 | V4 | V5 | V6 -> None
+    | VExperimental -> Some (ExternFunc (HostFunc (ty, name)))
   in
   match name with
   | "read_input" ->
@@ -1435,6 +2053,28 @@ let lookup_opt ~version name =
   | "store_create" -> v1_and_above store_create_type store_create_name
   | "store_exists" -> v2_and_above store_exists_type store_exists_name
   | "reveal" -> v3_and_above reveal_raw_type reveal_raw_name
+  | "nds_registry_resize" ->
+      v_experimental nds_registry_resize_type nds_registry_resize_name
+  | "nds_registry_copy" ->
+      v_experimental nds_registry_copy_type nds_registry_copy_name
+  | "nds_registry_move" ->
+      v_experimental nds_registry_move_type nds_registry_move_name
+  | "nds_registry_clear" ->
+      v_experimental nds_registry_clear_type nds_registry_clear_name
+  | "nds_registry_get_hash" ->
+      v_experimental nds_registry_get_hash_type nds_registry_get_hash_name
+  | "nds_store_exists" ->
+      v_experimental nds_store_exists_type nds_store_exists_name
+  | "nds_store_read" -> v_experimental nds_store_read_type nds_store_read_name
+  | "nds_store_write" ->
+      v_experimental nds_store_write_type nds_store_write_name
+  | "nds_store_set" -> v_experimental nds_store_set_type nds_store_set_name
+  | "nds_store_delete" ->
+      v_experimental nds_store_delete_type nds_store_delete_name
+  | "nds_store_value_size" ->
+      v_experimental nds_store_value_size_type nds_store_value_size_name
+  | "nds_database_get_hash" ->
+      v_experimental nds_database_get_hash_type nds_database_get_hash_name
   | _ -> None
 
 let lookup ~version name =
@@ -1530,7 +2170,44 @@ let registry_V6 ~write_debug =
 let registry_V6_noop = registry_V6 ~write_debug:Noop
 
 let registry_VExperimental ~write_debug =
-  Host_funcs.(base_V6 |> with_write_debug ~write_debug |> construct)
+  Host_funcs.(
+    base_V6
+    |> with_host_function
+         ~global_name:nds_registry_resize_name
+         ~implem:nds_registry_resize
+    |> with_host_function
+         ~global_name:nds_registry_copy_name
+         ~implem:nds_registry_copy
+    |> with_host_function
+         ~global_name:nds_registry_move_name
+         ~implem:nds_registry_move
+    |> with_host_function
+         ~global_name:nds_registry_clear_name
+         ~implem:nds_registry_clear
+    |> with_host_function
+         ~global_name:nds_registry_get_hash_name
+         ~implem:nds_registry_get_hash
+    |> with_host_function
+         ~global_name:nds_store_exists_name
+         ~implem:nds_store_exists
+    |> with_host_function
+         ~global_name:nds_store_read_name
+         ~implem:nds_store_read
+    |> with_host_function
+         ~global_name:nds_store_write_name
+         ~implem:nds_store_write
+    |> with_host_function ~global_name:nds_store_set_name ~implem:nds_store_set
+    |> with_host_function
+         ~global_name:nds_store_delete_name
+         ~implem:nds_store_delete
+    |> with_host_function
+         ~global_name:nds_store_value_size_name
+         ~implem:nds_store_value_size
+    |> with_host_function
+         ~global_name:nds_database_get_hash_name
+         ~implem:nds_database_get_hash
+    |> with_write_debug ~write_debug
+    |> construct)
 
 let registry_VExperimental_noop = registry_VExperimental ~write_debug:Noop
 

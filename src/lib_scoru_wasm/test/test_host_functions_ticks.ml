@@ -52,13 +52,15 @@ let register_new_write_debug ~version added_ticks =
   in
   let alternative_write_debug =
     match current_write_debug with
-    | Tezos_webassembly_interpreter.Host_funcs.Host_func f ->
+    | Tezos_webassembly_interpreter.Host_funcs.Host_func (Sel_durable, f) ->
         let write_debug input output durable mem args =
           let* durable, res, ticks = f input output durable mem args in
           return (durable, res, Z.add ticks (Z.of_int added_ticks))
         in
-        Tezos_webassembly_interpreter.Host_funcs.Host_func write_debug
-    | Reveal_func _ -> Stdlib.failwith "write_debug is not a reveal function"
+        Tezos_webassembly_interpreter.Host_funcs.Host_func
+          (Sel_durable, write_debug)
+    | Host_func _ | Reveal_func _ ->
+        Stdlib.failwith "write_debug is not a durable host function"
   in
   let register impl () =
     Tezos_webassembly_interpreter.Host_funcs.register

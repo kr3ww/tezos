@@ -39,13 +39,37 @@ val lookup_opt :
   Tezos_webassembly_interpreter.Ast.name ->
   Tezos_webassembly_interpreter.Instance.extern option
 
-(** [registry ~version ~write_debug] returns the host functions registry for
-    the expected PVM [version], and with the expected implementation for the
-    [write_debug] function.  *)
+(** [registry ~version ~write_debug] returns the host functions
+    registry for the expected PVM [version], with the expected
+    implementation for [write_debug].
+
+    NDS host functions (registered for [VExperimental]) use
+    [Host_func (Sel_nds, ...)] and receive the [nds] field of
+    {!Host_funcs.eval_storage} threaded through [Eval.step].  When the
+    NDS handle is [Empty], all NDS host functions return
+    [Nds_unavailable]. *)
 val registry :
   version:Wasm_pvm_state.version ->
   write_debug:Builtins.write_debug ->
   Tezos_webassembly_interpreter.Host_funcs.registry
+
+(** [nds_of_pvm_storage storage] extracts the [New_durable_storage.t]
+    from a [pvm_storage], suitable for the [nds] field of
+    {!Host_funcs.eval_storage}.  Returns [Empty] for [Irmin_only] and
+    [Nds_handle nds] for [Dual]. *)
+val nds_of_pvm_storage :
+  Wasm_pvm_state.Internal_state.pvm_storage ->
+  Tezos_webassembly_interpreter.New_durable_storage.t
+
+(** [update_nds_in_storage pvm_storage eval_storage] propagates any
+    updated NDS handle from [eval_storage] back into [pvm_storage].
+    For [Dual] storage, extracts the [Nds.t] from the [Nds_handle]
+    wrapper and replaces it, preserving the current [durable] field.
+    For [Irmin_only], this is a no-op. *)
+val update_nds_in_storage :
+  Wasm_pvm_state.Internal_state.pvm_storage ->
+  Tezos_webassembly_interpreter.Host_funcs.eval_storage ->
+  Wasm_pvm_state.Internal_state.pvm_storage
 
 exception Bad_input
 
@@ -87,6 +111,30 @@ module Error : sig
     | Store_value_already_exists
         (** Trying to create a value at a key that already has an associated
             value. Has code `-13`. *)
+    | Nds_database_not_found
+        (** The database index is out of bounds for the current registry size.
+            Has code `-14`. Returned by all [nds_store_*], [nds_database_get_hash],
+            and [nds_registry_clear]. *)
+    | Nds_key_not_found
+        (** The key does not exist in the database. Has code `-15`.
+            Returned by [nds_store_read] and [nds_store_value_size]. *)
+    | Nds_key_too_long
+        (** The key exceeds the NDS maximum key length. Has code [-16].
+            Returned by all [nds_store_*] functions that take a key parameter. *)
+    | Nds_offset_too_large
+        (** The offset is beyond the value length. Has code `-17`.
+            Returned by [nds_store_read] and [nds_store_write]. *)
+    | Nds_resize_too_large
+        (** The registry resize exceeds the maximum allowed size. Has code `-18`.
+            Returned by [nds_registry_resize]. *)
+    | Nds_unavailable
+        (** NDS host function called while in [Irmin_only] mode. Has code `-19`.
+            Returned by all [nds_*] functions when
+            [storage = Irmin_only _]. *)
+    | Nds_output_buffer_too_small
+        (** The [max_bytes] argument is too small for the fixed-size output
+            (hash functions require at least 32 bytes). Has code `-20`.
+            Returned by [nds_database_get_hash] and [nds_registry_get_hash]. *)
 
   (** [code error] returns the error code associated to the error. *)
   val code : t -> int32
@@ -353,6 +401,53 @@ module Tick_model : sig
   (* [tree_read] is tick consumption of reading a tree in the durable
      storage. *)
   val tree_read : tick
+
+  (** {2 NDS backend tick costs}
+
+      TODO L2-1164:
+      Placeholder values for NDS backend access. To be replaced with
+      benchmarked values before production activation. *)
+
+  (** [nds_access] is the tick cost of one NDS backend call through the
+      Rust FFI. Placeholder: 1 tick. *)
+  val nds_access : tick
+
+  (** [nds_store_read_ticks ~key_len ~bytes_read] computes the tick cost
+      for [nds_store_read]. *)
+  val nds_store_read_ticks : key_len:int32 -> bytes_read:int32 -> tick
+
+  (** [nds_store_write_ticks ~key_len ~num_bytes] computes the tick cost
+      for [nds_store_write]. *)
+  val nds_store_write_ticks : key_len:int32 -> num_bytes:int32 -> tick
+
+  (** [nds_store_set_ticks ~key_len ~num_bytes] computes the tick cost
+      for [nds_store_set]. *)
+  val nds_store_set_ticks : key_len:int32 -> num_bytes:int32 -> tick
+
+  (** [nds_store_exists_ticks ~key_len] computes the tick cost
+      for [nds_store_exists]. *)
+  val nds_store_exists_ticks : key_len:int32 -> tick
+
+  (** [nds_store_delete_ticks ~key_len] computes the tick cost
+      for [nds_store_delete]. *)
+  val nds_store_delete_ticks : key_len:int32 -> tick
+
+  (** [nds_store_value_size_ticks ~key_len] computes the tick cost
+      for [nds_store_value_size]. *)
+  val nds_store_value_size_ticks : key_len:int32 -> tick
+
+  (** [nds_database_get_hash_ticks] is the tick cost for
+      [nds_database_get_hash]. *)
+  val nds_database_get_hash_ticks : tick
+
+  (** [nds_registry_get_hash_ticks] is the tick cost for
+      [nds_registry_get_hash]. *)
+  val nds_registry_get_hash_ticks : tick
+
+  (** [nds_registry_op_ticks] is the tick cost for registry-level operations
+      ([nds_registry_resize], [nds_registry_copy], [nds_registry_move],
+      [nds_registry_clear]). *)
+  val nds_registry_op_ticks : tick
 end
 
 module Internal_for_tests : sig

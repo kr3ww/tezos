@@ -13,14 +13,33 @@ type reveal_func =
   Values.value list ->
   (reveal * reveal_destination, int32) result Lwt.t
 
+type _ storage_selector =
+  | Sel_durable : Durable_storage.t storage_selector
+  | Sel_nds : New_durable_storage.t storage_selector
+
+type eval_storage = {durable : Durable_storage.t; nds : New_durable_storage.t}
+
+let select_storage : type a. a storage_selector -> eval_storage -> a =
+ fun sel storage ->
+  match sel with Sel_durable -> storage.durable | Sel_nds -> storage.nds
+
+let update_selected : type a.
+    a storage_selector -> eval_storage -> a -> eval_storage =
+ fun sel storage value ->
+  match sel with
+  | Sel_durable -> {storage with durable = value}
+  | Sel_nds -> {storage with nds = value}
+
 type host_func =
-  | Host_func of
-      (Input_buffer.t ->
-      Output_buffer.t ->
-      Durable_storage.t ->
-      available_memories ->
-      Values.value list ->
-      (Durable_storage.t * Values.value list * ticks) Lwt.t)
+  | Host_func :
+      'a storage_selector
+      * (Input_buffer.t ->
+        Output_buffer.t ->
+        'a ->
+        available_memories ->
+        Values.value list ->
+        ('a * Values.value list * ticks) Lwt.t)
+      -> host_func
   | Reveal_func of reveal_func
 
 module Registry = Map.Make (String)

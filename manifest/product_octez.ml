@@ -6008,6 +6008,7 @@ let _octez_scoru_wasm_tests =
          Durable snapshot test doesn't go first *)
       "test_durable_shapshot";
       "test_durable_storage";
+      "test_eval_storage";
       "test_fixed_nb_ticks";
       "test_get_set";
       "test_hash_consistency";
