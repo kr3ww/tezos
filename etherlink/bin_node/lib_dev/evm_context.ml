@@ -1558,9 +1558,7 @@ module State = struct
     in
 
     let* sequencer =
-      Durable_storage.sequencer
-        ~storage_version:ctxt.session.storage_version
-        (read_from_state ctxt.session.evm_state)
+      Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
     in
     let*? signer = Signer.get_signer signer sequencer in
     return (chunks, sign ~signer chunks)
@@ -1690,9 +1688,7 @@ module State = struct
         let*! () =
           modify_in_place
             ctxt
-            ~key:
-              (Durable_storage_path.sequencer_upgrade
-                 ~storage_version:ctxt.session.storage_version)
+            ~key:(Durable_storage_path.sequencer_upgrade ())
             ~value:payload
         in
         let* () =
@@ -2068,9 +2064,7 @@ module State = struct
     let*! evm_state = Pvm.State.get context in
     let* storage_version = Evm_state.storage_version evm_state in
     let* () = Evm_state.init_storage_version evm_state in
-    let sequencer_key_path =
-      Durable_storage_path.sequencer_key ~storage_version
-    in
+    let sequencer_key_path = Durable_storage_path.sequencer_key () in
     let* evm_state, _patched =
       patch_sequencer_key_if_necessary
         ~sequencer_key_source
@@ -2147,7 +2141,7 @@ module State = struct
         sequencer_key_patched
         && String.equal
              Durable_storage_path.sequencer_key_world_state
-             (Durable_storage_path.sequencer_key ~storage_version)
+             (Durable_storage_path.sequencer_key ())
       then
         Evm_state.delete
           ~kind:Value
@@ -2455,9 +2449,7 @@ module State = struct
           Blueprint_types.events_of_blueprint_with_events blueprint_with_events
         in
         let* sequencer =
-          Durable_storage.sequencer
-            ~storage_version:ctxt.session.storage_version
-            (read_from_state ctxt.session.evm_state)
+          Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
         in
         let*? chunks =
           Sequencer_blueprint.chunks_of_external_messages
@@ -2527,9 +2519,7 @@ module State = struct
          if we agree with it.
       *)
       let* sequencer =
-        Durable_storage.sequencer
-          ~storage_version:ctxt.session.storage_version
-          (read_from_state ctxt.session.evm_state)
+        Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
       in
       let*? blueprint_parent_hash =
         Sequencer_blueprint.kernel_blueprint_parent_hash_of_payload
@@ -3039,11 +3029,8 @@ let get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state =
   in
 
   let* sequencer_upgrade =
-    let* storage_version = Evm_state.storage_version evm_state in
     let*! sequencer_upgrade_payload =
-      Evm_state.inspect
-        evm_state
-        (Durable_storage_path.sequencer_upgrade ~storage_version)
+      Evm_state.inspect evm_state (Durable_storage_path.sequencer_upgrade ())
     in
     Option.bind sequencer_upgrade_payload Evm_events.Sequencer_upgrade.of_bytes
     |> Option.map (fun e -> Evm_events.Sequencer_upgrade_event e)
@@ -3134,10 +3121,7 @@ let apply_blueprint ?events ?expected_block_hash timestamp payload
     | Some {sequencer; timestamp = upgrade_timestamp; _}
       when Time.Protocol.(timestamp >= upgrade_timestamp) ->
         return sequencer
-    | _ ->
-        Durable_storage.sequencer
-          ~storage_version:head.storage_version
-          (State.read_from_state head.evm_state)
+    | _ -> Durable_storage.sequencer (State.read_from_state head.evm_state)
   in
   let*? chunks = Sequencer_blueprint.chunks_of_external_messages payload in
   let*? chunks = Sequencer_blueprint.check_signatures sequencer chunks in
@@ -3162,10 +3146,7 @@ let apply_chunks ~signer timestamp chunks delayed_transactions =
         (* If we are this is the first block after the sequencer upgrade, the sequencer key in the state will still be the previous one. before applying the chunks, the sequencer key will change for the new one.
 In order to still be able to sign the chunks, we need to use the next sequencer key instead of the one in the state. *)
         return sequencer
-    | _ ->
-        Durable_storage.sequencer
-          ~storage_version:head.storage_version
-          (State.read_from_state head.evm_state)
+    | _ -> Durable_storage.sequencer (State.read_from_state head.evm_state)
   in
   let*? signer = Signer.get_signer signer expected_sequencer in
   let blueprint_chunks = Sequencer_blueprint.sign ~signer ~chunks in

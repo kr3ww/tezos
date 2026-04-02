@@ -56,7 +56,7 @@ val kernel_root_hash : path
 
 val kernel_upgrade : path
 
-val sequencer_upgrade : storage_version:int -> path
+val sequencer_upgrade : unit -> path
 
 val delayed_inbox : path
 
@@ -66,7 +66,7 @@ val sequencer_key_legacy : path
 
 val sequencer_key_world_state : path
 
-val sequencer_key : storage_version:int -> path
+val sequencer_key : unit -> path
 
 val maximum_gas_per_transaction : path
 
