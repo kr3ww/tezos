@@ -25,6 +25,62 @@
 
 open Tezos_scoru_wasm
 open Wasm_pvm_state.Internal_state
+module Nds_memory = Octez_riscv_nds_memory
+
+(** Adapter wrapping [Nds_memory.Normal.Registry] + [Nds_memory.Normal.Database]
+    into the flat [Nds_sig.S] interface used by [Nds.t].
+
+    Both [Nds_sig.S] and the NDS libraries use [tzresult], so the adapter
+    delegates directly without any error conversion. *)
+module Nds_normal : Nds_sig.S with type t = Nds_memory.Normal.Registry.t =
+struct
+  type t = Nds_memory.Normal.Registry.t
+
+  let size registry =
+    match Nds_memory.Normal.Registry.size registry with
+    | Ok n -> n
+    | Error _ -> 0L
+
+  let resize registry n = Nds_memory.Normal.Registry.resize registry n
+
+  let copy_database registry ~src ~dst =
+    Nds_memory.Normal.Registry.copy_database registry ~src ~dst
+
+  let move_database registry ~src ~dst =
+    Nds_memory.Normal.Registry.move_database registry ~src ~dst
+
+  let clear_database registry db =
+    Nds_memory.Normal.Registry.clear registry db
+
+  let registry_hash registry = Nds_memory.Normal.Registry.hash registry
+
+  let exists registry ~db ~key =
+    Nds_memory.Normal.Database.exists registry ~db_index:db ~key
+
+  let read registry ~db ~key ~offset ~len =
+    Nds_memory.Normal.Database.read registry ~db_index:db ~key ~offset ~len
+
+  let write registry ~db ~key ~offset ~value =
+    Nds_memory.Normal.Database.write registry ~db_index:db ~key ~offset ~value
+
+  let set registry ~db ~key ~value =
+    Nds_memory.Normal.Database.set registry ~db_index:db ~key ~value
+
+  let delete registry ~db ~key =
+    Nds_memory.Normal.Database.delete registry ~db_index:db ~key
+
+  let value_length registry ~db ~key =
+    Nds_memory.Normal.Database.value_length registry ~db_index:db ~key
+
+  let hash registry ~db =
+    Nds_memory.Normal.Database.hash registry ~db_index:db
+end
+
+let create_nds () =
+  let registry = Nds_memory.Normal.Registry.create () in
+  Nds.wrap (module Nds_normal) registry
+
+let () = Wasm_vm.create_nds_ref := create_nds
 
 include (Wasm_vm : Wasm_vm_sig.S)
 
