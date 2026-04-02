@@ -14,23 +14,27 @@ type worker =
     }
       -> worker
 
+(* workers table  module*)
 module WorkerTbl = struct
   module Htbl = Saturn.Htbl
 
   type t = (string, worker) Htbl.t
 
+(* Creates an empty HashTable with the specified initial size *)
   let create ~initial_size =
     let min_buckets = max 1 initial_size in
     Htbl.create ~hashed_type:(module String) ~min_buckets ()
 
   let find_opt tbl ~name = Htbl.find_opt tbl name
 
+(* Tries to add a new (string, worker) pair to the table. If the key already exists, it updates the value. *)
   let replace tbl ~name worker =
     if Htbl.try_add tbl name worker then ()
     else if Htbl.try_set tbl name worker then ()
     else (* unreachable *)
       assert false
 end
+
 
 type t = {
   workers : WorkerTbl.t;
@@ -49,6 +53,7 @@ let hive =
     lwt_tasks_stream = Eio.Stream.create tasks_stream_max_size;
   }
 
+(* adds a new task to the lwt_tasks_stream *)
 let async_lwt = Eio.Stream.add hive.lwt_tasks_stream
 
 (* Initialize the [lwt_scheduler_loop] by running it in its own domain in the
@@ -95,6 +100,7 @@ let launch_worker (type worker) ?switch (worker : worker) ~bee_name ~domains
     | Some switch -> switch
     | None -> Tezos_base_unix.Event_loop.main_switch_exn ()
   in
+  (* the worker8loop is ran on each domain and the worker is added to the table *)
   for i = 0 to domains - 1 do
     Eio.Fiber.fork_daemon ~sw:switch (fun () ->
         Eio.Domain_manager.run env#domain_mgr (fun () -> worker_loop i worker))
