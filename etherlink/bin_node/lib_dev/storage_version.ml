@@ -18,51 +18,64 @@
 
    See {!Evm_state.init_storage_version} for the initialization point. *)
 
-let version = ref 0
+let version = ref None
 
-let set v = version := v
+let set v = version := Some v
 
-let simulation_v0 () = !version < 12
+let get () =
+  match !version with
+  | Some v -> v
+  | None ->
+      invalid_arg
+        "Storage_version: not initialized (init_storage_version was not called)"
 
-let simulation_v2 () = !version > 12
+let simulation_v0 () = get () < 12
 
-let struct_logger_activated () = !version >= 14
+let simulation_v2 () = get () > 12
 
-let populate_delayed_inbox_disabled () = !version < 15
+let struct_logger_activated () = get () >= 14
 
-let call_tracer_activated () = !version >= 16
+let populate_delayed_inbox_disabled () = get () < 15
 
-let kernel_has_txs_in_storage () = !version < 17
+let call_tracer_activated () = get () >= 16
 
-let backlog_uses_gas () = !version >= 32
+let kernel_has_txs_in_storage () = get () < 17
 
-let gas_limit_validation_enabled () = !version < 34
+let backlog_uses_gas () = get () >= 32
+
+let gas_limit_validation_enabled () = get () < 34
 
 (* Etherlink 3 — Calypso: kernel storage versions 32–34 *)
-let gas_price_calypso () = !version >= 32 && !version < 35
+let gas_price_calypso () =
+  let v = get () in
+  v >= 32 && v < 35
 
-let is_prague_enabled () = !version >= 37
+let is_prague_enabled () = get () >= 37
 
 (* Etherlink 4 — Dionysus: kernel storage versions 35–37 *)
-let gas_price_dionysus () = !version >= 35 && !version < 38
+let gas_price_dionysus () =
+  let v = get () in
+  v >= 35 && v < 38
 
-let blueprint_generation_enabled () = !version >= 39
+let blueprint_generation_enabled () = get () >= 39
 
 (* Etherlink 5 — Ebisu: kernel storage versions 38–43 *)
-let gas_price_ebisu () = !version >= 38 && !version < 44
+let gas_price_ebisu () =
+  let v = get () in
+  v >= 38 && v < 44
 
-let block_storage_v2 () = !version >= 41
+let block_storage_v2 () = get () >= 41
 
-let sub_block_latency_entrypoints () = !version >= 42
+let sub_block_latency_entrypoints () = get () >= 42
 
-let delayed_inbox_v2 () = !version >= 43
+let delayed_inbox_v2 () = get () >= 43
 
-let tezosx_blueprints_v1 () = !version >= 48
+let tezosx_blueprints_v1 () = get () >= 48
 
-let tezosx_tezos_blocks () = !version >= 49
+let tezosx_tezos_blocks () = get () >= 49
 
-let sequencer_key_storage_migrated_to_world_state () = !version >= 50
+let sequencer_key_storage_migrated_to_world_state () = get () >= 50
 
-let ipc_paths_moved_to_base () = !version >= 51
+let ipc_paths_moved_to_base () = get () >= 51
 
-let tezosx_single_tx () = !version >= 52
+let tezosx_single_tx () = get () >= 52
