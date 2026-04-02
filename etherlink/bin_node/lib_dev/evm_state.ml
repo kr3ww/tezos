@@ -220,8 +220,6 @@ let read state key =
   let*! res = inspect state key in
   return res
 
-let storage_version state = Durable_storage.storage_version (read state)
-
 let init_storage_version state =
   let open Lwt_result_syntax in
   let* v = Durable_storage.storage_version (read state) in

@@ -94,7 +94,6 @@ module Types = struct
   type session = {
     state : Evm_state.t;
     ctxt : Evm_ro_context.t;
-    storage_version : int;
     tezosx_infos : tezosx_infos;
   }
 
@@ -140,11 +139,10 @@ module Types = struct
 
   let session_of_state chain_family ctxt state =
     let open Lwt_result_syntax in
-    let* storage_version = Durable_storage.storage_version (read state) in
     match chain_family with
     | L2_types.Ex_chain_family EVM ->
         let* tezosx_infos = tezosx_infos_of_state state in
-        return {state; ctxt; storage_version; tezosx_infos}
+        return {state; ctxt; tezosx_infos}
     | L2_types.Ex_chain_family Michelson ->
         let*! da_fee_result = da_fee_per_bytes_of_state state in
         let* da_fee_per_bytes =
@@ -158,7 +156,6 @@ module Types = struct
           {
             state;
             ctxt;
-            storage_version;
             (* Michelson chains do not use EVM gas semantics, only
                da_fee_per_bytes is meaningful here. *)
             tezosx_infos =

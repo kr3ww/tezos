@@ -225,11 +225,6 @@ val clear_block_storage :
     durable storage of [state]. *)
 val clear_events : t -> t Lwt.t
 
-(** [storage_version tree] returns the current storage version set by the
-    kernel. This storage version is used by the EVM node to determine whether a
-    given feature is implemented by the kernel or not. *)
-val storage_version : t -> int tzresult Lwt.t
-
 (** [init_storage_version state] reads the current storage version from
     [state]'s durable storage and sets the global {!Storage_version}
     reference. *)

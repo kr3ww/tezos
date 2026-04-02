@@ -77,12 +77,12 @@ module Etherlink = struct
   *)
   let simulation_version simulation_state =
     let open Lwt_result_syntax in
-    let read = Evm_ro_context.read_state simulation_state in
     if Storage_version.simulation_v0 () then return `V0
     else if Storage_version.simulation_v2 () then return `V2
     else
       (* We are in the unknown, some kernels with STORAGE_VERSION = 12 have
          the features, some do not. *)
+      let read = Evm_ro_context.read_state simulation_state in
       let* kernel_version = Durable_storage.kernel_version read in
       (* This is supposed to be the only version where STORAGE_VERSION is 12,
          but with_da_fees isn't enabled. *)

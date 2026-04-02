@@ -64,10 +64,6 @@ val michelson_runtime_chain_id : t -> L2_types.chain_id tzresult Lwt.t
 val current_block_number_durable :
   t -> root:string -> Ethereum_types.quantity tzresult Lwt.t
 
-(** [storage_version ctxt] returns the latest storage version known to the
-    current kernel. *)
-val storage_version : t -> int tzresult Lwt.t
-
 (** [kernel_version ctxt] returns the internal kernel version. *)
 val kernel_version : t -> string tzresult Lwt.t
 

@@ -52,8 +52,6 @@ let current_block_number_durable ctxt ~root =
   with_latest_read ctxt (fun read ->
       Durable_storage.block_number ~root read Durable_storage_path.Block.Current)
 
-let storage_version ctxt = with_latest_read ctxt Durable_storage.storage_version
-
 let kernel_version ctxt = with_latest_read ctxt Durable_storage.kernel_version
 
 let kernel_root_hash ctxt =
