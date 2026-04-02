@@ -28,7 +28,7 @@ let simulation_v2 ~storage_version = storage_version > 12
 
 let populate_delayed_inbox_disabled () = !version < 15
 
-let kernel_has_txs_in_storage ~storage_version = storage_version < 17
+let kernel_has_txs_in_storage () = !version < 17
 
 let gas_limit_validation_enabled ~storage_version = storage_version < 34
 
