@@ -8,6 +8,7 @@
 (** Shared helpers for NDS property-based tests: generators, backend
     abstraction, and assertion utilities. *)
 
+open Nds_errors
 open Intf
 
 (** {1 Backend abstraction} *)
@@ -204,6 +205,35 @@ let pp_ops fmt ops =
 
 let print_ops ops = Format.asprintf "%a" pp_ops ops
 
+let pp_op_result : type a. a op -> Format.formatter -> a -> unit = function
+  | Set _ -> Format.pp_print_nothing
+  | Write _ -> fun fmt -> Format.fprintf fmt "%Ld"
+  | Read _ -> fun fmt b -> Format.fprintf fmt "%S" (String.of_bytes b)
+  | Delete _ -> Format.pp_print_nothing
+  | Exists _ -> Format.pp_print_bool
+  | Value_length _ -> fun fmt -> Format.fprintf fmt "%Ld"
+  | Copy_database _ -> Format.pp_print_nothing
+  | Move_database _ -> Format.pp_print_nothing
+  | Clear _ -> Format.pp_print_nothing
+  | Resize _ -> Format.pp_print_nothing
+
+(** Extract an [invalid_argument_error] from an error trace, if present. *)
+let extract_invalid_argument trace =
+  TzTrace.fold
+    (fun acc e ->
+      match acc with
+      | Some _ -> acc
+      | None -> ( match e with Invalid_argument a -> Some a | _ -> None))
+    None
+    trace
+
+let pp_invalid_argument_error = function
+  | Key_not_found -> "Key_not_found"
+  | Key_too_long -> "Key_too_long"
+  | Offset_too_large -> "Offset_too_large"
+  | Database_index_out_of_bounds -> "Database_index_out_of_bounds"
+  | Registry_resize_too_large -> "Registry_resize_too_large"
+
 (** NDS handle with a single polymorphic [apply] that dispatches any
     operation, plus a [size] query for the registry. The GADT ensures
     that the return type of [apply] matches the operation. *)
@@ -234,6 +264,75 @@ let make_nds_ops (type r) (module B : BACKEND with type Registry.t = r) (r : r)
 (** Apply all operations on the NDS, ignoring results and errors.
     Useful for setting up state in determinism and snapshot tests. *)
 let apply_ops nds ops = List.iter (fun (Any op) -> ignore (nds.apply op)) ops
+
+(** Pretty-print a [tzresult] for bisimulation violation messages. *)
+let pp_tzresult (type a) (op : a op) (r : a tzresult) =
+  match r with
+  | Ok r -> Format.asprintf "Ok(%a)" (pp_op_result op) r
+  | Error trace -> (
+      match extract_invalid_argument trace with
+      | Some e -> "Error(" ^ pp_invalid_argument_error e ^ ")"
+      | None -> Format.asprintf "Error(%a)" pp_print_trace trace)
+
+(** Verify that the NDS observable state matches the model: registry size,
+    per-database key existence, value lengths, and full value contents.
+    The model's key-value pairs are enumerated via [Model.iter_all_keys]. *)
+let check_state nds (model_reg : Model.registry) =
+  let^? nds_size = nds.size () in
+  let^? model_size = Model.Registry.size model_reg in
+  if not (Int64.equal nds_size model_size) then
+    Test.fail
+      "State check: registry size mismatch: model=%Ld nds=%Ld"
+      model_size
+      nds_size ;
+  Model.iter_all_keys model_reg (fun ~db_index ~key ~value:expected_value ->
+      let^? exists = nds.apply (Exists {db = db_index; key}) in
+      if not exists then
+        Test.fail "State check: key %a missing in db %Ld" pp_bytes key db_index ;
+      let expected_len = Int64.of_int (Bytes.length expected_value) in
+      let^? nds_len = nds.apply (Value_length {db = db_index; key}) in
+      if not (Int64.equal nds_len expected_len) then
+        Test.fail
+          "State check: value_length mismatch for key %a in db %Ld: model=%Ld \
+           nds=%Ld"
+          pp_bytes
+          key
+          db_index
+          expected_len
+          nds_len ;
+      let^? nds_value =
+        nds.apply (Read {db = db_index; key; offset = 0L; len = expected_len})
+      in
+      if not (Bytes.equal nds_value expected_value) then
+        Test.fail
+          "State check: value mismatch for key %a in db %Ld"
+          pp_bytes
+          key
+          db_index) ;
+  true
+
+(** Check the bisimulation relation at one step: run the operation on both
+    the model and the NDS, verify that they agree on the result, then verify
+    that the full observable state still matches. Fails the Tezt test on
+    any mismatch. *)
+let check_op nds model_ops (model_reg : Model.registry) idx (Any op) =
+  let model_res = model_ops.apply op in
+  let nds_res = nds.apply op in
+  let ok =
+    match (model_res, nds_res) with
+    | Ok v1, Ok v2 -> v1 = v2
+    | Error e1, Error e2 -> e1 = e2
+    | _ -> false
+  in
+  if not ok then
+    Test.fail
+      "Bisimulation violation at op %d: %a\n  model: %s\n  nds:   %s"
+      idx
+      pp_op
+      (Any op)
+      (pp_tzresult op model_res)
+      (pp_tzresult op nds_res) ;
+  check_state nds model_reg
 
 (** {2 Operation generators for model-based tests} *)
 

@@ -3893,7 +3893,7 @@ let octez_riscv_nds_disk =
 
 let _octez_riscv_nds_test =
   tezt
-    ["test_nds_pbt"; "helpers"]
+    ["test_nds_pbt"; "helpers"; "model"]
     ~path:"src/lib_riscv_nds/test"
     ~opam:"octez-riscv-nds"
     ~deps:
@@ -3902,6 +3902,7 @@ let _octez_riscv_nds_test =
         octez_riscv_nds_common |> open_;
         octez_riscv_nds_memory;
         octez_riscv_nds_disk;
+        octez_hacl;
         octez_test_helpers;
         qcheck_tezt;
         tezt_lib;

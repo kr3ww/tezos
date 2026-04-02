@@ -268,6 +268,24 @@ let test_hash_revert (module B : BACKEND) =
 
 (** {2 Model-based (stateful) properties} *)
 
+(** Bisimulation: a random sequence of operations on the NDS must produce
+    the same accept/reject decisions as the reference model (a plain
+    [Map.t array]), and the final states must agree. Two systems are
+    bisimilar when they accept and reject the same operations at every step
+    and converge to the same observable state. *)
+let test_bisimulation (module B : BACKEND) =
+  QCheck2.Test.make
+    ~long_factor:50
+    ~name:(B.name ^ ": bisimulation on random op sequences")
+    ~print:print_scenario
+    (gen_scenario ~max_dbs:3 ~max_keys:5 ~max_ops:40)
+  @@ fun (num_dbs, ops) ->
+  let r = B.create_registry_with_dbs num_dbs in
+  let nds = make_nds_ops (module B) r in
+  let model_reg = Model.create_registry_with_dbs num_dbs in
+  let model_ops = make_nds_ops (module Model) model_reg in
+  List.for_all Fun.id (List.mapi (check_op nds model_ops model_reg) ops)
+
 (** Hash determinism: two fresh registries that undergo the same operation
     sequence must have identical hashes. *)
 let test_sequence_hash_determinism (module B : BACKEND) =
@@ -483,7 +501,11 @@ let register_with_backend (backend : (module BACKEND)) =
     ] ;
   List.iter
     (register_pbt ~long:true backend)
-    [test_sequence_hash_determinism; test_independent_ops_commute]
+    [
+      test_bisimulation;
+      test_sequence_hash_determinism;
+      test_independent_ops_commute;
+    ]
 
 let () =
   register_with_backend (module Memory_backend) ;
