@@ -46,6 +46,8 @@ let is_prague_enabled () = !version >= 37
 (* Etherlink 4 — Dionysus: kernel storage versions 35–37 *)
 let gas_price_dionysus () = !version >= 35 && !version < 38
 
+let blueprint_generation_enabled () = !version >= 39
+
 (* Etherlink 5 — Ebisu: kernel storage versions 38–43 *)
 let gas_price_ebisu () = !version >= 38 && !version < 44
 

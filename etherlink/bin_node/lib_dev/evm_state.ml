@@ -331,8 +331,7 @@ let store_blueprint_chunks ~blueprint_number evm_state
       ~value:(Z.to_bits (Z.of_int nb_chunks))
       evm_state
   in
-  let* version = storage_version evm_state in
-  if version >= 39 then
+  if Storage_version.blueprint_generation_enabled () then
     let* current_generation =
       Durable_storage.inspect_durable_and_decode_default
         ~default:Qty.zero
