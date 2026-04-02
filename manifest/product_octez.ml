@@ -3157,7 +3157,41 @@ let octez_riscv_nds_common =
     "riscv-nds-common"
     ~internal_name:"octez_riscv_nds_common"
     ~path:"src/lib_riscv_nds/common"
+    ~synopsis:"RISC-V new durable storage"
     ~deps:[octez_base |> open_ ~m:"TzPervasives"]
+
+let octez_riscv_durable_storage_in_memory_api =
+  public_lib
+    "octez-riscv-nds-memory-api"
+    ~path:"src/lib_riscv_nds/memory/api"
+    ~synopsis:
+      "OCaml API of the RISC-V durable storage in-memory Rust components"
+    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
+    ~dep_globs_rec:["../../../riscv/*"]
+    ~link_deps:lib_wasmer_riscv
+    ~modules:["octez_riscv_durable_storage_in_memory_api"]
+    ~dune:
+      Dune.
+        [
+          [
+            S "copy_files";
+            S
+              "../../../riscv/durable-in-memory/octez_riscv_durable_storage_in_memory_api.*";
+          ];
+        ]
+
+let octez_riscv_nds_memory =
+  octez_lib
+    "riscv-nds-memory"
+    ~internal_name:"octez_riscv_nds_memory"
+    ~path:"src/lib_riscv_nds/memory"
+    ~synopsis:"RISC-V new durable storage - in-memory implementation"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_riscv_nds_common |> open_;
+        octez_riscv_durable_storage_in_memory_api;
+      ]
 
 let octez_scoru_wasm =
   octez_lib
@@ -3186,38 +3220,8 @@ let octez_smart_rollup_wasm_in_memory =
         octez_scoru_wasm;
         octez_context_memory;
         octez_merkle_proof_encoding;
-      ]
-
-let octez_riscv_durable_storage_in_memory_api =
-  public_lib
-    "octez-riscv-nds-memory-api"
-    ~path:"src/lib_riscv_nds/memory/api"
-    ~synopsis:
-      "OCaml API of the RISC-V durable storage in-memory Rust components"
-    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
-    ~dep_globs_rec:["../../../riscv/*"]
-    ~link_deps:lib_wasmer_riscv
-    ~modules:["octez_riscv_durable_storage_in_memory_api"]
-    ~dune:
-      Dune.
-        [
-          [
-            S "copy_files";
-            S
-              "../../../riscv/durable-in-memory/octez_riscv_durable_storage_in_memory_api.*";
-          ];
-        ]
-
-let octez_riscv_nds_memory =
-  octez_lib
-    "riscv-nds-memory"
-    ~internal_name:"octez_riscv_nds_memory"
-    ~path:"src/lib_riscv_nds/memory"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_riscv_nds_common |> open_;
-        octez_riscv_durable_storage_in_memory_api;
+        octez_riscv_nds_common;
+        octez_riscv_nds_memory;
       ]
 
 let octez_scoru_wasm_fast =

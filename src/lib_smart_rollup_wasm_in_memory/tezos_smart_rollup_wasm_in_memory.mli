@@ -36,6 +36,65 @@ module State_in_memory : sig
     Tezos_context_memory.Context_binary.Proof.t
 end
 
+(** NDS proof helpers for the in-memory implementation.
+
+    This module provides the [nds_state] record and proof production /
+    verification helpers that orchestrate the NDS prove and verify
+    backends. It is the only call site that knows about
+    {!Octez_riscv_nds_memory.Prove} and {!Octez_riscv_nds_memory.Verify}.
+
+    The PVM ({!Tezos_scoru_wasm}) is NOT modified; all proof mode
+    logic lives here. *)
+module Nds_proof_helpers : sig
+  module Nds_memory = Octez_riscv_nds_memory
+
+  (** State maintained alongside [pvm_state] for NDS proof support.
+
+      Invariant: [nds] and [registry] refer to the same underlying
+      Rust registry handle. [nds] is injected into [pvm_state.storage]
+      as [Dual {durable; nds}]; [registry] is used directly by proof
+      production without unwrapping the existential. *)
+  type nds_state = {
+    nds : Tezos_scoru_wasm.Nds.t;
+    registry : Nds_memory.Normal.Registry.t;
+  }
+
+  (** [create_nds_state ()] allocates a fresh NDS registry. *)
+  val create_nds_state : unit -> nds_state tzresult
+
+  (** [inject_nds_into_pvm_state nds_state pvm_state] upgrades
+      [pvm_state.storage] to [Dual {durable; nds = nds_state.nds}],
+      preserving the existing [durable]. *)
+  val inject_nds_into_pvm_state :
+    nds_state ->
+    Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.pvm_state ->
+    Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.pvm_state
+
+  (** [produce_dual_proof context tree nds_state step] produces a
+      [Dual_proof] by running [step] under NDS prove mode and combining
+      the Irmin and NDS proofs.
+
+      TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+      Full implementation requires Rust prove stubs. *)
+  val produce_dual_proof :
+    State_in_memory.context ->
+    State_in_memory.state ->
+    nds_state ->
+    (State_in_memory.state -> (State_in_memory.state * 'a) Lwt.t) ->
+    (State_in_memory.proof * 'a) option Lwt.t
+
+  (** [verify_dual_proof irmin_pf nds_pf step] verifies a [Dual_proof]
+      by verifying the Irmin and NDS components.
+
+      TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+      NDS verification requires Rust verify stubs. *)
+  val verify_dual_proof :
+    State_in_memory.irmin_proof ->
+    Tezos_scoru_wasm.Nds_proof.nds_proof ->
+    (State_in_memory.state -> (State_in_memory.state * 'a) Lwt.t) ->
+    (State_in_memory.state * 'a) option Lwt.t
+end
+
 (** Full WASM PVM machine instantiated over {!State_in_memory}. *)
 module Wasm_pvm_in_memory :
   Tezos_scoru_wasm.Wasm_pvm_sig.S
