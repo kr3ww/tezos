@@ -167,11 +167,8 @@ let execute ~pool ?execution_timestamp ?(wasm_pvm_fallback = false) ?profile
 let modify ?edit_readonly ~key ~value evm_state =
   Pvm.Kernel.set_durable_value ?edit_readonly evm_state key value
 
-let flag_local_exec evm_state ~storage_version =
-  modify
-    evm_state
-    ~key:Durable_storage_path.(evm_node_flag ~storage_version)
-    ~value:""
+let flag_local_exec evm_state =
+  modify evm_state ~key:(Durable_storage_path.evm_node_flag ()) ~value:""
 
 let init_reboot_counter evm_state =
   let initial_reboot_counter =
@@ -405,7 +402,7 @@ let execute_single_transaction ~storage_version ~data_dir ~pool
   in
   let*! evm_state =
     modify
-      ~key:(Durable_storage_path.Single_tx.input_tx ~storage_version)
+      ~key:(Durable_storage_path.Single_tx.input_tx ())
       ~value:(Rlp.encode rlp |> Bytes.to_string)
       evm_state
   in
@@ -524,7 +521,7 @@ let retrieve_block ~chain_family evm_state =
   in
   return (Option.map (fun block -> (block, tezos_block)) block_opt)
 
-let assemble_block (type f) ~storage_version ~pool ~data_dir
+let assemble_block (type f) ~pool ~data_dir
     ~(chain_family : f L2_types.chain_family) ~config ~timestamp ~number
     ~native_execution evm_state =
   let open Lwt_result_syntax in
@@ -543,7 +540,7 @@ let assemble_block (type f) ~storage_version ~pool ~data_dir
   in
   let*! evm_state =
     modify
-      ~key:(Durable_storage_path.Assemble_block.input ~storage_version)
+      ~key:(Durable_storage_path.Assemble_block.input ())
       ~value:(Rlp.encode rlp |> Bytes.to_string)
       evm_state
   in

@@ -36,9 +36,8 @@ let evm_node_flag_legacy = "/__evm_node"
 
 let evm_node_flag_base = BASE.make evm_node_flag_legacy
 
-let evm_node_flag ~storage_version =
-  if Storage_version.ipc_paths_moved_to_base ~storage_version then
-    evm_node_flag_base
+let evm_node_flag () =
+  if Storage_version.ipc_paths_moved_to_base () then evm_node_flag_base
   else evm_node_flag_legacy
 
 module World_state = struct
@@ -52,9 +51,8 @@ module Single_tx = struct
 
   let input_tx_legacy = World_state.make "/single_tx/input_tx"
 
-  let input_tx ~storage_version =
-    if Storage_version.ipc_paths_moved_to_base ~storage_version then
-      input_tx_base
+  let input_tx () =
+    if Storage_version.ipc_paths_moved_to_base () then input_tx_base
     else input_tx_legacy
 end
 
@@ -74,8 +72,8 @@ module Tezosx_entrypoints = struct
   let result = path ^ "/result"
 end
 
-let delayed_input ~storage_version =
-  if Storage_version.ipc_paths_moved_to_base ~storage_version then
+let delayed_input () =
+  if Storage_version.ipc_paths_moved_to_base () then
     BASE.make "/__delayed_input"
   else "/__delayed_input"
 
@@ -84,8 +82,8 @@ module Assemble_block = struct
 
   let input_legacy = World_state.make "/assemble_block/input"
 
-  let input ~storage_version =
-    if Storage_version.ipc_paths_moved_to_base ~storage_version then input_base
+  let input () =
+    if Storage_version.ipc_paths_moved_to_base () then input_base
     else input_legacy
 end
 

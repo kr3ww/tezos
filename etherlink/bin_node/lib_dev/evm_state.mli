@@ -177,7 +177,6 @@ val execute_entrypoint :
     assembles the block from already recorded effects and returns the result
     of this operation. *)
 val assemble_block :
-  storage_version:int ->
   pool:Lwt_domain.pool ->
   data_dir:string ->
   chain_family:'a L2_types.chain_family ->
@@ -190,7 +189,7 @@ val assemble_block :
 
 (** [flag_local_exec evm_state] adds a flag telling the kernel it is executed
     by an EVM node, not a rollup node. *)
-val flag_local_exec : t -> storage_version:int -> t Lwt.t
+val flag_local_exec : t -> t Lwt.t
 
 (** [clear_delayed_inbox evm_state] removes the delayed inbox from the current
     EVM state. *)
