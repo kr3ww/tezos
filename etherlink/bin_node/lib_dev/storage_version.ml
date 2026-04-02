@@ -26,7 +26,11 @@ let simulation_v0 () = !version < 12
 
 let simulation_v2 () = !version > 12
 
+let struct_logger_activated () = !version >= 14
+
 let populate_delayed_inbox_disabled () = !version < 15
+
+let call_tracer_activated () = !version >= 16
 
 let kernel_has_txs_in_storage () = !version < 17
 

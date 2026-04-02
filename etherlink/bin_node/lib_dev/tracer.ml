@@ -26,17 +26,13 @@ let read_value ?default state path =
       | Some d -> return d
       | None -> tzfail Tracer_types.Trace_not_found)
 
-let check_tracer_activation ~state ~version =
-  let open Lwt_result_syntax in
-  let* storage_version =
-    let read key =
-      let*! res = Evm_state.inspect state key in
-      return res
-    in
-    Durable_storage.storage_version read
-  in
-  if storage_version < version then tzfail Tracer_types.Tracer_not_activated
-  else return_unit
+let tracer_gate = function
+  | Tracer_types.StructLogger -> Storage_version.struct_logger_activated
+  | Tracer_types.CallTracer -> Storage_version.call_tracer_activated
+
+let check_tracer_activation gate =
+  if gate () then Lwt_result_syntax.return_unit
+  else Lwt_result_syntax.tzfail Tracer_types.Tracer_not_activated
 
 module StructLoggerRead = struct
   let read_logs_length state transaction_hash =
@@ -303,9 +299,7 @@ let trace_transaction (module Exe : Evm_execution.S) ~block_number
   let input = Tracer_types.input_rlp_encoder ~hash:transaction_hash config in
   let set_input state =
     let* () =
-      check_tracer_activation
-        ~state
-        ~version:Tracer_types.(tracer_version_activation config.tracer)
+      check_tracer_activation (tracer_gate config.Tracer_types.tracer)
     in
     let*! state =
       Evm_state.modify ~key:Durable_storage_path.Trace.input ~value:input state
@@ -350,9 +344,7 @@ let trace_block (module Exe : Evm_execution.S)
     let input = Tracer_types.input_rlp_encoder config in
     let set_input state =
       let* () =
-        check_tracer_activation
-          ~state
-          ~version:Tracer_types.(tracer_version_activation config.tracer)
+        check_tracer_activation (tracer_gate config.Tracer_types.tracer)
       in
       let*! state =
         Evm_state.modify
@@ -388,9 +380,7 @@ let trace_call (module Exe : Evm_execution.S) ~call ~block ~config =
   let config_rlp = Tracer_types.input_rlp_encoder config in
   let set_config state =
     let* () =
-      check_tracer_activation
-        ~state
-        ~version:Tracer_types.(tracer_version_activation config.tracer)
+      check_tracer_activation (tracer_gate config.Tracer_types.tracer)
     in
     let*! state =
       Evm_state.modify
