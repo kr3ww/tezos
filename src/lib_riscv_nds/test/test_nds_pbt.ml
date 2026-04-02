@@ -179,6 +179,253 @@ let test_checkout_unknown_commit =
   Gc.full_major () ;
   unit
 
+(** {1 Property-based tests}
+
+    Randomized tests for properties where varying inputs improves
+    coverage.  Single-operation key-value and registry properties are
+    subsumed by the bisimulation test; the PBT tests below cover hash
+    properties and stateful/cross-backend invariants that bisimulation
+    does not check. *)
+
+(** {2 Hash properties} *)
+
+(** hash determinism *)
+let test_hash_determinism (module B : BACKEND) =
+  QCheck2.Test.make
+    ~name:(B.name ^ ": hash determinism")
+    QCheck2.Gen.(pair gen_valid_key gen_small_value)
+  @@ fun (key, value) ->
+  let r1 = B.create_registry_with_dbs 1 in
+  let r2 = B.create_registry_with_dbs 1 in
+  let^? () = B.Database.set r1 ~db_index:0L ~key ~value in
+  let^? () = B.Database.set r2 ~db_index:0L ~key ~value in
+  let^? h1 = B.Database.hash r1 ~db_index:0L in
+  let^? h2 = B.Database.hash r2 ~db_index:0L in
+  Bytes.equal h1 h2
+
+(** hash sensitivity *)
+let test_hash_sensitivity (module B : BACKEND) =
+  QCheck2.Test.make
+    ~name:(B.name ^ ": hash changes when value changes")
+    QCheck2.Gen.(
+      let* key = gen_valid_key in
+      let* v1 = gen_nonempty_value in
+      let* v2 = gen_nonempty_value in
+      return (key, v1, v2))
+  @@ fun (key, v1, v2) ->
+  QCheck2.assume (not (Bytes.equal v1 v2)) ;
+  let r = B.create_registry_with_dbs 1 in
+  let^? () = B.Database.set r ~db_index:0L ~key ~value:v1 in
+  let^? h1 = B.Database.hash r ~db_index:0L in
+  let^? () = B.Database.set r ~db_index:0L ~key ~value:v2 in
+  let^? h2 = B.Database.hash r ~db_index:0L in
+  not (Bytes.equal h1 h2)
+
+(** isolation between databases *)
+let test_db_isolation (module B : BACKEND) =
+  QCheck2.Test.make
+    ~name:(B.name ^ ": isolation between databases")
+    QCheck2.Gen.(pair gen_valid_key gen_small_value)
+  @@ fun (key, value) ->
+  let r = B.create_registry_with_dbs 2 in
+  let^? h1_before = B.Database.hash r ~db_index:1L in
+  let^? () = B.Database.set r ~db_index:0L ~key ~value in
+  let^? h1_after = B.Database.hash r ~db_index:1L in
+  Bytes.equal h1_before h1_after
+
+(** registry hash determinism *)
+let test_registry_hash_determinism (module B : BACKEND) =
+  QCheck2.Test.make
+    ~name:(B.name ^ ": registry hash determinism")
+    QCheck2.Gen.(pair gen_valid_key gen_small_value)
+  @@ fun (key, value) ->
+  let r1 = B.create_registry_with_dbs 1 in
+  let r2 = B.create_registry_with_dbs 1 in
+  let^? () = B.Database.set r1 ~db_index:0L ~key ~value in
+  let^? () = B.Database.set r2 ~db_index:0L ~key ~value in
+  let^? h1 = B.Registry.hash r1 in
+  let^? h2 = B.Registry.hash r2 in
+  Bytes.equal h1 h2
+
+(** Hash revert: set(k, v1), set(k, v2), set(k, v1) restores original hash *)
+let test_hash_revert (module B : BACKEND) =
+  QCheck2.Test.make
+    ~name:(B.name ^ ": hash reverts when value is restored")
+    QCheck2.Gen.(
+      let* key = gen_valid_key in
+      let* v1 = gen_nonempty_value in
+      let* v2 = gen_nonempty_value in
+      return (key, v1, v2))
+  @@ fun (key, v1, v2) ->
+  QCheck2.assume (not (Bytes.equal v1 v2)) ;
+  let r = B.create_registry_with_dbs 1 in
+  let^? () = B.Database.set r ~db_index:0L ~key ~value:v1 in
+  let^? h_original = B.Database.hash r ~db_index:0L in
+  let^? () = B.Database.set r ~db_index:0L ~key ~value:v2 in
+  let^? () = B.Database.set r ~db_index:0L ~key ~value:v1 in
+  let^? h_reverted = B.Database.hash r ~db_index:0L in
+  Bytes.equal h_original h_reverted
+
+(** {2 Model-based (stateful) properties} *)
+
+(** Hash determinism: two fresh registries that undergo the same operation
+    sequence must have identical hashes. *)
+let test_sequence_hash_determinism (module B : BACKEND) =
+  QCheck2.Test.make
+    ~long_factor:5
+    ~name:(B.name ^ ": same ops produce same hash")
+    ~print:print_scenario
+    (gen_scenario ~max_dbs:2 ~max_keys:4 ~max_ops:30)
+  @@ fun (num_dbs, ops) ->
+  let r1 = B.create_registry_with_dbs num_dbs in
+  let r2 = B.create_registry_with_dbs num_dbs in
+  let nds1 = make_nds_ops (module B) r1 in
+  let nds2 = make_nds_ops (module B) r2 in
+  apply_ops nds1 ops ;
+  apply_ops nds2 ops ;
+  let^? h1 = B.Registry.hash r1 in
+  let^? h2 = B.Registry.hash r2 in
+  Bytes.equal h1 h2
+
+(** Commutativity: operations on different databases commute. *)
+let test_independent_ops_commute (module B : BACKEND) =
+  QCheck2.Test.make
+    ~long_factor:2
+    ~name:(B.name ^ ": ops on different databases commute")
+    QCheck2.Gen.(
+      let* key = gen_valid_key in
+      let* v0 = gen_small_value in
+      let* v1 = gen_small_value in
+      return (key, v0, v1))
+  @@ fun (key, v0, v1) ->
+  let r1 = B.create_registry_with_dbs 2 in
+  let^? () = B.Database.set r1 ~db_index:0L ~key ~value:v0 in
+  let^? () = B.Database.set r1 ~db_index:1L ~key ~value:v1 in
+  let^? h1 = B.Registry.hash r1 in
+  let r2 = B.create_registry_with_dbs 2 in
+  let^? () = B.Database.set r2 ~db_index:1L ~key ~value:v1 in
+  let^? () = B.Database.set r2 ~db_index:0L ~key ~value:v0 in
+  let^? h2 = B.Registry.hash r2 in
+  Bytes.equal h1 h2
+
+(** {2 Disk-only properties} *)
+
+(** commit/checkout roundtrip *)
+let test_commit_checkout_roundtrip =
+  QCheck2.Test.make
+    ~count:10
+    ~name:"disk: commit/checkout roundtrip"
+    QCheck2.Gen.(pair gen_valid_key gen_small_value)
+  @@ fun (key, value) ->
+  let open Disk_backend in
+  let repo = get_disk_repo () in
+  let r = Registry.create repo in
+  let^? () = Registry.resize r 1L in
+  let^? () = Database.set r ~db_index:0L ~key ~value in
+  let^? h_before = Registry.hash r in
+  let commit_id = Registry.commit r in
+  let r2 = Registry.checkout repo commit_id in
+  let^? h_after = Registry.hash r2 in
+  let result = Bytes.equal h_before h_after in
+  Gc.full_major () ;
+  result
+
+(** multiple commits are independent *)
+let test_multiple_commits =
+  QCheck2.Test.make
+    ~count:10
+    ~name:"disk: multiple commits are independent"
+    QCheck2.Gen.(
+      let* key = gen_valid_key in
+      let* v1 = gen_small_value in
+      let* v2 = gen_small_value in
+      return (key, v1, v2))
+  @@ fun (key, v1, v2) ->
+  let open Disk_backend in
+  QCheck2.assume (not (Bytes.equal v1 v2)) ;
+  let repo = get_disk_repo () in
+  let r = Registry.create repo in
+  let^? () = Registry.resize r 1L in
+  let^? () = Database.set r ~db_index:0L ~key ~value:v1 in
+  let^? h1 = Registry.hash r in
+  let commit1 = Registry.commit r in
+  let^? () = Database.set r ~db_index:0L ~key ~value:v2 in
+  let _commit2 = Registry.commit r in
+  let r_restored = Registry.checkout repo commit1 in
+  let^? h_restored = Registry.hash r_restored in
+  let result = Bytes.equal h1 h_restored in
+  Gc.full_major () ;
+  result
+
+(** Commit/checkout snapshot: commit after a random sequence, do more ops,
+    checkout — the restored state must match the hash at commit time. *)
+let test_commit_checkout_snapshot =
+  let gen =
+    let open QCheck2.Gen in
+    let* num_dbs = gen_small_pos ~max:3 in
+    let* num_keys = gen_small_pos ~max:4 in
+    let* num_ops_before = gen_small_pos ~max:15 in
+    let* num_ops_after = gen_small_pos ~max:15 in
+    let* keys =
+      list_repeat
+        num_keys
+        (map
+           Bytes.of_string
+           (string_size (frequency [(3, 1 -- 8); (1, pure 0)])))
+    in
+    let* ops_before = list_repeat num_ops_before (gen_op ~num_dbs ~keys) in
+    let* ops_after = list_repeat num_ops_after (gen_op ~num_dbs ~keys) in
+    return (num_dbs, ops_before, ops_after)
+  in
+  QCheck2.Test.make
+    ~count:30
+    ~name:"disk: commit/checkout preserves snapshot across further mutations"
+    ~print:(fun (num_dbs, ops1, ops2) ->
+      Format.asprintf
+        "num_dbs=%d\nbefore commit: %a\nafter commit: %a"
+        num_dbs
+        pp_ops
+        ops1
+        pp_ops
+        ops2)
+    gen
+  @@ fun (num_dbs, ops_before, ops_after) ->
+  let open Disk_backend in
+  let repo = get_disk_repo () in
+  let r = Registry.create repo in
+  grow_registry Registry.resize r num_dbs ;
+  let nds = make_nds_ops (module Disk_backend) r in
+  apply_ops nds ops_before ;
+  let^? h_at_commit = Registry.hash r in
+  let commit_id = Registry.commit r in
+  apply_ops nds ops_after ;
+  let r2 = Registry.checkout repo commit_id in
+  let^? h_restored = Registry.hash r2 in
+  let result = Bytes.equal h_at_commit h_restored in
+  Gc.full_major () ;
+  result
+
+(** {2 Cross-backend equivalence} *)
+
+(** Cross-backend bisimulation: same random ops on memory and disk yield
+    identical registry hashes, establishing that both backends are bisimilar. *)
+let test_cross_backend_bisimulation =
+  QCheck2.Test.make
+    ~long_factor:5
+    ~name:"cross-backend: same op sequence yields same hash"
+    ~print:print_scenario
+    (gen_scenario ~max_dbs:2 ~max_keys:4 ~max_ops:20)
+    (fun (num_dbs, ops) ->
+      let r_mem = Memory_backend.create_registry_with_dbs num_dbs in
+      let r_disk = Disk_backend.create_registry_with_dbs num_dbs in
+      let nds_mem = make_nds_ops (module Memory_backend) r_mem in
+      let nds_disk = make_nds_ops (module Disk_backend) r_disk in
+      apply_ops nds_mem ops ;
+      apply_ops nds_disk ops ;
+      let^? h_mem = Memory_backend.Registry.hash r_mem in
+      let^? h_disk = Disk_backend.Registry.hash r_disk in
+      Bytes.equal h_mem h_disk)
+
 (** {1 Test registration} *)
 
 let register_unit (module B : BACKEND) (name, f) =
@@ -195,8 +442,23 @@ let register_unit_disk (name, f) =
     ~tags:["unit"; "nds"; "disk"]
     f
 
+let register_pbt ?(long = false) (module B : BACKEND) f =
+  Qcheck_tezt.register
+    ~__FILE__
+    ~long
+    ~tags:(["nds"; B.name] @ if long then ["long"] else [])
+    (f (module B : BACKEND))
+
+let register_pbt_disk ?(long = false) f =
+  Qcheck_tezt.register
+    ~__FILE__
+    ~long
+    ~tags:(["nds"; "disk"] @ if long then ["long"] else [])
+    f
+
 let register_with_backend (backend : (module BACKEND)) =
   (* Unit tests *)
+  
   List.iter
     (register_unit backend)
     [
@@ -208,9 +470,30 @@ let register_with_backend (backend : (module BACKEND)) =
       test_registry_ops_oob;
       test_shrink_makes_oob;
       test_delete_preserves_hash;
-    ]
+    ] ;
+  (* PBT tests *)
+  List.iter
+    (register_pbt backend)
+    [
+      test_hash_determinism;
+      test_hash_sensitivity;
+      test_db_isolation;
+      test_registry_hash_determinism;
+      test_hash_revert;
+    ] ;
+  List.iter
+    (register_pbt ~long:true backend)
+    [test_sequence_hash_determinism; test_independent_ops_commute]
 
 let () =
   register_with_backend (module Memory_backend) ;
   register_with_backend (module Disk_backend) ;
-  register_unit_disk test_checkout_unknown_commit
+  register_unit_disk test_checkout_unknown_commit ;
+  List.iter
+    register_pbt_disk
+    [
+      test_commit_checkout_roundtrip;
+      test_multiple_commits;
+      test_commit_checkout_snapshot;
+    ] ;
+  register_pbt_disk ~long:true test_cross_backend_bisimulation
