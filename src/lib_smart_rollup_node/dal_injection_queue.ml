@@ -194,6 +194,8 @@ module Recent_dal_injections =
       type t = unit
     end)
 
+module Int_set = Set.Make (Int)
+
 module Slot_index_queue = struct
   include Queue
 
@@ -241,19 +243,18 @@ module Slot_index_queue = struct
       Reference.get node_ctxt.Node_context.current_protocol
     in
     let number_of_slots = current_protocol.constants.dal.number_of_slots in
-    let module SI = Set.Make (Int) in
     (* remove duplicates *)
-    let slot_indices = SI.of_list slot_indices in
+    let slot_indices = Int_set.of_list slot_indices in
     let* () =
-      SI.iter_es
+      Int_set.iter_es
         (fun slot_index ->
           fail_unless (slot_index >= 0 && slot_index < number_of_slots)
           @@ error_of_fmt "Slot index %d out of range" slot_index)
         slot_indices
     in
     Queue.clear t ;
-    SI.iter (fun slot_index -> Queue.push slot_index t) slot_indices ;
-    let* () = write node_ctxt (SI.elements slot_indices) in
+    Int_set.iter (fun slot_index -> Queue.push slot_index t) slot_indices ;
+    let* () = write node_ctxt (Int_set.elements slot_indices) in
     return_unit
 
   let next t =
