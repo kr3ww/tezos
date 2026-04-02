@@ -6002,6 +6002,19 @@ let _octez_scoru_wasm_benchmark_exe =
         octez_scoru_wasm_benchmark;
       ]
 
+let _octez_nds_benchmark_exe =
+  private_exe
+    "octez_nds_benchmark"
+    ~path:"src/lib_scoru_wasm/bench/nds"
+    ~opam:"octez-l2-libs"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_riscv_nds_memory;
+        mtime;
+        mtime_clock_os;
+      ]
+
 let _octez_scoru_wasm_tests =
   tezt
     [
