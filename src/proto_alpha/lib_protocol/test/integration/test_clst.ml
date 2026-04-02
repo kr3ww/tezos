@@ -1810,6 +1810,76 @@ let () =
   return_unit
 
 let () =
+  register_test ~title:"Test transfer funded by previous transfer" @@ fun () ->
+  let open Lwt_result_wrap_syntax in
+  let* b, (account1, account2, account3) =
+    Context.init3 ~consensus_threshold_size:0 ()
+  in
+  (* account1 has 100 stez *)
+  let deposit_amount = 100_000_000L in
+  let* deposit_tx =
+    Op.clst_deposit (B b) account1 (Tez.of_mutez_exn deposit_amount)
+  in
+  let* b = Block.bake ~operation:deposit_tx b in
+  (* account2 has 0 stez *)
+  let* () = check_clst_balance_diff ~loc:__LOC__ ~init:0L ~diff:0L b account2 in
+  (* account2 has a finite allowance of 50 stez of account1 *)
+  let allowance = 50_000_000L in
+  let* approve_tx =
+    Op.clst_approve (B b) ~sender:account1 [(account1, account2, allowance)]
+  in
+  let* b = Block.bake ~operation:approve_tx b in
+
+  (* account2 makes a single operation with two transfers:
+     - account1 -> account2 with 40 stez, using account1's allowance
+     - account2 -> account3 with 30 stez, funded by the first transfer *)
+  let transfer_1_to_2 = 40_000_000L in
+  let transfer_2_to_3 = 30_000_000L in
+  let* transfer_tx =
+    Op.clst_transfer
+      ~force_reveal:true
+      (B b)
+      ~sender:account2
+      [
+        (account1, [(account2, transfer_1_to_2)]);
+        (account2, [(account3, transfer_2_to_3)]);
+      ]
+  in
+  let* b = Block.bake ~operation:transfer_tx b in
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:deposit_amount
+      ~diff:(Int64.neg transfer_1_to_2)
+      b
+      account1
+  in
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:0L
+      ~diff:(Int64.sub transfer_1_to_2 transfer_2_to_3)
+      b
+      account2
+  in
+  let* () =
+    check_clst_balance_diff
+      ~loc:__LOC__
+      ~init:0L
+      ~diff:transfer_2_to_3
+      b
+      account3
+  in
+  let* allowance_after = get_allowance ~owner:account1 ~spender:account2 b in
+  let* () =
+    Assert.equal_int64
+      ~loc:__LOC__
+      (Int64.sub allowance transfer_1_to_2)
+      allowance_after
+  in
+  return_unit
+
+let () =
   register_test ~title:"Test export_ticket entrypoint with finite allowance"
   @@ fun () ->
   let open Lwt_result_wrap_syntax in
