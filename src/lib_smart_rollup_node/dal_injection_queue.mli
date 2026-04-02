@@ -18,8 +18,9 @@ val register_dal_messages : messages:string list -> unit tzresult Lwt.t
     injection queue.  *)
 val get_injection_ids : unit -> Injector.Inj_operation.id list tzresult
 
-(** [forget_injection_id id] removes the given injection [id] and its associated
-    information from the DAL injection queue, if it exists. *)
+(** [forget_injection_id id] removes the given injection [id] from the
+    recent DAL injections list. Messages from forgotten operations are
+    recovered by the internal cleanup at the next level. *)
 val forget_injection_id : Injector_sigs.Id.t -> unit tzresult
 
 (** [produce_dal_slots ~level] produces and injects DAL slots on top of block at

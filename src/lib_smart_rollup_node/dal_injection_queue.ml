@@ -159,7 +159,7 @@ module Events = struct
       ("slot_size", Data_encoding.int31)
       ("num_messages", Data_encoding.uint16)
       ("level", Data_encoding.int32)
-      ("slot_index", Data_encoding.uint16)
+      ("slot_index", Data_encoding.uint8)
 
   let request_completed =
     declare_2
@@ -171,6 +171,47 @@ module Events = struct
       ("worker_status", Worker_types.request_status_encoding)
       ~pp1:Request.pp
       ~pp2:Worker_types.pp_status
+
+  let messages_recovered =
+    declare_2
+      ~section
+      ~name:"dal_messages_recovered"
+      ~msg:
+        "Recovered {num_messages} messages from failed DAL operation \
+         {operation_hash}"
+      ~level:Warning
+      ("num_messages", Data_encoding.int31)
+      ~pp1:Format.pp_print_int
+      ("operation_hash", Injector_sigs.Id.encoding)
+      ~pp2:Injector_sigs.Id.pp
+
+  let all_slots_skipped =
+    declare_2
+      ~section
+      ~name:"dal_all_slots_skipped"
+      ~msg:
+        "All DAL slot indices are occupied by inflight operations \
+         ({num_inflight} inflight, {num_configured} configured). Pending \
+         messages will be retried next level."
+      ~level:Warning
+      ("num_inflight", Data_encoding.int31)
+      ~pp1:Format.pp_print_int
+      ("num_configured", Data_encoding.int31)
+      ~pp2:Format.pp_print_int
+
+  let inflight_slots_growing =
+    declare_2
+      ~section
+      ~name:"dal_inflight_slots_growing"
+      ~msg:
+        "Inflight DAL slots table size {current} significantly exceeds the \
+         expected maximum {expected_max}. The injector may be stuck or the \
+         retention window may be too long."
+      ~level:Warning
+      ("current", Data_encoding.int31)
+      ~pp1:Format.pp_print_int
+      ("expected_max", Data_encoding.int31)
+      ~pp2:Format.pp_print_int
 end
 
 module Pending_messages =
@@ -264,20 +305,118 @@ module Slot_index_queue = struct
     slot_index
 end
 
+type inflight_info = {
+  slot_index : int;
+  messages : string list;
+  seen_included : bool;
+      (* When the injector reports [Included], we set [seen_included = true]
+         but keep the full entry (messages included) until the injector prunes
+         it. This protects against L1 reorgs: if a reorg reverts the inclusion,
+         the operation goes back to [Pending] with messages still available.
+         When the injector eventually returns [None]:
+         - [seen_included = true] → confirmed then pruned, data safe on L1.
+         - [seen_included = false] → Forget'd (permanent error), recover
+           messages into the pending queue. *)
+}
+
 type state = {
   node_ctxt : Node_context.ro;
   dal_node_ctxt : Tezos_dal_node_lib.Dal_node_client.cctxt;
   recent_dal_injections : Recent_dal_injections.t;
   mutable count_messages : int;
+      (* Monotonically increasing key for [pending_messages]. Each message
+         gets a unique int key when inserted or re-inserted. Not a count
+         of live messages: keys only need to be unique among entries
+         currently held by the bounded queue. Assumes 64-bit OCaml; reaching
+         2^62 increments is unreachable in practice. *)
   pending_messages : Pending_messages.t;
   dal_slot_indices : Slot_index_queue.t;
       (* We use a queue here to easily cycle through
          the slots and use different ones from a
          level to another (in case we have less data
          to publish than available slot indices). *)
+  inflight_slots : inflight_info Injector_sigs.Id.Table.t;
+      (* Maps injector operation IDs to inflight slot info.
+         Used to: (1) skip slot indices with pending operations,
+         (2) recover messages when operations are forgotten.
+         Bounded in practice by number_of_slots × retention_period. *)
 }
 
-let inject_slot state ~slot_index ~slot_content =
+let reinsert_messages state messages =
+  List.iter
+    (fun msg ->
+      Pending_messages.replace state.pending_messages state.count_messages msg ;
+      state.count_messages <- state.count_messages + 1)
+    messages ;
+  Metrics.wrap (fun () ->
+      Metrics.DAL_batcher.set_dal_batcher_queue_length
+        (Pending_messages.length state.pending_messages))
+
+let cleanup_inflight_slots state =
+  let open Lwt_syntax in
+  let to_mark, to_remove, to_recover =
+    Injector_sigs.Id.Table.fold
+      (fun op_id info (mark, remove, recover) ->
+        match Injector.operation_status op_id with
+        | Some (Included _) ->
+            (* Included on L1. Mark as seen but keep the full entry
+               (messages included) to protect against L1 reorgs. *)
+            if info.seen_included then (mark, remove, recover)
+            else
+              ( (op_id, {info with seen_included = true}) :: mark,
+                remove,
+                recover )
+        | Some (Pending _ | Injected _) ->
+            (* Still in flight — keep slot reserved. If it was previously
+               seen as Included, a reorg must have reverted it: reset the
+               flag so messages can be recovered if it ultimately fails. *)
+            if info.seen_included then
+              ( (op_id, {info with seen_included = false}) :: mark,
+                remove,
+                recover )
+            else (mark, remove, recover)
+        | None ->
+            if info.seen_included then
+              (* Confirmed then pruned — data is safe on L1. *)
+              (mark, op_id :: remove, recover)
+            else
+              (* Forget'd (permanent error) — recover messages. *)
+              (mark, remove, (op_id, info) :: recover))
+      state.inflight_slots
+      ([], [], [])
+  in
+  (* Update operations (mark confirmed, or reset after reorg) *)
+  List.iter
+    (fun (op_id, info) ->
+      Injector_sigs.Id.Table.replace state.inflight_slots op_id info)
+    to_mark ;
+  (* Remove confirmed-then-pruned operations *)
+  List.iter (Injector_sigs.Id.Table.remove state.inflight_slots) to_remove ;
+  (* Recover messages from forgotten operations *)
+  let* () =
+    List.iter_s
+      (fun (op_id, info) ->
+        Injector_sigs.Id.Table.remove state.inflight_slots op_id ;
+        reinsert_messages state info.messages ;
+        Events.(emit messages_recovered) (List.length info.messages, op_id))
+      to_recover
+  in
+  (* Sanity check: warn if [inflight_slots] grows significantly beyond the
+     expected maximum (number_of_slots × attestation_lag). Unbounded growth
+     would indicate the injector is stuck (operations never pruned), which
+     could lead to memory exhaustion under sustained degraded conditions. *)
+  let dal_constants =
+    (Reference.get state.node_ctxt.current_protocol).constants.dal
+  in
+  let expected_max =
+    dal_constants.number_of_slots * dal_constants.attestation_lag
+  in
+  let current = Injector_sigs.Id.Table.length state.inflight_slots in
+  if current > 4 * expected_max then
+    Events.(emit inflight_slots_growing) (current, expected_max)
+  else return_unit
+
+let inject_slot state ~slot_index ~slot_content ~slot_messages =
   let open Lwt_result_syntax in
   let dal_cctxt = state.dal_node_ctxt in
   let* commitment, operation =
@@ -314,6 +453,11 @@ let inject_slot state ~slot_index ~slot_content =
              "DAL injection: check_and_add_pending_operation returned None \
               (Publish_dal_commitment not supported in current mode)"
   in
+  (* Track inflight slot for collision prevention and message recovery *)
+  Injector_sigs.Id.Table.replace
+    state.inflight_slots
+    l1_hash
+    {slot_index; messages = slot_messages; seen_included = false} ;
   let*! () = Events.(emit injected) (commitment, slot_index, l1_hash) in
   Recent_dal_injections.replace state.recent_dal_injections l1_hash () ;
   Metrics.wrap (fun () ->
@@ -388,35 +532,59 @@ let fill_slot state ~slot_size =
   in
   fill_slot_aux [] ~remaining_size:slot_size
 
+(* Returns the set of slot indices currently held by inflight operations,
+   used by [fill_slots] to skip them and by [on_produce_dal_slots] to
+   distinguish "all indices congested" from "no data to publish". *)
+let inflight_slot_indices state =
+  Injector_sigs.Id.Table.fold
+    (fun _op_id info acc -> Int_set.add info.slot_index acc)
+    state.inflight_slots
+    Int_set.empty
+
 (* This function pops from the injection queue the maximum number of
-   messages that fits in remaining_num_slots DAL slots (or less if there
-   are not enough messages in the queue to fill that many slots). It
-   returns an association list mapping slot indices from state.dal_slot_indices
-   to lists of messages produced by the fill_slot function. *)
-let fill_slots state ~slot_size ~num_slots =
-  let rec fill_slots_aux accu ~remaining_num_slots =
-    if remaining_num_slots <= 0 then
-      (* All available slot indices are used. *)
+   messages that fits in [num_slots] DAL slots (or less if there are not
+   enough messages in the queue to fill that many slots). It returns an
+   association list mapping slot indices from state.dal_slot_indices to
+   lists of messages produced by the fill_slot function.
+   Slot indices with pending (inflight) operations are skipped to prevent
+   commitment collisions. The caller must pass [~pending_indices], the set
+   of slot indices currently held by inflight operations.
+
+   Invariant: [num_slots = Slot_index_queue.length state.dal_slot_indices].
+   Each iteration rotates the queue by one, so the loop visits every
+   configured slot index exactly once before terminating. The
+   [remaining_indices] counter tracks iterations, not slots filled, which
+   is why skipped (inflight) indices still decrement it. *)
+let fill_slots state ~pending_indices ~slot_size ~num_slots =
+  let rec fill_slots_aux accu ~remaining_indices =
+    if remaining_indices <= 0 then
+      (* All available slot indices have been visited. *)
       accu
     else
-      (* There is at least one remaining available slot index. *)
-      match fill_slot state ~slot_size with
-      | [] -> accu (* But, there is no data to publish. *)
-      | slot_messages ->
-          (* We still have data to publish. Let's associate it to the next DAL
-             slot index. *)
-          let slot_index = Slot_index_queue.next state.dal_slot_indices in
-          fill_slots_aux
-            ((slot_index, slot_messages) :: accu)
-            ~remaining_num_slots:(remaining_num_slots - 1)
+      (* Rotate to the next slot index (even if skipped, to cycle through). *)
+      let slot_index = Slot_index_queue.next state.dal_slot_indices in
+      if Int_set.mem slot_index pending_indices then
+        (* Slot index has a pending inflight operation, skip it. *)
+        fill_slots_aux accu ~remaining_indices:(remaining_indices - 1)
+      else
+        (* There is at least one remaining available slot index. *)
+        match fill_slot state ~slot_size with
+        | [] -> accu (* But, there is no data to publish. *)
+        | slot_messages ->
+            fill_slots_aux
+              ((slot_index, slot_messages) :: accu)
+              ~remaining_indices:(remaining_indices - 1)
   in
-  fill_slots_aux [] ~remaining_num_slots:num_slots
+  fill_slots_aux [] ~remaining_indices:num_slots
 
 (* This function is called to produce slots from pending message using the
    function {!fill_slots} above. It then publishes those slots on DAL and posts
    their commitments to L1. *)
 let on_produce_dal_slots state ~level =
   let open Lwt_result_syntax in
+  (* Clean up confirmed/failed inflight operations and recover messages
+     from forgotten (permanently failed) operations. *)
+  let*! () = cleanup_inflight_slots state in
   if Pending_messages.is_empty state.pending_messages then return_unit
   else if Slot_index_queue.is_empty state.dal_slot_indices then
     (* No provided slot indices, no injection *)
@@ -429,19 +597,38 @@ let on_produce_dal_slots state ~level =
         .slot_size
     in
     let num_slots = Slot_index_queue.length state.dal_slot_indices in
-    (* Inject on all DAL slot indices in parallel. *)
-    fill_slots state ~slot_size ~num_slots
-    |> List.iter_ep (fun (slot_index, slot_chunks) ->
-           let slot_content = String.concat "" slot_chunks in
-           let*! () =
-             Events.(emit inject_dal_slot_from_messages)
-               ( String.length slot_content,
-                 slot_size,
-                 List.length slot_chunks,
-                 level,
-                 slot_index )
-           in
-           inject_slot state ~slot_index ~slot_content)
+    let pending_indices = inflight_slot_indices state in
+    let slots_to_inject =
+      fill_slots state ~pending_indices ~slot_size ~num_slots
+    in
+    if List.is_empty slots_to_inject then
+      (* If [pending_indices] saturates all configured slot indices, the
+         worker is congested: log it. Otherwise [slots_to_inject] is empty
+         simply because there is no data to publish, which is normal. *)
+      let*! () =
+        if Int_set.cardinal pending_indices >= num_slots then
+          Events.(emit all_slots_skipped)
+            (Int_set.cardinal pending_indices, num_slots)
+        else Lwt.return_unit
+      in
+      return_unit
+    else
+      slots_to_inject
+      |> List.iter_ep (fun (slot_index, slot_chunks) ->
+             let slot_content = String.concat "" slot_chunks in
+             let*! () =
+               Events.(emit inject_dal_slot_from_messages)
+                 ( String.length slot_content,
+                   slot_size,
+                   List.length slot_chunks,
+                   level,
+                   slot_index )
+             in
+             inject_slot
+               state
+               ~slot_index
+               ~slot_content
+               ~slot_messages:slot_chunks)
 
 let init_dal_worker_state node_ctxt dal_node_ctxt =
   let open Lwt_result_syntax in
@@ -482,6 +669,9 @@ let init_dal_worker_state node_ctxt dal_node_ctxt =
         Pending_messages.create etherlink_max_pending_messages_size;
       dal_slot_indices;
       count_messages = 0;
+      inflight_slots =
+        Injector_sigs.Id.Table.create
+          (dal_constants.number_of_slots * dal_constants.attestation_lag);
     }
 
 module Types = struct
@@ -637,6 +827,12 @@ let forget_injection_id id =
   let+ w = worker () in
   let state = Worker.state w in
   let () = Recent_dal_injections.remove state.recent_dal_injections id in
+  (* Do NOT recover messages or mutate inflight_slots here: this function
+     runs from an RPC handler, outside the worker's sequential loop.
+     Mutating shared state here would race with cleanup_inflight_slots.
+     The cleanup (running inside the worker) will detect the forgotten
+     operation via [Injector.operation_status] returning [None] and
+     recover messages safely at the next level. *)
   Metrics.wrap (fun () ->
       Metrics.DAL_batcher.set_dal_injections_queue_length
         (Recent_dal_injections.length state.recent_dal_injections))
