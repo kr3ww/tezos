@@ -234,36 +234,28 @@ let pp_invalid_argument_error = function
   | Database_index_out_of_bounds -> "Database_index_out_of_bounds"
   | Registry_resize_too_large -> "Registry_resize_too_large"
 
-(** NDS handle with a single polymorphic [apply] that dispatches any
-    operation, plus a [size] query for the registry. The GADT ensures
-    that the return type of [apply] matches the operation. *)
-type nds_ops = {apply : 'a. 'a op -> 'a tzresult; size : unit -> int64 tzresult}
-
 (** Build an [nds_ops] handle from a backend module and registry. *)
-let make_nds_ops (type r) (module B : BACKEND with type Registry.t = r) (r : r)
-    =
-  {
-    apply =
-      (fun (type a) (op : a op) : a tzresult ->
-        match op with
-        | Set {db; key; value} -> B.Database.set r ~db_index:db ~key ~value
-        | Write {db; key; offset; value} ->
-            B.Database.write r ~db_index:db ~key ~offset ~value
-        | Read {db; key; offset; len} ->
-            B.Database.read r ~db_index:db ~key ~offset ~len
-        | Delete {db; key} -> B.Database.delete r ~db_index:db ~key
-        | Exists {db; key} -> B.Database.exists r ~db_index:db ~key
-        | Value_length {db; key} -> B.Database.value_length r ~db_index:db ~key
-        | Copy_database {src; dst} -> B.Registry.copy_database r ~src ~dst
-        | Move_database {src; dst} -> B.Registry.move_database r ~src ~dst
-        | Clear db -> B.Registry.clear r db
-        | Resize n -> B.Registry.resize r n);
-    size = (fun () -> B.Registry.size r);
-  }
+let apply_op (type r) (type a) (module B : BACKEND with type Registry.t = r)
+    (r : r) (op : a op) : a tzresult =
+  match op with
+  | Set {db; key; value} -> B.Database.set r ~db_index:db ~key ~value
+  | Write {db; key; offset; value} ->
+      B.Database.write r ~db_index:db ~key ~offset ~value
+  | Read {db; key; offset; len} ->
+      B.Database.read r ~db_index:db ~key ~offset ~len
+  | Delete {db; key} -> B.Database.delete r ~db_index:db ~key
+  | Exists {db; key} -> B.Database.exists r ~db_index:db ~key
+  | Value_length {db; key} -> B.Database.value_length r ~db_index:db ~key
+  | Copy_database {src; dst} -> B.Registry.copy_database r ~src ~dst
+  | Move_database {src; dst} -> B.Registry.move_database r ~src ~dst
+  | Clear db -> B.Registry.clear r db
+  | Resize n -> B.Registry.resize r n
 
 (** Apply all operations on the NDS, ignoring results and errors.
     Useful for setting up state in determinism and snapshot tests. *)
-let apply_ops nds ops = List.iter (fun (Any op) -> ignore (nds.apply op)) ops
+let apply_ops (type r) (module B : BACKEND with type Registry.t = r) (r : r) ops
+    =
+  List.iter (fun (Any op) -> ignore (apply_op (module B) r op)) ops
 
 (** Pretty-print a [tzresult] for bisimulation violation messages. *)
 let pp_tzresult (type a) (op : a op) (r : a tzresult) =
@@ -274,11 +266,12 @@ let pp_tzresult (type a) (op : a op) (r : a tzresult) =
       | Some e -> "Error(" ^ pp_invalid_argument_error e ^ ")"
       | None -> Format.asprintf "Error(%a)" pp_print_trace trace)
 
-(** Verify that the NDS observable state matches the model: registry size,
-    per-database key existence, value lengths, and full value contents.
-    The model's key-value pairs are enumerated via [Model.iter_all_keys]. *)
-let check_state nds (model_reg : Model.registry) =
-  let^? nds_size = nds.size () in
+(** Build a [check_state] callback that verifies full key-value equivalence
+    between the model and the NDS at each step.  Registry size, per-database
+    key existence, value lengths, and full value contents are compared. *)
+let check_state_full (type r) (model_reg : Model.registry)
+    (module Nds : BACKEND with type Registry.t = r) (nds : r) _idx _op =
+  let^? nds_size = Nds.Registry.size nds in
   let^? model_size = Model.Registry.size model_reg in
   if not (Int64.equal nds_size model_size) then
     Test.fail
@@ -286,11 +279,11 @@ let check_state nds (model_reg : Model.registry) =
       model_size
       nds_size ;
   Model.iter_all_keys model_reg (fun ~db_index ~key ~value:expected_value ->
-      let^? exists = nds.apply (Exists {db = db_index; key}) in
+      let^? exists = Nds.Database.exists nds ~db_index ~key in
       if not exists then
         Test.fail "State check: key %a missing in db %Ld" pp_bytes key db_index ;
       let expected_len = Int64.of_int (Bytes.length expected_value) in
-      let^? nds_len = nds.apply (Value_length {db = db_index; key}) in
+      let^? nds_len = Nds.Database.value_length nds ~db_index ~key in
       if not (Int64.equal nds_len expected_len) then
         Test.fail
           "State check: value_length mismatch for key %a in db %Ld: model=%Ld \
@@ -301,7 +294,7 @@ let check_state nds (model_reg : Model.registry) =
           expected_len
           nds_len ;
       let^? nds_value =
-        nds.apply (Read {db = db_index; key; offset = 0L; len = expected_len})
+        Nds.Database.read nds ~db_index ~key ~offset:0L ~len:expected_len
       in
       if not (Bytes.equal nds_value expected_value) then
         Test.fail
@@ -311,28 +304,73 @@ let check_state nds (model_reg : Model.registry) =
           db_index) ;
   true
 
+(** Build a [check_state] callback that verifies two NDS handles agree on
+    all per-database hashes at each step. *)
+let check_state_hash (type r1) (type r2)
+    (module Nds1 : BACKEND with type Registry.t = r1) (nds1 : r1)
+    (module Nds2 : BACKEND with type Registry.t = r2) (nds2 : r2) idx op =
+  let^? size1 = Nds1.Registry.size nds1 in
+  let^? size2 = Nds2.Registry.size nds2 in
+  if not (Int64.equal size1 size2) then
+    Test.fail
+      "Hash state check: registry size mismatch at op %d: %a (%Ld vs %Ld)"
+      idx
+      pp_op
+      op
+      size1
+      size2 ;
+  let n = Int64.to_int size1 in
+  for i = 0 to n - 1 do
+    let db_index = Int64.of_int i in
+    let h1 = Nds1.Database.hash nds1 ~db_index in
+    let h2 = Nds2.Database.hash nds2 ~db_index in
+    match (h1, h2) with
+    | Ok h1, Ok h2 ->
+        if not (Bytes.equal h1 h2) then
+          Test.fail
+            "Hash state check: db %d hash mismatch at op %d: %a"
+            i
+            idx
+            pp_op
+            op
+    | Error _, Error _ -> ()
+    | _ ->
+        Test.fail
+          "Hash state check: db %d hash error mismatch at op %d: %a"
+          i
+          idx
+          pp_op
+          op
+  done ;
+  true
+
 (** Check the bisimulation relation at one step: run the operation on both
-    the model and the NDS, verify that they agree on the result, then verify
-    that the full observable state still matches. Fails the Tezt test on
-    any mismatch. *)
-let check_op nds model_ops (model_reg : Model.registry) idx (Any op) =
-  let model_res = model_ops.apply op in
-  let nds_res = nds.apply op in
+    handles, verify that they agree on the result, then call [check_state]
+    to verify observable state agreement. Fails the Tezt test on any
+    mismatch. *)
+let check_op ~check_state ~label (type r1) (type r2)
+    (module Nds1 : BACKEND with type Registry.t = r1) (r1 : r1)
+    (module Nds2 : BACKEND with type Registry.t = r2) (r2 : r2) idx (Any op) =
+  let res1 = apply_op (module Nds1) r1 op in
+  let res2 = apply_op (module Nds2) r2 op in
   let ok =
-    match (model_res, nds_res) with
+    match (res1, res2) with
     | Ok v1, Ok v2 -> v1 = v2
     | Error e1, Error e2 -> e1 = e2
     | _ -> false
   in
   if not ok then
     Test.fail
-      "Bisimulation violation at op %d: %a\n  model: %s\n  nds:   %s"
+      "%s violation at op %d: %a\n  %s: %s\n  %s: %s"
+      label
       idx
       pp_op
       (Any op)
-      (pp_tzresult op model_res)
-      (pp_tzresult op nds_res) ;
-  check_state nds model_reg
+      Nds1.name
+      (pp_tzresult op res1)
+      Nds2.name
+      (pp_tzresult op res2) ;
+  check_state idx (Any op)
 
 (** {2 Operation generators for model-based tests} *)
 
@@ -347,7 +385,7 @@ let gen_op ~num_dbs ~keys =
   let gen_k = oneofl keys in
   frequency
     [
-      ( 30,
+      ( 10,
         let* db = gen_db in
         let* key = gen_k in
         let* value = gen_small_value in
@@ -360,7 +398,7 @@ let gen_op ~num_dbs ~keys =
         in
         let* value = gen_small_value in
         return (Any (Write {db; key; offset; value})) );
-      ( 15,
+      ( 10,
         let* db = gen_db in
         let* key = gen_k in
         let* offset =
@@ -388,7 +426,14 @@ let gen_op ~num_dbs ~keys =
         let* src = gen_db in
         let* dst = gen_db in
         return (Any (Move_database {src; dst})) );
-      (5, map (fun db -> Any (Clear db)) gen_db);
+      (3, map (fun db -> Any (Clear db)) gen_db);
+      (* Resize: target is current size +/- 1 or 2, clamped to [0, num_dbs+2].
+         This exercises grow, shrink, no-op (same size), and the
+         Registry_resize_too_large error path. *)
+      ( 1,
+        let* delta = frequencyl [(1, -2); (3, -1); (2, 0); (3, 1); (1, 2)] in
+        let target = max 0 (num_dbs + delta) in
+        return (Any (Resize (Int64.of_int target))) );
     ]
 
 (** Generate a small strictly positive integer that shrinks toward 1, capped
