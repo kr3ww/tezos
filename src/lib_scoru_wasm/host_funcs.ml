@@ -25,52 +25,7 @@
 open Tezos_webassembly_interpreter
 open Instance
 
-module Error = struct
-  type t =
-    | Store_key_too_large
-    | Store_invalid_key
-    | Store_not_a_value
-    | Store_invalid_access
-    | Store_value_size_exceeded
-    | Memory_invalid_access
-    | Input_output_too_large
-    | Generic_invalid_access
-    | Store_readonly_value
-    | Store_not_a_node
-    | Full_outbox
-    | Store_invalid_subkey_index
-    | Store_value_already_exists
-    | Nds_database_not_found
-    | Nds_key_not_found
-    | Nds_key_too_long
-    | Nds_offset_too_large
-    | Nds_resize_too_large
-    | Nds_unavailable
-    | Nds_output_buffer_too_small
-
-  (** [code error] returns the error code associated to the error. *)
-  let code = function
-    | Store_key_too_large -> -1l
-    | Store_invalid_key -> -2l
-    | Store_not_a_value -> -3l
-    | Store_invalid_access -> -4l
-    | Store_value_size_exceeded -> -5l
-    | Memory_invalid_access -> -6l
-    | Input_output_too_large -> -7l
-    | Generic_invalid_access -> -8l
-    | Store_readonly_value -> -9l
-    | Store_not_a_node -> -10l
-    | Full_outbox -> -11l
-    | Store_invalid_subkey_index -> -12l
-    | Store_value_already_exists -> -13l
-    | Nds_database_not_found -> -14l
-    | Nds_key_not_found -> -15l
-    | Nds_key_too_long -> -16l
-    | Nds_offset_too_large -> -17l
-    | Nds_resize_too_large -> -18l
-    | Nds_unavailable -> -19l
-    | Nds_output_buffer_too_small -> -20l
-end
+module Error = Host_funcs_errors
 
 module type Memory_access = sig
   type t
@@ -100,7 +55,7 @@ module Memory_access_interpreter :
     match exn with Memory.Bounds -> Error.Memory_invalid_access | _ -> default
 end
 
-exception Bad_input
+exception Bad_input = Host_funcs_errors.Bad_input
 
 exception Key_too_large of int
 
@@ -729,9 +684,11 @@ module Tick_model = struct
 
   (** {2 NDS backend tick costs}
 
-      TODO L2-1164:
       Placeholder values for NDS backend access. To be replaced with
-      benchmarked values before production activation. *)
+      benchmarked values from Issue 8 before production activation.
+
+      TODO https://gitlab.com/tezos/tezos/-/issues/TZX-114
+      Replace with benchmarked value. *)
 
   (** [nds_access] is the tick cost of one NDS backend call through the
       Rust FFI. Placeholder: 1 tick. *)
@@ -1992,6 +1949,138 @@ let nds_database_get_hash_type =
   let output_types = Types.[NumType I32Type] |> Vector.of_list in
   Types.FuncType (input_types, output_types)
 
+(* -- NDS host function name and type constants ------------------------------ *)
+
+let nds_registry_resize_name = "nds_registry_resize"
+
+let nds_registry_resize_type =
+  let input_types = Types.[NumType I64Type] |> Vector.of_list in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_copy_name = "nds_registry_copy"
+
+let nds_registry_copy_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I64Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_move_name = "nds_registry_move"
+
+let nds_registry_move_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I64Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_clear_name = "nds_registry_clear"
+
+let nds_registry_clear_type =
+  let input_types = Types.[NumType I64Type] |> Vector.of_list in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_get_hash_name = "nds_registry_get_hash"
+
+let nds_registry_get_hash_type =
+  let input_types =
+    Types.[NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_exists_name = "nds_store_exists"
+
+let nds_store_exists_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_read_name = "nds_store_read"
+
+let nds_store_read_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_write_name = "nds_store_write"
+
+let nds_store_write_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I64Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_set_name = "nds_store_set"
+
+let nds_store_set_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_delete_name = "nds_store_delete"
+
+let nds_store_delete_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_value_size_name = "nds_store_value_size"
+
+let nds_store_value_size_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I64Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_database_get_hash_name = "nds_database_get_hash"
+
+let nds_database_get_hash_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
 let lookup_opt ~version name =
   let v1_and_above ty name =
     match version with
@@ -2169,49 +2258,51 @@ let registry_V6 ~write_debug =
 
 let registry_V6_noop = registry_V6 ~write_debug:Noop
 
-let registry_VExperimental ~write_debug =
+let registry_VExperimental ~write_debug ?storage () =
   Host_funcs.(
     base_V6
     |> with_host_function
          ~global_name:nds_registry_resize_name
-         ~implem:nds_registry_resize
+         ~implem:(Nds_host_funcs.nds_registry_resize ?storage ())
     |> with_host_function
          ~global_name:nds_registry_copy_name
-         ~implem:nds_registry_copy
+         ~implem:(Nds_host_funcs.nds_registry_copy ?storage ())
     |> with_host_function
          ~global_name:nds_registry_move_name
-         ~implem:nds_registry_move
+         ~implem:(Nds_host_funcs.nds_registry_move ?storage ())
     |> with_host_function
          ~global_name:nds_registry_clear_name
-         ~implem:nds_registry_clear
+         ~implem:(Nds_host_funcs.nds_registry_clear ?storage ())
     |> with_host_function
          ~global_name:nds_registry_get_hash_name
-         ~implem:nds_registry_get_hash
+         ~implem:(Nds_host_funcs.nds_registry_get_hash ?storage ())
     |> with_host_function
          ~global_name:nds_store_exists_name
-         ~implem:nds_store_exists
+         ~implem:(Nds_host_funcs.nds_store_exists ?storage ())
     |> with_host_function
          ~global_name:nds_store_read_name
-         ~implem:nds_store_read
+         ~implem:(Nds_host_funcs.nds_store_read ?storage ())
     |> with_host_function
          ~global_name:nds_store_write_name
-         ~implem:nds_store_write
-    |> with_host_function ~global_name:nds_store_set_name ~implem:nds_store_set
+         ~implem:(Nds_host_funcs.nds_store_write ?storage ())
+    |> with_host_function
+         ~global_name:nds_store_set_name
+         ~implem:(Nds_host_funcs.nds_store_set ?storage ())
     |> with_host_function
          ~global_name:nds_store_delete_name
-         ~implem:nds_store_delete
+         ~implem:(Nds_host_funcs.nds_store_delete ?storage ())
     |> with_host_function
          ~global_name:nds_store_value_size_name
-         ~implem:nds_store_value_size
+         ~implem:(Nds_host_funcs.nds_store_value_size ?storage ())
     |> with_host_function
          ~global_name:nds_database_get_hash_name
-         ~implem:nds_database_get_hash
+         ~implem:(Nds_host_funcs.nds_database_get_hash ?storage ())
     |> with_write_debug ~write_debug
     |> construct)
 
-let registry_VExperimental_noop = registry_VExperimental ~write_debug:Noop
+let registry_VExperimental_noop = registry_VExperimental ~write_debug:Noop ()
 
-let registry ~version ~write_debug =
+let registry ~version ~write_debug ?storage () =
   (* We need to keep a top-level definition for the [Noop] case to be able to
      run the tests related to the tick models. Besides, by doing so, we should
      optimize (even slightly) the creation of the registry since it is done at
@@ -2232,7 +2323,8 @@ let registry ~version ~write_debug =
   | Wasm_pvm_state.V6, Noop -> registry_V6_noop
   | Wasm_pvm_state.V6, _ -> registry_V6 ~write_debug
   | Wasm_pvm_state.VExperimental, Noop -> registry_VExperimental_noop
-  | Wasm_pvm_state.VExperimental, _ -> registry_VExperimental ~write_debug
+  | Wasm_pvm_state.VExperimental, _ ->
+      registry_VExperimental ~write_debug ?storage ()
 
 module Internal_for_tests = struct
   let metadata_size = Int32.to_int metadata_size

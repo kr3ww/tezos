@@ -179,7 +179,10 @@ module Make_machine_with_vm (Wasm_vm : Wasm_vm_sig.S) (S : Wasm_pvm_sig.STATE) :
       let pvm_state =
         {pvm_state with storage = update_durable pvm_state.storage durable}
       in
-      let* pvm_state = Wasm_vm.Unsafe.apply_migration version pvm_state in
+      let* pvm_state =
+        let+ result = Wasm_vm.Unsafe.apply_migration version pvm_state in
+        match result with Ok s -> s | Error _ -> pvm_state
+      in
       S.Encoding_runner.encode pvm_state state
   end
 

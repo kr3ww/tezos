@@ -56,7 +56,8 @@ let write_debug ~version ~debug ~init ~values memories =
        ~write_debug:
          (if debug then
             Printer (fun str -> Lwt.return @@ Format.printf "%s" str)
-          else Noop))
+          else Noop)
+       ())
     ~input
     ~init
     Host_funcs.Internal_for_tests.write_debug
