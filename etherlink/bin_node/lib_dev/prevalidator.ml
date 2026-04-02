@@ -327,10 +327,7 @@ let validate_gas_limit session (transaction : Transaction_object.t) :
       ~gas_limit
       data
   in
-  if
-    Storage_version.gas_limit_validation_enabled
-      ~storage_version:session.storage_version
-  then
+  if Storage_version.gas_limit_validation_enabled () then
     if
       Compare.Z.(
         execution_gas_limit <= session.tezosx_infos.maximum_gas_per_transaction)

@@ -30,7 +30,7 @@ let populate_delayed_inbox_disabled () = !version < 15
 
 let kernel_has_txs_in_storage () = !version < 17
 
-let gas_limit_validation_enabled ~storage_version = storage_version < 34
+let gas_limit_validation_enabled () = !version < 34
 
 let is_prague_enabled ~storage_version = storage_version >= 37
 
