@@ -301,8 +301,18 @@ let inject_slot state ~slot_index ~slot_content =
     match l1_hash with
     | Some l1_hash -> return l1_hash
     | None ->
-        let op = Injector.Inj_operation.make operation in
-        return op.id
+        (* Unreachable by construction: [start_in_mode] only starts the
+           worker in [Batcher]/[Operator]/custom-with-[Batching] modes,
+           all of which support [Publish_dal_commitment]. We still use
+           [tzfail] (rather than [assert false]) because [fill_slot] has
+           already destructively popped the messages from the pending
+           queue: any exception escaping here would bypass the [Error err]
+           recovery path in [on_produce_dal_slots] which calls
+           [reinsert_messages], causing permanent message loss. *)
+        tzfail
+        @@ error_of_fmt
+             "DAL injection: check_and_add_pending_operation returned None \
+              (Publish_dal_commitment not supported in current mode)"
   in
   let*! () = Events.(emit injected) (commitment, slot_index, l1_hash) in
   Recent_dal_injections.replace state.recent_dal_injections l1_hash () ;
