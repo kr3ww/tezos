@@ -801,20 +801,15 @@ module State = struct
     (* Store all transactions from the block. *)
     match block.transactions with
     | Ethereum_types.TxHash hashes ->
-        let* storage_version =
-          Durable_storage.storage_version (read_from_state evm_state)
-        in
-        if not (Storage_version.legacy_storage_compatible ~storage_version) then
+        if Storage_version.block_storage_v2 () then
           let* receipts =
             Etherlink_durable_storage.current_transactions_receipts
               block.hash
-              storage_version
               (read_from_state evm_state)
           in
           let* transaction_objects =
             Etherlink_durable_storage.current_transactions_objects
               ~block_hash:block.hash
-              storage_version
               (read_from_state evm_state)
           in
           let mismatch_error =

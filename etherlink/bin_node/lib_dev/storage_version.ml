@@ -34,7 +34,7 @@ let gas_limit_validation_enabled () = !version < 34
 
 let is_prague_enabled () = !version >= 37
 
-let legacy_storage_compatible ~storage_version = storage_version < 41
+let block_storage_v2 () = !version >= 41
 
 let sub_block_latency_entrypoints () = !version >= 42
 

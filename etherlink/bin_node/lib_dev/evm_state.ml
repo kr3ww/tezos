@@ -471,8 +471,7 @@ let execute_entrypoint ~data_dir ~pool ~native_execution_policy ~config
 
 let retrieve_block_at_root ~chain_family ~root evm_state =
   let open Lwt_result_syntax in
-  let* storage_version = storage_version evm_state in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+  if Storage_version.block_storage_v2 () then
     let*! bytes =
       inspect evm_state (Durable_storage_path.Block.current_block ~root)
     in
@@ -671,9 +670,7 @@ let clear_events evm_state =
 
 let clear_block_storage chain_family block evm_state =
   let open Lwt_syntax in
-  let* storage_version = Lwt_result.get_exn (storage_version evm_state) in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
-    return evm_state
+  if Storage_version.block_storage_v2 () then return evm_state
   else
     (* We have 2 path to clear related to block storage:
      1. The predecessor block.
