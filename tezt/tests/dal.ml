@@ -14052,7 +14052,8 @@ let register ~protocols =
     ~attestation_threshold:30
     ~attestation_lag:2
     ~blocks_per_cycle:16
-    ~blocks_per_commitment:17 (* so that there's no nonce revelation required *) ;
+    ~blocks_per_commitment:17 (* so that there's no nonce revelation required *)
+    ~tags:[Tag.slow] ;
   scenario_with_layer1_node
     "slots attestation operation behavior"
     test_slots_attestation_operation_behavior
