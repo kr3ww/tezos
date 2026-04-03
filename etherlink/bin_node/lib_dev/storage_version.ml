@@ -65,4 +65,4 @@ let sequencer_key_storage_migrated_to_world_state () = !version >= 50
 
 let ipc_paths_moved_to_base () = !version >= 51
 
-let tezosx_single_tx ~storage_version = storage_version >= 52
+let tezosx_single_tx () = !version >= 52

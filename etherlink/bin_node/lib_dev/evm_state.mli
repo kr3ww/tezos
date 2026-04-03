@@ -142,7 +142,6 @@ type block_in_progress = {
     to execute [txn] on top of [evm_state], where [txn] is the
     [block_in_progress.transactions_count]th transaction of the next block. *)
 val execute_single_transaction :
-  storage_version:int ->
   data_dir:string ->
   pool:Lwt_domain.pool ->
   native_execution:bool ->
