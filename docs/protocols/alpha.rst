@@ -17,6 +17,11 @@ Environment Version
 Smart Rollups
 -------------
 
+- The smart rollup origination manager operation can take an optional
+  ``origination_level`` that will be used as the origination level of
+  the newly created smart rollup. The level must be older than current
+  level but less than a month (on mainnet). (MR :gl `!19140`)
+
 
 Data Availability Layer
 -----------------------

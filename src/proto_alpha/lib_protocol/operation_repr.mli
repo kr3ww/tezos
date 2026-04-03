@@ -495,6 +495,7 @@ and _ manager_operation =
       boot_sector : string;
       parameters_ty : Script_repr.lazy_expr;
       whitelist : Sc_rollup_whitelist_repr.t option;
+      origination_level : Raw_level_repr.t option;
     }
       -> Kind.sc_rollup_originate manager_operation
   (* [Sc_rollup_add_messages] adds messages to the smart rollups' inbox. *)

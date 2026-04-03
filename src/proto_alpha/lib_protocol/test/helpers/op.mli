@@ -639,6 +639,7 @@ val sc_rollup_origination :
   ?gas_limit:gas_limit ->
   ?storage_limit:Z.t ->
   ?whitelist:Sc_rollup.Whitelist.t ->
+  ?origination_level:Raw_level.t ->
   Context.t ->
   Contract.t ->
   Sc_rollup.Kind.t ->

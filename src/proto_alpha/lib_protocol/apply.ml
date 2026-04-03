@@ -1521,7 +1521,8 @@ let apply_manager_operation : type kind.
           Dal_publish_commitment_result {slot_header; consumed_gas}
         in
         return (ctxt, result, [])
-    | Sc_rollup_originate {kind; boot_sector; parameters_ty; whitelist} ->
+    | Sc_rollup_originate
+        {kind; boot_sector; parameters_ty; whitelist; origination_level} ->
         let* {address; size; genesis_commitment_hash}, ctxt =
           Sc_rollup_operations.originate
             ctxt
@@ -1529,6 +1530,7 @@ let apply_manager_operation : type kind.
             ~boot_sector
             ~parameters_ty
             ?whitelist
+            ?origination_level
         in
         let consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt in
         let result =

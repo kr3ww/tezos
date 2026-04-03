@@ -288,13 +288,14 @@ let pp_manager_operation_content (type kind) source ppf
         entrypoint
         Contract.pp
         source
-  | Sc_rollup_originate {kind; boot_sector; parameters_ty; whitelist} ->
+  | Sc_rollup_originate
+      {kind; boot_sector; parameters_ty; whitelist; origination_level} ->
       Format.fprintf
         ppf
         "Smart rollup origination:@,\
          Kind: %a@,\
          Parameter type: %a@,\
-         Kernel Blake2B hash: '%a'%a"
+         Kernel Blake2B hash: '%a'%a%a"
         Sc_rollup.Kind.pp
         kind
         pp_micheline_from_lazy_expr
@@ -305,6 +306,10 @@ let pp_manager_operation_content (type kind) source ppf
           pp_print_option (fun ppf ->
               fprintf ppf "@,Whitelist: %a" Sc_rollup.Whitelist.pp))
         whitelist
+        Format.(
+          pp_print_option (fun ppf ->
+              fprintf ppf "@,Origination_level: %a" Alpha_context.Raw_level.pp))
+        origination_level
   | Sc_rollup_add_messages {messages = _} ->
       Format.pp_print_string ppf "Smart rollup messages submission:"
   | Sc_rollup_cement {rollup} ->

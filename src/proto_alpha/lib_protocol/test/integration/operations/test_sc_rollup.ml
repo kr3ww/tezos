@@ -161,7 +161,7 @@ let bake_timeout_period ?timeout_period_in_blocks block =
 
 (** [context_init tup] initializes a context and returns the created
     context and contracts. *)
-let context_init ?commitment_period_in_blocks
+let context_init ?commitment_period_in_blocks ?max_lookahead_in_blocks
     ?(sc_rollup_challenge_window_in_blocks = 10)
     ?sc_rollup_max_active_outbox_levels ?(timeout_period_in_blocks = 10)
     ?hard_gas_limit_per_operation ?hard_gas_limit_per_block tup =
@@ -197,6 +197,11 @@ let context_init ?commitment_period_in_blocks
                   .commitment_period_in_blocks
               commitment_period_in_blocks;
           timeout_period_in_blocks;
+          max_lookahead_in_blocks =
+            Option.value
+              ~default:
+                Context.default_test_constants.sc_rollup.max_lookahead_in_blocks
+              max_lookahead_in_blocks;
         };
     }
 
@@ -254,7 +259,8 @@ let test_disable_riscv_pvm_feature_flag () =
   return_unit
 
 (** Initializes the context and originates a SCORU. *)
-let sc_originate ?boot_sector ?parameters_ty ?whitelist block contract =
+let sc_originate ?boot_sector ?parameters_ty ?whitelist ?origination_level block
+    contract =
   let open Lwt_result_syntax in
   let kind = Sc_rollup.Kind.Example_arith in
   let* operation, rollup =
@@ -262,6 +268,7 @@ let sc_originate ?boot_sector ?parameters_ty ?whitelist block contract =
       ?boot_sector
       ?parameters_ty
       ?whitelist
+      ?origination_level
       (B block)
       contract
       kind
@@ -3667,6 +3674,84 @@ let test_whitelist_update_make_rollup_public () =
   in
   return_unit
 
+let test_originate_with_origination_level_in_past () =
+  let open Lwt_result_syntax in
+  let challenge_window_in_blocks = 5 in
+  let commitment_period_in_blocks = 5 in
+  let* block, account1 =
+    context_init
+      ~commitment_period_in_blocks
+      ~sc_rollup_challenge_window_in_blocks:challenge_window_in_blocks
+      ~max_lookahead_in_blocks:10l
+      Context.T1
+  in
+  let* block = Block.bake_n 20 block in
+  let origination_level = Raw_level.of_int32_exn 15l in
+  let* block, rollup = sc_originate block ~origination_level account1 in
+  let* genesis_info = Context.Sc_rollup.genesis_info (B block) rollup in
+  let* () =
+    Assert.equal_raw_level ~loc:__LOC__ genesis_info.level origination_level
+  in
+  let* publish, commitment =
+    publish_op_and_dummy_commitment ~sender:account1 rollup block
+  in
+  let* () =
+    Assert.equal_raw_level
+      ~loc:__LOC__
+      commitment.inbox_level
+      (Raw_level.add origination_level commitment_period_in_blocks)
+  in
+  let* block = Block.bake ~operation:publish block in
+  let* block = Block.bake_n challenge_window_in_blocks block in
+  let* cement_op = Op.sc_rollup_cement (B block) account1 rollup in
+  let* _block = Block.bake ~operation:cement_op block in
+  return_unit
+
+let test_originate_with_wrong_origination_level_in_past () =
+  let open Lwt_result_syntax in
+  let kind = Sc_rollup.Kind.Example_arith in
+  let challenge_window_in_blocks = 5 in
+  let commitment_period_in_blocks = 5 in
+  let* block, account1 =
+    context_init
+      ~commitment_period_in_blocks
+      ~sc_rollup_challenge_window_in_blocks:challenge_window_in_blocks
+      ~max_lookahead_in_blocks:10l
+      Context.T1
+  in
+  let* block = Block.bake_n 20 block in
+  let assert_error_in_origination ~origination_level ~error =
+    let* operation, _rollup =
+      Sc_rollup_helpers.origination_op
+        ~origination_level
+        (B block)
+        account1
+        kind
+    in
+    let*! res = Block.bake ~operation block in
+    Assert.proto_error ~loc:__LOC__ res (( = ) error)
+  in
+  let* () =
+    let origination_level = Raw_level.of_int32_exn 25l in
+    assert_error_in_origination
+      ~origination_level
+      ~error:
+        (Sc_rollup_operations.Sc_rollup_origination_level_in_future
+           {current_level = Raw_level.of_int32_exn 21l; origination_level})
+  in
+  let* () =
+    let origination_level = Raw_level.of_int32_exn 11l in
+    assert_error_in_origination
+      ~origination_level
+      ~error:
+        (Sc_rollup_operations.Sc_rollup_origination_level_too_old
+           {
+             min_origination_level = Raw_level.of_int32_exn 11l;
+             origination_level;
+           })
+  in
+  return_unit
+
 let tests =
   [
     Tztest.tztest
@@ -3845,6 +3930,14 @@ let tests =
       "Update the whitelist to make the rollup public"
       `Quick
       test_whitelist_update_make_rollup_public;
+    Tztest.tztest
+      "Originate smart rollup with level in the past"
+      `Quick
+      test_originate_with_origination_level_in_past;
+    Tztest.tztest
+      "Originate smart rollup with wrong origination level"
+      `Quick
+      test_originate_with_wrong_origination_level_in_past;
   ]
 
 let () =

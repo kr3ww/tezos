@@ -439,6 +439,7 @@ and _ manager_operation =
       boot_sector : string;
       parameters_ty : Script_repr.lazy_expr;
       whitelist : Sc_rollup_whitelist_repr.t option;
+      origination_level : Raw_level_repr.t option;
     }
       -> Kind.sc_rollup_originate manager_operation
   | Sc_rollup_add_messages : {
@@ -967,23 +968,27 @@ module Encoding = struct
           tag = sc_rollup_operation_origination_tag;
           name = "smart_rollup_originate";
           encoding =
-            obj4
+            obj5
               (req "pvm_kind" Sc_rollups.Kind.encoding)
               (req "kernel" (string Hex))
               (req "parameters_ty" Script_repr.lazy_expr_encoding)
-              (opt "whitelist" Sc_rollup_whitelist_repr.encoding);
+              (opt "whitelist" Sc_rollup_whitelist_repr.encoding)
+              (opt "origination_level" Raw_level_repr.encoding);
           select =
             (function
             | Manager (Sc_rollup_originate _ as op) -> Some op
             | _ -> None);
           proj =
             (function
-            | Sc_rollup_originate {kind; boot_sector; parameters_ty; whitelist}
+            | Sc_rollup_originate
+                {kind; boot_sector; parameters_ty; whitelist; origination_level}
               ->
-                (kind, boot_sector, parameters_ty, whitelist));
+                (kind, boot_sector, parameters_ty, whitelist, origination_level));
           inj =
-            (fun (kind, boot_sector, parameters_ty, whitelist) ->
-              Sc_rollup_originate {kind; boot_sector; parameters_ty; whitelist});
+            (fun (kind, boot_sector, parameters_ty, whitelist, origination_level)
+               ->
+              Sc_rollup_originate
+                {kind; boot_sector; parameters_ty; whitelist; origination_level});
         }
 
     let dal_publish_commitment_case =

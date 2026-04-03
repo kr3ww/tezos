@@ -5197,6 +5197,7 @@ and _ manager_operation =
       boot_sector : string;
       parameters_ty : Script.lazy_expr;
       whitelist : Sc_rollup.Whitelist.t option;
+      origination_level : Raw_level.t option;
     }
       -> Kind.sc_rollup_originate manager_operation
   | Sc_rollup_add_messages : {

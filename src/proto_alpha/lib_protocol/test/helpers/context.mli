@@ -370,6 +370,11 @@ module Sc_rollup : sig
     Sc_rollup.Commitment.Hash.t ->
     Sc_rollup.Commitment.t tzresult Lwt.t
 
+  val last_cemented_commitment :
+    t ->
+    Sc_rollup.t ->
+    (Sc_rollup.Commitment.Hash.t * Raw_level.t) tzresult Lwt.t
+
   val genesis_info :
     t -> Sc_rollup.t -> Sc_rollup.Commitment.genesis_info tzresult Lwt.t
 

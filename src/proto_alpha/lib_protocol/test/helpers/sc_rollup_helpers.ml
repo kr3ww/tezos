@@ -533,7 +533,8 @@ let dumb_init_repr level =
     level
 
 let origination_op ?force_reveal ?counter ?fee ?gas_limit ?storage_limit
-    ?(boot_sector = "") ?(parameters_ty = "unit") ?whitelist ctxt src kind =
+    ?(boot_sector = "") ?(parameters_ty = "unit") ?whitelist ?origination_level
+    ctxt src kind =
   Op.sc_rollup_origination
     ?force_reveal
     ?counter
@@ -541,6 +542,7 @@ let origination_op ?force_reveal ?counter ?fee ?gas_limit ?storage_limit
     ?gas_limit
     ?storage_limit
     ?whitelist
+    ?origination_level
     ctxt
     src
     kind

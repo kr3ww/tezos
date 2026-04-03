@@ -31,6 +31,16 @@ type error +=
   | (* Permanent *) Sc_rollup_invalid_last_cemented_commitment
   | (* Permanent *) Sc_rollup_invalid_output_proof
   | (* Permanent *) Sc_rollup_invalid_outbox_level
+  | (* Temporary *)
+      Sc_rollup_origination_level_in_future of {
+      origination_level : Raw_level.t;
+      current_level : Raw_level.t;
+    }
+  | (* Permanent *)
+      Sc_rollup_origination_level_too_old of {
+      origination_level : Raw_level.t;
+      min_origination_level : Raw_level.t;
+    }
 
 (** Result of calling the {!execute_outbox_message} function. *)
 type execute_outbox_message_result = {
@@ -46,11 +56,15 @@ type origination_result = {
   genesis_commitment_hash : Sc_rollup.Commitment.Hash.t;
 }
 
-(** [originate ?whitelist context ~kind ~boot_sector ~parameters_ty] adds a new rollup
-    running in a given [kind] initialized with a [boot_sector] and to accept
-    smart contract calls of type [parameters_ty]. *)
+(** [originate ?whitelist ?origination_level context ~kind
+    ~boot_sector ~parameters_ty] adds a new rollup running in a given
+    [kind] initialized with a [boot_sector] and to accept smart
+    contract calls of type [parameters_ty]. If given the
+    [origination_level] is used for the origination level of the
+    rollup instead of the current level. *)
 val originate :
   ?whitelist:Sc_rollup.Whitelist.t ->
+  ?origination_level:Raw_level.t ->
   context ->
   kind:Sc_rollup.Kind.t ->
   boot_sector:string ->

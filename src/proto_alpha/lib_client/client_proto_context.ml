@@ -1181,8 +1181,8 @@ let transfer_ticket (cctxt : #full) ~chain ~block ?confirmations ?dry_run
 
 let sc_rollup_originate (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?fee ?gas_limit ?safety_guard ?storage_limit
-    ?counter ?whitelist ~source ~kind ~boot_sector ~parameters_ty ~src_pk
-    ~src_sk ~fee_parameter () =
+    ?counter ?whitelist ?origination_level ~source ~kind ~boot_sector
+    ~parameters_ty ~src_pk ~src_sk ~fee_parameter () =
   let open Lwt_result_syntax in
   let op =
     Annotated_manager_operation.Single_manager
@@ -1190,7 +1190,8 @@ let sc_rollup_originate (cctxt : #full) ~chain ~block ?confirmations ?dry_run
          ~fee:(Limit.of_option fee)
          ~gas_limit:(Limit.of_option gas_limit)
          ~storage_limit:(Limit.of_option storage_limit)
-         (Sc_rollup_originate {kind; boot_sector; parameters_ty; whitelist}))
+         (Sc_rollup_originate
+            {kind; boot_sector; parameters_ty; whitelist; origination_level}))
   in
   let* oph, _, op, result =
     Injection.inject_manager_operation
