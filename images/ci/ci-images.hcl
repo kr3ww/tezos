@@ -8,6 +8,7 @@ variable "REGISTRY" { default = "" }
 variable "TAG" { default = "latest" }
 # TODO remove from versions.sh (BTW maybe split versions.sh into ci-versions.sh and code-versions.sh)
 variable "ALPINE_VERSION" { default = "3.20" }
+variable "OPAM_VERSION" { default = "2.3.0" }
 
 # Common build args
 variable "CI_PIPELINE_ID" { default = "" }
@@ -19,13 +20,16 @@ variable "CI_COMMIT_SHORT_SHA" { default = "" }
 variable "CI_COMMIT_REF_SLUG" { default = "" }
 
 # Target-specific build args
+# runtime
 variable "BUILD_IMAGE" { default = "" }
 # monitoring target
 variable "GCLOUD_VERSION" { default = "543.0.0" }
 # NPM_REGISTRY_DOMAIN and NPM_REGISTRY are set in Gitlab CI/CD
 variable "NPM_REGISTRY_DOMAIN" { default = "" }
 variable "NPM_REGISTRY" { default = "" }
-variable "BAR_ARG" { default = "" }
+# prebuild
+variable "OPAM_VERSION" { default = "2.3.0" }
+variable "OCAML_VERSION" { default = "5.3.0" } # needed?
 variable "FOOBAR_ARG" { default = "" }
 
 # ---------------------------------------------------------------------------
@@ -33,7 +37,7 @@ variable "FOOBAR_ARG" { default = "" }
 # ---------------------------------------------------------------------------
 
 target "_common" {
-  context = "images/ci"
+  context = "."
   # push = true (doesn't work with docker-container driver)
   args = {
     # COMMON_ARG_A = COMMON_ARG_A
@@ -54,7 +58,7 @@ target "_common" {
 
 target "runtime" {
   inherits   = ["_common"]
-  dockerfile = "Dockerfile.runtime"
+  dockerfile = "images/ci/Dockerfile.runtime-reporoot"
   tags       = ["${REGISTRY}/alpine-runtime:${TAG}"]
   args = {
      BUILD_IMAGE="alpine:${ALPINE_VERSION}"
@@ -63,15 +67,15 @@ target "runtime" {
 
 target "monitoring" {
   inherits   = ["_common"]
-  dockerfile = "Dockerfile.monitoring"
+  dockerfile = "images/ci/Dockerfile.monitoring-reporoot"
   tags       = ["${REGISTRY}/alpine-monitoring:${TAG}"]
   secret     = ["id=npm_token,src=/tmp/npm_token.txt"]
   contexts = {
     runtime = "target:runtime"
   }
   args = {
-     BUILD_IMAGE="runtime"
      GCLOUD_VERSION="${GCLOUD_VERSION}"
+     # Defined in the CI
      NPM_REGISTRY_DOMAIN="${NPM_REGISTRY_DOMAIN}"
      NPM_REGISTRY="${NPM_REGISTRY}"
   }
@@ -79,12 +83,25 @@ target "monitoring" {
 
 target "prebuild" {
   inherits   = ["_common"]
-  dockerfile = "Dockerfile.prebuild"
+  dockerfile = "images/ci/Dockerfile.prebuild-reporoot"
   tags       = ["${REGISTRY}/alpine-prebuild:${TAG}"]
+  args = {
+     OPAM_VERSION="${OPAM_VERSION}"
+  }
   contexts   = {
     monitoring = "target:monitoring"
   }
 }
+
+target "build" {
+  inherits   = ["_common"]
+  dockerfile = "images/ci/Dockerfile.build"
+  tags       = ["${REGISTRY}/alpine-build:${TAG}"]
+  contexts   = {
+    prebuild = "target:prebuild"
+  }
+}
+
 
 # target "bar" {
 #   inherits   = ["_common"]
