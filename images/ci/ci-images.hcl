@@ -102,6 +102,15 @@ target "build" {
   }
 }
 
+target "release-page" {
+  inherits   = ["_common"]
+  dockerfile = "images/ci/Dockerfile.release-page"
+  tags       = ["${REGISTRY}/alpine-release-page:${TAG}"]
+  contexts   = {
+    prebuild = "target:prebuild"
+  }
+}
+
 
 # target "bar" {
 #   inherits   = ["_common"]
@@ -120,7 +129,7 @@ target "build" {
 # ---------------------------------------------------------------------------
 
 group "default" {
-  targets = ["runtime", "monitoring", "prebuild"]
+  targets = ["runtime", "monitoring", "prebuild", "build", "release-page"]
 }
 
 
