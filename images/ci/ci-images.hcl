@@ -77,6 +77,15 @@ target "monitoring" {
   }
 }
 
+target "prebuild" {
+  inherits   = ["_common"]
+  dockerfile = "Dockerfile.prebuild"
+  tags       = ["${REGISTRY}/alpine-prebuild:${TAG}"]
+  contexts   = {
+    monitoring = "target:monitoring"
+  }
+}
+
 # target "bar" {
 #   inherits   = ["_common"]
 #   dockerfile = "Dockerfile.bar"
@@ -94,7 +103,7 @@ target "monitoring" {
 # ---------------------------------------------------------------------------
 
 group "default" {
-  targets = ["runtime", "monitoring"]
+  targets = ["runtime", "monitoring", "prebuild"]
 }
 
 
