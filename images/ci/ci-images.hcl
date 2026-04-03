@@ -105,7 +105,7 @@ target "build" {
 
 target "test" {
   inherits   = ["_common"]
-  dockerfile = "images/ci/Dockerfile.test"
+  dockerfile = "images/ci/Dockerfile.test-reporoot"
   tags       = ["${REGISTRY}/alpine-test:${TAG}"]
   contexts   = {
     build = "target:build"
