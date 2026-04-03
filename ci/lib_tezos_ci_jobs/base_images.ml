@@ -199,7 +199,7 @@ let job_docker_ci arch ?storage () =
     [
       "./scripts/ci/docker_initialize.sh";
       sf
-        "TRACE=true ./images/build-ci-images.sh %s"
+        "TRACE=true ./images/build-ci-images.sh %s runtime"
         (Runner.Arch.show_uniform arch);
     ]
 
