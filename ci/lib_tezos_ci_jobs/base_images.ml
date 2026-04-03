@@ -176,7 +176,14 @@ let enable_rpm_images = false
 
 let job_docker_ci arch ?storage () =
   let variables =
-    Some [("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos")]
+    Some
+      [
+        ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
+        ( "IMAGE_TAG",
+          sf
+            "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-%s"
+            (Runner.Arch.show_uniform arch) );
+      ]
   in
   let retry =
     match arch with
@@ -201,13 +208,11 @@ let job_docker_ci arch ?storage () =
     (* TODO docker_initialize.sh present in distro base jobs. how? maybe not needed to add it here? *)
     [
       "./scripts/ci/docker_initialize.sh";
+      (* TODO simplify the script - pollutes the log e.g. https://gitlab.com/tezos/tezos/-/jobs/13778259713#L105 *)
+      (* docker-container driver needed by docker buildx bake TODO add doc link *)
       "docker buildx create --driver docker-container --use --name tezos";
       (* TODO add warning *)
       (* {|docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"|};*)
-      (* sf "docker buildx build --push --platform \"linux/%s\" ci-images.hcl" (Runner.Arch.show_uniform arch) ;  *)
-      (* sf *)
-      (*   "TRACE=true ./images/build-ci-images.sh %s runtime" *)
-      (*   (Runner.Arch.show_uniform arch); *)
       sf
         "docker buildx bake --push --set \"*.platform=linux/%s\" -f \
          images/ci/ci-images.hcl"

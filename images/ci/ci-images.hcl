@@ -5,9 +5,8 @@
 variable "PLATFORM" { default = "linux/amd64,linux/arm64" }
 #variable GCP_REGISTRY = { default = "" }
 variable "REGISTRY" { default = "" }
-#${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/" }
 variable "TAG" { default = "latest" }
-# TODO remove from versions.sh
+# TODO remove from versions.sh (BTW maybe split versions.sh into ci-versions.sh and code-versions.sh)
 variable "ALPINE_VERSION" { default = "3.20" }
 
 # Common build args
