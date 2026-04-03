@@ -103,12 +103,31 @@ target "build" {
   }
 }
 
+target "test" {
+  inherits   = ["_common"]
+  dockerfile = "images/ci/Dockerfile.test"
+  tags       = ["${REGISTRY}/alpine-test:${TAG}"]
+  contexts   = {
+    build = "target:build"
+  }
+}
+
 target "release-page" {
   inherits   = ["_common"]
   dockerfile = "images/ci/Dockerfile.release-page"
   tags       = ["${REGISTRY}/alpine-release-page:${TAG}"]
   contexts   = {
     prebuild = "target:prebuild"
+  }
+}
+
+target "e2etest" {
+  inherits   = ["_common"]
+  dockerfile = "images/ci/Dockerfile.e2etest"
+  tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
+  contexts   = {
+    monitoring = "target:monitoring"
+    build = "target:build"
   }
 }
 
