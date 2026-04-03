@@ -125,6 +125,10 @@ target "e2etest" {
   inherits   = ["_common"]
   dockerfile = "images/ci/Dockerfile.e2etest-reporoot"
   tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
+  args = {
+     #OPAM_VERSION="${OPAM_VERSION}"
+     OCAML_VERSION="${OCAML_VERSION}"
+  }
   contexts   = {
     monitoring = "target:monitoring"
     build = "target:build"
@@ -149,7 +153,7 @@ target "e2etest" {
 # ---------------------------------------------------------------------------
 
 group "default" {
-  targets = ["runtime", "monitoring", "prebuild", "build", "release-page", "test"]
+  targets = ["runtime", "monitoring", "prebuild", "build", "release-page", "test", "e2etest"]
 }
 
 
