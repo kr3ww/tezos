@@ -100,6 +100,12 @@ val manager_key :
   public_key_hash ->
   public_key option shell_tzresult Lwt.t
 
+val authenticator :
+  'a #RPC_context.simple ->
+  'a ->
+  public_key_hash ->
+  authenticator option shell_tzresult Lwt.t
+
 val delegate :
   'a #RPC_context.simple ->
   'a ->

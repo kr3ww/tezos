@@ -229,6 +229,12 @@ let random_signature =
       ]
     ()
 
+let random_signature =
+  let open QCheck2.Gen in
+  let* si = random_signature in
+  (*TODO-PA: generate For_auth case*)
+  return (Signature_alone si)
+
 let random_contract_hash =
   let module G = Gen_hash (Contract_hash) in
   G.gen
@@ -480,7 +486,7 @@ let generate_reveal =
     | Bls sk -> Signature.Bls.of_bytes_opt (Signature.Bls.pop_prove sk)
     | _ -> None
   in
-  Reveal {public_key = pk; proof}
+  Reveal (Old_reveal {public_key = pk; proof})
 
 let generate_transaction =
   let open QCheck2.Gen in

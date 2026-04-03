@@ -3086,7 +3086,7 @@ module Manager = struct
       so all operations in the batch are required to originate from the
       same manager. This may change in the future, in order to allow
       several managers to group-sign a sequence of operations. *)
-  let check_sanity_and_find_public_key vi (type kind)
+  let check_sanity_and_find_authenticator vi (type kind)
       (contents_list : kind Kind.manager contents_list) =
     let open Lwt_result_syntax in
     let*? (_ : consistency_state) = check_consistency contents_list in
@@ -3099,17 +3099,14 @@ module Manager = struct
     let*? () = check_tz5_account_enabled vi.ctxt (Implicit source) in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
     let* () = Contract.check_counter_increment vi.ctxt source first_counter in
-    let revealed_key =
+    let reveal_opt =
       match contents_list with
-      | Single
-          (Manager_operation {operation = Reveal {public_key; proof = _}; _})
-      | Cons
-          (Manager_operation {operation = Reveal {public_key; proof = _}; _}, _)
-        ->
-          Some public_key
+      | Single (Manager_operation {operation = Reveal reveal; _})
+      | Cons (Manager_operation {operation = Reveal reveal; _}, _) ->
+          Some reveal
       | _ -> None
     in
-    let* pk =
+    let* auth =
       (* Note that it is important to always retrieve the public
          key. This includes the case where the key ends up not being
          used because the signature check is skipped in
@@ -3120,9 +3117,10 @@ module Manager = struct
          reorganization since then, the key might not be revealed in
          the new branch anymore, in which case
          {!Contract.get_manager_key} will return an error. *)
-      match revealed_key with
-      | Some pk -> return pk
-      | None -> Contract.get_manager_key vi.ctxt source
+      Authenticator.get_for_validate
+        vi.ctxt
+        (tmp_to_implicit_hash source)
+        reveal_opt
     in
     let initial_batch_state =
       {
@@ -3134,7 +3132,7 @@ module Manager = struct
         total_gas_used = Gas.Arith.zero;
       }
     in
-    return (initial_batch_state, pk)
+    return (initial_batch_state, auth)
 
   let check_gas_limit info ~gas_limit =
     Gas.check_gas_limit
@@ -3196,39 +3194,6 @@ module Manager = struct
            "permanent" error [Gas.Gas_limit_too_high] on top of the
            trace to this effect. *)
         record_trace Gas.Gas_limit_too_high
-
-  let check_bls_proof_for_manager_pk remaining_gas source
-      (public_key : Signature.Public_key.t) proof =
-    let open Result_syntax in
-    match (public_key, proof) with
-    | Bls _bls_public_key, None ->
-        result_error
-          (Validate_errors.Manager.Missing_bls_proof
-             {kind = Manager_pk; source; public_key})
-    | Bls bls_public_key, Some _ ->
-        (* Compute the gas cost to encode the manager public key and
-           check the proof. *)
-        let gas_cost_for_sig_check =
-          let open Saturation_repr.Syntax in
-          let size = Bls.Public_key.size bls_public_key in
-          Operation_costs.serialization_cost size
-          + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo
-              Bls
-              size
-        in
-        let* (_ : Gas.Arith.fp) =
-          record_trace
-            Insufficient_gas_for_manager
-            (Gas.consume_from
-               (Gas.Arith.fp remaining_gas)
-               gas_cost_for_sig_check)
-        in
-        return_unit
-    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _proof ->
-        result_error
-          (Validate_errors.Manager.Unused_bls_proof
-             {kind = Manager_pk; source; public_key})
-    | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), None -> return_unit
 
   let check_update_consensus_key vi remaining_gas source
       (public_key : Signature.Public_key.t) proof
@@ -3337,11 +3302,14 @@ module Manager = struct
       contents
     in
     match operation with
-    | Reveal {public_key; proof} ->
-        let*? () = Contract.check_public_key public_key source in
-        let*? () =
-          check_bls_proof_for_manager_pk remaining_gas source public_key proof
-        in
+    | Reveal reveal ->
+        Authenticator.validate_reveal
+          vi.ctxt
+          remaining_gas
+          (tmp_to_implicit_hash source)
+          reveal
+    | Update_authenticator auth ->
+        let*? () = Authenticator.validate_update_authenticator auth in
         return_unit
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in
@@ -3498,28 +3466,19 @@ module Manager = struct
       (operation : _ Kind.manager operation) remaining_block_gas =
     let open Lwt_result_syntax in
     let contents_list = operation.protocol_data.contents in
-    let* batch_state, source_pk =
-      check_sanity_and_find_public_key vi contents_list
-    in
-    let signature_checking_gas_cost =
-      Operation_costs.check_signature_cost
-        (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key source_pk)
-        operation
+    let* batch_state, auth =
+      check_sanity_and_find_authenticator vi contents_list
     in
     let* gas_used =
       check_contents_list
         vi
         batch_state
         contents_list
-        ~consume_gas_for_sig_check:(Some signature_checking_gas_cost)
+        ~consume_gas_for_sig_check:(Some Authenticator.global_gas_limit)
         remaining_block_gas
     in
     let check_signature =
-      if check_signature then
-        [
-          (fun () ->
-            Operation.check_signature vi.ctxt source_pk vi.chain_id operation);
-        ]
+      if check_signature then [(fun () -> Authenticator.check auth operation)]
       else []
     in
     return (gas_used, check_signature)

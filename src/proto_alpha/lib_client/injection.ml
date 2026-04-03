@@ -335,8 +335,17 @@ let print_for_verbose_signing ppf ~watermark ~bytes ~branch ~contents =
       Data_encoding.Json.pp ppf json) ;
   pp_close_box ppf ()
 
+let wrap_signature ?auth ?key_name signature =
+  match auth with
+  | None | Some (Single_pk _) -> Signature_alone signature
+  | Some (Multiple_pks _) ->
+      let key_name =
+        Option.value key_name ~default:Authenticator.default_key_name
+      in
+      For_auth (Authenticator.encode_sig_multiple_pks ~key_name signature)
+
 let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
-    ?(verbose_signing = false) ?fee_parameter ?branch ?src_sk
+    ?(verbose_signing = false) ?fee_parameter ?branch ?src_sk ?auth ?key_name
     (contents : t contents_list) =
   let open Lwt_result_syntax in
   let* _chain_id, branch = get_branch cctxt ~chain ~block branch in
@@ -349,10 +358,56 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
     match src_sk with
     | None -> return_none
     | Some src_sk ->
-        let watermark =
+        let*! watermark =
+          let open Lwt_syntax in
           match contents with
-          (* TODO-TB sign attestation? *)
-          | _ -> Signature.Generic_operation
+          | Single
+              ( Preattestation _ | Attestation _ | Preattestations_aggregate _
+              | Attestations_aggregate _ ) ->
+              let* () =
+                cctxt#error
+                  "The client does not support the injection of consensus \
+                   operations."
+              in
+              exit 1
+          | Single
+              ( Failing_noop _ | Activate_account _ | Seed_nonce_revelation _
+              | Vdf_revelation _ | Double_consensus_operation_evidence _
+              | Double_baking_evidence _ | Dal_entrapment_evidence _ ) ->
+              (* These operations are not signed *)
+              let* () =
+                cctxt#error
+                  "Internal client error at %s: unexpected src_sk provided for \
+                   unsigned operation."
+                  __LOC__
+              in
+              exit 1
+          | Single (Proposals _ | Ballot _ | Drain_delegate _) ->
+              let* () =
+                if Option.is_some auth || Option.is_some key_name then
+                  let* () =
+                    cctxt#error
+                      "Internal client error at %s: unexpected authenticator \
+                       or key_name provided for non-manager operation."
+                      __LOC__
+                  in
+                  exit 1
+                else return_unit
+              in
+              return Signature.Generic_operation
+          | Single (Manager_operation _) | Cons (Manager_operation _, _) ->
+              let* () =
+                if Option.is_none auth then
+                  let* () =
+                    cctxt#error
+                      "Internal client error at %s: missing authenticator for \
+                       manager operation."
+                      __LOC__
+                  in
+                  exit 1
+                else return_unit
+              in
+              return Signature.Generic_operation
         in
         let*! () =
           if verbose_signing then
@@ -361,8 +416,41 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
               (print_for_verbose_signing ~watermark ~bytes ~branch ~contents)
           else Lwt.return_unit
         in
+        let* () =
+          (*TODO-PA tmp for testing*)
+          let* all_keys = Client_keys.get_keys cctxt in
+          let alias =
+            List.find_map
+              (fun (name, _pkh, _pk, sk_uri) ->
+                if src_sk = sk_uri then Some name else None)
+              all_keys
+            |> Option.value ~default:"<key not found in client>"
+          in
+          let*! () =
+            cctxt#message
+              "------------- signed with %s -------------"
+              (match auth with
+              | None | Some (Single_pk _) ->
+                  Format.sprintf "single key %S" alias
+              | Some (Multiple_pks _) ->
+                  Format.sprintf
+                    "key named %S (client alias %S)"
+                    (Option.value
+                       key_name
+                       ~default:Authenticator.default_key_name)
+                    alias)
+          in
+          return_unit
+        in
         let* signature = Client_keys.sign cctxt ~watermark src_sk bytes in
-        return_some signature
+        return_some (wrap_signature ?auth ?key_name signature)
+  in
+  let*! () =
+    (*TODO-PA tmp for testing*)
+    cctxt#message
+      "signature: %a"
+      (Format.pp_print_option Op_signature.pp)
+      signature
   in
   let op : _ Operation.t =
     {shell = {branch}; protocol_data = {contents; signature}}
@@ -439,7 +527,9 @@ let estimated_gas_single (type kind)
             | Transaction_to_sc_rollup_result {consumed_gas; _}
             | Transaction_to_zk_rollup_result {consumed_gas; _} )
         | Origination_result {consumed_gas; _}
-        | Reveal_result {consumed_gas}
+        | Old_reveal_result {consumed_gas}
+        | Tzx_reveal_result {consumed_gas}
+        | Update_authenticator_result {consumed_gas}
         | Delegation_result {consumed_gas; _}
         | Register_global_constant_result {consumed_gas; _}
         | Set_deposits_limit_result {consumed_gas}
@@ -519,9 +609,10 @@ let estimated_storage_single (type kind) ~origination_size
         | Sc_rollup_originate_result {size; _} -> Ok size
         | Zk_rollup_origination_result {storage_size; _} -> Ok storage_size
         | Transaction_result (Transaction_to_sc_rollup_result _)
-        | Reveal_result _ | Delegation_result _ | Set_deposits_limit_result _
-        | Increase_paid_storage_result _ | Dal_publish_commitment_result _
-        | Sc_rollup_add_messages_result _
+        | Old_reveal_result _ | Tzx_reveal_result _
+        | Update_authenticator_result _ | Delegation_result _
+        | Set_deposits_limit_result _ | Increase_paid_storage_result _
+        | Dal_publish_commitment_result _ | Sc_rollup_add_messages_result _
         (* The following Sc_rollup operations have zero storage cost because we
            consider them to be paid in the stake deposit.
 
@@ -600,7 +691,8 @@ let originated_contracts_single (type kind)
         | Transaction_result
             ( Transaction_to_sc_rollup_result _
             | Transaction_to_zk_rollup_result _ )
-        | Register_global_constant_result _ | Reveal_result _
+        | Register_global_constant_result _ | Old_reveal_result _
+        | Tzx_reveal_result _ | Update_authenticator_result _
         | Delegation_result _ | Set_deposits_limit_result _
         | Update_consensus_key_result _ | Increase_paid_storage_result _
         | Transfer_ticket_result _ | Dal_publish_commitment_result _
@@ -1146,7 +1238,7 @@ let tenderbake_adjust_confirmations (cctxt : #Client_context.full) =
 *)
 let inject_operation_internal (type kind) cctxt ~chain ~block ?confirmations
     ?(dry_run = false) ?(simulation = false) ?(force = false) ?successor_level
-    ?branch ?src_sk ?verbose_signing ?fee_parameter
+    ?branch ?src_sk ?auth ?key_name ?verbose_signing ?fee_parameter
     (contents : kind contents_list) =
   let open Lwt_result_syntax in
   let* _oph, op, result =
@@ -1161,6 +1253,8 @@ let inject_operation_internal (type kind) cctxt ~chain ~block ?confirmations
         ?verbose_signing
         ?branch
         ?src_sk
+        ?auth
+        ?key_name
         contents
   in
   let* () =
@@ -1573,11 +1667,11 @@ let rec build_contents : type kind.
         in
         return (Annotated_manager_operation.Cons_manager (op, rest))
 
-let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
-    ?confirmations ?dry_run ?verbose_signing ?simulation ?force ?safety_guard
-    ~source ~(src_pk : public_key) ~src_sk ~fee ~gas_limit ~storage_limit
-    ?counter ?(replace_by_fees = false) ~fee_parameter (type kind)
-    (operations : kind Annotated_manager_operation.annotated_list) :
+let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
+    ?branch ?confirmations ?dry_run ?verbose_signing ?simulation ?force
+    ?safety_guard ~source ?key_name ~src_pk:_ ~src_sk:_ ~fee ~gas_limit
+    ~storage_limit ?counter ?(replace_by_fees = false) ~fee_parameter
+    (type kind) (operations : kind Annotated_manager_operation.annotated_list) :
     (Operation_hash.t
     * packed_operation
     * kind Kind.manager contents_list
@@ -1598,44 +1692,113 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
         return counter
     | Some counter -> return counter
   in
-  let* key =
-    Plugin.Alpha_services.Contract.manager_key cctxt (chain, block) source
+  let* current_auth_opt =
+    Plugin.Alpha_services.Contract.authenticator cctxt (chain, block) source
   in
-  (* [has_reveal] assumes that a Reveal operation only appears as the first of a batch *)
-  let has_reveal : type kind.
-      kind Annotated_manager_operation.annotated_list -> bool = function
-    | Single_manager (Manager_info {operation = Reveal _; _}) -> true
-    | Cons_manager (Manager_info {operation = Reveal _; _}, _) -> true
-    | _ -> false
+  (* Assumes that a Reveal operation only appears as the first of a batch *)
+  let reveal_opt =
+    match operations with
+    | Single_manager (Manager_info {operation = Reveal reveal; _})
+    | Cons_manager (Manager_info {operation = Reveal reveal; _}, _) ->
+        Some reveal
+    | _ -> None
+  in
+  let* reveal_status, auth =
+    match (current_auth_opt, reveal_opt) with
+    | Some current_auth, None -> return (`Already_revealed, current_auth)
+    | Some _, Some _ ->
+        failwith
+          "The batch includes a reveal but the authenticator has already been \
+           revealed."
+    | None, Some reveal ->
+        let revealed_auth =
+          match reveal with
+          | Old_reveal {public_key; proof = _} -> Single_pk public_key
+          | Tzx_reveal {auth; vanity = _} -> auth
+        in
+        return (`Reveal_included, revealed_auth)
+    | None, None ->
+        let* _pkh, pk, _sk = Client_keys.get_key cctxt source in
+        return (`Should_add_reveal, Single_pk pk)
+  in
+  let* pk, sk =
+    match (auth, key_name) with
+    | Single_pk pk, None ->
+        let pkh = Signature.Public_key.hash pk in
+        let* _pkh, pk, sk = Client_keys.get_key cctxt pkh in
+        return (pk, sk)
+    | Single_pk _, Some key_name ->
+        let*! () =
+          cctxt#error
+            "Argument --key-name '%s' is not compatible with the source's \
+             single-key authenticator."
+            key_name
+        in
+        exit 1
+    | Multiple_pks keys, _ ->
+        let* pk =
+          match
+            List.assoc
+              ~equal:String.equal
+              (Option.value key_name ~default:Authenticator.default_key_name)
+              keys
+          with
+          | Some pk -> return pk
+          | None ->
+              let*! () =
+                match key_name with
+                | Some key_name ->
+                    cctxt#error
+                      "Source's authenticator has no key named '%s'."
+                      key_name
+                | None ->
+                    cctxt#error
+                      "No key name provided and source's authenticator has no \
+                       key named '%s'."
+                      Authenticator.default_key_name
+              in
+              exit 1
+        in
+        let pkh = Signature.Public_key.hash pk in
+        let* _pkh, pk, sk = Client_keys.get_key cctxt pkh in
+        return (pk, sk)
   in
   let signature_algo =
-    match src_pk with
+    match pk with
     | Ed25519 _ -> Signature.Ed25519
     | Secp256k1 _ -> Secp256k1
     | P256 _ -> P256
     | Bls _ -> Bls
     | Mldsa44 _ -> Mldsa44
   in
-  match key with
-  | None when not (has_reveal operations) -> (
+  match reveal_status with
+  | `Should_add_reveal -> (
       let* () =
         if not (Limit.is_unknown fee && Limit.is_unknown storage_limit) then
           reveal_error cctxt
         else return_unit
       in
-      let* proof =
-        match (src_pk : Signature.public_key) with
-        | Bls _ ->
-            let* proof = Client_keys.bls_prove_possession cctxt src_sk in
-            return_some proof
-        | _ -> return_none
+      let* reveal =
+        match tmp_to_implicit_hash source with
+        | Public_key_hash _ ->
+            let* proof =
+              match (pk : Signature.public_key) with
+              | Bls _ ->
+                  let* proof = Client_keys.bls_prove_possession cctxt sk in
+                  return_some proof
+              | _ -> return_none
+            in
+            return (Old_reveal {public_key = pk; proof})
+        | Saucisse _ ->
+            (*TODO-PA: handle new reveal*)
+            assert false
       in
       let reveal =
         prepare_manager_operation
           ~fee:Limit.unknown
           ~gas_limit:Limit.unknown
           ~storage_limit:Limit.unknown
-          (Reveal {public_key = src_pk; proof})
+          (Reveal reveal)
       in
       let*? reveal = Annotated_manager_operation.set_source source reveal in
       let*? reveal = Annotated_manager_operation.set_counter counter reveal in
@@ -1685,7 +1848,9 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           ?verbose_signing
           ?successor_level
           ?branch
-          ~src_sk
+          ~src_sk:sk
+          ~auth
+          ?key_name
           contents
       in
       match pack_contents_list op.protocol_data.contents result with
@@ -1693,9 +1858,15 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           let second_op, second_result = unpack_contents_list rest in
           return (oph, Operation.pack op, second_op, second_result)
       | _ -> assert false)
-  | Some _ when has_reveal operations ->
-      failwith "The manager key was previously revealed."
-  | _ ->
+  | `Already_revealed | `Reveal_included ->
+      let signature_algo =
+        match pk with
+        | Ed25519 _ -> Signature.Ed25519
+        | Secp256k1 _ -> Secp256k1
+        | P256 _ -> P256
+        | Bls _ -> Bls
+        | Mldsa44 _ -> Mldsa44
+      in
       let*? contents =
         build_contents counter operations source fee gas_limit storage_limit
       in
@@ -1735,7 +1906,9 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
           ~fee_parameter
           ?successor_level
           ?branch
-          ~src_sk
+          ~src_sk:sk
+          ~auth
+          ?key_name
           contents
       in
       return (oph, Operation.pack op, op.protocol_data.contents, result)

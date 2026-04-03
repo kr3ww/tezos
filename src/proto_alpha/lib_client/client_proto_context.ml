@@ -183,9 +183,9 @@ let build_transaction_operation ~amount ~parameters
 
 let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
-    ~source ~src_pk ~src_sk ~destination ?(entrypoint = Entrypoint.default)
-    ~parameters ~amount ?fee ?gas_limit ?safety_guard ?storage_limit ?counter
-    ~fee_parameter ?replace_by_fees () =
+    ~source ?key_name ~src_pk ~src_sk ~destination
+    ?(entrypoint = Entrypoint.default) ~parameters ~amount ?fee ?gas_limit
+    ?safety_guard ?storage_limit ?counter ~fee_parameter ?replace_by_fees () =
   let open Lwt_result_syntax in
   let contents =
     build_transaction_operation
@@ -217,6 +217,7 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
       ~storage_limit:(Limit.of_option storage_limit)
       ?counter
       ?replace_by_fees
+      ?key_name
       ~src_pk
       ~src_sk
       ~fee_parameter
@@ -229,7 +230,7 @@ let transfer_with_script (cctxt : #full) ~chain ~block ?confirmations ?dry_run
 
 let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?verbose_signing ?simulation ?(force = false) ?branch ?successor_level
-    ~source ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee
+    ~source ?key_name ~src_pk ~src_sk ~destination ?entrypoint ?arg ~amount ?fee
     ?gas_limit ?safety_guard ?storage_limit ?counter ~fee_parameter
     ?replace_by_fees () =
   let open Lwt_result_syntax in
@@ -246,6 +247,7 @@ let transfer (cctxt : #full) ~chain ~block ?confirmations ?dry_run
     ?branch
     ?successor_level
     ~source
+    ?key_name
     ~src_pk
     ~src_sk
     ~destination
@@ -271,7 +273,7 @@ let build_reveal_operation cctxt ?fee ?gas_limit ?storage_limit ~src_sk
         return_some proof
     | _ -> return_none
   in
-  let operation = Reveal {public_key; proof} in
+  let operation = Reveal (Old_reveal {public_key; proof}) in
   Injection.prepare_manager_operation
     ~fee:(Limit.of_option fee)
     ~gas_limit:(Limit.of_option gas_limit)
@@ -297,6 +299,47 @@ let reveal cctxt ~chain ~block ?confirmations ?dry_run ?verbose_signing ?branch
       ?verbose_signing
       ?branch
       ~source
+      ~fee:(Limit.of_option fee)
+      ~gas_limit:Limit.unknown
+      ~storage_limit:Limit.unknown
+      ~src_pk
+      ~src_sk
+      ~fee_parameter
+      contents
+  in
+  match Apply_results.pack_contents_list op result with
+  | Apply_results.Single_and_result ((Manager_operation _ as op), result) ->
+      return (oph, op, result)
+
+let build_update_authenticator_operation ?fee ?gas_limit ?storage_limit auth =
+  let operation = Update_authenticator auth in
+  Injection.prepare_manager_operation
+    ~fee:(Limit.of_option fee)
+    ~gas_limit:(Limit.of_option gas_limit)
+    ~storage_limit:(Limit.of_option storage_limit)
+    operation
+
+let update_authenticator cctxt ~chain ~block ?confirmations ?dry_run
+    ?verbose_signing ?branch ~source ?key_name ~src_pk ~src_sk ?fee
+    ~fee_parameter auth =
+  let open Lwt_result_syntax in
+  let contents =
+    let operation_content =
+      build_update_authenticator_operation ?fee ~storage_limit:Z.zero auth
+    in
+    Annotated_manager_operation.Single_manager operation_content
+  in
+  let* oph, _, op, result =
+    Injection.inject_manager_operation
+      cctxt
+      ~chain
+      ~block
+      ?confirmations
+      ?dry_run
+      ?verbose_signing
+      ?branch
+      ~source
+      ?key_name
       ~fee:(Limit.of_option fee)
       ~gas_limit:Limit.unknown
       ~storage_limit:Limit.unknown

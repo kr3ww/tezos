@@ -297,6 +297,45 @@ type public_key_hash = Signature.Public_key_hash.t
 
 type signature = Signature.t
 
+type implicit_hash = Implicit_hash.t
+
+let tmp_to_implicit_hash pkh = Implicit_hash.of_pkh pkh
+
+let tmp_of_implicit_hash = Implicit_hash.tmp_to_pkh
+
+type authenticator = Authenticator_repr.t =
+  | Single_pk of public_key
+  | Multiple_pks of (string * public_key) list
+
+module Internal_for_authenticator = struct
+  let find_authenticator ctxt address =
+    Storage.Contract.Authenticator.find
+      ctxt
+      (Contract_repr.Implicit (tmp_of_implicit_hash address))
+
+  let init_authenticator ctxt address auth =
+    Storage.Contract.Authenticator.init
+      ctxt
+      (Contract_repr.Implicit (tmp_of_implicit_hash address))
+      auth
+
+  let add_authenticator ctxt address auth =
+    Storage.Contract.Authenticator.add
+      ctxt
+      (Contract_repr.Implicit (tmp_of_implicit_hash address))
+      auth
+
+  let find_key ctxt address =
+    Storage.Contract.Manager.find
+      ctxt
+      (Contract_repr.Implicit (tmp_of_implicit_hash address))
+
+  let remove_key ctxt address =
+    Storage.Contract.Manager.remove
+      ctxt
+      (Contract_repr.Implicit (tmp_of_implicit_hash address))
+end
+
 module Voting_period = struct
   include Voting_period_repr
   include Voting_period_storage

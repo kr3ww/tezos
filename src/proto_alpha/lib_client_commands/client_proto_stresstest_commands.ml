@@ -499,7 +499,9 @@ let inject_contents (cctxt : Protocol_client_context.full) branch sk contents =
       ({branch}, Contents_list contents)
   in
   let signature =
-    Some (Signature.sign ~watermark:Signature.Generic_operation sk bytes)
+    Some
+      (Signature_alone
+         (Signature.sign ~watermark:Signature.Generic_operation sk bytes))
   in
   let op : _ Operation.t =
     {shell = {branch}; protocol_data = {contents; signature}}
@@ -585,7 +587,8 @@ let inject_transfer (cctxt : Protocol_client_context.full) parameters state
             counter = reveal_counter;
             gas_limit = cost_of_manager_operation;
             storage_limit = Z.zero;
-            operation = Reveal {public_key = transfer.src.pk; proof};
+            operation =
+              Reveal (Old_reveal {public_key = transfer.src.pk; proof});
           }
       in
       let manager_op =

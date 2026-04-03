@@ -168,12 +168,13 @@ module Proto_client = struct
   let operation_size_overhead =
     let dummy_operation =
       Reveal
-        {
-          public_key =
-            Signature.Public_key.of_b58check_exn
-              "edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav";
-          proof = None;
-        }
+        (Old_reveal
+           {
+             public_key =
+               Signature.Public_key.of_b58check_exn
+                 "edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav";
+             proof = None;
+           })
     in
     let dummy_contents =
       Manager_operation
@@ -386,6 +387,7 @@ module Proto_client = struct
         in
         return {operations_statuses; unsigned_operation}
 
+  (*TODO-PA: handle case when source's authenticator is not Single_pk*)
   let sign_operation cctxt src_sk
       ((shell, Contents_list contents) as unsigned_op) =
     let open Lwt_result_syntax in
@@ -405,7 +407,9 @@ module Proto_client = struct
     let op : packed_operation =
       {
         shell;
-        protocol_data = Operation_data {contents; signature = Some signature};
+        protocol_data =
+          Operation_data
+            {contents; signature = Some (Signature_alone signature)};
       }
     in
     Data_encoding.Binary.to_bytes_exn Operation.encoding op

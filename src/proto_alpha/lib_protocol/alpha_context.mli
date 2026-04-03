@@ -66,6 +66,32 @@ type public_key_hash = Signature.Public_key_hash.t
 
 type signature = Signature.t
 
+type implicit_hash = Implicit_hash.t
+
+val tmp_to_implicit_hash : public_key_hash -> implicit_hash
+
+val tmp_of_implicit_hash : implicit_hash -> public_key_hash
+
+type authenticator = Authenticator_repr.t =
+  | Single_pk of public_key
+  | Multiple_pks of (string * public_key) list
+
+module Internal_for_authenticator : sig
+  val find_authenticator :
+    context -> implicit_hash -> authenticator option tzresult Lwt.t
+
+  val init_authenticator :
+    context -> implicit_hash -> authenticator -> context tzresult Lwt.t
+
+  val add_authenticator :
+    context -> implicit_hash -> authenticator -> context Lwt.t
+
+  val find_key :
+    context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
+
+  val remove_key : context -> implicit_hash -> context Lwt.t
+end
+
 (** This module re-exports definitions from {!Slot_repr}. *)
 module Slot : sig
   type t
@@ -4941,6 +4967,8 @@ module Kind : sig
 
   type reveal = Reveal_kind
 
+  type update_authenticator = Update_authenticator_kind
+
   type transaction = Transaction_kind
 
   type origination = Origination_kind
@@ -4990,6 +5018,7 @@ module Kind : sig
 
   type 'a manager =
     | Reveal_manager_kind : reveal manager
+    | Update_authenticator_manager_kind : update_authenticator manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
     | Delegation_manager_kind : delegation manager
@@ -5046,6 +5075,18 @@ val pp_consensus_content : Format.formatter -> consensus_content -> unit
 
 type dal_content = {attestations : Dal.Attestations.t}
 
+type reveal =
+  | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
+  | Tzx_reveal of {auth : authenticator; vanity : bytes}
+
+type op_signature = Signature_alone of signature | For_auth of string
+
+module Op_signature : sig
+  include Compare.S with type t = op_signature
+
+  val pp : Format.formatter -> t -> unit
+end
+
 type 'kind operation = {
   shell : Operation.shell_header;
   protocol_data : 'kind protocol_data;
@@ -5053,7 +5094,7 @@ type 'kind operation = {
 
 and 'kind protocol_data = {
   contents : 'kind contents_list;
-  signature : signature option;
+  signature : op_signature option;
 }
 
 and _ contents_list =
@@ -5143,11 +5184,10 @@ and _ contents =
       -> 'kind Kind.manager contents
 
 and _ manager_operation =
-  | Reveal : {
-      public_key : Signature.Public_key.t;
-      proof : Bls.t option;
-    }
-      -> Kind.reveal manager_operation
+  | Reveal : reveal -> Kind.reveal manager_operation
+  | Update_authenticator :
+      Authenticator_repr.t
+      -> Kind.update_authenticator manager_operation
   | Transaction : {
       amount : Tez.t;
       parameters : Script.lazy_expr;
@@ -5344,6 +5384,9 @@ module Operation : sig
   val check_signature :
     context -> public_key -> Chain_id.t -> _ operation -> unit tzresult
 
+  val check_manager_op_signature :
+    public_key -> 'kind Kind.manager operation -> signature -> unit tzresult
+
   val pack : 'kind operation -> packed_operation
 
   val compare :
@@ -5398,7 +5441,11 @@ module Operation : sig
 
     val failing_noop_case : Kind.failing_noop case
 
-    val reveal_case : Kind.reveal Kind.manager case
+    val old_reveal_case : Kind.reveal Kind.manager case
+
+    val tzx_reveal_case : Kind.reveal Kind.manager case
+
+    val update_authenticator_case : Kind.update_authenticator Kind.manager case
 
     val transaction_case : Kind.transaction Kind.manager case
 
@@ -5461,7 +5508,11 @@ module Operation : sig
           }
             -> 'kind case
 
-      val reveal_case : Kind.reveal case
+      val old_reveal_case : Kind.reveal case
+
+      val tzx_reveal_case : Kind.reveal case
+
+      val update_authenticator_case : Kind.update_authenticator case
 
       val transaction_case : Kind.transaction case
 

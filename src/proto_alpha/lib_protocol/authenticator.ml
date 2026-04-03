@@ -1,0 +1,377 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* Copyright (c) 2026 Nomadic Labs, <contact@nomadic-labs.com>               *)
+(*                                                                           *)
+(*****************************************************************************)
+
+open Alpha_context
+include Authenticator_repr
+
+(** Retrieves the authenticator of a user contract.
+
+    Returns [None] if the contract doesn't exist, or has no
+    authenticator because it has not been revealed.
+
+    Currently used in [authenticator] RPC. *)
+let find ctxt address =
+  let open Lwt_result_syntax in
+  let* auth_opt = Internal_for_authenticator.find_authenticator ctxt address in
+  match auth_opt with
+  | Some auth -> return_some auth
+  | None -> (
+      let* key_opt = Internal_for_authenticator.find_key ctxt address in
+      match key_opt with
+      | None | Some (Hash _) -> return_none
+      | Some (Public_key pk) -> return_some (Single_pk pk))
+
+let get_for_validate ctxt address reveal_opt =
+  let open Lwt_result_syntax in
+  match reveal_opt with
+  | Some (Old_reveal {public_key; proof = _}) -> return (Single_pk public_key)
+  | Some (Tzx_reveal {auth; vanity = _}) -> return auth
+  | None -> (
+      let* auth_opt =
+        Internal_for_authenticator.find_authenticator ctxt address
+      in
+      match auth_opt with
+      | Some auth -> return auth
+      | None ->
+          let* pk =
+            Contract.get_manager_key ctxt (tmp_of_implicit_hash address)
+          in
+          return (Single_pk pk))
+
+let gas_cost_for_bls_proof bls_pk =
+  let open Saturation_repr.Syntax in
+  let size = Bls.Public_key.size bls_pk in
+  Operation_costs.serialization_cost size
+  + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo Bls size
+
+let check_bls_proof_for_manager_pk remaining_gas source
+    (public_key : Signature.Public_key.t) proof =
+  let open Result_syntax in
+  let open Validate_errors.Manager in
+  match (public_key, proof) with
+  | Bls _bls_public_key, None ->
+      tzfail (Missing_bls_proof {kind = Manager_pk; source; public_key})
+  | Bls bls_public_key, Some proof ->
+      (* Compute the gas cost to encode the manager public key and
+           check the proof. *)
+      let* (_ : Gas.Arith.fp) =
+        record_trace
+          Insufficient_gas_for_manager
+          (Gas.consume_from
+             (Gas.Arith.fp remaining_gas)
+             (gas_cost_for_bls_proof bls_public_key))
+      in
+      let* () =
+        error_unless
+          (Signature.pop_verify bls_public_key (Bls.to_bytes proof))
+          (Validate_errors.Manager.Incorrect_bls_proof
+             {kind = Manager_pk; public_key; proof})
+      in
+      return_unit
+  | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _proof ->
+      tzfail (Unused_bls_proof {kind = Manager_pk; source; public_key})
+  | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), None -> return_unit
+
+(*TODO: move these errors to Validate_errors.Manager and register them*)
+type error +=
+  | Previously_revealed_key of Contract_repr.t
+  | Already_has_an_authenticator of Implicit_hash.t
+  | Inconsistent_storage of {
+      address : Implicit_hash.t;
+      storage_hash : Implicit_hash.t; (* should not be possible *)
+    }
+  | Old_reveal_with_tzx of Implicit_hash.t
+  | Tzx_reveal_with_pkh of Implicit_hash.t
+  | Inconsistent_old_reveal of {
+      public_key : Signature.Public_key.t;
+      expected_hash : Signature.Public_key_hash.t;
+      provided_hash : Signature.Public_key_hash.t;
+    }
+  | Inconsistent_tzx_reveal of {
+      address : Implicit_hash.t;
+      revealed_hash : Implicit_hash.t;
+      auth : authenticator;
+      vanity : bytes;
+    }
+
+(* Validation of a Reveal operation.
+
+   It's important to check that the storage doesn't have an
+   authenticator. Before, we could skip the storage check because the
+   consistency check of the hash would ensure that even if the pk is
+   already revealed, we are still using the right pk (which we got
+   from the reveal but they're the same) to check the signature so
+   fees could indeed be taken, then the reveal operation would fail
+   and become a no-op at application time. But now it's possible that
+   the key has been revealed and then replaced with an auth; if we
+   don't check the storage, we would take the fees for an operation
+   signed with the pk corresponding to the account address (if it's a
+   tzN) even though the pk has been overwritten by an auth.
+
+   We could presumably get away with not checking
+   [Storage.Contract.Manager], but might as well be thorough and avoid
+   issues with unexpected corner cases. *)
+let validate_reveal ctxt remaining_gas address reveal =
+  let open Lwt_result_syntax in
+  let contract = Contract_repr.Implicit (Implicit_hash.tmp_to_pkh address) in
+  let* () =
+    let* key_opt = Internal_for_authenticator.find_key ctxt address in
+    match key_opt with
+    | None ->
+        (* TODO: check that key is tzx? because for an unrevealed tzN
+           there should be a storage entry *)
+        return_unit
+    | Some (Public_key _) -> tzfail (Previously_revealed_key contract)
+    | Some (Hash hash) ->
+        let storage_hash = Implicit_hash.of_pkh hash in
+        let*? () =
+          error_unless
+            (Implicit_hash.equal storage_hash address)
+            (Inconsistent_storage {address; storage_hash})
+        in
+        return_unit
+  in
+  let* () =
+    let* auth_opt =
+      Internal_for_authenticator.find_authenticator ctxt address
+    in
+    let*? () =
+      error_unless
+        (Option.is_none auth_opt)
+        (Already_has_an_authenticator address)
+    in
+    return_unit
+  in
+  match (reveal, address) with
+  | Old_reveal _, Saucisse _ -> tzfail (Old_reveal_with_tzx address)
+  | Tzx_reveal _, Public_key_hash _ -> tzfail (Tzx_reveal_with_pkh address)
+  | Old_reveal {public_key; proof}, Public_key_hash pkh ->
+      let*? () = Contract_manager_storage.check_public_key public_key pkh in
+      let*? () =
+        check_bls_proof_for_manager_pk remaining_gas pkh public_key proof
+      in
+      return_unit
+  | Tzx_reveal {auth; vanity}, Saucisse _ ->
+      let revealed_hash =
+        Implicit_hash.of_saucisse (Authenticator_repr.hash auth ~vanity)
+      in
+      let*? () =
+        error_unless
+          (Implicit_hash.equal address revealed_hash)
+          (Inconsistent_tzx_reveal {address; revealed_hash; auth; vanity})
+      in
+      return_unit
+
+let apply_reveal ~ctxt ~ctxt_before_op address reveal =
+  let open Lwt_result_syntax in
+  let open Apply_results in
+  match reveal with
+  | Old_reveal {public_key; proof = _} ->
+      (* Note: made some assumptions that need to be discussed:
+         - Contract.must_be_allocated is no longer needed since pipelining
+         - BLS proof is checked during validation and not application *)
+
+      (* Consume gas for BLS proof check (the check itself has been done in validate) *)
+      let* ctxt =
+        match public_key with
+        | Bls bls_pk ->
+            let*? ctxt = Gas.consume ctxt (gas_cost_for_bls_proof bls_pk) in
+            return ctxt
+        | _ -> return ctxt
+      in
+      let* ctxt =
+        Contract.reveal_manager_key
+          ~check_consistency:false
+          ctxt
+          (tmp_of_implicit_hash address)
+          public_key
+      in
+      return
+        ( ctxt,
+          Old_reveal_result
+            {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
+          [] )
+  | Tzx_reveal {auth; vanity = _} ->
+      (* We use [init] rather than [add] to fail if the storage entry
+         already exists, because this should not be possible:
+         {!validate_reveal} should have failed. *)
+      let* ctxt =
+        Internal_for_authenticator.init_authenticator ctxt address auth
+      in
+      return
+        ( ctxt,
+          Tzx_reveal_result
+            {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
+          [] )
+
+let check_key_name_format (_key_name : string) =
+  (*TODO-PA: check that the name does not contain any forbidden
+  characters, is not too long, etc.*)
+  Result.return_unit
+
+let validate_update_authenticator auth =
+  let open Result_syntax in
+  match auth with
+  | Single_pk _ -> return_unit
+  | Multiple_pks keys ->
+      List.iter_e
+        (fun (key_name, (_pk : public_key)) -> check_key_name_format key_name)
+        keys
+
+let apply_update_authenticator ~ctxt ~ctxt_before_op address auth =
+  let open Lwt_result_syntax in
+  let*! ctxt = Internal_for_authenticator.remove_key ctxt address in
+  let*! ctxt = Internal_for_authenticator.add_authenticator ctxt address auth in
+  return
+    ( ctxt,
+      Apply_results.Update_authenticator_result
+        {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
+      [] )
+
+(* type input = {chain_id : Chain_id.t; signature : signature} *)
+
+(* let gas_cost auth op = *)
+(*   match auth with *)
+(*   | Single_pk pk -> *)
+(*       Operation_costs.check_signature_cost *)
+(*         (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key pk) *)
+(*         op *)
+
+(* TODO: make it a protocol constant with an appropriate value *)
+let global_gas_limit =
+  (* let module S = Saturation_repr in *)
+  (* let open S.Syntax in *)
+  (* let size = Constants_repr.max_operation_data_length in *)
+  (* let serialization_cost = Operation_costs.serialization_cost size in *)
+  (* let check_signature_cost = *)
+  (*   let open Michelson_v1_gas.Cost_of.Interpreter in *)
+  (*   S.max *)
+  (*     (check_signature_on_algo Ed25519 size) *)
+  (*     (S.max *)
+  (*        (check_signature_on_algo Secp256k1 size) *)
+  (*        (S.max *)
+  (*           (check_signature_on_algo P256 size) *)
+  (*           (S.max *)
+  (*              (check_signature_on_algo Bls size) *)
+  (*              (check_signature_on_algo Mldsa44 size)))) *)
+  (* in *)
+  (* Gas.atomic_step_cost (serialization_cost + check_signature_cost) *)
+  Gas.atomic_step_cost (Saturation_repr.safe_int 100)
+(* TODO: tmp for testing *)
+
+(*TODO-PA: move these errors to Validate_errors.Manager and register them*)
+type error +=
+  | Unexpected_signature_format of string
+  | No_key_with_name of {key_name : string}
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"authenticator.unexpected_signature_format"
+    ~title:"Unexpected signature encoding"
+    ~description:"The delegate has committed too many misbehaviours."
+    ~pp:(fun ppf msg ->
+      Format.fprintf ppf "Authenticator.Unexpected_signature_format: %s" msg)
+    (obj1 (req "message" (string Plain)))
+    (function Unexpected_signature_format msg -> Some msg | _ -> None)
+    (fun msg -> Unexpected_signature_format msg)
+
+(*TODO-PA: choose a separator that will not be usable in key names,
+  cannot appear in signature b58check, and does not cause issues with
+  any parsing e.g. JSON, comments...*)
+let separator = '.'
+
+let multiple_pks_prefix = "multiple_keys"
+
+let decode_sig_multiple_pks s =
+  let open Result_syntax in
+  match String.split_on_char separator s with
+  | [prefix; key_name; si_str] when String.equal prefix multiple_pks_prefix -> (
+      match Signature.of_b58check_opt si_str with
+      | Some si -> return (key_name, si)
+      | None ->
+          tzfail
+            (Unexpected_signature_format
+               (Format.sprintf "%s: si_str = %s" __LOC__ si_str)))
+  | _ ->
+      tzfail
+        (Unexpected_signature_format (Format.sprintf "%s: s = %s" __LOC__ s))
+
+let encode_sig_multiple_pks ~key_name si =
+  Format.sprintf
+    "%s%c%s%c%s"
+    multiple_pks_prefix
+    separator
+    key_name
+    separator
+    (Signature.to_b58check si)
+
+(* TODO: ensure that global constant gas_limit is not exceeded *)
+let check (type kind) ctxt chain_id auth (op : kind Kind.manager operation) =
+  let open Lwt_result_syntax in
+  let open Operation_repr in
+  let* op_signature =
+    match op.protocol_data.signature with
+    | None -> tzfail Missing_signature
+    | Some op_signature -> return op_signature
+  in
+  match (auth, op_signature) with
+  | Single_pk pk, Signature_alone signature ->
+      Operation.check_manager_op_signature pk op signature |> Lwt.return
+  | Single_pk _, For_auth _ ->
+      tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
+  | Multiple_pks keys, For_auth s ->
+      let*? key_name, signature = decode_sig_multiple_pks s in
+      let* pk =
+        match List.assoc ~equal:String.equal key_name keys with
+        | Some pk -> return pk
+        | None -> tzfail (No_key_with_name {key_name})
+      in
+      Operation.check_manager_op_signature pk op signature |> Lwt.return
+  | Multiple_pks _, Signature_alone _ ->
+      (*TODO-PA: or use "default" key?*)
+      tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
+  | Custom (script, script_ir), For_auth s ->
+      let open Script_interpreter in
+      let source =
+        match op.protocol_data.contents with
+        | Single (Manager_operation {source; _})
+        | Cons (Manager_operation {source; _}, _) ->
+            source
+      in
+      let step_constants =
+        let level =
+          (Level.current ctxt).level |> Raw_level.to_int32
+          |> Script_int.of_int32 |> Script_int.abs
+        in
+        {
+          sender = Contract (Implicit source);
+          payer = source;
+          self (*TODO dummy*);
+          amount = Tez.zero;
+          chain_id;
+          balance = Tez.zero;
+          now = Script_timestamp.now ctxt;
+          level;
+        }
+      in
+      let* {storage; _}, _ctxt =
+        Script_interpreter.execute
+          ~parameter (*TODO: wrap s into parameter*)
+          ctxt
+          ~cached_script:(Some script_ir)
+          Optimized
+          step_constants
+          ~script
+          ~entrypoint:Entrypoint.default
+          ~internal:true (*TODO:?*)
+      in
+      (*TODO: retrieve boolean from [storage]*)
+      TODO
+  | Custom _, Signature_alone _ ->
+      tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
