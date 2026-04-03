@@ -196,6 +196,7 @@ let job_docker_ci arch ?storage () =
     ?retry
     ~__POS__
     ~arch
+    ?cpu:(match arch with Amd64 -> Some Very_high | _ -> None)
     ?storage
     ~skip_docker_initialization:true
     ~stage:Stages.build

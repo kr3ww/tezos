@@ -504,6 +504,7 @@ val job_docker_authenticated :
   ?rules:Gitlab_ci.Types.job_rule list ->
   ?dependencies:dependencies ->
   ?image_dependencies:Image.t list ->
+  ?cpu:Runner.CPU.t ->
   ?arch:Runner.Arch.t ->
   ?storage:Runner.Storage.t ->
   ?tag:Runner.Tag.t ->
