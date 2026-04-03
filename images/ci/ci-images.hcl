@@ -123,7 +123,7 @@ target "release-page" {
 
 target "e2etest" {
   inherits   = ["_common"]
-  dockerfile = "images/ci/Dockerfile.e2etest"
+  dockerfile = "images/ci/Dockerfile.e2etest-reporoot"
   tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
   contexts   = {
     monitoring = "target:monitoring"
