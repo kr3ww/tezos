@@ -87,6 +87,7 @@ target "prebuild" {
   tags       = ["${REGISTRY}/alpine-prebuild:${TAG}"]
   args = {
      OPAM_VERSION="${OPAM_VERSION}"
+     OCAML_VERSION="${OCAML_VERSION}"
   }
   contexts   = {
     monitoring = "target:monitoring"
