@@ -2081,6 +2081,138 @@ let nds_database_get_hash_type =
   let output_types = Types.[NumType I32Type] |> Vector.of_list in
   Types.FuncType (input_types, output_types)
 
+(* -- NDS host function name and type constants ------------------------------ *)
+
+let nds_registry_resize_name = "nds_registry_resize"
+
+let nds_registry_resize_type =
+  let input_types = Types.[NumType I64Type] |> Vector.of_list in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_copy_name = "nds_registry_copy"
+
+let nds_registry_copy_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I64Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_move_name = "nds_registry_move"
+
+let nds_registry_move_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I64Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_clear_name = "nds_registry_clear"
+
+let nds_registry_clear_type =
+  let input_types = Types.[NumType I64Type] |> Vector.of_list in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_registry_get_hash_name = "nds_registry_get_hash"
+
+let nds_registry_get_hash_type =
+  let input_types =
+    Types.[NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_exists_name = "nds_store_exists"
+
+let nds_store_exists_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_read_name = "nds_store_read"
+
+let nds_store_read_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_write_name = "nds_store_write"
+
+let nds_store_write_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I64Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_set_name = "nds_store_set"
+
+let nds_store_set_type =
+  let input_types =
+    Types.
+      [
+        NumType I64Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I32Type;
+        NumType I32Type;
+      ]
+    |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_delete_name = "nds_store_delete"
+
+let nds_store_delete_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_store_value_size_name = "nds_store_value_size"
+
+let nds_store_value_size_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I64Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
+let nds_database_get_hash_name = "nds_database_get_hash"
+
+let nds_database_get_hash_type =
+  let input_types =
+    Types.[NumType I64Type; NumType I32Type; NumType I32Type] |> Vector.of_list
+  in
+  let output_types = Types.[NumType I32Type] |> Vector.of_list in
+  Types.FuncType (input_types, output_types)
+
 let lookup_opt ~version name =
   let v1_and_above ty name =
     match version with

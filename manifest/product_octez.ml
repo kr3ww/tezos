@@ -6002,6 +6002,19 @@ let _octez_scoru_wasm_benchmark_exe =
         octez_scoru_wasm_benchmark;
       ]
 
+let _octez_nds_benchmark_exe =
+  private_exe
+    "octez_nds_benchmark"
+    ~path:"src/lib_scoru_wasm/bench/nds"
+    ~opam:"octez-l2-libs"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_riscv_nds_memory;
+        mtime;
+        mtime_clock_os;
+      ]
+
 let _octez_scoru_wasm_tests =
   tezt
     [
@@ -6027,6 +6040,7 @@ let _octez_scoru_wasm_tests =
       "test_wasm_pvm_encodings";
       "test_wasm_pvm";
       "test_wasm_vm";
+      "test_nds_host_funcs";
     ]
     ~path:"src/lib_scoru_wasm/test"
     ~opam:"octez-l2-libs"
@@ -6043,6 +6057,8 @@ let _octez_scoru_wasm_tests =
         octez_scoru_wasm_helpers |> open_;
         octez_scoru_wasm_tests_helpers |> open_;
         octez_webassembly_interpreter_extra |> open_;
+        octez_riscv_nds_common;
+        octez_riscv_nds_memory;
       ]
     ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
 
