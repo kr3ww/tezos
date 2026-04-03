@@ -209,7 +209,7 @@ let job_docker_ci arch ?storage () =
       (*   "TRACE=true ./images/build-ci-images.sh %s runtime" *)
       (*   (Runner.Arch.show_uniform arch); *)
       sf
-        "docker buildx bake --set \"*.platform=linux/%s\" -f \
+        "docker buildx bake --push --set \"*.platform=linux/%s\" -f \
          images/ci/ci-images.hcl"
         (Runner.Arch.show_uniform arch);
       (* maybe simpler to have PLATFORM as a variable? *)

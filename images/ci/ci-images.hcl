@@ -35,7 +35,7 @@ variable "FOOBAR_ARG" { default = "" }
 
 target "_common" {
   context = "images/ci"
-  push = true
+  # push = true (doesn't work with docker-container driver)
   args = {
     # COMMON_ARG_A = COMMON_ARG_A
     # COMMON_ARG_B = COMMON_ARG_B

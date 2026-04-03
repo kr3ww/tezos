@@ -19,7 +19,7 @@ images.alpine-ci-all:amd64:
   script:
   - ./scripts/ci/docker_initialize.sh
   - docker buildx create --driver docker-container --use --name tezos
-  - docker buildx bake --set "*.platform=linux/amd64" -f images/ci/ci-images.hcl
+  - docker buildx bake --push --set "*.platform=linux/amd64" -f images/ci/ci-images.hcl
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
