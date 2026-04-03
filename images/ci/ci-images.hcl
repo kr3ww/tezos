@@ -126,8 +126,10 @@ target "e2etest" {
   dockerfile = "images/ci/Dockerfile.e2etest-reporoot"
   tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
   args = {
-     #OPAM_VERSION="${OPAM_VERSION}"
      OCAML_VERSION="${OCAML_VERSION}"
+     # Defined in the CI
+     NPM_REGISTRY_DOMAIN="${NPM_REGISTRY_DOMAIN}"
+     NPM_REGISTRY="${NPM_REGISTRY}"
   }
   contexts   = {
     monitoring = "target:monitoring"
