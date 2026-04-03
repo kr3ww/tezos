@@ -67,3 +67,33 @@ images.alpine-ci-all:amd64:
     CI_DOCKER_HUB: "false"
     REGISTRY: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos
     TAG: ${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-amd64
+
+images.alpine-ci-all:arm64:
+  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  stage: build
+  tags:
+  - gcp_arm64
+  dependencies: []
+  timeout: 90 minutes
+  before_script:
+  - SCRIPT_STEP_BEGIN=$(date +%s)
+  - . ./scripts/ci/datadog_send_job_info.sh
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
+  script:
+  - ./scripts/ci/docker_initialize.sh
+  - docker buildx create --driver docker-container --use --name tezos
+  - docker buildx bake --push --set "*.platform=linux/arm64" -f images/ci/ci-images.hcl
+  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
+  after_script:
+  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
+  services:
+  - docker:${DOCKER_VERSION}-dind
+  variables:
+    DOCKER_VERSION: 24.0.7
+    CI_DOCKER_HUB: "false"
+    REGISTRY: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos
+    TAG: ${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-arm64
+  retry:
+    max: 1
+    when:
+    - runner_system_failure
