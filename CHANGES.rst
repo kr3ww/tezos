@@ -101,6 +101,10 @@ Baker
   feature, and has had no effects since the Paris protocol has been
   voted in.
 
+- **Baker/Nonces**: Optimize nonce revelation worker to skip loading nonces from
+  disk when the revelation threshold has already passed, avoiding unnecessary
+  file I/O operations.
+
 Accuser
 -------
 

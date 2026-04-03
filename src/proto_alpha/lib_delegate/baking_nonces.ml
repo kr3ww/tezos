@@ -321,7 +321,7 @@ let try_migrate_legacy_nonces state =
     Nonces that are not relevant can be dropped.
 *)
 let partition_unrevealed_nonces {cctxt; chain; _} nonces
-    (current_level : Level.t) proto_nonce_revelation_threshold =
+    (current_level : Level.t) =
   let open Lwt_result_syntax in
   match Cycle.pred current_level.cycle with
   | None ->
@@ -335,12 +335,9 @@ let partition_unrevealed_nonces {cctxt; chain; _} nonces
         (fun _hash nonce_data (nonces_to_reveal, live) ->
           let {nonce_hash; cycle; level; nonce_state; _} = nonce_data in
           match cycle with
-          | cycle
-            when Cycle.(cycle = previous_cycle)
-                 && current_level.cycle_position
-                    < proto_nonce_revelation_threshold -> (
-              (* Only process nonces produced in the previous cycle and where
-                 nonce_revelation_threshold has not passed. See [Nonce_storage.check_unrevealed]
+          | cycle when Cycle.(cycle = previous_cycle) -> (
+              (* Only process nonces produced in the previous cycle.
+                 See [Nonce_storage.check_unrevealed]
               *)
               let+ nonce_info =
                 (Node_rpc.get_nonce
@@ -381,8 +378,7 @@ let partition_unrevealed_nonces {cctxt; chain; _} nonces
                  cycle. *)
               return (nonces_to_reveal, add live nonce_data)
           | _ ->
-              (* Nonces that are not part of current or previous cycle or where cycle position has
-                 passed `nonce_revelation_threshold` can be dropped. *)
+              (* Nonces that are not part of current or previous cycle can be dropped. *)
               return (nonces_to_reveal, live))
         nonces
         (empty, empty)
@@ -552,78 +548,93 @@ let reveal_potential_nonces state (new_proposal : Baking_state_types.proposal) =
     (* improve concurrency *)
     () [@profiler.record_f {verbosity = Info} "waiting lock"] ;
     cctxt#with_lock @@ fun () ->
-    let*! nonces =
-      (load
-         cctxt
-         ~stateful_location
-       [@profiler.record_s {verbosity = Info} "load nonce file"])
+    let* current_level =
+      Node_rpc.current_level cctxt ~chain ~block:(`Head 0) ()
     in
-    match nonces with
-    | Error err ->
-        let*! () = Events.(emit cannot_read_nonces err) in
-        return_unit
-    | Ok nonces -> (
-        let* current_level =
-          Node_rpc.current_level cctxt ~chain ~block:(`Head 0) ()
-        in
-        let*! partitioned_nonces =
-          (partition_unrevealed_nonces
-             state
-             nonces
-             current_level
-             state.constants.parametric.nonce_revelation_threshold
-           [@profiler.record_s {verbosity = Info} "partition unrevealed nonces"])
-        in
-        match partitioned_nonces with
-        | Error err ->
-            let*! () = Events.(emit cannot_retrieve_unrevealed_nonces err) in
-            return_unit
-        | Ok (nonces_to_reveal, live_nonces) -> (
-            if Nonce_hash.Map.is_empty nonces_to_reveal then return_unit
-            else
-              let prepared_nonces =
-                Nonce_hash.Map.fold
-                  (fun _ {level; nonce; _} acc -> (level, nonce) :: acc)
-                  nonces_to_reveal
-                  []
-              in
-              let*! result =
-                (inject_seed_nonce_revelation
-                   cctxt
-                   ~chain
-                   ~block
-                   ~branch
-                   prepared_nonces
-                 [@profiler.record_s
-                   {verbosity = Info} "inject seed nonce revelation"])
-              in
-              match result with
-              | Error err ->
-                  let*! () = Events.(emit cannot_inject_nonces err) in
-                  return_unit
-              | Ok () ->
-                  let updated_nonces =
-                    let nonce_with_new_states =
-                      Nonce_hash.Map.map
-                        (fun nonce_data ->
-                          {
-                            nonce_data with
-                            nonce_state = Revealed current_level.level;
-                          })
-                        nonces_to_reveal
-                    in
-                    Nonce_hash.Map.fold
-                      (fun hash nonce acc -> Nonce_hash.Map.add hash nonce acc)
-                      nonce_with_new_states
-                      live_nonces
-                  in
-                  (save
+    if
+      current_level.cycle_position
+      >= state.constants.parametric.nonce_revelation_threshold
+    then
+      let*! () =
+        Events.(
+          emit
+            skipping_nonce_load_past_threshold
+            ( current_level.cycle_position,
+              state.constants.parametric.nonce_revelation_threshold ))
+      in
+      return_unit
+    else
+      let*! () = Events.(emit loading_nonces current_level.cycle_position) in
+      let*! nonces =
+        (load
+           cctxt
+           ~stateful_location
+         [@profiler.record_s {verbosity = Info} "load nonce file"])
+      in
+      match nonces with
+      | Error err ->
+          let*! () = Events.(emit cannot_read_nonces err) in
+          return_unit
+      | Ok nonces -> (
+          let*! partitioned_nonces =
+            (partition_unrevealed_nonces
+               state
+               nonces
+               current_level
+             [@profiler.record_s
+               {verbosity = Info} "partition unrevealed nonces"])
+          in
+          match partitioned_nonces with
+          | Error err ->
+              let*! () = Events.(emit cannot_retrieve_unrevealed_nonces err) in
+              return_unit
+          | Ok (nonces_to_reveal, live_nonces) -> (
+              if Nonce_hash.Map.is_empty nonces_to_reveal then return_unit
+              else
+                let prepared_nonces =
+                  Nonce_hash.Map.fold
+                    (fun _ {level; nonce; _} acc -> (level, nonce) :: acc)
+                    nonces_to_reveal
+                    []
+                in
+                let*! result =
+                  (inject_seed_nonce_revelation
                      cctxt
-                     ~legacy_location
-                     ~stateful_location
-                     ~orphaned_location
-                     updated_nonces
-                   [@profiler.record_s {verbosity = Info} "save nonces"]))))
+                     ~chain
+                     ~block
+                     ~branch
+                     prepared_nonces
+                   [@profiler.record_s
+                     {verbosity = Info} "inject seed nonce revelation"])
+                in
+                match result with
+                | Error err ->
+                    let*! () = Events.(emit cannot_inject_nonces err) in
+                    return_unit
+                | Ok () ->
+                    let updated_nonces =
+                      let nonce_with_new_states =
+                        Nonce_hash.Map.map
+                          (fun nonce_data ->
+                            {
+                              nonce_data with
+                              nonce_state = Revealed current_level.level;
+                            })
+                          nonces_to_reveal
+                      in
+                      Nonce_hash.Map.fold
+                        (fun hash nonce acc ->
+                          Nonce_hash.Map.add hash nonce acc)
+                        nonce_with_new_states
+                        live_nonces
+                    in
+                    (save
+                       cctxt
+                       ~legacy_location
+                       ~stateful_location
+                       ~orphaned_location
+                       updated_nonces
+                     [@profiler.record_s {verbosity = Info} "save nonces"]))))
   else
     (* this failure is used to update [last_seen_level] if this function has
        been successful *)
