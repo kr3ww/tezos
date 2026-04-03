@@ -206,8 +206,10 @@ let job_docker_ci arch ?storage () =
       (*   "TRACE=true ./images/build-ci-images.sh %s runtime" *)
       (*   (Runner.Arch.show_uniform arch); *)
       sf
-        "docker buildx bake --platform \"linux/%s\" -f images/ci/ci-images.hcl"
+        "docker buildx bake --set \"*.platform=linux/%s\" -f \
+         images/ci/ci-images.hcl"
         (Runner.Arch.show_uniform arch);
+      (* maybe simpler to have PLATFORM as a variable? *)
     ]
 
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.
