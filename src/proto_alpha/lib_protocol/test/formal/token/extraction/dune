@@ -1,0 +1,11 @@
+(library
+ (name token_model_shims)
+ (wrapped false)
+ (modules token_model_shims))
+
+(library
+ (name token_model)
+ (wrapped false)
+ (modules TokenTypes)
+ (libraries token_model_shims)
+ (flags (:standard -w -26-33-39 -open Token_model_shims)))

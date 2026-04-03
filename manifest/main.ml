@@ -83,6 +83,11 @@ let exclude filename =
   | "src" :: "dune" :: _ -> true
   (* [manifest/dune] serves for ocaml-lsp to handle the manifest. *)
   | "manifest" :: "dune" :: _ -> true
+  (* Hand-written dune files for formal specifications (Rocq proofs and
+     PBT extraction): not released on opam and not managed by the manifest. *)
+  | "src" :: maybe_proto :: "lib_protocol" :: "test" :: "formal" :: _
+    when is_proto_ maybe_proto ->
+      true
   | _ -> false
 
 let () =

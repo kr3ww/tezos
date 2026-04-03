@@ -1,0 +1,4 @@
+(executable
+ (name test_token_spec)
+ (modules test_token_spec)
+ (libraries token_model token_model_shims qcheck-core qcheck-core.runner))

@@ -1,0 +1,7 @@
+-R theories TokenSpec
+
+theories/TokenTypes.v
+theories/TokenProofs.v
+theories/TokenSemantics.v
+theories/TokenConsistency.v
+theories/TokenExtraction.v
