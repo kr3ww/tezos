@@ -130,7 +130,7 @@ target "e2etest" {
     build = "target:build"
   }
 }
-
+# ARGS OCAML_VERSION NPM_REGISTRY_DOMAIN, NPM_REGISTRY (e2etest), OCAML_IMAGE, BUILD_IMAGE (build)
 
 # target "bar" {
 #   inherits   = ["_common"]
@@ -149,7 +149,7 @@ target "e2etest" {
 # ---------------------------------------------------------------------------
 
 group "default" {
-  targets = ["runtime", "monitoring", "prebuild", "build", "release-page", "test", "e2etest"]
+  targets = ["runtime", "monitoring", "prebuild", "build", "release-page", "test"]
 }
 
 
