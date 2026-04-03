@@ -381,7 +381,8 @@ images.alpine-ci-all:amd64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - ./scripts/ci/docker_initialize.sh
-  - TRACE=true ./images/build-ci-images.sh amd64 runtime
+  - docker buildx create --driver docker-container --use --name tezos
+  - docker buildx bake --platform "linux/amd64" -f images/ci/ci-images.hcl
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -390,7 +391,6 @@ images.alpine-ci-all:amd64:
   variables:
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
-    GCLOUD_VERSION: 543.0.0
 
 select_tezts:
   image: ${ci_image_name}/prebuild:${ci_image_tag}

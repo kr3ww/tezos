@@ -175,15 +175,14 @@ end
 let enable_rpm_images = false
 
 let job_docker_ci arch ?storage () =
-  let variables = Some [("GCLOUD_VERSION", "543.0.0")] in
+  (*let variables = Some [("GCLOUD_VERSION", "543.0.0")] in*)
   let retry =
     match arch with
     | Runner.Arch.Amd64 -> None
     (* We're currently seeing flakiness in the arm64 jobs *)
     | Arm64 -> Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
   in
-  job_docker_authenticated
-    ?variables
+  job_docker_authenticated (* ?variables *)
     ?retry
     ~__POS__
     ~arch
@@ -195,11 +194,19 @@ let job_docker_ci arch ?storage () =
     ~description:
       ("Build internal CI images for " ^ Runner.Arch.show_uniform arch)
     ~ci_docker_hub:false
-      (* TODO docker_initialize.sh present in distro base jobs. how? maybe not needed to add it here?*)
+    (* NB: we don't need it *)
+    (* TODO docker_initialize.sh present in distro base jobs. how? maybe not needed to add it here? *)
     [
       "./scripts/ci/docker_initialize.sh";
+      "docker buildx create --driver docker-container --use --name tezos";
+      (* TODO add warning *)
+      (* {|docker buildx create --driver docker-container --use --name tezos || echo "Warning: Docker builder instance already exists"|};*)
+      (* sf "docker buildx build --push --platform \"linux/%s\" ci-images.hcl" (Runner.Arch.show_uniform arch) ;  *)
+      (* sf *)
+      (*   "TRACE=true ./images/build-ci-images.sh %s runtime" *)
+      (*   (Runner.Arch.show_uniform arch); *)
       sf
-        "TRACE=true ./images/build-ci-images.sh %s runtime"
+        "docker buildx bake --platform \"linux/%s\" -f images/ci/ci-images.hcl"
         (Runner.Arch.show_uniform arch);
     ]
 
