@@ -3,7 +3,9 @@
 # ---------------------------------------------------------------------------
 
 variable "PLATFORM" { default = "linux/amd64,linux/arm64" }
-variable "REGISTRY" { default = "registry.example.com/tezos" }
+#variable GCP_REGISTRY = { default = "" }
+variable "REGISTRY" { default = "" }
+#${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos/" }
 variable "TAG" { default = "latest" }
 # TODO remove from versions.sh
 variable "ALPINE_VERSION" { default = "3.20" }

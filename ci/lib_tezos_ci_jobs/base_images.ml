@@ -175,14 +175,17 @@ end
 let enable_rpm_images = false
 
 let job_docker_ci arch ?storage () =
-  (*let variables = Some [("GCLOUD_VERSION", "543.0.0")] in*)
+  let variables =
+    Some [("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos")]
+  in
   let retry =
     match arch with
     | Runner.Arch.Amd64 -> None
     (* We're currently seeing flakiness in the arm64 jobs *)
     | Arm64 -> Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
   in
-  job_docker_authenticated (* ?variables *)
+  job_docker_authenticated
+    ?variables
     ?retry
     ~__POS__
     ~arch
