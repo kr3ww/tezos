@@ -24,7 +24,9 @@ impl OriginationNonce {
 
     /// Generate the KT1 address for a contract originated by the public key hash given in
     /// parameter
-    pub fn generate_kt1(&mut self) -> ContractKt1Hash {
+    pub fn generate_kt1(
+        &mut self,
+    ) -> Result<ContractKt1Hash, mir::interpreter::ContractAddressError> {
         // First we increment the nonce
         self.index += 1;
         mir::interpreter::compute_contract_address(&self.operation, self.index)
