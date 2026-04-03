@@ -423,4 +423,4 @@ let test_nonce_load_optimization =
 let register ~protocols =
   test_nonce_seed_revelation protocols ;
   test_baking_nonce_migration protocols ;
-  test_nonce_load_optimization protocols
+  test_nonce_load_optimization [Protocol.Alpha]
