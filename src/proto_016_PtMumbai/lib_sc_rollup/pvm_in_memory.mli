@@ -29,9 +29,6 @@ module type S =
   Sc_rollup.PVM.S
     with type context = Tezos_context_memory.Context_binary.t
      and type state = Tezos_context_memory.Context_binary.tree
-     and type proof =
-      Tezos_context_memory.Context_binary.Proof.tree
-      Tezos_context_memory.Context_binary.Proof.t
 
 (** [Arith]: Arith PVM with an in memory context {!Tezos_context_memory}. *)
 module Arith : S

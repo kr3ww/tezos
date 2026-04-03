@@ -26,6 +26,16 @@
 module Wasm = Tezos_webassembly_interpreter
 open Wasm_pvm_state.Internal_state
 
+(** [create_nds_ref] holds the factory function for creating a fresh NDS
+    backend. It is set by the concrete wiring layer (e.g.
+    [Tezos_scoru_wasm_fast]) so that [lib_scoru_wasm] does not depend
+    on [octez-riscv-nds]. *)
+let create_nds_ref : (unit -> Nds.t) ref =
+  ref (fun () ->
+      Stdlib.failwith
+        "Wasm_vm.create_nds_ref: NDS backend not registered. The fast \
+         execution layer must call Wasm_vm.create_nds_ref := ... at startup.")
+
 let version_for_protocol : Pvm_input_kind.protocol -> Wasm_pvm_state.version =
   function
   | Nairobi -> V1
@@ -92,9 +102,8 @@ let has_upgrade_error_flag durable =
 
 let get_wasm_version {storage; _} =
   let open Lwt_syntax in
-  let* cbv =
-    Durable.find_value_exn (durable_of storage) Constants.version_key
-  in
+  let durable = durable_of storage in
+  let* cbv = Durable.find_value_exn durable Constants.version_key in
   let+ bytes = Tezos_lazy_containers.Chunked_byte_vector.to_bytes cbv in
   Data_encoding.Binary.of_bytes_exn Wasm_pvm_state.version_encoding bytes
 
@@ -517,7 +526,7 @@ let compute_step_with_host_functions ~wasm_entrypoint ~version ~stack_size_limit
     {
       pvm_state with
       tick_state;
-      storage = update_durable storage durable;
+      storage = update_durable pvm_state.storage durable;
       current_tick;
       last_top_level_call;
       reboot_counter;
@@ -533,7 +542,11 @@ let compute_step ~wasm_entrypoint pvm_state =
     ~wasm_entrypoint
     ~version
     ~stack_size_limit
-    (Host_funcs.registry ~version ~write_debug:Noop)
+    (Host_funcs.registry
+       ~version
+       ~write_debug:Noop
+       ~storage:pvm_state.storage
+       ())
     pvm_state
 
 let compute_step_with_debug ~wasm_entrypoint ~write_debug pvm_state =
@@ -543,7 +556,7 @@ let compute_step_with_debug ~wasm_entrypoint ~write_debug pvm_state =
     ~wasm_entrypoint
     ~version
     ~stack_size_limit:(stack_size_limit version)
-    (Host_funcs.registry ~version ~write_debug)
+    (Host_funcs.registry ~version ~write_debug ~storage:pvm_state.storage ())
     pvm_state
 
 let input_request pvm_state =
@@ -619,7 +632,9 @@ let compute_step_many_until ~wasm_entrypoint ?(max_steps = 1L)
   assert (max_steps > 0L) ;
   let* version = get_wasm_version pvm_state in
   let stack_size_limit = stack_size_limit version in
-  let host_function_registry = Host_funcs.registry ~version ~write_debug in
+  let host_function_registry =
+    Host_funcs.registry ~version ~write_debug ~storage:pvm_state.storage ()
+  in
   let compute_step_with_reveal =
     match reveal_builtins with
     | Some reveal_builtins -> (
@@ -720,24 +735,30 @@ let update_output_buffer pvm_state level =
   else Wasm.Output_buffer.initialize_outbox output_buffer level
 
 let apply_migration version pvm_state =
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   match version with
   | Wasm_pvm_state.VExperimental -> (
-      let write_nds_flag durable =
-        Durable.write_value_exn
-          ~edit_readonly:true
-          durable
-          Constants.nds_activated_key
-          0L
-          ""
-      in
       match pvm_state.storage with
-      | Irmin_only _ ->
-          Lwt.fail
-            (invalid_arg
-               "VExperimental migration requires NDS backend (Dual storage)")
+      | Irmin_only {durable} ->
+          let nds = !create_nds_ref () in
+          let*! durable =
+            Durable.write_value_exn
+              ~edit_readonly:true
+              durable
+              Constants.nds_activated_key
+              0L
+              ""
+          in
+          return {pvm_state with storage = Dual {durable; nds}}
       | Dual {durable; nds} ->
-          let* durable = write_nds_flag durable in
+          let*! durable =
+            Durable.write_value_exn
+              ~edit_readonly:true
+              durable
+              Constants.nds_activated_key
+              0L
+              ""
+          in
           return {pvm_state with storage = Dual {durable; nds}})
   | V5 | V6 -> return pvm_state
   | V4 ->
@@ -797,7 +818,19 @@ let set_input_step input_info message pvm_state =
               }
             in
             let* pvm_state =
-              apply_migration (version_for_protocol proto) pvm_state
+              let+ result =
+                apply_migration (version_for_protocol proto) pvm_state
+              in
+              match result with
+              | Ok pvm_state -> pvm_state
+              | Error _ ->
+                  {
+                    pvm_state with
+                    tick_state =
+                      Stuck
+                        (Wasm_pvm_errors.invalid_state
+                           "Migration failed during protocol upgrade");
+                  }
             in
             return ~pvm_state Collect
         | Internal Start_of_level ->

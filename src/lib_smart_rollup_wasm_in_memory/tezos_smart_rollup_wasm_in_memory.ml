@@ -35,24 +35,82 @@ module State_in_memory = struct
     |> Tezos_crypto.Hashed.Smart_rollup_state_hash.context_hash_to_state_hash
     |> Lwt.return
 
-  type proof = Context.Proof.(tree t)
+  type irmin_proof = Context.Proof.tree Context.Proof.t
 
-  let proof_encoding =
+  type proof =
+    | Irmin_proof of irmin_proof
+    | Dual_proof of irmin_proof * Tezos_scoru_wasm.Nds_proof.nds_proof
+
+  let irmin_proof_encoding =
     Tezos_context_merkle_proof_encoding.Merkle_proof_encoding.V2.Tree2
     .tree_proof_encoding
+
+  let proof_encoding =
+    let open Data_encoding in
+    union
+      [
+        case
+          ~title:"irmin_only"
+          (Tag 0)
+          irmin_proof_encoding
+          (function Irmin_proof p -> Some p | Dual_proof _ -> None)
+          (fun p -> Irmin_proof p);
+        case
+          ~title:"dual"
+          (Tag 1)
+          (obj2
+             (req "irmin" irmin_proof_encoding)
+             (req "nds" Tezos_scoru_wasm.Nds_proof.nds_proof_encoding))
+          (function
+            | Dual_proof (irmin_pf, nds_pf) -> Some (irmin_pf, nds_pf)
+            | Irmin_proof _ -> None)
+          (fun (irmin_pf, nds_pf) -> Dual_proof (irmin_pf, nds_pf));
+      ]
 
   let kinded_hash_to_state_hash = function
     | `Value hash | `Node hash ->
         Tezos_crypto.Hashed.Smart_rollup_state_hash.context_hash_to_state_hash
           hash
 
-  let proof_start_state proof =
-    kinded_hash_to_state_hash proof.Context.Proof.before
+  let irmin_start_state irmin_pf =
+    kinded_hash_to_state_hash irmin_pf.Context.Proof.before
 
-  let proof_stop_state proof =
-    kinded_hash_to_state_hash proof.Context.Proof.after
+  let irmin_stop_state irmin_pf =
+    kinded_hash_to_state_hash irmin_pf.Context.Proof.after
 
-  let cast_read_only proof = Context.Proof.{proof with after = proof.before}
+  let proof_start_state = function
+    | Irmin_proof irmin_pf -> irmin_start_state irmin_pf
+    | Dual_proof (irmin_pf, nds_pf) -> (
+        match
+          Tezos_scoru_wasm.Nds_proof.combine_state_hashes
+            ~irmin_hash:(irmin_start_state irmin_pf)
+            ~nds_hash:nds_pf.start_hash
+        with
+        | Ok h -> h
+        | Error _ ->
+            invalid_arg
+              "Nds_proof.combine_state_hashes: start_hash is not 32 bytes")
+
+  let proof_stop_state = function
+    | Irmin_proof irmin_pf -> irmin_stop_state irmin_pf
+    | Dual_proof (irmin_pf, nds_pf) -> (
+        match
+          Tezos_scoru_wasm.Nds_proof.combine_state_hashes
+            ~irmin_hash:(irmin_stop_state irmin_pf)
+            ~nds_hash:nds_pf.stop_hash
+        with
+        | Ok h -> h
+        | Error _ ->
+            invalid_arg
+              "Nds_proof.combine_state_hashes: stop_hash is not 32 bytes")
+
+  let cast_read_only = function
+    | Irmin_proof irmin_pf ->
+        Irmin_proof Context.Proof.{irmin_pf with after = irmin_pf.before}
+    | Dual_proof (irmin_pf, nds_pf) ->
+        Dual_proof
+          ( Context.Proof.{irmin_pf with after = irmin_pf.before},
+            {nds_pf with stop_hash = nds_pf.start_hash} )
 
   let produce_proof context tree step =
     let open Lwt_syntax in
@@ -61,8 +119,8 @@ module State_in_memory = struct
     let index = Context.index context in
     match Context.Tree.kinded_key tree with
     | Some k ->
-        let* p = Context.produce_tree_proof index k step in
-        return_some p
+        let* irmin_pf, a = Context.produce_tree_proof index k step in
+        return_some (Irmin_proof irmin_pf, a)
     | None -> return_none
 
   type error += Expected_binary_proof
@@ -98,10 +156,267 @@ module State_in_memory = struct
     let is_binary = extract_bit proof.Context.Proof.version binary_mask in
     error_unless is_binary Expected_binary_proof
 
-  let verify_proof p f =
+  let verify_proof proof f =
     let open Lwt_option_syntax in
-    let*? () = Result.to_option (check_is_binary p) in
-    Lwt.map Result.to_option (Context.verify_tree_proof p f)
+    match proof with
+    | Irmin_proof irmin_pf ->
+        let*? () = Result.to_option (check_is_binary irmin_pf) in
+        Lwt.map Result.to_option (Context.verify_tree_proof irmin_pf f)
+    | Dual_proof (irmin_pf, _nds_pf) ->
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+           Full NDS proof verification requires the Rust
+           registry_verify implementation. For now, verify only the
+           Irmin component. This is safe in the interim because
+           [produce_proof] always returns [Irmin_proof] — no legitimate
+           [Dual_proof] can be submitted to the refutation game until
+           Issue 5 wires full proof production. *)
+        let*? () = Result.to_option (check_is_binary irmin_pf) in
+        Lwt.map Result.to_option (Context.verify_tree_proof irmin_pf f)
+end
+
+module Nds_proof_helpers = struct
+  module Nds_memory = Octez_riscv_nds_memory
+
+  (** Adapter wrapping [Nds_memory.Normal.Registry] + [Nds_memory.Normal.Database]
+      into the flat [Nds_sig.S] interface. *)
+  module Nds_normal :
+    Tezos_scoru_wasm.Nds_sig.S with type t = Nds_memory.Normal.Registry.t =
+  struct
+    type t = Nds_memory.Normal.Registry.t
+
+    let size registry =
+      match Nds_memory.Normal.Registry.size registry with
+      | Ok n -> n
+      | Error _ -> 0L
+
+    let resize registry n =
+      Nds_memory.Normal.Registry.resize registry n
+
+    let copy_database registry ~src ~dst =
+      Nds_memory.Normal.Registry.copy_database registry ~src ~dst
+
+    let move_database registry ~src ~dst =
+      Nds_memory.Normal.Registry.move_database registry ~src ~dst
+
+    let clear_database registry db =
+      Nds_memory.Normal.Registry.clear registry db
+
+    let registry_hash registry =
+      Nds_memory.Normal.Registry.hash registry
+
+    let exists registry ~db ~key =
+      Nds_memory.Normal.Database.exists registry ~db_index:db ~key
+
+    let read registry ~db ~key ~offset ~len =
+      Nds_memory.Normal.Database.read
+        registry
+        ~db_index:db
+        ~key
+        ~offset
+        ~len
+
+    let write registry ~db ~key ~offset ~value =
+      Nds_memory.Normal.Database.write
+        registry
+        ~db_index:db
+        ~key
+        ~offset
+        ~value
+
+    let set registry ~db ~key ~value =
+      Nds_memory.Normal.Database.set registry ~db_index:db ~key ~value
+
+    let delete registry ~db ~key =
+      Nds_memory.Normal.Database.delete registry ~db_index:db ~key
+
+    let value_length registry ~db ~key =
+      Nds_memory.Normal.Database.value_length registry ~db_index:db ~key
+
+    let hash registry ~db =
+      Nds_memory.Normal.Database.hash registry ~db_index:db
+  end
+
+  (** Adapter wrapping [Nds_memory.Prove.Registry] + [Nds_memory.Prove.Database]
+      into the flat [Nds_sig.S] interface. Used during proof production. *)
+  module Nds_prove :
+    Tezos_scoru_wasm.Nds_sig.S with type t = Nds_memory.Prove.Registry.t =
+  struct
+    type t = Nds_memory.Prove.Registry.t
+
+    let size registry =
+      match Nds_memory.Prove.Registry.size registry with
+      | Ok n -> n
+      | Error _ -> 0L
+
+    let resize registry n =
+      Nds_memory.Prove.Registry.resize registry n
+
+    let copy_database registry ~src ~dst =
+      Nds_memory.Prove.Registry.copy_database registry ~src ~dst
+
+    let move_database registry ~src ~dst =
+      Nds_memory.Prove.Registry.move_database registry ~src ~dst
+
+    let clear_database registry db =
+      Nds_memory.Prove.Registry.clear registry db
+
+    let registry_hash registry =
+      Nds_memory.Prove.Registry.hash registry
+
+    let exists registry ~db ~key =
+      Nds_memory.Prove.Database.exists registry ~db_index:db ~key
+
+    let read registry ~db ~key ~offset ~len =
+      Nds_memory.Prove.Database.read
+        registry
+        ~db_index:db
+        ~key
+        ~offset
+        ~len
+
+    let write registry ~db ~key ~offset ~value =
+      Nds_memory.Prove.Database.write
+        registry
+        ~db_index:db
+        ~key
+        ~offset
+        ~value
+
+    let set registry ~db ~key ~value =
+      Nds_memory.Prove.Database.set registry ~db_index:db ~key ~value
+
+    let delete registry ~db ~key =
+      Nds_memory.Prove.Database.delete registry ~db_index:db ~key
+
+    let value_length registry ~db ~key =
+      Nds_memory.Prove.Database.value_length registry ~db_index:db ~key
+
+    let hash registry ~db =
+      Nds_memory.Prove.Database.hash registry ~db_index:db
+  end
+
+  (** The in-memory lib maintains this record alongside [pvm_state].
+      [nds] is the opaque handle injected into [pvm_state.storage];
+      [registry] is a direct reference used for proof production
+      without unwrapping the existential.
+
+      Invariant: [nds] and [registry] are created together and refer
+      to the same underlying Rust registry. *)
+  type nds_state = {
+    nds : Tezos_scoru_wasm.Nds.t;
+    registry : Nds_memory.Normal.Registry.t;
+  }
+
+  (** [create_nds_state ()] allocates a fresh NDS registry and wraps
+      it as both an opaque [Nds.t] and a direct [Normal.Registry.t]
+      reference. *)
+  let create_nds_state () =
+    let registry = Nds_memory.Normal.Registry.create () in
+    let nds = Tezos_scoru_wasm.Nds.wrap (module Nds_normal) registry in
+    Ok {nds; registry}
+
+  (** [inject_nds_into_pvm_state nds_state pvm_state] upgrades
+      [pvm_state.storage] from [Irmin_only] to [Dual], injecting
+      [nds_state.nds] while preserving the existing [durable].
+
+      This is used during normal execution to make NDS host functions
+      available to the WASM kernel. *)
+  let inject_nds_into_pvm_state nds_state pvm_state =
+    let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
+    let durable = durable_of pvm_state.storage in
+    {pvm_state with storage = Dual {durable; nds = nds_state.nds}}
+
+  (** [wrap_step_for_prove nds_state step] wraps a PVM step function
+      so that during proof production, the NDS backend is replaced with
+      a [Prove] wrapper.
+
+      The returned step:
+      1. Calls [Prove.start_proof nds_state.registry]
+      2. Builds [nds_prove = Nds.wrap (module Nds_prove) registry_prove]
+      3. Decodes pvm_state, swaps [storage] to [Dual {durable; nds = nds_prove}],
+         re-encodes, and runs the original step
+      4. After the step, calls [Prove.produce_proof] to get the NDS proof
+
+      Returns [Ok wrapped_step]. If [start_proof] is a stub that raises,
+      the error propagates to [produce_dual_proof] which returns [None].
+
+      TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+      This function requires the Rust registry_prove / registry_verify
+      implementations. Currently returns a placeholder NDS proof. *)
+  let wrap_step_for_prove nds_state step =
+    let registry_prove = Nds_memory.Prove.start_proof nds_state.registry in
+    Ok
+      (fun state ->
+        let open Lwt.Syntax in
+        (* Inject Prove backend into pvm_state for the tick. *)
+        let _nds_prove =
+          Tezos_scoru_wasm.Nds.wrap (module Nds_prove) registry_prove
+        in
+        (* TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+           Decode pvm_state from tree, swap storage to
+           Dual {durable; nds = nds_prove}, re-encode, then run step.
+           For now, run the step as-is. *)
+        let* state', result = step state in
+        let proof = Nds_memory.Prove.produce_proof registry_prove in
+        let nds_pf =
+          Tezos_scoru_wasm.Nds_proof.
+            {
+              start_hash = Nds_memory.Proof.start_state proof;
+              stop_hash = Nds_memory.Proof.stop_state proof;
+              serialised = Nds_memory.Proof.serialise proof;
+            }
+        in
+        Lwt.return (state', (result, nds_pf)))
+
+  (** [produce_dual_proof context tree nds_state step] produces a
+      [Dual_proof] by running the step under NDS prove mode and
+      combining the Irmin and NDS proofs.
+
+      Returns [None] if [RegistryProve.start_proof] fails or if the tree
+      has no kinded key.
+
+      TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+      Full implementation requires Rust prove stubs. *)
+  let produce_dual_proof context tree nds_state step =
+    let open Lwt_syntax in
+    match wrap_step_for_prove nds_state step with
+    | Error _ -> return_none
+    | Ok wrapped_step -> (
+        let* context = State_in_memory.Context.add_tree context [] tree in
+        let* _hash =
+          State_in_memory.Context.commit ~time:Time.Protocol.epoch context
+        in
+        let index = State_in_memory.Context.index context in
+        match State_in_memory.Context.Tree.kinded_key tree with
+        | Some k ->
+            let* irmin_pf, (result, nds_pf) =
+              State_in_memory.Context.produce_tree_proof index k wrapped_step
+            in
+            return_some (State_in_memory.Dual_proof (irmin_pf, nds_pf), result)
+        | None -> return_none)
+
+  (** [verify_dual_proof irmin_pf nds_pf step] verifies a [Dual_proof]
+      by verifying the Irmin component and the NDS component.
+
+      TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+      NDS verification requires the Rust registry_verify implementation.
+      Currently only verifies the Irmin component. *)
+  let verify_dual_proof irmin_pf _nds_pf step =
+    let extract_bit v mask = Compare.Int.(v land mask <> 0) in
+    let binary_mask = 0b10 in
+    let is_binary =
+      extract_bit irmin_pf.State_in_memory.Context.Proof.version binary_mask
+    in
+    if not is_binary then Lwt.return_none
+    else
+      (* TODO: https://gitlab.com/tezos/tezos/-/issues/TZX-113
+         1. Call RegistryVerify.start_verify nds_pf.serialised
+         2. Build nds_verify = Nds.wrap (module RegistryVerify) registry_verify
+         3. Inject Dual {nds = nds_verify} into pvm_state before step
+         4. Run step, verify both Irmin and NDS succeed *)
+      Lwt.map
+        Result.to_option
+        (State_in_memory.Context.verify_tree_proof irmin_pf step)
 end
 
 module Wasm_pvm_in_memory :

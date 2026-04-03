@@ -39,18 +39,19 @@ val lookup_opt :
   Tezos_webassembly_interpreter.Ast.name ->
   Tezos_webassembly_interpreter.Instance.extern option
 
-(** [registry ~version ~write_debug] returns the host functions
-    registry for the expected PVM [version], with the expected
-    implementation for [write_debug].
+(** [registry ~version ~write_debug ?storage ()] returns the host functions
+    registry for the expected PVM [version], with the expected implementation
+    for [write_debug], and closing the NDS host functions over [storage].
 
-    NDS host functions (registered for [VExperimental]) use
-    [Host_func (Sel_nds, ...)] and receive the [nds] field of
-    {!Host_funcs.eval_storage} threaded through [Eval.step].  When the
-    NDS handle is [Empty], all NDS host functions return
-    [Nds_unavailable]. *)
+    For versions below [VExperimental], [storage] is ignored. For
+    [VExperimental], [storage] determines whether NDS host functions dispatch
+    to [Nds.t] or return [Nds_unavailable]. When [storage] is [None] (the
+    default), all NDS host functions return [Nds_unavailable]. *)
 val registry :
   version:Wasm_pvm_state.version ->
   write_debug:Builtins.write_debug ->
+  ?storage:Wasm_pvm_state.Internal_state.pvm_storage ->
+  unit ->
   Tezos_webassembly_interpreter.Host_funcs.registry
 
 (** [nds_of_pvm_storage storage] extracts the [New_durable_storage.t]
@@ -404,9 +405,10 @@ module Tick_model : sig
 
   (** {2 NDS backend tick costs}
 
-      TODO L2-1164:
       Placeholder values for NDS backend access. To be replaced with
-      benchmarked values before production activation. *)
+      benchmarked values before production activation.
+
+      TODO https://gitlab.com/tezos/tezos/-/issues/TZX-114 *)
 
   (** [nds_access] is the tick cost of one NDS backend call through the
       Rust FFI. Placeholder: 1 tick. *)

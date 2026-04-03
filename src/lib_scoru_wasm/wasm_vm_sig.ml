@@ -95,7 +95,8 @@ module type Generic = sig
 
         Note: This function only transforms the in-memory state. It does not
         persist the version to the durable storage. *)
-    val apply_migration : Wasm_pvm_state.version -> state -> state Lwt.t
+    val apply_migration :
+      Wasm_pvm_state.version -> state -> state tzresult Lwt.t
   end
 end
 

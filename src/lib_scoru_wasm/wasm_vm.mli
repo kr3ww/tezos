@@ -25,6 +25,11 @@
 
 open Wasm_pvm_state.Internal_state
 
+(** [create_nds_ref] holds the factory function for creating a fresh NDS
+    backend. Must be set by the concrete wiring layer (e.g.
+    [Tezos_scoru_wasm_fast]) before any [VExperimental] migration runs. *)
+val create_nds_ref : (unit -> Nds.t) ref
+
 include Wasm_vm_sig.S
 
 (** [eval_has_finished tick_state] returns [true] if the evaluation phase has
