@@ -82,3 +82,17 @@ Forbidden types
 Note that in both view input (type ``'arg``) and view output (type
 ``'return``), the following types are forbidden: ``ticket``,
 ``operation``, ``big_map`` and ``sapling_state``.
+
+Forbidden instructions
+----------------------
+
+Since views are read-only and cannot emit operations, the following
+instructions are forbidden directly inside view bodies:
+
+- ``TRANSFER_TOKENS``
+- ``SET_DELEGATE``
+- ``CREATE_CONTRACT``
+
+These instructions are however allowed inside **lambdas** defined within
+views, because such lambdas can be returned to the caller and executed
+outside the view context.

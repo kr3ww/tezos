@@ -172,7 +172,7 @@ pub enum TcError {
     NonSeqViewInstrs(String),
     /// Side-effectful instruction used directly in a view body.
     /// Allowed in lambdas within views (they can be returned and executed elsewhere).
-    /// See https://octez.tezos.com/docs/active/views.html
+    /// See https://octez.tezos.com/docs/active/views.html#forbidden-instructions
     #[error("{0} is forbidden in view context")]
     ForbiddenInView(Prim),
 }
@@ -9052,7 +9052,7 @@ mod typecheck_tests {
     }
 
     // -- View restriction tests (L2-1049) --
-    // Ref: https://octez.tezos.com/docs/active/views.html
+    // Ref: https://octez.tezos.com/docs/active/views.html#forbidden-instructions
 
     fn typecheck_script_with_view(view_body: &str) -> Result<(), TcError> {
         let src = format!(
