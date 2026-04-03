@@ -42,7 +42,7 @@ proofs** (no unfinished obligations). The proved properties include:
 
 **Conservation** (token accounting integrity):
 - `ledger_sum(ledger) + tickets = total_supply` is preserved by every
-  operation across all 11 transitions.
+  operation across all 15 transitions.
 
 **Non-negativity** (no negative balances or state):
 - All balances, total_supply, pool_tez, frozen buckets, finalizable,
@@ -77,10 +77,11 @@ proofs** (no unfinished obligations). The proved properties include:
 ### Trust base
 
 The entire development is **fully axiom-free**. Running `Print Assumptions`
-on all key theorems (`clst_is_fa2_1_compliant`,
+on all 8 key theorems (`clst_is_fa2_1_compliant`,
 `full_transfer_preserves_conservation`, `spec_is_inhabited`,
-`fa2_1_is_inhabited`) returns "Closed under the global context" in every
-case, meaning no axioms are required transitively.
+`fa2_1_is_inhabited`, plus delegate-op identity theorems and
+`import_ticket_from_implicit` equivalence) returns "Closed under the
+global context" in every case, meaning no axioms are required transitively.
 
 `cycle_length_pos : cycle_length > 0` is declared in `Celestez.v` as a
 parameter constraint (the cycle length is a positive natural), but it is
@@ -104,13 +105,13 @@ arithmetic shims (`clst_model_shims.ml`).
 ### Property-Based Testing
 
 QCheck property-based tests exercise the extracted model with thousands
-of random operation sequences. The test suite includes **32 tests**:
+of random operation sequences. The test suite includes **34 tests**:
 
 - **6 Level 1 tests** (`test_clst_model.ml`): Conservation, non-negativity,
   deposit scenarios, transfer supply preservation, redeem error behavior,
   and transfer commutativity.
 
-- **26 full-model tests** (`test_clst_full_model.ml`): Organized in 7 groups:
+- **28 full-model tests** (`test_clst_full_model.ml`): Organized in 8 groups:
   - **A. Core invariants** (3 tests): Conservation, non-negativity,
     zero-supply floor.
   - **B. Transition specifics** (5 tests): Reward, slash (pool + frozen
@@ -125,6 +126,9 @@ of random operation sequences. The test suite includes **32 tests**:
     infinite operator can transfer, unapproved sender is rejected.
   - **G. Tickets** (4 tests): Export decreases ledger/increases tickets,
     import is the reverse, export+import round-trip, ticket conservation.
+  - **H. Delegate no-ops and import_ticket_from_implicit** (2 tests):
+    register/update/unregister delegate leave token state byte-identical;
+    import_ticket_from_implicit produces the same result as import_ticket.
 
 ### Dual-Mode Architecture (BACKEND Functor)
 
@@ -159,6 +163,15 @@ doesn't just verify "the model preserves conservation" but also "the
 model and implementation agree on the resulting state." This eliminates
 the need for separate conformance tests.
 
+**Workspace separation note**: The `formal/` directory is a standalone
+dune workspace running under OCaml 4.14.2 (the `rocq` opam switch). The
+proto_alpha implementation runs under OCaml 5.3.0 and cannot be linked
+into the `formal/` workspace. For this reason, `Impl_backend` and the 7
+scenario conformance tests (`test_clst_conformance.ml`) live in
+`test/integration/` instead of `formal/clst/test/`. The `BACKEND` /
+`Make_product` functor machinery in `formal/` remains available for a
+future unified workspace.
+
 ## Assurance Chain
 
 ```
@@ -189,7 +202,8 @@ Each arrow is verified:
 - Refinement is proved in Rocq (machine-checked).
 - FA2.1 compliance is proved in Rocq (machine-checked).
 - Extraction is Rocq's trusted extraction mechanism.
-- Conformance is checked by PBT at runtime (26,000+ test cases per property).
+- Conformance is checked by PBT at runtime (28,000+ test cases per property)
+  and by 7 deterministic scenario tests in `test_clst_conformance.ml`.
 
 ## Limitations
 

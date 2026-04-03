@@ -15,7 +15,8 @@
     D. Lifecycle and integration (roundtrip, full lifecycle, slash+frozen, supply drain)
     E. Edge cases (rounding, large values)
     F. Allowance and operator mechanics
-    G. Ticket round-trip *)
+    G. Ticket round-trip
+    H. Delegate no-ops and ImportTicketFromImplicit *)
 
 open Clst_full_adapter
 
@@ -78,6 +79,13 @@ let gen_full_op =
         let* to_ = gen_sender in
         let* amount = gen_amount in
         return (FOpImportTicket { to_ ; amount }) ) ;
+      ( 1, return FOpRegisterDelegate ) ;
+      ( 1, return FOpUpdateDelegateParameters ) ;
+      ( 1, return FOpUnregisterDelegate ) ;
+      ( 1,
+        let* to_ = gen_sender in
+        let* amount = gen_amount in
+        return (FOpImportTicketFromImplicit { to_ ; amount }) ) ;
     ]
 
 let gen_full_op_sequence =
@@ -1180,6 +1188,96 @@ module Make_tests (B : BACKEND) = struct
         in
         true)
 
+  (* ================================================================= *)
+  (* H. Delegate no-ops and ImportTicketFromImplicit                   *)
+  (* ================================================================= *)
+
+  (** H1: Delegate ops (register/update/unregister) are no-ops: state unchanged. *)
+  let test_delegate_noop =
+    QCheck.Test.make
+      ~count:5_000
+      ~name:"[full] H1: delegate ops are no-ops: state unchanged"
+      (QCheck.make gen_full_op_sequence)
+      (fun ops ->
+        let _final =
+          List.fold_left
+            (fun st op ->
+              match op with
+              | FOpRegisterDelegate
+              | FOpUpdateDelegateParameters
+              | FOpUnregisterDelegate -> (
+                match B.apply st op with
+                | Some st' ->
+                  let snap_before = B.snapshot st in
+                  let snap_after = B.snapshot st' in
+                  if not (full_snapshots_equal snap_before snap_after) then
+                    QCheck.Test.fail_reportf
+                      "H1: delegate op %a changed state unexpectedly:@.before: %a@.after: %a"
+                      pp_full_op op pp_full_snapshot snap_before
+                      pp_full_snapshot snap_after ;
+                  st'
+                | None ->
+                  QCheck.Test.fail_reportf
+                    "H1: delegate op %a returned None unexpectedly" pp_full_op op)
+              | _ -> (
+                match B.apply st op with
+                | Some st' -> st'
+                | None -> st))
+            B.empty ops
+        in
+        true)
+
+  (** H2: import_ticket_from_implicit behaves identically to import_ticket. *)
+  let test_import_ticket_from_implicit =
+    QCheck.Test.make
+      ~count:5_000
+      ~name:"[full] H2: import_ticket_from_implicit behaves as import_ticket"
+      (QCheck.make
+         (let open QCheck.Gen in
+         let* deposit_amt = map Int64.of_int (int_range 1 1_000_000) in
+         let* export_amt = map Int64.of_int (int_range 1 500_000) in
+         let* import_amt = map Int64.of_int (int_range 1 250_000) in
+         return (deposit_amt, export_amt, import_amt)))
+      (fun (deposit_amt, export_amt, import_amt) ->
+        let st =
+          B.apply B.empty (FOpDeposit { sender = 0 ; amount = deposit_amt })
+          |> Option.get
+        in
+        let snap0 = B.snapshot st in
+        if snap_get_balance 0 snap0 < export_amt || export_amt < import_amt
+        then true
+        else
+          let st =
+            match B.apply st (FOpExportTicket { sender = 0 ; from_ = 0 ;
+                                                amount = export_amt }) with
+            | Some st' -> st'
+            | None -> st
+          in
+          let snap_before = B.snapshot st in
+          if snap_before.tickets < import_amt then true
+          else begin
+            (* Apply import_ticket and import_ticket_from_implicit to the same
+               pre-state; results should be identical. *)
+            let snap_it =
+              match B.apply st (FOpImportTicket { to_ = 1 ;
+                                                  amount = import_amt }) with
+              | Some st' -> B.snapshot st'
+              | None -> snap_before
+            in
+            let snap_itfi =
+              match B.apply st (FOpImportTicketFromImplicit { to_ = 1 ;
+                                                              amount = import_amt }) with
+              | Some st' -> B.snapshot st'
+              | None -> snap_before
+            in
+            if not (full_snapshots_equal snap_it snap_itfi) then
+              QCheck.Test.fail_reportf
+                "H2: import_ticket and import_ticket_from_implicit differ:@.\
+                 import_ticket: %a@.import_ticket_from_implicit: %a"
+                pp_full_snapshot snap_it pp_full_snapshot snap_itfi ;
+            true
+          end)
+
   let suite =
     [
       (* A. Core invariants *)
@@ -1215,6 +1313,9 @@ module Make_tests (B : BACKEND) = struct
       test_import_ticket_specifics ;
       test_export_import_roundtrip ;
       test_ticket_conservation ;
+      (* H. Delegate no-ops and ImportTicketFromImplicit *)
+      test_delegate_noop ;
+      test_import_ticket_from_implicit ;
     ]
 end
 

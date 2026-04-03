@@ -7,9 +7,11 @@
     - [zero_supply_floor]: S = 0 -> L = 0  (Whitepaper Invariant 1)
     - [full_well_formed]: conjunction of all invariants
 
-    Proves preservation for all 11 transitions:
+    Proves preservation for all 15 transitions:
     deposit, redeem, finalize, release, reward, slash, transfer (full),
-    approve, update_operator, export_ticket, import_ticket. *)
+    approve, update_operator, export_ticket, import_ticket,
+    register_delegate, update_delegate_parameters, unregister_delegate,
+    import_ticket_from_implicit. *)
 
 From Stdlib Require Import ZArith List Lia Bool.
 From Stdlib Require Import FMapList OrderedTypeEx FMapFacts.
@@ -832,6 +834,105 @@ Proof.
   destruct (fst_tickets st <? amount) eqn:H1; [discriminate|].
   injection Hexec as Hst'. subst st'.
   unfold zero_supply_floor in *. simpl. exact Hzsf.
+Qed.
+
+(** ================================================================= *)
+(** Section 3b: Delegate operations and ImportTicketFromImplicit       *)
+(** ================================================================= *)
+
+(** RegisterDelegate, UpdateDelegateParameters, UnregisterDelegate are
+    identity functions on [full_storage].  All invariant preservation
+    theorems follow immediately by unfolding the definition. *)
+
+Theorem full_register_delegate_preserves_conservation :
+  forall st,
+    full_conservation st ->
+    full_conservation (full_register_delegate st).
+Proof. intros st Hcons. unfold full_register_delegate. exact Hcons. Qed.
+
+Theorem full_register_delegate_preserves_nonneg :
+  forall st,
+    full_nonneg st ->
+    full_nonneg (full_register_delegate st).
+Proof. intros st Hnn. unfold full_register_delegate. exact Hnn. Qed.
+
+Theorem full_register_delegate_preserves_zsf :
+  forall st,
+    zero_supply_floor st ->
+    zero_supply_floor (full_register_delegate st).
+Proof. intros st Hzsf. unfold full_register_delegate. exact Hzsf. Qed.
+
+Theorem full_update_delegate_parameters_preserves_conservation :
+  forall st,
+    full_conservation st ->
+    full_conservation (full_update_delegate_parameters st).
+Proof. intros st Hcons. unfold full_update_delegate_parameters. exact Hcons. Qed.
+
+Theorem full_update_delegate_parameters_preserves_nonneg :
+  forall st,
+    full_nonneg st ->
+    full_nonneg (full_update_delegate_parameters st).
+Proof. intros st Hnn. unfold full_update_delegate_parameters. exact Hnn. Qed.
+
+Theorem full_update_delegate_parameters_preserves_zsf :
+  forall st,
+    zero_supply_floor st ->
+    zero_supply_floor (full_update_delegate_parameters st).
+Proof. intros st Hzsf. unfold full_update_delegate_parameters. exact Hzsf. Qed.
+
+Theorem full_unregister_delegate_preserves_conservation :
+  forall st,
+    full_conservation st ->
+    full_conservation (full_unregister_delegate st).
+Proof. intros st Hcons. unfold full_unregister_delegate. exact Hcons. Qed.
+
+Theorem full_unregister_delegate_preserves_nonneg :
+  forall st,
+    full_nonneg st ->
+    full_nonneg (full_unregister_delegate st).
+Proof. intros st Hnn. unfold full_unregister_delegate. exact Hnn. Qed.
+
+Theorem full_unregister_delegate_preserves_zsf :
+  forall st,
+    zero_supply_floor st ->
+    zero_supply_floor (full_unregister_delegate st).
+Proof. intros st Hzsf. unfold full_unregister_delegate. exact Hzsf. Qed.
+
+(** ImportTicketFromImplicit is definitionally equal to ImportTicket.
+    All preservation theorems follow directly by unfolding. *)
+
+Theorem full_import_ticket_from_implicit_preserves_conservation :
+  forall to_ amount st st',
+    full_conservation st ->
+    full_import_ticket_from_implicit to_ amount st = inl st' ->
+    full_conservation st'.
+Proof.
+  intros to_ amount st st' Hcons Hexec.
+  apply full_import_ticket_preserves_conservation with (to_ := to_) (amount := amount) (st := st);
+    assumption.
+Qed.
+
+Theorem full_import_ticket_from_implicit_preserves_nonneg :
+  forall to_ amount st st',
+    full_nonneg st ->
+    0 <= amount ->
+    full_import_ticket_from_implicit to_ amount st = inl st' ->
+    full_nonneg st'.
+Proof.
+  intros to_ amount st st' Hnn Hamt Hexec.
+  apply full_import_ticket_preserves_nonneg with (to_ := to_) (amount := amount) (st := st);
+    assumption.
+Qed.
+
+Theorem full_import_ticket_from_implicit_preserves_zsf :
+  forall to_ amount st st',
+    zero_supply_floor st ->
+    full_import_ticket_from_implicit to_ amount st = inl st' ->
+    zero_supply_floor st'.
+Proof.
+  intros to_ amount st st' Hzsf Hexec.
+  apply full_import_ticket_preserves_zsf with (to_ := to_) (amount := amount) (st := st);
+    assumption.
 Qed.
 
 (** ================================================================= *)

@@ -13,7 +13,11 @@
     10. ExportTicket — burn tokens to external tickets (ledger_sum decreases,
                        tickets increases; total_supply unchanged)
     11. ImportTicket — credit tokens from external tickets (ledger_sum increases,
-                       tickets decreases; total_supply unchanged) *)
+                       tickets decreases; total_supply unchanged)
+    12. RegisterDelegate — store delegate parameters (no-op on token storage)
+    13. UpdateDelegateParameters — update delegate parameters (no-op on token storage)
+    14. UnregisterDelegate — remove delegate registration (no-op on token storage)
+    15. ImportTicketFromImplicit — same as ImportTicket, restricted to implicit senders *)
 
 From Stdlib Require Import ZArith List Bool.
 From CLSTSpec Require Import CLSTTypes CLSTContract CLSTFullTypes.
@@ -336,3 +340,43 @@ Definition full_import_ticket (to_ : address) (amount : amount)
     Ok (mkFullStorage new_ledger (fst_total_supply st) (fst_pool_tez st)
           (fst_frozen st) (fst_finalizable st) (fst_allowances st)
           (fst_tickets st - amount)).
+
+(** ================================================================= *)
+(** 12. RegisterDelegate — store delegate parameters (no-op)           *)
+(** ================================================================= *)
+
+(** [full_register_delegate st] is a no-op on the token ledger storage.
+    Delegate parameters (edge_over_baking, ratio_over_direct_staking) are
+    stored in the protocol context, not in the CLST contract storage.
+    All token invariants are trivially preserved. *)
+
+Definition full_register_delegate (st : full_storage) : full_storage := st.
+
+(** ================================================================= *)
+(** 13. UpdateDelegateParameters — update delegate parameters (no-op)  *)
+(** ================================================================= *)
+
+(** [full_update_delegate_parameters st] is a no-op on the token ledger
+    storage. Parameter updates modify the protocol context only. *)
+
+Definition full_update_delegate_parameters (st : full_storage) : full_storage := st.
+
+(** ================================================================= *)
+(** 14. UnregisterDelegate — remove delegate registration (no-op)      *)
+(** ================================================================= *)
+
+(** [full_unregister_delegate st] is a no-op on the token ledger storage. *)
+
+Definition full_unregister_delegate (st : full_storage) : full_storage := st.
+
+(** ================================================================= *)
+(** 15. ImportTicketFromImplicit — import ticket, implicit sender only  *)
+(** ================================================================= *)
+
+(** [full_import_ticket_from_implicit to_ amount st] is the same state
+    transition as [full_import_ticket].  The implicit-account restriction
+    on the sender is enforced at the protocol level; the abstract model
+    treats it identically to ImportTicket. *)
+
+Definition full_import_ticket_from_implicit :=
+  full_import_ticket.

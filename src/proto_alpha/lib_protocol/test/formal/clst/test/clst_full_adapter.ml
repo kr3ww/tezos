@@ -20,6 +20,10 @@ type full_op =
   | FOpUpdateOperator of { owner : int ; spender : int ; add : bool }
   | FOpExportTicket of { sender : int ; from_ : int ; amount : int64 }
   | FOpImportTicket of { to_ : int ; amount : int64 }
+  | FOpRegisterDelegate
+  | FOpUpdateDelegateParameters
+  | FOpUnregisterDelegate
+  | FOpImportTicketFromImplicit of { to_ : int ; amount : int64 }
 
 let pp_full_op fmt = function
   | FOpDeposit { sender ; amount } ->
@@ -48,6 +52,14 @@ let pp_full_op fmt = function
     Format.fprintf fmt "ExportTicket(sender=%d, from=%d, amount=%Ld)" sender from_ amount
   | FOpImportTicket { to_ ; amount } ->
     Format.fprintf fmt "ImportTicket(to=%d, amount=%Ld)" to_ amount
+  | FOpRegisterDelegate ->
+    Format.fprintf fmt "RegisterDelegate"
+  | FOpUpdateDelegateParameters ->
+    Format.fprintf fmt "UpdateDelegateParameters"
+  | FOpUnregisterDelegate ->
+    Format.fprintf fmt "UnregisterDelegate"
+  | FOpImportTicketFromImplicit { to_ ; amount } ->
+    Format.fprintf fmt "ImportTicketFromImplicit(to=%d, amount=%Ld)" to_ amount
 
 (** ========== Snapshot type ========== *)
 
@@ -200,6 +212,13 @@ module Model_backend : BACKEND with type t = full_storage = struct
       | Inr _ -> None)
     | FOpImportTicket { to_ ; amount } ->
       (match full_import_ticket to_ amount st with
+      | Inl st' -> Some st'
+      | Inr _ -> None)
+    | FOpRegisterDelegate -> Some (full_register_delegate st)
+    | FOpUpdateDelegateParameters -> Some (full_update_delegate_parameters st)
+    | FOpUnregisterDelegate -> Some (full_unregister_delegate st)
+    | FOpImportTicketFromImplicit { to_ ; amount } ->
+      (match full_import_ticket_from_implicit to_ amount st with
       | Inl st' -> Some st'
       | Inr _ -> None)
 

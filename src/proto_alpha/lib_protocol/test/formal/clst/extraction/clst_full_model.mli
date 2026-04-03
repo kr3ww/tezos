@@ -649,3 +649,12 @@ val full_export_ticket :
 
 val full_import_ticket :
   address -> amount -> full_storage -> full_storage result
+
+val full_register_delegate : full_storage -> full_storage
+
+val full_update_delegate_parameters : full_storage -> full_storage
+
+val full_unregister_delegate : full_storage -> full_storage
+
+val full_import_ticket_from_implicit :
+  address -> amount -> full_storage -> full_storage result

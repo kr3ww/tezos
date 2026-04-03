@@ -988,7 +988,7 @@ let full_transfer_batch sender batch attached_tez st =
   then err ErrNonEmptyTransfer
   else execute_full_items sender batch st
 
-(** val approve_delta : type **)
+(** val approve_delta : type for approve operation direction **)
 
 type approve_delta =
 | Increase of amount
@@ -1002,17 +1002,17 @@ let full_approve owner spender d st =
   let new_av =
     match (cur, d) with
     | (Some None, _) -> None
-    | (Some (Some a), Increase n) -> Some (Clst_model_shims.z_add a n)
+    | (Some (Some a), Increase n) -> Some (Some (Clst_model_shims.z_add a n))
     | (Some (Some a), Decrease n) ->
-      Some (if Clst_model_shims.z_ltb a n then 0L
-            else Clst_model_shims.z_sub a n)
-    | (None, Increase n) -> Some n
-    | (None, Decrease _) -> Some 0L
+      Some (Some (if Clst_model_shims.z_ltb a n then 0L
+                  else Clst_model_shims.z_sub a n))
+    | (None, Increase n) -> Some (Some n)
+    | (None, Decrease _) -> Some (Some 0L)
   in
   ok { fst_ledger = st.fst_ledger; fst_total_supply = st.fst_total_supply;
        fst_pool_tez = st.fst_pool_tez; fst_frozen = st.fst_frozen;
        fst_finalizable = st.fst_finalizable;
-       fst_allowances = set_allowance owner spender (Some new_av) st.fst_allowances;
+       fst_allowances = (set_allowance owner spender new_av st.fst_allowances);
        fst_tickets = st.fst_tickets }
 
 (** val full_update_operator :
@@ -1044,7 +1044,7 @@ let full_export_ticket sender from_ amount0 st =
            fst_pool_tez = st'.fst_pool_tez; fst_frozen = st'.fst_frozen;
            fst_finalizable = st'.fst_finalizable;
            fst_allowances = st'.fst_allowances;
-           fst_tickets = Clst_model_shims.z_add st'.fst_tickets amount0 })
+           fst_tickets = (Clst_model_shims.z_add st'.fst_tickets amount0) })
 
 (** val full_import_ticket :
     address -> amount -> full_storage -> full_storage result **)
@@ -1060,4 +1060,16 @@ let full_import_ticket to_ amount0 st =
     ok { fst_ledger = new_ledger; fst_total_supply = st.fst_total_supply;
          fst_pool_tez = st.fst_pool_tez; fst_frozen = st.fst_frozen;
          fst_finalizable = st.fst_finalizable; fst_allowances = st.fst_allowances;
-         fst_tickets = Clst_model_shims.z_sub st.fst_tickets amount0 }
+         fst_tickets = (Clst_model_shims.z_sub st.fst_tickets amount0) }
+
+(** Delegate operations: no-ops on full_storage (parameters live in ctxt). **)
+
+let full_register_delegate st = st
+
+let full_update_delegate_parameters st = st
+
+let full_unregister_delegate st = st
+
+(** ImportTicketFromImplicit: same state transition as ImportTicket. **)
+
+let full_import_ticket_from_implicit = full_import_ticket

@@ -28,6 +28,7 @@ From Stdlib Require Import ZArith Lia.
 From CLSTSpec Require Import CLSTTypes CLSTFullTypes CLSTFullContract
                              CLSTInvariants CLSTFullProofs CLSTFA2_1 Celestez.
 
+
 Open Scope Z_scope.
 
 (** ================================================================= *)
@@ -95,3 +96,9 @@ Print Assumptions clst_is_fa2_1_compliant.
 Print Assumptions full_transfer_preserves_conservation.
 Print Assumptions spec_is_inhabited.
 Print Assumptions fa2_1_is_inhabited.
+(* Delegate operations — no-ops on full_storage *)
+Print Assumptions full_register_delegate_preserves_conservation.
+Print Assumptions full_unregister_delegate_preserves_conservation.
+Print Assumptions full_update_delegate_parameters_preserves_conservation.
+(* ImportTicketFromImplicit — alias for ImportTicket *)
+Print Assumptions full_import_ticket_from_implicit_preserves_conservation.

@@ -27,10 +27,12 @@ declared in `Celestez.v` but is never referenced by any proof.
 - Non-negativity preservation: 4 theorems (deposit, redeem, single transfer, batch)
 
 **Full model (variable R = L/S):**
-- All 11 transitions specified: deposit, redeem, finalize, release, reward, slash, transfer (allowance-aware), approve, update_operator, export_ticket, import_ticket
-- Conservation preservation: 11 theorems (one per transition); conservation invariant is `total_supply = ledger_sum + tickets`
-- Non-negativity preservation: 11 theorems (one per transition, with appropriate preconditions)
-- Zero-supply floor preservation: 11 theorems (one per transition)
+- All 15 transitions specified: deposit, redeem, finalize, release, reward, slash, transfer (allowance-aware), approve, update_operator, export_ticket, import_ticket, register_delegate, update_delegate_parameters, unregister_delegate, import_ticket_from_implicit
+- Conservation preservation: 15 theorems (one per transition); conservation invariant is `total_supply = ledger_sum + tickets`
+- Non-negativity preservation: 15 theorems (one per transition, with appropriate preconditions)
+- Zero-supply floor preservation: 15 theorems (one per transition)
+- Delegate operations (register/update/unregister) are provably no-ops on token storage (identity function); the 9 proofs are one-liners by `unfold`
+- `import_ticket_from_implicit` is definitionally equal to `import_ticket`; its 3 proofs delegate to the import_ticket theorems
 - Exchange rate properties: reward increases R, deposit preserves R (exact division)
 - Frozen accounting: redeem-frozen correspondence, finalize accounting
 - Allowance model: FA2.1 operators (`None` = infinite, `Some n` = finite allowance); `check_and_consume_allowance` helper with correctness lemmas
@@ -53,7 +55,7 @@ declared in `Celestez.v` but is never referenced by any proof.
 - `spec_is_inhabited`: the empty storage witnesses `full_well_formed`, ruling out vacuous theorems
 - `fa2_1_is_inhabited`: the empty storage witnesses `full_well_formed ∧ FA2_1_compliant`, ruling out vacuous FA2.1 theorems
 - `cycle_length_pos_is_satisfiable`: `(1 > 0)%nat` confirms the declared axiom cannot introduce inconsistency
-- `Print Assumptions` on `clst_is_fa2_1_compliant`, `full_transfer_preserves_conservation`, `spec_is_inhabited`, and `fa2_1_is_inhabited` all return **"Closed under the global context"** — the entire development depends on zero axioms
+- `Print Assumptions` on all 8 key theorems (including delegate ops and import_ticket_from_implicit) returns **"Closed under the global context"** — the entire development depends on zero axioms
 
 ### Extraction
 
@@ -63,10 +65,10 @@ declared in `Celestez.v` but is never referenced by any proof.
 
 ### Property-Based Tests
 
-**26 tests total, all passing:**
+**28 tests total, all passing:**
 
 - 6 Level 1 tests (conservation, non-negativity, deposit scenarios, transfer supply, redeem errors, commutativity)
-- 20 full-model tests organized in 7 groups:
+- 22 full-model tests organized in 8 groups:
   - A. Core invariants (3): conservation (`ledger_sum + tickets = total_supply`), non-negativity, zero-supply floor
   - B. Transition specifics (5): reward, slash pool, slash frozen, finalize/release, transfer
   - C. Variable R mechanics (4): deposit minting, redeem tez value, rate preservation, rounding
@@ -74,50 +76,58 @@ declared in `Celestez.v` but is never referenced by any proof.
   - E. Edge cases (3): large values, genesis deposit, finalize idempotency
   - F. Allowances (3): approve+transfer, operator transfer, unapproved-transfer fails
   - G. Tickets (4): export specifics, import specifics, export/import roundtrip, ticket conservation
+  - H. Delegate ops and import_ticket_from_implicit (2): delegate ops are no-ops, import_ticket_from_implicit ≡ import_ticket
 
 ### Test Infrastructure
 
 - `BACKEND` module type abstracting state transitions behind a uniform interface
 - `Model_backend`: wraps the extracted Rocq model
 - `Make_product` functor: runs two backends in parallel, comparing snapshots at every step
-- `Make_tests(B : BACKEND)` functor: all 20 full-model tests parameterized by backend
+- `Make_tests(B : BACKEND)` functor: all 22 full-model tests parameterized by backend
 - Snapshot-based observers (`snap_get_balance`, `snap_get_frozen`) for backend-agnostic state inspection
 
-## Remaining Work
+## Implementation Conformance Tests (Phase I complete)
 
-### 1. Proto_alpha Implementation
+`src/proto_alpha/lib_protocol/test/integration/test_clst_conformance.ml`
+provides 7 scenario tests that verify proto_alpha matches the abstract model
+for the entrypoints currently implemented with their final semantics:
 
-The following entrypoints are already implemented in proto_alpha:
-- Frozen/finalize/release lifecycle ✓
-- FA2.1 allowances (approve, update_operators) ✓
-- Tickets (export_ticket, import_ticket, import_ticket_from_implicit) ✓
+| Test | Coverage |
+|------|----------|
+| C1 | Deposit at 1:1 rate (first deposit) |
+| C2 | FA2.1 transfer (self) |
+| C3 | Approve + delegated transfer |
+| C4 | UpdateOperator + infinite-operator transfer |
+| C5 | ExportTicket → ImportTicket atomic round-trip |
+| C6 | Delegate ops are no-ops on token state |
+| C7 | Conservation: `total_supply = ledger_sum + tickets` |
 
-The following whitepaper mechanics are still missing:
+All 7 pass.
+
+**Architecture note**: The formal proof and extraction (`formal/`) run in a
+standalone dune workspace under OCaml 4.14.2 (`rocq` switch) and cannot
+link against proto_alpha libraries (OCaml 5.3.0).  The conformance tests
+therefore live in `test/integration/` and re-express the model predictions
+inline.  The `BACKEND`/`Make_product` functor machinery in `formal/clst/test/`
+remains available for future use once the workspace constraint is resolved.
+
+## Remaining Work (Phase J)
+
+### Variable Exchange Rate / Reward / Slash
+
+The following whitepaper mechanics are not yet implemented in proto_alpha:
 
 - **Variable exchange rate**: Deposit and redeem using R = L/S instead of 1:1
 - **Staking rewards**: L += delta at cycle boundary
 - **Slashing**: L -= p*L, F[k] -= p*F[k] for all frozen buckets
 
-### 2. Implementation Backend (`Impl_backend`)
+When these are implemented, add to `test_clst_conformance.ml`:
+- C8: Deposit at variable R (after reward has shifted the rate)
+- C9: Redeem produces correct frozen amount
+- C10: Reward increases pool_tez, preserves supply
+- C11: Slash proportionally reduces pool_tez and frozen buckets
 
-Write a `BACKEND` module wrapping the proto_alpha implementation:
-
-- Initialize a proto_alpha sandbox context
-- Route `full_op` calls to the actual protocol entry points
-- Extract `full_snapshot` from protocol storage (balances, total_supply, pool_tez, frozen map, finalizable, tickets)
-
-### 3. Activate Conformance Testing
-
-Once `Impl_backend` exists, uncomment one line in `test_clst_full_model.ml`:
-
-```ocaml
-module Conformance_tests =
-  Make_tests (Make_product (Model_backend) (Impl_backend))
-```
-
-This instantly turns all 26 property tests into conformance tests that
-verify model-implementation agreement at every step, with no additional
-test code required.
+The formal proofs are already complete for all four.
 
 ## Build Instructions
 
