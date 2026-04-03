@@ -125,6 +125,7 @@ target "e2etest" {
   inherits   = ["_common"]
   dockerfile = "images/ci/Dockerfile.e2etest-reporoot"
   tags       = ["${REGISTRY}/alpine-e2etest:${TAG}"]
+  secret     = ["id=npm_token,src=/tmp/npm_token.txt"]
   args = {
      OCAML_VERSION="${OCAML_VERSION}"
      # Defined in the CI
