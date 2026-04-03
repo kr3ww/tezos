@@ -54,7 +54,7 @@ target "_common" {
 target "runtime" {
   inherits   = ["_common"]
   dockerfile = "Dockerfile.runtime"
-  tags       = ["${REGISTRY}/runtime:${TAG}"]
+  tags       = ["${REGISTRY}/alpine-runtime:${TAG}"]
   args = {
      BUILD_IMAGE="alpine:${ALPINE_VERSION}"
   }
@@ -63,7 +63,7 @@ target "runtime" {
 target "monitoring" {
   inherits   = ["_common"]
   dockerfile = "Dockerfile.monitoring"
-  tags       = ["${REGISTRY}/monitoring:${TAG}"]
+  tags       = ["${REGISTRY}/alpine-monitoring:${TAG}"]
   secret     = ["id=npm_token,src=/tmp/npm_token.txt"]
   contexts = {
     runtime = "target:runtime"
