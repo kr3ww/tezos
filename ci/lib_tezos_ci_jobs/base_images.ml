@@ -179,7 +179,7 @@ let job_docker_ci arch ?storage () =
     Some
       [
         ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
-        ( "IMAGE_TAG",
+        ( "TAG",
           sf
             "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-%s"
             (Runner.Arch.show_uniform arch) );

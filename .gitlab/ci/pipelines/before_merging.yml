@@ -436,7 +436,7 @@ images.alpine-ci-all:amd64:
     DOCKER_VERSION: 24.0.7
     CI_DOCKER_HUB: "false"
     REGISTRY: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos
-    IMAGE_TAG: ${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-amd64
+    TAG: ${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}-amd64
 
 select_tezts:
   image: ${ci_image_name}/prebuild:${ci_image_tag}
