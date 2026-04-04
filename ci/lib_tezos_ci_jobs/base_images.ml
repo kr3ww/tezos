@@ -235,14 +235,15 @@ let job_alpine_ci_merge =
     ~variables:
       [
         ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
-        ("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}");
+        (*("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"); *)
+        ("TAG", "${CI_COMMIT_REF_SLUG}-e1f57998");
       ]
     [
       "docker buildx create --driver docker-container --use --name tezos";
       "docker buildx imagetools create --tag \
-       \"${REGISTRY}/alpine-runtime:${TAG}\" \
-       \"${REGISTRY}/alpine-runtime:${TAG}-amd64\" \
-       \"${REGISTRY}/alpine-runtime:${TAG}-arm64\"";
+       \"${REGISTRY}/alpine-e2etest:${TAG}\" \
+       \"${REGISTRY}/alpine-e2etest:${TAG}-amd64\" \
+       \"${REGISTRY}/alpine-e2etest:${TAG}-arm64\"";
     ]
 
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.
