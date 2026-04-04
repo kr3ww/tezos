@@ -1,0 +1,16 @@
+theories/*.vo
+theories/*.vok
+theories/*.vos
+theories/*.glob
+theories/.*.aux
+.Makefile.coq.d
+Makefile.coq
+Makefile.coq.conf
+CoqMakefile
+CoqMakefile.conf
+.lia.cache
+.nia.cache
+# Root-level stale extraction artefacts (use extraction/ instead)
+/OpCmpFunction.ml
+/OpCmpFunction.mli
+.CoqMakefile.d

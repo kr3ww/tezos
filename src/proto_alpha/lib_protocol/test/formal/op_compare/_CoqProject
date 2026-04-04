@@ -1,0 +1,8 @@
+-R theories OpCmp
+
+theories/OpCmpTypes.v
+theories/OpCmpFunction.v
+theories/OpCmpTotalOrder.v
+theories/OpCmpSemantics.v
+theories/OpCmpConsistency.v
+theories/OpCmpExtraction.v

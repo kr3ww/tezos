@@ -1,0 +1,4 @@
+(executable
+ (name test_op_cmp)
+ (modules test_op_cmp)
+ (libraries op_cmp_model op_cmp_shims qcheck-core qcheck-core.runner))

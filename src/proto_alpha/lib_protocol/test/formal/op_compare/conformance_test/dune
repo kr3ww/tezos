@@ -1,0 +1,24 @@
+; Conformance test: checks that Operation.compare agrees with the extracted
+; Rocq model (op_cmp_model) on all ground-term examples from OpCmpConsistency.v.
+;
+; This dune file is hand-written (the formal/ subtree is excluded from the
+; manifest generator).  Run with:
+;   dune exec src/proto_alpha/lib_protocol/test/formal/op_compare/conformance_test/test_op_cmp_model_conformance.exe
+(executable
+ (name test_op_cmp_model_conformance)
+ (modules test_op_cmp_model_conformance)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  op_cmp_model
+  op_cmp_shims
+  alcotest)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha))
