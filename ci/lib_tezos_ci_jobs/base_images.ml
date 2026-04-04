@@ -225,6 +225,14 @@ let job_alpine_ci_amd64 = job_alpine_ci Amd64 ()
 
 let job_alpine_ci_arm64 = job_alpine_ci Arm64 ~storage:Ramfs ()
 
+(* overkill to launch one job per image: pushing tags take about a second, which is a fraction of the time needed to start a pod with the sources and all
+   - https://gitlab.com/tezos/tezos/-/pipelines/2429463189
+   - https://gitlab.com/tezos/tezos/-/jobs/13783260968#L110 *)
+(* NEXT:
+   - inline job_docker_authenticated
+   - check what is neeeded from ci-docker? try with docker image from docker hub,
+   - no need to fetch git.
+ *)
 let job_alpine_ci_merge_matrix =
   job_docker_authenticated
     ~__POS__
@@ -243,8 +251,8 @@ let job_alpine_ci_merge_matrix =
     ~variables:
       [
         ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
-        (*("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"); *)
-        ("TAG", "${CI_COMMIT_REF_SLUG}-e1f57998");
+        ("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}");
+        (* ("TAG", "${CI_COMMIT_REF_SLUG}-e1f57998"); *)
       ]
     [
       "docker buildx create --driver docker-container --use --name tezos";
@@ -259,8 +267,7 @@ let job_alpine_ci_merge =
     ~__POS__
     ~name:"images.alpine-ci-all.merge"
     ~stage:Stages.build
-      (* ~dependencies:(Dependent [Job job_alpine_ci_amd64 ; Job job_alpine_ci_arm64]) *)
-    ~dependencies:(Dependent [])
+    ~dependencies:(Dependent [Job job_alpine_ci_amd64; Job job_alpine_ci_arm64])
     ~variables:
       [
         ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
@@ -682,19 +689,13 @@ let jobs ?start_job ?(changeset = false) () =
        job_ci_release_based_images;
        job_alpine_ci_amd64;
        job_alpine_ci_arm64;
-       job_alpine_ci_merge_matrix;
        job_alpine_ci_merge;
      ]
     @
     if enable_rpm_images then
       [job_fedora_based_images; job_rockylinux_based_images]
     else []) ;
-  [
-    (* job_alpine_ci_amd64; *)
-    (*    job_alpine_ci_arm64; *)
-    job_alpine_ci_merge_matrix;
-    job_alpine_ci_merge;
-  ]
+  [job_alpine_ci_amd64; job_alpine_ci_arm64; job_alpine_ci_merge]
 
 let child_pipeline =
   Pipeline.register_child
