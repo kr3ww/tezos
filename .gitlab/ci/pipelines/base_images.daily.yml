@@ -20,8 +20,8 @@ images.alpine-ci-all.merge:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
   script:
   - docker buildx create --driver docker-container --use --name tezos
-  - docker buildx imagetools create --tag "${REGISTRY}/alpine-e2etest:${TAG}" "${REGISTRY}/alpine-e2etest:${TAG}-amd64"
-    "${REGISTRY}/alpine-e2etest:${TAG}-arm64"
+  - docker buildx imagetools create --tag "${REGISTRY}/alpine-${IMAGE_SHORT_NAME}:${TAG}"
+    "${REGISTRY}/alpine-${IMAGE_SHORT_NAME}:${TAG}-amd64" "${REGISTRY}/alpine-${IMAGE_SHORT_NAME}:${TAG}-arm64"
   - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
   after_script:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
@@ -31,3 +31,11 @@ images.alpine-ci-all.merge:
     DOCKER_VERSION: 24.0.7
     REGISTRY: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos
     TAG: ${CI_COMMIT_REF_SLUG}-e1f57998
+  parallel:
+    matrix:
+    - IMAGE_SHORT_NAME:
+      - prebuild
+      - build
+      - release-page
+      - test
+      - e2etest

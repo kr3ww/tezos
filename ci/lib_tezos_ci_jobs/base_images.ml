@@ -232,6 +232,14 @@ let job_alpine_ci_merge =
     ~stage:Stages.build
       (* ~dependencies:(Dependent [Job job_alpine_ci_amd64 ; Job job_alpine_ci_arm64]) *)
     ~dependencies:(Dependent [])
+    ~parallel:
+      (Matrix
+         [
+           [
+             ( "IMAGE_SHORT_NAME",
+               ["prebuild"; "build"; "release-page"; "test"; "e2etest"] );
+           ];
+         ])
     ~variables:
       [
         ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
@@ -241,9 +249,9 @@ let job_alpine_ci_merge =
     [
       "docker buildx create --driver docker-container --use --name tezos";
       "docker buildx imagetools create --tag \
-       \"${REGISTRY}/alpine-e2etest:${TAG}\" \
-       \"${REGISTRY}/alpine-e2etest:${TAG}-amd64\" \
-       \"${REGISTRY}/alpine-e2etest:${TAG}-arm64\"";
+       \"${REGISTRY}/alpine-${IMAGE_SHORT_NAME}:${TAG}\" \
+       \"${REGISTRY}/alpine-${IMAGE_SHORT_NAME}:${TAG}-amd64\" \
+       \"${REGISTRY}/alpine-${IMAGE_SHORT_NAME}:${TAG}-arm64\"";
     ]
 
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.
