@@ -225,10 +225,10 @@ let job_alpine_ci_amd64 = job_alpine_ci Amd64 ()
 
 let job_alpine_ci_arm64 = job_alpine_ci Arm64 ~storage:Ramfs ()
 
-let job_alpine_ci_merge =
+let job_alpine_ci_merge_matrix =
   job_docker_authenticated
     ~__POS__
-    ~name:"images.alpine-ci-all.merge"
+    ~name:"images.alpine-ci-all.merge_matrix"
     ~stage:Stages.build
       (* ~dependencies:(Dependent [Job job_alpine_ci_amd64 ; Job job_alpine_ci_arm64]) *)
     ~dependencies:(Dependent [])
@@ -253,6 +253,31 @@ let job_alpine_ci_merge =
        \"${REGISTRY}/alpine-${IMAGE_SHORT_NAME}:${TAG}-amd64\" \
        \"${REGISTRY}/alpine-${IMAGE_SHORT_NAME}:${TAG}-arm64\"";
     ]
+
+let job_alpine_ci_merge =
+  job_docker_authenticated
+    ~__POS__
+    ~name:"images.alpine-ci-all.merge"
+    ~stage:Stages.build
+      (* ~dependencies:(Dependent [Job job_alpine_ci_amd64 ; Job job_alpine_ci_arm64]) *)
+    ~dependencies:(Dependent [])
+    ~variables:
+      [
+        ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
+        (*("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"); *)
+        ("TAG", "${CI_COMMIT_REF_SLUG}-e1f57998");
+      ]
+    ("docker buildx create --driver docker-container --use --name tezos"
+    :: (List.map (fun image_short_name ->
+            sf
+              "docker buildx imagetools create --tag \
+               \"${REGISTRY}/alpine-%s:${TAG}\" \
+               \"${REGISTRY}/alpine-%s:${TAG}-amd64\" \
+               \"${REGISTRY}/alpine-%s:${TAG}-arm64\""
+              image_short_name
+              image_short_name
+              image_short_name))
+         ["prebuild"; "build"; "release-page"; "test"; "e2etest"])
 
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.
 
@@ -657,6 +682,7 @@ let jobs ?start_job ?(changeset = false) () =
        job_ci_release_based_images;
        job_alpine_ci_amd64;
        job_alpine_ci_arm64;
+       job_alpine_ci_merge_matrix;
        job_alpine_ci_merge;
      ]
     @
@@ -666,6 +692,7 @@ let jobs ?start_job ?(changeset = false) () =
   [
     (* job_alpine_ci_amd64; *)
     (*    job_alpine_ci_arm64; *)
+    job_alpine_ci_merge_matrix;
     job_alpine_ci_merge;
   ]
 
