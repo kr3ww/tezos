@@ -174,7 +174,7 @@ end
    See https://gitlab.com/tezos/tezos/-/work_items/8205 *)
 let enable_rpm_images = false
 
-let job_docker_ci arch ?storage () =
+let job_alpine_ci arch ?storage () =
   let variables =
     Some
       [
@@ -219,6 +219,30 @@ let job_docker_ci arch ?storage () =
          images/ci/ci-images.hcl"
         (Runner.Arch.show_uniform arch);
       (* maybe simpler to have PLATFORM as a variable? *)
+    ]
+
+let job_alpine_ci_amd64 = job_alpine_ci Amd64 ()
+
+let job_alpine_ci_arm64 = job_alpine_ci Arm64 ~storage:Ramfs ()
+
+let job_alpine_ci_merge =
+  job_docker_authenticated
+    ~__POS__
+    ~name:"images.alpine-ci-all.merge"
+    ~stage:Stages.build
+      (* ~dependencies:(Dependent [Job job_alpine_ci_amd64 ; Job job_alpine_ci_arm64]) *)
+    ~dependencies:(Dependent [])
+    ~variables:
+      [
+        ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
+        ("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}");
+      ]
+    [
+      "docker buildx create --driver docker-container --use --name tezos";
+      "docker buildx imagetools create --tag \
+       \"${REGISTRY}/alpine-runtime:${TAG}\" \
+       \"${REGISTRY}/alpine-runtime:${TAG}-amd64\" \
+       \"${REGISTRY}/alpine-runtime:${TAG}-arm64\"";
     ]
 
 (* [start_job] used to add dependency to [trigger] in [before_merging] pipelines.
@@ -622,14 +646,19 @@ let jobs ?start_job ?(changeset = false) () =
        job_ubuntu_systemd_base_images;
        job_jsonnet_base_images;
        job_ci_release_based_images;
-       job_docker_ci Amd64 ();
-       job_docker_ci Arm64 ~storage:Ramfs ();
+       job_alpine_ci_amd64;
+       job_alpine_ci_arm64;
+       job_alpine_ci_merge;
      ]
     @
     if enable_rpm_images then
       [job_fedora_based_images; job_rockylinux_based_images]
     else []) ;
-  [job_docker_ci Amd64 (); job_docker_ci Arm64 ~storage:Ramfs ()]
+  [
+    (* job_alpine_ci_amd64; *)
+    (*    job_alpine_ci_arm64; *)
+    job_alpine_ci_merge;
+  ]
 
 let child_pipeline =
   Pipeline.register_child
