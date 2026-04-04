@@ -25,9 +25,6 @@ ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
 
 COPY scripts/kiss-fetch.sh /tmp/
 
-ARG TMP_FILE="$(mktemp)"
-
-
 # Install required tools
 # NB: curl already in Dockerfile.monitoring
 # NB2: bash needed to execute kiss-fetch.sh
@@ -46,7 +43,8 @@ ARG BINARY_FILE="foundry_nightly_alpine_${TARGETARCH}.tar.gz"
 ARG URL_BASE="https://github.com/foundry-rs/foundry/releases/download/${FOUNDRY_TAG}"
 
 # TODO add condition to test presence of kiss-cache seems unnecessary
-RUN /tmp/kiss-fetch.sh -o "${TMP_FILE}" "${URL_BASE}/${BINARY_FILE}"; \
+RUN TMP_FILE=$(mktemp); \
+    bash /tmp/kiss-fetch.sh -o "${TMP_FILE}" "${URL_BASE}/${BINARY_FILE}"; \
     # Assign the correct hash based on the architecture
     case "${TARGETARCH}" in \
         "amd64") \
@@ -61,7 +59,7 @@ RUN /tmp/kiss-fetch.sh -o "${TMP_FILE}" "${URL_BASE}/${BINARY_FILE}"; \
     # We use the pipe method to avoid creating a checksum file on disk
     echo "${EXPECTED_HASH}  ${TMP_FILE}" | sha256sum -c -; \
     # Extract cast and forge only
-    tar -xzf "${BINARY_FILE}" -C /bin cast forge; \
+    tar -xzf "${TMP_FILE}" -C /bin cast forge; \
     chmod +x /bin/cast /bin/forge; \
     # Clean-up
     rm -rf /tmp/*
