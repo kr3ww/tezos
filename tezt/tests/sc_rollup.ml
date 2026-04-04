@@ -4044,6 +4044,7 @@ let test_refutation_with_dal_page_import protocols =
         ~timeout:120
         ~commitment_period:10
         ~dal_attested_slots_validity_lag:dal_ttl
+        ~extra_tags:[Tag.slow]
         ~variant
         ~boot_sector:(fun () ->
           read_kernel
