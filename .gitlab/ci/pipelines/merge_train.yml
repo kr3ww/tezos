@@ -459,7 +459,7 @@ images.alpine-ci-all.merge:
   variables:
     DOCKER_VERSION: 24.0.7
     REGISTRY: ${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos
-    TAG: ${CI_COMMIT_REF_SLUG}-e1f57998
+    TAG: ${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
 
 select_tezts:
   image: ${ci_image_name}/prebuild:${ci_image_tag}

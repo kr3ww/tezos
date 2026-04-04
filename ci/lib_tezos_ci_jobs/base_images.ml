@@ -271,8 +271,8 @@ let job_alpine_ci_merge =
     ~variables:
       [
         ("REGISTRY", "${GCP_REGISTRY}/${CI_PROJECT_NAMESPACE}/tezos");
-        (*("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"); *)
-        ("TAG", "${CI_COMMIT_REF_SLUG}-e1f57998");
+        ("TAG", "${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}");
+        (* ("TAG", "${CI_COMMIT_REF_SLUG}-e1f57998"); *)
       ]
     ("docker buildx create --driver docker-container --use --name tezos"
     :: (List.map (fun image_short_name ->
