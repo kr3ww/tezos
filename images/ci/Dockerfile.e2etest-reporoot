@@ -23,15 +23,16 @@ WORKDIR /tmp
 # (3 failures in the pipeline)
 ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
 
-COPY scripts/kiss-fetch.sh /usr/local/bin/
+COPY scripts/kiss-fetch.sh /tmp/
 
 ARG TMP_FILE="$(mktemp)"
 
 
 # Install required tools
 # NB: curl already in Dockerfile.monitoring
+# NB2: bash needed to execute kiss-fetch.sh
 # hadolint ignore=DL3018
-RUN apk update && apk add --no-cache tar ca-certificates
+RUN apk update && apk add --no-cache tar ca-certificates bash
 
 ARG TARGETARCH
 
@@ -45,7 +46,7 @@ ARG BINARY_FILE="foundry_nightly_alpine_${TARGETARCH}.tar.gz"
 ARG URL_BASE="https://github.com/foundry-rs/foundry/releases/download/${FOUNDRY_TAG}"
 
 # TODO add condition to test presence of kiss-cache seems unnecessary
-RUN kiss-fetch.sh -o "${TMP_FILE}" "${URL_BASE}/${BINARY_FILE}"; \
+RUN /tmp/kiss-fetch.sh -o "${TMP_FILE}" "${URL_BASE}/${BINARY_FILE}"; \
     # Assign the correct hash based on the architecture
     case "${TARGETARCH}" in \
         "amd64") \
