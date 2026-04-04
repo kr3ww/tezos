@@ -14081,6 +14081,7 @@ let register ~protocols =
     test_one_committee_per_level
     protocols ;
   scenario_with_layer1_and_dal_nodes
+    ~tags:[Tag.slow]
     ~operator_profiles:[0]
     "slot is protocol attested even if attestations are aggregated"
     test_aggregation_required_to_pass_quorum
