@@ -19,6 +19,15 @@ SHELL ["/bin/ash", "-eo", "pipefail", "-c"]
 USER root
 WORKDIR /tmp
 
+# To prevent network errors such as https://gitlab.com/tezos/tezos/-/jobs/13783364276
+# (3 failures in the pipeline)
+ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
+
+COPY scripts/kiss-fetch.sh /usr/local/bin/
+
+ARG TMP_FILE="$(mktemp)"
+
+
 # Install required tools
 # NB: curl already in Dockerfile.monitoring
 # hadolint ignore=DL3018
@@ -35,7 +44,8 @@ ARG CHECKSUM_ARM64="0f38061652335e637f211e506206bc7e8c228123cde8de734b2a3e576a8c
 ARG BINARY_FILE="foundry_nightly_alpine_${TARGETARCH}.tar.gz"
 ARG URL_BASE="https://github.com/foundry-rs/foundry/releases/download/${FOUNDRY_TAG}"
 
-RUN curl -sSLO "${URL_BASE}/${BINARY_FILE}"; \
+# TODO add condition to test presence of kiss-cache seems unnecessary
+RUN kiss-fetch.sh -o "${TMP_FILE}" "${URL_BASE}/${BINARY_FILE}"; \
     # Assign the correct hash based on the architecture
     case "${TARGETARCH}" in \
         "amd64") \
@@ -48,9 +58,9 @@ RUN curl -sSLO "${URL_BASE}/${BINARY_FILE}"; \
     \
     # Verify the hash against the downloaded .tar.gz file
     # We use the pipe method to avoid creating a checksum file on disk
-    echo "${EXPECTED_HASH}  ${BINARY_FILE}" | sha256sum -c -; \
+    echo "${EXPECTED_HASH}  ${TMP_FILE}" | sha256sum -c -; \
     # Extract cast and forge only
-    tar -xzf "$BINARY_FILE" -C /bin cast forge; \
+    tar -xzf "${BINARY_FILE}" -C /bin cast forge; \
     chmod +x /bin/cast /bin/forge; \
     # Clean-up
     rm -rf /tmp/*
