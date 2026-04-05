@@ -36,7 +36,7 @@ COPY --chown=tezos:tezos images/scripts/install_sccache_static.sh /tmp/
 # setup kisscache
 COPY --chown=tezos:tezos scripts/kiss-fetch.sh scripts/kiss-logs.sh /usr/local/bin/
 ENV KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
-ENV OPAMFETCH="kiss-fetch.sh"
+ENV OPAMFETCH="/usr/local/bin/kiss-fetch.sh"
 
 # hadolint ignore=DL3018,DL3019
 RUN apk update \
