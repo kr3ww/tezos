@@ -3,10 +3,16 @@
 set -eu
 
 # use opam proxy, if available
+# These variables should be already defined in [Dockerfile.prebuild]
 # shellcheck disable=SC2034
-OPAMFETCH="/tmp/kiss-fetch.sh"
+OPAMFETCH=${OPAMFETCH:-"/tmp/kiss-fetch.sh"}
 # shellcheck disable=SC2034
-KISSCACHE="http://kisscache.kisscache.svc.cluster.local"
+KISSCACHE=${KISSCACHE:-"http://kisscache.kisscache.svc.cluster.local"}
+
+# DEBUG
+echo "After OPAMFETCH and KISSCACHE are setup"
+echo "OPAMFETCH=${OPAMFETCH}"
+echo "KISSCACHE=${KISSCACHE}"
 
 # When running the script manually, version.sh is in: scripts/
 # But in the Dockerfile, the script is copied to: ./
@@ -120,6 +126,10 @@ MAX_RETRIES=3
 # Initial delay, in seconds.
 # Actual delays are 10, 30 and 90 seconds.
 RETRY_DELAY=10
+
+echo "Before verifying hashes"
+echo "OPAMFETCH=${OPAMFETCH}"
+echo "KISSCACHE=${KISSCACHE}"
 
 echo "Add safer hashes."
 opam admin list --short | while read -r line; do
