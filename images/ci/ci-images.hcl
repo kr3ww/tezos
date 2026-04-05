@@ -159,7 +159,9 @@ target "e2etest" {
 
 group "default" {
   #targets = ["runtime", "monitoring", "prebuild", "build", "release-page", "test", "e2etest"]
-  targets = ["prebuild", "build", "release-page", "test", "e2etest"]
+  #targets = ["prebuild", "build", "release-page", "test", "e2etest"]
+  # Mini - to debug https://gitlab.com/tezos/tezos/-/jobs/13787176991
+  targets = ["prebuild"]
 }
 
 
