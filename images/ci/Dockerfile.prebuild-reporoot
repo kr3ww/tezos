@@ -132,7 +132,7 @@ RUN opam admin cache \
  && opam option depext=false
 
 USER root
-RUN /tmp/kiss-logs.sh /tmp/kiss.log \
+RUN kiss-logs.sh /tmp/kiss.log \
  && rm -f /tmp/kiss.log
 
 USER tezos
