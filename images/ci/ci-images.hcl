@@ -11,6 +11,8 @@ variable "ALPINE_VERSION" { default = "3.20" }
 variable "OPAM_VERSION" { default = "2.3.0" }
 
 # Common build args
+# TODO add default values to test local build
+# maybe update Makefile if it works? (and rm targets if they don't)
 variable "CI_PIPELINE_ID" { default = "" }
 variable "CI_PIPELINE_URL" { default = "" }
 variable "CI_JOB_ID" { default = "" }
