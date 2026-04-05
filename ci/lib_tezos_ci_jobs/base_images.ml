@@ -695,8 +695,7 @@ let jobs ?start_job ?(changeset = false) () =
     if enable_rpm_images then
       [job_fedora_based_images; job_rockylinux_based_images]
     else []) ;
-  ignore [job_alpine_ci_amd64; job_alpine_ci_arm64; job_alpine_ci_merge] ;
-  [job_alpine_ci_arm64]
+  [job_alpine_ci_amd64; job_alpine_ci_arm64; job_alpine_ci_merge]
 
 let child_pipeline =
   Pipeline.register_child
