@@ -591,8 +591,6 @@ module Images : sig
 
     val test : Image.t
 
-    val e2etest : Image.t
-
     val release_page : Image.t
 
     (* New images *)

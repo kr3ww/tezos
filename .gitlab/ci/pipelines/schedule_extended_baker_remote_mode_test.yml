@@ -280,18 +280,16 @@ oc.build_x86_64-released:
     when: on_success
 
 tezt-flaky:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -345,18 +343,16 @@ tezt-flaky:
   parallel: 2
 
 tezt-extra:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -408,18 +404,16 @@ tezt-extra:
   retry: 2
 
 tezt-slow:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -472,18 +466,16 @@ tezt-slow:
   parallel: 12
 
 tezt-time-sensitive:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
@@ -536,18 +528,16 @@ tezt-time-sensitive:
   parallel: 2
 
 tezt:
-  image: ${ci_image_name}/e2etest:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-e2etest:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_tezt
   needs:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   - oc.build_x86_64-exp
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev

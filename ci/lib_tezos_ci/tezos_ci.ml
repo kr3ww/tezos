@@ -1827,9 +1827,6 @@ module Images = struct
 
     let test = mk_ci_image ~image_path:"${ci_image_name}/test:${ci_image_tag}"
 
-    let e2etest =
-      mk_ci_image ~image_path:"${ci_image_name}/e2etest:${ci_image_tag}"
-
     let release_page =
       mk_ci_image ~image_path:"${ci_image_name}/release-page:${ci_image_tag}"
   end
