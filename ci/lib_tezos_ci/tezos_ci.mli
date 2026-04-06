@@ -583,8 +583,6 @@ module Images : sig
 
     val runtime : Image.t
 
-    val monitoring : Image.t
-
     (* New images *)
     val alpine_runtime : Image.t
 

@@ -1818,9 +1818,6 @@ module Images = struct
        [job_docker_ci] is included exactly once in the pipeline. *)
     let runtime =
       mk_ci_image ~image_path:"${ci_image_name}/runtime:${ci_image_tag}"
-
-    let monitoring =
-      mk_ci_image ~image_path:"${ci_image_name}/monitoring:${ci_image_tag}"
   end
 end
 

@@ -127,7 +127,7 @@ let jobs : tezos_job list =
         (Dependent
            (List.map (fun job -> Artifacts job) job_list_container_scanning))
       ~stage:Stages.test
-      ~image:Images.CI.monitoring
+      ~image:Images.CI.alpine_monitoring
       ~artifacts:
         (artifacts
            ~reports:

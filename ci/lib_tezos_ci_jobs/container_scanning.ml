@@ -50,7 +50,7 @@ let job_container_scanning_slack_notification image : tezos_job =
     ~description:"Report on Slack the results of the scan"
     ~dependencies:(Dependent [Artifacts (job_container_scanning image)])
     ~stage:Stages.test
-    ~image:Images.CI.monitoring
+    ~image:Images.CI.alpine_monitoring
     [
       ". ./scripts/ci/container_scanning_slack_notification.sh "
       ^ image_ref image;
