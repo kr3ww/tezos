@@ -12,11 +12,12 @@ TokenTypes.v
                 └── extraction/TokenTypes.ml  (.mli)
                             └── test/test_token_spec.ml  (QCheck PBT, 13 tests)
 
-test/integration/test_token_model_conformance.ml  (6 integration conformance tests)
+test/integration/test_token_model_conformance.ml    (6 ground-term conformance tests)
+test/integration/test_token_model_conformance_pbt.ml (4 random-input conformance PBT)
             ^
             │ called against
     proto_alpha Token.transfer  (live alpha context)
-    [scenarios derived from TokenConsistency.v ground-term examples]
+    [scenarios derived from TokenConsistency.v examples + random inputs]
 ```
 
 ---
@@ -73,6 +74,10 @@ All other theory files import this module.
 | `do_burn` | `token_state → address → Z → tres token_state` | Container → sink; debits balance, decreases supply; fails if balance < amount |
 | `do_move` | `token_state → address → address → Z → tres token_state` | Container → container; moves tokens, preserves supply; fails if src balance < amount |
 | `transfer` | `token_state → giver_kind → receiver_kind → Z → tres token_state` | Unified dispatch over all four `giver × receiver` combinations |
+| `do_spend` | `token_state → address → Z → tres token_state` | Debit `amount` from container `c`; updates balances only (`total_supply` unchanged) |
+| `do_credit` | `token_state → address → Z → tres token_state` | Credit `amount` to container `c`; updates balances only (`total_supply` unchanged) |
+| `spend_fold` | `token_state → list (address * Z) → tres (token_state * Z)` | Fold `do_spend` over a giver list; returns final state and total debited |
+| `do_transfer_n` | `token_state → list (address * Z) → address → tres token_state` | Multi-giver transfer: filter zeros, fold `do_spend`, then `do_credit` total to receiver |
 
 ### Invariants
 
@@ -129,6 +134,42 @@ preserved by all operations.  Imports `TokenTypes`.
 | `move_preserves_well_formed` | `well_formed st → 0 ≤ amount → do_move = inr st' → well_formed st'` | Two `nonneg_ledger_set` calls (src, then dst) |
 | `transfer_preserves_well_formed` | dispatch over `giver × receiver` | `destruct g, r` |
 
+### Combined invariant theorems
+
+| Name | Statement |
+|------|-----------|
+| `invariant_empty` | `invariant empty_state` — the empty state satisfies both invariants; no external initialization needed |
+| `invariant_preserved` | `0 ≤ amount → invariant st → transfer = inr st' → invariant st'` — single theorem covering all four combos |
+
+### `do_transfer_n` helper infrastructure
+
+| Name | Statement | Role |
+|------|-----------|------|
+| `spend_sum_decreases` | `well_formed st → do_spend = inr st' → sum decreases by amount ∧ ts unchanged` | Quantifies ledger effect of a single spend |
+| `spend_preserves_well_formed` | `well_formed st → 0 ≤ amount ≤ bal → do_spend = inr st' → well_formed st'` | Structural invariant for a single spend |
+| `credit_sum_increases` | `well_formed st → do_credit = inr st' → sum increases by amount ∧ ts unchanged` | Quantifies ledger effect of a single credit |
+| `credit_preserves_well_formed` | `well_formed st → 0 ≤ amount → do_credit = inr st' → well_formed st'` | Structural invariant for a single credit |
+| `spend_fold_inv` | `well_formed st → spend_fold = inr (st', total) → sum − total ∧ ts unchanged ∧ 0 ≤ total ∧ well_formed st'` | Inductive invariant for the fold; base of `transfer_n` proofs |
+
+### `do_transfer_n` theorems
+
+| Name | Statement |
+|------|-----------|
+| `transfer_n_preserves_conservation` | `conservation st → well_formed st → do_transfer_n = inr st' → conservation st'` |
+| `transfer_n_preserves_well_formed` | `well_formed st → do_transfer_n = inr st' → well_formed st'` |
+
+### Overflow guard
+
+`no_overflow` is defined as `st.total_supply ≤ 2^62` — the bound where `Z`-integer
+arithmetic in the Rocq model remains faithful to OCaml `int` on 64-bit platforms.
+
+| Name | Statement |
+|------|-----------|
+| `mint_preserves_no_overflow` | `no_overflow st → ts + amount ≤ 2^62 → do_mint = inr st' → no_overflow st'` |
+| `burn_preserves_no_overflow` | `no_overflow st → do_burn = inr st' → no_overflow st'` |
+| `move_preserves_no_overflow` | `no_overflow st → do_move = inr st' → no_overflow st'` |
+| `transfer_preserves_no_overflow` | Unified dispatch; source-case requires `ts + amount ≤ 2^62` |
+
 ### Key design decisions
 
 - `do_move` uses internal `let src_bal := ...; let l1 := ...; let dst1 := ...` bindings.
@@ -139,6 +180,12 @@ preserved by all operations.  Imports `TokenTypes`.
 - The `src = dst` branch of `move_preserves_conservation` requires `ledger_set_twice`
   (not in the Rocq stdlib) to collapse the double set before applying
   `ledger_sum_set_update`.
+- `spend_fold_inv` base case: `repeat split` recurses into the transparent `well_formed`
+  Definition, producing 6 goals instead of 4.  Fix: use `refine (conj _ (conj _ (conj _ _)))`
+  to produce exactly 4 goals matching the invariant tuple.
+- `spend_fold_inv` and `transfer_n` proofs use `cbv zeta` + `remember ... eqn:Hsf. symmetry in Hsf.`
+  + `cbn iota` + `cbn [tok_bind]` to reduce the monadic chain without unfolding the
+  `spend_fold` Fixpoint prematurely (which `simpl` would do).
 
 ---
 
@@ -220,6 +267,9 @@ spec_is_inhabited                → Closed under the global context
 transfer_mint_increases_supply   → Closed under the global context
 transfer_burn_decreases_supply   → Closed under the global context
 transfer_move_preserves_supply   → Closed under the global context
+invariant_preserved              → Closed under the global context
+transfer_n_preserves_conservation → Closed under the global context
+transfer_preserves_no_overflow   → Closed under the global context
 ```
 
 Zero admitted axioms.  No functional extensionality.  No classical logic.
@@ -363,6 +413,27 @@ operation is then applied and balances read via `Token.Internal_for_tests.balanc
 Failure tests (TC4, TC5) use `let*!@ res = Token.transfer ...` to extract the
 synchronous `result` from the Lwt+context pair, then pass to
 `Assert.proto_error_with_info ~loc "Balance too low"`.
+
+---
+
+## `test/integration/test_token_model_conformance_pbt.ml`
+
+**Purpose**: Conformance PBT against the production `Token.transfer` using seeded
+`Random.State` loops (100 iterations each).  Does **not** link the extracted model;
+tests the production code path directly against Rocq-proved arithmetic properties.
+
+### Tests
+
+| Test | Property | Seed | Iterations |
+|------|----------|------|------------|
+| `pbt_mint` | `ts += amount`, `balance = amount` for random amounts [1,1000] | 42 | 100 |
+| `pbt_burn` | 50 success (amount < init): `ts −= amount`, `balance −= amount`; 50 failure (amount > init): `Balance_too_low` | 43 | 100 |
+| `pbt_move` | 50 success: supply unchanged, balances shift; 50 failure: `Balance_too_low` | 44 | 100 |
+| `pbt_sequence` | Random mint→move→burn: `ts_final = ts_initial + mint_total − burn_total` | 45 | 30 |
+
+Seeded `Random.State` (not `Random.int`) is used so tests are deterministic and
+reproducible without QCheck's runner infrastructure.  Total supply is tracked relative
+to `ts_initial` (the bootstrap context contributes ~4_000_000 tez to the global supply).
 
 ---
 

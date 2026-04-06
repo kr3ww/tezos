@@ -158,43 +158,123 @@ check failures on hand-written dune files.
 
 ---
 
+## Session 2 — 2026-04-06
+
+### Phase T9: Combined invariant, `transfer_n`, overflow (`TokenProofs.v`)
+
+**Goal**: Close the four remaining items from the "Remaining Work" table:
+(1) combined invariant initialization; (2) `transfer_n` coverage; (3) overflow modelling.
+
+**New definitions and theorems added to `TokenTypes.v`**:
+- `do_spend`, `do_credit` — single-step helpers that update balances only (supply unchanged);
+  mirror `token.ml`'s internal debit/credit helpers.
+- `spend_fold` — Fixpoint folding `do_spend` over a giver list, accumulating total debited.
+- `do_transfer_n` — multi-giver transfer: filter zeros, fold `do_spend`, `do_credit` total
+  to receiver.  Semantics match `token.ml`'s `transfer_n`.
+
+**New proofs added to `TokenProofs.v`**:
+
+*Combined invariant*:
+- `invariant` (Definition): `conservation ∧ well_formed`.
+- `invariant_empty`: `invariant empty_state` — proves the chain is self-contained; no
+  external initialization assumption required.
+- `invariant_preserved`: `0 ≤ amount → invariant st → transfer = inr st' → invariant st'` —
+  single theorem combining both invariant components for all four transfer combos.
+
+*`do_transfer_n` infrastructure*:
+- `spend_sum_decreases` / `spend_preserves_well_formed` — characterise a single `do_spend`.
+- `credit_sum_increases` / `credit_preserves_well_formed` — characterise a single `do_credit`.
+- `spend_fold_inv` — inductive invariant for the fold: sum decreases by total debited,
+  total_supply unchanged, total ≥ 0, well_formed preserved.
+- `transfer_n_preserves_conservation`, `transfer_n_preserves_well_formed` — main theorems.
+
+*Overflow bound*:
+- `no_overflow` (Definition): `total_supply ≤ 2^62`.
+- `mint_preserves_no_overflow`, `burn_preserves_no_overflow`, `move_preserves_no_overflow`,
+  `transfer_preserves_no_overflow` — all operations preserve the overflow guard when the
+  preconditions hold (mint requires headroom).
+
+**Key proof obstacles**:
+
+1. **`spend_fold_inv` base case — `repeat split` splits `well_formed`**: `well_formed` is a
+   transparent `Definition` (not `Opaque`), so `repeat split` recurses into it, producing
+   6 goals instead of the expected 4 for the invariant tuple.  Fix: replaced `repeat split`
+   with `refine (conj _ (conj _ (conj _ _)))` to produce exactly 4 goals.
+
+2. **`spend_fold_inv` — pair injection order in Rocq 9**: `injection H as n1 n2` on
+   `(st2, total2) = (st', total)` produced names in an unexpected order.  Fix: used
+   `assert (Hst : st2 = st') by congruence` and `assert (Htot : amt + total2 = total)
+   by congruence` instead of relying on `injection` name order.
+
+3. **`transfer_n_preserves_*` — `simpl` unfolds `spend_fold` Fixpoint**: `simpl in Htn`
+   on a hypothesis containing `spend_fold st (hd :: rest)` unfolds the Fixpoint one step,
+   turning the term into a monadic chain that is then too deeply reduced for `rewrite`.
+   Fix: used `cbv zeta` (let-reduction only) + `remember sf eqn:Hsf. symmetry in Hsf.`
+   (Rocq writes `H : y = X`, not `H : X = y`) + `cbn iota` (reduce the outer match
+   without unfolding the Fixpoint again) + `cbn [tok_bind]` (reduce the monadic bind).
+
+4. **`burn_preserves_no_overflow` — `lia` needs named hypothesis**: anonymous
+   `destruct (amount <? 0); [discriminate|]` does not introduce a named bound.  `lia`
+   cannot prove `ts − amount ≤ 2^62` from `ts ≤ 2^62` without knowing `0 ≤ amount`.
+   Fix: added `eqn:Hneg` to the destruct, then `apply Z.ltb_ge in Hneg`.
+
+**Result**: All 9 new proofs compile with zero Admitted, zero extra axioms.
+`Print Assumptions` on `invariant_preserved`, `transfer_n_preserves_conservation`, and
+`transfer_preserves_no_overflow` all report "Closed under the global context".
+
+---
+
+### Phase T10: Conformance PBT against `token.ml`
+
+**Goal**: Add random-input conformance PBT testing the production `Token.transfer`
+directly (no extracted model dependency).
+
+**Design decisions**:
+
+- Used seeded `Random.State` rather than QCheck to avoid a QCheck dependency in the
+  integration test tree and to stay within the Tezt framework already used by
+  `test_token_model_conformance.ml`.
+- 4 tests × 100 iterations each (30 for sequences), all deterministic via per-test seeds.
+- Total supply is tracked relative to `ts_initial` (the bootstrap context contributes
+  ~4_000_000 tez to the global supply; comparing deltas avoids depending on the exact
+  bootstrap amount).
+- Success/failure split: `pbt_burn` and `pbt_move` run 50 success + 50 deliberate-failure
+  cases per invocation to cover both the happy path and the `Balance_too_low` error path
+  in a single test.
+
+**Manifest changes**: Added `test_token_model_conformance_pbt` to `product_octez.ml`
+under `("test_token_model_conformance_pbt", N.(number >= 026))` alongside the existing
+conformance entry.  `make -C manifest` regenerated the integration test `dune` file.
+
+**Result**: All 4 PBT tests pass.
+
+---
+
 ## Benchmark Metrics
 
 | Metric | Value |
 |--------|-------|
 | Metric | Value |
 |--------|-------|
-| Total wall-clock time | _fill in_ |
-| Time — T1 abstract model | _fill in_ |
-| Time — T2 conservation + wf proofs | _fill in_ |
-| Time — T3 semantic proofs | _fill in_ |
-| Time — T4 consistency witnesses | _fill in_ |
-| Time — T5 extraction pipeline | _fill in_ |
-| Time — T6 dune build setup | _fill in_ |
-| Time — T7 QCheck PBT suite | _fill in_ |
-| Time — T8 integration conformance | _fill in_ |
-| Time — doc (STATUS/FILES/METHODOLOGY/JOURNAL) | _fill in_ |
-| Interaction count (user↔assistant turns) | _fill in_ |
-| Correction count (user redirected approach) | _fill in_ |
-| Rework episodes (phases restarted) | _fill in_ |
-| Token cost (session delta from `/cost`) | _fill in_ |
 | Theory files | 5 |
-| Lines of Rocq (`wc -l theories/*.v`) | 927 |
+| Lines of Rocq (`wc -l theories/*.v`) | 1268 |
 | Lines of OCaml — extracted (auto-generated) | 171 (TokenTypes.ml + .mli) |
 | Lines of OCaml — hand-written shim | 13 (token_model_shims.ml) |
 | Lines of OCaml — QCheck PBT | 202 (test_token_spec.ml) |
 | Lines of OCaml — integration conformance | 145 (test_token_model_conformance.ml) |
-| Top-level theorems | 14 |
-| Supporting lemmas | 11 |
-| Ground-term examples (Rocq) | 6 |
+| Lines of OCaml — conformance PBT | 279 (test_token_model_conformance_pbt.ml) |
+| Top-level theorems | 22 |
+| Supporting lemmas | 17 (11 in TokenTypes + 6 in TokenProofs) |
+| Ground-term examples (Rocq) | 9 |
 | PBT tests (QCheck) | 13 |
-| Total PBT cases | ~13 000 |
+| Conformance PBT tests (Tezt) | 4 |
+| Total PBT cases | ~13 000 + ~380 conformance |
 | Integration conformance tests | 6 |
 | Admitted | 0 |
 | Extra axioms | 0 |
 | Extraction attempts | 3 |
 | dune library split iterations | 2 |
-| Key proof obstacles | 2 (`change` for let-binding opacity; `ledger_set_twice` missing) |
+| Key proof obstacles | 6 (`change` for let-binding opacity; `ledger_set_twice` missing; `repeat split` splits `well_formed`; pair injection order in Rocq 9; `simpl` unfolds Fixpoints; `lia` needs named bound) |
 
 ---
 
@@ -223,3 +303,22 @@ check failures on hand-written dune files.
 6. **`ledger_set_twice` needed explicitly**: The `src = dst` branch of
    `move_preserves_conservation` requires collapsing two consecutive `ledger_set` calls
    on the same key. This lemma does not appear in the Rocq stdlib and must be proved locally.
+
+7. **`repeat split` splits transparent Definitions**: If an invariant is a transparent
+   `Definition` (not `Opaque`), `repeat split` recurses into it.  Use
+   `refine (conj _ (conj _ ...))` to produce exactly the expected number of goals.
+
+8. **`remember X as y eqn:H` gives `H : y = X`** (reversed).  Always add
+   `symmetry in H` immediately after to get `H : X = y` before passing `H` to lemmas
+   that expect the forward orientation.
+
+9. **`cbv zeta` + `cbn iota` + `cbn [f]` pattern for Fixpoint hypotheses**: To unfold
+   a monadic chain inside a hypothesis without also unfolding the Fixpoint itself:
+   (1) `cbv zeta` reduces only let-bindings; (2) `cbn iota` reduces the outer match/fix
+   one step; (3) `cbn [tok_bind]` reduces the monadic bind.  `simpl` is too aggressive
+   and unfolds the Fixpoint prematurely.
+
+10. **`congruence` for pair component extraction**: For goals of the form
+    `inr (a, b) = inr (c, d)`, use `assert ... by congruence` rather than
+    `injection H as n1 n2` — the name order assigned by `injection` can be
+    counterintuitive in Rocq 9 and varies across proof contexts.

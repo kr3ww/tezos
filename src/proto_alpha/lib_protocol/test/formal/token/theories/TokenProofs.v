@@ -1,8 +1,12 @@
 (** TokenProofs — Conservation and well_formed preservation.
 
-    For each operation (mint, burn, move, transfer), we prove:
+    For each operation (mint, burn, move, transfer, transfer_n), we prove:
     1. Conservation is preserved.
     2. well_formed is preserved (given non-negative amount).
+
+    Also proves:
+    - [invariant]: combined invariant and its closure from [empty_state].
+    - [no_overflow]: preservation of an upper bound on [total_supply].
 
     Zero Admitted.
 *)
@@ -232,4 +236,279 @@ Proof.
   - eapply mint_preserves_well_formed; eassumption.
   - eapply burn_preserves_well_formed; eassumption.
   - eapply move_preserves_well_formed; eassumption.
+Qed.
+
+(* =========================================================================
+   Combined invariant
+   ========================================================================= *)
+
+Definition invariant (st : token_state) : Prop :=
+  conservation st /\ well_formed st.
+
+(** The empty state satisfies both invariants; the chain is self-contained. *)
+Theorem invariant_empty : invariant empty_state.
+Proof.
+  split.
+  - unfold conservation, empty_state, ledger_sum. reflexivity.
+  - repeat split.
+    + intros a v Hin. simpl in Hin. contradiction.
+    + simpl. constructor.
+    + simpl. lia.
+Qed.
+
+(** Any successful transfer preserves [invariant]. *)
+Theorem invariant_preserved : forall st g r amount st',
+    0 <= amount ->
+    invariant st ->
+    transfer st g r amount = inr st' ->
+    invariant st'.
+Proof.
+  intros st g r amount st' Hge [Hcons Hwf] Ht.
+  split.
+  - exact (transfer_preserves_conservation st g r amount st' Hcons Hwf Ht).
+  - exact (transfer_preserves_well_formed st g r amount st' Hcons Hwf Hge Ht).
+Qed.
+
+(* =========================================================================
+   do_spend / do_credit helpers
+   ========================================================================= *)
+
+Lemma spend_sum_decreases : forall st c amount st',
+    well_formed st ->
+    do_spend st c amount = inr st' ->
+    ledger_sum st'.(balances) = ledger_sum st.(balances) - amount /\
+    st'.(total_supply) = st.(total_supply).
+Proof.
+  intros st c amount st' [_ [Hnd _]] Hspend.
+  unfold do_spend in Hspend.
+  destruct (amount <? 0); [discriminate|].
+  destruct (ledger_get st.(balances) c <? amount); [discriminate|].
+  injection Hspend as Hspend. subst.
+  unfold conservation. cbn [balances total_supply].
+  split.
+  - rewrite ledger_sum_set_update
+      with (v_old := ledger_get st.(balances) c); [lia | reflexivity | exact Hnd].
+  - reflexivity.
+Qed.
+
+Lemma spend_preserves_well_formed : forall st c amount st',
+    well_formed st ->
+    0 <= amount ->
+    do_spend st c amount = inr st' ->
+    well_formed st'.
+Proof.
+  intros st c amount st' [Hnn [Hnd Hts]] Hge Hspend.
+  unfold do_spend in Hspend.
+  destruct (amount <? 0) eqn:H; [apply Z.ltb_lt in H; lia|].
+  destruct (ledger_get st.(balances) c <? amount) eqn:Hlt; [discriminate|].
+  apply Z.ltb_ge in Hlt.
+  injection Hspend as Hspend. subst.
+  repeat split.
+  - apply nonneg_ledger_set; [exact Hnn|].
+    exact (proj2 (Z.sub_nonneg _ _) Hlt).
+  - apply NoDup_ledger_set. exact Hnd.
+  - exact Hts.
+Qed.
+
+Lemma credit_sum_increases : forall st c amount st',
+    well_formed st ->
+    do_credit st c amount = inr st' ->
+    ledger_sum st'.(balances) = ledger_sum st.(balances) + amount /\
+    st'.(total_supply) = st.(total_supply).
+Proof.
+  intros st c amount st' [_ [Hnd _]] Hcredit.
+  unfold do_credit in Hcredit.
+  destruct (amount <? 0); [discriminate|].
+  injection Hcredit as Hcredit. subst.
+  unfold conservation. cbn [balances total_supply].
+  split.
+  - rewrite ledger_sum_set_update
+      with (v_old := ledger_get st.(balances) c); [lia | reflexivity | exact Hnd].
+  - reflexivity.
+Qed.
+
+Lemma credit_preserves_well_formed : forall st c amount st',
+    well_formed st ->
+    0 <= amount ->
+    do_credit st c amount = inr st' ->
+    well_formed st'.
+Proof.
+  intros st c amount st' [Hnn [Hnd Hts]] Hge Hcredit.
+  unfold do_credit in Hcredit.
+  destruct (amount <? 0) eqn:H; [apply Z.ltb_lt in H; lia|].
+  injection Hcredit as Hcredit. subst.
+  repeat split.
+  - apply nonneg_ledger_set; [exact Hnn|].
+    apply Z.add_nonneg_nonneg; [apply ledger_get_nonneg; exact Hnn | exact Hge].
+  - apply NoDup_ledger_set. exact Hnd.
+  - exact Hts.
+Qed.
+
+(* =========================================================================
+   spend_fold invariant
+   ========================================================================= *)
+
+Lemma spend_fold_inv : forall givers st st' total,
+    well_formed st ->
+    spend_fold st givers = inr (st', total) ->
+    ledger_sum st'.(balances) = ledger_sum st.(balances) - total /\
+    st'.(total_supply) = st.(total_supply) /\
+    0 <= total /\
+    well_formed st'.
+Proof.
+  induction givers as [| [c amt] rest IH].
+  - intros st st' total Hwf Hfold.
+    simpl in Hfold. unfold tok_ok in Hfold.
+    assert (Hst : st = st') by congruence.
+    assert (Htot : (0 : Z) = total) by congruence.
+    subst st'. subst total.
+    refine (conj _ (conj _ (conj _ _))).
+    + lia.
+    + reflexivity.
+    + lia.
+    + exact Hwf.
+  - intros st st' total Hwf Hfold.
+    simpl in Hfold.
+    destruct (do_spend st c amt) as [e | st1] eqn:Hspend; simpl in Hfold.
+    + discriminate.
+    + destruct (spend_fold st1 rest) as [e | [st2 total2]] eqn:Hrest; simpl in Hfold.
+      * discriminate.
+      * unfold tok_ok in Hfold.
+        assert (Hst : st2 = st') by congruence.
+        assert (Htot : amt + total2 = total) by congruence.
+        subst st'. subst total.
+        assert (Hamt : 0 <= amt).
+        { unfold do_spend in Hspend.
+          destruct (amt <? 0) eqn:Hneg; [discriminate|].
+          apply Z.ltb_ge in Hneg. lia. }
+        assert (Hwf1 : well_formed st1)
+          by (apply spend_preserves_well_formed with (st := st) (c := c) (amount := amt);
+              assumption).
+        destruct (IH st1 st2 total2 Hwf1 Hrest) as [Hsum2 [Hts2 [Htot2 Hwf2]]].
+        destruct (spend_sum_decreases st c amt st1 Hwf Hspend) as [Hls1 Hts1].
+        refine (conj _ (conj _ (conj _ _))).
+        -- lia.
+        -- lia.
+        -- lia.
+        -- exact Hwf2.
+Qed.
+
+(* =========================================================================
+   do_transfer_n theorems
+   ========================================================================= *)
+
+Theorem transfer_n_preserves_conservation : forall st givers receiver st',
+    conservation st ->
+    well_formed st ->
+    do_transfer_n st givers receiver = inr st' ->
+    conservation st'.
+Proof.
+  intros st givers receiver st' Hcons Hwf Htn.
+  unfold do_transfer_n in Htn.
+  destruct (filter (fun p => negb (Z.eqb (snd p) 0)) givers)
+    as [| hd rest] eqn:Hg.
+  - simpl in Htn. injection Htn as Htn. subst. exact Hcons.
+  - cbv zeta in Htn.
+    remember (spend_fold st (hd :: rest)) as sf eqn:Hsf. symmetry in Hsf.
+    cbn iota in Htn.
+    destruct sf as [e | [st1 total]].
+    + cbn [tok_bind] in Htn. discriminate.
+    + cbn [tok_bind] in Htn.
+      (* Htn : do_credit st1 receiver total = inr st' *)
+      (* Hsf : spend_fold st (hd :: rest) = inr (st1, total) *)
+      destruct (spend_fold_inv (hd :: rest) st st1 total Hwf Hsf)
+        as [Hsum1 [Hts1 [_ Hwf1]]].
+      destruct (credit_sum_increases st1 receiver total st' Hwf1 Htn)
+        as [Hsum2 Hts2].
+      unfold conservation. rewrite Hsum2. rewrite Hts2. rewrite Hts1.
+      unfold conservation in Hcons. lia.
+Qed.
+
+Theorem transfer_n_preserves_well_formed : forall st givers receiver st',
+    well_formed st ->
+    do_transfer_n st givers receiver = inr st' ->
+    well_formed st'.
+Proof.
+  intros st givers receiver st' Hwf Htn.
+  unfold do_transfer_n in Htn.
+  destruct (filter (fun p => negb (Z.eqb (snd p) 0)) givers)
+    as [| hd rest] eqn:Hg.
+  - simpl in Htn. injection Htn as Htn. subst. exact Hwf.
+  - cbv zeta in Htn.
+    remember (spend_fold st (hd :: rest)) as sf eqn:Hsf. symmetry in Hsf.
+    cbn iota in Htn.
+    destruct sf as [e | [st1 total]].
+    + cbn [tok_bind] in Htn. discriminate.
+    + cbn [tok_bind] in Htn.
+      destruct (spend_fold_inv (hd :: rest) st st1 total Hwf Hsf)
+        as [_ [_ [Htot Hwf1]]].
+      exact (credit_preserves_well_formed st1 receiver total st' Hwf1 Htot Htn).
+Qed.
+
+(* =========================================================================
+   Z → int overflow guard
+   ========================================================================= *)
+
+(** [no_overflow st] holds when [total_supply] fits in a 63-bit OCaml int.
+    Extraction is faithful to the model exactly when this bound holds. *)
+Definition no_overflow (st : token_state) : Prop :=
+  st.(total_supply) <= 2^62.
+
+Theorem mint_preserves_no_overflow : forall st c amount st',
+    no_overflow st ->
+    st.(total_supply) + amount <= 2^62 ->
+    do_mint st c amount = inr st' ->
+    no_overflow st'.
+Proof.
+  intros st c amount st' Hov Hroom Hmint.
+  unfold do_mint in Hmint.
+  destruct (amount <? 0); [discriminate|].
+  injection Hmint as Hmint. subst.
+  unfold no_overflow. simpl. lia.
+Qed.
+
+Theorem burn_preserves_no_overflow : forall st c amount st',
+    no_overflow st ->
+    do_burn st c amount = inr st' ->
+    no_overflow st'.
+Proof.
+  intros st c amount st' Hov Hburn.
+  unfold do_burn in Hburn.
+  destruct (amount <? 0) eqn:Hneg; [discriminate|].
+  apply Z.ltb_ge in Hneg.
+  destruct (ledger_get st.(balances) c <? amount); [discriminate|].
+  injection Hburn as Hburn. subst.
+  unfold no_overflow in *. simpl. lia.
+Qed.
+
+Theorem move_preserves_no_overflow : forall st src dst amount st',
+    no_overflow st ->
+    do_move st src dst amount = inr st' ->
+    no_overflow st'.
+Proof.
+  intros st src dst amount st' Hov Hmove.
+  unfold do_move in Hmove.
+  destruct (amount <? 0); [discriminate|].
+  destruct (ledger_get st.(balances) src <? amount); [discriminate|].
+  injection Hmove as Hmove. subst.
+  unfold no_overflow. simpl. exact Hov.
+Qed.
+
+Theorem transfer_preserves_no_overflow : forall st g r amount st',
+    no_overflow st ->
+    (match g with
+     | GiverSource => st.(total_supply) + amount <= 2^62
+     | GiverContainer _ => True
+     end) ->
+    transfer st g r amount = inr st' ->
+    no_overflow st'.
+Proof.
+  intros st g r amount st' Hov Hroom Ht.
+  unfold transfer in Ht.
+  destruct g, r.
+  - destruct (amount <? 0); [discriminate|].
+    injection Ht as Ht. subst. exact Hov.
+  - exact (mint_preserves_no_overflow st c amount st' Hov Hroom Ht).
+  - exact (burn_preserves_no_overflow st c amount st' Hov Ht).
+  - exact (move_preserves_no_overflow st c c0 amount st' Hov Ht).
 Qed.

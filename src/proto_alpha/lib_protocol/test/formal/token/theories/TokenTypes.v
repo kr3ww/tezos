@@ -324,3 +324,62 @@ Definition well_formed (st : token_state) : Prop :=
 
 Definition conservation (st : token_state) : Prop :=
   ledger_sum st.(balances) = st.(total_supply).
+
+(* =========================================================================
+   do_spend / do_credit helpers (for do_transfer_n)
+   ========================================================================= *)
+
+(** [do_spend st c amount]: debit [amount] from container [c].
+    Updates balances only; [total_supply] is unchanged. *)
+Definition do_spend (st : token_state) (c : address) (amount : Z)
+    : tres token_state :=
+  if amount <? 0 then tok_err NegativeAmount
+  else
+    let bal := ledger_get st.(balances) c in
+    if bal <? amount
+    then tok_err (InsufficientBalance c bal amount)
+    else tok_ok {|
+      balances     := ledger_set st.(balances) c (bal - amount);
+      total_supply := st.(total_supply);
+    |}.
+
+(** [do_credit st c amount]: credit [amount] to container [c].
+    Updates balances only; [total_supply] is unchanged. *)
+Definition do_credit (st : token_state) (c : address) (amount : Z)
+    : tres token_state :=
+  if amount <? 0 then tok_err NegativeAmount
+  else tok_ok {|
+    balances     := ledger_set st.(balances) c
+                      (ledger_get st.(balances) c + amount);
+    total_supply := st.(total_supply);
+  |}.
+
+(** [spend_fold st givers]: fold [do_spend] over an [(address * amount)] list.
+    Returns the updated state and the total amount debited. *)
+Fixpoint spend_fold (st : token_state) (givers : list (address * Z))
+    : tres (token_state * Z) :=
+  match givers with
+  | [] => tok_ok (st, 0)
+  | (c, amt) :: rest =>
+      do_spend st c amt >>= fun st1 =>
+      spend_fold st1 rest >>= fun '(st2, total) =>
+      tok_ok (st2, amt + total)
+  end.
+
+(** [do_transfer_n st givers receiver]: multi-giver transfer.
+
+    Semantics mirror [token.ml]'s [transfer_n]:
+    1. Filter zero-amount givers.
+    2. If the filtered list is empty, return [st] unchanged.
+    3. Fold [do_spend] over the filtered givers, accumulating the total debited.
+    4. [do_credit] the accumulated total to [receiver]. *)
+Definition do_transfer_n (st : token_state)
+    (givers : list (address * Z)) (receiver : address)
+    : tres token_state :=
+  let givers' := filter (fun p => negb (Z.eqb (snd p) 0)) givers in
+  match givers' with
+  | [] => tok_ok st
+  | _ =>
+      spend_fold st givers' >>= fun '(st1, total) =>
+      do_credit st1 receiver total
+  end.

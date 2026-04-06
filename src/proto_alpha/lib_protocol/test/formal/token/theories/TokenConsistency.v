@@ -90,3 +90,6 @@ Print Assumptions spec_is_inhabited.
 Print Assumptions transfer_mint_increases_supply.
 Print Assumptions transfer_burn_decreases_supply.
 Print Assumptions transfer_move_preserves_supply.
+Print Assumptions invariant_preserved.
+Print Assumptions transfer_n_preserves_conservation.
+Print Assumptions transfer_preserves_no_overflow.

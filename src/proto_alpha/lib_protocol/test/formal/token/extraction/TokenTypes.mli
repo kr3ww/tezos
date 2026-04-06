@@ -59,3 +59,13 @@ val do_move : token_state -> address -> address -> int -> token_state tres
 
 val transfer :
   token_state -> giver_kind -> receiver_kind -> int -> token_state tres
+
+val do_spend : token_state -> address -> int -> token_state tres
+
+val do_credit : token_state -> address -> int -> token_state tres
+
+val spend_fold :
+  token_state -> (address * int) list -> (token_state * int) tres
+
+val do_transfer_n :
+  token_state -> (address * int) list -> address -> token_state tres

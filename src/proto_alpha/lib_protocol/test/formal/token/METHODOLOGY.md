@@ -14,7 +14,7 @@ destroy tez.
 This project formally certifies that the Rocq model satisfies:
 
 1. **Conservation invariant**: `ledger_sum(balances) = total_supply` is preserved by
-   every operation (mint, burn, move, transfer).
+   every operation (mint, burn, move, transfer, transfer_n).
 2. **Well-formedness invariant**: all balances remain non-negative, keys remain distinct
    (`NoDup`), and `total_supply` remains non-negative.
 3. **Semantic laws**: each operation changes exactly the right balances by exactly the
@@ -22,6 +22,10 @@ This project formally certifies that the Rocq model satisfies:
    decreases supply; move debits sender, credits receiver, preserves supply).
 4. **Failure guards**: operations fail exactly when preconditions are violated
    (insufficient balance, negative amount).
+5. **Combined invariant**: `invariant = conservation ∧ well_formed` is preserved by
+   all transfers, with `invariant_empty` proving the chain is self-contained.
+6. **Overflow bound**: `no_overflow` (supply ≤ 2^62) is preserved by all operations,
+   characterising the regime where Z-integer proofs faithfully model OCaml `int`.
 
 ## Why it matters
 
@@ -111,17 +115,36 @@ using a live alpha context.  For each scenario:
 This layer closes the assurance-chain gap: the model's ground-term predictions are
 checked not against the extracted OCaml but against the **actual running protocol code**.
 
+### Layer 4c: Conformance PBT (`test/integration/test_token_model_conformance_pbt.ml`)
+
+Four PBT tests exercise random-input paths against production `Token.transfer`
+using seeded `Random.State` loops (100 iterations each).  Each test checks a
+Rocq-proved arithmetic property (supply delta, balance delta, failure condition)
+against the actual protocol output:
+
+- `pbt_mint`: random amounts in [1, 1000]; verifies `ts += amount` and `balance = amount`.
+- `pbt_burn`: 50 success + 50 overflow-failure cases; verifies supply/balance arithmetic
+  and that `Balance_too_low` is raised exactly when amount > balance.
+- `pbt_move`: 50 success + 50 failure cases; verifies supply preservation and error semantics.
+- `pbt_sequence`: random mint→move→burn chains; verifies `ts_delta = mint_total − burn_total`.
+
+This layer does not link the extracted model; it tests the production code path directly.
+Seeded `Random.State` ensures reproducibility across runs.
+
 ## Trust base
 
 `Print Assumptions` in `TokenConsistency.v` on all top-level theorems reports:
 
 ```
-transfer_preserves_conservation  → Closed under the global context
-transfer_preserves_well_formed   → Closed under the global context
-spec_is_inhabited                → Closed under the global context
-transfer_mint_increases_supply   → Closed under the global context
-transfer_burn_decreases_supply   → Closed under the global context
-transfer_move_preserves_supply   → Closed under the global context
+transfer_preserves_conservation   → Closed under the global context
+transfer_preserves_well_formed    → Closed under the global context
+spec_is_inhabited                 → Closed under the global context
+transfer_mint_increases_supply    → Closed under the global context
+transfer_burn_decreases_supply    → Closed under the global context
+transfer_move_preserves_supply    → Closed under the global context
+invariant_preserved               → Closed under the global context
+transfer_n_preserves_conservation → Closed under the global context
+transfer_preserves_no_overflow    → Closed under the global context
 ```
 
 **Zero admitted proofs.  No extra axioms** beyond what `ZArith` and `List` require.
@@ -152,6 +175,9 @@ test/integration/test_token_model_conformance.ml
      ^
      | [6 ground-term scenarios × live alpha context]
 proto_alpha Token.transfer             (production implementation)
+     ^
+     | [4 random-input PBT × 100 iterations each, no extracted model]
+test/integration/test_token_model_conformance_pbt.ml
 ```
 
 **Weakest link**: The transcription from `token.ml` to `TokenTypes.v` /
@@ -162,13 +188,14 @@ for the 6 ground-term scenarios — a divergence would surface immediately.
 
 ## Limitations
 
-1. **Conformance tests cover ground-term examples only**: the 6 integration tests verify
-   the 6 concrete scenarios from `TokenConsistency.v` against `token.ml`.  They do not
-   exhaustively test all input combinations; that role belongs to the PBT suite on the
-   extracted model.
-2. **`Z → int` in extraction**: the extracted OCaml uses `int` (63-bit on 64-bit
-   platforms).  The Rocq proofs hold for unbounded integers; overflow is not modelled
-   or tested.  The PBT uses small amounts (≤ 200 mutez) so overflow is not exercised.
+1. **Conformance tests cover ground-term examples only** (TC1–TC6): the 6 integration
+   tests verify concrete scenarios from `TokenConsistency.v` against `token.ml`.
+   The conformance PBT (`test_token_model_conformance_pbt.ml`) extends this with random
+   inputs, but still uses small amounts — it does not exhaustively cover all paths.
+   The extracted-model PBT suite (`test_token_spec.ml`) provides broader structural coverage.
+2. **`Z → int` in extraction**: the Rocq proofs hold for unbounded integers.  The
+   `no_overflow` family of theorems documents the regime where the extraction is faithful
+   (supply ≤ 2^62).  The PBT suites use small amounts and do not exercise overflow.
 3. **Abstracted address space**: `address = Z` drops Tezos-specific address encoding.
    Conservation and well-formedness theorems are unaffected, but the model cannot
    reason about address-type-specific restrictions.
@@ -178,3 +205,7 @@ for the 6 ground-term scenarios — a divergence would surface immediately.
    `move_credits_receiver` in `TokenSemantics.v` require the `change` tactic to bypass
    Rocq's failure to reduce opaque internal `let`-bindings for `rewrite`.  This is a
    proof-engineering workaround, not a soundness issue.
+6. **`transfer_n` conformance gap**: conservation and well-formedness are proved for
+   `do_transfer_n` in Rocq, but the integration conformance tests cover only single-giver
+   scenarios.  Multi-giver conformance would require constructing multi-entry giver lists
+   through the production API.

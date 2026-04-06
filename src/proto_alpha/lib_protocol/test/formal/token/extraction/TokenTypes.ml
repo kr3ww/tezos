@@ -156,3 +156,45 @@ let transfer st g r amount =
     (match r with
      | ReceiverSink -> do_burn st s amount
      | ReceiverContainer d -> do_move st s d amount)
+
+(** val do_spend : token_state -> address -> int -> token_state tres **)
+
+let do_spend st c amount =
+  if (<) amount 0
+  then tok_err NegativeAmount
+  else let bal = ledger_get st.balances c in
+       if (<) bal amount
+       then tok_err (InsufficientBalance (c, bal, amount))
+       else tok_ok { balances = (ledger_set st.balances c ((-) bal amount));
+              total_supply = st.total_supply }
+
+(** val do_credit : token_state -> address -> int -> token_state tres **)
+
+let do_credit st c amount =
+  if (<) amount 0
+  then tok_err NegativeAmount
+  else tok_ok { balances =
+         (ledger_set st.balances c ((+) (ledger_get st.balances c) amount));
+         total_supply = st.total_supply }
+
+(** val spend_fold :
+    token_state -> (address * int) list -> (token_state * int) tres **)
+
+let rec spend_fold st = function
+| [] -> tok_ok (st, 0)
+| p :: rest ->
+  let (c, amt) = p in
+  tok_bind (do_spend st c amt) (fun st1 ->
+    tok_bind (spend_fold st1 rest) (fun pat ->
+      let (st2, total) = pat in tok_ok (st2, ((+) amt total))))
+
+(** val do_transfer_n :
+    token_state -> (address * int) list -> address -> token_state tres **)
+
+let do_transfer_n st givers receiver =
+  let givers' = List.filter (fun p -> (not) ((=) (snd p) 0)) givers in
+  (match givers' with
+   | [] -> tok_ok st
+   | _ :: _ ->
+     tok_bind (spend_fold st givers') (fun pat ->
+       let (st1, total) = pat in do_credit st1 receiver total))

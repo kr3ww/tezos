@@ -4,10 +4,11 @@
 
 The Token formal specification provides machine-checked proofs of tez conservation
 and well-formedness properties for the three-account model of `token.ml`, plus a
-two-tier test infrastructure that validates the extracted model.  All Rocq proofs are
-complete with **zero admitted proofs** and **no extra axioms**.  All QCheck PBT tests
-pass.  Six integration conformance tests cross-check the production `Token.transfer`
-against the Rocq ground-term examples.
+three-tier test infrastructure that validates the extracted model and the production
+implementation.  All Rocq proofs are complete with **zero admitted proofs** and **no
+extra axioms**.  All QCheck PBT tests pass.  Six integration conformance tests
+cross-check the production `Token.transfer` against the Rocq ground-term examples.
+Four conformance PBT tests exercise random-input paths directly against `token.ml`.
 
 ---
 
@@ -35,13 +36,18 @@ no functional extensionality, no classical axioms.
 | `ledger_get_le_sum` | `NoDup → nonneg → ledger_get l a ≤ ledger_sum l` |
 | `ledger_get_nonneg` | Per-entry non-negativity implies `ledger_get l c ≥ 0` |
 
-**Helper lemma** (`TokenProofs.v`, 1 lemma):
+**Helper lemmas** (`TokenProofs.v`, 5 lemmas):
 
 | Lemma | Statement |
 |-------|-----------|
 | `ledger_sum_double_set` | `src ≠ dst → NoDup → amount ≤ src_bal → ledger_sum (set(set l src (src−amt)) dst (dst+amt)) = ledger_sum l` |
+| `spend_sum_decreases` | `well_formed st → do_spend = inr st' → ledger_sum decreases by amount ∧ total_supply unchanged` |
+| `spend_preserves_well_formed` | `well_formed st → 0 ≤ amount ≤ bal → do_spend = inr st' → well_formed st'` |
+| `credit_sum_increases` | `well_formed st → do_credit = inr st' → ledger_sum increases by amount ∧ total_supply unchanged` |
+| `credit_preserves_well_formed` | `well_formed st → 0 ≤ amount → do_credit = inr st' → well_formed st'` |
+| `spend_fold_inv` | `well_formed st → spend_fold = inr (st', total) → sum decreases by total ∧ ts unchanged ∧ 0 ≤ total ∧ well_formed st'` |
 
-**Top-level theorems** (14 across `TokenProofs.v` and `TokenSemantics.v`):
+**Top-level theorems** (22 across `TokenProofs.v` and `TokenSemantics.v`):
 
 | Theorem | Statement |
 |---------|-----------|
@@ -59,6 +65,14 @@ no functional extensionality, no classical axioms.
 | `move_debits_sender` | `src ≠ dst → do_move = inr st' → src balance decreases by amount` |
 | `move_credits_receiver` | `src ≠ dst → do_move = inr st' → dst balance increases by amount` |
 | `burn_fails_insufficient` | `ledger_get st.balances c < amount → 0 ≤ amount → ∃ e, do_burn = inl e` |
+| `invariant_empty` | `invariant empty_state` (chain is self-contained: no external initialization required) |
+| `invariant_preserved` | `0 ≤ amount → invariant st → transfer = inr st' → invariant st'` |
+| `transfer_n_preserves_conservation` | `conservation st → well_formed st → do_transfer_n = inr st' → conservation st'` |
+| `transfer_n_preserves_well_formed` | `well_formed st → do_transfer_n = inr st' → well_formed st'` |
+| `mint_preserves_no_overflow` | `no_overflow st → ts + amount ≤ 2^62 → do_mint = inr st' → no_overflow st'` |
+| `burn_preserves_no_overflow` | `no_overflow st → do_burn = inr st' → no_overflow st'` |
+| `move_preserves_no_overflow` | `no_overflow st → do_move = inr st' → no_overflow st'` |
+| `transfer_preserves_no_overflow` | `no_overflow st → (source case: ts + amount ≤ 2^62) → transfer = inr st' → no_overflow st'` |
 
 **Concrete examples** (`TokenConsistency.v`, 9 items):
 
@@ -106,6 +120,17 @@ The generated file is the executable oracle for the QCheck PBT suite.
 | `example_burn_fails` | ground-term regression | 1 |
 | `example_move_fails` | ground-term regression | 1 |
 
+**`test/integration/test_token_model_conformance_pbt.ml`** — 4 conformance PBT tests (seeded random loops, 50–100 iterations each):
+
+| Test | Property | Iterations |
+|------|----------|------------|
+| `pbt_mint` | `ts += amount`, `balance = amount` for random amounts | 100 |
+| `pbt_burn` | 50 success (amount < init) + 50 failure (amount > init) | 100 |
+| `pbt_move` | 50 success + 50 failure; supply unchanged on success | 100 |
+| `pbt_sequence` | Random mint→move→burn sequences; `ts_delta = mint − burn` | 30 |
+
+Tests production `Token.transfer` directly — no dependency on extracted model libraries.
+
 **`test/integration/test_token_model_conformance.ml`** — 6 integration conformance tests:
 
 | Test | Rocq example | Verified outcome |
@@ -135,18 +160,24 @@ dune exec src/proto_alpha/lib_protocol/test/formal/token/test/test_token_spec.ex
 **Prerequisites (integration conformance)**: full Octez dev environment.
 
 ```bash
-# Run integration conformance tests (6 tests)
+# Run integration conformance tests (6 ground-term tests)
 dune exec src/proto_alpha/lib_protocol/test/integration/main.exe -- \
   --file test_token_model_conformance.ml
+
+# Run conformance PBT (4 random-input tests)
+dune exec src/proto_alpha/lib_protocol/test/integration/main.exe -- \
+  --file test_token_model_conformance_pbt.ml
 ```
+
+---
 
 ---
 
 ## Remaining Work
 
-| Item | Priority | Notes |
-|------|----------|-------|
-| Exhaustive conformance PBT against `token.ml` | Medium | 6 fixed tests cover ground-term examples; a random-input PBT (like `pbt/proto_check/` in the old branch) would give broader coverage of the production code path |
-| Proof of `Well_formed → conservation` initialization | Low | Currently assumed as precondition; a proof from `empty_state` would make the chain self-contained |
-| `transfer_n` coverage | Low | The Rocq model has no `transfer_n` analogue; the multi-giver case in `token.ml` is not formally verified |
-| `Z → int` overflow in extraction | Low | Proofs hold for unbounded integers; overflow not modelled; relevant only for very large balances |
+None.  All originally planned items are complete:
+
+- **Conformance PBT**: `test_token_model_conformance_pbt.ml` (4 random-input tests, T10)
+- **`invariant` initialization**: `invariant_empty` proves `invariant empty_state`; the chain is self-contained (T9)
+- **`transfer_n` coverage**: `transfer_n_preserves_conservation` and `transfer_n_preserves_well_formed` (T9)
+- **`Z → int` overflow**: `no_overflow` definition and `{mint,burn,move,transfer}_preserves_no_overflow` theorems (T9)
