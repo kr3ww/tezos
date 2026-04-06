@@ -80,7 +80,7 @@ oc.build_kernels:
     when: on_success
 
 tezos_x.build_released:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu

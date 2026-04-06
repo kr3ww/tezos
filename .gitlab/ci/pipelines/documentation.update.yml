@@ -28,7 +28,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.build_x86_64-extra-dev:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -92,7 +92,7 @@ oc.build_x86_64-extra-dev:
     when: on_success
 
 oc.build_x86_64-released:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -149,7 +149,7 @@ oc.build_x86_64-released:
     when: on_success
 
 documentation.manuals:
-  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
@@ -181,7 +181,7 @@ documentation.manuals:
     - docs/user/node-config.json
 
 documentation.docgen:
-  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -226,7 +226,7 @@ documentation.docgen:
     - docs/shell/p2p_api.rst
 
 documentation.odoc:
-  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -269,7 +269,7 @@ documentation.odoc:
     when: always
 
 documentation.build_all:
-  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
@@ -302,7 +302,7 @@ documentation.build_all:
     expose_as: Documentation - excluding old protocols
 
 documentation.publish:
-  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-test:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible

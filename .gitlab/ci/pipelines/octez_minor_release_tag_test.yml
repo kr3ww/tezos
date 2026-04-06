@@ -512,7 +512,7 @@ apt_repo_ubuntu:
   retry: 0
 
 oc.build:static-arm64-linux-binaries:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_arm64
@@ -558,7 +558,7 @@ oc.build:static-arm64-linux-binaries:
     - octez-binaries/$ARCH/*
 
 oc.build:static-x86_64-linux-binaries:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -659,7 +659,7 @@ docker:promote_to_latest:
   retry: 0
 
 opam:release:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible

@@ -27,7 +27,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 teztale.build-arm64:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_arm64
@@ -75,7 +75,7 @@ teztale.build-arm64:
     when: on_success
 
 teztale.build-x86_64:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_very_high_cpu_ramfs

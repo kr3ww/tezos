@@ -87,7 +87,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 etherlink.build_evm_node_static_arm64:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_arm64
@@ -135,7 +135,7 @@ etherlink.build_evm_node_static_arm64:
     when: on_success
 
 etherlink.build_evm_node_static_x86_64:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs

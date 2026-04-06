@@ -538,7 +538,7 @@ apt_repo_ubuntu:
   retry: 0
 
 oc.build:static-arm64-linux-binaries:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_arm64
@@ -584,7 +584,7 @@ oc.build:static-arm64-linux-binaries:
     - octez-binaries/$ARCH/*
 
 oc.build:static-x86_64-linux-binaries:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -760,7 +760,7 @@ grafazos.build:
     when: on_success
 
 teztale.build-arm64:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_arm64
@@ -811,7 +811,7 @@ teztale.build-arm64:
     when: on_success
 
 teztale.build-x86_64:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
@@ -862,7 +862,7 @@ teztale.build-x86_64:
     when: on_success
 
 octez-smart-rollup-node.build:static-arm64-binaries:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_arm64
@@ -907,7 +907,7 @@ octez-smart-rollup-node.build:static-arm64-binaries:
     - octez-binaries/$ARCH/*
 
 octez-smart-rollup-node.build:static-x86_64-binaries:
-  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu

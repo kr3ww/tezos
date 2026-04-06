@@ -28,7 +28,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 opam:prepare:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -57,7 +57,7 @@ opam:prepare:
     - _opam-repo-for-release/
 
 opam:all_6:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -130,7 +130,7 @@ opam:all_6:
       - bls12-381
 
 opam:exec_6:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -189,7 +189,7 @@ opam:exec_6:
       - octez-protocol-compiler
 
 opam:all_2:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -264,7 +264,7 @@ opam:all_2:
       - octez-baker-lib
 
 opam:all_1:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -330,7 +330,7 @@ opam:all_1:
       - octez-protocol-024-PtTALLiN-libs
 
 opam:all_3:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -405,7 +405,7 @@ opam:all_3:
       - octez-baking-common-lib
 
 opam:exec_4:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -463,7 +463,7 @@ opam:exec_4:
       - octez-signer
 
 opam:all_4:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -537,7 +537,7 @@ opam:all_4:
       - octez-node-config
 
 opam:all_5:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -612,7 +612,7 @@ opam:all_5:
       - dal_node_migrations
 
 opam:exec_1:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -678,7 +678,7 @@ opam:exec_1:
       - octez-accuser
 
 opam:all_7:
-  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp

@@ -1752,7 +1752,9 @@ module Images = struct
     let mk_ci_image ~image_name =
       Image.mk_external
         ~image_path:
-          (sf "${GCP_REGISTRY}/%s:8281-static-ci-poc-3642fffd" image_name)
+          (sf
+             "${GCP_REGISTRY}/tezos/tezos/%s:8281-static-ci-poc-3642fffd"
+             image_name)
 
     let alpine_runtime = mk_ci_image ~image_name:"alpine-runtime"
 
