@@ -58,12 +58,12 @@ let job_docker_merge_manifests =
       "./scripts/ci/docker_merge_manifests.sh";
     ]
 
-let () =
-  Cacio.register_jobs Master [(Auto, job_docker_merge_manifests)] ;
-  Cacio.register_jobs
-    Scheduled_docker_build
-    [(Auto, job_docker_merge_manifests)] ;
-  ()
+(* let () = *)
+(*   Cacio.register_jobs Master [(Auto, job_docker_merge_manifests)] ; *)
+(*   Cacio.register_jobs *)
+(*     Scheduled_docker_build *)
+(*     [(Auto, job_docker_merge_manifests)] ; *)
+(*   () *)
 
 let octez_distribution_docker_jobs =
   [
@@ -92,6 +92,7 @@ let jobs =
      [changes:] in different pipelines, see
      {{:https://docs.gitlab.com/ee/ci/jobs/job_troubleshooting.html#jobs-or-pipelines-run-unexpectedly-when-using-changes}
      GitLab Docs: Jobs or pipelines run unexpectedly when using changes}. *)
-  [(* Stage: sanity *) job_datadog_pipeline_trace]
+  [ (* Stage: sanity *)
+    (*job_datadog_pipeline_trace*) ]
   (* Jobs to build and update on Docker Hub the Octez Docker image.  *)
   @ octez_distribution_docker_jobs

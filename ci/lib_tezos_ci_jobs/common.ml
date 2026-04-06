@@ -143,7 +143,7 @@ module Docker = struct
              Perhaps surprisingly, this surfaces as a [Script_failure]. *)
           Some
             {
-              Gitlab_ci.Types.max = 1;
+              Gitlab_ci.Types.max = 0;
               when_ = [Script_failure; Runner_system_failure];
             }
     in
