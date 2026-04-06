@@ -8,33 +8,6 @@ stages:
 - build
 - test
 
-oc.docker:ci:amd64:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
-  stage: images
-  tags:
-  - gcp
-  dependencies: []
-  timeout: 90 minutes
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - ./images/ci_create_ci_images.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
-    ARCH: amd64
-    GCLOUD_VERSION: 543.0.0
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
-
 oc.docker:rust-sdk-bindings:amd64:
   image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
   stage: images
@@ -1422,14 +1395,12 @@ oc.compile_sources_doc_ubuntu:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 release_page.build:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -1451,14 +1422,12 @@ release_page.build:
     when: on_success
 
 release_page.build_tezt:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

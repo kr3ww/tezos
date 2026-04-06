@@ -911,7 +911,7 @@ octez-smart-rollup-node.build:static-x86_64-binaries:
     - octez-binaries/$ARCH/*
 
 grafazos.release_page:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -919,10 +919,8 @@ grafazos.release_page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - grafazos.build
   dependencies:
-  - oc.docker:ci:amd64
   - grafazos.build
   timeout: 60 minutes
   interruptible: false
@@ -949,7 +947,7 @@ grafazos.release_page:
   retry: 0
 
 teztale.release_page:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -957,11 +955,9 @@ teztale.release_page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - teztale.build-x86_64
   - teztale.build-arm64
   dependencies:
-  - oc.docker:ci:amd64
   - teztale.build-x86_64
   - teztale.build-arm64
   timeout: 60 minutes
@@ -989,7 +985,7 @@ teztale.release_page:
   retry: 0
 
 octez-smart-rollup-node.release-page:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -997,11 +993,9 @@ octez-smart-rollup-node.release-page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - octez-smart-rollup-node.build:static-x86_64-binaries
   - octez-smart-rollup-node.build:static-arm64-binaries
   dependencies:
-  - oc.docker:ci:amd64
   - octez-smart-rollup-node.build:static-x86_64-binaries
   - octez-smart-rollup-node.build:static-arm64-binaries
   timeout: 60 minutes

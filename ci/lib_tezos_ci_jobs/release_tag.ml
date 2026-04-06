@@ -189,7 +189,7 @@ let job_release_page =
   CI.job
     "publish:release-page"
     ~__POS__
-    ~image:Images.CI.release_page
+    ~image:Images.CI.alpine_release_page
     ~stage:Publish
     ~description:
       "A job to update the Octez release page. If running in a test pipleine, \

@@ -1821,9 +1821,6 @@ module Images = struct
 
     let monitoring =
       mk_ci_image ~image_path:"${ci_image_name}/monitoring:${ci_image_tag}"
-
-    let release_page =
-      mk_ci_image ~image_path:"${ci_image_name}/release-page:${ci_image_tag}"
   end
 end
 

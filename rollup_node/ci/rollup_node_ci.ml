@@ -109,7 +109,7 @@ let job_release_page =
   CI.job
     "release-page"
     ~__POS__
-    ~image:Images.CI.release_page
+    ~image:Images.CI.alpine_release_page
     ~stage:Publish
     ~description:
       "A job to update the rollup node release page. If running in a test \

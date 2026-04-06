@@ -2246,7 +2246,7 @@ oc.compile_sources_doc:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 release_page.build:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
@@ -2254,10 +2254,8 @@ release_page.build:
   - changes:
     - ci/bin_release_page/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -2279,7 +2277,7 @@ release_page.build:
     when: on_success
 
 release_page.build_tezt:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
@@ -2287,10 +2285,8 @@ release_page.build_tezt:
   - changes:
     - ci/bin_release_page/**/*
     when: on_success
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:

@@ -815,7 +815,7 @@ teztale.build-x86_64:
     when: on_success
 
 grafazos.release_page:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -823,10 +823,8 @@ grafazos.release_page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - grafazos.build
   dependencies:
-  - oc.docker:ci:amd64
   - grafazos.build
   timeout: 60 minutes
   interruptible: false
@@ -853,7 +851,7 @@ grafazos.release_page:
   retry: 0
 
 teztale.release_page:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -861,11 +859,9 @@ teztale.release_page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - teztale.build-x86_64
   - teztale.build-arm64
   dependencies:
-  - oc.docker:ci:amd64
   - teztale.build-x86_64
   - teztale.build-arm64
   timeout: 60 minutes

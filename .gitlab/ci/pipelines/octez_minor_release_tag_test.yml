@@ -679,7 +679,7 @@ opam:release:
   retry: 0
 
 publish:release-page:
-  image: ${ci_image_name}/release-page:${ci_image_tag}
+  image: ${GCP_REGISTRY}/tezos/tezos/alpine-release-page:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -687,11 +687,9 @@ publish:release-page:
   - when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build:static-x86_64-linux-binaries
   - oc.build:static-arm64-linux-binaries
   timeout: 60 minutes
