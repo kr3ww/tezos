@@ -589,8 +589,6 @@ module Images : sig
 
     val build : Image.t
 
-    val test : Image.t
-
     val release_page : Image.t
 
     (* New images *)

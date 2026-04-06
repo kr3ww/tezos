@@ -1448,7 +1448,7 @@ oc.check_lift_limits_patch:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.python_check:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -1459,10 +1459,8 @@ oc.python_check:
     - pyproject.toml
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -1656,7 +1654,7 @@ oc.script:snapshot_alpha_and_link:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.script:b58_prefix:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -1666,10 +1664,8 @@ oc.script:b58_prefix:
     - scripts/b58_prefix/test_b58_prefix.py
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -1849,7 +1845,7 @@ oc.unit:protocol_compiles:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 oc.unit:webassembly-x86_64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -1881,10 +1877,8 @@ oc.unit:webassembly-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 20 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -1909,7 +1903,7 @@ oc.unit:webassembly-x86_64:
     CARGO_NET_OFFLINE: "false"
 
 oc.unit:non-proto-x86_64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -1941,11 +1935,9 @@ oc.unit:non-proto-x86_64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
   - oc.build_kernels
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_kernels
   timeout: 60 minutes
   cache:
@@ -1998,7 +1990,7 @@ oc.unit:non-proto-x86_64:
   retry: 2
 
 oc.unit:non-proto-arm64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_arm64
@@ -2030,11 +2022,9 @@ oc.unit:non-proto-arm64:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:arm64
   - trigger
   - oc.build_kernels
   dependencies:
-  - oc.docker:ci:arm64
   - oc.build_kernels
   timeout: 60 minutes
   cache:
@@ -2839,7 +2829,7 @@ etherlink.test_revm_compatibility:
     SCCACHE_IDLE_TIMEOUT: "0"
 
 etherlink.mir_unit:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -2851,10 +2841,8 @@ etherlink.mir_unit:
     - contrib/mir/**/Cargo.lock
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -2877,7 +2865,7 @@ etherlink.mir_unit:
     CARGO_NET_OFFLINE: "false"
 
 etherlink.mir_tzt:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -2890,10 +2878,8 @@ etherlink.mir_tzt:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -3024,7 +3010,7 @@ documentation.rst-check:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 documentation.manuals:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
@@ -3050,12 +3036,10 @@ documentation.manuals:
     - vendors/**/*.ml*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   dependencies:
-  - oc.docker:ci:amd64
   - oc.build_x86_64-released
   - oc.build_x86_64-extra-dev
   timeout: 60 minutes
@@ -3080,7 +3064,7 @@ documentation.manuals:
     - docs/user/node-config.json
 
 documentation.docgen:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -3106,10 +3090,8 @@ documentation.docgen:
     - vendors/**/*.ml*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -3380,7 +3362,7 @@ teztale.build-x86_64:
     when: on_success
 
 documentation.odoc:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -3406,10 +3388,8 @@ documentation.odoc:
     - vendors/**/*.ml*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   cache:
     key: cargo-$CI_JOB_NAME_SLUG
@@ -3447,7 +3427,7 @@ documentation.odoc:
     when: always
 
 documentation.build_all:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
@@ -3473,13 +3453,11 @@ documentation.build_all:
     - vendors/**/*.ml*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
   - documentation.odoc
   - documentation.manuals
   - documentation.docgen
   dependencies:
-  - oc.docker:ci:amd64
   - documentation.odoc
   - documentation.manuals
   - documentation.docgen
@@ -3504,7 +3482,7 @@ documentation.build_all:
     expose_as: Documentation - excluding old protocols
 
 documentation.linkcheck:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -3532,12 +3510,10 @@ documentation.linkcheck:
     when: manual
     allow_failure: true
   needs:
-  - oc.docker:ci:amd64
   - documentation.manuals
   - documentation.docgen
   - documentation.build_all
   dependencies:
-  - oc.docker:ci:amd64
   - documentation.manuals
   - documentation.docgen
   - documentation.build_all
@@ -4629,7 +4605,7 @@ build-layer1-profiling:
     - ./octez-binaries/x86_64/telemetry/octez-client
 
 de.unit:arm64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_arm64
@@ -4638,10 +4614,8 @@ de.unit:arm64:
     - data-encoding/**
     when: on_success
   needs:
-  - oc.docker:ci:arm64
   - trigger
-  dependencies:
-  - oc.docker:ci:arm64
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -4656,7 +4630,7 @@ de.unit:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 de.unit:x86_64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -4665,10 +4639,8 @@ de.unit:x86_64:
     - data-encoding/**
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:
@@ -4683,7 +4655,7 @@ de.unit:x86_64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 resto.unit:arm64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp_arm64
@@ -4692,10 +4664,8 @@ resto.unit:arm64:
     - resto/**
     when: on_success
   needs:
-  - oc.docker:ci:arm64
   - trigger
-  dependencies:
-  - oc.docker:ci:arm64
+  dependencies: []
   timeout: 10 minutes
   interruptible: true
   before_script:
@@ -4710,7 +4680,7 @@ resto.unit:arm64:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 resto.unit:x86_64:
-  image: ${ci_image_name}/test:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -4719,10 +4689,8 @@ resto.unit:x86_64:
     - resto/**
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 10 minutes
   interruptible: true
   before_script:

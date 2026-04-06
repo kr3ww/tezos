@@ -253,7 +253,7 @@ let job_mir_unit =
     "mir_unit"
     ~__POS__
     ~description:"Run unit tests for MIR."
-    ~image:Images.CI.test
+    ~image:Images.CI.alpine_test
     ~stage:Test
     ~only_if_changed:Files.mir
     ~cargo_cache:true
@@ -264,7 +264,7 @@ let job_mir_tzt =
     "mir_tzt"
     ~__POS__
     ~description:"Run MIR's tzt_runner on the tzt reference test suite."
-    ~image:Images.CI.test
+    ~image:Images.CI.alpine_test
     ~stage:Test
     ~only_if_changed:Files.(mir @ tzt)
     ~cargo_cache:true
