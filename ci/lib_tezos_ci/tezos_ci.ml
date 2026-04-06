@@ -1748,6 +1748,26 @@ module Images = struct
     Image.mk_external ~image_path
 
   module CI = struct
+    (* https://gitlab.com/tezos/tezos/-/pipelines/2431457466 *)
+    let mk_ci_image ~image_name =
+      Image.mk_external
+        ~image_path:
+          (sf "${GCP_REGISTRY}/%s:8281-static-ci-poc-3642fffd" image_name)
+
+    let alpine_runtime = mk_ci_image ~image_name:"alpine-runtime"
+
+    let alpine_monitoring = mk_ci_image ~image_name:"alpine-monitoring"
+
+    let alpine_prebuild = mk_ci_image ~image_name:"alpine-prebuild"
+
+    let alpine_build = mk_ci_image ~image_name:"alpine-build"
+
+    let alpine_test = mk_ci_image ~image_name:"alpine-test"
+
+    let alpine_e2etest = mk_ci_image ~image_name:"alpine-e2etest"
+
+    let alpine_release_page = mk_ci_image ~image_name:"alpine-release-page"
+
     (* The job that builds the CI images.
        This job is automatically included in any pipeline that uses any of these images. *)
     let job_docker_ci arch ?storage () =

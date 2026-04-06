@@ -600,6 +600,21 @@ module Images : sig
     val e2etest : Image.t
 
     val release_page : Image.t
+
+    (* New images *)
+    val alpine_runtime : Image.t
+
+    val alpine_monitoring : Image.t
+
+    val alpine_prebuild : Image.t
+
+    val alpine_build : Image.t
+
+    val alpine_test : Image.t
+
+    val alpine_e2etest : Image.t
+
+    val alpine_release_page : Image.t
   end
 
   module Base_images : sig
