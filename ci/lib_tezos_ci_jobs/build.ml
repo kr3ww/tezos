@@ -269,13 +269,11 @@ let register () =
     ] ;
   Cacio.register_jobs
     Master
-    [
-      (Manual, job_build_released Arm64);
-      (Manual, job_build_extra_dev Arm64);
-      (Manual, job_build_exp Arm64);
-      (Auto, job_build_static_linux_binaries Amd64 `test);
-      (Auto, job_build_static_linux_binaries Arm64 `test);
-    ] ;
+    [ (* (Manual, job_build_released Arm64); *)
+      (* (Manual, job_build_extra_dev Arm64); *)
+      (* (Manual, job_build_exp Arm64); *)
+      (* (Auto, job_build_static_linux_binaries Amd64 `test); *)
+      (* (Auto, job_build_static_linux_binaries Arm64 `test); *) ] ;
   Cacio.register_jobs
     Octez_monitoring
     [(Auto, job_build_layer1_profiling `octez_monitoring)] ;
