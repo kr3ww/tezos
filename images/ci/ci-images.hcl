@@ -158,8 +158,8 @@ target "e2etest" {
 # ---------------------------------------------------------------------------
 
 group "default" {
-  #targets = ["runtime", "monitoring", "prebuild", "build", "release-page", "test", "e2etest"]
-  targets = ["prebuild", "build", "release-page", "test", "e2etest"]
+  targets = ["runtime", "monitoring", "prebuild", "build", "release-page", "test", "e2etest"]
+  #targets = ["prebuild", "build", "release-page", "test", "e2etest"]
 }
 
 
