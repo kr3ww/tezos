@@ -4,6 +4,7 @@ set -eu
 
 # use opam proxy, if available
 # These variables should be already defined in [Dockerfile.prebuild]
+# TODO put default values ones for local build localhost:8001 for kisscache
 # shellcheck disable=SC2034
 OPAMFETCH=${OPAMFETCH:-"/tmp/kiss-fetch.sh"}
 # shellcheck disable=SC2034
