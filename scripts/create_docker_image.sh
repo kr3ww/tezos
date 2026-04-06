@@ -238,6 +238,16 @@ for executable in $executables; do
   echo "- $executable"
 done
 
+# NOTES from reading job log of [oc.docker:amd64]
+# https://gitlab.com/tezos/tezos/-/jobs/13790405526
+# ci_image_version=amd64--e86e2256ccce93e6c33a87eeb7502d043d73f165
+# ci_image_name=us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci
+# rust-toolchain-image-name us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/rust-toolchain
+# rust-toolchain-image-tag 1a8a0efd1c07efb11d216eefb6f1deb78b833b2c
+# https://gitlab.com/tezos/tezos/-/jobs/13790405526#L278 1min to pull the image
+# CI image us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci/build:amd64--e86e2256ccce93e6c33a87eeb7502d043d73f165 does not exist locally, attempt pull.
+# Pull of us-central1-docker.pkg.dev/nl-gitlab-runner/protected-registry/tezos/tezos/ci/build:amd64--e86e2256ccce93e6c33a87eeb7502d043d73f165 succeeded
+
 image_test="${ci_image_name}/build:${ci_image_version}"
 if ! docker inspect --type=image "$image_test" > /dev/null 2>&1; then
   echo "CI image $image_test does not exist locally, attempt pull."
@@ -265,6 +275,30 @@ fi
 #
 echo "### Building tezos..."
 
+# This is where CI images and Octez Docker images are entangled
+# 1) RUST_TOOLCHAIN use for L2 binaries -> this can surely be removed already
+# 2a) [CI.runtime] is [BASE_IMAGE_VERSION] in [Dockerfile]
+# 2b) [CI.build] is [BASE_IMAGE_VERSION] in [build.Dockerfile] and [BASE_IMAGE_VERSION_NON_MIN] in [Dockerfile]
+# NOTE: maybe [BASE_IMAGE_VERSION_NON_MIN] in [Dockerfile] is image built from [build.Dockerfile] instead?
+# For 2), in the short term, we minimise CI dyn images by keeping only [CI.runtime] and [CI.build]
+# - do not remove them from [Tezos_ci]
+# - keep only these two in the valid_layer_targets
+# After that, we can move these jobs in Tezos_ci_jobs and remove the image_builder mechanism.
+
+echo "Building $build_image_name:$image_version"
+echo "BASE_IMAGE=$ci_image_name"
+echo "BASE_IMAGE_VERSION=build:$ci_image_version"
+echo "OCTEZ_EXECUTABLES=${executables}"
+echo "GIT_SHORTREF=${commit_short_sha}"
+echo "GIT_DATETIME=${commit_datetime}"
+echo "GIT_VERSION=${commit_tag}"
+echo "RUST_TOOLCHAIN_IMAGE_NAME=$rust_toolchain_image_name"
+echo "RUST_TOOLCHAIN_IMAGE_TAG=$rust_toolchain_image_tag"
+echo "target: $docker_target"
+echo "image tag: $build_image_name:$image_version"
+echo "dockerfile: build.Dockerfile"
+echo "src_dir = $src_dir"
+
 docker buildx build \
   --build-arg "BASE_IMAGE=$ci_image_name" \
   --build-arg "BASE_IMAGE_VERSION=build:$ci_image_version" \
@@ -281,6 +315,17 @@ docker buildx build \
 
 echo "### Successfully built docker image: $build_image_name:$image_version"
 
+echo "Building debug, bare, minimal Docker images"
+echo "BASE_IMAGE=$ci_image_name"
+echo "BASE_IMAGE_VERSION=runtime:$ci_image_version"
+echo "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version"
+echo "BUILD_IMAGE=${build_image_name}"
+echo "BUILD_IMAGE_VERSION=${image_version}"
+echo "COMMIT_SHORT_SHA=${commit_short_sha}"
+echo "tags: ${image_name}[debug|bare|minimal]:$image_version"
+
+exit 0
+
 for variant in $variants; do
   case "$variant" in
   debug)
@@ -291,7 +336,7 @@ for variant in $variants; do
       --build-arg "BUILD_IMAGE=${build_image_name}" \
       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
-      --label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
+      --Label "com.tezos.build-pipeline-id"="${CI_PIPELINE_ID}" \
       --label "com.tezos.build-pipeline-url"="${CI_PIPELINE_URL}" \
       --label "com.tezos.build-job-id"="${CI_JOB_ID}" \
       --label "com.tezos.build-job-url"="${CI_JOB_URL}" \

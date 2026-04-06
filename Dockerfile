@@ -61,13 +61,14 @@ RUN rm /home/tezos/bin/*.sh && chmod +rw /home/tezos/bin/* && strip /home/tezos/
 # hadolint ignore=DL3003,DL4006,SC2046
 RUN cd /home/tezos/bin && for b in $(ls octez*); do ln -s "$b" $(echo "$b" | sed 's/^octez/tezos/'); done
 
-
+# TODO how about using a fresh Alpine image?
 # hadolint ignore=DL3006
 FROM  ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as bare
 ARG BUILD_IMAGE
 ARG BUILD_IMAGE_VERSION
 ARG COMMIT_SHORT_SHA
 
+# TODO labels need updates: 3.14, doc url, contact too... vendor...
 # Open Container Initiative
 # https://github.com/opencontainers/image-spec/blob/main/annotations.md
 LABEL org.opencontainers.image.authors="contact@nomadic-labs.com" \
@@ -81,6 +82,7 @@ LABEL org.opencontainers.image.authors="contact@nomadic-labs.com" \
       org.opencontainers.image.vendor="Nomadic Labs"
 
 COPY --chown=tezos:nogroup --from=stripper /home/tezos/bin /usr/local/bin
+# NB: why not copy them directly from the sourcetree instead of from the [intermediate] image?
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/share/tezos
 
 

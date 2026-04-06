@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 
-set -eu
+set -eux
 
 # Read environment variables written by 'docker_registry_auth.sh' in
 # 'before_script'.
@@ -45,10 +45,10 @@ OCTEZ_EXECUTABLES="$(cat $EXECUTABLE_FILES)"
 REQUIRED_EXECUTABLES="$OCTEZ_EXECUTABLES" ./scripts/ci/docker_smoke_test.sh "${DOCKER_IMAGE_NAME}bare:${DOCKER_IMAGE_TAG}" "${CI_COMMIT_SHORT_SHA}" version
 
 # Push minimal, bare and debug images
-./scripts/ci/docker_push_all.sh
+#./scripts/ci/docker_push_all.sh
 
 # Sign images
-./scripts/ci/docker_sign.sh
+#./scripts/ci/docker_sign.sh
 
 # Verify signature
-./scripts/ci/docker_verify_signature.sh
+#./scripts/ci/docker_verify_signature.sh

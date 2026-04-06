@@ -48,6 +48,7 @@ RUN echo 'tezos:x:1000:tezos' >> /etc/group \
 # Sapling parameters
 COPY ./zcash-params/sapling-output.params ./zcash-params/sapling-spend.params /usr/share/zcash-params/
 
+# TODO maybe some packages are not needed. E.g. the three mentioned as used by [teztale]. Also maybe sqlite-libs?
 # hadolint ignore=DL3018
 RUN apk update \
  && apk upgrade \
