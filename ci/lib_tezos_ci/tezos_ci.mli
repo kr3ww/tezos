@@ -585,8 +585,6 @@ module Images : sig
 
     val monitoring : Image.t
 
-    val prebuild : Image.t
-
     val release_page : Image.t
 
     (* New images *)

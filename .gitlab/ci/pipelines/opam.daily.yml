@@ -3,35 +3,7 @@
 
 stages:
 - start
-- images
 - packaging
-
-oc.docker:ci:amd64:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
-  stage: images
-  tags:
-  - gcp
-  dependencies: []
-  timeout: 90 minutes
-  before_script:
-  - SCRIPT_STEP_BEGIN=$(date +%s)
-  - . ./scripts/ci/datadog_send_job_info.sh
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'before'
-  script:
-  - ./images/ci_create_ci_images.sh
-  - . ./scripts/ci/datadog_send_job_script_step_time.sh || true
-  after_script:
-  - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
-  services:
-  - docker:${DOCKER_VERSION}-dind
-  variables:
-    DOCKER_VERSION: 24.0.7
-    CI_DOCKER_HUB: "false"
-    ARCH: amd64
-    GCLOUD_VERSION: 543.0.0
-  artifacts:
-    reports:
-      dotenv: ci_image_tag.env
 
 datadog_pipeline_trace:
   image: datadog/ci:v4.1.0
@@ -56,17 +28,15 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 opam:prepare:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
   rules:
   - when: delayed
     start_in: 1 minute
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -87,7 +57,7 @@ opam:prepare:
     - _opam-repo-for-release/
 
 opam:all_6:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -95,10 +65,8 @@ opam:all_6:
   - when: delayed
     start_in: 6 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -162,7 +130,7 @@ opam:all_6:
       - bls12-381
 
 opam:exec_6:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -170,10 +138,8 @@ opam:exec_6:
   - when: delayed
     start_in: 6 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -223,7 +189,7 @@ opam:exec_6:
       - octez-protocol-compiler
 
 opam:all_2:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -231,10 +197,8 @@ opam:all_2:
   - when: delayed
     start_in: 2 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -300,7 +264,7 @@ opam:all_2:
       - octez-baker-lib
 
 opam:all_1:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -308,10 +272,8 @@ opam:all_1:
   - when: delayed
     start_in: 1 minute
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -368,7 +330,7 @@ opam:all_1:
       - octez-protocol-024-PtTALLiN-libs
 
 opam:all_3:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -376,10 +338,8 @@ opam:all_3:
   - when: delayed
     start_in: 3 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -445,7 +405,7 @@ opam:all_3:
       - octez-baking-common-lib
 
 opam:exec_4:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -453,10 +413,8 @@ opam:exec_4:
   - when: delayed
     start_in: 4 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -505,7 +463,7 @@ opam:exec_4:
       - octez-signer
 
 opam:all_4:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -513,10 +471,8 @@ opam:all_4:
   - when: delayed
     start_in: 4 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -581,7 +537,7 @@ opam:all_4:
       - octez-node-config
 
 opam:all_5:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -589,10 +545,8 @@ opam:all_5:
   - when: delayed
     start_in: 5 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -658,7 +612,7 @@ opam:all_5:
       - dal_node_migrations
 
 opam:exec_1:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -666,10 +620,8 @@ opam:exec_1:
   - when: delayed
     start_in: 1 minute
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:
@@ -726,7 +678,7 @@ opam:exec_1:
       - octez-accuser
 
 opam:all_7:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: packaging
   tags:
   - gcp
@@ -734,10 +686,8 @@ opam:all_7:
   - when: delayed
     start_in: 7 minutes
   needs:
-  - oc.docker:ci:amd64
   - opam:prepare
   dependencies:
-  - oc.docker:ci:amd64
   - opam:prepare
   timeout: 90 minutes
   cache:

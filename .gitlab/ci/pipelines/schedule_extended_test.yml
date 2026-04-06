@@ -913,14 +913,12 @@ oc.script:test_octez_release_versions:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc:scripts:release_script_values:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

@@ -702,16 +702,14 @@ gitlab:release:
   retry: 0
 
 dispatch-call:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible
   needs:
-  - oc.docker:ci:amd64
   - gitlab:release
   - publish:release-page
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:
@@ -726,14 +724,12 @@ dispatch-call:
   retry: 0
 
 opam:release:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: publish
   tags:
   - gcp_not_interruptible
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   timeout: 60 minutes
   interruptible: false
   before_script:

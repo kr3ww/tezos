@@ -506,7 +506,7 @@ images.alpine-ci-all.merge:
     TAG: ${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}
 
 select_tezts:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp
@@ -538,10 +538,8 @@ select_tezts:
     - tzt_reference_test_suite/**/*
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   allow_failure:
     exit_codes: 17
   timeout: 60 minutes
@@ -1729,7 +1727,7 @@ oc.script:test_octez_release_versions:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc:scripts:release_script_values:
-  image: ${ci_image_name}/prebuild:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp
@@ -1740,10 +1738,8 @@ oc:scripts:release_script_values:
     - scripts/releases/octez-release.sh
     when: on_success
   needs:
-  - oc.docker:ci:amd64
   - trigger
-  dependencies:
-  - oc.docker:ci:amd64
+  dependencies: []
   timeout: 60 minutes
   interruptible: true
   before_script:

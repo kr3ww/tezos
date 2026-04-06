@@ -86,7 +86,7 @@ let job_opam_packages ?dependencies group batch_index packages : tezos_job =
       ("opam:"
       ^ (match group with All -> "all" | Executable -> "exec")
       ^ "_" ^ string_of_int batch_index)
-    ~image:Images.CI.prebuild
+    ~image:Images.CI.alpine_prebuild
     ~stage:Stages.packaging
       (* FIXME: https://gitlab.com/nomadic-labs/tezos/-/issues/663
            FIXME: https://gitlab.com/nomadic-labs/tezos/-/issues/664
@@ -143,7 +143,7 @@ let jobs_opam_packages ?dependencies () : tezos_job list =
     job
       ~__POS__
       ~name:"opam:prepare"
-      ~image:Images.CI.prebuild
+      ~image:Images.CI.alpine_prebuild
       ~stage:Stages.packaging
       ?dependencies
       ~before_script:(before_script ~eval_opam:true [])
