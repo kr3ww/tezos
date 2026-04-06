@@ -12,6 +12,9 @@ ci_image_name=${ci_image_name:?"ci_image_name: is unset"}
 # Note: 'ci_image_tag' is dynamically set by an incoming
 # dotenv file from the job that produces the CI images
 # (currently: 'oc.docker:ci:*')
+# dummy
+echo "dummy ci_image_tag set manually"
+ci_image_tag="amd64--e86e2256ccce93e6c33a87eeb7502d043d73f165"
 ci_image_version=${ci_image_tag:?"ci_image_tag: is unset"}
 
 cd "${CI_PROJECT_DIR}" || exit 1
