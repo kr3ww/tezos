@@ -181,7 +181,7 @@ oc.build_x86_64-released:
     when: on_success
 
 documentation.rst-check:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: test
   tags:
   - gcp

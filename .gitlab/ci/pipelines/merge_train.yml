@@ -1085,7 +1085,7 @@ oc.build_x86_64-released:
     when: on_success
 
 sanity_ci:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
   stage: sanity
   tags:
   - gcp
@@ -1141,7 +1141,7 @@ docker:hadolint:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.ocaml_fmt:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/build:amd64--master
+  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
   stage: sanity
   tags:
   - gcp
@@ -2870,7 +2870,7 @@ etherlink.build_tezt:
     when: on_success
 
 documentation.rst-check:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: sanity
   tags:
   - gcp
@@ -3943,7 +3943,7 @@ etherlink.build_evm_node_static_x86_64:
     when: on_success
 
 oc.misc_checks:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/test:amd64--master
+  image: ${GCP_REGISTRY}/alpine-test:8281-static-ci-poc-3642fffd
   stage: sanity
   tags:
   - gcp
@@ -3982,7 +3982,7 @@ oc.misc_checks:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 commit_titles:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/prebuild:amd64--master
+  image: ${GCP_REGISTRY}/alpine-prebuild:8281-static-ci-poc-3642fffd
   stage: sanity
   tags:
   - gcp

@@ -53,7 +53,7 @@ let job_rst_check =
   CI.job
     "rst-check"
     ~__POS__
-    ~image:Tezos_ci.Images.CI.test_master
+    ~image:Tezos_ci.Images.CI.alpine_test
     ~stage:Test
     ~description:"Check ReStructured Text files."
     ~only_if_changed:Files.rst
