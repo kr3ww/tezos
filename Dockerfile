@@ -4,6 +4,54 @@ ARG BASE_IMAGE_VERSION_NON_MIN
 ARG BUILD_IMAGE
 ARG BUILD_IMAGE_VERSION
 
+# BB: not clear why both [CI.build] and [build.Dockerfile] are used
+
+
+# ACTIONS TO BE CONSIDERED
+
+# MINIMISE DEPS
+# 1. rm [BASE_IMAGE_VERSION_NON_MIN] so that we don't depend on [CI.buid]
+# 2. try [alpine] instead of [CI.runtime]?
+
+# SPEED-UP JOB
+# 1. [gcp_very_high_cpu]
+# 2. use docker cache (MR already here?)
+
+
+# [BUILD_IMAGE:BUILD_IMAGE_VERSION] = builder = [build.Dockerfile]
+# binaries from [builder] copied in [intermediate]
+# Pull in built binaries
+# COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/bin /home/tezos/bin
+# # Add parameters for active protocols
+# COPY --chown=tezos:nogroup --from=builder /home/tezos/tezos/parameters /home/tezos/scripts/
+# # Add EVM kernel artifacts
+# RUN mkdir -p /home/tezos/scripts/evm_kernel
+# COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/evm_installer.wasm* /home/tezos/evm_kernel/_evm_installer_preimages* /home/tezos/scripts/evm_kernel/
+# COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/evm_benchmark_kernel.wasm* /home/tezos/scripts/evm_kernel/
+# COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/benchmarking.yaml* /home/tezos/scripts/evm_kernel/
+# COPY --chown=tezos:nogroup --from=builder /home/tezos/evm_kernel/benchmarking_sequencer.yaml* /home/tezos/scripts/evm_kernel/
+
+
+# [CI.build] = [BASE_IMAGE_VERSION_NON_MIN] = stripper
+# in [stripper] binaries from [intermediate]=[build.Dockerfile] are stripped (via `strip`)
+# [stripper] used in bare minimal but not debug
+# COPY --chown=tezos:nogroup --from=stripper /home/tezos/bin /usr/local/bin
+# COPY --chown=tezos:nogroup --from=stripper /home/tezos/bin /usr/local/bin
+
+# binaries from [intermediate] copied in [debug]
+# COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /usr/local/bin
+# COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/share/tezos/
+# ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+# in [bare, minimal] binaries are copied from [stripper], not [intermediate]
+# COPY --chown=tezos:nogroup --from=stripper /home/tezos/bin /usr/local/bin
+# but scripts are copied from [intermediate]
+# COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/share/tezos
+# [bare] vs [minimal]: entrypoint only in [minimal]
+# COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin/entrypoint.* /usr/local/bin/
+# ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+
+
 FROM ${BUILD_IMAGE}:${BUILD_IMAGE_VERSION} as builder
 
 
@@ -54,6 +102,10 @@ COPY --chown=tezos:nogroup --from=intermediate /home/tezos/scripts/ /usr/local/s
 ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 
 
+# TODO try [BASE_IMAGE_VERSION] not sure why [NON_MIN] would be necessary. If it works, then [CI.build] not necessary.
+# https://gitlab.com/tezos/tezos/-/commit/6d586be487e309f8dfcbe012b5778d060c8784ab
+# at the time, CI images were different - at least named differently
+# e.g. image_test="$build_deps_image_name/runtime-prebuild-dependencies:$build_deps_image_version"
 # hadolint ignore=DL3006
 FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION_NON_MIN} as stripper
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /home/tezos/bin
