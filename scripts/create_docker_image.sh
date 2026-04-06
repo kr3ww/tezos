@@ -324,7 +324,7 @@ echo "BUILD_IMAGE_VERSION=${image_version}"
 echo "COMMIT_SHORT_SHA=${commit_short_sha}"
 echo "tags: ${image_name}[debug|bare|minimal]:$image_version"
 
-exit 0
+# exit 0
 
 for variant in $variants; do
   case "$variant" in
@@ -332,7 +332,6 @@ for variant in $variants; do
     docker buildx build \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
       --build-arg "BUILD_IMAGE=${build_image_name}" \
       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
@@ -352,7 +351,6 @@ for variant in $variants; do
     docker buildx build \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
       --build-arg "BUILD_IMAGE=${build_image_name}" \
       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \
@@ -372,7 +370,6 @@ for variant in $variants; do
     docker buildx build \
       --build-arg "BASE_IMAGE=$ci_image_name" \
       --build-arg "BASE_IMAGE_VERSION=runtime:$ci_image_version" \
-      --build-arg "BASE_IMAGE_VERSION_NON_MIN=build:$ci_image_version" \
       --build-arg "BUILD_IMAGE=${build_image_name}" \
       --build-arg "BUILD_IMAGE_VERSION=${image_version}" \
       --build-arg "COMMIT_SHORT_SHA=${commit_short_sha}" \

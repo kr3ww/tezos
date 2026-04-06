@@ -106,8 +106,9 @@ ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
 # https://gitlab.com/tezos/tezos/-/commit/6d586be487e309f8dfcbe012b5778d060c8784ab
 # at the time, CI images were different - at least named differently
 # e.g. image_test="$build_deps_image_name/runtime-prebuild-dependencies:$build_deps_image_version"
+# ALSO why not [intermediate] instead?
 # hadolint ignore=DL3006
-FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION_NON_MIN} as stripper
+FROM ${BASE_IMAGE}/${BASE_IMAGE_VERSION} as stripper
 COPY --chown=tezos:nogroup --from=intermediate /home/tezos/bin /home/tezos/bin
 RUN rm /home/tezos/bin/*.sh && chmod +rw /home/tezos/bin/* && strip /home/tezos/bin/*
 # hadolint ignore=DL3003,DL4006,SC2046
