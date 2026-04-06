@@ -578,9 +578,6 @@ module Images : sig
   val jsonnet_master : Image.t
 
   module CI : sig
-    val job_docker_ci :
-      Runner.Arch.t -> ?storage:Runner.Storage.t -> unit -> tezos_job
-
     val runtime : Image.t
 
     (* New images *)
