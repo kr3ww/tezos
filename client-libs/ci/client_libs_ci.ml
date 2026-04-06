@@ -33,7 +33,7 @@ let job_kaitai_checks =
       "Build the Kaitai files (.ksy) from Octez encodings, and check that they \
        are the same as the ones that are committed in the repository. Also \
        build bin_codec_kaitai/codec.exe and store it as an artifact."
-    ~image:Tezos_ci.Images.CI.build
+    ~image:Tezos_ci.Images.CI.alpine_build
     ~stage:Test
     ~artifacts:
       (Gitlab_ci.Util.artifacts

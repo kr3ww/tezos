@@ -512,14 +512,12 @@ apt_repo_ubuntu:
   retry: 0
 
 oc.build:static-arm64-linux-binaries:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_arm64
-  needs:
-  - oc.docker:ci:arm64
-  dependencies:
-  - oc.docker:ci:arm64
+  needs: []
+  dependencies: []
   allow_failure: false
   timeout: 60 minutes
   cache:
@@ -560,14 +558,12 @@ oc.build:static-arm64-linux-binaries:
     - octez-binaries/$ARCH/*
 
 oc.build:static-x86_64-linux-binaries:
-  image: ${ci_image_name}/build:${ci_image_tag}
+  image: ${GCP_REGISTRY}/alpine-build:8281-static-ci-poc-3642fffd
   stage: build
   tags:
   - gcp_very_high_cpu_ramfs
-  needs:
-  - oc.docker:ci:amd64
-  dependencies:
-  - oc.docker:ci:amd64
+  needs: []
+  dependencies: []
   allow_failure: false
   timeout: 60 minutes
   cache:

@@ -23,7 +23,7 @@ let job_build =
     ~arch
     ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> None)
     ~storage:Ramfs
-    ~image:Tezos_ci.Images.CI.build
+    ~image:Tezos_ci.Images.CI.alpine_build
     ~stage:
       (match mode with `test -> Test | `release | `octez_monitoring -> Build)
     ~description:"Build Teztale."
