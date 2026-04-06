@@ -578,9 +578,6 @@ module Images : sig
   val jsonnet_master : Image.t
 
   module CI : sig
-    val runtime : Image.t
-
-    (* New images *)
     val alpine_runtime : Image.t
 
     val alpine_monitoring : Image.t

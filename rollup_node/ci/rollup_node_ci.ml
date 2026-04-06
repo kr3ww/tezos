@@ -25,7 +25,7 @@ let job_docker_build =
   let arch_string = Runner.Arch.show_uniform arch in
   CI.job
     ("docker:" ^ arch_string)
-    ~image_dependencies:[Images.CI.runtime]
+    ~image_dependencies:[Images.CI.alpine_runtime]
     ~__POS__
     ~stage:Build
     ~image:Images_external.docker

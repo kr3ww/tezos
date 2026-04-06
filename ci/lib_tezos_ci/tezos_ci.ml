@@ -952,11 +952,24 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
   let dependencies, image_builders =
     ( Fun.flip List.iter image_dependencies @@ function
       | External (Image image_path) ->
-          failwith
-            "It doesn't make any sense for job %s to depend on the external \
-             image %s"
-            name
-            image_path
+          (* failwith before - blocking the removal of dynamic
+            [runtime] image. maybe dynamic [runtime] can stay for
+            now.
+            NB: then valid_layer_targets should be reduced to
+            [runtime] only.
+            In the future [image_builders] will be remove..
+
+            Also not clear why [CI.runtime] (and apparently [CI.build]
+            are needed to build Octez Docker images. What about
+            [build.Dockerfile]? In any case, this entanglement should
+            be removed. Building Octez Docker images should be
+            decoupled from building CI images. *)
+          print_endline
+            (sf
+               "Warning: It may not make sense for job %s to depend on the \
+                external image %s"
+               name
+               image_path)
       | Internal _ -> () ) ;
     let add_builder (dependencies, image_builders) = function
       | External _ -> (dependencies, image_builders)
@@ -1769,55 +1782,6 @@ module Images = struct
     let alpine_e2etest = mk_ci_image ~image_name:"alpine-e2etest"
 
     let alpine_release_page = mk_ci_image ~image_name:"alpine-release-page"
-
-    (* The job that builds the CI images.
-       This job is automatically included in any pipeline that uses any of these images. *)
-    let job_docker_ci arch ?storage () =
-      let variables =
-        Some
-          [
-            ("ARCH", Runner.Arch.show_uniform arch);
-            ("GCLOUD_VERSION", "543.0.0");
-          ]
-      in
-      let retry =
-        match arch with
-        | Amd64 -> None
-        (* We're currently seeing flakiness in the arm64 jobs *)
-        | Arm64 ->
-            Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
-      in
-      job_docker_authenticated
-        ?variables
-        ?retry
-        ~__POS__
-        ~arch
-        ?storage
-        ~skip_docker_initialization:true
-        ~stage
-        ~timeout:(Minutes 90)
-        ~name:("oc.docker:ci:" ^ Runner.Arch.show_uniform arch)
-        ~description:
-          ("Build internal CI images for " ^ Runner.Arch.show_uniform arch)
-        ~ci_docker_hub:false
-        ~artifacts:
-          (artifacts ~reports:(reports ~dotenv:"ci_image_tag.env" ()) [])
-        ["./images/ci_create_ci_images.sh"]
-
-    let mk_ci_image ~image_path =
-      Image.mk_internal
-        ~image_builder_amd64:(job_docker_ci Amd64 ())
-        ~image_builder_arm64:(job_docker_ci Arm64 ~storage:Ramfs ())
-        ~image_path
-        ()
-
-    (* Reuse the same image_builder job [job_docker_ci] for all
-       the below images, since they're all produced in that same job.
-
-       Depending on any of these images ensures that the job
-       [job_docker_ci] is included exactly once in the pipeline. *)
-    let runtime =
-      mk_ci_image ~image_path:"${ci_image_name}/runtime:${ci_image_tag}"
   end
 end
 
