@@ -23,7 +23,12 @@ module CI = Cacio.Shared
 let rules_always = [job_rule ~when_:Always ()]
 
 let job_docker_amd64_experimental : tezos_job =
-  job_docker_build ~__POS__ ~rules:rules_always ~arch:Amd64 Experimental
+  job_docker_build
+    ~__POS__
+    ~rules:rules_always
+    ~cpu:Runner.CPU.Very_high
+    ~arch:Amd64
+    Experimental
 
 let job_docker_arm64_experimental : tezos_job =
   job_docker_build

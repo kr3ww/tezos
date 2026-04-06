@@ -88,7 +88,7 @@ module Docker = struct
   type docker_build_type = Experimental | Release | Test | Test_manual
 
   (** Creates a Docker build job of the given [arch] and [docker_build_type]. *)
-  let job_docker_build ?rules ?dependencies ~__POS__ ~arch ?storage
+  let job_docker_build ?rules ?dependencies ~__POS__ ?cpu ~arch ?storage
       docker_build_type : tezos_job =
     let arch_string = Runner.Arch.show_uniform arch in
     let ci_docker_hub =
@@ -156,6 +156,7 @@ module Docker = struct
       ?retry
       ~__POS__
       ~stage
+      ?cpu
       ~arch
       ?storage
       ~name
