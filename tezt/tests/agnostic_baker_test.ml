@@ -482,7 +482,12 @@ let test_operation_worker_crash_shuts_down_baker_single_node =
   let baker =
     Agnostic_baker.create ~keep_alive:true ~remote_mode:true node client
   in
-  let baker_process = Agnostic_baker.spawn_run baker in
+  (* Set low retry attempts to make the test faster.
+     With 2 attempts: 1s + 2s = 3 seconds total. *)
+  let env =
+    String_map.singleton "TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS" "2"
+  in
+  let baker_process = Agnostic_baker.spawn_run ~env baker in
 
   Log.info "Baking initial blocks to verify baker is operational" ;
   let* _ = Node.wait_for_level node 5 in
@@ -490,12 +495,12 @@ let test_operation_worker_crash_shuts_down_baker_single_node =
   let* () = Node.terminate node in
   Log.info "✓ Node terminated" ;
 
-  (* The baker should retry the monitor_operations RPC 10 times with exponential
-     backoff (1s, 2s, 4s, 8s, 10s, 10s, 10s, 10s, 10s, 10s) = 75 seconds total.
-     After 75 seconds of retries, it should shut down with exit code 111.
+  (* The baker should retry the monitor_operations RPC 2 times with exponential
+     backoff (1s, 2s) = 3 seconds total.
+     After retries exhausted, it should shut down with exit code 111.
      We use Lwt.pick to race between the expected error and a timeout. *)
   Log.info
-    "Waiting for baker to shut down after ~75s of retries (10 attempts with \
+    "Waiting for baker to shut down after ~3s of retries (2 attempts with \
      exponential backoff)" ;
   let* () =
     Lwt.pick
@@ -504,10 +509,10 @@ let test_operation_worker_crash_shuts_down_baker_single_node =
           ~exit_code:111
           ~msg:(rex ".*Node unreachable via the monitor_operations.*")
           baker_process;
-        (let* () = Lwt_unix.sleep 90.0 in
+        (let* () = Lwt_unix.sleep 10. in
          Test.fail
-           "Baker did not shut down within 90 seconds. Expected shutdown after \
-            ~75s of retries.");
+           "Baker did not shut down within 10 seconds. Expected shutdown after \
+            ~3s of retries.");
       ]
   in
   Log.info
@@ -568,7 +573,12 @@ let test_operation_worker_crash_shuts_down_baker_multi_node =
 
   (* Start baker and wait for ready *)
   Log.info "Starting baker with --extra-node" ;
-  let baker_process = Agnostic_baker.spawn_run baker in
+  (* Set low retry attempts to make the test faster.
+     With 2 attempts: 1s + 2s = 3 seconds total. *)
+  let env =
+    String_map.singleton "TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS" "2"
+  in
+  let baker_process = Agnostic_baker.spawn_run ~env baker in
 
   (* Bake a few blocks to ensure everything is working *)
   Log.info "Baking initial blocks to verify baker is operational" ;
@@ -580,19 +590,20 @@ let test_operation_worker_crash_shuts_down_baker_multi_node =
   let* () = Node.terminate node1 in
   Log.info "✓ Node1 terminated" ;
 
-  (* The baker should retry the monitor_operations RPC 10 times with exponential
-     backoff (1s, 2s, 4s, 8s, 10s, 10s, 10s, 10s, 10s, 10s) = 75 seconds total.
-     After 75 seconds of retries, it should shut down with exit code 111.
-     We use Lwt.pick to race between the expected error and a timeout. *)
+  (* In multi-node mode, the baker should NOT crash when one node goes down.
+     It will retry the monitor_operations RPC with exponential backoff on the
+     failed node, but continue operating with the other nodes.
+     We wait 10 seconds to verify the baker remains running (with 2 retries
+     the timeout is 3 seconds, so 10 seconds is more than enough). *)
   Log.info
-    "Waiting for baker to shut down after ~75s of retries (10 attempts with \
-     exponential backoff)" ;
+    "Waiting 10s to verify baker does not shut down (would take ~3s with 2 \
+     retry attempts)" ;
   let* () =
     Lwt.pick
       [
         (let* () = Process.check_error baker_process in
          Test.fail "Baker wasn't expected to crash.");
-        Lwt_unix.sleep 90.0;
+        Lwt_unix.sleep 10.;
       ]
   in
   Log.info "✓ Baker did not shutdown shut down" ;
@@ -609,7 +620,7 @@ let test_operation_worker_crash_shuts_down_baker_multi_node =
 
   (* Wait until the node1 is bootstrapped. *)
   let* () = Client.bootstrapped client1 in
-  let* () = Lwt_unix.sleep 30. in
+  let* () = Lwt_unix.sleep 5. in
 
   (* Kill node2, if we continue to bake more blocks, it's a proof that node1 has
      been reconnected. We cannot wait on baker events because we spawned the
