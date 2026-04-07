@@ -122,16 +122,6 @@ module Baker = struct
           ?state_recorder
           ()
       in
-      let* () =
-        if Option.is_some data_dir && not (List.is_empty extra_nodes) then
-          (* Multiple nodes work only when all the nodes are remote for now. *)
-          failwith
-            "Incompatible configuration: `--extra-node` cannot be used with \
-             local node."
-        else
-          let*! () = Events.(emit extra_node_warning ()) in
-          return_unit
-      in
       let*! () =
         cctxt#message
           "Baker %a (%s) for %a started."
