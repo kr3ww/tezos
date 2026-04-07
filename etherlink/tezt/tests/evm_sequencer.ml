@@ -1073,7 +1073,7 @@ let test_resilient_to_rollup_node_disconnect =
     ~max_blueprints_catchup
     ~catchup_cooldown
     ~time_between_blocks:Nothing
-    ~tags:["evm"; "sequencer"; "data"; Tag.flaky]
+    ~tags:["evm"; "sequencer"; "data"; Tag.flaky; Tag.slow]
     ~title:"Sequencer is resilient to rollup node disconnection"
     ~use_dal:ci_enabled_dal_registration
   @@
@@ -9311,7 +9311,7 @@ let test_deposit_and_fast_withdraw =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
     ~__FILE__
-    ~tags:["fast_withdrawal"; "deposit"]
+    ~tags:["fast_withdrawal"; "deposit"; Tag.slow]
     ~title:"Deposit and fast withdraw tez"
     ~commitment_period
     ~challenge_window
