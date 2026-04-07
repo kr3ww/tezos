@@ -2364,6 +2364,27 @@ pub mod tests {
             .unwrap()
             .is_none());
     }
+
+    #[test]
+    #[should_panic(expected = "MockCtx does not support address registry")]
+    fn mock_ctx_panics_on_index_address() {
+        // MockCtx is used exclusively for enshrined (pre-deployed) contracts.
+        // Enshrined contracts cannot call INDEX_ADDRESS: the typechecker rejects
+        // it in views, and enshrined contract code does not contain the instruction.
+        // This test documents the unimplemented!() panic so the behaviour is explicit.
+        use super::mock::MockCtx;
+        use crate::test_utils::MockRegistry;
+        use tezosx_journal::{CracId, TezosXJournal};
+        let mut host = MockKernelHost::default();
+        let mut journal = TezosXJournal::new(CracId::new(1, 0), OperationHash::default());
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+        let sender: AddressHash =
+            "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx".try_into().unwrap();
+        let mut ctx = MockCtx::new(&mut host, &mut journal, &registry, sender, 0);
+        let addr: AddressHash =
+            "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw".try_into().unwrap();
+        let _ = ctx.index_address(&addr);
+    }
 }
 
 #[cfg(test)]

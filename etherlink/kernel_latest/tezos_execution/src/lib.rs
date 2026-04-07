@@ -8309,4 +8309,323 @@ mod tests {
             "Destination should be unchanged after failed transfer"
         );
     }
+
+    #[test]
+    fn index_address_receipt_diff_emitted_after_state_change() {
+        use crate::context::address_registry;
+        use mir::ast::ByteReprTrait;
+        use tezos_storage::read_optional_nom_value;
+
+        const DEST: &str = CONTRACT_1;
+        const A: &str = "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw";
+
+        let mut host = MockKernelHost::default();
+        let src = bootstrap1();
+        init_account(&mut host, &src.pkh, 1_000_000);
+        reveal_account(&mut host, &src);
+
+        let context = context::TezlinkContext::init_context();
+        let dest = ContractKt1Hash::from_base58_check(DEST).unwrap();
+        let account = init_contract(
+            &mut host,
+            &dest,
+            r#"
+                parameter address;
+                storage nat;
+                code {
+                    CAR;
+                    INDEX_ADDRESS;
+                    NIL operation;
+                    PAIR
+                }"#,
+            &Micheline::from(999i128),
+            &0_u64.into(),
+        );
+
+        let a_hash = mir::ast::AddressHash::from_base58_check(A).unwrap();
+        let a_entry = address_registry::entry_path(&context, &a_hash).unwrap();
+        let baseline_a: Option<Narith> =
+            read_optional_nom_value(&host, &a_entry).unwrap();
+        assert_eq!(baseline_a, None, "A must start unregistered");
+
+        let encode_address = |address: &str| {
+            mir::parser::Parser::new()
+                .parse(&format!("\"{address}\""))
+                .unwrap()
+                .encode(&mut Gas::default())
+                .unwrap()
+                .unwrap()
+        };
+
+        let first_operation = make_transfer_operation(
+            10,
+            1,
+            100_000,
+            100,
+            src.clone(),
+            0_u64.into(),
+            Contract::Originated(dest.clone()),
+            Parameters {
+                entrypoint: mir::ast::Entrypoint::default(),
+                value: encode_address(A),
+            },
+        );
+        let first_receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                first_operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect("first indexing operation should apply"),
+        );
+
+        let first_index: Option<Narith> =
+            read_optional_nom_value(&host, &a_entry).unwrap();
+        let first_index = first_index.expect("first INDEX_ADDRESS must register A");
+        let first_storage = Micheline::from(first_index.0.clone())
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+        assert_eq!(
+            account.storage(&host).unwrap(),
+            first_storage,
+            "contract storage must record the registered address index"
+        );
+
+        match &first_receipts[0].receipt {
+            OperationResultSum::Transfer(OperationResult {
+                result:
+                    ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                        address_registry_diff,
+                        ..
+                    })),
+                ..
+            }) => {
+                assert_eq!(
+                    address_registry_diff.len(),
+                    1,
+                    "first fresh INDEX_ADDRESS should emit one registry diff"
+                );
+                assert_eq!(
+                    address_registry_diff[0].index,
+                    Zarith(first_index.0.clone().into()),
+                    "receipt diff should carry the allocated index"
+                );
+            }
+            receipt => panic!("first operation should apply, got {receipt:?}"),
+        }
+
+        let second_operation = make_transfer_operation(
+            10,
+            2,
+            100_000,
+            100,
+            src,
+            0_u64.into(),
+            Contract::Originated(dest),
+            Parameters {
+                entrypoint: mir::ast::Entrypoint::default(),
+                value: encode_address(A),
+            },
+        );
+        let second_receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                second_operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect("second idempotent indexing operation should apply"),
+        );
+
+        let second_index: Option<Narith> =
+            read_optional_nom_value(&host, &a_entry).unwrap();
+        assert_eq!(
+            second_index,
+            Some(first_index),
+            "idempotent INDEX_ADDRESS should keep the first index"
+        );
+        match &second_receipts[0].receipt {
+            OperationResultSum::Transfer(OperationResult {
+                result:
+                    ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                        address_registry_diff,
+                        ..
+                    })),
+                ..
+            }) => assert!(
+                address_registry_diff.is_empty(),
+                "idempotent second INDEX_ADDRESS should not emit a new diff"
+            ),
+            receipt => panic!("second operation should apply, got {receipt:?}"),
+        }
+    }
+
+    #[test]
+    fn internal_index_address_receipt_diff_emitted_on_inner_receipt() {
+        use crate::context::address_registry;
+        use mir::ast::ByteReprTrait;
+        use tezos_storage::read_optional_nom_value;
+
+        const PARENT: &str = CONTRACT_1;
+        const CHILD: &str = CONTRACT_2;
+        const A: &str = "tz1Nw5nr152qddEjKT2dKBH8XcBMDAg72iLw";
+
+        let mut host = MockKernelHost::default();
+        let src = bootstrap1();
+        init_account(&mut host, &src.pkh, 1_000_000);
+        reveal_account(&mut host, &src);
+
+        let context = context::TezlinkContext::init_context();
+        let child = ContractKt1Hash::from_base58_check(CHILD).unwrap();
+        init_contract(
+            &mut host,
+            &child,
+            r#"
+                parameter address;
+                storage nat;
+                code {
+                    CAR;
+                    INDEX_ADDRESS;
+                    NIL operation;
+                    PAIR
+                }"#,
+            &Micheline::from(999i128),
+            &0_u64.into(),
+        );
+
+        let parent = ContractKt1Hash::from_base58_check(PARENT).unwrap();
+        init_contract(
+            &mut host,
+            &parent,
+            r#"
+                parameter (pair address address);
+                storage unit;
+                code {
+                    CAR;
+                    DUP;
+                    CAR;
+                    CONTRACT address;
+                    IF_NONE { PUSH string "Invalid child"; FAILWITH } {};
+                    SWAP;
+                    CDR;
+                    PUSH mutez 0;
+                    SWAP;
+                    TRANSFER_TOKENS;
+                    NIL operation;
+                    SWAP;
+                    CONS;
+                    PUSH unit Unit;
+                    SWAP;
+                    PAIR
+                }"#,
+            &Micheline::from(()),
+            &0_u64.into(),
+        );
+
+        let a_hash = mir::ast::AddressHash::from_base58_check(A).unwrap();
+        let a_entry = address_registry::entry_path(&context, &a_hash).unwrap();
+        let baseline_a: Option<Narith> =
+            read_optional_nom_value(&host, &a_entry).unwrap();
+        assert_eq!(baseline_a, None, "A must start unregistered");
+
+        let value = mir::parser::Parser::new()
+            .parse(&format!("Pair \"{CHILD}\" \"{A}\""))
+            .unwrap()
+            .encode(&mut Gas::default())
+            .unwrap()
+            .unwrap();
+
+        let operation = make_transfer_operation(
+            10,
+            1,
+            200_000,
+            100,
+            src,
+            0_u64.into(),
+            Contract::Originated(parent),
+            Parameters {
+                entrypoint: mir::ast::Entrypoint::default(),
+                value,
+            },
+        );
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &NotWiredRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+                None,
+                &test_safe_roots(),
+            )
+            .expect("parent operation should apply"),
+        );
+
+        let first_index: Option<Narith> =
+            read_optional_nom_value(&host, &a_entry).unwrap();
+        let first_index = first_index.expect("inner INDEX_ADDRESS must register A");
+
+        let internal_operation_results = match &receipts[0].receipt {
+            OperationResultSum::Transfer(OperationResult {
+                result:
+                    ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                        address_registry_diff,
+                        ..
+                    })),
+                internal_operation_results,
+                ..
+            }) => {
+                assert!(
+                    address_registry_diff.is_empty(),
+                    "outer parent receipt should not also duplicate the inner diff"
+                );
+                internal_operation_results
+            }
+            receipt => panic!("parent operation should apply, got {receipt:?}"),
+        };
+
+        assert_eq!(internal_operation_results.len(), 1);
+        match &internal_operation_results[0] {
+            InternalOperationSum::Transfer(InternalContentWithMetadata {
+                result:
+                    ContentResult::Applied(TransferTarget::ToContrat(TransferSuccess {
+                        address_registry_diff,
+                        ..
+                    })),
+                ..
+            }) => {
+                assert_eq!(
+                    address_registry_diff.len(),
+                    1,
+                    "fresh INDEX_ADDRESS in an internal operation should emit one registry diff"
+                );
+                assert_eq!(
+                    address_registry_diff[0].index,
+                    Zarith(first_index.0.clone().into()),
+                    "inner receipt diff should carry the allocated index"
+                );
+            }
+            receipt => panic!("internal operation should apply, got {receipt:?}"),
+        }
+    }
 }
