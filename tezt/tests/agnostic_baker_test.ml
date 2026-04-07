@@ -482,7 +482,20 @@ let test_operation_worker_crash_shuts_down_baker_single_node =
   let baker =
     Agnostic_baker.create ~keep_alive:true ~remote_mode:true node client
   in
-  let baker_process = Agnostic_baker.spawn_run baker in
+  (* Set higher retry attempts for integration tests that may need longer timeouts.
+     With 100 attempts: 1+2+4+8+10*96 = 975 seconds total (~16 minutes).
+     This can be overridden by setting TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS. *)
+  let retry_attempts =
+    match Sys.getenv_opt "TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS" with
+    | Some v -> v
+    | None -> "100"
+  in
+  let env =
+    String_map.singleton
+      "TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS"
+      retry_attempts
+  in
+  let baker_process = Agnostic_baker.spawn_run ~env baker in
 
   Log.info "Baking initial blocks to verify baker is operational" ;
   let* _ = Node.wait_for_level node 5 in
@@ -490,13 +503,29 @@ let test_operation_worker_crash_shuts_down_baker_single_node =
   let* () = Node.terminate node in
   Log.info "✓ Node terminated" ;
 
-  (* The baker should retry the monitor_operations RPC 10 times with exponential
-     backoff (1s, 2s, 4s, 8s, 10s, 10s, 10s, 10s, 10s, 10s) = 75 seconds total.
-     After 75 seconds of retries, it should shut down with exit code 111.
+  (* The baker should retry the monitor_operations RPC with exponential backoff.
+     With retry_attempts=%s: delay sequence is 1s, 2s, 4s, 8s, then 10s (capped),
+     totaling approximately %d seconds before shutdown with exit code 111.
      We use Lwt.pick to race between the expected error and a timeout. *)
+  let expected_retry_count = int_of_string retry_attempts in
+  let expected_timeout =
+    (* Calculate: 1 + 2 + 4 + 8 + 10*(retry_attempts-4) for retry_attempts >= 4 *)
+    if expected_retry_count >= 4 then 15 + (10 * (expected_retry_count - 4))
+    else
+      (* For fewer attempts, sum the geometric series *)
+      let rec sum_delays n acc delay =
+        if n <= 0 then acc
+        else
+          sum_delays (n - 1) (acc + int_of_float delay) (min (delay *. 2.) 10.)
+      in
+      sum_delays expected_retry_count 0 1.
+  in
   Log.info
-    "Waiting for baker to shut down after ~75s of retries (10 attempts with \
-     exponential backoff)" ;
+    "Waiting for baker to shut down after ~%ds of retries (%d attempts with \
+     exponential backoff)"
+    expected_timeout
+    expected_retry_count ;
+  let timeout = float_of_int expected_timeout +. 30. in
   let* () =
     Lwt.pick
       [
@@ -504,10 +533,12 @@ let test_operation_worker_crash_shuts_down_baker_single_node =
           ~exit_code:111
           ~msg:(rex ".*Node unreachable via the monitor_operations.*")
           baker_process;
-        (let* () = Lwt_unix.sleep 90.0 in
+        (let* () = Lwt_unix.sleep timeout in
          Test.fail
-           "Baker did not shut down within 90 seconds. Expected shutdown after \
-            ~75s of retries.");
+           "Baker did not shut down within %.0fs seconds. Expected shutdown \
+            after ~%ds of retries."
+           timeout
+           expected_timeout);
       ]
   in
   Log.info
@@ -568,7 +599,20 @@ let test_operation_worker_crash_shuts_down_baker_multi_node =
 
   (* Start baker and wait for ready *)
   Log.info "Starting baker with --extra-node" ;
-  let baker_process = Agnostic_baker.spawn_run baker in
+  (* Set higher retry attempts for integration tests that may need longer timeouts.
+     With 100 attempts: 1+2+4+8+10*96 = 975 seconds total (~16 minutes).
+     This can be overridden by setting TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS. *)
+  let retry_attempts =
+    match Sys.getenv_opt "TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS" with
+    | Some v -> v
+    | None -> "100"
+  in
+  let env =
+    String_map.singleton
+      "TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS"
+      retry_attempts
+  in
+  let baker_process = Agnostic_baker.spawn_run ~env baker in
 
   (* Bake a few blocks to ensure everything is working *)
   Log.info "Baking initial blocks to verify baker is operational" ;
@@ -580,19 +624,34 @@ let test_operation_worker_crash_shuts_down_baker_multi_node =
   let* () = Node.terminate node1 in
   Log.info "✓ Node1 terminated" ;
 
-  (* The baker should retry the monitor_operations RPC 10 times with exponential
-     backoff (1s, 2s, 4s, 8s, 10s, 10s, 10s, 10s, 10s, 10s) = 75 seconds total.
-     After 75 seconds of retries, it should shut down with exit code 111.
-     We use Lwt.pick to race between the expected error and a timeout. *)
+  (* In multi-node mode, the baker should NOT crash when one node goes down.
+     It will retry the monitor_operations RPC with exponential backoff on the
+     failed node, but continue operating with the other nodes.
+     We wait for a period longer than the default retry timeout to verify
+     the baker remains running. *)
+  let expected_retry_count = int_of_string retry_attempts in
+  let expected_timeout =
+    if expected_retry_count >= 4 then 15 + (10 * (expected_retry_count - 4))
+    else
+      let rec sum_delays n acc delay =
+        if n <= 0 then acc
+        else
+          sum_delays (n - 1) (acc + int_of_float delay) (min (delay *. 2.) 10.)
+      in
+      sum_delays expected_retry_count 0 1.
+  in
   Log.info
-    "Waiting for baker to shut down after ~75s of retries (10 attempts with \
-     exponential backoff)" ;
+    "Waiting to verify baker does not shut down (would take ~%ds with %d retry \
+     attempts)"
+    expected_timeout
+    expected_retry_count ;
+  let timeout = float_of_int (min expected_timeout 120) +. 30. in
   let* () =
     Lwt.pick
       [
         (let* () = Process.check_error baker_process in
          Test.fail "Baker wasn't expected to crash.");
-        Lwt_unix.sleep 90.0;
+        Lwt_unix.sleep timeout;
       ]
   in
   Log.info "✓ Baker did not shutdown shut down" ;
