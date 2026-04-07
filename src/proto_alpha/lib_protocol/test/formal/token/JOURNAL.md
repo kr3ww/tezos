@@ -1,4 +1,4 @@
-# Token Formal Spec — JOURNAL
+# Token Formal Specification — Development Journal
 
 Chronological development record for the formal experiments benchmark.
 Project: **Token** (first of four benchmark projects).
@@ -250,10 +250,8 @@ conformance entry.  `make -C manifest` regenerated the integration test `dune` f
 
 ---
 
-## Benchmark Metrics
+## Metrics
 
-| Metric | Value |
-|--------|-------|
 | Metric | Value |
 |--------|-------|
 | Theory files | 5 |
@@ -278,7 +276,7 @@ conformance entry.  `make -C manifest` regenerated the integration test `dune` f
 
 ---
 
-## Key Lessons
+## Key proof obstacles and lessons
 
 1. **`change` for opaque let-bindings**: When a function uses internal `let` bindings,
    `injection + subst` leaves opaque names in the goal. `simpl`/`cbn` may partially reduce

@@ -1,5 +1,31 @@
 # CLST Formal Specification — File Map
 
+## Dependency graph
+
+```
+CLSTSpec.v
+  ↑
+CLSTModel.v ──────────────────────────────────────── CLSTModelExtraction.v
+  ↑                                                            ↓
+CLSTRefinement.v                                   extraction/CLSTModel.ml
+                                                              ↓
+                                       test/test_clst_model.ml (QCheck, 19)
+                                       test/test_clst_conformance.ml (Alcotest, 4+3)
+```
+
+## Build commands
+
+```bash
+# Compile all Rocq theories (from clst/)
+opam exec --switch rocq -- make -f Makefile.coq
+
+# Run QCheck PBT (19 tests)
+opam exec --switch rocq -- dune exec test/test_clst_model.exe
+
+# Run Alcotest conformance tests (4 pass + 3 skip)
+dune exec src/proto_alpha/lib_protocol/test/formal/clst/test/test_clst_conformance.exe
+```
+
 ## Rocq theories (`theories/`)
 
 ### 4-layer architecture (new)
@@ -38,29 +64,3 @@
 | `test_clst_model.ml` | QCheck PBT | 19 properties (1000 cases each): invariant preservation, failure guards, semantics, rate monotonicity |
 | `test_clst_conformance.ml` | Alcotest (links `tezos-protocol-alpha.protocol`) | TC1–TC4 pass (rate formulas vs protocol); TC5–TC7 `Alcotest.skip` (TODO: contract entrypoints not yet wired) |
 | `dune` | Hand-written | Two executables: `test_clst_model`, `test_clst_conformance` |
-
-## Build commands
-
-```bash
-# Compile all Rocq theories (from clst/)
-opam exec --switch rocq -- make -f Makefile.coq
-
-# Run QCheck PBT (19 tests)
-opam exec --switch rocq -- dune exec test/test_clst_model.exe
-
-# Run Alcotest conformance tests (4 pass + 3 skip)
-dune exec src/proto_alpha/lib_protocol/test/formal/clst/test/test_clst_conformance.exe
-```
-
-## Dependency graph
-
-```
-CLSTSpec.v
-  ↑
-CLSTModel.v ──────────────────────────────────────────────── CLSTModelExtraction.v
-  ↑                                                                    ↓
-CLSTRefinement.v                                         extraction/CLSTModel.ml
-                                                                       ↓
-                                               test/test_clst_model.ml (QCheck, 19)
-                                               test/test_clst_conformance.ml (Alcotest, 4+3)
-```

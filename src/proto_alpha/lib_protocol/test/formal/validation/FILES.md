@@ -1,4 +1,33 @@
-# Validation Formal Spec — File Map
+# Validation Formal Specification — File Map
+
+## Dependency graph
+
+```
+ValidationTypes.v
+  ↑
+ValidationProofs.v
+ValidationSemantics.v
+ValidationManagerOp.v ─────────────────────── ValidationExtraction.v
+ValidationVotingOp.v                                     ↓
+ValidationAnonymousOp.v                    extraction/ValidationTypes.ml
+  ↑                                                       ↓
+ValidationConsistency.v          test/test_validation_model.ml (QCheck, 6 tests)
+                            test/integration/test_validation_conformance.ml (C1–C15)
+```
+
+## Build commands
+
+```bash
+# Compile all Rocq theories (from validation/)
+opam exec --switch rocq -- make
+
+# Run QCheck PBT (6 tests)
+opam exec -- dune exec src/proto_alpha/lib_protocol/test/formal/validation/test/test_validation_model.exe
+
+# Run integration conformance tests (C1–C15)
+opam exec -- dune exec src/proto_alpha/lib_protocol/test/integration/main.exe -- \
+  --file test_validation_conformance.ml
+```
 
 ## Rocq theories (`theories/`)
 
@@ -206,7 +235,7 @@ Standalone (no protocol runtime):
 - C14: nonce too early — fails with `Too_early_revelation`
 - C15: valid revelation — baker balance increases (tip credited)
 
-## Design decisions
+## Key design decisions
 
 1. **`address = Z`** — protocol uses typed keys (`Slot.t`, `Public_key_hash.t`, etc.);
    for the model, any linear order suffices; `Z` provides `Z.eqb` directly and is

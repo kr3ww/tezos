@@ -1,4 +1,4 @@
-# op_compare — Methodology
+# op_compare Formal Specification — Methodology
 
 ## Goal
 
@@ -109,7 +109,7 @@ The conformance test requires `bls12-381.archive` and `octez-rust-deps`
 in its dune stanza because `tezos-protocol-alpha.protocol` transitively
 pulls in BLS12-381 C stubs.
 
-## Scope limitations
+## Known gaps
 
 - The model is a manual transcription of `operation_repr.ml`.  If the
   OCaml source changes, `OpCmpFunction.v` must be updated by hand.

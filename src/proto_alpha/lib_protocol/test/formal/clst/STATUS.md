@@ -36,7 +36,7 @@ Layer 4: PBT suite        — 19 QCheck property-based tests
 | Alcotest conformance tests | ✅ 4 pass, 3 TODO stubs (TC5–TC7) |
 | Legacy single-layer theories | ✅ `CLSTTypes.v`, `CLSTProofs.v`, `CLSTFA2_1.v`, `CLSTConsistency.v` |
 
-## Proof statistics (4-layer core)
+## Proof statistics
 
 | File | Lines | Defs/Lemmas | Admitted |
 |------|-------|-------------|---------|
@@ -83,7 +83,7 @@ extraction/CLSTModel.ml  (auto-generated, 465 loc)
             test/test_clst_model.ml  (19 property tests, all pass)
 ```
 
-## Conformance test design
+## Conformance tests
 
 `test/test_clst_conformance.ml` (Alcotest, links `tezos-protocol-alpha.protocol`):
 

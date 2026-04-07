@@ -1,4 +1,17 @@
-# op_compare — File Map
+# op_compare Formal Specification — File Map
+
+## Dependency graph
+
+```
+OpCmpTypes.v
+  ↑
+OpCmpFunction.v ─────────────────────────── OpCmpExtraction.v
+  ↑                                                  ↓
+OpCmpTotalOrder.v                        extraction/OpCmpFunction.ml
+OpCmpSemantics.v ─────────────────────────────────   ↓
+OpCmpConsistency.v              test/test_op_cmp.ml (QCheck, 8 tests)
+                         conformance_test/test_op_cmp_model_conformance.ml (Alcotest, 10)
+```
 
 ## Rocq source (`theories/`)
 

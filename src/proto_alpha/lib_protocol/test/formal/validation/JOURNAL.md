@@ -1,19 +1,4 @@
-# Validation Formal Spec — Journal
-
-## Benchmark metrics
-
-| Metric | Value |
-|--------|-------|
-| Rocq theories | 8 |
-| Rocq lines | ~2100 |
-| Theorems / lemmas | 53+ |
-| Examples (reflexivity) | 13 |
-| `Admitted` | 0 |
-| Axioms (Print Assumptions) | 0 (3 declared params in AnonymousOp) |
-| OCaml shim lines | 26 |
-| QCheck properties | 6 |
-| QCheck iterations | 7 000 |
-| Integration conformance tests | 15 |
+# Validation Formal Specification — Development Journal
 
 ## Session 1 — 1-pass theory (manager-only model)
 
@@ -231,3 +216,25 @@ nonce match).
    automatically.  Avoid exact-count lemmas using `Z.of_nat (length ops)` when a
    monotonicity lemma (`≤` form) suffices — the weaker statement is easier to prove
    and is sufficient for all downstream well-formedness goals.
+
+---
+
+## Metrics
+
+| Metric | Value |
+|--------|-------|
+| Theory files | 8 |
+| Lines of Rocq (`wc -l theories/*.v`) | 2077 |
+| Theorems / lemmas | 53+ |
+| Ground-term examples (reflexivity) | 13 |
+| `Admitted` | 0 |
+| Axioms (`Print Assumptions`) | 0 (3 declared params in `ValidationAnonymousOp`) |
+| Lines of OCaml — extracted (auto-generated) | ~100 |
+| Lines of OCaml — shim | 26 (`BinInt.ml`) |
+| Lines of OCaml — QCheck PBT | ~150 (`test_validation_model.ml`) |
+| Lines of OCaml — integration conformance | ~400 (`test_validation_conformance.ml`) |
+| QCheck properties | 6 |
+| Total QCheck iterations | 7 000 |
+| Integration conformance tests (passing) | 15 |
+| Conformance tests (TODO stubs) | 0 |
+| Key proof obstacles | 4 (`simpl` normalises `Z.eqb`; 4×validate_all lemmas; `apply_all_nodups_ok` 8-hyp; anonymous `Z.of_nat (S n)`) |

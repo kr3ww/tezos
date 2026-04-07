@@ -1,4 +1,11 @@
-# Validation Formal Spec — Methodology
+# Validation Formal Specification — Methodology
+
+## Goal
+
+Provide machine-checked assurance that the 4-pass conflict model of `validate.ml` /
+`apply.ml` is sound (conflict-free lists are safe to apply), and that each operation
+kind's preconditions guarantee the corresponding post-apply property
+(fee deducted, tally updated, revelation tip credited) when validation passes.
 
 ## Assurance chain
 
@@ -31,7 +38,7 @@ test/integration/test_validation_conformance.ml
   (protocol conformance: C1–C6, all 4 conflict passes)
 ```
 
-## Scope
+## Architecture: 6 layers
 
 This spec formalises **five properties** of `validate.ml` / `apply.ml`:
 
@@ -197,7 +204,7 @@ Print Assumptions co_valid_nil.                       (* Closed *)
 Print Assumptions validate_all_suffix_ok.             (* Closed *)
 ```
 
-## Known abstraction gaps
+## Known gaps
 
 **Abstract addresses** — the model uses `Z` (integers) as keys; the protocol
 uses typed keys (`Slot.t`, `Public_key_hash.t`, `Raw_level.t`, etc.).  The

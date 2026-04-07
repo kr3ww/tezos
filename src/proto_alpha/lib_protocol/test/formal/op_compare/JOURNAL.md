@@ -1,4 +1,4 @@
-# op_compare — Development Journal
+# op_compare Formal Specification — Development Journal
 
 ## 2026-04-04 — All phases complete
 
@@ -118,14 +118,10 @@ See consolidated benchmark metrics at the bottom of this journal.
 
 ---
 
-## Benchmark Metrics
+## Metrics
 
 | Metric | Value |
 |--------|-------|
-| Interaction count (user↔assistant turns) | _fill in_ |
-| Correction count (user redirected approach) | _fill in_ |
-| Rework episodes (phases restarted) | _fill in_ |
-| Token cost (session delta from `/cost`) | _fill in_ |
 | Theory files | 6 |
 | Lines of Rocq (`wc -l theories/*.v`) | 1506 |
 | Lines of OCaml — extracted (auto-generated) | 181 (OpCmpFunction.ml + .mli) |

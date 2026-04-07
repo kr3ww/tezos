@@ -1,6 +1,6 @@
-# METHODOLOGY.md — Token Formal Specification
+# Token Formal Specification — Methodology
 
-## What is being verified
+## Goal
 
 `token.ml` in `src/proto_alpha/lib_protocol/` is the **single choke point for all tez
 movement** in the Tezos protocol.  Every transfer of tez — minting rewards, burning
@@ -41,7 +41,7 @@ These are high-severity protocol correctness properties.  The formal proof gives
 machine-checked guarantee that the abstract model satisfies them unconditionally, for
 all possible inputs and states.
 
-## Verification approach
+## Architecture: 4 layers
 
 ### Layer 1: Abstract Rocq model (`TokenTypes.v`)
 
@@ -186,7 +186,7 @@ not updated, the proofs remain valid but no longer certify the actual protocol c
 The integration conformance tests provide a live cross-check against the actual protocol
 for the 6 ground-term scenarios — a divergence would surface immediately.
 
-## Limitations
+## Known gaps
 
 1. **Conformance tests cover ground-term examples only** (TC1–TC6): the 6 integration
    tests verify concrete scenarios from `TokenConsistency.v` against `token.ml`.

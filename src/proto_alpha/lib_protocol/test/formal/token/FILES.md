@@ -1,4 +1,4 @@
-# FILES.md — Token Formal Specification
+# Token Formal Specification — File Map
 
 ## Dependency graph
 
