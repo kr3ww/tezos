@@ -1073,7 +1073,7 @@ let test_resilient_to_rollup_node_disconnect =
     ~max_blueprints_catchup
     ~catchup_cooldown
     ~time_between_blocks:Nothing
-    ~tags:["evm"; "sequencer"; "data"; Tag.flaky]
+    ~tags:["evm"; "sequencer"; "data"; Tag.flaky; Tag.slow]
     ~title:"Sequencer is resilient to rollup node disconnection"
     ~use_dal:ci_enabled_dal_registration
   @@
