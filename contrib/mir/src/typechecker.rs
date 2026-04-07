@@ -351,7 +351,14 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
             },
         )?;
         let mut stack = tc_stk![Type::new_pair(parameter.clone(), storage.clone())];
-        let code = typecheck_instruction(code, gas, Some(&entrypoints), &mut stack, false, feature_flags)?;
+        let code = typecheck_instruction(
+            code,
+            gas,
+            Some(&entrypoints),
+            &mut stack,
+            false,
+            feature_flags,
+        )?;
         unify_stacks(
             gas,
             &mut tc_stk![Type::new_pair(
@@ -1192,7 +1199,14 @@ pub(crate) fn typecheck_instruction<'a>(
             // Here we split off the protected portion of the stack, typecheck the code with the
             // remaining unprotected part, then append the protected portion back on top.
             let mut protected = stack.split_off(protected_height);
-            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
+            let nested = typecheck(
+                nested,
+                gas,
+                self_entrypoints,
+                opt_stack,
+                in_view,
+                feature_flags,
+            )?;
             opt_stack
                 .access_mut(TcError::FailNotInTail)?
                 .append(&mut protected);
@@ -1308,7 +1322,14 @@ pub(crate) fn typecheck_instruction<'a>(
             // Clone the stack so that we have a copy to run one branch on.
             // We can run the other branch on the live stack.
             let mut f_opt_stack = opt_stack.clone();
-            let nested_t = typecheck(nested_t, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
+            let nested_t = typecheck(
+                nested_t,
+                gas,
+                self_entrypoints,
+                opt_stack,
+                in_view,
+                feature_flags,
+            )?;
             let nested_f = typecheck(
                 nested_f,
                 gas,
@@ -1334,7 +1355,14 @@ pub(crate) fn typecheck_instruction<'a>(
             let mut some_stack: TypeStack = stack.clone();
             some_stack.push(ty.as_ref().clone());
             let mut some_opt_stack = FailingTypeStack::Ok(some_stack);
-            let when_none = typecheck(when_none, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
+            let when_none = typecheck(
+                when_none,
+                gas,
+                self_entrypoints,
+                opt_stack,
+                in_view,
+                feature_flags,
+            )?;
             let when_some = typecheck(
                 when_some,
                 gas,
@@ -1369,7 +1397,14 @@ pub(crate) fn typecheck_instruction<'a>(
                 in_view,
                 feature_flags,
             )?;
-            let when_nil = typecheck(when_nil, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
+            let when_nil = typecheck(
+                when_nil,
+                gas,
+                self_entrypoints,
+                opt_stack,
+                in_view,
+                feature_flags,
+            )?;
             // If stacks unify, all is good
             unify_stacks(gas, opt_stack, cons_opt_stack)?;
             I::IfCons(when_cons, when_nil)
@@ -1388,7 +1423,14 @@ pub(crate) fn typecheck_instruction<'a>(
             stack.push(tl);
             right_stack.push(tr);
             let mut opt_right_stack = FailingTypeStack::Ok(right_stack);
-            let when_left = typecheck(when_left, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
+            let when_left = typecheck(
+                when_left,
+                gas,
+                self_entrypoints,
+                opt_stack,
+                in_view,
+                feature_flags,
+            )?;
             let when_right = typecheck(
                 when_right,
                 gas,
@@ -1466,7 +1508,14 @@ pub(crate) fn typecheck_instruction<'a>(
             // Pop the bool off the top
             pop!();
             // Typecheck body with the current stack
-            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
+            let nested = typecheck(
+                nested,
+                gas,
+                self_entrypoints,
+                opt_stack,
+                in_view,
+                feature_flags,
+            )?;
             // If the starting stack and result stack unify, all is good.
             unify_stacks(gas, opt_stack, opt_copy)?;
             // pop the remaining bool off (if not failed)
@@ -1485,7 +1534,14 @@ pub(crate) fn typecheck_instruction<'a>(
             let (l_ty, r_ty) = pop!(T::Or).as_ref().clone();
             // loop body consumes left leaf and returns `or` again
             stack.push(l_ty);
-            let nested = typecheck(nested, gas, self_entrypoints, opt_stack, in_view, feature_flags)?;
+            let nested = typecheck(
+                nested,
+                gas,
+                self_entrypoints,
+                opt_stack,
+                in_view,
+                feature_flags,
+            )?;
             unify_stacks(gas, opt_stack, opt_copy)?;
             // the loop leaves the right leaf of `or` on the stack at the end
             // this FailNotInTail should be impossible to get
@@ -2327,6 +2383,10 @@ pub(crate) fn typecheck_instruction<'a>(
             if !feature_flags.allow_address_indexing =>
         {
             Err(TcError::TodoInstr(*prim))?
+        }
+        // INDEX_ADDRESS writes to storage, so it is forbidden in views.
+        (App(INDEX_ADDRESS, ..), _) if in_view => {
+            Err(TcError::ForbiddenInView(Prim::INDEX_ADDRESS))?
         }
         (App(INDEX_ADDRESS, [], _), [.., T::Address]) => {
             stack[0] = T::Nat;
@@ -9444,7 +9504,12 @@ mod typecheck_tests {
             .unwrap()
             .split_script()
             .unwrap()
-            .typecheck_script(&mut Gas::default(), true, true)?;
+            .typecheck_script(
+                &mut Gas::default(),
+                true,
+                true,
+                &crate::context::FeatureFlags::all_enabled(),
+            )?;
         Ok(())
     }
 
@@ -9475,7 +9540,23 @@ mod typecheck_tests {
         );
     }
 
+    #[test]
+    fn index_address_forbidden_in_view() {
+        assert_eq!(
+            typecheck_script_with_view("INDEX_ADDRESS"),
+            Err(TcError::ForbiddenInView(Prim::INDEX_ADDRESS))
+        );
+    }
+
     // -- Allowed in view body --
+
+    #[test]
+    fn get_address_index_allowed_in_view() {
+        assert!(typecheck_script_with_view(
+            "CAR; PUSH address \"tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx\"; GET_ADDRESS_INDEX; DROP; DROP; UNIT"
+        )
+        .is_ok());
+    }
 
     #[test]
     fn balance_allowed_in_view() {
@@ -9493,6 +9574,14 @@ mod typecheck_tests {
     fn set_delegate_in_lambda_in_view_ok() {
         assert!(typecheck_script_with_view(
             "DROP; LAMBDA (option key_hash) operation { SET_DELEGATE }; DROP; UNIT"
+        )
+        .is_ok());
+    }
+
+    #[test]
+    fn index_address_in_lambda_in_view_ok() {
+        assert!(typecheck_script_with_view(
+            "DROP; LAMBDA address nat { INDEX_ADDRESS }; DROP; UNIT"
         )
         .is_ok());
     }
