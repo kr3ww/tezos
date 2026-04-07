@@ -43,7 +43,8 @@
   test_native_contracts
   test_clst
   test_token_model_conformance
-  test_token_model_conformance_pbt))
+  test_token_model_conformance_pbt
+  test_validation_conformance))
 
 (executable
  (name main)

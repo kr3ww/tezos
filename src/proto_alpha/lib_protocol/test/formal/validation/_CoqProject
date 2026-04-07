@@ -1,0 +1,9 @@
+-Q theories ValidationSpec
+theories/ValidationTypes.v
+theories/ValidationProofs.v
+theories/ValidationSemantics.v
+theories/ValidationConsistency.v
+theories/ValidationManagerOp.v
+theories/ValidationVotingOp.v
+theories/ValidationAnonymousOp.v
+theories/ValidationExtraction.v

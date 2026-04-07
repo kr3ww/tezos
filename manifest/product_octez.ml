@@ -6696,6 +6696,7 @@ end = struct
             ("test_clst", N.(number >= 025));
             ("test_token_model_conformance", N.(number >= 026));
             ("test_token_model_conformance_pbt", N.(number >= 026));
+            ("test_validation_conformance", N.(number >= 026));
           ]
           |> conditional_list
         in
