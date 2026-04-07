@@ -172,6 +172,19 @@ module Events = struct
       ~pp1:Request.pp
       ~pp2:Worker_types.pp_status
 
+  let inject_slot_failed =
+    declare_2
+      ~section
+      ~name:"dal_inject_slot_failed"
+      ~msg:
+        "Injection of DAL slot at index {slot_index} failed. Re-inserting \
+         messages into the pending queue."
+      ~level:Warning
+      ("slot_index", Data_encoding.uint8)
+      ~pp1:Format.pp_print_int
+      ("errors", Error_monad.trace_encoding)
+      ~pp2:Error_monad.pp_print_trace
+
   let messages_recovered =
     declare_2
       ~section
@@ -184,6 +197,19 @@ module Events = struct
       ~pp1:Format.pp_print_int
       ("operation_hash", Injector_sigs.Id.encoding)
       ~pp2:Injector_sigs.Id.pp
+
+  let messages_evicted_on_recovery =
+    declare_2
+      ~section
+      ~name:"dal_messages_evicted_on_recovery"
+      ~msg:
+        "Re-inserting {recovered} messages into the pending queue caused FIFO \
+         eviction of {evicted} older messages."
+      ~level:Warning
+      ("evicted", Data_encoding.int31)
+      ~pp1:Format.pp_print_int
+      ("recovered", Data_encoding.int31)
+      ~pp2:Format.pp_print_int
 
   let all_slots_skipped =
     declare_2
@@ -342,7 +368,24 @@ type state = {
          Bounded in practice by number_of_slots × retention_period. *)
 }
 
+(* Re-insert messages into the pending queue using fresh monotonic keys.
+   This appends them at the *end* of the FIFO, after any messages that
+   arrived while the failed operation was inflight. For Etherlink blueprint
+   chunks this means recovered chunks may be reordered relative to fresher
+   ones; the kernel deduplicates by chunk hash so this is benign, and
+   prefixing recovered messages would require sub-zero keys which the
+   bounded queue does not support. *)
 let reinsert_messages state messages =
+  let open Lwt_syntax in
+  let recovered = List.length messages in
+  let queue_len = Pending_messages.length state.pending_messages in
+  let capacity = Pending_messages.capacity state.pending_messages in
+  let* () =
+    let evicted = max 0 (queue_len + recovered - capacity) in
+    if evicted > 0 then
+      Events.(emit messages_evicted_on_recovery) (evicted, recovered)
+    else return_unit
+  in
   List.iter
     (fun msg ->
       Pending_messages.replace state.pending_messages state.count_messages msg ;
@@ -350,10 +393,11 @@ let reinsert_messages state messages =
     messages ;
   Metrics.wrap (fun () ->
       Metrics.DAL_batcher.set_dal_batcher_queue_length
-        (Pending_messages.length state.pending_messages))
+        (Pending_messages.length state.pending_messages)) ;
+  return_unit
 
 let cleanup_inflight_slots state =
-  let open Lwt_syntax in
+  let open Lwt_result_syntax in
   let to_mark, to_remove, to_recover =
     Injector_sigs.Id.Table.fold
       (fun op_id info (mark, remove, recover) ->
@@ -394,11 +438,14 @@ let cleanup_inflight_slots state =
   List.iter (Injector_sigs.Id.Table.remove state.inflight_slots) to_remove ;
   (* Recover messages from forgotten operations *)
   let* () =
-    List.iter_s
+    List.iter_es
       (fun (op_id, info) ->
         Injector_sigs.Id.Table.remove state.inflight_slots op_id ;
-        reinsert_messages state info.messages ;
-        Events.(emit messages_recovered) (List.length info.messages, op_id))
+        let*! () = reinsert_messages state info.messages in
+        let*! () =
+          Events.(emit messages_recovered) (List.length info.messages, op_id)
+        in
+        return_unit)
       to_recover
   in
   (* Sanity check: warn if [inflight_slots] grows significantly beyond the
@@ -413,9 +460,18 @@ let cleanup_inflight_slots state =
   in
   let current = Injector_sigs.Id.Table.length state.inflight_slots in
   if current > 4 * expected_max then
-    Events.(emit inflight_slots_growing) (current, expected_max)
+    let*! () = Events.(emit inflight_slots_growing) (current, expected_max) in
+    return_unit
   else return_unit
 
+(* Known limitation: messages popped by [fill_slot] live only on the caller's
+   stack until [Injector_sigs.Id.Table.replace] below registers them in
+   [inflight_slots]. A hard process crash (SIGKILL/OOM) between the pop and
+   the [Table.replace] permanently loses those messages, since
+   [inflight_slots] is in-memory only. The window is small (a single network
+   round-trip to the DAL node + injector queueing), and graceful errors are
+   already handled by [reinsert_messages] in the [Error err] branch of
+   [on_produce_dal_slots]. *)
 let inject_slot state ~slot_index ~slot_content ~slot_messages =
   let open Lwt_result_syntax in
   let dal_cctxt = state.dal_node_ctxt in
@@ -584,7 +640,7 @@ let on_produce_dal_slots state ~level =
   let open Lwt_result_syntax in
   (* Clean up confirmed/failed inflight operations and recover messages
      from forgotten (permanently failed) operations. *)
-  let*! () = cleanup_inflight_slots state in
+  let* () = cleanup_inflight_slots state in
   if Pending_messages.is_empty state.pending_messages then return_unit
   else if Slot_index_queue.is_empty state.dal_slot_indices then
     (* No provided slot indices, no injection *)
@@ -598,6 +654,14 @@ let on_produce_dal_slots state ~level =
     in
     let num_slots = Slot_index_queue.length state.dal_slot_indices in
     let pending_indices = inflight_slot_indices state in
+    (* Inject on all DAL slot indices sequentially. Slot indices with
+       pending inflight operations are skipped by fill_slots.
+       We use iter_es (sequential) rather than iter_ep (parallel) to avoid
+       interleaving between concurrent calls to reinsert_messages on the
+       error path — mutations on [pending_messages] and [count_messages]
+       are synchronous under Lwt, but any future refactoring adding an
+       Lwt yield inside reinsert_messages would silently break atomicity.
+       Sequential cost is negligible at the one-per-level cadence. *)
     let slots_to_inject =
       fill_slots state ~pending_indices ~slot_size ~num_slots
     in
@@ -614,7 +678,7 @@ let on_produce_dal_slots state ~level =
       return_unit
     else
       slots_to_inject
-      |> List.iter_ep (fun (slot_index, slot_chunks) ->
+      |> List.iter_es (fun (slot_index, slot_chunks) ->
              let slot_content = String.concat "" slot_chunks in
              let*! () =
                Events.(emit inject_dal_slot_from_messages)
@@ -624,11 +688,25 @@ let on_produce_dal_slots state ~level =
                    level,
                    slot_index )
              in
-             inject_slot
-               state
-               ~slot_index
-               ~slot_content
-               ~slot_messages:slot_chunks)
+             let*! result =
+               inject_slot
+                 state
+                 ~slot_index
+                 ~slot_content
+                 ~slot_messages:slot_chunks
+             in
+             match result with
+             | Ok () -> return_unit
+             | Error err ->
+                 (* inject_slot failed (DAL node unreachable, etc.).
+                    Re-insert messages first so they are not lost, then
+                    propagate the error so [iter_es] stops and the
+                    worker's [on_error] handler fires. *)
+                 let*! () =
+                   Events.(emit inject_slot_failed) (slot_index, err)
+                 in
+                 let*! () = reinsert_messages state slot_chunks in
+                 fail err)
 
 let init_dal_worker_state node_ctxt dal_node_ctxt =
   let open Lwt_result_syntax in
