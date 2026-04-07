@@ -1010,8 +1010,12 @@ let test_refutation_migration ~migrate_from ~migrate_to =
       List.iter
         (fun (migration_variant, migration_on_event, flaky_variant) ->
           let variant = String.concat "_" [variant; migration_variant] in
+          let extra_tags =
+            if variant = "inbox_proof_1_ongoing" then [Tag.slow] else []
+          in
           test_refutation_migration_scenario
             ~flaky:(flaky_scenario && flaky_variant)
+            ~extra_tags
             ~kind:"wasm_2_0_0"
               (* The tests for refutations over migrations are only ran for wasm
                  as the arith PVMs do not have the same semantic in all
