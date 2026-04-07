@@ -1,0 +1,25 @@
+(executable
+ (name test_clst_model)
+ (modules test_clst_model)
+ (libraries clst_model qcheck-core qcheck-core.runner))
+
+; Conformance test: compares CLSTModel rate formulas against the protocol
+; (Staking_pseudotoken_repr.mul_ratio, Tez_repr.mul_ratio).
+; TC5–TC7 are TODO stubs pending rate-aware contract entrypoints in proto_alpha.
+(executable
+ (name test_clst_conformance)
+ (modules test_clst_conformance)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  clst_model
+  alcotest)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha))

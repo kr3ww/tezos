@@ -44,7 +44,8 @@
   test_clst
   test_token_model_conformance
   test_token_model_conformance_pbt
-  test_validation_conformance))
+  test_validation_conformance
+  test_clst_conformance))
 
 (executable
  (name main)
