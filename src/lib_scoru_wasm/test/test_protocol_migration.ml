@@ -81,8 +81,8 @@ let tests =
       (match from_version with
       | Tezos_scoru_wasm.Wasm_pvm_state.VExperimental ->
           ()
-          (* VExperimental can only be activated through an unsafe
-             patch of the rollup node. *)
+          (* VExperimental requires Dual storage; migration is tested
+             in test_dual_state.ml. *)
       | V0 | V1 | V2 | V3 | V4 | V5 | V6 -> ()) ;
       tztest
         (sf

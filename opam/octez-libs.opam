@@ -82,10 +82,12 @@ depends: [
   "saturn" { >= "0.5.0" }
   "ringo" { >= "1.1.0" }
   "octez-internal-libs" { = version }
+  "octez-riscv-nds-memory-api" { = version }
   "conf-rust"
   "integers"
   "ctypes" { >= "0.18.0" }
   "tezos-sapling-parameters" { >= "1.1.0" }
+  "octez-riscv-nds-disk-api" { = version }
   "octez-rust-tezos-context" { = version }
   "opentelemetry-lwt"
   "octez-rustzcash-deps" { with-test & = version }
