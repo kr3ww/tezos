@@ -17,6 +17,7 @@ Where <action> can be:
 * --check-licenses-git-new: check license headers of added OCaml .ml(i) files.
 * --check-jsonnet-format: checks that the jsonnet files are formatted.
 * --check-jsonnet-lint: checks that the jsonnet files are compliant with linting rules..
+* --check-rust-lock-sync: check that riscv-pvm versions match between rust_deps and rollup_node_rust_deps.
 * --check-quebec-plugin-ghostnet-fix: checks that the quebec plugin ghostnet fix exists.
 * --help: display this and return 0.
 EOF
@@ -330,6 +331,31 @@ check_jsonnet_lint() {
   fi
 }
 
+check_rust_lock_sync() {
+  # Check that shared riscv-pvm dependencies are at the same version
+  # in both rust_deps and rollup_node_rust_deps lock files.
+  packages="octez-riscv octez-riscv-data octez-riscv-durable-storage"
+  exit_code=0
+  for pkg in $packages; do
+    v1=$(grep -A2 "^name = \"$pkg\"" src/rust_deps/Cargo.lock | grep "^source" | head -1)
+    v2=$(grep -A2 "^name = \"$pkg\"" src/rollup_node_rust_deps/Cargo.lock | grep "^source" | head -1)
+    if [ -z "$v1" ] && [ -z "$v2" ]; then
+      continue
+    fi
+    if [ "$v1" != "$v2" ]; then
+      say "Package $pkg version mismatch between rust_deps and rollup_node_rust_deps ❌"
+      say "  rust_deps:              $v1"
+      say "  rollup_node_rust_deps:  $v2"
+      say "  Run 'make update-riscv-pvm' to fix."
+      exit_code=1
+    fi
+  done
+  if [ $exit_code -eq 0 ]; then
+    say "rust_deps and rollup_node_rust_deps lock files in sync ✅"
+  fi
+  exit $exit_code
+}
+
 # Mempool in lib_plugin is usually removed when the associated protocol is frozen.
 # However to replay Ghostnet's history, it is necessary to keep a fix in the
 # mempool's validation.
@@ -383,6 +409,9 @@ case "$action" in
   ;;
 "--check-jsonnet-lint")
   action=check_jsonnet_lint
+  ;;
+"--check-rust-lock-sync")
+  action=check_rust_lock_sync
   ;;
 "--check-quebec-plugin-ghostnet-fix")
   action=check_quebec_plugin_ghostnet_fix
