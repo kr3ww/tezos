@@ -122,6 +122,11 @@ where
         "Queue length {}.",
         block_in_progress.queue_length()
     );
+    // Block-global counter for Michelson internal operation nonces,
+    // matching Tezos L1 semantics (starts at 0, never reset between
+    // operations within the same block).
+    // TODO: on reboot, reconstruct from cumulative_tezos_operation_receipts.
+    let mut michelson_nonce_counter: u16 = 0;
     // iteration over all remaining transaction in the block
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
@@ -165,6 +170,7 @@ where
                 tracer_input,
                 skip_signature_check,
                 skip_fees_check,
+                &mut michelson_nonce_counter,
             )?
         ) {
             ExecutionResult::Valid(execution_info) => {

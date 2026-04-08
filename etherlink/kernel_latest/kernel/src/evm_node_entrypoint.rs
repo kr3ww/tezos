@@ -311,6 +311,7 @@ where
     // transactions, go through the normal apply_transaction path.
     let mut trace_journal =
         tezosx_journal::TezosXJournal::new(tezosx_journal::CracId::new(0, 0));
+    let mut nonce_counter: u16 = 0;
     let execution_result = match transaction {
         chains::TezosXTransaction::Tezos(operation) => chains::apply_tezos_operation(
             &evm_config.michelson_chain_config().chain_id,
@@ -325,6 +326,7 @@ where
             Some(&outbox_queue),
             Some(&block_constants.evm_runtime_block_constants),
             &mut trace_journal,
+            &mut nonce_counter,
         ),
         _ => evm_config.apply_transaction(
             &block_in_progress,
@@ -338,6 +340,7 @@ where
             None,
             skip_signature_check,
             skip_fees_check,
+            &mut nonce_counter,
         ),
     };
 
