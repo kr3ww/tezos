@@ -4519,7 +4519,7 @@ let test_migration_accuser_issue ~migrate_from ~migrate_to =
    M - previous_attestations_lag + 1 and M are not attested.
 *)
 let test_migration_with_attestation_lag_change ~migrate_from ~migrate_to =
-  let tags = ["migration"; "dal"; "attestation_lag"] in
+  let tags = ["migration"; "dal"; "attestation_lag"; Tag.slow] in
   let description = "test migration with reduction of the attestation_lag" in
   let {log_step} = init_logger () in
   (* We select a slot index to publish on. *)
