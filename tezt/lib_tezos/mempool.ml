@@ -357,3 +357,15 @@ module Config = struct
     check_equal (fill_with_default config) (of_json output) ;
     unit
 end
+
+let ban_operation ?endpoint ?hooks oph client =
+  Client.RPC.call ?endpoint ?hooks client
+  @@ RPC.post_chain_mempool_ban_operation ~data:(Data (`String oph)) ()
+
+let unban_operation ?endpoint ?hooks oph client =
+  Client.RPC.call ?endpoint ?hooks client
+  @@ RPC.post_chain_mempool_unban_operation ~data:(Data (`String oph)) ()
+
+let unban_all_operations ?endpoint ?hooks client =
+  Client.RPC.call ?endpoint ?hooks client
+  @@ RPC.post_chain_mempool_unban_all_operations ()

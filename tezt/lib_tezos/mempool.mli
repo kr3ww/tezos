@@ -200,3 +200,25 @@ module Config : sig
     Client.t ->
     unit Lwt.t
 end
+
+(** Call [POST /chains/main/mempool/ban_operation] with [oph] as the
+    operation hash. *)
+val ban_operation :
+  ?endpoint:Client.endpoint ->
+  ?hooks:Process.hooks ->
+  string ->
+  Client.t ->
+  JSON.t Lwt.t
+
+(** Call [POST /chains/main/mempool/unban_operation] with [oph] as the
+    operation hash. *)
+val unban_operation :
+  ?endpoint:Client.endpoint ->
+  ?hooks:Process.hooks ->
+  string ->
+  Client.t ->
+  JSON.t Lwt.t
+
+(** Call [POST /chains/main/mempool/unban_all_operations]. *)
+val unban_all_operations :
+  ?endpoint:Client.endpoint -> ?hooks:Process.hooks -> Client.t -> JSON.t Lwt.t
