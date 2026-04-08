@@ -152,6 +152,17 @@ pub const ENABLE_MULTICHAIN: RefPath =
 pub const ENABLE_TEZOS_RUNTIME: RefPath =
     RefPath::assert_from(b"/evm/feature_flags/enable_tezos_runtime");
 
+// Pending sunrise timestamp for the Michelson runtime. Written by the installer
+// when embedding a future activation time; cleared once activation occurs.
+const MICHELSON_RUNTIME_SUNRISE_TIMESTAMP: RefPath =
+    RefPath::assert_from(b"/evm/michelson_runtime/sunrise_timestamp");
+
+// Sunrise level for the Michelson runtime. Written by the kernel at the block
+// where the runtime activates; read by the EVM node to handle pre-sunrise
+// Tezos RPC queries.
+const MICHELSON_RUNTIME_SUNRISE_LEVEL: RefPath =
+    RefPath::assert_from(b"/evm/michelson_runtime/sunrise_level");
+
 // Root for chain configurations. Informations about a chain are available by appending its chain ID.
 pub const CHAIN_CONFIGURATIONS: RefPath =
     RefPath::assert_from(b"/evm/chain_configurations");
@@ -836,6 +847,71 @@ where
 
 pub fn enable_tezos_runtime(host: &impl StorageV1) -> bool {
     Some(ValueType::Value) == host.store_has(&ENABLE_TEZOS_RUNTIME).unwrap_or(None)
+}
+
+#[allow(dead_code)]
+pub fn enable_michelson_runtime_flag(host: &mut impl StorageV1) -> Result<(), Error> {
+    host.store_write(&ENABLE_TEZOS_RUNTIME, &[1u8], 0)
+        .map_err(Error::from)
+}
+
+#[allow(dead_code)]
+pub fn store_michelson_runtime_sunrise_timestamp(
+    host: &mut impl StorageV1,
+    timestamp: Timestamp,
+) -> Result<(), Error> {
+    store_timestamp_path(
+        host,
+        &MICHELSON_RUNTIME_SUNRISE_TIMESTAMP.into(),
+        &timestamp,
+    )
+}
+
+#[allow(dead_code)]
+pub fn read_michelson_runtime_sunrise_timestamp(
+    host: &impl StorageV1,
+) -> Option<Timestamp> {
+    if Some(ValueType::Value)
+        == host
+            .store_has(&MICHELSON_RUNTIME_SUNRISE_TIMESTAMP)
+            .unwrap_or(None)
+    {
+        read_timestamp_path(host, &MICHELSON_RUNTIME_SUNRISE_TIMESTAMP.into()).ok()
+    } else {
+        None
+    }
+}
+
+#[allow(dead_code)]
+pub fn delete_michelson_runtime_sunrise_timestamp(
+    host: &mut impl StorageV1,
+) -> Result<(), Error> {
+    host.store_delete(&MICHELSON_RUNTIME_SUNRISE_TIMESTAMP)
+        .map_err(Error::from)
+}
+
+#[allow(dead_code)]
+pub fn store_michelson_runtime_sunrise_level(
+    host: &mut impl StorageV1,
+    level: u32,
+) -> Result<(), Error> {
+    host.store_write(&MICHELSON_RUNTIME_SUNRISE_LEVEL, &level.to_le_bytes(), 0)?;
+    Ok(())
+}
+
+#[allow(dead_code)]
+pub fn read_michelson_runtime_sunrise_level(host: &impl StorageV1) -> Option<u32> {
+    if Some(ValueType::Value)
+        == host
+            .store_has(&MICHELSON_RUNTIME_SUNRISE_LEVEL)
+            .unwrap_or(None)
+    {
+        let mut buffer = [0u8; 4];
+        store_read_slice(host, &MICHELSON_RUNTIME_SUNRISE_LEVEL, &mut buffer, 4).ok()?;
+        Some(u32::from_le_bytes(buffer))
+    } else {
+        None
+    }
 }
 
 pub fn tweak_dal_activation(
