@@ -179,6 +179,12 @@ pub struct TezosXJournal {
     /// CRAC-ID for the current transaction context.
     /// Known at creation time from the origin runtime and tx index.
     crac_id: CracId,
+    /// The original top-level EVM source address (E_0 / tx.origin).
+    /// Set on the first outgoing EVM→Michelson gateway call and reused
+    /// for subsequent re-entrant gateway calls so that
+    /// `X-Tezos-Source` always carries alias(E_0) regardless of how
+    /// many runtime crossings have occurred.
+    original_evm_source: Option<[u8; 20]>,
 }
 
 impl TezosXJournal {
@@ -223,6 +229,19 @@ impl TezosXJournal {
     /// Get the CRAC-ID for this transaction context.
     pub fn crac_id(&self) -> &CracId {
         &self.crac_id
+    }
+
+    /// Store the original EVM source address (E_0) for outgoing CRACs.
+    /// Called once on the first gateway call; subsequent calls are no-ops.
+    pub fn set_original_evm_source(&mut self, source: [u8; 20]) {
+        if self.original_evm_source.is_none() {
+            self.original_evm_source = Some(source);
+        }
+    }
+
+    /// Get the original EVM source address, if set.
+    pub fn original_evm_source(&self) -> Option<[u8; 20]> {
+        self.original_evm_source
     }
 
     /// Verify that a received CRAC-ID (from `X-Tezos-CRAC-ID` header)
@@ -287,6 +306,16 @@ mod tests {
         let j1 = TezosXJournal::new(test_crac_id());
         let j2 = TezosXJournal::new(test_crac_id());
         assert_eq!(j1.crac_id(), j2.crac_id());
+    }
+
+    #[test]
+    fn test_successive_crac_ids_are_distinct() {
+        let id1 = CracId::new(0, 0);
+        let id2 = CracId::new(0, 1);
+        assert_ne!(
+            id1, id2,
+            "different tx indices must produce different CRAC IDs"
+        );
     }
 
     #[test]
