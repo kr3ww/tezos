@@ -3152,6 +3152,13 @@ let octez_context_brassaia_memory =
       ]
     ~conflicts:[Conflicts.checkseum]
 
+let octez_riscv_nds_common =
+  octez_lib
+    "riscv-nds-common"
+    ~internal_name:"octez_riscv_nds_common"
+    ~path:"src/lib_riscv_nds/common"
+    ~deps:[octez_base |> open_ ~m:"TzPervasives"]
+
 let octez_scoru_wasm =
   octez_lib
     "scoru-wasm"
@@ -3167,6 +3174,38 @@ let octez_scoru_wasm =
         data_encoding;
       ]
 
+let octez_riscv_durable_storage_in_memory_api =
+  public_lib
+    "octez-riscv-nds-memory-api"
+    ~path:"src/lib_riscv_nds/memory/api"
+    ~synopsis:
+      "OCaml API of the RISC-V durable storage in-memory Rust components"
+    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
+    ~dep_globs_rec:["../../../riscv/*"]
+    ~link_deps:lib_wasmer_riscv
+    ~modules:["octez_riscv_durable_storage_in_memory_api"]
+    ~dune:
+      Dune.
+        [
+          [
+            S "copy_files";
+            S
+              "../../../riscv/durable-in-memory/octez_riscv_durable_storage_in_memory_api.*";
+          ];
+        ]
+
+let octez_riscv_nds_memory =
+  octez_lib
+    "riscv-nds-memory"
+    ~internal_name:"octez_riscv_nds_memory"
+    ~path:"src/lib_riscv_nds/memory"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_riscv_nds_common |> open_;
+        octez_riscv_durable_storage_in_memory_api;
+      ]
+
 let octez_smart_rollup_wasm_in_memory =
   octez_lib
     "smart-rollup-wasm-in-memory"
@@ -3178,6 +3217,8 @@ let octez_smart_rollup_wasm_in_memory =
         octez_scoru_wasm;
         octez_context_memory;
         octez_merkle_proof_encoding;
+        octez_riscv_nds_common;
+        octez_riscv_nds_memory;
       ]
 
 let octez_scoru_wasm_fast =
@@ -3773,45 +3814,6 @@ let octez_riscv_api =
     ~modules:["octez_riscv_api"]
     ~dune:Dune.[[S "copy_files"; S "../../riscv/api/octez_riscv_api.*"]]
 
-let octez_riscv_nds_common =
-  public_lib
-    "octez-riscv-nds.common"
-    ~path:"src/lib_riscv_nds/common"
-    ~synopsis:"RISC-V new durable storage"
-    ~deps:[octez_base |> open_ ~m:"TzPervasives"]
-
-let octez_riscv_durable_storage_in_memory_api =
-  public_lib
-    "octez-riscv-nds-memory-api"
-    ~path:"src/lib_riscv_nds/memory/api"
-    ~synopsis:
-      "OCaml API of the RISC-V durable storage in-memory Rust components"
-    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
-    ~dep_globs_rec:["../../../riscv/*"]
-    ~link_deps:lib_wasmer_riscv
-    ~modules:["octez_riscv_durable_storage_in_memory_api"]
-    ~dune:
-      Dune.
-        [
-          [
-            S "copy_files";
-            S
-              "../../../riscv/durable-in-memory/octez_riscv_durable_storage_in_memory_api.*";
-          ];
-        ]
-
-let _octez_riscv_nds_memory =
-  public_lib
-    "octez-riscv-nds.memory"
-    ~path:"src/lib_riscv_nds/memory"
-    ~synopsis:"RISC-V new durable storage"
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives";
-        octez_riscv_nds_common |> open_;
-        octez_riscv_durable_storage_in_memory_api;
-      ]
-
 let octez_riscv_durable_storage_on_disk_api =
   public_lib
     "octez-riscv-nds-disk-api"
@@ -3835,10 +3837,10 @@ let octez_riscv_durable_storage_on_disk_api =
         ]
 
 let _octez_riscv_nds_disk =
-  public_lib
-    "octez-riscv-nds.disk"
+  octez_lib
+    "riscv-nds-disk"
+    ~internal_name:"octez_riscv_nds_disk"
     ~path:"src/lib_riscv_nds/disk"
-    ~synopsis:"RISC-V new durable storage"
     ~deps:
       [
         octez_base |> open_ ~m:"TzPervasives";
@@ -6099,6 +6101,23 @@ let _octez_scoru_wasm_fast_tests =
         alcotezt;
       ]
     ~preprocess:(staged_pps [ppx_import; ppx_deriving_show])
+
+let _octez_smart_rollup_wasm_in_memory_tests =
+  tezt
+    ["test_dual_state"]
+    ~path:"src/lib_smart_rollup_wasm_in_memory/test"
+    ~opam:"octez-l2-libs"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        tree_encoding;
+        octez_context_memory;
+        octez_scoru_wasm;
+        octez_smart_rollup_wasm_in_memory;
+        octez_scoru_wasm_helpers_functor |> open_;
+        octez_base_test_helpers |> open_;
+        alcotezt;
+      ]
 
 let octez_baking_common_lib =
   let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
