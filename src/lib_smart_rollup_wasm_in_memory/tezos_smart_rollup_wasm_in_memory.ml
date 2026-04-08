@@ -110,3 +110,216 @@ module Wasm_pvm_in_memory :
      and type state = State_in_memory.state
      and type proof = State_in_memory.proof =
   Tezos_scoru_wasm.Wasm_pvm.Make_pvm_machine (State_in_memory)
+
+(** [Octez_riscv_nds_memory.Normal] satisfies {!Tezos_scoru_wasm.Nds_sig.S}
+    directly — no adapter needed. *)
+
+type registry =
+  | Normal of Octez_riscv_nds_memory.Normal.Registry.t
+  | Prove of Octez_riscv_nds_memory.Prove.Registry.t
+  | Verify of Octez_riscv_nds_memory.Verify.Registry.t
+
+module Dual_state_in_memory :
+  Tezos_scoru_wasm.Wasm_pvm_sig.STATE_PROOF
+    with type context = State_in_memory.context
+     and type state = State_in_memory.state * registry = struct
+  type state = State_in_memory.state * registry
+
+  type context = State_in_memory.context
+
+  let empty_state () =
+    let irmin_state = State_in_memory.empty_state () in
+    let nds_state = Octez_riscv_nds_memory.Normal.Registry.create () in
+    (irmin_state, Normal nds_state)
+
+  (** Combine the Irmin state hash with the NDS hash to produce a
+      single [Smart_rollup_state_hash.t] via [unsafe_hash_bytes]. *)
+  let combine_state_hashes irmin_state_hash nds_hash_bytes =
+    let irmin_bytes =
+      Tezos_crypto.Hashed.Smart_rollup_state_hash.to_bytes irmin_state_hash
+    in
+    Tezos_crypto.Hashed.Smart_rollup_state_hash.unsafe_hash_bytes
+      [irmin_bytes; nds_hash_bytes]
+
+  let registry_hash = function
+    | Normal r -> Octez_riscv_nds_memory.Normal.Registry.hash r
+    | Prove r -> Octez_riscv_nds_memory.Prove.Registry.hash r
+    | Verify r -> Octez_riscv_nds_memory.Verify.Registry.hash r
+
+  let state_hash (irmin_state, nds_state) =
+    let open Lwt.Syntax in
+    let* irmin_state_hash = State_in_memory.state_hash irmin_state in
+    match registry_hash nds_state with
+    | Ok nds_hash_bytes ->
+        Lwt.return (combine_state_hashes irmin_state_hash nds_hash_bytes)
+    | Error _ ->
+        (* Registry hash on an in-memory backend never fails. *)
+        assert false
+
+  let wrap_nds = function
+    | Normal state ->
+        Tezos_scoru_wasm.Nds.wrap (module Octez_riscv_nds_memory.Normal) state
+    | Prove state ->
+        Tezos_scoru_wasm.Nds.wrap (module Octez_riscv_nds_memory.Prove) state
+    | Verify state ->
+        Tezos_scoru_wasm.Nds.wrap (module Octez_riscv_nds_memory.Verify) state
+
+  module Encoding_runner = struct
+    let decode (irmin_state, nds_state) =
+      let open Lwt.Syntax in
+      let* pvm_state = State_in_memory.Encoding_runner.decode irmin_state in
+      let durable =
+        Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.durable_of
+          pvm_state.storage
+      in
+      let nds = wrap_nds nds_state in
+      Lwt.return
+        {
+          pvm_state with
+          storage =
+            Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Dual {durable; nds};
+        }
+
+    let encode_durable_storage durable (irmin_state, nds_state) =
+      let open Lwt.Syntax in
+      let+ irmin_state =
+        State_in_memory.Encoding_runner.encode_durable_storage
+          durable
+          irmin_state
+      in
+      (irmin_state, nds_state)
+
+    (* The NDS state is not persisted in the Irmin tree — only the
+       durable storage is. The NDS registry is carried in the state
+       pair and managed separately. *)
+    let decode_durable_storage (irmin_state, _nds_state) =
+      State_in_memory.Encoding_runner.decode_durable_storage irmin_state
+
+    let encode_storage storage (irmin_state, nds_state) =
+      let open Lwt.Syntax in
+      let+ irmin_state =
+        State_in_memory.Encoding_runner.encode_storage storage irmin_state
+      in
+      (irmin_state, nds_state)
+
+    let decode_storage (irmin_state, nds_state) =
+      let open Lwt.Syntax in
+      let+ storage =
+        State_in_memory.Encoding_runner.decode_storage irmin_state
+      in
+      let nds = wrap_nds nds_state in
+      let durable =
+        Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.durable_of storage
+      in
+      Tezos_scoru_wasm.Wasm_pvm_state.Internal_state.Dual {durable; nds}
+
+    let encode pvm_state (irmin_state, nds_state) =
+      let open Lwt.Syntax in
+      let+ irmin_state =
+        State_in_memory.Encoding_runner.encode pvm_state irmin_state
+      in
+      (irmin_state, nds_state)
+
+    let decode_buffers (irmin_state, _nds_state) =
+      State_in_memory.Encoding_runner.decode_buffers irmin_state
+  end
+
+  module Internal_for_tests = struct
+    let insert_failure (irmin_state, nds_state) =
+      let open Lwt.Syntax in
+      let+ irmin_state =
+        State_in_memory.Internal_for_tests.insert_failure irmin_state
+      in
+      (irmin_state, nds_state)
+  end
+
+  type proof = {
+    irmin_proof : State_in_memory.proof;
+    nds_proof : Octez_riscv_nds_memory.Proof.t;
+  }
+
+  let proof_encoding =
+    let open Data_encoding in
+    conv
+      (fun {irmin_proof; nds_proof} ->
+        (irmin_proof, Octez_riscv_nds_memory.Proof.serialise nds_proof))
+      (fun (irmin_proof, nds_bytes) ->
+        match Octez_riscv_nds_memory.Proof.deserialise nds_bytes with
+        | Ok nds_proof -> {irmin_proof; nds_proof}
+        | Error _ ->
+            raise (Invalid_argument "nds_proof: deserialization failed"))
+      (obj2
+         (req "irmin_proof" State_in_memory.proof_encoding)
+         (req "nds_proof" bytes))
+
+  let proof_start_state proof =
+    let irmin_hash = State_in_memory.proof_start_state proof.irmin_proof in
+    let nds_hash = Octez_riscv_nds_memory.Proof.start_state proof.nds_proof in
+    combine_state_hashes irmin_hash nds_hash
+
+  let proof_stop_state proof =
+    let irmin_hash = State_in_memory.proof_stop_state proof.irmin_proof in
+    let nds_hash = Octez_riscv_nds_memory.Proof.stop_state proof.nds_proof in
+    combine_state_hashes irmin_hash nds_hash
+
+  let cast_read_only proof =
+    {
+      irmin_proof = State_in_memory.cast_read_only proof.irmin_proof;
+      nds_proof = proof.nds_proof;
+    }
+
+  let produce_proof irmin_ctx (irmin_tree, nds_state) step =
+    let open Lwt_syntax in
+    match nds_state with
+    | Prove _ | Verify _ ->
+        (* produce_proof should only be called on Normal state. *)
+        assert false
+    | Normal normal_registry -> (
+        (* Wrap the step: bridge between irmin-only state used by
+           State_in_memory.produce_proof and our pair state. *)
+        let wrapped_step irmin_tree =
+          (* Transition the NDS registry to prove mode. *)
+          let prove_registry =
+            Octez_riscv_nds_memory.Prove.start_proof normal_registry
+          in
+          let* (irmin_tree', nds_state'), value =
+            step (irmin_tree, Prove prove_registry)
+          in
+          (* Collect the NDS proof. *)
+          let nds_proof =
+            Octez_riscv_nds_memory.Prove.produce_proof prove_registry
+          in
+          return (irmin_tree', (nds_state', nds_proof, value))
+        in
+        let* result =
+          State_in_memory.produce_proof irmin_ctx irmin_tree wrapped_step
+        in
+        match result with
+        | Some (irmin_proof, (_nds_state', nds_proof, value)) ->
+            return_some ({irmin_proof; nds_proof}, value)
+        | None -> return_none)
+
+  let verify_proof proof step =
+    let open Lwt_syntax in
+    let wrapped_step irmin_tree =
+      (* Start NDS verify session from the NDS proof. *)
+      let verify_registry =
+        Octez_riscv_nds_memory.Verify.start_verify proof.nds_proof
+      in
+      let* (irmin_tree', nds_state'), value =
+        step (irmin_tree, Verify verify_registry)
+      in
+      return (irmin_tree', (nds_state', value))
+    in
+    let* result = State_in_memory.verify_proof proof.irmin_proof wrapped_step in
+    match result with
+    | Some (irmin_tree, (nds_state', value)) ->
+        return_some ((irmin_tree, nds_state'), value)
+    | None -> return_none
+end
+
+module Dual_wasm_pvm_in_memory :
+  Tezos_scoru_wasm.Wasm_pvm_sig.S
+    with type context = Dual_state_in_memory.context
+     and type state = Dual_state_in_memory.state =
+  Tezos_scoru_wasm.Wasm_pvm.Make_pvm_machine (Dual_state_in_memory)

@@ -9,7 +9,9 @@
   octez-libs.base
   octez-libs.scoru-wasm
   octez-libs.tezos-context.memory
-  octez-libs.tezos-context.merkle_proof_encoding)
+  octez-libs.tezos-context.merkle_proof_encoding
+  octez-libs.riscv-nds-common
+  octez-libs.riscv-nds-memory)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives))
