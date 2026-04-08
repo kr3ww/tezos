@@ -39,6 +39,11 @@ val init :
   (conn -> unit tzresult Lwt.t) ->
   t tzresult Lwt.t
 
+(** [set_delete_journal_mode conn] sets the journal mode to [delete], removing
+    WAL mode. This is needed for database files that will be opened read-only
+    without the WAL/SHM companion files (e.g. snapshot exports). *)
+val set_delete_journal_mode : conn -> unit tzresult Lwt.t
+
 val close : t -> unit Lwt.t
 
 (** Rebuild the database in [output_db_file] using the
