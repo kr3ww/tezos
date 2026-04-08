@@ -179,6 +179,11 @@ pub struct TezosXJournal {
     /// CRAC-ID for the current transaction context.
     /// Known at creation time from the origin runtime and tx index.
     crac_id: CracId,
+    /// Block-global counter for Michelson internal operation nonces.
+    /// Matching Tezos L1 semantics: starts at 0, never reset between
+    /// operations within the same block.  Threaded through the journal
+    /// so re-entrant CRAC paths share the same counter.
+    michelson_nonce_counter: u16,
 }
 
 impl TezosXJournal {
@@ -223,6 +228,23 @@ impl TezosXJournal {
     /// Get the CRAC-ID for this transaction context.
     pub fn crac_id(&self) -> &CracId {
         &self.crac_id
+    }
+
+    /// Get the current Michelson nonce counter value.
+    pub fn michelson_nonce_counter(&self) -> u16 {
+        self.michelson_nonce_counter
+    }
+
+    /// Set the Michelson nonce counter (e.g. to sync with a block-global counter).
+    pub fn set_michelson_nonce_counter(&mut self, value: u16) {
+        self.michelson_nonce_counter = value;
+    }
+
+    /// Allocate the next Michelson internal operation nonce and advance the counter.
+    pub fn next_michelson_nonce(&mut self) -> u16 {
+        let nonce = self.michelson_nonce_counter;
+        self.michelson_nonce_counter = nonce.saturating_add(1);
+        nonce
     }
 
     /// Verify that a received CRAC-ID (from `X-Tezos-CRAC-ID` header)

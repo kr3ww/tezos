@@ -20,7 +20,7 @@ use std::rc::Rc;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_evm_logging::Logging;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_tezlink::operation_result::TransferError;
+use tezos_tezlink::operation_result::{InternalOperationSum, TransferError};
 use tezosx_interfaces::headers::format_tez_from_mutez;
 use tezosx_interfaces::{
     gas::convert as convert_gas, CrossRuntimeContext, Registry, RuntimeId,
@@ -121,7 +121,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
     ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount + HasOperationGas),
     registry: &impl Registry,
     journal: &mut TezosXJournal,
-) -> Result<(), TransferError>
+) -> Result<Vec<InternalOperationSum>, TransferError>
 where
     Host: StorageV1 + Logging,
 {
@@ -134,14 +134,16 @@ where
                         "Expected string for default entrypoint".into(),
                     ));
                 };
-                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &[])
+                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &[])?;
+                Ok(vec![])
             } else if entrypoint.as_str() == "call_evm" {
                 let (dest, method_sig, abi_params) = extract_call_params(typed)?;
                 let selector = compute_selector(&method_sig);
                 let mut calldata = Vec::with_capacity(4 + abi_params.len());
                 calldata.extend_from_slice(&selector);
                 calldata.extend_from_slice(&abi_params);
-                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &calldata)
+                tezosx_cross_runtime_call(registry, journal, ctx, &dest, &calldata)?;
+                Ok(vec![])
             } else if entrypoint.as_str() == "call" {
                 let mut request = extract_http_call_request(typed)?;
                 let target_host = request.uri().host().map(str::to_string);
@@ -160,7 +162,7 @@ where
                 ctx.operation_gas()
                     .cast_and_consume_milligas(consumed_milligas)
                     .map_err(|_| TransferError::OutOfGas)?;
-                Ok(())
+                Ok(vec![])
             } else if entrypoint.as_str() == "collect_result" {
                 // %collect_result allows a Michelson adapter to deposit
                 // a result payload into the current CRAC frame so the
@@ -176,7 +178,7 @@ where
                         "Expected bytes for collect_result entrypoint".into(),
                     ));
                 };
-                Ok(())
+                Ok(vec![])
             } else {
                 Err(TransferError::GatewayError(format!(
                     "Unknown entrypoint: {entrypoint}"
@@ -197,9 +199,45 @@ where
             let (evm_contract, addr_bytes, amount) =
                 extract_erc20_address_uint256_params(typed)?;
             let calldata = abi_encode_address_uint256(method_sig, &addr_bytes, &amount)?;
-            tezosx_cross_runtime_call(registry, journal, ctx, &evm_contract, &calldata)
+            tezosx_cross_runtime_call(registry, journal, ctx, &evm_contract, &calldata)?;
+            Ok(vec![])
         }
     }
+}
+
+/// Drain re-entrant CRAC receipts that accumulated since `watermark`.
+///
+/// After each internal operation that may have triggered a cross-runtime
+/// call (e.g. a gateway call that re-entered Michelson), this function
+/// drains the CRAC receipts that were pushed since the watermark and
+/// collects their non-Event internal operation results, preserving
+/// execution order (RFC Example 8).
+pub(crate) fn drain_reentrant_crac_ops(
+    journal: &mut TezosXJournal,
+    watermark: usize,
+) -> Vec<InternalOperationSum> {
+    use tezos_tezlink::operation_result::{OperationDataAndMetadata, OperationResultSum};
+    let receipts: Vec<_> = journal
+        .michelson
+        .pending_crac_receipts
+        .drain(watermark..)
+        .collect();
+    let mut ops = Vec::new();
+    for receipt in receipts {
+        let OperationDataAndMetadata::OperationWithMetadata(batch) =
+            receipt.op_and_receipt;
+        for op in batch.operations {
+            if let OperationResultSum::Transfer(result) = op.receipt {
+                ops.extend(
+                    result
+                        .internal_operation_results
+                        .into_iter()
+                        .filter(|iop| !matches!(iop, InternalOperationSum::Event(_))),
+                );
+            }
+        }
+    }
+    ops
 }
 
 /// Extract (destination, method_signature, abi_parameters) from a typed

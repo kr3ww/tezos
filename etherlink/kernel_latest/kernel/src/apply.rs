@@ -1048,6 +1048,7 @@ where
             // Delayed operations already paid L1 fees through the delayed inbox,
             // so DA fee check is not applicable.
             let mut tezosx_journal = TezosXJournal::new(crac_id);
+            let mut nonce_counter: u16 = 0;
             match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
@@ -1069,6 +1070,7 @@ where
                 },
                 skip_signature_check,
                 None,
+                &mut nonce_counter,
             ) {
                 Ok(operations_with_metadata) => {
                     log!(

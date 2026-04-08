@@ -965,6 +965,10 @@ where
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let journal = external_journal;
+            // TODO: for block-global internal operation nonces, this
+            // counter should be threaded from the block production loop
+            // rather than starting at 0 per operation.
+            let mut nonce_counter: u16 = 0;
             let processed_operations = match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
@@ -975,6 +979,7 @@ where
                 &block_ctx,
                 skip_signature_check,
                 fees,
+                &mut nonce_counter,
             ) {
                 Ok(receipt) => receipt,
                 Err(OperationError::Validation(err)) => {
@@ -1345,6 +1350,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         // because it doesn't know the fees yet (that's what simulation computes).
         // The OCaml node-side prevalidation also skips fees during simulation.
         let mut tezosx_journal = TezosXJournal::default();
+        let mut nonce_counter: u16 = 0;
         let operations = tezos_execution::validate_and_apply_operation(
             host,
             registry,
@@ -1355,6 +1361,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             &block_ctx,
             skip_signature_check,
             None,
+            &mut nonce_counter,
         )?;
         let result = AppliedOperation {
             hash,
