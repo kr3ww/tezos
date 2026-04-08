@@ -8,7 +8,7 @@
 type worker =
   | Worker : {
       worker : _;
-      launched : Time.System.t;
+      launched : float;
       switch : Eio.Switch.t;
       subdomains : int;
     }
@@ -109,7 +109,7 @@ let launch_worker (type worker) ?switch (worker : worker) ~bee_name ~domains
     workers
     ~name:bee_name
     (Worker
-       {worker; launched = Time.System.now (); subdomains = domains; switch})
+       {worker; launched = Unix.gettimeofday (); subdomains = domains; switch})
 
 let get_error bee_name =
   let {workers; _} = hive in
