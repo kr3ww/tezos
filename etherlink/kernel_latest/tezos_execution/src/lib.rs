@@ -596,7 +596,7 @@ where
                 storage: if new_storage.is_empty() {
                     None
                 } else {
-                    Some(new_storage)
+                    Some(new_storage.into())
                 },
                 lazy_storage_diff,
                 consumed_milligas,
@@ -2734,7 +2734,7 @@ mod tests {
                     ],
                     result: ContentResult::Applied(TransferTarget::ToContrat(
                         TransferSuccess {
-                            storage: Some(storage.encode()),
+                            storage: Some(storage.encode().into()),
                             lazy_storage_diff: None,
                             balance_updates: vec![],
                             ticket_receipt: vec![],
@@ -2873,7 +2873,7 @@ mod tests {
                 ],
                 result: ContentResult::Applied(TransferTarget::ToContrat(
                     TransferSuccess {
-                        storage,
+                        storage: storage.map(Into::into),
                         lazy_storage_diff: None,
                         balance_updates: vec![
                             BalanceUpdate {
