@@ -179,6 +179,12 @@ pub struct TezosXJournal {
     /// CRAC-ID for the current transaction context.
     /// Known at creation time from the origin runtime and tx index.
     crac_id: CracId,
+    /// The original top-level EVM source address (E_0 / tx.origin).
+    /// Set on the first outgoing EVM→Michelson gateway call and reused
+    /// for subsequent re-entrant gateway calls so that
+    /// `X-Tezos-Source` always carries alias(E_0) regardless of how
+    /// many runtime crossings have occurred.
+    original_evm_source: Option<[u8; 20]>,
     /// Block-global counter for Michelson internal operation nonces.
     /// Matching Tezos L1 semantics: starts at 0, never reset between
     /// operations within the same block.  Threaded through the journal
@@ -228,6 +234,19 @@ impl TezosXJournal {
     /// Get the CRAC-ID for this transaction context.
     pub fn crac_id(&self) -> &CracId {
         &self.crac_id
+    }
+
+    /// Store the original EVM source address (E_0) for outgoing CRACs.
+    /// Called once on the first gateway call; subsequent calls are no-ops.
+    pub fn set_original_evm_source(&mut self, source: [u8; 20]) {
+        if self.original_evm_source.is_none() {
+            self.original_evm_source = Some(source);
+        }
+    }
+
+    /// Get the original EVM source address, if set.
+    pub fn original_evm_source(&self) -> Option<[u8; 20]> {
+        self.original_evm_source
     }
 
     /// Get the current Michelson nonce counter value.
