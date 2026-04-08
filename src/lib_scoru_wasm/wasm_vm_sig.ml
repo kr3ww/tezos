@@ -93,9 +93,12 @@ module type Generic = sig
         applying any necessary state transformations. This is called when the
         PVM version changes (either via protocol upgrade or unsafe patch).
 
+        Raises [Invalid_argument] if the migration is not possible with the
+        current storage backend (e.g. VExperimental requires Dual storage).
+
         Note: This function only transforms the in-memory state. It does not
         persist the version to the durable storage. *)
-    val apply_migration : Wasm_pvm_state.version -> state -> state
+    val apply_migration : Wasm_pvm_state.version -> state -> state Lwt.t
   end
 end
 
