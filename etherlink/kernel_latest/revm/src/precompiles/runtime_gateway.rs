@@ -265,9 +265,13 @@ where
                     ))
                 })?;
 
-            let tx_caller = context.tx().caller();
+            let source = context
+                .journal()
+                .original_evm_source()
+                .unwrap_or_else(|| context.tx().caller());
+            context.journal_mut().set_original_evm_source(source);
             let (sender_alias, source_alias) =
-                match resolve_aliases(context, &mut gas, inputs.caller, tx_caller)? {
+                match resolve_aliases(context, &mut gas, inputs.caller, source)? {
                     Some(aliases) => aliases,
                     None => return Ok(out_of_gas(inputs.gas_limit)),
                 };
@@ -354,9 +358,18 @@ where
                     ))
                 })?;
 
-            let tx_caller = context.tx().caller();
+            // Use the stored original EVM source (E_0) for re-entrant
+            // gateway calls.  On the first call, tx().caller() is the
+            // EOA and we store it; on re-entrant calls it would be the
+            // alias of a Michelson contract (wrong), so we use the
+            // stored value instead.
+            let source = context
+                .journal()
+                .original_evm_source()
+                .unwrap_or_else(|| context.tx().caller());
+            context.journal_mut().set_original_evm_source(source);
             let (sender_alias, source_alias) =
-                match resolve_aliases(context, &mut gas, inputs.caller, tx_caller)? {
+                match resolve_aliases(context, &mut gas, inputs.caller, source)? {
                     Some(aliases) => aliases,
                     None => return Ok(out_of_gas(inputs.gas_limit)),
                 };
@@ -427,10 +440,14 @@ where
                 &mut gas,
             )?;
 
-            let tx_caller = context.tx().caller();
+            let source = context
+                .journal()
+                .original_evm_source()
+                .unwrap_or_else(|| context.tx().caller());
+            context.journal_mut().set_original_evm_source(source);
             let amount = inputs.value.get();
             let (sender_alias, source_alias) =
-                match resolve_aliases(context, &mut gas, inputs.caller, tx_caller)? {
+                match resolve_aliases(context, &mut gas, inputs.caller, source)? {
                     Some(aliases) => aliases,
                     None => return Ok(out_of_gas(inputs.gas_limit)),
                 };

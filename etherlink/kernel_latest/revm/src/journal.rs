@@ -600,6 +600,13 @@ pub trait CrossRuntimeCall {
 
     /// Get the CRAC-ID for the current transaction.
     fn crac_id(&self) -> String;
+
+    /// Store the original EVM source address (E_0) on the first
+    /// outgoing gateway call. Subsequent calls are no-ops.
+    fn set_original_evm_source(&mut self, source: Address);
+
+    /// Retrieve the original EVM source address, if previously stored.
+    fn original_evm_source(&self) -> Option<Address>;
 }
 
 impl<'a, Host, R: Registry> CrossRuntimeCall for Journal<'a, Host, R>
@@ -669,6 +676,14 @@ where
 
     fn crac_id(&self) -> String {
         self.journal.crac_id().to_string()
+    }
+
+    fn set_original_evm_source(&mut self, source: Address) {
+        self.journal.set_original_evm_source(source.0 .0);
+    }
+
+    fn original_evm_source(&self) -> Option<Address> {
+        self.journal.original_evm_source().map(Address::from)
     }
 }
 

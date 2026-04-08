@@ -782,8 +782,19 @@ impl OperationResultSum {
 pub fn produce_operation_result<M: OperationKind>(
     balance_updates: Vec<BalanceUpdate>,
     result: Result<M::Success, ApplyOperationError>,
-    internal_operation_results: Vec<InternalOperationSum>,
+    mut internal_operation_results: Vec<InternalOperationSum>,
 ) -> OperationResult<M> {
+    // Renumber nonces sequentially (0, 1, 2, ...) so the receipt
+    // matches the execution order regardless of how sub-operations
+    // from different call depths were collected.
+    for (i, iop) in internal_operation_results.iter_mut().enumerate() {
+        let nonce = u16::try_from(i).unwrap_or(u16::MAX);
+        match iop {
+            InternalOperationSum::Transfer(ref mut c) => c.nonce = nonce,
+            InternalOperationSum::Event(ref mut c) => c.nonce = nonce,
+            InternalOperationSum::Origination(ref mut c) => c.nonce = nonce,
+        }
+    }
     match result {
         Ok(success) => {
             let all_internal_succeded = internal_operation_results
