@@ -1032,7 +1032,7 @@ fn get_or_train_dict(
                 pretty_bytes(dict_target_size)
             );
             let dict_id = db.query_row(&format!(
-                "select zstd_train_dict_and_save({datacol}, ?, ?, ?) as dictid from (select {datacol} from {tbl} where {dictcol} is null and ? = ({chooser}) limit ?)",
+                "select zstd_train_dict_and_save({datacol}, ?, ?, ?) as dictid from (select {datacol} from {tbl} where {dictcol} is null and ? = ({chooser}) order by rowid desc limit ?)",
                 datacol=esc_names.data_colname,
                 tbl=esc_names.compressed_tablename,
                 dictcol=esc_names.dict_colname,
