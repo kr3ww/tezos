@@ -5435,7 +5435,7 @@ let test_check_estimateGas_enforces_limits =
 let test_reveal_storage =
   register_sequencer
     ~time_between_blocks:Nothing
-    ~tags:["evm"; "sequencer"; "reveal_storage"]
+    ~tags:["evm"; "sequencer"; "reveal_storage"; Tag.slow]
     ~title:"Reveal storage"
     ~dal:false
     ~multichain:false
