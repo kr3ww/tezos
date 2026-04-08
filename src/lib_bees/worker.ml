@@ -6,6 +6,56 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(* names of workers. *)
+module type NAME = sig
+  val base : string list
+
+  type t
+
+  val pp : Format.formatter -> t -> unit
+
+  val equal : t -> t -> bool
+end
+
+(** equests processed by workers. *)
+module type REQUEST = sig
+  type view
+
+  type ('a, 'b) t
+
+  val view : ('a, 'b) t -> view
+
+  val pp : Format.formatter -> view -> unit
+end
+
+(*types of the workers*)
+module type TYPES = sig
+  type parameters
+
+  type state
+end
+
+(*time module*)
+module type TIME = sig
+  type t
+
+  type span
+
+  val now : unit -> t
+
+  val span_to_float_s : span -> float
+end
+
+module Float_time : TIME with type t = float and type span = float = struct
+  type t = float
+
+  type span = float
+
+  let now = Unix.gettimeofday
+
+  let span_to_float_s s = s
+end
+
 module Eio = struct
   include Eio
 
@@ -28,11 +78,27 @@ module Eio = struct
 end
 
 module type T = sig
-  module Name : Worker_intf.NAME
+  module Name : NAME
 
-  module Request : Worker_intf.REQUEST
+  module Request : REQUEST
 
-  module Types : Worker_intf.TYPES
+  module Types : TYPES
+
+  type timestamp
+
+  type timespan
+
+  type worker_status =
+    | Launching of timestamp
+    | Running of timestamp
+    | Closing of timestamp * timestamp
+    | Closed of timestamp * timestamp * string list option
+
+  type request_status = {
+    pushed : timestamp;
+    treated : timestamp;
+    completed : timestamp;
+  }
 
   (** A handle to a specific worker, parameterized by the type of
       internal message buffer. *)
@@ -1062,7 +1128,3 @@ struct
   module WG = MakeGroup (Name) (Request)
   include WG.MakeWorker (Types)
 end
-
-
-
-
