@@ -217,6 +217,13 @@ opam exec -- dune build @ocaml-index --watch
 
 ## Testing
 
+For a detailed guide on writing Tezt integration tests — bootstrap patterns, module inventory,
+registration steps, `~uses` rules, and common pitfalls — see [`tezt/AGENTS.md`](tezt/AGENTS.md).
+
+> **Updating or improving an existing `tezt/tests/*.ml` file?** Read the
+> **"Updating an existing test file"** section in `tezt/tests/AGENTS.md`
+> **before reading the target file or searching the codebase.**
+
 ### Testing Frameworks
 
 Octez uses several testing frameworks:
