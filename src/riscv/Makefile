@@ -47,6 +47,8 @@ update-assets: $(ASSETS)
 .PHONY: update-riscv-pvm
 update-riscv-pvm: update-assets
 	@cargo update octez-riscv
+	@cd ../rust_deps && cargo update octez-riscv
+	@cd ../rollup_node_rust_deps && cargo update octez-riscv
 
 # Update the compiled dummy kernel used in CI tests
 assets/riscv-dummy.elf assets/riscv-dummy.elf.checksum::

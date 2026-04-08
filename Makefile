@@ -618,6 +618,10 @@ clean-kernels:
 	$(MAKE) -f etherlink.mk clean
 	$(MAKE) -C src/riscv clean
 
+.PHONY: update-riscv-pvm
+update-riscv-pvm:
+	$(MAKE) -C src/riscv update-riscv-pvm
+
 .PHONY: wasm_runtime_gen_files
 wasm_runtime_gen_files::
 	@echo 'Building etherlink/lib_wasm_runtime'
