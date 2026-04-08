@@ -207,6 +207,8 @@ let l1_l2_levels_watcher :
   Lwt_watcher.create_input ()
 
 module State = struct
+  let gc_sql_cleanup_mutex = Lwt_mutex.create ()
+
   let current_blueprint_number ctxt =
     let (Qty next_blueprint_number) = ctxt.session.next_blueprint_number in
     Ethereum_types.Qty (Z.pred next_blueprint_number)
@@ -405,6 +407,33 @@ module State = struct
     let* () = Evm_store.Context_hashes.store store number checkpoint in
     return context
 
+  let schedule_reset_before ctxt ~gc_level ~history_mode =
+    let previous_hook = ctxt.session.post_transaction_run_hook in
+    ctxt.session.post_transaction_run_hook <-
+      Some
+        (fun () ->
+          let open Lwt_syntax in
+          let* () = Option.iter_s (fun hook -> hook ()) previous_hook in
+          let sync =
+            if Lwt_mutex.is_locked gc_sql_cleanup_mutex then Evm_store.Skip
+            else
+              let sql_cleanup_start = Time.System.now () in
+              Evm_store.Async
+                (fun () ->
+                  let sql_cleanup_stop = Time.System.now () in
+                  Evm_context_events.gc_sql_cleanup_finished
+                    ~gc_level
+                    (Ptime.diff sql_cleanup_stop sql_cleanup_start))
+          in
+          let* _result =
+            Evm_store.reset_before
+              ctxt.store
+              ~l2_level:gc_level
+              ~history_mode
+              ~sync
+          in
+          Lwt.return_unit)
+
   let gc ctxt conn gc_level head_level history_mode =
     let open Lwt_result_syntax in
     let*! () = Evm_context_events.gc_started ~gc_level ~head_level in
@@ -421,7 +450,7 @@ module State = struct
           ]
         hash
     in
-    let* () = Evm_store.reset_before conn ~l2_level:gc_level ~history_mode in
+    schedule_reset_before ctxt ~gc_level ~history_mode ;
     let*! () = Pvm.Context.gc ctxt.index hash in
     Metrics.start_pruning () ;
     let gc_waiter () =

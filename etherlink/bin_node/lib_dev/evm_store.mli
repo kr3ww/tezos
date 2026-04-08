@@ -377,6 +377,18 @@ type metadata = {
   history_mode : Configuration.history_mode;
 }
 
+(** Controls how large table deletions (blocks, transactions, blueprints) are
+    performed during {!reset_before}.
+    - [Sync]: deletes are performed synchronously within the caller's
+      transaction. This blocks until all rows are deleted.
+    - [Async on_done]: deletes are performed in the background in batches
+      of 10,000 rows each, yielding between batches so blueprint application
+      is not blocked. [on_done] is called when the cleanup completes
+      successfully.
+    - [Skip]: large table deletions are skipped entirely. Useful when a
+      previous background cleanup is still running. *)
+type large_table_cleanup = Sync | Async of (unit -> unit Lwt.t) | Skip
+
 module Metadata : sig
   val store : conn -> metadata -> unit tzresult Lwt.t
 
@@ -398,10 +410,15 @@ end
 val reset_after :
   conn -> l2_level:Ethereum_types.quantity -> unit tzresult Lwt.t
 
-(** [reset_before conn ~l2_level] clear the table that has information related to l2
-    level before [l2_level], if [history_mode] is set to [Full] keep block-related information and clear the rest *)
+(** [reset_before store ~l2_level ~history_mode ~sync] clears data before
+    [l2_level]. Small metadata tables (context hashes, L1/L2 relationships,
+    irmin chunks, etc.) are always cleaned synchronously. Large tables (blocks,
+    transactions, blueprints) are cleaned according to [sync]: with {!Sync},
+    deletes run in a single transaction (blocking); with {!Async}, they run in
+    the background in batches; with {!Skip}, they are deferred. *)
 val reset_before :
-  conn ->
+  t ->
   l2_level:Ethereum_types.quantity ->
   history_mode:Configuration.history_mode ->
+  sync:large_table_cleanup ->
   unit tzresult Lwt.t
