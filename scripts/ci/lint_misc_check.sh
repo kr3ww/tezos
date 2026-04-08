@@ -7,6 +7,7 @@ make check-opam-linting
 
 scripts/lint.sh --check-scripts
 scripts/lint.sh --check-rust-toolchain
+scripts/lint.sh --check-rust-lock-sync
 
 # Mempool in lib_plugin is usually removed when the associated protocol is frozen.
 # However to replay Ghostnet's history, it is necessary to keep a fix in the
