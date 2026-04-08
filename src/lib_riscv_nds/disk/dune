@@ -3,11 +3,11 @@
 
 (library
  (name octez_riscv_nds_disk)
- (public_name octez-riscv-nds.disk)
+ (public_name octez-libs.riscv-nds-disk)
  (instrumentation (backend bisect_ppx))
  (libraries
   octez-libs.base
-  octez-riscv-nds.common
+  octez-libs.riscv-nds-common
   octez-riscv-nds-disk-api)
  (flags
   (:standard)
