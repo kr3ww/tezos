@@ -172,6 +172,8 @@ type metadata = {
   history_mode : Configuration.history_mode;
 }
 
+type large_table_cleanup = Sync | Async of (unit -> unit Lwt.t) | Skip
+
 module Q = struct
   open Sqlite.Request
   open Caqti_type.Std
@@ -421,6 +423,15 @@ module Q = struct
     let clear_before =
       (level ->. unit) ~name:__FUNCTION__ ~table
       @@ {|DELETE FROM blueprints WHERE id < ?|}
+
+    let clear_before_batch =
+      (t2 level int ->. unit) ~name:__FUNCTION__ ~table
+      @@ {|DELETE FROM blueprints WHERE rowid IN
+           (SELECT rowid FROM blueprints WHERE id < ? LIMIT ?)|}
+
+    let exists_before =
+      (level ->! Caqti_type.Std.bool) ~name:__FUNCTION__ ~table
+      @@ {|SELECT EXISTS(SELECT 1 FROM blueprints WHERE id < ?)|}
   end
 
   module Context_hashes = struct
@@ -829,6 +840,15 @@ DO UPDATE SET value = excluded.value
     let clear_before =
       (level ->. unit) ~name:__FUNCTION__ ~table
       @@ {|DELETE FROM transactions WHERE block_number < ?|}
+
+    let clear_before_batch =
+      (t2 level int ->. unit) ~name:__FUNCTION__ ~table
+      @@ {|DELETE FROM transactions WHERE rowid IN
+           (SELECT rowid FROM transactions WHERE block_number < ? LIMIT ?)|}
+
+    let exists_before =
+      (level ->! Caqti_type.Std.bool) ~name:__FUNCTION__ ~table
+      @@ {|SELECT EXISTS(SELECT 1 FROM transactions WHERE block_number < ?)|}
   end
 
   module Block_storage_mode = struct
@@ -900,6 +920,15 @@ DO UPDATE SET value = excluded.value
     let clear_before =
       (level ->. unit) ~name:__FUNCTION__ ~table
       @@ {|DELETE FROM blocks WHERE level < ?|}
+
+    let clear_before_batch =
+      (t2 level int ->. unit) ~name:__FUNCTION__ ~table
+      @@ {|DELETE FROM blocks WHERE rowid IN
+           (SELECT rowid FROM blocks WHERE level < ? LIMIT ?)|}
+
+    let exists_before =
+      (level ->! Caqti_type.Std.bool) ~name:__FUNCTION__ ~table
+      @@ {|SELECT EXISTS(SELECT 1 FROM blocks WHERE level < ?)|}
   end
 
   let context_hash_of_block_hash =
@@ -1265,10 +1294,6 @@ module Blueprints = struct
   let clear_after store l2_level =
     with_connection store @@ fun conn ->
     Db.exec conn Q.Blueprints.clear_after l2_level
-
-  let clear_before store l2_level =
-    with_connection store @@ fun conn ->
-    Db.exec conn Q.Blueprints.clear_before l2_level
 end
 
 module L1_l2_levels_relationships = struct
@@ -1637,10 +1662,6 @@ module Transactions = struct
   let clear_after store level =
     with_connection store @@ fun conn ->
     Db.exec conn Q.Transactions.clear_after level
-
-  let clear_before store level =
-    with_connection store @@ fun conn ->
-    Db.exec conn Q.Transactions.clear_before level
 end
 
 module Irmin_chunks = struct
@@ -1796,10 +1817,6 @@ module Blocks = struct
 
   let clear_after store level =
     with_connection store @@ fun conn -> Db.exec conn Q.Blocks.clear_after level
-
-  let clear_before store level =
-    with_connection store @@ fun conn ->
-    Db.exec conn Q.Blocks.clear_before level
 end
 
 module Block_storage_mode = struct
@@ -1858,41 +1875,121 @@ let reset_after store ~l2_level =
   let* () = Irmin_chunks.clear_after store l2_level in
   return_unit
 
-let reset_before store ~l2_level ~history_mode =
+let batched_clear_table store ~delete_batch ~exists_before l2_level ~batch_size
+    =
   let open Lwt_result_syntax in
-  let* () = Context_hashes.clear_before store l2_level in
-  let* () = L1_l2_levels_relationships.clear_before store l2_level in
-  let* () = L1_l2_finalized_levels.clear_before store l2_level in
+  let rec loop () =
+    let* has_more =
+      use store @@ fun conn ->
+      with_transaction conn @@ fun conn ->
+      with_connection conn @@ fun db_conn ->
+      let* () = Db.exec db_conn delete_batch (l2_level, batch_size) in
+      Db.find db_conn exists_before l2_level
+    in
+    if has_more then
+      let*! () = Lwt.pause () in
+      loop ()
+    else return_unit
+  in
+  loop ()
+
+let clear_large_tables_sync store ~l2_level ~history_mode =
+  let open Lwt_result_syntax in
+  use store @@ fun conn ->
+  with_transaction conn @@ fun conn ->
+  let exec q = with_connection conn @@ fun c -> Db.exec c q l2_level in
+  match history_mode with
+  | Configuration.Rolling _ ->
+      let* () = exec Q.Blueprints.clear_before in
+      let* () = exec Q.Blocks.clear_before in
+      exec Q.Transactions.clear_before
+  | Configuration.Blueprints_only _ ->
+      let* () = exec Q.Blocks.clear_before in
+      exec Q.Transactions.clear_before
+  | _ -> return_unit
+
+let clear_large_tables_async store ~l2_level ~history_mode ~on_done =
+  let open Lwt_result_syntax in
+  let clear ~delete_batch ~exists_before =
+    batched_clear_table
+      store
+      ~delete_batch
+      ~exists_before
+      l2_level
+      ~batch_size:10_000
+  in
   let* () =
     match history_mode with
     | Configuration.Rolling _ ->
-        let* () = Blueprints.clear_before store l2_level in
-        let* () = Blocks.clear_before store l2_level in
-        let* () = Transactions.clear_before store l2_level in
-        let* () = Kernel_upgrades.clear_before store l2_level in
-        let* () = Sequencer_upgrades.clear_before store l2_level in
-        let* () = Delayed_transactions.clear_before store l2_level in
-        return_unit
+        let* () =
+          clear
+            ~delete_batch:Q.Blueprints.clear_before_batch
+            ~exists_before:Q.Blueprints.exists_before
+        in
+        let* () =
+          clear
+            ~delete_batch:Q.Blocks.clear_before_batch
+            ~exists_before:Q.Blocks.exists_before
+        in
+        clear
+          ~delete_batch:Q.Transactions.clear_before_batch
+          ~exists_before:Q.Transactions.exists_before
     | Configuration.Blueprints_only _ ->
-        (* Blueprints are kept forever: they are the only data served to
-           consumers in this mode. Blocks and transactions are pruned.
-           Delayed_transactions, Kernel_upgrades and Sequencer_upgrades are
-           kept because [find_with_events] reads them to reconstruct
-           blueprint events served at the /evm/v2/blueprint endpoint. *)
-        let* () = Blocks.clear_before store l2_level in
-        let* () = Transactions.clear_before store l2_level in
+        let* () =
+          clear
+            ~delete_batch:Q.Blocks.clear_before_batch
+            ~exists_before:Q.Blocks.exists_before
+        in
+        clear
+          ~delete_batch:Q.Transactions.clear_before_batch
+          ~exists_before:Q.Transactions.exists_before
+    | _ -> return_unit
+  in
+  let*! () = on_done () in
+  return_unit
+
+let clear_small_tables store ~l2_level ~history_mode =
+  let open Lwt_result_syntax in
+  use store @@ fun conn ->
+  with_transaction conn @@ fun conn ->
+  let* () = Context_hashes.clear_before conn l2_level in
+  let* () = L1_l2_levels_relationships.clear_before conn l2_level in
+  let* () = L1_l2_finalized_levels.clear_before conn l2_level in
+  let* () =
+    match history_mode with
+    | Configuration.Rolling _ ->
+        let* () = Kernel_upgrades.clear_before conn l2_level in
+        let* () = Sequencer_upgrades.clear_before conn l2_level in
+        let* () = Delayed_transactions.clear_before conn l2_level in
         return_unit
     | _ -> return_unit
   in
-
   (* {!reset_before} is called when garbage collector is trigerred.
      Garbage collector is trigerred when the maximum number of splits is
      reached, [l2_level] was the pointer to the first split to remove.
 
      If it wasn't included, the garbage collector would keep the maximum
      number of splits plus an additional one. *)
-  let* () = Irmin_chunks.clear_before_included store l2_level in
-  return_unit
+  Irmin_chunks.clear_before_included conn l2_level
+
+let reset_before store ~l2_level ~history_mode ~sync =
+  let open Lwt_result_syntax in
+  let* () = clear_small_tables store ~l2_level ~history_mode in
+  match sync with
+  | Sync -> clear_large_tables_sync store ~l2_level ~history_mode
+  | Async on_done ->
+      Lwt.dont_wait
+        (fun () ->
+          let open Lwt_syntax in
+          let* result =
+            clear_large_tables_async store ~l2_level ~history_mode ~on_done
+          in
+          match result with
+          | Ok () -> Lwt.return_unit
+          | Error _err -> Lwt.return_unit)
+        (fun _exn -> ()) ;
+      return_unit
+  | Skip -> return_unit
 
 (* {Note cast}
 

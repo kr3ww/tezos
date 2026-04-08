@@ -312,3 +312,25 @@ let ic_reset level = emit ic_reset level
 let ic_reset_unexpected_level level = emit ic_reset_unexpected_level level
 
 let ic_execute_skipped hash = emit ic_execute_skipped hash
+
+let gc_sql_cleanup_finished =
+  declare_2
+    ~section
+    ~name:"evm_context_gc_sql_cleanup_finished"
+    ~msg:
+      "background SQL garbage collection finished for level {gc_level} (took \
+       {duration})"
+    ~level:Info
+    ~pp1:Ethereum_types.pp_quantity
+    ~pp2:Ptime.Span.pp
+    ("gc_level", Ethereum_types.quantity_encoding)
+    ( "duration",
+      Data_encoding.(
+        conv
+          Ptime.Span.to_float_s
+          (fun s ->
+            Ptime.Span.of_float_s s |> Option.value ~default:Ptime.Span.zero)
+          float) )
+
+let gc_sql_cleanup_finished ~gc_level duration =
+  emit gc_sql_cleanup_finished (gc_level, duration)
