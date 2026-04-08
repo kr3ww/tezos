@@ -9311,7 +9311,7 @@ let test_deposit_and_fast_withdraw =
   let commitment_period = 5 and challenge_window = 5 in
   register_all
     ~__FILE__
-    ~tags:["fast_withdrawal"; "deposit"]
+    ~tags:["fast_withdrawal"; "deposit"; Tag.slow]
     ~title:"Deposit and fast withdraw tez"
     ~commitment_period
     ~challenge_window
