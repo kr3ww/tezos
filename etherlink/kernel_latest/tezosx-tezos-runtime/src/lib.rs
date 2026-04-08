@@ -7,16 +7,24 @@ use mir::ast::big_map::BigMapId;
 use primitive_types::U256;
 use std::collections::BTreeMap;
 use tezos_crypto_rs::{
-    blake2b, hash::ChainId, hash::ContractKt1Hash, hash::HashTrait, hash::OperationHash,
+    blake2b,
+    hash::{
+        BlockHash, ChainId, ContractKt1Hash, HashTrait, OperationHash, UnknownSignature,
+    },
 };
-use tezos_data_encoding::{enc::BinWriter, types::Zarith};
-use tezos_evm_logging::Logging;
+// UnknownSignature has a private constructor; use try_from to build one.
+const ZERO_SIGNATURE: [u8; 64] = [0u8; 64];
+use tezos_data_encoding::{
+    enc::BinWriter,
+    types::{Narith, Zarith},
+};
+use tezos_evm_logging::{log, Level, Logging};
 use tezos_execution::{
     account_storage::{TezlinkAccount, TezosOriginatedAccount},
     context::Context,
     cross_runtime_transfer,
     mir_ctx::{OperationCtx, TcCtx},
-    OriginationNonce, TezlinkOperationGas,
+    CracTransferError, OriginationNonce, TezlinkOperationGas,
 };
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
@@ -25,7 +33,17 @@ use tezos_smart_rollup_host::storage::StorageV1;
 // `tezos_tezlink` for types that live only there (OperationHash, BlockNumber,
 // TransferError). To avoid the dependency altogether, those types would need
 // to be moved to a shared crate.
-use tezos_tezlink::{operation::Parameters, operation_result::TransferSuccess};
+use tezos_tezlink::{
+    block::AppliedOperation,
+    operation::{ManagerOperation, ManagerOperationContent, Parameters, TransferContent},
+    operation_result::{
+        ApplyOperationError, ApplyOperationErrors, ContentResult, EventContent,
+        EventSuccess, InternalContentWithMetadata, InternalOperationSum,
+        OperationBatchWithMetadata, OperationDataAndMetadata, OperationResult,
+        OperationResultSum, OperationWithMetadata, TransferError, TransferSuccess,
+        TransferTarget,
+    },
+};
 use tezosx_interfaces::{
     CrossRuntimeContext, Registry, RuntimeInterface, TezosXRuntimeError,
     X_TEZOS_GAS_CONSUMED,
@@ -34,7 +52,11 @@ use tezosx_journal::TezosXJournal;
 
 use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 
-const NULL_PKH: &str = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU";
+/// Handler implicit account (Handler_M in the RFC), used as SOURCE for
+/// all synthetic Michelson operations (both CRAC and non-CRAC).
+/// Michelson requires SOURCE to be tz1/tz2/tz3; this is the canonical
+/// placeholder.
+const HANDLER_PKH: &str = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU";
 
 use crate::{
     account::{get_tezos_account_info_or_init, narith_to_u256, set_tezos_account_info},
@@ -90,6 +112,242 @@ fn build_response(
         .map_err(|e| TezosXRuntimeError::Custom(format!("Failed to build response: {e}")))
 }
 
+/// Build a serialized two-step receipt for an incoming CRAC (EVM → Michelson).
+///
+/// The RFC (CRAC Derived Block Contents) specifies the receipt structure:
+///
+/// **Top-level**: handler (tz1) → source_alias (alias(E_0)), Applied
+///   - **Internal op #0** (if CRAC event): CRAC event with CRAC-ID
+///   - **Internal op #1**: sender_alias (alias(E_1)) → target, Applied(transfer result)
+///   - **Internal ops 2..N**: further ops from Michelson execution
+///
+/// `source_contract` is alias(E_0) — the alias of the EVM tx originator
+/// (from `X-Tezos-Source`). It is the destination of the top-level op.
+///
+/// `sender_contract` is alias(E_1) — the alias of the immediate EVM caller
+/// (from `X-Tezos-Sender`). It is the sender of the internal op.
+///
+/// Returns the `AppliedOperation` that the block builder will store
+/// in the Michelson runtime block.
+#[allow(clippy::too_many_arguments)]
+fn build_crac_receipt(
+    handler_pkh: &PublicKeyHash,
+    source_contract: &Contract,
+    sender_contract: &Contract,
+    amount: &Narith,
+    destination: &Contract,
+    parameters: &Parameters,
+    target: TransferTarget,
+    internal_receipts: Vec<InternalOperationSum>,
+    crac_id: Option<&str>,
+) -> Result<AppliedOperation, TezosXRuntimeError> {
+    // Combine: [CRAC event, alias(E_1)→target, ...further internal ops]
+    // Per RFC, the CRAC event is always the first internal operation (#0).
+    let mut all_internal = Vec::new();
+
+    if let Some(id) = crac_id {
+        use mir::{
+            ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
+        };
+        let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode();
+        let payload = Micheline::from(id.to_string()).encode();
+        all_internal.push(InternalOperationSum::Event(InternalContentWithMetadata {
+            content: EventContent {
+                tag: Some(Entrypoint::from_string_unchecked("crac".into())),
+                payload: Some(payload.into()),
+                ty: ty.into(),
+            },
+            sender: Contract::Implicit(handler_pkh.clone()),
+            nonce: 0,
+            result: ContentResult::Applied(EventSuccess {
+                consumed_milligas: Narith(0u64.into()),
+            }),
+        }));
+    }
+
+    // The transfer nonce starts after the event (if present).
+    let transfer_nonce = u16::try_from(all_internal.len()).unwrap_or(u16::MAX);
+    let transfer_internal = InternalOperationSum::Transfer(InternalContentWithMetadata {
+        sender: sender_contract.clone(),
+        nonce: transfer_nonce,
+        content: TransferContent {
+            amount: amount.clone(),
+            destination: destination.clone(),
+            parameters: parameters.clone(),
+        },
+        result: ContentResult::Applied(target),
+    });
+    all_internal.push(transfer_internal);
+    all_internal.extend(internal_receipts);
+
+    // Re-number nonces sequentially (0, 1, 2, ...) so that synthetic ops
+    // (event, transfer) and execution-produced ops form a contiguous sequence.
+    for (i, iop) in all_internal.iter_mut().enumerate() {
+        let n = u16::try_from(i).unwrap_or(u16::MAX);
+        match iop {
+            InternalOperationSum::Transfer(ref mut c) => c.nonce = n,
+            InternalOperationSum::Event(ref mut c) => c.nonce = n,
+            InternalOperationSum::Origination(ref mut c) => c.nonce = n,
+        }
+    }
+
+    // Top-level result: handler → alias(E_0) (applied, with all internals nested).
+    // TransferSuccess::default() is intentional — this is a synthetic wrapper;
+    // actual consumed_milligas, storage_size, etc. are in the internal ops.
+    let top_level_result = OperationResult {
+        balance_updates: vec![],
+        result: ContentResult::Applied(TransferTarget::from(TransferSuccess::default())),
+        internal_operation_results: all_internal,
+    };
+
+    let signature =
+        UnknownSignature::try_from(ZERO_SIGNATURE.as_slice()).map_err(|e| {
+            TezosXRuntimeError::Custom(format!("Failed to build zero signature: {e}"))
+        })?;
+
+    let op_data =
+        OperationDataAndMetadata::OperationWithMetadata(OperationBatchWithMetadata {
+            operations: vec![OperationWithMetadata {
+                content: ManagerOperationContent::Transaction(ManagerOperation {
+                    source: handler_pkh.clone(),
+                    fee: Narith(0u64.into()),
+                    counter: Narith(0u64.into()),
+                    gas_limit: Narith(0u64.into()),
+                    storage_limit: Narith(0u64.into()),
+                    operation: TransferContent {
+                        // The top-level op is a synthetic container
+                        // (handler → alias(E_0)); real amount is on the
+                        // internal op, so we zero it like fee/gas_limit.
+                        amount: Narith(0u64.into()),
+                        destination: source_contract.clone(),
+                        // Only the internal op carries the real target
+                        // parameters.
+                        parameters: Parameters::default(),
+                    },
+                }),
+                receipt: OperationResultSum::Transfer(top_level_result),
+            }],
+            signature,
+        });
+
+    Ok(AppliedOperation {
+        hash: OperationHash::default(),
+        branch: BlockHash::default(),
+        op_and_receipt: op_data,
+    })
+}
+
+/// Build a failed CRAC receipt (RFC Example 4).
+///
+/// When `cross_runtime_transfer` fails, we still need a receipt in the
+/// Michelson block so indexers see the failed CRAC.  The top-level
+/// operation has `status: failed` and carries any partial internal
+/// operations (with backtracked / failed / skipped statuses) so
+/// indexers can see what was attempted.
+#[allow(clippy::too_many_arguments)]
+fn build_failed_crac_receipt(
+    handler_pkh: &PublicKeyHash,
+    source_contract: &Contract,
+    sender_contract: &Contract,
+    amount: &Narith,
+    destination: &Contract,
+    parameters: &Parameters,
+    error: TransferError,
+    internal_receipts: Vec<InternalOperationSum>,
+    crac_id: Option<&str>,
+) -> Result<AppliedOperation, TezosXRuntimeError> {
+    // Per RFC, the CRAC event is always first, even on failure.
+    let mut all_internal = Vec::new();
+    if let Some(id) = crac_id {
+        use mir::{
+            ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
+        };
+        let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode();
+        let payload = Micheline::from(id.to_string()).encode();
+        all_internal.push(InternalOperationSum::Event(InternalContentWithMetadata {
+            content: EventContent {
+                tag: Some(Entrypoint::from_string_unchecked("crac".into())),
+                payload: Some(payload.into()),
+                ty: ty.into(),
+            },
+            sender: Contract::Implicit(handler_pkh.clone()),
+            nonce: 0,
+            result: ContentResult::Applied(EventSuccess {
+                consumed_milligas: Narith(0u64.into()),
+            }),
+        }));
+    }
+
+    // Per RFC, include the failed transfer (alias(E_1) → target) so
+    // indexers can see which contract call was attempted.
+    let transfer_nonce = u16::try_from(all_internal.len()).unwrap_or(u16::MAX);
+    all_internal.push(InternalOperationSum::Transfer(
+        InternalContentWithMetadata {
+            sender: sender_contract.clone(),
+            nonce: transfer_nonce,
+            content: TransferContent {
+                amount: amount.clone(),
+                destination: destination.clone(),
+                parameters: parameters.clone(),
+            },
+            result: ContentResult::Failed(ApplyOperationErrors::from(
+                ApplyOperationError::Transfer(error.clone()),
+            )),
+        },
+    ));
+    all_internal.extend(internal_receipts);
+
+    // Re-number nonces sequentially so synthetic and execution-produced
+    // ops form a contiguous sequence (same logic as build_crac_receipt).
+    for (i, iop) in all_internal.iter_mut().enumerate() {
+        let n = u16::try_from(i).unwrap_or(u16::MAX);
+        match iop {
+            InternalOperationSum::Transfer(ref mut c) => c.nonce = n,
+            InternalOperationSum::Event(ref mut c) => c.nonce = n,
+            InternalOperationSum::Origination(ref mut c) => c.nonce = n,
+        }
+    }
+
+    let top_level_result = OperationResult {
+        balance_updates: vec![],
+        result: ContentResult::Failed(ApplyOperationErrors::from(
+            ApplyOperationError::Transfer(error),
+        )),
+        internal_operation_results: all_internal,
+    };
+
+    let signature =
+        UnknownSignature::try_from(ZERO_SIGNATURE.as_slice()).map_err(|e| {
+            TezosXRuntimeError::Custom(format!("Failed to build zero signature: {e}"))
+        })?;
+
+    let op_data =
+        OperationDataAndMetadata::OperationWithMetadata(OperationBatchWithMetadata {
+            operations: vec![OperationWithMetadata {
+                content: ManagerOperationContent::Transaction(ManagerOperation {
+                    source: handler_pkh.clone(),
+                    fee: Narith(0u64.into()),
+                    counter: Narith(0u64.into()),
+                    gas_limit: Narith(0u64.into()),
+                    storage_limit: Narith(0u64.into()),
+                    operation: TransferContent {
+                        amount: Narith(0u64.into()),
+                        destination: source_contract.clone(),
+                        parameters: Parameters::default(),
+                    },
+                }),
+                receipt: OperationResultSum::Transfer(top_level_result),
+            }],
+            signature,
+        });
+
+    Ok(AppliedOperation {
+        hash: OperationHash::default(),
+        branch: BlockHash::default(),
+        op_and_receipt: op_data,
+    })
+}
+
 /// Execute a cross-runtime request: parse the URL, extract parameters,
 /// and call the Michelson VM. Returns the response body on success.
 ///
@@ -99,6 +357,11 @@ fn build_response(
 /// `consumed_milligas` is an output parameter rather than part of the
 /// return type so that early `?` returns keep their ergonomics, since
 /// this result is used as-is to build the http reponse.
+///
+/// For cross-runtime calls (detected by the presence of `X-Tezos-Source`),
+/// a two-step receipt (handler → alias → target) is serialized and stored
+/// in `journal.michelson.pending_crac_receipts` for the block builder.
+/// See [`build_crac_receipt`] for the receipt structure.
 fn execute_request<Host>(
     registry: &impl Registry,
     host: &mut Host,
@@ -254,10 +517,6 @@ impl RuntimeInterface for TezosRuntime {
         Ok((kt1.to_base58_check(), remaining))
     }
 
-    /// Execute a cross-runtime call where the sender's balance was already
-    /// debited by the calling runtime (e.g. EVM gateway). This handles both
-    /// implicit and originated destinations, including Michelson code execution
-    /// and internal operations.
     fn serve<Host>(
         &self,
         registry: &impl Registry,
@@ -344,6 +603,7 @@ impl TezosRuntime {
     }
 }
 
+#[cfg(test)]
 #[cfg(test)]
 mod tests {
     use tezos_data_encoding::types::Narith;
