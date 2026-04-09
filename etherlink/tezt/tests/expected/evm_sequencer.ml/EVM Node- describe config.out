@@ -155,7 +155,34 @@
       "preconfirmation_stream_enabled"?:
         boolean
         /* Activate or not the preconfirmation stream. This includes the sequencer as well as
-           the observer. */ },
+           the observer. */,
+      "sqlite_compression"?:
+        /* Enable sqlite-zstd transparent compression on large BLOB columns. Accepts true
+           (default settings), false/null (disabled), or an array of {table, column,
+           ?compression_level, ?dictionary} objects. */
+        boolean
+        /* bool */
+        || { /* object */
+             "columns"?:
+               [ { "table": $unistring /* Table name. */,
+                   "column": $unistring /* Column name. */,
+                   "compression_level"?:
+                     integer ∈ [-2^30, 2^30]
+                     /* Zstd compression level (1-19). Higher = better ratio but slower
+                        compression. */,
+                   "dictionary"?:
+                     $unistring
+                     /* Dictionary strategy: "global" for a single shared dictionary, "none"
+                        for no dictionary. */ } ... ]
+               /* Columns to compress. Each element has fields table, column, and optional
+                  compression_level and dictionary. */,
+             "maintenance_interval"?:
+               integer ∈ [-2^30, 2^30]
+               /* Number of blocks between incremental maintenance runs. */,
+             "maintenance_chunk_duration"?:
+               number
+               /* Duration in seconds of each maintenance chunk. Between chunks, the DB
+                  connection is released so other operations can proceed. */ } },
   "gcp_kms"?:
     { "connection_pool_size"?:
         integer ∈ [1, 2^30]

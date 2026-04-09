@@ -434,6 +434,148 @@ compressing_snapshot:
          byte sequences. */
       string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
   
+compression_config_updated:
+  description: updated compression config for {table}.{column}
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_config_updated version 0 */
+      "compression_config_updated.v0": { "table": $unistring,
+                                         "column": $unistring } }
+    $unistring:
+      /* Universal string representation
+         Either a plain UTF8 string, or a sequence of bytes for strings that contain invalid
+         byte sequences. */
+      string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
+  
+compression_loop_done:
+  description: compression loop completed in {elapsed}
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_loop_done version 0 */
+      "compression_loop_done.v0": $timespan.system }
+    $timespan.system:
+      /* A span of time, as seen by the local computer. */
+      number
+  
+compression_maintenance_done:
+  description: incremental compression maintenance completed in {elapsed}
+  level: info
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_maintenance_done version 0 */
+      "compression_maintenance_done.v0": $timespan.system }
+    $timespan.system:
+      /* A span of time, as seen by the local computer. */
+      number
+  
+compression_maintenance_error:
+  description: incremental compression maintenance failed: {errors}
+  level: error
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_maintenance_error version 0 */
+      "compression_maintenance_error.v0": any }
+  
+compression_migration_done:
+  description: compression migration completed in {elapsed}, size change: {size_diff}
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_migration_done version 0 */
+      "compression_migration_done.v0": { "elapsed": $timespan.system,
+                                         "size_diff": number } }
+    $timespan.system:
+      /* A span of time, as seen by the local computer. */
+      number
+  
+compression_not_enabled_error:
+  description: database has compressed columns but sqlite_compression feature flag is not enabled. Enable the flag or restore from an uncompressed backup.
+  level: fatal
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_not_enabled_error version 0 */
+      "compression_not_enabled_error.v0": any }
+  
+compression_progress:
+  description: compression in progress ({elapsed}): {progress}
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_progress version 0 */
+      "compression_progress.v0":
+        { "elapsed": $timespan.system,
+          "progress":
+            [ { "table": $unistring,
+                "column": $unistring,
+                "progress": number } ... ] } }
+    $timespan.system:
+      /* A span of time, as seen by the local computer. */
+      number
+    $unistring:
+      /* Universal string representation
+         Either a plain UTF8 string, or a sequence of bytes for strings that contain invalid
+         byte sequences. */
+      string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
+  
+compression_setup_column:
+  description: enabling transparent compression on {table}.{column}
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_setup_column version 0 */
+      "compression_setup_column.v0": { "table": $unistring,
+                                       "column": $unistring } }
+    $unistring:
+      /* Universal string representation
+         Either a plain UTF8 string, or a sequence of bytes for strings that contain invalid
+         byte sequences. */
+      string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
+  
+compression_skipped:
+  description: all columns are fully compressed, nothing to do
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_skipped version 0 */
+      "compression_skipped.v0": any }
+  
+compression_start:
+  description: starting compression of existing data
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_start version 0 */
+      "compression_start.v0": any }
+  
+compression_vacuum_done:
+  description: vacuum completed in {elapsed}
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_vacuum_done version 0 */
+      "compression_vacuum_done.v0": $timespan.system }
+    $timespan.system:
+      /* A span of time, as seen by the local computer. */
+      number
+  
+compression_vacuum_start:
+  description: starting vacuum to reclaim space
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_vacuum_start version 0 */
+      "compression_vacuum_start.v0": any }
+  
+compression_worker_started:
+  description: compression worker started (db_load={db_load})
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_worker_started version 0 */
+      "compression_worker_started.v0": number }
+  
 connection_acquired:
   description: connection acquired with {endpoint}
   level: notice
@@ -2727,6 +2869,22 @@ cannot_refresh_token:
   json format:
     { /* cannot_refresh_token version 0 */
       "cannot_refresh_token.v0": any }
+  
+compression_maintenance_error:
+  description: incremental compression maintenance failed: {errors}
+  level: error
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_maintenance_error version 0 */
+      "compression_maintenance_error.v0": any }
+  
+compression_not_enabled_error:
+  description: database has compressed columns but sqlite_compression feature flag is not enabled. Enable the flag or restore from an uncompressed backup.
+  level: fatal
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_not_enabled_error version 0 */
+      "compression_not_enabled_error.v0": any }
   
 evm_context_get_block_failed:
   description: get block by number failed for level {level}{trace}
