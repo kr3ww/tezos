@@ -518,13 +518,22 @@ let apply_blueprint ?log_file ?profile ctxt blueprint evm_state =
     evm_state
     chunks
 
-let assemble_blueprint ?log_file ?profile ctxt blueprint evm_state =
+let assemble_blueprint ?log_file ?profile ~expected_tx_count ctxt blueprint
+    evm_state =
   let open Lwt_result_syntax in
   let* storage_version = storage_version ctxt in
   let*? txns =
     Blueprint_decoder.transactions blueprint.Blueprint_types.blueprint.payload
   in
-  if txns = [] then apply_blueprint ?log_file ?profile ctxt blueprint evm_state
+  let decoded_tx_count = List.length txns in
+  if decoded_tx_count < expected_tx_count then
+    let (Ethereum_types.Qty level) =
+      blueprint.Blueprint_types.blueprint.number
+    in
+    let*! () = Events.assemble_fallback_crac level in
+    apply_blueprint ?log_file ?profile ctxt blueprint evm_state
+  else if txns = [] then
+    apply_blueprint ?log_file ?profile ctxt blueprint evm_state
   else
     let* txns =
       List.map_es
@@ -617,7 +626,19 @@ let replay ctxt ?log_file ?profile ?evm_state
     @@ fun () ->
     match strategy with
     | Blueprint -> apply_blueprint ?log_file ?profile ctxt blueprint evm_state
-    | Assemble -> assemble_blueprint ?log_file ?profile ctxt blueprint evm_state
+    | Assemble ->
+        let expected_tx_count =
+          match expected_block.transactions with
+          | TxHash hashes -> List.length hashes
+          | TxFull txs -> List.length txs
+        in
+        assemble_blueprint
+          ?log_file
+          ?profile
+          ~expected_tx_count
+          ctxt
+          blueprint
+          evm_state
   in
 
   match apply_result with
