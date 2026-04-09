@@ -1033,11 +1033,16 @@ end)
 
 let sqlite_file_name = "store.sqlite"
 
-let init (type f) ?max_conn_reuse_count
+let init (type f) ?max_conn_reuse_count ?sqlite_compression
     ~(chain_family : f L2_types.chain_family) ~data_dir ~perm () =
   let open Lwt_result_syntax in
   let path = data_dir // sqlite_file_name in
   let read_only = match perm with Read_only _ -> true | Read_write -> false in
+  let register db =
+    Sqlite_receipt_bloom.register db ;
+    Sqlite_zstd.Log.set_level Error ;
+    Sqlite_zstd.register db
+  in
   let migration conn =
     Sqlite.assert_in_transaction conn ;
     with_connection conn @@ fun db_conn ->
@@ -1072,12 +1077,23 @@ let init (type f) ?max_conn_reuse_count
     in
     return_unit
   in
-  Sqlite.init
-    ?max_conn_reuse_count
-    ~register:Sqlite_receipt_bloom.register
-    ~path
-    ~perm
-    migration
+  let* store =
+    Sqlite.init ?max_conn_reuse_count ~register ~path ~perm migration
+  in
+  let reopen () =
+    Sqlite.init ?max_conn_reuse_count ~register ~path ~perm (fun _conn ->
+        return_unit)
+  in
+  let* store =
+    match sqlite_compression with
+    | None ->
+        (* Parameter not provided — skip entirely.
+           This happens for secondary store opens (snapshots, reset, etc.). *)
+        return store
+    | Some config ->
+        Sqlite_compression.maybe_apply store ~data_dir ~read_only ~reopen config
+  in
+  return store
 
 module Context_hashes = struct
   let store store number hash =
