@@ -128,3 +128,29 @@ let not_enabled_error =
        not enabled. Enable the flag or restore from an uncompressed backup."
     ~level:Fatal
     ()
+
+let maintenance_error =
+  declare_1
+    ~section
+    ~name:"compression_maintenance_error"
+    ~msg:"incremental compression maintenance failed: {errors}"
+    ~level:Error
+    ("errors", Events.trace_encoding)
+    ~pp1:pp_print_trace
+
+let maintenance_done =
+  declare_1
+    ~section
+    ~name:"compression_maintenance_done"
+    ~msg:"incremental compression maintenance completed in {elapsed}"
+    ~level:Info
+    ("elapsed", Time.System.Span.encoding)
+    ~pp1:Time.System.Span.pp_hum
+
+let worker_started =
+  declare_1
+    ~section
+    ~name:"compression_worker_started"
+    ~msg:"compression worker started (db_load={db_load})"
+    ~level:Notice
+    ("db_load", Data_encoding.float)
