@@ -760,12 +760,23 @@ let run ?(monitor_node_operations = true) ~round_durations
     let* result =
       (* If the call to [monitor_operations] RPC fails, retry 5 times during 25
          seconds before crashing the worker . *)
+      let retry_attempts =
+        match
+          Sys.getenv_opt "TEZOS_BAKER_MONITOR_OPERATIONS_RETRY_ATTEMPTS"
+        with
+        | Some v -> (
+            try int_of_string v
+            with Failure _ ->
+              (* Default to 10 if parsing fails *)
+              10)
+        | None -> 10
+      in
       Utils.retry
         ~emit:Events.(emit monitor_operations_retry)
         ~max_delay:10.
         ~delay:1.
         ~factor:2.
-        ~tries:10
+        ~tries:retry_attempts
         ~is_error:(function _ -> true)
         ~msg:(fun errs ->
           Format.asprintf
