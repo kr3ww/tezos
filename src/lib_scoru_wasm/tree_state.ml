@@ -129,8 +129,9 @@ let pvm_state_encoding =
               reboot_counter;
           (* [storage] is not fully stored in the Irmin tree: only [durable]
              is persisted. On decode it is always [Irmin_only { durable }].
-             The caller is responsible for upgrading to [Dual] after
-             inspecting the decoded [version] field. *)
+             The caller (e.g. [Dual_state_in_memory]) is responsible for
+             upgrading to [Augmentable_irmin] or [Dual] by checking the
+             [nds_activated] flag in durable storage. *)
           storage = Irmin_only {durable};
           buffers =
             (*`Gather_floppies` uses `get_info`, that decodes the state of the

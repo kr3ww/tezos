@@ -184,28 +184,50 @@ module Internal_state = struct
 
   (** Durable storage configuration for the PVM.
 
-      [Irmin_only] provides only the Irmin-backed durable storage.
-      [Dual] additionally carries an opaque NDS handle alongside the
-      Irmin storage. *)
+      The three variants form a state machine with the following
+      invariant on valid transitions:
+
+      {[Irmin_only -> Augmentable_irmin -> Dual]}
+
+      - [Irmin_only]: pure Irmin-backed storage. Used by
+        [State_in_memory].
+      - [Augmentable_irmin]: NDS handle exists alongside Irmin but is
+        not yet active. [nds_of] returns [None] — the NDS is carried
+        only so that [apply_migration] can move it into [Dual].
+        Hash and proof use Irmin only.
+      - [Dual]: both Irmin and NDS contribute to hash and proof. Used
+        after VExperimental activation via [apply_migration].
+
+      Note: the tree encoding (see {!Tree_state}) only encodes the
+      [Durable.t] payload, not the variant tag. The variant is
+      reconstructed on decode from the outer [registry_state]:
+      [Augmentable] produces [Augmentable_irmin], [In_used] produces
+      [Dual]. *)
   type pvm_storage =
     | Irmin_only of {durable : Durable.t}
+    | Augmentable_irmin of {durable : Durable.t; nds : Nds.t}
     | Dual of {durable : Durable.t; nds : Nds.t}
 
-  (** [durable_of storage] extracts the [Durable.t] from either storage
+  (** [durable_of storage] extracts the [Durable.t] from any storage
       variant. *)
   let durable_of = function
     | Irmin_only {durable} -> durable
+    | Augmentable_irmin {durable; _} -> durable
     | Dual {durable; _} -> durable
 
   (** [nds_of storage] returns [Some nds] for [Dual] and [None] for
-      [Irmin_only]. *)
-  let nds_of = function Irmin_only _ -> None | Dual {nds; _} -> Some nds
+      [Irmin_only] and [Augmentable_irmin] (NDS is not yet created in
+      the Augmentable phase). *)
+  let nds_of = function
+    | Irmin_only _ | Augmentable_irmin _ -> None
+    | Dual {nds; _} -> Some nds
 
   (** [update_durable storage durable] replaces the [Durable.t] inside
       [storage] while preserving the variant and any NDS handle. *)
   let update_durable storage durable =
     match storage with
     | Irmin_only _ -> Irmin_only {durable}
+    | Augmentable_irmin {nds; _} -> Augmentable_irmin {durable; nds}
     | Dual {nds; _} -> Dual {durable; nds}
 
   type pvm_state = {
