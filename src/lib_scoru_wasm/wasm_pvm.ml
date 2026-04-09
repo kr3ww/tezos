@@ -33,8 +33,8 @@ module Make_machine_with_vm (Wasm_vm : Wasm_vm_sig.S) (S : Wasm_pvm_sig.STATE) :
 
   let initial_state version empty_state =
     let open Lwt.Syntax in
-    let* storage = S.Encoding_runner.decode_storage empty_state in
-    let durable = durable_of storage in
+    let* pvm_state = S.Encoding_runner.decode empty_state in
+    let durable = durable_of pvm_state.storage in
     let version_str =
       Data_encoding.Binary.to_string_exn Wasm_pvm_state.version_encoding version
     in
@@ -45,8 +45,14 @@ module Make_machine_with_vm (Wasm_vm : Wasm_vm_sig.S) (S : Wasm_pvm_sig.STATE) :
         Constants.version_key
         version_str
     in
-    let storage = update_durable storage durable in
-    S.Encoding_runner.encode_storage storage empty_state
+    let pvm_state =
+      {pvm_state with storage = update_durable pvm_state.storage durable}
+    in
+    (* Apply version-specific migration so that a rollup originated at
+       VExperimental gets Dual storage from the start. For V0–V6 this
+       is a no-op. *)
+    let* pvm_state = Wasm_vm.Unsafe.apply_migration version pvm_state in
+    S.Encoding_runner.encode pvm_state empty_state
 
   let install_boot_sector ~ticks_per_snapshot ~outbox_validity_period
       ~outbox_message_limit bs state =
@@ -179,7 +185,7 @@ module Make_machine_with_vm (Wasm_vm : Wasm_vm_sig.S) (S : Wasm_pvm_sig.STATE) :
       let pvm_state =
         {pvm_state with storage = update_durable pvm_state.storage durable}
       in
-      let pvm_state = Wasm_vm.Unsafe.apply_migration version pvm_state in
+      let* pvm_state = Wasm_vm.Unsafe.apply_migration version pvm_state in
       S.Encoding_runner.encode pvm_state state
   end
 

@@ -67,6 +67,9 @@ let reboot_counter_key =
 
 let version_key = Durable.key_of_string_exn "/readonly/wasm_version"
 
+let nds_activated_key =
+  Durable.key_of_string_exn "/readonly/kernel/env/nds_activated"
+
 let stack_size_limit = 300
 
 let nairobi_name = "nairobi_017"
