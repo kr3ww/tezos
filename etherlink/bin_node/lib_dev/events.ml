@@ -129,6 +129,16 @@ let assemble_block_diverged =
     ~level:Warning
     ("level", Data_encoding.n)
 
+let assemble_fallback_crac =
+  declare_1
+    ~section
+    ~name:"assemble_fallback_crac"
+    ~msg:
+      "Block at level {level} contains CRAC fake transactions, falling back to \
+       blueprint replay strategy"
+    ~level:Info
+    ("level", Data_encoding.n)
+
 let seq_block_hash_missing =
   declare_1
     ~section
@@ -640,6 +650,8 @@ let ignored_periodic_snapshot () = emit ignored_periodic_snapshot ()
 let ignored_preconfirmations () = emit ignored_preconfirmations ()
 
 let assemble_block_diverged level = emit assemble_block_diverged level
+
+let assemble_fallback_crac level = emit assemble_fallback_crac level
 
 let seq_block_hash_missing level = emit seq_block_hash_missing level
 

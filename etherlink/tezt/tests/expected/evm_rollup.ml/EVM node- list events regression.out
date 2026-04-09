@@ -52,6 +52,18 @@ assemble_block_diverged:
          Decimal representation of a positive big number */
       string
   
+assemble_fallback_crac:
+  description: Block at level {level} contains CRAC fake transactions, falling back to blueprint replay strategy
+  level: info
+  section: evm_node.dev
+  json format:
+    { /* assemble_fallback_crac version 0 */
+      "assemble_fallback_crac.v0": $positive_bignum }
+    $positive_bignum:
+      /* Positive big number
+         Decimal representation of a positive big number */
+      string
+  
 background_task_error:
   description: background task {name} failed with error {error}
   level: fatal

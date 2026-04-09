@@ -72,6 +72,11 @@ val ignored_preconfirmations : unit -> unit Lwt.t
     the full blueprint to recover consistency. *)
 val assemble_block_diverged : Z.t -> unit Lwt.t
 
+(** [assemble_fallback_crac level] advertises that the block at [level]
+    contains CRAC fake transactions and the assemble strategy is falling back
+    to blueprint replay, which handles CRACs correctly. *)
+val assemble_fallback_crac : Z.t -> unit Lwt.t
+
 (** [seq_block_hash_missing level] advertises that the assembled block cannot
     be validated because the sequencer block hash is missing. *)
 val seq_block_hash_missing : Z.t -> unit Lwt.t
