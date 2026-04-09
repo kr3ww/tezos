@@ -38,8 +38,8 @@ say() {
 
 declare -a source_directories
 
-# Make sure that the set of source_directories here are also reflected in
-# [changeset_lint_files] in [ci/bin/common.ml].
+# Make sure that the set of source_directories here are also included in
+# the changeset of [job_oc_misc_checks] in [ci/lib_tezos_ci_jobs/sanity.ml]
 source_directories=(src docs/doc_gen tezt devtools contrib etherlink)
 # Set of newline-separated basic regular expressions to exclude from --check-licenses-git-new.
 license_check_exclude=$(

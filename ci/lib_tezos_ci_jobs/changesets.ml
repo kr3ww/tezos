@@ -66,7 +66,7 @@ let changeset_octez =
         ])
 
 (** Only if documentation has changed *)
-
+(*
 let octez_docs_base_folders =
   ["src"; "tezt"; "brassaia"; "irmin"; "etherlink"; "data-encoding"; "vendors"]
 
@@ -93,7 +93,7 @@ let changeset_octez_docs =
    So the build jobs need to be included if the documentation changes. *)
 let changeset_octez_or_doc = Changeset.(changeset_octez @ changeset_octez_docs)
 
-let changeset_docker_files = Changeset.make ["build.Dockerfile"; "Dockerfile"]
+let changeset_docker_files = Changeset.make ["build.Dockerfile"; "Dockerfile"] *)
 
 let changeset_debian_packages =
   Changeset.(
@@ -147,7 +147,7 @@ let changeset_homebrew =
 
 (* The linting job runs over the set of [source_directories]
    defined in [scripts/lint.sh] that must be included here: *)
-let changeset_lint_files =
+(* let changeset_lint_files =
   Changeset.(
     changeset_base
     @ make
@@ -160,7 +160,7 @@ let changeset_lint_files =
           "contrib/**/*";
           "client-libs/**/*";
           "etherlink/**/*";
-        ])
+        ]) *)
 
 let changeset_test_sdk_bindings =
   Changeset.(
