@@ -3930,7 +3930,7 @@ let test_deposit_before_and_after_migration =
 let test_kernel_upgrade_version_change =
   Protocol.register_test
     ~__FILE__
-    ~tags:["evm"; "upgrade"; "version"]
+    ~tags:["evm"; "upgrade"; "version"; Tag.slow]
     ~uses:(fun _protocol ->
       [
         Constant.octez_smart_rollup_node;
