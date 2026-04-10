@@ -222,7 +222,9 @@ let job_build_static_linux_binaries =
            (match mode with
            | `test -> None
            | `release -> Some (Duration (Days 90)))
-         ["octez-binaries/$ARCH/*"])
+         (match mode with
+         | `test -> []
+         | `release -> ["octez-binaries/$ARCH/*"]))
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
     [
