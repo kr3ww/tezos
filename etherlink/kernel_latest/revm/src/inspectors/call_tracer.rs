@@ -247,9 +247,9 @@ impl CallTracer {
 
     #[inline]
     fn set_initial_gas(&mut self, tx: impl Transaction) {
-        let InitialAndFloorGas { initial_gas, .. } =
+        let InitialAndFloorGas { initial_total_gas, .. } =
             calculate_initial_tx_gas_for_tx(tx, self.spec_id);
-        self.initial_gas = initial_gas;
+        self.initial_gas = initial_total_gas;
     }
 
     fn end_transaction_layer<'a, Host, R, CTX>(
@@ -350,7 +350,7 @@ where
             // precompile contract is called.
 
             let memory_offset = Range { start: 0, end: 0 }; // Ignored.
-            let mut outcome = match precompile.execute(&call_data, inputs.gas_limit) {
+            let mut outcome = match precompile.execute(&call_data, inputs.gas_limit, 0) {
                 Ok(result) => CallOutcome {
                     result: InterpreterResult {
                         result: InstructionResult::Return,

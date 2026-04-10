@@ -448,13 +448,14 @@ impl<'a, Host: StorageV1 + Logging, R: Registry> JournalTr for Journal<'a, Host,
         &mut self,
         address: Address,
         skip_cold_load: bool,
-    ) -> Result<StateLoad<Self::JournaledAccount<'_>>, <Self::Database as Database>::Error>
-    {
+    ) -> Result<
+        StateLoad<Self::JournaledAccount<'_>>,
+        JournalLoadError<<Self::Database as Database>::Error>,
+    > {
         self.journal
             .evm
             .inner
             .load_account_mut_optional(&mut self.database, address, skip_cold_load)
-            .map_err(JournalLoadError::unwrap_db_error)
     }
 
     #[inline]
