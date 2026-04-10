@@ -728,6 +728,12 @@ let wait_for_assemble_block_diverged ?timeout evm_node =
   let level = JSON.(json |> as_int) in
   Some level
 
+let wait_for_assemble_fallback_crac ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"assemble_fallback_crac.v0"
+  @@ fun json ->
+  let level = JSON.(json |> as_int) in
+  Some level
+
 let wait_for_reset evm_node =
   wait_for evm_node "evm_context_reset_at_level.v0" @@ fun _json -> Some ()
 
@@ -1681,6 +1687,17 @@ let execute_single_transaction evm_node ~raw_tx =
       {method_ = "executeSingleTransaction"; parameters = `A [`String raw_tx]}
   in
   unit
+
+let replay_blueprint ~simulate_instant_confirmation evm_node ~level =
+  let args =
+    ["replay"; "blueprint"; string_of_int level]
+    @ data_dir_arg evm_node @ config_file_arg evm_node
+    @
+    if simulate_instant_confirmation then ["--simulate-instant-confirmation"]
+    else []
+  in
+  let process = spawn_command evm_node args in
+  Process.check process
 
 let snapshot_store () =
   (* Use a single common snapshot store for all snapshots. *)

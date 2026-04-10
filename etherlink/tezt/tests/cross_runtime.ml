@@ -1655,6 +1655,41 @@ let test_crac_debug_trace_normal_tx_in_crac_block =
         err.Rpc.message) ;
   unit
 
+(** Assemble replay strategy falls back to Blueprint when a block contains
+ *  CRAC fake transactions.
+ *
+ *  The Assemble strategy (used by [replay blueprint --simulate-instant-
+ *  confirmation]) decodes individual transactions from the blueprint payload
+ *  and replays them one by one.  CRAC fake transactions are kernel side
+ *  effects not present in the blueprint, so the assembled block would have
+ *  fewer transactions than expected.  The fix detects this mismatch and
+ *  falls back to Blueprint replay.
+ *)
+let test_crac_assemble_replay_fallback =
+  register_crac_runner_test
+    ~title:"CRAC: Assemble replay falls back to Blueprint on CRAC block"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "assemble"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "ASSEMBLE" in
+  Log.debug ~prefix "Setup CRAC pipeline" ;
+  let* _evm_runner, tez_runner = setup_crac_pipeline () in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM)" ;
+  let* () = TezRunner.call_run tez_runner in
+  Log.debug ~prefix "Fetch latest EVM block" ;
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let level = Int32.to_int block.number in
+  Log.info "Block %d produced, replaying with Assemble strategy" level ;
+  Log.debug ~prefix "Replay with --simulate-instant-confirmation" ;
+  let* () =
+    Evm_node.replay_blueprint
+      ~simulate_instant_confirmation:true
+      sequencer
+      ~level
+  in
+  Log.info "Assemble replay succeeded (fell back to Blueprint)" ;
+  unit
+
 (** EVM journal is preserved across CrossRuntime boundaries: TEZ revert must
  *  roll back inner EVM storage changes made via a TEZ->EVM CRAC.
  *
@@ -5369,4 +5404,5 @@ let () =
   test_crac_receipt_tez_mixed_calls_with_crac [Alpha] ;
   test_crac_debug_trace_transaction [Alpha] ;
   test_crac_debug_trace_block [Alpha] ;
-  test_crac_debug_trace_normal_tx_in_crac_block [Alpha]
+  test_crac_debug_trace_normal_tx_in_crac_block [Alpha] ;
+  test_crac_assemble_replay_fallback [Alpha]

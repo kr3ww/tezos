@@ -562,6 +562,12 @@ val wait_for_diverged : t -> (int * string * string) Lwt.t
     during instant confirmation processing. *)
 val wait_for_assemble_block_diverged : ?timeout:float -> t -> int Lwt.t
 
+(** [wait_for_assemble_fallback_crac ?timeout evm_node] waits for the event
+    [assemble_fallback_crac.v0] using {!wait_for} and returns the block level.
+    This event is emitted when the Assemble replay strategy detects CRAC fake
+    transactions and falls back to Blueprint replay. *)
+val wait_for_assemble_fallback_crac : ?timeout:float -> t -> int Lwt.t
+
 (** [wait_for_reset evm_node] waits for the event [evm_context_reset_at_level]
     using {!wait_for}. It does not wait for a specific level. *)
 val wait_for_reset : t -> unit Lwt.t
@@ -767,6 +773,13 @@ val patch_state : t -> key:string -> value:string -> unit Lwt.t
     executeSingleTransaction RPC to execute a single transaction on the
     observer's EVM context. This is used for testing divergence scenarios. *)
 val execute_single_transaction : t -> raw_tx:string -> unit Lwt.t
+
+(** [replay_blueprint ~simulate_instant_confirmation evm_node ~level] runs the
+    [replay blueprint <level>] CLI command against the node's data directory.
+    When [simulate_instant_confirmation] is true, the Assemble replay strategy
+    is used (which disassembles the blueprint into individual transactions). *)
+val replay_blueprint :
+  simulate_instant_confirmation:bool -> t -> level:int -> unit Lwt.t
 
 (** [export_snapshot ~desync evm_node] exports a snapshot of the evm node in a
     temporary directory. It returns the path for the produced snapshot file. If
