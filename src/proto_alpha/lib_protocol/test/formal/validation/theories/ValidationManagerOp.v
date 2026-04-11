@@ -1,8 +1,15 @@
-(** ValidationManagerOp — Fee-payment soundness for manager operations.
+(** ValidationManagerOp — SUPERSEDED.
 
-    This theory formalises the per-operation checks that [validate.ml]
-    performs for manager operations beyond the 1M conflict restriction,
-    and proves that fee payment always succeeds when those checks pass.
+    The manager fee-payment preconditions (counter, balance, gas) have been
+    merged into the main model in ValidationTypes.v.  [validate_op] and
+    [apply_op] now check all three conditions and perform the real state
+    transitions (fee deduction, counter increment, gas consumption).
+
+    This file is retained for reference only; it is excluded from _CoqProject
+    and is NOT compiled.  The key theorem that supersedes this file is
+    [validate_apply_step_agree] in ValidationProofs.v.
+
+    Original content below (no longer compiled):
 
     [validate.ml] checks three preconditions for every manager operation
     before inserting its source into [manager_seen]:

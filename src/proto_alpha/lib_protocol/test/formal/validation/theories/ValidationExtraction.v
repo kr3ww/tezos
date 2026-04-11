@@ -1,9 +1,24 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>     *)
+(*                                                                           *)
+(*****************************************************************************)
+
 (** ValidationExtraction — Extract ValidationTypes to OCaml.
 
     Extraction mappings:
-    - [Z] → [int]  (explicit directives; avoids ExtrOcamlZInt / BinInt dependency)
-    - [sum] → [vres_result]  (custom shim; avoids [result] constructor order mismatch)
+    - [Z] → [int]  (explicit directives; avoids ExtrOcamlZInt / BinInt issues)
+    - [sum] → [vres_result]  (custom shim; avoids result constructor mismatch)
+    - [world] → OCaml record (automatic from Rocq record)
+    - [op_kind] → OCaml variant (automatic)
+    - [validate_error] → OCaml variant (automatic, now 11 constructors)
+    - [lookup_z], [update_z] → plain OCaml functions (no special directives)
     - [bool], [list], [option], [prod] → via ExtrOcamlBasic (no override)
+
+    The extracted [ValidationTypes.ml] is consumed by the OCaml PBT suite
+    in [test/test_validation_model.ml].  Do not edit it by hand — regenerate
+    with [make] in the [validation/] directory.
 *)
 
 From ValidationSpec Require Import ValidationTypes.
@@ -31,6 +46,7 @@ Extract Constant Z.compare =>
   "(fun x y -> if x < y then Lt else if x > y then Gt else Eq)".
 Extract Inlined Constant Z.succ => "(fun x -> x + 1)".
 Extract Inlined Constant Z.pred => "(fun x -> x - 1)".
+Extract Constant Z.max => "max".
 
 (* bool helpers *)
 Extract Inlined Constant negb => "(not)".

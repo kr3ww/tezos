@@ -6,14 +6,16 @@
 ValidationTypes.v
   ↑
 ValidationProofs.v
-ValidationSemantics.v
-ValidationManagerOp.v ─────────────────────── ValidationExtraction.v
-ValidationVotingOp.v                                     ↓
-ValidationAnonymousOp.v                    extraction/ValidationTypes.ml
-  ↑                                                       ↓
-ValidationConsistency.v          test/test_validation_model.ml (QCheck, 6 tests)
-                            test/integration/test_validation_conformance.ml (C1–C15)
+ValidationSemantics.v  ──────────────────── ValidationExtraction.v
+ValidationConsistency.v                               ↓
+                                       extraction/ValidationTypes.ml
+                                                      ↓
+                              test/test_validation_model.ml (QCheck, 16 tests)
+                         test/integration/test_validation_conformance.ml (C1–C15)
 ```
+
+Superseded (retained for reference, not in `_CoqProject`):
+- `ValidationManagerOp.v`, `ValidationVotingOp.v`, `ValidationAnonymousOp.v`
 
 ## Build commands
 
@@ -21,7 +23,7 @@ ValidationConsistency.v          test/test_validation_model.ml (QCheck, 6 tests)
 # Compile all Rocq theories (from validation/)
 opam exec --switch rocq -- make
 
-# Run QCheck PBT (6 tests)
+# Run QCheck PBT (16 tests)
 opam exec -- dune exec src/proto_alpha/lib_protocol/test/formal/validation/test/test_validation_model.exe
 
 # Run integration conformance tests (C1–C15)
@@ -32,157 +34,111 @@ opam exec -- dune exec src/proto_alpha/lib_protocol/test/integration/main.exe --
 ## Rocq theories (`theories/`)
 
 ### ValidationTypes.v
-Core types and single-operation functions.
+Core types and single-operation functions for all 9 operation kinds.
 
 **Types**
-- `address = Z` — operation key / manager source address
-- `op_kind` — five validation passes: `OpConsensus key | OpVoting key | OpAnonymous key | OpManager src | OpNoop`
-- `conflict_state` — four-field record `{ consensus_seen; voting_seen; anonymous_seen; manager_seen }`
-- `apply_state` — four-field record `{ applied_consensus; applied_voting; applied_anonymous; applied_managers }`
-- `validate_error` — `ConsensusConflict key | VotingConflict key | AnonymousConflict key | ManagerConflict src`
+- `address = Z` — operation key / source address
+- `op_kind` — 9 constructors (plus OpNoop):
+  - `OpAttestation (slot round power : Z) (sig_ok : bool)`
+  - `OpProposals (delegate power : Z) (period_ok sig_ok : bool)`
+  - `OpBallot (delegate yay nay pass : Z) (period_ok sig_ok : bool)`
+  - `OpNonceRevelation (level tip revealer : Z) (window_ok hash_ok sig_ok : bool)`
+  - `OpActivation (account amount : Z)`
+  - `OpDoubleEvidence (accused accuser slash reward : Z) (valid : bool)`
+  - `OpTransaction (src dst amount fee gas_limit ctr : Z) (sig_ok : bool)`
+  - `OpDelegation (src new_delegate fee gas_limit ctr : Z) (sig_ok : bool)`
+  - `OpOrigination (src new_contract init_balance fee gas_limit ctr : Z) (sig_ok : bool)`
+  - `OpNoop`
+- `context` — 8-field record (persistent blockchain state):
+  - `balances`, `counters`, `attesting_power`, `vote_yay`, `vote_nay`, `vote_pass`,
+    `allocated`, `delegates`
+- `conflict_state` — 8-field record (per-block transient):
+  - `consensus_seen`, `proposals_seen`, `ballots_seen`, `nonces_seen`,
+    `activation_seen`, `denounced_seen`, `manager_seen`, `block_gas`
+- `validate_error` — 24 constructors
 - `vres A = sum validate_error A`
 
 **Functions**
-- `validate_op cs op : vres conflict_state` — check op against its pass's seen list
-- `apply_op st op : option apply_state` — apply op; fails if key/source already applied
-- `validate_all cs ops : vres conflict_state` — fold validate_op over list
-- `apply_all st ops : option apply_state` — fold apply_op over list
-- `extract_consensus/voting/anonymous/managers ops` — extract keys per pass
+- `lookup_z : (Z*Z) list -> Z -> Z` — association-list lookup (0 default)
+- `update_z : (Z*Z) list -> Z -> Z -> (Z*Z) list` — association-list update
+- `in_listb : Z -> Z list -> bool` — membership test
+- `slotround_eqb : (Z*Z) -> (Z*Z) -> bool` — pair equality
+- `validate_op ctx cs op : vres conflict_state` — reads ctx, reads/writes cs
+- `apply_op ctx op : option context` — reads/writes ctx, never touches cs
+- `validate_all / apply_all` — fold over lists
+- `co_valid / safe_to_apply` — list-level predicates
 
-**Predicates**
-- `co_valid ops` — exists cs, validate_all empty_cs ops = inr cs
-- `safe_to_apply ops` — exists st, apply_all empty_as ops = Some st
-
-**Helper lemmas** (one set per pass + consensus/voting/anonymous)
-- `existsb_zeqb_true/false` — membership ↔ existsb (Z.eqb)
-- `validate_op_X_ok` (X = consensus, voting, anonymous, manager) — success gives disjointness + extension
-- `apply_op_X_ok` — success gives disjointness + field equations
+**Helper lemmas** (per op kind)
+- `validate_op_X_ok` (9 op kinds) — disjointness + field equations on success
+- `existsb_*_true/false` — membership ↔ existsb for three key types
 
 ### ValidationProofs.v
-Main soundness proof.
+Single-op soundness proof, context-lifting machinery, and sequence soundness.
 
-- `validate_all_consensus_ok` — validate success → NoDup consensus keys ∧ disjoint from seen
-- `validate_all_voting_ok` — validate success → NoDup voting keys ∧ disjoint from seen
-- `validate_all_anonymous_ok` — validate success → NoDup anonymous keys ∧ disjoint from seen
-- `validate_all_managers_ok` — validate success → NoDup manager sources ∧ disjoint from seen
-- `apply_all_nodups_ok` — NoDup + disjoint for all 4 passes → apply succeeds
-- `soundness` — `co_valid ops → safe_to_apply ops`
-- `validate_all_prefix_ok` — prefix of validating concat validates
-- `soundness_prefix` — prefix of co-valid is safe to apply
+- `validate_apply_step_agree` — 10-branch proof (9 op kinds + OpNoop):
+  non-manager ops: `cbn [apply_op]; eexists; reflexivity` (apply_op is total);
+  manager ops: `cbn [validate_op] in H`, destruct each gate with `eqn:`,
+  `cbn [apply_op]`, rewrite captured eqns, `eexists; reflexivity`
+- `validate_all_cons_inr` — helper: if cons list validates, head op validates
+- `soundness_step` — first op of a co_valid list is safe to apply (proved)
+- `validate_all_prefix` — prefix of validating concat validates (proved)
+- `validate_all_split` — both halves of a validated concat validate (proved)
+- `apply_op_ctx_cond` — 4 monotonicity/freshness conditions after `apply_op ctx op = Some ctx1`:
+  allocated monotone; counters/balances preserved for non-manager-seen; freshness preserved
+- `ctx_conds_cs_mono` — if 4 conditions hold for `(ctx,cs)` and cs ⊆ cs', still hold for `(ctx,cs')`
+- `validate_all_ctx_lift` — validate_all lifts across evolved ctx given 4 conditions
+- `soundness` — `co_valid ctx cs ops → safe_to_apply ctx ops` (proved)
+- `soundness_prefix` — prefix of co-valid is safe to apply (proved)
 
-**Key proof technique**: avoids `simpl` which normalises `Z.eqb` to `Zeq_bool`; uses
-`cbn [validate_all]` + `rewrite Hop` on `validate_op` result.  Each `validate_all_X_ok`
-lemma handles 5 op cases; the "own pass" case builds `NoDup`; "other pass" cases
-transfer field equalities from `validate_op_X_ok`.
+**Key proof technique**: `cbn [validate_op] in H` / `cbn [apply_op]` (controlled
+delta-reduction; avoids `Z.eqb → Zeq_bool` normalisation from `unfold`).
+For manager ops, `destruct (expr) eqn:He; [discriminate|]` captures each boolean
+gate in a named hypothesis for later `rewrite` into the apply_op goal.
+For `apply_op_ctx_cond`: use `validate_op_X_ok` lemmas; `cbn [field]` not `simpl`;
+keep `Hnc : ~ In` before destruct-eqn; assert boolean form of Hb without pre-converting.
 
 ### ValidationSemantics.v
-Semantic characterisation theorems.
+Semantic characterisation theorems for all 9 op kinds.
 
-- `validate_op_X_conflict_iff` (4×) — conflict iff key already in X_seen
-- `validate_op_noop_ok` — OpNoop always validates
-- `validate_op_X_extends` (4×) — success extends X_seen by prepending key
-- `apply_op_X_conflict_iff` (4×) — apply fails iff key already in applied_X
-- `apply_op_noop_ok` — OpNoop always applies
+**Conflict iff** (7 keyed op kinds):
+- `validate_op_attestation_conflict_iff` — ConsensusConflict ↔ (slot,round) ∈ consensus_seen
+- `validate_op_proposals_conflict_iff` — ProposalsConflict ↔ delegate ∈ proposals_seen
+- `validate_op_ballot_conflict_iff` — BallotConflict ↔ delegate ∈ ballots_seen
+- `validate_op_nonce_conflict_iff` — NonceConflict ↔ level ∈ nonces_seen
+- `validate_op_activation_conflict_iff` — ActivationConflict ↔ account ∈ activation_seen
+- `validate_op_evidence_conflict_iff` — EvidenceConflict ↔ accused ∈ denounced_seen
+- `validate_op_transaction_conflict_iff` — ManagerConflict ↔ src ∈ manager_seen
+  (shared by OpDelegation and OpOrigination too)
+
+**Accounting theorems**:
+- `validate_op_delegation_fee` — on success, balances[src] = old − fee
+- `validate_op_delegation_counter` — on success, counters[src] = old + 1
+- `validate_op_delegation_gas` — on success, block_gas = old − gas_limit
+- `validate_op_transaction_gas` — on success, block_gas = old − gas_limit
+- `validate_op_attestation_power` — on success, attesting_power = old + power
+- `validate_op_ballot_tally` — on success, vote_yay/nay/pass updated by (yay, nay, pass)
+- `validate_op_nonce_tip` — on success, balances[revealer] = old + tip
+- `validate_op_evidence_accounting` — on success, accused balance reduced (Z.max 0 (bal−slash))
+
+**Structural**:
 - `validate_all_nil`, `apply_all_nil`, `co_valid_nil`, `safe_to_apply_nil`
 - `validate_all_suffix_ok` — suffix of validating concat validates from intermediate state
 
-### ValidationManagerOp.v
-Fee-payment soundness for manager operations.
-
-**New types**
-- `manager_account` — `{ ma_counter : Z; ma_balance : Z }` (mutez)
-- `block_gas` — `{ bg_remaining : Z }` (gas units remaining in block)
-- `manager_op` — `{ mo_src; mo_counter; mo_fee; mo_gas_limit }` (fee-payment fields)
-- `wf_account`, `wf_gas` — well-formedness predicates (non-negativity)
-
-**Precondition**
-- `validate_manager_pre acc op gas` — the three checks validate.ml performs:
-  counter correctness (`op.counter = acc.counter + 1`),
-  balance sufficiency (`0 ≤ fee ≤ balance`),
-  gas announcement (`0 ≤ gas_limit ≤ gas_remaining`)
-
-**Functions (total)**
-- `apply_manager_fee acc op` — deducts fee, increments counter; never fails
-- `consume_gas gas op` — subtracts gas_limit from block budget; never fails
-- `apply_manager_fees acc gas ops` — batch: threads state through a list
-
-**Theorems**
-- `validate_manager_fee_ok` — single-op: precondition → wf after fee payment
-- `validate_manager_batch_fee_ok` — batch: sequential precondition → all wf
-- `apply_manager_fees_counter` — after n ops, counter = initial + n
-- `validate_op_and_fee_ok` — conflict check + precondition → wf fee + seen updated
-
-**Relationship to conflict model**: imports `ValidationTypes`; shares only the
-source address (`mo_src` = conflict key).  The conflict check and the fee-payment
-check are proved separately and combined in `validate_op_and_fee_ok`.
-
-### ValidationVotingOp.v
-Voting-operation precondition soundness.
-
-**Types**
-- `period_kind` — `Proposal | Exploration | Cooldown | Promotion | Adoption`
-- `voting_op` — `VotingProposals | VotingBallot`
-- `voting_tally` — `{ proposal_rolls : Z; ballot_rolls : Z }`
-- `wf_tally` — both counts non-negative
-
-**Precondition**
-- `validate_voting_pre period power op` — two checks:
-  power > 0 (delegate has positive rolls), period matches op kind
-  (Proposals→Proposal, Ballot→Exploration∨Promotion)
-
-**Function (total)**
-- `apply_voting_op power t op` — adds `power` to the appropriate tally; never fails
-
-**Theorems**
-- `validate_voting_ok` — precondition → wf tally + tally increased by exactly `power`
-- `validate_voting_batch_ok` — batch: sequential preconditions → all tallies wf
-- `apply_voting_batch_monotone` — batch: both tallies are non-decreasing
-- `validate_op_and_voting_ok` — conflict check + voting precondition → wf tally + voting_seen updated
-
-**Zero axioms** — all theorems closed under the global context.
-
-### ValidationAnonymousOp.v
-Nonce-revelation precondition soundness.
-
-**Declared parameters** (abstract; concrete in protocol)
-- `nonce_to_hash : nonce -> nonce_hash` — hash function
-- `revelation_tip : Z` — tip paid to revealer (positive by `revelation_tip_pos`)
-
-**Types**
-- `revelation_window` — `{ window_open : cycle; window_close : cycle }`
-- `seed_entry` — `{ committed_hash : nonce_hash; already_revealed : bool }`
-- `revealer_account` — `{ rev_balance : Z }`
-- `wf_rev_account` — balance non-negative
-
-**Precondition**
-- `validate_anonymous_pre w entry n_cycle n` — three checks:
-  cycle in window (`window_open ≤ n_cycle < window_close`),
-  nonce matches committed hash, not already revealed
-
-**Functions (total)**
-- `apply_revelation acc` — credits `revelation_tip` to `rev_balance`; never fails
-- `mark_revealed entry` — marks seed entry as revealed
-
-**Theorems**
-- `validate_anonymous_ok` — precondition → wf account + balance += tip + entry marked
-- `validate_anonymous_batch_ok` — batch: all preconditions → final account wf
-- `apply_revelations_monotone` — batch: balance never decreases
-- `validate_op_and_revelation_ok` — conflict check + revelation precondition → wf balance + anonymous_seen updated
-
-**Three abstract parameters** — `nonce_to_hash`, `revelation_tip`, `revelation_tip_pos`.
-
 ### ValidationConsistency.v
-Inhabited witness + ground-term examples + Print Assumptions audit.
+Inhabited witnesses + ground-term examples + Print Assumptions audit.
 
-- `spec_is_inhabited` — proves `co_valid []` (non-vacuous)
-- 13 ground examples checked by `reflexivity` (covering all 4 passes)
-- `Print Assumptions` on 7 key theorems — all "Closed under the global context"
+- `empty_context` / `empty_cs` — all-zero/empty context and conflict_state
+- `w_mgr` — context with one allocated account (addr=1, bal=100, ctr=0)
+- `w_two` — context with two allocated accounts for multi-op sequencing
+- Ground-term examples for all 9 op kinds (success + at least one failure case each)
+- `ex_two_managers_seq` — chains OpTransaction + OpDelegation; checks exact balances
+- `Print Assumptions` on all key theorems — "Closed under the global context"
 
 ### ValidationExtraction.v
 Extraction directives to OCaml.
 
 - `Z` / `positive` / `N` / `nat` → `int`
-- `Z.add/sub/mul/opp/eqb/ltb/leb/compare/succ/pred` → OCaml arithmetic
+- `Z.add/sub/mul/opp/eqb/ltb/leb/compare/succ/pred/max` → OCaml arithmetic
 - `negb/andb/orb` → `not/(&&)/(||)`
 - `List.fold_right` → argument-order swap
 - `sum` → `vres_result` with constructors `VErr` / `VOk`
@@ -192,67 +148,75 @@ Extraction directives to OCaml.
 ### BinInt.ml (hand-written)
 Provides `open BinInt` environment expected by extracted code:
 - `type ('a,'b) vres_result = VErr of 'a | VOk of 'b`
-- `module Z` with `eqb : int -> int -> bool`
+- `module Z` with `eqb`, `leb`, `ltb`, `sub`, `add`, `max`
 - `existsb = List.exists`
+
+### Datatypes.ml (hand-written)
+Empty shim for `open Datatypes` emitted by Rocq 9 extraction with `ExtrOcamlBasic`.
 
 ### ValidationTypes.ml / ValidationTypes.mli (auto-generated)
 Generated by `opam exec --switch rocq -- make`.  Do not edit.
-Now exposes 4-field `conflict_state` and `apply_state` records,
-4-constructor `validate_error`, and 5-constructor `op_kind`.
+Exposes `context` (8-field) and `conflict_state` (8-field) records,
+24-constructor `validate_error`, 9+1-constructor `op_kind`, and all functions/helpers.
 
 ### dune
 Two libraries:
-- `validation_shims` — `BinInt` only
+- `validation_shims` — `BinInt`, `Datatypes`
 - `validation_model` — `ValidationTypes`, depends on `validation_shims`
 
 ## QCheck PBT (`test/`)
 
 ### test_validation_model.ml
-Standalone (no protocol runtime):
+Standalone (no protocol runtime), 16 tests:
 - PBT1 soundness (2000 iterations)
-- PBT2 consensus conflict (1000 iterations)
-- PBT3 voting conflict (1000 iterations)
-- PBT4 anonymous conflict (1000 iterations)
-- PBT5 manager conflict (1000 iterations)
-- PBT6 prefix soundness (1000 iterations)
+- PBT1b soundness non-vacuous via `make_co_valid` (500 iterations)
+- PBT2 attestation conflict — ConsensusConflict (1000 iterations)
+- PBT3 proposals conflict — ProposalsConflict (1000 iterations)
+- PBT4 ballot conflict — BallotConflict (1000 iterations)
+- PBT5 nonce conflict — NonceConflict (1000 iterations)
+- PBT6 activation conflict — ActivationConflict (1000 iterations)
+- PBT7 evidence conflict — EvidenceConflict (1000 iterations)
+- PBT8 transaction conflict — ManagerConflict (1000 iterations)
+- PBT9 prefix soundness (1000 iterations)
+- PBT10 delegation fee deducted (2000 iterations)
+- PBT11 delegation counter incremented (2000 iterations)
+- PBT12 delegation gas consumed (2000 iterations)
+- PBT13 transaction gas consumed (2000 iterations)
+- PBT14 attestation power accumulated (2000 iterations)
+- PBT15 nonce tip credited (2000 iterations)
 
-## Integration conformance test
+## Integration conformance tests (`test/integration/`)
 
-### test/integration/test_validation_conformance.ml
-- C1: distinct manager sources — both validate successfully
-- C2: same manager source — second op fails with `Manager_restriction`
-- C3: prefix soundness — prefix of co-valid list validates
-- C4: duplicate consensus key — second attestation fails with `Conflicting_consensus_operation`
-- C5: duplicate voting key — second proposals fails with `Conflicting_proposals`
-- C6: duplicate anonymous key — duplicate nonce revelation fails with `Conflicting_nonce_revelation`
-- C7: counter in the past — fails with `Counter_in_the_past`
-- C8: fee > balance — fails with `Balance_too_low`
-- C9: valid op — fee deducted from balance
-- C10: content failure — fee still deducted (unconditional)
-- C11: gas_limit > block budget — fails with `Block_quota_exceeded`
-- C12: ballot in Proposal period — fails with `Wrong_voting_period_kind`
-- C13: proposals from non-delegate — fails with `Proposals_from_unregistered_delegate`
-- C14: nonce too early — fails with `Too_early_revelation`
-- C15: valid revelation — baker balance increases (tip credited)
+### test_validation_conformance.ml
+C1–C15 link the model to the running protocol (see STATUS.md for full table).
 
 ## Key design decisions
 
 1. **`address = Z`** — protocol uses typed keys (`Slot.t`, `Public_key_hash.t`, etc.);
-   for the model, any linear order suffices; `Z` provides `Z.eqb` directly and is
-   standard in Rocq stdlib.
+   for the model, any linear order suffices; `Z` provides `Z.eqb` directly.
 
-2. **4-field `conflict_state` and `apply_state`** — mirrors the four conflict passes
-   in `validate.ml`: consensus, voting, anonymous, manager.  Each pass tracks its
-   own seen/applied set independently.
+2. **Boolean flags for preconditions** — `sig_ok`, `period_ok`, `window_ok`, `hash_ok`
+   encode per-operation validity predicates as boolean arguments.  This keeps the model
+   parametric: `validate_op` is total and does not depend on concrete signature schemes
+   or period tables.
 
-3. **`vres` instead of `result`** — Rocq's `sum` extracts to OCaml's `result` with
+3. **ctx/cs split** — `context` (8-field, persistent) and `conflict_state` (8-field,
+   per-block transient) mirror the real protocol architecture.  `validate_op` reads
+   ctx immutably and threads cs; `apply_op` reads/writes ctx and never touches cs.
+   `validate_apply_step_agree` is a genuine cross-function agreement proof.
+
+4. **`Z.max 0 (balance − slash)` for slashing** — double-evidence slashing cannot
+   produce negative balances; the `Z.max` guard models the protocol's floor at zero.
+   Requires `Extract Constant Z.max => "max"` in extraction.
+
+5. **Allocation check for origination** — `OpOrigination` checks that the new contract
+   address (`new_contract`) is not already in `allocated`; on success it adds it.  This
+   models the protocol's contract-uniqueness invariant.
+
+6. **`vres` instead of `result`** — Rocq's `sum` extracts to OCaml's `result` with
    constructor order mismatch (`inl → Error`, `inr → Ok`).  A custom `vres_result`
    avoids this.
 
-4. **4 separate `validate_all_X_ok` lemmas** — one per pass, rather than one combined
-   lemma, keeps each proof readable while avoiding duplication through symmetry.
-   `apply_all_nodups_ok` takes 8 hypotheses (NoDup + disjoint for each pass).
-
-5. **No `simpl` on validate_op internals** — `simpl` normalises `Z.eqb` to `Zeq_bool`
-   which breaks `rewrite`-based proofs.  `cbn [validate_all]` + explicit `rewrite` on
-   `validate_op` result is used instead.
+7. **No `simpl` on validate_op internals** — `simpl` / `unfold` normalise `Z.eqb` to
+   `Zeq_bool` in Rocq 9, breaking `rewrite`-based proofs.  `cbn [validate_op]` is
+   used instead.

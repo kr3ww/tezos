@@ -1,8 +1,17 @@
-(** ValidationAnonymousOp — Application soundness for anonymous operations.
+(** ValidationAnonymousOp — SUPERSEDED.
 
-    This theory formalises the per-operation checks that [validate.ml]
+    Anonymous op preconditions (revelation window, hash match) have been
+    merged into the main model in ValidationTypes.v.  Excluded from _CoqProject.
+
+    The 3 declared Parameters (nonce_to_hash, revelation_tip, revelation_tip_pos)
+    are no longer needed: window_ok and hash_ok are boolean flags in op_kind,
+    making the spec fully parametric without open axioms.
+
+    Original content below (no longer compiled):
+
+    This theory formalised the per-operation checks that [validate.ml]
     performs for anonymous operations (specifically nonce revelations), and
-    proves that recording a revelation always succeeds when those checks pass.
+    proved that recording a revelation always succeeds when those checks pass.
 
     [validate.ml] checks two preconditions for every nonce revelation:
 

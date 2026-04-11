@@ -1,81 +1,141 @@
 open BinInt
+open Datatypes
 open List
 
 type address = int
 
+val lookup_z : (address * int) list -> address -> int
+
+val update_z : (address * int) list -> address -> int -> (address * int) list
+
+val in_listb : int -> int list -> bool
+
+val slotround_eqb : (int * int) -> (int * int) -> bool
+
 type op_kind =
-| OpConsensus of address
-| OpVoting of address
-| OpAnonymous of address
-| OpManager of address
+| OpAttestation of int * int * int * bool
+| OpProposals of int * int * bool * bool
+| OpBallot of int * int * int * int * bool * bool
+| OpNonceRevelation of int * int * int * bool * bool * bool
+| OpActivation of int * int
+| OpDoubleEvidence of int * int * int * int * bool
+| OpTransaction of int * int * int * int * int * int * bool
+| OpDelegation of int * int * int * int * int * bool
+| OpOrigination of int * int * int * int * int * int * bool
 | OpNoop
 
 val op_kind_rect :
-  (address -> 'a1) -> (address -> 'a1) -> (address -> 'a1) -> (address ->
-  'a1) -> 'a1 -> op_kind -> 'a1
+  (int -> int -> int -> bool -> 'a1) -> (int -> int -> bool -> bool -> 'a1)
+  -> (int -> int -> int -> int -> bool -> bool -> 'a1) -> (int -> int -> int
+  -> bool -> bool -> bool -> 'a1) -> (int -> int -> 'a1) -> (int -> int ->
+  int -> int -> bool -> 'a1) -> (int -> int -> int -> int -> int -> int ->
+  bool -> 'a1) -> (int -> int -> int -> int -> int -> bool -> 'a1) -> (int ->
+  int -> int -> int -> int -> int -> bool -> 'a1) -> 'a1 -> op_kind -> 'a1
 
 val op_kind_rec :
-  (address -> 'a1) -> (address -> 'a1) -> (address -> 'a1) -> (address ->
-  'a1) -> 'a1 -> op_kind -> 'a1
+  (int -> int -> int -> bool -> 'a1) -> (int -> int -> bool -> bool -> 'a1)
+  -> (int -> int -> int -> int -> bool -> bool -> 'a1) -> (int -> int -> int
+  -> bool -> bool -> bool -> 'a1) -> (int -> int -> 'a1) -> (int -> int ->
+  int -> int -> bool -> 'a1) -> (int -> int -> int -> int -> int -> int ->
+  bool -> 'a1) -> (int -> int -> int -> int -> int -> bool -> 'a1) -> (int ->
+  int -> int -> int -> int -> int -> bool -> 'a1) -> 'a1 -> op_kind -> 'a1
 
-type conflict_state = { consensus_seen : address list;
-                        voting_seen : address list;
-                        anonymous_seen : address list;
-                        manager_seen : address list }
+type context = { balances : (address * int) list;
+                 counters : (address * int) list; attesting_power : int;
+                 vote_yay : int; vote_nay : int; vote_pass : int;
+                 allocated : int list; delegates : (address * int) list }
 
-val consensus_seen : conflict_state -> address list
+val balances : context -> (address * int) list
 
-val voting_seen : conflict_state -> address list
+val counters : context -> (address * int) list
 
-val anonymous_seen : conflict_state -> address list
+val attesting_power : context -> int
 
-val manager_seen : conflict_state -> address list
+val vote_yay : context -> int
+
+val vote_nay : context -> int
+
+val vote_pass : context -> int
+
+val allocated : context -> int list
+
+val delegates : context -> (address * int) list
+
+type conflict_state = { consensus_seen : (int * int) list;
+                        proposals_seen : int list; ballots_seen : int list;
+                        nonces_seen : int list; activation_seen : int list;
+                        denounced_seen : int list; manager_seen : int list;
+                        block_gas : int }
+
+val consensus_seen : conflict_state -> (int * int) list
+
+val proposals_seen : conflict_state -> int list
+
+val ballots_seen : conflict_state -> int list
+
+val nonces_seen : conflict_state -> int list
+
+val activation_seen : conflict_state -> int list
+
+val denounced_seen : conflict_state -> int list
+
+val manager_seen : conflict_state -> int list
+
+val block_gas : conflict_state -> int
+
+val empty_context : context
 
 val empty_cs : conflict_state
 
-type apply_state = { applied_consensus : address list;
-                     applied_voting : address list;
-                     applied_anonymous : address list;
-                     applied_managers : address list }
-
-val applied_consensus : apply_state -> address list
-
-val applied_voting : apply_state -> address list
-
-val applied_anonymous : apply_state -> address list
-
-val applied_managers : apply_state -> address list
-
-val empty_as : apply_state
-
 type validate_error =
-| ConsensusConflict of address
-| VotingConflict of address
-| AnonymousConflict of address
-| ManagerConflict of address
+| ConsensusConflict of int
+| ConsensusBadSignature of int
+| ConsensusNoPower of int
+| ProposalsConflict of int
+| ProposalsWrongPeriod of int
+| ProposalsNoPower of int
+| ProposalsBadSignature of int
+| BallotConflict of int
+| BallotWrongPeriod of int
+| BallotBadSignature of int
+| NonceConflict of int
+| NonceWindowClosed of int
+| NonceHashMismatch of int
+| NonceBadSignature of int
+| ActivationConflict of int
+| EvidenceConflict of int
+| EvidenceInvalid of int
+| ManagerConflict of int
+| ManagerNotAllocated of int
+| ManagerBadSignature of int
+| ManagerCounterMismatch of int
+| ManagerBalanceTooLow of int
+| ManagerGasExceeded of int
+| OriginationConflict of int
 
 val validate_error_rect :
-  (address -> 'a1) -> (address -> 'a1) -> (address -> 'a1) -> (address ->
-  'a1) -> validate_error -> 'a1
+  (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int ->
+  'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) ->
+  (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int ->
+  'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) ->
+  (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int ->
+  'a1) -> (int -> 'a1) -> validate_error -> 'a1
 
 val validate_error_rec :
-  (address -> 'a1) -> (address -> 'a1) -> (address -> 'a1) -> (address ->
-  'a1) -> validate_error -> 'a1
+  (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int ->
+  'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) ->
+  (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int ->
+  'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) ->
+  (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int -> 'a1) -> (int ->
+  'a1) -> (int -> 'a1) -> validate_error -> 'a1
 
 type 'a vres = (validate_error, 'a) vres_result
 
-val validate_op : conflict_state -> op_kind -> conflict_state vres
+val validate_op : context -> conflict_state -> op_kind -> conflict_state vres
 
-val apply_op : apply_state -> op_kind -> apply_state option
+val apply_op : context -> op_kind -> context option
 
-val validate_all : conflict_state -> op_kind list -> conflict_state vres
+val validate_all :
+  context -> conflict_state -> op_kind list -> conflict_state vres
 
-val apply_all : apply_state -> op_kind list -> apply_state option
-
-val extract_consensus : op_kind list -> address list
-
-val extract_voting : op_kind list -> address list
-
-val extract_anonymous : op_kind list -> address list
-
-val extract_managers : op_kind list -> address list
+val apply_all : context -> op_kind list -> context option

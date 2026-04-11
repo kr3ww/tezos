@@ -1,9 +1,10 @@
-; Shim module required by Rocq-extracted ValidationTypes.
-; ValidationTypes.ml emits [open BinInt] and [open List].
-; BinInt.ml is a hand-written shim providing vres_result, Z.eqb, and existsb.
+; Shim modules required by Rocq-extracted ValidationTypes.
+; ValidationTypes.ml emits [open BinInt], [open Datatypes], and [open List].
+; BinInt.ml provides vres_result, Z arithmetic/comparison ops, and existsb.
+; Datatypes.ml is an empty shim (all Rocq Datatypes map to native OCaml).
 (library
  (name validation_shims)
- (modules BinInt)
+ (modules BinInt Datatypes)
  (wrapped false))
 
 ; Rocq-extracted validation model.

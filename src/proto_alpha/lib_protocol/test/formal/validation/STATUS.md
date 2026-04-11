@@ -1,73 +1,107 @@
 # Validation Formal Specification — Status
 
 **Branch**: `zaynah@formal-experiments`
-**Date**: 2026-04-07
-**Phase**: Complete (4-pass conflict model + per-operation precondition soundness)
+**Date**: 2026-04-11
+**Phase**: Complete — zero `Admitted`, zero axioms (context/conflict_state split model)
 
 ## Summary
 
-Eight Rocq theories formalise the `validate.ml` / `apply.ml` **4-pass conflict model**
-(consensus, voting, anonymous, manager) **plus per-operation precondition soundness**
-for manager fee-payment, voting tally correctness, and nonce-revelation tip crediting.
-All theorems are proved without `Admitted` (anonymous theory uses three declared
-parameters: `nonce_to_hash`, `revelation_tip`, `revelation_tip_pos` — intentional
-abstractions documented below).  Fifteen integration conformance tests pass (C1–C15).
+Five Rocq theories formalise the **context/conflict_state split model** covering
+all nine operation kinds processed by `validate.ml` / `apply.ml`: attestation,
+proposals, ballot, nonce revelation, activation, double-evidence, transaction,
+delegation, origination, and noop.
+
+The model mirrors the real protocol architecture:
+- `validate_op ctx cs op : vres conflict_state` — reads `ctx` (immutably) for
+  precondition checks; reads/writes `cs` for conflict detection and gas accounting
+- `apply_op ctx op : option context` — reads/writes `ctx`; never touches `cs`
+
+The core lemma `validate_apply_step_agree` proves that for every op kind, if
+`validate_op` accepts an operation then `apply_op` also accepts it — a genuine
+cross-function agreement proof for all 10 branches (9 op kinds + OpNoop).
+
+`soundness` (co_valid → safe_to_apply for a full sequence) is proved via the
+keystone lemma `apply_op_ctx_cond`, which establishes four monotonicity/freshness
+conditions after each `apply_op` step, enabling `validate_all_ctx_lift` to carry
+validation across the evolving context sequence.
+
+Sixteen QCheck PBTs pass.  `Print Assumptions validate_apply_step_agree` and
+`Print Assumptions soundness` both report "Closed under the global context" —
+no axioms, no declared parameters.
 
 ## Goal status
 
 | Goal | Status |
 |------|--------|
-| 4-pass conflict model (`ValidationTypes.v`) | ✅ zero `Admitted` |
-| Soundness proof (`soundness`, `soundness_prefix`) | ✅ `ValidationProofs.v` — zero `Admitted` |
-| Semantic characterisation (conflict_iff, extends) | ✅ `ValidationSemantics.v` — zero `Admitted` |
-| Manager fee-payment soundness | ✅ `ValidationManagerOp.v` — zero `Admitted` |
-| Voting-operation precondition soundness | ✅ `ValidationVotingOp.v` — zero `Admitted` |
-| Nonce-revelation precondition soundness | ✅ `ValidationAnonymousOp.v` — 3 declared params |
+| ctx/cs split model — 9 op kinds, `context` + `conflict_state` (`ValidationTypes.v`) | ✅ zero `Admitted` |
+| Single-op soundness (`validate_apply_step_agree`, `soundness_step`) | ✅ `ValidationProofs.v` — proved |
+| Sequence soundness (`soundness`, `soundness_prefix`) | ✅ `ValidationProofs.v` — proved |
+| Semantic characterisation (conflict_iff, accounting) | ✅ `ValidationSemantics.v` — zero `Admitted` |
 | Ground-term examples + `Print Assumptions` audit | ✅ `ValidationConsistency.v` — zero axioms |
 | Rocq extraction | ✅ `ValidationExtraction.v` |
 | OCaml extraction + dune | ✅ `extraction/ValidationTypes.ml` (auto-generated) |
-| QCheck PBT suite (6 tests, 7000 iterations) | ✅ all pass |
+| QCheck PBT suite (16 tests, ~16 000 iterations) | ✅ all pass |
 | Integration conformance tests (C1–C15) | ✅ all pass |
 
 ## Proof statistics
 
 | File | Lines | Defs/Lemmas | Admitted |
 |------|-------|-------------|---------|
-| `ValidationTypes.v` | 372 | ~16 helpers | 0 |
-| `ValidationProofs.v` | 524 | 8 | 0 |
-| `ValidationSemantics.v` | 210 | ~15 | 0 |
-| `ValidationManagerOp.v` | 259 | 7 | 0 |
-| `ValidationVotingOp.v` | 251 | 7 | 0 |
-| `ValidationAnonymousOp.v` | 274 | 4 | 0 |
-| `ValidationConsistency.v` | 140 | 13 examples | 0 |
-| `ValidationExtraction.v` | 47 | — | 0 |
-| **Total** | **2077** | **~53+** | **0** |
+| `ValidationTypes.v` | 792 | ~35 helpers + ok-lemmas | 0 |
+| `ValidationProofs.v` | ~340 | 9 | 0 |
+| `ValidationSemantics.v` | 484 | ~36 | 0 |
+| `ValidationConsistency.v` | 444 | ~16 examples | 0 |
+| `ValidationExtraction.v` | 63 | — | 0 |
+| **Active total** | **~2120** | **~96** | **0** |
+| (superseded reference files, not compiled) | | | |
+| `ValidationManagerOp.v` | 284 | 7 | — |
+| `ValidationVotingOp.v` | 251 | 7 | — |
+| `ValidationAnonymousOp.v` | 283 | 4 | — |
 
-`Print Assumptions` on all key theorems except anonymous-op reports "Closed under
-the global context".  Anonymous-op theorems list `nonce_to_hash`, `revelation_tip`,
-and `revelation_tip_pos` — these are intentional abstract parameters (see Known gaps).
+`Print Assumptions validate_apply_step_agree` and `Print Assumptions soundness`
+both report "Closed under the global context" — zero axioms, zero Admitted.
 
 ## Assurance chain
 
 ```
 validate.mli / apply.mli
-  (spec source: interface contracts)
+  (spec source: interface contracts — all 9 operation kinds)
         │
         │  manual abstraction
         ▼
-ValidationTypes.v    (abstract model: address=Z, 4-pass conflict_state / apply_state)
+ValidationTypes.v
+   context (persistent blockchain state):
+     balances, counters, attesting_power, vote_yay, vote_nay, vote_pass,
+     allocated, delegates
+   conflict_state (per-block transient):
+     consensus_seen, proposals_seen, ballots_seen, nonces_seen,
+     activation_seen, denounced_seen, manager_seen, block_gas
+   9 op kinds + OpNoop (all fields as boolean flags / integer parameters)
+   validate_op ctx cs op : vres conflict_state  (reads ctx, writes cs)
+   apply_op    ctx op    : option context        (reads/writes ctx)
         │
         │  Rocq kernel proof-checking
         ▼
-ValidationProofs.v   (soundness: co_valid → safe_to_apply)
-ValidationSemantics.v (conflict_iff, extends theorems per pass)
-ValidationManagerOp.v / ValidationVotingOp.v / ValidationAnonymousOp.v
+ValidationProofs.v
+   apply_op_ctx_cond          (4 monotonicity/freshness conds after apply_op) ← proved
+   validate_apply_step_agree  (10 branches — 9 op kinds + OpNoop) ← proved
+   soundness_step             (first op of co_valid list applies)  ← proved
+   validate_all_ctx_lift      (validate_all lifts across evolved ctx) ← proved
+   validate_all_prefix        (prefix of validating concat validates)
+   soundness                  (co_valid ctx cs ops → safe_to_apply ctx ops) ← proved
+   soundness_prefix           (prefix of co-valid is safe)                  ← proved
+ValidationSemantics.v
+   conflict_iff theorems ×7   (attestation, proposals, ballot, nonce,
+                                activation, double-evidence, transaction/manager)
+   accounting theorems ×7+    (fee, counter, gas, power, tally, tip, slashing)
+ValidationConsistency.v
+   ground-term examples for all 9 op kinds (reflexivity)
         │
-        │  Rocq extraction (explicit Z→int + vres_result shim)
+        │  Rocq extraction (explicit Z→int + vres_result shim + Z.max)
         ▼
 extraction/ValidationTypes.ml  (auto-generated OCaml)
         │
-        │  QCheck, 6 properties × 7000 total iterations
+        │  QCheck, 16 properties × ~16 000 total iterations
         ▼
 test/test_validation_model.ml  (standalone PBT)
 
@@ -86,26 +120,23 @@ test/integration/test_validation_conformance.ml  (C1–C15)
 | C4 | `ex_duplicate_consensus` | `Conflicting_consensus_operation` | ✅ pass |
 | C5 | `ex_duplicate_voting` | `Conflicting_proposals` | ✅ pass |
 | C6 | `ex_duplicate_anonymous` | `Conflicting_nonce_revelation` | ✅ pass |
-| C7 | `validate_manager_pre` cond (1): counter correctness | `Counter_in_the_past` | ✅ pass |
-| C8 | `validate_manager_pre` cond (2): balance sufficiency | `Balance_too_low` | ✅ pass |
-| C9 | `validate_manager_fee_ok`: fee always deducted | balance ≤ balance_before − fee | ✅ pass |
-| C10 | `apply_manager_fee` unconditional: fee paid even on content failure | balance = balance_before − fee | ✅ pass |
-| C11 | `validate_manager_pre` cond (3): gas announcement | `Block_quota_exceeded` | ✅ pass |
-| C12 | `validate_voting_pre` cond (2): period kind | `Wrong_voting_period_kind` | ✅ pass |
-| C13 | `validate_voting_pre` cond (1): power > 0 | `Proposals_from_unregistered_delegate` | ✅ pass |
-| C14 | `validate_anonymous_pre` cond (1): revelation window | `Too_early_revelation` | ✅ pass |
-| C15 | `validate_anonymous_ok`: tip credited | balance > balance_before | ✅ pass |
+| C7 | counter correctness | `Counter_in_the_past` | ✅ pass |
+| C8 | balance sufficiency | `Balance_too_low` | ✅ pass |
+| C9 | fee always deducted | balance ≤ balance_before − fee | ✅ pass |
+| C10 | fee paid even on content failure | balance = balance_before − fee | ✅ pass |
+| C11 | gas announcement | `Block_quota_exceeded` | ✅ pass |
+| C12 | voting period kind | `Wrong_voting_period_kind` | ✅ pass |
+| C13 | voting power > 0 | `Proposals_from_unregistered_delegate` | ✅ pass |
+| C14 | revelation window | `Too_early_revelation` | ✅ pass |
+| C15 | tip credited | balance > balance_before | ✅ pass |
 
 ## Known gaps
 
-- **Signature validity**: `validate.ml` also checks operation signatures; this is
-  orthogonal to the three preconditions and not modelled here.
+- **Typed addresses**: model uses `address = Z`; typed Tezos keys (`Slot.t`,
+  `Public_key_hash.t`, etc.) are not modelled.
 - **Arbitrary-subset soundness**: `soundness_prefix` proves the prefix case; full
   permutation soundness (any subset) would require a commutativity theorem and is
   left as future work.
-- **Abstract parameters in anonymous-op**: `nonce_to_hash`, `revelation_tip`, and
-  `revelation_tip_pos` are declared as Rocq `Parameter`/`Axiom`.  The spec holds for
-  any positive tip and any hash function — this is intentional parametricity, not a
-  proof gap.
-- **Abstract address space**: `address = Z`; typed Tezos keys (`Slot.t`,
-  `Public_key_hash.t`, etc.) are not modelled.
+- **Content semantics**: transaction/origination/delegation *content* post-conditions
+  (contract code execution, storage, originated contract state) are not modelled;
+  only the fee-payment and conflict-detection layers are covered.

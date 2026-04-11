@@ -1,8 +1,13 @@
-(** ValidationVotingOp — Application soundness for voting operations.
+(** ValidationVotingOp — SUPERSEDED.
 
-    This theory formalises the per-operation checks that [validate.ml]
+    Voting preconditions (period kind, voting power > 0) have been merged
+    into the main model in ValidationTypes.v.  Excluded from _CoqProject.
+
+    Original content below (no longer compiled):
+
+    This theory formalised the per-operation checks that [validate.ml]
     performs for voting operations (proposals and ballot) beyond the
-    conflict restriction already captured in [ValidationTypes], and proves
+    conflict restriction already captured in [ValidationTypes], and proved
     that recording a vote always succeeds when those checks pass.
 
     [validate.ml] checks two preconditions for every voting operation:

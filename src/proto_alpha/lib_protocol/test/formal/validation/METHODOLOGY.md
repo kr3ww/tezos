@@ -2,28 +2,34 @@
 
 ## Goal
 
-Provide machine-checked assurance that the 4-pass conflict model of `validate.ml` /
-`apply.ml` is sound (conflict-free lists are safe to apply), and that each operation
-kind's preconditions guarantee the corresponding post-apply property
-(fee deducted, tally updated, revelation tip credited) when validation passes.
+Provide machine-checked assurance that the operation validation model of
+`validate.ml` / `apply.ml` is sound: for every op kind, if validation accepts
+an operation then apply also accepts it.  Per-kind postconditions for validation
+success are also characterised (fee deducted, counter incremented, gas consumed,
+attesting power accumulated, vote tally updated, nonce tip credited, slashing).
+
+The model covers all nine operation kinds: attestation, proposals, ballot, nonce
+revelation, activation, double evidence, transaction, delegation, origination.
 
 ## Assurance chain
 
 ```
 validate.mli / apply.mli
-  (spec source: interface contracts)
+  (spec source: interface contracts — all 9 operation kinds)
         ↓
 ValidationTypes.v
-  (abstract model: address, op_kind, 4-pass conflict_state / apply_state)
+  (abstract model: address = Z, 9-constructor op_kind,
+   context (8-field) + conflict_state (8-field) split architecture)
         ↓
 ValidationProofs.v
-  (soundness: co_valid → safe_to_apply)
+  (single-op: validate_apply_step_agree — proved for all 10 branches)
+  (sequence: soundness — proved via apply_op_ctx_cond + validate_all_ctx_lift)
         ↓
 ValidationSemantics.v
-  (semantic characterisation theorems — 4× per pass)
+  (semantic characterisation: conflict_iff × 7, accounting × 8+)
         ↓
 ValidationConsistency.v
-  (ground-term examples + Print Assumptions: zero axioms)
+  (ground-term examples for all 9 op kinds + Print Assumptions: zero axioms)
         ↓
 ValidationExtraction.v
   (Rocq → OCaml)
@@ -32,200 +38,213 @@ extraction/BinInt.ml + ValidationTypes.{ml,mli}
   (OCaml shim library: validation_model)
         ↓
 test/test_validation_model.ml
-  (QCheck PBT: 6 properties, 7000 iterations)
+  (QCheck PBT: 16 properties, ~16 000 iterations)
         ↓
 test/integration/test_validation_conformance.ml
-  (protocol conformance: C1–C6, all 4 conflict passes)
+  (protocol conformance: C1–C15)
 ```
 
-## Architecture: 6 layers
+## Architecture: 5 layers
 
-This spec formalises **five properties** of `validate.ml` / `apply.ml`:
+### Layer 1 — Types and single-operation model (ValidationTypes.v)
 
-### 1. Conflict-state restriction (ValidationTypes + ValidationProofs)
+#### context / conflict_state split
 
-Each operation kind carries a key that must be unique within its pass.
-`validate_op` rejects an operation whose key is already recorded in the
-corresponding seen list.  `apply_op` enforces the same constraint at
-application time.  The four passes are modelled symmetrically.
+The model mirrors the real protocol architecture where `validate.ml` and
+`apply.ml` operate on different state:
 
-For manager operations this is the **1M restriction** (one manager operation
-per source per block).
+```
+context (persistent blockchain state — 8 fields):
+  balances        : list (Z*Z)   (* address → mutez balance *)
+  counters        : list (Z*Z)   (* address → counter *)
+  attesting_power : Z            (* total attestation power this block *)
+  vote_yay        : Z            (* ballot yay tally *)
+  vote_nay        : Z            (* ballot nay tally *)
+  vote_pass       : Z            (* ballot pass tally *)
+  allocated       : list Z       (* set of allocated contract addresses *)
+  delegates       : list (Z*Z)   (* address → delegate address *)
 
-### 2. Conflict-free prefix implies safe application (ValidationProofs)
+conflict_state (per-block transient — 8 fields):
+  consensus_seen  : list (Z*Z)  (* (slot, round) pairs seen this block *)
+  proposals_seen  : list Z      (* proposal delegate addresses *)
+  ballots_seen    : list Z      (* ballot delegate addresses *)
+  nonces_seen     : list Z      (* nonce levels *)
+  activation_seen : list Z      (* activation account addresses *)
+  denounced_seen  : list Z      (* double-evidence accused addresses *)
+  manager_seen    : list Z      (* manager source addresses *)
+  block_gas       : Z           (* remaining gas budget *)
+```
 
-> `soundness_prefix : ∀ ops1 ops2, co_valid (ops1 ++ ops2) → safe_to_apply ops1`
+`validate_op ctx cs op : vres conflict_state` reads `ctx` immutably for
+precondition checks and reads/writes `cs` for conflict detection.
 
-Any prefix of a conflict-free operation list can be applied without failure.
+`apply_op ctx op : option context` reads/writes `ctx`; never touches `cs`.
 
-### 3. Fee-payment soundness for manager operations (ValidationManagerOp)
+#### Boolean-flag preconditions
 
-When a manager operation passes validation, fee payment **always succeeds**.
-This requires three per-operation preconditions to be modelled:
+Per-operation validity predicates (`sig_ok`, `period_ok`, `window_ok`, `hash_ok`)
+are encoded as boolean arguments rather than concrete functions.  This keeps the
+model parametric: `validate_op` is total and does not depend on concrete signature
+schemes, voting-period tables, or nonce-hash functions.  The conformance tests
+(C12–C15) verify that the corresponding protocol checks fire as expected.
 
-| Precondition | What validate.ml checks | Why fee payment needs it |
-|---|---|---|
-| Counter correctness | `op.counter = account.counter + 1` | Ensures the operation is not a replay |
-| Balance sufficiency | `0 ≤ op.fee ≤ account.balance` | Fee is deducted unconditionally at apply time; balance must not go negative |
-| Gas announcement | `0 ≤ op.gas_limit ≤ block.gas_remaining` | Block gas budget is consumed unconditionally; must not go negative |
+#### State transitions on success
 
-The main theorem is:
+Each op kind performs real transitions:
+- **OpAttestation**: add `(slot,round)` to `consensus_seen`; add `power` to `attesting_power`
+- **OpProposals**: add `delegate` to `proposals_seen`
+- **OpBallot**: add `delegate` to `ballots_seen`; add `(yay,nay,pass)` to vote tallies
+- **OpNonceRevelation**: add `level` to `nonces_seen`; credit `tip` to `balances[revealer]`
+- **OpActivation**: add `account` to `activation_seen`; credit `amount` to `balances[account]`
+- **OpDoubleEvidence**: add `accused` to `denounced_seen`; slash `balances[accused]` by
+  `Z.max 0 (balance − slash)`; credit `slash` to `balances[accuser]`
+- **OpTransaction / OpDelegation / OpOrigination**: add `src` to `manager_seen`;
+  deduct `fee` from `balances[src]`; increment `counters[src]`; consume `gas_limit` from
+  `block_gas`; transfer `amount` for transaction; add `new_contract` to `allocated` for
+  origination
 
-> `validate_manager_fee_ok : wf_account acc → wf_gas gas →`
-> `  validate_manager_pre acc op gas →`
-> `  wf_account (apply_manager_fee acc op) ∧`
-> `  (apply_manager_fee acc op).counter = acc.counter + 1 ∧`
-> `  wf_gas (consume_gas gas op)`
+### Layer 2 — Soundness proof (ValidationProofs.v)
 
-The batch extension `validate_manager_batch_fee_ok` lifts this to lists of
-manager operations, chaining counter increments and gas consumption.
+**Key lemma** (proved): `validate_apply_step_agree` proves that for every op kind,
+if `validate_op ctx cs op = inr cs'` then `∃ ctx', apply_op ctx op = Some ctx'`.
+Proved for all 10 branches (9 op kinds + OpNoop) by:
 
-### 4. Voting-operation soundness (ValidationVotingOp)
+- Non-manager ops (attestation, proposals, ballot, nonce, activation, evidence, noop):
+  `apply_op` is total — `cbn [apply_op]; eexists; reflexivity` closes immediately
+- Manager ops (transaction, delegation, origination):
+  1. `cbn [validate_op] in H` — unfold validate_op in H (controlled delta, no Z.eqb normalisation)
+  2. `destruct (gate) eqn:He; [discriminate|]` for each precondition gate
+  3. `cbn [apply_op]; rewrite Ha, Hc, Hb (etc.); eexists; reflexivity`
 
-When a voting operation passes validation, the vote tally is **always updated
-correctly**.  This requires two per-operation preconditions:
+**Corollary** (proved): `soundness_step` — the first op of a co_valid list applies.
 
-| Precondition | What validate.ml checks | Why tally soundness needs it |
-|---|---|---|
-| Period kind | `Proposals` only in `Proposal` period; `Ballot` only in `Exploration` or `Promotion` | Votes outside the valid period must not be counted |
-| Voting power | `delegate.voting_power > 0` | A delegate with zero rolls has no standing |
+**Keystone lemma** (proved): `apply_op_ctx_cond` — after `apply_op ctx op = Some ctx1`,
+four monotonicity/freshness conditions hold between `ctx` and `ctx1`:
+1. **Allocated monotone**: `In a ctx.(allocated) → In a ctx1.(allocated)`
+2. **Counters preserved for non-manager-seen**: `~ In a cs.(manager_seen) → counters[a] unchanged`
+3. **Balances non-decreasing for non-manager-seen**: `~ In a cs.(manager_seen) → balances[a] ≥ old`
+4. **Freshness preserved**: `~ In a cs.(origination_seen) → ~ In a cs.(activation_seen) → ~ In a ctx.(allocated) → ~ In a ctx1.(allocated)`
 
-The main theorem is:
+Proved for all 10 op-kind branches using `validate_op_X_ok` lemmas (which extract
+passed guards and the resulting `cs'` form), `cbn [field]` for record projection
+without unfolding `update_z`, and careful inequality direction in `lookup_z_update_neq`.
 
-> `validate_voting_ok : wf_tally t → validate_voting_pre period power op →`
-> `  wf_tally (apply_voting_op power t op) ∧`
-> `  (relevant tally field increased by exactly power) ∧`
-> `  (other tally field unchanged)`
+**Lifting lemma** (proved): `validate_all_ctx_lift` — if `validate_all ctx cs ops = inr cs'`
+and `apply_op_ctx_cond` holds between `ctx` and `ctx1`, then `validate_all ctx1 cs ops = inr cs'`.
+Follows from induction using the 4 conditions to show each op's validate_op gates still pass.
 
-### 5. Nonce-revelation soundness (ValidationAnonymousOp)
+**Sequence soundness** (proved): `soundness` (`co_valid ctx cs ops → safe_to_apply ctx ops`)
+proved by induction on `ops`: peel off the head op, apply it to get `ctx1`,
+use `validate_all_ctx_lift` + `apply_op_ctx_cond` to lift validate_all to `ctx1`,
+then apply the IH at `ctx1`.
 
-When a nonce revelation passes validation, the revealer's tip is **always
-credited**.  This requires two per-operation preconditions:
+### Layer 3 — Semantic characterisation (ValidationSemantics.v)
 
-| Precondition | What the protocol checks | Why tip soundness needs it |
-|---|---|---|
-| Revelation window | `window_open ≤ nonce_cycle < window_close` | Nonces outside the window are rejected |
-| Nonce match | `nonce_to_hash(nonce) = committed_hash ∧ ¬already_revealed` | Only the correct nonce unlocks the tip |
+**Conflict-iff theorems** (7 keyed op kinds):
+Each theorem characterises the exact condition under which `validate_op` returns
+a conflict error, in terms of the corresponding `seen` field.  The proof strategy:
 
-The main theorem is:
+- *Forward* (conflict → membership): the match arm returns `inl conflict`, so
+  `existsb` returned true, which by the relevant eqb-iff lemma gives membership
+- *Backward* (membership → conflict): if key is in the seen set, then `existsb`
+  returns true (by eqb-iff), so the match arm fires; the remaining boolean gates
+  (`negb sig_ok`, etc.) cannot re-route because the conflict guard is checked first
 
-> `validate_anonymous_ok : wf_rev_account acc → validate_anonymous_pre w entry n_cycle n →`
-> `  wf_rev_account (apply_revelation acc) ∧`
-> `  (apply_revelation acc).(rev_balance) = acc.(rev_balance) + revelation_tip ∧`
-> `  (mark_revealed entry).(already_revealed) = true`
-
-**Abstract parameters**: `revelation_tip` and `nonce_to_hash` are declared as
-`Parameter` values.  The spec is sound for *any* positive tip and *any* hash
-function — parametricity matches the protocol's configurable constants.
-
-### Out of scope (intentional)
-
-**Signature validity** — `validate.ml` also checks that each manager operation
-carries a valid signature.  Signature validity is orthogonal to the three
-preconditions above and does not affect whether fee payment succeeds (fee
-payment occurs unconditionally after signature verification passes).  It is
-not modelled here.
-
-**Arbitrary-subset soundness** — the validate.mli interface documents the
-invariant that *any subset* of a validated batch can be applied.  This is
-strictly stronger than prefix soundness and would require a permutation
-theorem (commutativity of conflict-state update).  `soundness_prefix` captures
-the ordered prefix case; permutation soundness is left as future work.
-
----
-
-## Model layers
-
-### Layer 1 — Types (ValidationTypes.v)
-
-The model identifies five operation kinds matching the five validation
-passes in `validate.mli`.  All keyed operations (`OpConsensus key`,
-`OpVoting key`, `OpAnonymous key`, `OpManager src`) carry a key that must
-be unique within their respective pass.  `OpNoop` is always allowed.
-
-`conflict_state` is a 4-field record with one seen list per pass.
-`validate_op` prepends the key to the appropriate seen list on success,
-or returns the matching `*Conflict` error if the key is already present.
-
-### Layer 2 — Proofs (ValidationProofs.v)
-
-The main theorem is:
-
-> `soundness : ∀ ops, co_valid ops → safe_to_apply ops`
-
-The proof goes through five key lemmas:
-1. `validate_all_X_ok` (X = consensus, voting, anonymous, managers): if
-   `validate_all cs ops = inr cs'`, then the X-keys in `ops` are pairwise
-   distinct (`NoDup`) and disjoint from `cs.X_seen`.
-2. `apply_all_nodups_ok`: if `NoDup` + disjoint hold for **all four passes**,
-   then `apply_all st ops = Some _`.
-
-### Layer 3 — Semantics (ValidationSemantics.v)
-
-Characterises per-operation behaviour for each of the four passes:
-- `validate_op_X_conflict_iff`: X-conflict ↔ key already in X_seen
-- `validate_op_X_extends`: success prepends key to X_seen
+**Accounting theorems** (per op kind that has accounting):
+Each theorem extracts a specific postcondition from the success case, using the
+relevant `validate_op_X_ok` helper lemma to destructure the conjunction.  The
+bracket-counting rule: a conjunction of n goals requires `[_ [_ ... [_ [Hp _]]]]]`
+with n matching brackets.
 
 ### Layer 4 — Consistency (ValidationConsistency.v)
 
-13 ground-term examples verified by `reflexivity`, covering:
-- Each of the four conflict error constructors (`ConsensusConflict`, etc.)
-- Mixed valid sequences using all four passes
-- apply_all success and failure
+Ground-term examples for every op kind, verified by `reflexivity`:
+- At least one success case and one conflict-error case per op kind
+- Manager ops use a pre-allocated world (`w_mgr`, `w_two`) that satisfies
+  the allocation check
+- `ex_two_managers_seq` chains two manager ops and verifies the exact final
+  balances after sequential fee deduction
 
-`Print Assumptions` on 7 theorems confirms zero axioms beyond the global context.
+`Print Assumptions` on all theorems: "Closed under the global context" (zero
+axioms, no abstract parameters).
 
 ### Layer 5 — Extraction + QCheck (extraction/ + test/)
 
-The extracted OCaml functions are identical to the Rocq definitions.
-QCheck exercises 7000 randomly generated op lists against 6 proved
-properties, including one property per conflict pass.
+The extracted OCaml is compiled against the `BinInt.ml` shim (provides
+`vres_result`, `module Z`, `existsb`) and the empty `Datatypes.ml` shim (for
+`open Datatypes` emitted by Rocq 9 extraction with `ExtrOcamlBasic`).
+
+QCheck exercises ~16 000 randomly generated inputs against 16 proved properties:
+- 1 soundness + 1 non-vacuous soundness
+- 7 conflict-detection properties (one per keyed op kind)
+- 1 prefix soundness
+- 6 accounting properties (fee, counter, gas ×2, power, tip)
+
+Manager accounting PBTs use pre-allocated worlds so the allocation check is
+satisfied and the accounting postconditions can be observed.
 
 ### Layer 6 — Integration conformance (test_validation_conformance.ml)
 
-C1–C6 link the model to the running protocol:
-- C2 (manager): `Manager_restriction` matches `ManagerConflict`
-- C4 (consensus): `Conflicting_consensus_operation` matches `ConsensusConflict`
-- C5 (voting): `Conflicting_proposals` matches `VotingConflict`
-- C6 (anonymous): `Conflicting_nonce_revelation` matches `AnonymousConflict`
+C1–C15 link the model to the running protocol.  See STATUS.md for the full table.
 
 ## Trust base
 
-Trusted: Rocq kernel, OCaml type system, protocol tests harness.
+Trusted: Rocq kernel, OCaml type system, protocol test harness.
 
-Zero `Admitted`:
 ```
-Print Assumptions soundness.                        (* Closed under the global context *)
-Print Assumptions soundness_prefix.                 (* Closed under the global context *)
-Print Assumptions validate_op_consensus_conflict_iff. (* Closed *)
-Print Assumptions validate_op_manager_conflict_iff.   (* Closed *)
-Print Assumptions apply_op_manager_conflict_iff.      (* Closed *)
-Print Assumptions co_valid_nil.                       (* Closed *)
-Print Assumptions validate_all_suffix_ok.             (* Closed *)
+Print Assumptions validate_apply_step_agree. (* Closed under the global context *)
+Print Assumptions soundness_step.            (* Closed under the global context *)
+Print Assumptions soundness.                 (* Closed under the global context *)
+Print Assumptions soundness_prefix.          (* Closed under the global context *)
 ```
+
+Zero axioms. Zero `Admitted`. All 9 theorems in `Print Assumptions` blocks report
+"Closed under the global context".
 
 ## Known gaps
 
-**Abstract addresses** — the model uses `Z` (integers) as keys; the protocol
-uses typed keys (`Slot.t`, `Public_key_hash.t`, `Raw_level.t`, etc.).  The
-conformance tests (C1–C6) cover structural properties without encoding keys
-numerically.
+**Typed addresses** — the model uses `Z` (integers) as keys; the protocol uses
+typed keys (`Slot.t`, `Public_key_hash.t`, `Raw_level.t`, etc.).  Conformance
+tests (C1–C15) cover structural properties without encoding keys numerically.
 
-**Signature validity** — not modelled; see Scope §out of scope above.
+**Content semantics** — transaction/origination/delegation *content* post-conditions
+(contract code execution, storage, originated contract state) are not modelled;
+only fee-payment and conflict-detection layers are covered.
 
-**Arbitrary-subset soundness** — prefix soundness is proved; full permutation
-soundness is future work.
+**Arbitrary-subset soundness** — `soundness_prefix` proves the prefix case; full
+permutation soundness (any subset) would require a commutativity theorem and is
+left as future work.
 
 ## Key proof engineering lessons
 
-1. **`simpl` normalises `Z.eqb` to `Zeq_bool`** in Rocq 9, breaking
-   `rewrite`-based proofs.  Use `cbn [specific_fun]` instead.
+1. **`cbn [f]` vs `unfold f` in Rocq 9**: `unfold` and `simpl` normalise `Z.eqb`
+   to `Zeq_bool` in hypotheses, while leaving `Z.eqb` in the goal, breaking
+   `rewrite`-based proofs.  `cbn [validate_op]` performs controlled delta-reduction
+   on only the named function — the essential technique for `validate_apply_step_agree`.
 
-2. **4 separate `validate_all_X_ok` lemmas** scale better than one combined
-   induction: each lemma handles exactly one pass as the "own" case and
-   defers to `validate_op_X_ok` for the field-equality transfer in the
-   "other pass" cases.
+2. **`destruct gate; [discriminate|]` without `eqn:`**: once `cbn [validate_op] in H`
+   has unfolded the function, `destruct` on a boolean gate eliminates the failure
+   branch from H simultaneously with the goal.  No `rewrite` step needed.
 
-3. **`apply_all_nodups_ok` with 8 hypotheses** (NoDup + disjoint × 4 passes):
-   use `cbn [apply_all apply_op]` then `rewrite HnotX` (the not-in result
-   from the relevant `apply_op_X_ok` lemma) to step through each apply.
+3. **`change ... with ...` for safe fixpoint unfolding**: `change (validate_all w
+   (op :: rest)) with (match validate_op w op with ...)` is a definitional equality
+   check — it never evaluates further than the pattern and avoids `simpl` side-effects.
+
+4. **Triple let for 3-tuples**: Rocq does not support `let (a, b, c) := expr` for
+   3-tuples.  Use three separate `let` bindings.
+
+5. **Bracket counting**: a proof obligation with n conjuncts after `destruct H as Hp`
+   uses the pattern `[_ [_ ... [_ [Hp _]]]]` with exactly n opening brackets.
+
+6. **`Z.max` for slashing floor**: `Z.max 0 (balance − slash)` prevents negative
+   balances in the double-evidence accounting.  Requires `Extract Constant Z.max =>
+   "max"` in the extraction file and `let max x y = max x y` in `BinInt.ml`.
+
+7. **Allocation check for origination**: `in_listb new_contract allocated` must be
+   `false` (new address not yet allocated) for `OpOrigination` to succeed.  PBTs
+   use `new_contract` addresses outside the [0, 10] domain of random sources to
+   ensure this check passes.
+
+8. **Pre-allocated worlds for manager PBTs**: `empty_world` has empty `allocated`
+   and `balances`, so all manager ops fail.  Manager accounting PBTs construct
+   `{ empty_world with allocated = [src]; balances = [(src, bal)]; ... }` explicitly.
