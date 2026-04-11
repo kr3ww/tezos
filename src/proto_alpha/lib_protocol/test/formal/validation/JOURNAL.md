@@ -510,7 +510,7 @@ Zero Admitted across all 5 compiled theories.
 | Theory files (compiled) | 5 |
 | Theory files (superseded, retained for reference) | 3 |
 | Lines of Rocq — compiled theories | ~2120 |
-| Theorems / lemmas | ~96 |
+| Theorems / lemmas | 72 proved (Lemma/Theorem/Corollary); 90 including definitions |
 | Ground-term examples (reflexivity) | ~16 |
 | `Admitted` | **0** |
 | Axioms (`Print Assumptions` on all theorems) | **0** (fully closed) |
