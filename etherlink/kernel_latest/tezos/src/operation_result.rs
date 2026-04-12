@@ -168,6 +168,8 @@ pub enum TransferError {
     EmptyImplicitTransfer,
     #[error("Gas exhaustion")]
     OutOfGas,
+    #[error("Storage limit exceeded")]
+    StorageLimitExceeded,
     #[error("Unexpected deposit error: {0}")]
     DepositError(String),
     // TODO: L2-971
@@ -198,6 +200,8 @@ pub enum OriginationError {
     MichelineDecodeError(String),
     #[error("Gas exhaustion")]
     OutOfGas,
+    #[error("Storage limit exceeded")]
+    StorageLimitExceeded,
 }
 
 impl From<mir::serializer::DecodeError> for TransferError {

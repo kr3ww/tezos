@@ -21,7 +21,7 @@ use std::collections::{BTreeMap, HashMap};
 use std::vec::IntoIter;
 use tezos_crypto_rs::hash::OperationHash;
 use tezos_crypto_rs::{hash::ContractKt1Hash, PublicKeyWithHash};
-use tezos_data_encoding::types::Narith;
+use tezos_data_encoding::types::{Narith, Zarith};
 use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
@@ -65,6 +65,7 @@ pub mod context;
 pub mod enshrined_contracts;
 mod gas;
 pub mod mir_ctx;
+pub mod storage_tracking;
 mod validate;
 
 fn reveal<Host, C: Context>(
@@ -370,6 +371,9 @@ where
                         &script.code,
                         storage,
                     );
+                    // Flush origination storage to journal
+                    let orig_storage = tc_ctx.operation_storage.take();
+                    journal.michelson.record_storage(orig_storage);
                     InternalOperationSum::Origination(InternalContentWithMetadata {
                         content: OriginationContent {
                             balance: amount,
@@ -548,21 +552,49 @@ where
                 exec_ctx,
                 operation_ctx,
             };
+            let old_used_bytes = dest_account.get_used_bytes(ctx.host()).unwrap_or(0);
             let (internal_operations, new_storage) = execute_smart_contract(
                 code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
             )?;
-            dest_account
+            let old_storage_size = dest_account.get_storage_size(ctx.host()).unwrap_or(0);
+            let new_storage_size = dest_account
                 .set_storage(ctx.host(), &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
+            ctx.tc_ctx
+                .operation_storage
+                .record_diff(old_storage_size, new_storage_size);
 
             // In L1, the receipt of an operation only shows its own gas
             // consumption, i.e. it does not include that of its internal
-            // operations.
+            // operations. Storage tracking follows the same pattern.
             let consumed_milligas = ctx
                 .tc_ctx
                 .operation_gas
                 .get_and_reset_milligas_consumed()
                 .map_err(|_| TransferError::OutOfGas)?;
+            let frame_storage = ctx.tc_ctx.operation_storage.take();
+            journal.michelson.record_storage(frame_storage);
+
+            // Update used_bytes with the signed storage value delta +
+            // big map allocations (tracked as positive-only in frame_storage).
+            // L1 uses signed diffs so used_bytes can decrease when storage
+            // shrinks. The storage value delta is signed; big map allocations
+            // from the tracker are always non-negative.
+            let storage_value_diff =
+                new_storage_size as i64 - old_storage_size as i64;
+            // Big map bytes = frame_storage minus the storage value's
+            // positive contribution (which record_diff already added).
+            let storage_value_positive_diff =
+                new_storage_size.saturating_sub(old_storage_size);
+            let big_map_bytes = frame_storage - storage_value_positive_diff;
+            let new_used_bytes = (old_used_bytes as i64
+                + storage_value_diff
+                + big_map_bytes as i64)
+                .max(0) as u64;
+            dest_account
+                .set_used_bytes(ctx.host(), &new_used_bytes.into())
+                .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
+
             let lazy_storage_diff =
                 convert_big_map_diff(std::mem::take(&mut ctx.tc_ctx.big_map_diff));
             execute_internal_operations(
@@ -587,6 +619,8 @@ where
                 },
                 lazy_storage_diff,
                 consumed_milligas,
+                storage_size: Zarith(new_used_bytes.into()),
+                paid_storage_size_diff: Zarith(frame_storage.into()),
                 ..receipt
             })
         }
@@ -835,6 +869,8 @@ where
     let total_size = smart_contract
         .init(ctx.host, script_code, &new_storage)
         .map_err(|_| OriginationError::CantInitContract)?;
+    ctx.operation_storage
+        .record_alloc(total_size.0.clone().try_into().unwrap_or(0u64));
 
     // There's this line in the origination `assert (Compare.Z.(total_size >= Z.zero)) ;`
     // This error is unreachable because of the simulation, but as we don't have simulation
@@ -878,22 +914,18 @@ where
     let _ = burn_tez(ctx.host, source_account, &(ORIGINATION_COST + storage_fees))
         .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
 
-    let dummy_origination_sucess = OriginationSuccess {
+    let origination_success = OriginationSuccess {
         balance_updates,
         originated_contracts: vec![Originated { contract }],
         consumed_milligas: ctx
             .operation_gas
             .get_and_reset_milligas_consumed()
             .map_err(|_| OriginationError::OutOfGas)?,
-        // TODO https://linear.app/tezos/issue/L2-325/fix-storage-size-and-paid-diff-at-origination
-        // These are probably not the right values for storage_size and
-        // paid_storage_size_diff, but having something different than 0
-        // participates in having the TzKT front-end not crash when originating.
         storage_size: total_size.clone().into(),
         paid_storage_size_diff: total_size.into(),
         lazy_storage_diff,
     };
-    Ok(dummy_origination_sucess)
+    Ok(origination_success)
 }
 
 /// Prepares balance updates in the format expected by the Tezos operation.
@@ -1188,6 +1220,7 @@ where
         // JournalInner. Without this, commit_evm_journal_from_external()
         // would persist EVM state changes from a backtracked operation.
         journal.evm.clear();
+        journal.michelson.reset_storage();
     }
 
     Ok(receipts)
@@ -1283,12 +1316,26 @@ fn apply_operation<Host, C: Context>(
 where
     Host: StorageV1,
 {
+    // Set per-operation storage limit from the ManagerOperation field.
+    // Reset consumed bytes so each operation in a batch is checked
+    // independently (matching L1 per-operation semantics).
+    let storage_limit: u64 = validated_operation
+        .content
+        .storage_limit
+        .0
+        .clone()
+        .try_into()
+        .unwrap_or(u64::MAX);
+    journal.michelson.reset_storage();
+    journal.michelson.set_storage_limit(Some(storage_limit));
+
     let mut internal_operations_receipts = Vec::new();
     let mut gas = validated_operation.gas;
     let mut tc_ctx = TcCtx {
         host,
         context,
         operation_gas: &mut gas,
+        operation_storage: crate::storage_tracking::TezlinkOperationStorage::new(),
         big_map_diff: BTreeMap::new(),
         next_temporary_id,
     };
@@ -1336,6 +1383,17 @@ where
                 &parser,
             );
 
+            // Flush any remaining storage and check limit
+            let remaining = tc_ctx.operation_storage.take();
+            journal.michelson.record_storage(remaining);
+            let transfer_result = transfer_result.and_then(|success| {
+                journal
+                    .michelson
+                    .check_storage_limit()
+                    .map_err(|_| TransferError::StorageLimitExceeded)?;
+                Ok(success)
+            });
+
             if transfer_result.is_err() {
                 log!(Error, "Transfer failed because of: {transfer_result:?}");
             }
@@ -1370,6 +1428,17 @@ where
                 ),
                 Err(err) => Err(err),
             };
+
+            // Flush origination storage and check limit
+            let remaining = tc_ctx.operation_storage.take();
+            journal.michelson.record_storage(remaining);
+            let origination_result = origination_result.and_then(|success| {
+                journal
+                    .michelson
+                    .check_storage_limit()
+                    .map_err(|_| OriginationError::StorageLimitExceeded)?;
+                Ok(success)
+            });
 
             if origination_result.is_err() {
                 log!(
@@ -2661,7 +2730,7 @@ mod tests {
             fees,
             1,
             22080,
-            5,
+            60000,
             src.clone(),
             0.into(),
             Contract::Originated(desthash.clone()),
@@ -2710,8 +2779,8 @@ mod tests {
                             balance_updates: vec![],
                             ticket_receipt: vec![],
                             originated_contracts: vec![],
-                            consumed_milligas: 176061_u64.into(),
-                            storage_size: 0_u64.into(),
+                            consumed_milligas: 176127_u64.into(),
+                            storage_size: 77_u64.into(),
                             paid_storage_size_diff: 0_u64.into(),
                             allocated_destination_contract: false,
                             address_registry_diff: vec![],
@@ -2800,7 +2869,7 @@ mod tests {
             15,
             1,
             1040,
-            5,
+            60000,
             src.clone(),
             30_u64.into(),
             Contract::Originated(dest),
@@ -2862,9 +2931,9 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 171923_u64.into(),
-                        storage_size: 0_u64.into(),
-                        paid_storage_size_diff: 0_u64.into(),
+                        consumed_milligas: 171989_u64.into(),
+                        storage_size: 52_u64.into(),
+                        paid_storage_size_diff: 4_u64.into(),
                         allocated_destination_contract: false,
                         address_registry_diff: vec![],
                     },
@@ -2919,7 +2988,7 @@ mod tests {
             15,
             1,
             1040,
-            5,
+            60000,
             src.clone(),
             30_u64.into(),
             Contract::Originated(dest),
@@ -3003,7 +3072,7 @@ mod tests {
             15,
             1,
             21040,
-            5,
+            60000,
             src.clone(),
             30_u64.into(),
             Contract::Implicit(dest.pkh),
@@ -3071,7 +3140,7 @@ mod tests {
             15,
             1,
             21000,
-            5,
+            60000,
             src.clone(),
             30_u64.into(),
             Contract::Implicit(dest.pkh),
@@ -3163,7 +3232,7 @@ mod tests {
             5,
             1,
             21000,
-            0,
+            60000,
             src.clone(),
             vec![reveal_content, transfer_content_1, transfer_content_2],
         );
@@ -3200,7 +3269,7 @@ mod tests {
                         },
                     ],
                     result: ContentResult::Applied(RevealSuccess {
-                        consumed_milligas: 172391_u64.into(),
+                        consumed_milligas: 172590_u64.into(),
                     }),
                     internal_operation_results: vec![],
                 }),
@@ -3350,7 +3419,7 @@ mod tests {
             100,
             1,
             22000,
-            0,
+            60000,
             src.clone(),
             vec![reveal_content, transfer_content],
         );
@@ -3447,7 +3516,7 @@ mod tests {
             10_u64,
             1,
             21010,
-            0,
+            60000,
             src.clone(),
             vec![reveal_content, succ_transfer, fail_transfer],
         );
@@ -3557,7 +3626,7 @@ mod tests {
             fee,
             1,
             1040,
-            5,
+            60000,
             src.clone(),
             smart_contract_balance,
             Script {
@@ -3567,7 +3636,7 @@ mod tests {
         );
 
         let origination_storage_fee: u64 =
-            ((code.len() as u64) + (storage.len() as u64)) * COST_PER_BYTES;
+            ((code.len() as u64) + (storage.len() as u64) + 8) * COST_PER_BYTES;
 
         let receipt = validate_and_apply_operation(
             &mut host,
@@ -3622,12 +3691,12 @@ mod tests {
                             balance: Balance::Account(Contract::Implicit(
                                 src.pkh.clone(),
                             )),
-                            changes: -9500,
+                            changes: -11500,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
                             balance: Balance::StorageFees,
-                            changes: 9500,
+                            changes: 11500,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
@@ -3646,9 +3715,9 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_kt1.clone(),
                     }],
-                    consumed_milligas: 171777u64.into(),
-                    storage_size: 38u64.into(),
-                    paid_storage_size_diff: 38u64.into(),
+                    consumed_milligas: 171843u64.into(),
+                    storage_size: 46u64.into(),
+                    paid_storage_size_diff: 46u64.into(),
                     lazy_storage_diff: None,
                 }),
                 internal_operation_results: vec![],
@@ -3775,7 +3844,7 @@ mod tests {
             10,
             1,
             21150,
-            0,
+            60000,
             src.clone(),
             vec![
                 OperationContent::Reveal(RevealContent {
@@ -3949,7 +4018,7 @@ mod tests {
             15,
             1,
             21040,
-            5,
+            60000,
             src.clone(),
             transfer_amount.into(),
             Contract::Originated(contract_hash.clone()),
@@ -4015,7 +4084,7 @@ mod tests {
             15,
             1,
             21040,
-            5,
+            60000,
             src.clone(),
             transfer_amount.into(),
             Contract::Originated(contract_hash.clone()),
@@ -4085,7 +4154,7 @@ mod tests {
             15,
             1,
             21040,
-            5,
+            60000,
             src.clone(),
             30_u64.into(),
             Contract::Originated(contract_hash.clone()),
@@ -4165,7 +4234,7 @@ mod tests {
             10,
             1,
             22100,
-            0,
+            60000,
             src.clone(),
             vec![OperationContent::Transfer(TransferContent {
                 amount: 1000.into(),
@@ -4247,12 +4316,12 @@ mod tests {
                             balance: Balance::Account(Contract::Implicit(
                                 src.pkh.clone()
                             )),
-                            changes: -7500,
+                            changes: -9500,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
                             balance: Balance::StorageFees,
-                            changes: 7500,
+                            changes: 9500,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
@@ -4272,8 +4341,8 @@ mod tests {
                         contract: expected_address.clone(),
                     }],
                     consumed_milligas: 100000_u64.into(),
-                    storage_size: 30_u64.into(),
-                    paid_storage_size_diff: 30_u64.into(),
+                    storage_size: 38_u64.into(),
+                    paid_storage_size_diff: 38_u64.into(),
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash.clone()),
@@ -4294,7 +4363,7 @@ mod tests {
             .expect("Should have succeeded to create an account");
         let expected_src_balance = init_src_balance
             - 10 // fee for the operation
-            - 7500 // origination cost paid by the contract
+            - 9500 // origination cost paid by the contract
             - 64250 // storage cost paid by the source
             - 1000; // amount sent to the originated contract
         assert_eq!(
@@ -4364,7 +4433,7 @@ mod tests {
             10,
             1,
             22300,
-            0,
+            60000,
             src.clone(),
             vec![OperationContent::Transfer(TransferContent {
                 amount: 0.into(),
@@ -4437,12 +4506,12 @@ mod tests {
                             balance: Balance::Account(Contract::Implicit(
                                 src.pkh.clone()
                             )),
-                            changes: -8250,
+                            changes: -10250,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
                             balance: Balance::StorageFees,
-                            changes: 8250,
+                            changes: 10250,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
@@ -4462,8 +4531,8 @@ mod tests {
                         contract: expected_address_3,
                     },],
                     consumed_milligas: 100000_u64.into(),
-                    storage_size: 33_u64.into(),
-                    paid_storage_size_diff: 33_u64.into(),
+                    storage_size: 41_u64.into(),
+                    paid_storage_size_diff: 41_u64.into(),
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash.clone()),
@@ -4490,12 +4559,12 @@ mod tests {
                             balance: Balance::Account(Contract::Implicit(
                                 src.pkh.clone()
                             )),
-                            changes: -7500,
+                            changes: -9500,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
                             balance: Balance::StorageFees,
-                            changes: 7500,
+                            changes: 9500,
                             update_origin: UpdateOrigin::BlockApplication,
                         },
                         BalanceUpdate {
@@ -4515,8 +4584,8 @@ mod tests {
                         contract: expected_address_2,
                     }],
                     consumed_milligas: 100000_u64.into(),
-                    storage_size: 30_u64.into(),
-                    paid_storage_size_diff: 30_u64.into(),
+                    storage_size: 38_u64.into(),
+                    paid_storage_size_diff: 38_u64.into(),
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash),
@@ -4593,7 +4662,7 @@ mod tests {
             5,
             1,
             21040,
-            0,
+            60000,
             src.clone(),
             vec![
                 reveal_content,
@@ -4639,7 +4708,7 @@ mod tests {
                         },
                     ],
                     result: ContentResult::BackTracked(backtrack_result(RevealSuccess {
-                        consumed_milligas: 177493_u64.into(),
+                        consumed_milligas: 177824_u64.into(),
                     })),
                     internal_operation_results: vec![],
                 }),
@@ -4679,12 +4748,12 @@ mod tests {
                                     balance: Balance::Account(Contract::Implicit(
                                         src.pkh.clone(),
                                     )),
-                                    changes: -7500,
+                                    changes: -9500,
                                     update_origin: UpdateOrigin::BlockApplication,
                                 },
                                 BalanceUpdate {
                                     balance: Balance::StorageFees,
-                                    changes: 7500,
+                                    changes: 9500,
                                     update_origin: UpdateOrigin::BlockApplication,
                                 },
                                 BalanceUpdate {
@@ -4704,8 +4773,8 @@ mod tests {
                                 contract: expected_kt1_1.clone(),
                             }],
                             consumed_milligas: 102400_u64.into(),
-                            storage_size: 30.into(),
-                            paid_storage_size_diff: 30.into(),
+                            storage_size: 38.into(),
+                            paid_storage_size_diff: 38.into(),
                             lazy_storage_diff: None,
                         },
                     )),
@@ -4747,12 +4816,12 @@ mod tests {
                                     balance: Balance::Account(Contract::Implicit(
                                         src.pkh.clone(),
                                     )),
-                                    changes: -7500,
+                                    changes: -9500,
                                     update_origin: UpdateOrigin::BlockApplication,
                                 },
                                 BalanceUpdate {
                                     balance: Balance::StorageFees,
-                                    changes: 7500,
+                                    changes: 9500,
                                     update_origin: UpdateOrigin::BlockApplication,
                                 },
                                 BalanceUpdate {
@@ -4772,8 +4841,8 @@ mod tests {
                                 contract: expected_kt1_2.clone(),
                             }],
                             consumed_milligas: 102400u64.into(),
-                            storage_size: 30.into(),
-                            paid_storage_size_diff: 30.into(),
+                            storage_size: 38.into(),
+                            paid_storage_size_diff: 38.into(),
                             lazy_storage_diff: None,
                         },
                     )),
@@ -4879,7 +4948,7 @@ mod tests {
             10,
             1,
             1000,
-            0,
+            60000,
             src.clone(),
             vec![OperationContent::Origination(origination_content)],
         );
@@ -4955,7 +5024,7 @@ mod tests {
             15,
             1,
             21000,
-            5,
+            60000,
             src.clone(),
             0.into(),
             Contract::Implicit(dst.pkh),
@@ -4995,7 +5064,7 @@ mod tests {
             15,
             2,
             1110,
-            5,
+            60000,
             src.clone(),
             0.into(),
             Contract::Originated(kt1_addr.clone()),
@@ -5040,7 +5109,7 @@ mod tests {
             15,
             3,
             23000,
-            5,
+            60000,
             src.clone(),
             0.into(),
             Contract::Originated(kt1_addr.clone()),
@@ -5192,7 +5261,7 @@ mod tests {
             15,
             1,
             21000,
-            5,
+            60000,
             src.clone(),
             0.into(),
             Contract::Originated(caller_addr),
@@ -5287,7 +5356,7 @@ mod tests {
             15,
             1,
             21000,
-            5,
+            60000,
             src.clone(),
             0.into(),
             Contract::Originated(caller_addr),
@@ -5392,7 +5461,7 @@ mod tests {
             15,
             1,
             21040,
-            5,
+            60000,
             tz1.clone(),
             10.into(),
             Contract::Originated(sender_addr.clone()),
@@ -5695,7 +5764,7 @@ mod tests {
             0,
             1,
             21040,
-            5,
+            60000,
             tz1.clone(),
             0.into(),
             Contract::Originated(originator_addr),
@@ -5938,7 +6007,7 @@ mod tests {
             0,
             2,
             21040,
-            5,
+            60000,
             tz1.clone(),
             0.into(),
             Contract::Originated(second_sender_contract),
@@ -6086,7 +6155,7 @@ mod tests {
             0,     // fee
             1,     // counter
             21000, // gas_limit
-            0,     // storage_limit
+            60000, // storage_limit
             source,
             10_u64.into(), // amount
             Contract::Implicit(dest.pkh),
@@ -6137,7 +6206,7 @@ mod tests {
             10_000, // fee
             1,      // counter
             22000,  // gas_limit
-            0,      // storage_limit
+            60000,  // storage_limit
             source,
             vec![reveal_content, transfer_content],
         );
@@ -6188,7 +6257,7 @@ mod tests {
             10_000, // fee
             1,      // counter
             21000,  // gas_limit
-            0,      // storage_limit
+            60000,  // storage_limit
             source,
             10_u64.into(), // amount
             Contract::Implicit(dest.pkh),
@@ -6242,7 +6311,7 @@ mod tests {
             1,     // fee
             1,     // counter
             21000, // gas_limit
-            0,     // storage_limit
+            60000, // storage_limit
             source,
             10_u64.into(), // amount
             Contract::Implicit(bootstrap2().pkh),
