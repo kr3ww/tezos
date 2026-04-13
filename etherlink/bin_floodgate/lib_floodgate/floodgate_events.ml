@@ -27,6 +27,7 @@ let is_ready =
       "Floodgate is ready to spam network {chain_id} (base_fee_per_gas: \
        {base_fee_per_gas})"
     ~level:Notice
+    ~pp1:L2_types.Chain_id.pp
     ~pp2:pp_eth
     ("chain_id", L2_types.Chain_id.encoding)
     ("base_fee_per_gas", Data_encoding.n)
@@ -62,12 +63,24 @@ let spam_started =
     ~name:"spam_started"
     ~msg:"Spamming with account {address} has started"
     ~level:Notice
-    ("address", Ethereum_types.address_encoding)
+    ~pp1:Account.pp_ex_address
+    ("address", Account.address_encoding)
+
+let transaction_accepted =
+  declare_2
+    ~section
+    ~name:"transaction_accepted"
+    ~msg:"Transaction from {address} accepted: {hash}"
+    ~level:Info
+    ~pp1:Account.pp_ex_address
+    ~pp2:Ethereum_types.pp_hash
+    ("address", Account.address_encoding)
+    ("hash", Ethereum_types.hash_encoding)
 
 let injecting_transactions =
   declare_1
     ~name:"injecting_transaction"
-    ~msg:"Injecting {n} transactions"
+    ~msg:"Injecting {n} transaction(s)"
     ~level:Info
     ("n", Data_encoding.int31)
 
@@ -77,9 +90,26 @@ let transaction_confirmed =
     ~name:"confirmation_confirmed"
     ~msg:"Transaction from {address} confirmed in {duration}"
     ~level:Info
+    ~pp1:Account.pp_ex_address
     ~pp2:Ptime.Span.pp
-    ("address", Ethereum_types.address_encoding)
+    ("address", Account.address_encoding)
     ("duration", Time.System.Span.encoding)
+
+let michelson_tx_prepared =
+  declare_4
+    ~section
+    ~name:"michelson_tx_prepared"
+    ~msg:
+      "Prepared Michelson transaction {hash} (source {address}, gas_limit \
+       {gas_limit}, branch {branch})"
+    ~level:Debug
+    ~pp1:Account.pp_ex_address
+    ~pp2:Ethereum_types.pp_hash
+    ~pp4:Block_hash.pp
+    ("address", Account.address_encoding)
+    ("hash", Ethereum_types.hash_encoding)
+    ("gas_limit", Data_encoding.n)
+    ("branch", Block_hash.encoding)
 
 let transaction_refused =
   declare_1
@@ -87,15 +117,20 @@ let transaction_refused =
     ~name:"confirmation_refused"
     ~msg:"Transaction from {address} refused"
     ~level:Warning
-    ("address", Ethereum_types.address_encoding)
+    ~pp1:Account.pp_ex_address
+    ("address", Account.address_encoding)
 
 let transaction_dropped =
-  declare_1
+  declare_3
     ~section
     ~name:"confirmation_dropped"
-    ~msg:"Transaction from {address} dropped"
+    ~msg:"Transaction {hash} from {address} dropped ({reason})"
     ~level:Warning
-    ("address", Ethereum_types.address_encoding)
+    ~pp1:Account.pp_ex_address
+    ~pp2:Ethereum_types.pp_hash
+    ("address", Account.address_encoding)
+    ("hash", Ethereum_types.hash_encoding)
+    ("reason", Data_encoding.string)
 
 let transaction_retried_confirmed =
   declare_3
@@ -105,7 +140,8 @@ let transaction_retried_confirmed =
       "Transaction from {address} was retried {attempt} times before being \
        confirmed in {time}."
     ~level:Warning
-    ("address", Ethereum_types.address_encoding)
+    ~pp1:Account.pp_ex_address
+    ("address", Account.address_encoding)
     ("attempt", Data_encoding.int31)
     ("time", Time.System.Span.encoding)
 
@@ -115,7 +151,8 @@ let transaction_retried_failed =
     ~name:"transaction_retried_failed"
     ~msg:"Transaction from {address} failed after {attempt} attempts."
     ~level:Warning
-    ("address", Ethereum_types.address_encoding)
+    ~pp1:Account.pp_ex_address
+    ("address", Account.address_encoding)
     ("attempt", Data_encoding.int31)
 
 let setup_completed =
@@ -133,7 +170,8 @@ let reimbursed_controller =
     ~name:"reimbursed_controller"
     ~msg:"{account} reimbursed its controller"
     ~level:Notice
-    ("account", Ethereum_types.address_encoding)
+    ~pp1:Account.pp_ex_address
+    ("account", Account.address_encoding)
 
 let deploy_erc20 =
   declare_1
@@ -169,7 +207,7 @@ let rpc_error =
   declare_2
     ~section
     ~name:"rpc_error"
-    ~msg:"An RPC produced the error :\n code:{code},\n message:{message}"
+    ~msg:"RPC error: code={code} message={message}"
     ~level:Error
     ("code", Data_encoding.int32)
     ("message", Data_encoding.string)
@@ -183,29 +221,39 @@ let tx_queue_is_ready () = emit tx_queue_is_ready ()
 
 let received_blueprint (Ethereum_types.Qty i) = emit received_blueprint i
 
-let spam_started address = emit spam_started address
+let spam_started address = emit spam_started (Account.Ex_address address)
+
+let transaction_accepted account hash =
+  emit transaction_accepted (Account.ex_address_of_t account, hash)
 
 let setup_completed () = emit setup_completed ()
 
 let injecting_transactions n = emit injecting_transactions n
 
 let transaction_confirmed account duration =
-  emit transaction_confirmed (Account.address_et account, duration)
+  emit transaction_confirmed (Account.ex_address_of_t account, duration)
+
+let michelson_tx_prepared account hash gas_limit branch =
+  emit
+    michelson_tx_prepared
+    (Account.ex_address_of_t account, hash, gas_limit, branch)
 
 let transaction_refused account =
-  emit transaction_refused (Account.address_et account)
+  emit transaction_refused (Account.ex_address_of_t account)
 
 let transaction_retried_confirmed account attempt times =
-  emit transaction_retried_confirmed (Account.address_et account, attempt, times)
+  emit
+    transaction_retried_confirmed
+    (Account.ex_address_of_t account, attempt, times)
 
 let transaction_retried_failed account attempt =
-  emit transaction_retried_failed (Account.address_et account, attempt)
+  emit transaction_retried_failed (Account.ex_address_of_t account, attempt)
 
-let transaction_dropped account =
-  emit transaction_dropped (Account.address_et account)
+let transaction_dropped account hash reason =
+  emit transaction_dropped (Account.ex_address_of_t account, hash, reason)
 
 let reimbursed_controller account =
-  emit reimbursed_controller (Account.address_et account)
+  emit reimbursed_controller (Account.ex_address_of_t account)
 
 let deploy_erc20 address = emit deploy_erc20 address
 

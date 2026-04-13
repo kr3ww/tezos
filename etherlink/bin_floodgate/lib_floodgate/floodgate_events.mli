@@ -23,39 +23,50 @@ val mainnet_experiment : unit -> unit Lwt.t
 val received_blueprint : Ethereum_types.quantity -> unit Lwt.t
 
 (** [spam_started address] advertises that Floodgate is now using [address] to
-    spam the Etherlink network. *)
-val spam_started : Ethereum_types.address -> unit Lwt.t
+    spam the network. *)
+val spam_started : 'f Account.address -> unit Lwt.t
+
+(** [transaction_accepted account hash] advertises that a transaction from
+    [account] has been accepted by the relay endpoint. *)
+val transaction_accepted : 'f Account.t -> Ethereum_types.hash -> unit Lwt.t
 
 (** [transaction_confirmed account duration] advertises that a transaction from
     [account] has been seen in a blueprint, [duration] seconds after it has
     been accepted by the relay endpoint. *)
-val transaction_confirmed : Account.t -> Ptime.Span.t -> unit Lwt.t
+val transaction_confirmed : 'f Account.t -> Ptime.Span.t -> unit Lwt.t
+
+(** [michelson_tx_prepared account hash gas_limit branch] advertises that a
+    Michelson transaction was prepared with the given parameters. *)
+val michelson_tx_prepared :
+  'f Account.t -> Ethereum_types.hash -> Z.t -> Block_hash.t -> unit Lwt.t
 
 (** [transaction_refused account] advertises that a transaction from [account]
     has been refused by the relay endpoint. *)
-val transaction_refused : Account.t -> unit Lwt.t
+val transaction_refused : 'f Account.t -> unit Lwt.t
 
-(** [transaction_dropped account] advertises that it is likely that a
-    transaction from [account] has been dropped by the relay endpoint. *)
-val transaction_dropped : Account.t -> unit Lwt.t
+(** [transaction_dropped account hash reason] advertises that it is likely that
+    a transaction from [account] has been dropped by the relay endpoint. *)
+val transaction_dropped :
+  'f Account.t -> Ethereum_types.hash -> string -> unit Lwt.t
 
 (** [transaction_retried_confirmed account attempt time] advertises
     that a transaction from [account] that was previously dropped have
     been confirmed after [attempt] on [time] sec. *)
-val transaction_retried_confirmed : Account.t -> int -> Ptime.span -> unit Lwt.t
+val transaction_retried_confirmed :
+  'f Account.t -> int -> Ptime.span -> unit Lwt.t
 
 (** [transaction_retried_failed account attempt] advertises that a
     transaction from [account] that was retried [attempt] failed to be
     confirmed.. *)
-val transaction_retried_failed : Account.t -> int -> unit Lwt.t
+val transaction_retried_failed : 'f Account.t -> int -> unit Lwt.t
 
 (** [reimbursed_controller account] advertises that the transaction reimbursing
     the controller used to fund [account] has been accepted by the relay
     endpoint. *)
-val reimbursed_controller : Account.t -> unit Lwt.t
+val reimbursed_controller : 'f Account.t -> unit Lwt.t
 
 (** [setup_completed ()] advertises that Floodgate ramp-up is done. Every EOA
-    has been funded and is now used to spam the Etherlink network. *)
+    has been funded and is now used to spam the network. *)
 val setup_completed : unit -> unit Lwt.t
 
 (** [injecting_transactions nb] advertises [nb] transactions are about to be
