@@ -2123,13 +2123,15 @@ let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
             Stdlib.Hashtbl.add validator_cache level v ;
             v slot_id slot_bytes
       in
-      (* Run the actual import with slot validation enabled *)
+      (* Run the actual import with slot validation enabled. Pass the
+         effective bounds so the data actually written matches what was
+         validated above. *)
       Import_tar.run
         ~progress_display_mode
         ~dst_root_dir
         ~slots
-        ~min_published_level
-        ~max_published_level
+        ~min_published_level:(Some effective_min)
+        ~max_published_level:(Some effective_max)
         ~config_file
         ~endpoint:(Some config.Configuration_file.endpoint)
         ~tar_file
