@@ -698,19 +698,22 @@ let validate_skip_list_head ~src_root_dir ~proto_plugins ~cctxt ~head_level =
       let* _ = Dal_store_sqlite3.Skip_list_cells.close src_db in
       return_unit)
 
-(** Build a per-level slot commitment validator. Given a level, fetches
-    the published slot headers from L1 and returns a function that validates
-    a slot's bytes against the expected commitment. *)
-let validate_slot ~proto_plugins ~config ~cctxt level =
+(** Initialize the prover DAL once. Must be called before any call to
+    {!validate_slot}. *)
+let init_slot_validator ~config =
+  Cryptobox.init_prover_dal
+    ~find_srs_files:(fun () -> Tezos_base.Dal_srs.find_trusted_setup_files ())
+    ~fetch_trusted_setup:config.Configuration_file.fetch_trusted_setup
+    ()
+
+(** Build a per-level slot commitment validator. Given a level, fetches the
+    published slot headers from L1 and returns a function that validates a
+    slot's bytes against the expected commitment. Callers must have already
+    called {!init_slot_validator}. *)
+let validate_slot ~proto_plugins ~cctxt level =
   let open Lwt_result_syntax in
   let*? (module Plugin : Dal_plugin.T), params =
     Proto_plugins.get_plugin_and_parameters_for_level proto_plugins ~level
-  in
-  let* () =
-    Cryptobox.init_prover_dal
-      ~find_srs_files:(fun () -> Tezos_base.Dal_srs.find_trusted_setup_files ())
-      ~fetch_trusted_setup:config.Configuration_file.fetch_trusted_setup
-      ()
   in
   let* cryptobox =
     match Cryptobox.make params.cryptobox_parameters with
@@ -2112,6 +2115,9 @@ let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
           ~cctxt
           ~head_level:effective_max
       in
+      (* Initialize the prover DAL once before we build per-level
+         validators. *)
+      let* () = init_slot_validator ~config in
       (* Build a per-level slot commitment validator, cached by level. *)
       let validator_cache = Stdlib.Hashtbl.create 16 in
       let check_slot_fn slot_id slot_bytes =
@@ -2119,7 +2125,7 @@ let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
         match Stdlib.Hashtbl.find_opt validator_cache level with
         | Some v -> v slot_id slot_bytes
         | None ->
-            let* v = validate_slot ~proto_plugins ~config ~cctxt level in
+            let* v = validate_slot ~proto_plugins ~cctxt level in
             Stdlib.Hashtbl.add validator_cache level v ;
             v slot_id slot_bytes
       in
