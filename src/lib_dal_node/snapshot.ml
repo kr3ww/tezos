@@ -541,9 +541,8 @@ let validate_skip_list ~src_root_dir ~proto_plugins ~cctxt ~min_published_level
                           | Some hdr -> return hdr
                           | None ->
                               failwith
-                                "Skip-list head validation failed: cell at \
-                                 level %ld, slot index %d not found in L1 \
-                                 headers."
+                                "Skip-list validation failed: cell at level \
+                                 %ld, slot index %d not found in L1 headers."
                                 published_level
                                 slot_index
                         in
@@ -554,8 +553,8 @@ let validate_skip_list ~src_root_dir ~proto_plugins ~cctxt ~min_published_level
                         then return_unit
                         else
                           failwith
-                            "Skip-list head validation failed: commitment \
-                             mismatch at level %ld, slot index %d."
+                            "Skip-list validation failed: commitment mismatch \
+                             at level %ld, slot index %d."
                             published_level
                             slot_index
                 in
