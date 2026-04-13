@@ -7647,6 +7647,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
           "helpers";
           "test_conflict_handler";
           "test_consensus_filter";
+          "test_equal_modulo_dummy_values";
           "test_fee_needed_to_overtake";
           "test_fee_needed_to_replace_by_fee";
         ]
@@ -7664,6 +7665,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             qcheck_alcotest;
             octez_stdlib_unix;
             octez_micheline |> open_;
+            octez_validation;
             plugin |> open_;
             main |> open_ |> open_ ~m:"Protocol";
             parameters |> if_some |> open_;

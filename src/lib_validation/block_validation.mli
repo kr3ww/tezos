@@ -218,3 +218,14 @@ val recompute_metadata :
   operations:operation trace trace ->
   cache:Tezos_protocol_environment.Context.source_of_cache ->
   ((bytes * Block_metadata_hash.t option) * ops_metadata) tzresult Lwt.t
+
+module Internal_for_tests : sig
+  val same_block_header :
+    block_header_data_encoding:'a Data_encoding.t ->
+    equal_modulo_dummy_values:('a -> 'a -> bool) ->
+    result:result ->
+    block_header:Block_header.t ->
+    bool tzresult
+
+  val hash_shell_header : Block_header.shell_header -> Shell_header_hash.t
+end

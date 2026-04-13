@@ -368,6 +368,29 @@ let may_patch_protocol ~user_activated_upgrades
     in
     return {validation_result with context}
 
+(** Doesn't depend on heavy [Registered_protocol.T] for testability. *)
+let safe_binary_of_bytes (encoding : 'a Data_encoding.t) (bytes : bytes) :
+    'a tzresult =
+  let open Result_syntax in
+  match Data_encoding.Binary.of_bytes_opt encoding bytes with
+  | None -> tzfail Parse_error
+  | Some decoded_value -> return decoded_value
+
+let same_block_header ~block_header_data_encoding ~equal_modulo_dummy_values
+    ~(result : result) ~(block_header : Block_header.t) =
+  let open Result_syntax in
+  let block_shell_header_hash = hash_shell_header block_header.shell in
+  if Shell_header_hash.equal result.shell_header_hash block_shell_header_hash
+  then
+    let* cached_protocol_data =
+      safe_binary_of_bytes block_header_data_encoding result.protocol_data
+    in
+    let* block_protocol_data =
+      safe_binary_of_bytes block_header_data_encoding block_header.protocol_data
+    in
+    return (equal_modulo_dummy_values cached_protocol_data block_protocol_data)
+  else return_false
+
 module Make (Proto : Protocol_plugin.T) = struct
   type 'operation_data preapplied_operation = {
     hash : Operation_hash.t;
@@ -447,14 +470,6 @@ module Make (Proto : Protocol_plugin.T) = struct
            (predecessor_resulting_context_hash, block_header.shell.context))
     in
     return_unit
-
-  (** Doesn't depend on heavy [Registered_protocol.T] for testability. *)
-  let safe_binary_of_bytes (encoding : 'a Data_encoding.t) (bytes : bytes) :
-      'a tzresult =
-    let open Result_syntax in
-    match Data_encoding.Binary.of_bytes_opt encoding bytes with
-    | None -> tzfail Parse_error
-    | Some decoded_value -> return decoded_value
 
   let parse_protocol_data (proto : bytes) =
     safe_binary_of_bytes Proto.block_header_data_encoding proto
@@ -735,6 +750,13 @@ module Make (Proto : Protocol_plugin.T) = struct
               NewProto.environment_version,
               NewProto.expected_context_hash )
 
+  let same_block_header ~result ~block_header =
+    same_block_header
+      ~block_header_data_encoding:Proto.block_header_data_encoding
+      ~equal_modulo_dummy_values:Proto.Plugin.equal_modulo_dummy_values
+      ~result
+      ~block_header
+
   let apply ?(simulate = false) ?cached_result chain_id ~cache
       ~user_activated_upgrades ~user_activated_protocol_overrides
       ~operation_metadata_size_limit ~max_operations_ttl
@@ -744,27 +766,10 @@ module Make (Proto : Protocol_plugin.T) = struct
       ~(block_header : Block_header.t) operations =
     let open Lwt_result_syntax in
     let block_hash = Block_header.hash block_header in
-    let* already_cached =
+    let*? already_cached =
       match cached_result with
-      | Some ({result; _}, _) ->
-          let block_shell_header_hash = hash_shell_header block_header.shell in
-          if
-            Shell_header_hash.equal
-              result.shell_header_hash
-              block_shell_header_hash
-          then
-            let*? cached_protocol_data =
-              parse_protocol_data result.protocol_data
-            in
-            let*? block_protocol_data =
-              parse_protocol_data block_header.protocol_data
-            in
-            return
-              (Proto.Plugin.equal_modulo_dummy_values
-                 cached_protocol_data
-                 block_protocol_data)
-          else return_false
-      | None -> return false
+      | Some ({result; _}, _) -> same_block_header ~result ~block_header
+      | None -> Ok false
     in
     match cached_result with
     | Some (({result; _} as cached_result), context) when already_cached ->
@@ -1529,6 +1534,12 @@ module Make (Proto : Protocol_plugin.T) = struct
          ~cache
          ~block_header
          operations
+end
+
+module Internal_for_tests = struct
+  let same_block_header = same_block_header
+
+  let hash_shell_header = hash_shell_header
 end
 
 let assert_no_duplicate_operations block_hash live_operations operations =
