@@ -57,3 +57,9 @@ repos:
         language: script
         pass_filenames: false
         always_run: true
+      - id: ci-regen
+        name: Regenerate CI YAML
+        entry: make -C ci all
+        language: system
+        pass_filenames: false
+        files: 'ci/.*\.mli?$'
