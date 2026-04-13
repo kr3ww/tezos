@@ -6,7 +6,12 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t = {chain_id : L2_types.chain_id; base_fee_per_gas : Z.t}
+type t = {
+  chain_id : L2_types.chain_id;
+  base_fee_per_gas : Z.t;
+  minimal_nanotez_per_gas_unit : Q.t;
+  minimal_nanotez_per_byte : Q.t;
+}
 
 let timeout = 10.
 
@@ -64,11 +69,74 @@ let get_gas_limit ?data ?from ?to_ ?(value = Z.one) ~rpc_endpoint
   in
   return gas_limit
 
-let fetch ~rpc_endpoint ~base_fee_factor =
+let get_minimal_nanotez cctxt =
   let open Lwt_result_syntax in
-  let* chain_id = get_chain_id ~evm_node_endpoint:rpc_endpoint in
-  let* base_fee_per_gas = get_base_fee_per_gas ~rpc_endpoint in
-  let base_fee_per_gas =
-    Z.(to_float base_fee_per_gas *. base_fee_factor |> of_float)
+  let open Evm_node_lib_dev_tezlink.Tezlink_imports in
+  let* filter_json =
+    Tezos_shell_services.Block_services.Empty.Mempool.get_filter cctxt ()
   in
-  return {chain_id; base_fee_per_gas}
+  let*? config =
+    try
+      Ok
+        (Data_encoding.Json.destruct
+           Imported_protocol_plugin.Mempool.config_encoding
+           filter_json)
+    with exn ->
+      Error
+        [
+          error_of_fmt
+            "Minimal fees: cannot decode mempool filter: %s"
+            (Printexc.to_string exn);
+        ]
+  in
+  (* Kept as exact rationals: both prices can be fractional in nanotez,
+     and the caller converts to mutez once over the whole operation with a
+     ceiling. Rounding here would underpay the prevalidator's minimum. *)
+  return
+    ( Imported_protocol_plugin.Mempool.get_minimal_nanotez_per_gas_unit config,
+      Imported_protocol_plugin.Mempool.get_minimal_nanotez_per_byte config )
+
+let fetch (type f) ~(chain_family : f L2_types.chain_family) ?cctxt
+    ~rpc_endpoint ~base_fee_factor () =
+  let open Lwt_result_syntax in
+  match chain_family with
+  | L2_types.EVM ->
+      let* chain_id = get_chain_id ~evm_node_endpoint:rpc_endpoint in
+      let* base_fee_per_gas = get_base_fee_per_gas ~rpc_endpoint in
+      let base_fee_per_gas =
+        Z.(to_float base_fee_per_gas *. base_fee_factor |> of_float)
+      in
+      return
+        {
+          chain_id;
+          base_fee_per_gas;
+          minimal_nanotez_per_gas_unit = Q.zero;
+          minimal_nanotez_per_byte = Q.zero;
+        }
+  | L2_types.Michelson ->
+      let*? cctxt =
+        Option.to_result
+          ~none:
+            [
+              error_of_fmt
+                "Network_info.fetch: ~cctxt is required for the Michelson \
+                 chain family";
+            ]
+          cctxt
+      in
+      let* chain_id = Tezos_shell_services.Chain_services.chain_id cctxt () in
+      let chain_id =
+        Evm_node_lib_dev_tezlink.Tezos_types.l2_chain_id_from_protocol_chain_id
+          chain_id
+      in
+      let base_fee_per_gas = Z.zero in
+      let* minimal_nanotez_per_gas_unit, minimal_nanotez_per_byte =
+        get_minimal_nanotez cctxt
+      in
+      return
+        {
+          chain_id;
+          base_fee_per_gas;
+          minimal_nanotez_per_gas_unit;
+          minimal_nanotez_per_byte;
+        }
