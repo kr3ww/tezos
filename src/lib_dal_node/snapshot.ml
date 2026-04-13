@@ -739,8 +739,15 @@ let validate_slot ~proto_plugins ~cctxt level =
       slot_headers
   with
   | None ->
-      (* No published header for this slot index: nothing to validate. *)
-      return_unit
+      (* The tar carries a slot for which L1 has no published header: this
+         is not possible for a snapshot taken within the L1 retention
+         window and most likely indicates a fabricated or corrupted
+         snapshot. *)
+      failwith
+        "Slot commitment validation failed at level %ld, index %d: no matching \
+         published slot header on L1."
+        slot_id.Types.Slot_id.slot_level
+        slot_id.slot_index
   | Some Dal_plugin.{commitment; _} -> (
       match Slot_manager.verify_commitment cryptobox commitment slot_bytes with
       | Ok () -> return_unit
