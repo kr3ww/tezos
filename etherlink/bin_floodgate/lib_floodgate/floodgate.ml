@@ -561,27 +561,48 @@ let controller_from_signer (type f) ~rpc_endpoint ~min_balance cctxt
     wait for it to be confirmed. It will return an error if the transactions
     is not confirmed, either because it was dropped or refused. *)
 
-let send_transaction_and_wait ~infos ~gas_limit ~from ~to_ ~value =
+let send_transaction_and_wait (type f) ~(chain_family : f L2_types.chain_family)
+    ~infos ~gas_limit ~(from : f Account.t) ?(to_ : f Account.address option)
+    ~branch ~value ?fresh_dst () =
   let open Lwt_result_syntax in
+  let start = Time.System.now () in
+  let tx_hash_ref = ref None in
+  let set_hash hash = tx_hash_ref := Some hash in
+  let log_dropped () =
+    let open Lwt_syntax in
+    let reason = drop_reason ~start in
+    match !tx_hash_ref with
+    | Some hash -> Floodgate_events.transaction_dropped from hash reason
+    | None -> return_unit
+  in
   let result, waker = Lwt.wait () in
-  let* () =
+  let callback reason =
+    let open Lwt_syntax in
+    match reason with
+    | `Accepted -> Lwt.return_unit
+    | `Confirmed ->
+        Lwt.wakeup waker (Ok ()) ;
+        Lwt.return_unit
+    | `Refused ->
+        Lwt.wakeup waker (Error [error_of_fmt "Transaction was refused"]) ;
+        Lwt.return_unit
+    | `Dropped ->
+        let* () = log_dropped () in
+        Lwt.wakeup waker (Error [error_of_fmt "Transaction was dropped"]) ;
+        Lwt.return_unit
+  in
+  let* _tx_hash =
     transfer
-      ~callback:(function
-        | `Accepted -> Lwt.return_unit
-        | `Confirmed ->
-            Lwt.wakeup waker (Ok ()) ;
-            Lwt.return_unit
-        | `Refused ->
-            Lwt.wakeup waker (Error [error_of_fmt "Transaction was refused"]) ;
-            Lwt.return_unit
-        | `Dropped ->
-            Lwt.wakeup waker (Error [error_of_fmt "Transaction was dropped"]) ;
-            Lwt.return_unit)
-      ~to_
+      ~chain_family
+      ~branch
+      ~callback
+      ~on_hash:set_hash
+      ?to_
       ~value
       ~infos
       ~from
       ~gas_limit
+      ?fresh_dst
       ()
   in
   result
@@ -613,24 +634,105 @@ module State = struct
     report ~elapsed_time
 end
 
-let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
-    ~ic_data retry_attempt account data to_ =
+(** Pick a random transfer target.
+    - ~10% chance: a fresh random address (fresh_dst = true)
+    - ~90% chance: a random peer from the registry (or self) *)
+let pick_target (type f) ~(chain_family : f L2_types.chain_family)
+    ~(self : f Account.address) ~(peers : f Account.address list ref) :
+    f Account.address * bool =
+  let random_float = Random.float 1.0 in
+  if random_float < 0.1 then ((Account.fresh chain_family).address, true)
+  else
+    match !peers with
+    | [] -> (self, false)
+    | addrs ->
+        let arr = Array.of_list addrs in
+        let idx = Random.int (Array.length arr) in
+        (arr.(idx), false)
+
+let retry_transfer (type f) ~(chain_family : f L2_types.chain_family)
+    ?confirmation_wakener ~start ~infos ~gas_limit ~nonce ~branch ~ic_data
+    ~transfer_amount ~fresh_dst retry_attempt (account : f Account.t) data
+    (to_ : f Account.address) =
   let open Lwt_syntax in
-  let* tx_data =
-    Craft.eth_transfer_with_obj_exn
-      ~nonce
-      ~infos
-      ~from:account
-      ~to_
-      ~gas_limit
-      ~value:Z.zero
-      ?data
-      ()
+  let* ( raw_tx,
+         (tx_object : Tx_queue_types.transaction_object_t),
+         tx_hash,
+         michelson_context ) =
+    match chain_family with
+    | L2_types.EVM ->
+        let to_ =
+          match to_ with
+          | Account.Eth_address Ethereum_types.(Address (Hex address)) ->
+              Some (Efunc_core.Types.a address)
+        in
+
+        let* tx_data =
+          Craft.eth_transfer_with_obj_exn
+            ~nonce
+            ~infos
+            ~from:account
+            ?to_
+            ~gas_limit
+            ~value:transfer_amount
+            ?data
+            ()
+        in
+        let* raw_tx, tx_object =
+          Misc.unwrap_error_monad @@ fun () -> Lwt.return tx_data
+        in
+        let tx_hash = Transaction_object.hash tx_object in
+        return (raw_tx, Tx_queue_types.Evm tx_object, tx_hash, None)
+    | L2_types.Michelson ->
+        let branch = require_branch_exn branch in
+        let gas_limit_z = gas_limit in
+        let gas_limit =
+          Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context.Gas.Arith
+          .integral_exn
+            gas_limit_z
+        in
+        let (Account.Mich_address pkh) = to_ in
+        let* tx_data =
+          let open Lwt_result_syntax in
+          let*? amount =
+            Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z transfer_amount
+          in
+          let*? fee = michelson_fee infos in
+          Craft.micheline_transfer_with_obj_exn
+            ~nonce
+            branch
+            {
+              src = account;
+              dst = pkh;
+              amount;
+              fee;
+              gas_limit;
+              storage_limit = Z.zero;
+              fresh_dst;
+            }
+        in
+        let* raw_tx, tx_object =
+          Misc.unwrap_error_monad @@ fun () -> Lwt.return tx_data
+        in
+        let tx_hash =
+          Evm_node_lib_dev_tezlink.Tezos_types.Operation.hash_operation
+            tx_object
+        in
+        return
+          ( raw_tx,
+            Tx_queue_types.Michelson tx_object,
+            tx_hash,
+            Some (gas_limit_z, branch) )
   in
-  let* raw_tx, tx_object =
-    match tx_data with
-    | Ok (raw_tx, tx_object) -> return (raw_tx, tx_object)
-    | Error _ -> Stdlib.failwith "Crafting transaction failed"
+  let* () =
+    match michelson_context with
+    | Some (gas_limit_z, branch) ->
+        Floodgate_events.michelson_tx_prepared
+          account
+          tx_hash
+          gas_limit_z
+          branch
+    | None -> return_unit
   in
   let rec maybe_retry ~attempt =
     match retry_attempt with
@@ -642,20 +744,28 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
     | Number _ -> aux ~attempt:(attempt + 1)
   and aux ~attempt =
     let callback reason =
+      let open Lwt_syntax in
       match reason with
       | `Accepted ->
           Option.iter
             (fun {ic_bench; _} ->
-              Stdlib.Hashtbl.add
-                ic_bench.sent
-                (Transaction_object.hash tx_object)
-                (Ptime_clock.now ()))
+              Stdlib.Hashtbl.add ic_bench.sent tx_hash (Ptime_clock.now ()))
             ic_data ;
-          return_unit
+          let* () =
+            match michelson_context with
+            | Some _ -> Floodgate_events.transaction_accepted account tx_hash
+            | None -> return_unit
+          in
+          Lwt.return_unit
       | `Refused ->
           let* () = Floodgate_events.transaction_refused account in
-          maybe_retry ~attempt
+          let* () = maybe_retry ~attempt in
+          (* If retries are exhausted, unblock the salvo so the loop
+             can continue with fresh operations. *)
+          Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
+          Lwt.return_unit
       | `Confirmed ->
+          State.incr_transactions_count 1 ;
           let end_ = Time.System.now () in
           let* () =
             Floodgate_events.transaction_confirmed
@@ -668,21 +778,24 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
                 account
                 attempt
                 Ptime.(diff end_ start)
-            else return_unit
+            else Lwt.return_unit
           in
           Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
-          return_unit
+          Lwt.return_unit
       | `Dropped ->
+          let reason = drop_reason ~start in
           let* () =
-            Floodgate_events.transaction_dropped
-              account
-              (Transaction_object.hash tx_object)
-              "dropped"
+            Floodgate_events.transaction_dropped account tx_hash reason
           in
-          maybe_retry ~attempt
+          let* () = maybe_retry ~attempt in
+          (* If retries are exhausted, unblock the salvo so the loop
+             can continue with fresh operations. *)
+          Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
+          Lwt.return_unit
     in
     Misc.unwrap_error_monad @@ fun () ->
     raw_transfer
+      ~chain_family
       ~infos
       ~raw_tx
       ~transaction_object:tx_object
@@ -692,8 +805,8 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
   in
   aux ~attempt:0
 
-let salvo ~txs_per_salvo retry_attempt ~infos ~gas_limit ~ic_data account data
-    to_ =
+let salvo ~chain_family ~txs_per_salvo retry_attempt ~infos ~gas_limit ~branch
+    ~ic_data ~transfer_amount ~fresh_dst account data to_ =
   let open Lwt_syntax in
   let last_confirmation, confirmation_wakener = Lwt.wait () in
   let rec aux ~start ~nonce ~last_nonce =
@@ -703,12 +816,16 @@ let salvo ~txs_per_salvo retry_attempt ~infos ~gas_limit ~ic_data account data
     in
     let* () =
       retry_transfer
+        ~chain_family
         ?confirmation_wakener
         ~nonce
         ~start
         ~infos
         ~gas_limit
+        ~branch
         ~ic_data
+        ~transfer_amount
+        ~fresh_dst
         retry_attempt
         account
         data
