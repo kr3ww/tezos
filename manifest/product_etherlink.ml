@@ -461,6 +461,7 @@ let _etherlink_tezts =
       "tezosx";
       "dev_commands";
       "cross_runtime";
+      "michelson_runtime_storage";
     ]
     ~path:"etherlink/tezt/tests"
     ~opam:"tezt-etherlink"
