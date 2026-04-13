@@ -840,40 +840,132 @@ let salvo ~chain_family ~txs_per_salvo retry_attempt ~infos ~gas_limit ~branch
   let* () = aux ~start ~last_nonce ~nonce:start_nonce in
   last_confirmation
 
-let spam_with_account ~txs_per_salvo ~token ~infos ~gas_limit ~retry_attempt
-    ~ic_data account =
+let spam_with_account (type f) ~(chain_family : f L2_types.chain_family) ~cctxt
+    ~txs_per_salvo ~token ~infos ~gas_limit ~(branch : Block_hash.t option ref)
+    ~retry_attempt ~ic_data ~(peers : f Account.address list ref)
+    (account : f Account.t) =
   let open Lwt_syntax in
-  let data, to_ =
-    match token with
-    | `Native data ->
-        (Option.map Efunc_core.Private.b data, Account.address account)
-    | `ERC20 contract ->
-        let data =
-          Efunc_core.Evm.encode
-            ~name:"transfer"
-            [`address; `uint 256]
-            [`address (Account.address account); `int Z.zero]
+  match chain_family with
+  | L2_types.EVM ->
+      let data, fixed_to =
+        match token with
+        | `Native data -> (Option.map Efunc_core.Private.b data, None)
+        | `ERC20 contract ->
+            let data =
+              Efunc_core.Evm.encode
+                ~name:"transfer"
+                [`address; `uint 256]
+                [`address (Account.address account); `int Z.zero]
+            in
+            let to_ =
+              Account.Eth_address Ethereum_types.(Address (Hex contract))
+            in
+            (Some data, Some to_)
+      in
+      let rec loop () =
+        let to_, fresh_dst =
+          match fixed_to with
+          | Some to_ -> (to_, false)
+          | None -> pick_target ~chain_family ~self:account.address ~peers
         in
-        (Some data, Efunc_core.Private.a contract)
-  in
-  let rec loop () =
-    let* () =
-      salvo
-        ~txs_per_salvo
-        ~infos
-        ~gas_limit
-        ~ic_data
-        retry_attempt
-        account
-        data
-        to_
-    in
-    loop ()
-  in
-  let Ethereum_types.(Address (Hex hex_address)) = Account.address_et account in
-  let task_name = Format.sprintf "%s spammer" hex_address in
-  let () = Misc.background_task ~name:task_name @@ fun () -> loop () in
-  return_unit
+        let transfer_amount =
+          match fixed_to with Some _ -> Z.zero | None -> Z.one
+        in
+        let* () =
+          salvo
+            ~chain_family
+            ~txs_per_salvo
+            ~infos
+            ~gas_limit
+            ~branch:!branch
+            ~ic_data
+            ~transfer_amount
+            ~fresh_dst
+            retry_attempt
+            account
+            data
+            to_
+        in
+        loop ()
+      in
+      let Ethereum_types.(Address (Hex hex_address)) =
+        Account.address_et account
+      in
+      let task_name = Format.sprintf "%s spammer" hex_address in
+      let () = Misc.background_task ~name:task_name @@ fun () -> loop () in
+      return_unit
+  | L2_types.Michelson ->
+      let data = None in
+      let do_standalone_reveal () =
+        let branch_hash = require_branch_exn !branch in
+        let* () =
+          Misc.unwrap_error_monad @@ fun () ->
+          send_standalone_reveal
+            ~infos
+            ~branch_hash
+            ~account
+            ~label:"spam_with_account: standalone reveal"
+        in
+        Lwt.return_unit
+      in
+      let rec loop () =
+        let to_, fresh_dst =
+          pick_target ~chain_family ~self:account.address ~peers
+        in
+        let transfer_amount = Z.one in
+        let* () =
+          salvo
+            ~chain_family
+            ~txs_per_salvo
+            ~infos
+            ~gas_limit
+            ~branch:!branch
+            ~ic_data
+            ~transfer_amount
+            ~fresh_dst
+            retry_attempt
+            account
+            data
+            to_
+        in
+        loop ()
+      in
+      let task_name = Format.asprintf "%a spammer" Account.pp_pkh account in
+      let () =
+        Misc.background_task ~name:task_name @@ fun () ->
+        (* If unrevealed, wait for the prevalidator state to reflect the
+           funding transaction, then send a standalone Single(Reveal) and
+           wait for it to be confirmed + state refresh before starting
+           normal spam. *)
+        let* () =
+          if not account.Account.revealed then
+            (* Poll the counter until the funding transfer is applied
+               in the prevalidator, then send the standalone reveal. *)
+            let (Account.Mich_address pkh) = account.Account.address in
+            let max_poll_attempts = 150 in
+            let rec poll_counter_available attempt =
+              if attempt >= max_poll_attempts then
+                Lwt.fail_with
+                  (Format.asprintf
+                     "poll_counter_available: account %a not funded after %d \
+                      attempts"
+                     Account.pp_pkh
+                     account
+                     max_poll_attempts)
+              else
+                let* () = Lwt_unix.sleep 0.2 in
+                let* counter_result = Account.fetch_counter ~cctxt pkh in
+                match counter_result with
+                | Ok _counter -> Lwt.return_unit
+                | Error _ -> poll_counter_available (attempt + 1)
+            in
+            let* () = poll_counter_available 0 in
+            do_standalone_reveal ()
+          else return_unit
+        in
+        loop ()
+      in
+      return_unit
 
 let rec get_transaction_receipt rpc_endpoint txn_hash =
   let open Lwt_result_syntax in
