@@ -204,32 +204,101 @@ type _ receipt =
       Current_block_services.Proto.operation_receipt option
       -> L2_types.michelson_chain_family receipt
 
-let raw_transfer ?(callback = fun _ -> Lwt.return_unit) ~raw_tx
-    ~transaction_object ~infos ~from () =
+let raw_transfer (type f) ~(chain_family : f L2_types.chain_family)
+    ?(callback = fun _ -> Lwt.return_unit) ~raw_tx
+    ~(transaction_object : Tx_queue_types.transaction_object_t) ~infos
+    ~(from : f Account.t) () =
   let open Lwt_result_syntax in
-  let (Qty gas_limit) = Transaction_object.gas transaction_object in
-  let (Qty value) = Transaction_object.value transaction_object in
-  let fees = Z.(gas_limit * infos.Network_info.base_fee_per_gas) in
+  match (chain_family, transaction_object) with
+  | L2_types.EVM, Evm transaction_object -> (
+      let (Qty gas_limit) = Transaction_object.gas transaction_object in
+      let (Qty value) = Transaction_object.value transaction_object in
+      let fees = Z.(gas_limit * infos.Network_info.base_fee_per_gas) in
+      let callback reason =
+        (match reason with
+        | `Confirmed ->
+            Account.debit from Z.(value + fees) ;
+            Account.increment_nonce from
+        | _ -> ()) ;
+        callback reason
+      in
+      let next_nonce = Ethereum_types.quantity_of_z from.nonce in
+      let* add_res =
+        Tx_queue.add
+          ~callback
+          ~next_nonce
+          (Tx_queue_types.Evm transaction_object)
+          ~raw_tx
+      in
+      match add_res with
+      | Ok (_ : Ethereum_types.hash) -> return_unit
+      | Error e ->
+          Lwt.fail_with @@ Format.asprintf "Error adding to the tx_queue: %s" e)
+  | L2_types.Michelson, Michelson transaction_object -> (
+      let value = michelson_amount transaction_object in
+      let*? fee = michelson_fee infos in
+      let fees = Evm_node_lib_dev_tezlink.Tezos_types.Tez.to_mutez_z fee in
+      let has_reveal = michelson_has_reveal transaction_object in
+      let mark_revealed () =
+        if has_reveal && not from.revealed then Account.mark_revealed from
+      in
+      let callback reason =
+        (match reason with
+        | `Confirmed ->
+            mark_revealed () ;
+            Account.debit from Z.(value + fees)
+        | _ -> ()) ;
+        callback reason
+      in
+      let next_nonce = Ethereum_types.quantity_of_z from.nonce in
+      let* add_res =
+        Tx_queue.add
+          ~callback
+          ~next_nonce
+          (Tx_queue_types.Michelson transaction_object)
+          ~raw_tx
+      in
+      match add_res with
+      | Ok _ -> return_unit
+      | Error e ->
+          Lwt.fail_with @@ Format.asprintf "Error adding to the tx_queue: %s" e)
+  | _ -> failwith "raw_transfer: mismatched chain family and transaction object"
+
+let send_standalone_reveal ~infos ~branch_hash ~account ~label =
+  let open Lwt_result_syntax in
+  let*? fee = michelson_fee infos in
+  let* raw_tx, tx_object =
+    Craft.micheline_standalone_reveal_exn branch_hash ~fee account
+  in
+  let result, waker = Lwt.wait () in
+  let fees = Evm_node_lib_dev_tezlink.Tezos_types.Tez.to_mutez_z fee in
   let callback reason =
     (match reason with
     | `Confirmed ->
-        Account.debit from Z.(value + fees) ;
-        Account.increment_nonce from
+        Account.mark_revealed account ;
+        Account.debit account fees ;
+        Lwt.wakeup waker ()
+    | `Refused -> Lwt.wakeup_exn waker (Failure (label ^ " was refused"))
+    | `Dropped -> Lwt.wakeup_exn waker (Failure (label ^ " was dropped"))
     | _ -> ()) ;
-    callback reason
+    Lwt.return_unit
   in
-  let next_nonce = Ethereum_types.quantity_of_z from.nonce in
+  let next_nonce = Ethereum_types.quantity_of_z account.nonce in
   let* add_res =
-    Evm_node_lib_dev.Tx_queue.add
+    Tx_queue.add
       ~callback
       ~next_nonce
-      (Evm_node_lib_dev.Tx_queue_types.Evm transaction_object)
+      (Tx_queue_types.Michelson tx_object)
       ~raw_tx
   in
-  match add_res with
-  | Ok (_ : Ethereum_types.hash) -> return_unit
+  (match add_res with
+  | Ok _ -> ()
   | Error e ->
-      Lwt.fail_with @@ Format.asprintf "Error adding to the tx_queue: %s" e
+      Lwt.wakeup_exn
+        waker
+        (Failure (Format.asprintf "%s tx_queue error: %s" label e))) ;
+  let*! () = result in
+  return_unit
 
 let transfer ?callback ?to_ ?(value = Z.zero) ?nonce ?data ~gas_limit ~infos
     ~from () =
