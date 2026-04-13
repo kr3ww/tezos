@@ -573,27 +573,70 @@ let drop_reason ~start =
   let elapsed = Ptime.diff (Time.System.now ()) start in
   Format.asprintf "not confirmed after %.3fs" (Ptime.Span.to_float_s elapsed)
 
-let send_transaction_and_wait ~infos ~gas_limit ~from ~to_ ~value =
+let send_transaction_and_wait (type f) ~(chain_family : f L2_types.chain_family)
+    ~infos ~gas_limit ~(from : f Account.t) ?(to_ : f Account.address option)
+    ~branch ~value ?fresh_dst () =
   let open Lwt_result_syntax in
+  let to_s =
+    match to_ with
+    | None -> "none"
+    | Some addr ->
+        Format.asprintf "%a" Account.pp_ex_address (Account.Ex_address addr)
+  in
+  debug
+    "send_transaction_and_wait start from=%a to=%s value=%a gas_limit=%a"
+    Account.pp_pkh
+    from
+    to_s
+    Z.pp_print
+    value
+    Z.pp_print
+    gas_limit ;
+  let start = Time.System.now () in
+  let tx_hash_ref = ref None in
+  let set_hash hash = tx_hash_ref := Some hash in
+  let log_dropped () =
+    let open Lwt_syntax in
+    let reason = drop_reason ~start in
+    match !tx_hash_ref with
+    | Some hash -> Floodgate_events.transaction_dropped from hash reason
+    | None ->
+        debug
+          "send_transaction_and_wait dropped before hash was recorded reason=%s"
+          reason ;
+        return_unit
+  in
   let result, waker = Lwt.wait () in
-  let* () =
+  let callback reason =
+    let open Lwt_syntax in
+    match reason with
+    | `Accepted -> Lwt.return_unit
+    | `Confirmed ->
+        debug "send_transaction_and_wait confirmed" ;
+        Lwt.wakeup waker (Ok ()) ;
+        Lwt.return_unit
+    | `Refused ->
+        debug "send_transaction_and_wait refused" ;
+        Lwt.wakeup waker (Error [error_of_fmt "Transaction was refused"]) ;
+        Lwt.return_unit
+    | `Dropped ->
+        debug "send_transaction_and_wait dropped" ;
+        let* () = log_dropped () in
+        Lwt.wakeup waker (Error [error_of_fmt "Transaction was dropped"]) ;
+        Lwt.return_unit
+  in
+  let* _tx_hash =
     transfer
-      ~callback:(function
-        | `Accepted -> Lwt.return_unit
-        | `Confirmed ->
-            Lwt.wakeup waker (Ok ()) ;
-            Lwt.return_unit
-        | `Refused ->
-            Lwt.wakeup waker (Error [error_of_fmt "Transaction was refused"]) ;
-            Lwt.return_unit
-        | `Dropped ->
-            Lwt.wakeup waker (Error [error_of_fmt "Transaction was dropped"]) ;
-            Lwt.return_unit)
-      ~to_
+      ~chain_family
+      ~branch
+      ~callback
+      ~on_hash:set_hash
+      ?to_
       ~value
       ~infos
       ~from
       ~gas_limit
+      ?fresh_dst
       ()
   in
   result
@@ -625,24 +668,144 @@ module State = struct
     report ~elapsed_time
 end
 
-let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
-    ~ic_data retry_attempt account data to_ =
+(** Pick a random transfer target.
+    - ~10% chance: a fresh random address (fresh_dst = true)
+    - ~90% chance: a random peer from the registry (or self) *)
+let pick_target (type f) ~(chain_family : f L2_types.chain_family)
+    ~(self : f Account.address) ~(peers : f Account.address list ref) :
+    f Account.address * bool =
+  let random_float = Random.float 1.0 in
+  if random_float < 0.1 then
+    (* Generate a random address *)
+    match chain_family with
+    | L2_types.EVM ->
+        let random_bytes = Mirage_crypto_rng.generate 20 in
+        let hex = Hex.show (Hex.of_bytes (Bytes.of_string random_bytes)) in
+        (Account.Eth_address Ethereum_types.(Address (Hex hex)), true)
+    | L2_types.Michelson ->
+        let seed = Bytes.of_string (Mirage_crypto_rng.generate 32) in
+        let pkh, _, _ = Tezos_crypto.Signature.V2.generate_key ~seed () in
+        (Account.Mich_address pkh, true)
+  else
+    match !peers with
+    | [] -> (self, false)
+    | addrs ->
+        let arr = Array.of_list addrs in
+        let idx = Random.int (Array.length arr) in
+        (arr.(idx), false)
+
+let retry_transfer (type f) ~(chain_family : f L2_types.chain_family)
+    ?confirmation_wakener ~start ~infos ~gas_limit ~nonce ~branch ~ic_data
+    ~transfer_amount ~fresh_dst retry_attempt (account : f Account.t) data
+    (to_ : f Account.address) =
   let open Lwt_syntax in
-  let* tx_data =
-    Craft.transfer_with_obj_exn
-      ~nonce
-      ~infos
-      ~from:account
-      ~to_
-      ~gas_limit
-      ~value:Z.zero
-      ?data
-      ()
+  let retry_label =
+    match retry_attempt with
+    | Always -> "always"
+    | Never -> "never"
+    | Number n -> string_of_int n
   in
-  let* raw_tx, tx_object =
-    match tx_data with
-    | Ok (raw_tx, tx_object) -> return (raw_tx, tx_object)
-    | Error _ -> Stdlib.failwith "Crafting transaction failed"
+  debug
+    "retry_transfer start retry=%s from=%a to=%a nonce=%a data=%s"
+    retry_label
+    Account.pp_pkh
+    account
+    Account.pp_ex_address
+    (Account.Ex_address to_)
+    Z.pp_print
+    nonce
+    (if Option.is_some data then "yes" else "no") ;
+  let* ( raw_tx,
+         (tx_object : Tx_queue_types.transaction_object_t),
+         tx_hash,
+         michelson_context ) =
+    match chain_family with
+    | L2_types.EVM ->
+        let to_ =
+          match to_ with
+          | Account.Eth_address Ethereum_types.(Address (Hex address)) ->
+              Some (Efunc_core.Types.a address)
+        in
+
+        let* tx_data =
+          Craft.eth_transfer_with_obj_exn
+            ~nonce
+            ~infos
+            ~from:account
+            ?to_
+            ~gas_limit
+            ~value:transfer_amount
+            ?data
+            ()
+        in
+        let* raw_tx, tx_object =
+          Misc.unwrap_error_monad @@ fun () -> Lwt.return tx_data
+        in
+        let tx_hash = Transaction_object.hash tx_object in
+        return (raw_tx, Tx_queue_types.Evm tx_object, tx_hash, None)
+    | L2_types.Michelson ->
+        let branch =
+          match branch with
+          | Some b -> b
+          | None ->
+              Stdlib.failwith "Michelson operations require a valid branch"
+        in
+        let gas_limit_z = gas_limit in
+        let gas_limit =
+          Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context.Gas.Arith
+          .integral_exn
+            gas_limit_z
+        in
+        let (Account.Mich_address pkh) = to_ in
+        let* tx_data =
+          let open Lwt_result_syntax in
+          let*? amount =
+            Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z transfer_amount
+          in
+          let*? fee = michelson_fee infos in
+          Craft.micheline_transfer_with_obj_exn
+            ~nonce
+            branch
+            {
+              src = account;
+              dst = Implicit pkh;
+              amount;
+              fee;
+              gas_limit;
+              storage_limit = Z.zero;
+              fresh_dst;
+            }
+        in
+        let* raw_tx, tx_object =
+          Misc.unwrap_error_monad @@ fun () -> Lwt.return tx_data
+        in
+        let tx_hash =
+          Evm_node_lib_dev_tezlink.Tezos_types.Operation.hash_operation
+            tx_object
+        in
+        return
+          ( raw_tx,
+            Tx_queue_types.Michelson tx_object,
+            tx_hash,
+            Some (gas_limit_z, branch) )
+  in
+  let* () =
+    match michelson_context with
+    | Some (gas_limit_z, branch) ->
+        debug
+          "retry_transfer michelson prepared hash=%a gas_limit=%a branch=%a"
+          Ethereum_types.pp_hash
+          tx_hash
+          Z.pp_print
+          gas_limit_z
+          Block_hash.pp
+          branch ;
+        Floodgate_events.michelson_tx_prepared
+          account
+          tx_hash
+          gas_limit_z
+          branch
+    | None -> return_unit
   in
   let rec maybe_retry ~attempt =
     match retry_attempt with
@@ -651,23 +814,33 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
     | Number max_attempt when attempt >= max_attempt ->
         let* () = Floodgate_events.transaction_retried_failed account attempt in
         return_unit
-    | Number _ -> aux ~attempt:(attempt + 1)
+    | Number _ ->
+        debug "retry_transfer retrying attempt=%d" (attempt + 1) ;
+        aux ~attempt:(attempt + 1)
   and aux ~attempt =
     let callback reason =
+      let open Lwt_syntax in
       match reason with
       | `Accepted ->
           Option.iter
             (fun {ic_bench; _} ->
-              Stdlib.Hashtbl.add
-                ic_bench.sent
-                (Transaction_object.hash tx_object)
-                (Ptime_clock.now ()))
+              Stdlib.Hashtbl.add ic_bench.sent tx_hash (Ptime_clock.now ()))
             ic_data ;
-          return_unit
+          let* () =
+            match michelson_context with
+            | Some _ -> Floodgate_events.transaction_accepted account tx_hash
+            | None -> return_unit
+          in
+          Lwt.return_unit
       | `Refused ->
           let* () = Floodgate_events.transaction_refused account in
-          maybe_retry ~attempt
+          let* () = maybe_retry ~attempt in
+          (* If retries are exhausted, unblock the salvo so the loop
+             can continue with fresh operations. *)
+          Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
+          Lwt.return_unit
       | `Confirmed ->
+          State.incr_transactions_count 1 ;
           let end_ = Time.System.now () in
           let* () =
             Floodgate_events.transaction_confirmed
@@ -680,16 +853,24 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
                 account
                 attempt
                 Ptime.(diff end_ start)
-            else return_unit
+            else Lwt.return_unit
           in
           Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
-          return_unit
+          Lwt.return_unit
       | `Dropped ->
-          let* () = Floodgate_events.transaction_dropped account in
-          maybe_retry ~attempt
+          let reason = drop_reason ~start in
+          let* () =
+            Floodgate_events.transaction_dropped account tx_hash reason
+          in
+          let* () = maybe_retry ~attempt in
+          (* If retries are exhausted, unblock the salvo so the loop
+             can continue with fresh operations. *)
+          Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
+          Lwt.return_unit
     in
     Misc.unwrap_error_monad @@ fun () ->
     raw_transfer
+      ~chain_family
       ~infos
       ~raw_tx
       ~transaction_object:tx_object
@@ -699,8 +880,8 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
   in
   aux ~attempt:0
 
-let salvo ~txs_per_salvo retry_attempt ~infos ~gas_limit ~ic_data account data
-    to_ =
+let salvo ~chain_family ~txs_per_salvo retry_attempt ~infos ~gas_limit ~branch
+    ~ic_data ~transfer_amount ~fresh_dst account data to_ =
   let open Lwt_syntax in
   let last_confirmation, confirmation_wakener = Lwt.wait () in
   let rec aux ~start ~nonce ~last_nonce =
@@ -710,12 +891,16 @@ let salvo ~txs_per_salvo retry_attempt ~infos ~gas_limit ~ic_data account data
     in
     let* () =
       retry_transfer
+        ~chain_family
         ?confirmation_wakener
         ~nonce
         ~start
         ~infos
         ~gas_limit
+        ~branch
         ~ic_data
+        ~transfer_amount
+        ~fresh_dst
         retry_attempt
         account
         data
@@ -727,6 +912,15 @@ let salvo ~txs_per_salvo retry_attempt ~infos ~gas_limit ~ic_data account data
   let start = Time.System.now () in
   let start_nonce = account.Account.nonce in
   let last_nonce = Z.(of_int txs_per_salvo + start_nonce) in
+  debug
+    "salvo start account=%a start_nonce=%a last_nonce=%a txs_per_salvo=%d"
+    Account.pp_pkh
+    account
+    Z.pp_print
+    start_nonce
+    Z.pp_print
+    last_nonce
+    txs_per_salvo ;
   let* () = aux ~start ~last_nonce ~nonce:start_nonce in
   last_confirmation
 
