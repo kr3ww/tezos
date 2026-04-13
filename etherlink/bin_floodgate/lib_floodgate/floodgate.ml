@@ -8,6 +8,10 @@
 
 let forever () = fst (Lwt.task ())
 
+let debug fmt = Debug.log ("floodgate: " ^^ fmt)
+
+module Tx_queue = Evm_node_lib_dev.Tx_queue
+
 type preconfirmed_data = {
   timestamp : Ptime.t;
   block_number : Ethereum_types.quantity;
@@ -22,6 +26,160 @@ type ic_bench = {
 type ic_data = {ic_bench : ic_bench; oc : out_channel}
 
 let ic_bench_size = 100
+
+(* Conservative upper-bound on serialized operation size in bytes.
+   A reveal+transfer op is ~300 bytes; we use 1000 for safety. *)
+let michelson_max_op_bytes = 1000
+
+let michelson_fee (infos : Network_info.t) =
+  Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z
+    Z.(infos.Network_info.da_fee_per_byte_mutez * of_int michelson_max_op_bytes)
+
+let michelson_gas_limit =
+  Evm_node_lib_dev_tezlink.Tezos_types.Operation.gas_limit_to_z
+    Evm_node_lib_dev_tezlink.Tezlink_constants.all_constants.parametric
+      .hard_gas_limit_per_operation
+
+let michelson_contents_list
+    (operation : Evm_node_lib_dev_tezlink.Tezos_types.Operation.t) =
+  let open Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context in
+  let open Operation in
+  let {protocol_data = Operation_data {contents; _}; _} = operation.op in
+  match contents with
+  | Single op_content -> [Contents op_content]
+  | Cons (first_content, rest_contents) ->
+      Contents first_content :: to_list (Contents_list rest_contents)
+
+let michelson_amount
+    (operation : Evm_node_lib_dev_tezlink.Tezos_types.Operation.t) =
+  let open Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context in
+  List.fold_left
+    (fun acc (Contents op_content) ->
+      match op_content with
+      | Manager_operation {operation = Transaction {amount; _}; _} ->
+          Z.add acc
+          @@ Evm_node_lib_dev_tezlink.Tezos_types.Tez.to_mutez_z amount
+      | _ -> acc)
+    Z.zero
+    (michelson_contents_list operation)
+
+let michelson_has_reveal
+    (operation : Evm_node_lib_dev_tezlink.Tezos_types.Operation.t) =
+  let open Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context in
+  List.exists
+    (fun (Contents op_content) ->
+      match op_content with
+      | Manager_operation {operation = Reveal _; _} -> true
+      | _ -> false)
+    (michelson_contents_list operation)
+
+let make_tezos_cctxt rpc_endpoint =
+  let open Client_context_unix in
+  debug "make_tezos_cctxt rpc_endpoint=%s" (Uri.to_string rpc_endpoint) ;
+  let full =
+    new unix_full
+      ~chain:`Main
+      ~block:(`Head 0)
+      ~confirmations:None
+      ~password_filename:None
+      ~base_dir:
+        (Filename.concat
+           (Filename.get_temp_dir_name ())
+           (Format.asprintf "floodgate-%d" (Unix.getpid ())))
+      ~rpc_config:
+        {
+          media_type = Media_type.Command_line.Any;
+          endpoint = rpc_endpoint;
+          logger = Tezos_rpc_http_client_unix.RPC_client_unix.null_logger;
+        }
+      ~verbose_rpc_error_diagnostics:false
+  in
+  new
+    Evm_node_lib_dev_tezlink.Tezlink_imports.Imported_client
+    .Protocol_client_context
+    .wrap_full
+    full
+
+let operation_hash_of_tx_hash tx_hash =
+  let bytes = Ethereum_types.hash_to_bytes tx_hash |> Bytes.of_string in
+  Operation_hash.of_bytes bytes
+
+module Current_block_services =
+  Tezos_shell_services.Block_services.Make
+    (Evm_node_lib_dev_tezlink.Tezlink_imports.Imported_protocol)
+    (Evm_node_lib_dev_tezlink.Tezlink_imports.Imported_protocol)
+
+let get_michelson_receipt ~cctxt ~tx_hash =
+  let open Lwt_result_syntax in
+  let*? target_hash = operation_hash_of_tx_hash tx_hash in
+  let find_operation target_hash
+      (operations : Current_block_services.operation list list) =
+    let rec find_in_batches = function
+      | [] -> None
+      | ops :: rest -> (
+          let rec find_in_ops = function
+            | [] -> None
+            | (op : Current_block_services.operation) :: tl ->
+                if Operation_hash.equal op.hash target_hash then Some op
+                else find_in_ops tl
+          in
+          match find_in_ops ops with
+          | Some _ as found -> found
+          | None -> find_in_batches rest)
+    in
+    find_in_batches operations
+  in
+
+  let* stream, stopper =
+    Tezos_shell_services.Monitor_services.heads cctxt `Main
+  in
+
+  (* Give up after this many blocks to avoid spinning forever when an
+     operation was dropped or invalidated before inclusion. *)
+  let max_blocks = 120 in
+  (* Ensure we always stop the monitor when we return (success or error). *)
+  Lwt.finalize
+    (fun () ->
+      let rec wait_loop blocks_seen =
+        if blocks_seen >= max_blocks then
+          failwith
+            "get_michelson_receipt: operation %a not found after %d blocks"
+            Ethereum_types.pp_hash
+            tx_hash
+            max_blocks
+        else
+          let*! head = Lwt_stream.get stream in
+          match head with
+          | None -> failwith "Heads monitor stream ended unexpectedly"
+          | Some (block_hash, _header) -> (
+              let* included_ops =
+                Current_block_services.Operations.operations
+                  cctxt
+                  ~block:(`Hash (block_hash, 0))
+                  ()
+              in
+              match find_operation target_hash included_ops with
+              | None -> wait_loop (blocks_seen + 1)
+              | Some op -> (
+                  debug
+                    "get_michelson_receipt found hash=%a"
+                    Ethereum_types.pp_hash
+                    tx_hash ;
+                  match op.receipt with
+                  | Current_block_services.Empty | Too_large -> return None
+                  | Receipt r -> return (Some r)))
+      in
+
+      wait_loop 0)
+    (fun () ->
+      stopper () ;
+      Lwt.return_unit)
+
+type _ receipt =
+  | Evm_receipt : Transaction_receipt.t -> L2_types.evm_chain_family receipt
+  | Michelson_receipt :
+      Current_block_services.Proto.operation_receipt option
+      -> L2_types.michelson_chain_family receipt
 
 let raw_transfer ?(callback = fun _ -> Lwt.return_unit) ~raw_tx
     ~transaction_object ~infos ~from () =
