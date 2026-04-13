@@ -246,7 +246,11 @@ let raw_transfer (type f) ~(chain_family : f L2_types.chain_family)
         (match reason with
         | `Confirmed ->
             mark_revealed () ;
-            Account.debit from Z.(value + fees)
+            Account.debit from Z.(value + fees) ;
+            (* Increment once per manager operation in the batch:
+               Cons(Reveal, Transfer) = 2, Single(Transfer) = 1. *)
+            Account.increment_nonce from ;
+            if has_reveal then Account.increment_nonce from
         | _ -> ()) ;
         callback reason
       in
@@ -267,13 +271,9 @@ let raw_transfer (type f) ~(chain_family : f L2_types.chain_family)
 let send_standalone_reveal ~infos ~branch_hash ~account ~label =
   let open Lwt_result_syntax in
   let*? fee = michelson_fee infos in
-  Account.increment_nonce account ;
+  let nonce = Z.succ account.Account.nonce in
   let* raw_tx, tx_object =
-    Craft.micheline_standalone_reveal_exn
-      ~nonce:account.nonce
-      branch_hash
-      ~fee
-      account
+    Craft.micheline_standalone_reveal_exn ~nonce branch_hash ~fee account
   in
   let result, waker = Lwt.wait () in
   let fees = Evm_node_lib_dev_tezlink.Tezos_types.Tez.to_mutez_z fee in
@@ -281,6 +281,7 @@ let send_standalone_reveal ~infos ~branch_hash ~account ~label =
     (match reason with
     | `Confirmed ->
         Account.mark_revealed account ;
+        Account.increment_nonce account ;
         Account.debit account fees ;
         Lwt.wakeup waker ()
     | `Refused -> Lwt.wakeup_exn waker (Failure (label ^ " was refused"))
@@ -415,14 +416,16 @@ let transfer (type f) ~(chain_family : f L2_types.chain_family) ?callback
         Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z value
       in
       let*? fee = michelson_fee infos in
+      (* Compute the counters without mutating the account — nonce
+         management happens in raw_transfer's Confirmed callback. *)
       let reveal_nonce =
-        if not from.revealed then (
-          Account.increment_nonce from ;
-          Some from.nonce)
-        else None
+        if not from.revealed then Some Z.(succ from.nonce) else None
       in
-      Account.increment_nonce from ;
-      let nonce = from.nonce in
+      let nonce =
+        match reveal_nonce with
+        | Some rn -> Z.succ rn
+        | None -> Z.succ from.nonce
+      in
       let* raw_tx, transaction_object =
         Craft.micheline_transfer_with_obj_exn
           ~nonce
@@ -438,7 +441,6 @@ let transfer (type f) ~(chain_family : f L2_types.chain_family) ?callback
             fresh_dst = Option.value ~default:false fresh_dst;
           }
       in
-      if Option.is_some reveal_nonce then Account.mark_revealed from ;
       let tx_hash =
         Evm_node_lib_dev_tezlink.Tezos_types.Operation.hash_operation
           transaction_object
@@ -698,8 +700,11 @@ let retry_transfer (type f) ~(chain_family : f L2_types.chain_family)
             Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z transfer_amount
           in
           let*? fee = michelson_fee infos in
+          (* The nonce from salvo is the pre-increment value; the
+             on-chain counter must be nonce + 1 (matching the old
+             behavior where craft.ml called increment_nonce first). *)
           Craft.micheline_transfer_with_obj_exn
-            ~nonce
+            ~nonce:(Z.succ nonce)
             branch
             {
               src = account;
@@ -1401,8 +1406,7 @@ let start_new_head_monitor ~ws_uri =
       in
       match block.Ethereum_types.transactions with
       | TxHash hashes ->
-          State.incr_transactions_count (List.length hashes) ;
-          Evm_node_lib_dev.Tx_queue.confirm_transactions
+          Tx_queue.confirm_transactions
             ~clear_pending_queue_after:false
             ~confirmed_txs:(List.to_seq hashes)
       | TxFull _ -> return_unit)
@@ -1480,26 +1484,67 @@ let ic_bench_csv ?ic_data () =
         ic_bench.sent)
     ic_data
 
-let start_blueprint_follower ~relay_endpoint ~rpc_endpoint ?ic_data () =
+let start_blueprint_follower (type f) ~(chain_family : f L2_types.chain_family)
+    ~cctxt ~relay_endpoint ~rpc_endpoint ~max_lifespan_s ?ic_data () =
   let open Lwt_result_syntax in
-  let* next_blueprint_number =
-    Batch.call
-      (module Rpc_encodings.Block_number)
-      ~keep_alive:true
-      ~timeout:Network_info.timeout
-      ~evm_node_endpoint:relay_endpoint
-      ()
+  let* next_blueprint_number, time_between_blocks, multichain =
+    match chain_family with
+    | L2_types.EVM ->
+        let* next_blueprint_number =
+          Batch.call
+            (module Rpc_encodings.Block_number)
+            ~keep_alive:true
+            ~timeout:Network_info.timeout
+            ~evm_node_endpoint:relay_endpoint
+            ()
+        in
+        let* time_between_blocks =
+          Evm_services.get_time_between_blocks
+            ~fallback:(Time_between_blocks 10.)
+            ~evm_node_endpoint:rpc_endpoint
+            ~timeout:Network_info.timeout
+            ()
+        in
+        return (next_blueprint_number, time_between_blocks, false)
+    | L2_types.Michelson ->
+        let chain = `Main in
+        let block = `Head 0 in
+        let* tez_next_blueprint_number =
+          Evm_node_lib_dev_tezlink.Tezlink_imports.Imported_protocol_plugin.RPC
+          .current_level
+            cctxt
+            (chain, block)
+        in
+        let next_blueprint_number =
+          Ethereum_types.quantity_of_z
+            (Z.of_int32 @@ Int32.succ
+            @@ Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context.Raw_level
+               .to_int32
+                 tez_next_blueprint_number.level)
+        in
+        let* time_between_blocks =
+          Evm_services.get_time_between_blocks
+            ~fallback:(Time_between_blocks 6.)
+            ~evm_node_endpoint:relay_endpoint
+            ~timeout:Network_info.timeout
+            ()
+        in
+        return (next_blueprint_number, time_between_blocks, true)
   in
-  let* time_between_blocks =
-    Evm_services.get_time_between_blocks
-      ~fallback:(Time_between_blocks 10.)
-      ~evm_node_endpoint:rpc_endpoint
-      ~timeout:Network_info.timeout
-      ()
-  in
+  (match time_between_blocks with
+  | Evm_node_config.Configuration.Time_between_blocks t ->
+      if float_of_int max_lifespan_s < t then
+        Format.eprintf
+          "Warning: tx_queue max_lifespan_s=%d is below \
+           time_between_blocks=%.2fs; pending transactions may be dropped \
+           before confirmation (consider --max-lifespan >= %d)@."
+          max_lifespan_s
+          t
+          (int_of_float (ceil (t *. 2.)))
+  | Evm_node_config.Configuration.Nothing -> ()) ;
   let instant_confirmations = Option.is_some ic_data in
   Blueprints_follower.start
-    ~multichain:false
+    ~multichain
     ~time_between_blocks
     ~evm_node_endpoint:relay_endpoint
     ~rpc_timeout:Network_info.timeout
@@ -1508,17 +1553,20 @@ let start_blueprint_follower ~relay_endpoint ~rpc_endpoint ?ic_data () =
     ~on_new_blueprint:(fun number blueprint ~expected_block_hash:_ ->
       let*! () = Floodgate_events.received_blueprint number in
       let* () =
-        match
-          Blueprint_decoder.transaction_hashes
-            ~chain_family:L2_types.EVM
-            blueprint
-        with
+        match Blueprint_decoder.transaction_hashes ~chain_family blueprint with
         | Ok hashes ->
-            State.incr_transactions_count (List.length hashes) ;
-            Evm_node_lib_dev.Tx_queue.confirm_transactions
+            Tx_queue.confirm_transactions
               ~clear_pending_queue_after:false
               ~confirmed_txs:(List.to_seq hashes)
-        | Error _ -> return_unit
+        | Error trace ->
+            (* A decode failure here would silently stop all
+               confirmations, so surface it rather than dropping it. *)
+            Format.eprintf
+              "Warning: could not decode a blueprint for auto-confirmation: \
+               %a@."
+              Error_monad.pp_print_trace
+              trace ;
+            return_unit
       in
       return
         (`Continue
@@ -1534,7 +1582,9 @@ let start_blueprint_follower ~relay_endpoint ~rpc_endpoint ?ic_data () =
           Stdlib.Hashtbl.add ic_bench.included hash (Ptime_clock.now ()) ;
           return_unit
       | None -> return_unit)
-    ~on_dropped:(fun _ _ -> return_unit)
+    ~on_dropped:(fun hash reason ->
+      let* () = Tx_queue.dropped_transaction ~dropped_tx:hash ~reason in
+      return_unit)
     ()
 
 let init_ic_data ~ic_bench_csv =
@@ -1558,39 +1608,52 @@ let init_ic_data ~ic_bench_csv =
     "block_number|hash|diff_sent_included|diff_sent_preconfirmed|diff_included_preconfirmed\n" ;
   ic_data
 
-let run ~(scenario : [< `ERC20 | `XTZ]) ~relay_endpoint ~rpc_endpoint
-    ~ws_endpoint ~controller ~max_active_eoa ~max_transaction_batch_length
-    ~max_lifespan_s ~spawn_interval ~tick_interval ~base_fee_factor
-    ~initial_balance ~txs_per_salvo ~elapsed_time_between_report
-    ~dummy_data_size ~retry_attempt ~benchmark_instant_confirmations =
+let run (type f)
+    ~(chain_family : f Evm_node_lib_dev_encoding.L2_types.chain_family)
+    ~(scenario : [< `ERC20 | `XTZ]) ~relay_endpoint ~rpc_endpoint ~ws_endpoint
+    ~(controller : f Account.signer) ~max_active_eoa
+    ~max_transaction_batch_length ~max_lifespan_s ~spawn_interval ~tick_interval
+    ~base_fee_factor ~initial_balance ~txs_per_salvo
+    ~elapsed_time_between_report ~dummy_data_size ~retry_attempt
+    ~benchmark_instant_confirmations =
+  let open Lwt_result_syntax in
+  let initial_balance =
+    match chain_family with
+    | Evm_node_lib_dev_encoding.L2_types.EVM -> initial_balance
+    | Evm_node_lib_dev_encoding.L2_types.Michelson ->
+        (* Ensure fresh accounts get enough funds to sustain spamming.
+           Each op costs ~4000 mutez in DA fees; with a minimum of
+           100_000_000 mutez (100 tez) an account can send ~25_000 ops. *)
+        Z.max
+          (michelson_mutez_of_base_units initial_balance)
+          (Z.of_int 100_000_000)
+  in
   State.dummy_data_size := dummy_data_size ;
   let tx_per_addr_limit = Int64.of_int 999_999 in
   let max_size = 999_999 in
-  let open Lwt_result_syntax in
   let ic_data =
     Option.map
       (fun ic_bench_csv -> init_ic_data ~ic_bench_csv)
       benchmark_instant_confirmations
   in
   let benchmark_instant_confirmations_enabled = Option.is_some ic_data in
+  let cctxt = make_tezos_cctxt rpc_endpoint in
+
   let* controller =
     controller_from_signer
       ~rpc_endpoint
       ~min_balance:(xtz_of_int 100)
+      cctxt
       controller
   in
   let* infos =
-    Network_info.fetch
-      ~chain_family:L2_types.EVM
-      ~rpc_endpoint
-      ~base_fee_factor
-      ()
+    Network_info.fetch ~chain_family ~cctxt ~rpc_endpoint ~base_fee_factor ()
   in
   let config : Configuration.tx_queue =
     {max_size; max_transaction_batch_length; max_lifespan_s; tx_per_addr_limit}
   in
   let* () =
-    Evm_node_lib_dev.Tx_queue.start
+    Tx_queue.start
       ~config
       ~keep_alive:true
       ~timeout:10.
@@ -1599,35 +1662,126 @@ let run ~(scenario : [< `ERC20 | `XTZ]) ~relay_endpoint ~rpc_endpoint
   in
   let*! () = Floodgate_events.is_ready infos.chain_id infos.base_fee_per_gas in
 
+  let* branch =
+    match chain_family with
+    | Evm_node_lib_dev_encoding.L2_types.EVM -> return (ref None)
+    | Evm_node_lib_dev_encoding.L2_types.Michelson ->
+        let* branch =
+          Tezos_shell_services.Chain_services.Blocks.hash cctxt ()
+        in
+        return (ref (Some branch))
+  in
+
+  (* Periodically refresh the branch (block hash) so that Michelson
+     operations are not dropped due to a stale branch.  Operations
+     reference a block hash and are rejected when it falls too far
+     behind the chain head. *)
+  (match chain_family with
+  | Evm_node_lib_dev_encoding.L2_types.Michelson ->
+      Misc.background_task ~name:"branch_refresher" (fun () ->
+          let open Lwt_syntax in
+          let rec loop () =
+            let* () = Lwt_unix.sleep 50.0 in
+            let* result =
+              Tezos_shell_services.Chain_services.Blocks.hash cctxt ()
+            in
+            (match result with
+            | Ok new_branch -> branch := Some new_branch
+            | Error _ -> ()) ;
+            loop ()
+          in
+          loop ())
+  | Evm_node_lib_dev_encoding.L2_types.EVM -> ()) ;
+
   Misc.background_task ~name:"chain_monitor" (fun () ->
       match ws_endpoint with
       | Some ws_uri when benchmark_instant_confirmations_enabled ->
           Lwt.pick
             [
-              start_blueprint_follower ~relay_endpoint ~rpc_endpoint ?ic_data ();
+              start_blueprint_follower
+                ~chain_family
+                ~cctxt
+                ~relay_endpoint
+                ~rpc_endpoint
+                ~max_lifespan_s
+                ?ic_data
+                ();
               start_new_preconfirmed_receipts ~ic_data ~ws_uri;
             ]
       | Some ws_uri -> start_new_head_monitor ~ws_uri
       | None ->
-          start_blueprint_follower ~relay_endpoint ~rpc_endpoint ?ic_data ()) ;
+          start_blueprint_follower
+            ~chain_family
+            ~cctxt
+            ~relay_endpoint
+            ~rpc_endpoint
+            ~max_lifespan_s
+            ?ic_data
+            ()) ;
 
   Misc.background_task ~name:"tx_queue_beacon" (fun () ->
-      Evm_node_lib_dev.Tx_queue.tx_queue_beacon
-        ~evm_node_endpoint:(Rpc relay_endpoint)
+      Tx_queue.tx_queue_beacon
+        ~evm_node_endpoint:(Tx_queue_types.Rpc relay_endpoint)
         ~tick_interval) ;
 
   Misc.background_task ~name:"reporter" (fun () ->
       State.report ~elapsed_time:elapsed_time_between_report) ;
 
   let* token, gas_limit =
-    prepare_scenario ~rpc_endpoint ~scenario ~dummy_data_size infos controller
+    prepare_scenario
+      ~chain_family
+      ~cctxt
+      ~rpc_endpoint
+      ~scenario
+      ~dummy_data_size
+      infos
+      controller
   in
   let* simple_gas_limit =
-    Network_info.get_gas_limit
-      ~rpc_endpoint
-      ~base_fee_per_gas:infos.Network_info.base_fee_per_gas
-      ~to_:(Account.address_et controller)
-      ()
+    match chain_family with
+    | Evm_node_lib_dev_encoding.L2_types.EVM ->
+        Network_info.get_gas_limit
+          ~rpc_endpoint
+          ~base_fee_per_gas:infos.Network_info.base_fee_per_gas
+          ~to_:(Account.address_et controller)
+          ()
+    | Evm_node_lib_dev_encoding.L2_types.Michelson ->
+        (* A simple implicit-to-implicit Michelson transfer consumes
+           ~2_169 gas (from kernel test vectors: consumed_milligas =
+           2_168_615).  We apply a 2× safety margin.  This allows many
+           ops per block: hard_gas_limit_per_block (1_386_666) / 4_400
+           ≈ 315 ops. *)
+        return (Z.of_int 4_400)
+  in
+  (* If the controller is unrevealed (Michelson), send a standalone reveal
+     before funding accounts.  A Cons(Reveal, Transfer) with gas_limit =
+     hard_gas_limit_per_operation would exceed hard_gas_limit_per_block when
+     both limits are equal (the default on Tezlink). *)
+  let* () =
+    match chain_family with
+    | Evm_node_lib_dev_encoding.L2_types.Michelson when not controller.revealed
+      ->
+        let*? branch_hash = require_branch !branch in
+        let* () =
+          send_standalone_reveal
+            ~infos
+            ~branch_hash
+            ~account:controller
+            ~label:"run controller reveal"
+        in
+        let*! () = Lwt_unix.sleep 1.0 in
+        return_unit
+    | _ -> return_unit
+  in
+  let peers = ref [] in
+  (* Michelson funding and spam are simple implicit-to-implicit
+     transfers; use [simple_gas_limit] so a single operation does not
+     consume the entire block gas budget. EVM keeps the scenario
+     estimate. *)
+  let family_gas_limit =
+    match chain_family with
+    | Evm_node_lib_dev_encoding.L2_types.EVM -> gas_limit
+    | Evm_node_lib_dev_encoding.L2_types.Michelson -> simple_gas_limit
   in
   let* () =
     Seq.ES.iter
@@ -1636,21 +1790,28 @@ let run ~(scenario : [< `ERC20 | `XTZ]) ~relay_endpoint ~rpc_endpoint
         and* () =
           let* node =
             fund_fresh_account
+              ~chain_family
+              ~branch_ref:branch
               ~infos
               ~relay_endpoint
               ~initial_balance
-              ~gas_limit:simple_gas_limit
+              ~gas_limit:family_gas_limit
               controller
           in
+          peers := node.address :: !peers ;
           let*! () = Floodgate_events.spam_started node.address in
           Lwt_result.ok
             (spam_with_account
+               ~chain_family
+               ~cctxt
                ~txs_per_salvo
                ~token
                ~infos
-               ~gas_limit
+               ~gas_limit:family_gas_limit
+               ~branch
                ~retry_attempt
                ~ic_data
+               ~peers
                node)
         in
         return_unit)

@@ -21,12 +21,19 @@ type ic_data = {ic_bench : ic_bench; oc : out_channel}
 
 type attempt = Always | Never | Number of int
 
+val make_tezos_cctxt :
+  Uri.t ->
+  Evm_node_lib_dev_tezlink.Tezlink_imports.Imported_client
+  .Protocol_client_context
+  .wrap_full
+
 val run :
+  chain_family:'f L2_types.chain_family ->
   scenario:[< `ERC20 | `XTZ] ->
   relay_endpoint:Uri.t ->
   rpc_endpoint:Uri.t ->
   ws_endpoint:Uri.t option ->
-  controller:Eth_signer.t ->
+  controller:'f Account.signer ->
   max_active_eoa:int ->
   max_transaction_batch_length:int option ->
   max_lifespan_s:int ->
@@ -42,6 +49,11 @@ val run :
   unit tzresult Lwt.t
 
 val deploy :
+  cctxt:
+    Evm_node_lib_dev_tezlink.Tezlink_imports.Imported_client
+    .Protocol_client_context
+    .full ->
+  chain_family:L2_types.evm_chain_family L2_types.chain_family ->
   ?nonce:Z.t ->
   ?gas_limit:Z.t ->
   rpc_endpoint:Uri.t ->
@@ -53,8 +65,14 @@ val deploy :
 val start_new_head_monitor : ws_uri:Uri.t -> unit tzresult Lwt.t
 
 val start_blueprint_follower :
+  chain_family:'f L2_types.chain_family ->
+  cctxt:
+    Evm_node_lib_dev_tezlink.Tezlink_imports.Imported_client
+    .Protocol_client_context
+    .wrap_full ->
   relay_endpoint:Uri.t ->
   rpc_endpoint:Uri.t ->
+  max_lifespan_s:int ->
   ?ic_data:ic_data ->
   unit ->
   'a tzresult Lwt.t
