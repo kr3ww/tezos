@@ -16,11 +16,13 @@
   octez-evm-node-libs.evm_node_lib_dev_encoding
   octez-evm-node-libs.evm_node_config
   octez-libs.tezos-workers
-  octez-libs.octez-telemetry)
+  octez-libs.octez-telemetry
+  octez-shell-libs.client-base-unix)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
   -open Tezos_rpc_http
   -open Evm_node_lib_dev
   -open Evm_node_lib_dev_encoding
-  -open Evm_node_config))
+  -open Evm_node_config
+  -open Tezos_client_base_unix))
