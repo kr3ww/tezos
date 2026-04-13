@@ -1666,12 +1666,18 @@ module Import_tar = struct
   (** Main import function: initializes stores, reads tar entries,
       and writes data using KVS/Store interfaces.
       When [check_slot_fn] is provided it is called for every slot entry
-      before the slot is written to the destination store. *)
-  let run ~progress_display_mode ~dst_root_dir ~slots ~min_published_level
-      ~max_published_level ~config_file ~endpoint ~tar_file ?check_slot_fn () =
+      before the slot is written to the destination store.
+      When [rpc_context] is provided the RPC/plugin initialization is
+      skipped and the passed-in context is reused — useful when the caller
+      (e.g. import_safe) has already paid that cost. *)
+  let run ?rpc_context ~progress_display_mode ~dst_root_dir ~slots
+      ~min_published_level ~max_published_level ~config_file ~endpoint ~tar_file
+      ?check_slot_fn () =
     let open Lwt_result_syntax in
     let* config, cctxt, header, proto_plugins, _proto_parameters =
-      init_rpc_context ~config_file ~endpoint
+      match rpc_context with
+      | Some ctx -> return ctx
+      | None -> init_rpc_context ~config_file ~endpoint
     in
     (* Open the tar once. Reading metadata triggers one full header scan and
        caches the file list; the subsequent list_files call reuses that cache
@@ -2039,10 +2045,11 @@ let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
     | None -> tar_last_processed_level
     | Some requested -> min tar_last_processed_level requested
   in
-  (* Connect to L1 to obtain proto plugins needed for validation *)
-  let* config, cctxt, _header, proto_plugins, _proto_parameters =
-    init_rpc_context ~config_file ~endpoint
-  in
+  (* Connect to L1 to obtain proto plugins needed for validation. The
+     context is threaded into Import_tar.run below to avoid a second
+     init_rpc_context round-trip. *)
+  let* rpc_context = init_rpc_context ~config_file ~endpoint in
+  let config, cctxt, _header, proto_plugins, _proto_parameters = rpc_context in
   (* Extract the binary skip-list from the tar into a temporary directory,
      import it to a temporary SQLite store, then validate before committing
      the full import to disk. *)
@@ -2131,8 +2138,9 @@ let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
       in
       (* Run the actual import with slot validation enabled. Pass the
          effective bounds so the data actually written matches what was
-         validated above. *)
+         validated above, and reuse the already-built [rpc_context]. *)
       Import_tar.run
+        ~rpc_context
         ~progress_display_mode
         ~dst_root_dir
         ~slots
