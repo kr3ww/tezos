@@ -12,6 +12,7 @@ use crate::{
 use anyhow::Result;
 use revm_etherlink::helpers::legacy::FaDeposit;
 use rlp::{Decodable, DecoderError, Encodable};
+use tezos_data_encoding::enc::BinWriter;
 use tezos_ethereum::{
     rlp_helpers,
     transaction::{TransactionHash, TRANSACTION_HASH_SIZE},
@@ -111,10 +112,14 @@ impl Encodable for DelayedTransaction {
             }
             DelayedTransaction::Tezos(op) => {
                 stream.append(&DELAYED_TEZOS_OPERATION_TAG);
-                // We don't want the kernel to panic if there's an error
-                // and we can't print a log as we don't have access to
-                // the host. So we just ignore the result.
-                let _ = op.rlp_append(stream);
+                match op.to_bytes() {
+                    Ok(bytes) => {
+                        stream.append(&bytes);
+                    }
+                    Err(_) => {
+                        stream.append_empty_data();
+                    }
+                }
             }
         }
     }
