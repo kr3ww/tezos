@@ -304,6 +304,18 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         store_bin(len, host, &path)
     }
 
+    fn get_storage_size(
+        &self,
+        host: &impl StorageV1,
+    ) -> Result<u64, tezos_storage::error::Error> {
+        if enshrined_contracts::is_enshrined(self.kt1()) {
+            return Ok(0);
+        }
+        let path = context::code::storage_size_path(self)?;
+        let size: Narith = read_optional_nom_value(host, &path)?.unwrap_or(0_u64.into());
+        Ok(size.0.try_into().unwrap_or(0u64))
+    }
+
     fn set_storage(
         &self,
         host: &mut impl StorageV1,
@@ -326,6 +338,18 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
     ) -> Result<(), tezos_storage::error::Error> {
         let path = context::code::paid_bytes_path(self)?;
         store_bin(paid, host, &path)
+    }
+
+    fn get_used_bytes(
+        &self,
+        host: &impl StorageV1,
+    ) -> Result<u64, tezos_storage::error::Error> {
+        if enshrined_contracts::is_enshrined(self.kt1()) {
+            return Ok(0);
+        }
+        let path = context::code::used_bytes_path(self)?;
+        let used: Narith = read_optional_nom_value(host, &path)?.unwrap_or(0_u64.into());
+        Ok(used.0.try_into().unwrap_or(0u64))
     }
 
     fn set_used_bytes(
@@ -352,11 +376,18 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         // TODO: Set the lazy_storage
         let lazy_storage_size = 0u64;
 
-        // TODO: Set real value for those two fields
-        self.set_paid_bytes(host, &0u64.into())?;
-        self.set_used_bytes(host, &0u64.into())?;
+        // L1 stores code and storage as lazy_expr, which adds a 4-byte
+        // length prefix to each. Account for these in the total size to
+        // match L1's Used_storage_space.
+        const LAZY_EXPR_OVERHEAD: u64 = 4;
+        let total_size = code_size
+            + LAZY_EXPR_OVERHEAD
+            + storage_size
+            + LAZY_EXPR_OVERHEAD
+            + lazy_storage_size;
 
-        let total_size = code_size + storage_size + lazy_storage_size;
+        self.set_paid_bytes(host, &total_size.into())?;
+        self.set_used_bytes(host, &total_size.into())?;
 
         Ok(total_size.into())
     }
