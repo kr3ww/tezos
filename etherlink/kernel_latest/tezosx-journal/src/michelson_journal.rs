@@ -8,15 +8,74 @@ use tezos_smart_rollup_host::{
     storage::StorageV1,
 };
 
+/// The storage limit was exceeded after execution.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StorageLimitExceeded {
+    pub limit: u64,
+    pub consumed: u64,
+}
+
+impl core::fmt::Display for StorageLimitExceeded {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(
+            f,
+            "storage limit exceeded: consumed {} bytes, limit is {} bytes",
+            self.consumed, self.limit
+        )
+    }
+}
+
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct MichelsonJournal {
     snapshots: Vec<OwnedPath>,
     external_checkpoints: Vec<usize>,
+    /// Optional per-operation storage limit (bytes). `None` means no
+    /// enforcement (CRAC path).
+    storage_limit: Option<u64>,
+    /// Total storage bytes accumulated across all execution frames.
+    storage_consumed: u64,
+    /// Checkpoint stack for rollback: saved values of `storage_consumed`.
+    storage_checkpoints: Vec<u64>,
 }
 
 impl MichelsonJournal {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    /// Set the per-operation storage limit. `None` disables enforcement
+    /// (CRAC path). `Some(n)` enforces that total consumed bytes ≤ n.
+    pub fn set_storage_limit(&mut self, limit: Option<u64>) {
+        self.storage_limit = limit;
+    }
+
+    /// Record storage bytes consumed by an execution frame.
+    pub fn record_storage(&mut self, bytes: u64) {
+        self.storage_consumed = self.storage_consumed.saturating_add(bytes);
+    }
+
+    /// Total storage bytes accumulated across all frames.
+    pub fn storage_consumed(&self) -> u64 {
+        self.storage_consumed
+    }
+
+    /// Reset storage tracking state. Called when a batch is reverted.
+    pub fn reset_storage(&mut self) {
+        self.storage_consumed = 0;
+        self.storage_limit = None;
+        self.storage_checkpoints.clear();
+    }
+
+    /// Post-hoc storage limit check. Returns `Ok(())` if no limit is
+    /// set or if consumed bytes are within the limit.
+    pub fn check_storage_limit(&self) -> Result<(), StorageLimitExceeded> {
+        match self.storage_limit {
+            Some(limit) if self.storage_consumed > limit => Err(StorageLimitExceeded {
+                limit,
+                consumed: self.storage_consumed,
+            }),
+            _ => Ok(()),
+        }
     }
 }
 
@@ -30,6 +89,7 @@ impl MichelsonJournal {
     // Called by an external journal on checkpoint creation.
     // Records the current snapshot count as the lower boundary for this call frame.
     pub fn push_external_checkpoint(&mut self) {
+        self.storage_checkpoints.push(self.storage_consumed);
         self.external_checkpoints.push(self.snapshots.len());
     }
 
@@ -42,6 +102,7 @@ impl MichelsonJournal {
     where
         Host: StorageV1,
     {
+        self.storage_checkpoints.pop();
         let watermark = self.external_checkpoints.pop().unwrap_or(0);
         let drain_from = if self.external_checkpoints.is_empty() {
             watermark
@@ -66,6 +127,9 @@ impl MichelsonJournal {
     where
         Host: StorageV1,
     {
+        if let Some(saved) = self.storage_checkpoints.pop() {
+            self.storage_consumed = saved;
+        }
         let watermark = self.external_checkpoints.pop().unwrap_or(0);
         if watermark >= self.snapshots.len() {
             return Ok(());
@@ -91,6 +155,7 @@ impl MichelsonJournal {
     where
         Host: StorageV1,
     {
+        self.storage_checkpoints.push(self.storage_consumed);
         let new_index = self.snapshots.len();
         let indexed_path = indexed_path(new_index, from_path)?;
         host.store_copy(from_path, &indexed_path)?;
@@ -110,6 +175,7 @@ impl MichelsonJournal {
     where
         Host: StorageV1,
     {
+        self.storage_checkpoints.pop();
         let start = (checkpoint_index + 1).min(self.snapshots.len());
         for snapshot in self.snapshots.drain(start..) {
             host.store_delete(&snapshot)?;
@@ -130,6 +196,9 @@ impl MichelsonJournal {
     where
         Host: StorageV1,
     {
+        if let Some(saved) = self.storage_checkpoints.pop() {
+            self.storage_consumed = saved;
+        }
         let start = (checkpoint_index + 1).min(self.snapshots.len());
         for snapshot in self.snapshots.drain(start..) {
             host.store_delete(&snapshot)?;
@@ -852,5 +921,133 @@ mod tests {
         journal.commit_frame(&mut host).unwrap();
         assert!(!has_snap(&host, 0, &world));
         assert_eq!(read_data(&host, &world), b"v0");
+    }
+
+    // --- Storage tracking tests ---
+
+    #[test]
+    fn storage_tracking_record_and_check() {
+        let mut journal = MichelsonJournal::new();
+        journal.set_storage_limit(Some(100));
+        journal.record_storage(50);
+        assert_eq!(journal.storage_consumed(), 50);
+        assert!(journal.check_storage_limit().is_ok());
+
+        journal.record_storage(60);
+        assert_eq!(journal.storage_consumed(), 110);
+        assert!(journal.check_storage_limit().is_err());
+    }
+
+    #[test]
+    fn storage_tracking_no_limit() {
+        let mut journal = MichelsonJournal::new();
+        // No limit set → check always passes
+        journal.record_storage(u64::MAX);
+        assert!(journal.check_storage_limit().is_ok());
+    }
+
+    #[test]
+    fn storage_checkpoint_revert() {
+        let mut host = MockHost::default();
+        let world = world_path();
+        write_data(&mut host, &world, b"init");
+
+        let mut journal = MichelsonJournal::new();
+        journal.record_storage(10);
+
+        let idx = journal.checkpoint(&mut host, &world).unwrap();
+        journal.record_storage(200);
+        assert_eq!(journal.storage_consumed(), 210);
+
+        journal.checkpoint_revert(&mut host, &world, idx).unwrap();
+        assert_eq!(journal.storage_consumed(), 10);
+    }
+
+    #[test]
+    fn storage_checkpoint_commit() {
+        let mut host = MockHost::default();
+        let world = world_path();
+        write_data(&mut host, &world, b"init");
+
+        let mut journal = MichelsonJournal::new();
+        journal.record_storage(10);
+
+        let idx = journal.checkpoint(&mut host, &world).unwrap();
+        journal.record_storage(200);
+        assert_eq!(journal.storage_consumed(), 210);
+
+        journal.checkpoint_commit(&mut host, idx).unwrap();
+        assert_eq!(journal.storage_consumed(), 210);
+    }
+
+    #[test]
+    fn storage_nested_checkpoints() {
+        let mut host = MockHost::default();
+        let world = world_path();
+        write_data(&mut host, &world, b"init");
+
+        let mut journal = MichelsonJournal::new();
+        journal.record_storage(10);
+
+        let outer = journal.checkpoint(&mut host, &world).unwrap();
+        journal.record_storage(20);
+        assert_eq!(journal.storage_consumed(), 30);
+
+        let inner = journal.checkpoint(&mut host, &world).unwrap();
+        journal.record_storage(50);
+        assert_eq!(journal.storage_consumed(), 80);
+
+        // Revert inner: goes back to 30
+        journal.checkpoint_revert(&mut host, &world, inner).unwrap();
+        assert_eq!(journal.storage_consumed(), 30);
+
+        // Revert outer: goes back to 10
+        journal.checkpoint_revert(&mut host, &world, outer).unwrap();
+        assert_eq!(journal.storage_consumed(), 10);
+    }
+
+    #[test]
+    fn storage_reset() {
+        let mut journal = MichelsonJournal::new();
+        journal.set_storage_limit(Some(100));
+        journal.record_storage(50);
+        journal.reset_storage();
+        assert_eq!(journal.storage_consumed(), 0);
+        // After reset, no limit → check passes
+        assert!(journal.check_storage_limit().is_ok());
+    }
+
+    #[test]
+    fn storage_external_checkpoint_revert() {
+        let mut host = MockHost::default();
+        let world = world_path();
+        write_data(&mut host, &world, b"init");
+
+        let mut journal = MichelsonJournal::new();
+        journal.record_storage(10);
+
+        journal.push_external_checkpoint();
+        journal.record_storage(90);
+        assert_eq!(journal.storage_consumed(), 100);
+
+        journal.revert_frame(&mut host, &world).unwrap();
+        assert_eq!(journal.storage_consumed(), 10);
+    }
+
+    #[test]
+    fn storage_external_checkpoint_commit() {
+        let mut host = MockHost::default();
+        let world = world_path();
+        write_data(&mut host, &world, b"init");
+
+        let mut journal = MichelsonJournal::new();
+        journal.record_storage(10);
+
+        journal.push_external_checkpoint();
+        journal.record_storage(90);
+        assert_eq!(journal.storage_consumed(), 100);
+
+        journal.commit_frame(&mut host).unwrap();
+        assert_eq!(journal.storage_consumed(), 100);
     }
 }

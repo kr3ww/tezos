@@ -42,6 +42,7 @@ pub struct TcCtx<'operation, Host: StorageV1, C: Context> {
     pub host: &'operation mut Host,
     pub context: &'operation C,
     pub operation_gas: &'operation mut crate::gas::TezlinkOperationGas,
+    pub operation_storage: crate::storage_tracking::TezlinkOperationStorage,
     pub big_map_diff: BTreeMap<Zarith, StorageDiff>,
     pub next_temporary_id: &'operation mut BigMapId,
 }
@@ -541,12 +542,14 @@ impl BigMapKeys {
         Ok(())
     }
 
+    /// Copy all keys from `source` big map to `dest`. Returns the total
+    /// bytes of values written (for storage tracking).
     fn copy_keys_in_storage<C: Context>(
         host: &mut impl StorageV1,
         context: &C,
         source: &BigMapId,
         dest: &BigMapId,
-    ) -> Result<(), LazyStorageError> {
+    ) -> Result<u64, LazyStorageError> {
         let source_path = keys_of_big_map(context, source)?;
         let big_map_keys_opt: Option<Self> = read_optional_nom_value(host, &source_path)
             .map_err(|e| LazyStorageError::NomReadError(e.to_string()))?;
@@ -555,16 +558,18 @@ impl BigMapKeys {
             None => {
                 // If the big_map keys doesn't exist, no need to try
                 // the copy we can just return instantly
-                return Ok(());
+                return Ok(0);
             }
         };
 
+        let mut total_bytes: u64 = 0;
         for key in &big_map_keys.keys {
             let source_value_path = value_path(context, source, key)?;
             let dest_value_path = value_path(context, dest, key)?;
 
             // Copy the value at from source path to dest path
             let value = host.store_read_all(&source_value_path)?;
+            total_bytes += value.len() as u64;
             host.store_write_all(&dest_value_path, &value)?;
         }
 
@@ -572,7 +577,7 @@ impl BigMapKeys {
         store_bin(&big_map_keys, host, &dest_path)
             .map_err(|e| LazyStorageError::BinWriteError(e.to_string()))?;
 
-        Ok(())
+        Ok(total_bytes)
     }
 }
 
@@ -634,9 +639,16 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
             Some(v) => {
                 let arena = Arena::new();
                 let encoded = v.into_micheline_optimized_legacy(&arena).encode();
-                if self.host.store_has(&value_path)?.is_none() {
+                let is_new_key = self.host.store_has(&value_path)?.is_none();
+                if is_new_key {
                     // We should write the key in the list only if it's an add in the big_map not an update
                     BigMapKeys::add_key(self.host, self.context, id, &key_hashed)?;
+                    self.operation_storage.record_alloc(encoded.len() as u64);
+                } else {
+                    let old_size =
+                        self.host.store_value_size(&value_path).unwrap_or(0) as u64;
+                    self.operation_storage
+                        .record_diff(old_size, encoded.len() as u64);
                 }
 
                 self.host.store_write_all(&value_path, &encoded)?;
@@ -670,6 +682,9 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
             .store_write_all(&value_type_path, &value_type_encoded)?;
         self.host
             .store_write_all(&key_type_path, &key_type_encoded)?;
+        self.operation_storage.record_alloc(
+            key_type_encoded.len() as u64 + value_type_encoded.len() as u64,
+        );
 
         // Write in the diff that there was an allocation
         self.big_map_diff_alloc(id.value.clone(), key_type_encoded, value_type_encoded);
@@ -701,7 +716,10 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
             .store_write_all(&dest_value_type_path, &value_type)?;
 
         // Copy the content of the big_map
-        BigMapKeys::copy_keys_in_storage(self.host, self.context, id, &dest_id)?;
+        let values_bytes =
+            BigMapKeys::copy_keys_in_storage(self.host, self.context, id, &dest_id)?;
+        self.operation_storage
+            .record_alloc(values_bytes + key_type.len() as u64 + value_type.len() as u64);
 
         // Write in the diff that there was a copy
         self.big_map_diff_copy(dest_id.value.clone(), id.value.clone());
@@ -739,6 +757,8 @@ pub mod tests {
                 host: $host,
                 context: $context,
                 operation_gas: &mut operation_gas,
+                operation_storage: $crate::storage_tracking::TezlinkOperationStorage::new(
+                ),
                 big_map_diff: BTreeMap::new(),
                 next_temporary_id: &mut BigMapId { value: (-1).into() },
             };

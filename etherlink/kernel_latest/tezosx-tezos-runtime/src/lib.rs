@@ -150,6 +150,8 @@ where
         host,
         context: &context,
         operation_gas: &mut gas,
+        operation_storage:
+            tezos_execution::storage_tracking::TezlinkOperationStorage::new(),
         big_map_diff: BTreeMap::new(),
         next_temporary_id: &mut next_temp_id,
     };
@@ -178,6 +180,10 @@ where
     )
     .map(|s| s.into())
     .map_err(|e| TezosXRuntimeError::Custom(e.to_string()));
+
+    // Flush any remaining storage from this frame to journal
+    let remaining_storage = tc_ctx.operation_storage.take();
+    journal.michelson.record_storage(remaining_storage);
 
     *consumed_milligas = gas
         .get_and_reset_milligas_consumed()

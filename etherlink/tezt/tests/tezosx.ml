@@ -244,7 +244,7 @@ let originate_michelson_contract_via_delayed_inbox ~sc_rollup_address
             ~fee:1000
             ~counter
             ~gas_limit:10000
-            ~storage_limit:1000
+            ~storage_limit:60000
             ~source
             (origination ~code ~init_storage ~init_balance ());
         ])
@@ -291,7 +291,7 @@ let call_michelson_contract_via_delayed_inbox ~sc_rollup_address ~sc_rollup_node
             ~fee:1000
             ~counter
             ~gas_limit
-            ~storage_limit:1000
+            ~storage_limit:60000
             ~source
             (call ~dest ~arg ~entrypoint ~amount ());
         ])
@@ -877,7 +877,7 @@ let test_michelson_origination_wrong_storage_type =
                   ~fee:1000
                   ~counter:1
                   ~gas_limit:10000
-                  ~storage_limit:1000
+                  ~storage_limit:60000
                   ~source
                   (origination ~code ~init_storage ~init_balance:1_234_567 ());
               ])
