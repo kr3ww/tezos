@@ -59,12 +59,6 @@ val polynomial_from_shards :
   Cryptobox.shard Seq.t ->
   (Cryptobox.polynomial, [> Errors.other]) result
 
-(** [get_slot_content_from_shards cryptobox shards] reconstructs the slot
-    content from the given [shards] using [cryptobox].  The shards must
-    collectively provide at least [redundancy_factor] coverage of the slot. *)
-val get_slot_content_from_shards :
-  Cryptobox.t -> Cryptobox.shard Seq.t -> (slot, [> Errors.other]) result Lwt.t
-
 type error +=
   | Invalid_slot_size of {provided : int; expected : int}
   | Invalid_commitment of {
