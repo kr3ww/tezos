@@ -484,7 +484,14 @@ let validate_skip_list ~src_root_dir ~proto_plugins ~cctxt ~min_published_level
          (levels are iterated from min to max).  A back-pointer whose target
          hash is in [seen_hashes] must resolve in the DB; one whose hash is
          absent has its target before the snapshot lower bound and is silently
-         accepted. *)
+         accepted.
+
+         Memory note: [seen_hashes] grows with (number_of_levels ×
+         number_of_slots) over the whole validation pass — on a mainnet-sized
+         range this can reach O(10^5) entries (each is a hash + unit table
+         cell). The table is required because back-pointers may target any
+         previous level within the snapshot, so we cannot drop hashes without
+         first proving no subsequent cell will reference them. *)
       let checked = ref false in
       let seen_hashes :
           (Dal_proto_types.Skip_list_hash.t, unit) Stdlib.Hashtbl.t =
