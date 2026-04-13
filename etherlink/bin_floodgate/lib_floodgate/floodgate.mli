@@ -46,6 +46,7 @@ val run :
   dummy_data_size:int option ->
   retry_attempt:attempt ->
   benchmark_instant_confirmations:string option ->
+  fresh_dst_probability:float ->
   unit tzresult Lwt.t
 
 val deploy :

@@ -21,26 +21,6 @@ module Parameter = struct
               "%s does not satisfy the expected header=value syntax"
               header)
 
-  let signer =
-    Tezos_clic.parameter (fun _ value ->
-        let open Lwt_result_syntax in
-        match Configuration.gcp_key_from_string_opt value with
-        | None ->
-            let*? secret_key = Eth_signer.secret_key_from_hex (`Hex value) in
-            return (Eth_signer.from_secret_key secret_key)
-        | Some key ->
-            Eth_signer.from_gcp_key
-              {
-                pool_size = 2;
-                authentication_method = Gcloud_auth;
-                authentication_retries = 2;
-                authentication_frequency_min = 30;
-                authentication_retry_backoff_sec = 5;
-                authentication_timeout_sec = 5;
-                gcloud_path = "gcloud";
-              }
-              key)
-
   let int =
     Tezos_clic.parameter (fun _ n ->
         Option.to_result
@@ -86,6 +66,15 @@ module Parameter = struct
         | "XTZ" -> return `XTZ
         | "ERC20" -> return `ERC20
         | _ -> failwith "Expected <xtz | erc20>, got %s" token)
+
+  let family =
+    Tezos_clic.parameter (fun _ token ->
+        let open Lwt_result_syntax in
+        let*? family =
+          Evm_node_lib_dev_encoding.L2_types.Chain_family.of_bytes
+            (Bytes.of_string token)
+        in
+        return family)
 end
 
 module Arg = struct
@@ -124,9 +113,6 @@ module Arg = struct
         "Enable websocket new heads subscription instead of the blueprint \
          follower using the provided endpoint."
       Parameter.endpoint
-
-  let signer ~long ~short ~doc =
-    Tezos_clic.arg ~doc ~long ~short ~placeholder:"SIGNER" Parameter.signer
 
   let max_active_eoa =
     let default = "1" in
@@ -196,6 +182,17 @@ module Arg = struct
          than 1 will mostly likely to produce invalid transactions."
       Parameter.float
 
+  let fresh_dst_probability =
+    let default = "0.10" in
+    Tezos_clic.default_arg
+      ~default
+      ~long:"fresh-destination-probability"
+      ~placeholder:"PROBABILITY"
+      ~doc:
+        "The probability (between 0.0 and 1.0) that a spam transaction is sent \
+         to a freshly generated address instead of an existing peer."
+      Parameter.float
+
   let initial_balance =
     let default = "1.0" in
     Tezos_clic.default_arg
@@ -210,12 +207,14 @@ module Arg = struct
       Parameter.tez
 
   let controller =
-    signer
+    Tezos_clic.arg
       ~long:"controller"
       ~short:'c'
+      ~placeholder:"SIGNER"
       ~doc:
-        "The secret key (encoded in hexadecimal, with a leading 0x) to an EOA \
-         with enough fund to pay for the experiment"
+        "Controller key. For EVM family: 0x... hex secret key (or GCP key \
+         string). For Michelson family: Tezos secret key (edsk...)."
+      Parameter.string
 
   let scenario =
     let default = "xtz" in
@@ -226,6 +225,15 @@ module Arg = struct
       ~doc:
         "Specifies the transfer mode: ERC20 transfers or native XTZ transfers."
       Parameter.scenario
+
+  let chain_family =
+    let default = "evm" in
+    Tezos_clic.default_arg
+      ~default
+      ~long:"family"
+      ~placeholder:"evm | michelson"
+      ~doc:"Specifies the chain family: EVM or Michelson."
+      Parameter.family
 
   let elapsed_time_between_report =
     let default = "60." in
@@ -353,6 +361,46 @@ let otlp_args =
     Arg.otlp_headers
     Arg.otlp_environment
 
+let controller_of_string : type f.
+    f Evm_node_lib_dev_encoding.L2_types.chain_family ->
+    string ->
+    f Account.signer tzresult Lwt.t =
+ fun chain_family str ->
+  let open Lwt_result_syntax in
+  match chain_family with
+  | Evm_node_lib_dev_encoding.L2_types.EVM -> (
+      match Configuration.gcp_key_from_string_opt str with
+      | None ->
+          let*? secret_key = Eth_signer.secret_key_from_hex (`Hex str) in
+          return (Account.Eth_signer (Eth_signer.from_secret_key secret_key))
+      | Some key ->
+          let* eth =
+            Eth_signer.from_gcp_key
+              {
+                pool_size = 2;
+                authentication_method = Gcloud_auth;
+                authentication_retries = 2;
+                authentication_frequency_min = 30;
+                authentication_retry_backoff_sec = 5;
+                authentication_timeout_sec = 5;
+                gcloud_path = "gcloud";
+              }
+              key
+          in
+          return (Account.Eth_signer eth))
+  | Evm_node_lib_dev_encoding.L2_types.Michelson ->
+      let*? sk =
+        Signature.V3.Secret_key.of_b58check_opt str
+        |> Option.to_result
+             ~none:
+               [
+                 error_of_fmt
+                   "Invalid Tezos secret key (expected edsk...), got %s"
+                   str;
+               ]
+      in
+      return (Account.Mich_signer sk)
+
 let log_config ~verbose () =
   let open Tezos_base_unix.Internal_event_unix in
   let config =
@@ -440,11 +488,12 @@ let with_otlp ~data_dir (otlp_url, otlp_traces, otlp_logs, otlp_headers, env) =
 let run_command =
   let open Tezos_clic in
   command
-    ~desc:"Start Floodgate to spam an EVM-compatible network"
+    ~desc:"Start Floodgate to spam an EVM or Michelson network"
     Arg.(
       merge_options
-        (args18
+        (args20
            verbose
+           chain_family
            relay_endpoint
            rpc_endpoint
            ws_endpoint
@@ -461,10 +510,12 @@ let run_command =
            elapsed_time_between_report
            dummy_data_size
            retry_attempt
-           benchmark_instant_confirmations)
+           benchmark_instant_confirmations
+           fresh_dst_probability)
         otlp_args)
     (prefixes ["run"] @@ stop)
     (fun ( ( verbose,
+             chain_family,
              relay_endpoint,
              rpc_endpoint,
              ws_endpoint,
@@ -481,7 +532,8 @@ let run_command =
              elapsed_time_between_report,
              dummy_data_size,
              retry_attempt,
-             benchmark_instant_confirmations ),
+             benchmark_instant_confirmations,
+             fresh_dst_probability ),
            otlp_args )
          ()
        ->
@@ -490,6 +542,8 @@ let run_command =
       let* controller =
         require ~error_msg:"Missing argument --controller" controller
       in
+      let (Ex_chain_family chain_family) = chain_family in
+      let* controller = controller_of_string chain_family controller in
       let* () =
         if Option.is_some dummy_data_size && scenario <> `XTZ then
           failwith
@@ -504,6 +558,7 @@ let run_command =
             Lwt_utils_unix.safe_cancel_on_exit finalizer)
       in
       Floodgate.run
+        ~chain_family
         ~relay_endpoint
         ~rpc_endpoint
         ~ws_endpoint
@@ -520,7 +575,8 @@ let run_command =
         ~scenario
         ~dummy_data_size
         ~retry_attempt
-        ~benchmark_instant_confirmations)
+        ~benchmark_instant_confirmations
+        ~fresh_dst_probability)
 
 let commands = [run_command]
 

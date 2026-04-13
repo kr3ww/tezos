@@ -393,57 +393,17 @@ let transfer (type f) ~(chain_family : f L2_types.chain_family) ?callback
       in
       return tx_hash
   | L2_types.Michelson ->
-      let gas_limit =
-        Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context.Gas.Arith
-        .integral_exn
-          gas_limit
-      in
-      let to_ =
-        match to_ with
-        | Some (Account.Mich_address pkh) -> pkh
-        | None ->
-            let (Account.Mich_address pkh) =
-              (Account.fresh L2_types.Michelson).address
-            in
-            pkh
-      in
-      let*? branch =
-        Option.to_result
-          ~none:[error_of_fmt "Michelson operations require a valid branch"]
-          branch
-      in
-      let*? amount =
-        Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z value
-      in
-      let*? fee = michelson_fee infos in
-      (* Compute the counters without mutating the account — nonce
-         management happens in raw_transfer's Confirmed callback. *)
-      let reveal_nonce =
-        if not from.revealed then Some Z.(succ from.nonce) else None
-      in
-      let nonce =
-        match reveal_nonce with
-        | Some rn -> Z.succ rn
-        | None -> Z.succ from.nonce
-      in
-      let* raw_tx, transaction_object =
-        Craft.micheline_transfer_with_obj_exn
-          ~nonce
-          ?reveal_nonce
-          branch
-          {
-            src = from;
-            dst = Implicit to_;
-            amount;
-            fee;
-            gas_limit;
-            storage_limit = Z.zero;
-            fresh_dst = Option.value ~default:false fresh_dst;
-          }
-      in
-      let tx_hash =
-        Evm_node_lib_dev_tezlink.Tezos_types.Operation.hash_operation
-          transaction_object
+      let to_ = Option.map (fun (Account.Mich_address pkh) -> pkh) to_ in
+      let*? branch = require_branch branch in
+      let* raw_tx, transaction_object, tx_hash, _fee, _has_reveal =
+        craft_michelson_transfer
+          ?to_
+          ~branch
+          ~gas_limit
+          ~value
+          ~fresh_dst:(Option.value ~default:false fresh_dst)
+          ~infos
+          from
       in
       Option.iter (fun f -> f tx_hash) on_hash ;
       let* () =
@@ -558,6 +518,10 @@ let controller_from_signer (type f) ~rpc_endpoint ~min_balance cctxt
       in
       return controller
 
+let drop_reason ~start =
+  let elapsed = Ptime.diff (Time.System.now ()) start in
+  Format.asprintf "not confirmed after %.3fs" (Ptime.Span.to_float_s elapsed)
+
 (** [send_transaction_and_wait ~infos from to_ value] injects, through the Tx
     queue, a transaction from [from] to [to_] of [value] native tokens, and
     wait for it to be confirmed. It will return an error if the transactions
@@ -637,13 +601,14 @@ module State = struct
 end
 
 (** Pick a random transfer target.
-    - ~10% chance: a fresh random address (fresh_dst = true)
-    - ~90% chance: a random peer from the registry (or self) *)
+    - [fresh_dst_probability] chance: a fresh random address (fresh_dst = true)
+    - otherwise: a random peer from the registry (or self) *)
 let pick_target (type f) ~(chain_family : f L2_types.chain_family)
-    ~(self : f Account.address) ~(peers : f Account.address list ref) :
-    f Account.address * bool =
+    ~(self : f Account.address) ~(peers : f Account.address list ref)
+    ~(fresh_dst_probability : float) : f Account.address * bool =
   let random_float = Random.float 1.0 in
-  if random_float < 0.1 then ((Account.fresh chain_family).address, true)
+  if random_float < fresh_dst_probability then
+    ((Account.fresh chain_family).address, true)
   else
     match !peers with
     | [] -> (self, false)
@@ -848,7 +813,7 @@ let salvo ~chain_family ~txs_per_salvo retry_attempt ~infos ~gas_limit ~branch
 let spam_with_account (type f) ~(chain_family : f L2_types.chain_family) ~cctxt
     ~txs_per_salvo ~token ~infos ~gas_limit ~(branch : Block_hash.t option ref)
     ~retry_attempt ~ic_data ~(peers : f Account.address list ref)
-    (account : f Account.t) =
+    ~fresh_dst_probability (account : f Account.t) =
   let open Lwt_syntax in
   match chain_family with
   | L2_types.EVM ->
@@ -871,7 +836,12 @@ let spam_with_account (type f) ~(chain_family : f L2_types.chain_family) ~cctxt
         let to_, fresh_dst =
           match fixed_to with
           | Some to_ -> (to_, false)
-          | None -> pick_target ~chain_family ~self:account.address ~peers
+          | None ->
+              pick_target
+                ~chain_family
+                ~self:account.address
+                ~peers
+                ~fresh_dst_probability
         in
         let transfer_amount =
           match fixed_to with Some _ -> Z.zero | None -> Z.one
@@ -915,7 +885,11 @@ let spam_with_account (type f) ~(chain_family : f L2_types.chain_family) ~cctxt
       in
       let rec loop () =
         let to_, fresh_dst =
-          pick_target ~chain_family ~self:account.address ~peers
+          pick_target
+            ~chain_family
+            ~self:account.address
+            ~peers
+            ~fresh_dst_probability
         in
         let transfer_amount = Z.one in
         let* () =
@@ -1615,7 +1589,7 @@ let run (type f)
     ~max_transaction_batch_length ~max_lifespan_s ~spawn_interval ~tick_interval
     ~base_fee_factor ~initial_balance ~txs_per_salvo
     ~elapsed_time_between_report ~dummy_data_size ~retry_attempt
-    ~benchmark_instant_confirmations =
+    ~benchmark_instant_confirmations ~fresh_dst_probability =
   let open Lwt_result_syntax in
   let initial_balance =
     match chain_family with
@@ -1812,6 +1786,7 @@ let run (type f)
                ~retry_attempt
                ~ic_data
                ~peers
+               ~fresh_dst_probability
                node)
         in
         return_unit)
