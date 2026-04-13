@@ -217,16 +217,6 @@ let measured_dps =
     ("dps", Data_encoding.float)
     ("duration", Time.System.Span.encoding)
 
-let da_fee_defaulted_to_zero =
-  declare_0
-    ~section
-    ~name:"da_fee_defaulted_to_zero"
-    ~msg:
-      "DA fee per byte defaulted to zero: mempool filter JSON has unexpected \
-       shape (minimal_nanotez_per_byte field missing or malformed)"
-    ~level:Warning
-    ()
-
 let rpc_error =
   declare_2
     ~section
@@ -287,8 +277,6 @@ let reimbursed_controller account =
   emit reimbursed_controller (Account.ex_address_of_t account)
 
 let deploy_erc20 address = emit deploy_erc20 address
-
-let da_fee_defaulted_to_zero () = emit da_fee_defaulted_to_zero ()
 
 let rpc_error (error : Rpc_encodings.JSONRPC.error) =
   emit rpc_error (Int32.of_int error.code, error.message)

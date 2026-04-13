@@ -82,10 +82,6 @@ val injecting_transactions : int -> unit Lwt.t
     address [address]. *)
 val deploy_erc20 : string -> unit Lwt.t
 
-(** [da_fee_defaulted_to_zero ()] warns that the DA fee per byte silently
-    defaulted to zero because the mempool filter JSON had an unexpected shape. *)
-val da_fee_defaulted_to_zero : unit -> unit Lwt.t
-
 (** [rpc_error error] advertises an RPC produced the error [error]. *)
 val rpc_error : Rpc_encodings.JSONRPC.error -> unit Lwt.t
 
