@@ -15,6 +15,7 @@
   qcheck-alcotest
   octez-libs.stdlib-unix
   octez-libs.micheline
+  octez-shell-libs.validation
   octez-protocol-025-PsGXQmSv-libs.plugin
   tezos-protocol-025-PsGXQmSv.protocol
   tezos-protocol-025-PsGXQmSv.parameters
@@ -38,6 +39,7 @@
   helpers
   test_conflict_handler
   test_consensus_filter
+  test_equal_modulo_dummy_values
   test_fee_needed_to_overtake
   test_fee_needed_to_replace_by_fee))
 
