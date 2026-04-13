@@ -709,7 +709,9 @@ struct
                  | None -> assert false
                in
                match r with
-               | Ok `Continue -> loop ()
+               | Ok `Continue ->
+                   let* () = Lwt.pause () in
+                   loop ()
                | Ok `Shutdown ->
                    let* () = Worker_events.(emit terminated) () in
                    close handlers w None
