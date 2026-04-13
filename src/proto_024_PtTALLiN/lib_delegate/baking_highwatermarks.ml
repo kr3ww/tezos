@@ -168,6 +168,9 @@ let may_sign_block cctxt (location : [`Highwatermarks] Baking_files.location)
   let* all_highwatermarks = load cctxt location in
   return @@ may_sign all_highwatermarks.blocks ~delegate ~level ~round
 
+let may_sign_block_mem all_highwatermarks ~delegate ~level ~round =
+  may_sign all_highwatermarks.blocks ~delegate ~level ~round
+
 let may_sign_preattestation all_highwatermarks ~delegate ~level ~round =
   may_sign all_highwatermarks.preattestations ~delegate ~level ~round
 
@@ -188,6 +191,12 @@ let record map ~delegate ~new_level ~new_round =
             else Some prev
           else Some prev)
     map
+
+let record_block_mem t ~delegate ~level ~round =
+  let new_blocks =
+    record t.blocks ~delegate ~new_level:level ~new_round:round
+  in
+  {t with blocks = new_blocks}
 
 let record_block (cctxt : #Protocol_client_context.full) location ~delegate
     ~level ~round =

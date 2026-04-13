@@ -14,63 +14,6 @@ module Events = struct
   include Baking_events.Actions
 end
 
-(** [High_watermark] is an internal module that stores:
-    - the highest seen level
-    - the highest seen round for each level *)
-module High_watermark = struct
-  module LRU =
-    Aches.Vache.Map (Aches.Vache.LRU_Precise) (Aches.Vache.Strong)
-      (struct
-        type t = int32
-
-        let equal = Int32.equal
-
-        let hash = Int32.hash
-      end)
-
-  type t = {mutable highest_level : int32; round_per_level : Round.t LRU.t}
-
-  (** [create ()] returns a fresh highwatermark *)
-  let create () = {highest_level = Int32.zero; round_per_level = LRU.create 5}
-
-  (* [check t level round] checks that the level and round are not lower
-     than the ones already seen *)
-  let check {highest_level; round_per_level} level round =
-    (* levels below [highest_level - 2] are discarded as too old *)
-    if level < Int32.(pred (pred highest_level)) then false
-    else
-      (* for the current level, check that the last seen round is not greater
-         than the current round *)
-      match LRU.find_opt round_per_level level with
-      | Some round_at_level -> round > round_at_level
-      | None -> true
-
-  (** [push t level round] stores [level] and [level -> round] if each is higher
-      than the currently stored one *)
-  let push t level round =
-    t.highest_level <- Int32.max level t.highest_level ;
-    LRU.replace t.round_per_level level round
-end
-
-module Delegate_high_watermarks = struct
-  type delegate_highwatermarks = {blocks : High_watermark.t}
-
-  let create_delegate_highwatermarks () = {blocks = High_watermark.create ()}
-
-  type t = delegate_highwatermarks Key_id.Table.t
-
-  let create_highwatermarks () = Key_id.Table.create 13
-
-  let get_delegate_highwatermarks t (delegate : Baking_state_types.Delegate.t) =
-    let key = delegate.consensus_key.id in
-    match Key_id.Table.find_opt t key with
-    | Some h -> h
-    | None ->
-        let h = create_delegate_highwatermarks () in
-        Key_id.Table.replace t key h ;
-        h
-end
-
 module Delegate_signing_queue = struct
   type t = {
     delegate : Baking_state_types.Delegate.t;
@@ -217,7 +160,7 @@ module Types = struct
     delegate_signing_queues : Delegate_signing_queue.t Key_id.Table.t;
     baking_state : Baking_state.global_state;
     forge_consensus_vote_hook : (unit -> unit Lwt.t) option;
-    delegate_highwatermarks : Delegate_high_watermarks.t;
+    mutable block_highwatermarks : Baking_highwatermarks.t;
   }
 
   type parameters = {
@@ -270,13 +213,14 @@ let handle_forge_block (state : Types.state) automaton_state
   let open Lwt_result_syntax in
   let level = Int32.succ block_to_bake.predecessor.shell.level in
   let round = block_to_bake.round in
-  let delegate_hwms =
-    Delegate_high_watermarks.get_delegate_highwatermarks
-      state.delegate_highwatermarks
-      block_to_bake.delegate
-  in
-  let block_highwatermark = delegate_hwms.blocks in
-  if High_watermark.check block_highwatermark level round then
+  let delegate = block_to_bake.delegate.consensus_key.id in
+  if
+    Baking_highwatermarks.may_sign_block_mem
+      state.block_highwatermarks
+      ~delegate
+      ~level
+      ~round
+  then
     (* [prepare_unsigned_block] is potentially slow (e.g. if the node's context
        cache is cold). We run it in the background so that [on_request] returns
        immediately and the worker can keep processing other requests (e.g.
@@ -298,12 +242,23 @@ let handle_forge_block (state : Types.state) automaton_state
             let task () =
               (* Check the high watermark again since a block may have been signed
                  in the meantime *)
-              if High_watermark.check block_highwatermark level round then (
-                (* Push the high watermark only if the task to sign has been
-                   executed. The push is made before signing to ensure that only
-                   one signing attempt is performed regardless of the signer's
-                   response. *)
-                High_watermark.push block_highwatermark level round ;
+              if
+                Baking_highwatermarks.may_sign_block_mem
+                  state.block_highwatermarks
+                  ~delegate
+                  ~level
+                  ~round
+              then (
+                (* Record the high watermark only if the task to sign has been
+                   executed. The record is made before signing to ensure that
+                   only one signing attempt is performed regardless of the
+                   signer's response. *)
+                state.block_highwatermarks <-
+                  Baking_highwatermarks.record_block_mem
+                    state.block_highwatermarks
+                    ~delegate
+                    ~level
+                    ~round ;
                 let* signed_block =
                   Baking_actions.sign_unsigned_block_and_register_seed_nonce
                     unsigned_block
@@ -334,11 +289,6 @@ let handle_forge_consensus_votes (state : Types.state) automaton_state
     (unsigned_consensus_votes : unsigned_consensus_vote_batch) =
   let open Lwt_result_syntax in
   let batch_branch = unsigned_consensus_votes.batch_branch in
-  let level =
-    unsigned_consensus_votes.batch_content.level
-    |> Protocol.Alpha_context.Raw_level.to_int32
-  in
-  let round = unsigned_consensus_votes.batch_content.round in
   let task unsigned_consensus_vote =
     (* Execute test hook if present *)
     let*! () =
@@ -396,16 +346,13 @@ module Handlers = struct
 
   let on_launch _self _name (parameters : Types.parameters) =
     let delegate_signing_queues = Key_id.Table.create 13 in
-    let delegate_highwatermarks =
-      Delegate_high_watermarks.create_highwatermarks ()
-    in
     Lwt.return_ok
       Types.
         {
           delegate_signing_queues;
           baking_state = parameters.baking_state;
           forge_consensus_vote_hook = parameters.forge_consensus_vote_hook;
-          delegate_highwatermarks;
+          block_highwatermarks = Baking_highwatermarks.empty;
         }
 
   let on_no_request _ = Lwt.return_unit
@@ -505,8 +452,6 @@ module Internal_for_tests = struct
   module Delegate_signing_queue = Delegate_signing_queue
   module Types = Types
 
-  type delegate_highwatermarks = Delegate_high_watermarks.t
-
   let get_or_create_queue = get_or_create_queue
 
   let create_test_state () =
@@ -520,8 +465,7 @@ module Internal_for_tests = struct
         delegate_signing_queues;
         baking_state = dummy_baking_state;
         forge_consensus_vote_hook = None;
-        delegate_highwatermarks =
-          Delegate_high_watermarks.create_highwatermarks ();
+        block_highwatermarks = Baking_highwatermarks.empty;
       }
 
   let queue_count state =
