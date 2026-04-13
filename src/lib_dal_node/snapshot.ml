@@ -2034,6 +2034,16 @@ let import_unsafe ~progress_display_mode ~data_dir:dst ~config_file ~endpoint
     ~tar_file
     ()
 
+(* [import_safe] validates a snapshot's skip-list integrity (back-pointers,
+   hash consistency, L1 cross-check) before writing any data, then runs the
+   actual import with per-slot commitment validation enabled.
+
+   Atomicity caveat: the "safe" qualifier refers to pre-write validation, not
+   to the final write. Once the pre-checks pass, [Import_tar.run] writes
+   directly to the destination data directory; if it fails partway through
+   (e.g. a single slot whose commitment doesn't match L1) the data directory
+   is left partially populated. Callers wanting atomicity must run the
+   import into a disposable directory and rename on success. *)
 let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
     ~min_published_level ~max_published_level ~slots tar_file =
   let open Lwt_result_syntax in
