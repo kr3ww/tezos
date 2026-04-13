@@ -696,22 +696,26 @@ let handle_msg (state : t) msg =
     Guards against double-calls when both [on_error] (protocol-error path)
     and [on_close] (conn_lost / normal shutdown path) execute. *)
 let deactivate_once state =
+  let open Lwt_syntax in
   if not state.deactivated then begin
     state.deactivated <- true ;
+    let* () = P2p_reader_event.(emit peer_deactivated) state.gid in
     Chain_id.Table.iter (fun _ -> deactivate state.gid) state.peer_active_chains ;
-    state.unregister ()
-  end
+    state.unregister () ;
+    Lwt.return_unit
+  end else Lwt.return_unit
 
 let on_error state =
   let open Lwt_syntax in
-  if Lwt.is_sleeping state.conn_lost then begin
+  if Lwt.is_sleeping state.conn_lost then
     (* Protocol-level error on a live TCP connection.
        Deactivate immediately (restores v24.2 behaviour) so that
        validator-peer and other dependents receive the disconnect signal
        without waiting for Worker.shutdown to complete. *)
-    deactivate_once state ;
+    let* () = P2p_reader_event.(emit protocol_error) state.gid in
+    let* () = deactivate_once state in
     Lwt_result.return `Shutdown
-  end else
+  else
     (* TCP connection already dropped.
        Worker.shutdown is en route via [Lwt.on_success conn_lost / dont_wait].
        Yield once so the scheduler can run that callback and cancel this loop
@@ -840,7 +844,12 @@ module Handlers = struct
     let state = on_launch self gid parameters in
     let () =
       Lwt.on_success state.conn_lost (fun () ->
-          Lwt.dont_wait (fun () -> Worker.shutdown self) (fun _exn -> ()))
+          Lwt.dont_wait
+            (fun () ->
+              let open Lwt_syntax in
+              let* () = P2p_reader_event.(emit connection_lost) state.gid in
+              Worker.shutdown self)
+            (fun _exn -> ()))
     in
     Lwt_result.return state
 
@@ -860,8 +869,7 @@ module Handlers = struct
     let state = Worker.state self in
     (* No-op if already called from on_error (protocol-error path).
        Runs for real on the conn_lost / normal-shutdown path. *)
-    deactivate_once state ;
-    Lwt.return_unit
+    deactivate_once state
 
   let on_error : type res err.
       self -> _ -> (res, err) req -> err -> [> `Shutdown] tzresult Lwt.t =

@@ -82,4 +82,28 @@ module P2p_reader_event = struct
       ~level:Info
       ("block_hash", Block_hash.encoding)
       ("peer_id", P2p_peer.Id.encoding)
+
+  let connection_lost =
+    declare_1
+      ~section
+      ~name:"connection_lost"
+      ~msg:"TCP connection lost with peer {peer_id}, scheduling shutdown"
+      ~level:Notice
+      ("peer_id", P2p_peer.Id.encoding)
+
+  let protocol_error =
+    declare_1
+      ~section
+      ~name:"protocol_error"
+      ~msg:"protocol error from peer {peer_id}, deactivating and shutting down"
+      ~level:Notice
+      ("peer_id", P2p_peer.Id.encoding)
+
+  let peer_deactivated =
+    declare_1
+      ~section
+      ~name:"peer_deactivated"
+      ~msg:"deactivated peer {peer_id}"
+      ~level:Debug
+      ("peer_id", P2p_peer.Id.encoding)
 end

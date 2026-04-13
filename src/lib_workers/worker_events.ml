@@ -45,6 +45,8 @@ module type S = sig
 
   val started_for : string Internal_event.Simple.t
 
+  val continuing_after_error : unit Internal_event.Simple.t
+
   val emit : 'a Internal_event.Simple.t -> 'a -> unit Lwt.t
 end
 
@@ -135,4 +137,12 @@ struct
       ~msg:"worker started for {name}"
       ~level:Info
       ("name", Data_encoding.string)
+
+  let continuing_after_error =
+    declare_0
+      ~section
+      ~name:("continue_after_error_" ^ base_name)
+      ~msg:(Format.asprintf "worker continuing after error [%s]" base_name)
+      ~level:Debug
+      ()
 end

@@ -710,6 +710,7 @@ struct
                in
                match r with
                | Ok `Continue ->
+                   let* () = Worker_events.(emit continuing_after_error) () in
                    let* () = Lwt.pause () in
                    loop ()
                | Ok `Shutdown ->
