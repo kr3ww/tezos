@@ -832,9 +832,9 @@ Kernel commands:
       [--maximum-allowed-ticks <11000...>] [--maximum-gas-per-transaction <30000...>]
       [--max-blueprint-lookahead-in-seconds <500>] [--remove-whitelist]
       [--eth-bootstrap-balance <9999000000000000000000>] [--eth-bootstrap-account <0x...>]
-      [--enable-fa-bridge] [--enable-revm] [--dal-slots <0,1,4,6,...>]
-      [--dal-publishers-whitelist <tz1...,tz2...,...>] [--enable-dal]
-      [--disable-legacy-dal-signals] [--enable-multichain] [--l2-chain-id <1>]
+      [--enable-fa-bridge] [--enable-address-indexing] [--enable-revm]
+      [--dal-slots <0,1,4,6,...>] [--dal-publishers-whitelist <tz1...,tz2...,...>]
+      [--enable-dal] [--disable-legacy-dal-signals] [--enable-multichain] [--l2-chain-id <1>]
       [--max-delayed-inbox-blueprint-length <1000>] [--enable-fast-withdrawal]
       [--enable-fast-fa-withdrawal] [--evm-version <cancun|shanghai|prague|osaka>]
       [--set-code <0x...,0x....>] [-r --with-runtime <RUNTIME>]
@@ -879,6 +879,7 @@ Kernel commands:
     --eth-bootstrap-account <0x...>: Add an etherlink bootstrap account in the installer
       config.
     --enable-fa-bridge: Enable flag enable_fa_bridge in the installer config.
+    --enable-address-indexing: Enable flag enable_address_indexing in the installer config.
     --enable-revm: Enable flag enable_revm in the installer config.
     --dal-slots <0,1,4,6,...>: Value for dal_slots in the installer config.
     --dal-publishers-whitelist <tz1...,tz2...,...>: Value for dal_publishers_whitelist in the

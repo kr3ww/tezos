@@ -104,22 +104,31 @@ impl From<String> for ChainFamily {
     }
 }
 
-#[derive(Debug, Default)]
+#[derive(Debug, Default, Clone)]
 pub struct ExperimentalFeatures {
     enable_tezos_runtime: bool,
+    enable_address_indexing: bool,
 }
 
 impl ExperimentalFeatures {
     pub fn read_from_storage(host: &mut impl StorageV1) -> Self {
         let enable_tezos_runtime = crate::storage::enable_tezos_runtime(host);
+        let enable_address_indexing = crate::storage::enable_address_indexing(host);
 
         ExperimentalFeatures {
             enable_tezos_runtime,
+            enable_address_indexing,
         }
     }
 
     pub fn is_tezos_runtime_enabled(&self) -> bool {
         self.enable_tezos_runtime
+    }
+
+    pub fn to_mir_feature_flags(&self) -> mir::context::FeatureFlags {
+        mir::context::FeatureFlags {
+            allow_address_indexing: self.enable_address_indexing,
+        }
     }
 }
 
@@ -141,6 +150,7 @@ impl EvmChainConfig {
 #[derive(Debug)]
 pub struct MichelsonChainConfig {
     pub chain_id: ChainId,
+    pub experimental_features: ExperimentalFeatures,
 }
 
 pub enum ChainConfig {
@@ -697,6 +707,7 @@ impl ChainConfigTrait for EvmChainConfig {
                 tracer_input,
                 &self.spec_id,
                 &self.limits,
+                self.experimental_features.to_mir_feature_flags(),
             ),
             TezosXTransaction::Tezos(operation) => {
                 let crac_id = tezosx_journal::CracId::new(0, index);
@@ -714,6 +725,7 @@ impl ChainConfigTrait for EvmChainConfig {
                     Some(outbox_queue),
                     Some(&block_constants.evm_runtime_block_constants),
                     &mut journal,
+                    self.experimental_features.to_mir_feature_flags(),
                 )
             }
         }
@@ -767,14 +779,16 @@ impl EvmChainConfig {
         experimental_features: ExperimentalFeatures,
         michelson_runtime_chain_id: ChainId,
     ) -> Self {
+        let michelson_chain_config = MichelsonChainConfig::create_config(
+            michelson_runtime_chain_id,
+            experimental_features.clone(),
+        );
         Self {
             chain_id,
             limits,
             spec_id,
             experimental_features,
-            michelson_chain_config: MichelsonChainConfig::create_config(
-                michelson_runtime_chain_id,
-            ),
+            michelson_chain_config,
         }
     }
 
@@ -923,6 +937,7 @@ pub fn apply_tezos_operation<Host>(
     outbox_queue: Option<&OutboxQueue<'_, impl Path>>,
     evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
     external_journal: &mut TezosXJournal,
+    feature_flags: mir::context::FeatureFlags,
 ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
     Host: StorageV1,
@@ -935,6 +950,7 @@ where
         level: &level,
         now: &now,
         chain_id,
+        feature_flags,
     };
 
     match operation.content {
@@ -1209,6 +1225,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                     None::<&OutboxQueue<'_, RefPath>>,
                     None,
                     &mut journal,
+                    self.experimental_features.to_mir_feature_flags(),
                 )
             }
         }
@@ -1324,6 +1341,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
             level: &number.as_u32().into(),
             now: &timestamp,
             chain_id: &self.chain_id,
+            feature_flags: self.experimental_features.to_mir_feature_flags(),
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();
@@ -1368,8 +1386,14 @@ impl ChainConfigTrait for MichelsonChainConfig {
 }
 
 impl MichelsonChainConfig {
-    pub fn create_config(chain_id: ChainId) -> Self {
-        Self { chain_id }
+    pub fn create_config(
+        chain_id: ChainId,
+        experimental_features: ExperimentalFeatures,
+    ) -> Self {
+        Self {
+            chain_id,
+            experimental_features,
+        }
     }
 }
 
@@ -1390,8 +1414,14 @@ impl ChainConfig {
         )))
     }
 
-    pub fn new_michelson_config(chain_id: ChainId) -> Self {
-        ChainConfig::Michelson(MichelsonChainConfig::create_config(chain_id))
+    pub fn new_michelson_config(
+        chain_id: ChainId,
+        experimental_features: ExperimentalFeatures,
+    ) -> Self {
+        ChainConfig::Michelson(MichelsonChainConfig::create_config(
+            chain_id,
+            experimental_features,
+        ))
     }
 
     pub fn get_chain_family(&self) -> ChainFamily {

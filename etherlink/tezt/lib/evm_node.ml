@@ -158,6 +158,7 @@ type kernel_setup = {
   max_blueprint_lookahead_in_seconds : int64 option;
   set_account_code : (string * string) list option;
   enable_fa_bridge : bool option;
+  enable_address_indexing : bool option;
   enable_revm : bool option;
   enable_dal : bool option;
   dal_slots : int list option;
@@ -181,8 +182,8 @@ let make_kernel_setup ?kernel ?l2_chain_ids ?max_delayed_inbox_blueprint_length
     ?michelson_to_evm_gas_multiplier ?da_fee_per_byte ?delayed_inbox_timeout
     ?delayed_inbox_min_levels ?sequencer_pool_address ?maximum_allowed_ticks
     ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
-    ?set_account_code ?enable_fa_bridge ?enable_revm ?enable_dal ?dal_slots
-    ?dal_publishers_whitelist ?disable_legacy_dal_signals
+    ?set_account_code ?enable_fa_bridge ?enable_address_indexing ?enable_revm
+    ?enable_dal ?dal_slots ?dal_publishers_whitelist ?disable_legacy_dal_signals
     ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?enable_multichain
     ?evm_version ?with_runtimes ?michelson_runtime_chain_id () =
   let tez_bootstrap_accounts =
@@ -224,6 +225,7 @@ let make_kernel_setup ?kernel ?l2_chain_ids ?max_delayed_inbox_blueprint_length
     max_blueprint_lookahead_in_seconds;
     set_account_code;
     enable_fa_bridge;
+    enable_address_indexing;
     enable_revm;
     enable_dal;
     dal_slots;
@@ -1839,6 +1841,9 @@ let make_kernel_installer_config (kernel_setup : kernel_setup) ~output () =
     @ Cli_arg.optional_switch
         "enable-fa-bridge"
         (Option.value ~default:false kernel_setup.enable_fa_bridge)
+    @ Cli_arg.optional_switch
+        "enable-address-indexing"
+        (Option.value ~default:false kernel_setup.enable_address_indexing)
     @ Cli_arg.optional_switch
         "enable-revm"
         (Option.value ~default:false kernel_setup.enable_revm)

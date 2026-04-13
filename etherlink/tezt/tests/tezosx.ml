@@ -76,7 +76,7 @@ module Setup = struct
       ~with_runtimes
 
   let register_fullstack_test ~title ~tags ~with_runtimes
-      ?tez_bootstrap_accounts =
+      ?tez_bootstrap_accounts ?enable_address_indexing =
     Setup.register_test
       ~__FILE__
       ~rpc_server:Evm_node.Resto
@@ -87,6 +87,7 @@ module Setup = struct
       ~enable_dal:false
       ~enable_multichain:false
       ?tez_bootstrap_accounts
+      ?enable_address_indexing
 end
 
 let test_runtime_feature_flag ~runtime () =
@@ -3620,6 +3621,259 @@ let test_michelson_chain_id_in_crac ~runtime () =
          contains %L") ;
   unit
 
+(** Test INDEX_ADDRESS / GET_ADDRESS_INDEX instructions via MIR interpreter.
+
+    The [enable_address_indexing] dynamic feature flag is set in the
+    kernel's durable storage at boot via [~enable_address_indexing:true].
+
+    To run: [dune exec etherlink/tezt/tests/main.exe -- \
+              -f tezosx.ml -m INDEX_ADDRESS]
+
+    Design: https://trilitech.github.io/tezosx-index-address/ *)
+let test_michelson_address_registry =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"Michelson INDEX_ADDRESS and GET_ADDRESS_INDEX on Tezos X"
+    ~tags:["michelson"; "address_registry"]
+    ~with_runtimes:[Tezos]
+    ~enable_address_indexing:true
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      protocol
+    ->
+  let source = Constant.bootstrap5 in
+
+  (* Step 1: Originate index_address contract *)
+  let* idx_hex, idx_kt1 =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:1
+      ~script_name:["opcodes"; "index_address"]
+      ~init_storage_data:"None"
+      protocol
+  in
+  Log.info "Originated index_address contract: %s" idx_kt1 ;
+
+  (* Step 2: INDEX bootstrap1 — first index *)
+  let bootstrap1_pkh = Constant.bootstrap1.public_key_hash in
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:2
+      ~dest:idx_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap1_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:idx_hex
+      ~expected:
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "0")]])])
+      ()
+  in
+  Log.info "INDEX bootstrap1 → Some(0)" ;
+
+  (* Step 3: INDEX same address again — idempotent *)
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:3
+      ~dest:idx_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap1_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:idx_hex
+      ~expected:
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "0")]])])
+      ()
+  in
+  Log.info "INDEX bootstrap1 again → same index (idempotent)" ;
+
+  (* Step 4: INDEX bootstrap2 — distinct index *)
+  let bootstrap2_pkh = Constant.bootstrap2.public_key_hash in
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:4
+      ~dest:idx_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap2_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:idx_hex
+      ~expected:
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "1")]])])
+      ()
+  in
+  Log.info "INDEX bootstrap2 → Some(1) (distinct)" ;
+
+  (* Step 5: Originate get_address_index contract and query *)
+  let* get_hex, get_kt1 =
+    originate_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:5
+      ~script_name:["opcodes"; "get_address_index"]
+      ~init_storage_data:"None"
+      protocol
+  in
+  Log.info "Originated get_address_index contract: %s" get_kt1 ;
+
+  (* Step 6: GET bootstrap1 — registered, returns Some *)
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:6
+      ~dest:get_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap1_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:get_hex
+      ~expected:
+        (`O [("prim", `String "Some"); ("args", `A [`O [("int", `String "0")]])])
+      ()
+  in
+  Log.info "GET bootstrap1 → Some(0) (cross-contract persistence)" ;
+
+  (* Step 7: GET bootstrap3 — never indexed, returns None *)
+  let bootstrap3_pkh = Constant.bootstrap3.public_key_hash in
+  let* () =
+    call_michelson_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:7
+      ~dest:get_kt1
+      ~arg_data:(sf {|"%s"|} bootstrap3_pkh)
+      ()
+  in
+  let* () =
+    check_michelson_storage_value
+      ~sc_rollup_node
+      ~contract_hex:get_hex
+      ~expected:(`O [("prim", `String "None")])
+      ()
+  in
+  Log.info "GET bootstrap3 → None (never indexed)" ;
+
+  unit
+
+(** Test that originating a contract using INDEX_ADDRESS is rejected when
+    the [enable_address_indexing] feature flag is not set (default = off).
+
+    The kernel's MIR typechecker should reject the script, so the
+    origination operation fails and no new contract is created.  Unlike
+    [test_michelson_address_registry] above, this test does NOT require the
+    feature flag and can run in regular CI.
+
+    See also: [test_michelson_address_registry] for the FF-on counterpart. *)
+let test_index_address_rejected_without_ff =
+  Setup.register_fullstack_test
+    ~time_between_blocks:Nothing
+    ~title:"INDEX_ADDRESS origination rejected when feature flag is off"
+    ~tags:["michelson"; "address_registry"; "feature_flag"]
+    ~with_runtimes:[Tezos]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      protocol
+    ->
+  let source = Constant.bootstrap5 in
+  let* tez_client = tezos_client sequencer in
+  (* We don't use [originate_michelson_contract_via_delayed_inbox] here
+     because it expects the origination to succeed. *)
+  let* contracts_before =
+    Delayed_inbox.subkeys
+      tezosx_michelson_contracts_index
+      (Sc_rollup_node sc_rollup_node)
+  in
+  let* () =
+    with_check_source_delta_balance
+      ~source
+      ~tez_client
+      ~expected_consumed:1000
+      (fun () ->
+        let script_path =
+          Michelson_script.(find ["opcodes"; "index_address"] protocol |> path)
+        in
+        let* code = Client.convert_script_to_json ~script:script_path client in
+        let* init_storage = Client.convert_data_to_json ~data:"None" client in
+        let* origination_op =
+          Operation.Manager.(
+            operation
+              [
+                make
+                  ~fee:1000
+                  ~counter:1
+                  ~gas_limit:10000
+                  ~storage_limit:1000
+                  ~source
+                  (origination ~code ~init_storage ());
+              ])
+            client
+        in
+        send_tezos_op_to_delayed_inbox_and_wait
+          ~sc_rollup_address
+          ~sc_rollup_node
+          ~client
+          ~l1_contracts
+          ~sequencer
+          origination_op)
+  in
+  (* No new contract should have been created: the typechecker rejects
+     INDEX_ADDRESS when the feature flag is off. *)
+  let* contracts_after =
+    Delayed_inbox.subkeys
+      tezosx_michelson_contracts_index
+      (Sc_rollup_node sc_rollup_node)
+  in
+  Check.(
+    (List.length contracts_after = List.length contracts_before)
+      int
+      ~error_msg:"Expected no new contracts but got %L (was %R)") ;
+  Log.info "INDEX_ADDRESS origination correctly rejected with feature flag off" ;
+  unit
+
 let () =
   test_bootstrap_kernel_config () ;
   test_deposit [Alpha] ;
@@ -3675,4 +3929,6 @@ let () =
     ~evm_chain_id:42793
     ~expected_chain_id:"NetXohUVN5QWR4f"
     () ;
-  test_michelson_chain_id_in_crac ~runtime:Tezos ()
+  test_michelson_chain_id_in_crac ~runtime:Tezos () ;
+  test_michelson_address_registry [Alpha] ;
+  test_index_address_rejected_without_ff [Alpha]

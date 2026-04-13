@@ -606,8 +606,14 @@ fn execute_tzt_test_code<'a>(
     // This value along with the test expectation
     // from the test file will be used to decide if
     // the test was a success or a fail.
-    let typechecked_code =
-        typecheck_instruction(&code, ctx.gas(), Some(&parameter), &mut t_stack, false)?;
+    let typechecked_code = typecheck_instruction(
+        &code,
+        ctx.gas(),
+        Some(&parameter),
+        &mut t_stack,
+        false,
+        &crate::context::FeatureFlags::all_enabled(),
+    )?;
     let mut i_stack: IStack = TopIsFirst::from(vals).0;
     typechecked_code.interpret(ctx, arena, &mut i_stack)?;
     Ok((t_stack, i_stack))

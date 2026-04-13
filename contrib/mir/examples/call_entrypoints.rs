@@ -60,7 +60,12 @@ fn main() {
     let contract_typechecked = contract_micheline
         .split_script()
         .unwrap()
-        .typecheck_script(ctx.gas(), true, true)
+        .typecheck_script(
+            ctx.gas(),
+            true,
+            true,
+            &mir::context::FeatureFlags::all_enabled(),
+        )
         .unwrap();
     run_contract(
         30.into(),

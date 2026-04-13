@@ -374,6 +374,12 @@ pub mod interpret_cost {
     pub const NOW: u32 = 10;
     pub const IMPLICIT_ACCOUNT: u32 = 10;
     pub const IS_IMPLICIT_ACCOUNT: u32 = 10;
+    /// https://gitlab.com/tezos/tezos/-/blob/5781c10e4e7d/src/proto_024_PtTALLiN/lib_protocol/michelson_v1_gas_costs_generated.ml#L1697
+    pub const INDEX_ADDRESS: u32 = 3480;
+    /// https://gitlab.com/tezos/tezos/-/blob/5781c10e4e7d/src/proto_024_PtTALLiN/lib_protocol/michelson_v1_gas_costs_generated.ml#L1699
+    pub const INDEX_ADDRESS_ALLOC: u32 = 10;
+    /// https://gitlab.com/tezos/tezos/-/blob/5781c10e4e7d/src/proto_024_PtTALLiN/lib_protocol/michelson_v1_gas_costs_generated.ml#L1589
+    pub const GET_ADDRESS_INDEX: u32 = 530;
     pub const VOTING_POWER: u32 = 640;
     pub const TOTAL_VOTING_POWER: u32 = 450;
     pub const EMIT: u32 = 30;

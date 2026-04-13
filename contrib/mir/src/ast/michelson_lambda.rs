@@ -147,7 +147,12 @@ mod tests {
         let arena = Arena::new();
         let code = parser.parse("{ LAMBDA (pair int nat unit) unit { DROP; UNIT }; PUSH int 1; APPLY; PUSH nat 2; APPLY }").unwrap();
         let code = code
-            .typecheck_instruction(&mut Gas::default(), None, &[])
+            .typecheck_instruction(
+                &mut Gas::default(),
+                None,
+                &[],
+                &crate::context::FeatureFlags::all_enabled(),
+            )
             .unwrap();
         let mut stack = Stack::new();
         code.interpret(&mut Ctx::default(), &arena, &mut stack)
@@ -182,7 +187,12 @@ mod tests {
         let arena = Arena::new();
         let code = parser.parse("{ LAMBDA_REC (pair int nat unit) unit { DROP 2; UNIT }; PUSH int 1; APPLY; PUSH nat 2; APPLY }").unwrap();
         let code = code
-            .typecheck_instruction(&mut Gas::default(), None, &[])
+            .typecheck_instruction(
+                &mut Gas::default(),
+                None,
+                &[],
+                &crate::context::FeatureFlags::all_enabled(),
+            )
             .unwrap();
         let mut stack = Stack::new();
         code.interpret(&mut Ctx::default(), &arena, &mut stack)
@@ -238,7 +248,12 @@ mod tests {
             )
             .unwrap();
         let code = code
-            .typecheck_instruction(&mut Gas::default(), None, &[])
+            .typecheck_instruction(
+                &mut Gas::default(),
+                None,
+                &[],
+                &crate::context::FeatureFlags::all_enabled(),
+            )
             .unwrap();
         let mut stack = Stack::new();
         code.interpret(&mut Ctx::default(), &arena, &mut stack)

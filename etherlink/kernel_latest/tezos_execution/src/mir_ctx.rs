@@ -79,6 +79,7 @@ pub struct BlockCtx<'block> {
     pub level: &'block BlockNumber,
     pub now: &'block Timestamp,
     pub chain_id: &'block ChainId,
+    pub feature_flags: mir::context::FeatureFlags,
 }
 
 fn address_from_contract(contract: Contract) -> AddressHash {
@@ -303,6 +304,85 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         self.exec_ctx.sender = sender;
         self.exec_ctx.amount = amount;
         self.exec_ctx.balance = balance;
+    }
+
+    fn index_address(
+        &mut self,
+        address: &AddressHash,
+    ) -> Result<BigUint, mir::context::AddressRegistryError> {
+        use mir::ast::ByteReprTrait;
+        use mir::context::AddressRegistryError;
+        use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+
+        const REGISTRY: RefPath = RefPath::assert_from(b"/address_registry");
+        const COUNTER: RefPath = RefPath::assert_from(b"/counter");
+
+        let root = concat(&self.tc_ctx.context.path(), &REGISTRY)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+        let addr_hex = hex::encode(address.to_bytes_vec());
+        let entry = concat(
+            &root,
+            &OwnedPath::try_from(format!("/{addr_hex}"))
+                .map_err(|e| AddressRegistryError::Other(e.to_string()))?,
+        )
+        .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+
+        // Invariant: distinguish PathNotFound from I/O errors.
+        // Swallowing non-PathNotFound would cause duplicate registrations.
+        // Note: the two writes below (entry + counter) are not individually
+        // atomic, but SafeStorage reverts the entire batch on failure,
+        // so partial writes cannot persist.
+        match self.tc_ctx.host.store_has(&entry) {
+            Ok(Some(_)) => {
+                let n: Narith = read_nom_value(self.tc_ctx.host, &entry)
+                    .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+                return Ok(n.0);
+            }
+            Ok(None) => {}
+            Err(e) => return Err(AddressRegistryError::Other(e.to_string())),
+        }
+
+        let counter_path = concat(&root, &COUNTER)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+        let counter: BigUint = read_nom_value::<Narith>(self.tc_ctx.host, &counter_path)
+            .map(|n| n.0)
+            .unwrap_or_else(|_| BigUint::from(0u32));
+        store_bin(&Narith(counter.clone()), self.tc_ctx.host, &entry)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+        store_bin(&Narith(&counter + 1u32), self.tc_ctx.host, &counter_path)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+        Ok(counter)
+    }
+
+    fn get_address_index(
+        &self,
+        address: &AddressHash,
+    ) -> Result<Option<BigUint>, mir::context::AddressRegistryError> {
+        use mir::ast::ByteReprTrait;
+        use mir::context::AddressRegistryError;
+        use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+
+        const REGISTRY: RefPath = RefPath::assert_from(b"/address_registry");
+
+        let root = concat(&self.tc_ctx.context.path(), &REGISTRY)
+            .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+        let addr_hex = hex::encode(address.to_bytes_vec());
+        let entry = concat(
+            &root,
+            &OwnedPath::try_from(format!("/{addr_hex}"))
+                .map_err(|e| AddressRegistryError::Other(e.to_string()))?,
+        )
+        .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+
+        match self.tc_ctx.host.store_has(&entry) {
+            Ok(Some(_)) => {
+                let n: Narith = read_nom_value(self.tc_ctx.host, &entry)
+                    .map_err(|e| AddressRegistryError::Other(e.to_string()))?;
+                Ok(Some(n.0))
+            }
+            Ok(None) => Ok(None),
+            Err(e) => Err(AddressRegistryError::Other(e.to_string())),
+        }
     }
 }
 
@@ -1247,6 +1327,22 @@ pub(crate) mod mock {
             _balance: i64,
         ) {
             // MockCtx does not support views
+        }
+
+        // TODO: implement with HashMap if a test needs to execute
+        // contracts using INDEX_ADDRESS / GET_ADDRESS_INDEX through MockCtx.
+        fn index_address(
+            &mut self,
+            _address: &AddressHash,
+        ) -> Result<BigUint, mir::context::AddressRegistryError> {
+            unimplemented!("MockCtx does not support address registry")
+        }
+
+        fn get_address_index(
+            &self,
+            _address: &AddressHash,
+        ) -> Result<Option<BigUint>, mir::context::AddressRegistryError> {
+            unimplemented!("MockCtx does not support address registry")
         }
     }
 }

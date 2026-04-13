@@ -103,6 +103,8 @@ let reveal_config = function
 
 let enable_fa_bridge = evm "/feature_flags/enable_fa_bridge"
 
+let enable_address_indexing = evm "/feature_flags/enable_address_indexing"
+
 let enable_multichain = evm "/feature_flags/enable_multichain"
 
 let enable_fast_withdrawal =

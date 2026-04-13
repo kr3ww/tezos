@@ -196,6 +196,7 @@ type kernel_setup = {
   max_blueprint_lookahead_in_seconds : int64 option;
   set_account_code : (string * string) list option;
   enable_fa_bridge : bool option;
+  enable_address_indexing : bool option;
   enable_revm : bool option;
   enable_dal : bool option;
   dal_slots : int list option;
@@ -246,6 +247,7 @@ val make_kernel_setup :
   ?max_blueprint_lookahead_in_seconds:int64 ->
   ?set_account_code:(string * string) list ->
   ?enable_fa_bridge:bool ->
+  ?enable_address_indexing:bool ->
   ?enable_revm:bool ->
   ?enable_dal:bool ->
   ?dal_slots:int list ->

@@ -251,10 +251,11 @@ where
 }
 
 fn fetch_michelson_chain_configuration(
-    _host: &mut impl StorageV1,
+    host: &mut impl StorageV1,
     chain_id: ChainId,
 ) -> ChainConfig {
-    ChainConfig::new_michelson_config(chain_id)
+    let experimental_features = ExperimentalFeatures::read_from_storage(host);
+    ChainConfig::new_michelson_config(chain_id, experimental_features)
 }
 
 fn try_chain_id_from_u256(chain_id: U256) -> Option<ChainId> {

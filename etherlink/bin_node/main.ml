@@ -2735,7 +2735,7 @@ let make_kernel_config_command =
     ~group:Groups.kernel
     ~desc:"Create a configuration for the kernel installer."
     (merge_options
-       (args24
+       (args25
           kernel_compat_arg
           (config_key_arg ~name:"kernel_root_hash" ~placeholder:"root hash")
           (config_key_arg ~name:"chain_id" ~placeholder:"chain id")
@@ -2768,6 +2768,7 @@ let make_kernel_config_command =
           eth_bootstrap_balance_arg
           eth_bootstrap_account_arg
           (config_key_flag ~name:"enable_fa_bridge")
+          (config_key_flag ~name:"enable_address_indexing")
           (config_key_flag ~name:"enable_revm")
           (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
        (args16
@@ -2821,6 +2822,7 @@ let make_kernel_config_command =
              eth_bootstrap_balance,
              eth_bootstrap_accounts,
              enable_fa_bridge,
+             enable_address_indexing,
              enable_revm,
              dal_slots ),
            ( dal_publishers_whitelist,
@@ -2869,6 +2871,7 @@ let make_kernel_config_command =
         ?remove_whitelist
         ?eth_bootstrap_accounts
         ?enable_fa_bridge
+        ?enable_address_indexing
         ?enable_dal
         ?enable_revm
         ?dal_slots
