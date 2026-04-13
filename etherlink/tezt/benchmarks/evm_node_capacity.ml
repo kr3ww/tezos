@@ -17,7 +17,7 @@ type env = {
   rpc_node : Evm_node.t;
   infos : Network_info.t;
   gas_limit : Z.t;
-  accounts : Floodgate_lib.Account.t array;
+  accounts : L2_types.evm_chain_family Floodgate_lib.Account.t array;
   nb_contracts : int;
 }
 
@@ -135,7 +135,8 @@ let transfer_gas_limit {accounts; infos; rpc_node; _} contract =
   return gas_limit
 
 let account_step {infos; rpc_node; gas_limit; _} contract ~nonce
-    (sender : Account.t) value (dest : Account.t) =
+    (sender : L2_types.evm_chain_family Account.t) value
+    (dest : L2_types.evm_chain_family Account.t) =
   let* _ =
     call
       infos
@@ -201,7 +202,11 @@ let test_erc20_capacity () =
   let* accounts = floodgate_accounts sequencer accounts in
   let endpoint = Evm_node.endpoint sequencer |> Uri.of_string in
   let*? infos =
-    Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:100.
+    Network_info.fetch
+      ~chain_family:L2_types.EVM
+      ~rpc_endpoint:endpoint
+      ~base_fee_factor:100.
+      ()
   in
   let env =
     {

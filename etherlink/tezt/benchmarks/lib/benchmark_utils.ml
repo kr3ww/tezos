@@ -308,10 +308,10 @@ let wait_for_application ?(time_between_blocks = parameters.time_between_blocks)
 let floodgate_account evm_node account =
   let evm_node_endpoint = Evm_node.endpoint evm_node |> Uri.of_string in
   let+? sk =
-    Signer.secret_key_from_hex (`Hex account.Eth_account.private_key)
+    Eth_signer.secret_key_from_hex (`Hex account.Eth_account.private_key)
   in
-  let signer = Signer.from_secret_key sk in
-  let*? a = Account.from_signer ~evm_node_endpoint signer in
+  let signer = Eth_signer.from_secret_key sk in
+  let*? a = Account.from_eth_signer ~evm_node_endpoint signer in
   return a
 
 let floodgate_accounts evm_node accounts =
@@ -319,9 +319,9 @@ let floodgate_accounts evm_node accounts =
   let* accounts =
     Lwt_list.map_p
       (fun Eth_account.{private_key; _} ->
-        let+? sk = Signer.secret_key_from_hex (`Hex private_key) in
-        let signer = Signer.from_secret_key sk in
-        let*? a = Account.from_signer ~evm_node_endpoint signer in
+        let+? sk = Eth_signer.secret_key_from_hex (`Hex private_key) in
+        let signer = Eth_signer.from_secret_key sk in
+        let*? a = Account.from_eth_signer ~evm_node_endpoint signer in
         return a)
       (Array.to_list accounts)
   in
@@ -426,7 +426,7 @@ let call infos rpc_node contract sender ?gas_limit ?nonce ?total_confirmed
   in
 
   let*? raw_tx, transaction_object =
-    Craft.transfer_with_obj_exn
+    Craft.eth_transfer_with_obj_exn
       ?nonce
       ~infos
       ~from:sender

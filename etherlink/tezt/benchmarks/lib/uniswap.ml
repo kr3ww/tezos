@@ -15,7 +15,7 @@ type env = {
   rpc_node : Evm_node.t;
   infos : Network_info.t;
   gas_limit : Z.t;
-  accounts : Floodgate_lib.Account.t Array.t;
+  accounts : L2_types.evm_chain_family Floodgate_lib.Account.t Array.t;
   wxtz_addr : string;
   gld_tokens : string list;
   factory_addr : string;
@@ -394,7 +394,11 @@ let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
   Log.info "Deploying UniswapV2 contracts" ;
   let endpoint = Evm_node.endpoint rpc_node |> Uri.of_string in
   let*? infos =
-    Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:1000.
+    Network_info.fetch
+      ~chain_family:L2_types.EVM
+      ~rpc_endpoint:endpoint
+      ~base_fee_factor:1000.
+      ()
   in
   let max_size = 999_999 in
   let tx_per_addr_limit = Int64.max_int in

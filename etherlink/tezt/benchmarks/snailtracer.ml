@@ -19,7 +19,7 @@ type env = {
   rpc_node : Evm_node.t;
   infos : Network_info.t;
   gas_limit : Z.t;
-  accounts : Floodgate_lib.Account.t Array.t;
+  accounts : L2_types.evm_chain_family Floodgate_lib.Account.t Array.t;
   contract : string;
   width : int;
   height : int;
@@ -240,7 +240,11 @@ let test_snailtracer () =
   let rpc_node = sequencer in
   let endpoint = Evm_node.endpoint rpc_node |> Uri.of_string in
   let*? infos =
-    Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:1000.
+    Network_info.fetch
+      ~chain_family:L2_types.EVM
+      ~rpc_endpoint:endpoint
+      ~base_fee_factor:1000.
+      ()
   in
   let max_size = 999_999 in
   let tx_per_addr_limit = Int64.of_int 999_999 in
@@ -345,7 +349,11 @@ let test_full_image_raytracing () =
   let rpc_node = sequencer in
   let endpoint = Evm_node.endpoint rpc_node |> Uri.of_string in
   let*? infos =
-    Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:1000.
+    Network_info.fetch
+      ~chain_family:L2_types.EVM
+      ~rpc_endpoint:endpoint
+      ~base_fee_factor:1000.
+      ()
   in
   let max_size = 999_999 in
   let tx_per_addr_limit = Int64.of_int 999_999 in

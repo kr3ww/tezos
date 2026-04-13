@@ -310,6 +310,7 @@ let command =
           ~chain_family:Evm_node_lib_dev_encoding.L2_types.EVM
           ~rpc_endpoint:(Network.endpoint network)
           ~base_fee_factor:1.
+          ()
       in
       let* from =
         Account.from_eth_signer

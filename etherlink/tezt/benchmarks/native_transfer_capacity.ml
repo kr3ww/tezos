@@ -50,6 +50,7 @@
    former under [Tz_account] so we can still reach
    [generate_new_key]/[key]/[secret_key] for the Michelson lane signers. *)
 module Tz_account = Tezt_tezos.Account
+module L2_types = Evm_node_lib_dev_encoding.L2_types
 open Tezt_etherlink
 open Etherlink_benchmark_lib
 open Benchmark_utils
@@ -90,7 +91,11 @@ let start_evm_pipeline ~sequencer ~accounts =
   let* floodgate_accounts = floodgate_accounts sequencer accounts in
   let endpoint = Evm_node.endpoint sequencer |> Uri.of_string in
   let*? infos =
-    Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:100.
+    Network_info.fetch
+      ~chain_family:L2_types.EVM
+      ~rpc_endpoint:endpoint
+      ~base_fee_factor:100.
+      ()
   in
   let max_size = 999_999 in
   let tx_per_addr_limit = Int64.of_int 999_999 in
@@ -141,8 +146,9 @@ let evm_native_gas_limit ~infos ~rpc_node ~accounts =
 (* One native EVM value transfer from [sender] to the EOA [dest]: no
    [~name], so [call] sends a plain transfer (empty calldata) rather
    than a contract call. *)
-let evm_transfer_step ~infos ~rpc_node ~gas_limit ~nonce ~(sender : Account.t)
-    ~value ~(dest : Account.t) =
+let evm_transfer_step ~infos ~rpc_node ~gas_limit ~nonce
+    ~(sender : L2_types.evm_chain_family Account.t) ~value
+    ~(dest : L2_types.evm_chain_family Account.t) =
   let* _ =
     call
       infos
@@ -289,7 +295,7 @@ let test_capacity () =
            transfers per block. *)
         let step_f () =
           Lwt_list.iteri_p
-            (fun idx (sender : Account.t) ->
+            (fun idx (sender : L2_types.evm_chain_family Account.t) ->
               let dest = evm_accounts.((idx + 1) mod nb) in
               let base_nonce = sender.nonce in
               Lwt_list.iter_p
