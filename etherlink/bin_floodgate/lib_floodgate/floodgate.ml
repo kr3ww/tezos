@@ -274,8 +274,13 @@ let raw_transfer (type f) ~(chain_family : f L2_types.chain_family)
 let send_standalone_reveal ~chain_family:_ ~infos ~branch_hash ~account ~label =
   let open Lwt_result_syntax in
   let*? fee = michelson_fee infos in
+  Account.increment_nonce account ;
   let* raw_tx, tx_object =
-    Craft.micheline_standalone_reveal_exn branch_hash ~fee account
+    Craft.micheline_standalone_reveal_exn
+      ~nonce:account.nonce
+      branch_hash
+      ~fee
+      account
   in
   let tx_hash =
     Evm_node_lib_dev_tezlink.Tezos_types.Operation.hash_operation tx_object
@@ -315,32 +320,152 @@ let send_standalone_reveal ~chain_family:_ ~infos ~branch_hash ~account ~label =
   let*! () = result in
   return_unit
 
-let transfer ?callback ?to_ ?(value = Z.zero) ?nonce ?data ~gas_limit ~infos
-    ~from () =
+let transfer (type f) ~(chain_family : f L2_types.chain_family) ?callback
+    ?(to_ : f Account.address option) ?(value = Z.zero) ~branch ?nonce ?data
+    ~gas_limit ~infos ~(from : f Account.t) ?fresh_dst ?on_hash () =
   let open Lwt_result_syntax in
-  let* raw_tx, transaction_object =
-    Craft.transfer_with_obj_exn
-      ?nonce
-      ~infos
-      ~from
-      ?to_
-      ~gas_limit
-      ~value
-      ?data
-      ()
+  let chain_family_label =
+    match chain_family with
+    | L2_types.EVM -> "evm"
+    | L2_types.Michelson -> "michelson"
   in
-  raw_transfer ?callback ~raw_tx ~transaction_object ~infos ~from ()
+  let to_s =
+    match to_ with
+    | None -> "none"
+    | Some addr ->
+        Format.asprintf "%a" Account.pp_ex_address (Account.Ex_address addr)
+  in
+  let nonce_s = match nonce with None -> "auto" | Some n -> Z.to_string n in
+  debug
+    "transfer start chain_family=%s from=%a to=%s value=%a gas_limit=%a \
+     nonce=%s"
+    chain_family_label
+    Account.pp_pkh
+    from
+    to_s
+    Z.pp_print
+    value
+    Z.pp_print
+    gas_limit
+    nonce_s ;
+  match chain_family with
+  | L2_types.EVM ->
+      let to_ =
+        match to_ with
+        | Some (Account.Eth_address Ethereum_types.(Address (Hex address))) ->
+            Some (Efunc_core.Types.a address)
+        | None -> None
+      in
 
-let send_raw_transaction ~relay_endpoint txn =
+      let* raw_tx, transaction_object =
+        Craft.eth_transfer_with_obj_exn
+          ?nonce
+          ~infos
+          ~from
+          ?to_
+          ~gas_limit
+          ~value
+          ?data
+          ()
+      in
+      let tx_hash = Transaction_object.hash transaction_object in
+      Option.iter (fun f -> f tx_hash) on_hash ;
+      let* () =
+        raw_transfer
+          ~chain_family
+          ?callback
+          ~raw_tx
+          ~transaction_object:(Evm transaction_object)
+          ~infos
+          ~from
+          ()
+      in
+      return tx_hash
+  | L2_types.Michelson ->
+      let gas_limit =
+        Evm_node_lib_dev_tezlink.Tezlink_imports.Alpha_context.Gas.Arith
+        .integral_exn
+          gas_limit
+      in
+      let to_ =
+        match to_ with
+        | Some (Account.Mich_address pkh) -> pkh
+        | None ->
+            let (Account.Mich_address pkh) =
+              (Account.fresh L2_types.Michelson).address
+            in
+            pkh
+      in
+      let*? branch =
+        Option.to_result
+          ~none:[error_of_fmt "Michelson operations require a valid branch"]
+          branch
+      in
+      let*? amount =
+        Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_mutez_z value
+      in
+      let*? fee = michelson_fee infos in
+      let reveal_nonce =
+        if not from.revealed then (
+          Account.increment_nonce from ;
+          Some from.nonce)
+        else None
+      in
+      Account.increment_nonce from ;
+      let nonce = from.nonce in
+      let* raw_tx, transaction_object =
+        Craft.micheline_transfer_with_obj_exn
+          ~nonce
+          ?reveal_nonce
+          branch
+          {
+            src = from;
+            dst = Implicit to_;
+            amount;
+            fee;
+            gas_limit;
+            storage_limit = Z.zero;
+            fresh_dst = Option.value ~default:false fresh_dst;
+          }
+      in
+      if Option.is_some reveal_nonce then Account.mark_revealed from ;
+      let tx_hash =
+        Evm_node_lib_dev_tezlink.Tezos_types.Operation.hash_operation
+          transaction_object
+      in
+      Option.iter (fun f -> f tx_hash) on_hash ;
+      let* () =
+        raw_transfer
+          ~chain_family
+          ?callback
+          ~raw_tx
+          ~transaction_object:(Michelson transaction_object)
+          ~infos
+          ~from
+          ()
+      in
+      return tx_hash
+
+let send_raw_jsonrpc ~relay_endpoint
+    ~method_module:
+      (module M : Rpc_encodings.METHOD
+        with type input = Ethereum_types.hex
+         and type output = Ethereum_types.hash) txn =
   let open Lwt_result_syntax in
-  let module Srt = Rpc_encodings.Send_raw_transaction in
   let uuid_seed = Random.get_state () in
   let req_id = Uuidm.(v4_gen uuid_seed () |> to_string ~upper:false) in
+  let (Ethereum_types.Hex raw_tx_hex) = txn in
+  debug
+    "send_raw_jsonrpc method=%s relay=%s req_id=%s raw_tx_len=%d"
+    M.method_
+    (Uri.to_string relay_endpoint)
+    req_id
+    (String.length raw_tx_hex) ;
   let txn =
     Rpc_encodings.JSONRPC.
       {
-        method_ = Srt.method_;
-        parameters = Some (Data_encoding.Json.construct Srt.input_encoding txn);
+        method_ = M.method_;
+        parameters = Some (Data_encoding.Json.construct M.input_encoding txn);
         id = Some (Id_string req_id);
       }
   in
@@ -358,11 +483,24 @@ let send_raw_transaction ~relay_endpoint txn =
 
   match response.value with
   | Ok res ->
-      let hash = Data_encoding.Json.destruct Srt.output_encoding res in
+      let hash = Data_encoding.Json.destruct M.output_encoding res in
+      debug "send_raw_jsonrpc sent hash=%a" Ethereum_types.pp_hash hash ;
       return hash
   | Error error ->
       let*! () = Floodgate_events.rpc_error error in
       failwith "Could not send transaction"
+
+let send_raw_transaction ~relay_endpoint txn =
+  send_raw_jsonrpc
+    ~relay_endpoint
+    ~method_module:(module Rpc_encodings.Send_raw_transaction)
+    txn
+
+let send_raw_tezlink_operation ~relay_endpoint txn =
+  send_raw_jsonrpc
+    ~relay_endpoint
+    ~method_module:(module Rpc_encodings.Send_raw_tezlink_operation)
+    txn
 
 type attempt = Always | Never | Number of int
 
@@ -370,29 +508,71 @@ let one_xtz = Z.(of_int 1_000_000_000 * of_int 1_000_000_000)
 
 let xtz_of_int x = Z.(of_int x * one_xtz)
 
-let controller_from_signer ~rpc_endpoint ~min_balance controller =
+(* EVM uses 18-decimal "wei" (10^18 per ETH), Tezos uses 6-decimal
+   "mutez" (10^6 per tez).  1 mutez = 10^18 / 10^6 = 10^12 base units. *)
+let base_units_per_mutez = Z.of_int 1_000_000_000_000
+
+let michelson_mutez_of_base_units amount = Z.div amount base_units_per_mutez
+
+let controller_from_signer (type f) ~rpc_endpoint ~min_balance cctxt
+    (controller : f Account.signer) : f Account.t tzresult Lwt.t =
   let open Lwt_result_syntax in
-  let* controller =
-    Account.from_signer ~evm_node_endpoint:rpc_endpoint controller
-  in
-  let* (Qty controller_balance) =
-    Batch.call
-      (module Rpc_encodings.Get_balance)
-      ~keep_alive:true
-      ~timeout:Network_info.timeout
-      ~evm_node_endpoint:rpc_endpoint
-      (Account.address_et controller, Block_parameter Latest)
-  in
-  let* () =
-    when_ Compare.Z.(controller_balance < min_balance) @@ fun () ->
-    failwith "Controller %a does not have enough fund" Account.pp_pkh controller
-  in
-  return controller
+  debug
+    "controller_from_signer rpc_endpoint=%s min_balance=%a"
+    (Uri.to_string rpc_endpoint)
+    Z.pp_print
+    min_balance ;
+  match controller with
+  | Eth_signer controller ->
+      debug "controller_from_signer signer=evm" ;
+      let* controller =
+        Account.from_eth_signer ~evm_node_endpoint:rpc_endpoint controller
+      in
+      let* (Qty controller_balance) =
+        Batch.call
+          (module Rpc_encodings.Get_balance)
+          ~keep_alive:true
+          ~timeout:Network_info.timeout
+          ~evm_node_endpoint:rpc_endpoint
+          (Account.address_et controller, Block_parameter Latest)
+      in
+      let* () =
+        when_ Compare.Z.(controller_balance < min_balance) @@ fun () ->
+        failwith
+          "Controller %a does not have enough fund"
+          Account.pp_pkh
+          controller
+      in
+      debug "controller_from_signer loaded=%a" Account.pp_full controller ;
+      return controller
+  | Mich_signer controller ->
+      debug "controller_from_signer signer=michelson" ;
+      let* controller = Account.from_mich_signer ~cctxt controller in
+      let* () =
+        when_
+          Compare.Z.(
+            controller.balance < michelson_mutez_of_base_units min_balance)
+        @@ fun () ->
+        failwith
+          "Controller %a does not have enough fund: has %a, needs at least %a"
+          Account.pp_pkh
+          controller
+          Z.pp_print
+          controller.balance
+          Z.pp_print
+          min_balance
+      in
+      debug "controller_from_signer loaded=%a" Account.pp_full controller ;
+      return controller
 
 (** [send_transaction_and_wait ~infos from to_ value] injects, through the Tx
     queue, a transaction from [from] to [to_] of [value] native tokens, and
     wait for it to be confirmed. It will return an error if the transactions
     is not confirmed, either because it was dropped or refused. *)
+let drop_reason ~start =
+  let elapsed = Ptime.diff (Time.System.now ()) start in
+  Format.asprintf "not confirmed after %.3fs" (Ptime.Span.to_float_s elapsed)
+
 let send_transaction_and_wait ~infos ~gas_limit ~from ~to_ ~value =
   let open Lwt_result_syntax in
   let result, waker = Lwt.wait () in
