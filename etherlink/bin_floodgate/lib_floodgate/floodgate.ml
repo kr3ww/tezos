@@ -983,63 +983,148 @@ let rec get_transaction_receipt rpc_endpoint txn_hash =
       let*! () = Lwt_unix.sleep 0.1 in
       get_transaction_receipt rpc_endpoint txn_hash
 
-let wait_for_receipt ~rpc_endpoint ?to_ ?(value = Z.zero) ?data ?nonce
-    ~gas_limit ~infos ~from () =
-  let open Lwt_result_syntax in
-  let res, waiter = Lwt.task () in
-  let* raw_tx, transaction_object =
-    Craft.eth_transfer_with_obj_exn
-      ?nonce
-      ~infos
-      ~from
-      ?to_
-      ~gas_limit
-      ~value
-      ?data
-      ()
-  in
-  let txn_hash = Transaction_object.hash transaction_object in
-  let fees = Z.(gas_limit * infos.Network_info.base_fee_per_gas) in
-  let callback status =
-    let open Lwt_syntax in
-    match status with
-    | `Refused ->
-        Lwt.wakeup waiter
-        @@ Result_syntax.tzfail
-             (error_of_fmt
-                "Could not get the transaction receipt: transaction was \
-                 refused]") ;
-        return_unit
-    | `Dropped ->
-        Lwt.wakeup waiter
-        @@ Result_syntax.tzfail
-             (error_of_fmt
-                "Could not get the transaction receipt: transaction was \
-                 dropped]") ;
-        return_unit
-    | `Accepted -> return_unit
-    | `Confirmed ->
-        Account.debit from Z.(value + fees) ;
-        Account.increment_nonce from ;
-        let* result = get_transaction_receipt rpc_endpoint txn_hash in
-        Lwt.wakeup waiter result ;
-        return_unit
-  in
-  let next_nonce = Ethereum_types.quantity_of_z from.nonce in
-  let* add_res =
-    Evm_node_lib_dev.Tx_queue.add
-      ~callback
-      ~next_nonce
-      (Evm_node_lib_dev.Tx_queue_types.Evm transaction_object)
-      ~raw_tx
-  in
-  let* () =
-    match add_res with
-    | Ok (_ : Ethereum_types.hash) -> return_unit
-    | Error e ->
-        Lwt.fail_with @@ Format.asprintf "Error adding to the tx_queue: %s" e
-  in
-  res
+let wait_for_receipt (type f) ~cctxt ~(chain_family : f L2_types.chain_family)
+    ~rpc_endpoint ?branch ?(to_ : f Account.address option) ?(value = Z.zero)
+    ?data ?nonce ~gas_limit ~infos ~(from : f Account.t) () :
+    (f receipt, tztrace) result Lwt.t =
+  match chain_family with
+  | L2_types.EVM ->
+      let open Lwt_result_syntax in
+      let res, waiter = Lwt.task () in
+      let to_ =
+        match to_ with
+        | Some (Account.Eth_address Ethereum_types.(Address (Hex address))) ->
+            Some (Efunc_core.Types.a address)
+        | None -> None
+      in
+      let* raw_tx, transaction_object =
+        Craft.eth_transfer_with_obj_exn
+          ?nonce
+          ~infos
+          ~from
+          ?to_
+          ~gas_limit
+          ~value
+          ?data
+          ()
+      in
+      let txn_hash = Transaction_object.hash transaction_object in
+      let fees = Z.(gas_limit * infos.Network_info.base_fee_per_gas) in
+      let callback status =
+        let open Lwt_syntax in
+        match status with
+        | `Refused ->
+            Lwt.wakeup waiter
+            @@ Result_syntax.tzfail
+                 (error_of_fmt
+                    "Could not get the transaction receipt: transaction was \
+                     refused]") ;
+            return_unit
+        | `Dropped ->
+            Lwt.wakeup waiter
+            @@ Result_syntax.tzfail
+                 (error_of_fmt
+                    "Could not get the transaction receipt: transaction was \
+                     dropped]") ;
+            return_unit
+        | `Accepted -> return_unit
+        | `Confirmed ->
+            Account.debit from Z.(value + fees) ;
+            Account.increment_nonce from ;
+            let* result = get_transaction_receipt rpc_endpoint txn_hash in
+            Lwt.wakeup waiter
+            @@ Result.map (fun receipt -> Evm_receipt receipt) result ;
+            return_unit
+      in
+      let next_nonce = Ethereum_types.quantity_of_z from.nonce in
+      let* add_res =
+        Tx_queue.add
+          ~callback
+          ~next_nonce
+          (Tx_queue_types.Evm transaction_object)
+          ~raw_tx
+      in
+      let* () =
+        match add_res with
+        | Ok (_ : Ethereum_types.hash) -> return_unit
+        | Error e ->
+            Lwt.fail_with
+            @@ Format.asprintf "Error adding to the tx_queue: %s" e
+      in
+      res
+  | L2_types.Michelson ->
+      let open Lwt_result_syntax in
+      let res, waiter = Lwt.task () in
+      let to_ = Option.map (fun (Account.Mich_address pkh) -> pkh) to_ in
+      let*? branch = require_branch branch in
+      let* raw_tx, transaction_object, tx_hash, fee, has_reveal =
+        craft_michelson_transfer
+          ?to_
+          ~branch
+          ~gas_limit
+          ~value
+          ~fresh_dst:false
+          ~infos
+          from
+      in
+      let mark_revealed () =
+        if has_reveal && not from.revealed then Account.mark_revealed from
+      in
+      let*! () =
+        Floodgate_events.michelson_tx_prepared from tx_hash gas_limit branch
+      in
+      let callback status =
+        let open Lwt_syntax in
+        match status with
+        | `Refused ->
+            Lwt.wakeup waiter
+            @@ Result_syntax.tzfail
+                 (error_of_fmt
+                    "Could not get the transaction receipt: transaction was \
+                     refused") ;
+            return_unit
+        | `Dropped ->
+            Lwt.wakeup waiter
+            @@ Result_syntax.tzfail
+                 (error_of_fmt
+                    "Could not get the transaction receipt: transaction was \
+                     dropped") ;
+            return_unit
+        | `Accepted ->
+            let* () = Floodgate_events.transaction_accepted from tx_hash in
+            return_unit
+        | `Confirmed ->
+            mark_revealed () ;
+            Account.increment_nonce from ;
+            if has_reveal then Account.increment_nonce from ;
+            let* receipt_result = get_michelson_receipt ~cctxt ~tx_hash in
+            (match receipt_result with
+            | Ok receipt ->
+                let fees =
+                  Evm_node_lib_dev_tezlink.Tezos_types.Tez.to_mutez_z fee
+                in
+                Account.debit from Z.(value + fees) ;
+                Lwt.wakeup waiter (Ok (Michelson_receipt receipt))
+            | Error err -> Lwt.wakeup waiter (Error err)) ;
+            return_unit
+      in
+      let next_nonce = Ethereum_types.quantity_of_z from.nonce in
+      let* add_res =
+        Tx_queue.add
+          ~callback
+          ~next_nonce
+          (Tx_queue_types.Michelson transaction_object)
+          ~raw_tx
+      in
+      let* () =
+        match add_res with
+        | Ok (_ : Ethereum_types.hash) -> return_unit
+        | Error e ->
+            Lwt.fail_with
+            @@ Format.asprintf "Error adding to the tx_queue: %s" e
+      in
+      res
+
 
 let fund_fresh_account ~infos ~relay_endpoint ~initial_balance ~gas_limit
     controller =
