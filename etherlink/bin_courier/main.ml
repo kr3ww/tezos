@@ -79,10 +79,10 @@ let signer_from_string value =
   let open Lwt_result_syntax in
   match Configuration.gcp_key_from_string_opt value with
   | None ->
-      let*? secret_key = Signer.secret_key_from_hex (`Hex value) in
-      return (Signer.from_secret_key secret_key)
+      let*? secret_key = Eth_signer.secret_key_from_hex (`Hex value) in
+      return (Eth_signer.from_secret_key secret_key)
   | Some key ->
-      Signer.from_gcp_key
+      Eth_signer.from_gcp_key
         {
           pool_size = 1;
           authentication_method = Gcloud_auth;
@@ -162,7 +162,11 @@ let start_blueprint_follower ~relay_endpoint ~rpc_endpoint =
     ~on_new_blueprint:(fun number blueprint ~expected_block_hash:_ ->
       let*! () = Floodgate_events.received_blueprint number in
       let* () =
-        match Blueprint_decoder.transaction_hashes blueprint with
+        match
+          Blueprint_decoder.transaction_hashes
+            ~chain_family:L2_types.EVM
+            blueprint
+        with
         | Ok hashes ->
             Evm_node_lib_dev.Tx_queue.confirm_transactions
               ~clear_pending_queue_after:false
@@ -187,7 +191,7 @@ let withdraw ~endpoint ~infos value from receiver =
   let gas_limit = Z.of_int 16_150_912 in
   let fees = Z.(gas_limit * infos.Network_info.base_fee_per_gas) in
   let* raw_tx, transaction_object =
-    Craft.transfer_with_obj_exn
+    Craft.eth_transfer_with_obj_exn
       ~gas_limit
       ~infos
       ~from
@@ -303,11 +307,14 @@ let command =
       in
       let* infos =
         Floodgate_lib.Network_info.fetch
+          ~chain_family:Evm_node_lib_dev_encoding.L2_types.EVM
           ~rpc_endpoint:(Network.endpoint network)
           ~base_fee_factor:1.
       in
       let* from =
-        Account.from_signer ~evm_node_endpoint:(Network.endpoint network) signer
+        Account.from_eth_signer
+          ~evm_node_endpoint:(Network.endpoint network)
+          signer
       in
       withdraw ~endpoint:(Network.endpoint network) ~infos amount from receiver)
 

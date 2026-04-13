@@ -5,10 +5,36 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-let from_rlp =
+let hash_raw_tx (type f) ~(chain_family : f L2_types.chain_family) raw_tx =
+  match chain_family with
+  | L2_types.EVM -> Ethereum_types.hash_raw_tx raw_tx
+  | L2_types.Michelson ->
+      let hash = Operation_hash.hash_string [raw_tx] in
+      let (`Hex hex) = Operation_hash.to_hex hash in
+      Ethereum_types.Hash (Ethereum_types.Hex hex)
+
+let decode_transactions ~chain_family ~strip_prefix transactions =
+  List.map_e
+    (function
+      | Rlp.Value bytes ->
+          let raw_tx = Bytes.unsafe_to_string bytes in
+          (* In V1 blueprints each transaction has a 1-byte runtime-id prefix
+             (\000 for Michelson, \001 for EVM) that must be stripped before
+             hashing so the result matches the hash stored by the Tx_queue. *)
+          let raw_tx =
+            if strip_prefix && String.length raw_tx > 0 then
+              String.sub raw_tx 1 (String.length raw_tx - 1)
+            else raw_tx
+          in
+          Ok (hash_raw_tx ~chain_family raw_tx)
+      | _ -> Error [Sequencer_blueprint.Not_a_blueprint])
+    transactions
+
+let from_rlp ~chain_family =
   let open Result_syntax in
   let open Rlp in
   function
+  (* Legacy blueprint: [parent_hash; delayed_txs; transactions; timestamp] *)
   | List
       [
         Value _parent_hash;
@@ -16,53 +42,22 @@ let from_rlp =
         List transactions;
         Value _timestamp;
       ] ->
-      let* transaction_hashes =
-        List.map_e
-          (function
-            | Value bytes ->
-                Ok (Ethereum_types.hash_raw_tx (Bytes.unsafe_to_string bytes))
-            | _ -> Error [Sequencer_blueprint.Not_a_blueprint])
-          transactions
-      in
-      return transaction_hashes
+      decode_transactions ~chain_family ~strip_prefix:false transactions
+  (* V1 blueprint: [version; parent_hash; delayed_txs; transactions; timestamp] *)
   | List
       [
-        version;
+        Value version;
         Value _parent_hash;
         List _delayed_transactions;
         List transactions;
         Value _timestamp;
-      ] -> (
-      (* V1 blueprint format with version byte *)
-      match version with
-      | Value version_bytes
-        when Bytes.length version_bytes = 1
-             && Char.code (Bytes.get version_bytes 0) = 1 ->
-          let* transaction_hashes =
-            List.map_e
-              (function
-                | Value bytes ->
-                    (* V1 transactions have a runtime tag prefix (1 byte) *)
-                    let length = Bytes.length bytes in
-                    if length = 0 then
-                      Error [Sequencer_blueprint.Not_a_blueprint]
-                    else
-                      let raw_tx =
-                        String.sub (Bytes.unsafe_to_string bytes) 1 (length - 1)
-                      in
-                      Ok (Ethereum_types.hash_raw_tx raw_tx)
-                | _ -> Error [Sequencer_blueprint.Not_a_blueprint])
-              transactions
-          in
-          return transaction_hashes
-      | _ ->
-          Format.printf "invalid blueprint version\n%!" ;
-          fail [Sequencer_blueprint.Not_a_blueprint])
-  | rlp ->
-      Format.printf "invalid rlp: %a\n%!" pp rlp ;
-      fail [Sequencer_blueprint.Not_a_blueprint]
+      ]
+    when Bytes.length version = 1 && Bytes.get_uint8 version 0 = 1 ->
+      decode_transactions ~chain_family ~strip_prefix:true transactions
+  | _ -> fail [Sequencer_blueprint.Not_a_blueprint]
 
-let transaction_hashes Blueprint_types.{blueprint = {payload; _}; _} =
+let transaction_hashes ~(chain_family : 'f L2_types.chain_family)
+    Blueprint_types.{blueprint = {payload; _}; _} =
   let open Result_syntax in
   let* rlp_content = Sequencer_blueprint.to_rlp payload in
-  from_rlp rlp_content
+  from_rlp ~chain_family rlp_content

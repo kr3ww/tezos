@@ -6,4 +6,6 @@
 (*****************************************************************************)
 
 val transaction_hashes :
-  Blueprint_types.with_events -> Ethereum_types.hash list tzresult
+  chain_family:'f L2_types.chain_family ->
+  Blueprint_types.with_events ->
+  Ethereum_types.hash list tzresult
