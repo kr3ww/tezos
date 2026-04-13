@@ -12,12 +12,16 @@ let ctxt = Eth.Crypto.context ()
 
 type secret_key = Key.secret Key.t
 
+let debug fmt = Debug.log ("eth_signer: " ^^ fmt)
+
 module Secret_key = struct
   type t = secret_key
 
   let fresh () =
     let random = Mirage_crypto_rng.generate 32 |> Bigstring.of_string in
-    Key.read_sk_exn ctxt random
+    let sk = Key.read_sk_exn ctxt random in
+    debug "fresh secret key generated" ;
+    sk
 
   let from_hex_string v =
     let open Result_syntax in
@@ -28,6 +32,7 @@ module Secret_key = struct
             Libsecp256k1.External.Key.read_sk_exn ctxt
             @@ Hex.(to_bigstring_exn (`Hex value))
           in
+          debug "from_hex_string loaded secret key" ;
           return res
       | _, _ -> raise (Invalid_argument "secret_key_from_hex_value")
     with _ ->
@@ -56,12 +61,14 @@ let from_secret_key secret_key =
 
 let from_gcp_key gcp_kms gcp_key =
   let open Lwt_result_syntax in
+  debug "from_gcp_key starting" ;
   let* kms = Gcp_kms.from_gcp_key gcp_kms gcp_key in
   let*? _ =
     (* We just check that the key is of the correct signature algorithm *)
     Option.to_result ~none:[error_of_fmt "Not an Ethereum-compatible key"]
     @@ Gcp_kms.ethereum_address_opt kms
   in
+  debug "from_gcp_key loaded" ;
   return (Gcp_kms kms)
 
 let to_address = function
@@ -82,6 +89,10 @@ let try_v r s v hash (addr : Types.address) =
 
 let sign signer payload =
   let open Lwt_result_syntax in
+  debug
+    "sign signer=%s payload_len=%d"
+    (match signer with Wallet _ -> "wallet" | Gcp_kms _ -> "gcp_kms")
+    (String.length payload) ;
   match signer with
   | Wallet {secret_key; _} -> return (Crypto.sign secret_key payload)
   | Gcp_kms kms -> (
