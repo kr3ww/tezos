@@ -2076,8 +2076,16 @@ let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
   let config, cctxt, _header, proto_plugins, _proto_parameters = rpc_context in
   (* Extract the binary skip-list from the tar into a temporary directory,
      import it to a temporary SQLite store, then validate before committing
-     the full import to disk. *)
+     the full import to disk. We also register an Lwt_exit cleanup callback
+     so the scratch dir is removed even if the process exits abnormally
+     between [temp_dir] and the outer [Lwt.finalize] below. *)
   let tmp_dir = Filename.temp_dir "dal_snapshot_validate" "" in
+  let cleanup_id =
+    Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
+        let open Lwt_syntax in
+        let* exists = Lwt_unix.file_exists tmp_dir in
+        if exists then Lwt_utils_unix.remove_dir tmp_dir else return_unit)
+  in
   Lwt.finalize
     (fun () ->
       let*! tar = Octez_tar_helpers.open_in ~file:tar_file in
@@ -2177,6 +2185,7 @@ let import_safe ~progress_display_mode ~data_dir ~config_file ~endpoint
         ())
     (fun () ->
       let open Lwt_syntax in
+      Lwt_exit.unregister_clean_up_callback cleanup_id ;
       let* exists = Lwt_unix.file_exists tmp_dir in
       if exists then
         let* () = Lwt_utils_unix.remove_dir tmp_dir in
