@@ -53,18 +53,9 @@ module High_watermark = struct
 end
 
 module Delegate_high_watermarks = struct
-  type delegate_highwatermarks = {
-    blocks : High_watermark.t;
-    preattestations : High_watermark.t;
-    attestations : High_watermark.t;
-  }
+  type delegate_highwatermarks = {blocks : High_watermark.t}
 
-  let create_delegate_highwatermarks () =
-    {
-      blocks = High_watermark.create ();
-      preattestations = High_watermark.create ();
-      attestations = High_watermark.create ();
-    }
+  let create_delegate_highwatermarks () = {blocks = High_watermark.create ()}
 
   type t = delegate_highwatermarks Key_id.Table.t
 
@@ -395,22 +386,7 @@ let handle_forge_consensus_votes (state : Types.state) automaton_state
       let queue = get_or_create_queue state unsigned_consensus_vote.delegate in
       Delegate_signing_queue.push_task
         ~on_error:(fun _err -> Lwt.return_unit)
-        (fun () ->
-          (* Check and push the highwatermarks when executing the task *)
-          let delegate_hwms =
-            Delegate_high_watermarks.get_delegate_highwatermarks
-              state.delegate_highwatermarks
-              unsigned_consensus_vote.delegate
-          in
-          let highwatermark =
-            match unsigned_consensus_vote.vote_kind with
-            | Preattestation -> delegate_hwms.preattestations
-            | Attestation -> delegate_hwms.attestations
-          in
-          if High_watermark.check highwatermark level round then (
-            High_watermark.push highwatermark level round ;
-            task unsigned_consensus_vote)
-          else return_unit)
+        (fun () -> task unsigned_consensus_vote)
         queue)
     authorized_consensus_votes ;
   return_unit
