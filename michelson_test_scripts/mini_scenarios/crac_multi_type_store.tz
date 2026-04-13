@@ -1,0 +1,32 @@
+parameter
+  (or (contract %get_nat nat)
+      (or (contract %get_int int)
+          (or (contract %get_bool bool)
+              (or (contract %get_string string)
+                  (contract %get_bytes bytes))))) ;
+storage
+  (pair (nat %nat_val)
+        (pair (int %int_val)
+              (pair (bool %bool_val)
+                    (pair (string %str_val)
+                          (bytes %bytes_val))))) ;
+code {
+       UNPAIR ;
+       DIP { DUP } ;
+       IF_LEFT
+         { DIP { CAR } ;
+           PUSH mutez 0 ; DIG 2 ; TRANSFER_TOKENS }
+         { IF_LEFT
+             { DIP { CDR ; CAR } ;
+               PUSH mutez 0 ; DIG 2 ; TRANSFER_TOKENS }
+             { IF_LEFT
+                 { DIP { CDR ; CDR ; CAR } ;
+                   PUSH mutez 0 ; DIG 2 ; TRANSFER_TOKENS }
+                 { IF_LEFT
+                     { DIP { CDR ; CDR ; CDR ; CAR } ;
+                       PUSH mutez 0 ; DIG 2 ; TRANSFER_TOKENS }
+                     { DIP { CDR ; CDR ; CDR ; CDR } ;
+                       PUSH mutez 0 ; DIG 2 ; TRANSFER_TOKENS } } } } ;
+       NIL operation ; SWAP ; CONS ;
+       PAIR
+     }

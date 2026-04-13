@@ -509,6 +509,48 @@ let crac_http_call =
     ~label:"crac_http_call"
     ~contract:"CracHttpCall"
 
+let crac_adapter_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_adapter_caller.sol")
+    ~label:"crac_adapter_caller"
+    ~contract:"CracAdapterCaller"
+
+let crac_callback_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_callback_caller.sol")
+    ~label:"crac_callback_caller"
+    ~contract:"CracCallbackCaller"
+
+let crac_callback_michelson =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_callback_michelson.sol")
+    ~label:"crac_callback_michelson"
+    ~contract:"CracCallbackMichelson"
+
+let crac_multi_type_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_multi_type_caller.sol")
+    ~label:"crac_multi_type_caller"
+    ~contract:"CracMultiTypeCaller"
+
+let crac_sender_logger_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_sender_logger_caller.sol")
+    ~label:"crac_sender_logger_caller"
+    ~contract:"CracSenderLoggerCaller"
+
+let crac_composite_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_composite_caller.sol")
+    ~label:"crac_composite_caller"
+    ~contract:"CracCompositeCaller"
+
+let crac_fa2_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_fa2_caller.sol")
+    ~label:"crac_fa2_caller"
+    ~contract:"CracFA2Caller"
+
 module Precompile = struct
   let xtz_bridge = "0xff00000000000000000000000000000000000001"
 

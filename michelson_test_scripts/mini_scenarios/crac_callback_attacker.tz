@@ -1,0 +1,17 @@
+parameter (pair (address %adapter) (nat %fake_value)) ;
+storage unit ;
+code {
+       CAR ;
+       UNPAIR ;
+       CONTRACT %get_value_callback nat ;
+       IF_NONE { PUSH string "Entrypoint not found" ; FAILWITH } {} ;
+       PUSH mutez 0 ;
+       DIG 2 ;
+       TRANSFER_TOKENS ;
+       NIL operation ;
+       SWAP ;
+       CONS ;
+       UNIT ;
+       SWAP ;
+       PAIR
+     }

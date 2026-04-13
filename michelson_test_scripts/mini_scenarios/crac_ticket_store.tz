@@ -1,0 +1,3 @@
+parameter (ticket nat) ;
+storage unit ;
+code { DROP ; UNIT ; NIL operation ; PAIR }

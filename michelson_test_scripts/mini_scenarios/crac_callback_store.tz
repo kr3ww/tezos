@@ -1,0 +1,15 @@
+parameter (contract %get_value nat) ;
+storage nat ;
+code {
+       UNPAIR ;
+       SWAP ;
+       DUP ;
+       DUG 2 ;
+       PUSH mutez 0 ;
+       SWAP ;
+       TRANSFER_TOKENS ;
+       NIL operation ;
+       SWAP ;
+       CONS ;
+       PAIR
+     }
