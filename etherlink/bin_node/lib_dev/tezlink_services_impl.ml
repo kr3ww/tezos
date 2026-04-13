@@ -86,21 +86,21 @@ let make (ctxt : Evm_ro_context.t) =
       let `Main = chain in
       return Tezlink_constants.all_constants
 
-    let read ~block p =
+    let state_of_block block =
       let open Lwt_result_syntax in
       let* block = shell_block_param_to_eth_block_param block in
-      let* state = Evm_ro_context.get_state ctxt ~block () in
-      Evm_ro_context.read_state state p
+      Evm_ro_context.get_state ctxt ~block ()
 
     let subkeys ~block p =
       let open Lwt_result_syntax in
-      let* block = shell_block_param_to_eth_block_param block in
-      let* state = Evm_ro_context.get_state ctxt ~block () in
+      let* state = state_of_block block in
       Evm_ro_context.subkeys state p
 
     let balance chain block c =
+      let open Lwt_result_syntax in
       let `Main = chain in
-      Tezlink_durable_storage.balance (read ~block) ~data_model c
+      let* state = state_of_block block in
+      Tezlink_durable_storage.balance state ~data_model c
 
     let list_contracts chain block =
       let open Lwt_result_syntax in
@@ -138,24 +138,40 @@ let make (ctxt : Evm_ro_context.t) =
     let get_storage chain block c =
       (* TODO: #7986
          Support unparsing_mode argument. *)
+      let open Lwt_result_syntax in
       let `Main = chain in
-      Lwt_result.map (Option.value ~default:None)
-      @@ Durable_storage.inspect_durable_and_decode_opt
-           (read ~block)
-           (Tezlink_durable_storage.Path.storage c)
-           (Data_encoding.Binary.of_bytes_opt
-              Tezlink_imports.Imported_context.Script.expr_encoding)
+      let* state = state_of_block block in
+      let* bytes_opt =
+        Durable_storageV2.read_opt
+          (Raw_path (Tezlink_durable_storage.Path.storage c))
+          state
+      in
+      match bytes_opt with
+      | Some bytes ->
+          return
+            (Data_encoding.Binary.of_bytes_opt
+               Tezlink_imports.Imported_context.Script.expr_encoding
+               bytes)
+      | None -> return_none
 
     let get_code chain block c =
       (* TODO: #7986
          Support unparsing_mode argument. *)
+      let open Lwt_result_syntax in
       let `Main = chain in
-      Lwt_result.map (Option.value ~default:None)
-      @@ Durable_storage.inspect_durable_and_decode_opt
-           (read ~block)
-           (Tezlink_durable_storage.Path.code c)
-           (Data_encoding.Binary.of_bytes_opt
-              Tezlink_imports.Imported_context.Script.expr_encoding)
+      let* state = state_of_block block in
+      let* bytes_opt =
+        Durable_storageV2.read_opt
+          (Raw_path (Tezlink_durable_storage.Path.code c))
+          state
+      in
+      match bytes_opt with
+      | Some bytes ->
+          return
+            (Data_encoding.Binary.of_bytes_opt
+               Tezlink_imports.Imported_context.Script.expr_encoding
+               bytes)
+      | None -> return_none
 
     let get_script chain block c =
       let open Lwt_result_syntax in
@@ -177,9 +193,8 @@ let make (ctxt : Evm_ro_context.t) =
       (* TODO: #7831 !17664
          Support non-default chain and block parameters. *)
       let `Main = chain in
-      let* manager_opt =
-        Tezlink_durable_storage.manager (read ~block) ~data_model c
-      in
+      let* state = state_of_block block in
+      let* manager_opt = Tezlink_durable_storage.manager state ~data_model c in
       match manager_opt with
       | Some (Public_key k) -> return_some k
       | _ -> return_none
@@ -187,19 +202,23 @@ let make (ctxt : Evm_ro_context.t) =
     let counter chain block c =
       (* TODO: #7831 !17664
          Support non-default chain and block parameters. *)
+      let open Lwt_result_syntax in
       let `Main = chain in
-      Tezlink_durable_storage.counter (read ~block) ~data_model c
+      let* state = state_of_block block in
+      Tezlink_durable_storage.counter state ~data_model c
 
     let big_map_get chain block id key_hash =
+      let open Lwt_result_syntax in
       let `Main = chain in
-      Tezlink_durable_storage.big_map_get (read ~block) id key_hash
+      let* state = state_of_block block in
+      Tezlink_durable_storage.big_map_get state id key_hash
 
     let big_map_raw_info chain block id =
       let open Lwt_result_syntax in
       let `Main = chain in
-      let read = read ~block in
-      let* key_type = Tezlink_durable_storage.big_map_key_type read id in
-      let* value_type = Tezlink_durable_storage.big_map_value_type read id in
+      let* state = state_of_block block in
+      let* key_type = Tezlink_durable_storage.big_map_key_type state id in
+      let* value_type = Tezlink_durable_storage.big_map_value_type state id in
       match (key_type, value_type) with
       | Some kt, Some vt ->
           (* TODO: https://gitlab.com/tezos/tezos/-/issues/8229

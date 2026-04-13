@@ -35,11 +35,7 @@ let update_storage address state_diff state =
     let (Hex key) = key in
     let (Hex value) = value in
     if String.length value = 64 then
-      let*? key = Durable_storage_path.Accounts.storage_e address key in
-      let*! state =
-        Evm_state.modify ~key ~value:(hex_to_bytes (Hex value)) state
-      in
-      return state
+      Durable_storageV2.write (Account_storage (address, key)) (Hex value) state
     else tzfail (Invalid_storage_value value)
   in
   StorageMap.fold_es update state_diff state
@@ -49,10 +45,10 @@ let replace_storage address state_override state =
   match state_override with
   | None -> return state
   | Some state_override ->
-      let*? key = Durable_storage_path.Accounts.storage_dir_e address in
-      let*! state =
-        Evm_state.delete ~kind:Tezos_scoru_wasm.Durable.Directory state key
-      in
+      (* Delete the storage directory, then re-populate *)
+      let (Ethereum_types.Address (Hex addr_hex)) = address in
+      let key = "/evm/world_state/eth_accounts/" ^ addr_hex ^ "/storage" in
+      let* state = Durable_storageV2.delete_dir (Raw_path key) state in
       update_storage address state_override state
 
 let is_invalid state_override =
@@ -62,58 +58,35 @@ let is_invalid state_override =
     || StorageMap.is_empty state_override.state_diff)
 
 let update_account address state_override evm_state =
-  let open Durable_storage_path in
   let open Lwt_result_syntax in
   if is_invalid state_override then tzfail State_and_state_diff
   else
-    let* info = Evm_state.read evm_state (Accounts.info address) in
+    let* info = Durable_storageV2.read_opt (Account_info address) evm_state in
     let* evm_state =
       match info with
       | None ->
-          let update v_opt key encode state =
-            match v_opt with
-            | None -> return state
+          let* evm_state =
+            match state_override.nonce with
+            | None -> return evm_state
             | Some v ->
-                let*! state = Evm_state.modify ~key ~value:(encode v) state in
-                return state
-          in
-
-          let durable_balance v =
-            v |> Ethereum_types.encode_u256_le |> Bytes.to_string
-          in
-          let durable_nonce v =
-            v |> Ethereum_types.encode_u64_le |> Bytes.to_string
-          in
-          let durable_code = Ethereum_types.hex_to_bytes in
-          let* evm_state =
-            update
-              state_override.nonce
-              (Accounts.nonce address)
-              durable_nonce
-              evm_state
+                Durable_storageV2.write (Account_nonce address) v evm_state
           in
           let* evm_state =
-            update
-              state_override.balance
-              (Accounts.balance address)
-              durable_balance
-              evm_state
+            match state_override.balance with
+            | None -> return evm_state
+            | Some v ->
+                Durable_storageV2.write (Account_balance address) v evm_state
           in
-
           let* evm_state =
-            update
-              state_override.code
-              (Accounts.code address)
-              durable_code
-              evm_state
+            match state_override.code with
+            | None -> return evm_state
+            | Some code ->
+                Durable_storageV2.write (Account_code address) code evm_state
           in
           return evm_state
-      | Some info -> (
-          let old_info =
-            Etherlink_durable_storage.AccountInfo.decode_exn info
-          in
+      | Some old_info -> (
           let new_info =
-            Etherlink_durable_storage.AccountInfo.
+            Durable_storageV2.AccountInfo.
               {
                 balance =
                   Option.value ~default:old_info.balance state_override.balance;
@@ -129,24 +102,16 @@ let update_account address state_override evm_state =
                     state_override.code;
               }
           in
-          let*! evm_state =
-            Evm_state.modify
-              ~key:(Accounts.info address)
-              ~value:
-                (Etherlink_durable_storage.AccountInfo.encode new_info
-                |> Bytes.to_string)
-              evm_state
+          let* evm_state =
+            Durable_storageV2.write (Account_info address) new_info evm_state
           in
           match state_override.code with
           | None -> return evm_state
           | Some code ->
-              let*! evm_state =
-                Evm_state.modify
-                  ~key:(Code.code new_info.code_hash)
-                  ~value:(Ethereum_types.hex_to_bytes code)
-                  evm_state
-              in
-              return evm_state)
+              Durable_storageV2.write
+                (Code_value new_info.code_hash)
+                code
+                evm_state)
     in
     let* evm_state =
       update_storage address state_override.state_diff evm_state

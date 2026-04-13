@@ -979,8 +979,7 @@ module Inject_tezlink_operation = struct
 end
 
 module Durable_state_value = struct
-  type input =
-    Durable_storage_path.path * Ethereum_types.Block_parameter.extended
+  type input = string * Ethereum_types.Block_parameter.extended
 
   type output = Bytes.t option
 
@@ -998,8 +997,7 @@ module Durable_state_value = struct
 end
 
 module Durable_state_subkeys = struct
-  type input =
-    Durable_storage_path.path * Ethereum_types.Block_parameter.extended
+  type input = string * Ethereum_types.Block_parameter.extended
 
   type output = string list
 

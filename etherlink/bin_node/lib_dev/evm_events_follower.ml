@@ -59,7 +59,7 @@ let fetch_event
     ({rollup_node_endpoint; keep_alive; rpc_timeout; _} : Types.state)
     rollup_block_lvl event_index =
   let open Lwt_result_syntax in
-  let path = Durable_storage_path.Evm_events.nth_event event_index in
+  let path = "/evm/events/" ^ string_of_int event_index in
   let* bytes_opt =
     read_from_rollup_node
       ~keep_alive
@@ -89,7 +89,7 @@ let fetch_events_one_by_one
     read_from_rollup_node
       ~keep_alive
       ~timeout:rpc_timeout
-      Durable_storage_path.Evm_events.length
+      "/evm/events/length"
       rollup_block_lvl
       rollup_node_endpoint
   in
@@ -118,7 +118,7 @@ let fetch_events_at_once
     ({rollup_node_endpoint; keep_alive; rpc_timeout; filter_event; _} :
       Types.state) rollup_block_lvl =
   let open Lwt_result_syntax in
-  let path = Durable_storage_path.Evm_events.events in
+  let path = "/evm/events" in
   let* bindings =
     let open Rollup_services in
     call_service

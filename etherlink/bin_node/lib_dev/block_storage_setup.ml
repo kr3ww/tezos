@@ -85,9 +85,7 @@ let enable ~keep_alive ~timeout ?evm_node_endpoint store =
     then
       Lwt_domain.run_in_main @@ fun () ->
       let* pred =
-        Evm_state.current_block_height
-          ~root:Durable_storage_path.etherlink_root
-          evm_node_state
+        Evm_state.current_block_height ~root:"/evm/world_state" evm_node_state
       in
       let n = Ethereum_types.Qty.next pred in
       let+ block = get_block_exn n in
@@ -98,9 +96,7 @@ let enable ~keep_alive ~timeout ?evm_node_endpoint store =
     then
       Lwt_domain.run_in_main @@ fun () ->
       let* pred =
-        Evm_state.current_block_height
-          ~root:Durable_storage_path.etherlink_root
-          evm_node_state
+        Evm_state.current_block_height ~root:"/evm/world_state" evm_node_state
       in
       let n = Ethereum_types.Qty.next pred in
       let+ block = get_block_exn n in

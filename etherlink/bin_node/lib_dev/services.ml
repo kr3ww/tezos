@@ -1124,7 +1124,9 @@ let dispatch_request (type f) ~websocket
                   ~l2_chains:config.experimental_features.l2_chains
               in
               let root =
-                Durable_storage_path.root_of_chain_family chain_family
+                match chain_family with
+                | L2_types.EVM -> "/evm/world_state"
+                | L2_types.Michelson -> "/tezlink"
               in
               let* block_number =
                 Evm_ro_context.current_block_number_durable ro_ctxt ~root
@@ -1307,7 +1309,7 @@ let dispatch_request (type f) ~websocket
                   let* da_fee_per_byte_bytes =
                     Evm_ro_context.read_state
                       state
-                      Durable_storage_path.da_fee_per_byte
+                      "/evm/world_state/fees/da_fee_per_byte"
                   in
                   match (da_fee_per_byte_bytes, block.baseFeePerGas) with
                   | Some da_fee_per_byte_bytes, Some (Qty base_fee_per_gas) ->
@@ -1657,9 +1659,7 @@ let dispatch_request (type f) ~websocket
                   block_param
               in
               let* state = Evm_ro_context.get_state ro_ctxt ~block () in
-              let* pk =
-                Durable_storage.sequencer (Evm_ro_context.read_state state)
-              in
+              let* pk = Durable_storageV2.read Sequencer_key state in
               rpc_ok pk
             in
             build ~f module_ parameters

@@ -26,7 +26,7 @@ let patch_verbosity ~kernel_verbosity evm_state =
   let open Lwt_result_syntax in
   let*! evm_state =
     Evm_state.modify
-      ~key:Durable_storage_path.kernel_verbosity
+      ~key:"/evm/logging_verbosity"
       ~value:(Events.string_from_kernel_log_level kernel_verbosity)
       evm_state
   in

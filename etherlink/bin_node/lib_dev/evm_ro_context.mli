@@ -145,13 +145,11 @@ val get_state :
 
 (** [read_state state path] reads a value from the durable storage at [path]
     in the given [state]. Alias for {!Evm_state.inspect} wrapped in a result. *)
-val read_state :
-  Evm_state.t -> Durable_storage_path.path -> bytes option tzresult Lwt.t
+val read_state : Evm_state.t -> string -> bytes option tzresult Lwt.t
 
 (** [subkeys state path] returns the list of subkeys under [path] in the
     durable storage of [state]. *)
-val subkeys :
-  Evm_state.t -> Durable_storage_path.path -> string list tzresult Lwt.t
+val subkeys : Evm_state.t -> string -> string list tzresult Lwt.t
 
 (** [execute_entrypoint ctxt state ~input_path ~input ~output_path ~entrypoint]
     writes [input] to [input_path] in durable storage, calls the kernel

@@ -109,7 +109,7 @@ let make (ctxt : Evm_ro_context.t) =
       | Originated _ -> failwith "Only implicit account are supported"
 
     let contract_path contract suffix =
-      Durable_storage_path.etherlink_root ^ "/contracts/index/"
+      "/evm/world_state" ^ "/contracts/index/"
       ^ Tezlink_durable_storage.Path.to_path
           Tezos_types.Contract.encoding
           contract
@@ -151,9 +151,7 @@ let make (ctxt : Evm_ro_context.t) =
       match (contract : Tezos_types.Contract.t) with
       | Implicit pkh -> (
           let* read_result =
-            Evm_ro_context.read_state
-              state
-              (Tezosx.Durable_storage_path.Accounts.Tezos.info pkh)
+            Durable_storageV2.read_opt (Tezos_account_info pkh) state
           in
           match read_result with
           | Some bytes ->
@@ -162,7 +160,7 @@ let make (ctxt : Evm_ro_context.t) =
           | None -> return Tezos_types.Tez.zero)
       | Originated _ -> (
           let path = contract_path contract "/balance" in
-          let* read_result = Evm_ro_context.read_state state path in
+          let* read_result = Durable_storageV2.read_opt (Raw_path path) state in
           match read_result with
           | Some bytes -> (
               match
@@ -186,7 +184,7 @@ let make (ctxt : Evm_ro_context.t) =
       let open Lwt_result_syntax in
       let `Main = chain in
       let* contracts_keys =
-        subkeys ~block (Durable_storage_path.etherlink_root ^ "/contracts/index")
+        subkeys ~block ("/evm/world_state" ^ "/contracts/index")
       in
       let contracts =
         List.filter_map
@@ -233,12 +231,18 @@ let make (ctxt : Evm_ro_context.t) =
       let `Main = chain in
       let* block = shell_block_param_to_eth_block_param block in
       let* state = Evm_ro_context.get_state ctxt ~block () in
-      Lwt_result.map (Option.value ~default:None)
-      @@ Durable_storage.inspect_durable_and_decode_opt
-           (Evm_ro_context.read_state state)
-           (contract_path c "/data/storage")
-           (Data_encoding.Binary.of_bytes_opt
-              Tezlink_imports.Imported_context.Script.expr_encoding)
+      let* bytes_opt =
+        Durable_storageV2.read_opt
+          (Raw_path (contract_path c "/data/storage"))
+          state
+      in
+      match bytes_opt with
+      | Some bytes ->
+          return
+            (Data_encoding.Binary.of_bytes_opt
+               Tezlink_imports.Imported_context.Script.expr_encoding
+               bytes)
+      | None -> return_none
 
     let get_code chain block c =
       let open Lwt_result_syntax in
@@ -247,12 +251,18 @@ let make (ctxt : Evm_ro_context.t) =
       let `Main = chain in
       let* block = shell_block_param_to_eth_block_param block in
       let* state = Evm_ro_context.get_state ctxt ~block () in
-      Lwt_result.map (Option.value ~default:None)
-      @@ Durable_storage.inspect_durable_and_decode_opt
-           (Evm_ro_context.read_state state)
-           (contract_path c "/data/code")
-           (Data_encoding.Binary.of_bytes_opt
-              Tezlink_imports.Imported_context.Script.expr_encoding)
+      let* bytes_opt =
+        Durable_storageV2.read_opt
+          (Raw_path (contract_path c "/data/code"))
+          state
+      in
+      match bytes_opt with
+      | Some bytes ->
+          return
+            (Data_encoding.Binary.of_bytes_opt
+               Tezlink_imports.Imported_context.Script.expr_encoding
+               bytes)
+      | None -> return_none
 
     let get_script chain block c =
       let open Lwt_result_syntax in
@@ -289,10 +299,9 @@ let make (ctxt : Evm_ro_context.t) =
                     Evm_ro_context.execute_entrypoint
                       ctxt
                       state
-                      ~input_path:Durable_storage_path.Tezosx_entrypoints.input
+                      ~input_path:"/base/tezosx_entrypoints/input"
                       ~input:addr_bytes
-                      ~output_path:
-                        Durable_storage_path.Tezosx_entrypoints.result
+                      ~output_path:"/base/tezosx_entrypoints/result"
                       ~entrypoint:"tezosx_michelson_entrypoints"
                   in
                   let* result = decode_entrypoints_result bytes in
@@ -308,9 +317,7 @@ let make (ctxt : Evm_ro_context.t) =
       let* state = Evm_ro_context.get_state ctxt ~block () in
       on_implicit_account contract @@ fun pkh ->
       let* read_result =
-        Evm_ro_context.read_state
-          state
-          (Tezosx.Durable_storage_path.Accounts.Tezos.info pkh)
+        Durable_storageV2.read_opt (Tezos_account_info pkh) state
       in
       match read_result with
       | Some bytes ->
@@ -326,9 +333,7 @@ let make (ctxt : Evm_ro_context.t) =
       | Originated _ -> return_none
       | Implicit pkh -> (
           let* read_result =
-            Evm_ro_context.read_state
-              state
-              (Tezosx.Durable_storage_path.Accounts.Tezos.info pkh)
+            Durable_storageV2.read_opt (Tezos_account_info pkh) state
           in
           match read_result with
           | Some bytes ->
@@ -351,17 +356,14 @@ let make (ctxt : Evm_ro_context.t) =
             (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
         ^ "/" ^ key_hex
       in
-      let decode =
-        Data_encoding.Binary.of_bytes_opt
-          Tezlink_imports.Imported_context.Script.expr_encoding
-      in
-      let+ result =
-        Durable_storage.inspect_durable_and_decode_opt
-          (Evm_ro_context.read_state state)
-          path
-          decode
-      in
-      Option.join result
+      let* bytes_opt = Durable_storageV2.read_opt (Raw_path path) state in
+      match bytes_opt with
+      | Some bytes ->
+          return
+            (Data_encoding.Binary.of_bytes_opt
+               Tezlink_imports.Imported_context.Script.expr_encoding
+               bytes)
+      | None -> return_none
 
     let big_map_key_type state id =
       let open Lwt_result_syntax in
@@ -371,17 +373,14 @@ let make (ctxt : Evm_ro_context.t) =
             (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
         ^ "/key_type"
       in
-      let decode =
-        Data_encoding.Binary.of_bytes_opt
-          Tezlink_imports.Imported_context.Script.expr_encoding
-      in
-      let+ result =
-        Durable_storage.inspect_durable_and_decode_opt
-          (Evm_ro_context.read_state state)
-          path
-          decode
-      in
-      Option.join result
+      let* bytes_opt = Durable_storageV2.read_opt (Raw_path path) state in
+      match bytes_opt with
+      | Some bytes ->
+          return
+            (Data_encoding.Binary.of_bytes_opt
+               Tezlink_imports.Imported_context.Script.expr_encoding
+               bytes)
+      | None -> return_none
 
     let big_map_value_type state id =
       let open Lwt_result_syntax in
@@ -391,17 +390,14 @@ let make (ctxt : Evm_ro_context.t) =
             (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
         ^ "/value_type"
       in
-      let decode =
-        Data_encoding.Binary.of_bytes_opt
-          Tezlink_imports.Imported_context.Script.expr_encoding
-      in
-      let+ result =
-        Durable_storage.inspect_durable_and_decode_opt
-          (Evm_ro_context.read_state state)
-          path
-          decode
-      in
-      Option.join result
+      let* bytes_opt = Durable_storageV2.read_opt (Raw_path path) state in
+      match bytes_opt with
+      | Some bytes ->
+          return
+            (Data_encoding.Binary.of_bytes_opt
+               Tezlink_imports.Imported_context.Script.expr_encoding
+               bytes)
+      | None -> return_none
 
     let big_map_raw_info chain block id =
       let open Lwt_result_syntax in
@@ -530,9 +526,9 @@ let make (ctxt : Evm_ro_context.t) =
             Evm_ro_context.execute_entrypoint
               ctxt
               state
-              ~input_path:Durable_storage_path.Tezosx_entrypoints.input
+              ~input_path:"/base/tezosx_entrypoints/input"
               ~input:(Bytes.of_string addr_bytes)
-              ~output_path:Durable_storage_path.Tezosx_entrypoints.result
+              ~output_path:"/base/tezosx_entrypoints/result"
               ~entrypoint:"tezosx_michelson_entrypoints"
           in
           let* result = decode_entrypoints_result bytes in

@@ -8,17 +8,14 @@
 
 let is_tracing_root_indexed_by_hash hash state =
   let open Lwt_result_syntax in
-  let*! exists =
-    Evm_state.exists
-      state
-      (Durable_storage_path.Trace.root_indexed_by_hash
-         ~transaction_hash:(Some hash))
+  let* exists =
+    Durable_storageV2.exists (Trace_root_indexed (Some hash)) state
   in
   if exists then return @@ Some hash else return None
 
-let read_value ?default state path =
+let read_value (type a) ?default state (path : a Durable_storageV2.path) =
   let open Lwt_result_syntax in
-  let*! value = Evm_state.inspect state path in
+  let* value = Durable_storageV2.read_opt path state in
   match value with
   | Some value -> return value
   | None -> (
@@ -28,13 +25,7 @@ let read_value ?default state path =
 
 let check_tracer_activation ~state ~version =
   let open Lwt_result_syntax in
-  let* storage_version =
-    let read key =
-      let*! res = Evm_state.inspect state key in
-      return res
-    in
-    Durable_storage.storage_version read
-  in
+  let* storage_version = Durable_storageV2.storage_version state in
   if storage_version < version then tzfail Tracer_types.Tracer_not_activated
   else return_unit
 
@@ -45,14 +36,14 @@ module StructLoggerRead = struct
       read_value
         ~default:(Bytes.of_string "\000")
         state
-        (Durable_storage_path.Trace.logs_length ~transaction_hash)
+        (Durable_storageV2.Trace_logs_length transaction_hash)
     in
     return (Bytes.to_string value |> Z.of_bits |> Z.to_int)
 
   let read_opcode state transaction_hash opcode_index =
     read_value
       state
-      (Durable_storage_path.Trace.opcode ~transaction_hash opcode_index)
+      (Durable_storageV2.Trace_opcode (transaction_hash, opcode_index))
 
   let read_logs state transaction_hash =
     let open Lwt_result_syntax in
@@ -68,19 +59,17 @@ module StructLoggerRead = struct
   let read_output state transaction_hash =
     let open Lwt_result_syntax in
     let* gas =
-      read_value state (Durable_storage_path.Trace.output_gas ~transaction_hash)
+      read_value state (Durable_storageV2.Trace_output_gas transaction_hash)
     in
     let* failed =
-      read_value
-        state
-        (Durable_storage_path.Trace.output_failed ~transaction_hash)
+      read_value state (Durable_storageV2.Trace_output_failed transaction_hash)
     in
     let* return_value =
       read_value
       (* The key doesn't exist if there is no value returned by the transaction *)
         ~default:Bytes.empty
         state
-        (Durable_storage_path.Trace.output_return_value ~transaction_hash)
+        (Durable_storageV2.Trace_output_return_value transaction_hash)
     in
     let* struct_logs = read_logs state transaction_hash in
     Lwt.return
@@ -228,7 +217,7 @@ module CallTracerRead = struct
     let* bytes =
       read_value
         state
-        (Durable_storage_path.Trace.call_trace ~transaction_hash i)
+        (Durable_storageV2.Trace_call_trace (transaction_hash, i))
     in
     let*! () =
       Tracer_event.read_line
@@ -244,7 +233,7 @@ module CallTracerRead = struct
       read_value
         ~default:(Bytes.of_string "\000")
         state
-        (Durable_storage_path.Trace.call_trace_length ~transaction_hash)
+        (Durable_storageV2.Trace_call_trace_length transaction_hash)
     in
     return (Bytes.to_string value |> Z.of_bits |> Z.to_int)
 
@@ -307,10 +296,7 @@ let trace_transaction (module Exe : Evm_execution.S) ~block_number
         ~state
         ~version:Tracer_types.(tracer_version_activation config.tracer)
     in
-    let*! state =
-      Evm_state.modify ~key:Durable_storage_path.Trace.input ~value:input state
-    in
-    return state
+    Durable_storageV2.write Trace_input (Bytes.of_string input) state
   in
   let* apply_result = Exe.replay ~alter_evm_state:set_input block_number in
   match apply_result with
@@ -354,13 +340,7 @@ let trace_block (module Exe : Evm_execution.S)
           ~state
           ~version:Tracer_types.(tracer_version_activation config.tracer)
       in
-      let*! state =
-        Evm_state.modify
-          ~key:Durable_storage_path.Trace.input
-          ~value:input
-          state
-      in
-      return state
+      Durable_storageV2.write Trace_input (Bytes.of_string input) state
     in
     let* apply_result = Exe.replay ~alter_evm_state:set_input block_number in
     let* traces =
@@ -392,13 +372,7 @@ let trace_call (module Exe : Evm_execution.S) ~call ~block ~config =
         ~state
         ~version:Tracer_types.(tracer_version_activation config.tracer)
     in
-    let*! state =
-      Evm_state.modify
-        ~key:Durable_storage_path.Trace.input
-        ~value:config_rlp
-        state
-    in
-    return state
+    Durable_storageV2.write Trace_input (Bytes.of_string config_rlp) state
   in
   let*? messages = Simulation.(encode (V1 {call; with_da_fees = false})) in
   let simulation_input =

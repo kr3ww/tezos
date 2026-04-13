@@ -54,16 +54,6 @@ module Foreign_address : sig
   val encode : t -> bytes
 end
 
-module Durable_storage_path : sig
-  module Accounts : sig
-    module Tezos : sig
-      val info : Tezos_runtime.address -> Durable_storage_path.path
-
-      val ethereum_alias : Tezos_runtime.address -> Durable_storage_path.path
-    end
-  end
-end
-
 type address =
   | Ethereum_address of Ethereum_runtime.address
   | Tezos_address of Tezos_runtime.address

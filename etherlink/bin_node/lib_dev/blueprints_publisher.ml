@@ -241,7 +241,7 @@ module Worker = struct
         ()
     in
     let* finalized_current_block_header =
-      read_from_rollup_node Durable_storage_path.BlockHeader.current
+      read_from_rollup_node "/evm/current_block_header"
     in
     match finalized_current_block_header with
     | Some bytes -> (
@@ -257,9 +257,7 @@ module Worker = struct
            storage version. In that case we fallback to reading the
            current number from the Etherlink block storage. *)
         let* finalized_current_number =
-          read_from_rollup_node
-          @@ Durable_storage_path.Block.current_number
-               ~root:Durable_storage_path.etherlink_root
+          read_from_rollup_node "/evm/world_state/blocks/current/number"
         in
         match finalized_current_number with
         | Some bytes ->

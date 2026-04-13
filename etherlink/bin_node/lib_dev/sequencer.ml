@@ -323,7 +323,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
           Option.iter_es
             (fun kernel_verbosity ->
               Evm_context.patch_state
-                ~key:Durable_storage_path.kernel_verbosity
+                ~key:"/evm/logging_verbosity"
                 ~value:(Events.string_from_kernel_log_level kernel_verbosity)
                 ())
             kernel_verbosity

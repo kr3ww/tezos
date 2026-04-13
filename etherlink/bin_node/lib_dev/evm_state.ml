@@ -167,11 +167,22 @@ let execute ~pool ?execution_timestamp ?(wasm_pvm_fallback = false) ?profile
 let modify ?edit_readonly ~key ~value evm_state =
   Pvm.Kernel.set_durable_value ?edit_readonly evm_state key value
 
-let flag_local_exec evm_state ~storage_version =
-  modify
+let delete ~kind evm_state path =
+  let open Lwt_syntax in
+  let key = Tezos_scoru_wasm.Durable.key_of_string_exn path in
+  let* pvm_state = Pvm.Kernel.decode evm_state in
+  let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
+  let* durable =
+    Tezos_scoru_wasm.Durable.delete ~kind (durable_of pvm_state.storage) key
+  in
+  Pvm.Kernel.encode
+    {pvm_state with storage = update_durable pvm_state.storage durable}
     evm_state
-    ~key:Durable_storage_path.(evm_node_flag ~storage_version)
-    ~value:""
+
+let flag_local_exec evm_state ~storage_version:_ =
+  let open Lwt_syntax in
+  let* result = Durable_storageV2.write Evm_node_flag () evm_state in
+  match result with Ok state -> return state | Error _ -> return evm_state
 
 let init_reboot_counter evm_state =
   let initial_reboot_counter =
@@ -181,9 +192,12 @@ let init_reboot_counter evm_state =
         Z.(
           to_int32 @@ succ Tezos_scoru_wasm.Constants.maximum_reboots_per_input))
   in
+  (* [Reboot_counter] resolves to a static readonly path; we must use
+     [modify] with [~edit_readonly:true] which the typed [write] API
+     does not support. *)
   modify
     ~edit_readonly:true
-    ~key:Durable_storage_path.reboot_counter
+    ~key:"/readonly/kernel/env/reboot_counter"
     ~value:initial_reboot_counter
     evm_state
 
@@ -198,63 +212,51 @@ let init ~kernel =
   let*! evm_state = init_reboot_counter evm_state in
   return evm_state
 
-let inspect evm_state key =
-  let open Lwt_syntax in
-  let key = Tezos_scoru_wasm.Durable.key_of_string_exn key in
-  let* value = Pvm.Kernel.find_key_in_durable evm_state key in
-  Option.map_s Tezos_lazy_containers.Chunked_byte_vector.to_bytes value
+let read state key = Durable_storageV2.read_opt (Raw_path key) state
 
-let subkeys evm_state key =
-  let open Lwt_syntax in
-  let key = Tezos_scoru_wasm.Durable.key_of_string_exn key in
-  let* durable = Pvm.Kernel.wrap_as_durable_storage evm_state in
-  let durable = Tezos_scoru_wasm.Durable.of_storage_exn durable in
-  Tezos_scoru_wasm.Durable.list durable key
+let storage_version state = Durable_storageV2.storage_version state
 
-let exists evm_state key =
-  let open Lwt_syntax in
-  let key = Tezos_scoru_wasm.Durable.key_of_string_exn key in
-  let* durable = Pvm.Kernel.wrap_as_durable_storage evm_state in
-  let durable = Tezos_scoru_wasm.Durable.of_storage_exn durable in
-  Tezos_scoru_wasm.Durable.exists durable key
-
-let read state key =
+let tezosx_runtimes state =
   let open Lwt_result_syntax in
-  let*! res = inspect state key in
-  return res
-
-let storage_version state = Durable_storage.storage_version (read state)
-
-let tezosx_runtimes state = Durable_storage.list_runtimes (read state)
+  let check_runtime r =
+    let* bytes_opt =
+      Durable_storageV2.read_opt (Raw_path (Tezosx.feature_flag r)) state
+    in
+    if Option.is_some bytes_opt then return @@ Some r else return None
+  in
+  List.filter_map_ep check_runtime Tezosx.known_runtimes
 
 let kernel_version evm_state =
   let open Lwt_syntax in
-  let+ version = inspect evm_state Durable_storage_path.kernel_version in
-  match version with Some v -> Bytes.unsafe_to_string v | None -> "(unknown)"
+  let* result = Durable_storageV2.read_opt Kernel_version evm_state in
+  match result with
+  | Ok (Some v) -> return v
+  | Ok None | Error _ -> return "(unknown)"
 
 let current_block_height ~root evm_state =
   let open Lwt_syntax in
-  let* current_block_number =
-    inspect evm_state (Durable_storage_path.Block.current_number ~root)
+  let* result =
+    Durable_storageV2.read_opt
+      (Raw_path (root ^ "/blocks/current/number"))
+      evm_state
   in
-  match current_block_number with
-  | None ->
+  match result with
+  | Ok (Some current_block_number) ->
+      let (Qty current_block_number) = decode_number_le current_block_number in
+      return (Qty current_block_number)
+  | Ok None | Error _ ->
       (* No block has been created yet and we are waiting for genesis,
          whose number will be [zero]. Since the semantics of
          [apply_unsigned_chunks] is to verify the block height has been
          incremented once, we default to [-1]. *)
       return (Qty Z.(pred zero))
-  | Some current_block_number ->
-      let (Qty current_block_number) = decode_number_le current_block_number in
-      return (Qty current_block_number)
 
 let current_block_hash ~chain_family evm_state =
   let open Lwt_result_syntax in
-  let root = Durable_storage_path.root_of_chain_family chain_family in
-  let*! current_hash =
-    inspect evm_state (Durable_storage_path.Block.current_hash ~root)
+  let* current_hash_opt =
+    Durable_storageV2.read_opt (Current_block_hash chain_family) evm_state
   in
-  match current_hash with
+  match current_hash_opt with
   | Some h -> return (decode_block_hash h)
   | None -> return (L2_types.genesis_parent_hash ~chain_family)
 
@@ -292,28 +294,27 @@ let execute_and_inspect ~pool ?wasm_pvm_fallback ~data_dir ?wasm_entrypoint
       ctxt
       (`Inbox messages)
   in
-  let*! values = List.map_p (fun key -> inspect evm_state key) keys in
+  let* values =
+    List.map_ep
+      (fun key -> Durable_storageV2.read_opt (Raw_path key) evm_state)
+      keys
+  in
   return values
 
 let store_blueprint_chunk evm_state (chunk : Sequencer_blueprint.unsigned_chunk)
     =
-  let open Lwt_result_syntax in
   let (Qty number) = chunk.number in
-  let key =
-    Durable_storage_path.Blueprint.chunk
-      ~blueprint_number:number
-      ~chunk_index:chunk.chunk_index
-  in
   let value =
     (* We want to encode a [StoreBlueprint] (see blueprint_storage.rs in
        kernel_latest/kernel). The [StoreBlueprint] has two variants, and we
        want to store a [SequencerChunk] whose tag is 0. [Value ""] is the
        RLP-encoded for 0. *)
-    Rlp.List [Rlp.Value (Bytes.of_string ""); Value chunk.value]
-    |> Rlp.encode |> Bytes.to_string
+    Rlp.List [Rlp.Value (Bytes.of_string ""); Value chunk.value] |> Rlp.encode
   in
-  let*! evm_state = modify ~key ~value evm_state in
-  return evm_state
+  Durable_storageV2.write
+    (Blueprint_chunk (number, chunk.chunk_index))
+    value
+    evm_state
 
 let store_blueprint_chunks ~blueprint_number evm_state
     (chunks : Sequencer_blueprint.unsigned_chunked_blueprint) =
@@ -321,28 +322,26 @@ let store_blueprint_chunks ~blueprint_number evm_state
   let chunks = (chunks :> Sequencer_blueprint.unsigned_chunk list) in
   let nb_chunks = List.length chunks in
   let* evm_state = List.fold_left_es store_blueprint_chunk evm_state chunks in
-  let*! evm_state =
-    modify
-      ~key:(Durable_storage_path.Blueprint.nb_chunks ~blueprint_number)
-      ~value:(Z.to_bits (Z.of_int nb_chunks))
+  let* evm_state =
+    Durable_storageV2.write
+      (Blueprint_nb_chunks blueprint_number)
+      (Z.to_bits (Z.of_int nb_chunks) |> Bytes.of_string)
       evm_state
   in
   let* version = storage_version evm_state in
   if version >= 39 then
     let* current_generation =
-      Durable_storage.inspect_durable_and_decode_default
-        ~default:Qty.zero
-        (read evm_state)
-        Durable_storage_path.Blueprint.current_generation
-        Ethereum_types.decode_number_le
+      let* bytes_opt =
+        Durable_storageV2.read_opt Blueprint_current_generation evm_state
+      in
+      match bytes_opt with
+      | Some bytes -> return (Ethereum_types.decode_number_le bytes)
+      | None -> return Qty.zero
     in
-    let*! evm_state =
-      modify
-        ~key:(Durable_storage_path.Blueprint.generation ~blueprint_number)
-        ~value:(encode_u256_le current_generation |> Bytes.to_string)
-        evm_state
-    in
-    return evm_state
+    Durable_storageV2.write
+      (Blueprint_generation blueprint_number)
+      (encode_u256_le current_generation)
+      evm_state
   else return evm_state
 
 type apply_result =
@@ -396,11 +395,8 @@ let execute_single_transaction ~storage_version ~data_dir ~pool
         Value (Ethereum_types.encode_u256_le block_in_progress.number);
       ]
   in
-  let*! evm_state =
-    modify
-      ~key:(Durable_storage_path.Single_tx.input_tx ~storage_version)
-      ~value:(Rlp.encode rlp |> Bytes.to_string)
-      evm_state
+  let* evm_state =
+    Durable_storageV2.write Single_tx_input (Rlp.encode rlp) evm_state
   in
   let* evm_state =
     execute
@@ -413,11 +409,8 @@ let execute_single_transaction ~storage_version ~data_dir ~pool
       (`Inbox [])
   in
   if read_receipt then
-    let*! read_res =
-      inspect
-        evm_state
-        (Durable_storage_path.Block.current_receipts
-           ~root:Durable_storage_path.etherlink_safe_root)
+    let* read_res =
+      Durable_storageV2.read_opt Safe_current_receipts evm_state
     in
     match read_res with
     | Some bytes ->
@@ -469,16 +462,19 @@ let retrieve_block_at_root ~chain_family ~root evm_state =
   let open Lwt_result_syntax in
   let* storage_version = storage_version evm_state in
   if not (Storage_version.legacy_storage_compatible ~storage_version) then
-    let*! bytes =
-      inspect evm_state (Durable_storage_path.Block.current_block ~root)
+    let* bytes =
+      Durable_storageV2.read_opt
+        (Raw_path (root ^ "/blocks/current/block"))
+        evm_state
     in
     return (Option.map (L2_types.block_from_bytes ~chain_family) bytes)
   else
     let* current_block_hash = current_block_hash ~chain_family evm_state in
-    let*! bytes =
-      inspect
+    let (Block_hash (Hex hash_hex)) = current_block_hash in
+    let* bytes =
+      Durable_storageV2.read_opt
+        (Raw_path (root ^ "/blocks/" ^ hash_hex))
         evm_state
-        (Durable_storage_path.Block.by_hash ~root current_block_hash)
     in
     return (Option.map (L2_types.block_from_bytes ~chain_family) bytes)
 
@@ -499,14 +495,21 @@ let retrieve_block_at_root ~chain_family ~root evm_state =
       is ignored and this function returns [None].
 
 *)
+let root_of_chain_family (type f) (chain_family : f L2_types.chain_family) =
+  match chain_family with
+  | L2_types.EVM -> "/evm/world_state"
+  | L2_types.Michelson -> "/tezlink"
+
+let tezosx_tezos_blocks_root = "/evm/world_state/tezlink"
+
 let retrieve_block ~chain_family evm_state =
   let open Lwt_result_syntax in
-  let root = Durable_storage_path.root_of_chain_family chain_family in
+  let root = root_of_chain_family chain_family in
   let* block_opt = retrieve_block_at_root ~chain_family ~root evm_state in
   let* tezos_block_opt =
     retrieve_block_at_root
       ~chain_family:Michelson
-      ~root:Durable_storage_path.tezosx_tezos_blocks_root
+      ~root:tezosx_tezos_blocks_root
       evm_state
   in
   let tezos_block =
@@ -534,11 +537,9 @@ let assemble_block (type f) ~storage_version ~pool ~data_dir
         Value (Ethereum_types.encode_u256_le number);
       ]
   in
-  let*! evm_state =
-    modify
-      ~key:(Durable_storage_path.Assemble_block.input ~storage_version)
-      ~value:(Rlp.encode rlp |> Bytes.to_string)
-      evm_state
+  let _ = storage_version in
+  let* evm_state =
+    Durable_storageV2.write Assemble_block_input (Rlp.encode rlp) evm_state
   in
   let* evm_state =
     execute
@@ -577,7 +578,7 @@ let apply_unsigned_chunks ~pool ?wasm_pvm_fallback ?log_file ?profile ~data_dir
     ~chain_family ~config ~native_execution_policy evm_state
     (chunks : Sequencer_blueprint.unsigned_chunked_blueprint) =
   let open Lwt_result_syntax in
-  let root = Durable_storage_path.root_of_chain_family chain_family in
+  let root = root_of_chain_family chain_family in
   let*! (Qty before_height) = current_block_height ~root evm_state in
   let* evm_state =
     store_blueprint_chunks
@@ -613,20 +614,8 @@ let apply_unsigned_chunks ~pool ?wasm_pvm_fallback ?log_file ?profile ~data_dir
       else return Apply_failure
   | _ -> return Apply_failure
 
-let delete ~kind evm_state path =
-  let open Lwt_syntax in
-  let key = Tezos_scoru_wasm.Durable.key_of_string_exn path in
-  let* pvm_state = Pvm.Kernel.decode evm_state in
-  let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
-  let* durable =
-    Tezos_scoru_wasm.Durable.delete ~kind (durable_of pvm_state.storage) key
-  in
-  Pvm.Kernel.encode
-    {pvm_state with storage = update_durable pvm_state.storage durable}
-    evm_state
-
 let clear_delayed_inbox evm_state =
-  delete ~kind:Directory evm_state Durable_storage_path.delayed_inbox
+  Durable_storageV2.delete_dir Delayed_inbox evm_state
 
 let wasm_pvm_version state = Pvm.Kernel.get_wasm_version state
 
@@ -644,13 +633,11 @@ let preload_kernel ~pool evm_state =
 
 let get_delayed_inbox_item evm_state hash =
   let open Lwt_result_syntax in
-  let*! bytes =
-    inspect
-      evm_state
-      (Durable_storage_path.Delayed_transaction.transaction hash)
+  let* bytes_opt =
+    Durable_storageV2.read_opt (Delayed_transaction hash) evm_state
   in
   let*? bytes =
-    Option.to_result ~none:[error_of_fmt "missing delayed inbox item"] bytes
+    Option.to_result ~none:[error_of_fmt "missing delayed inbox item"] bytes_opt
   in
   let*? rlp_item = Rlp.decode bytes in
   match rlp_item with
@@ -668,72 +655,40 @@ let get_delayed_inbox_item evm_state hash =
   | _ -> failwith "invalid delayed inbox item"
 
 let clear_events evm_state =
-  delete ~kind:Directory evm_state Durable_storage_path.Evm_events.events
+  Durable_storageV2.delete_dir Evm_events_dir evm_state
 
 let clear_block_storage chain_family block evm_state =
-  let open Lwt_syntax in
-  let* storage_version = Lwt_result.get_exn (storage_version evm_state) in
+  let open Lwt_result_syntax in
+  let* storage_version = storage_version evm_state in
   if not (Storage_version.legacy_storage_compatible ~storage_version) then
     return evm_state
   else
-    (* We have 2 path to clear related to block storage:
-     1. The predecessor block.
-     2. The indexes (which is a bit trickier).
-
-     We can remove only the predecessor block because the current block is
-     necessary to produce the next block. Block production starts by reading
-     the head to retrieve information such as parent block hash.
-  *)
-    let root = Durable_storage_path.root_of_chain_family chain_family in
     let block_parent = L2_types.block_parent block in
     let block_number = L2_types.block_number block in
     let (Qty number) = block_number in
-    (* Handles case (1.). *)
     let* evm_state =
       if number > Z.zero then
-        let pred_block_path =
-          Durable_storage_path.Block.by_hash ~root block_parent
-        in
-        delete ~kind:Value evm_state pred_block_path
+        Durable_storageV2.delete
+          (Block_by_hash (chain_family, block_parent))
+          evm_state
       else return evm_state
     in
-    (* Handles case (2.). *)
     let* evm_state =
-      (* The opcode BLOCKHASH must return the hash of the last 256 complete blocks,
-       see the yellow paper for the specification.
-       The kernel uses the indexable storage to retrieve the last 256 blocks,
-       so we garbage collect only what's possible. *)
       let to_keep = Z.of_int 256 in
       if number >= to_keep then
-        let index_path =
-          Durable_storage_path.Indexes.block_by_number
-            ~root
-            (Nth (Z.sub number to_keep))
-        in
-        delete ~kind:Value evm_state index_path
+        Durable_storageV2.delete
+          (Block_by_number (chain_family, Z.sub number to_keep))
+          evm_state
       else return evm_state
     in
-    (* Receipts are not necessary for the kernel, we can just remove
-     the directories. *)
     let* evm_state =
-      delete
-        ~kind:Directory
-        evm_state
-        Durable_storage_path.Transaction_receipt.receipts
+      Durable_storageV2.delete_dir Transaction_receipts_dir evm_state
     in
-    let* evm_state =
-      delete
-        ~kind:Directory
-        evm_state
-        Durable_storage_path.Transaction_object.objects
-    in
-    return evm_state
+    Durable_storageV2.delete_dir Transaction_objects_dir evm_state
 
 let delayed_inbox_hashes evm_state =
-  let open Lwt_syntax in
-  let* keys =
-    subkeys evm_state Durable_storage_path.Delayed_transaction.hashes
-  in
+  let open Lwt_result_syntax in
+  let* keys = Durable_storageV2.subkeys Delayed_transaction_hashes evm_state in
   let hashes =
     (* Remove the empty, meta keys *)
     List.filter_map
