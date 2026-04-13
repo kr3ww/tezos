@@ -314,6 +314,7 @@ let command =
           ~cctxt
           ~rpc_endpoint:(Network.endpoint network)
           ~base_fee_factor:1.
+          ()
       in
       let* from =
         Account.from_eth_signer
