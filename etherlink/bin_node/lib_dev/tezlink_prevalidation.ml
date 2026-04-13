@@ -639,9 +639,10 @@ let validate_for_blueprint state (operation : Tezos_types.Operation.t) =
     get_
       (fun c ->
         let* counter_opt = state.michelson_config.get_counter c in
-        (* FIXME: #7960
-           This default should be the global counter *)
-        return (Option.value ~default:Z.one counter_opt))
+        (* #7960: use the same default as the mempool
+           (validate_first_counter) so that fresh implicit accounts
+           can submit their first operation (counter 1). *)
+        return (Option.value ~default:Z.zero counter_opt))
       state.addr_nonce
       operation.source
   in
@@ -683,7 +684,7 @@ let validate_for_blueprint state (operation : Tezos_types.Operation.t) =
 module Parsing = struct
   let parse_batch ~mock ~error_clue (batch : packed_contents list) =
     let open Lwt_result_syntax in
-    if mock then return (0, Tez.zero, Z.zero)
+    if mock then return (List.length batch, Tez.zero, Z.zero)
     else
       let rec loop (remaining : packed_contents list) (acc_len : int)
           (acc_fee : Tez.t) (acc_gas : Z.t) =

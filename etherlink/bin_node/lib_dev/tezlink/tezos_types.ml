@@ -48,7 +48,7 @@ let convert_using_serialization ~name ~dst ~src value =
               (name, Format.asprintf "%a" Data_encoding.Binary.pp_read_error e))
 
 let l2_chain_id_from_protocol_chain_id chain_id =
-  let z_chain_id = Chain_id.to_string chain_id |> Z.of_bits in
+  let z_chain_id = Chain_id.to_bytes chain_id |> Bytes.to_string |> Z.of_bits in
   L2_types.Chain_id z_chain_id
 
 module Contract = struct
