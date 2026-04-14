@@ -1204,3 +1204,13 @@ Derivation commands:
     <target>: A .tz file path or a KT1 address.
     --endpoint <url>: Endpoint of an octez-node. Required when the target is a KT1 address.
     --output <path>: Output file path. Prints to stdout if omitted.
+  
+  experimental derive adapter from <target> for <evm_caller> [--endpoint <url>]
+      [--output <path>]
+    Generate a Michelson CRAC adapter contract pinned to a specific EVM caller. The adapter
+    restricts forwarding calls to the authorized EVM contract by checking SENDER against its
+    Michelson alias.
+    <target>: A .tz file path or a KT1 address.
+    <evm_caller>: The EVM address (0x...) authorized to call the adapter.
+    --endpoint <url>: Endpoint of an octez-node. Required when the target is a KT1 address.
+    --output <path>: Output file path. Prints to stdout if omitted.
