@@ -188,6 +188,7 @@ pub trait Parsable {
         source: ContractKt1Hash,
         bytes: &[u8],
         context: &mut Self::Context,
+        block_number: U256,
     ) -> InputResult<Self>
     where
         Self: std::marker::Sized;
@@ -195,6 +196,8 @@ pub trait Parsable {
     fn on_deposit(context: &mut Self::Context);
 
     fn on_fa_deposit(context: &mut Self::Context);
+
+    fn next_blueprint_number(context: &Self::Context) -> U256;
 
     /// Get the whitelist of authorized DAL publishers from the context.
     /// Returns an empty slice if no whitelist is configured or in proxy mode.
@@ -294,6 +297,7 @@ impl Parsable for ProxyInput {
         _: ContractKt1Hash,
         _: &[u8],
         _: &mut (),
+        _: U256,
     ) -> InputResult<Self> {
         InputResult::Unparsable
     }
@@ -301,6 +305,10 @@ impl Parsable for ProxyInput {
     fn on_deposit(_: &mut Self::Context) {}
 
     fn on_fa_deposit(_: &mut Self::Context) {}
+
+    fn next_blueprint_number(_: &Self::Context) -> U256 {
+        U256::zero()
+    }
 
     fn dal_publishers_whitelist(
         _context: &Self::Context,
@@ -652,6 +660,7 @@ impl Parsable for SequencerInput {
         source: ContractKt1Hash,
         bytes: &[u8],
         context: &mut Self::Context,
+        block_number: U256,
     ) -> InputResult<Self> {
         context.allocated_ticks = context
             .allocated_ticks
@@ -663,7 +672,10 @@ impl Parsable for SequencerInput {
 
         let (tag, remaining) = parsable!(bytes.split_first());
 
-        if context.experimental_features.is_tezos_runtime_enabled() {
+        if context
+            .experimental_features
+            .is_tezos_runtime_enabled(block_number)
+        {
             let (tx, tx_hash) = parsable!(match *tag {
                 delayed_chunked_transaction::NEW_CHUNK_TAG => {
                     delayed_chunked_transaction::parse_new_chunk(
@@ -729,6 +741,10 @@ impl Parsable for SequencerInput {
         context.allocated_ticks = context
             .allocated_ticks
             .saturating_sub(TICKS_PER_FA_DEPOSIT_PARSING);
+    }
+
+    fn next_blueprint_number(context: &Self::Context) -> U256 {
+        context.next_blueprint_number
     }
 
     fn dal_publishers_whitelist(
@@ -892,9 +908,12 @@ impl<Mode: Parsable> InputResult<Mode> {
                         }
                     }
                 }
-                MichelsonOr::Right(MichelsonBytes(bytes)) => {
-                    Mode::parse_internal_bytes(source, &bytes, context)
-                }
+                MichelsonOr::Right(MichelsonBytes(bytes)) => Mode::parse_internal_bytes(
+                    source,
+                    &bytes,
+                    context,
+                    Mode::next_blueprint_number(context),
+                ),
             },
             MichelsonOr::Right(MichelsonBytes(bytes)) => {
                 if tezos_contracts.is_admin(&source) {
