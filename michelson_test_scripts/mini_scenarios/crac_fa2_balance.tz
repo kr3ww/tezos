@@ -1,0 +1,20 @@
+parameter
+  (or (list %transfer (pair (address %from_)
+                            (list (pair (address %to_) (nat %amount)))))
+      (pair %balance_of
+          (list %requests (pair (address %owner) (nat %token_id)))
+          (contract %callback
+              (list (pair (pair (address %owner) (nat %token_id))
+                          (nat %balance)))))) ;
+storage unit ;
+code {
+       UNPAIR ;
+       IF_LEFT
+         { DROP ; NIL operation ; PAIR }
+         { UNPAIR ;
+           MAP { PUSH nat 100 ; SWAP ; PAIR } ;
+           DIP { PUSH mutez 0 } ;
+           TRANSFER_TOKENS ;
+           NIL operation ; SWAP ; CONS ;
+           PAIR }
+     }

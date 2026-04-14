@@ -21,8 +21,15 @@ let solidity_contracts_path = "etherlink/kernel_latest/solidity_examples"
 
 module JSON = Tezt.JSON
 
-let generate_json_string ~label ~contract ~path ~evm_version =
+let generate_json_string ~label ~contract ~path ~evm_version ~extra_sources =
   let contents = Tezt.Base.read_file path in
+  let extra_json =
+    extra_sources
+    |> List.map (fun (name, file_path) ->
+           let c = Tezt.Base.read_file file_path in
+           Printf.sprintf {|,"%s": { "content": %S }|} name c)
+    |> String.concat ""
+  in
   Printf.sprintf
     {|
 {
@@ -30,7 +37,7 @@ let generate_json_string ~label ~contract ~path ~evm_version =
   "sources": {
     "%s": {
       "content": %S
-    }
+    }%s
   },
   "settings": {
     "evmVersion": "%s",
@@ -52,14 +59,21 @@ let generate_json_string ~label ~contract ~path ~evm_version =
     |}
     label
     contents
+    extra_json
     evm_version
     contract
 
-let compile_contract ~source ~label ~contract evm_version =
+let compile_contract ?(extra_sources = []) ~source ~label ~contract evm_version
+    =
   (* Construct the JSON input for solc *)
   let evm_version = Evm_version.to_solidity_evm_version evm_version in
   let input_json =
-    generate_json_string ~label ~contract ~path:source ~evm_version
+    generate_json_string
+      ~label
+      ~contract
+      ~path:source
+      ~evm_version
+      ~extra_sources
   in
   let command, args =
     if Option.is_some (Sys.getenv_opt "TEZT_NO_NPX") then
@@ -508,6 +522,51 @@ let crac_http_call =
     ~source:(solidity_contracts_path ^ "/crac_http_call.sol")
     ~label:"crac_http_call"
     ~contract:"CracHttpCall"
+
+(* Contracts that import Michelson.sol need it as an extra source. *)
+let michelson_sol_source =
+  [("Michelson.sol", solidity_contracts_path ^ "/Michelson.sol")]
+
+let crac_adapter_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_adapter_caller.sol")
+    ~label:"crac_adapter_caller"
+    ~contract:"CracAdapterCaller"
+
+let crac_callback_caller =
+  compile_contract
+    ~extra_sources:michelson_sol_source
+    ~source:(solidity_contracts_path ^ "/crac_callback_caller.sol")
+    ~label:"crac_callback_caller"
+    ~contract:"CracCallbackCaller"
+
+let crac_composite_caller =
+  compile_contract
+    ~extra_sources:michelson_sol_source
+    ~source:(solidity_contracts_path ^ "/crac_composite_caller.sol")
+    ~label:"crac_composite_caller"
+    ~contract:"CracCompositeCaller"
+
+let crac_fa2_caller =
+  compile_contract
+    ~extra_sources:michelson_sol_source
+    ~source:(solidity_contracts_path ^ "/crac_fa2_caller.sol")
+    ~label:"crac_fa2_caller"
+    ~contract:"CracFA2Caller"
+
+let crac_multi_type_caller =
+  compile_contract
+    ~extra_sources:michelson_sol_source
+    ~source:(solidity_contracts_path ^ "/crac_multi_type_caller.sol")
+    ~label:"crac_multi_type_caller"
+    ~contract:"CracMultiTypeCaller"
+
+let crac_callback_michelson =
+  compile_contract
+    ~extra_sources:michelson_sol_source
+    ~source:(solidity_contracts_path ^ "/crac_callback_michelson.sol")
+    ~label:"crac_callback_michelson"
+    ~contract:"CracCallbackMichelson"
 
 module Precompile = struct
   let xtz_bridge = "0xff00000000000000000000000000000000000001"
