@@ -7,6 +7,11 @@
 
 open Tezos_micheline
 
+(* Suppress unused-value warnings while the Michelson code generation
+   is being built up across subsequent commits. Removed once the
+   generator is fully wired. *)
+[@@@warning "-32"]
+
 type micheline_node = (int, string) Micheline.node
 
 type callback_info = {cb_name : string; cb_type : micheline_node}
@@ -338,6 +343,120 @@ let get_entrypoints ~endpoint ~target =
     match extract_parameter_type nodes with
     | None -> tzfail Derive_no_parameter_section
     | Some param_ty -> return (unfold_or_tree param_ty)
+
+(* -- Michelson code generation -------------------------------------------- *)
+
+(* Build the adapter's parameter and storage layout.
+
+   For each target entrypoint `%foo`, the adapter exposes:
+   - `%foo`, which will forward a call to the target contract
+     (body generated in a later commit);
+   - one entrypoint per callback carried by `%foo`, which will be
+     invoked by the target when it calls back into the adapter
+     (body generated in a later commit).
+
+   When at least one target entrypoint carries a callback, a
+   `%clear_pending : unit` entrypoint is appended so the adapter
+   can atomically reset its pending-callback slot after a
+   forwarding operation runs.
+
+   The per-entrypoint shape differs:
+   - No-callback entrypoints just carry `bytes` (the PACK'd target
+     parameters).
+   - Callback-bearing entrypoints carry a pair
+         (pair %evm_callback (pair %evm_address string
+                                   %evm_method  string)
+               %packed_params bytes)
+     The `%evm_callback` tells the gateway which EVM address and
+     method to call back into; `%packed_params` is the PACK'd
+     target parameters, with every `contract T` placeholder
+     replaced by `address` (see [make_packable_type]) so the bytes
+     can travel through PACK/UNPACK.
+
+   The storage holds the target's address and an optional pending
+   callback record:
+       (pair %target  address
+             %pending (option (pair string string))) *)
+
+let prim ?(annots = []) name args = Micheline.Prim (no_loc, name, args, annots)
+
+let seq instrs = Micheline.Seq (no_loc, instrs)
+
+let int_node n = Micheline.Int (no_loc, Z.of_int n)
+
+let string_node s = Micheline.String (no_loc, s)
+
+(* Replace `contract X` with `address` so the type is packable. *)
+let rec make_packable_type ty =
+  match ty with
+  | Micheline.Prim (_, "contract", _, annots) -> prim ~annots "address" []
+  | Micheline.Prim (loc, name, args, annots) ->
+      Micheline.Prim (loc, name, List.map make_packable_type args, annots)
+  | other -> other
+
+let storage_type =
+  prim
+    "pair"
+    [
+      prim ~annots:["%target"] "address" [];
+      prim
+        ~annots:["%pending"]
+        "option"
+        [prim "pair" [prim "string" []; prim "string" []]];
+    ]
+
+let adapter_entrypoint_type ep =
+  if ep.callbacks <> [] then
+    (* Callback-bearing entrypoint: evm_callback tells the gateway
+       where to route the result, and packed_params contains the
+       PACK'd target-parameter bytes (including callback addresses
+       chosen by the EVM caller). *)
+    prim
+      ~annots:["%" ^ ep.name]
+      "pair"
+      [
+        prim
+          ~annots:["%evm_callback"]
+          "pair"
+          [
+            prim ~annots:["%evm_address"] "string" [];
+            prim ~annots:["%evm_method"] "string" [];
+          ];
+        prim ~annots:["%packed_params"] "bytes" [];
+      ]
+  else
+    (* No-callback entrypoint: just the packed params. *)
+    prim ~annots:["%" ^ ep.name] "bytes" []
+
+let callback_entrypoint_type cb =
+  (* Michelson types are always Prim; this invariant is enforced by the
+     parser and the RPC codec. *)
+  match cb.cb_type with
+  | Micheline.Prim (loc, name, args, _annots) ->
+      Micheline.Prim (loc, name, args, ["%" ^ cb.cb_name])
+  | _ -> assert false
+
+let has_any_callbacks eps = List.exists (fun ep -> ep.callbacks <> []) eps
+
+let build_parameter_type eps =
+  let rec build_or = function
+    | [] -> assert false
+    | [single] -> single
+    | first :: rest -> prim "or" [first; build_or rest]
+  in
+  let all_types =
+    List.concat_map
+      (fun ep ->
+        adapter_entrypoint_type ep
+        :: List.map callback_entrypoint_type ep.callbacks)
+      eps
+  in
+  let all_types =
+    if has_any_callbacks eps then
+      all_types @ [prim ~annots:["%clear_pending"] "unit" []]
+    else all_types
+  in
+  build_or all_types
 
 let generate ~endpoint ~target () =
   let open Lwt_result_syntax in
