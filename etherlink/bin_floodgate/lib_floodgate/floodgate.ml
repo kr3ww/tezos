@@ -54,7 +54,7 @@ let transfer ?callback ?to_ ?(value = Z.zero) ?nonce ?data ~gas_limit ~infos
     ~from () =
   let open Lwt_result_syntax in
   let* raw_tx, transaction_object =
-    Craft.transfer_with_obj_exn
+    Craft.eth_transfer_with_obj_exn
       ?nonce
       ~infos
       ~from
@@ -108,7 +108,7 @@ let xtz_of_int x = Z.(of_int x * one_xtz)
 let controller_from_signer ~rpc_endpoint ~min_balance controller =
   let open Lwt_result_syntax in
   let* controller =
-    Account.from_signer ~evm_node_endpoint:rpc_endpoint controller
+    Account.from_eth_signer ~evm_node_endpoint:rpc_endpoint controller
   in
   let* (Qty controller_balance) =
     Batch.call
@@ -184,7 +184,7 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
     ~ic_data retry_attempt account data to_ =
   let open Lwt_syntax in
   let* tx_data =
-    Craft.transfer_with_obj_exn
+    Craft.eth_transfer_with_obj_exn
       ~nonce
       ~infos
       ~from:account
@@ -240,7 +240,12 @@ let retry_transfer ?confirmation_wakener ~start ~infos ~gas_limit ~nonce
           Option.iter (fun u -> Lwt.wakeup u ()) confirmation_wakener ;
           return_unit
       | `Dropped ->
-          let* () = Floodgate_events.transaction_dropped account in
+          let* () =
+            Floodgate_events.transaction_dropped
+              account
+              (Transaction_object.hash tx_object)
+              "dropped"
+          in
           maybe_retry ~attempt
     in
     Misc.unwrap_error_monad @@ fun () ->
@@ -341,7 +346,7 @@ let wait_for_receipt ~rpc_endpoint ?to_ ?(value = Z.zero) ?data ?nonce
   let open Lwt_result_syntax in
   let res, waiter = Lwt.task () in
   let* raw_tx, transaction_object =
-    Craft.transfer_with_obj_exn
+    Craft.eth_transfer_with_obj_exn
       ?nonce
       ~infos
       ~from
@@ -397,7 +402,7 @@ let wait_for_receipt ~rpc_endpoint ?to_ ?(value = Z.zero) ?data ?nonce
 let fund_fresh_account ~infos ~relay_endpoint ~initial_balance ~gas_limit
     controller =
   let open Lwt_result_syntax in
-  let node = Account.fresh () in
+  let node = Account.fresh L2_types.EVM in
   let* () =
     send_transaction_and_wait
       ~infos
@@ -422,7 +427,7 @@ let fund_fresh_account ~infos ~relay_endpoint ~initial_balance ~gas_limit
            The claim is: at least one of these transactions will be accepted
            and included. *)
         let* txn =
-          Craft.transfer_exn
+          Craft.eth_transfer_exn
             ~infos
             ~from:node
             ~gas_limit
@@ -430,7 +435,7 @@ let fund_fresh_account ~infos ~relay_endpoint ~initial_balance ~gas_limit
             ~value:Z.(node.balance - fees)
             ()
         and* txn' =
-          Craft.transfer_exn
+          Craft.eth_transfer_exn
             ~nonce:Z.(succ node.nonce)
             ~infos
             ~from:node
@@ -672,7 +677,11 @@ let start_blueprint_follower ~relay_endpoint ~rpc_endpoint ?ic_data () =
     ~on_new_blueprint:(fun number blueprint ~expected_block_hash:_ ->
       let*! () = Floodgate_events.received_blueprint number in
       let* () =
-        match Blueprint_decoder.transaction_hashes blueprint with
+        match
+          Blueprint_decoder.transaction_hashes
+            ~chain_family:L2_types.EVM
+            blueprint
+        with
         | Ok hashes ->
             State.incr_transactions_count (List.length hashes) ;
             Evm_node_lib_dev.Tx_queue.confirm_transactions
@@ -739,7 +748,13 @@ let run ~(scenario : [< `ERC20 | `XTZ]) ~relay_endpoint ~rpc_endpoint
       ~min_balance:(xtz_of_int 100)
       controller
   in
-  let* infos = Network_info.fetch ~rpc_endpoint ~base_fee_factor in
+  let* infos =
+    Network_info.fetch
+      ~chain_family:L2_types.EVM
+      ~rpc_endpoint
+      ~base_fee_factor
+      ()
+  in
   let config : Configuration.tx_queue =
     {max_size; max_transaction_batch_length; max_lifespan_s; tx_per_addr_limit}
   in
@@ -796,7 +811,7 @@ let run ~(scenario : [< `ERC20 | `XTZ]) ~relay_endpoint ~rpc_endpoint
               ~gas_limit:simple_gas_limit
               controller
           in
-          let*! () = Floodgate_events.spam_started (Account.address_et node) in
+          let*! () = Floodgate_events.spam_started node.address in
           Lwt_result.ok
             (spam_with_account
                ~txs_per_salvo

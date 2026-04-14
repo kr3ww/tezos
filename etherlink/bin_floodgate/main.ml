@@ -26,10 +26,10 @@ module Parameter = struct
         let open Lwt_result_syntax in
         match Configuration.gcp_key_from_string_opt value with
         | None ->
-            let*? secret_key = Signer.secret_key_from_hex (`Hex value) in
-            return (Signer.from_secret_key secret_key)
+            let*? secret_key = Eth_signer.secret_key_from_hex (`Hex value) in
+            return (Eth_signer.from_secret_key secret_key)
         | Some key ->
-            Signer.from_gcp_key
+            Eth_signer.from_gcp_key
               {
                 pool_size = 2;
                 authentication_method = Gcloud_auth;

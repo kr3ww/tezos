@@ -26,7 +26,7 @@ val run :
   relay_endpoint:Uri.t ->
   rpc_endpoint:Uri.t ->
   ws_endpoint:Uri.t option ->
-  controller:Signer.t ->
+  controller:Eth_signer.t ->
   max_active_eoa:int ->
   max_transaction_batch_length:int option ->
   max_lifespan_s:int ->
@@ -47,7 +47,7 @@ val deploy :
   rpc_endpoint:Uri.t ->
   scenario:[< `Custom of string | `ERC20] ->
   Network_info.t ->
-  Account.t ->
+  L2_types.evm_chain_family Account.t ->
   string tzresult Lwt.t
 
 val start_new_head_monitor : ws_uri:Uri.t -> unit tzresult Lwt.t
