@@ -540,6 +540,20 @@ let crac_callback_caller =
     ~label:"crac_callback_caller"
     ~contract:"CracCallbackCaller"
 
+let crac_composite_caller =
+  compile_contract
+    ~extra_sources:michelson_sol_source
+    ~source:(solidity_contracts_path ^ "/crac_composite_caller.sol")
+    ~label:"crac_composite_caller"
+    ~contract:"CracCompositeCaller"
+
+let crac_fa2_caller =
+  compile_contract
+    ~extra_sources:michelson_sol_source
+    ~source:(solidity_contracts_path ^ "/crac_fa2_caller.sol")
+    ~label:"crac_fa2_caller"
+    ~contract:"CracFA2Caller"
+
 module Precompile = struct
   let xtz_bridge = "0xff00000000000000000000000000000000000001"
 

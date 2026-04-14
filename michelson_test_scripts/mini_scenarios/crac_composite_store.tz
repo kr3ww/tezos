@@ -1,0 +1,9 @@
+parameter (pair %query (nat %arg) (contract %callback nat)) ;
+storage unit ;
+code {
+       UNPAIR ; UNPAIR ;
+       DIP { PUSH mutez 0 } ;
+       TRANSFER_TOKENS ;
+       NIL operation ; SWAP ; CONS ;
+       PAIR
+     }

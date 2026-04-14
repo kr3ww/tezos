@@ -6546,6 +6546,372 @@ let test_crac_adapter_evm_callback_sender_check =
         "Expected callbackCount = %R (unauthorized call rejected) but got %L") ;
   unit
 
+(* CRAC adapter composite parameter test.
+ *  Target: (pair nat (contract nat))  -- FA2 balance_of pattern
+ *  Exercises gen_reconstruct for pair-containing-contract.
+ *  Verifies the adapter correctly UNPACKs (pair nat address), then
+ *  reconstructs the address back into a typed contract via CONTRACT.
+ *)
+let test_crac_adapter_composite_callback =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "composite"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: adapter composite callback (pair nat contract)"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-composite" in
+
+  (* Originate composite target *)
+  Log.debug ~prefix "Originate composite target" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_composite_store"]
+      ~init_storage_data:"Unit"
+      protocol
+  in
+
+  (* Generate and originate adapter *)
+  Log.debug ~prefix "Generate and originate adapter" ;
+  let adapter_tz = Temp.file "adapter_composite.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_composite_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "--output";
+        adapter_tz;
+      ]
+  in
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:(sf {|Pair "%s" None|} store_kt1)
+      ()
+  in
+
+  (* Deploy EVM caller *)
+  Log.debug ~prefix "Deploy EVM composite caller" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_composite_caller
+      ()
+  in
+
+  (* Compute adapter raw 22 bytes *)
+  let* packed_adapter_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  let adapter_bytes_hex =
+    let hex = packed_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+
+  (* Trigger the CRAC round-trip with arg=7 *)
+  Log.debug ~prefix "Call callQuery(7)" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callQuery(uint256)"
+      ~arguments:["7"]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  (* receivedValue is at storage slot 0x02 (after adapterKt1=0, adapterBytes=1) *)
+  let*@ received_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:"0x02" sequencer
+  in
+  Check.(
+    (int_of_string received_raw = 7)
+      int
+      ~error_msg:"Expected receivedValue = %R but got %L") ;
+  unit
+
+(* CRAC adapter rejects non-packable parameter types.
+ *  Attempts to generate an adapter for a target with a `ticket`
+ *  parameter. The deriver must reject with a clear error instead of
+ *  producing a contract that fails at origination.
+ *)
+let test_crac_adapter_reject_non_packable =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "non_packable"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: adapter rejects non-packable parameter types"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun (_ : Setup.sequencer_setup) protocol ->
+  let adapter_tz = Temp.file "adapter_ticket.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_ticket_store"] protocol |> path)
+  in
+  (* We expect the deriver to exit non-zero with a non_packable_type
+     error. Use Process.spawn and check the exit status instead of
+     Process.run (which raises on non-zero). *)
+  let process =
+    Process.spawn
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "--output";
+        adapter_tz;
+      ]
+  in
+  let* stderr = Process.check_and_read_stderr ~expect_failure:true process in
+  let contains_substring s sub =
+    let len_sub = String.length sub in
+    let len_s = String.length s in
+    if len_sub > len_s then false
+    else
+      let rec aux i =
+        if i > len_s - len_sub then false
+        else if String.sub s i len_sub = sub then true
+        else aux (i + 1)
+      in
+      aux 0
+  in
+  if not (contains_substring stderr "non_packable_type") then
+    Test.fail
+      "Expected deriver to reject ticket parameter with non_packable_type \
+       error, got: %s"
+      stderr ;
+  unit
+
+(* CRAC adapter FA2 balance_of pattern test.
+ *  Target has two entrypoints: `transfer` (no callback) and
+ *  `balance_of` (with `contract` callback receiving a list of
+ *  balance responses). Exercises composite types through the full
+ *  round-trip: list of pairs with nested contract.
+ *)
+let test_crac_adapter_fa2_balance_of =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "fa2"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: adapter FA2 balance_of pattern"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-fa2" in
+
+  Log.debug ~prefix "Originate FA2 target" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_fa2_balance"]
+      ~init_storage_data:"Unit"
+      protocol
+  in
+
+  Log.debug ~prefix "Generate and originate adapter" ;
+  let adapter_tz = Temp.file "adapter_fa2.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_fa2_balance"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "--output";
+        adapter_tz;
+      ]
+  in
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:(sf {|Pair "%s" None|} store_kt1)
+      ()
+  in
+
+  Log.debug ~prefix "Deploy EVM FA2 caller" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_fa2_caller
+      ()
+  in
+
+  let* packed_adapter_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  let adapter_bytes_hex =
+    let hex = packed_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+
+  Log.debug ~prefix "Call callBalanceOf(evm_caller, 1)" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callBalanceOf(address,uint256)"
+      ~arguments:[evm_caller; "1"]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  (* Verify callbackCount = 1: slot 0x02 *)
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:"0x02" sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 1)
+      int
+      ~error_msg:
+        "Expected callbackCount = %R after FA2 balance_of round-trip but got %L") ;
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -6622,4 +6988,7 @@ let () =
   test_crac_adapter_callback [Alpha] ;
   test_crac_adapter_clear_pending [Alpha] ;
   test_crac_adapter_callback_sender_check [Alpha] ;
-  test_crac_adapter_evm_callback_sender_check [Alpha]
+  test_crac_adapter_evm_callback_sender_check [Alpha] ;
+  test_crac_adapter_composite_callback [Alpha] ;
+  test_crac_adapter_reject_non_packable [Alpha] ;
+  test_crac_adapter_fa2_balance_of [Alpha]
