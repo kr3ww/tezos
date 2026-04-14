@@ -448,7 +448,10 @@ module Dal = struct
 
   type slot_coverage = {slot_index : int; shard_count : int}
 
-  type dal_coverage = {level : int32; slot_coverages : slot_coverage list}
+  type dal_coverage = {
+    published_level : int32;
+    slot_coverages : slot_coverage list;
+  }
 
   let slot_coverage_encoding =
     let open Data_encoding in
@@ -460,10 +463,12 @@ module Dal = struct
   let dal_coverage_encoding =
     let open Data_encoding in
     conv
-      (fun {level; slot_coverages} -> (level, slot_coverages))
-      (fun (level, slot_coverages) -> {level; slot_coverages})
+      (fun {published_level; slot_coverages} ->
+        (published_level, slot_coverages))
+      (fun (published_level, slot_coverages) ->
+        {published_level; slot_coverages})
       (obj2
-         (req "level" int32)
+         (req "published_level" int32)
          (req "slot_coverages" (list slot_coverage_encoding)))
 
   let dal_coverage_list_encoding = Data_encoding.list dal_coverage_encoding

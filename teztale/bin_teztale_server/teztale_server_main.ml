@@ -285,33 +285,36 @@ let get_dal_coverage ~logger conf db_pool boundaries =
   let query =
     Caqti_request.Infix.(
       Caqti_type.(t2 int32 int32) ->* Caqti_type.(t3 int32 int int))
-      "SELECT o.level, das.slot_index,\n\
-      \  COUNT(DISTINCT dsa.shard_index) as shard_count\n\
+      "SELECT (o.level - das.attestation_lag) AS published_level,\n\
+      \  das.slot_index,\n\
+      \  COUNT(DISTINCT dsa.shard_index) AS shard_count\n\
       \  FROM dal_attested_slots das\n\
       \  JOIN operations o ON das.operation = o.id\n\
       \  JOIN endorsing_rights er\n\
       \    ON er.level = o.level AND er.delegate = das.delegate\n\
       \  JOIN dal_shard_assignments dsa ON dsa.endorsing_right = er.id\n\
-      \  WHERE o.level >= ? AND o.level <= ?\n\
-      \  GROUP BY o.level, das.slot_index\n\
-      \  ORDER BY o.level, das.slot_index"
+      \  WHERE (o.level - das.attestation_lag) >= ?\n\
+      \    AND (o.level - das.attestation_lag) <= ?\n\
+      \  GROUP BY published_level, das.slot_index\n\
+      \  ORDER BY published_level, das.slot_index"
   in
   let group_by_level rows =
     List.fold_left
-      (fun acc (level, slot_index, shard_count) ->
+      (fun acc (published_level, slot_index, shard_count) ->
         let slot_coverage =
           Lib_teztale_base.Data.Dal.{slot_index; shard_count}
         in
         match acc with
-        | Lib_teztale_base.Data.Dal.{level = current_level; slot_coverages}
+        | Lib_teztale_base.Data.Dal.
+            {published_level = current_level; slot_coverages}
           :: other_levels
-          when Int32.equal current_level level ->
+          when Int32.equal current_level published_level ->
             {
-              level = current_level;
+              published_level = current_level;
               slot_coverages = slot_coverage :: slot_coverages;
             }
             :: other_levels
-        | _ -> {level; slot_coverages = [slot_coverage]} :: acc)
+        | _ -> {published_level; slot_coverages = [slot_coverage]} :: acc)
       []
       rows
     |> List.rev_map (fun level ->
@@ -1375,7 +1378,7 @@ let extract_boundaries g =
   - /missing.json
       Get the list of (level, round, baker).
   - /<LEVEL_MIN>-<LEVEL_MAX>/dal_shard_coverage.json
-      Get number of attested DAL shards per attested slot for a range of levels.
+      Get distinct shard count per (published_level, slot_index) accumulated across all attestation lags.
   - /<LEVEL_MIN>-<LEVEL_MAX>/dal_attested_slots.json
       Get per-delegate DAL slot attestations grouped by published level.
   - /<LEVEL_MIN>-<LEVEL_MAX>/dal_first_attestation_lag.json
