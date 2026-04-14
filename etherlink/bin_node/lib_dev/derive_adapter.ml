@@ -19,6 +19,8 @@ type entrypoint = {
 
 (* -- Errors --------------------------------------------------------------- *)
 
+type error += Derive_no_endpoint_for_kt1
+
 type error += Derive_file_not_found of string
 
 type error += Derive_parse_error of string
@@ -30,7 +32,19 @@ type error += Derive_no_parameter_section
 type error +=
   | Derive_callback_name_collision of {entrypoint : string; name : string}
 
+type error += Derive_http_error of {uri : string; status : int}
+
+type error += Derive_http_failure of {uri : string; reason : string}
+
 let () =
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.derive_adapter.no_endpoint_for_kt1"
+    ~title:"No endpoint for KT1"
+    ~description:"An --endpoint is required when the target is a KT1 address."
+    Data_encoding.unit
+    (function Derive_no_endpoint_for_kt1 -> Some () | _ -> None)
+    (fun () -> Derive_no_endpoint_for_kt1) ;
   register_error_kind
     `Permanent
     ~id:"evm_node.derive_adapter.file_not_found"
@@ -55,6 +69,24 @@ let () =
     Data_encoding.unit
     (function Derive_no_entrypoints -> Some () | _ -> None)
     (fun () -> Derive_no_entrypoints) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.derive_adapter.http_error"
+    ~title:"HTTP error"
+    ~description:"HTTP request to octez-node failed."
+    Data_encoding.(obj2 (req "uri" string) (req "status" int31))
+    (function
+      | Derive_http_error {uri; status} -> Some (uri, status) | _ -> None)
+    (fun (uri, status) -> Derive_http_error {uri; status}) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.derive_adapter.http_failure"
+    ~title:"HTTP failure"
+    ~description:"HTTP request to octez-node failed (network error or timeout)."
+    Data_encoding.(obj2 (req "uri" string) (req "reason" string))
+    (function
+      | Derive_http_failure {uri; reason} -> Some (uri, reason) | _ -> None)
+    (fun (uri, reason) -> Derive_http_failure {uri; reason}) ;
   register_error_kind
     `Permanent
     ~id:"evm_node.derive_adapter.no_parameter_section"
@@ -194,11 +226,119 @@ let entrypoints_of_list l =
       return {name; ty; callbacks})
     l
 
-let generate ~endpoint:_ ~target () =
+(* -- Fetching entrypoints via RPC ---------------------------------------- *)
+
+(* Fetch entrypoints from a live contract via the octez-node.
+
+   [fetch_entrypoints_http] queries the
+   `/chains/main/blocks/head/context/contracts/<KT1>/entrypoints`
+   RPC. The response is a JSON object whose `entrypoints` field
+   maps entrypoint names to their Micheline-encoded types. Each
+   type is decoded through the canonical Micheline encoding back
+   into a [(name, micheline_node)] pair, ready to be fed into
+   [entrypoints_of_list] exactly like the file-parsed output.
+
+   [get_entrypoints] dispatches on the target string: a value
+   starting with "KT1" is treated as a contract address and
+   requires an [endpoint]; anything else is parsed as a local
+   `.tz` file. *)
+
+let micheline_encoding =
+  Micheline_encoding.canonical_encoding ~variant:"adapter" Data_encoding.string
+
+let fetch_entrypoints_http endpoint kt1 =
   let open Lwt_result_syntax in
-  let* nodes = parse_tz_file target in
-  match extract_parameter_type nodes with
-  | None -> tzfail Derive_no_parameter_section
-  | Some param_ty ->
-      let*? eps = entrypoints_of_list (unfold_or_tree param_ty) in
-      if eps = [] then tzfail Derive_no_entrypoints else return ""
+  let base_path =
+    let p = Uri.path endpoint in
+    if p = "" || p = "/" then "" else p
+  in
+  let uri =
+    Uri.with_path
+      endpoint
+      (Format.asprintf
+         "%s/chains/main/blocks/head/context/contracts/%s/entrypoints"
+         base_path
+         kt1)
+  in
+  let*! result =
+    Lwt.catch
+      (fun () ->
+        Lwt_unix.with_timeout 30. (fun () ->
+            let open Lwt_syntax in
+            let* resp, body = Cohttp_lwt_unix.Client.get uri in
+            let* body_str = Cohttp_lwt.Body.to_string body in
+            return_ok (resp, body_str)))
+      (fun exn -> Lwt.return_error (Printexc.to_string exn))
+  in
+  match result with
+  | Error reason ->
+      tzfail (Derive_http_failure {uri = Uri.to_string uri; reason})
+  | Ok (resp, body_str) -> (
+      let status = Cohttp.Response.status resp |> Cohttp.Code.code_of_status in
+      if status <> 200 then
+        tzfail (Derive_http_error {uri = Uri.to_string uri; status})
+      else
+        match Data_encoding.Json.from_string body_str with
+        | Error _ ->
+            tzfail (Derive_parse_error "Invalid JSON response from octez-node")
+        | Ok json -> (
+            match json with
+            | `O fields -> (
+                match
+                  List.assoc_opt ~equal:String.equal "entrypoints" fields
+                with
+                | Some (`O ep_fields) ->
+                    List.map_es
+                      (fun (name, json_val) ->
+                        match
+                          try
+                            Ok
+                              (Data_encoding.Json.destruct
+                                 micheline_encoding
+                                 json_val)
+                          with Data_encoding.Json.Cannot_destruct _ as exn ->
+                            Error exn
+                        with
+                        | Ok canonical -> return (name, Micheline.root canonical)
+                        | Error exn ->
+                            tzfail
+                              (Derive_parse_error
+                                 (Format.asprintf
+                                    "Failed to decode entrypoint %S: %s"
+                                    name
+                                    (Printexc.to_string exn))))
+                      ep_fields
+                | _ ->
+                    tzfail
+                      (Derive_parse_error
+                         "Missing 'entrypoints' field in response"))
+            | _ -> tzfail (Derive_parse_error "Expected JSON object from RPC")))
+
+(* A [target] is treated as a KT1 contract address only when it
+   decodes as a valid base58check [Contract_hash] (enforcing both the
+   "KT1" prefix and the embedded checksum). *)
+let is_kt1_address s =
+  Option.is_some
+    (Tezlink_imports.Imported_protocol.Contract_hash.of_b58check_opt s)
+
+let get_entrypoints ~endpoint ~target =
+  let open Lwt_result_syntax in
+  (* An existing file on disk ALWAYS wins over a KT1 interpretation,
+     even if the filename happens to decode as a valid base58check
+     KT1. *)
+  let*! target_exists = Lwt_unix.file_exists target in
+  if (not target_exists) && is_kt1_address target then
+    match endpoint with
+    | None -> tzfail Derive_no_endpoint_for_kt1
+    | Some ep -> fetch_entrypoints_http ep target
+  else
+    let* nodes = parse_tz_file target in
+    match extract_parameter_type nodes with
+    | None -> tzfail Derive_no_parameter_section
+    | Some param_ty -> return (unfold_or_tree param_ty)
+
+let generate ~endpoint ~target () =
+  let open Lwt_result_syntax in
+  let* entrypoints = get_entrypoints ~endpoint ~target in
+  let*? eps = entrypoints_of_list entrypoints in
+  if eps = [] then tzfail Derive_no_entrypoints else return eps
