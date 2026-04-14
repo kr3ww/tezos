@@ -38,6 +38,8 @@ type error += Derive_http_error of {uri : string; status : int}
 
 type error += Derive_http_failure of {uri : string; reason : string}
 
+type error += Derive_invalid_evm_address of string
+
 let () =
   register_error_kind
     `Permanent
@@ -124,7 +126,17 @@ let () =
     (function
       | Derive_non_packable_type {entrypoint; ty} -> Some (entrypoint, ty)
       | _ -> None)
-    (fun (entrypoint, ty) -> Derive_non_packable_type {entrypoint; ty})
+    (fun (entrypoint, ty) -> Derive_non_packable_type {entrypoint; ty}) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.derive_adapter.invalid_evm_address"
+    ~title:"Invalid EVM address"
+    ~description:
+      "The --for <evm_caller> argument must be a 0x-prefixed, 40-hex-digit \
+       Ethereum address."
+    Data_encoding.(obj1 (req "value" string))
+    (function Derive_invalid_evm_address v -> Some v | _ -> None)
+    (fun v -> Derive_invalid_evm_address v)
 
 (* -- Micheline helpers ---------------------------------------------------- *)
 
@@ -581,19 +593,41 @@ and gen_reconstruct_pair left right =
     @ gen_reconstruct right
     @ [prim "SWAP" []; prim "PAIR" []]
 
-let generate_forwarding_code ep =
+let generate_forwarding_code ?evm_caller_alias ep =
   let has_callbacks = ep.callbacks <> [] in
   let packable_ty = strip_annots (make_packable_type ep.ty) in
   let reconstruct = gen_reconstruct ep.ty in
+  let sender_check =
+    match evm_caller_alias with
+    | None -> []
+    | Some alias ->
+        (* Verify that SENDER equals the baked-in Michelson alias of
+           the authorized EVM caller. *)
+        [
+          prim "PUSH" [prim "address" []; string_node alias];
+          prim "SENDER" [];
+          prim "COMPARE" [];
+          prim "NEQ" [];
+          prim
+            "IF"
+            [
+              seq
+                (fail_with
+                   "Unauthorized: SENDER is not the authorized EVM caller");
+              seq [];
+            ];
+        ]
+  in
   let unpack_and_prepare =
     if has_callbacks then
-      [
-        prim "SWAP" [];
-        prim "UNPACK" [packable_ty];
-        prim
-          "IF_NONE"
-          [seq (fail_with ("Failed to unpack params for " ^ ep.name)); seq []];
-      ]
+      sender_check
+      @ [
+          prim "SWAP" [];
+          prim "UNPACK" [packable_ty];
+          prim
+            "IF_NONE"
+            [seq (fail_with ("Failed to unpack params for " ^ ep.name)); seq []];
+        ]
       @ reconstruct
       @ [
           prim "DUP" [int_node 3];
@@ -614,12 +648,13 @@ let generate_forwarding_code ep =
     else
       (* No-callback entrypoint: parameter is just bytes (no evm_callback).
          Stack on entry: bytes : storage *)
-      [
-        prim "UNPACK" [packable_ty];
-        prim
-          "IF_NONE"
-          [seq (fail_with ("Failed to unpack params for " ^ ep.name)); seq []];
-      ]
+      sender_check
+      @ [
+          prim "UNPACK" [packable_ty];
+          prim
+            "IF_NONE"
+            [seq (fail_with ("Failed to unpack params for " ^ ep.name)); seq []];
+        ]
       @ reconstruct
   in
   let emit_ops =
@@ -880,11 +915,11 @@ let generate_clear_pending_code =
       prim "PAIR" [];
     ]
 
-let build_code_section eps =
+let build_code_section ?evm_caller_alias eps =
   let all_blocks =
     List.concat_map
       (fun ep ->
-        generate_forwarding_code ep
+        generate_forwarding_code ?evm_caller_alias ep
         :: List.map generate_callback_code ep.callbacks)
       eps
   in
@@ -899,10 +934,10 @@ let build_code_section eps =
   in
   seq [prim "UNPAIR" []; build_dispatch all_blocks]
 
-let generate_contract eps =
+let generate_contract ?evm_caller_alias eps =
   let parameter = prim "parameter" [build_parameter_type eps] in
   let storage = prim "storage" [storage_type] in
-  let code = prim "code" [build_code_section eps] in
+  let code = prim "code" [build_code_section ?evm_caller_alias eps] in
   Format.asprintf
     "%s ;\n%s ;\n%s\n"
     (render_node parameter)
@@ -930,11 +965,44 @@ let validate_entrypoint ep =
       tzfail (Derive_non_packable_type {entrypoint = ep.name; ty = prim_name})
   | None -> return_unit
 
-let generate ~endpoint ~target () =
+(* Validate an EVM address string and return its canonical lowercase
+   [0x]-prefixed form. The kernel lowercases before computing the
+   Michelson alias; we must do the same so that a checksummed input
+   produces the same KT1 alias as the runtime SENDER. *)
+let normalize_evm_address evm_address =
+  let open Result_syntax in
+  match Misc.normalize_hex evm_address with
+  | Error _ -> tzfail (Derive_invalid_evm_address evm_address)
+  | Ok (`Hex hex) ->
+      if String.length hex <> 40 then
+        tzfail (Derive_invalid_evm_address evm_address)
+      else return ("0x" ^ hex)
+
+let compute_michelson_alias evm_address =
+  (* Match the kernel's alias computation: BLAKE2b-160 of the
+     lowercase EVM address string, encoded as KT1. *)
+  let open Result_syntax in
+  let* normalized = normalize_evm_address evm_address in
+  let (Tezos_crypto.Hacl.Blake2b.Hash hash) =
+    Tezos_crypto.Hacl.Blake2b.direct (Bytes.of_string normalized) 20
+  in
+  return
+    Tezlink_imports.Imported_protocol.Contract_hash.(
+      of_bytes_exn hash |> to_b58check)
+
+let generate ~endpoint ~target ?evm_caller () =
   let open Lwt_result_syntax in
   let* entrypoints = get_entrypoints ~endpoint ~target in
   let*? eps = entrypoints_of_list entrypoints in
   if eps = [] then tzfail Derive_no_entrypoints
   else
     let* () = List.iter_es validate_entrypoint eps in
-    return (generate_contract eps)
+    let*? evm_caller_alias =
+      match evm_caller with
+      | None -> Ok None
+      | Some addr ->
+          let open Result_syntax in
+          let* alias = compute_michelson_alias addr in
+          return (Some alias)
+    in
+    return (generate_contract ?evm_caller_alias eps)
