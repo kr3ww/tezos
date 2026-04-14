@@ -143,6 +143,6 @@ struct
       ~section
       ~name:("continue_after_error_" ^ base_name)
       ~msg:(Format.asprintf "worker continuing after error [%s]" base_name)
-      ~level:Debug
+      ~level:Info
       ()
 end

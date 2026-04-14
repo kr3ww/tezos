@@ -699,7 +699,8 @@ let deactivate_once state =
   let open Lwt_syntax in
   if not state.deactivated then begin
     state.deactivated <- true ;
-    let* () = P2p_reader_event.(emit peer_deactivated) state.gid in
+    let n = Chain_id.Table.length state.peer_active_chains in
+    let* () = P2p_reader_event.(emit peer_deactivated) (state.gid, n) in
     Chain_id.Table.iter (fun _ -> deactivate state.gid) state.peer_active_chains ;
     state.unregister () ;
     Lwt.return_unit
@@ -722,6 +723,7 @@ let on_error state =
        before the next iteration.  Without this pause, [pop_from_callback]
        spins synchronously on an already-closed pipe, starving Worker.shutdown
        indefinitely. *)
+    let* () = P2p_reader_event.(emit tcp_drop_retry) state.gid in
     let* () = Lwt.pause () in
     Lwt_result.return `Continue
 

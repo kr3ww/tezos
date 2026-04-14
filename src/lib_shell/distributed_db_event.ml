@@ -100,10 +100,19 @@ module P2p_reader_event = struct
       ("peer_id", P2p_peer.Id.encoding)
 
   let peer_deactivated =
-    declare_1
+    declare_2
       ~section
       ~name:"peer_deactivated"
-      ~msg:"deactivated peer {peer_id}"
-      ~level:Debug
+      ~msg:"deactivated peer {peer_id} from {chain_count} chain(s)"
+      ~level:Info
+      ("peer_id", P2p_peer.Id.encoding)
+      ("chain_count", Data_encoding.int31)
+
+  let tcp_drop_retry =
+    declare_1
+      ~section
+      ~name:"tcp_drop_retry"
+      ~msg:"TCP connection dropped with peer {peer_id}, yielding before shutdown retry"
+      ~level:Info
       ("peer_id", P2p_peer.Id.encoding)
 end
