@@ -509,4 +509,30 @@ module Dal = struct
 
   let attested_slots_list_encoding =
     Data_encoding.list attested_slots_at_level_encoding
+
+  type first_attestation_lag = {slot_index : int; first_lag : int}
+
+  type first_attestation_lag_at_level = {
+    published_level : int32;
+    slot_lags : first_attestation_lag list;
+  }
+
+  let first_attestation_lag_encoding =
+    let open Data_encoding in
+    conv
+      (fun {slot_index; first_lag} -> (slot_index, first_lag))
+      (fun (slot_index, first_lag) -> {slot_index; first_lag})
+      (obj2 (req "slot_index" int31) (req "first_lag" int31))
+
+  let first_attestation_lag_at_level_encoding =
+    let open Data_encoding in
+    conv
+      (fun {published_level; slot_lags} -> (published_level, slot_lags))
+      (fun (published_level, slot_lags) -> {published_level; slot_lags})
+      (obj2
+         (req "published_level" int32)
+         (req "slot_lags" (list first_attestation_lag_encoding)))
+
+  let first_attestation_lag_list_encoding =
+    Data_encoding.list first_attestation_lag_at_level_encoding
 end
