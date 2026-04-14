@@ -7750,6 +7750,649 @@ let test_crac_adapter_michelson_sol =
       ~error_msg:"Expected lastValue = %R but got %L") ;
   unit
 
+(* CRAC pinned adapter test: authorized EVM caller succeeds.
+ *
+ *  Workflow:
+ *  1. Deploy EVM contract, get its address.
+ *  2. Generate adapter pinned to that EVM contract via
+ *     `derive adapter from <target> for <evm_address>`.
+ *  3. Originate the pinned adapter.
+ *  4. Initialize the EVM contract with the adapter's KT1.
+ *  5. Call callGetValue() — full round-trip should complete.
+ *)
+let test_crac_pinned_adapter_authorized =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "pinned"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: pinned adapter accepts authorized EVM caller"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-pinned-ok" in
+
+  (* Step 1: Deploy the EVM caller first to know its address *)
+  Log.debug ~prefix "Deploy EVM callback caller (authorized)" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+  Log.info "Authorized EVM caller: %s" evm_caller ;
+
+  (* Step 2: Originate the target Michelson contract *)
+  Log.debug ~prefix "Originate callback-store" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_callback_store"]
+      ~init_storage_data:"42"
+      protocol
+  in
+
+  (* Step 3: Generate pinned adapter *)
+  Log.debug ~prefix "Generate pinned adapter for %s" evm_caller ;
+  let adapter_tz = Temp.file "pinned_adapter_ok.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_callback_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "for";
+        evm_caller;
+        "--output";
+        adapter_tz;
+      ]
+  in
+
+  (* Step 4: Originate the pinned adapter *)
+  Log.debug ~prefix "Originate pinned adapter" ;
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:(sf {|Pair "%s" None|} store_kt1)
+      ()
+  in
+
+  (* Step 5: Compute calldata and initialize EVM caller *)
+  let* packed_adapter_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  let adapter_bytes_hex =
+    let hex = packed_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+
+  (* Step 6: Call callGetValue() — should succeed (authorized caller) *)
+  Log.debug ~prefix "Authorized callGetValue() should succeed" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callGetValue()"
+      ~arguments:[]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  (* Step 7: Verify callback completed *)
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:"0x02" sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 1)
+      int
+      ~error_msg:
+        "Expected callbackCount = %R but got %L (authorized call should have \
+         completed)") ;
+  unit
+
+(* CRAC pinned adapter test: unauthorized EVM caller is rejected.
+ *
+ *  Workflow:
+ *  1. Deploy two EVM contracts A and B.
+ *  2. Generate adapter pinned to A only.
+ *  3. Originate the pinned adapter.
+ *  4. Initialize B (not A) with the adapter's KT1.
+ *  5. Call B's callGetValue() — should fail because SENDER at adapter
+ *     is B's alias, not A's.
+ *)
+let test_crac_pinned_adapter_unauthorized =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "pinned"; "security"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: pinned adapter rejects unauthorized EVM caller"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-pinned-bad" in
+
+  (* Step 1: Deploy two EVM callers, A (authorized) and B (attacker) *)
+  Log.debug ~prefix "Deploy EVM caller A (authorized)" ;
+  let* evm_caller_a =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+  Log.info "Authorized EVM caller A: %s" evm_caller_a ;
+
+  Log.debug ~prefix "Deploy EVM caller B (attacker)" ;
+  let* evm_caller_b =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+  Log.info "Unauthorized EVM caller B: %s" evm_caller_b ;
+
+  (* Step 2: Originate the target Michelson contract *)
+  Log.debug ~prefix "Originate callback-store" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_callback_store"]
+      ~init_storage_data:"42"
+      protocol
+  in
+
+  (* Step 3: Generate adapter pinned to A *)
+  Log.debug ~prefix "Generate pinned adapter for A only" ;
+  let adapter_tz = Temp.file "pinned_adapter_bad.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_callback_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "for";
+        evm_caller_a;
+        "--output";
+        adapter_tz;
+      ]
+  in
+  (* Seed the attack adapter with a distinctive [%pending] value.
+     If the pinned SENDER check is ever bypassed, B's forwarding
+     call would overwrite the slot with its own evm_callback (or
+     FAILWITH with "Callback already pending"); either way the
+     seeded marker would disappear. A plain [None] initial value
+     would make the post-attack check vacuous because any early
+     revert (EVM-side, gateway-side, or Michelson-side) leaves
+     [%pending = None] regardless of where the rejection actually
+     fired. *)
+  let seeded_evm_address = "0xfacefacefacefacefacefacefacefacefaceface" in
+  let seeded_evm_method = "spoofMarker(bytes)" in
+  let attack_init_storage =
+    sf
+      {|Pair "%s" (Some (Pair "%s" "%s"))|}
+      store_kt1
+      seeded_evm_address
+      seeded_evm_method
+  in
+  let* attack_adapter_hex, attack_adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:attack_init_storage
+      ()
+  in
+
+  (* Step 4: Initialize B (not A) with the attack-adapter address *)
+  let* packed_attack_adapter_no_ep =
+    Client.hash_data
+      ~data:(sf {|"%s"|} attack_adapter_kt1)
+      ~typ:"address"
+      client
+  in
+  let attack_adapter_bytes_hex =
+    let hex = packed_attack_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller_b
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[attack_adapter_kt1; attack_adapter_bytes_hex]
+      ()
+  in
+
+  (* Step 5: B calls callGetValue() — adapter rejects (SENDER != A's alias) *)
+  Log.debug ~prefix "Unauthorized B.callGetValue() should fail" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller_b
+      ~abi_signature:"callGetValue()"
+      ~arguments:[]
+      ~expected_status:false
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  (* Step 6: Verify B's callbackCount stayed 0 *)
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller_b ~pos:"0x02" sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 0)
+      int
+      ~error_msg:"Expected B.callbackCount = %R (call rejected) but got %L") ;
+
+  (* Step 6b: Verify the attack adapter's [%pending] is still the
+     seeded [Some] pair. If B's call had reached the forwarder body
+     (i.e. the pinned SENDER check missed), the seeded pending would
+     have been overwritten or the forwarder would have failed with
+     "Callback already pending" after touching the slot. Either
+     outcome changes the storage shape — a still-intact seed is the
+     proof that the pinned check fired first. *)
+  let* attack_adapter_storage =
+    get_storage ~sc_rollup_node attack_adapter_hex
+  in
+  let attack_pending_prim =
+    JSON.(attack_adapter_storage |-> "args" |=> 1 |-> "prim" |> as_string)
+  in
+  Check.(
+    (attack_pending_prim = "Some")
+      string
+      ~error_msg:
+        "Expected attack adapter pending = Some (seeded) after B's rejected \
+         call but got %L — the pinned SENDER check did not fire first") ;
+  let attack_pending_args =
+    JSON.(attack_adapter_storage |-> "args" |=> 1 |-> "args" |=> 0 |-> "args")
+  in
+  let attack_pending_evm_address =
+    JSON.(attack_pending_args |=> 0 |-> "string" |> as_string)
+  in
+  let attack_pending_evm_method =
+    JSON.(attack_pending_args |=> 1 |-> "string" |> as_string)
+  in
+  Check.(
+    (attack_pending_evm_address = seeded_evm_address)
+      string
+      ~error_msg:"Expected attack adapter pending.evm_address = %R but got %L") ;
+  Check.(
+    (attack_pending_evm_method = seeded_evm_method)
+      string
+      ~error_msg:"Expected attack adapter pending.evm_method = %R but got %L") ;
+
+  (* Step 7: Verify A can still successfully use the adapter. We
+     re-originate a second pinned adapter with [%pending = None] for
+     the authorized leg, since the attack adapter's seeded pending
+     would make the forwarder refuse re-entry. *)
+  Log.debug ~prefix "Originate a second pinned adapter for A's legit round-trip" ;
+  let legit_init_storage = sf {|Pair "%s" None|} store_kt1 in
+  let* _legit_adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:legit_init_storage
+      ()
+  in
+  let* packed_adapter_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  let adapter_bytes_hex =
+    let hex = packed_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+  Log.debug ~prefix "Authorized A.callGetValue() should still work" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller_a
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller_a
+      ~abi_signature:"callGetValue()"
+      ~arguments:[]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  let*@ count_raw_a =
+    Rpc.get_storage_at ~address:evm_caller_a ~pos:"0x02" sequencer
+  in
+  Check.(
+    (int_of_string count_raw_a = 1)
+      int
+      ~error_msg:
+        "Expected A.callbackCount = %R (authorized call should succeed) but \
+         got %L") ;
+  unit
+
+(* CRAC pinned adapter test: checksummed EVM address input.
+
+   Demonstrates B1: the deriver BLAKE2b-hashes the [evm_caller]
+   argument verbatim, while the kernel lowercases before hashing.
+   Feeding the deriver a checksummed (mixed-case) address produces a
+   pinned adapter whose baked-in alias does not match the kernel's
+   computed alias for the same contract, so the legitimate EVM
+   caller is rejected at forwarding time.
+
+   Expected (correct) behaviour: the adapter accepts the caller,
+   i.e. [callbackCount == 1]. Currently fails because of B1. *)
+let test_crac_pinned_adapter_checksummed_evm_caller =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "pinned"; "security"; "checksum"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: pinned adapter accepts checksummed evm_caller argument"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-pinned-checksum" in
+
+  (* Step 1: Deploy the EVM caller, get its lowercase address. *)
+  Log.debug ~prefix "Deploy EVM callback caller" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+  Log.info "EVM caller (lowercase): %s" evm_caller ;
+
+  (* Step 2: Build a checksummed variant of the same address. We
+     uppercase every hex digit after the "0x" prefix; this is not
+     strict EIP-55 but it is the shape a user or wallet would
+     typically paste. The kernel lowercases before hashing, so the
+     address still refers to the same contract at runtime. *)
+  let evm_caller_checksummed =
+    "0x"
+    ^ String.uppercase_ascii
+        (String.sub evm_caller 2 (String.length evm_caller - 2))
+  in
+  Log.info "EVM caller (checksummed): %s" evm_caller_checksummed ;
+
+  (* Step 3: Originate the target Michelson contract. *)
+  Log.debug ~prefix "Originate callback-store" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_callback_store"]
+      ~init_storage_data:"42"
+      protocol
+  in
+
+  (* Step 4: Generate a pinned adapter using the CHECKSUMMED address. *)
+  Log.debug
+    ~prefix
+    "Generate pinned adapter for %s (checksummed)"
+    evm_caller_checksummed ;
+  let adapter_tz = Temp.file "pinned_adapter_checksum.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_callback_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "for";
+        evm_caller_checksummed;
+        "--output";
+        adapter_tz;
+      ]
+  in
+
+  (* Step 5: Originate the pinned adapter. *)
+  Log.debug ~prefix "Originate pinned adapter" ;
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:(sf {|Pair "%s" None|} store_kt1)
+      ()
+  in
+
+  (* Step 6: Initialize the EVM caller with the adapter's KT1. *)
+  let* packed_adapter_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  let adapter_bytes_hex =
+    let hex = packed_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+
+  (* Step 7: callGetValue() from the legitimate caller. Since the
+     deployed contract's runtime SENDER alias is the lowercase
+     BLAKE2b-160, but the adapter baked in the uppercase BLAKE2b-160,
+     the pinned SENDER check rejects the call. Once B1 is fixed, the
+     deriver will lowercase the argument before hashing and the two
+     aliases will match again. *)
+  Log.debug ~prefix "callGetValue() should succeed once B1 is fixed" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callGetValue()"
+      ~arguments:[]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:"0x02" sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 1)
+      int
+      ~error_msg:
+        "Expected callbackCount = %R but got %L. The deriver hashed the \
+         checksummed address directly; the kernel hashed the lowercase form, \
+         so the pinned adapter rejected the legitimate EVM caller (B1).") ;
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -7833,4 +8476,7 @@ let () =
   test_crac_adapter_multi_type [Alpha] ;
   test_crac_adapter_edge_zero [Alpha] ;
   test_crac_adapter_edge_large [Alpha] ;
-  test_crac_adapter_michelson_sol [Alpha]
+  test_crac_adapter_michelson_sol [Alpha] ;
+  test_crac_pinned_adapter_authorized [Alpha] ;
+  test_crac_pinned_adapter_unauthorized [Alpha] ;
+  test_crac_pinned_adapter_checksummed_evm_caller [Alpha]

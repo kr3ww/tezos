@@ -4064,6 +4064,38 @@ let derive_adapter_command =
       let*! () = write_or_print_adapter ~output result in
       return_unit)
 
+let derive_adapter_for_evm_caller_command =
+  let open Tezos_clic in
+  command
+    ~group:Groups.derive
+    ~desc:
+      "Generate a Michelson CRAC adapter contract pinned to a specific EVM \
+       caller. The adapter restricts forwarding calls to the authorized EVM \
+       contract by checking SENDER against its Michelson alias."
+    (args2 derive_endpoint_arg derive_output_arg)
+    (prefixes ["experimental"; "derive"; "adapter"; "from"]
+    @@ param
+         ~name:"target"
+         ~desc:"A .tz file path or a KT1 address."
+         Params.string
+    @@ prefix "for"
+    @@ param
+         ~name:"evm_caller"
+         ~desc:"The EVM address (0x...) authorized to call the adapter."
+         Params.string
+    @@ stop)
+    (fun (endpoint, output) target evm_caller () ->
+      let open Lwt_result_syntax in
+      let* result =
+        Evm_node_lib_dev.Derive_adapter.generate
+          ~endpoint
+          ~target
+          ~evm_caller
+          ()
+      in
+      let*! () = write_or_print_adapter ~output result in
+      return_unit)
+
 (* List of commands not ready to be used by our end-users *)
 let in_development_commands = []
 
@@ -4109,6 +4141,7 @@ let commands =
     shell_ls_command;
     shell_tree_command;
     derive_adapter_command;
+    derive_adapter_for_evm_caller_command;
   ]
 
 let global_options = Tezos_clic.no_options
