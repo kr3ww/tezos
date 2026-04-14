@@ -305,9 +305,13 @@ let command =
           ~evm_node_endpoint:(Rpc (Network.endpoint network))
           ~tick_interval:0.1
       in
+      let cctxt =
+        Floodgate_lib.Floodgate.make_tezos_cctxt (Network.endpoint network)
+      in
       let* infos =
         Floodgate_lib.Network_info.fetch
           ~chain_family:Evm_node_lib_dev_encoding.L2_types.EVM
+          ~cctxt
           ~rpc_endpoint:(Network.endpoint network)
           ~base_fee_factor:1.
           ()

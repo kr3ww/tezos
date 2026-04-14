@@ -393,9 +393,11 @@ let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
   (* Compile contracts *)
   Log.info "Deploying UniswapV2 contracts" ;
   let endpoint = Evm_node.endpoint rpc_node |> Uri.of_string in
+  let cctxt = Floodgate.make_tezos_cctxt endpoint in
   let*? infos =
     Network_info.fetch
       ~chain_family:L2_types.EVM
+      ~cctxt
       ~rpc_endpoint:endpoint
       ~base_fee_factor:1000.
       ()
@@ -418,8 +420,11 @@ let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
   let* () = Floodgate_events.is_ready infos.chain_id infos.base_fee_per_gas in
   let follower =
     Floodgate.start_blueprint_follower
+      ~cctxt
+      ~chain_family:L2_types.EVM
       ~relay_endpoint:endpoint
       ~rpc_endpoint:endpoint
+      ~max_lifespan_s
       ()
   in
   let tx_queue =

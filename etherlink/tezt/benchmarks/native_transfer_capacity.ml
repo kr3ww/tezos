@@ -90,9 +90,11 @@ let init_dual_sandbox ~tez_bootstrap_accounts ~eth_bootstrap_accounts =
 let start_evm_pipeline ~sequencer ~accounts =
   let* floodgate_accounts = floodgate_accounts sequencer accounts in
   let endpoint = Evm_node.endpoint sequencer |> Uri.of_string in
+  let cctxt = Floodgate.make_tezos_cctxt endpoint in
   let*? infos =
     Network_info.fetch
       ~chain_family:L2_types.EVM
+      ~cctxt
       ~rpc_endpoint:endpoint
       ~base_fee_factor:100.
       ()
@@ -115,8 +117,11 @@ let start_evm_pipeline ~sequencer ~accounts =
   let* () = Floodgate_events.is_ready infos.chain_id infos.base_fee_per_gas in
   let follower =
     Floodgate.start_blueprint_follower
+      ~chain_family:L2_types.EVM
+      ~cctxt
       ~relay_endpoint:endpoint
       ~rpc_endpoint:endpoint
+      ~max_lifespan_s
       ()
   in
   let tx_queue_beacon =
