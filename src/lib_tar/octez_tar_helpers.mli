@@ -106,14 +106,15 @@ val find_files_with_common_path : i -> pattern:string -> file list Lwt.t
 
 (** [load_file tar file] loads the [file] from the [tar] and returns
     it as bytes.
-    Warning, this function loads the whole data in
-    memory. *)
+    Warning, this function loads the whole data in memory, including
+    arbitrarily large files. *)
 val load_file : i -> file -> string Lwt.t
 
 (** [load_from_filename tar ~filename] loads the file with the name
     [filename] from the given [tar] and returns it as
     bytes.
-    Warning, this function loads the whole data in memory *)
+    Warning, this function loads the whole data in memory, including
+    arbitrarily large files. *)
 val load_from_filename : i -> filename:string -> string option Lwt.t
 
 (** [copy_to_file tar file ~dst ~buffer_size] copies the [file] from the [tar]
