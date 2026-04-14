@@ -6196,6 +6196,356 @@ let test_crac_adapter_clear_pending =
   Log.debug ~prefix "Second call succeeded -- adapter is not locked" ;
   unit
 
+(** CRAC adapter adversarial test: callback sender validation.
+ *
+ *  An attacker contract tries to directly invoke the adapter's callback
+ *  entrypoint with spoofed data.  The adapter must reject the call
+ *  because SENDER != target.
+ *
+ *  1. Originate target, adapter, and attacker contracts.
+ *  2. Attacker calls adapter's callback entrypoint with fake data.
+ *  3. Verify the call is rejected (adapter not corrupted).
+ *  4. A legitimate round-trip still succeeds.
+ *)
+let test_crac_adapter_callback_sender_check =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "security"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: adapter rejects unauthorized callback sender"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-security" in
+
+  (* Step 1: Originate target and adapter *)
+  Log.debug ~prefix "Originate callback-store contract" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_callback_store"]
+      ~init_storage_data:"42"
+      protocol
+  in
+  Log.debug ~prefix "Generate and originate adapter" ;
+  let adapter_tz = Temp.file "adapter_security.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_callback_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "--output";
+        adapter_tz;
+      ]
+  in
+  (* Seed the adapter with a distinctive [%pending] value. If the
+     attacker succeeds at spoofing the callback, the adapter body
+     will consume this slot (setting it to None) and we will see a
+     visible state change. A plain [None] initial value would make
+     the post-attack assertion vacuous, since [None] is also what
+     we would observe if the attacker's transaction silently failed
+     to reach the adapter. *)
+  let seeded_evm_address = "0xfacefacefacefacefacefacefacefacefaceface" in
+  let seeded_evm_method = "spoofMarker(bytes)" in
+  let init_storage =
+    sf
+      {|Pair "%s" (Some (Pair "%s" "%s"))|}
+      store_kt1
+      seeded_evm_address
+      seeded_evm_method
+  in
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:init_storage
+      ()
+  in
+
+  (* Step 2: Originate attacker contract *)
+  Log.debug ~prefix "Originate attacker contract" ;
+  let* _attacker_hex, attacker_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_callback_attacker"]
+      ~init_storage_data:"Unit"
+      protocol
+  in
+
+  (* Step 3: Attacker calls adapter's callback with fake data.
+     The attacker contract sends a spoofed nat to the adapter's
+     %get_value_callback entrypoint.  Since SENDER will be the
+     attacker (not the target), the adapter must reject it. *)
+  Log.debug ~prefix "Attacker tries to spoof callback" ;
+  let attacker_arg = sf {|Pair "%s" 999|} adapter_kt1 in
+  let* () =
+    call_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~dest:attacker_kt1
+      ~arg_data:attacker_arg
+      ()
+  in
+
+  (* Step 3b: Verify the adapter's storage was NOT corrupted.
+     [%pending] should still carry the seeded (fake) evm_callback:
+     if the attacker had bypassed the SENDER check, its body would
+     have consumed the slot (resetting it to None) on its way to
+     the gateway. Anything other than the exact seeded pair signals
+     the guard failed. *)
+  Log.debug ~prefix "Verify adapter pending is still the seeded Some" ;
+  let* adapter_storage = get_storage ~sc_rollup_node _adapter_hex in
+  let pending_prim =
+    JSON.(adapter_storage |-> "args" |=> 1 |-> "prim" |> as_string)
+  in
+  Check.(
+    (pending_prim = "Some")
+      string
+      ~error_msg:
+        "Expected adapter pending to remain Some (seeded) after attack, got %L \
+         — the SENDER check did not reject the spoof") ;
+  let pending_args =
+    JSON.(adapter_storage |-> "args" |=> 1 |-> "args" |=> 0 |-> "args")
+  in
+  let pending_evm_address =
+    JSON.(pending_args |=> 0 |-> "string" |> as_string)
+  in
+  let pending_evm_method =
+    JSON.(pending_args |=> 1 |-> "string" |> as_string)
+  in
+  Check.(
+    (pending_evm_address = seeded_evm_address)
+      string
+      ~error_msg:"Expected pending.evm_address = %R but got %L") ;
+  Check.(
+    (pending_evm_method = seeded_evm_method)
+      string
+      ~error_msg:"Expected pending.evm_method = %R but got %L") ;
+
+  (* Step 4: Deploy EVM caller and do a legitimate call.
+     We originate a *second* adapter with pending = None for this
+     leg since the attack adapter's pending slot is deliberately
+     seeded to Some and the forwarder refuses re-entry. *)
+  Log.debug ~prefix "Originate a second adapter for the legitimate round-trip" ;
+  let legit_init_storage = sf {|Pair "%s" None|} store_kt1 in
+  let* _legit_adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:legit_init_storage
+      ()
+  in
+  Log.debug ~prefix "Deploy EVM caller for legitimate round-trip" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+  let* packed_adapter_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  let adapter_bytes_hex =
+    let hex = packed_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+  Log.debug ~prefix "Legitimate callGetValue()" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callGetValue()"
+      ~arguments:[]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  (* Step 5: Verify the legitimate call succeeded *)
+  Log.debug ~prefix "Verify legitimate callback succeeded" ;
+  let callback_count_slot = "0x02" in
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:callback_count_slot sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 1)
+      int
+      ~error_msg:"Expected callbackCount = %R after legitimate call but got %L") ;
+  Log.debug
+    ~prefix
+    "Adapter correctly rejected attacker and accepted legitimate callback" ;
+  unit
+
+(* CRAC adapter EVM-side sender validation test.
+
+   Deploys the callback caller, initializes it with a valid adapter
+   address, then directly calls callbackReceived(bytes) from an EOA.
+   The call should revert because msg.sender (the EOA) does not match
+   the adapter's EVM alias. *)
+let test_crac_adapter_evm_callback_sender_check =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "security"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: adapter EVM-side rejects unauthorized callback sender"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun ({sequencer; _} : Setup.sequencer_setup) _protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let ref_nonce = ref 0 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let prefix = "CRAC-evm-auth" in
+
+  (* Deploy the callback caller *)
+  Log.debug ~prefix "Deploy EVM callback caller" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+
+  (* Initialize with a fake adapter KT1 address — just need a valid
+     string so _adapterAlias() computes a deterministic address. *)
+  Log.debug ~prefix "Initialize with fake adapter address" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:["KT1FakeAdapterAddress000000000000000"; "0x"]
+      ()
+  in
+
+  (* Directly call callbackReceived(bytes) from the EOA.
+     msg.sender will be the EOA address, which does NOT match
+     the adapter alias. Should revert with UnauthorizedCallback. *)
+  Log.debug ~prefix "EOA calls callbackReceived — should revert" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callbackReceived(bytes)"
+      ~arguments:["0x05002a"]
+      ~expected_status:false
+      ()
+  in
+
+  (* Verify callbackCount is still 0 — the unauthorized call was rejected *)
+  Log.debug ~prefix "Verify callbackCount = 0" ;
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:"0x02" sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 0)
+      int
+      ~error_msg:
+        "Expected callbackCount = %R (unauthorized call rejected) but got %L") ;
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -6270,4 +6620,6 @@ let () =
   test_crac_debug_trace_normal_tx_in_crac_block [Alpha] ;
   test_crac_adapter_deriver [Alpha] ;
   test_crac_adapter_callback [Alpha] ;
-  test_crac_adapter_clear_pending [Alpha]
+  test_crac_adapter_clear_pending [Alpha] ;
+  test_crac_adapter_callback_sender_check [Alpha] ;
+  test_crac_adapter_evm_callback_sender_check [Alpha]
