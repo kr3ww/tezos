@@ -8207,6 +8207,192 @@ let test_crac_pinned_adapter_unauthorized =
          got %L") ;
   unit
 
+(* CRAC pinned adapter test: checksummed EVM address input.
+
+   Demonstrates B1: the deriver BLAKE2b-hashes the [evm_caller]
+   argument verbatim, while the kernel lowercases before hashing.
+   Feeding the deriver a checksummed (mixed-case) address produces a
+   pinned adapter whose baked-in alias does not match the kernel's
+   computed alias for the same contract, so the legitimate EVM
+   caller is rejected at forwarding time.
+
+   Expected (correct) behaviour: the adapter accepts the caller,
+   i.e. [callbackCount == 1]. Currently fails because of B1. *)
+let test_crac_pinned_adapter_checksummed_evm_caller =
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag [Tezos]
+    @ ["crac"; "adapter"; "pinned"; "security"; "checksum"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: pinned adapter accepts checksummed evm_caller argument"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-pinned-checksum" in
+
+  (* Step 1: Deploy the EVM caller, get its lowercase address. *)
+  Log.debug ~prefix "Deploy EVM callback caller" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+  Log.info "EVM caller (lowercase): %s" evm_caller ;
+
+  (* Step 2: Build a checksummed variant of the same address. We
+     uppercase every hex digit after the "0x" prefix; this is not
+     strict EIP-55 but it is the shape a user or wallet would
+     typically paste. The kernel lowercases before hashing, so the
+     address still refers to the same contract at runtime. *)
+  let evm_caller_checksummed =
+    "0x"
+    ^ String.uppercase_ascii
+        (String.sub evm_caller 2 (String.length evm_caller - 2))
+  in
+  Log.info "EVM caller (checksummed): %s" evm_caller_checksummed ;
+
+  (* Step 3: Originate the target Michelson contract. *)
+  Log.debug ~prefix "Originate callback-store" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_callback_store"]
+      ~init_storage_data:"42"
+      protocol
+  in
+
+  (* Step 4: Generate a pinned adapter using the CHECKSUMMED address. *)
+  Log.debug
+    ~prefix
+    "Generate pinned adapter for %s (checksummed)"
+    evm_caller_checksummed ;
+  let adapter_tz = Temp.file "pinned_adapter_checksum.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_callback_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "for";
+        evm_caller_checksummed;
+        "--output";
+        adapter_tz;
+      ]
+  in
+
+  (* Step 5: Originate the pinned adapter. *)
+  Log.debug ~prefix "Originate pinned adapter" ;
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:(sf {|Pair "%s" None|} store_kt1)
+      ()
+  in
+
+  (* Step 6: Initialize the EVM caller with the adapter's KT1. *)
+  let* packed_adapter_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  let adapter_bytes_hex =
+    let hex = packed_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+
+  (* Step 7: callGetValue() from the legitimate caller. Since the
+     deployed contract's runtime SENDER alias is the lowercase
+     BLAKE2b-160, but the adapter baked in the uppercase BLAKE2b-160,
+     the pinned SENDER check rejects the call. Once B1 is fixed, the
+     deriver will lowercase the argument before hashing and the two
+     aliases will match again. *)
+  Log.debug ~prefix "callGetValue() should succeed once B1 is fixed" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callGetValue()"
+      ~arguments:[]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:"0x02" sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 1)
+      int
+      ~error_msg:
+        "Expected callbackCount = %R but got %L. The deriver hashed the \
+         checksummed address directly; the kernel hashed the lowercase form, \
+         so the pinned adapter rejected the legitimate EVM caller (B1).") ;
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -8292,4 +8478,5 @@ let () =
   test_crac_adapter_edge_large [Alpha] ;
   test_crac_adapter_michelson_sol [Alpha] ;
   test_crac_pinned_adapter_authorized [Alpha] ;
-  test_crac_pinned_adapter_unauthorized [Alpha]
+  test_crac_pinned_adapter_unauthorized [Alpha] ;
+  test_crac_pinned_adapter_checksummed_evm_caller [Alpha]
