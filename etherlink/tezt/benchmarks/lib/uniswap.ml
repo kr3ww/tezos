@@ -15,7 +15,7 @@ type env = {
   rpc_node : Evm_node.t;
   infos : Network_info.t;
   gas_limit : Z.t;
-  accounts : Floodgate_lib.Account.t Array.t;
+  accounts : L2_types.evm_chain_family Floodgate_lib.Account.t Array.t;
   wxtz_addr : string;
   gld_tokens : string list;
   factory_addr : string;
@@ -356,7 +356,7 @@ let create_pairs env ~sender =
       Log.info "Creating pairs" ;
       Lwt_list.iter_s (create_pair env ~sender) (pairs env)
 
-let deploy_gld_token infos ~sequencer ~rpc_node ~sender i =
+let deploy_gld_token ~chain_family infos ~sequencer ~rpc_node ~sender i =
   Log.report "Deploying GLD%d" i ;
   let gldbin = Contracts.UniswapV2.GLDToken.json () |> bin_of_json_contract in
   let bin =
@@ -366,11 +366,12 @@ let deploy_gld_token infos ~sequencer ~rpc_node ~sender i =
         (`array [`string (sf "Gold%d" i); `string (sf "GLD%d" i)])
   in
   wait_for_application sequencer @@ fun () ->
-  deploy_contract ~rpc_node infos ~sequencer sender (`Custom bin)
+  deploy_contract ~chain_family ~rpc_node infos ~sequencer sender (`Custom bin)
 
-let deploy_gld_tokens infos ~sequencer ~rpc_node ~sender nb =
+let deploy_gld_tokens ~chain_family infos ~sequencer ~rpc_node ~sender nb =
   Lwt_list.map_s
-    (fun i -> deploy_gld_token infos ~sequencer ~rpc_node ~sender (i + 1))
+    (fun i ->
+      deploy_gld_token ~chain_family infos ~sequencer ~rpc_node ~sender (i + 1))
     (List.init nb Fun.id)
 
 let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
@@ -390,11 +391,18 @@ let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
   in
   let* accounts = floodgate_accounts sequencer accounts in
   let sender = accounts.(0) in
+  let chain_family = L2_types.EVM in
   (* Compile contracts *)
   Log.info "Deploying UniswapV2 contracts" ;
   let endpoint = Evm_node.endpoint rpc_node |> Uri.of_string in
+  let cctxt = Floodgate.make_tezos_cctxt endpoint in
   let*? infos =
-    Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:1000.
+    Network_info.fetch
+      ~chain_family
+      ~cctxt
+      ~rpc_endpoint:endpoint
+      ~base_fee_factor:1000.
+      ()
   in
   let max_size = 999_999 in
   let tx_per_addr_limit = Int64.max_int in
@@ -414,8 +422,11 @@ let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
   let* () = Floodgate_events.is_ready infos.chain_id infos.base_fee_per_gas in
   let follower =
     Floodgate.start_blueprint_follower
+      ~cctxt
+      ~chain_family
       ~relay_endpoint:endpoint
       ~rpc_endpoint:endpoint
+      ~max_lifespan_s
       ()
   in
   let tx_queue =
@@ -424,11 +435,13 @@ let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
       ~tick_interval:0.25
   in
   Log.report "Deploying WXTZ" ;
-  let* wxtz_addr = deploy_contract ~rpc_node infos ~sequencer sender `ERC20 in
+  let* wxtz_addr =
+    deploy_contract ~chain_family ~rpc_node infos ~sequencer sender `ERC20
+  in
   Log.info "  WXTZ: %s" wxtz_addr ;
 
   let* gld_tokens =
-    deploy_gld_tokens infos ~sequencer ~rpc_node ~sender nb_tokens
+    deploy_gld_tokens ~chain_family infos ~sequencer ~rpc_node ~sender nb_tokens
   in
 
   Log.report "Deploying UniswapV2 contracts" ;
@@ -439,7 +452,13 @@ let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
   let bin = Contracts.UniswapV2.Factory.json () |> bin_of_json_contract in
   let bin = bin ^ encode_address (Account.address fee_recv :> string) in
   let* factory_addr =
-    deploy_contract ~rpc_node infos ~sequencer sender (`Custom bin)
+    deploy_contract
+      ~chain_family
+      ~rpc_node
+      infos
+      ~sequencer
+      sender
+      (`Custom bin)
   in
   Log.info "    UniswapV2Factory address: %s" factory_addr ;
   Log.report "- Deploying UniswapV2Router02" ;
@@ -450,7 +469,13 @@ let setup ~accounts ~nb_tokens ~nb_hops ~sequencer ~rpc_node =
       [bin; encode_address factory_addr; encode_address wxtz_addr]
   in
   let* router_addr =
-    deploy_contract ~rpc_node infos ~sequencer sender (`Custom bin)
+    deploy_contract
+      ~chain_family
+      ~rpc_node
+      infos
+      ~sequencer
+      sender
+      (`Custom bin)
   in
   Log.info "    UniswapV2Router02 address: %s" router_addr ;
 

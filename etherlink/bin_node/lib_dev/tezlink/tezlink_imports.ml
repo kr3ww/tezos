@@ -27,6 +27,8 @@ module Imported_protocol_plugin = TALLiN_plugin
 module Imported_protocol_parameters = TALLiN_parameter
 module Imported_env = TALLiN_env
 module Imported_context = TALLiN_context
+module Imported_client = Tezos_client_024_PtTALLiN
+module Alpha_context = Imported_protocol.Alpha_context
 
 (* This is code only intended for testing. So this import is
    to be used sparingly, for temporary code. We import it to implement a

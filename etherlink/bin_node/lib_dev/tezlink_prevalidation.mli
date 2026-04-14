@@ -122,3 +122,14 @@ val validate_for_blueprint :
   Validation_types.validation_state ->
   Tezos_types.Operation.t ->
   (Validation_types.validation_state, string) result tzresult Lwt.t
+
+module Parsing : sig
+  val parse_batch :
+    mock:bool ->
+    error_clue:Operation_hash.t ->
+    Tezlink_imports.Alpha_context.packed_contents trace ->
+    (int * Tezos_types.Tez.t * Z.t, error trace) result Lwt.t
+
+  val parse_for_queue :
+    ?mock:bool -> bytes -> (Tezos_types.Operation.t, error trace) result Lwt.t
+end

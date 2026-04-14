@@ -401,6 +401,7 @@ let floodgate_lib =
         evm_node_config |> open_;
         octez_workers;
         octez_telemetry;
+        octez_client_base_unix |> open_;
       ]
 
 let _octez_evm_node_tests =

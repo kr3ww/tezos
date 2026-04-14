@@ -30,6 +30,9 @@ val convert_using_serialization :
   'b ->
   'a tzresult
 
+(** Converts a chain_id from the protocol to its L2 counterpart. *)
+val l2_chain_id_from_protocol_chain_id : Chain_id.t -> L2_types.chain_id
+
 (** Imports the type Contract.t from Alpha_context. Not everything is imported
     from Alpha_context.Contract as most of it require a context, which we
     can't provide.

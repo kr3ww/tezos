@@ -203,10 +203,20 @@ impl Encodable for TezlinkContent {
         match &self {
             Self::Tezos(tez) => {
                 stream.append(&TEZOS_OP_TAG);
-                // We don't want the kernel to panic if there's an error
-                // and we can't print a log as we don't have access to
-                // the host. So we just ignore the result.
-                let _ = tez.rlp_append(stream);
+                // Serialize the operation to bytes first.  If encoding
+                // fails (should not happen for well-formed operations),
+                // fall back to empty bytes so the RLP list structure
+                // remains valid — the previous code silently ignored
+                // the error, leaving the RLP stream with a missing
+                // second item and causing corruption on decode.
+                match tez.to_bytes() {
+                    Ok(bytes) => {
+                        stream.append(&bytes);
+                    }
+                    Err(_) => {
+                        stream.append_empty_data();
+                    }
+                }
             }
             Self::Deposit(dep) => {
                 stream.append(&DEPOSIT_OP_TAG);
@@ -292,7 +302,12 @@ impl TransactionTrait for TezlinkOperation {
     }
 
     fn data_size(&self) -> u64 {
-        0
+        match &self.content {
+            TezlinkContent::Tezos(op) => {
+                op.to_bytes().map(|b| b.len() as u64).unwrap_or(0)
+            }
+            TezlinkContent::Deposit(_) => 0,
+        }
     }
 }
 
@@ -670,7 +685,28 @@ impl ChainConfigTrait for EvmChainConfig {
                     )?,
                 ))
             }
-            TezosXTransaction::Tezos(_operation) => Ok(true),
+            TezosXTransaction::Tezos(operation) => {
+                match &operation.content {
+                    TezlinkContent::Tezos(op) => {
+                        let total_gas_limit: u64 = op
+                            .content
+                            .iter()
+                            .filter_map(|c| c.gas_limit().ok())
+                            .filter_map(|gl| gl.0.to_u64())
+                            .sum();
+                        let multiplier =
+                            self.michelson_to_evm_gas_multiplier(block_constants);
+                        let evm_gas = total_gas_limit.saturating_mul(multiplier);
+                        Ok(crate::block::can_fit_in_reboot(
+                            &self.limits,
+                            executed_gas,
+                            evm_gas,
+                        ))
+                    }
+                    // Deposits are lightweight, always fit
+                    TezlinkContent::Deposit(_) => Ok(true),
+                }
+            }
         }
     }
 
@@ -1197,10 +1233,27 @@ impl ChainConfigTrait for MichelsonChainConfig {
 
     fn can_fit_in_reboot(
         &self,
-        _executed_gas: U256,
-        _tx: &TezosXTransaction,
-        _block_constants: &Self::BlockConstants,
+        executed_gas: U256,
+        tx: &TezosXTransaction,
+        block_constants: &Self::BlockConstants,
     ) -> anyhow::Result<bool> {
+        if let TezosXTransaction::Tezos(operation) = tx {
+            if let TezlinkContent::Tezos(op) = &operation.content {
+                let total_gas_limit: u64 = op
+                    .content
+                    .iter()
+                    .filter_map(|c| c.gas_limit().ok())
+                    .filter_map(|gl| gl.0.to_u64())
+                    .sum();
+                let multiplier = self.michelson_to_evm_gas_multiplier(block_constants);
+                let evm_gas = total_gas_limit.saturating_mul(multiplier);
+                // Use the same headroom ratio as the EVM config (61/60).
+                let max_gas =
+                    U256::from(MAXIMUM_GAS_LIMIT) * U256::from(61) / U256::from(60);
+                let capped = u64::min(evm_gas, MAXIMUM_GAS_LIMIT);
+                return Ok(executed_gas + U256::from(capped) <= max_gas);
+            }
+        }
         Ok(true)
     }
 

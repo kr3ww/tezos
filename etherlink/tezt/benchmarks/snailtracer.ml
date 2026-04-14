@@ -19,7 +19,7 @@ type env = {
   rpc_node : Evm_node.t;
   infos : Network_info.t;
   gas_limit : Z.t;
-  accounts : Floodgate_lib.Account.t Array.t;
+  accounts : L2_types.evm_chain_family Floodgate_lib.Account.t Array.t;
   contract : string;
   width : int;
   height : int;
@@ -240,8 +240,14 @@ let test_snailtracer () =
   let* accounts = floodgate_accounts sequencer accounts in
   let rpc_node = sequencer in
   let endpoint = Evm_node.endpoint rpc_node |> Uri.of_string in
+  let cctxt = Floodgate.make_tezos_cctxt endpoint in
   let*? infos =
-    Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:1000.
+    Network_info.fetch
+      ~chain_family:L2_types.EVM
+      ~cctxt
+      ~rpc_endpoint:endpoint
+      ~base_fee_factor:1000.
+      ()
   in
   let max_size = 999_999 in
   let tx_per_addr_limit = Int64.of_int 999_999 in
@@ -261,8 +267,11 @@ let test_snailtracer () =
   let* () = Floodgate_events.is_ready infos.chain_id infos.base_fee_per_gas in
   let follower =
     Floodgate.start_blueprint_follower
+      ~chain_family:L2_types.EVM
+      ~cctxt
       ~relay_endpoint:endpoint
       ~rpc_endpoint:endpoint
+      ~max_lifespan_s
       ()
   in
   let tx_queue =
@@ -346,8 +355,14 @@ let test_full_image_raytracing () =
   let* sender = floodgate_account sequencer sender in
   let rpc_node = sequencer in
   let endpoint = Evm_node.endpoint rpc_node |> Uri.of_string in
+  let cctxt = Floodgate.make_tezos_cctxt endpoint in
   let*? infos =
-    Network_info.fetch ~rpc_endpoint:endpoint ~base_fee_factor:1000.
+    Network_info.fetch
+      ~chain_family:L2_types.EVM
+      ~cctxt
+      ~rpc_endpoint:endpoint
+      ~base_fee_factor:1000.
+      ()
   in
   let max_size = 999_999 in
   let tx_per_addr_limit = Int64.of_int 999_999 in
@@ -367,8 +382,11 @@ let test_full_image_raytracing () =
   let* () = Floodgate_events.is_ready infos.chain_id infos.base_fee_per_gas in
   let follower =
     Floodgate.start_blueprint_follower
+      ~chain_family:L2_types.EVM
+      ~cctxt
       ~relay_endpoint:endpoint
       ~rpc_endpoint:endpoint
+      ~max_lifespan_s
       ()
   in
   let tx_queue =

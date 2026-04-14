@@ -13,6 +13,7 @@ depends: [
   "octez-libs"
   "efunc_core"
   "octez-evm-node-libs" { = version }
+  "octez-shell-libs"
   "bls12-381"
 ]
 build: [
