@@ -523,6 +523,23 @@ let crac_http_call =
     ~label:"crac_http_call"
     ~contract:"CracHttpCall"
 
+(* Contracts that import Michelson.sol need it as an extra source. *)
+let michelson_sol_source =
+  [("Michelson.sol", solidity_contracts_path ^ "/Michelson.sol")]
+
+let crac_adapter_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_adapter_caller.sol")
+    ~label:"crac_adapter_caller"
+    ~contract:"CracAdapterCaller"
+
+let crac_callback_caller =
+  compile_contract
+    ~extra_sources:michelson_sol_source
+    ~source:(solidity_contracts_path ^ "/crac_callback_caller.sol")
+    ~label:"crac_callback_caller"
+    ~contract:"CracCallbackCaller"
+
 module Precompile = struct
   let xtz_bridge = "0xff00000000000000000000000000000000000001"
 

@@ -134,7 +134,8 @@ module TezContract = struct
    *  KT1 address of the new contract. *)
   let originate_contract_via_delayed_inbox ~sc_rollup_address ~sc_rollup_node
       ~client ~l1_contracts ~sequencer ~source ~counter ~script_name
-      ~init_storage_data ?(init_balance = 0) protocol =
+      ~init_storage_data ?(init_balance = 0) ?(gas_limit = 10_000)
+      ?(storage_limit = 1_000) protocol =
     let* contracts_before =
       Delayed_inbox.subkeys
         tezosx_michelson_contracts_index
@@ -152,8 +153,70 @@ module TezContract = struct
             make
               ~fee:1000
               ~counter
-              ~gas_limit:10000
-              ~storage_limit:1000
+              ~gas_limit
+              ~storage_limit
+              ~source
+              (origination ~code ~init_storage ~init_balance ());
+          ])
+        client
+    in
+    let* () =
+      send_op_to_delayed_inbox_and_wait
+        ~sc_rollup_address
+        ~sc_rollup_node
+        ~client
+        ~l1_contracts
+        ~sequencer
+        origination_op
+    in
+    let* contracts_after =
+      Delayed_inbox.subkeys
+        tezosx_michelson_contracts_index
+        (Sc_rollup_node sc_rollup_node)
+    in
+    let new_contracts =
+      List.filter (fun c -> not (List.mem c contracts_before)) contracts_after
+    in
+    Check.(
+      (List.length new_contracts = 1)
+        int
+        ~error_msg:"Expected %R new contract but got %L") ;
+    let contract_hex = List.hd new_contracts in
+    let kt1_address = decode_contract_address contract_hex in
+    Log.info "Originated contract: %s" kt1_address ;
+    return (contract_hex, kt1_address)
+
+  (* CRAC adapters grow with the number of entrypoints/callbacks on the
+     target. The generated Michelson for a multi-entrypoint target
+     already blows past the fixture-scale [gas_limit:10_000] /
+     [storage_limit:1_000] defaults, so we default this helper to
+     limits generous enough to originate every adapter used in this
+     file. Individual callers can still tighten or loosen as needed. *)
+
+  (** Like [originate_contract_via_delayed_inbox] but takes a file path
+   *  instead of a script name. *)
+  let originate_contract_file_via_delayed_inbox ~sc_rollup_address
+      ~sc_rollup_node ~client ~l1_contracts ~sequencer ~source ~counter
+      ~script_path ~init_storage_data ?(init_balance = 0) ?(gas_limit = 300_000)
+      ?(storage_limit = 60_000) () =
+    let* contracts_before =
+      Delayed_inbox.subkeys
+        tezosx_michelson_contracts_index
+        (Sc_rollup_node sc_rollup_node)
+    in
+    let* code = Client.convert_script_to_json ~script:script_path client in
+    let* init_storage =
+      Client.convert_data_to_json ~data:init_storage_data client
+    in
+    let* origination_op =
+      Operation.Manager.(
+        operation
+          [
+            make
+              ~fee:1000
+              ~counter
+              ~gas_limit
+              ~storage_limit
               ~source
               (origination ~code ~init_storage ~init_balance ());
           ])
@@ -5590,6 +5653,549 @@ let test_crac_http_call_catch_oog =
   in
   unit
 
+(** CRAC adapter deriver integration test.
+ *
+ *    EVM[crac_adapter_caller] ~CRAC~> TEZ[adapter] -> TEZ[int_store]
+ *
+ *  1. Originate a simple Michelson int-storage contract.
+ *  2. Generate and originate a CRAC adapter for it.
+ *  3. Deploy an EVM contract that calls the adapter via the gateway.
+ *  4. Call the EVM contract.
+ *  5. Assert the Michelson contract's storage was updated.
+ *)
+let test_crac_adapter_deriver =
+  let tags =
+    ["tezosx"] @ List.map Tezosx_runtime.tag [Tezos] @ ["crac"; "adapter"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: adapter deriver integration"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-adapter" in
+
+  (* Step 1: Originate the target int-storage Michelson contract *)
+  Log.debug ~prefix "Originate int-store contract" ;
+  let* int_store_hex, int_store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_int_store"]
+      ~init_storage_data:"0"
+      protocol
+  in
+  Log.debug ~prefix "Int-store contract: %s" int_store_kt1 ;
+
+  (* Step 2: Generate and originate the adapter via the deriver CLI *)
+  Log.debug ~prefix "Generate adapter contract" ;
+  let adapter_tz = Temp.file "adapter.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_int_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "--output";
+        adapter_tz;
+      ]
+  in
+  Log.debug ~prefix "Originate adapter contract" ;
+  let init_storage = sf {|Pair "%s" None|} int_store_kt1 in
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:init_storage
+      ()
+  in
+  Log.debug ~prefix "Adapter contract: %s" adapter_kt1 ;
+
+  (* Step 3: Deploy and initialize the EVM caller contract *)
+  Log.debug ~prefix "Deploy EVM adapter caller" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_adapter_caller
+      ()
+  in
+  Log.debug ~prefix "Initialize EVM caller with adapter: %s" adapter_kt1 ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string)"
+      ~arguments:[adapter_kt1]
+      ()
+  in
+
+  (* Step 4: Call the EVM contract to trigger the CRAC flow *)
+  Log.debug ~prefix "Call callSetValue()" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callSetValue()"
+      ~arguments:[]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  (* Step 5: Assert the int-store contract's storage was updated to 42 *)
+  Log.debug ~prefix "Verify int-store storage" ;
+  let* storage = get_storage ~sc_rollup_node int_store_hex in
+  let stored_value = JSON.(storage |-> "int" |> as_int) in
+  Check.(
+    (stored_value = 42) int ~error_msg:"Expected int-store value %R but got %L") ;
+  unit
+
+(** CRAC adapter callback integration test.
+ *
+ *    EVM[caller] ~CRAC~> TEZ[adapter(get_value)] -> TEZ[callback_store]
+ *      callback_store calls back adapter(get_value_callback)
+ *      adapter calls gateway ~CRAC~> EVM[caller.callbackReceived]
+ *
+ *  Tests the full CRAC callback round-trip: EVM -> adapter -> target
+ *  -> adapter callback -> gateway -> EVM.
+ *)
+let test_crac_adapter_callback =
+  let tags =
+    ["tezosx"] @ List.map Tezosx_runtime.tag [Tezos] @ ["crac"; "adapter"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: adapter callback round-trip"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-callback" in
+
+  (* Step 1: Originate the callback-store Michelson contract *)
+  Log.debug ~prefix "Originate callback-store contract" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_callback_store"]
+      ~init_storage_data:"42"
+      protocol
+  in
+  Log.debug ~prefix "Callback-store contract: %s" store_kt1 ;
+
+  (* Step 2: Generate and originate the adapter *)
+  Log.debug ~prefix "Generate adapter contract" ;
+  let adapter_tz = Temp.file "adapter_callback.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_callback_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "--output";
+        adapter_tz;
+      ]
+  in
+  Log.debug ~prefix "Originate adapter contract" ;
+  let init_storage = sf {|Pair "%s" None|} store_kt1 in
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:init_storage
+      ()
+  in
+  Log.debug ~prefix "Adapter contract: %s" adapter_kt1 ;
+
+  (* Step 3: Deploy the EVM caller contract *)
+  Log.debug ~prefix "Deploy EVM callback caller" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+
+  (* Step 4: Compute the adapter's raw KT1 bytes (0x01 + hash(20) + 0x00)
+     for on-chain callback address construction. *)
+  Log.debug ~prefix "Compute adapter raw KT1 bytes" ;
+  let* packed_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  (* packed form: 0x05 0a 00000016 <22 raw bytes>.
+     Strip the 14-char PACK+length prefix to get the 22 raw bytes. *)
+  let adapter_bytes_hex =
+    let hex = packed_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+
+  (* Step 5: Initialize the EVM contract with the adapter's KT1 string
+     and the raw KT1 bytes. The Solidity contract will build the
+     callback address on-chain using Michelson.sol. *)
+  Log.debug ~prefix "Initialize EVM caller" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+
+  (* Step 6: Call callGetValue() to trigger the full round-trip *)
+  Log.debug ~prefix "Call callGetValue()" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callGetValue()"
+      ~arguments:[]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  (* Step 7: Verify the EVM contract received the callback.
+     callbackCount is at storage slot 0x02 (4th variable:
+     adapterAddress=0, callData=1, callbackCount=2, lastResult=3). *)
+  Log.debug ~prefix "Verify EVM callback count" ;
+  let callback_count_slot = "0x02" in
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:callback_count_slot sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 1)
+      int
+      ~error_msg:"Expected callbackCount = %R but got %L") ;
+
+  (* Step 8: Verify the returned value.
+     lastResult is a dynamic bytes at slot 0x03.  For short bytes
+     (< 32), Solidity stores data left-aligned with length*2 in the
+     lowest byte.  PACK(nat 42) = 0x05002a (3 bytes), so the slot
+     should be 0x05002a…0006 (last byte = 3 * 2 = 6). *)
+  Log.debug ~prefix "Verify callback result value" ;
+  let last_result_slot = "0x03" in
+  let*@ result_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:last_result_slot sequencer
+  in
+  let expected_packed_42 =
+    "0x05002a0000000000000000000000000000000000000000000000000000000006"
+  in
+  Check.(
+    (result_raw = expected_packed_42)
+      string
+      ~error_msg:"Expected lastResult = PACK(nat 42) = %R but got %L") ;
+
+  unit
+
+(** CRAC adapter clear_pending test.
+ *
+ *    EVM[caller] ~CRAC~> TEZ[adapter(get_value)] -> TEZ[callback_store]
+ *      callback_store calls back dummy_receiver (NOT the adapter)
+ *      adapter's clear_pending self-call fires and unlocks pending
+ *
+ *  Verifies that the adapter does not get permanently locked when the
+ *  callback is directed elsewhere.  After the first call, a second
+ *  call should succeed (pending was cleared).
+ *)
+let test_crac_adapter_clear_pending =
+  let tags =
+    ["tezosx"] @ List.map Tezosx_runtime.tag [Tezos] @ ["crac"; "adapter"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: adapter clear_pending on external callback"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({sc_rollup_address; sc_rollup_node; client; l1_contracts; sequencer; _} :
+        Setup.sequencer_setup)
+      protocol
+    ->
+  let open TezContract in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let ref_nonce = ref 0 in
+  let ref_counter = ref 1 in
+  let evm_nonce () =
+    let n = !ref_nonce in
+    incr ref_nonce ;
+    n
+  in
+  let tez_counter () =
+    let c = !ref_counter in
+    incr ref_counter ;
+    c
+  in
+  let prefix = "CRAC-clear" in
+
+  (* Step 1: Originate the callback-store contract (stores nat 42) *)
+  Log.debug ~prefix "Originate callback-store contract" ;
+  let* _store_hex, store_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_callback_store"]
+      ~init_storage_data:"42"
+      protocol
+  in
+
+  (* Step 2: Originate a dummy receiver that accepts nat and discards it *)
+  Log.debug ~prefix "Originate dummy receiver" ;
+  let* _dummy_hex, dummy_kt1 =
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_name:["mini_scenarios"; "crac_dummy_receiver"]
+      ~init_storage_data:"Unit"
+      protocol
+  in
+
+  (* Step 3: Generate and originate the adapter *)
+  Log.debug ~prefix "Generate adapter contract" ;
+  let adapter_tz = Temp.file "adapter_clear.tz" in
+  let source_tz =
+    Michelson_script.(
+      find ["mini_scenarios"; "crac_callback_store"] protocol |> path)
+  in
+  let* () =
+    Process.run
+      (Uses.path Constant.octez_evm_node)
+      [
+        "experimental";
+        "derive";
+        "adapter";
+        "from";
+        source_tz;
+        "--output";
+        adapter_tz;
+      ]
+  in
+  let init_storage = sf {|Pair "%s" None|} store_kt1 in
+  let* _adapter_hex, adapter_kt1 =
+    originate_contract_file_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(tez_counter ())
+      ~script_path:adapter_tz
+      ~init_storage_data:init_storage
+      ()
+  in
+
+  (* Step 4: Deploy the EVM caller contract *)
+  Log.debug ~prefix "Deploy EVM caller" ;
+  let* evm_caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_callback_caller
+      ()
+  in
+
+  (* Step 5: Compute PACK'd address of the DUMMY receiver and pass it
+     to the EVM contract so it redirects the callback there. *)
+  Log.debug ~prefix "Compute PACK'd dummy address" ;
+  let* packed_dummy_addr =
+    Client.hash_data ~data:(sf {|"%s"|} dummy_kt1) ~typ:"address" client
+  in
+
+  (* Step 6: Compute adapter raw KT1 bytes (22 bytes, used by
+     initialize). The EVM contract needs this even though we'll
+     redirect the callback. *)
+  let* packed_adapter_no_ep =
+    Client.hash_data ~data:(sf {|"%s"|} adapter_kt1) ~typ:"address" client
+  in
+  let adapter_bytes_hex =
+    let hex = packed_adapter_no_ep.packed in
+    "0x" ^ String.sub hex 14 (String.length hex - 14)
+  in
+
+  Log.debug ~prefix "Initialize EVM caller" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; adapter_bytes_hex]
+      ()
+  in
+
+  Log.debug ~prefix "First call: callGetValueRedirect(dummy)" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callGetValueRedirect(bytes)"
+      ~arguments:[packed_dummy_addr.packed]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+
+  (* Step 7: Verify callbackCount is 0 (adapter callback was NOT called) *)
+  Log.debug ~prefix "Verify callbackCount = 0 (no adapter callback)" ;
+  let callback_count_slot = "0x02" in
+  let*@ count_raw =
+    Rpc.get_storage_at ~address:evm_caller ~pos:callback_count_slot sequencer
+  in
+  Check.(
+    (int_of_string count_raw = 0)
+      int
+      ~error_msg:"Expected callbackCount = %R but got %L") ;
+
+  (* Step 8: Call again using redirect -- should NOT fail with "Callback
+     already pending" because clear_pending cleaned up after the first
+     call. *)
+  Log.debug ~prefix "Second call: verify adapter is not locked" ;
+  let* _receipt =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:evm_caller
+      ~abi_signature:"callGetValueRedirect(bytes)"
+      ~arguments:[packed_dummy_addr.packed]
+      ()
+  in
+  let* () =
+    Test_helpers.bake_until_sync ~sc_rollup_node ~sequencer ~client ()
+  in
+  Log.debug ~prefix "Second call succeeded -- adapter is not locked" ;
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -5661,4 +6267,7 @@ let () =
   test_crac_http_call_catch_oog [Alpha] ;
   test_crac_debug_trace_transaction [Alpha] ;
   test_crac_debug_trace_block [Alpha] ;
-  test_crac_debug_trace_normal_tx_in_crac_block [Alpha]
+  test_crac_debug_trace_normal_tx_in_crac_block [Alpha] ;
+  test_crac_adapter_deriver [Alpha] ;
+  test_crac_adapter_callback [Alpha] ;
+  test_crac_adapter_clear_pending [Alpha]
