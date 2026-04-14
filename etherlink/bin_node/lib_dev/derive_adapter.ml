@@ -7,11 +7,6 @@
 
 open Tezos_micheline
 
-(* Suppress unused-value warnings while the Michelson code generation
-   is being built up across subsequent commits. Removed once the
-   generator is fully wired. *)
-[@@@warning "-32"]
-
 type micheline_node = (int, string) Micheline.node
 
 type callback_info = {cb_name : string; cb_type : micheline_node}
@@ -36,6 +31,8 @@ type error += Derive_no_parameter_section
 
 type error +=
   | Derive_callback_name_collision of {entrypoint : string; name : string}
+
+type error += Derive_non_packable_type of {entrypoint : string; ty : string}
 
 type error += Derive_http_error of {uri : string; status : int}
 
@@ -114,11 +111,29 @@ let () =
           Some (entrypoint, name)
       | _ -> None)
     (fun (entrypoint, name) ->
-      Derive_callback_name_collision {entrypoint; name})
+      Derive_callback_name_collision {entrypoint; name}) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.derive_adapter.non_packable_type"
+    ~title:"Non-packable type"
+    ~description:
+      "An entrypoint parameter type contains a non-packable Michelson type \
+       (e.g., ticket, big_map, operation, sapling_state). The adapter cannot \
+       PACK/UNPACK such values."
+    Data_encoding.(obj2 (req "entrypoint" string) (req "type" string))
+    (function
+      | Derive_non_packable_type {entrypoint; ty} -> Some (entrypoint, ty)
+      | _ -> None)
+    (fun (entrypoint, ty) -> Derive_non_packable_type {entrypoint; ty})
 
 (* -- Micheline helpers ---------------------------------------------------- *)
 
 let no_loc = 0
+
+let render_node (node : micheline_node) : string =
+  let canon = Micheline.strip_locations node in
+  let printable = Micheline_printer.printable Fun.id canon in
+  Format.asprintf "%a" Micheline_printer.print_expr_unwrapped printable
 
 let get_field_annot annots =
   List.find_map
@@ -865,8 +880,61 @@ let generate_clear_pending_code =
       prim "PAIR" [];
     ]
 
+let build_code_section eps =
+  let all_blocks =
+    List.concat_map
+      (fun ep ->
+        generate_forwarding_code ep
+        :: List.map generate_callback_code ep.callbacks)
+      eps
+  in
+  let all_blocks =
+    if has_any_callbacks eps then all_blocks @ [generate_clear_pending_code]
+    else all_blocks
+  in
+  let rec build_dispatch = function
+    | [] -> assert false
+    | [block] -> block
+    | block :: rest -> prim "IF_LEFT" [block; seq [build_dispatch rest]]
+  in
+  seq [prim "UNPAIR" []; build_dispatch all_blocks]
+
+let generate_contract eps =
+  let parameter = prim "parameter" [build_parameter_type eps] in
+  let storage = prim "storage" [storage_type] in
+  let code = prim "code" [build_code_section eps] in
+  Format.asprintf
+    "%s ;\n%s ;\n%s\n"
+    (render_node parameter)
+    (render_node storage)
+    (render_node code)
+
+(* Michelson primitives that cannot be packed/unpacked.  Any
+   occurrence in an entrypoint parameter type prevents adapter
+   generation. *)
+let non_packable_prims =
+  ["ticket"; "big_map"; "operation"; "sapling_state"; "sapling_transaction"]
+
+let rec find_non_packable = function
+  | Micheline.Prim (_, name, _, _)
+    when List.mem ~equal:String.equal name non_packable_prims ->
+      Some name
+  | Micheline.Prim (_, _, args, _) -> List.find_map find_non_packable args
+  | Micheline.Seq (_, items) -> List.find_map find_non_packable items
+  | _ -> None
+
+let validate_entrypoint ep =
+  let open Lwt_result_syntax in
+  match find_non_packable ep.ty with
+  | Some prim_name ->
+      tzfail (Derive_non_packable_type {entrypoint = ep.name; ty = prim_name})
+  | None -> return_unit
+
 let generate ~endpoint ~target () =
   let open Lwt_result_syntax in
   let* entrypoints = get_entrypoints ~endpoint ~target in
   let*? eps = entrypoints_of_list entrypoints in
-  if eps = [] then tzfail Derive_no_entrypoints else return eps
+  if eps = [] then tzfail Derive_no_entrypoints
+  else
+    let* () = List.iter_es validate_entrypoint eps in
+    return (generate_contract eps)
