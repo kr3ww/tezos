@@ -458,6 +458,197 @@ let build_parameter_type eps =
   in
   build_or all_types
 
+(* Generate the Michelson body of one forwarding entrypoint.
+
+   The job of a forwarding entrypoint is to UNPACK its bytes
+   parameter, reconstruct any `contract T` handles that were
+   flattened to `address` at PACK time, and TRANSFER_TOKENS to the
+   target contract on the caller's behalf.
+
+   For a no-callback entrypoint, on entry the stack is
+       bytes : storage
+   and the body emits roughly:
+       UNPACK packable_ty ; IF_NONE { ... FAILWITH } {} ;
+       <reconstruct contract handles> ;
+       DIP { DUP ; CAR } ;                (* expose %target *)
+       SWAP ;
+       CONTRACT %name ty_of_target ;
+       IF_NONE { ... FAILWITH } {} ;
+       PUSH mutez 0 ; DIG 2 ; TRANSFER_TOKENS ;
+       NIL operation ; SWAP ; CONS ; PAIR
+
+   For a callback-bearing entrypoint, on entry the stack is
+       (pair (pair evm_address evm_method) packed_bytes) : storage
+   and the body additionally records the `%evm_callback` pair in
+   the storage's `%pending` slot (refusing re-entry if a callback
+   is already pending), and queues a `SELF %clear_pending` self-
+   call so that the pending slot is reset if the target never
+   calls back. Michelson evaluates emitted operations in DFS order,
+   so the forwarding TRANSFER_TOKENS runs first and the
+   `%clear_pending` reset runs last in the same transaction.
+
+   [gen_reconstruct] rebuilds `contract T` handles inside
+   composite types (pair / or / list / map / option) from the
+   `address` placeholders used to make the parameter packable. *)
+
+let fail_with msg =
+  [prim "PUSH" [prim "string" []; string_node msg]; prim "FAILWITH" []]
+
+(* Strip all annotations from a type tree. *)
+let rec strip_annots ty =
+  match ty with
+  | Micheline.Prim (loc, name, args, _annots) ->
+      Micheline.Prim (loc, name, List.map strip_annots args, [])
+  | other -> other
+
+let rec has_contract_type = function
+  | Micheline.Prim (_, "contract", _, _) -> true
+  | Micheline.Prim (_, _, args, _) -> List.exists has_contract_type args
+  | Micheline.Seq (_, items) -> List.exists has_contract_type items
+  | _ -> false
+
+(* Generate instructions to convert a value of the packable type (on top of
+   stack) into the original type by turning addresses back into typed
+   contracts. *)
+let rec gen_reconstruct ty =
+  match ty with
+  | Micheline.Prim (_, "contract", [inner_ty], _annots) ->
+      [
+        prim "CONTRACT" [inner_ty];
+        prim "IF_NONE" [seq (fail_with "Invalid contract address"); seq []];
+      ]
+  | Micheline.Prim (_, "pair", first :: (_ :: _ :: _ as rest), _annots) ->
+      (* N-ary right-combed pair (>= 3 args): treat as pair first (pair rest...) *)
+      gen_reconstruct_pair first (prim "pair" rest)
+  | Micheline.Prim (_, "pair", [left; right], _annots) ->
+      gen_reconstruct_pair left right
+  | Micheline.Prim (_, "or", [left; right], _)
+    when has_contract_type left || has_contract_type right ->
+      [
+        prim
+          "IF_LEFT"
+          [
+            seq (gen_reconstruct left @ [prim "LEFT" [strip_annots right]]);
+            seq (gen_reconstruct right @ [prim "RIGHT" [strip_annots left]]);
+          ];
+      ]
+  | Micheline.Prim (_, "list", [elem_ty], _) when has_contract_type elem_ty ->
+      [prim "MAP" [seq (gen_reconstruct elem_ty)]]
+  | Micheline.Prim (_, "map", [_key_ty; value_ty], _)
+    when has_contract_type value_ty ->
+      [prim "MAP" [seq ([prim "CDR" []] @ gen_reconstruct value_ty)]]
+  | Micheline.Prim (_, "option", [inner_ty], _) when has_contract_type inner_ty
+    ->
+      [
+        prim
+          "IF_NONE"
+          [
+            seq [prim "NONE" [inner_ty]];
+            seq (gen_reconstruct inner_ty @ [prim "SOME" []]);
+          ];
+      ]
+  | _ -> []
+
+and gen_reconstruct_pair left right =
+  let l = has_contract_type left in
+  let r = has_contract_type right in
+  if (not l) && not r then []
+  else if l && not r then
+    [prim "UNPAIR" []] @ gen_reconstruct left @ [prim "PAIR" []]
+  else if (not l) && r then
+    [prim "UNPAIR" []; prim "SWAP" []]
+    @ gen_reconstruct right
+    @ [prim "SWAP" []; prim "PAIR" []]
+  else
+    [prim "UNPAIR" []]
+    @ gen_reconstruct left
+    @ [prim "SWAP" []]
+    @ gen_reconstruct right
+    @ [prim "SWAP" []; prim "PAIR" []]
+
+let generate_forwarding_code ep =
+  let has_callbacks = ep.callbacks <> [] in
+  let packable_ty = strip_annots (make_packable_type ep.ty) in
+  let reconstruct = gen_reconstruct ep.ty in
+  let unpack_and_prepare =
+    if has_callbacks then
+      [
+        prim "SWAP" [];
+        prim "UNPACK" [packable_ty];
+        prim
+          "IF_NONE"
+          [seq (fail_with ("Failed to unpack params for " ^ ep.name)); seq []];
+      ]
+      @ reconstruct
+      @ [
+          prim "DUP" [int_node 3];
+          prim "CDR" [];
+          prim
+            "IF_NONE"
+            [
+              seq [];
+              seq (prim "DROP" [] :: fail_with "Callback already pending");
+            ];
+          prim "SWAP" [];
+          prim "SOME" [];
+          prim "DIG" [int_node 2];
+          prim "CAR" [];
+          prim "PAIR" [];
+          prim "SWAP" [];
+        ]
+    else
+      (* No-callback entrypoint: parameter is just bytes (no evm_callback).
+         Stack on entry: bytes : storage *)
+      [
+        prim "UNPACK" [packable_ty];
+        prim
+          "IF_NONE"
+          [seq (fail_with ("Failed to unpack params for " ^ ep.name)); seq []];
+      ]
+      @ reconstruct
+  in
+  let emit_ops =
+    if has_callbacks then
+      [
+        (* forward_op : new_storage *)
+        prim ~annots:["%clear_pending"] "SELF" [];
+        prim "PUSH" [prim "mutez" []; int_node 0];
+        prim "UNIT" [];
+        prim "TRANSFER_TOKENS" [];
+        (* clear_op : forward_op : new_storage *)
+        prim "NIL" [prim "operation" []];
+        prim "SWAP" [];
+        prim "CONS" [];
+        prim "SWAP" [];
+        prim "CONS" [];
+        prim "PAIR" [];
+      ]
+    else
+      [
+        prim "NIL" [prim "operation" []];
+        prim "SWAP" [];
+        prim "CONS" [];
+        prim "PAIR" [];
+      ]
+  in
+  let initial_unpair =
+    (* Only callback entrypoints have a pair parameter; no-callback
+       entrypoints take just bytes. *)
+    if has_callbacks then [prim "UNPAIR" []] else []
+  in
+  seq
+    (initial_unpair @ unpack_and_prepare
+    @ [
+        prim "DIP" [seq [prim "DUP" []; prim "CAR" []]];
+        prim "SWAP" [];
+        prim ~annots:["%" ^ ep.name] "CONTRACT" [strip_annots ep.ty];
+        prim "IF_NONE" [seq (fail_with "Target entrypoint not found"); seq []];
+        prim "PUSH" [prim "mutez" []; int_node 0];
+        prim "DIG" [int_node 2];
+        prim "TRANSFER_TOKENS" [];
+      ]
+    @ emit_ops)
+
 let generate ~endpoint ~target () =
   let open Lwt_result_syntax in
   let* entrypoints = get_entrypoints ~endpoint ~target in
