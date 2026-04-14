@@ -814,6 +814,57 @@ let generate_callback_code _cb =
       prim "PAIR" [];
     ]
 
+(* Generate the Michelson body of the adapter's `%clear_pending`
+   entrypoint.
+
+   This entrypoint is enqueued by [generate_forwarding_code] as a
+   self-call that runs right after the forwarding TRANSFER_TOKENS.
+   Its job is to reset the `%pending` callback slot to None so that
+   a forwarding call which never results in a callback does not
+   leave the adapter stuck with a stale pending record.
+
+   On entry the stack is
+       unit : storage
+
+   The generated body:
+
+   1. DROPs the `unit` parameter.
+   2. Guards with `SENDER == SELF_ADDRESS`; any external caller is
+      rejected with `FAILWITH`.
+   3. Keeps `%target` unchanged and rebuilds the storage with
+      `%pending = None`.
+   4. Emits no operations.
+
+   Michelson evaluates emitted operations in DFS order, so the
+   forwarding TRANSFER_TOKENS runs before this self-call. If the
+   target did call back during forwarding, the callback entrypoint
+   has already cleared the slot; this self-call then re-clears an
+   already-empty slot (a no-op). If the target did not call back,
+   this self-call is the one that actually clears it. *)
+
+let generate_clear_pending_code =
+  seq
+    [
+      (* Stack: unit : storage *)
+      prim "DROP" [];
+      (* storage *)
+      prim "SELF_ADDRESS" [];
+      prim "SENDER" [];
+      prim "COMPARE" [];
+      prim "NEQ" [];
+      prim "IF" [seq (fail_with "Unauthorized clear_pending caller"); seq []];
+      (* storage *)
+      prim "CAR" [];
+      (* target *)
+      prim "NONE" [prim "pair" [prim "string" []; prim "string" []]];
+      (* None : target *)
+      prim "SWAP" [];
+      prim "PAIR" [];
+      (* (target, None) *)
+      prim "NIL" [prim "operation" []];
+      prim "PAIR" [];
+    ]
+
 let generate ~endpoint ~target () =
   let open Lwt_result_syntax in
   let* entrypoints = get_entrypoints ~endpoint ~target in
