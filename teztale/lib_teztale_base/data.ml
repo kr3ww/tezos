@@ -517,4 +517,36 @@ module Dal = struct
 
   let attested_slots_list_encoding =
     Data_encoding.list attested_slots_at_level_encoding
+
+  (** Minimum attestation lag for a single published slot: the smallest
+      [attestation_lag] among all delegates that attested this slot. *)
+  type slot_min_attestation_lag = {slot_index : int; min_attestation_lag : int}
+
+  (** DAL minimum attestation lag for a single published level, grouped per
+      slot. *)
+  type dal_min_attestation_lag = {
+    published_level : int32;
+    slot_lags : slot_min_attestation_lag list;
+  }
+
+  let slot_min_attestation_lag_encoding =
+    let open Data_encoding in
+    conv
+      (fun {slot_index; min_attestation_lag} ->
+        (slot_index, min_attestation_lag))
+      (fun (slot_index, min_attestation_lag) ->
+        {slot_index; min_attestation_lag})
+      (obj2 (req "slot_index" int31) (req "min_attestation_lag" int31))
+
+  let dal_min_attestation_lag_encoding =
+    let open Data_encoding in
+    conv
+      (fun {published_level; slot_lags} -> (published_level, slot_lags))
+      (fun (published_level, slot_lags) -> {published_level; slot_lags})
+      (obj2
+         (req "published_level" int32)
+         (req "slot_lags" (list slot_min_attestation_lag_encoding)))
+
+  let dal_min_attestation_lag_list_encoding =
+    Data_encoding.list dal_min_attestation_lag_encoding
 end
