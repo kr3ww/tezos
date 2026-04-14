@@ -67,20 +67,7 @@ let enable ~keep_alive ~timeout ?evm_node_endpoint store =
   let store_get_hash tree key =
     let open Lwt_syntax in
     let evm_node_state = Pvm.Wasm_internal.of_irmin tree in
-    let enable_fallback =
-      match
-        Lwt_domain.run_in_main @@ fun () ->
-        Evm_state.storage_version evm_node_state
-      with
-      | Ok storage_version ->
-          Storage_version.kernel_has_txs_in_storage ~storage_version
-      | Error _ ->
-          (* This should not be possible. Etherlink kernel is designed such
-             that it always write its storage version in the durable storage.
-             We default to [false] (default behavior) because we cannot make
-             any assumption on the running kernel. *)
-          false
-    in
+    let enable_fallback = Storage_version.kernel_has_txs_in_storage () in
     if enable_fallback && key = tmp_world_state_path ^ "/transactions_receipts"
     then
       Lwt_domain.run_in_main @@ fun () ->

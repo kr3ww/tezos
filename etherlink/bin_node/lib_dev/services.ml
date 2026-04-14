@@ -1199,15 +1199,11 @@ let dispatch_request (type f) ~websocket
                 Evm_ro_context.Etherlink.base_fee_per_gas ro_ctxt
               in
               let* backlog = Evm_ro_context.Etherlink.backlog ro_ctxt in
-              let* storage_version = Evm_ro_context.storage_version ro_ctxt in
               let base_fee =
                 let open Z in
                 min
                   (latest_price * of_int 4 / of_int 3)
-                  (G.price_from_backlog
-                     ~version:storage_version
-                     ~minimum
-                     (backlog * of_int 2))
+                  (G.price_from_backlog ~minimum (backlog * of_int 2))
               in
               rpc_ok (Qty base_fee)
             in

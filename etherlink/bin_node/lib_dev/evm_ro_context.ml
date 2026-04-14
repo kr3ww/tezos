@@ -22,8 +22,9 @@ let get_evm_state ctxt hash =
   let open Lwt_result_syntax in
   Pvm.Context.reload ctxt.index ;
   let*! context = Pvm.Context.checkout_exn ctxt.index hash in
-  let*! res = Pvm.State.get context in
-  return res
+  let*! evm_state = Pvm.State.get context in
+  let* () = Evm_state.init_storage_version evm_state in
+  return evm_state
 
 let read state path =
   let open Lwt_result_syntax in
@@ -50,8 +51,6 @@ let michelson_runtime_chain_id ctxt =
 let current_block_number_durable ctxt ~root =
   with_latest_read ctxt (fun read ->
       Durable_storage.block_number ~root read Durable_storage_path.Block.Current)
-
-let storage_version ctxt = with_latest_read ctxt Durable_storage.storage_version
 
 let kernel_version ctxt = with_latest_read ctxt Durable_storage.kernel_version
 
@@ -520,7 +519,6 @@ let apply_blueprint ?log_file ?profile ctxt blueprint evm_state =
 
 let assemble_blueprint ?log_file ?profile ctxt blueprint evm_state =
   let open Lwt_result_syntax in
-  let* storage_version = storage_version ctxt in
   let*? txns =
     Blueprint_decoder.transactions blueprint.Blueprint_types.blueprint.payload
   in
@@ -550,7 +548,6 @@ let assemble_blueprint ?log_file ?profile ctxt blueprint evm_state =
         (fun (evm_state, idx) (hash, txn) ->
           let* _, evm_state =
             Evm_state.execute_single_transaction
-              ~storage_version
               ~data_dir:ctxt.data_dir
               ~pool:ctxt.execution_pool
               ~native_execution:(ctxt.native_execution_policy = Always)
@@ -570,7 +567,6 @@ let assemble_blueprint ?log_file ?profile ctxt blueprint evm_state =
     in
 
     Evm_state.assemble_block
-      ~storage_version
       ~pool:ctxt.execution_pool
       ~data_dir:ctxt.data_dir
       ~chain_family:EVM

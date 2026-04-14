@@ -94,7 +94,6 @@ module Types = struct
   type session = {
     state : Evm_state.t;
     ctxt : Evm_ro_context.t;
-    storage_version : int;
     tezosx_infos : tezosx_infos;
   }
 
@@ -140,11 +139,10 @@ module Types = struct
 
   let session_of_state chain_family ctxt state =
     let open Lwt_result_syntax in
-    let* storage_version = Durable_storage.storage_version (read state) in
     match chain_family with
     | L2_types.Ex_chain_family EVM ->
         let* tezosx_infos = tezosx_infos_of_state state in
-        return {state; ctxt; storage_version; tezosx_infos}
+        return {state; ctxt; tezosx_infos}
     | L2_types.Ex_chain_family Michelson ->
         let*! da_fee_result = da_fee_per_bytes_of_state state in
         let* da_fee_per_bytes =
@@ -158,7 +156,6 @@ module Types = struct
           {
             state;
             ctxt;
-            storage_version;
             (* Michelson chains do not use EVM gas semantics, only
                da_fee_per_bytes is meaningful here. *)
             tezosx_infos =
@@ -327,10 +324,7 @@ let validate_gas_limit session (transaction : Transaction_object.t) :
       ~gas_limit
       data
   in
-  if
-    Storage_version.gas_limit_validation_enabled
-      ~storage_version:session.storage_version
-  then
+  if Storage_version.gas_limit_validation_enabled () then
     if
       Compare.Z.(
         execution_gas_limit <= session.tezosx_infos.maximum_gas_per_transaction)
@@ -493,9 +487,7 @@ let initial_tx_gas_computation ~(transaction : Transaction_object.t)
 let validate_minimum_gas_requirement ~session
     ~(transaction : Transaction_object.t) =
   let open Lwt_result_syntax in
-  let is_prague_enabled =
-    Storage_version.is_prague_enabled ~storage_version:session.storage_version
-  in
+  let is_prague_enabled = Storage_version.is_prague_enabled () in
   let initial_gas, floor_gas =
     initial_tx_gas_computation ~transaction ~is_prague_enabled
   in
@@ -637,9 +629,7 @@ module Handlers = struct
     let* () =
       when_
         (Transaction_object.is_eip7702 transaction_object
-        && not
-             (Storage_version.is_prague_enabled
-                ~storage_version:session.storage_version))
+        && not (Storage_version.is_prague_enabled ()))
       @@ fun () -> tzfail Prague_not_enabled
     in
     let** next_nonce =

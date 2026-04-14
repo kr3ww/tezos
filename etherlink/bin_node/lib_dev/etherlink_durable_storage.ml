@@ -134,8 +134,8 @@ let un_qty (Qty z) = z
 
 let mock_block_hash = Block_hash (Hex (String.make 64 'a'))
 
-let current_transactions_receipts block_hash storage_version read =
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+let current_transactions_receipts block_hash read =
+  if Storage_version.block_storage_v2 () then
     Durable_storage.inspect_durable_and_decode_default
       read
       (Durable_storage_path.Block.current_receipts
@@ -152,12 +152,9 @@ let current_transactions_receipts block_hash storage_version read =
 
 let transaction_receipt read ?block_hash tx_hash =
   let open Lwt_result_syntax in
-  let* storage_version = storage_version read in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+  if Storage_version.block_storage_v2 () then
     let* block_hash = current_block_hash read in
-    let* receipts =
-      current_transactions_receipts block_hash storage_version read
-    in
+    let* receipts = current_transactions_receipts block_hash read in
     return
       (List.find_opt
          (fun (receipt : Transaction_receipt.t) ->
@@ -199,9 +196,9 @@ let transaction_receipt read ?block_hash tx_hash =
             Some {temp_receipt with blockHash; logs}
         | None -> return_none)
 
-let current_transactions_objects ?block_hash storage_version read =
+let current_transactions_objects ?block_hash read =
   let open Lwt_result_syntax in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+  if Storage_version.block_storage_v2 () then
     let* block_hash =
       match block_hash with
       | Some bh -> return bh
@@ -228,11 +225,8 @@ let current_transactions_objects ?block_hash storage_version read =
 
 let transaction_object read tx_hash =
   let open Lwt_result_syntax in
-  let* storage_version = storage_version read in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
-    let* transaction_objects =
-      current_transactions_objects storage_version read
-    in
+  if Storage_version.block_storage_v2 () then
+    let* transaction_objects = current_transactions_objects read in
     return
       (List.find_opt
          (fun (obj : Ethereum_types.legacy_transaction_object) ->
@@ -268,15 +262,8 @@ let transaction_object read tx_hash =
         Some {temp_object with blockHash = Some blockHash}
     | None -> return_none
 
-let transaction_object_with_block_hash ?known_storage_version read block_hash
-    tx_hash =
-  let open Lwt_result_syntax in
-  let* storage_version =
-    match known_storage_version with
-    | Some v -> return v
-    | None -> storage_version read
-  in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+let transaction_object_with_block_hash read block_hash tx_hash =
+  if Storage_version.block_storage_v2 () then
     raise (post_v41_unsupported_function ~__FUNCTION__)
   else
     inspect_durable_and_decode_opt
@@ -284,44 +271,31 @@ let transaction_object_with_block_hash ?known_storage_version read block_hash
       (Durable_storage_path.Transaction_object.object_ tx_hash)
       (Ethereum_types.legacy_transaction_object_from_rlp block_hash)
 
-let full_transactions ?known_storage_version read block_hash transactions =
+let full_transactions read block_hash transactions =
   let open Lwt_result_syntax in
   match transactions with
   | TxHash hashes ->
       let+ objects =
         List.filter_map_es
-          (transaction_object_with_block_hash
-             ?known_storage_version
-             read
-             block_hash)
+          (transaction_object_with_block_hash read block_hash)
           hashes
       in
       TxFull objects
   | TxFull l -> return (TxFull l)
 
-let populate_tx_objects ?known_storage_version read ~full_transaction_object
+let populate_tx_objects read ~full_transaction_object
     (block : legacy_transaction_object block) =
   let open Lwt_result_syntax in
   if full_transaction_object then
     let* transactions =
-      full_transactions
-        ?known_storage_version
-        read
-        (Some block.hash)
-        block.transactions
+      full_transactions read (Some block.hash) block.transactions
     in
     return {block with transactions}
   else return block
 
-let block_by_hash ?known_storage_version read ~full_transaction_object
-    block_hash =
+let block_by_hash read ~full_transaction_object block_hash =
   let open Lwt_result_syntax in
-  let* storage_version =
-    match known_storage_version with
-    | Some v -> return v
-    | None -> storage_version read
-  in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+  if Storage_version.block_storage_v2 () then
     raise (post_v41_unsupported_function ~__FUNCTION__)
   else
     let* block_opt =
@@ -334,14 +308,9 @@ let block_by_hash ?known_storage_version read ~full_transaction_object
     | None -> raise @@ Invalid_block_structure "Couldn't decode bytes"
     | Some block -> populate_tx_objects read ~full_transaction_object block
 
-let current_block ?known_storage_version read ~full_transaction_object =
+let current_block read ~full_transaction_object =
   let open Lwt_result_syntax in
-  let* storage_version =
-    match known_storage_version with
-    | Some v -> return v
-    | None -> storage_version read
-  in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+  if Storage_version.block_storage_v2 () then
     let* block_opt =
       inspect_durable_and_decode_opt
         read
@@ -357,7 +326,7 @@ let current_block ?known_storage_version read ~full_transaction_object =
     in
     if full_transaction_object then
       let* transaction_objects =
-        current_transactions_objects ~block_hash:block.hash storage_version read
+        current_transactions_objects ~block_hash:block.hash read
       in
       return {block with transactions = TxFull transaction_objects}
     else return block
@@ -367,21 +336,13 @@ let current_block ?known_storage_version read ~full_transaction_object =
 
 let blocks_by_number read ~full_transaction_object ~number =
   let open Lwt_result_syntax in
-  let* storage_version = storage_version read in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+  if Storage_version.block_storage_v2 () then
     match number with
     | Durable_storage_path.Block.Current ->
-        current_block
-          ~known_storage_version:storage_version
-          ~full_transaction_object
-          read
+        current_block ~full_transaction_object read
     | Durable_storage_path.Block.(Nth n) ->
         let* (Qty current_number) = current_block_number read in
-        if current_number = n then
-          current_block
-            ~known_storage_version:storage_version
-            ~full_transaction_object
-            read
+        if current_number = n then current_block ~full_transaction_object read
         else raise (post_v41_unsupported_function ~__FUNCTION__)
   else
     let* (Ethereum_types.Qty level) = block_number ~root read number in

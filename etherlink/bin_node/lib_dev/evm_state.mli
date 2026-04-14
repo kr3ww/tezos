@@ -142,7 +142,6 @@ type block_in_progress = {
     to execute [txn] on top of [evm_state], where [txn] is the
     [block_in_progress.transactions_count]th transaction of the next block. *)
 val execute_single_transaction :
-  storage_version:int ->
   data_dir:string ->
   pool:Lwt_domain.pool ->
   native_execution:bool ->
@@ -177,7 +176,6 @@ val execute_entrypoint :
     assembles the block from already recorded effects and returns the result
     of this operation. *)
 val assemble_block :
-  storage_version:int ->
   pool:Lwt_domain.pool ->
   data_dir:string ->
   chain_family:'a L2_types.chain_family ->
@@ -190,7 +188,7 @@ val assemble_block :
 
 (** [flag_local_exec evm_state] adds a flag telling the kernel it is executed
     by an EVM node, not a rollup node. *)
-val flag_local_exec : t -> storage_version:int -> t Lwt.t
+val flag_local_exec : t -> t Lwt.t
 
 (** [clear_delayed_inbox evm_state] removes the delayed inbox from the current
     EVM state. *)
@@ -227,10 +225,10 @@ val clear_block_storage :
     durable storage of [state]. *)
 val clear_events : t -> t Lwt.t
 
-(** [storage_version tree] returns the current storage version set by the
-    kernel. This storage version is used by the EVM node to determine whether a
-    given feature is implemented by the kernel or not. *)
-val storage_version : t -> int tzresult Lwt.t
+(** [init_storage_version state] reads the current storage version from
+    [state]'s durable storage and sets the global {!Storage_version}
+    reference. *)
+val init_storage_version : t -> unit tzresult Lwt.t
 
 (** [tezosx_runtimes tree] returns the current list of active extra
     Tezos X runtimes set by the kernel. When this list is not empty,

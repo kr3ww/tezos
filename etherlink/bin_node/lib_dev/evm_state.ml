@@ -167,11 +167,8 @@ let execute ~pool ?execution_timestamp ?(wasm_pvm_fallback = false) ?profile
 let modify ?edit_readonly ~key ~value evm_state =
   Pvm.Kernel.set_durable_value ?edit_readonly evm_state key value
 
-let flag_local_exec evm_state ~storage_version =
-  modify
-    evm_state
-    ~key:Durable_storage_path.(evm_node_flag ~storage_version)
-    ~value:""
+let flag_local_exec evm_state =
+  modify evm_state ~key:(Durable_storage_path.evm_node_flag ()) ~value:""
 
 let init_reboot_counter evm_state =
   let initial_reboot_counter =
@@ -223,7 +220,12 @@ let read state key =
   let*! res = inspect state key in
   return res
 
-let storage_version state = Durable_storage.storage_version (read state)
+let init_storage_version state =
+  let open Lwt_result_syntax in
+  let* v = Durable_storage.storage_version (read state) in
+  Storage_version.set v ;
+  let*! () = Events.storage_version_set v in
+  return_unit
 
 let tezosx_runtimes state = Durable_storage.list_runtimes (read state)
 
@@ -327,8 +329,7 @@ let store_blueprint_chunks ~blueprint_number evm_state
       ~value:(Z.to_bits (Z.of_int nb_chunks))
       evm_state
   in
-  let* version = storage_version evm_state in
-  if version >= 39 then
+  if Storage_version.blueprint_generation_enabled () then
     let* current_generation =
       Durable_storage.inspect_durable_and_decode_default
         ~default:Qty.zero
@@ -367,14 +368,13 @@ let encode_inner ~inner_tag hash raw =
   let bytes = String.to_bytes raw in
   Rlp.(List [Value hash; List [Value (Rlp.encode_int inner_tag); Value bytes]])
 
-let execute_single_transaction ~storage_version ~data_dir ~pool
-    ~native_execution ~config evm_state block_in_progress (Hash hash)
-    (tx : Broadcast.transaction) =
+let execute_single_transaction ~data_dir ~pool ~native_execution ~config
+    evm_state block_in_progress (Hash hash) (tx : Broadcast.transaction) =
   let open Lwt_result_syntax in
   Octez_telemetry.Trace.add_attrs (fun () ->
       Telemetry.Attributes.
         [Transaction.hash (Hash hash); Block.number block_in_progress.number]) ;
-  let tezosx = Storage_version.tezosx_single_tx ~storage_version in
+  let tezosx = Storage_version.tezosx_single_tx () in
   let tx, read_receipt =
     match tx with
     | Broadcast.Delayed tx ->
@@ -398,7 +398,7 @@ let execute_single_transaction ~storage_version ~data_dir ~pool
   in
   let*! evm_state =
     modify
-      ~key:(Durable_storage_path.Single_tx.input_tx ~storage_version)
+      ~key:(Durable_storage_path.Single_tx.input_tx ())
       ~value:(Rlp.encode rlp |> Bytes.to_string)
       evm_state
   in
@@ -467,8 +467,7 @@ let execute_entrypoint ~data_dir ~pool ~native_execution_policy ~config
 
 let retrieve_block_at_root ~chain_family ~root evm_state =
   let open Lwt_result_syntax in
-  let* storage_version = storage_version evm_state in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
+  if Storage_version.block_storage_v2 () then
     let*! bytes =
       inspect evm_state (Durable_storage_path.Block.current_block ~root)
     in
@@ -517,7 +516,7 @@ let retrieve_block ~chain_family evm_state =
   in
   return (Option.map (fun block -> (block, tezos_block)) block_opt)
 
-let assemble_block (type f) ~storage_version ~pool ~data_dir
+let assemble_block (type f) ~pool ~data_dir
     ~(chain_family : f L2_types.chain_family) ~config ~timestamp ~number
     ~native_execution evm_state =
   let open Lwt_result_syntax in
@@ -536,7 +535,7 @@ let assemble_block (type f) ~storage_version ~pool ~data_dir
   in
   let*! evm_state =
     modify
-      ~key:(Durable_storage_path.Assemble_block.input ~storage_version)
+      ~key:(Durable_storage_path.Assemble_block.input ())
       ~value:(Rlp.encode rlp |> Bytes.to_string)
       evm_state
   in
@@ -672,9 +671,7 @@ let clear_events evm_state =
 
 let clear_block_storage chain_family block evm_state =
   let open Lwt_syntax in
-  let* storage_version = Lwt_result.get_exn (storage_version evm_state) in
-  if not (Storage_version.legacy_storage_compatible ~storage_version) then
-    return evm_state
+  if Storage_version.block_storage_v2 () then return evm_state
   else
     (* We have 2 path to clear related to block storage:
      1. The predecessor block.

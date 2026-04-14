@@ -766,3 +766,13 @@ let patched_sequencer_key pk =
 
 let forced_native_execution_instant_confirmation () =
   emit forced_native_execution_instant_confirmation ()
+
+let storage_version_set =
+  declare_1
+    ~section
+    ~name:"storage_version_set"
+    ~msg:"storage version set to {version}"
+    ~level:Debug
+    ("version", Data_encoding.int31)
+
+let storage_version_set v = emit storage_version_set v

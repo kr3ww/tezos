@@ -30,7 +30,7 @@ module BASE : sig
   val make : string -> path
 end
 
-val evm_node_flag : storage_version:int -> path
+val evm_node_flag : unit -> path
 
 val chain_id : path
 
@@ -56,7 +56,7 @@ val kernel_root_hash : path
 
 val kernel_upgrade : path
 
-val sequencer_upgrade : storage_version:int -> path
+val sequencer_upgrade : unit -> path
 
 val delayed_inbox : path
 
@@ -66,13 +66,13 @@ val sequencer_key_legacy : path
 
 val sequencer_key_world_state : path
 
-val sequencer_key : storage_version:int -> path
+val sequencer_key : unit -> path
 
 val maximum_gas_per_transaction : path
 
 (** Kernel communication canal for individual transaction execution (instant confirmations) *)
 module Single_tx : sig
-  val input_tx : storage_version:int -> path
+  val input_tx : unit -> path
 end
 
 (** Kernel communication canal for Tezos X operation simulation *)
@@ -89,11 +89,11 @@ module Tezosx_entrypoints : sig
   val result : path
 end
 
-val delayed_input : storage_version:int -> path
+val delayed_input : unit -> path
 
 (** Kernel communication canal for block assembling (instant confirmations) *)
 module Assemble_block : sig
-  val input : storage_version:int -> path
+  val input : unit -> path
 end
 
 (** Paths related to accounts. *)

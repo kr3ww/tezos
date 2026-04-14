@@ -34,7 +34,6 @@ type head = {
   evm_state : Evm_state.t;
   pending_upgrade : Evm_events.Upgrade.t option;
   pending_sequencer_upgrade : Evm_events.Sequencer_upgrade.t option;
-  storage_version : int;
   tezosx_runtimes : Tezosx.runtime list;
 }
 
@@ -67,7 +66,6 @@ type kernel_change =
 
 type session_state = {
   mutable context : Pvm.Context.rw;
-  mutable storage_version : int;
   mutable finalized_number : Ethereum_types.quantity;
   mutable next_blueprint_number : Ethereum_types.quantity;
   mutable current_block_hash : Ethereum_types.block_hash;
@@ -232,7 +230,6 @@ module State = struct
     let dup
         {
           context;
-          storage_version;
           finalized_number;
           next_blueprint_number;
           current_block_hash;
@@ -246,7 +243,6 @@ module State = struct
         } =
       {
         context;
-        storage_version;
         finalized_number;
         next_blueprint_number;
         current_block_hash;
@@ -263,7 +259,6 @@ module State = struct
     let apply session
         {
           context;
-          storage_version;
           finalized_number;
           next_blueprint_number;
           current_block_hash;
@@ -276,7 +271,6 @@ module State = struct
           tezosx_runtimes;
         } =
       session.context <- context ;
-      session.storage_version <- storage_version ;
       session.finalized_number <- finalized_number ;
       session.next_blueprint_number <- next_blueprint_number ;
       session.current_block_hash <- current_block_hash ;
@@ -302,7 +296,6 @@ module State = struct
           Option.map
             (fun pending_upgrade -> pending_upgrade.Evm_store.sequencer_upgrade)
             session.pending_sequencer_upgrade;
-        storage_version = session.storage_version;
         tezosx_runtimes = session.tezosx_runtimes;
       }
 
@@ -536,10 +529,7 @@ module State = struct
       ctxt.configuration.kernel_execution.native_execution_policy
       = Configuration.Always
     in
-    if
-      Storage_version.populate_delayed_inbox_disabled
-        ~storage_version:ctxt.session.storage_version
-    then
+    if Storage_version.populate_delayed_inbox_disabled () then
       execute_in_place
         ctxt
         ~native_execution
@@ -555,9 +545,7 @@ module State = struct
       let*! () =
         modify_in_place
           ctxt
-          ~key:
-            (Durable_storage_path.delayed_input
-               ~storage_version:ctxt.session.storage_version)
+          ~key:(Durable_storage_path.delayed_input ())
           ~value:
             (Bytes.to_string
             @@ Rlp.encode
@@ -607,7 +595,7 @@ module State = struct
     (* Find the [l2_level] evm_state. *)
     let*! context = Pvm.Context.checkout_exn ctxt.index checkpoint in
     let*! evm_state = Pvm.State.get context in
-    let* storage_version = Evm_state.storage_version evm_state in
+    let* () = Evm_state.init_storage_version evm_state in
     let* tezosx_runtimes = Evm_state.tezosx_runtimes evm_state in
     (* Clear the TX queue if needed, to preserve its invariants about nonces always increasing. *)
     let* () = Tx_queue.clear () in
@@ -632,7 +620,6 @@ module State = struct
     let* current_block_hash =
       Evm_state.current_block_hash ~chain_family evm_state
     in
-    ctxt.session.storage_version <- storage_version ;
     ctxt.session.tezosx_runtimes <- tezosx_runtimes ;
     ctxt.session.next_blueprint_number <- next_blueprint_number ;
     ctxt.session.evm_state <- evm_state ;
@@ -805,20 +792,15 @@ module State = struct
     (* Store all transactions from the block. *)
     match block.transactions with
     | Ethereum_types.TxHash hashes ->
-        let* storage_version =
-          Durable_storage.storage_version (read_from_state evm_state)
-        in
-        if not (Storage_version.legacy_storage_compatible ~storage_version) then
+        if Storage_version.block_storage_v2 () then
           let* receipts =
             Etherlink_durable_storage.current_transactions_receipts
               block.hash
-              storage_version
               (read_from_state evm_state)
           in
           let* transaction_objects =
             Etherlink_durable_storage.current_transactions_objects
               ~block_hash:block.hash
-              storage_version
               (read_from_state evm_state)
           in
           let mismatch_error =
@@ -1100,7 +1082,6 @@ module State = struct
         let*! data_dir, config = execution_config in
         let* receipt, evm_state =
           Evm_state.execute_single_transaction
-            ~storage_version:ctxt.session.storage_version
             ~pool:ctxt.execution_pool
             ~native_execution:
               (ctxt.configuration.kernel_execution.native_execution_policy
@@ -1237,10 +1218,7 @@ module State = struct
         match tez_block with
         | Some (Tez block) -> return_some block
         | _ ->
-            if
-              Storage_version.tezosx_tezos_blocks
-                ~storage_version:ctxt.session.storage_version
-            then
+            if Storage_version.tezosx_tezos_blocks () then
               failwith
                 "Expected to find a Tezos block alongside the EVM block, but \
                  none was found."
@@ -1304,7 +1282,7 @@ module State = struct
     let* context, split_info = commit_next_head ctxt conn timestamp evm_state in
 
     let* evm_state =
-      if ctxt.session.storage_version >= 43 then return evm_state
+      if Storage_version.delayed_inbox_v2 () then return evm_state
       else Lwt_result.ok (Evm_state.clear_events evm_state)
     in
 
@@ -1371,7 +1349,6 @@ module State = struct
           | Executing {timestamp; applied_sequencer_upgrade; _} ->
               let+ result =
                 Evm_state.assemble_block
-                  ~storage_version:ctxt.session.storage_version
                   ~pool:ctxt.execution_pool
                   ~native_execution:
                     (ctxt.configuration.kernel_execution.native_execution_policy
@@ -1487,15 +1464,9 @@ module State = struct
       ctxt.session.pending_sequencer_upgrade <- None ;
     let* () =
       if kernel_change then (
-        let* storage_version = Evm_state.storage_version evm_state in
+        let* _ = Evm_state.init_storage_version evm_state in
         let* tezosx_runtimes = Evm_state.tezosx_runtimes evm_state in
         ctxt.session.kernel_change <- No ;
-        Result.iter
-          (* Etherlink kernel always set a storage version, the error case
-             should never happen. *)
-          (fun storage_version ->
-            ctxt.session.storage_version <- storage_version)
-          storage_version ;
         Result.iter
           (fun tezosx_runtimes ->
             ctxt.session.tezosx_runtimes <- tezosx_runtimes)
@@ -1559,9 +1530,7 @@ module State = struct
     in
 
     let* sequencer =
-      Durable_storage.sequencer
-        ~storage_version:ctxt.session.storage_version
-        (read_from_state ctxt.session.evm_state)
+      Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
     in
     let*? signer = Signer.get_signer signer sequencer in
     return (chunks, sign ~signer chunks)
@@ -1691,9 +1660,7 @@ module State = struct
         let*! () =
           modify_in_place
             ctxt
-            ~key:
-              (Durable_storage_path.sequencer_upgrade
-                 ~storage_version:ctxt.session.storage_version)
+            ~key:(Durable_storage_path.sequencer_upgrade ())
             ~value:payload
         in
         let* () =
@@ -2059,16 +2026,14 @@ module State = struct
         return (evm_state, true)
     | None -> return (evm_state, false)
 
-  (** Load the existing evm_state from Irmin, read the storage_version
-      and patch the sequencer key if necessary. Used on restart when no
-      kernel execution is needed. *)
+  (** Load the existing evm_state from Irmin, initialise the global
+      storage version, and patch the sequencer key if necessary. Used
+      on restart when no kernel execution is needed. *)
   let load_existing_state ~sequencer_key_source ~next_blueprint_number context =
     let open Lwt_result_syntax in
     let*! evm_state = Pvm.State.get context in
-    let* storage_version = Evm_state.storage_version evm_state in
-    let sequencer_key_path =
-      Durable_storage_path.sequencer_key ~storage_version
-    in
+    let* () = Evm_state.init_storage_version evm_state in
+    let sequencer_key_path = Durable_storage_path.sequencer_key () in
     let* evm_state, _patched =
       patch_sequencer_key_if_necessary
         ~sequencer_key_source
@@ -2077,7 +2042,7 @@ module State = struct
         ~sequencer_key_path
         ()
     in
-    return (evm_state, context, storage_version)
+    return (evm_state, context)
 
   (** First start: create a fresh evm_state from [kernel], pre-write the
       sequencer key under both possible paths (since the storage_version
@@ -2134,8 +2099,8 @@ module State = struct
         evm_state
         (`Inbox [])
     in
-    let* storage_version = Evm_state.storage_version evm_state in
-    let*! evm_state = Evm_state.flag_local_exec evm_state ~storage_version in
+    let* () = Evm_state.init_storage_version evm_state in
+    let*! evm_state = Evm_state.flag_local_exec evm_state in
     (* Now that the storage version is known, remove whichever
        key path is not canonical for this version, so no stale
        entry is left in the state. *)
@@ -2144,7 +2109,7 @@ module State = struct
         sequencer_key_patched
         && String.equal
              Durable_storage_path.sequencer_key_world_state
-             (Durable_storage_path.sequencer_key ~storage_version)
+             (Durable_storage_path.sequencer_key ())
       then
         Evm_state.delete
           ~kind:Value
@@ -2159,7 +2124,7 @@ module State = struct
     in
     let (Qty next) = next_blueprint_number in
     let* context = commit conn context evm_state (Qty Z.(pred next)) in
-    return (evm_state, context, storage_version)
+    return (evm_state, context)
 
   let init ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
       ~store_perm ?sequencer_key_source ?snapshot_source () =
@@ -2242,7 +2207,7 @@ module State = struct
     in
     let*! () = Evm_context_events.start_history_mode history_mode in
 
-    let* evm_state, context, storage_version =
+    let* evm_state, context =
       match (kernel_path, init_status) with
       | kernel_path, Loaded ->
           (* The data-dir was already populated or a snapshot was imported.
@@ -2297,7 +2262,6 @@ module State = struct
         session =
           {
             context;
-            storage_version;
             finalized_number;
             next_blueprint_number;
             current_block_hash;
@@ -2451,9 +2415,7 @@ module State = struct
           Blueprint_types.events_of_blueprint_with_events blueprint_with_events
         in
         let* sequencer =
-          Durable_storage.sequencer
-            ~storage_version:ctxt.session.storage_version
-            (read_from_state ctxt.session.evm_state)
+          Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
         in
         let*? chunks =
           Sequencer_blueprint.chunks_of_external_messages
@@ -2523,9 +2485,7 @@ module State = struct
          if we agree with it.
       *)
       let* sequencer =
-        Durable_storage.sequencer
-          ~storage_version:ctxt.session.storage_version
-          (read_from_state ctxt.session.evm_state)
+        Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
       in
       let*? blueprint_parent_hash =
         Sequencer_blueprint.kernel_blueprint_parent_hash_of_payload
@@ -2981,9 +2941,8 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
     ~irmin_context =
   let open Lwt_result_syntax in
   let root = Durable_storage_path.root_of_chain_family chain_family in
-  let* storage_version = Evm_state.storage_version evm_state in
   (* Tell the kernel that it is executed by an EVM node *)
-  let*! evm_state = Evm_state.flag_local_exec evm_state ~storage_version in
+  let*! evm_state = Evm_state.flag_local_exec evm_state in
   (* We remove the delayed inbox from the EVM state. Its contents will be
      retrieved by the sequencer by inspecting the evm events. *)
   let*! evm_state = Evm_state.clear_delayed_inbox evm_state in
@@ -3035,11 +2994,8 @@ let get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state =
   in
 
   let* sequencer_upgrade =
-    let* storage_version = Evm_state.storage_version evm_state in
     let*! sequencer_upgrade_payload =
-      Evm_state.inspect
-        evm_state
-        (Durable_storage_path.sequencer_upgrade ~storage_version)
+      Evm_state.inspect evm_state (Durable_storage_path.sequencer_upgrade ())
     in
     Option.bind sequencer_upgrade_payload Evm_events.Sequencer_upgrade.of_bytes
     |> Option.map (fun e -> Evm_events.Sequencer_upgrade_event e)
@@ -3080,6 +3036,7 @@ let init_from_rollup_node ~(configuration : Configuration.t)
       ~data_dir:configuration.data_dir
       ~rollup_node_data_dir
   in
+  let* () = Evm_state.init_storage_version evm_state in
   let* evm_events =
     get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state
   in
@@ -3130,10 +3087,7 @@ let apply_blueprint ?events ?expected_block_hash timestamp payload
     | Some {sequencer; timestamp = upgrade_timestamp; _}
       when Time.Protocol.(timestamp >= upgrade_timestamp) ->
         return sequencer
-    | _ ->
-        Durable_storage.sequencer
-          ~storage_version:head.storage_version
-          (State.read_from_state head.evm_state)
+    | _ -> Durable_storage.sequencer (State.read_from_state head.evm_state)
   in
   let*? chunks = Sequencer_blueprint.chunks_of_external_messages payload in
   let*? chunks = Sequencer_blueprint.check_signatures sequencer chunks in
@@ -3158,10 +3112,7 @@ let apply_chunks ~signer timestamp chunks delayed_transactions =
         (* If we are this is the first block after the sequencer upgrade, the sequencer key in the state will still be the previous one. before applying the chunks, the sequencer key will change for the new one.
 In order to still be able to sign the chunks, we need to use the next sequencer key instead of the one in the state. *)
         return sequencer
-    | _ ->
-        Durable_storage.sequencer
-          ~storage_version:head.storage_version
-          (State.read_from_state head.evm_state)
+    | _ -> Durable_storage.sequencer (State.read_from_state head.evm_state)
   in
   let*? signer = Signer.get_signer signer expected_sequencer in
   let blueprint_chunks = Sequencer_blueprint.sign ~signer ~chunks in
