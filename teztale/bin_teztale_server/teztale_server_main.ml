@@ -459,6 +459,59 @@ let get_dal_min_attestation_lag ~logger conf db_pool boundaries =
         Lib_teztale_base.Data.Dal.dal_min_attestation_lag_list_encoding
         (group_by_level (List.rev rows)))
 
+let get_dal_published_commitments ~logger conf db_pool boundaries =
+  let query =
+    Caqti_request.Infix.(
+      Caqti_type.(t2 int32 int32)
+      ->* Caqti_type.(
+            t3
+              int32
+              int
+              (t2
+                 Sql_requests.Type.public_key_hash
+                 Sql_requests.Type.operation_hash)))
+      "SELECT dpc.published_level, dpc.slot_index,\n\
+      \  d.address, dpc.operation_hash\n\
+      \  FROM dal_published_commitments dpc\n\
+      \  JOIN delegates d ON d.id = dpc.publisher\n\
+      \  WHERE dpc.published_level >= ? AND dpc.published_level <= ?\n\
+      \  ORDER BY dpc.published_level, dpc.slot_index"
+  in
+  let group_by_published_level rows =
+    List.fold_left
+      (fun acc (published_level, slot_index, (publisher, operation_hash)) ->
+        let commitment =
+          Lib_teztale_base.Data.Dal.{slot_index; publisher; operation_hash}
+        in
+        match acc with
+        | Lib_teztale_base.Data.Dal.
+            {published_level = current_level; commitments}
+          :: other_levels
+          when Int32.equal current_level published_level ->
+            {
+              published_level = current_level;
+              commitments = commitment :: commitments;
+            }
+            :: other_levels
+        | _ -> {published_level; commitments = [commitment]} :: acc)
+      []
+      rows
+    |> List.rev_map (fun level ->
+           Lib_teztale_base.Data.Dal.
+             {level with commitments = List.rev level.commitments})
+  in
+  with_caqti_error
+    ~logger
+    (Caqti_lwt_unix.Pool.use
+       (fun (module Db : Caqti_lwt.CONNECTION) ->
+         maybe_with_metrics conf "select_dal_published_commitments" @@ fun () ->
+         Db.fold query (fun row acc -> row :: acc) boundaries [])
+       db_pool)
+    (fun rows ->
+      reply_public_json
+        Lib_teztale_base.Data.Dal.commitments_at_level_list_encoding
+        (group_by_published_level (List.rev rows)))
+
 let get_head ~logger conf db_pool =
   let query =
     Caqti_request.Infix.(Caqti_type.(unit ->? int32))
@@ -1417,6 +1470,8 @@ let extract_boundaries g =
       Get per-delegate DAL slot attestations grouped by published level.
   - /<LEVEL_MIN>-<LEVEL_MAX>/dal_min_attestation_lag.json
       Get, per published slot, the minimum lag at which it was first attested.
+  - /<LEVEL_MIN>-<LEVEL_MAX>/dal_published_commitments.json
+      Get DAL publish commitment operations grouped by level.
   - /head.json
       Get the highest level recorded in database.
   - /metrics
@@ -1647,6 +1702,27 @@ let routes :
               in
               Cohttp_lwt_unix.Server.respond_error ~body ()
             else get_dal_min_attestation_lag ~logger conf db_pool (min, max)) );
+    ( Re.seq
+        [
+          Re.str "/";
+          Re.group (Re.rep1 Re.digit);
+          Re.str "-";
+          Re.group (Re.rep1 Re.digit);
+          Re.str "/dal_published_commitments.json";
+        ],
+      fun g ~logger ~conf ~admins:_ ~users:_ db_pool _header meth _body ->
+        get_only_endpoint meth (fun () ->
+            let min, max = extract_boundaries g in
+            let range_size = Int32.succ (Int32.sub max min) in
+            if min > max || range_size > conf.Config.max_batch_size then
+              let body =
+                Printf.sprintf
+                  "Invalid level range. Maximum allowed range: %ld."
+                  conf.Config.max_batch_size
+              in
+              Cohttp_lwt_unix.Server.respond_error ~body ()
+            else get_dal_published_commitments ~logger conf db_pool (min, max))
+    );
     ( Re.str "/head.json",
       fun _g ~logger ~conf ~admins:_ ~users:_ db_pool _header _meth _body ->
         get_head conf ~logger db_pool );

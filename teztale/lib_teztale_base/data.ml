@@ -570,4 +570,21 @@ module Dal = struct
 
   let published_commitments_encoding =
     Data_encoding.list published_commitment_encoding
+
+  type commitments_at_level = {
+    published_level : int32;
+    commitments : published_commitment list;
+  }
+
+  let commitments_at_level_encoding =
+    let open Data_encoding in
+    conv
+      (fun {published_level; commitments} -> (published_level, commitments))
+      (fun (published_level, commitments) -> {published_level; commitments})
+      (obj2
+         (req "published_level" int32)
+         (req "commitments" (list published_commitment_encoding)))
+
+  let commitments_at_level_list_encoding =
+    Data_encoding.list commitments_at_level_encoding
 end
