@@ -8519,6 +8519,7 @@ module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
             plugin |> if_some |> open_;
             octez_protocol_environment;
             octez_smart_rollup_wasm_in_memory |> if_ N.(number >= 025);
+            octez_mir |> if_ N.(number >= 026);
           ]
         ~linkall:true
         ~dune:[dune_signatures_version_rule]

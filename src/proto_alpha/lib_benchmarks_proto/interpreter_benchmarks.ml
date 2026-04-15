@@ -64,7 +64,7 @@ let sf = Printf.sprintf
 (* End of Stack *)
 let eos = Script_typed_ir.(EmptyCell, EmptyCell)
 
-let info_and_name ~benchmark_type ~intercept ?(salt = "") s =
+let info_and_name ~benchmark_type ~intercept ?(salt = "") ?(ns = ns) s =
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/6072
      Time benchmarks should be qualified with "time" when we switch to time-alloc cost model
   *)
@@ -414,6 +414,142 @@ let make_benchmark :
   end in
   (module B : Benchmark.S)
 
+(* Like [make_benchmark] but runs the MIR (Rust) interpreter instead of the
+   OCaml one. The instruction is supplied as Micheline text (e.g. ["ADD"])
+   and parsed once via MIR's parser. No amplification is supported because
+   [mir_interpret_one] mutates the stack in place.
+
+   The workload is still extracted from the OCaml-side typed IR so the same
+   cost models can be fitted. *)
+let make_mir_benchmark :
+    ?amplification:int ->
+    ?intercept:bool ->
+    ?salt:string ->
+    ?more_tags:string list ->
+    ?check:(unit -> unit) ->
+    name:Interpreter_workload.instruction_name ->
+    kinstr_and_stack_sampler:
+      (Default_config.config -> Random.State.t -> unit -> ex_stack_and_kinstr) ->
+    unit ->
+    Benchmark.t =
+ fun ?amplification
+     ?(intercept = false)
+     ?salt
+     ?(more_tags = [])
+     ?(check = fun () -> ())
+     ~name
+     ~kinstr_and_stack_sampler
+     () ->
+  let module B : Benchmark.S = struct
+    include Default_config
+    include Default_boilerplate
+
+    let tags = tags @ more_tags
+
+    let models =
+      Interpreter_model.make_mir_model ?amplification (Instr_name name)
+
+    let info, name =
+      info_and_name
+        ~benchmark_type:Time
+        ~intercept
+        ?salt
+        ~ns:(Namespace.make Registration_helpers.ns "mir_interpreter")
+        (Interpreter_workload.string_of_instruction_name name ^ "_mir")
+
+    let module_filename = __FILE__
+
+    let purpose = Benchmark.Other_purpose "Benchmark MIR"
+
+    (* Build a fresh MIR stack from OCaml-side typed values. *)
+    let build_mir_stack mir_parser ctxt stack_type stack =
+      let mir_stack = Octez_mir.Mir_gen.mir_stack_empty () in
+      (match
+         Lwt_main.run
+           (Mir_bridge.push_stack ctxt mir_parser mir_stack stack_type stack)
+       with
+      | Ok () -> ()
+      | Error errs ->
+          Format.eprintf
+            "%a@."
+            (Error_monad.TzTrace.pp_print Error_monad.pp)
+            errs ;
+          Stdlib.failwith "mir_bridge: push_stack failed") ;
+      mir_stack
+
+    let benchmark mir_parser kinstr_and_stack_sampler ctxt step_constants () =
+      let (Ex_stack_and_kinstr {stack; stack_type; kinstr}) =
+        kinstr_and_stack_sampler ()
+      in
+      let workload =
+        prepare_workload
+          ?amplification
+          ctxt
+          step_constants
+          stack_type
+          kinstr
+          stack
+      in
+      let string_instr =
+        Format.asprintf "%a" Plugin.RPC.Scripts.pp_instr_name kinstr
+      in
+      (* Build a stack first so the parser knows the types for overload
+         resolution, then parse the instruction. *)
+      let typing_mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
+      let mir_instr =
+        match
+          Octez_mir.Mir_gen.mir_parse_instruction
+            mir_parser
+            typing_mir_stack
+            string_instr
+        with
+        | Ok r -> r
+        | Error e ->
+            Format.eprintf "%s@." e ;
+            assert false
+      in
+      (* [mir_interpret_one] mutates both the stack and the context, so when
+         amplification is requested we pre-build one (stack, ctx) pair per
+         iteration.  Only the interpretation loop is timed. *)
+      let closure =
+        match amplification with
+        | None ->
+            let mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
+            let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
+            fun () ->
+              let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
+              ignore (Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s)
+        | Some amplification_factor ->
+            assert (amplification_factor > 0) ;
+            let mir_stacks_and_ctxs =
+              Array.init amplification_factor (fun _ ->
+                  let s = build_mir_stack mir_parser ctxt stack_type stack in
+                  let c = Octez_mir.Mir_gen.mir_ctx_default () in
+                  (s, c))
+            in
+            fun () ->
+              for i = 0 to amplification_factor - 1 do
+                let s, c = mir_stacks_and_ctxs.(i) in
+                ignore (Octez_mir.Mir_gen.mir_interpret_one c mir_instr s)
+              done
+      in
+      Generator.Plain {workload; closure}
+
+    let create_benchmarks ~rng_state ~bench_num (config : config) =
+      check () ;
+      let mir_parser = Octez_mir.Mir_gen.mir_parser_new () in
+      match Lwt_main.run (Execution_context.make ~rng_state ()) with
+      | Error _errs -> assert false
+      | Ok (ctxt, step_constants) ->
+          let kinstr_and_stack_sampler =
+            kinstr_and_stack_sampler config rng_state
+          in
+          List.repeat
+            bench_num
+            (benchmark mir_parser kinstr_and_stack_sampler ctxt step_constants)
+  end in
+  (module B : Benchmark.S)
+
 let make_simple_benchmark : type bef_top bef res_top res.
     ?amplification:int ->
     ?intercept:bool ->
@@ -473,7 +609,25 @@ let benchmark ?(benchmark_type = Time) ?amplification ?intercept ?more_tags
       ~kinstr_and_stack_sampler
       ()
   in
-  Registration_helpers.register ~benchmark_type bench
+  let () = Registration_helpers.register ~benchmark_type bench in
+  let () =
+    match benchmark_type with
+    | Time ->
+        let mir_bench =
+          make_mir_benchmark
+            ?amplification
+            ?intercept
+            ?salt
+            ?more_tags
+            ?check
+            ~name
+            ~kinstr_and_stack_sampler
+            ()
+        in
+        Registration_helpers.register ~benchmark_type mir_bench
+    | _ -> ()
+  in
+  ()
 
 let time_alloc_benchmark ?amplification ?intercept ?more_tags ?salt ?check ~name
     ~kinstr_and_stack_sampler () =
@@ -517,7 +671,25 @@ let benchmark_with_stack_sampler ?(benchmark_type = Time) ?amplification
       ~kinstr_and_stack_sampler
       ()
   in
-  Registration_helpers.register ~benchmark_type bench
+  let () = Registration_helpers.register ~benchmark_type bench in
+  let () =
+    match benchmark_type with
+    | Time ->
+        let mir_bench =
+          make_mir_benchmark
+            ?amplification
+            ?intercept
+            ?salt
+            ?more_tags
+            ?check
+            ~name
+            ~kinstr_and_stack_sampler
+            ()
+        in
+        Registration_helpers.register ~benchmark_type mir_bench
+    | _ -> ()
+  in
+  ()
 
 let benchmark_with_fixed_stack ?(benchmark_type = Time) ?amplification
     ?intercept ?more_tags ?salt ?check ~name ~stack_type ~stack ~kinstr () =
@@ -635,7 +807,36 @@ let simple_benchmark ?(benchmark_type = Time) ?amplification ?intercept_stack
       ~kinstr
       ()
   in
-  Registration_helpers.register ~benchmark_type bench ;
+  let () = Registration_helpers.register ~benchmark_type bench in
+  let () =
+    match benchmark_type with
+    | Time ->
+        let kinstr_and_stack_sampler config rng_state =
+          let _, (module Samplers) =
+            make_default_samplers config.Default_config.sampler
+          in
+          fun () ->
+            Ex_stack_and_kinstr
+              {
+                stack = Samplers.Random_value.stack stack_type rng_state;
+                stack_type;
+                kinstr;
+              }
+        in
+        let mir_bench =
+          make_mir_benchmark
+            ?amplification
+            ~intercept:false
+            ?salt
+            ?more_tags
+            ?check
+            ~name
+            ~kinstr_and_stack_sampler
+            ()
+        in
+        Registration_helpers.register ~benchmark_type mir_bench
+    | _ -> ()
+  in
   Option.iter
     (fun stack ->
       benchmark_with_fixed_stack

@@ -850,3 +850,10 @@ let make_model ?amplification benchmark_type instr_name =
 
 let make_time_alloc_codegen_model instr_name =
   pack_time_alloc_model (ir_model instr_name)
+
+let make_mir_model ?amplification instr_name =
+  let ir_model = ir_model instr_name in
+  [
+    ( "mir_interpreter",
+      interpreter_model ?amplification pack_time_model ir_model );
+  ]
