@@ -160,6 +160,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
 
   let dal_shards_of _cctxt _level = return_nil
 
+  let dal_commitments_of_block _cctxt _hash = return_nil
+
   let block_round header =
     match
       Data_encoding.Binary.of_bytes

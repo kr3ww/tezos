@@ -185,6 +185,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
 
   let dal_shards_of _cctxt _level = return_nil
 
+  let dal_commitments_of_block _cctxt _hash = return_nil
+
   let raw_block_round shell_header =
     let wrap = Environment.wrap_tzresult in
     let open Result_syntax in

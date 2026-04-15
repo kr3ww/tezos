@@ -549,4 +549,25 @@ module Dal = struct
 
   let dal_min_attestation_lag_list_encoding =
     Data_encoding.list dal_min_attestation_lag_encoding
+
+  type published_commitment = {
+    slot_index : int;
+    publisher : Tezos_crypto.Signature.public_key_hash;
+    operation_hash : Operation_hash.t;
+  }
+
+  let published_commitment_encoding =
+    let open Data_encoding in
+    conv
+      (fun {slot_index; publisher; operation_hash} ->
+        (slot_index, publisher, operation_hash))
+      (fun (slot_index, publisher, operation_hash) ->
+        {slot_index; publisher; operation_hash})
+      (obj3
+         (req "slot_index" int31)
+         (req "publisher" Tezos_crypto.Signature.Public_key_hash.encoding)
+         (req "operation_hash" Operation_hash.encoding))
+
+  let published_commitments_encoding =
+    Data_encoding.list published_commitment_encoding
 end
