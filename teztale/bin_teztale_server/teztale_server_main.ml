@@ -1335,6 +1335,45 @@ let dal_shards_callback ~logger conf db_pool g shard_assignments =
         ~body:"DAL shard assignments"
         ())
 
+let dal_commitments_callback ~logger conf db_pool g commitments =
+  let published_level = Int32.of_string (Re.Group.get g 1) in
+  let out =
+    Caqti_lwt_unix.Pool.use
+      (fun (module Db : Caqti_lwt.CONNECTION) ->
+        let open Tezos_lwt_result_stdlib.Lwtreslib.Bare.Monad.Lwt_result_syntax in
+        let* () =
+          let delegates =
+            List.map
+              (fun (c : Lib_teztale_base.Data.Dal.published_commitment) ->
+                c.publisher)
+              commitments
+          in
+          may_insert_delegates (module Db) conf delegates
+        in
+        let rows =
+          List.map
+            (fun Lib_teztale_base.Data.Dal.
+                   {slot_index; publisher; operation_hash}
+               -> (published_level, slot_index, publisher, operation_hash))
+            commitments
+        in
+        maybe_with_metrics conf "insert_dal_published_commitments" @@ fun () ->
+        without_cache
+          Sql_requests.Mutex.dal_published_commitments
+          Sql_requests.insert_dal_published_commitment
+          (module Db)
+          conf
+          rows)
+      db_pool
+  in
+  with_caqti_error ~logger out (fun () ->
+      Cohttp_lwt_unix.Server.respond_string
+        ~headers:
+          (Cohttp.Header.init_with "content-type" "text/plain; charset=UTF-8")
+        ~status:`OK
+        ~body:"DAL published commitments"
+        ())
+
 let extract_boundaries g =
   let min = Re.Group.get g 1 in
   let max = Re.Group.get g 2 in
@@ -1351,6 +1390,8 @@ let extract_boundaries g =
       Used by archiver to import past data recorded locally.
   - /<LEVEL>/dal_shards
       Used by archiver to send DAL shard assignments per delegate for a given level.
+  - /<LEVEL>/dal_commitments
+      Used by archiver to send DAL publish commitment operations for a given level.
   - /timestamp/<TIMESTAMP>
       Get the levels (if any) before and after a given timestamp.
   - /ping
@@ -1430,6 +1471,13 @@ let routes :
               Lib_teztale_base.Data.Dal.shard_assignments_encoding
               body
               (dal_shards_callback ~logger conf db_pool g)) );
+    ( Re.seq [Re.str "/"; Re.group (Re.rep1 Re.digit); Re.str "/dal_commitments"],
+      fun g ~logger ~conf ~admins:_ ~users db_pool header meth body ->
+        post_only_endpoint !users header meth (fun _source ->
+            with_data
+              Lib_teztale_base.Data.Dal.published_commitments_encoding
+              body
+              (dal_commitments_callback ~logger conf db_pool g)) );
     ( Re.seq [Re.str "/timestamp/"; Re.group (Re.rep1 Re.digit)],
       fun g ~logger ~conf:_ ~admins:_ ~users:_ db_pool _header meth _body ->
         get_only_endpoint meth (fun () ->
