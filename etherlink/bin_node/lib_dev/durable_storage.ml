@@ -52,9 +52,9 @@ let subkeys_durable evm_state key =
 
 (* Typed path GADT — see [.mli] for the capability semantics. *)
 
-(** Phantom capability markers for [path]: [rw] is read+write, [ro] is
+(** Phantom capability markers for [path]: [rw] is read+write+delete, [ro] is
     read-only. *)
-type rw = [`Read | `Write]
+type rw = [`Read | `Write | `Delete]
 
 type ro = [`Read]
 
@@ -88,6 +88,19 @@ type ('a, 'cap) path =
   | Blueprint_generation : Z.t -> (Ethereum_types.quantity, rw) path
   | Single_tx_input : (Rlp.item, rw) path
   | Assemble_block_input : (Rlp.item, rw) path
+  | Current_block :
+      _ L2_types.chain_family
+      -> (Ethereum_types.legacy_transaction_object L2_types.block, ro) path
+  | Block_by_hash :
+      _ L2_types.chain_family * Ethereum_types.block_hash
+      -> ( Ethereum_types.legacy_transaction_object L2_types.block,
+           [`Read | `Delete] )
+         path
+  | Block_index :
+      _ L2_types.chain_family * Durable_storage_path.Block.number
+      -> (unit, [`Delete]) path
+  | Tezosx_tezos_current_block :
+      (Ethereum_types.legacy_transaction_object L2_types.block, ro) path
 
 (** How a typed path is resolved to a concrete storage access. Every
     current path resolves to a [Read_write]; a [Read_only] variant (for
@@ -100,9 +113,23 @@ type ('a, 'cap) resolved =
       encode : 'a -> string;
     }
       -> ('a, rw) resolved
+  | Read_only : {
+      path : string;
+      decode : bytes -> 'a tzresult;
+    }
+      -> ('a, ro) resolved
+  | Read_delete : {
+      path : string;
+      decode : bytes -> 'a tzresult;
+    }
+      -> ('a, [`Read | `Delete]) resolved
+  | Delete_only : {path : string} -> (unit, [`Delete]) resolved
 
 let path_of : type a cap. (a, cap) resolved -> string = function
   | Read_write {path; _} -> path
+  | Read_only {path; _} -> path
+  | Read_delete {path; _} -> path
+  | Delete_only {path} -> path
 
 type ('a, 'cap) resolution =
   | Static of ('a, 'cap) resolved
@@ -133,6 +160,16 @@ let rlp_codec ~path : (Rlp.item, rw) resolved =
       path;
       decode = Rlp.decode;
       encode = (fun item -> Bytes.to_string (Rlp.encode item));
+    }
+
+(** Kernel-owned typed block stored under [path]; read-only, decoded via
+    [L2_types.block_from_bytes] for the given [chain_family]. *)
+let block_ro_codec (type f) ~path ~(chain_family : f L2_types.chain_family) :
+    (Ethereum_types.legacy_transaction_object L2_types.block, ro) resolved =
+  Read_only
+    {
+      path;
+      decode = (fun bytes -> Ok (L2_types.block_from_bytes ~chain_family bytes));
     }
 
 let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
@@ -284,6 +321,40 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
         (fun ~storage_version ->
           rlp_codec
             ~path:(Durable_storage_path.Assemble_block.input ~storage_version))
+  | Current_block chain_family ->
+      let root = Durable_storage_path.root_of_chain_family chain_family in
+      Static
+        (block_ro_codec
+           ~path:(Durable_storage_path.Block.current_block ~root)
+           ~chain_family)
+  | Block_by_hash (chain_family, block_hash) ->
+      let root = Durable_storage_path.root_of_chain_family chain_family in
+      Static
+        (Read_delete
+           {
+             path = Durable_storage_path.Block.by_hash ~root block_hash;
+             decode =
+               (fun bytes -> Ok (L2_types.block_from_bytes ~chain_family bytes));
+           })
+  | Block_index (chain_family, block_number) ->
+      let root = Durable_storage_path.root_of_chain_family chain_family in
+      Static
+        (Delete_only
+           {
+             path =
+               Durable_storage_path.Indexes.block_by_number ~root block_number;
+           })
+  | Tezosx_tezos_current_block ->
+      Static
+        (Read_only
+           {
+             path =
+               Durable_storage_path.Block.current_block
+                 ~root:Durable_storage_path.tezosx_tezos_blocks_root;
+             decode =
+               (fun bytes ->
+                 Ok (L2_types.block_from_bytes ~chain_family:Michelson bytes));
+           })
 
 let storage_version state =
   let open Lwt_result_syntax in
@@ -309,10 +380,21 @@ let resolve_with_state : type a cap.
       let* sv = storage_version state in
       return (f ~storage_version:sv)
 
+let path_and_decode : type a cap.
+    (a, cap) resolved -> string * (bytes -> a tzresult) = function
+  | Read_write {path; decode; _} -> (path, decode)
+  | Read_only {path; decode} -> (path, decode)
+  | Read_delete {path; decode} -> (path, decode)
+  | Delete_only _ ->
+      (* Unreachable: only called from [read]/[read_opt], whose [> `Read]
+         capability is incompatible with [`Delete]. *)
+      assert false
+
 let read (type a cap) (p : (a, cap) path) (state : Pvm.State.t) :
     a tzresult Lwt.t =
   let open Lwt_result_syntax in
-  let* (Read_write {path; decode; _}) = resolve_with_state p state in
+  let* r = resolve_with_state p state in
+  let path, decode = path_and_decode r in
   let*! bytes_opt = inspect_durable state path in
   match bytes_opt with
   | Some bytes ->
@@ -323,7 +405,8 @@ let read (type a cap) (p : (a, cap) path) (state : Pvm.State.t) :
 let read_opt (type a cap) (p : (a, cap) path) (state : Pvm.State.t) :
     a option tzresult Lwt.t =
   let open Lwt_result_syntax in
-  let* (Read_write {path; decode; _}) = resolve_with_state p state in
+  let* r = resolve_with_state p state in
+  let path, decode = path_and_decode r in
   let*! bytes_opt = inspect_durable state path in
   match bytes_opt with
   | Some bytes ->
@@ -339,9 +422,8 @@ let write : type a.
   let*! state = modify_durable ~key:path ~value:(encode value) state in
   return state
 
-let delete : type a cap.
-    (a, cap) path -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t =
- fun p state ->
+let delete (type a) (p : (a, [> `Delete]) path) (state : Pvm.State.t) :
+    Pvm.State.t tzresult Lwt.t =
   let open Lwt_result_syntax in
   let* r = resolve_with_state p state in
   let*! state =
