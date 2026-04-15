@@ -1,0 +1,128 @@
+// SPDX-License-Identifier: MIT
+
+//! OCaml bindings for MIR's interpreter, exposed via `ocaml-rs`.
+//!
+//! Each Rust type surfaced to OCaml is a `Pointer<_>`-friendly custom block,
+//! in the same style as `src/rust_deps/rust_tezos_context`.
+//!
+//! # Lifetime strategy: leak to `'static`
+//!
+//! MIR's `Parser<'a>` is *invariant* in `'a` (it contains `Arena<Micheline<'a>>`,
+//! and `typed_arena::Arena<T>` is invariant in `T`). That invariance rules out
+//! the usual `self_cell` / `ouroboros` patterns, which rely on shrinking a
+//! stored `'static` down to a self-borrow lifetime. Without reworking MIR's
+//! public types, the only workable approach is to leak every parser, source
+//! string, and interpretation arena to `'static`, so every exposed type
+//! carries the single concrete lifetime `'static` and `interpret_one`'s
+//! generic `'a` trivially unifies.
+//!
+//! The cost is memory growth proportional to parsed Michelson and stacks
+//! created. Fine for short-lived or test processes; for long-lived OCaml apps
+//! this needs a follow-up (either `unsafe` self-referential storage, or
+//! making MIR's `Parser` covariant).
+
+#![allow(missing_docs)]
+
+use ocaml::Pointer;
+use typed_arena::Arena;
+
+use crate::ast::{Instruction, Micheline};
+use crate::context::Ctx;
+use crate::gas::Gas;
+use crate::parser::Parser;
+use crate::stack::{IStack, Stack};
+
+// ---------------------------------------------------------------------------
+// Custom blocks exposed to OCaml
+// ---------------------------------------------------------------------------
+
+/// A leaked `Parser<'static>`. Cheap to clone (it's just a reference).
+#[ocaml::sig]
+pub struct ParserHandle(&'static Parser<'static>);
+ocaml::custom!(ParserHandle);
+
+/// A default-constructed execution context.
+#[ocaml::sig]
+pub struct CtxHandle(Ctx<'static>);
+ocaml::custom!(CtxHandle);
+
+/// A typechecked instruction. The arena it borrows from lives inside a leaked
+/// `Parser`, so the `'static` claim is upheld.
+#[ocaml::sig]
+pub struct InstructionHandle(Instruction<'static>);
+ocaml::custom!(InstructionHandle);
+
+/// A runtime stack together with the leaked arena the interpreter uses to
+/// allocate new Micheline nodes (e.g. for `DIP`-style continuations).
+#[ocaml::sig]
+pub struct StackHandle {
+    arena: &'static Arena<Micheline<'static>>,
+    stack: IStack<'static>,
+}
+ocaml::custom!(StackHandle);
+
+// ---------------------------------------------------------------------------
+// Constructors
+// ---------------------------------------------------------------------------
+
+#[ocaml::func]
+#[ocaml::sig("unit -> parser_handle")]
+pub fn mir_parser_new() -> Pointer<ParserHandle> {
+    let parser: &'static Parser<'static> = Box::leak(Box::new(Parser::new()));
+    Pointer::alloc_custom(ParserHandle(parser))
+}
+
+#[ocaml::func]
+#[ocaml::sig("unit -> ctx_handle")]
+pub fn mir_ctx_default() -> Pointer<CtxHandle> {
+    Pointer::alloc_custom(CtxHandle(Ctx::default()))
+}
+
+#[ocaml::func]
+#[ocaml::sig("unit -> stack_handle")]
+pub fn mir_stack_empty() -> Pointer<StackHandle> {
+    let arena: &'static Arena<Micheline<'static>> = Box::leak(Box::new(Arena::new()));
+    Pointer::alloc_custom(StackHandle {
+        arena,
+        stack: Stack::new(),
+    })
+}
+
+// ---------------------------------------------------------------------------
+// Parsing & typechecking
+// ---------------------------------------------------------------------------
+
+#[ocaml::func]
+#[ocaml::sig("parser_handle -> string -> (instruction_handle, string) result")]
+pub fn mir_parse_instruction(
+    parser: Pointer<ParserHandle>,
+    source: String,
+) -> Result<Pointer<InstructionHandle>, String> {
+    let parser: &'static Parser<'static> = parser.as_ref().0;
+    let source: &'static str = Box::leak(source.into_boxed_str());
+    let micheline: Micheline<'static> = parser.parse(source).map_err(|e| e.to_string())?;
+    let mut gas = Gas::default();
+    let instr: Instruction<'static> = micheline
+        .typecheck_instruction(&mut gas, None, &[])
+        .map_err(|e| e.to_string())?;
+    Ok(Pointer::alloc_custom(InstructionHandle(instr)))
+}
+
+// ---------------------------------------------------------------------------
+// Interpretation
+// ---------------------------------------------------------------------------
+
+#[ocaml::func]
+#[ocaml::sig("ctx_handle -> instruction_handle -> stack_handle -> (unit, string) result")]
+pub fn mir_interpret_one(
+    mut ctx: Pointer<CtxHandle>,
+    instr: Pointer<InstructionHandle>,
+    mut stack: Pointer<StackHandle>,
+) -> Result<(), String> {
+    let stack = stack.as_mut();
+    instr
+        .as_ref()
+        .0
+        .interpret(&mut ctx.as_mut().0, stack.arena, &mut stack.stack)
+        .map_err(|e| e.to_string())
+}
