@@ -64,7 +64,8 @@
   test_shell_operation
   test_synchronisation_heuristic
   test_synchronisation_heuristic_fuzzy
-  test_validator))
+  test_validator
+  test_p2p_reader))
 
 (executable
  (name main)
