@@ -49,6 +49,11 @@ type ('a, 'cap) path =
       _ L2_types.chain_family
       -> (Ethereum_types.block_hash, rw) path
   | Evm_node_flag : (unit, rw) path
+  | Blueprint_chunk : {
+      blueprint_number : Z.t;
+      chunk_index : int;
+    }
+      -> (bytes, rw) path
 
 (** {2 Typed operations} *)
 

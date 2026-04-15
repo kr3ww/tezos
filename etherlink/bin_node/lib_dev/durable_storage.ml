@@ -79,6 +79,11 @@ type ('a, 'cap) path =
       _ L2_types.chain_family
       -> (Ethereum_types.block_hash, rw) path
   | Evm_node_flag : (unit, rw) path
+  | Blueprint_chunk : {
+      blueprint_number : Z.t;
+      chunk_index : int;
+    }
+      -> (bytes, rw) path
 
 (** How a typed path is resolved to a concrete storage access. Every
     current path resolves to a [Read_write]; a [Read_only] variant (for
@@ -216,6 +221,19 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
         (fun ~storage_version ->
           unit_flag_codec
             ~path:(Durable_storage_path.evm_node_flag ~storage_version))
+  | Blueprint_chunk {blueprint_number; chunk_index} ->
+      Versioned
+        (fun ~storage_version ->
+          Read_write
+            {
+              path =
+                Durable_storage_path.Blueprint.chunk
+                  ~storage_version
+                  ~blueprint_number
+                  ~chunk_index;
+              decode = infallible_decode Fun.id;
+              encode = Bytes.to_string;
+            })
 
 let storage_version state =
   let open Lwt_result_syntax in
