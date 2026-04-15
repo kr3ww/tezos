@@ -6,55 +6,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* names of workers. *)
-module type NAME = sig
-  val base : string list
-
-  type t
-
-  val pp : Format.formatter -> t -> unit
-
-  val equal : t -> t -> bool
-end
-
-(** equests processed by workers. *)
-module type REQUEST = sig
-  type view
-
-  type ('a, 'b) t
-
-  val view : ('a, 'b) t -> view
-
-  val pp : Format.formatter -> view -> unit
-end
-
-(*types of the workers*)
-module type TYPES = sig
-  type parameters
-
-  type state
-end
-
-(*time module*)
-module type TIME = sig
-  type t
-
-  type span
-
-  val now : unit -> t
-
-  val span_to_float_s : span -> float
-end
-
-module Float_time : TIME with type t = float and type span = float = struct
-  type t = float
-
-  type span = float
-
-  let now = Unix.gettimeofday
-
-  let span_to_float_s s = s
-end
+open Worker_tools
 
 module Eio = struct
   include Eio
@@ -78,27 +30,11 @@ module Eio = struct
 end
 
 module type T = sig
-  module Name : NAME
+  module Name : Worker_tools.NAME
 
-  module Request : REQUEST
+  module Request : Worker_tools.REQUEST
 
-  module Types : TYPES
-
-  type timestamp
-
-  type timespan
-
-  type worker_status =
-    | Launching of timestamp
-    | Running of timestamp
-    | Closing of timestamp * timestamp
-    | Closed of timestamp * timestamp * string list option
-
-  type request_status = {
-    pushed : timestamp;
-    treated : timestamp;
-    completed : timestamp;
-  }
+  module Types : Worker_tools.TYPES
 
   (** A handle to a specific worker, parameterized by the type of
       internal message buffer. *)
@@ -177,7 +113,7 @@ module type T = sig
         can be propagated through a [tzresult], making the worker crash. *)
     val on_error :
       self ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
       unit tzresult Lwt.t
@@ -188,7 +124,7 @@ module type T = sig
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       unit Lwt.t
   end
 
@@ -289,7 +225,7 @@ module type T = sig
   val pending_requests : _ queue t -> (Time.System.t * Request.view) list
 
   (** Get the running status of a worker. *)
-  val status : _ t -> Worker_types.worker_status
+  val status : _ t -> Worker_tools.worker_status
 
   (** Get the request being treated by a worker.
       Gives the time the request was pushed, and the time its
@@ -297,7 +233,7 @@ module type T = sig
   val current_request :
     _ t -> (Time.System.t * Time.System.t * Request.view) option
 
-  val information : _ t -> Worker_types.worker_information
+  val information : _ t -> Worker_tools.worker_information
 
   (** Lists the running workers in this group. *)
   val list : 'a table -> (Name.t * 'a t) list
@@ -323,7 +259,7 @@ module type T = sig
 
     val on_error :
       self ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
       unit tzresult
@@ -332,7 +268,7 @@ module type T = sig
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       unit
   end
 
@@ -352,13 +288,14 @@ module type T = sig
 end
 
 module Make_internal
-    (Name : Worker_intf.NAME)
-    (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES)
+    (Name : Worker_tools.NAME)
+    (Request : Worker_tools.REQUEST)
+    (Types : Worker_tools.TYPES)
     (Worker_events :
       Worker_events.S
         with type view = Request.view
-         and type critical_error = tztrace) =
+         and type critical_error = tztrace
+         and type request_status = Worker_tools.request_status) =
 struct
   module Name = Name
   module Request = Request
@@ -381,7 +318,7 @@ struct
 
   let base_name = String.concat "-" Name.base
 
-  type scope = Opentelemetry.Scope.t
+  type scope = unit
 
   type metadata = {scope : scope option}
 
@@ -428,15 +365,15 @@ struct
   and 'kind t = {
     mutex : Eio.Mutex.t;
     timeout : Time.System.Span.t option;
-    parameters : Types.parameters;
+    parameters : Types.parameters; [@warning "-69"]
     buffer : 'kind buffer;
-    mutable stream_explorer : (Ptime.t * Request.view) list;
+    mutable stream_explorer : (Time.System.t * Request.view) list;
     (* Gives an approximate view of the requests in the buffer. Use with
        care. *)
     mutable state : Types.state option;
-    mutable status : Worker_types.worker_status;
+    mutable status : Worker_tools.worker_status;
     mutable current_request :
-      (Time.System.t * Time.System.t * Request.view) option;
+      (Time.System.t * Time.System.t * Request.view) option; [@warning "-69"]
     canceler : Lwt_canceler.t; (* Used for compatibility with Lwt. *)
     name : Name.t;
     table : 'kind table;
@@ -450,7 +387,7 @@ struct
 
   let extract_status_errors w =
     match w.status with
-    | Worker_types.Launching _ | Running _ | Closing _ -> None
+    | Worker_tools.Launching _ | Running _ | Closing _ -> None
     | Closed (_, _, errs) -> errs
 
   let resolve_error : ('a, 'b) result Eio.Promise.u option -> 'b -> unit =
@@ -482,8 +419,8 @@ struct
     | Some timeout -> (
         match
           Eio.Time.with_timeout
-            (Tezos_base_unix.Event_loop.env_exn ())#clock
-            (Ptime.Span.to_float_s timeout)
+            (Hive.clock (Hive.get_default ()))
+            timeout
             (fun () -> Ok (take t))
         with
         | Error `Timeout -> None
@@ -543,7 +480,7 @@ struct
 
   let information (type a) (w : a t) =
     {
-      Worker_types.instances_number = Nametbl.length w.table.instances;
+      Worker_tools.instances_number = Nametbl.length w.table.instances;
       wstatus = w.status;
       queue_length =
         (match w.buffer with
@@ -579,7 +516,7 @@ struct
 
     val on_error :
       self ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
       unit tzresult Lwt.t
@@ -588,7 +525,7 @@ struct
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       unit Lwt.t
   end
 
@@ -609,7 +546,7 @@ struct
 
     val on_error :
       self ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
       unit tzresult
@@ -618,7 +555,7 @@ struct
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       unit
   end
 
@@ -700,6 +637,7 @@ struct
 
   let worker_loop (type kind) handlers _domain (worker : kind t) : [`Stop_daemon]
       =
+      (Printf.printf " inside worker loop ");
     let (module Handlers : EIO_HANDLERS with type self = kind t) = handlers in
     let rec loop () : [`Stop_daemon] =
       (* Make sure that recursive calls do yield *)
@@ -721,7 +659,7 @@ struct
              [Lwt_canceler.cancel] which means that it can be called multiple
              times and still be executed only once. *)
           ( Lwt_eio.run_lwt_in_main @@ fun () ->
-            Error_monad.cancel_with_exceptions worker.canceler ) ;
+            Lwt.map ignore (Lwt_canceler.cancel worker.canceler) ) ;
           `Stop_daemon
       | Running birth -> (
           match take worker with
@@ -729,27 +667,27 @@ struct
               Handlers.on_no_request worker ;
               loop ()
           | Some (Message {request; metadata = _; resolver; timestamp = pushed})
-            -> (
+            -> (Printf.printf "Message taken from stream \n") ;
+              (
               worker.stream_explorer <-
-                List.tl worker.stream_explorer
-                |> Stdlib.Option.value ~default:[] ;
+                (match worker.stream_explorer with _ :: tl -> tl | [] -> []) ;
               let treated = Time.System.now () in
               (* Retrieves the last possible error from the hive and returns it.
                  See `Eio.Executor_pool`. *)
               Option.iter
                 (fun x -> resolve_error resolver (Any x))
-                (Hive.get_error (Format.asprintf "%a" Name.pp worker.name)) ;
+                (Hive.get_error (Hive.get_default ()) (Format.asprintf "%a" Name.pp worker.name)) ;
               match Handlers.on_request worker request with
               | Ok v ->
                   let completed = Time.System.now () in
-                  let status = Worker_types.{pushed; treated; completed} in
+                  let status = Worker_tools.{pushed; treated; completed} in
                   (* We call the [on_completion] callbacks before resolving
                      the promise in order to make sure that the user code can
                      rely on the fact that these callbacks have been called
                      once the promise is resolved. *)
                   Handlers.on_completion worker request v status ;
                   resolve resolver (Ok v) ;
-                  ( Hive.async_lwt @@ fun () ->
+                  ( Hive.async_lwt (Hive.get_default ()) @@ fun () ->
                     Worker_events.(emit request_no_errors)
                       (Request.view request, status) ) ;
                   loop ()
@@ -757,7 +695,7 @@ struct
                   resolve resolver (Error (Request_error e)) ;
                   let r =
                     let status =
-                      Worker_types.
+                      Worker_tools.
                         {pushed; treated; completed = Time.System.now ()}
                     in
                     Handlers.on_error worker status request e
@@ -827,21 +765,23 @@ struct
       (module Handlers : EIO_HANDLERS
         with type self = kind t
          and type launch_error = launch_error) =
+    let hive = Hive.get_default () in
     try
       let state =
-        Hive.run_on_main (fun () -> Handlers.on_launch worker name parameters)
+        Hive.run_on_main hive (fun () -> Handlers.on_launch worker name parameters)
       in
       if id_name = base_name then
-        Hive.async_lwt (fun () -> Worker_events.(emit started) ())
+        Hive.async_lwt hive (fun () -> Worker_events.(emit started) ())
       else
-        Hive.async_lwt (fun () ->
+        Hive.async_lwt hive (fun () ->
             Worker_events.(emit started_for) (Format.asprintf "%a" Name.pp name)) ;
       match state with
       | Ok state ->
           worker.state <- Some state ;
-          worker.status <- Worker_types.Running (Time.System.now ()) ;
-          Hive.run_on_main (fun () ->
+          worker.status <- Worker_tools.Running (Time.System.now ()) ;
+          Hive.run_on_main hive (fun () ->
               Hive.launch_worker
+                hive
                 worker
                 ~bee_name:(Format.asprintf "%a" Name.pp name)
                 ~domains
@@ -983,23 +923,7 @@ struct
     val pending_requests_length : 'a t -> int
   end
 
-  let make_metadata () =
-    (* This pattern is equivalent to:
-       ```
-       let scope =
-         if "ppx is enabled" then
-           Opentelemetry.Scope.get_ambient_scope ()
-         else
-           None
-       ```
-    *)
-    let scope =
-      (None
-      [@profiler.overwrite
-        {driver_ids = [Opentelemetry]}
-          (Opentelemetry.Scope.get_ambient_scope ())])
-    in
-    {scope}
+  let make_metadata () = {scope = None}
 
   module Dropbox = struct
     let put_request_eio worker request =
@@ -1103,27 +1027,35 @@ struct
   let canceler {canceler; _} = canceler
 end
 
-module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) =
+module MakeGroup (Name : Worker_tools.NAME) (Request : Worker_tools.REQUEST) =
 struct
   module Events =
     Worker_events.Make (Name) (Request)
       (struct
         type t = tztrace
 
-        let encoding = Error_monad.trace_encoding
+        let pp fmt errs =
+          Format.pp_print_list
+            ~pp_sep:(fun fmt () -> Format.pp_print_string fmt "; ")
+            (fun fmt e -> Format.pp_print_string fmt (Printexc.to_string e))
+            fmt
+            errs
+      end)
+      (struct
+        type t = Worker_tools.request_status
 
-        let pp = Error_monad.pp_print_trace
+        let pp = Worker_tools.pp_request_status
       end)
 
-  module MakeWorker (Types : Worker_intf.TYPES) = struct
+  module MakeWorker (Types : Worker_tools.TYPES) = struct
     include Make_internal (Name) (Request) (Types) (Events)
   end
 end
 
 module MakeSingle
-    (Name : Worker_intf.NAME)
-    (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES) =
+    (Name : Worker_tools.NAME)
+    (Request : Worker_tools.REQUEST)
+    (Types : Worker_tools.TYPES) =
 struct
   module WG = MakeGroup (Name) (Request)
   include WG.MakeWorker (Types)

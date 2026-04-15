@@ -6,6 +6,19 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Worker_tools
+
+(** This module provides an easy-to-use generic worker in order to run
+    computations in parallel. It uses a dedicated pool of domains that is shared
+    amongst all components of the same process.
+    Important: the worker inherits the main event loop switch that is available
+    when it is created. If this switch is terminated, it will result in an
+    inoperative worker.
+ *)
+
+(** Exposes the number of domains that is currently used to execute parallel
+   computations. *)
+
 (** Implementation of workers, with an interface compatible with
     {!Octez_workers}. To parallelize efficiently, the handlers must use
     exclusively [Eio] for their IOs and any asynchronous operation. As such, the
@@ -14,11 +27,11 @@
     or an Eio promise. *)
 
 module type T = sig
-  module Name : Worker_intf.NAME
+  module Name : Worker_tools.NAME
 
-  module Request : Worker_intf.REQUEST
+  module Request : Worker_tools.REQUEST
 
-  module Types : Worker_intf.TYPES
+  module Types : Worker_tools.TYPES
 
   (** A handle to a specific worker, parameterized by the type of
       internal message buffer. *)
@@ -46,7 +59,7 @@ module type T = sig
       [Request_error err] is returned if the request failed with an error. [Any
       exn] is returned if the request failed with an exception. *)
   type 'a message_error =
-    | Closed of error list option
+    | Closed of Worker_tools.error list option
     | Request_error of 'a
     | Any of exn
 
@@ -102,10 +115,10 @@ module type T = sig
         can be propagated through a [tzresult], making the worker crash. *)
     val on_error :
       self ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      unit Worker_tools.tzresult Lwt.t
 
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
@@ -113,7 +126,7 @@ module type T = sig
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       unit Lwt.t
   end
 
@@ -125,7 +138,7 @@ module type T = sig
       scheduler. *)
   val launch :
     'kind table ->
-    ?timeout:Time.System.Span.t ->
+    ?timeout:Worker_tools.Time.System.Span.t ->
     ?domains:int ->
     Name.t ->
     Types.parameters ->
@@ -192,7 +205,7 @@ module type T = sig
 
     val push_request_eio : 'q t -> ('a, 'request_error) Request.t -> bool
 
-    val pending_requests : 'a t -> (Time.System.t * Request.view) list
+    val pending_requests : 'a t -> (Worker_tools.Time.System.t * Request.view) list
 
     val pending_requests_length : 'a t -> int
   end
@@ -236,18 +249,18 @@ module type T = sig
     (unit, 'request_error) result
 
   (** Introspect the message queue, gives the times requests were pushed. *)
-  val pending_requests : _ queue t -> (Time.System.t * Request.view) list
+  val pending_requests : _ queue t -> (Worker_tools.Time.System.t * Request.view) list
 
   (** Get the running status of a worker. *)
-  val status : _ t -> Worker_types.worker_status
+  val status : _ t -> Worker_tools.worker_status
 
   (** Get the request being treated by a worker.
       Gives the time the request was pushed, and the time its
       treatment started. *)
   val current_request :
-    _ t -> (Time.System.t * Time.System.t * Request.view) option
+    _ t -> (Worker_tools.Time.System.t * Worker_tools.Time.System.t * Request.view) option
 
-  val information : _ t -> Worker_types.worker_information
+  val information : _ t -> Worker_tools.worker_information
 
   (** Lists the running workers in this group. *)
   val list : 'a table -> (Name.t * 'a t) list
@@ -274,7 +287,7 @@ module type T = sig
 
     val on_error :
       self ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
       unit tzresult
@@ -283,7 +296,7 @@ module type T = sig
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
-      Worker_types.request_status ->
+      Worker_tools.request_status ->
       unit
   end
 
@@ -298,7 +311,7 @@ module type T = sig
       worker initialisation scheduled on the main domain can complete. *)
   val launch_eio :
     'kind table ->
-    ?timeout:Time.System.Span.t ->
+    ?timeout:Worker_tools.Time.System.Span.t ->
     ?domains:int ->
     name:Name.t ->
     Types.parameters ->
@@ -308,8 +321,8 @@ module type T = sig
     ('kind t, 'launch_error) result
 end
 
-module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) : sig
-  module MakeWorker (Types : Worker_intf.TYPES) :
+module MakeGroup (Name : NAME) (Request : REQUEST) : sig
+  module MakeWorker (Types : TYPES) :
     T
       with module Name = Name
        and module Request = Request
@@ -317,9 +330,9 @@ module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) : sig
 end
 
 module MakeSingle
-    (Name : Worker_intf.NAME)
-    (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES) :
+    (Name : NAME)
+    (Request : REQUEST)
+    (Types : TYPES) :
   T
     with module Name = Name
      and module Request = Request

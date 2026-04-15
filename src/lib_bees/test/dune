@@ -1,55 +1,58 @@
-; This file was automatically generated, do not edit.
-; Edit file manifest/main.ml instead.
-
 (library
- (name src_lib_bees_test_tezt_lib)
- (instrumentation (backend bisect_ppx))
+ (name bees_test_helpers)
+ (wrapped false)
  (libraries
-  tezt.core
-  bls12-381.archive
-  octez-libs.stdlib
-  octez-libs.stdlib-unix
-  octez-libs.base
-  octez-libs.tezos-bees
-  octez-libs.test-helpers
-  octez-libs.base-test-helpers
-  octez-alcotezt
-  octez-libs.alcotezt-process)
- (library_flags (:standard -linkall))
- (flags
-  (:standard)
-  -open Tezt_core
-  -open Tezt_core.Base
-  -open Tezos_stdlib
-  -open Tezos_stdlib_unix
-  -open Tezos_base
-  -open Tezos_base.TzPervasives
-  -open Tezos_base.Worker_types
-  -open Tezos_bees
-  -open Tezos_test_helpers
-  -open Tezos_base_test_helpers
-  -open Octez_alcotezt)
- (modules
-  mocked_worker
-  test_bees_unit
-  test_bees_unit_eio
-  test_bees_task_worker
-  test_bees_lwt_async))
+  tezos_bees
+  alcotest
+  qcheck-alcotest
+  qcheck-core
+  lwt.unix
+  eio_main
+  lwt_eio)
+ (modules mocked_worker))
 
-(executable
- (name main)
- (instrumentation (backend bisect_ppx --bisect-sigterm))
+(test
+ (name test_bees_unit)
  (libraries
-  src_lib_bees_test_tezt_lib
-  tezt)
- (modules main))
+  tezos_bees
+  bees_test_helpers
+  alcotest
+  qcheck-alcotest
+  qcheck-core
+  lwt.unix
+  eio_main
+  lwt_eio)
+ (modules test_bees_unit))
 
-(rule
- (alias runtest)
- (package octez-libs)
- (enabled_if (<> false %{env:RUNTEZTALIAS=true}))
- (action (run %{dep:./main.exe} /flaky /ci_disabled)))
+(test
+ (name test_bees_unit_eio)
+ (libraries
+  tezos_bees
+  bees_test_helpers
+  alcotest
+  qcheck-alcotest
+  qcheck-core
+  eio_main
+  lwt_eio)
+ (modules test_bees_unit_eio))
 
-(rule
- (targets main.ml)
- (action (with-stdout-to %{targets} (echo "let () = Tezt.Test.run ()"))))
+(test
+ (name test_bees_task_worker)
+ (libraries
+  tezos_bees
+  bees_test_helpers
+  alcotest
+  lwt.unix
+  eio_main
+  lwt_eio)
+ (modules test_bees_task_worker))
+
+(test
+ (name test_bees_lwt_async)
+ (libraries
+  tezos_bees
+  bees_test_helpers
+  alcotest
+  eio_main
+  lwt_eio)
+ (modules test_bees_lwt_async))

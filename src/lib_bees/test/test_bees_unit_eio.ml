@@ -8,23 +8,32 @@
 (** Testing
     -------
     Component:    Lib_bees workers
-    Invocation:   dune exec src/lib_bees/test/main.exe \
-                  -- --file test_bees_unit_eio.ml
+    Invocation:   dune exec test/test_bees_unit_eio.exe
     Subject:      Unit tests for [Lib_bees]
 *)
 
-module Assert = Assert
 open Mocked_worker
 
 exception RaisedExn
 
-let sleep d =
-  let env = Tezos_base_unix.Event_loop.env_exn () in
-  Eio.Time.sleep env#clock d
+(* Global Eio environment/switch set before Alcotest.run *)
+let _env : Eio_unix.Stdenv.base option ref = ref None
+
+let _sw : Eio.Switch.t option ref = ref None
+
+let get_env () =
+  match !_env with Some e -> e | None -> failwith "Eio env not initialised"
+
+let get_sw () =
+  match !_sw with Some s -> s | None -> failwith "Eio switch not initialised"
+
+let sleep d = Eio.Time.sleep (get_env ())#clock d
 
 let emit_event =
   let emit_event = emit_event "test_bees_unit_eio" in
-  fun req -> Tezos_bees.Hive.async_lwt (fun () -> emit_event req)
+  fun req ->
+    Tezos_bees.Hive.async_lwt (Tezos_bees.Hive.get_default ()) (fun () ->
+        emit_event req)
 
 let create_handlers (type a) ?on_completion ?on_close ?(slow = false) () =
   (module struct
@@ -81,10 +90,6 @@ let create_handlers (type a) ?on_completion ?on_close ?(slow = false) () =
      and type launch_error = error trace)
 
 let create table handlers ?(timeout : float option) name =
-  let timeout =
-    Option.bind timeout (fun timeout ->
-        Ptime.(of_float_s timeout |> Option.map Ptime.to_span))
-  in
   Worker.launch_eio ?timeout table ~name 0 handlers
 
 let create_queue ?timeout ?on_completion ?on_close =
@@ -145,8 +150,6 @@ let assert_status w expected_status =
     "Worker should be of status"
     expected_status
     status_str
-
-open Qcheck2_helpers
 
 module Generators = struct
   open QCheck2
@@ -323,7 +326,7 @@ let test_async_dropbox () =
       return_unit)
 
 let wrap_qcheck test () =
-  let _ = QCheck_alcotest.to_alcotest test in
+  QCheck2.Test.check_exn test ;
   Result_syntax.return_unit
 
 let test_worker_contention () =
@@ -378,7 +381,7 @@ let test_worker_launch_race () =
     let msg = describe_message_error err in
     Alcotest.failf "task worker failure: %s" msg
   in
-  let env = Tezos_base_unix.Event_loop.env_exn () in
+  let env = get_env () in
   let concurrent_domains =
     max 4 (Tezos_bees.Task_worker.number_of_domains * 4)
   in
@@ -406,7 +409,7 @@ let test_worker_launch_race () =
   let run_iteration iteration =
     let readiness = Atomic.make 0 in
     let start_wait, start_signal = Eio.Promise.create () in
-    let main_switch = Tezos_base_unix.Event_loop.main_switch_exn () in
+    let main_switch = get_sw () in
     let domain_tasks =
       Array.init concurrent_domains (fun _domain_id ->
           Eio.Fiber.fork_promise ~sw:main_switch (fun () ->
@@ -433,10 +436,13 @@ let test_worker_launch_race () =
       done) ;
   return_unit
 
-(** Tests run in fresh processes via [Alcotezt_process] so we do not fork after
-    Eio/domains have been initialised within the current Tezt worker. *)
-let tztest ?timeout label fn =
-  Alcotezt_process.test_case ?timeout label `Quick fn
+let tztest ?timeout:_ label fn =
+  Alcotest.test_case label `Quick (fun () ->
+      match fn () with
+      | Ok () -> ()
+      | Error errs ->
+          let msg = String.concat "; " (List.map Printexc.to_string errs) in
+          Alcotest.failf "test error: %s" msg)
 
 let tests_history =
   ( "Queue history",
@@ -473,7 +479,12 @@ let tests_contention =
     ] )
 
 let () =
-  Alcotezt_process.run
-    ~__FILE__
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+  Eio.Switch.run @@ fun sw ->
+  Tezos_bees.Hive.set_default (Tezos_bees.Hive.create ~env ~switch:sw) ;
+  _env := Some env ;
+  _sw := Some sw ;
+  Alcotest.run
     "Bees_workers (eio handlers)"
     [tests_history; tests_status; tests_buffer; tests_contention]

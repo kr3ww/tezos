@@ -28,46 +28,47 @@ module type S = sig
 
   type critical_error
 
+  type request_status
+
   val request_error :
-    (view * Worker_types.request_status * critical_error)
-    Internal_event.Simple.t
+    (view * request_status * critical_error) Worker_tools.Events.t
 
-  val request_no_errors :
-    (view * Worker_types.request_status) Internal_event.Simple.t
+  val request_no_errors : (view * request_status) Worker_tools.Events.t
 
-  val terminated : unit Internal_event.Simple.t
+  val terminated : unit Worker_tools.Events.t
 
-  val triggering_shutdown : unit Internal_event.Simple.t
+  val triggering_shutdown : unit Worker_tools.Events.t
 
-  val crashed : critical_error Internal_event.Simple.t
+  val crashed : critical_error Worker_tools.Events.t
 
-  val started : unit Internal_event.Simple.t
+  val started : unit Worker_tools.Events.t
 
-  val started_for : string Internal_event.Simple.t
+  val started_for : string Worker_tools.Events.t
 
-  val emit : 'a Internal_event.Simple.t -> 'a -> unit Lwt.t
+  val emit : 'a Worker_tools.Events.t -> 'a -> unit Lwt.t
 
-  val emit__dont_wait__use_with_care : 'a Internal_event.Simple.t -> 'a -> unit
+  val emit__dont_wait__use_with_care : 'a Worker_tools.Events.t -> 'a -> unit
 end
 
 module type CRITICAL_ERROR = sig
   type t
 
-  val encoding : t Data_encoding.t
-
   val pp : Format.formatter -> t -> unit
 end
 
 module Make
-    (N : Worker_intf.NAME)
-    (R : Worker_intf.REQUEST)
-    (C : CRITICAL_ERROR) =
+    (N : Worker_tools.NAME)
+    (R : Worker_tools.REQUEST)
+    (C : CRITICAL_ERROR)
+    (RS : Worker_tools.REQUEST_STATUS) =
 struct
-  include Internal_event.Simple
+  include Worker_tools.Events
 
   type view = R.view
 
   type critical_error = C.t
+
+  type request_status = RS.t
 
   let base_name = String.concat "-" N.base
 
@@ -80,11 +81,11 @@ struct
       ~msg:"{view} {request_status} {errors}"
       ~level:Debug
       ~pp1:R.pp
-      ~pp2:Worker_types.pp_status
+      ~pp2:RS.pp
       ~pp3:C.pp
-      ("view", Data_encoding.dynamic_size R.encoding)
-      ("request_status", Worker_types.request_status_encoding)
-      ("errors", C.encoding)
+      "view"
+      "request_status"
+      "errors"
 
   let request_no_errors =
     declare_2
@@ -93,9 +94,9 @@ struct
       ~msg:"{view} {request_status}"
       ~level:Debug
       ~pp1:R.pp
-      ~pp2:Worker_types.pp_status
-      ("view", R.encoding)
-      ("request_status", Worker_types.request_status_encoding)
+      ~pp2:RS.pp
+      "view"
+      "request_status"
 
   let terminated =
     declare_0
@@ -120,7 +121,7 @@ struct
       ~msg:(Format.asprintf "worker crashed [%s]: {error}" base_name)
       ~level:Error
       ~pp1:C.pp
-      ("error", C.encoding)
+      "error"
 
   let started =
     declare_0
@@ -136,5 +137,6 @@ struct
       ~name:("bees_started_for_" ^ base_name)
       ~msg:"worker bee started for {name}"
       ~level:Info
-      ("name", Data_encoding.string)
+      ~pp1:Format.pp_print_string
+      "name"
 end

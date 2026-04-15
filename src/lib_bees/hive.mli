@@ -9,12 +9,19 @@
     should be used per process. Must be used within [Event_loop.main_run]
     continuation. *)
 
+type t
+
+val create : env:Eio_unix.Stdenv.base -> switch:Eio.Switch.t -> t
+
+val async : t -> (unit -> unit) -> unit
+
 (** [launch_worker worker bee_name domains worker_loop] starts [domains] domains
     running the worker_loop to handle worker requests. [worker_loop] takes the
     domain number.
     If no [switch] is provided, the Event_loop's main switch will be used.
     *)
 val launch_worker :
+  t ->
   ?switch:Eio.Switch.t ->
   'worker ->
   bee_name:string ->
@@ -24,7 +31,7 @@ val launch_worker :
 
 (** [get_error bee_name] returns any eio-related error associated with the worker
     [bee_name]. *)
-val get_error : string -> exn option
+val get_error : t -> string -> exn option
 
 (** Delegate the execution of an Lwt promise to a specialized worker. Beware of
     the fact that the Lwt.t promise won't be resolved as soon as [async_lwt]
@@ -40,8 +47,20 @@ val get_error : string -> exn option
     Warning: Promises added to this loop are expected to perform only very short
     computations (typically just sending events). Longer computations may
     congest promise scheduling and cause blocking [async_lwt] calls.*)
-val async_lwt : (unit -> unit Lwt.t) -> unit
+val async_lwt : t -> (unit -> unit Lwt.t) -> unit
 
 (** Schedule [f] to run on the Event_loop main switch and return its result.
     Callers can invoke this from any domain to ensure main-domain execution. *)
-val run_on_main : (unit -> 'a) -> 'a
+val run_on_main : t -> (unit -> 'a) -> 'a
+
+(** Return the Eio clock from the hive's environment, for use with
+    [Eio.Time.with_timeout] etc. *)
+val clock : t -> float Eio.Time.clock_ty Eio.Resource.t
+
+(** Register [h] as the process-wide default hive. Call once at startup
+    (typically via {!Task_worker.init}). *)
+val set_default : t -> unit
+
+(** Return the process-wide default hive.
+    Raises [Failure] if {!set_default} has not been called yet. *)
+val get_default : unit -> t

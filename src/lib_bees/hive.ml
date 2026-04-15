@@ -126,6 +126,7 @@ let launch_worker hive (type worker) ?switch (worker : worker) ~bee_name
   *)
   let switch = Option.value switch ~default:hive.runtime.switch in
   for i = 0 to domains - 1 do
+    (Printf.printf "in domain loop %d\n" domains);
     Eio.Fiber.fork_daemon ~sw:switch (fun () ->
         Eio.Domain_manager.run env#domain_mgr (fun () -> worker_loop i worker))
   done ;
@@ -142,3 +143,18 @@ let get_error hive bee_name =
       (* Note that this branch shouldn't be reachable, as this function is supposed
      to be called from within an existing worker loop. *)
   | None -> raise (Unknown_worker bee_name)
+
+let clock hive = hive.runtime.env#clock
+
+(* Process-wide default hive — set once by the application at startup. *)
+let default_hive : t option ref = ref None
+
+let set_default h = default_hive := Some h
+
+let get_default () =
+  match !default_hive with
+  | Some h -> h
+  | None ->
+      failwith
+        "Hive.get_default: no default hive set. Call Hive.set_default (or \
+         Task_worker.init) first."

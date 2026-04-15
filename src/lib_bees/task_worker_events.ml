@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-include Internal_event.Simple
+include Worker_tools.Events
 
 let section = ["bees"; "task_worker"]
 
@@ -31,8 +31,10 @@ let worker_launch_failed =
     ~name:"task_worker_launch_failed"
     ~msg:"worker launch failed with {error} (domains={domains})"
     ~level:Error
-    ("error", Data_encoding.string)
-    ("domains", Data_encoding.int31)
+    ~pp1:Format.pp_print_string
+    ~pp2:Format.pp_print_int
+    "error"
+    "domains"
 
 let worker_retrying =
   declare_1
@@ -40,7 +42,8 @@ let worker_retrying =
     ~name:"task_worker_retrying"
     ~msg:"retrying with {domains} domains"
     ~level:Info
-    ("domains", Data_encoding.int31)
+    ~pp1:Format.pp_print_int
+    "domains"
 
 let worker_launch_degraded =
   declare_2
@@ -50,8 +53,10 @@ let worker_launch_degraded =
       "worker launch succeeded with reduced capacity: requested {requested} \
        domains, running with {actual} domains"
     ~level:Warning
-    ("requested", Data_encoding.int31)
-    ("actual", Data_encoding.int31)
+    ~pp1:Format.pp_print_int
+    ~pp2:Format.pp_print_int
+    "requested"
+    "actual"
 
 let task_launch_failed =
   declare_1
@@ -59,7 +64,8 @@ let task_launch_failed =
     ~name:"task_worker_enqueue_failed"
     ~msg:"failed to enqueue task: {error}"
     ~level:Error
-    ("error", Data_encoding.string)
+    ~pp1:Format.pp_print_string
+    "error"
 
 let promise_double_resolution_detected =
   declare_2
@@ -68,5 +74,7 @@ let promise_double_resolution_detected =
     ~msg:
       "promise double resolution while launching worker: {error}\n{backtrace}"
     ~level:Error
-    ("error", Data_encoding.string)
-    ("backtrace", Data_encoding.string)
+    ~pp1:Format.pp_print_string
+    ~pp2:Format.pp_print_string
+    "error"
+    "backtrace"

@@ -8,16 +8,27 @@
 (** Testing
     -------
     Component:    Lib_bees task workers
-    Invocation:   dune exec src/lib_bees/test/main.exe \
-                  -- --file test_bees_task_worker.ml
+    Invocation:   dune exec test/test_bees_task_worker.exe
     Subject:      Unit tests for [Lib_bees] (task worker)
 *)
 
-(** Because our tests might be ran in the same process as other tests,
-    we need to run our tests in a child process or next tests ran
-    will fail if using [Unix.fork].
-*)
-let tztest label fn = Alcotezt_process.test_case_lwt label `Quick fn
+open Mocked_worker
+
+(** Run a test function of type [unit -> unit tzresult Lwt.t].
+    The test body uses Eio internally (via Task_worker) and ends with
+    [Lwt.return_ok ()].  We are already inside [Eio_main.run], so Eio
+    operations complete synchronously; we then check the resolved Lwt state. *)
+let tztest label fn =
+  Alcotest.test_case label `Quick (fun () ->
+      match fn () |> Lwt.state with
+      | Lwt.Return (Ok ()) -> ()
+      | Lwt.Return (Error errs) ->
+          let msg = String.concat "; " (List.map Printexc.to_string errs) in
+          Alcotest.failf "test error: %s" msg
+      | Lwt.Fail exn -> raise exn
+      | Lwt.Sleep ->
+          (* Should not happen: all Eio work is done synchronously *)
+          Alcotest.fail "test returned a pending Lwt promise")
 
 let tests_fibonacci =
   let test_fibonacci domains =
@@ -82,7 +93,10 @@ let tests_on_completion_callback =
   ("Run on_completion callback", [test])
 
 let () =
-  Alcotezt_process.run
-    ~__FILE__
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+  Eio.Switch.run @@ fun sw ->
+  Tezos_bees.Hive.set_default (Tezos_bees.Hive.create ~env ~switch:sw) ;
+  Alcotest.run
     "Task worker"
     [tests_fibonacci; tests_reuse; tests_on_completion_callback]

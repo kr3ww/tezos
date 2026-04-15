@@ -5,6 +5,14 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type error = exn
+
+type 'a tzresult = ('a, error list) result
+
+type tztrace = error list
+
+type 'a trace = 'a list
+
 type void = |
 
 type failure = Simple | Crash | RaiseExn
@@ -19,37 +27,6 @@ module Request = struct
 
   let view req = View req
 
-  let int_of_failure = function Simple -> 0 | Crash -> 1 | RaiseExn -> 2
-
-  let failure_of_int = function 1 -> Simple | 2 -> Crash | 3 | _ -> RaiseExn
-
-  let encoding =
-    let open Data_encoding in
-    union
-      [
-        case
-          (Tag 0)
-          ~title:"RqA"
-          (obj2 (req "request" (constant "a")) (req "val" int31))
-          (function View (RqA i) -> Some ((), i) | _ -> None)
-          (fun ((), i) -> View (RqA i));
-        case
-          (Tag 1)
-          ~title:"RqB"
-          (obj1 (req "request" (constant "b")))
-          (function View RqB -> Some () | _ -> None)
-          (fun () -> View RqB);
-        case
-          (Tag 2)
-          ~title:"RqErr"
-          (obj2
-             (req "request" (constant "err"))
-             (req "failure" Data_encoding.int8))
-          (function
-            | View (RqErr fl) -> Some ((), int_of_failure fl) | _ -> None)
-          (fun ((), b) -> View (RqErr (failure_of_int b)));
-      ]
-
   let pp ppf (View r) =
     match r with
     | RqA i -> Format.fprintf ppf "RqA %d" i
@@ -60,23 +37,11 @@ end
 module Name = struct
   type t = string
 
-  let encoding = Data_encoding.string
-
   let base = ["base"]
 
   let pp fmt = Format.fprintf fmt "%s"
 
   let equal = ( = )
-end
-
-module Dummy_event = struct
-  type t = string
-
-  let pp = Format.pp_print_string
-
-  let encoding = Data_encoding.string
-
-  let level _ = Internal_event.Debug
 end
 
 module Types = struct
@@ -87,33 +52,53 @@ module Types = struct
   type state = string list ref
 end
 
-module Worker = Worker.MakeSingle (Name) (Request) (Types)
+module Worker = Tezos_bees.Worker.MakeSingle (Name) (Request) (Types)
 
-let emit_event name =
-  let module E = struct
-    let section = [name]
+let emit_event section_name =
+  let open Tezos_bees.Worker_tools.Events in
+  let ev =
+    {level = Notice; name = section_name ^ ".request_received"; pp = Request.pp}
+  in
+  fun view -> emit ev view
 
-    include Internal_event.Simple
+exception TzCrashError
 
-    let request_received =
-      declare_1
-        ~section
-        ~name:"request_received"
-        ~msg:"request {req} received"
-        ~level:Notice
-        ~pp1:Request.pp
-        ("req", Request.encoding)
-  end in
-  E.emit E.request_received
+module Assert = struct
+  let assert_true msg b = if not b then Alcotest.fail msg
 
-type error += TzCrashError
+  let equal expected actual =
+    if expected <> actual then Alcotest.fail "values not equal"
 
-let () =
-  Error_monad.register_error_kind
-    `Permanent
-    ~id:"lib_bees.test.mocked_worker.TzCrashError"
-    ~title:"Worker request crash error"
-    ~description:"A request sent to the worker raised an unhandled error"
-    Data_encoding.(obj1 (req "error" (constant "TzCrashError")))
-    (function TzCrashError -> Some () | _ -> None)
-    (fun () -> TzCrashError)
+  let equal_list expected actual =
+    if expected <> actual then Alcotest.fail "lists not equal"
+end
+
+module Lwt_result_syntax = struct
+  let ( let* ) = Lwt_result.bind
+
+  let ( let*! ) x f = Lwt.bind x f
+
+  let return = Lwt_result.return
+
+  let return_unit = Lwt_result.return ()
+end
+
+module Lwt_syntax = struct
+  let ( let* ) = Lwt.bind
+
+  let return = Lwt.return
+
+  let return_unit = Lwt.return_unit
+end
+
+module Result_syntax = struct
+  let ( let* ) = Result.bind
+
+  let return x = Ok x
+
+  let return_unit = Ok ()
+end
+
+let qcheck_eq' ~expected ~actual ~eq ~pp () =
+  if eq expected actual then true
+  else QCheck2.Test.fail_reportf "Expected: %a@\nGot: %a" pp expected pp actual

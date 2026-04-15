@@ -5,12 +5,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Worker_tools
+
 module Name = struct
   let base = ["task"]
 
   type t = string
 
-  let encoding = Data_encoding.string
 
   let pp = Format.pp_print_string
 
@@ -29,7 +30,6 @@ module Request = struct
 
   type view = string
 
-  let encoding = Data_encoding.string
 
   let pp = Format.pp_print_string
 
@@ -86,16 +86,19 @@ let desired_domains = ref default_max_domains
 
 let current_domains = ref default_max_domains
 
+let init ~env ~switch = Hive.set_default (Hive.create ~env ~switch)
+[@@warning "-32"]
+
 let double_resolution_logged = Atomic.make false
 
 let log_double_resolution_once msg =
   if not (Atomic.get double_resolution_logged) then
     if Atomic.compare_and_set double_resolution_logged false true then
-      Hive.async_lwt @@ fun () ->
+      Hive.async_lwt (Hive.get_default ()) (fun () ->
       Events.(
         emit
           promise_double_resolution_detected
-          (msg, Printexc.raw_backtrace_to_string (Printexc.get_callstack 16)))
+          (msg, Printexc.raw_backtrace_to_string (Printexc.get_callstack 16))))
 
 let rec is_worker_launch_resource_error = function
   | Unix.Unix_error (Unix.ENOMEM, _, _) -> true
@@ -128,16 +131,16 @@ let rec launch_worker_with_domains table domains =
   | Ok (Ok w) ->
       current_domains := domains ;
       if domains <> !desired_domains then
-        Hive.async_lwt (fun () ->
+        Hive.async_lwt (Hive.get_default ()) (fun () ->
             Events.(emit worker_launch_degraded (!desired_domains, domains))) ;
       w
   | Ok (Error _) -> assert false
   | Error exn ->
-      Hive.async_lwt (fun () ->
+      Hive.async_lwt (Hive.get_default ()) (fun () ->
           Events.(emit worker_launch_failed (Printexc.to_string exn, domains))) ;
       if domains > 1 && is_worker_launch_resource_error exn then (
         let next_domains = max 1 (domains / 2) in
-        Hive.async_lwt (fun () -> Events.(emit worker_retrying next_domains)) ;
+        Hive.async_lwt (Hive.get_default ()) (fun () -> Events.(emit worker_retrying next_domains)) ;
         launch_worker_with_domains table next_domains)
       else raise exn
 
@@ -170,10 +173,10 @@ let shutdown () =
   with_worker_state (fun () ->
       try
         let w = Eio.Lazy.force !worker in
-        Hive.async_lwt (fun () -> Events.(emit shutdown_enter ())) ;
+        Hive.async_lwt (Hive.get_default ()) (fun () -> Events.(emit shutdown_enter ())) ;
         Fun.protect
           ~finally:(fun () ->
-            Hive.async_lwt (fun () -> Events.(emit shutdown_exit ())))
+            Hive.async_lwt (Hive.get_default ()) (fun () -> Events.(emit shutdown_exit ())))
           (fun () ->
             Worker.shutdown_eio w ;
             worker := make_worker ())
@@ -202,7 +205,8 @@ let bind_and_raise p =
   | Error (Closed (Some err)) ->
       raise
         (Bee_task_worker_error
-           (error_wrapper (Format.asprintf "%a" Error_monad.pp_print_trace err)))
+           (error_wrapper
+              (String.concat "; " (List.map Printexc.to_string err))))
   | Error (Closed None) ->
       raise (Bee_task_worker_error (error_wrapper "closed error"))
   | Error (Request_error _) ->

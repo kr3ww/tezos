@@ -14,7 +14,7 @@
  *)
 
 type 'a message_error =
-  | Closed of error list option
+  | Closed of Worker_tools.error list option
   | Request_error of 'a
   | Any of exn
 
