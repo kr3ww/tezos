@@ -137,6 +137,7 @@ pub mod gas;
 pub mod interpreter;
 mod irrefutable_match;
 pub mod lexer;
+mod ocaml_bindings;
 pub mod parser;
 pub mod serializer;
 pub mod stack;

@@ -3,10 +3,15 @@ name = "mir"
 version = "0.1.0"
 edition = "2021"
 
+[lib]
+crate-type = ["staticlib", "cdylib", "rlib"]
+
 [build-dependencies]
 lalrpop = "0.22.0"
+ocaml-build = { version = "1.*", features = ["dune"] }
 
 [dependencies]
+ocaml = { version = "1.2.1" }
 lalrpop-util = "0.22.0"
 checked = "0.5"
 thiserror = "1.0"
