@@ -284,11 +284,8 @@ let store_blueprint_chunks ~blueprint_number evm_state
   let* evm_state = List.fold_left_es store_blueprint_chunk evm_state chunks in
   let* evm_state =
     Durable_storage.write
-      (Raw_path
-         (Durable_storage_path.Blueprint.nb_chunks
-            ~storage_version:version
-            ~blueprint_number))
-      (Bytes.of_string (Z.to_bits (Z.of_int nb_chunks)))
+      (Blueprint_nb_chunks blueprint_number)
+      nb_chunks
       evm_state
   in
   if version >= 39 then
