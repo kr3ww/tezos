@@ -1790,4 +1790,24 @@ mod gas_refund_tests {
             "No balance updates should be added"
         );
     }
+
+    #[test]
+    fn no_refund_in_simulation() {
+        // In simulation, total_operation_fees=0 → refund=0 → apply_fee_refund is a no-op.
+        let mut host = MockKernelHost::default();
+        let pkh = source_pkh();
+        init_account(&mut host, &pkh, 1_000_000);
+
+        let mut ops = vec![make_applied_transfer(&pkh, 10_000, 5_000_000)];
+        let balance_before = account_balance(&host, &pkh);
+
+        do_refund(&mut host, &mut ops, 0, 0);
+
+        assert_eq!(account_balance(&host, &pkh), balance_before);
+        assert!(ops[0]
+            .operation_with_metadata
+            .receipt
+            .balance_updates()
+            .is_empty());
+    }
 }
