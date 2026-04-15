@@ -20,7 +20,9 @@
   str
   pyml
   prbnmcn-stats
-  octez-version.value)
+  octez-version.value
+  ; PoC: MIR Rust interpreter benchmarks (hand-written, not yet in manifest)
+  mir_benchmarks)
  (link_flags
   (:standard)
   (:include %{workspace_root}/static-link-flags.sexp)

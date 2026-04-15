@@ -1,0 +1,8 @@
+; Hand-written dune file for MIR snoop benchmarks.
+
+(library
+ (name mir_benchmarks)
+ (libraries tezos_benchmark mir_ocaml)
+ (flags
+  (:standard)
+  -open Tezos_benchmark))

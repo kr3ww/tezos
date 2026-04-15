@@ -1,0 +1,3 @@
+; Hand-written dune file for MIR.
+
+(dirs :standard (not target))
