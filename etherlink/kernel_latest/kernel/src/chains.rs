@@ -1937,4 +1937,45 @@ mod gas_refund_tests {
             2
         );
     }
+
+    #[test]
+    fn refund_credits_source_and_adds_balance_updates() {
+        let mut host = MockKernelHost::default();
+        let pkh = source_pkh();
+        let initial_balance: u64 = 1_000_000;
+        init_account(&mut host, &pkh, initial_balance);
+
+        // gas_limit=10000, consumed=5000 milligas → 5 gas → refund = 10000 - 5 = 9995
+        let gas_limit = 10_000u64;
+        let consumed_milligas = 5_000u64;
+        let consumed_gas = consumed_milligas.div_ceil(1000); // 5
+        let total_fees = gas_to_mutez(U256::from(BASE_FEE), MULTIPLIER, gas_limit);
+        let consumed_fees = gas_to_mutez(U256::from(BASE_FEE), MULTIPLIER, consumed_gas);
+        let expected_refund = total_fees - consumed_fees;
+
+        let mut ops = vec![make_applied_transfer(&pkh, gas_limit, consumed_milligas)];
+
+        do_refund(&mut host, &mut ops, total_fees, 0);
+
+        // Balance credited
+        assert_eq!(
+            account_balance(&host, &pkh),
+            initial_balance + expected_refund
+        );
+
+        // Two balance updates appended: Account(+) then BlockFees(-)
+        let updates = ops[0].operation_with_metadata.receipt.balance_updates();
+        assert_eq!(updates.len(), 2);
+
+        assert_eq!(
+            updates[0].balance,
+            Balance::Account(Contract::Implicit(pkh))
+        );
+        assert_eq!(updates[0].changes, expected_refund as i64);
+        assert_eq!(updates[0].update_origin, UpdateOrigin::BlockApplication);
+
+        assert_eq!(updates[1].balance, Balance::BlockFees);
+        assert_eq!(updates[1].changes, -(expected_refund as i64));
+        assert_eq!(updates[1].update_origin, UpdateOrigin::BlockApplication);
+    }
 }
