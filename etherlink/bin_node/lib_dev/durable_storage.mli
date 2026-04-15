@@ -28,7 +28,6 @@ type rw = [`Read | `Write | `Delete]
 
 type ro = [`Read]
 
-
 type ('a, 'cap) path =
   | Raw_path : string -> (bytes, rw) path
   | Chain_id : (L2_types.chain_id, rw) path
@@ -71,6 +70,7 @@ type ('a, 'cap) path =
       -> (unit, [`Delete]) path
   | Tezosx_tezos_current_block :
       (Ethereum_types.legacy_transaction_object L2_types.block, ro) path
+  | Current_receipts : (Transaction_receipt.t, ro) path
 
 (** {2 Typed operations} *)
 
