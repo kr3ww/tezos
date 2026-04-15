@@ -1866,4 +1866,75 @@ mod gas_refund_tests {
             2
         );
     }
+
+    fn make_backtracked_transfer(
+        source: &PublicKeyHash,
+        gas_limit: u64,
+        consumed_milligas: u64,
+    ) -> ProcessedOperation {
+        ProcessedOperation {
+            operation_with_metadata: OperationWithMetadata {
+                content: make_transfer_content(source, gas_limit),
+                receipt: OperationResultSum::Transfer(OperationResult {
+                    balance_updates: vec![],
+                    result: ContentResult::BackTracked(
+                        tezos_tezlink::operation_result::BacktrackedResult {
+                            errors: None,
+                            result: TransferTarget::ToContrat(TransferSuccess {
+                                storage: None,
+                                balance_updates: vec![],
+                                ticket_receipt: vec![],
+                                originated_contracts: vec![],
+                                consumed_milligas: consumed_milligas.into(),
+                                storage_size: Zarith(0.into()),
+                                paid_storage_size_diff: Zarith(0.into()),
+                                allocated_destination_contract: false,
+                                lazy_storage_diff: None,
+                                address_registry_diff: vec![],
+                            }),
+                        },
+                    ),
+                    internal_operation_results: vec![],
+                }),
+            },
+            operation_consumed_milligas: consumed_milligas as u32,
+        }
+    }
+
+    #[test]
+    fn refund_unconsumed_gas_when_batch_backtracked() {
+        let mut host = MockKernelHost::default();
+        let pkh = source_pkh();
+        let initial_balance: u64 = 1_000_000;
+        init_account(&mut host, &pkh, initial_balance);
+
+        // gas_limit=10000, consumed=5000 milligas → 5 gas → refund = 10000 - 5 = 9995
+        let gas_limit = 10_000u64;
+        let consumed_milligas = 5_000u64;
+        let consumed_gas = consumed_milligas.div_ceil(1000);
+        let total_fees = gas_to_mutez(U256::from(BASE_FEE), MULTIPLIER, gas_limit);
+        let consumed_fees = gas_to_mutez(U256::from(BASE_FEE), MULTIPLIER, consumed_gas);
+        let expected_refund = total_fees - consumed_fees;
+
+        let mut ops = vec![make_backtracked_transfer(
+            &pkh,
+            gas_limit,
+            consumed_milligas,
+        )];
+
+        do_refund(&mut host, &mut ops, total_fees, 0);
+
+        assert_eq!(
+            account_balance(&host, &pkh),
+            initial_balance + expected_refund
+        );
+        assert_eq!(
+            ops[0]
+                .operation_with_metadata
+                .receipt
+                .balance_updates()
+                .len(),
+            2
+        );
+    }
 }
