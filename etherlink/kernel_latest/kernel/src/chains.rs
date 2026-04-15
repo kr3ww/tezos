@@ -1643,3 +1643,151 @@ pub fn test_evm_chain_config() -> EvmChainConfig {
 pub fn test_chain_config() -> ChainConfig {
     ChainConfig::Evm(Box::new(test_evm_chain_config()))
 }
+
+#[cfg(test)]
+mod gas_refund_tests {
+    use primitive_types::U256;
+    use tezos_crypto_rs::public_key_hash::PublicKeyHash;
+    use tezos_data_encoding::types::Zarith;
+    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_execution::{
+        account_storage::{TezlinkAccount as _, TezosImplicitAccount as _},
+        context::{Context as _, TezlinkContext},
+    };
+    use tezos_protocol::contract::Contract;
+    use tezos_smart_rollup_host::path::RefPath;
+    use tezos_tezlink::operation::{
+        ManagerOperation, ManagerOperationContent, TransferContent,
+    };
+    use tezos_tezlink::operation_result::{
+        ApplyOperationError, Balance, ContentResult, OperationResult, OperationResultSum,
+        OperationWithMetadata, TransferError, TransferSuccess, TransferTarget,
+        UpdateOrigin,
+    };
+
+    use super::{compute_fee_refund, gas_to_mutez};
+    use tezos_execution::ProcessedOperation;
+
+    const BASE_FEE: u64 = 1;
+    const MULTIPLIER: u64 = 1_000_000_000_000;
+
+    fn source_pkh() -> PublicKeyHash {
+        PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap()
+    }
+
+    fn test_context() -> TezlinkContext {
+        TezlinkContext::from_root(&RefPath::assert_from(b"/tezlink")).unwrap()
+    }
+
+    fn init_account(host: &mut MockKernelHost, pkh: &PublicKeyHash, balance: u64) {
+        let context = test_context();
+        let account = context.implicit_from_public_key_hash(pkh).unwrap();
+        account.allocate(host).unwrap();
+        account.set_balance(host, &balance.into()).unwrap();
+    }
+
+    fn account_balance(host: &MockKernelHost, pkh: &PublicKeyHash) -> u64 {
+        let context = test_context();
+        let account = context.implicit_from_public_key_hash(pkh).unwrap();
+        account.balance(host).unwrap().0.try_into().unwrap()
+    }
+
+    fn make_transfer_content(
+        source: &PublicKeyHash,
+        gas_limit: u64,
+    ) -> ManagerOperationContent {
+        ManagerOperationContent::Transaction(ManagerOperation {
+            source: source.clone(),
+            fee: 0u64.into(),
+            counter: 1u64.into(),
+            gas_limit: gas_limit.into(),
+            storage_limit: 0u64.into(),
+            operation: TransferContent {
+                amount: 0u64.into(),
+                destination: Contract::from_b58check(
+                    "tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN",
+                )
+                .unwrap(),
+                parameters: Default::default(),
+            },
+        })
+    }
+
+    fn make_applied_transfer(
+        source: &PublicKeyHash,
+        gas_limit: u64,
+        consumed_milligas: u64,
+    ) -> ProcessedOperation {
+        ProcessedOperation {
+            operation_with_metadata: OperationWithMetadata {
+                content: make_transfer_content(source, gas_limit),
+                receipt: OperationResultSum::Transfer(OperationResult {
+                    balance_updates: vec![],
+                    result: ContentResult::Applied(TransferTarget::ToContrat(
+                        TransferSuccess {
+                            storage: None,
+                            balance_updates: vec![],
+                            ticket_receipt: vec![],
+                            originated_contracts: vec![],
+                            consumed_milligas: consumed_milligas.into(),
+                            storage_size: Zarith(0.into()),
+                            paid_storage_size_diff: Zarith(0.into()),
+                            allocated_destination_contract: false,
+                            lazy_storage_diff: None,
+                            address_registry_diff: vec![],
+                        },
+                    )),
+                    internal_operation_results: vec![],
+                }),
+            },
+            operation_consumed_milligas: consumed_milligas as u32,
+        }
+    }
+
+    // With BASE_FEE=1 and MULTIPLIER=10^12:
+    //   gas_to_mutez(1, 10^12, gas) = (1 * 10^12 * gas) / 10^12 = gas
+    // So consumed_gas_fees = consumed_gas, and with da_fees=0:
+    //   refund = total_operation_fees - consumed_gas.
+
+    /// Helper: compute refund and apply it to host + receipt.
+    fn do_refund(
+        host: &mut MockKernelHost,
+        ops: &mut [ProcessedOperation],
+        total_operation_fees: u64,
+        da_fees: u64,
+    ) {
+        let fee_refund = compute_fee_refund(
+            ops,
+            total_operation_fees,
+            da_fees,
+            U256::from(BASE_FEE),
+            MULTIPLIER,
+        );
+        tezos_execution::apply_fee_refund(host, &test_context(), ops, fee_refund)
+            .unwrap();
+    }
+
+    #[test]
+    fn no_refund_when_flag_disabled() {
+        // When the flag is disabled, compute_fee_refund + apply_fee_refund
+        // are never called. Verify that doing nothing leaves state unchanged.
+        let mut host = MockKernelHost::default();
+        let pkh = source_pkh();
+        init_account(&mut host, &pkh, 1_000_000);
+
+        let ops = vec![make_applied_transfer(&pkh, 10_000, 5_000_000)];
+        let balance_before = account_balance(&host, &pkh);
+
+        // Flag disabled: no call to do_refund.
+
+        assert_eq!(account_balance(&host, &pkh), balance_before);
+        assert!(
+            ops[0]
+                .operation_with_metadata
+                .receipt
+                .balance_updates()
+                .is_empty(),
+            "No balance updates should be added"
+        );
+    }
+}

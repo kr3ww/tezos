@@ -763,6 +763,14 @@ impl OperationResultSum {
         }
     }
 
+    pub fn balance_updates(&self) -> &[BalanceUpdate] {
+        match self {
+            OperationResultSum::Reveal(r) => &r.balance_updates,
+            OperationResultSum::Transfer(r) => &r.balance_updates,
+            OperationResultSum::Origination(r) => &r.balance_updates,
+        }
+    }
+
     pub fn push_balance_update(&mut self, update: BalanceUpdate) {
         match self {
             OperationResultSum::Reveal(r) => r.balance_updates.push(update),
