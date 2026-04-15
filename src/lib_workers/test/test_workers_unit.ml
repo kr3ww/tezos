@@ -295,6 +295,52 @@ let test_shutdown_on_error () =
   assert_status w "Closed" ;
   return_unit
 
+(** Regression test for d31bdd72.
+    A Callback worker whose [on_error] returns [`Continue] on a read that
+    resolves immediately (simulating a TCP fd that has already been closed)
+    must not starve the Lwt scheduler: [Worker.shutdown] must complete in
+    bounded time.
+
+    Without the [Lwt.pause ()] added to [worker.ml]'s [Continue] path by
+    d31bdd72, the loop spins without ever yielding, and [Worker.shutdown]
+    never gets scheduled.
+
+    Because scheduler starvation also prevents [Lwt_unix.sleep] from firing,
+    the watchdog uses [Unix.alarm] / [SIGALRM] — an OS-level signal that is
+    delivered regardless of the Lwt scheduler state. *)
+let test_shutdown_after_continue_spin () =
+  let open Lwt_result_syntax in
+  (* [read] resolves immediately on every call, simulating reads on an
+     already-closed TCP file-descriptor.  The request type [RqErr Simple]
+     causes [on_error] to return [`Continue] without yielding. *)
+  let read () =
+    Lwt.return Worker.(Any_request (RqErr Simple, {scope = None}))
+  in
+  (* Install an OS-level watchdog.  If the Lwt scheduler is starved,
+     [Lwt_unix.sleep] cannot fire, so SIGALRM is the only reliable mechanism
+     to detect and fail the test within a bounded wall-clock time. *)
+  let old_sigalrm_handler =
+    Sys.signal
+      Sys.sigalrm
+      (Sys.Signal_handle
+         (fun _ ->
+           Printf.eprintf
+             "\nFAIL test_shutdown_after_continue_spin: Worker.shutdown \
+              timed out after 10 s — the `Continue loop starved the Lwt \
+              scheduler (regression of d31bdd72)\n%!" ;
+           exit 1))
+  in
+  ignore (Unix.alarm 10) ;
+  let* w = create_callback_worker read "spin_worker" in
+  (* Yield once so the callback loop has a chance to start spinning. *)
+  let*! () = Lwt.pause () in
+  (* Worker.shutdown must complete before SIGALRM fires. *)
+  let*! () = Worker.shutdown w in
+  (* Success — cancel the alarm and restore the previous handler. *)
+  ignore (Unix.alarm 0) ;
+  Sys.set_signal Sys.sigalrm old_sigalrm_handler ;
+  return_unit
+
 (* TODO: https://gitlab.com/tezos/tezos/-/issues/3004
    in follow-up MR: fix the handling of exceptions and
    integrate this test *)
@@ -403,6 +449,10 @@ let tests_status =
       Tztest.tztest "Canceled worker" `Quick test_cancel_worker;
       Tztest.tztest "Crashing requests" `Quick test_push_crashing_request;
       Tztest.tztest "Shutdown on error" `Quick test_shutdown_on_error;
+      Tztest.tztest
+        "Shutdown after Continue spin (regression d31bdd72)"
+        `Slow
+        test_shutdown_after_continue_spin;
     ] )
 
 let tests_buffer =
