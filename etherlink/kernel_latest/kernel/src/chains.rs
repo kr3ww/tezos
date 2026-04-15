@@ -1978,4 +1978,28 @@ mod gas_refund_tests {
         assert_eq!(updates[1].changes, -(expected_refund as i64));
         assert_eq!(updates[1].update_origin, UpdateOrigin::BlockApplication);
     }
+
+    #[test]
+    fn no_refund_when_consumed_equals_required() {
+        let mut host = MockKernelHost::default();
+        let pkh = source_pkh();
+        init_account(&mut host, &pkh, 1_000_000);
+
+        // consumed_milligas = 10_000_000 → consumed_gas = 10000 = gas_limit → no refund
+        let gas_limit = 10_000u64;
+        let consumed_milligas = gas_limit * 1000;
+        let total_fees = gas_to_mutez(U256::from(BASE_FEE), MULTIPLIER, gas_limit);
+
+        let mut ops = vec![make_applied_transfer(&pkh, gas_limit, consumed_milligas)];
+        let balance_before = account_balance(&host, &pkh);
+
+        do_refund(&mut host, &mut ops, total_fees, 0);
+
+        assert_eq!(account_balance(&host, &pkh), balance_before);
+        assert!(ops[0]
+            .operation_with_metadata
+            .receipt
+            .balance_updates()
+            .is_empty());
+    }
 }
