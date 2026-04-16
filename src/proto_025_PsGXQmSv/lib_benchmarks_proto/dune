@@ -24,7 +24,8 @@
   octez-protocol-025-PsGXQmSv-libs.client
   octez-protocol-025-PsGXQmSv-libs.plugin
   octez-proto-libs.protocol-environment
-  octez-libs.smart-rollup-wasm-in-memory)
+  octez-libs.smart-rollup-wasm-in-memory
+  octez-mir)
  (library_flags (:standard -linkall))
  (flags
   (:standard)

@@ -50,6 +50,7 @@
 (package (name octez-libcrux-ml-dsa-test)(allow_empty))
 (package (name octez-libs))
 (package (name octez-lwt-domain))
+(package (name octez-mir))
 (package (name octez-ml-dsa))
 (package (name octez-node))
 (package (name octez-node-config))

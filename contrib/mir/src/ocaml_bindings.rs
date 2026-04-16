@@ -26,11 +26,14 @@
 use ocaml::Pointer;
 use typed_arena::Arena;
 
+use std::rc::Rc;
+
 use crate::ast::{Instruction, Micheline};
 use crate::context::Ctx;
 use crate::gas::Gas;
 use crate::parser::Parser;
 use crate::stack::{IStack, Stack};
+use crate::typechecker::{parse_ty, typecheck_value};
 
 // ---------------------------------------------------------------------------
 // Custom blocks exposed to OCaml
@@ -86,6 +89,36 @@ pub fn mir_stack_empty() -> Pointer<StackHandle> {
         arena,
         stack: Stack::new(),
     })
+}
+
+/// Push a single typed value onto a stack handle. The caller supplies the
+/// Michelson type and value as human-readable text (e.g. `"int"` / `"42"`).
+/// The function parses both, typechecks the value, and pushes the result.
+#[ocaml::func]
+#[ocaml::sig("stack_handle -> parser_handle -> string -> string -> (unit, string) result")]
+pub fn mir_stack_push_value(
+    mut stack: Pointer<StackHandle>,
+    parser: Pointer<ParserHandle>,
+    type_str: String,
+    value_str: String,
+) -> Result<(), String> {
+    let parser: &'static Parser<'static> = parser.as_ref().0;
+    let type_str: &'static str = Box::leak(type_str.into_boxed_str());
+    let value_str: &'static str = Box::leak(value_str.into_boxed_str());
+
+    let type_micheline = parser.parse(type_str).map_err(|e| e.to_string())?;
+    let value_micheline = parser.parse(value_str).map_err(|e| e.to_string())?;
+
+    let mut gas = Gas::default();
+    let ty = parse_ty(&mut gas, &type_micheline).map_err(|e| e.to_string())?;
+
+    let mut ctx = Ctx::default();
+    let typed_value =
+        typecheck_value(&value_micheline, &mut ctx, &ty).map_err(|e| e.to_string())?;
+
+    let stack = stack.as_mut();
+    stack.stack.push(Rc::new(typed_value));
+    Ok(())
 }
 
 // ---------------------------------------------------------------------------

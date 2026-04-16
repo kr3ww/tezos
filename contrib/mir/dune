@@ -1,0 +1,27 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_mir)
+ (public_name octez-mir)
+ (instrumentation (backend bisect_ppx))
+ (flags
+  (:standard)
+  -w -66)
+ (foreign_archives mir))
+
+(dirs :standard (not target))
+
+(rule
+ (targets libmir.a dllmir.so mir_gen.ml mir_gen.mli)
+ (deps
+  (file build.sh)
+  (file Cargo.toml)
+  (file Cargo.lock)
+  (file build.rs)
+  (file ../../rust-toolchain)
+  (source_tree ocaml-api)
+  (source_tree src)
+  (source_tree ../../sdk/rust)
+  (source_tree ../../src/kernel_sdk))
+ (action (no-infer (system ./build.sh))))
