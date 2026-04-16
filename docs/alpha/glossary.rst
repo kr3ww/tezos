@@ -182,6 +182,12 @@ _`Burn`
 
     See also `fee`_.
 
+_`Canonical rollup`
+    The unique `Smart Rollup`_ designated by the protocol for a given chain, if any.
+    The canonical rollup can activate rollup-specific features without
+    requiring a Layer 1 protocol amendment, while remaining under baker
+    governance. See :ref:`canonical_rollup_alpha`.
+
 _`Constant`
     Protocols are parameterized by several parameters called protocol constants, which may vary from one protocol to another or from one network to another.
 

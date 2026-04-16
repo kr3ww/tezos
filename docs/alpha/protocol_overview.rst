@@ -154,6 +154,7 @@ See, for example:
 - :ref:`consensus-related parameters <cs_constants_alpha>`
 - :ref:`randomness generation parameters <rg_constants_alpha>`
 - :ref:`DAL parameters <dal_constants_alpha>`
+- :ref:`canonical rollup <canonical_rollup_alpha>`
 
 See also
 ~~~~~~~~

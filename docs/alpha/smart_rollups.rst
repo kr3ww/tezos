@@ -268,7 +268,7 @@ operation (see :ref:`triggering_execution_outbox_message`), typically
 to transfer assets from the rollup to the Layer 1.
 Note that such withdrawals are possible during a limited time after cementation, given by the protocol constant ``smart_rollup_max_active_outbox_levels``, which currently corresponds to about 10 days.
 
-The outbox messages can follow three different formats. Firstly, the
+The outbox messages can follow four different formats. Firstly, the
 Layer 1 operations contained in the outbox messages can be left
 untyped, meaning only the Micheline expression is provided by the
 kernel. Before executing the transaction, the Layer 1 typechecks said
@@ -276,10 +276,21 @@ expression against the expected type of the targeted entrypoint. Since
 Nairobi, it is also possible for the kernel to provide its expected
 type of the targeted entrypoint. This additional safety mechanism is
 to avoid type confusion: namely, a kernel transferring a tuple that
-the Layer 1 interprets as a ticket. Lastly, the outbox message can
+the Layer 1 interprets as a ticket. Thirdly, the outbox message can
 contain a white-list update. This message can only be executed for a
 rollup that is private since its origination (see
-:ref:`private_rollups_alpha`).
+:ref:`private_rollups_alpha`). Lastly, the outbox message can be a
+**canonical rollup signal**: a string identifying a feature activation
+request. The protocol only processes signals sent by the
+:ref:`canonical rollup <canonical_rollup_alpha>` for the current
+chain; signals from any other rollup are silently ignored. Although
+only the canonical rollup can trigger signals, their effects apply
+to all smart rollups. The protocol recognizes a fixed set of signals
+and silently ignores unknown ones. The currently recognized signals are:
+
+- ``WASM_PVM_ENABLE_NEW_DURABLE_STORAGE``: enables the WASM PVM to
+  use a new backend for its durable storage. Once activated, the
+  activation level is recorded and the change cannot be reverted.
 
 .. _bonds_alpha:
 
@@ -401,3 +412,26 @@ own access control list logic to add and remove addresses.
 Also, it is important to remember that because of the refutation
 logic, an outbox message can only be executed when the associated
 commitment has been cemented (see :doc:`../shell/smart_rollup_node`).
+
+.. _canonical_rollup_alpha:
+
+Canonical rollup
+^^^^^^^^^^^^^^^^
+
+The protocol can designate at most one smart rollup per chain as the
+**canonical rollup**. This rollup address is stored as a parametric
+protocol constant (``smart_rollup_canonical_rollup_address``), set at
+migration time based on the chain identifier.
+
+The purpose of the canonical rollup is to decouple Layer 2-specific
+feature activation from Layer 1 governance. Rather than requiring a
+protocol amendment to enable or configure features specific to a
+particular rollup, the protocol delegates activation of these features
+to the canonical rollup itself — while keeping them under baker
+governance through the existing commitment and refutation mechanisms.
+
+Not all chains have a canonical rollup: the constant is ``None`` for
+chains where no rollup has been designated. On mainnet, the canonical
+rollup is ``sr1Ghq66tYK9y3r8CC1Tf8i8m5nxh8nTvZEf`` (Etherlink
+Mainnet). On shadownet, it is ``sr19fMYrr5C4qqvQqQrDSjtP31GcrWjodzvg``
+(Etherlink Shadownet).
