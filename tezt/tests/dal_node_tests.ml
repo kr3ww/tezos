@@ -2967,7 +2967,7 @@ let register ~__FILE__ ~protocols =
     protocols ;
   scenario_with_layer1_and_dal_nodes
     ~__FILE__
-    ~tags:["snapshot"; "tar"]
+    ~tags:["snapshot"; "tar"; Tag.slow]
     ~operator_profiles:[0; 3]
     ~l1_history_mode:(Custom Node.Archive)
     ~history_mode:Full
