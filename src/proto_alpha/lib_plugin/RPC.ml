@@ -251,7 +251,9 @@ module Scripts = struct
 
     let run_code =
       RPC_service.post_service
-        ~description:"Run a Michelson script in the current context"
+        ~description:
+          "Run a Michelson script in the current context. The gas used is \
+           bounded by the protocol's hard gas limit per operation."
         ~query:RPC_query.empty
         ~input:run_code_input_encoding
         ~output:run_code_output_encoding
@@ -1553,7 +1555,8 @@ module Scripts = struct
         ~chain_id ~sender_opt ~payer_opt ~self_opt ~now_opt ~level_opt =
       let gas =
         match gas_opt with
-        | Some gas -> gas
+        | Some gas ->
+            Gas.Arith.min gas (Constants.hard_gas_limit_per_operation ctxt)
         | None -> Constants.hard_gas_limit_per_operation ctxt
       in
       let ctxt = Gas.set_limit ctxt gas in
@@ -3503,6 +3506,33 @@ module Dal = struct
         ~query:RPC_query.empty
         ~output
         RPC_path.(path / "skip_list_cells_of_level")
+
+    let decode_dal_attestation =
+      RPC_service.get_service
+        ~description:
+          "Decodes a DAL attestation bitset into an explicit representation of \
+           attested slots per lag, using the current protocol parameters \
+           (number_of_slots and number_of_lags)."
+        ~query:RPC_query.empty
+        ~output:
+          Data_encoding.(
+            list Dal.Attestations.unfolded_lag_attestation_encoding)
+        RPC_path.(
+          open_root / "helpers" / "decode_dal_attestation"
+          /: Dal.Attestations.rpc_arg)
+
+    let encode_dal_attestation =
+      RPC_service.post_service
+        ~description:
+          "Encodes an explicit representation of attested slots per lag into a \
+           DAL attestation bitset, using the current protocol parameters \
+           (number_of_slots and number_of_lags)."
+        ~query:RPC_query.empty
+        ~input:
+          Data_encoding.(
+            list Dal.Attestations.unfolded_lag_attestation_encoding)
+        ~output:Dal.Attestations.encoding
+        RPC_path.(open_root / "helpers" / "encode_dal_attestation")
   end
 
   let register_dal_commitments_history () =
@@ -3577,12 +3607,58 @@ module Dal = struct
     let* result = Dal.Slots_storage.find_level_histories ctxt in
     match result with Some l -> return l | None -> return []
 
+  let register_decode_dal_attestation () =
+    Registration.register1
+      ~chunked:false
+      S.decode_dal_attestation
+      (fun ctxt attestation () () ->
+        let number_of_slots = Constants.dal_number_of_slots ctxt in
+        let number_of_lags = Constants.dal_number_of_lags ctxt in
+        Lwt.return
+          (Dal.Attestations.decode attestation ~number_of_slots ~number_of_lags))
+
+  let register_encode_dal_attestation () =
+    Registration.register0
+      ~chunked:false
+      S.encode_dal_attestation
+      (fun ctxt () attestations ->
+        let open Lwt_result_syntax in
+        let number_of_slots = Constants.dal_number_of_slots ctxt in
+        let number_of_lags = Constants.dal_number_of_lags ctxt in
+        let*? result =
+          List.fold_left_e
+            (fun acc
+                 (Dal.Attestations.{lag_index; slot_indices} :
+                   Dal.Attestations.unfolded_lag_attestation)
+               ->
+              List.fold_left_e
+                (fun acc slot ->
+                  let open Result_syntax in
+                  let* slot_index =
+                    Dal.Slot_index.of_int ~number_of_slots slot
+                  in
+                  return
+                    (Dal.Attestations.commit
+                       acc
+                       ~number_of_slots
+                       ~number_of_lags
+                       ~lag_index
+                       slot_index))
+                acc
+                slot_indices)
+            Dal.Attestations.empty
+            attestations
+        in
+        return result)
+
   let register () =
     register_dal_commitments_history () ;
     register_shards () ;
     register_past_parameters () ;
     register_published_slot_headers () ;
-    register_skip_list_cells_of_level ()
+    register_skip_list_cells_of_level () ;
+    register_decode_dal_attestation () ;
+    register_encode_dal_attestation ()
 end
 
 module Forge = struct
@@ -4644,6 +4720,15 @@ let get_blocks_preservation_cycles ~get_context =
   in
   return constants_parametrics.blocks_preservation_cycles
 
+type swrr_credit_entry = {delegate : Signature.Public_key_hash.t; credit : Z.t}
+
+let swrr_credit_entry_encoding =
+  let open Data_encoding in
+  conv
+    (fun {delegate; credit} -> (delegate, credit))
+    (fun (delegate, credit) -> {delegate; credit})
+    (obj2 (req "delegate" Signature.Public_key_hash.encoding) (req "credit" z))
+
 module S = struct
   open Data_encoding
 
@@ -4714,6 +4799,33 @@ module S = struct
   let cycle_query : Cycle.t option RPC_query.t =
     let open RPC_query in
     query Fun.id |+ opt_field "cycle" Cycle.rpc_arg Fun.id |> seal
+
+  let swrr_selected_bakers =
+    RPC_service.get_service
+      ~description:
+        "Returns the selected bakers for the round 0 of the cycle, selected \
+         via the SWRR algorithm. If the 'cycle' parameter is not provided, \
+         defaults to the current cycle. Returns 'null' if the baking rights \
+         for this cycle have not been computed yet or have already been \
+         cleaned from the context. Fails with a 'non_activated_feature' error \
+         if the 'swrr_new_baker_lottery_enable' feature flag is not enabled."
+      ~query:cycle_query
+      ~output:
+        Data_encoding.(
+          option (FallbackArray.encoding Raw_context.consensus_pk_encoding))
+      RPC_path.(path / "swrr_selected_bakers")
+
+  let swrr_credits =
+    RPC_service.get_service
+      ~description:
+        "Returns the current SWRR state which contains the remaining credits \
+         for all the active delegates. Delegates whose credits have not been \
+         initialized yet are returned with a credit of zero. Fails with a \
+         'non_activated_feature' error if the 'swrr_new_baker_lottery_enable' \
+         feature flag is not enabled."
+      ~query:RPC_query.empty
+      ~output:Data_encoding.(list swrr_credit_entry_encoding)
+      RPC_path.(path / "swrr_credits")
 
   let tz4_baker_number_ratio =
     RPC_service.get_service
@@ -4807,6 +4919,36 @@ let register () =
           stake_info_list
       in
       return (total_stake_weight, stake_info_list)) ;
+  Registration.register0 ~chunked:false S.swrr_selected_bakers (fun ctxt q () ->
+      if not (Constants.parametric ctxt).swrr_new_baker_lottery_enable then
+        Environment.Error_monad.tzfail
+          (Contract_services.Non_activated_feature SWRR)
+      else
+        let cycle =
+          Option.value ~default:(Cycle.current ctxt) q
+          |> Cycle.to_int32 |> Cycle_repr.of_int32_exn
+        in
+        let ctxt = Alpha_context.Internal_for_tests.to_raw ctxt in
+        Storage.Stake.Selected_bakers.find ctxt cycle) ;
+  Registration.register0 ~chunked:false S.swrr_credits (fun ctxt () () ->
+      if not (Constants.parametric ctxt).swrr_new_baker_lottery_enable then
+        Environment.Error_monad.tzfail
+          (Contract_services.Non_activated_feature SWRR)
+      else
+        let ctxt = Alpha_context.Internal_for_tests.to_raw ctxt in
+        Stake_storage.fold_on_active_delegates_with_minimal_stake_es
+          ctxt
+          ~order:`Undefined
+          ~init:[]
+          ~f:(fun pkh acc ->
+            let* credit_opt =
+              Storage.Contract.SWRR_credit.find
+                ctxt
+                (Contract_repr.Implicit pkh)
+            in
+            let credit = Option.value ~default:Z.zero credit_opt in
+            let entry = {delegate = pkh; credit} in
+            return (entry :: acc))) ;
   Registration.register0
     ~chunked:false
     S.tz4_baker_number_ratio

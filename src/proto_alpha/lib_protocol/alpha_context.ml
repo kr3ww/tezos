@@ -148,10 +148,6 @@ module Dal = struct
     include Dal_attestations_storage
   end
 
-  module Attestation = struct
-    include Dal_attestation_repr
-  end
-
   module Slot_availability = Dal_attestations_repr.Slot_availability
 
   type slot_id = Dal_slot_repr.Header.id = {
@@ -511,12 +507,16 @@ module Clst = struct
   let add_redemption_request =
     Clst_redemption_requests_storage.add_redemption_request
 
-  let total_amount_of_tez = Storage.Clst.Deposits_balance.get
+  let total_amount_of_tez ctxt = Clst_storage.get_deposits_balance ctxt
 
   let finalize = Clst_redemption_requests_storage.finalize
 
+  module Delegates = Clst_delegates_storage
+
   module For_RPC = struct
     include Clst_redemption_requests_storage.For_RPC
+    include Clst_delegates_storage.For_RPC
+    include Clst_stake_allocation.For_RPC
   end
 end
 

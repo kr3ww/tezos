@@ -21,6 +21,12 @@ type init_status = Loaded | Created
 
 type snapshot_source = Url_legacy of string
 
+type signer_source = Sequencer | Sandbox
+
+type sequencer_key_source =
+  | Local of signer_source * Signer.map
+  | RPC_fetch of {evm_node_endpoint : Uri.t; timeout : float; keep_alive : bool}
+
 type head = {
   current_block_hash : Ethereum_types.block_hash;
   finalized_number : Ethereum_types.quantity;
@@ -37,9 +43,8 @@ type parameters = {
   kernel_path : Pvm_types.kernel option;
   smart_rollup_address : string option;
   store_perm : Sqlite.perm;
-  signer : Signer.map option;
+  sequencer_key_source : sequencer_key_source option;
   snapshot_source : snapshot_source option;
-  tx_container : Services_backend_sig.ex_tx_container;
 }
 
 type future_block_info = {
@@ -55,13 +60,18 @@ type future_block_info_state =
   | Awaiting_next_block_info
   | Executing of future_block_info
 
+type kernel_change =
+  | Force_change
+  | Kernel_upgrade of Evm_store.pending_kernel_upgrade
+  | No
+
 type session_state = {
   mutable context : Pvm.Context.rw;
   mutable storage_version : int;
   mutable finalized_number : Ethereum_types.quantity;
   mutable next_blueprint_number : Ethereum_types.quantity;
   mutable current_block_hash : Ethereum_types.block_hash;
-  mutable pending_upgrade : Evm_store.pending_kernel_upgrade option;
+  mutable kernel_change : kernel_change;
   mutable pending_sequencer_upgrade :
     Evm_store.pending_sequencer_upgrade option;
   mutable evm_state : Evm_state.t;
@@ -87,7 +97,6 @@ type t = {
   store : Evm_store.t;
   session : session_state;
   signer : Signer.map option;
-  tx_container : Services_backend_sig.ex_tx_container;
   execution_pool : Lwt_domain.pool;
 }
 
@@ -227,7 +236,7 @@ module State = struct
           finalized_number;
           next_blueprint_number;
           current_block_hash;
-          pending_upgrade;
+          kernel_change;
           pending_sequencer_upgrade;
           evm_state;
           last_split_block;
@@ -241,7 +250,7 @@ module State = struct
         finalized_number;
         next_blueprint_number;
         current_block_hash;
-        pending_upgrade;
+        kernel_change;
         pending_sequencer_upgrade;
         evm_state;
         last_split_block;
@@ -258,7 +267,7 @@ module State = struct
           finalized_number;
           next_blueprint_number;
           current_block_hash;
-          pending_upgrade;
+          kernel_change;
           pending_sequencer_upgrade;
           evm_state;
           last_split_block;
@@ -271,7 +280,7 @@ module State = struct
       session.finalized_number <- finalized_number ;
       session.next_blueprint_number <- next_blueprint_number ;
       session.current_block_hash <- current_block_hash ;
-      session.pending_upgrade <- pending_upgrade ;
+      session.kernel_change <- kernel_change ;
       session.pending_sequencer_upgrade <- pending_sequencer_upgrade ;
       session.evm_state <- evm_state ;
       session.last_split_block <- last_split_block ;
@@ -286,9 +295,9 @@ module State = struct
         next_blueprint_number = session.next_blueprint_number;
         current_block_hash = session.current_block_hash;
         pending_upgrade =
-          Option.map
-            (fun pending_upgrade -> pending_upgrade.Evm_store.kernel_upgrade)
-            session.pending_upgrade;
+          (match session.kernel_change with
+          | Kernel_upgrade upgrade -> Some upgrade.kernel_upgrade
+          | _ -> None);
         pending_sequencer_upgrade =
           Option.map
             (fun pending_upgrade -> pending_upgrade.Evm_store.sequencer_upgrade)
@@ -458,7 +467,7 @@ module State = struct
     let* history_mode = Evm_store.Metadata.get_history_mode conn in
     match history_mode with
     | Archive -> return_none
-    | Rolling gc_param | Full gc_param ->
+    | Rolling gc_param | Full gc_param | Seed gc_param ->
         let split =
           match ctxt.session.last_split_block with
           | None -> true
@@ -546,7 +555,9 @@ module State = struct
       let*! () =
         modify_in_place
           ctxt
-          ~key:"/__delayed_input"
+          ~key:
+            (Durable_storage_path.delayed_input
+               ~storage_version:ctxt.session.storage_version)
           ~value:
             (Bytes.to_string
             @@ Rlp.encode
@@ -599,16 +610,15 @@ module State = struct
     let* storage_version = Evm_state.storage_version evm_state in
     let* tezosx_runtimes = Evm_state.tezosx_runtimes evm_state in
     (* Clear the TX queue if needed, to preserve its invariants about nonces always increasing. *)
-    let* () =
-      let (Ex_tx_container tx_container) = ctxt.tx_container in
-      let (module Tx_container) =
-        Services_backend_sig.tx_container_module tx_container
-      in
-      Tx_container.clear ()
-    in
+    let* () = Tx_queue.clear () in
     (* Clear the store. *)
     let* () = Evm_store.reset_after conn ~l2_level in
     let* pending_upgrade = Evm_store.Kernel_upgrades.find_latest_pending conn in
+    let kernel_change =
+      match pending_upgrade with
+      | None -> No
+      | Some upgrade -> Kernel_upgrade upgrade
+    in
     let* pending_sequencer_upgrade =
       Evm_store.Sequencer_upgrades.find_latest_pending conn
     in
@@ -628,7 +638,7 @@ module State = struct
     ctxt.session.evm_state <- evm_state ;
     ctxt.session.current_block_hash <- current_block_hash ;
     ctxt.session.context <- context ;
-    ctxt.session.pending_upgrade <- pending_upgrade ;
+    ctxt.session.kernel_change <- kernel_change ;
     ctxt.session.pending_sequencer_upgrade <- pending_sequencer_upgrade ;
     return_unit
 
@@ -707,9 +717,9 @@ module State = struct
           expected_block_hash
 
   let check_pending_upgrade ctxt timestamp =
-    match ctxt.session.pending_upgrade with
-    | None -> None
-    | Some upgrade ->
+    match ctxt.session.kernel_change with
+    | No | Force_change -> None
+    | Kernel_upgrade upgrade ->
         if Time.Protocol.(upgrade.kernel_upgrade.timestamp <= timestamp) then
           Some upgrade
         else None
@@ -758,32 +768,24 @@ module State = struct
   let check_sequencer_upgrade ctxt
       Evm_events.Sequencer_upgrade.{sequencer = new_sequencer; _} =
     let open Lwt_result_syntax in
-    let*! bytes =
-      Evm_state.inspect
-        ctxt.session.evm_state
-        Durable_storage_path.sequencer_key
+    let* current_sequencer =
+      Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
     in
-    let*? current_sequencer =
-      Option.map_e
-        (fun b -> Signature.Public_key.of_b58check (String.of_bytes b))
-        bytes
-    in
-    match current_sequencer with
-    | Some current_sequencer when new_sequencer = current_sequencer ->
-        let*! () =
-          Events.applied_sequencer_upgrade
-            new_sequencer
-            ctxt.session.next_blueprint_number
-        in
-        return_true
-    | _ ->
-        let*! () =
-          Events.failed_sequencer_upgrade
-            ~new_sequencer
-            ~found_sequencer:current_sequencer
-            ctxt.session.next_blueprint_number
-        in
-        return_false
+    if new_sequencer = current_sequencer then
+      let*! () =
+        Events.applied_sequencer_upgrade
+          new_sequencer
+          ctxt.session.next_blueprint_number
+      in
+      return_true
+    else
+      let*! () =
+        Events.failed_sequencer_upgrade
+          ~new_sequencer
+          ~found_sequencer:(Some current_sequencer)
+          ctxt.session.next_blueprint_number
+      in
+      return_false
 
   let execution_gas ~base_fee_per_gas ~da_fee_per_byte receipt object_ =
     let da_fees =
@@ -1003,43 +1005,69 @@ module State = struct
         return applied_sequencer_upgrade
     | None -> return false
 
+  let reset_future_block_info_if_enabled ctxt =
+    match ctxt.session.future_block_info with
+    | Disabled | Awaiting_next_block_info -> ()
+    | Executing _ -> ctxt.session.future_block_info <- Awaiting_next_block_info
+
+  let executing_ic_state ctxt conn ~timestamp =
+    let open Lwt_result_syntax in
+    let*! data_dir, config = execution_config in
+    let* applied_sequencer_upgrade =
+      handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
+    in
+    let* da_fee_per_byte =
+      Etherlink_durable_storage.da_fee_per_byte
+        (read_from_state ctxt.session.evm_state)
+    in
+    let* (Ethereum_types.Qty base_fee_per_gas) =
+      Etherlink_durable_storage.base_fee_per_gas
+        (read_from_state ctxt.session.evm_state)
+    in
+    return
+    @@ Executing
+         {
+           timestamp;
+           next_tx_index = 0l;
+           applied_sequencer_upgrade;
+           da_fee_per_byte;
+           base_fee_per_gas;
+         }
+
   let set_next_block_info ctxt conn (timestamp : Time.Protocol.t)
       (number : Ethereum_types.quantity) =
     let open Lwt_result_syntax in
     match ctxt.session.future_block_info with
     | Disabled -> return_unit
+    | Executing _
+      when Ethereum_types.Qty.(number = ctxt.session.next_blueprint_number) ->
+        let*! () =
+          Evm_context_events.ic_reset ctxt.session.next_blueprint_number
+        in
+        let*! evm_state = Pvm.State.get ctxt.session.context in
+        ctxt.session.evm_state <- evm_state ;
+        Octez_telemetry.Trace.add_attrs (fun () ->
+            [Telemetry.Attributes.Block.number number]) ;
+        let* exec_ic_state = executing_ic_state ctxt conn ~timestamp in
+        ctxt.session.future_block_info <- exec_ic_state ;
+        return_unit
     | Executing _ ->
-        tzfail
-          (Node_error.Set_next_block_info_while_executing
-             {
-               new_level = number;
-               current_level = ctxt.session.next_blueprint_number;
-             })
+        (* Defensive guard: in normal operation, [apply_blueprint] resets IC
+           to [Awaiting] before [next_blueprint_number] advances, so we should
+           never be [Executing] for a stale level when a new level's
+           [next_block_info] arrives. Reset to [Awaiting] as a safety net. *)
+        let*! () =
+          Evm_context_events.ic_reset_unexpected_level
+            ctxt.session.next_blueprint_number
+        in
+        reset_future_block_info_if_enabled ctxt ;
+        return_unit
     | Awaiting_next_block_info ->
         if Ethereum_types.Qty.(number = ctxt.session.next_blueprint_number) then (
           Octez_telemetry.Trace.add_attrs (fun () ->
               [Telemetry.Attributes.Block.number number]) ;
-          let*! data_dir, config = execution_config in
-          let* applied_sequencer_upgrade =
-            handle_sequencer_upgrade ctxt conn ~timestamp ~data_dir ~config
-          in
-          let* da_fee_per_byte =
-            Etherlink_durable_storage.da_fee_per_byte
-              (read_from_state ctxt.session.evm_state)
-          in
-          let* (Ethereum_types.Qty base_fee_per_gas) =
-            Etherlink_durable_storage.base_fee_per_gas
-              (read_from_state ctxt.session.evm_state)
-          in
-          ctxt.session.future_block_info <-
-            Executing
-              {
-                timestamp;
-                next_tx_index = 0l;
-                applied_sequencer_upgrade;
-                da_fee_per_byte;
-                base_fee_per_gas;
-              } ;
+          let* exec_ic_state = executing_ic_state ctxt conn ~timestamp in
+          ctxt.session.future_block_info <- exec_ic_state ;
           return_unit)
         else (
           ctxt.session.future_block_info <- Awaiting_next_block_info ;
@@ -1072,6 +1100,7 @@ module State = struct
         let*! data_dir, config = execution_config in
         let* receipt, evm_state =
           Evm_state.execute_single_transaction
+            ~storage_version:ctxt.session.storage_version
             ~pool:ctxt.execution_pool
             ~native_execution:
               (ctxt.configuration.kernel_execution.native_execution_policy
@@ -1087,16 +1116,25 @@ module State = struct
             hash
             tx
         in
-        Octez_telemetry.Trace.add_attrs (fun () ->
-            let (Ethereum_types.Qty gas_used) = receipt.gasUsed in
-            let execution_gas =
-              compute_execution_gas
-                ~tx
-                ~da_fee_per_byte
-                ~base_fee_per_gas
-                ~gas_used
-            in
-            [Telemetry.Attributes.Transaction.execution_gas execution_gas]) ;
+        let otel_attrs () =
+          let common =
+            [Telemetry.Attributes.Transaction.receipt_type receipt]
+          in
+          match receipt with
+          | L2_types.Ethereum r ->
+              let (Ethereum_types.Qty gas_used) = r.gasUsed in
+              let execution_gas =
+                compute_execution_gas
+                  ~tx
+                  ~da_fee_per_byte
+                  ~base_fee_per_gas
+                  ~gas_used
+              in
+              Telemetry.Attributes.Transaction.execution_gas execution_gas
+              :: common
+          | L2_types.Tezos -> common
+        in
+        Octez_telemetry.Trace.add_attrs otel_attrs ;
         ctxt.session.evm_state <- evm_state ;
         ctxt.session.future_block_info <-
           Executing
@@ -1105,9 +1143,8 @@ module State = struct
         return_some receipt
     | Disabled -> return_none
     | Awaiting_next_block_info ->
-        tzfail
-          (Node_error.Execute_single_transaction_no_block_info
-             {transaction_hash = hash})
+        let*! () = Evm_context_events.ic_execute_skipped hash in
+        return_none
 
   let commit_application_result ~ctxt ~conn ~timestamp ~time_processed ~payload
       ~block ~chain_family evm_state =
@@ -1185,29 +1222,44 @@ module State = struct
 
     (* TezosX: if the Tezos runtime is active, retrieve the Tezos block
        produced alongside the primary EVM block so we can store both in a
-       single INSERT. *)
+       single INSERT. Only attempt to fetch the Tezos block once the sunrise
+       level has been reached (i.e. the runtime started producing Tezos
+       blocks). *)
     let* tezosx_tez_block =
       let* runtimes =
         Durable_storage.list_runtimes (read_from_state evm_state)
       in
       if List.mem ~equal:( = ) Tezosx.Tezos runtimes then
-        let* tez_block =
-          Evm_state.retrieve_block_at_root
-            ~chain_family:Michelson
-            ~root:Durable_storage_path.tezosx_tezos_blocks_root
-            evm_state
+        let* sunrise_level =
+          Durable_storage.michelson_runtime_sunrise_level
+            (read_from_state evm_state)
         in
-        match tez_block with
-        | Some (Tez block) -> return_some block
-        | _ ->
-            if
-              Storage_version.tezosx_tezos_blocks
-                ~storage_version:ctxt.session.storage_version
-            then
-              failwith
-                "Expected to find a Tezos block alongside the EVM block, but \
-                 none was found."
-            else return_none
+        let past_sunrise =
+          match sunrise_level with
+          | None -> false
+          | Some (Ethereum_types.Qty sunrise) ->
+              let (Ethereum_types.Qty level) = block_number in
+              Z.compare level sunrise >= 0
+        in
+        if past_sunrise then
+          let* tez_block =
+            Evm_state.retrieve_block_at_root
+              ~chain_family:Michelson
+              ~root:Durable_storage_path.tezosx_tezos_blocks_root
+              evm_state
+          in
+          match tez_block with
+          | Some (Tez block) -> return_some block
+          | _ ->
+              if
+                Storage_version.tezosx_tezos_blocks
+                  ~storage_version:ctxt.session.storage_version
+              then
+                failwith
+                  "Expected to find a Tezos block alongside the EVM block, but \
+                   none was found."
+              else return_none
+        else return_none
       else return_none
     in
 
@@ -1274,13 +1326,6 @@ module State = struct
     return
       (evm_state, context, applied_kernel_upgrade, split_info, execution_gas)
 
-  let reset_future_block_info_if_enabled ctxt =
-    match ctxt.session.future_block_info with
-    | Disabled -> ()
-    | Awaiting_next_block_info | Executing _ ->
-        ctxt.session.future_block_info <- Awaiting_next_block_info ;
-        ()
-
   (* Helper to find Divergence or Unsync in error trace.
     The exception emitted by `apply_blueprint_store_unsafe` is caught by
     `Sqlite.with_transaction` and converted to `Error`, so we need to pattern match
@@ -1341,6 +1386,7 @@ module State = struct
           | Executing {timestamp; applied_sequencer_upgrade; _} ->
               let+ result =
                 Evm_state.assemble_block
+                  ~storage_version:ctxt.session.storage_version
                   ~pool:ctxt.execution_pool
                   ~native_execution:
                     (ctxt.configuration.kernel_execution.native_execution_policy
@@ -1373,7 +1419,7 @@ module State = struct
     in
 
     match try_apply with
-    | Apply_success {evm_state; block} -> (
+    | Apply_success {evm_state; block; tezos_block} -> (
         let block_hash = L2_types.block_hash block in
         match (ctxt.session.future_block_info, sequencer_block_hash) with
         (* When IC is executing and sequencer hash is present:
@@ -1417,6 +1463,7 @@ module State = struct
               ( evm_state,
                 context,
                 block,
+                tezos_block,
                 applied_kernel_upgrade,
                 applied_sequencer_upgrade,
                 split_info,
@@ -1429,8 +1476,8 @@ module State = struct
         in
         tzfail (Cannot_apply_blueprint {local_state_level = Z.pred next})
 
-  let on_new_head ?split_info ctxt ~applied_kernel_upgrade
-      ~applied_sequencer_upgrade evm_state context block blueprint_with_events =
+  let on_new_head ?split_info ctxt ~kernel_change ~applied_sequencer_upgrade
+      evm_state context block blueprint_with_events =
     let open Lwt_syntax in
     let block_hash = L2_types.block_hash block in
     let (Qty level) = ctxt.session.next_blueprint_number in
@@ -1454,10 +1501,10 @@ module State = struct
     if applied_sequencer_upgrade then
       ctxt.session.pending_sequencer_upgrade <- None ;
     let* () =
-      if applied_kernel_upgrade then (
+      if kernel_change then (
         let* storage_version = Evm_state.storage_version evm_state in
         let* tezosx_runtimes = Evm_state.tezosx_runtimes evm_state in
-        ctxt.session.pending_upgrade <- None ;
+        ctxt.session.kernel_change <- No ;
         Result.iter
           (* Etherlink kernel always set a storage version, the error case
              should never happen. *)
@@ -1527,7 +1574,9 @@ module State = struct
     in
 
     let* sequencer =
-      Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
+      Durable_storage.sequencer
+        ~storage_version:ctxt.session.storage_version
+        (read_from_state ctxt.session.evm_state)
     in
     let*? signer = Signer.get_signer signer sequencer in
     return (chunks, sign ~signer chunks)
@@ -1542,15 +1591,16 @@ module State = struct
 
   let rec apply_blueprint ?(events = []) ?expected_block_hash ctxt conn
       timestamp chunks payload delayed_transactions :
-      'a L2_types.block tzresult Lwt.t =
+      ('a L2_types.block * L2_types.Tezos_block.t option) tzresult Lwt.t =
     let open Lwt_result_syntax in
-    let+ current_block, _execution_gas =
-      Misc.with_timing_f_e (fun (block, execution_gas) ->
+    let+ current_block, current_tezos_block, _execution_gas =
+      Misc.with_timing_f_e (fun (block, _tezos_block, execution_gas) ->
           Blueprint_events.blueprint_applied block execution_gas)
       @@ fun () ->
       let* ( evm_state,
              context,
              current_block,
+             current_tezos_block,
              applied_kernel_upgrade,
              applied_sequencer_upgrade,
              split_info,
@@ -1566,8 +1616,8 @@ module State = struct
           expected_block_hash
       in
       let kernel_upgrade =
-        match ctxt.session.pending_upgrade with
-        | Some {injected_before; kernel_upgrade}
+        match ctxt.session.kernel_change with
+        | Kernel_upgrade {injected_before; kernel_upgrade}
           when injected_before = ctxt.session.next_blueprint_number ->
             Some kernel_upgrade
         | _ -> None
@@ -1597,7 +1647,8 @@ module State = struct
         on_new_head
           ?split_info
           ctxt
-          ~applied_kernel_upgrade
+          ~kernel_change:
+            (applied_kernel_upgrade || ctxt.session.kernel_change = Force_change)
           ~applied_sequencer_upgrade
           evm_state
           context
@@ -1610,17 +1661,17 @@ module State = struct
               {number = ctxt.session.next_blueprint_number; timestamp; payload};
           }
       in
-      return (current_block, execution_gas)
+      return (current_block, current_tezos_block, execution_gas)
     in
-    current_block
+    (current_block, current_tezos_block)
 
   and apply_evm_event_unsafe ctxt conn event =
     let open Lwt_result_syntax in
     let*! () = Evm_events_follower_events.new_event event in
     match event with
     | Evm_events.Upgrade_event upgrade ->
-        ctxt.session.pending_upgrade <-
-          Some
+        ctxt.session.kernel_change <-
+          Kernel_upgrade
             {
               kernel_upgrade = upgrade;
               injected_before = ctxt.session.next_blueprint_number;
@@ -1655,7 +1706,9 @@ module State = struct
         let*! () =
           modify_in_place
             ctxt
-            ~key:Durable_storage_path.sequencer_upgrade
+            ~key:
+              (Durable_storage_path.sequencer_upgrade
+                 ~storage_version:ctxt.session.storage_version)
             ~value:payload
         in
         let* () =
@@ -1874,16 +1927,26 @@ module State = struct
     let open Configuration in
     match (h1, h2) with
     | Archive, Archive -> `No_switch
-    | (Rolling gc, Rolling gc' | Full gc, Full gc')
+    | (Rolling gc, Rolling gc' | Full gc, Full gc' | Seed gc, Seed gc')
       when gc.number_of_chunks = gc'.number_of_chunks ->
         `No_switch
     (* Keep this match explicit *)
-    | Rolling _, Full _ | Rolling _, Archive | Full _, Archive -> `Cannot_switch
+    | Rolling _, Full _
+    | Rolling _, Archive
+    | Rolling _, Seed _
+    | Full _, Archive
+    | Seed _, Archive
+    | Seed _, Full _ ->
+        `Cannot_switch
     | Rolling _, Rolling _
     | Full _, Full _
     | Full _, Rolling _
+    | Full _, Seed _
+    | Seed _, Seed _
+    | Seed _, Rolling _
     | Archive, Rolling _
-    | Archive, Full _ ->
+    | Archive, Full _
+    | Archive, Seed _ ->
         `Needs_switch
 
   let check_history_mode ?(switch = false) ~store_history_mode ~history_mode ()
@@ -1977,12 +2040,150 @@ module State = struct
       Read_write
       (Evm_state.irmin_store_path ~data_dir)
 
-  let on_disk_kernel = function Pvm_types.On_disk _ -> true | _ -> false
+  let patch_sequencer_key_if_necessary ~sequencer_key_source
+      ~next_blueprint_number evm_state ~sequencer_key_path () =
+    let open Lwt_result_syntax in
+    let* patch_sequencer_key =
+      match sequencer_key_source with
+      | Some (Local (Sandbox, signer)) ->
+          let*? pk, _ = Signer.first_lexicographic_signer signer in
+          return_some pk
+      | Some (RPC_fetch {evm_node_endpoint; timeout; keep_alive}) ->
+          let (Ethereum_types.Qty next) = next_blueprint_number in
+          let current_head = Ethereum_types.Qty (Z.pred next) in
+          let* pk =
+            Batch.call
+              ~timeout
+              ~keep_alive
+              (module Rpc_encodings.Sequencer)
+              ~evm_node_endpoint
+              (Block_parameter (Number current_head))
+          in
+          return_some pk
+      | Some (Local (Sequencer, _)) | None -> return_none
+    in
+    match patch_sequencer_key with
+    | Some pk ->
+        let*! () = Events.patched_sequencer_key pk in
+        let*! evm_state =
+          Evm_state.modify
+            ~key:sequencer_key_path
+            ~value:(Signature.Public_key.to_b58check pk)
+            evm_state
+        in
+        return (evm_state, true)
+    | None -> return (evm_state, false)
+
+  (** Load the existing evm_state from Irmin, read the storage_version
+      and patch the sequencer key if necessary. Used on restart when no
+      kernel execution is needed. *)
+  let load_existing_state ~sequencer_key_source ~next_blueprint_number context =
+    let open Lwt_result_syntax in
+    let*! evm_state = Pvm.State.get context in
+    let* storage_version = Evm_state.storage_version evm_state in
+    let sequencer_key_path =
+      Durable_storage_path.sequencer_key ~storage_version
+    in
+    let* evm_state, _patched =
+      patch_sequencer_key_if_necessary
+        ~sequencer_key_source
+        ~next_blueprint_number
+        evm_state
+        ~sequencer_key_path
+        ()
+    in
+    return (evm_state, context, storage_version)
+
+  (** First start: create a fresh evm_state from [kernel], pre-write the
+      sequencer key under both possible paths (since the storage_version
+      is not yet known), execute the kernel, then clean up the stale
+      sequencer key path. *)
+  let init_kernel_and_execute ~pool ~configuration ~smart_rollup_address
+      ~sequencer_key_source ~next_blueprint_number conn context ~kernel =
+    let open Lwt_result_syntax in
+    let* evm_state = Evm_state.init ~kernel in
+    (* Pre-write the sequencer public key into durable storage before
+       the first kernel execution. Without it, the kernel has no
+       sequencer configured and immediately falls back to proxy mode,
+       which causes an unwanted block to be produced on the very first
+       run.
+
+       This is only useful for manual sandbox tests without an
+       installer. In production the installer has already written the
+       key, so this write is a no-op.
+    *)
+    (* The storage version is not yet known at this point (it
+       is determined by the first execution), so we write the
+       key under both possible paths to cover either layout. *)
+    let* evm_state, _legacy_sequencer_key_patched =
+      patch_sequencer_key_if_necessary
+        ~sequencer_key_source
+        ~next_blueprint_number
+        evm_state
+        ~sequencer_key_path:Durable_storage_path.sequencer_key_legacy
+        ()
+    in
+    let* evm_state, sequencer_key_patched =
+      patch_sequencer_key_if_necessary
+        ~sequencer_key_source
+        ~next_blueprint_number
+        evm_state
+        ~sequencer_key_path:Durable_storage_path.sequencer_key_world_state
+        ()
+    in
+    let config =
+      Pvm.Kernel.config
+        ~preimage_directory:(Configuration.preimages_path configuration)
+        ?preimage_endpoint:configuration.kernel_execution.preimages_endpoint
+        ~kernel_debug:true
+        ~trace_host_funs:configuration.opentelemetry.trace_host_functions
+        ~destination:smart_rollup_address
+        ()
+    in
+    let* evm_state =
+      Evm_state.execute
+        ~pool
+        ~data_dir:configuration.data_dir
+        ~config
+        ~native_execution:false
+        evm_state
+        (`Inbox [])
+    in
+    let* storage_version = Evm_state.storage_version evm_state in
+    let*! evm_state = Evm_state.flag_local_exec evm_state ~storage_version in
+    (* Now that the storage version is known, remove whichever
+       key path is not canonical for this version, so no stale
+       entry is left in the state. *)
+    let*! evm_state =
+      if
+        sequencer_key_patched
+        && String.equal
+             Durable_storage_path.sequencer_key_world_state
+             (Durable_storage_path.sequencer_key ~storage_version)
+      then
+        Evm_state.delete
+          ~kind:Value
+          evm_state
+          Durable_storage_path.sequencer_key_legacy
+      else if sequencer_key_patched then
+        Evm_state.delete
+          ~kind:Value
+          evm_state
+          Durable_storage_path.sequencer_key_world_state
+      else Lwt.return evm_state
+    in
+    let (Qty next) = next_blueprint_number in
+    let* context = commit conn context evm_state (Qty Z.(pred next)) in
+    return (evm_state, context, storage_version)
 
   let init ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
-      ~store_perm ?signer ?snapshot_source
-      ~(tx_container : _ Services_backend_sig.tx_container) () =
+      ~store_perm ?sequencer_key_source ?snapshot_source () =
     let open Lwt_result_syntax in
+    let signer =
+      match sequencer_key_source with
+      | Some (Local (_, signer)) -> Some signer
+      | _ -> None
+    in
     let pool =
       (* All interactions of the Evm_context worker with the kernel are purely
          sequential. As a consequence, a pool of 1 domain is enough. *)
@@ -2012,6 +2213,11 @@ module State = struct
           failwith "Store has pending confirmation, state is not final")
     in
     let* pending_upgrade = Evm_store.Kernel_upgrades.find_latest_pending conn in
+    let kernel_change =
+      match pending_upgrade with
+      | None -> No
+      | Some upgrade -> Kernel_upgrade upgrade
+    in
     let* pending_sequencer_upgrade =
       Evm_store.Sequencer_upgrades.find_latest_pending conn
     in
@@ -2051,78 +2257,42 @@ module State = struct
     in
     let*! () = Evm_context_events.start_history_mode history_mode in
 
-    let* evm_state, context =
-      match kernel_path with
-      | Some kernel ->
-          if init_status = Loaded then
-            let* () =
-              when_ (on_disk_kernel kernel) @@ fun () ->
-              Lwt_result.ok (Events.ignored_kernel_arg ())
-            in
-            let*! evm_state = Pvm.State.get context in
-            return (evm_state, context)
-          else
-            let* evm_state = Evm_state.init ~kernel in
-            (* By executing the kernel with a minimal inbox, we preemptively
-               setup Etherlink (in case an installer is used). *)
-            let config =
-              Pvm.Kernel.config
-                ~preimage_directory:(Configuration.preimages_path configuration)
-                ?preimage_endpoint:
-                  configuration.kernel_execution.preimages_endpoint
-                ~kernel_debug:true
-                ~trace_host_funs:
-                  configuration.opentelemetry.trace_host_functions
-                ~destination:smart_rollup_address
-                ()
-            in
-            (* We write the expected sequencer in the state ahead of time.
-               This is necessary to support the sandbox mode, which is
-               typically not set up with an installer and therefore would
-               execute this first call in proxy mode (leading to an unwanted
-               block creation).
-
-               For production setup, the installer will rewrite this value. *)
-            let* evm_state =
-              match signer with
-              | Some signer ->
-                  let*? pk, _ = Signer.first_lexicographic_signer signer in
-                  Lwt_result.ok
-                  @@ Evm_state.modify
-                       ~key:Durable_storage_path.sequencer_key
-                       ~value:(Signature.Public_key.to_b58check pk)
-                       evm_state
-              | None -> return evm_state
-            in
-            let* evm_state =
-              Evm_state.execute
-                ~pool
-                ~data_dir:configuration.data_dir
-                ~config
-                ~native_execution:false
-                evm_state
-                (`Inbox [])
-            in
-            let (Qty next) = next_blueprint_number in
-            let* context = commit conn context evm_state (Qty Z.(pred next)) in
-            return (evm_state, context)
-      | None ->
-          if init_status = Loaded then
-            let*! evm_state = Pvm.State.get context in
-            return (evm_state, context)
-          else
-            failwith
-              "Cannot compute the initial EVM state without the path to the \
-               initial kernel"
+    let* evm_state, context, storage_version =
+      match (kernel_path, init_status) with
+      | kernel_path, Loaded ->
+          (* The data-dir was already populated or a snapshot was imported.
+             We ignore the kernel argument and just load the existing state. *)
+          let* () =
+            when_ (Option.is_some kernel_path) @@ fun () ->
+            Lwt_result.ok (Events.ignored_kernel_arg ())
+          in
+          load_existing_state
+            ~sequencer_key_source
+            ~next_blueprint_number
+            context
+      | Some kernel, Created ->
+          (* First start: initialize a fresh evm_state from the kernel and
+             execute it once (with an empty inbox) to set up Etherlink. *)
+          init_kernel_and_execute
+            ~pool
+            ~configuration
+            ~smart_rollup_address
+            ~sequencer_key_source
+            ~next_blueprint_number
+            conn
+            context
+            ~kernel
+      | None, Created ->
+          failwith
+            "Cannot compute the initial EVM state without the path to the \
+             initial kernel"
     in
-
-    let* storage_version = Evm_state.storage_version evm_state in
 
     let* tezosx_runtimes = Evm_state.tezosx_runtimes evm_state in
 
     let* last_split_block =
       match history_mode with
-      | Rolling _ | Full _ -> Evm_store.Irmin_chunks.latest conn
+      | Rolling _ | Full _ | Seed _ -> Evm_store.Irmin_chunks.latest conn
       | Archive -> return_none
     in
 
@@ -2146,7 +2316,7 @@ module State = struct
             finalized_number;
             next_blueprint_number;
             current_block_hash;
-            pending_upgrade;
+            kernel_change;
             pending_sequencer_upgrade;
             evm_state;
             last_split_block;
@@ -2156,7 +2326,6 @@ module State = struct
           };
         store;
         signer;
-        tx_container = Ex_tx_container tx_container;
         execution_pool = pool;
       }
     in
@@ -2236,6 +2405,7 @@ module State = struct
                 Ethereum_types.pp_quantity
                 block_number)
     in
+    if key = "/kernel/boot.wasm" then ctxt.session.kernel_change <- Force_change ;
     let*! previous_value = Evm_state.inspect ctxt.session.evm_state key in
     let new_value = patch (Option.map Bytes.to_string previous_value) in
     let*! () =
@@ -2266,6 +2436,17 @@ module State = struct
           else return block_number
     in
     let*! () = Events.patched_state key (Qty Z.(succ number)) in
+    (* Refresh tezosx_runtimes from the current evm_state so that the
+       session reflects any feature flag changes made by this patch. *)
+    let* () =
+      if commit then (
+        let* tezosx_runtimes =
+          Evm_state.tezosx_runtimes ctxt.session.evm_state
+        in
+        ctxt.session.tezosx_runtimes <- tezosx_runtimes ;
+        return_unit)
+      else return_unit
+    in
     return_unit
 
   let observer_apply_reorg ctxt conn blueprint_with_events pred_number =
@@ -2285,7 +2466,9 @@ module State = struct
           Blueprint_types.events_of_blueprint_with_events blueprint_with_events
         in
         let* sequencer =
-          Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
+          Durable_storage.sequencer
+            ~storage_version:ctxt.session.storage_version
+            (read_from_state ctxt.session.evm_state)
         in
         let*? chunks =
           Sequencer_blueprint.chunks_of_external_messages
@@ -2355,7 +2538,9 @@ module State = struct
          if we agree with it.
       *)
       let* sequencer =
-        Durable_storage.sequencer (read_from_state ctxt.session.evm_state)
+        Durable_storage.sequencer
+          ~storage_version:ctxt.session.storage_version
+          (read_from_state ctxt.session.evm_state)
       in
       let*? blueprint_parent_hash =
         Sequencer_blueprint.kernel_blueprint_parent_hash_of_payload
@@ -2429,9 +2614,8 @@ module Handlers = struct
         kernel_path;
         smart_rollup_address : string option;
         store_perm;
-        signer;
+        sequencer_key_source;
         snapshot_source;
-        tx_container = Ex_tx_container tx_container;
       } =
     let open Lwt_result_syntax in
     let* ctxt, status =
@@ -2440,9 +2624,8 @@ module Handlers = struct
         ?kernel_path
         ?smart_rollup_address
         ~store_perm
-        ?signer
+        ?sequencer_key_source
         ?snapshot_source
-        ~tx_container
         ()
     in
     Lwt.wakeup execution_config_waker
@@ -2510,9 +2693,9 @@ module Handlers = struct
           State.Transaction.run ctxt @@ fun ctxt conn ->
           apply_blueprint ?expected_block_hash ctxt conn
         in
-        let* block =
+        let* block, tezos_block =
           match result with
-          | Ok block -> return block
+          | Ok (block, tezos_block) -> return (block, tezos_block)
           | Error trace -> (
               match State.find_divergence_or_unsync trace with
               | Some (`Divergence (level, block_hash, expected_block_hash)) ->
@@ -2539,7 +2722,30 @@ module Handlers = struct
                   List.to_seq tx_objects |> Seq.map Transaction_object.hash)
           | Tez _ -> Seq.empty
         in
-        return tx_hashes
+        let* tezos_tx_hashes =
+          match tezos_block with
+          | None -> return Seq.empty
+          | Some block ->
+              let open Tezos_services in
+              let ( (module Proto : Tezlink_protocol),
+                    (module Next_proto : Tezlink_protocol) ) =
+                Tezlink_directory.protocol_for_block_or_level
+                  ~allowing_mock:false
+                  (Ok block)
+              in
+              let module Block_services =
+                Make_block_service (Proto) (Next_proto)
+              in
+              let*? op_headers =
+                Block_services.deserialize_operations_header block.operations
+              in
+              op_headers |> List.to_seq
+              |> Seq.map (fun (hash, _header, _op_and_receipt) ->
+                     hash |> Operation_hash.to_bytes
+                     |> Ethereum_types.decode_hash)
+              |> return
+        in
+        return (Seq.append tx_hashes tezos_tx_hashes)
     | Last_known_L1_level -> (
         protect @@ fun () ->
         let ctxt = Worker.state self in
@@ -2622,10 +2828,6 @@ module Handlers = struct
             ~received:level_received
         in
         Lwt_exit.exit_and_raise Node_error.exit_code_when_out_of_sync
-    (* Make it explicit that these error don't make the worker crash *)
-    | Next_block_info _, [Node_error.Set_next_block_info_while_executing _]
-    | ( Execute_single_transaction _,
-        [Node_error.Execute_single_transaction_no_block_info _] )
     | _ ->
         let Eq = Eq.request req in
         let request_view = Request.view req in
@@ -2693,8 +2895,7 @@ let worker_wait_for_request req =
   return_ res
 
 let start ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
-    ~store_perm ?signer ?snapshot_source
-    ~(tx_container : _ Services_backend_sig.tx_container) () =
+    ~store_perm ?sequencer_key_source ?snapshot_source () =
   let open Lwt_result_syntax in
   let* () = lock_data_dir ~data_dir:configuration.data_dir in
   let* worker =
@@ -2706,9 +2907,8 @@ let start ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
         kernel_path;
         smart_rollup_address;
         store_perm;
-        signer;
+        sequencer_key_source;
         snapshot_source;
-        tx_container = Ex_tx_container tx_container;
       }
       (module Handlers)
   in
@@ -2741,13 +2941,19 @@ let init_context_from_rollup_node ~data_dir ~rollup_node_data_dir =
   let* rollup_node_store =
     Store.init Read_only ~data_dir:rollup_node_data_dir
   in
-  let* final_l2_block = Store.L2_blocks.find_finalized rollup_node_store in
+  let* final_l2_block =
+    Store.L2_blocks.find_last_committed_finalized rollup_node_store
+  in
   let* final_l2_block =
     match final_l2_block with
     | Some b -> return b
-    | None -> failwith "Rollup node has no finalized l2 block"
+    | None ->
+        failwith
+          "Rollup node has no finalized l2 block with a committed context"
   in
-  let checkpoint = final_l2_block.header.context in
+  let checkpoint =
+    WithExceptions.Option.get ~loc:__LOC__ final_l2_block.header.context_hash
+  in
   let rollup_node_context_dir =
     Filename.Infix.(rollup_node_data_dir // "context")
   in
@@ -2790,8 +2996,9 @@ let init_store_from_rollup_node ~chain_family ~data_dir ~evm_state
     ~irmin_context =
   let open Lwt_result_syntax in
   let root = Durable_storage_path.root_of_chain_family chain_family in
+  let* storage_version = Evm_state.storage_version evm_state in
   (* Tell the kernel that it is executed by an EVM node *)
-  let*! evm_state = Evm_state.flag_local_exec evm_state in
+  let*! evm_state = Evm_state.flag_local_exec evm_state ~storage_version in
   (* We remove the delayed inbox from the EVM state. Its contents will be
      retrieved by the sequencer by inspecting the evm events. *)
   let*! evm_state = Evm_state.clear_delayed_inbox evm_state in
@@ -2843,8 +3050,11 @@ let get_evm_events_from_rollup_node_state ~omit_delayed_tx_events evm_state =
   in
 
   let* sequencer_upgrade =
+    let* storage_version = Evm_state.storage_version evm_state in
     let*! sequencer_upgrade_payload =
-      Evm_state.inspect evm_state Durable_storage_path.sequencer_upgrade
+      Evm_state.inspect
+        evm_state
+        (Durable_storage_path.sequencer_upgrade ~storage_version)
     in
     Option.bind sequencer_upgrade_payload Evm_events.Sequencer_upgrade.of_bytes
     |> Option.map (fun e -> Evm_events.Sequencer_upgrade_event e)
@@ -2877,7 +3087,7 @@ let apply_evm_events' ?finalized_level events =
   worker_wait_for_request (Apply_evm_events {finalized_level; events})
 
 let init_from_rollup_node ~(configuration : Configuration.t)
-    ~omit_delayed_tx_events ~rollup_node_data_dir ~tx_container () =
+    ~omit_delayed_tx_events ~rollup_node_data_dir () =
   let open Lwt_result_syntax in
   let* () = lock_data_dir ~data_dir:configuration.data_dir in
   let* irmin_context, evm_state, finalized_level =
@@ -2903,12 +3113,7 @@ let init_from_rollup_node ~(configuration : Configuration.t)
     rollup_node_metadata ~rollup_node_data_dir
   in
   let* _loaded =
-    start
-      ~configuration
-      ~smart_rollup_address
-      ~store_perm:Read_write
-      ~tx_container
-      ()
+    start ~configuration ~smart_rollup_address ~store_perm:Read_write ()
   in
   worker_wait_for_request
     (Apply_evm_events
@@ -2940,7 +3145,10 @@ let apply_blueprint ?events ?expected_block_hash timestamp payload
     | Some {sequencer; timestamp = upgrade_timestamp; _}
       when Time.Protocol.(timestamp >= upgrade_timestamp) ->
         return sequencer
-    | _ -> Durable_storage.sequencer (State.read_from_state head.evm_state)
+    | _ ->
+        Durable_storage.sequencer
+          ~storage_version:head.storage_version
+          (State.read_from_state head.evm_state)
   in
   let*? chunks = Sequencer_blueprint.chunks_of_external_messages payload in
   let*? chunks = Sequencer_blueprint.check_signatures sequencer chunks in
@@ -2965,7 +3173,10 @@ let apply_chunks ~signer timestamp chunks delayed_transactions =
         (* If we are this is the first block after the sequencer upgrade, the sequencer key in the state will still be the previous one. before applying the chunks, the sequencer key will change for the new one.
 In order to still be able to sign the chunks, we need to use the next sequencer key instead of the one in the state. *)
         return sequencer
-    | _ -> Durable_storage.sequencer (State.read_from_state head.evm_state)
+    | _ ->
+        Durable_storage.sequencer
+          ~storage_version:head.storage_version
+          (State.read_from_state head.evm_state)
   in
   let*? signer = Signer.get_signer signer expected_sequencer in
   let blueprint_chunks = Sequencer_blueprint.sign ~signer ~chunks in
@@ -3029,16 +3240,6 @@ let patch_kernel ?block_number kernel =
          })
   in
   return_unit
-
-let patch_sequencer_key ?block_number pk =
-  worker_wait_for_request
-    (Patch_state
-       {
-         commit = false;
-         key = Durable_storage_path.sequencer_key;
-         patch = Fun.const (Some (Signature.Public_key.to_b58check pk));
-         block_number;
-       })
 
 let provision_balance ?block_number address value =
   let new_info u =

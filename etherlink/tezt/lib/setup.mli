@@ -24,10 +24,9 @@ type multichain_sequencer_setup = {
   sc_rollup_node : Sc_rollup_node.t;
   observers : Evm_node.t list;
   sequencer : Evm_node.t;
-  proxies : Evm_node.t list;
   l1_contracts : l1_contracts;
   boot_sector : string;
-  kernel : Uses.t;
+  kernel : Kernel.t;
   enable_dal : bool;
   evm_version : Evm_version.t;
   enable_multichain : bool;
@@ -41,10 +40,9 @@ type sequencer_setup = {
   sc_rollup_node : Sc_rollup_node.t;
   observer : Evm_node.t;
   sequencer : Evm_node.t;
-  proxy : Evm_node.t;
   l1_contracts : l1_contracts;
   boot_sector : string;
-  kernel : Uses.t;
+  kernel : Kernel.t;
   enable_dal : bool;
   evm_version : Evm_version.t;
   enable_multichain : bool;
@@ -102,12 +100,15 @@ val register_test :
   ?max_number_of_chunks:int ->
   ?eth_bootstrap_accounts:string list ->
   ?tez_bootstrap_accounts:Account.key list ->
+  ?tez_bootstrap_contracts:Evm_node.tez_contract list ->
+  ?michelson_runtime_chain_id:string ->
   ?sequencer:Account.key ->
   ?additional_sequencer_keys:Account.key list ->
   ?sequencer_pool_address:string ->
   kernel:Kernel.t ->
   ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
+  ?michelson_to_evm_gas_multiplier:int64 ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
   ?maximum_gas_per_transaction:int64 ->
@@ -134,6 +135,7 @@ val register_test :
   ?l2_setups:Evm_node.l2_setup list ->
   ?sequencer_sunset_sec:int ->
   ?with_runtimes:Tezosx_runtime.t list ->
+  ?enable_michelson_gas_refund:bool ->
   ?instant_confirmations:bool ->
   (sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
@@ -158,12 +160,14 @@ val register_multichain_test :
   ?eth_bootstrap_accounts:string list ->
   ?tez_bootstrap_accounts:Account.key list ->
   ?tez_bootstrap_contracts:Evm_node.tez_contract list ->
+  ?michelson_runtime_chain_id:string ->
   ?sequencer:Account.key ->
   ?additional_sequencer_keys:Account.key list ->
   ?sequencer_pool_address:string ->
   kernel:Kernel.t ->
   ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
+  ?michelson_to_evm_gas_multiplier:int64 ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
   ?maximum_gas_per_transaction:int64 ->
@@ -190,6 +194,7 @@ val register_multichain_test :
   ?signatory:bool ->
   ?sequencer_sunset_sec:int ->
   ?with_runtimes:Tezosx_runtime.t list ->
+  ?enable_michelson_gas_refund:bool ->
   ?instant_confirmations:bool ->
   (multichain_sequencer_setup -> Protocol.t -> unit Lwt.t) ->
   title:string ->
@@ -221,6 +226,7 @@ val register_test_for_kernels :
   ?sequencer_pool_address:string ->
   ?kernels:Kernel.t list ->
   ?da_fee:Wei.t ->
+  ?michelson_to_evm_gas_multiplier:int64 ->
   ?minimum_base_fee_per_gas:Wei.t ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
@@ -258,7 +264,7 @@ val setup_sequencer :
   ?next_wasm_runtime:bool ->
   ?sequencer_rpc_port:int ->
   ?sequencer_private_rpc_port:int ->
-  mainnet_compat:bool ->
+  ?kernel_compat:string ->
   ?genesis_timestamp:Client.timestamp ->
   ?time_between_blocks:Evm_node.time_between_blocks ->
   ?max_blueprints_lag:int ->
@@ -275,9 +281,10 @@ val setup_sequencer :
   ?sequencer:Account.key ->
   ?additional_sequencer_keys:Account.key list ->
   ?sequencer_pool_address:string ->
-  ?kernel:Uses.t ->
+  ?kernel:Kernel.t ->
   ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
+  ?michelson_to_evm_gas_multiplier:int64 ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
   ?maximum_gas_per_transaction:int64 ->
@@ -343,6 +350,7 @@ val register_all :
   ?kernels:Kernel.t list ->
   ?da_fee:Wei.t ->
   ?minimum_base_fee_per_gas:Wei.t ->
+  ?michelson_to_evm_gas_multiplier:int64 ->
   ?preimages_dir:string ->
   ?maximum_allowed_ticks:int64 ->
   ?maximum_gas_per_transaction:int64 ->

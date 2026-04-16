@@ -65,8 +65,8 @@ let override_conf ?data_dir ?rpc_addr ?expected_pow ?listen_addr ?public_addr
     ?metrics_addr ?profile ?(peers = []) ?history_mode ?service_name
     ?service_namespace ?telemetry_env ?experimental_features
     ?fetch_trusted_setup ?(verbose = false) ?(ignore_l1_config_peers = false)
-    ?(disable_amplification = false) ?batching_configuration
-    ?publish_slots_regularly configuration =
+    ?(disable_amplification = false) ?(banned_addrs = [])
+    ?batching_configuration ?publish_slots_regularly configuration =
   let profile =
     match profile with
     | None -> configuration.Configuration_file.profile
@@ -114,6 +114,7 @@ let override_conf ?data_dir ?rpc_addr ?expected_pow ?listen_addr ?public_addr
       configuration.ignore_l1_config_peers || ignore_l1_config_peers;
     disable_amplification =
       configuration.disable_amplification || disable_amplification;
+    banned_addrs = banned_addrs @ configuration.banned_addrs;
     batching_configuration =
       Option.value
         ~default:configuration.batching_configuration
@@ -511,12 +512,14 @@ module Term = struct
   let history_mode_arg =
     let open Result_syntax in
     let doc =
-      "The duration for the shards to be kept in the node storage. Either a \
-       number, the string \"full\" or the string \"auto\". A number is \
-       interpreted as the number of blocks the shards should be kept; the \
-       string \"full\" means no shard deletion, the string \"auto\" means the \
-       default of the profile: 3 months for an operator, twice the attestation \
-       lag for an attester and other profiles."
+      Format.sprintf
+        "The duration for the shards to be kept in the node storage. Either a \
+         number, the string \"full\" or the string \"auto\". A number is \
+         interpreted as the number of levels the shards should be kept; the \
+         string \"full\" means no shard deletion, the string \"auto\" means \
+         the default of the profile: about 3 months for an operator, %d levels \
+         for the other controller profiles."
+        Constants.shard_retention_period_in_levels
     in
     let decoder =
       Configuration_file.(
@@ -632,6 +635,22 @@ module Term = struct
       "disable-amplification"
 
   let disable_amplification = switch_to_cmdliner disable_amplification_switch
+
+  let banned_addrs_arg =
+    make_arg_list
+      ~doc:
+        "A list of IP addresses to ban. Connections from/to these addresses \
+         will be rejected by the P2P layer."
+      ~placeholder:"ADDR1,ADDR2,..."
+      ~format:
+        ( (fun s ->
+            match P2p_addr.of_string_opt s with
+            | Some addr -> Ok addr
+            | None -> Error (Format.asprintf "Cannot parse IP address: %s" s)),
+          P2p_addr.pp )
+      "ban-addr"
+
+  let banned_addrs = arg_to_cmdliner banned_addrs_arg
 
   let ignore_topics_arg =
     make_arg_list
@@ -760,6 +779,7 @@ module Run = struct
        verbose
        ignore_l1_config_peers
        disable_amplification
+       banned_addrs
        ignore_topics
        batching_configuration
        publish_slots_regularly ->
@@ -795,6 +815,7 @@ module Run = struct
         ~verbose
         ~ignore_l1_config_peers
         ~disable_amplification
+        ?banned_addrs
         ?batching_configuration
         ?publish_slots_regularly
     in
@@ -861,8 +882,8 @@ module Run = struct
        $ operator_profile $ observer_profile $ bootstrap_profile $ peers
        $ history_mode $ service_name $ service_namespace $ telemetry_env
        $ fetch_trusted_setup $ disable_shard_validation $ verbose
-       $ ignore_l1_config_peers $ disable_amplification $ ignore_topics
-       $ batching_configuration $ publish_slots_regularly))
+       $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
+       $ ignore_topics $ batching_configuration $ publish_slots_regularly))
 
   let cmd = Cmdliner.Cmd.v info term
 end
@@ -901,6 +922,7 @@ module Config = struct
        verbose
        ignore_l1_config_peers
        disable_amplification
+       banned_addrs
        batching_configuration ->
     let open Lwt_result_syntax in
     let data_dir =
@@ -932,6 +954,7 @@ module Config = struct
         ~verbose
         ~ignore_l1_config_peers
         ~disable_amplification
+        ?banned_addrs
         ?batching_configuration
     in
     action ~config_file ~configuration_override
@@ -946,7 +969,7 @@ module Config = struct
        $ trust_slots_backup_uris $ metrics_addr $ attester_profile
        $ operator_profile $ observer_profile $ bootstrap_profile $ peers
        $ history_mode $ service_name $ service_namespace $ fetch_trusted_setup
-       $ verbose $ ignore_l1_config_peers $ disable_amplification
+       $ verbose $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
        $ batching_configuration))
 
   let print_trace ~error_trace =
@@ -1105,14 +1128,27 @@ module Snapshot = struct
 
   module Export = struct
     let man =
-      [`S "DESCRIPTION"; `P "Export DAL node data to another data directory."]
+      [
+        `S "DESCRIPTION";
+        `P
+          "Export DAL node data to another data directory. By default, the \
+           export produces a plain data directory. Use --compress to produce a \
+           compressed tar archive instead.";
+      ]
+
+    let compress =
+      let open Cmdliner in
+      let doc =
+        "Export as a compressed tar archive instead of a plain data directory."
+      in
+      Arg.(value & flag & info ~doc ["compress"])
 
     let info =
       let version = Tezos_version_value.Bin_version.octez_version_string in
       Cmdliner.Cmd.info ~exits ~doc:"Export snapshot" ~man ~version "export"
 
     let action min_published_level max_published_level slots data_dir endpoint
-        config_file file_path =
+        config_file compress file_path =
       let data_dir =
         Option.value ~default:Configuration_file.default.data_dir data_dir
       in
@@ -1124,6 +1160,7 @@ module Snapshot = struct
       let min_level = Option.map Int32.of_int min_published_level in
       let max_level = Option.map Int32.of_int max_published_level in
       Snapshot.export
+        ~compress
         ~data_dir
         ~config_file
         ~endpoint
@@ -1139,7 +1176,7 @@ module Snapshot = struct
           (const action
           $ min_published_level "Minimum published level to export."
           $ max_published_level "Maximum published level to export."
-          $ slots $ Term.data_dir $ Term.endpoint $ Term.config_file
+          $ slots $ Term.data_dir $ Term.endpoint $ Term.config_file $ compress
           $ file_path "Path to the destination data directory."))
 
     let cmd = Cmdliner.Cmd.v info term
@@ -1300,7 +1337,8 @@ module Action = struct
       ?service_namespace ?telemetry_env ?fetch_trusted_setup
       ?(disable_shard_validation = false) ?(verbose = false)
       ?(ignore_l1_config_peers = false) ?(disable_amplification = false)
-      ?ignore_topics ?batching_configuration ?publish_slots_regularly () =
+      ?banned_addrs ?ignore_topics ?batching_configuration
+      ?publish_slots_regularly () =
     Run.action
       data_dir
       config_file
@@ -1326,6 +1364,7 @@ module Action = struct
       verbose
       ignore_l1_config_peers
       disable_amplification
+      banned_addrs
       ignore_topics
       batching_configuration
       publish_slots_regularly
@@ -1353,6 +1392,7 @@ module Action = struct
        ?(verbose = false)
        ?(ignore_l1_config_peers = false)
        ?(disable_amplification = false)
+       ?banned_addrs
        ?batching_configuration
        () ->
     action
@@ -1378,6 +1418,7 @@ module Action = struct
       verbose
       ignore_l1_config_peers
       disable_amplification
+      banned_addrs
       batching_configuration
 
   let config_init = mk_config_action Config.Init.action

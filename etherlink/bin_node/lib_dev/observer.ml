@@ -123,9 +123,12 @@ let on_inclusion (txn : Broadcast.transaction) hash =
   let*! () = Events.inclusion hash in
   let* opt_receipt = Evm_context.execute_single_transaction txn hash in
   Option.iter
-    (fun (r : Transaction_receipt.t) ->
-      Broadcast.notify_transaction_result
-        {hash = r.transactionHash; result = Ok r})
+    (fun (receipt : L2_types.single_tx_receipt) ->
+      match receipt with
+      | Ethereum r ->
+          Broadcast.notify_transaction_result
+            {hash = r.transactionHash; result = Ok r}
+      | Tezos -> ())
     opt_receipt ;
   return_unit
 
@@ -206,17 +209,25 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
       ~l2_chains:config.experimental_features.l2_chains
   in
 
-  let* tx_container =
-    let start, tx_container = Tx_queue.tx_container ~chain_family in
-    let* () =
-      start
-        ~config:config.tx_queue
-        ~keep_alive:config.keep_alive
-        ~timeout:config.rpc_timeout
-        ~start_injector_worker:true
-        ()
-    in
-    return tx_container
+  let* () =
+    Tx_queue.start
+      ~config:config.tx_queue
+      ~keep_alive:config.keep_alive
+      ~timeout:config.rpc_timeout
+      ~start_injector_worker:true
+      ()
+  in
+
+  let sequencer_key_source =
+    if sandbox then
+      Some
+        (Evm_context.RPC_fetch
+           {
+             evm_node_endpoint;
+             timeout = config.rpc_timeout;
+             keep_alive = config.keep_alive;
+           })
+    else None
   in
 
   let* _loaded =
@@ -227,23 +238,9 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
         (Tezos_crypto.Hashed.Smart_rollup_address.to_string
            smart_rollup_address)
       ~store_perm:Read_write
+      ?sequencer_key_source
       ?snapshot_source
-      ~tx_container
       ()
-  in
-
-  let* () =
-    when_ sandbox @@ fun () ->
-    let*! {next_blueprint_number; _} = Evm_context.head_info () in
-    let* pk =
-      Batch.call
-        ~timeout:config.rpc_timeout
-        ~keep_alive:config.keep_alive
-        (module Rpc_encodings.Sequencer)
-        ~evm_node_endpoint
-        (Block_parameter (Number next_blueprint_number))
-    in
-    Evm_context.patch_sequencer_key pk
   in
 
   (* One domain for the Lwt scheduler, one domain for Evm_context, one domain
@@ -254,15 +251,11 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
   in
   let* () = Evm_ro_context.preload_known_kernels ro_ctxt in
 
-  let (module Rpc_backend) =
-    Evm_ro_context.ro_backend ro_ctxt config ~evm_node_endpoint
-  in
-
   (* Check that the multichain configuration is consistent with the
      kernel config. *)
   let* enable_multichain = Evm_ro_context.read_enable_multichain_flag ro_ctxt in
   let* l2_chain_id, _chain_family =
-    Rpc_backend.single_chain_id_and_family ~config ~enable_multichain
+    Evm_ro_context.single_chain_id_and_family ro_ctxt ~config ~enable_multichain
   in
 
   Metrics.init
@@ -276,7 +269,7 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
       ~max_number_of_chunks:config.sequencer.max_number_of_chunks
       ~chain_family
       Minimal
-      (module Rpc_backend)
+      ro_ctxt
   in
   let rpc_server_family = Rpc_types.Single_chain_node_rpc_server chain_family in
   let tick () =
@@ -284,22 +277,22 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
   in
   let* finalizer_public_server =
     Rpc_server.start_public_server
-      ~mode:(Observer tx_container)
+      ~mode:Observer
       ~l2_chain_id
       ~evm_services:
         Evm_ro_context.(evm_services_methods ro_ctxt time_between_blocks)
       ~rpc_server_family
       ~tick
       config
-      ((module Rpc_backend), smart_rollup_address)
+      ro_ctxt
   in
   let* finalizer_private_server =
     Rpc_server.start_private_server
-      ~mode:(Observer tx_container)
+      ~mode:Observer
       ~rpc_server_family
       ~tick
       config
-      ((module Rpc_backend), smart_rollup_address)
+      ro_ctxt
   in
 
   let* () =

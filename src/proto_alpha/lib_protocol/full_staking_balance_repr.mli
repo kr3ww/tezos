@@ -14,12 +14,17 @@ val init :
   current_level:Level_repr.t ->
   t
 
+(** Encoding starting with Protocol U (with [stez_frozen]).
+    All staking balances must be migrated at protocol activation before
+    this encoding can be used for reads. *)
 val encoding : t Data_encoding.t
+
+(** Encoding that reads the Q/Paris/Oxford formats (without [stez_frozen]).
+    Used by the legacy storage module to read existing data during migration. *)
+val encoding_up_to_t : t Data_encoding.t
 
 (** The weight of a delegate used for voting rights. *)
 val voting_weight : t -> Int64.t tzresult
-
-val apply_slashing : percentage:Percentage.t -> t -> t
 
 (** The delegate's own frozen funds. *)
 val own_frozen : t -> Tez_repr.t
@@ -28,6 +33,12 @@ val own_frozen : t -> Tez_repr.t
 
     Does not take the [limit_of_staking_over_baking] into account. *)
 val staked_frozen : t -> Tez_repr.t
+
+(** The frozen funds allocated from the Stez staking ledger.
+
+    Similar to direct staking, the tez remains in the Stez staking
+    ledger but only contributes to the delegate's baking rights. *)
+val stez_frozen : t -> Tez_repr.t
 
 (** The total delegated funds from all delegators.
 
@@ -55,6 +66,9 @@ val min_delegated_in_cycle :
 (** Sum of [own_frozen] and [staked_frozen]. *)
 val total_frozen : t -> Tez_repr.t tzresult
 
+(** Sum of [own_frozen], [staked_frozen], and [stez_frozen]. *)
+val total_frozen_with_stez : t -> Tez_repr.t tzresult
+
 (** Sum of [own_frozen], [staked_frozen], and [current_delegated]. *)
 val current_total : t -> Tez_repr.t tzresult
 
@@ -75,17 +89,30 @@ val allowed_staked_frozen :
   t ->
   Tez_repr.t
 
-(** Computes [(num, den)] representing the ratio of [own_frozen] over
-    [own_frozen + allowed_staked_frozen].
+type ratios = {
+  baker_over_all_frozen : Int64.t * Int64.t;
+  staker_over_external_frozen : Int64.t * Int64.t;
+}
 
-    If [allowed_staked_frozen] is zero, returns [(1L, 1L)].
+(** Computes two ratio of the form [(num, den)]:
+    - [baker_over_all_frozen] represents the ratio of [own_frozen] over
+    [own_frozen + allowed_staked_frozen + stez_frozen];
+    - [staker_over_all_external_frozen] represents the ratio of [allowed_staked_frozen] over
+    [allowed_staked_frozen + stez_frozen];
 
-    If [own_frozen] is zero, returns [(0L, 1L)]. *)
-val own_ratio :
+    If [allowed_staked_frozen + stez_frozen] is zero, returns [(1L, 1L)] for both ratios.
+
+    Otherwise, if [own_frozen] is zero, returns [(0L, 1L)] for [baker_over_all_frozen].
+
+    If [stez_frozen] is zero, returns [(1L, 1L)] for [staker_over_all_external_frozen].
+
+    Otherwise, If [allowed_staked_frozen] is zero, returns [(0L, 1L)] for [staker_over_all_external_frozen].
+ *)
+val distribution_ratios :
   adaptive_issuance_global_limit_of_staking_over_baking:int ->
   delegate_limit_of_staking_over_baking_millionth:int32 ->
   t ->
-  int64 * int64
+  ratios
 
 val has_minimal_frozen_stake : minimal_frozen_stake:Tez_repr.t -> t -> bool
 
@@ -113,6 +140,10 @@ val add_own_frozen : amount:Tez_repr.t -> t -> t tzresult
 
 val add_staked_frozen : amount:Tez_repr.t -> t -> t tzresult
 
+val set_stez_frozen : amount:Tez_repr.t -> t -> t tzresult
+
+val clear_stez_frozen : t -> t tzresult
+
 module Internal_for_tests_and_RPCs : sig
   val min_delegated_and_level :
     cycle_eras:Level_repr.cycle_eras ->
@@ -130,5 +161,6 @@ module Internal_for_tests_and_RPCs : sig
     delegated:Tez_repr.t ->
     last_modified_level:Level_repr.t ->
     previous_min:(Tez_repr.t * Level_repr.t) option ->
+    stez_frozen:Tez_repr.t ->
     t
 end

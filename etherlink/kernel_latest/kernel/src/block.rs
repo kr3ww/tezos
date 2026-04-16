@@ -19,7 +19,6 @@ use crate::delayed_inbox::DelayedInbox;
 use crate::error::Error;
 use crate::event::Event;
 use crate::l2block::L2Block;
-use crate::registry_impl::RegistryImpl;
 use crate::storage;
 use crate::storage::read_block_in_progress;
 use crate::upgrade;
@@ -30,12 +29,16 @@ use block_in_progress::BlockInProgress;
 use primitive_types::{H160, H256, U256};
 use revm_etherlink::inspectors::TracerInput;
 use tezos_ethereum::transaction::TransactionHash;
-use tezos_evm_logging::{__trace_kernel, log, Level::*, Verbosity};
-use tezos_evm_runtime::runtime::{IsEvmNode, Runtime};
+use tezos_evm_logging::{__trace_kernel, log, Level::*};
+use tezos_evm_runtime::extensions::WithGas;
+use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_smart_rollup::outbox::OutboxQueue;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::path::{OwnedPath, Path};
+use tezos_smart_rollup_host::reveal::HostReveal;
+use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_host::wasm::WasmHost;
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::Registry;
 
@@ -99,7 +102,7 @@ pub fn can_fit_in_reboot(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn compute<Host: Runtime, ChainConfig: ChainConfigTrait>(
+pub fn compute<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     registry: &impl Registry,
     chain_config: &ChainConfig,
@@ -108,13 +111,11 @@ pub fn compute<Host: Runtime, ChainConfig: ChainConfigTrait>(
     block_constants: &ChainConfig::BlockConstants,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
-) -> Result<BlockInProgressComputationResult, anyhow::Error> {
-    log!(
-        host,
-        Debug,
-        "Queue length {}.",
-        block_in_progress.queue_length()
-    );
+) -> Result<BlockInProgressComputationResult, anyhow::Error>
+where
+    Host: StorageV1 + WithGas,
+{
+    log!(Debug, "Queue length {}.", block_in_progress.queue_length());
     // iteration over all remaining transaction in the block
     while block_in_progress.has_tx() {
         let transaction = block_in_progress.pop_tx().ok_or(Error::Reboot)?;
@@ -122,7 +123,7 @@ pub fn compute<Host: Runtime, ChainConfig: ChainConfigTrait>(
         let is_delayed = transaction.is_delayed();
         let data_size: u64 = transaction.data_size();
 
-        log!(host, Benchmarking, "Transaction data size: {}", data_size);
+        log!(Benchmarking, "Transaction data size: {}", data_size);
 
         if !chain_config.can_fit_in_reboot(
             host.executed_gas().into(),
@@ -130,7 +131,6 @@ pub fn compute<Host: Runtime, ChainConfig: ChainConfigTrait>(
             block_constants,
         )? {
             log!(
-                host,
                 Debug,
                 "There are not enough gas left in the current kernel run \
                  to try the transaction, but it will be retried after reboot."
@@ -140,10 +140,11 @@ pub fn compute<Host: Runtime, ChainConfig: ChainConfigTrait>(
             return Ok(BlockInProgressComputationResult::RebootNeeded);
         }
 
+        let skip_signature_check = false;
+        let skip_fees_check = false;
         // If `apply_transaction` returns `None`, the transaction should be
         // ignored, i.e. invalid signature or nonce.
         match __trace_kernel!(
-            host,
             "apply_transaction",
             chain_config.apply_transaction(
                 block_in_progress,
@@ -155,6 +156,8 @@ pub fn compute<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 block_in_progress.index,
                 sequencer_pool_address,
                 tracer_input,
+                skip_signature_check,
+                skip_fees_check,
             )?
         ) {
             ExecutionResult::Valid(execution_info) => {
@@ -162,7 +165,14 @@ pub fn compute<Host: Runtime, ChainConfig: ChainConfigTrait>(
                     block_in_progress.register_delayed_transaction(tx_hash);
                 }
 
-                block_in_progress.register_valid_transaction(execution_info, host)?;
+                let multiplier =
+                    chain_config.michelson_to_evm_gas_multiplier(block_constants);
+                block_in_progress.register_valid_transaction(
+                    execution_info,
+                    host,
+                    multiplier,
+                    tracer_input,
+                )?;
             }
             ExecutionResult::Invalid => {
                 on_invalid_transaction(is_delayed, tx_hash, block_in_progress)
@@ -179,14 +189,17 @@ enum BlueprintParsing<BIP> {
     None,
 }
 
-pub fn bip_from_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
+pub fn bip_from_blueprint<Host, ChainConfig: ChainConfigTrait>(
     host: &Host,
     chain_config: &ChainConfig,
     next_bip_number: U256,
     hash: H256,
     tezos_parent_hash: H256,
     blueprint: Blueprint,
-) -> BlockInProgress {
+) -> BlockInProgress
+where
+    Host: StorageV1,
+{
     let gas_price = chain_config.base_fee_per_gas(host, blueprint.timestamp);
 
     let bip = BlockInProgress::from_blueprint(
@@ -197,19 +210,17 @@ pub fn bip_from_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
         gas_price,
     );
 
-    tezos_evm_logging::log!(host, tezos_evm_logging::Level::Debug, "bip: {bip:?}");
+    tezos_evm_logging::log!(tezos_evm_logging::Level::Debug, "bip: {bip:?}");
     bip
 }
 
-#[cfg_attr(feature = "benchmark", inline(never))]
-fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
+fn get_next_bip_info<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
-    chain_config: &ChainConfig,
-    config: &mut Configuration,
-    kernel_upgrade: &Option<KernelUpgrade>,
-) -> anyhow::Result<BlueprintParsing<BlockInProgress>> {
-    let (next_bip_number, timestamp, chain_header) = match read_current_block_header(host)
-    {
+) -> (U256, Timestamp, ChainConfig::ChainHeader)
+where
+    Host: StorageV1,
+{
+    match read_current_block_header(host) {
         Err(_) => (
             U256::zero(),
             Timestamp::from(0),
@@ -223,16 +234,31 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
             blueprint_header.timestamp,
             chain_header,
         ),
-    };
-    log!(host, Debug, "Next blueprint number: {:?}", next_bip_number);
+    }
+}
+
+#[cfg_attr(feature = "benchmark", inline(never))]
+fn build_next_bip_from_blueprints<Host, ChainConfig: ChainConfigTrait>(
+    host: &mut Host,
+    chain_config: &ChainConfig,
+    next_bip_number: U256,
+    timestamp: Timestamp,
+    chain_header: &ChainConfig::ChainHeader,
+    config: &mut Configuration,
+    kernel_upgrade: &Option<KernelUpgrade>,
+) -> anyhow::Result<BlueprintParsing<BlockInProgress>>
+where
+    Host: HostReveal + StorageV1 + WasmHost,
+{
+    log!(Debug, "Next blueprint number: {:?}", next_bip_number);
     let (blueprint, size) = read_blueprint::<_, ChainConfig>(
         host,
         config,
         next_bip_number,
         timestamp,
-        &chain_header,
+        chain_header,
     )?;
-    log!(host, Benchmarking, "Size of blueprint: {}", size);
+    log!(Benchmarking, "Size of blueprint: {}", size);
     match blueprint {
         Some(blueprint) => {
             if let Some(kernel_upgrade) = kernel_upgrade {
@@ -263,7 +289,7 @@ fn next_bip_from_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
 }
 
 #[allow(clippy::too_many_arguments)]
-pub fn compute_bip<Host: Runtime, ChainConfig: ChainConfigTrait>(
+pub fn compute_bip<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     registry: &impl Registry,
     chain_config: &ChainConfig,
@@ -273,9 +299,13 @@ pub fn compute_bip<Host: Runtime, ChainConfig: ChainConfigTrait>(
     tracer_input: Option<TracerInput>,
     da_fee_per_byte: U256,
     coinbase: H160,
-) -> anyhow::Result<BlockComputationResult> {
+    chain_header: ChainConfig::ChainHeader,
+) -> anyhow::Result<BlockComputationResult>
+where
+    Host: StorageV1 + WithGas,
+{
     let constants: ChainConfig::BlockConstants =
-        chain_config.constants(&block_in_progress, da_fee_per_byte, coinbase)?;
+        chain_config.constants(host, &block_in_progress, da_fee_per_byte, coinbase)?;
     let result = compute(
         host,
         registry,
@@ -288,7 +318,7 @@ pub fn compute_bip<Host: Runtime, ChainConfig: ChainConfigTrait>(
     )?;
     match result {
         BlockInProgressComputationResult::RebootNeeded => {
-            log!(host, Info, "Ask for reboot.");
+            log!(Info, "Ask for reboot.");
             storage::store_block_in_progress(host, &block_in_progress)?;
             Ok(BlockComputationResult::RebootNeeded)
         }
@@ -302,7 +332,7 @@ pub fn compute_bip<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 block_in_progress.queue_length(),
             )?;
             let new_block = chain_config
-                .finalize_and_store(host, block_in_progress, &constants)
+                .finalize_and_store(host, block_in_progress, &constants, chain_header)
                 .context("Failed to finalize the block in progress")?;
             Ok(BlockComputationResult::Finished {
                 included_delayed_transactions,
@@ -312,14 +342,16 @@ pub fn compute_bip<Host: Runtime, ChainConfig: ChainConfigTrait>(
     }
 }
 
-fn revert_block<Host: Runtime>(
+fn revert_block<Host>(
     safe_host: &mut SafeStorage<&mut Host>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     number: U256,
     error: anyhow::Error,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<()>
+where
+    Host: StorageV1,
+{
     log!(
-        safe_host,
         Error,
         "Block{} {} failed with '{:?}'. Reverting.",
         match block_in_progress_provenance {
@@ -338,25 +370,31 @@ fn revert_block<Host: Runtime>(
     Ok(())
 }
 
-fn clean_delayed_transactions(
-    host: &mut impl Runtime,
+fn clean_delayed_transactions<Host>(
+    host: &mut Host,
     delayed_inbox: &mut DelayedInbox,
     delayed_txs: Vec<TransactionHash>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<()>
+where
+    Host: StorageV1,
+{
     for hash in delayed_txs {
         delayed_inbox.delete(host, hash.into())?;
     }
     Ok(())
 }
 
-pub fn promote_block<Host: Runtime>(
+pub fn promote_block<Host>(
     safe_host: &mut SafeStorage<&mut Host>,
     outbox_queue: &OutboxQueue<'_, impl Path>,
     block_in_progress_provenance: &BlockInProgressProvenance,
     block_header: BlockHeader<ChainHeader>,
     config: &mut Configuration,
     delayed_txs: Vec<TransactionHash>,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<()>
+where
+    Host: StorageV1 + WasmHost + IsEvmNode,
+{
     if let BlockInProgressProvenance::Storage = block_in_progress_provenance {
         storage::delete_block_in_progress(safe_host)?;
     }
@@ -372,12 +410,7 @@ pub fn promote_block<Host: Runtime>(
     let written = outbox_queue.flush_queue(safe_host.host);
     // Log to Info only if we flushed messages.
     let level = if written > 0 { Info } else { Debug };
-    log!(
-        safe_host,
-        level,
-        "Flushed outbox queue messages ({} flushed)",
-        written
-    );
+    log!(level, "Flushed outbox queue messages ({} flushed)", written);
 
     if let ConfigurationMode::Sequencer { delayed_inbox, .. } = &mut config.mode {
         clean_delayed_transactions(safe_host.host, delayed_inbox, delayed_txs)?;
@@ -387,13 +420,16 @@ pub fn promote_block<Host: Runtime>(
 }
 
 #[trace_kernel("stage_two")]
-pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
+pub fn produce<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     chain_config: &ChainConfig,
     config: &mut Configuration,
     sequencer_pool_address: Option<H160>,
     tracer_input: Option<TracerInput>,
-) -> Result<ComputationResult, anyhow::Error> {
+) -> Result<ComputationResult, anyhow::Error>
+where
+    Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
+{
     let da_fee_per_byte = crate::retrieve_da_fee(host)?;
 
     let kernel_upgrade = upgrade::read_kernel_upgrade(host)?;
@@ -402,23 +438,26 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
     // in blocks is set to the pool address.
     let coinbase = sequencer_pool_address.unwrap_or_default();
 
+    let (next_bip_number, timestamp, chain_header) =
+        get_next_bip_info::<Host, ChainConfig>(host);
+
     let mut safe_host = SafeStorage {
         host,
         world_states: chain_config
-            .storage_root_paths()
+            .storage_root_paths(next_bip_number)
             .iter()
             .map(OwnedPath::from)
             .collect(),
     };
     let outbox_queue = OutboxQueue::new(&WITHDRAWAL_OUTBOX_QUEUE, u32::MAX)?;
 
-    let registry = RegistryImpl::new(chain_config.get_chain_id());
+    let registry = chain_config.init_registry();
 
     // Check if there's a BIP in storage to resume its execution
     let (block_in_progress_provenance, block_in_progress) =
         match read_block_in_progress(&safe_host)? {
             Some(block_in_progress) => {
-                log!(safe_host, Debug, "Restauring BIP from storage.");
+                log!(Debug, "Restauring BIP from storage.");
                 (BlockInProgressProvenance::Storage, block_in_progress)
             }
             None => {
@@ -426,23 +465,28 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 // because the sequencer pool address is located outside of `/evm/world_state`.
                 upgrade::possible_sequencer_upgrade(safe_host.host)?;
 
-                log!(safe_host, Debug, "Creating BIP from Blueprint.");
+                log!(Debug, "Creating BIP from Blueprint.");
                 // Execute at most one of the stored blueprints
-                let block_in_progress = match next_bip_from_blueprints(
-                    safe_host.host,
-                    chain_config,
-                    config,
-                    &kernel_upgrade,
-                )? {
-                    BlueprintParsing::Next(bip) => {
-                        log!(safe_host, Debug, "Creating BIP from Blueprint: Success.");
-                        bip
-                    }
-                    BlueprintParsing::None => {
-                        log!(safe_host, Debug, "Creating BIP from Blueprint: Failure.");
-                        return Ok(ComputationResult::Finished);
-                    }
-                };
+                let block_in_progress =
+                    match build_next_bip_from_blueprints::<Host, ChainConfig>(
+                        safe_host.host,
+                        chain_config,
+                        next_bip_number,
+                        timestamp,
+                        &chain_header,
+                        config,
+                        &kernel_upgrade,
+                    )? {
+                        BlueprintParsing::Next(bip) => {
+                            log!(Debug, "Creating BIP from Blueprint: Success.");
+                            bip
+                        }
+                        BlueprintParsing::None => {
+                            log!(Debug, "Creating BIP from Blueprint: Failure.");
+                            return Ok(ComputationResult::Finished);
+                        }
+                    };
+
                 // We are going to execute a new block, we copy the storage to allow
                 // to revert if the block fails.
                 safe_host.start()?;
@@ -461,6 +505,7 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
         tracer_input,
         da_fee_per_byte,
         coinbase,
+        chain_header,
     );
 
     match computation_result {
@@ -477,6 +522,17 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 config,
                 included_delayed_transactions,
             )?;
+            // Write sunrise_level only after the block has been committed, so
+            // it is atomic with the Tezos genesis block existing in storage.
+            if chain_config.is_tezos_runtime_enabled(processed_blueprint)
+                && crate::storage::read_michelson_runtime_sunrise_level(safe_host.host)
+                    .is_none()
+            {
+                crate::storage::store_michelson_runtime_sunrise_level(
+                    safe_host.host,
+                    processed_blueprint,
+                )?;
+            }
             upgrade::possible_sequencer_key_change(safe_host.host, timestamp)?;
 
             if safe_host.is_evm_node() {
@@ -510,22 +566,29 @@ pub fn produce<Host: Runtime, ChainConfig: ChainConfigTrait>(
 mod tests {
     use super::*;
     use crate::block_in_progress::BlockInProgress;
-    use crate::block_storage;
     use crate::block_storage::internal_for_tests::{
         read_transaction_receipt, read_transaction_receipt_status,
     };
+    use crate::block_storage::{
+        self, read_tezlink_current_block, read_tezos_x_current_block,
+    };
     use crate::blueprint::Blueprint;
-    use crate::blueprint_storage::store_inbox_blueprint;
     use crate::blueprint_storage::store_inbox_blueprint_by_number;
+    use crate::blueprint_storage::{
+        store_current_tez_block_header, store_inbox_blueprint, BlueprintHeader,
+        TezBlockHeader,
+    };
     use crate::chains::TezlinkContent;
     use crate::chains::TezlinkOperation;
     use crate::chains::{
         EvmChainConfig, ExperimentalFeatures, MichelsonChainConfig,
         TezlinkBlockConstants, TezosXBlockConstants, TezosXTransaction,
-        TEZLINK_SAFE_STORAGE_ROOT_PATH, TEZOS_BLOCKS_PATH,
+        ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZLINK_SAFE_STORAGE_ROOT_PATH,
+        TEZOS_BLOCKS_PATH,
     };
-    use crate::fees::DA_FEE_PER_BYTE;
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
+    use crate::fees::{DA_FEE_PER_BYTE, DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER};
+    use crate::registry_impl::RegistryImpl;
     use crate::storage::read_block_in_progress;
     use crate::storage::read_last_info_per_level_timestamp;
     use crate::transaction::Transaction;
@@ -550,7 +613,7 @@ mod tests {
     use tezos_ethereum::tx_common::EthereumTransactionCommon;
     use tezos_evm_runtime::extensions::WithGas;
     use tezos_evm_runtime::runtime::MockKernelHost;
-    use tezos_evm_runtime::runtime::Runtime;
+
     use tezos_execution::account_storage::TezlinkAccount;
     use tezos_execution::account_storage::{
         Manager, TezosImplicitAccount, TezosOriginatedAccount,
@@ -560,12 +623,15 @@ mod tests {
     use tezos_smart_rollup::types::PublicKey;
     use tezos_smart_rollup::types::PublicKeyHash;
     use tezos_smart_rollup_encoding::timestamp::Timestamp;
-    use tezos_smart_rollup_host::path::concat;
-    use tezos_smart_rollup_host::path::RefPath;
+    use tezos_smart_rollup_host::path::{concat, RefPath};
     use tezos_tezlink::operation::sign_operation;
     use tezos_tezlink::operation::Parameters;
+    use tezos_tezlink::protocol::{Protocol, TARGET_TEZOS_PROTOCOL};
 
-    fn read_current_number(host: &impl Runtime) -> anyhow::Result<U256> {
+    fn read_current_number<Host>(host: &Host) -> anyhow::Result<U256>
+    where
+        Host: StorageV1,
+    {
         Ok(crate::blueprint_storage::read_current_blueprint_header(host)?.number)
     }
 
@@ -581,6 +647,7 @@ mod tests {
     use tezos_tezlink::operation::RevealContent;
     use tezos_tezlink::operation::Script;
     use tezos_tezlink::operation::TransferContent;
+    use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
     #[derive(Clone)]
     struct Bootstrap {
@@ -752,14 +819,14 @@ mod tests {
         Some(H160::from_slice(data))
     }
 
-    fn set_balance<Host: Runtime>(host: &mut Host, address: &H160, balance: U256) {
+    fn set_balance(host: &mut impl StorageV1, address: &H160, balance: U256) {
         let mut account = StorageAccount::from_address(&h160_to_alloy(address)).unwrap();
         let mut info = account.info(host).unwrap();
         info.balance = u256_to_alloy(&balance);
         account.set_info(host, info).unwrap();
     }
 
-    fn get_balance<Host: Runtime>(host: &mut Host, address: &H160) -> U256 {
+    fn get_balance(host: &mut impl StorageV1, address: &H160) -> U256 {
         let account = StorageAccount::from_address(&h160_to_alloy(address)).unwrap();
         let info = account.info(host).unwrap();
         alloy_to_u256(&info.balance)
@@ -810,6 +877,7 @@ mod tests {
             DUMMY_BASE_FEE_PER_GAS.into(),
             &[],
             &[],
+            0,
         )
         .unwrap();
         let gas_limit = gas_limit + gas_for_fees;
@@ -881,7 +949,7 @@ mod tests {
         let data: Vec<u8> = hex::decode("608060405234801561001057600080fd5b5061017f806100206000396000f3fe608060405234801561001057600080fd5b50600436106100415760003560e01c80634e70b1dc1461004657806360fe47b1146100645780636d4ce63c14610080575b600080fd5b61004e61009e565b60405161005b91906100d0565b60405180910390f35b61007e6004803603810190610079919061011c565b6100a4565b005b6100886100ae565b60405161009591906100d0565b60405180910390f35b60005481565b8060008190555050565b60008054905090565b6000819050919050565b6100ca816100b7565b82525050565b60006020820190506100e560008301846100c1565b92915050565b600080fd5b6100f9816100b7565b811461010457600080fd5b50565b600081359050610116816100f0565b92915050565b600060208284031215610132576101316100eb565b5b600061014084828501610107565b9150509291505056fea2646970667358221220ec57e49a647342208a1f5c9b1f2049bf1a27f02e19940819f38929bf67670a5964736f6c63430008120033").unwrap();
 
         let gas_for_fees =
-            crate::fees::gas_for_fees(DUMMY_DA_FEE.into(), gas_price, &data, &[])
+            crate::fees::gas_for_fees(DUMMY_DA_FEE.into(), gas_price, &data, &[], 0)
                 .unwrap();
         let gas_limit = gas_limit + gas_for_fees;
 
@@ -911,18 +979,34 @@ mod tests {
         )
     }
 
-    fn store_blueprints<Host: Runtime, ChainConfig: ChainConfigTrait>(
+    fn store_blueprints_from_number<Host, ChainConfig: ChainConfigTrait>(
         host: &mut Host,
+        start_number: U256,
         blueprints: Vec<Blueprint>,
-    ) {
+    ) where
+        Host: StorageV1,
+    {
         for (i, blueprint) in blueprints.into_iter().enumerate() {
-            store_inbox_blueprint_by_number(host, blueprint, U256::from(i))
-                .expect("Should have stored blueprint");
+            store_inbox_blueprint_by_number(
+                host,
+                blueprint,
+                start_number + U256::from(i),
+            )
+            .expect("Should have stored blueprint");
         }
     }
 
-    fn store_block_fees<Host: Runtime>(
+    fn store_blueprints<Host, ChainConfig: ChainConfigTrait>(
         host: &mut Host,
+        blueprints: Vec<Blueprint>,
+    ) where
+        Host: StorageV1,
+    {
+        store_blueprints_from_number::<Host, ChainConfig>(host, U256::zero(), blueprints)
+    }
+
+    fn store_block_fees(
+        host: &mut impl StorageV1,
         block_fees: &BlockFees,
     ) -> anyhow::Result<()> {
         storage::store_minimum_base_fee_per_gas(
@@ -933,7 +1017,10 @@ mod tests {
         Ok(())
     }
 
-    fn produce_block_with_several_valid_txs<Host: Runtime>(host: &mut Host) {
+    fn produce_block_with_several_valid_txs<Host>(host: &mut Host)
+    where
+        Host: HostReveal + StorageV1 + WasmHost + WithGas + IsEvmNode,
+    {
         let tx_hash_0 = [0; TRANSACTION_HASH_SIZE];
         let tx_hash_1 = [1; TRANSACTION_HASH_SIZE];
 
@@ -964,7 +1051,7 @@ mod tests {
         .expect("The block production failed.");
     }
 
-    fn assert_current_block_reading_validity<Host: Runtime>(host: &mut Host) {
+    fn assert_current_block_reading_validity(host: &mut impl StorageV1) {
         match block_storage::read_current_etherlink_block(host) {
             Ok(_) => (),
             Err(e) => {
@@ -1016,6 +1103,8 @@ mod tests {
     // Test if tezlink block production works with a reveal operation
     fn test_produce_tezlink_block_with_reveal_operation() {
         let mut host = MockKernelHost::default();
+        // Disable DA fees so that low-fee test operations are not rejected.
+        storage::store_da_fee(&mut host, U256::zero()).unwrap();
 
         let chain_config = dummy_tez_config();
         let mut config = dummy_configuration();
@@ -1070,7 +1159,7 @@ mod tests {
         assert_eq!(Manager::Revealed(pk), manager);
     }
 
-    fn dummy_evm_config_with_tezos_runtime(host: &mut impl Runtime) -> EvmChainConfig {
+    fn dummy_evm_config_with_tezos_runtime(host: &mut impl StorageV1) -> EvmChainConfig {
         host.store_write(&crate::storage::ENABLE_TEZOS_RUNTIME, &[], 0)
             .expect("Should have written feature flag");
         let experimental_features = ExperimentalFeatures::read_from_storage(host);
@@ -1257,6 +1346,8 @@ mod tests {
     // Test a scenario where bootstrap 1 reveal its manager and then send mutez to bootstrap 2
     fn test_produce_tezlink_block_with_reveal_and_transfer() {
         let mut host = MockKernelHost::default();
+        // Disable DA fees so that low-fee test operations are not rejected.
+        storage::store_da_fee(&mut host, U256::zero()).unwrap();
 
         let chain_config = dummy_tez_config();
         let mut config = dummy_configuration();
@@ -1368,6 +1459,8 @@ mod tests {
     #[test]
     fn test_tezlink_level_now_chain_id_instructions() {
         let mut host = MockKernelHost::default();
+        // Disable DA fees so that low-fee test operations are not rejected.
+        storage::store_da_fee(&mut host, U256::zero()).unwrap();
 
         let chain_config = dummy_tez_config();
         let mut config = dummy_configuration();
@@ -1691,6 +1784,7 @@ mod tests {
             dummy_block_fees.base_fee_per_gas(),
             &[],
             &[],
+            0,
         )
         .unwrap();
 
@@ -1782,7 +1876,7 @@ mod tests {
 
         let expected_dest_balance = U256::from(500000000u64);
         let expected_gas = 21000;
-        let da_fee = crate::fees::da_fee(DUMMY_DA_FEE.into(), &[], &[]);
+        let da_fee = crate::fees::da_fee(DUMMY_DA_FEE.into(), &[], &[], 0);
         let expected_fees = dummy_block_fees().base_fee_per_gas() * expected_gas + da_fee;
         let expected_sender_balance =
             initial_sender_balance - expected_dest_balance - expected_fees;
@@ -1791,7 +1885,10 @@ mod tests {
         assert_eq!(sender_balance, expected_sender_balance, "sender balance");
     }
 
-    fn first_block<MockHost: Runtime>(host: &mut MockHost) -> TezosXBlockConstants {
+    fn first_block<MockHost>(host: &mut MockHost) -> TezosXBlockConstants
+    where
+        MockHost: StorageV1,
+    {
         let timestamp =
             read_last_info_per_level_timestamp(host).unwrap_or(Timestamp::from(0));
         let timestamp = U256::from(timestamp.as_u64());
@@ -1809,10 +1906,12 @@ mod tests {
             ),
             michelson_runtime_block_constants: TezlinkBlockConstants {
                 level: (0.into()),
-                context: context::TezlinkContext::from_root(
-                    &TEZLINK_SAFE_STORAGE_ROOT_PATH,
+                context: TezosRuntimeContext::from_root(
+                    &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 )
                 .unwrap(),
+                da_fee_per_byte_mutez: 0,
+                michelson_to_evm_gas_multiplier: DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
             },
         }
     }
@@ -1961,7 +2060,10 @@ mod tests {
         blueprint(transactions)
     }
 
-    fn check_current_block_number<Host: Runtime>(host: &mut Host, nb: usize) {
+    fn check_current_block_number<Host>(host: &mut Host, nb: usize)
+    where
+        Host: StorageV1,
+    {
         let current_nb =
             read_current_number(host).expect("Should have manage to check block number");
         assert_eq!(current_nb, U256::from(nb), "Incorrect block number");
@@ -2044,6 +2146,7 @@ mod tests {
             DUMMY_BASE_FEE_PER_GAS.into(),
             &data,
             &[],
+            0,
         )
         .unwrap();
 
@@ -2138,7 +2241,7 @@ mod tests {
         let safe_host = SafeStorage {
             host: &mut host,
             world_states: chain_config
-                .storage_root_paths()
+                .storage_root_paths(U256::zero())
                 .iter()
                 .map(OwnedPath::from)
                 .collect(),
@@ -2240,7 +2343,7 @@ mod tests {
         let safe_host = SafeStorage {
             host: &mut host,
             world_states: chain_config
-                .storage_root_paths()
+                .storage_root_paths(U256::zero())
                 .iter()
                 .map(OwnedPath::from)
                 .collect(),
@@ -2405,5 +2508,154 @@ mod tests {
         let receipt_eip2930 = read_transaction_receipt(&mut host, &tx_hash_eip2930)
             .expect("Should have found receipt");
         assert_eq!(receipt_eip2930.type_, TransactionType::Eip2930);
+    }
+
+    #[test]
+    fn test_tezlink_upgrade_protocol() {
+        fn read_protocol_and_next_protocol(tez_block: &[u8]) -> (Protocol, Protocol) {
+            let rlp = rlp::Rlp::new(tez_block);
+            let protocol: Protocol = rlp.val_at(5).unwrap();
+            let next_protocol: Protocol = rlp.val_at(6).unwrap();
+            (protocol, next_protocol)
+        }
+
+        let mut host = MockKernelHost::default();
+
+        let chain_config = dummy_tez_config();
+        let mut config = dummy_configuration();
+
+        // We need to store something at the tezlink root path,
+        // otherwise the copy of the root done by the safe storage will fail
+        let path = concat(
+            &TEZLINK_SAFE_STORAGE_ROOT_PATH,
+            &RefPath::assert_from(b"/fee"),
+        )
+        .expect("Path concatenation should have succeeded");
+        host.store_write_all(&path, &[4; 32])
+            .expect("Write in durable storage should have succeeded");
+
+        let previous_protocol = Protocol::S023;
+        let current_protocol = TARGET_TEZOS_PROTOCOL;
+
+        // Store a dummy block header with [next_protocol] set to the
+        // previous protocol to simulate that the previous block was
+        // produced from a kernel whose protocol is the previous one.
+        let block_header = BlockHeader {
+            blueprint_header: BlueprintHeader {
+                number: U256::zero(),
+                timestamp: Timestamp::from(0i64),
+            },
+            chain_header: ChainHeader::Tez(TezBlockHeader {
+                hash: H256(*TezBlock::genesis_block_hash()),
+                next_protocol: previous_protocol,
+            }),
+        };
+        store_current_block_header(&mut host, &block_header).unwrap();
+
+        store_blueprints_from_number::<_, MichelsonChainConfig>(
+            &mut host,
+            block_header.blueprint_header.number + 1,
+            vec![
+                tezlink_blueprint(vec![], Timestamp::from(1i64)),
+                tezlink_blueprint(vec![], Timestamp::from(1i64)),
+            ],
+        );
+
+        // As the previous block was produced from a kernel on the
+        // previous protocol, the new block must have its [protocol]
+        // set to the previous protocol and its [next_protocol] set to
+        // the current protocol.
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::RebootNeeded, computation);
+        let block = read_tezlink_current_block(&mut host).unwrap();
+        let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
+        assert_eq!(protocol, previous_protocol);
+        assert_eq!(next_protocol, current_protocol);
+
+        // As the previous block was produced from the current kernel,
+        // the new block must have its [protocol] and [next_protocol]
+        // set to the current protocol.
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::RebootNeeded, computation);
+        let block = read_tezlink_current_block(&mut host).unwrap();
+        let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
+        assert_eq!(protocol, current_protocol);
+        assert_eq!(next_protocol, current_protocol);
+
+        // No more blueprints: produce returns Finished, 2 blocks total.
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::Finished, computation);
+        assert_eq!(U256::from(2), read_current_number(&host).unwrap());
+    }
+
+    #[test]
+    fn test_tezos_x_upgrade_tez_protocol() {
+        fn read_protocol_and_next_protocol(tez_block: &[u8]) -> (Protocol, Protocol) {
+            let rlp = rlp::Rlp::new(tez_block);
+            let protocol: Protocol = rlp.val_at(5).unwrap();
+            let next_protocol: Protocol = rlp.val_at(6).unwrap();
+            (protocol, next_protocol)
+        }
+
+        let mut host = MockKernelHost::default();
+
+        // We need to store something at the tezlink root path,
+        // otherwise the copy of the root done by the safe storage will fail
+        let path = concat(
+            &TEZLINK_SAFE_STORAGE_ROOT_PATH,
+            &RefPath::assert_from(b"/fee"),
+        )
+        .expect("Path concatenation should have succeeded");
+        host.store_write_all(&path, &[4; 32])
+            .expect("Write in durable storage should have succeeded");
+
+        let chain_config = dummy_evm_config_with_tezos_runtime(&mut host);
+        let mut config = dummy_configuration();
+
+        let previous_protocol = Protocol::S023;
+        let current_protocol = TARGET_TEZOS_PROTOCOL;
+
+        // Store a TezBlockHeader with next_protocol set to the previous
+        // protocol to simulate that the previous block was produced from
+        // a kernel whose protocol is the previous one.
+        let header = TezBlockHeader {
+            hash: H256(*TezBlock::genesis_block_hash()),
+            next_protocol: previous_protocol,
+        };
+        store_current_tez_block_header(&mut host, &header).unwrap();
+
+        // First block: protocol = previous (from stored header),
+        // next_protocol = current (TARGET_TEZOS_PROTOCOL)
+        store_blueprints::<_, EvmChainConfig>(&mut host, vec![blueprint(vec![])]);
+        store_block_fees(&mut host, &dummy_block_fees()).unwrap();
+
+        produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::Finished, computation);
+
+        let block = read_tezos_x_current_block(&mut host).unwrap();
+        let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
+        assert_eq!(protocol, previous_protocol);
+        assert_eq!(next_protocol, current_protocol);
+
+        // Second block: both protocol and next_protocol should be current
+        store_inbox_blueprint_by_number(&mut host, blueprint(vec![]), U256::from(1))
+            .expect("Should have stored blueprint");
+
+        produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        let computation = produce(&mut host, &chain_config, &mut config, None, None)
+            .expect("The block production should have succeeded.");
+        assert_eq!(ComputationResult::Finished, computation);
+
+        let block = read_tezos_x_current_block(&mut host).unwrap();
+        let (protocol, next_protocol) = read_protocol_and_next_protocol(&block);
+        assert_eq!(protocol, current_protocol);
+        assert_eq!(next_protocol, current_protocol);
     }
 }

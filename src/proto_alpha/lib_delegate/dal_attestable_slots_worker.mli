@@ -42,6 +42,9 @@ val update_streams_subscriptions :
   delegate_ids:Baking_state_types.Delegate_id.t list ->
   unit Lwt.t
 
+(** Status of a single DAL slot for a given delegate and published level. *)
+type slot_attestation_status = Attestable | Trap | Unknown
+
 (** [get_dal_attestable_slots t ctxt ~delegate_id ~published_level]
     returns for [~delegate_id], the current bitset for [~published_level], if
     found in the cache. *)
@@ -49,7 +52,7 @@ val get_dal_attestable_slots :
   t ->
   delegate_id:Baking_state_types.Delegate_id.t ->
   published_level:int32 ->
-  bool list option Lwt.t
+  slot_attestation_status list option Lwt.t
 
 (** [is_not_in_committee state ~delegate_id ~committee_level] returns [false] if
     [~delegate_id] is in the committee at the given [~committee_level].
@@ -60,13 +63,24 @@ val is_not_in_committee :
   committee_level:int32 ->
   bool
 
-(** [create ~attestation_lag ~attestation_lags ~number_of_slots] creates a new worker
+(** [create ~automaton_name ~attestation_lag ~attestation_lags ~number_of_slots] creates a new worker
     state. This does not start any background thread, as streams are opened via
     [update_streams_subscriptions]. *)
 val create :
-  attestation_lag:int -> attestation_lags:int list -> number_of_slots:int -> t
+  automaton_name:string ->
+  attestation_lag:int ->
+  attestation_lags:int list ->
+  number_of_slots:int ->
+  t
 
 (** [shutdown_worker state] stops all active delegate subscriptions and clears
     the worker's in-memory state. The worker will no longer hold any references
     to live streams and the cache will become empty. *)
 val shutdown_worker : t -> unit Lwt.t
+
+(** [get_automaton_name state] returns the automaton name associated with this worker. *)
+val get_automaton_name : t -> string
+
+(** [emit_dal_worker_started automaton_name dal_endpoint] emits an event indicating
+    the DAL worker has started for the given automaton with the specified endpoint. *)
+val emit_dal_worker_started : string -> string -> unit Lwt.t

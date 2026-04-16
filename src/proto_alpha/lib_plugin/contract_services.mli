@@ -33,6 +33,10 @@ open Environment.Error_monad
 open Protocol
 open Protocol.Alpha_context
 
+type under_feature_flag = Stez | SWRR
+
+type error += Non_activated_feature of under_feature_flag
+
 val list : 'a #RPC_context.simple -> 'a -> Contract.t list shell_tzresult Lwt.t
 
 type info = {
@@ -188,37 +192,47 @@ val single_sapling_get_diff :
   unit ->
   (Sapling.root * Sapling.diff) shell_tzresult Lwt.t
 
-val clst_contract_hash :
+val stez_contract_hash :
   'a #RPC_context.simple -> 'a -> Contract_hash.t shell_tzresult Lwt.t
 
-val clst_balance :
+val stez_balance :
   'a #RPC_context.simple ->
   'a ->
   Contract.t ->
   Script_int.n Script_int.num shell_tzresult Lwt.t
 
-val clst_total_supply :
+val stez_ticket_balance :
+  'a #RPC_context.simple -> 'a -> Contract.t -> Z.t shell_tzresult Lwt.t
+
+val stez_total_supply :
   'a #RPC_context.simple ->
   'a ->
   Script_int.n Script_int.num shell_tzresult Lwt.t
 
-val clst_total_amount_of_tez :
+val stez_total_amount_of_tez :
   'a #RPC_context.simple -> 'a -> Tez.t shell_tzresult Lwt.t
 
-val clst_exchange_rate :
+val stez_exchange_rate :
   'a #RPC_context.simple -> 'a -> Q.t shell_tzresult Lwt.t
 
-val clst_redeemed_frozen_balance :
+val stez_redeemed_frozen_balance :
   'a #RPC_context.simple ->
   'a ->
   Contract.t ->
   Tez.t option shell_tzresult Lwt.t
 
-val clst_redeemed_finalizable_balance :
+val stez_redeemed_finalizable_balance :
   'a #RPC_context.simple ->
   'a ->
   Contract.t ->
   Tez.t option shell_tzresult Lwt.t
+
+val stez_bakers :
+  'a #RPC_context.simple ->
+  'a ->
+  (Signature.public_key_hash * Protocol.Clst_delegates_parameters_repr.t) list
+  shell_tzresult
+  Lwt.t
 
 val register : unit -> unit
 

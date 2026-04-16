@@ -163,9 +163,9 @@ mod tests {
     use tezos_crypto_rs::hash::ContractKt1Hash;
 
     fn report_gas<'a, R, F: FnOnce(&mut Ctx<'a>) -> R>(ctx: &mut Ctx<'a>, f: F) -> R {
-        let initial_milligas = ctx.gas.milligas();
+        let initial_milligas = ctx.gas.milligas().unwrap();
         let r = f(ctx);
-        let gas_diff = initial_milligas - ctx.gas.milligas();
+        let gas_diff = initial_milligas - ctx.gas.milligas().unwrap();
         println!("Gas consumed: {}.{:0>3}", gas_diff / 1000, gas_diff % 1000);
         r
     }
@@ -181,7 +181,7 @@ mod tests {
         assert!(ast
             .interpret(&mut Ctx::default(), &temp, &mut istack)
             .is_ok());
-        assert!(istack.len() == 1 && istack[0].as_ref() == &TypedValue::int(55));
+        assert!(istack.len() == 1 && istack.get(0).unwrap().as_ref() == &TypedValue::int(55));
     }
 
     #[test]
@@ -207,7 +207,10 @@ mod tests {
         report_gas(&mut ctx, |ctx| {
             assert!(ast.interpret(ctx, &temp, &mut istack).is_ok());
         });
-        assert_eq!(Gas::default().milligas() - ctx.gas.milligas(), 1287);
+        assert_eq!(
+            Gas::default().milligas().unwrap() - ctx.gas.milligas().unwrap(),
+            1287
+        );
     }
 
     #[test]
@@ -222,7 +225,7 @@ mod tests {
         ctx.gas = Gas::new(1);
         assert_eq!(
             ast.interpret(ctx, &temp, &mut istack),
-            Err(interpreter::InterpretError::OutOfGas(crate::gas::OutOfGas)),
+            Err(interpreter::InterpretError::OutOfGas),
         );
     }
 
@@ -249,9 +252,14 @@ mod tests {
     fn typecheck_test_expect_success() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let mut stack = tc_stk![Type::Nat];
-        assert!(
-            typechecker::typecheck_instruction(&ast, &mut Gas::default(), None, &mut stack).is_ok()
-        );
+        assert!(typechecker::typecheck_instruction(
+            &ast,
+            &mut Gas::default(),
+            None,
+            &mut stack,
+            false
+        )
+        .is_ok());
         assert_eq!(stack, tc_stk![Type::Int])
     }
 
@@ -259,13 +267,13 @@ mod tests {
     fn typecheck_gas() {
         let ast = parse(FIBONACCI_SRC).unwrap();
         let mut ctx = Ctx::default();
-        let start_milligas = ctx.gas.milligas();
+        let start_milligas = ctx.gas.milligas().unwrap();
         report_gas(&mut ctx, |ctx| {
             assert!(ast
                 .typecheck_instruction(ctx.gas(), None, &[parse("nat").unwrap()])
                 .is_ok());
         });
-        assert_eq!(start_milligas - ctx.gas.milligas(), 12680);
+        assert_eq!(start_milligas - ctx.gas.milligas().unwrap(), 12680);
     }
 
     #[test]
@@ -273,7 +281,7 @@ mod tests {
         let ast = parse(FIBONACCI_SRC).unwrap();
         assert_eq!(
             ast.typecheck_instruction(&mut Gas::new(1000), None, &[parse("nat").unwrap()]),
-            Err(typechecker::TcError::OutOfGas(crate::gas::OutOfGas))
+            Err(typechecker::TcError::OutOfGas)
         );
     }
 
@@ -405,7 +413,8 @@ mod tests {
         let ast = parse(instr).unwrap();
         let mut input_failing_type_stack = FailingTypeStack::Ok(input_type_stack);
         let ast =
-            typecheck_instruction(&ast, ctx.gas(), None, &mut input_failing_type_stack).unwrap();
+            typecheck_instruction(&ast, ctx.gas(), None, &mut input_failing_type_stack, false)
+                .unwrap();
         assert_eq!(
             input_failing_type_stack,
             FailingTypeStack::Ok(output_type_stack)
@@ -567,11 +576,7 @@ mod tests {
             stk![Type::new_option(Type::new_contract(Type::Int))],
             stk![TypedValue::Address(addr)],
             stk![TypedValue::new_option(None),],
-            {
-                let mut c = Ctx::default();
-                c.set_known_contracts(HashMap::new());
-                c
-            },
+            Ctx::default(),
         );
 
         let addr = Address::try_from("tz3McZuemh7PCYG2P57n5mN8ecz56jCfSBR6").unwrap();
@@ -583,11 +588,7 @@ mod tests {
             stk![Type::new_option(Type::new_contract(Type::Unit))],
             stk![TypedValue::Address(addr.clone())],
             stk![TypedValue::new_option(Some(TypedValue::Contract(addr))),],
-            {
-                let mut c = Ctx::default();
-                c.set_known_contracts(HashMap::new());
-                c
-            },
+            Ctx::default(),
         );
 
         let addr = Address::try_from("tz3McZuemh7PCYG2P57n5mN8ecz56jCfSBR6").unwrap();
@@ -601,11 +602,7 @@ mod tests {
             )))],
             stk![TypedValue::Address(addr.clone())],
             stk![TypedValue::new_option(Some(TypedValue::Contract(addr))),],
-            {
-                let mut c = Ctx::default();
-                c.set_known_contracts(HashMap::new());
-                c
-            },
+            Ctx::default(),
         );
 
         let addr = Address::try_from("tz3McZuemh7PCYG2P57n5mN8ecz56jCfSBR6").unwrap();
@@ -617,11 +614,7 @@ mod tests {
             stk![Type::new_option(Type::new_contract(Type::Int))],
             stk![TypedValue::Address(addr.clone())],
             stk![TypedValue::new_option(None),],
-            {
-                let mut c = Ctx::default();
-                c.set_known_contracts(HashMap::new());
-                c
-            },
+            Ctx::default(),
         );
 
         // When contract for the address does exist and is of expected type.
@@ -636,14 +629,10 @@ mod tests {
             ))),],
             {
                 let mut c = Ctx::default();
-                c.set_known_contracts({
-                    let mut x = HashMap::new();
-                    x.insert(
-                        addr.hash,
-                        HashMap::from([(Entrypoint::default(), Type::Unit)]),
-                    );
-                    x
-                });
+                c.set_known_contracts([(
+                    addr.hash,
+                    HashMap::from([(Entrypoint::default(), Type::Unit)]),
+                )]);
                 c
             },
         );
@@ -661,14 +650,10 @@ mod tests {
             ))),],
             {
                 let mut c = Ctx::default();
-                c.set_known_contracts({
-                    let mut x = HashMap::new();
-                    x.insert(
-                        addr.hash,
-                        HashMap::from([(Entrypoint::try_from("foo").unwrap(), Type::Unit)]),
-                    );
-                    x
-                });
+                c.set_known_contracts([(
+                    addr.hash,
+                    HashMap::from([(Entrypoint::try_from("foo").unwrap(), Type::Unit)]),
+                )]);
                 c
             },
         );
@@ -689,14 +674,10 @@ mod tests {
             ))),],
             {
                 let mut c = Ctx::default();
-                c.set_known_contracts({
-                    let mut x = HashMap::new();
-                    x.insert(
-                        addr.hash,
-                        HashMap::from([(Entrypoint::try_from("foo").unwrap(), Type::Unit)]),
-                    );
-                    x
-                });
+                c.set_known_contracts([(
+                    addr.hash,
+                    HashMap::from([(Entrypoint::try_from("foo").unwrap(), Type::Unit)]),
+                )]);
                 c
             },
         );
@@ -712,17 +693,14 @@ mod tests {
             stk![TypedValue::new_option(None),],
             {
                 let mut c = Ctx::default();
-                c.set_known_contracts({
-                    let mut x = HashMap::new();
-                    x.insert(
-                        addr.hash,
-                        HashMap::from([
-                            (Entrypoint::try_from("bar").unwrap(), Type::Unit),
-                            (Entrypoint::try_from("foo").unwrap(), Type::Unit),
-                        ]),
-                    );
-                    x
-                });
+                c.set_known_contracts([(
+                    addr.hash,
+                    [
+                        (Entrypoint::try_from("bar").unwrap(), Type::Unit),
+                        (Entrypoint::try_from("foo").unwrap(), Type::Unit),
+                    ]
+                    .into(),
+                )]);
                 c
             },
         );

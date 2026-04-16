@@ -3,6 +3,39 @@
 Changelog
 '''''''''
 
+Version 24.3
+============
+
+Nodes
+-----
+
+- Updated the default secure RPC ACL policy: tightened ``contracts`` and
+  ``delegates`` endpoint patterns to require an explicit identifier, and removed
+  ``merkle_tree``, ``merkle_tree_v2``, ``network/version``, and
+  ``network/versions`` endpoints from the default allowlist.
+
+- P2P hardening improvements: setting message-queue size and count limit
+  (:gl:`!21349`, :gl:`!21363`); per-connection throttling (:gl:`!21436`); faster
+  on connection loss peer shutdown (:gl:`!21335`); updated welcome-worker
+  admission rules (:gl:`!21415`).
+
+- RPC: Updated the default secure RPC ACL policy. (MR :gl:`!21131`)
+
+Version 24.2
+============
+
+Nodes
+-----
+
+- Fixed the external validator process being unnecessarily restarted when a
+  bootstrap pipeline is canceled (e.g. due to peer disconnection). Also improved
+  canceled error matching to handle all forms of ``Lwt.Canceled`` errors,
+  including serialized forms from IPC round-trips. (MR :gl:`!20903`)
+
+- Fixed node shutdown ordering so the node shuts down before RPC servers,
+  avoiding EPIPE errors and slow shutdown when many external RPC processes are
+  running. (MR :gl:`!20476`)
+
 Version 24.1
 ============
 

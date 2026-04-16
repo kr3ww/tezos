@@ -24,6 +24,11 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+type migration_status_entry = {
+  is_migration_pending : bool;
+  period_end_level : int32;
+}
+
 type t = {
   config : Configuration_file.t;
   identity : P2p_identity.t;
@@ -50,6 +55,7 @@ type t = {
   ignore_pkhs : Signature.Public_key_hash.Set.t;
   mutable last_migration_level : int32;
   mutable attestable_slots_watcher_table : Attestable_slots_watcher_table.t;
+  mutable migration_status : migration_status_entry option;
 }
 
 let init config ~identity ~network_name profile_ctxt proto_cryptoboxes
@@ -82,6 +88,7 @@ let init config ~identity ~network_name profile_ctxt proto_cryptoboxes
     last_migration_level = 0l;
     attestable_slots_watcher_table =
       Attestable_slots_watcher_table.create ~initial_size:5;
+    migration_status = None;
   }
 
 let get_tezos_node_cctxt ctxt = ctxt.tezos_node_cctxt
@@ -191,6 +198,11 @@ let get_proto_parameters ~level ctxt =
   in
   let* _plugin, parameters = get_plugin_and_parameters_for_level ctxt ~level in
   return parameters
+
+let get_traps_fraction ctxt ~published_level ~default =
+  match get_proto_parameters ~level:(`Level published_level) ctxt with
+  | Ok params -> params.traps_fraction
+  | Error _ -> default
 
 let storage_period ctxt proto_parameters =
   match ctxt.config.history_mode with
@@ -338,10 +350,85 @@ let get_attestation_lags ctxt ~level =
   let+ params = get_proto_parameters ctxt ~level:(`Level level) in
   List.map Int32.of_int params.attestation_lags
 
-let assert_single_lag ctxt =
+let get_next_migration_level ctxt =
+  let open Lwt_result_syntax in
+  let last_finalized_level = get_last_finalized_level ctxt in
+  let* {is_migration_pending; period_end_level} =
+    match ctxt.migration_status with
+    | Some entry when last_finalized_level < entry.period_end_level ->
+        return entry
+    | _ ->
+        let*? (module Plugin) =
+          get_plugin_for_level ctxt ~level:last_finalized_level
+        in
+        let* is_migration_pending, period_end_level =
+          Plugin.is_migration_pending (get_tezos_node_cctxt ctxt)
+        in
+        let entry = {is_migration_pending; period_end_level} in
+        ctxt.migration_status <- Some entry ;
+        return entry
+  in
+  if is_migration_pending then return_some period_end_level else return_none
+
+let convert_attestations_to_cache_format (type tb_slot dal_attestations)
+    (module Plugin : Dal_plugin.T
+      with type tb_slot = tb_slot
+       and type dal_attestations = dal_attestations) ~number_of_slots
+    ~number_of_lags attestations =
   let open Result_syntax in
-  let+ params = get_proto_parameters ctxt ~level:`Head in
-  assert (List.compare_length_with params.attestation_lags 1 = 0)
+  List.map_e
+    (fun (tb_slot, _op, dal_att_opt) ->
+      let* dal_att =
+        match dal_att_opt with
+        | None -> return_none
+        | Some dal_att ->
+            let* decoded =
+              Plugin.decode_baker_attestations
+                dal_att
+                ~number_of_slots
+                ~number_of_lags
+            in
+            return_some decoded
+      in
+      return (Plugin.tb_slot_to_int tb_slot, dal_att))
+    attestations
+
+let store_attestations_in_cache (type tb_slot dal_attestations)
+    (module Plugin : Dal_plugin.T
+      with type tb_slot = tb_slot
+       and type dal_attestations = dal_attestations) node_ctxt parameters
+    attestations ~block_level =
+  let open Lwt_result_syntax in
+  let cache = get_attestation_ops_cache node_ctxt in
+  let*? attestation_ops =
+    convert_attestations_to_cache_format
+      (module Plugin)
+      ~number_of_slots:parameters.Types.number_of_slots
+      ~number_of_lags:(List.length parameters.Types.attestation_lags)
+      attestations
+  in
+  Attestation_ops_cache.add cache ~level:block_level ~attestation_ops ;
+  return attestation_ops
+
+let get_cached_or_fetch_attestation_ops cctxt node_ctxt parameters
+    ~attested_level =
+  let open Lwt_result_syntax in
+  let cache = get_attestation_ops_cache node_ctxt in
+  match Attestation_ops_cache.find cache ~level:attested_level with
+  | Some cached_ops -> return cached_ops
+  | None ->
+      let*? (module Plugin), _proto_parameters =
+        get_plugin_and_parameters_for_level node_ctxt ~level:attested_level
+      in
+      let* attestations =
+        Plugin.get_attestations ~block_level:attested_level cctxt
+      in
+      store_attestations_in_cache
+        (module Plugin)
+        node_ctxt
+        parameters
+        attestations
+        ~block_level:attested_level
 
 module P2P = struct
   let connect {transport_layer; _} ?timeout point =

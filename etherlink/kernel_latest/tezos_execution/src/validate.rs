@@ -1,4 +1,4 @@
-// SPDX-FileCopyrightText: 2025 Functori <contact@functori.com>
+// SPDX-FileCopyrightText: 2025-2026 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
 
@@ -7,9 +7,9 @@ use num_traits::ops::checked::CheckedSub;
 use tezos_crypto_rs::PublicKeySignatureVerifier;
 use tezos_data_encoding::types::Narith;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::{
     operation::{
         serialize_unsigned_operation, ManagerOperation, ManagerOperationContent,
@@ -30,7 +30,6 @@ use crate::{
 /// successor of the stored counter. If not, it returns the appropriate
 /// error.
 fn check_and_increment_counter(
-    host: &impl Runtime,
     account_counter: &mut Narith,
     operation_counter: &Narith,
 ) -> Result<(), ValidityError> {
@@ -38,7 +37,6 @@ fn check_and_increment_counter(
     let expected_counter = Narith(&account_counter.0 + 1_u64);
     if &expected_counter == operation_counter {
         log!(
-            host,
             Debug,
             "Validation: OK - Operation has the expected counter {:?}.",
             expected_counter
@@ -52,14 +50,12 @@ fn check_and_increment_counter(
     };
     if error.expected > error.found {
         log!(
-            host,
             tezos_evm_logging::Level::Debug,
             "Invalid operation: Source counter is in the past"
         );
         Err(ValidityError::CounterInThePast(error))
     } else {
         log!(
-            host,
             tezos_evm_logging::Level::Debug,
             "Invalid operation: Source counter is in the future"
         );
@@ -100,7 +96,7 @@ fn compute_fees_balance_updates(
 /// making it a special case. In this case, we obtain the public key
 /// from the operation's payload. When processing a batch, the reveal operation is the
 /// first operation on it.
-fn get_revealed_key<Host: Runtime, A: TezosImplicitAccount>(
+fn get_revealed_key<Host: StorageV1, A: TezosImplicitAccount>(
     host: &Host,
     account: &A,
     first_content: &ManagerOperationContent,
@@ -133,7 +129,7 @@ fn check_storage_limit(
     }
 }
 
-fn validate_source<Host: Runtime, C: Context>(
+fn validate_source<Host: StorageV1, C: Context>(
     host: &Host,
     context: &C,
     content: &[ManagerOperationContent],
@@ -163,8 +159,7 @@ fn validate_source<Host: Runtime, C: Context>(
     Ok((pk, account))
 }
 
-fn validate_individual_operation<Host: Runtime>(
-    host: &Host,
+fn validate_individual_operation(
     content: ManagerOperation<OperationContent>,
     account_pkh: &PublicKeyHash,
     account_balance: &mut Narith,
@@ -172,12 +167,11 @@ fn validate_individual_operation<Host: Runtime>(
     mut gas: TezlinkOperationGas,
 ) -> Result<ValidatedOperation, ValidityError> {
     gas.consume(crate::gas::Cost::manager_operation())?;
-    check_and_increment_counter(host, account_counter, &content.counter)?;
+    check_and_increment_counter(account_counter, &content.counter)?;
     // TODO: hard storage limit per operation is a Tezos constant, for now we took the one from ghostnet
     let hard_storage_limit = 60000_u64;
     check_storage_limit(&hard_storage_limit.into(), &content.storage_limit)?;
     log!(
-        host,
         Debug,
         "Validation: OK - the storage_limit {:?} does not exceed the {:?} threshold.",
         &content.storage_limit,
@@ -191,9 +185,7 @@ fn validate_individual_operation<Host: Runtime>(
         .ok_or(ValidityError::CantPayFees(content.fee.clone()))?
         .into();
 
-    log!(
-        host,
-        Debug,
+    log!(Debug,
         "Validation: OK - the source can pay {:?} in fees, being left with a new balance of {:?}.",
         &content.fee,
         account_balance
@@ -247,12 +239,16 @@ pub fn verify_signature(
     Ok(check)
 }
 
-pub fn execute_validation<Host: Runtime, C: Context>(
+pub fn execute_validation<Host, C: Context>(
     host: &mut Host,
     context: &C,
     operation: tezos_tezlink::operation::Operation,
     skip_signature_check: bool,
-) -> Result<ValidatedBatch<C::ImplicitAccountType>, ValidityError> {
+    required_fees: Option<u64>,
+) -> Result<ValidatedBatch<C::ImplicitAccountType>, ValidityError>
+where
+    Host: StorageV1,
+{
     if operation.content.is_empty() {
         return Err(ValidityError::EmptyBatch);
     }
@@ -271,11 +267,10 @@ pub fn execute_validation<Host: Runtime, C: Context>(
         &pk,
         &mut validation_gas,
     ) {
-        Ok(true) => log!(host, Debug, "Validation: OK - Signature is valid."),
+        Ok(true) => log!(Debug, "Validation: OK - Signature is valid."),
         _ => {
             if skip_signature_check {
                 log!(
-                    host,
                     Debug,
                     "Validation: Signature is invalid but signature check is disabled."
                 )
@@ -303,7 +298,6 @@ pub fn execute_validation<Host: Runtime, C: Context>(
     // Charge the gas for the validation on the first operation of the batch
     let gas_charged_operation = unvalidated_operation.remove(0);
     validated_operations.push(validate_individual_operation(
-        host,
         gas_charged_operation,
         source_account.pkh(),
         &mut source_balance,
@@ -314,7 +308,6 @@ pub fn execute_validation<Host: Runtime, C: Context>(
         let operation_gas = TezlinkOperationGas::start(&content.gas_limit)
             .map_err(|err| ValidityError::GasLimitSetError(err.to_string()))?;
         let validated_operation = validate_individual_operation(
-            host,
             content,
             source_account.pkh(),
             &mut source_balance,
@@ -322,6 +315,26 @@ pub fn execute_validation<Host: Runtime, C: Context>(
             operation_gas,
         )?;
         validated_operations.push(validated_operation);
+    }
+
+    // The total fees of the batch must cover the DA cost of posting this
+    // operation to L1 but also the execution gas cost that will be used.
+    // During simulation, this check is omitted.
+    if let Some(required_fees) = required_fees {
+        let total_fees: Narith = validated_operations
+            .iter()
+            .fold(Narith::from(0_u64), |acc, op| {
+                Narith(acc.0 + &op.content.fee.0)
+            });
+        if total_fees < Narith(required_fees.into()) {
+            log!(
+                Error,
+                "Insufficient fees: batch provides {:?} mutez but needs {:?} mutez",
+                total_fees,
+                required_fees
+            );
+            return Err(ValidityError::InsufficientFee);
+        }
     }
 
     source_account

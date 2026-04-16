@@ -58,7 +58,11 @@ let validate_and_add_etherlink_tx raw_tx =
    Validate Tezlink operations before adding them to the queue. *)
 let validate_and_add_tezlink_operation raw_tx =
   let open Lwt_result_syntax in
-  let* res = Prevalidator.prevalidate_raw_transaction_tezlink raw_tx in
+  let* res =
+    Prevalidator.prevalidate_raw_transaction_tezlink
+      ~simulator_mode:Preapplication
+      raw_tx
+  in
   match res with
   | Ok Prevalidator.{next_nonce; transaction_object} ->
       let raw_tx = Ethereum_types.hex_of_utf8 raw_tx in
@@ -74,14 +78,14 @@ let validate_and_add_tezlink_operation raw_tx =
       let*! () = Events.replicate_operation_dropped hash reason in
       return_unit
 
-let validate_and_add_tx (type f) ~(chain_family : f L2_types.chain_family) :
-    string -> unit tzresult Lwt.t =
-  match chain_family with
-  | EVM -> validate_and_add_etherlink_tx
-  | Michelson -> validate_and_add_tezlink_operation
+let validate_and_add_tx (tx : Broadcast.common_transaction) :
+    unit tzresult Lwt.t =
+  match tx with
+  | Evm raw -> validate_and_add_etherlink_tx raw
+  | Michelson raw -> validate_and_add_tezlink_operation raw
 
-let loop_sequencer (type f) ~(chain_family : f L2_types.chain_family) multichain
-    ?sandbox_config ~rpc_timeout ~instant_confirmations time_between_blocks =
+let loop_sequencer multichain ?sandbox_config ~rpc_timeout
+    ~instant_confirmations time_between_blocks =
   let open Lwt_result_syntax in
   match sandbox_config with
   | Some {parent_chain = Some evm_node_endpoint; _} ->
@@ -109,7 +113,7 @@ let loop_sequencer (type f) ~(chain_family : f L2_types.chain_family) multichain
               Blueprint_decoder.transactions blueprint.blueprint.payload
             in
             let txns = List.filter_map snd all_txns in
-            let* () = List.iter_es (validate_and_add_tx ~chain_family) txns in
+            let* () = List.iter_es validate_and_add_tx txns in
             let* _ =
               Block_producer.produce_block
                 ~force:(With_timestamp blueprint.blueprint.timestamp)
@@ -242,37 +246,34 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       ~l2_chains:configuration.experimental_features.l2_chains
   in
 
-  let* tx_container =
-    let start, tx_container = Tx_queue.tx_container ~chain_family in
-    let* () =
-      start
-        ~config:configuration.tx_queue
-        ~keep_alive
-        ~timeout:rpc_timeout
-        ~start_injector_worker:false
-        ()
-    in
-    return tx_container
-  in
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
+  let* () =
+    Tx_queue.start
+      ~config:configuration.tx_queue
+      ~keep_alive
+      ~timeout:rpc_timeout
+      ~start_injector_worker:false
+      ()
   in
 
   let* signer =
     Signer.of_sequencer_keys configuration cctxt sequencer_config.sequencer
   in
   let* status, smart_rollup_address_typed =
+    let signer_type =
+      if Option.is_some sandbox_config then Evm_context.Sandbox else Sequencer
+    in
+    let sequencer_key_source = Evm_context.Local (signer_type, signer) in
     Evm_context.start
       ~configuration
       ?kernel_path:kernel
       ?smart_rollup_address:rollup_node_smart_rollup_address
       ~store_perm:Read_write
-      ~signer
+      ~sequencer_key_source
       ?snapshot_source
-      ~tx_container
       ()
   in
   let smart_rollup_address_b58 = Address.to_string smart_rollup_address_typed in
+  let*! head = Evm_context.head_info () in
   let* () =
     match sandbox_config with
     | Some
@@ -284,9 +285,6 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
           tezlink;
           _;
         } ->
-        let*? pk, _ = Signer.first_lexicographic_signer signer in
-        let* () = Evm_context.patch_sequencer_key pk in
-        let*! () = Events.patched_sequencer_key pk in
         let new_balance =
           Ethereum_types.quantity_of_z Z.(of_int 10_000 * pow (of_int 10) 18)
         in
@@ -392,8 +390,6 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
         return_unit
     | None -> return_unit
   in
-
-  let*! head = Evm_context.head_info () in
   let (Qty next_blueprint_number) = head.next_blueprint_number in
   let* () =
     Option.iter_es
@@ -417,13 +413,12 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       configuration
   in
   let* () = Evm_ro_context.preload_known_kernels ro_ctxt in
-  let (module Rpc_backend) = Evm_ro_context.ro_backend ro_ctxt configuration in
   let* () =
     Prevalidator.start
       ~max_number_of_chunks:sequencer_config.max_number_of_chunks
       ~chain_family
       Minimal
-      (module Rpc_backend)
+      ro_ctxt
   in
   let* () =
     when_ (not is_sandbox) @@ fun () ->
@@ -444,7 +439,8 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
   in
   let* enable_multichain = Evm_ro_context.read_enable_multichain_flag ro_ctxt in
   let* l2_chain_id, _chain_family =
-    Rpc_backend.single_chain_id_and_family
+    Evm_ro_context.single_chain_id_and_family
+      ro_ctxt
       ~config:configuration
       ~enable_multichain
   in
@@ -458,7 +454,6 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       {
         signer;
         maximum_number_of_chunks = sequencer_config.max_number_of_chunks;
-        tx_container = Ex_tx_container tx_container;
         sequencer_sunset_sec = sequencer_config.sunset_sec;
         preconfirmation_stream_enabled =
           configuration.experimental_features.preconfirmation_stream_enabled;
@@ -492,7 +487,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       return_unit
   in
   let block_producer_endpoint =
-    Services_backend_sig.Block_producer Block_producer.preconfirm_transactions
+    Tx_queue_types.Block_producer Block_producer.preconfirm_transactions
   in
 
   let tick () =
@@ -503,7 +498,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
 
   let* finalizer_public_server =
     Rpc_server.start_public_server
-      ~mode:(Sequencer tx_container)
+      ~mode:Sequencer
       ~l2_chain_id
       ~evm_services:
         Evm_ro_context.(
@@ -513,18 +508,18 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
          else Rpc_types.Single_chain_node_rpc_server chain_family)
       ~tick
       configuration
-      ((module Rpc_backend), smart_rollup_address_typed)
+      ro_ctxt
   in
   let* finalizer_private_server =
     Rpc_server.start_private_server
-      ~mode:(Sequencer tx_container)
+      ~mode:Sequencer
       ~rpc_server_family:
         (if enable_multichain then Rpc_types.Multichain_sequencer_rpc_server
          else Rpc_types.Single_chain_node_rpc_server chain_family)
       ~block_production:`Single_node
       ~tick
       configuration
-      ((module Rpc_backend), smart_rollup_address_typed)
+      ro_ctxt
   in
   let*! finalizer_rpc_process =
     Option.map_s
@@ -559,7 +554,6 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
         ~evm_node_endpoint:block_producer_endpoint
         ~tick_interval:(float_of_int configuration.tx_queue.max_lifespan_s)) ;
   loop_sequencer
-    ~chain_family
     enable_multichain
     ~rpc_timeout:configuration.rpc_timeout
     ~instant_confirmations:

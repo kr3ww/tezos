@@ -238,74 +238,13 @@ module Types = struct
     @@ proj_end
 end
 
-module Migrations = struct
-  module Q = struct
-    let table_exists =
-      (string ->! bool)
-      @@ {sql|
-    SELECT EXISTS (
-      SELECT name FROM sqlite_master
-      WHERE type='table'
-        AND name=?
-    )|sql}
+module Migration = Sqlite.Migration.Make (struct
+  let table_name = "migrations"
 
-    let create_table =
-      (unit ->. unit)
-      @@ {sql|
-      CREATE TABLE migrations (
-        id SERIAL PRIMARY KEY,
-        name TEXT
-      )|sql}
+  let version = version
 
-    let current_migration =
-      (unit ->? int) @@ {|SELECT id FROM migrations ORDER BY id DESC LIMIT 1|}
-
-    let register_migration =
-      (t2 int string ->. unit)
-      @@ {sql|
-      INSERT INTO migrations (id, name) VALUES (?, ?)
-      |sql}
-
-    let all : Sql_migrations.migration list = Sql_migrations.migrations version
-  end
-
-  let create_table store =
-    Sqlite.with_connection store @@ fun conn ->
-    Sqlite.Db.exec conn Q.create_table ()
-
-  let table_exists store =
-    Sqlite.with_connection store @@ fun conn ->
-    Sqlite.Db.find conn Q.table_exists "migrations"
-
-  let missing_migrations store =
-    let open Lwt_result_syntax in
-    let all_migrations = List.mapi (fun i m -> (i, m)) Q.all in
-    let* current =
-      Sqlite.with_connection store @@ fun conn ->
-      Sqlite.Db.find_opt conn Q.current_migration ()
-    in
-    match current with
-    | Some current ->
-        let applied = current + 1 in
-        let known = List.length all_migrations in
-        if applied <= known then return (List.drop_n applied all_migrations)
-        else
-          let*! () =
-            Events.(emit migrations_from_the_future) (applied, known)
-          in
-          failwith
-            "Cannot use a database at migration %d, the fa bridge watchtower \
-             only supports up to %d"
-            applied
-            known
-    | None -> return all_migrations
-
-  let apply_migration store id (module M : Sql_migrations.S) =
-    let open Lwt_result_syntax in
-    Sqlite.with_connection store @@ fun conn ->
-    let* () = List.iter_es (fun up -> Sqlite.Db.exec conn up ()) M.apply in
-    Sqlite.Db.exec conn Q.register_migration (id, M.name)
-end
+  let all_migrations = Migrations.all
+end)
 
 type t = Sqlite.t
 
@@ -315,33 +254,17 @@ let init ~data_dir perm : t tzresult Lwt.t =
   let open Lwt_result_syntax in
   let*! () = Tezos_stdlib_unix.Lwt_utils_unix.create_dir data_dir in
   let path = Filename.concat data_dir sqlite_file_name in
-  let*! exists = Lwt_unix.file_exists path in
   let migration conn =
     Sqlite.assert_in_transaction conn ;
-    let* () =
-      if not exists then
-        let* () = Migrations.create_table conn in
-        let*! () = Events.(emit create_db) () in
-        return_unit
-      else
-        let* table_exists = Migrations.table_exists conn in
-        let* () =
-          when_ (not table_exists) (fun () ->
-              failwith
-                "A database already exists, but its content is incorrect.")
-        in
-        return_unit
-    in
-    let* migrations = Migrations.missing_migrations conn in
-    let* () =
-      List.iter_es
-        (fun (i, ((module M : Sql_migrations.S) as mig)) ->
-          let* () = Migrations.apply_migration conn i mig in
-          let*! () = Events.(emit applied_migration) M.name in
-          return_unit)
-        migrations
-    in
-    return_unit
+    Sqlite.with_connection conn @@ fun db_conn ->
+    Migration.apply
+      db_conn
+      ~on_init:Events.(emit create_db)
+      ~on_future:(fun ~applied ~known ->
+        Events.(emit migrations_from_the_future) (applied, known))
+      ~on_applied:(fun ~name ~duration:_ ->
+        Events.(emit applied_migration) name)
+      ()
   in
   Sqlite.init ~path ~perm migration
 
@@ -375,12 +298,13 @@ module Deposits = struct
       SELECT
        d.nonce, d.proxy, d.ticket_hash, d.receiver, d.amount, d.native_deposit
       FROM deposits d
-      JOIN whitelist w
-      ON (
-       (d.proxy = w.proxy or w.proxy IS NULL)
-       AND
-       (d.ticket_hash = w.ticket_hash or w.ticket_hash IS NULL))
-      where d.exec_transactionHash IS NULL
+      WHERE d.exec_transactionHash IS NULL
+      AND (
+       d.native_deposit = 1
+       OR EXISTS (
+        SELECT 1 FROM whitelist w
+        WHERE (d.proxy = w.proxy OR w.proxy IS NULL)
+        AND (d.ticket_hash = w.ticket_hash OR w.ticket_hash IS NULL)))
       ORDER BY nonce DESC
       |sql}
 
@@ -400,16 +324,17 @@ module Deposits = struct
       (unit ->* t2 deposit log_info)
       @@ {sql|
       SELECT
-       nonce, d.proxy, d.ticket_hash, receiver, amount, native_deposit,
-       log_transactionHash, log_transactionIndex, log_logIndex, log_blockHash,
-       log_blockNumber, log_removed
+       d.nonce, d.proxy, d.ticket_hash, d.receiver, d.amount, d.native_deposit,
+       d.log_transactionHash, d.log_transactionIndex, d.log_logIndex,
+       d.log_blockHash, d.log_blockNumber, d.log_removed
       FROM deposits d
-      JOIN whitelist w
-      ON (
-       (d.proxy = w.proxy or w.proxy IS NULL)
-       AND
-       (d.ticket_hash = w.ticket_hash or w.ticket_hash IS NULL))
-      where exec_transactionHash IS NULL
+      WHERE d.exec_transactionHash IS NULL
+      AND (
+       d.native_deposit = 1
+       OR EXISTS (
+        SELECT 1 FROM whitelist w
+        WHERE (d.proxy = w.proxy OR w.proxy IS NULL)
+        AND (d.ticket_hash = w.ticket_hash OR w.ticket_hash IS NULL)))
       ORDER BY nonce DESC
       |sql}
 
@@ -430,17 +355,18 @@ module Deposits = struct
       (t2 int int ->* deposit_log)
       @@ {sql|
       SELECT
-       nonce, d.proxy, d.ticket_hash, receiver, amount, native_deposit,
-       log_transactionHash, log_transactionIndex, log_logIndex, log_blockHash,
-       log_blockNumber, log_removed,
-       exec_transactionHash, exec_transactionIndex, exec_blockHash,
-       exec_blockNumber
+       d.nonce, d.proxy, d.ticket_hash, d.receiver, d.amount, d.native_deposit,
+       d.log_transactionHash, d.log_transactionIndex, d.log_logIndex,
+       d.log_blockHash, d.log_blockNumber, d.log_removed,
+       d.exec_transactionHash, d.exec_transactionIndex, d.exec_blockHash,
+       d.exec_blockNumber
       FROM deposits d
-      JOIN whitelist w
-      ON (
-       (d.proxy = w.proxy or w.proxy IS NULL)
-       AND
-       (d.ticket_hash = w.ticket_hash or w.ticket_hash IS NULL))
+      WHERE (
+       d.native_deposit = 1
+       OR EXISTS (
+        SELECT 1 FROM whitelist w
+        WHERE (d.proxy = w.proxy OR w.proxy IS NULL)
+        AND (d.ticket_hash = w.ticket_hash OR w.ticket_hash IS NULL)))
       ORDER BY nonce DESC LIMIT ? OFFSET ?
       |sql}
 
@@ -462,18 +388,19 @@ module Deposits = struct
       (t3 address int int ->* deposit_log)
       @@ {sql|
       SELECT
-       nonce, d.proxy, d.ticket_hash, receiver, amount, native_deposit,
-       log_transactionHash, log_transactionIndex, log_logIndex, log_blockHash,
-       log_blockNumber, log_removed,
-       exec_transactionHash, exec_transactionIndex, exec_blockHash,
-       exec_blockNumber
+       d.nonce, d.proxy, d.ticket_hash, d.receiver, d.amount, d.native_deposit,
+       d.log_transactionHash, d.log_transactionIndex, d.log_logIndex,
+       d.log_blockHash, d.log_blockNumber, d.log_removed,
+       d.exec_transactionHash, d.exec_transactionIndex, d.exec_blockHash,
+       d.exec_blockNumber
       FROM deposits d
-      JOIN whitelist w
-      ON (
-       (d.proxy = w.proxy or w.proxy IS NULL)
-       AND
-       (d.ticket_hash = w.ticket_hash or w.ticket_hash IS NULL))
-      WHERE receiver = ?
+      WHERE d.receiver = ?
+      AND (
+       d.native_deposit = 1
+       OR EXISTS (
+        SELECT 1 FROM whitelist w
+        WHERE (d.proxy = w.proxy OR w.proxy IS NULL)
+        AND (d.ticket_hash = w.ticket_hash OR w.ticket_hash IS NULL)))
       ORDER BY nonce DESC LIMIT ? OFFSET ?
       |sql}
 

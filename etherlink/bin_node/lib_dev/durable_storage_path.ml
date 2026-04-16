@@ -14,19 +14,32 @@ type path = string
 
 let reboot_counter = "/readonly/kernel/env/reboot_counter"
 
-let evm_node_flag = "/__evm_node"
-
 module Tezlink = struct
   let root = "/tezlink"
 end
 
 let tezlink_root = Tezlink.root
 
+module BASE = struct
+  let root = "/base"
+
+  let make s = root ^ s
+end
+
 module EVM = struct
   let root = "/evm"
 
   let make s = root ^ s
 end
+
+let evm_node_flag_legacy = "/__evm_node"
+
+let evm_node_flag_base = BASE.make evm_node_flag_legacy
+
+let evm_node_flag ~storage_version =
+  if Storage_version.ipc_paths_moved_to_base ~storage_version then
+    evm_node_flag_base
+  else evm_node_flag_legacy
 
 module World_state = struct
   let root = "/world_state"
@@ -35,15 +48,45 @@ module World_state = struct
 end
 
 module Single_tx = struct
-  let single_tx_path = World_state.make "/single_tx"
+  let input_tx_base = BASE.make "/instant_confirmation/input_tx"
 
-  let input_tx = single_tx_path ^ "/input_tx"
+  let input_tx_legacy = World_state.make "/single_tx/input_tx"
+
+  let input_tx ~storage_version =
+    if Storage_version.ipc_paths_moved_to_base ~storage_version then
+      input_tx_base
+    else input_tx_legacy
 end
 
-module Assemble_block = struct
-  let path = World_state.make "/assemble_block"
+module Tezosx_simulation = struct
+  let path = BASE.make "/__simulation"
 
   let input = path ^ "/input"
+
+  let result = path ^ "/result"
+end
+
+module Tezosx_entrypoints = struct
+  let path = BASE.make "/tezosx_entrypoints"
+
+  let input = path ^ "/input"
+
+  let result = path ^ "/result"
+end
+
+let delayed_input ~storage_version =
+  if Storage_version.ipc_paths_moved_to_base ~storage_version then
+    BASE.make "/__delayed_input"
+  else "/__delayed_input"
+
+module Assemble_block = struct
+  let input_base = BASE.make "/instant_confirmation/assemble_block/input"
+
+  let input_legacy = World_state.make "/assemble_block/input"
+
+  let input ~storage_version =
+    if Storage_version.ipc_paths_moved_to_base ~storage_version then input_base
+    else input_legacy
 end
 
 let etherlink_root = World_state.make ""
@@ -52,7 +95,7 @@ let etherlink_safe_root = "/tmp" ^ World_state.make ""
 
 (** TezosX: Tezos blocks are stored under the EVM world state so they
     are included in SafeStorage transactions. *)
-let tezosx_tezos_blocks_root = World_state.make "/tezlink"
+let tezosx_tezos_blocks_root = World_state.make "/eth_accounts/tezos"
 
 let root_of_chain_family (type f) (chain_family : f L2_types.chain_family) =
   match chain_family with
@@ -61,31 +104,55 @@ let root_of_chain_family (type f) (chain_family : f L2_types.chain_family) =
 
 let chain_id = EVM.make "/chain_id"
 
+let michelson_runtime_chain_id = "/tezlink/chain_id"
+
 let minimum_base_fee_per_gas = World_state.make "/fees/minimum_base_fee_per_gas"
 
 let backlog = World_state.make "/fees/backlog"
 
 let da_fee_per_byte = World_state.make "/fees/da_fee_per_byte"
 
+let michelson_to_evm_gas_multiplier =
+  World_state.make "/fees/michelson_to_evm_gas_multiplier"
+
 let kernel_version = EVM.make "/kernel_version"
 
 let kernel_verbosity = EVM.make "/logging_verbosity"
 
-let storage_version = EVM.make "/storage_version"
+let storage_version_base = BASE.make "/storage_version"
+
+let storage_version_legacy = EVM.make "/storage_version"
 
 let kernel_root_hash = EVM.make "/kernel_root_hash"
 
 let kernel_upgrade = EVM.make "/kernel_upgrade"
 
-let sequencer_upgrade = EVM.make "/sequencer_upgrade"
+let sequencer_upgrade ~storage_version =
+  if
+    Storage_version.sequencer_key_storage_migrated_to_world_state
+      ~storage_version
+  then World_state.make "/sequencer_upgrade"
+  else EVM.make "/sequencer_upgrade"
 
 let delayed_inbox = EVM.make "/delayed-inbox"
 
 let sequencer_pool_address = EVM.make "/sequencer_pool_address"
 
-let sequencer_key = EVM.make "/sequencer"
+let sequencer_key_legacy = EVM.make "/sequencer"
+
+let sequencer_key_world_state = World_state.make "/sequencer"
+
+let sequencer_key ~storage_version =
+  if
+    Storage_version.sequencer_key_storage_migrated_to_world_state
+      ~storage_version
+  then sequencer_key_world_state
+  else sequencer_key_legacy
 
 let maximum_gas_per_transaction = EVM.make "/maximum_gas_per_transaction"
+
+let michelson_runtime_sunrise_level =
+  EVM.make "/michelson_runtime/sunrise_level"
 
 module Accounts = struct
   let accounts_path = World_state.make "/eth_accounts"

@@ -71,6 +71,17 @@ let default_minimal_nanotez_per_gas_unit = Q.of_int 100
 
 let default_minimal_nanotez_per_byte = Q.of_int 1000
 
+let get_minimal_nanotez_per_byte config = config.minimal_nanotez_per_byte
+
+let with_minimal_nanotez_per_byte minimal_nanotez_per_byte config =
+  {config with minimal_nanotez_per_byte}
+
+let get_minimal_nanotez_per_gas_unit config =
+  config.minimal_nanotez_per_gas_unit
+
+let with_minimal_nanotez_per_gas_unit minimal_nanotez_per_gas_unit config =
+  {config with minimal_nanotez_per_gas_unit}
+
 let managers_quota =
   Stdlib.List.nth Main.validation_passes Operation_repr.manager_pass
 
@@ -569,6 +580,21 @@ let pre_filter info config
   | Cons (Manager_operation _, _) as op -> prefilter_manager_op op
 
 let syntactic_check _ = Lwt.return `Well_formed
+
+let equal_modulo_dummy_values
+    ({contents = contents1; _} : Block_header.protocol_data)
+    ({contents = contents2; _} : Block_header.protocol_data) =
+  (* proof_of_work_nonce are not compared since the preapply function uses a fake
+     protocol_data created with an empty proof_of_work_nonce *)
+
+  (* payload_hash are not compared since the preapply function uses a dummy
+     payload hash (see [forge_faked_protocol_data]) *)
+  Round.equal contents1.payload_round contents2.payload_round
+  && Option.equal
+       Nonce_hash.equal
+       contents1.seed_nonce_hash
+       contents2.seed_nonce_hash
+  && contents1.per_block_votes = contents2.per_block_votes
 
 let is_manager_operation op =
   match Operation.acceptable_pass op with

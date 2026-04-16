@@ -29,6 +29,7 @@
 (* Testing
    -------
    Component:    Smart Optimistic Rollups
+   Requirements: make -f kernels.mk riscv-echo
    Invocation:   dune exec tezt/tests/main.exe -- --file sc_rollup.ml
 *)
 
@@ -42,7 +43,10 @@ open Sc_rollup_helpers
 
 *)
 
-let default_wasm_pvm_revision = function _ -> "2.0.0-r5"
+let default_wasm_pvm_revision = function
+  | Protocol.T024 | S023 -> "2.0.0-r5"
+  | Alpha -> "2.0.0-r6"
+  | U025 -> "2.0.0-r6"
 
 let max_nb_ticks = 50_000_000_000_000
 
@@ -142,6 +146,24 @@ let gen_keys_then_transfer_tez ?(giver = Constant.bootstrap1.alias)
   let* _ = Client.bake_for_and_wait client in
   return keys
 
+let make_read_outbox_echo_kernel kind () =
+  match kind with
+  | "wasm_2_0_0" -> read_kernel "echo"
+  | "riscv" -> (
+      let kernel = "riscv-echo" in
+      try
+        read_riscv_kernel
+          (Uses.make ~tag:"riscv" ~path:kernel ())
+          (Uses.make ~tag:"riscv" ~path:(kernel ^ ".checksum") ())
+      with Sys_error e ->
+        Test.fail
+          ~__LOC__
+          "Could not read RISC-V echo kernel (%s). If absent, run `make -f \
+           kernels.mk riscv-echo` then try again"
+          e)
+  | kind ->
+      Test.fail ~__LOC__ "read_outbox_echo_kernel: unsupported PVM kind %s" kind
+
 let test_l1_scenario ?supports ?regression ?hooks ~kind ?boot_sector
     ?whitelist_enable ?whitelist ?commitment_period ?challenge_window ?timeout
     ?(src = Constant.bootstrap1.alias) ?rpc_external ?uses ?dal_rewards_weight
@@ -156,6 +178,7 @@ let test_l1_scenario ?supports ?regression ?hooks ~kind ?boot_sector
     ?uses
     ~title:(format_title_scenario kind {variant; tags; description})
   @@ fun protocol ->
+  let boot_sector = Option.map (fun f -> f ()) boot_sector in
   let* tezos_node, tezos_client =
     setup_l1
       ?commitment_period
@@ -182,6 +205,11 @@ let maybe_setup_preimages_dir rollup_node kind preimages_dir =
          when debugging from the temp test directory *)
       Process.run "cp" ["-R"; Uses.path src_dir; dest_dir]
 
+(* [boot_sector] is a thunk [(unit -> string) option] rather than a plain string
+   so that callers can defer [Uses.path] calls to test execution time. The Tezt
+   framework warns when a dependency declared in [~uses] is not consumed via
+   [Uses.path] during execution; without the thunk, the path would be resolved
+   eagerly at registration time and the framework would never see it. *)
 let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
     ?commitment_period ?(parameters_ty = "string") ?challenge_window ?timeout
     ?timestamp ?rollup_node_name ?whitelist_enable ?whitelist ?operator
@@ -202,6 +230,7 @@ let test_full_scenario ?supports ?regression ?hooks ~kind ?mode ?boot_sector
     ~uses
     ~title:(format_title_scenario kind {variant; tags; description})
   @@ fun protocol ->
+  let boot_sector = Option.map (fun f -> f ()) boot_sector in
   let riscv_pvm_enable = kind = "riscv" in
   let* tezos_node, tezos_client =
     setup_l1
@@ -661,6 +690,84 @@ let sc_rollup_node_disconnects_scenario sc_rollup_node sc_rollup node client =
       (let* () = Lwt_unix.sleep 10. in
        Test.fail "Refutation loop did not process after reconnection");
     ]
+
+let test_rollup_node_l1_behind ~kind =
+  test_full_scenario
+    {
+      variant = None;
+      tags = ["l1_behind"];
+      description = "rollup node skips reorg when L1 is behind on same chain";
+    }
+    ~kind
+  @@ fun _protocol sc_rollup_node sc_rollup node client ->
+  (* Create a second L1 node and keep it connected so both share the same
+     chain throughout. *)
+  let nodes_args =
+    Node.[Synchronisation_threshold 0; History_mode Archive; No_bootstrap_peers]
+  in
+  let* node2, client2 = Client.init_with_node ~nodes_args `Client () in
+  let* () = Client.Admin.trust_address client ~peer:node2
+  and* () = Client.Admin.trust_address client2 ~peer:node in
+  let* () = Client.Admin.connect_address client ~peer:node2 in
+  (* Start the rollup node and bake some blocks *)
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
+  let* () = send_messages 1 client in
+  let* level_ahead = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
+  (* Ensure node2 has synced all blocks *)
+  let* _ = Node.wait_for_level node2 level_ahead in
+  Log.info
+    "Both nodes synced, rollup node has processed up to level %d"
+    level_ahead ;
+  (* Now disconnect node2 so it stops receiving new blocks *)
+  let* identity2 = Node.wait_for_identity node2 in
+  let* () = Client.Admin.kick_peer client ~peer:identity2 in
+  (* Bake more blocks on node1 only, rollup node processes them *)
+  let* () = send_messages 3 client in
+  let* level_final = Sc_rollup_node.wait_sync ~timeout:10. sc_rollup_node in
+  Log.info
+    "Rollup node has processed up to level %d, node2 stuck at %d"
+    level_final
+    level_ahead ;
+  (* Switch rollup node to node2 which is behind but on the same chain *)
+  let* () =
+    Sc_rollup_node.change_node_and_restart sc_rollup_node sc_rollup node2
+  in
+  Log.info "Switched rollup node to node2 (behind at level %d)" level_ahead ;
+  (* Register event handlers after restart (terminate clears them) *)
+  let reorg_seen = ref false in
+  Sc_rollup_node.on_event sc_rollup_node (fun Sc_rollup_node.{name; _} ->
+      if name = "smart_rollup_node_daemon_reorg.v0" then reorg_seen := true) ;
+  let* l1_level, l2_level =
+    Sc_rollup_node.wait_for
+      sc_rollup_node
+      ~timeout:30.
+      "smart_rollup_node_daemon_l1_behind.v0"
+    @@ fun json ->
+    let l1_level = JSON.(json |-> "l1_level" |> as_int) in
+    let l2_level = JSON.(json |-> "l2_level" |> as_int) in
+    Some (l1_level, l2_level)
+  in
+  Log.info "Got l1_behind event: l1_level=%d, l2_level=%d" l1_level l2_level ;
+  Check.((l1_level = level_ahead) int)
+    ~error_msg:"l1_level should be %R but got %L" ;
+  Check.((l2_level = level_final) int)
+    ~error_msg:"l2_level should be %R but got %L" ;
+  (* No reorg should have been computed while L1 was behind *)
+  if !reorg_seen then
+    Test.fail "No reorg should have been emitted while L1 was behind" ;
+  (* Reconnect node2 to node1 so it syncs the missing blocks (same chain),
+     then bake more so the rollup node resumes processing. *)
+  let* () = Client.Admin.connect_address client2 ~peer:node in
+  let* _ = Node.wait_for_level node2 level_final in
+  let num_messages = 2 in
+  let* () = send_messages num_messages client in
+  let* _ = Node.wait_for_level node2 (level_final + num_messages) in
+  let* _ = Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node in
+  Log.info "Rollup node resumed processing after L1 caught up" ;
+  (* Still no reorg since the chain is the same *)
+  if !reorg_seen then
+    Test.fail "No reorg should have been emitted (L1 is on the same chain)" ;
+  unit
 
 let setup_reorg node client =
   let nodes_args =
@@ -1268,6 +1375,7 @@ let test_snapshots ?(unsafe_pvm_patches = false) ~kind ~challenge_window
   let* rollup_node_3 = create_observer_node None in
   let* rollup_node_4 = create_observer_node None in
   let* rollup_node_5 = create_observer_node preimages_dir in
+  let* rollup_node_6 = create_observer_node None in
   let* () =
     Sc_rollup_node.run
       rollup_node_2
@@ -1390,9 +1498,11 @@ let test_snapshots ?(unsafe_pvm_patches = false) ~kind ~challenge_window
     bake_until_event ~timeout:60. client ~event_name ~hook:rollup_sync_hook
     @@ Sc_rollup_node.wait_for sc_rollup_node event_name (Fun.const (Some ()))
   in
-  let* _ = Sc_rollup_node.wait_sync ~timeout:30.0 sc_rollup_node in
+  let* level = Sc_rollup_node.wait_sync ~timeout:30.0 sc_rollup_node in
   let*! snapshot_file =
-    Sc_rollup_node.export_snapshot ~compact sc_rollup_node dir
+    (* Use head for snapshot to makes sure it includes the unpublished
+       commitment. *)
+    Sc_rollup_node.export_snapshot ~compact ~level:"head" sc_rollup_node dir
   in
   (* The rollup node should not have published its commitment yet *)
   Log.info "Try importing snapshot without published commitment." ;
@@ -1404,6 +1514,28 @@ let test_snapshots ?(unsafe_pvm_patches = false) ~kind ~challenge_window
     Process.check_error
       ~msg:(rex "Commitment of snapshot is not published on L1.")
       unpublished
+  in
+  Log.info
+    "Retry importing snapshot with --level %d (before unpublished commitment)."
+    level_snapshot ;
+  let*! () =
+    Sc_rollup_node.import_snapshot
+      ~force:true
+      ~level:(string_of_int (level - 5))
+      rollup_node_2
+      ~snapshot_file
+  in
+  Log.info "Export snapshot at earlier level." ;
+  let*! snapshot_file =
+    Sc_rollup_node.export_snapshot
+      ~compact
+      ~level:(string_of_int (level - 10))
+      sc_rollup_node
+      dir
+  in
+  Log.info "Import snapshot created at earlier level." ;
+  let*! () =
+    Sc_rollup_node.import_snapshot ~force:true rollup_node_6 ~snapshot_file
   in
   unit
 
@@ -1604,7 +1736,7 @@ let test_advances_state_with_kernel ~title ~boot_sector ~kind ~inbox_file =
   else unit
 
 let test_rollup_node_advances_pvm_state ?regression ?kernel_debug_log ~title
-    ?boot_sector ~internal ~kind ?preimages_dir =
+    ?boot_sector ~internal ~kind ?preimages_dir ?(node_args = []) =
   test_full_scenario
     ?regression
     ?kernel_debug_log
@@ -1619,7 +1751,7 @@ let test_rollup_node_advances_pvm_state ?regression ?kernel_debug_log ~title
     ~kind
     ?preimages_dir
   @@ fun protocol sc_rollup_node sc_rollup _tezos_node client ->
-  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup node_args in
   let* _ = Sc_rollup_node.wait_sync ~timeout:30. sc_rollup_node in
   let* forwarder =
     if not internal then return None
@@ -1722,12 +1854,14 @@ let test_rollup_node_advances_pvm_state ?regression ?kernel_debug_log ~title
 
   unit
 
-let test_rollup_node_run_with_kernel ~kind ~kernel_name ~internal =
+let test_rollup_node_run_with_kernel ~kind ~kernel_name ~internal
+    ?(node_args = []) =
   test_rollup_node_advances_pvm_state
     ~title:(Format.sprintf "runs with kernel - %s" kernel_name)
-    ~boot_sector:(read_kernel kernel_name)
+    ~boot_sector:(fun () -> read_kernel kernel_name)
     ~internal
     ~kind
+    ~node_args
 
 (* Ensure the PVM is transitioning upon incoming messages.
       -------------------------------------------------------
@@ -2877,7 +3011,7 @@ let test_boot_sector_is_evaluated ~boot_sector1 ~boot_sector2 ~kind =
       ~alias:"rollup2"
       ~hooks
       ~kind
-      ~boot_sector:boot_sector2
+      ~boot_sector:(boot_sector2 ())
       ~src:Constant.bootstrap2.alias
       tezos_client
   in
@@ -3204,7 +3338,7 @@ let test_can_stake ~kind =
 let test_refutation_scenario ?regression ?commitment_period ?challenge_window
     ~variant ~mode ~kind ?(ci_disabled = false) ?uses ?(timeout = 60) ?timestamp
     ?boot_sector ?(extra_tags = []) ?with_dal ?dal_attested_slots_validity_lag
-    ({allow_degraded; _} as scenario) =
+    ?monitor_rollup_node ({allow_degraded; _} as scenario) =
   let regression =
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/5313
        Disabled dissection regressions for parallel games, as it introduces
@@ -3217,6 +3351,27 @@ let test_refutation_scenario ?regression ?commitment_period ?challenge_window
   in
   let tags = if ci_disabled then Tag.ci_disabled :: tags else tags in
   let variant = variant ^ if mode = Accuser then "+accuser" else "" in
+  let base_scenario =
+    test_refutation_scenario_aux ?with_dal ~mode ~kind scenario
+  in
+  let scenario =
+    match monitor_rollup_node with
+    | None -> base_scenario
+    | Some monitor_fn ->
+        fun protocol sc_rollup_node sc_rollup_address node client ->
+          let monitor_promise = monitor_fn sc_rollup_node in
+          Lwt.finalize
+            (fun () ->
+              base_scenario
+                protocol
+                sc_rollup_node
+                sc_rollup_address
+                node
+                client)
+            (fun () ->
+              Lwt.cancel monitor_promise ;
+              Lwt.return_unit)
+  in
   test_full_scenario
     ?regression
     ?hooks:None (* We only want to capture dissections manually *)
@@ -3236,7 +3391,7 @@ let test_refutation_scenario ?regression ?commitment_period ?challenge_window
       variant = Some variant;
       description = "refutation games winning strategies";
     }
-    (test_refutation_scenario_aux ?with_dal ~mode ~kind scenario)
+    scenario
 
 let test_refutation protocols ~kind =
   let challenge_window = 10 in
@@ -3450,6 +3605,109 @@ let test_refutation protocols ~kind =
         protocols)
     tests
 
+(* Test that a rollup node can publish commitments when DAL attestation
+   lags produce published levels before the rollup's genesis level.
+
+   A DAL slot is published, then a rollup is originated before the slot
+   is attested. When attestation happens (at published_level +
+   attestation_lag), DAL skip list cells are created referencing the
+   published_level, which is before the rollup's genesis. *)
+let test_dal_commitment_with_pre_genesis_attested_levels =
+  register_test
+    ~__FILE__
+    ~tags:["dal"; "commitment"]
+    ~uses:(fun _protocol ->
+      [Constant.octez_dal_node; Constant.octez_smart_rollup_node])
+    ~title:"sc_rollup_dal_commitment_pre_genesis_levels"
+  @@ fun protocol ->
+  let commitment_period = 10 in
+  let* node, client = Sc_rollup_helpers.setup_l1 ~commitment_period protocol in
+  (* Start a DAL node to publish slot data. *)
+  let dal_node = Dal_node.create ~node () in
+  let* () = Dal_node.init_config ~operator_profiles:[0] dal_node in
+  let* () = Dal_node.run dal_node ~wait_ready:true in
+  let* dal_parameters = Dal_common.Parameters.from_client client in
+  let attestation_lag = dal_parameters.attestation_lag in
+  let slot_size = dal_parameters.cryptobox.slot_size in
+  let* _commitment =
+    Dal_common.Helpers.publish_and_store_slot
+      client
+      dal_node
+      Constant.bootstrap1
+      ~index:0
+      (Dal_common.Helpers.make_slot ~slot_size (String.make slot_size 'x'))
+  in
+  (* Bake to include the DAL publish operation before originating. *)
+  let* () = Client.bake_for_and_wait client in
+  (* Originate the rollup before the slot is attested. The published_level is
+     now before the rollup's genesis. *)
+  let* sc_rollup =
+    Sc_rollup_helpers.originate_sc_rollup
+      ~kind:"wasm_2_0_0"
+      ~parameters_ty:"string"
+      client
+  in
+  let sc_rollup_node =
+    Sc_rollup_node.create
+      Operator
+      node
+      ~base_dir:(Client.base_dir client)
+      ~kind:"wasm_2_0_0"
+      ~default_operator:Constant.bootstrap1.alias
+  in
+  let* () = Sc_rollup_node.run sc_rollup_node sc_rollup [] in
+  let* genesis_info =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_smart_rollups_smart_rollup_genesis_info
+         sc_rollup
+  in
+  let init_level = JSON.(genesis_info |-> "level" |> as_int) in
+  let* _ =
+    Sc_rollup_node.wait_for_level ~timeout:30. sc_rollup_node init_level
+  in
+  (* Bake through the attestation lag so the DAL slot is attested and finalized.
+    The rollup node will see DAL cells referencing a published_level before its
+    genesis. The attestation must happen exactly at published_level + attestation_lag.
+    We already baked 2 blocks since publish (one for the publish inclusion, one for
+    origination), so we bake attestation_lag - 2 more, then inject attestations. *)
+  let* () =
+    repeat (attestation_lag - 2) (fun () -> Client.bake_for_and_wait client)
+  in
+  let* () =
+    Dal_helpers.inject_dal_attestations_and_bake
+      ~protocol
+      node
+      client
+      (Slots [0])
+      dal_parameters
+  in
+  (* Bake past the commitment period + finality, then bake extra blocks so the
+     publish operation is injected and included. *)
+  let target_level = init_level + commitment_period in
+  let* current_level = Node.get_level node in
+  let remaining = max 0 (target_level - current_level) in
+  let* () = bake_levels (remaining + block_finality_time + 1) client in
+  let* _ = wait_for_current_level node sc_rollup_node in
+  (* Bake a few more blocks for the publish operation to be injected
+     and included on L1, then sync the rollup node. *)
+  let* () = bake_levels 3 client in
+  let* _ = wait_for_current_level node sc_rollup_node in
+  (* Verify the commitment was published on L1. *)
+  let* published_commitment =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_local_last_published_commitment ()
+  in
+  Check.(
+    published_commitment.commitment_and_hash.commitment.inbox_level
+    >= target_level)
+    Check.int
+    ~error_msg:"Expected published commitment at level >= %R, got %L" ;
+  check_published_commitment_in_l1
+    ~force_new_level:false
+    sc_rollup
+    client
+    published_commitment
+
 let test_invalid_dal_parameters protocols =
   test_refutation_scenario
     ~uses:(fun _protocol ->
@@ -3462,11 +3720,11 @@ let test_invalid_dal_parameters protocols =
     ~timeout:160
     ~commitment_period:10
     ~variant:"invalid_dal_parameters"
-    ~boot_sector:
-      (read_kernel
-         ~base:""
-         ~suffix:""
-         (Uses.path Constant.WASM.echo_dal_reveal_parameters))
+    ~boot_sector:(fun () ->
+      read_kernel
+        ~base:""
+        ~suffix:""
+        (Uses.path Constant.WASM.echo_dal_reveal_parameters))
     (refutation_scenario_parameters
        ~loser_modes:["reveal_dal_parameters 6 6 6 6"]
        (inputs_for 10)
@@ -3510,7 +3768,7 @@ let with_dal_ready_for_echo_dal_reveal_pages ~operator_profiles
             "Expected attestation_lag %d, got %d@."
             expected_attestation_lag
             attestation_lag ;
-        Dal.publish_store_and_attest_slot
+        Dal_helpers.publish_store_and_attest_slot
           ~protocol
           tezos_client
           tezos_node
@@ -3569,11 +3827,96 @@ let with_dal_ready_for_echo_dal_reveal_pages ~operator_profiles
             "The value of the fetched status should match the expected one \
              (current = %L, expected = %R)" ;
         Log.info
-          "Slot published at level %d and index %d is attested as expected@."
+          "Slot published at level %d and index %d is attested as expected"
           published_level
           slot_index ;
         unit
   in
+  Lwt.return_some dal_node
+
+(* Like [with_dal_ready_for_echo_dal_reveal_pages], but attests the slot at a
+   specific lag (identified by [lag_index] into [attestation_lags]) rather than
+   at the max lag. This is used to test refutation scenarios where the actual
+   attestation lag differs from the max. *)
+let with_dal_ready_for_echo_dal_reveal_pages_at_lag ~operator_profiles
+    ~kernel_imported_publish_level ~published_level ~slot_index ~target_lag
+    ~target_lag_index =
+ fun protocol tezos_node tezos_client ->
+  let dal_node = Dal_node.create ~node:tezos_node () in
+  let* () = Dal_node.init_config ~operator_profiles dal_node in
+  let* () = Dal_node.run dal_node ~wait_ready:true in
+  let* curr_level = Node.get_level tezos_node in
+  if curr_level > published_level then
+    Test.fail
+      "publish level (%d) smaller than current level (%d)@."
+      published_level
+      curr_level ;
+  let* () =
+    Client.bake_for ~count:(published_level - curr_level - 1) tezos_client
+  in
+  let* _lvl = Node.wait_for_level tezos_node (published_level - 1) in
+  let* dal_parameters = Dal_common.Parameters.from_client tezos_client in
+  Check.(
+    (target_lag = List.nth dal_parameters.attestation_lags target_lag_index)
+      int
+      ~__LOC__
+      ~error_msg:
+        "target_lag and target_lag_index don't match: got %L, expected %R") ;
+  let slot_size = dal_parameters.cryptobox.slot_size in
+  let* () =
+    Dal_helpers.publish_store_and_attest_slot_at_lag
+      ~protocol
+      ~lag_index:target_lag_index
+      ~lag:target_lag
+      tezos_client
+      tezos_node
+      dal_node
+      Constant.bootstrap1
+      ~index:slot_index
+      ~content:
+        (Dal_common.Helpers.make_slot ~slot_size (String.make slot_size 'T'))
+      dal_parameters
+  in
+  let target_final_l1_level =
+    kernel_imported_publish_level + dal_parameters.attestation_lag
+  in
+  let* curr_level = Node.get_level tezos_node in
+  let block_finality = 2 in
+  let num_blocks_to_bake =
+    target_final_l1_level + block_finality - curr_level
+  in
+  let* () =
+    if num_blocks_to_bake <= 0 then unit
+    else
+      let wait_for_target_final_l1_level =
+        Dal_node.wait_for dal_node "dal_new_L1_final_block.v0" (fun e ->
+            if JSON.(e |-> "level" |> as_int) = target_final_l1_level then
+              Some ()
+            else None)
+      in
+      let* () =
+        repeat num_blocks_to_bake (fun () -> Client.bake_for tezos_client)
+      in
+      wait_for_target_final_l1_level
+  in
+  let open Dal_common.RPC in
+  let open Dal_common.RPC.Local in
+  let* slot_status =
+    call dal_node
+    @@ get_level_slot_status ~slot_level:published_level ~slot_index
+  in
+  Check.(slot_status = Attested target_lag)
+    ~__LOC__
+    Dal_common.Check.slot_id_status_typ
+    ~error_msg:
+      "The value of the fetched status should match the expected one (current \
+       = %L, expected = %R)" ;
+  Log.info
+    "Slot published at level %d and index %d is attested at lag %d as \
+     expected@."
+    published_level
+    slot_index
+    target_lag ;
   Lwt.return_some dal_node
 
 type case = {
@@ -3702,11 +4045,11 @@ let test_refutation_with_dal_page_import protocols =
         ~commitment_period:10
         ~dal_attested_slots_validity_lag:dal_ttl
         ~variant
-        ~boot_sector:
-          (read_kernel
-             ~base:""
-             ~suffix:""
-             (Uses.path Constant.WASM.echo_dal_reveal_pages))
+        ~boot_sector:(fun () ->
+          read_kernel
+            ~base:""
+            ~suffix:""
+            (Uses.path Constant.WASM.echo_dal_reveal_pages))
         (refutation_scenario_parameters
            ~loser_modes
            (inputs_for 10)
@@ -3796,12 +4139,195 @@ let test_refutation_with_dal_page_import_id_far_in_the_future protocols =
         ~commitment_period:10
         ~dal_attested_slots_validity_lag:dal_ttl
         ~variant
-        ~boot_sector:
-          (read_kernel
-             ~base:""
-             ~suffix:""
-             (Uses.path
-                Constant.WASM.echo_dal_reveal_pages_high_target_pub_level))
+        ~boot_sector:(fun () ->
+          read_kernel
+            ~base:""
+            ~suffix:""
+            (Uses.path
+               Constant.WASM.echo_dal_reveal_pages_high_target_pub_level))
+        (refutation_scenario_parameters
+           ~loser_modes
+           (inputs_for 10)
+           ~final_level:100
+           ~priority)
+        protocols
+        ~regression:false
+        ~with_dal)
+    all_cases
+
+(* Honest rollup imports the page at the actual attestation lag (the first
+   in the protocol's [attestation_lags]). The refutation game runs and the
+   honest wins when the loser flips page content — the protocol uses the
+   cell's lag in proofs, not the max lag.
+
+   Contrast with [test_refutation_with_dal_import_too_early], where the
+   faulty imports before the slot is attested.
+
+   Also, in contrast to [test_refutation_with_dal_page_import], in which the
+   slot is attested at the maximum lag, in this test the slot is attested at the
+   minimal lag. *)
+let test_refutation_with_dal_honest_at_actual_lag protocols =
+  let published_level = 15 in
+  let slot_index = 1 in
+  let dal_ttl = 50 in
+  let actual_lag = 1 in
+  let actual_lag_index = 0 in
+
+  let all_cases =
+    List.concat_map
+      (fun inbox_level ->
+        List.map
+          (fun player_priority ->
+            {inbox_level; player_priority; attestation_status = `Attested})
+          [`Priority_loser; `Priority_honest])
+      [published_level + actual_lag; published_level + actual_lag + 2]
+  in
+
+  List.iter
+    (fun {inbox_level; player_priority; attestation_status = _} ->
+      let variant =
+        Format.sprintf
+          "dal_honest_at_actual_lag_attested_at_%d_flipped_at_%d_%s"
+          actual_lag
+          inbox_level
+          (player_priority_to_string player_priority)
+      in
+      let loser_modes =
+        [
+          Format.sprintf
+            "reveal_dal_page published_level:%d slot_index:%d page_index:2 \
+             strategy:flip inbox_level:%d"
+            published_level
+            slot_index
+            inbox_level;
+        ]
+      in
+      let with_dal =
+        with_dal_ready_for_echo_dal_reveal_pages_at_lag
+          ~operator_profiles:[slot_index]
+          ~kernel_imported_publish_level:published_level
+          ~published_level
+          ~slot_index
+          ~target_lag:actual_lag
+          ~target_lag_index:actual_lag_index
+      in
+      let priority =
+        (player_priority :> [`No_priority | `Priority_honest | `Priority_loser])
+      in
+      test_refutation_scenario
+        ~uses:(fun _protocol ->
+          [Constant.WASM.echo_dal_reveal_pages; Constant.octez_dal_node])
+        ~kind:"wasm_2_0_0"
+        ~mode:Operator
+        ~challenge_window:150
+        ~timeout:120
+        ~commitment_period:10
+        ~dal_attested_slots_validity_lag:dal_ttl
+        ~variant
+        ~boot_sector:(fun () ->
+          read_kernel
+            ~base:""
+            ~suffix:""
+            (Uses.path Constant.WASM.echo_dal_reveal_pages))
+        (refutation_scenario_parameters
+           ~loser_modes
+           (inputs_for 10)
+           ~final_level:100
+           ~priority)
+        protocols
+        ~regression:false
+        ~with_dal)
+    all_cases
+
+(* Faulty rollup "imports" the page at an inbox level where the slot is not
+   yet attested (level + lag1), while the slot is attested at a larger lag
+   (lag2). The faulty cannot win: the post-check uses the cell's Exact_lag
+   (lag2) and rejects the too-early import level. *)
+let test_refutation_with_dal_import_too_early protocols =
+  let published_level = 15 in
+  let slot_index = 1 in
+  let dal_ttl = 50 in
+  (* Must match lag1 so that too_early_inbox_level is correct; asserted in
+     [with_dal]. *)
+  let lag1_value = 1 in
+  let too_early_inbox_level = published_level + lag1_value in
+
+  let all_cases =
+    List.map
+      (fun player_priority ->
+        {
+          inbox_level = too_early_inbox_level;
+          player_priority;
+          attestation_status = `Attested;
+        })
+      [`Priority_loser; `Priority_honest]
+  in
+
+  List.iter
+    (fun {inbox_level; player_priority; attestation_status = _} ->
+      let variant =
+        Format.sprintf
+          "dal_import_too_early_1st_2nd_lag_flipped_at_%d_%s"
+          inbox_level
+          (player_priority_to_string player_priority)
+      in
+      let loser_modes =
+        [
+          Format.sprintf
+            "reveal_dal_page published_level:%d slot_index:%d page_index:2 \
+             strategy:flip inbox_level:%d"
+            published_level
+            slot_index
+            inbox_level;
+        ]
+      in
+      let with_dal protocol tezos_node tezos_client =
+        let* dal_parameters = Dal_common.Parameters.from_client tezos_client in
+        let attestation_lags = dal_parameters.attestation_lags in
+        if List.length attestation_lags < 2 then
+          Test.fail
+            "This test needs at least 2 attestation lags; got %d"
+            (List.length attestation_lags)
+        else
+          let lag1 = List.hd attestation_lags in
+          let lag2_index = 1 in
+          let lag2 = List.nth attestation_lags lag2_index in
+          if lag1 <> lag1_value then
+            Test.fail
+              "This test uses too_early_inbox_level = published_level + \
+               lag1_value; first lag must be %d, got %d"
+              lag1_value
+              lag1
+          else
+            with_dal_ready_for_echo_dal_reveal_pages_at_lag
+              ~operator_profiles:[slot_index]
+              ~kernel_imported_publish_level:published_level
+              ~published_level
+              ~slot_index
+              ~target_lag:lag2
+              ~target_lag_index:lag2_index
+              protocol
+              tezos_node
+              tezos_client
+      in
+      let priority =
+        (player_priority :> [`No_priority | `Priority_honest | `Priority_loser])
+      in
+      test_refutation_scenario
+        ~uses:(fun _protocol ->
+          [Constant.WASM.echo_dal_reveal_pages; Constant.octez_dal_node])
+        ~kind:"wasm_2_0_0"
+        ~mode:Operator
+        ~challenge_window:150
+        ~timeout:120
+        ~commitment_period:10
+        ~dal_attested_slots_validity_lag:dal_ttl
+        ~variant
+        ~boot_sector:(fun () ->
+          read_kernel
+            ~base:""
+            ~suffix:""
+            (Uses.path Constant.WASM.echo_dal_reveal_pages))
         (refutation_scenario_parameters
            ~loser_modes
            (inputs_for 10)
@@ -4922,7 +5448,7 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
                 ~amount:Tez.(of_int 100)
                 ~burn_cap:Tez.(of_int 100)
                 ~storage_limit:100000
-                ~giver:Constant.bootstrap1.alias
+                ~giver:Constant.bootstrap3.alias
                 ~receiver:source_address
                 ~arg:(sf "Pair %s %S" payload sc_rollup)
                 client
@@ -4933,6 +5459,14 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
       unit
     in
     let* () =
+      if kind = "riscv" then
+        (* RISC-V commits the context to disk only on commitments. Bake an extra
+           level so the outbox is on a commitment block and thus so all outbox
+           queries work. *)
+        Client.bake_for_and_wait client
+      else unit
+    in
+    let* () =
       match reorg with
       | None -> trigger_output_message client
       | Some (divergence, _) ->
@@ -4940,7 +5474,18 @@ let test_outbox_message_generic ?supports ?regression ?expected_error
             ~branch1:trigger_output_message
             ~branch2:(trigger_output_message ~extra_empty_messages:2)
     in
-    let* outbox_level = Sc_rollup_node.wait_sync rollup_node ~timeout:10. in
+    let* outbox_level =
+      let* () =
+        if kind = "riscv" then
+          (* When running the RISC-V PVM, Sc_rollup_node.wait_sync waits until
+            the current finalized block. Since the transfer operation gets
+            injected at head, the chain must be progressed twice before we
+            can see its effect *)
+          bake_levels 2 client
+        else Lwt.return_unit
+      in
+      Sc_rollup_node.wait_sync rollup_node ~timeout:10.
+    in
     let* () =
       match reorg with
       | None -> unit
@@ -5148,8 +5693,8 @@ let test_outbox_message ?supports ?regression ?expected_error ?expected_l1_error
           return @@ wrap payload
         in
         (None, input_message, outbox_parameters)
-    | "wasm_2_0_0" ->
-        let bootsector = read_kernel "echo" in
+    | "wasm_2_0_0" | "riscv" ->
+        let bootsector = make_read_outbox_echo_kernel kind in
         let input_message protocol contract_address =
           let parameters_json = `O [("int", `String outbox_parameters)] in
           let transaction =
@@ -5211,11 +5756,13 @@ let test_outbox_message_reorg protocols ~kind =
 
 let test_outbox_message_reorg_disappear ~kind =
   let commitment_period = 2 and challenge_window = 2 in
+  let boot_sector = make_read_outbox_echo_kernel kind in
   test_full_scenario
     ~parameters_ty:"bytes"
     ~kind
     ~commitment_period
     ~challenge_window
+    ~boot_sector
     {
       tags = ["outbox"; "reorg"];
       variant = None;
@@ -5274,7 +5821,12 @@ let test_outbox_message_reorg_disappear ~kind =
        message on the rollup. *)
     divergence ~branch1:trigger_output_message ~branch2:Client.bake_for_and_wait
   in
-  let* outbox_level = Sc_rollup_node.wait_sync rollup_node ~timeout:10. in
+  let* outbox_level =
+    let* () =
+      if kind = "riscv" then bake_levels 2 client else Lwt.return_unit
+    in
+    Sc_rollup_node.wait_sync rollup_node ~timeout:10.
+  in
   let* () = trigger_reorg () in
   let* _ =
     bake_until_lcc_updated ~timeout:100. client rollup_node ~level:outbox_level
@@ -5358,7 +5910,7 @@ let test_outbox_message protocols ~kind =
       ~auto_execute_outbox:false)
 
 let test_rpcs ~kind
-    ?(boot_sector = Sc_rollup_helpers.default_boot_sector_of ~kind)
+    ?(boot_sector = fun () -> Sc_rollup_helpers.default_boot_sector_of ~kind)
     ?kernel_debug_log ?preimages_dir =
   test_full_scenario
     ~uses:(fun _protocol -> default_boot_sector_uses_of ~kind)
@@ -5368,6 +5920,7 @@ let test_rpcs ~kind
     ~kind
     ~boot_sector
     ~whitelist_enable:true
+    ~commitment_period:10
     ?preimages_dir
     {
       tags = ["rpc"; "api"];
@@ -5590,10 +6143,7 @@ let test_rpcs ~kind
   in
   let* _outbox =
     Sc_rollup_node.RPC.call sc_rollup_node
-    @@ Sc_rollup_rpc.get_global_block_outbox
-         ~block:"head"
-         ~outbox_level:l2_finalied_block_level
-         ()
+    @@ Sc_rollup_rpc.get_global_block_outbox ~block:"12" ~outbox_level:9 ()
   in
   let* _head =
     Sc_rollup_node.RPC.call ~rpc_hooks sc_rollup_node
@@ -5679,7 +6229,7 @@ let test_recover_bond_of_stakers =
   test_l1_scenario
     ~regression:true
     ~hooks
-    ~boot_sector:""
+    ~boot_sector:(fun () -> "")
     ~kind:"arith"
     ~challenge_window:10
     ~commitment_period:10
@@ -5818,8 +6368,9 @@ let test_arg_boot_sector_file ~kind =
   let hex_if_wasm s =
     match kind with "wasm_2_0_0" -> Hex.(of_string s |> show) | _ -> s
   in
-  let boot_sector =
-    hex_if_wasm "Nantes aurait été un meilleur nom de protocol"
+  let boot_sector () =
+    Octez_smart_rollup_node_test_helpers.Helpers.noop_wasm_boot_sector
+    |> hex_if_wasm
   in
   test_full_scenario
     ~supports:(Protocol.From_protocol 018)
@@ -5832,14 +6383,15 @@ let test_arg_boot_sector_file ~kind =
     }
   @@ fun _protocol rollup_node rollup _node client ->
   let invalid_boot_sector =
-    hex_if_wasm "Nairobi est un bien meilleur nom de protocol que Nantes"
+    Octez_smart_rollup_node_test_helpers.Helpers.noop_wasm_boot_sector_2
+    |> hex_if_wasm
   in
   let invalid_boot_sector_file =
     Filename.temp_file "invalid-boot-sector" ".hex"
   in
   let () = write_file invalid_boot_sector_file ~contents:invalid_boot_sector in
   let valid_boot_sector_file = Filename.temp_file "valid-boot-sector" ".hex" in
-  let () = write_file valid_boot_sector_file ~contents:boot_sector in
+  let () = write_file valid_boot_sector_file ~contents:(boot_sector ()) in
   (* Starts the rollup node with an invalid boot sector. Asserts that the
      node fails with an invalid genesis state. *)
   let* () =
@@ -7659,6 +8211,7 @@ let register_riscv ~protocols =
          ~path:"src/riscv/assets/riscv-dummy.elf.checksum"
          ())
   in
+  let boot_sector = fun () -> boot_sector in
   let preimages_dir =
     Uses.make ~tag:kind ~path:"src/riscv/assets/preimages" ()
   in
@@ -7697,6 +8250,57 @@ let register_riscv ~protocols =
     ~preimages_dir
     protocols
 
+(** [monitor_riscv_live_states ?interval sc_rollup_node] polls the metrics
+    endpoint of [sc_rollup_node] every [interval] seconds (default 2), tracking
+    the maximum number of live RISC-V PVM states (immutable and mutable). When
+    the returned promise is cancelled, it logs the observed maximums. *)
+let monitor_riscv_live_states ?(interval = 2.0) sc_rollup_node =
+  let metrics_addr, metrics_port = Sc_rollup_node.metrics sc_rollup_node in
+  let metrics_url = sf "http://%s:%d/metrics" metrics_addr metrics_port in
+  let max_immutable = ref 0 in
+  let max_mutable = ref 0 in
+  let re_immutable =
+    rex "octez_sc_rollup_node_riscv_states\\{kind=\"immutable\"\\} (\\d+)"
+  in
+  let re_mutable =
+    rex "octez_sc_rollup_node_riscv_states\\{kind=\"mutable\"\\} (\\d+)"
+  in
+  let update_max r line re =
+    match line =~* re with
+    | Some v -> r := max !r (int_of_string v)
+    | None -> ()
+  in
+  let parse_riscv_states output =
+    String.split_on_char '\n' output
+    |> List.iter (fun line ->
+           update_max max_immutable line re_immutable ;
+           update_max max_mutable line re_mutable)
+  in
+  let rec poll () =
+    let* () =
+      Lwt.catch
+        (fun () ->
+          let* output =
+            Process.spawn ~log_output:false "curl" ["-s"; metrics_url]
+            |> Process.check_and_read_stdout
+          in
+          parse_riscv_states output ;
+          Lwt.return_unit)
+        (fun _exn -> Lwt.return_unit)
+    in
+    let* () = Lwt_unix.sleep interval in
+    poll ()
+  in
+  let report () =
+    Log.info
+      "RISC-V max live PVM states: immutable=%d, mutable=%d"
+      !max_immutable
+      !max_mutable
+  in
+  let polling = poll () in
+  Lwt.on_cancel polling report ;
+  polling
+
 let register_riscv_kernel ~protocols ~kernel =
   let kind = "riscv" in
   let variant, inbox_file =
@@ -7721,6 +8325,7 @@ let register_riscv_kernel ~protocols ~kernel =
          ~path:("src/riscv/assets/" ^ kernel ^ ".checksum")
          ())
   in
+  let boot_sector = fun () -> boot_sector in
   let inbox_file_uses = Uses.make ~tag:"riscv" ~path:inbox_path () in
   test_advances_state_with_kernel
     protocols
@@ -7744,6 +8349,7 @@ let register_riscv_kernel ~protocols ~kernel =
     ~variant
     ~uses:(fun _protocol -> [inbox_file_uses])
     ~boot_sector
+    ~monitor_rollup_node:monitor_riscv_live_states
     (refutation_scenario_parameters
        ~loser_modes:["5 0 1000"]
        (List.map (fun x -> [x]) (read_riscv_test_inbox inbox_file_uses))
@@ -7751,6 +8357,63 @@ let register_riscv_kernel ~protocols ~kernel =
        ~final_level:500
        ~priority:`No_priority)
     protocols
+
+let test_slow_vm_fallback ~kind =
+  let boot_sector () =
+    Sc_rollup_helpers.read_kernel
+      ~base:"tezt/tests/kernels"
+      "unreachable_kernel"
+  in
+  test_full_scenario
+    ~kind
+    ~boot_sector
+    {
+      variant = None;
+      tags = ["slow_vm_fallback"];
+      description =
+        "rollup node exits on fast VM panic without --slow-vm-fallback";
+    }
+  @@ fun _protocol _rollup_node sc_rollup tezos_node tezos_client ->
+  (* Node without --slow-vm-fallback: should crash on fast exec panic *)
+  let node_no_fallback =
+    Sc_rollup_node.create
+      Operator
+      tezos_node
+      ~base_dir:(Client.base_dir tezos_client)
+      ~kind
+      ~default_operator:Constant.bootstrap2.public_key_hash
+      ~name:"no_fallback"
+  in
+  (* Node with --slow-vm-fallback: falls back to slow VM, continues *)
+  let node_with_fallback =
+    Sc_rollup_node.create
+      Operator
+      tezos_node
+      ~base_dir:(Client.base_dir tezos_client)
+      ~kind
+      ~default_operator:Constant.bootstrap3.public_key_hash
+      ~name:"with_fallback"
+  in
+  let* () = Sc_rollup_node.run node_no_fallback sc_rollup []
+  and* () =
+    Sc_rollup_node.run node_with_fallback sc_rollup [Slow_vm_fallback]
+  in
+  let no_fallback_crash =
+    (* Node without fallback should crashed *)
+    Sc_rollup_node.check_error
+      ~exit_code:1
+      ~msg:(rex "Wasmer fast execution panicked")
+      node_no_fallback
+  in
+  (* Bake block to trigger PVM evaluation *)
+  let* () = Client.bake_for_and_wait tezos_client in
+  (* Node without fallback should have crashed *)
+  let* () = no_fallback_crash in
+  (* Node with fallback should still be running *)
+  let* _level =
+    Sc_rollup_node.wait_for_level ~timeout:30. node_with_fallback 3
+  in
+  unit
 
 let register ~kind ~protocols =
   test_origination ~kind protocols ;
@@ -7854,6 +8517,7 @@ let register ~protocols =
      because the tezt will need to originate a rollup. However,
      the tezt will not test for PVM kind specific features. *)
   test_rollup_list protocols ~kind:"wasm_2_0_0" ;
+  test_dal_commitment_with_pre_genesis_attested_levels protocols ;
   test_valid_dispute_dissection ~kind:"arith" protocols ;
   test_refutation_reward_and_punishment protocols ~kind:"arith" ;
   test_timeout ~kind:"arith" protocols ;
@@ -7866,12 +8530,12 @@ let register ~protocols =
   test_patch_durable_storage_on_commitment protocols ;
   (* Specific Arith PVM tezts *)
   test_rollup_origination_boot_sector
-    ~boot_sector:"10 10 10 + +"
+    ~boot_sector:(fun () -> "10 10 10 + +")
     ~kind:"arith"
     protocols ;
   test_boot_sector_is_evaluated
-    ~boot_sector1:"10 10 10 + +"
-    ~boot_sector2:"31"
+    ~boot_sector1:(fun () -> "10 10 10 + +")
+    ~boot_sector2:(fun () -> "31")
     ~kind:"arith"
     protocols ;
   test_reveals_4k protocols ;
@@ -7882,17 +8546,20 @@ let register ~protocols =
     protocols
     ~kind:"wasm_2_0_0"
     ~kernel_name:"no_parse_random"
-    ~internal:false ;
+    ~internal:false
+    ~node_args:[Slow_vm_fallback] ;
   test_rollup_node_run_with_kernel
     protocols
     ~kind:"wasm_2_0_0"
     ~kernel_name:"no_parse_bad_fingerprint"
-    ~internal:false ;
+    ~internal:false
+    ~node_args:[Slow_vm_fallback] ;
 
   (* Specific RISC-V PVM tezts *)
   register_riscv ~protocols:[Protocol.Alpha] ;
   register_riscv_kernel ~protocols:[Protocol.Alpha] ~kernel:"jstz" ;
   register_riscv_kernel ~protocols:[Protocol.Alpha] ~kernel:"etherlink" ;
+  test_outbox_message ~kind:"riscv" [Protocol.Alpha] ;
   (* Shared tezts - will be executed for each PVMs. *)
   register ~kind:"wasm_2_0_0" ~protocols ;
   register ~kind:"arith" ~protocols ;
@@ -7930,6 +8597,8 @@ let register_protocol_independent () =
   test_invalid_dal_parameters protocols ;
   test_refutation_with_dal_page_import protocols ;
   test_refutation_with_dal_page_import_id_far_in_the_future protocols ;
+  test_refutation_with_dal_honest_at_actual_lag protocols ;
+  test_refutation_with_dal_import_too_early protocols ;
   test_bailout_refutation protocols ;
   test_multiple_batcher_key ~kind protocols ;
   test_batcher_order_msgs ~kind protocols ;
@@ -7949,6 +8618,7 @@ let register_protocol_independent () =
     ~variant:"disconnects"
     sc_rollup_node_disconnects_scenario
     protocols ;
+  test_rollup_node_l1_behind ~kind protocols ;
   test_rollup_node_inbox
     ~kind
     ~variant:"handles_chain_reorg"
@@ -8032,4 +8702,5 @@ let register_protocol_independent () =
   bailout_mode_fail_operator_no_stake ~kind protocols ;
   bailout_mode_recover_bond_starting_no_commitment_staked ~kind protocols ;
   test_remote_signer ~hardcoded_remote_signer:true ~kind protocols ;
-  test_remote_signer ~hardcoded_remote_signer:false ~kind protocols
+  test_remote_signer ~hardcoded_remote_signer:false ~kind protocols ;
+  test_slow_vm_fallback ~kind:"wasm_2_0_0" protocols

@@ -39,6 +39,9 @@ val delayed_inbox : path
 (** [kernel_root_hash] is the path to the current kernel root hash. *)
 val kernel_root_hash : path
 
+(** [kernel_version] is the path to the current kernel version. *)
+val kernel_version : path
+
 (** [indexes] is the directory with all indexes category. *)
 val indexes : path
 
@@ -48,6 +51,10 @@ val eth_accounts : path
 (** [eth_account addr] is the path to the [addr] account. The address
     is "normalized", i.e. lowered and removed the prefix [0x] if it exists. *)
 val eth_account : string -> path
+
+(** [account_info addr] is the path to the [addr] account's RLP-encoded info
+    (balance, nonce, code_hash). *)
+val account_info : string -> path
 
 (** [balance addr] is the path to the [addr] account's balance. *)
 val balance : string -> path
@@ -78,8 +85,9 @@ val sequencer_governance : path
 (** [ticketer] is the path to the ticketer contract. *)
 val ticketer : path
 
-(** [sequencer] is the path to the sequencer flag. *)
-val sequencer : path
+(** [sequencer kernel] is the path to the sequencer key,
+    in world state for [Latest], in the legacy EVM path otherwise. *)
+val sequencer : Kernel.t -> path
 
 (** [sequencer_pool_address] is the path to the L2 address credited with DA fees. *)
 val sequencer_pool_address : path
@@ -108,7 +116,7 @@ val delayed_inbox_timeout : path
 val delayed_inbox_min_levels : path
 
 (** [reveal_config] is the path to the storage configuration. *)
-val reveal_config : path
+val reveal_config : Kernel.t -> path
 
 (** [enable_fa_bridge] is the path to the feature flag to activate the FA bridge. *)
 val enable_fa_bridge : path
@@ -121,7 +129,11 @@ val enable_fast_withdrawal : path
 
 (** [storage_version] is the path to the version of the storage used
     by the kernel to detect if a storage migration is required. *)
-val storage_version : path
+val storage_version : Kernel.t -> path
+
+(** [evm_node_flag kernel] is the path to the flag telling the kernel
+    it runs inside an EVM node rather than a rollup node. *)
+val evm_node_flag : Kernel.t -> path
 
 module Ticket_table : sig
   (** [balance ~ticket_hash ~account] returns the path where the balance of

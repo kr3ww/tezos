@@ -595,9 +595,9 @@ dependencies = [
 
 [[package]]
 name = "cfg-if"
-version = "1.0.1"
+version = "1.0.4"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9555578bc9e57714c812a1f84e4fc5b4d21fcb063490c624de019f7464c91268"
+checksum = "9330f8b2ff13f34540b44e946ef35111825727b38d33286ef986142615121801"
 
 [[package]]
 name = "checked"
@@ -1170,11 +1170,28 @@ dependencies = [
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-host",
- "tezos-smart-rollup-mock",
  "tezos_ethereum_latest",
- "tezosx-interfaces",
+ "tezosx-journal",
  "thiserror 1.0.69",
  "walkdir",
+]
+
+[[package]]
+name = "evm-types"
+version = "0.1.0"
+dependencies = [
+ "alloy-primitives",
+ "michelson-types",
+ "primitive-types",
+ "revm-database-interface",
+ "revm-interpreter",
+ "rlp",
+ "tezos-evm-logging-latest",
+ "tezos-smart-rollup-encoding",
+ "tezos-smart-rollup-host",
+ "tezos_crypto_rs",
+ "tezos_ethereum_latest",
+ "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -1187,10 +1204,9 @@ dependencies = [
  "anyhow",
  "bytes",
  "ethbloom",
- "ethereum",
  "getrandom 0.2.15",
  "hex",
- "libsecp256k1",
+ "http",
  "mir",
  "num-bigint",
  "num-derive",
@@ -1212,7 +1228,6 @@ dependencies = [
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-debug",
  "tezos-smart-rollup-encoding",
- "tezos-smart-rollup-entrypoint",
  "tezos-smart-rollup-host",
  "tezos-smart-rollup-installer-config",
  "tezos-smart-rollup-mock",
@@ -1226,6 +1241,7 @@ dependencies = [
  "tezos_tezlink_latest",
  "tezosx-ethereum-runtime",
  "tezosx-interfaces",
+ "tezosx-journal",
  "tezosx-tezos-runtime",
  "thiserror 1.0.69",
  "tracing",
@@ -1292,12 +1308,6 @@ name = "foldhash"
 version = "0.2.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
-
-[[package]]
-name = "format_no_std"
-version = "1.2.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "9ae45e32b0bfe2c62c805f8e87027b5aa08562000326edbc5b421ab6d92873a7"
 
 [[package]]
 name = "funty"
@@ -1481,6 +1491,14 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "589533453244b0995c858700322199b2becb13b627df2851f64a2775d024abcf"
 dependencies = [
  "windows-sys 0.59.0",
+]
+
+[[package]]
+name = "http"
+version = "1.4.0"
+dependencies = [
+ "bytes",
+ "itoa",
 ]
 
 [[package]]
@@ -1771,6 +1789,13 @@ name = "memchr"
 version = "2.7.5"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "32a282da65faaf38286cf3be983213fcf1d2e2a58700e808f83f4ea9a4804bc0"
+
+[[package]]
+name = "michelson-types"
+version = "0.1.0"
+dependencies = [
+ "tezos-smart-rollup-encoding",
+]
 
 [[package]]
 name = "minimal-lexical"
@@ -2437,9 +2462,9 @@ checksum = "2b15c43186be67a4fd63bee50d0303afffcef381492ebe2c5d87f324e1b8815c"
 
 [[package]]
 name = "revm"
-version = "34.0.0"
+version = "36.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c2aabdebaa535b3575231a88d72b642897ae8106cf6b0d12eafc6bfdf50abfc7"
+checksum = "b0abc15d09cd211e9e73410ada10134069c794d4bcdb787dfc16a1bf0939849c"
 dependencies = [
  "revm-bytecode",
  "revm-context",
@@ -2456,9 +2481,9 @@ dependencies = [
 
 [[package]]
 name = "revm-bytecode"
-version = "8.0.0"
+version = "9.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "74d1e5c1eaa44d39d537f668bc5c3409dc01e5c8be954da6c83370bbdf006457"
+checksum = "e86e468df3cf5cf59fa7ef71a3e9ccabb76bb336401ea2c0674f563104cf3c5e"
 dependencies = [
  "bitvec",
  "revm-primitives",
@@ -2466,9 +2491,9 @@ dependencies = [
 
 [[package]]
 name = "revm-context"
-version = "13.0.0"
+version = "15.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "892ff3e6a566cf8d72ffb627fdced3becebbd9ba64089c25975b9b028af326a5"
+checksum = "9eb1f0a76b14d684a444fc52f7bf6b7564bf882599d91ee62e76d602e7a187c7"
 dependencies = [
  "bitvec",
  "cfg-if",
@@ -2482,9 +2507,9 @@ dependencies = [
 
 [[package]]
 name = "revm-context-interface"
-version = "14.0.0"
+version = "16.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "57f61cc6d23678c4840af895b19f8acfbbd546142ec8028b6526c53cc1c16c98"
+checksum = "fc256b27743e2912ca16899568e6652a372eb5d1d573e6edb16c7836b16cf487"
 dependencies = [
  "alloy-eip2930",
  "alloy-eip7702",
@@ -2497,9 +2522,9 @@ dependencies = [
 
 [[package]]
 name = "revm-database"
-version = "10.0.0"
+version = "12.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "529528d0b05fe646be86223032c3e77aa8b05caa2a35447d538c55965956a511"
+checksum = "2c0a7d6da41061f2c50f99a2632571026b23684b5449ff319914151f4449b6c8"
 dependencies = [
  "revm-bytecode",
  "revm-database-interface",
@@ -2509,9 +2534,9 @@ dependencies = [
 
 [[package]]
 name = "revm-database-interface"
-version = "9.0.0"
+version = "10.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "b7bf93ac5b91347c057610c0d96e923db8c62807e03f036762d03e981feddc1d"
+checksum = "bd497a38a79057b94a049552cb1f925ad15078bc1a479c132aeeebd1d2ccc768"
 dependencies = [
  "auto_impl",
  "either",
@@ -2526,8 +2551,10 @@ version = "0.1.0"
 dependencies = [
  "alloy-sol-types",
  "ethereum",
- "format_no_std",
+ "evm-types",
  "hex",
+ "http",
+ "michelson-types",
  "nom",
  "num-bigint",
  "primitive-types",
@@ -2537,16 +2564,14 @@ dependencies = [
  "tezos-evm-runtime-latest",
  "tezos-indexable-storage-latest",
  "tezos-protocol",
- "tezos-smart-rollup",
- "tezos-smart-rollup-core",
  "tezos-smart-rollup-encoding",
  "tezos-smart-rollup-host",
- "tezos-smart-rollup-storage",
  "tezos_crypto_rs",
  "tezos_data_encoding",
  "tezos_ethereum_latest",
  "tezosx-ethereum-runtime",
  "tezosx-interfaces",
+ "tezosx-journal",
  "thiserror 1.0.69",
  "tracing",
 ]
@@ -2567,14 +2592,14 @@ dependencies = [
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-host",
  "tezos_ethereum_latest",
- "tezosx-interfaces",
+ "tezosx-journal",
 ]
 
 [[package]]
 name = "revm-handler"
-version = "15.0.0"
+version = "17.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "0cd0e43e815a85eded249df886c4badec869195e70cdd808a13cfca2794622d2"
+checksum = "9f1eed729ca9b228ae98688f352235871e9b8be3d568d488e4070f64c56e9d3d"
 dependencies = [
  "auto_impl",
  "derive-where",
@@ -2590,9 +2615,9 @@ dependencies = [
 
 [[package]]
 name = "revm-inspector"
-version = "15.0.0"
+version = "17.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4f3ccad59db91ef93696536a0dbaf2f6f17cfe20d4d8843ae118edb7e97947ef"
+checksum = "cbf5102391706513689f91cb3cb3d97b5f13a02e8647e6e9cb7620877ef84847"
 dependencies = [
  "auto_impl",
  "either",
@@ -2606,9 +2631,9 @@ dependencies = [
 
 [[package]]
 name = "revm-interpreter"
-version = "32.0.0"
+version = "34.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "11406408597bc249392d39295831c4b641b3a6f5c471a7c41104a7a1e3564c07"
+checksum = "cf22f80612bb8f58fd1f578750281f2afadb6c93835b14ae6a4d6b75ca26f445"
 dependencies = [
  "revm-bytecode",
  "revm-context-interface",
@@ -2618,9 +2643,9 @@ dependencies = [
 
 [[package]]
 name = "revm-precompile"
-version = "32.0.0"
+version = "32.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "50c1285c848d240678bf69cb0f6179ff5a4aee6fc8e921d89708087197a0aff3"
+checksum = "e2ec11f45deec71e4945e1809736bb20d454285f9167ab53c5159dae1deb603f"
 dependencies = [
  "ark-bls12-381",
  "ark-bn254",
@@ -2639,9 +2664,9 @@ dependencies = [
 
 [[package]]
 name = "revm-primitives"
-version = "22.0.0"
+version = "22.1.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "ba580c56a8ec824a64f8a1683577876c2e1dbe5247044199e9b881421ad5dcf9"
+checksum = "4bcfb5ce6cf18b118932bcdb7da05cd9c250f2cb9f64131396b55f3fe3537c35"
 dependencies = [
  "alloy-primitives",
  "num_enum",
@@ -2650,9 +2675,9 @@ dependencies = [
 
 [[package]]
 name = "revm-state"
-version = "9.0.0"
+version = "10.0.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "311720d4f0f239b041375e7ddafdbd20032a33b7bae718562ea188e188ed9fd3"
+checksum = "d29404707763da607e5d6e4771cb203998c28159279c2f64cc32de08d2814651"
 dependencies = [
  "alloy-eip7928",
  "bitflags 2.10.0",
@@ -3150,9 +3175,11 @@ dependencies = [
 name = "tezos-evm-logging-latest"
 version = "0.1.0"
 dependencies = [
+ "cfg-if",
  "nop-macros",
  "num-derive",
  "num-traits",
+ "tezos-smart-rollup-build-utils",
  "tezos-smart-rollup-debug",
  "tezos-smart-rollup-host",
  "tracing",
@@ -3162,12 +3189,12 @@ dependencies = [
 name = "tezos-evm-runtime-latest"
 version = "0.1.0"
 dependencies = [
- "sha3",
+ "hex-literal",
  "tezos-evm-logging-latest",
  "tezos-smart-rollup-core",
- "tezos-smart-rollup-debug",
  "tezos-smart-rollup-encoding",
  "tezos-smart-rollup-host",
+ "tezos-smart-rollup-keyspace",
  "tezos-smart-rollup-mock",
  "tracing",
 ]
@@ -3178,6 +3205,7 @@ version = "0.1.0"
 dependencies = [
  "anyhow",
  "hex",
+ "http",
  "mir",
  "nom",
  "num-bigint",
@@ -3193,8 +3221,10 @@ dependencies = [
  "tezos-storage-latest",
  "tezos_crypto_rs",
  "tezos_data_encoding",
+ "tezos_ethereum_latest",
  "tezos_tezlink_latest",
  "tezosx-interfaces",
+ "tezosx-journal",
  "thiserror 1.0.69",
  "typed-arena",
 ]
@@ -3208,7 +3238,6 @@ dependencies = [
  "tezos-evm-logging-latest",
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
- "tezos-smart-rollup-mock",
  "tezos-smart-rollup-storage",
  "tezos-storage-latest",
  "thiserror 1.0.69",
@@ -3240,7 +3269,6 @@ dependencies = [
  "tezos-smart-rollup-macros",
  "tezos-smart-rollup-mock",
  "tezos-smart-rollup-storage",
- "tezos_crypto_rs",
  "tezos_data_encoding",
 ]
 
@@ -3269,8 +3297,8 @@ dependencies = [
 name = "tezos-smart-rollup-debug"
 version = "0.2.2"
 dependencies = [
+ "tezos-smart-rollup-build-utils",
  "tezos-smart-rollup-core",
- "tezos-smart-rollup-host",
 ]
 
 [[package]]
@@ -3313,7 +3341,6 @@ dependencies = [
  "tezos-smart-rollup-core",
  "tezos_crypto_rs",
  "tezos_data_encoding",
- "thiserror 1.0.69",
 ]
 
 [[package]]
@@ -3327,9 +3354,15 @@ dependencies = [
  "tezos-smart-rollup-core",
  "tezos-smart-rollup-encoding",
  "tezos-smart-rollup-host",
- "tezos_crypto_rs",
  "tezos_data_encoding",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezos-smart-rollup-keyspace"
+version = "0.0.0"
+dependencies = [
+ "tezos-smart-rollup-host",
 ]
 
 [[package]]
@@ -3368,9 +3401,7 @@ dependencies = [
 name = "tezos-smart-rollup-storage"
 version = "0.2.2"
 dependencies = [
- "tezos-smart-rollup-core",
  "tezos-smart-rollup-debug",
- "tezos-smart-rollup-encoding",
  "tezos-smart-rollup-host",
  "thiserror 1.0.69",
 ]
@@ -3460,7 +3491,6 @@ dependencies = [
 name = "tezos_ethereum_latest"
 version = "0.1.0"
 dependencies = [
- "anyhow",
  "bytes",
  "ethbloom",
  "ethereum",
@@ -3472,7 +3502,6 @@ dependencies = [
  "serde",
  "sha3",
  "tezos-smart-rollup-encoding",
- "tezos_crypto_rs",
  "thiserror 1.0.69",
 ]
 
@@ -3484,7 +3513,6 @@ dependencies = [
  "hex",
  "mir",
  "nom",
- "num-bigint",
  "pretty_assertions",
  "primitive-types",
  "rand 0.9.1",
@@ -3495,7 +3523,6 @@ dependencies = [
  "tezos-smart-rollup-host",
  "tezos_crypto_rs",
  "tezos_data_encoding",
- "tezosx-interfaces",
  "thiserror 1.0.69",
  "typed-arena",
 ]
@@ -3507,37 +3534,66 @@ dependencies = [
  "alloy-primitives",
  "alloy-sol-types",
  "hex",
- "nom",
+ "http",
  "primitive-types",
  "revm",
  "revm-etherlink",
+ "rlp",
+ "tezos-evm-logging-latest",
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
- "tezos_data_encoding",
  "tezos_ethereum_latest",
  "tezosx-interfaces",
- "thiserror 1.0.69",
+ "tezosx-journal",
 ]
 
 [[package]]
 name = "tezosx-interfaces"
 version = "0.1.0"
 dependencies = [
+ "evm-types",
+ "http",
  "primitive-types",
+ "tezos-evm-logging-latest",
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
  "tezos-storage-latest",
+ "tezosx-journal",
  "thiserror 1.0.69",
+]
+
+[[package]]
+name = "tezosx-journal"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "evm-types",
+ "http",
+ "michelson-types",
+ "mir",
+ "revm",
+ "rlp",
+ "tezos-evm-logging-latest",
+ "tezos-protocol",
+ "tezos-smart-rollup",
+ "tezos-smart-rollup-host",
+ "tezos-smart-rollup-mock",
+ "tezos_crypto_rs",
+ "tezos_data_encoding",
+ "tezos_tezlink_latest",
 ]
 
 [[package]]
 name = "tezosx-tezos-runtime"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "http",
  "mir",
  "num-bigint",
  "primitive-types",
  "rlp",
+ "tezos-evm-logging-latest",
  "tezos-evm-runtime-latest",
  "tezos-execution-latest",
  "tezos-protocol",
@@ -3549,7 +3605,7 @@ dependencies = [
  "tezos_ethereum_latest",
  "tezos_tezlink_latest",
  "tezosx-interfaces",
- "thiserror 1.0.69",
+ "tezosx-journal",
 ]
 
 [[package]]

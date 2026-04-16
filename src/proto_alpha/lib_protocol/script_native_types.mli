@@ -36,9 +36,25 @@ module CLST_types : sig
 
   type redeem = nat
 
-  type finalize = unit
+  type finalize_redeem = Signature.public_key_hash
 
-  type clst_entrypoints = ((deposit, redeem) or_, finalize) or_
+  type staker_entrypoints = ((deposit, redeem) or_, finalize_redeem) or_
+
+  type delegate_parameters =
+    nat (* edge_of_clst_staking *) * nat (* ratio_of_clst_staking *)
+
+  type register_delegate = delegate_parameters option
+
+  type update_delegate_parameters = delegate_parameters
+
+  type unregister_delegate = unit
+
+  type delegate_entrypoints =
+    ( register_delegate,
+      (update_delegate_parameters, unregister_delegate) or_ )
+    or_
+
+  type clst_entrypoints = (staker_entrypoints, delegate_entrypoints) or_
 
   type transfer =
     ( address (* from_ *),
@@ -67,7 +83,49 @@ module CLST_types : sig
 
   type update_operators = operator_delta s_list
 
-  type fa21_entrypoints = ((transfer, approve) or_, update_operators) or_
+  type balance_request = address (* owner *) * nat (* token_id *)
+
+  type balance_of =
+    balance_request s_list
+    * (balance_request * nat (* balance*)) s_list typed_contract
+
+  type ticket_with_token_id = (nat (* token_id *) * bytes option) ticket
+
+  type export_ticket =
+    ( (address * ticket_with_token_id s_list) s_list typed_contract option
+    (* destination *),
+      ( address (* to_ *),
+        (address (* from_ *), nat (* token_id *), nat (* amount *)) tup3 s_list
+      (* tickets_to_export *) )
+      pair
+      s_list
+    (* txs *) )
+    pair
+    s_list
+
+  type import_ticket =
+    (address (* to_ *), ticket_with_token_id s_list (* tickets *)) pair s_list
+
+  type import_ticket_from_implicit = ticket_with_token_id
+
+  type lambda_export =
+    ( (address (* from_ *), nat (* token_id *), nat (* amount *)) tup3 s_list
+    (* tickets_to_export *),
+      (ticket_with_token_id s_list, operation s_list) lambda
+    (* action *) )
+    pair
+
+  type allowance_entrypoints = (approve, update_operators) or_
+
+  type tickets_entrypoints =
+    ( (export_ticket, import_ticket) or_,
+      (lambda_export, import_ticket_from_implicit) or_ )
+    or_
+
+  type fa21_entrypoints =
+    ( (transfer, balance_of) or_,
+      (allowance_entrypoints, tickets_entrypoints) or_ )
+    or_
 
   type arg = (clst_entrypoints, fa21_entrypoints) or_
 
@@ -86,11 +144,15 @@ module CLST_types : sig
       tokens into tickets. Operators cannot increase the allowance. *)
   type operators_table = (address, operators) big_map
 
-  type storage = (ledger, total_supply, operators_table) tup3
+  type token_info = (Script_string.t, bytes) map
+
+  type token_metadata = (nat, nat (* token_id *) * token_info) big_map
+
+  type storage = (ledger, total_supply, operators_table, token_metadata) tup4
 
   type balance_view = (address * nat, nat) view_type
 
-  type total_supply_view = (unit, nat) view_type
+  type total_supply_view = (nat, nat) view_type
 
   type is_token_view = (nat, bool) view_type
 
@@ -104,17 +166,31 @@ module CLST_types : sig
       bool (* is_operator *) )
     view_type
 
+  type get_token_metadata_view = (nat (* token_id *), token_info) view_type
+
   type entrypoint =
     | Deposit of deposit
     | Redeem of redeem
-    | Finalize of finalize
+    | Finalize_redeem of finalize_redeem
+    | Register_delegate of register_delegate
+    | Update_delegate_parameters of update_delegate_parameters
+    | Unregister_delegate of unregister_delegate
     | Transfer of transfer
+    | Balance_of of balance_of
     | Approve of approve
     | Update_operators of update_operators
+    | Export_ticket of export_ticket
+    | Import_ticket of import_ticket
+    | Lambda_export of lambda_export
+    | Import_ticket_from_implicit of import_ticket_from_implicit
 
   val entrypoint_from_arg : arg -> entrypoint
 
   val entrypoint_to_arg : entrypoint -> arg
+
+  val clst_contents_ticket_ty : (nat * bytes option) comparable_ty tzresult
+
+  val clst_ticket_ty : (ticket_with_token_id, Dependent_bool.no) ty tzresult
 
   val balance_view_ty : balance_view tzresult
 
@@ -125,6 +201,8 @@ module CLST_types : sig
   val get_allowance_view_ty : get_allowance_view tzresult
 
   val is_operator_view_ty : is_operator_view tzresult
+
+  val get_token_metadata_view_ty : get_token_metadata_view tzresult
 
   val transfer_event_type :
     ( address (* from_ *),
@@ -166,6 +244,10 @@ module CLST_types : sig
       bool (* is_operator *) )
     tup4
     ty_node
+    tzresult
+
+  val token_metadata_update_event_type :
+    (nat (* token_id *), token_info option (* new_metadata *)) pair ty_node
     tzresult
 end
 

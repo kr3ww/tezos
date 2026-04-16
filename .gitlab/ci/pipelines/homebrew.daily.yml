@@ -28,7 +28,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.build-homebrew-formula:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-homebrew:trixie-master-03271731
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-homebrew:trixie-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -55,7 +55,7 @@ oc.build-homebrew-formula:
     CARGO_NET_OFFLINE: "false"
 
 oc.create-homebrew-formula:
-  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-homebrew:trixie-master-03271731
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-homebrew:trixie-master-be43e621
   stage: build
   tags:
   - gcp
@@ -74,7 +74,7 @@ oc.create-homebrew-formula:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 oc.build-homebrew-formula-macosx:
-  image: macos-15-xcode-16
+  image: $MACOS_IMAGE
   stage: build
   tags:
   - $TAGS
@@ -97,3 +97,8 @@ oc.build-homebrew-formula-macosx:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
   variables:
     TAGS: saas-macos-large-m2pro
+  parallel:
+    matrix:
+    - MACOS_IMAGE:
+      - macos-15-xcode-16
+      - macos-26-xcode-26

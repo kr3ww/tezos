@@ -27,13 +27,14 @@ use tezos_ethereum::rlp_helpers::{
     decode_timestamp,
 };
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_core::MAX_INPUT_MESSAGE_SIZE;
 use tezos_smart_rollup_host::path::*;
 use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::{read_rlp, store_read_slice, store_rlp};
 use tezos_tezlink::block::TezBlock;
+use tezos_tezlink::protocol::{Protocol, INITIAL_PROTOCOL};
 
 pub const EVM_BLUEPRINTS: RefPath = RefPath::assert_from(b"/evm/blueprints");
 
@@ -48,6 +49,9 @@ const EVM_BLUEPRINT_GENERATION: RefPath = RefPath::assert_from(b"/generation");
 
 const EVM_CURRENT_BLOCK_HEADER: RefPath =
     RefPath::assert_from(b"/evm/current_block_header");
+
+const EVM_CURRENT_TEZ_BLOCK_HEADER: RefPath =
+    RefPath::assert_from(b"/evm/world_state/eth_accounts/tezos/current_chain_header");
 
 /// The store representation of a blueprint.
 /// It's designed to support storing sequencer blueprints,
@@ -132,6 +136,7 @@ pub struct BlockHeader<H> {
 #[derive(PartialEq, Debug, Clone)]
 pub struct TezBlockHeader {
     pub hash: H256,
+    pub next_protocol: Protocol,
 }
 
 #[derive(PartialEq, Debug, Clone)]
@@ -165,6 +170,7 @@ impl From<TezBlock> for BlockHeader<ChainHeader> {
             },
             chain_header: ChainHeader::Tez(TezBlockHeader {
                 hash: H256(*block.hash),
+                next_protocol: block.next_protocol,
             }),
         }
     }
@@ -212,8 +218,8 @@ fn blueprint_generation_path(
     concat(blueprint_path, &EVM_BLUEPRINT_GENERATION).map_err(StorageError::from)
 }
 
-fn read_current_generation_or_default<Host: Runtime>(
-    host: &Host,
+fn read_current_generation_or_default(
+    host: &impl StorageV1,
     default: U256,
 ) -> Result<U256, Error> {
     let path = blueprint_current_generation_path()?;
@@ -228,8 +234,8 @@ fn read_current_generation_or_default<Host: Runtime>(
     }
 }
 
-fn store_current_generation<Host: Runtime>(
-    host: &mut Host,
+fn store_current_generation(
+    host: &mut impl StorageV1,
     generation: U256,
 ) -> Result<(), Error> {
     let path = blueprint_current_generation_path()?;
@@ -238,7 +244,7 @@ fn store_current_generation<Host: Runtime>(
     host.store_write(&path, &buffer, 0).map_err(Error::from)
 }
 
-fn increment_current_generation<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+fn increment_current_generation(host: &mut impl StorageV1) -> Result<(), Error> {
     let current_generation = read_current_generation_or_default(host, U256::zero())?;
     let new_generation =
         current_generation
@@ -250,8 +256,8 @@ fn increment_current_generation<Host: Runtime>(host: &mut Host) -> Result<(), Er
     Ok(())
 }
 
-fn read_blueprint_generation_or_default<Host: Runtime>(
-    host: &Host,
+fn read_blueprint_generation_or_default(
+    host: &impl StorageV1,
     blueprint_path: &OwnedPath,
     default: U256,
 ) -> Result<U256, Error> {
@@ -267,8 +273,8 @@ fn read_blueprint_generation_or_default<Host: Runtime>(
     }
 }
 
-fn store_blueprint_generation<Host: Runtime>(
-    host: &mut Host,
+fn store_blueprint_generation(
+    host: &mut impl StorageV1,
     blueprint_path: &OwnedPath,
     generation: U256,
 ) -> Result<(), Error> {
@@ -278,8 +284,8 @@ fn store_blueprint_generation<Host: Runtime>(
     host.store_write(&path, &buffer, 0).map_err(Error::from)
 }
 
-fn read_blueprint_nb_chunks<Host: Runtime>(
-    host: &Host,
+fn read_blueprint_nb_chunks(
+    host: &impl StorageV1,
     blueprint_path: &OwnedPath,
 ) -> Result<u16, Error> {
     let path = blueprint_nb_chunks_path(blueprint_path)?;
@@ -288,20 +294,26 @@ fn read_blueprint_nb_chunks<Host: Runtime>(
     Ok(u16::from_le_bytes(buffer))
 }
 
-fn store_blueprint_nb_chunks<Host: Runtime>(
+fn store_blueprint_nb_chunks<Host>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
-) -> Result<(), Error> {
+) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     let path = blueprint_nb_chunks_path(blueprint_path)?;
     let bytes = nb_chunks.to_le_bytes();
     host.store_write(&path, &bytes, 0).map_err(Error::from)
 }
 
-pub fn store_sequencer_blueprint<Host: Runtime>(
+pub fn store_sequencer_blueprint<Host>(
     host: &mut Host,
     blueprint: UnsignedSequencerBlueprint,
-) -> Result<(), Error> {
+) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     let blueprint_path = blueprint_path(blueprint.number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, blueprint.nb_chunks)?;
     let current_generation = read_current_generation_or_default(host, U256::zero())?;
@@ -312,11 +324,14 @@ pub fn store_sequencer_blueprint<Host: Runtime>(
     store_rlp(&store_blueprint, host, &blueprint_chunk_path).map_err(Error::from)
 }
 
-pub fn store_inbox_blueprint_by_number<Host: Runtime>(
+pub fn store_inbox_blueprint_by_number<Host>(
     host: &mut Host,
     blueprint: Blueprint,
     number: U256,
-) -> Result<(), Error> {
+) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     let blueprint_path = blueprint_path(number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
     let current_generation = read_current_generation_or_default(host, U256::zero())?;
@@ -326,16 +341,22 @@ pub fn store_inbox_blueprint_by_number<Host: Runtime>(
     store_rlp(&store_blueprint, host, &chunk_path).map_err(Error::from)
 }
 
-pub fn store_inbox_blueprint<Host: Runtime>(
+pub fn store_inbox_blueprint<Host>(
     host: &mut Host,
     blueprint: Blueprint,
-) -> anyhow::Result<()> {
+) -> anyhow::Result<()>
+where
+    Host: StorageV1,
+{
     let number = read_next_blueprint_number(host)?;
     Ok(store_inbox_blueprint_by_number(host, blueprint, number)?)
 }
 
 #[inline(always)]
-pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Error> {
+pub fn read_next_blueprint_number<Host>(host: &Host) -> Result<U256, Error>
+where
+    Host: StorageV1,
+{
     match read_current_blueprint_header(host) {
         Ok(blueprint_header) => Ok(blueprint_header.number + 1),
         Err(Error::Storage(StorageError::Runtime(RuntimeError::PathNotFound))) => {
@@ -346,11 +367,14 @@ pub fn read_next_blueprint_number<Host: Runtime>(host: &Host) -> Result<U256, Er
 }
 
 // Used to store a blueprint made out of forced delayed transactions.
-pub fn store_forced_blueprint<Host: Runtime>(
+pub fn store_forced_blueprint<Host>(
     host: &mut Host,
     blueprint: Blueprint,
     number: U256,
-) -> Result<(), Error> {
+) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     let blueprint_path = blueprint_path(number)?;
     store_blueprint_nb_chunks(host, &blueprint_path, 1)?;
     let current_generation = read_current_generation_or_default(host, U256::zero())?;
@@ -393,18 +417,35 @@ impl Decodable for EVMBlockHeader {
 
 impl Encodable for TezBlockHeader {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        let Self { hash } = self;
-        stream.begin_list(1);
+        let Self {
+            hash,
+            next_protocol,
+        } = self;
+        stream.begin_list(2);
         stream.append(hash);
+        stream.append(next_protocol);
     }
 }
 
 impl Decodable for TezBlockHeader {
     fn decode(decoder: &rlp::Rlp) -> Result<Self, DecoderError> {
-        rlp_helpers::check_list(decoder, 1)?;
+        if !decoder.is_list() {
+            return Err(DecoderError::RlpExpectedToBeList);
+        }
+        let item_count = decoder.item_count()?;
         let mut it = decoder.iter();
         let hash = decode_field(&rlp_helpers::next(&mut it)?, "hash")?;
-        Ok(Self { hash })
+        let next_protocol: Protocol = match item_count {
+            // V0 format: only hash, default next_protocol to INITIAL_PROTOCOL
+            1 => INITIAL_PROTOCOL,
+            // V1 format: hash + next_protocol
+            2 => decode_field(&rlp_helpers::next(&mut it)?, "protocol")?,
+            _ => return Err(DecoderError::RlpIncorrectListLen),
+        };
+        Ok(Self {
+            hash,
+            next_protocol,
+        })
     }
 }
 
@@ -445,7 +486,7 @@ impl<H: Decodable> Decodable for BlockHeader<H> {
         rlp_helpers::check_list(&decoder, 1)?; // Nesting added for forward-compatibility with multichain
         let mut it = decoder.iter();
         let chain_header =
-            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "block_header")?;
+            rlp_helpers::decode_field(&rlp_helpers::next(&mut it)?, "chain_header")?;
         Ok(Self {
             blueprint_header: BlueprintHeader { number, timestamp },
             chain_header,
@@ -453,24 +494,48 @@ impl<H: Decodable> Decodable for BlockHeader<H> {
     }
 }
 
-pub fn store_current_block_header<Host: Runtime>(
+pub fn store_current_block_header<Host>(
     host: &mut Host,
     current_block_header: &BlockHeader<ChainHeader>,
-) -> Result<(), Error> {
+) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     store_rlp(current_block_header, host, &EVM_CURRENT_BLOCK_HEADER).map_err(Error::from)
 }
 
-pub fn read_current_block_header<Host: Runtime, H: Decodable>(
+pub fn read_current_block_header<Host, H: Decodable>(
     host: &Host,
-) -> Result<BlockHeader<H>, Error> {
+) -> Result<BlockHeader<H>, Error>
+where
+    Host: StorageV1,
+{
     Ok(read_rlp(host, &EVM_CURRENT_BLOCK_HEADER)?)
 }
 
-pub fn read_current_blueprint_header<Host: Runtime>(
-    host: &Host,
-) -> Result<BlueprintHeader, Error> {
+pub fn read_current_blueprint_header<Host>(host: &Host) -> Result<BlueprintHeader, Error>
+where
+    Host: StorageV1,
+{
     let block_header = read_current_block_header::<_, rlp_helpers::IgnoredField>(host)?;
     Ok(block_header.blueprint_header)
+}
+
+pub fn store_current_tez_block_header<Host>(
+    host: &mut Host,
+    header: &TezBlockHeader,
+) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
+    store_rlp(header, host, &EVM_CURRENT_TEZ_BLOCK_HEADER).map_err(Error::from)
+}
+
+pub fn read_current_tez_block_header<Host>(host: &Host) -> Result<TezBlockHeader, Error>
+where
+    Host: StorageV1,
+{
+    Ok(read_rlp(host, &EVM_CURRENT_TEZ_BLOCK_HEADER)?)
 }
 
 /// For the tick model we only accept blueprints where cumulative size of chunks
@@ -508,12 +573,16 @@ pub enum DelayedTransactionFetchingResult<Tx> {
     DelayedHashMissing(delayed_inbox::Hash),
 }
 
-pub fn fetch_hashes_from_delayed_inbox<Host: Runtime>(
+pub fn fetch_hashes_from_delayed_inbox<Host>(
     host: &mut Host,
     delayed_hashes: Vec<delayed_inbox::Hash>,
     delayed_inbox: &mut DelayedInbox,
     current_blueprint_size: usize,
-) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)> {
+    block_number: U256,
+) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
+where
+    Host: StorageV1,
+{
     let mut delayed_txs = vec![];
     let mut total_size = current_blueprint_size;
     let experimental_features = ExperimentalFeatures::read_from_storage(host);
@@ -522,10 +591,8 @@ pub fn fetch_hashes_from_delayed_inbox<Host: Runtime>(
         match tx {
             Some(tx) => {
                 if let TransactionContent::TezosDelayed(_) = &tx.0.content {
-                    if !experimental_features.is_tezos_runtime_enabled() {
-                        log!(
-                            host,
-                            Error,
+                    if !experimental_features.is_tezos_runtime_enabled(block_number) {
+                        log!(Error,
                             "TezosDelayed transaction found in delayed inbox while Tezos runtime is disabled. Skipping."
                         );
                         continue;
@@ -563,31 +630,35 @@ pub fn fetch_hashes_from_delayed_inbox<Host: Runtime>(
 }
 
 fn transactions_from_bytes<ChainConfig: ChainConfigTrait>(
-    host: &mut impl Runtime,
     transactions: Vec<Vec<u8>>,
     blueprint_version: u8,
 ) -> anyhow::Result<Vec<TezosXTransaction>> {
     let mut result = vec![];
     for tx_common in transactions.iter() {
         let transaction =
-            ChainConfig::transaction_from_bytes(host, tx_common, blueprint_version)?;
+            ChainConfig::transaction_from_bytes(tx_common, blueprint_version)?;
         result.push(transaction)
     }
     Ok(result)
 }
 
-pub fn fetch_delayed_txs<Host: Runtime, ChainConfig: ChainConfigTrait>(
+pub fn fetch_delayed_txs<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     blueprint_with_hashes: BlueprintWithDelayedHashes,
     delayed_inbox: &mut DelayedInbox,
     current_blueprint_size: usize,
-) -> anyhow::Result<(BlueprintValidity, usize)> {
+    block_number: U256,
+) -> anyhow::Result<(BlueprintValidity, usize)>
+where
+    Host: StorageV1,
+{
     let (mut delayed_txs, total_size) =
         match ChainConfig::fetch_hashes_from_delayed_inbox(
             host,
             blueprint_with_hashes.delayed_hashes,
             delayed_inbox,
             current_blueprint_size,
+            block_number,
         )? {
             (DelayedTransactionFetchingResult::Ok(delayed_txs), total_size) => {
                 (delayed_txs, total_size)
@@ -601,7 +672,6 @@ pub fn fetch_delayed_txs<Host: Runtime, ChainConfig: ChainConfigTrait>(
         };
 
     let transactions_with_hashes = transactions_from_bytes::<ChainConfig>(
-        host,
         blueprint_with_hashes.transactions,
         blueprint_with_hashes.version,
     )?;
@@ -624,7 +694,7 @@ pub fn fetch_delayed_txs<Host: Runtime, ChainConfig: ChainConfigTrait>(
 pub const DEFAULT_MAX_BLUEPRINT_LOOKAHEAD_IN_SECONDS: i64 = 300i64;
 
 #[allow(clippy::too_many_arguments)]
-fn parse_and_validate_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
+fn parse_and_validate_blueprint<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     bytes: &[u8],
     delayed_inbox: &mut DelayedInbox,
@@ -633,7 +703,11 @@ fn parse_and_validate_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
     max_blueprint_lookahead_in_seconds: i64,
     parent_chain_header: &ChainConfig::ChainHeader,
     head_timestamp: Timestamp,
-) -> anyhow::Result<(BlueprintValidity, usize)> {
+    block_number: U256,
+) -> anyhow::Result<(BlueprintValidity, usize)>
+where
+    Host: StorageV1,
+{
     // Decode
     match rlp::decode::<BlueprintWithDelayedHashes>(bytes) {
         Err(e) => Ok((BlueprintValidity::DecoderError(e), bytes.len())),
@@ -674,7 +748,6 @@ fn parse_and_validate_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 // so it must not fails on this.
                 if !evm_node_flag && blueprint_with_hashes.timestamp > accepted_bound {
                     log!(
-                        host,
                         Debug,
                         "Accepted bound is {}, Blueprint.timestamp is {}",
                         accepted_bound,
@@ -690,18 +763,21 @@ fn parse_and_validate_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
                 blueprint_with_hashes,
                 delayed_inbox,
                 current_blueprint_size,
+                block_number,
             )
         }
     }
 }
 
-fn invalidate_blueprint<Host: Runtime>(
+fn invalidate_blueprint<Host>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     error: &BlueprintValidity,
-) -> Result<(), Error> {
+) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     log!(
-        host,
         Info,
         "Deleting invalid blueprint at path {}, error: {:?}",
         blueprint_path,
@@ -711,14 +787,18 @@ fn invalidate_blueprint<Host: Runtime>(
     delete_blueprint(host, blueprint_path)
 }
 
-fn read_all_chunks_and_validate<Host: Runtime, ChainConfig: ChainConfigTrait>(
+fn read_all_chunks_and_validate<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
     nb_chunks: u16,
     config: &mut Configuration,
     previous_chain_header: &ChainConfig::ChainHeader,
     previous_timestamp: Timestamp,
-) -> anyhow::Result<(Option<Blueprint>, usize)> {
+    block_number: U256,
+) -> anyhow::Result<(Option<Blueprint>, usize)>
+where
+    Host: StorageV1,
+{
     let mut chunks = vec![];
     let mut size = 0;
     if nb_chunks > MAXIMUM_NUMBER_OF_CHUNKS {
@@ -768,12 +848,12 @@ fn read_all_chunks_and_validate<Host: Runtime, ChainConfig: ChainConfigTrait>(
                     *max_blueprint_lookahead_in_seconds,
                     previous_chain_header,
                     previous_timestamp,
+                    block_number,
                 )?;
             if let (BlueprintValidity::Valid(blueprint), size_with_delayed_transactions) =
                 validity
             {
                 log!(
-                    host,
                     Benchmarking,
                     "Number of transactions in blueprint: {}",
                     blueprint.transactions.len()
@@ -787,13 +867,16 @@ fn read_all_chunks_and_validate<Host: Runtime, ChainConfig: ChainConfigTrait>(
     }
 }
 
-pub fn read_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
+pub fn read_blueprint<Host, ChainConfig: ChainConfigTrait>(
     host: &mut Host,
     config: &mut Configuration,
     number: U256,
     previous_timestamp: Timestamp,
     previous_chain_header: &ChainConfig::ChainHeader,
-) -> anyhow::Result<(Option<Blueprint>, usize)> {
+) -> anyhow::Result<(Option<Blueprint>, usize)>
+where
+    Host: StorageV1,
+{
     let blueprint_path = blueprint_path(number)?;
     let exists = blueprint_exists(host, &blueprint_path)?;
     if exists {
@@ -810,12 +893,7 @@ pub fn read_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
             )?;
             return Ok((None, 0));
         }
-        log!(
-            host,
-            Benchmarking,
-            "Number of chunks in blueprint: {}",
-            nb_chunks
-        );
+        log!(Benchmarking, "Number of chunks in blueprint: {}", nb_chunks);
         // All chunks are available
         let (blueprint, size) = read_all_chunks_and_validate::<_, ChainConfig>(
             host,
@@ -824,25 +902,24 @@ pub fn read_blueprint<Host: Runtime, ChainConfig: ChainConfigTrait>(
             config,
             previous_chain_header,
             previous_timestamp,
+            number,
         )?;
         Ok((blueprint, size))
     } else {
-        log!(host, Benchmarking, "Number of chunks in blueprint: {}", 0);
-        log!(
-            host,
-            Benchmarking,
-            "Number of transactions in blueprint: {}",
-            0
-        );
+        log!(Benchmarking, "Number of chunks in blueprint: {}", 0);
+        log!(Benchmarking, "Number of transactions in blueprint: {}", 0);
         Ok((None, 0))
     }
 }
 
 #[cfg(test)]
-pub fn read_next_blueprint<Host: Runtime>(
+pub fn read_next_blueprint<Host>(
     host: &mut Host,
     config: &mut Configuration,
-) -> anyhow::Result<(Option<Blueprint>, usize)> {
+) -> anyhow::Result<(Option<Blueprint>, usize)>
+where
+    Host: StorageV1,
+{
     let (number, previous_timestamp, block_header) =
         match read_current_block_header::<_, EVMBlockHeader>(host) {
             Ok(BlockHeader {
@@ -868,15 +945,21 @@ pub fn read_next_blueprint<Host: Runtime>(
     )
 }
 
-pub fn drop_blueprint<Host: Runtime>(host: &mut Host, number: U256) -> Result<(), Error> {
+pub fn drop_blueprint<Host>(host: &mut Host, number: U256) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     let path = blueprint_path(number)?;
     delete_blueprint(host, &path)
 }
 
-pub fn delete_blueprint<Host: Runtime>(
+pub fn delete_blueprint<Host>(
     host: &mut Host,
     blueprint_path: &OwnedPath,
-) -> Result<(), Error> {
+) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     let exists = blueprint_exists(host, blueprint_path)?;
     if !exists {
         return Ok(());
@@ -891,16 +974,22 @@ pub fn delete_blueprint<Host: Runtime>(
     Ok(())
 }
 
-pub fn blueprint_exists<Host: Runtime>(
+pub fn blueprint_exists<Host>(
     host: &Host,
     blueprint_path: &OwnedPath,
-) -> Result<bool, Error> {
+) -> Result<bool, Error>
+where
+    Host: StorageV1,
+{
     host.store_has(&blueprint_nb_chunks_path(blueprint_path)?)
         .map_err(Error::from)
         .map(|exists| exists.is_some())
 }
 
-pub fn clear_all_blueprints<Host: Runtime>(host: &mut Host) -> Result<(), Error> {
+pub fn clear_all_blueprints<Host>(host: &mut Host) -> Result<(), Error>
+where
+    Host: StorageV1,
+{
     increment_current_generation(host)?;
     Ok(())
 }
@@ -923,6 +1012,7 @@ mod tests {
     use tezos_ethereum::transaction::TRANSACTION_HASH_SIZE;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_encoding::public_key::PublicKey;
+    use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
 
     fn test_invalid_sequencer_blueprint_is_removed(enable_dal: bool) {
         let mut host = MockKernelHost::default();
@@ -1001,6 +1091,7 @@ mod tests {
                 transactions_root: vec![0; 32],
             },
             Timestamp::from(0),
+            U256::zero(),
         )
         .expect("Should be able to parse blueprint");
         assert_eq!(
@@ -1068,6 +1159,7 @@ mod tests {
                 transactions_root: vec![0; 32],
             },
             Timestamp::from(0),
+            U256::zero(),
         )
         .expect("Should be able to parse blueprint");
         assert_eq!(validity.0, BlueprintValidity::InvalidParentHash);
@@ -1139,6 +1231,7 @@ mod tests {
         };
         let tez_block_header = TezBlockHeader {
             hash: H256(*TezBlock::genesis_block_hash()),
+            next_protocol: TARGET_TEZOS_PROTOCOL,
         };
         let block_header = BlockHeader {
             blueprint_header,

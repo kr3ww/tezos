@@ -16,7 +16,6 @@ use tezos_smart_rollup_host::path::OwnedPath;
 #[cfg(feature = "debug")]
 use tezos_smart_rollup_debug::debug_msg;
 
-use tezos_smart_rollup_host::debug::HostDebug;
 use tezos_smart_rollup_host::reveal::HostReveal;
 use tezos_smart_rollup_host::storage::StorageV1;
 
@@ -29,7 +28,7 @@ pub(crate) fn store_dal_slot<Host>(
     slot_index: u8,
     path_to_store: OwnedPath,
 ) where
-    Host: StorageV1 + HostReveal + HostDebug,
+    Host: StorageV1 + HostReveal,
 {
     let mut buffer = vec![0u8; page_size];
     for page_index in 0..(num_pages as i16) {
@@ -37,7 +36,7 @@ pub(crate) fn store_dal_slot<Host>(
         match result {
             Ok(size) => {
                 #[cfg(feature = "debug")]
-                debug_msg!(host, "Revealed dal page with size {size}\n");
+                debug_msg!("Revealed dal page with size {size}\n");
                 if size == 0 {
                     return;
                 }
@@ -47,7 +46,7 @@ pub(crate) fn store_dal_slot<Host>(
             }
             Err(_e) => {
                 #[cfg(feature = "debug")]
-                debug_msg!(host, "Failed to reveal dal page. Error: {:?}", _e);
+                debug_msg!("Failed to reveal dal page. Error: {:?}", _e);
                 // Stop fetching pages on error
                 return;
             }

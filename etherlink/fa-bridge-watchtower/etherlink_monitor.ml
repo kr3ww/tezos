@@ -63,9 +63,6 @@ end
 module Tx_queue = struct
   include Tx_queue
 
-  let start, Services_backend_sig.Evm_tx_container tx_container =
-    tx_container ~chain_family:EVM
-
   let ( let**? ) v f =
     let open Lwt_result_syntax in
     match v with Ok v -> f v | Error err -> return (Error err)
@@ -73,12 +70,13 @@ module Tx_queue = struct
   (* as found in etherlink/bin_floodgate/tx_queue.ml *)
   let transfer ctx ?to_ ?(value = Z.zero) ~data () =
     let open Lwt_result_syntax in
-    let (module Tx_container) = tx_container in
     let (Ethereum_types.Qty nonce as qnonce) = ctx.nonce in
     let txn = Craft.transfer ctx ~nonce ?to_ ~value ~data () in
     let tx_raw = Ethereum_types.hex_to_bytes txn in
     let*? tx_object = Transaction_object.decode tx_raw in
-    let+ res = Tx_container.add tx_object ~raw_tx:txn ~next_nonce:qnonce in
+    let+ res =
+      add (Tx_queue_types.Evm tx_object) ~raw_tx:txn ~next_nonce:qnonce
+    in
     match res with
     | Ok _hash ->
         ctx.nonce <- Ethereum_types.Qty.next ctx.nonce ;
@@ -557,11 +555,13 @@ module Deposit = struct
       kecack_topic "QueuedDeposit(uint256,uint256,address,uint256,uint256)"
   end
 
-  let filter ~addresses whitelist =
+  let fa_filter whitelist =
     mk_filter
-      addresses
-      [Dionysus.fa_topic; Farfadet.fa_topic; FarfadetR2.xtz_topic]
+      [Address.fa_bridge]
+      [Dionysus.fa_topic; Farfadet.fa_topic]
       whitelist
+
+  let xtz_filter = mk_filter [Address.xtz_bridge] [FarfadetR2.xtz_topic] None
 
   let whitelist_filter whitelist topics =
     let open Result_syntax in
@@ -793,44 +793,52 @@ let lwt_stream_iter_es_with_timeout ~timeout f stream =
     @param ctx Context with websocket client
     @param block Block number in which to look for log events
 *)
+let query_logs ctx ~block filter =
+  Websocket_client.send_jsonrpc
+    ?timeout:ctx.rpc_timeout
+    ctx.ws_client
+    (Call
+       ( (module Rpc_encodings.Get_logs),
+         Ethereum_types.Filter.
+           {
+             from_block = Some (Number block);
+             to_block = Some (Number block);
+             address = Some (Vec filter.Filter_helpers.address);
+             topics = Some filter.Filter_helpers.topics;
+             block_hash = None;
+           } ))
+
 let rec get_logs ?(n = 1) ctx ~block =
   let open Lwt_result_syntax in
-  (* Query logs for the specified block range *)
-  let filter =
-    Deposit.filter ~addresses:Address.bridge_addresses ctx.whitelist
-  in
-  let*! logs =
-    Websocket_client.send_jsonrpc
-      ?timeout:ctx.rpc_timeout
-      ctx.ws_client
-      (Call
-         ( (module Rpc_encodings.Get_logs),
-           Ethereum_types.Filter.
-             {
-               from_block = Some (Number block);
-               to_block = Some (Number block);
-               address = Some (Vec Address.bridge_addresses);
-               topics = Some filter.topics;
-               block_hash = None;
-             } ))
-  in
-  match logs with
-  | Ok logs ->
-      (* Process each log in the range *)
+  let fa_filter = Deposit.fa_filter ctx.whitelist in
+  let xtz_filter = Deposit.xtz_filter in
+  let*! fa_logs = query_logs ctx ~block fa_filter in
+  let*! xtz_logs = query_logs ctx ~block xtz_filter in
+  (* Regarding the following pattern matching, we do not
+     handle each logs seperatly on purpose because if one
+     fails we will crash anyway. *)
+  match (fa_logs, xtz_logs) with
+  | Ok fa, Ok xtz ->
+      let logs = fa @ xtz in
       List.iter_es
         (fun log -> handle_one_log ctx (Ethereum_types.decode_pre log))
         logs
-  | Error (Filter_helpers.Too_many_logs {limit} :: _ as e) ->
+  | Error (Filter_helpers.Too_many_logs {limit} :: _ as e), _
+  | _, Error (Filter_helpers.Too_many_logs {limit} :: _ as e) ->
       (* If we're querying a single block and it has too many logs, this is a
          fatal error - the node's max_nb_logs config needs to be increased *)
       fail (TzTrace.cons (Too_many_deposits_in_one_block {block; limit}) e)
-  | Error _ when n < 10 ->
+  | (Error _, _ | _, Error _) when n < 10 ->
       (* It's possible for the `getLogs` request to fail if the receipt has not
          been stored yet. We retry at most 10 times to allow for the node to
          compute it. *)
+      (* TODO: the retry logic should ideally live inside [query_logs] so that
+         each RPC call is retried independently rather than retrying both queries
+         when only one fails. *)
       let*! () = Lwt_unix.sleep (0.1 *. float n) in
       get_logs ~n:(n + 1) ctx ~block
-  | Error e -> fail e
+  | Error e1, Error e2 -> fail (TzTrace.conp e1 e2)
+  | Error e, _ | _, Error e -> fail e
 
 let claim_fa_selector =
   (Efunc_core.Evm.method_id ~name:"claim" [`uint 256] :> string)
@@ -901,9 +909,8 @@ let handle_confirmed_txs {db; ws_client; rpc_timeout; _} number =
                  (nonce, exec.transactionHash, exec.blockNumber)
              in
              let* () = Db.Deposits.set_claimed db nonce exec in
-             let (module Tx_container) = Tx_queue.tx_container in
              let* () =
-               Tx_container.confirm_transactions
+               Tx_queue.confirm_transactions
                  ~clear_pending_queue_after:false
                  ~confirmed_txs:(Seq.cons tx_hash Seq.empty)
              in
@@ -937,8 +944,7 @@ let claim_deposits ctx =
       in
       ctx.nonce <- nonce ;
       (* Clear queue because we reinject all missing claims. *)
-      let (module Tx_container) = Tx_queue.tx_container in
-      let* () = Tx_container.clear () in
+      let* () = Tx_queue.clear () in
       let handle_deposits deposit =
         let is_native = Db.(deposit.token = XTZ) in
         let deposit_id_qty = deposit.nonce in
@@ -1120,7 +1126,7 @@ let start db ~config ~notify_ws_change ~first_block =
   let open Lwt_result_syntax in
   let evm_node_endpoint = config.Config.evm_node_endpoint in
   let tx_queue_endpoint =
-    ref (Services_backend_sig.Rpc (rpc_uri evm_node_endpoint))
+    ref (Tx_queue_types.Rpc (rpc_uri evm_node_endpoint))
   in
   let connected_once = ref false in
   let run () =
@@ -1135,7 +1141,7 @@ let start db ~config ~notify_ws_change ~first_block =
     in
     let* () = Websocket_client.connect ws_client in
     connected_once := true ;
-    tx_queue_endpoint := Services_backend_sig.Websocket ws_client ;
+    tx_queue_endpoint := Tx_queue_types.Websocket ws_client ;
     notify_ws_change ws_client ;
     let* () = init_db_pointers db ws_client config.rpc_timeout ~first_block in
     let* chain_id = get_chain_id ?timeout:config.rpc_timeout ws_client in
@@ -1180,15 +1186,14 @@ let start db ~config ~notify_ws_change ~first_block =
     loop ()
   in
   let rec tx_queue_beacon () =
-    let open Lwt_syntax in
-    let (module Tx_container) = Tx_queue.tx_container in
-    let* res =
+    let*! res =
       protect @@ fun () ->
-      Tx_container.tx_queue_tick ~evm_node_endpoint:!tx_queue_endpoint
+      let* () = Tx_queue.tx_queue_tick ~evm_node_endpoint:!tx_queue_endpoint in
+      Tx_queue.drop_stale_transactions ()
     in
-    let* () =
+    let*! () =
       match res with
-      | Ok () -> return_unit
+      | Ok () -> Lwt.return_unit
       | Error e ->
           Format.kasprintf Event.(emit tx_queue_error) "%a" pp_print_trace e
     in

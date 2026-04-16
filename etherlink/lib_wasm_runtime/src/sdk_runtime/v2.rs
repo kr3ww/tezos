@@ -11,7 +11,7 @@ use crate::{
 use log::trace;
 use runtime_farfadet::internal_runtime::InternalRuntime as FarfadetInternalRuntime;
 use runtime_farfadet_r1::internal_runtime::InternalRuntime as FarfadetR1InternalRuntime;
-use runtime_farfadet_r2::internal_runtime::InternalRuntime as FarfadetR2InternalRuntime;
+use runtime_farfadet_r2_su::internal_runtime::InternalRuntime as FarfadetR2InternalRuntime;
 use tezos_smart_rollup_core_v2::MAX_FILE_CHUNK_SIZE;
 use tezos_smart_rollup_host_v2::{
     dal_parameters::RollupDalParameters,

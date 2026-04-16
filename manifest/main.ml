@@ -32,12 +32,10 @@ module Internals = Internals
 module Data_encoding = Product_data_encoding
 module Octez = Product_octez
 open Octez
-module Client_libs = Product_client_libs
 module Tooling = Product_tooling
 module Etherlink = Product_etherlink
 module CIAO = Product_ciao
 module Teztale = Product_teztale
-module Tezindex = Product_tezindex
 module Tobi = Product_tobi
 module Tezt_cloud_tests = Product_tezt_cloud_tests
 
@@ -250,7 +248,10 @@ let () =
     | Frozen | Overridden ->
         (* Protocol 000 is always needed,
            if only to be able to bootstrap Mainnet. *)
+        (* Seoul (023) test_helpers is kept for Etherlink's tezlink.
+           Remove this exception when Etherlink migrates to TALLiN. *)
         Octez.Protocol.number protocol <> V 000
+        && Octez.Protocol.number protocol <> V 023
     | Not_mainnet ->
         (* Demo protocols are useful for tests,
            and slim mode is intended for developers

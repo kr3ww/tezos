@@ -7,19 +7,6 @@
 
 exception Invalid_block_structure of string
 
-module type READER = sig
-  type state
-
-  val get_state :
-    ?block:Ethereum_types.Block_parameter.extended ->
-    unit ->
-    state tzresult Lwt.t
-
-  val read : state -> Durable_storage_path.path -> bytes option tzresult Lwt.t
-
-  val subkeys : state -> Durable_storage_path.path -> string list tzresult Lwt.t
-end
-
 let inspect_durable_and_decode_opt read path decode =
   let open Lwt_result_syntax in
   let* bytes = read path in
@@ -44,6 +31,12 @@ let chain_id read =
     read
     Durable_storage_path.chain_id
     L2_types.Chain_id.decode_le
+
+let michelson_runtime_chain_id read =
+  inspect_durable_and_decode
+    read
+    Durable_storage_path.michelson_runtime_chain_id
+    L2_types.Chain_id.decode_be
 
 let l2_minimum_base_fee_per_gas read chain_id =
   inspect_durable_and_decode
@@ -76,18 +69,39 @@ let world_state read chain_id =
     (Durable_storage_path.Chain_configuration.world_state chain_id)
     Bytes.to_string
 
-let sequencer read =
-  inspect_durable_and_decode
-    read
-    Durable_storage_path.sequencer_key
-    (fun bytes -> Signature.Public_key.of_b58check_exn (String.of_bytes bytes))
-
 let storage_version read =
-  inspect_durable_and_decode_default
-    ~default:0
-    read
-    Durable_storage_path.storage_version
-    (fun bytes -> Helpers.decode_z_le bytes |> Z.to_int)
+  let open Lwt_result_syntax in
+  let decode bytes = Helpers.decode_z_le bytes |> Z.to_int in
+  (* Try new /base/ path first, fall back to legacy /evm/ path. *)
+  let* v =
+    inspect_durable_and_decode_opt
+      read
+      Durable_storage_path.storage_version_base
+      decode
+  in
+  match v with
+  | Some v -> return v
+  | None ->
+      inspect_durable_and_decode_default
+        ~default:0
+        read
+        Durable_storage_path.storage_version_legacy
+        decode
+
+let sequencer =
+  let read_storage_version = storage_version in
+  fun ?storage_version read ->
+    let open Lwt_result_syntax in
+    let* sequencer_path =
+      let* storage_version =
+        match storage_version with
+        | Some storage_version -> return storage_version
+        | None -> read_storage_version read
+      in
+      return (Durable_storage_path.sequencer_key ~storage_version)
+    in
+    inspect_durable_and_decode read sequencer_path (fun bytes ->
+        Signature.Public_key.of_b58check_exn (String.of_bytes bytes))
 
 let kernel_version read =
   inspect_durable_and_decode
@@ -129,69 +143,16 @@ let list_runtimes read =
   in
   List.filter_map_ep check_runtime Tezosx.known_runtimes
 
-module Make (Reader : READER) = struct
-  let read_with_state ?block () =
-    let open Lwt_result_syntax in
-    let* state = Reader.get_state ?block () in
-    return (Reader.read state)
+let michelson_runtime_sunrise_level read =
+  let open Lwt_result_syntax in
+  let* bytes_opt = read Durable_storage_path.michelson_runtime_sunrise_level in
+  match bytes_opt with
+  | None -> return_none
+  | Some bytes ->
+      return_some (Ethereum_types.Qty (Bytes.to_string bytes |> Z.of_bits))
 
-  let chain_id () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    chain_id read
-
-  let is_multichain_enabled () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    is_multichain_enabled read
-
-  let l2_minimum_base_fee_per_gas chain_id =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    l2_minimum_base_fee_per_gas read chain_id
-
-  let l2_da_fee_per_byte chain_id =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    l2_da_fee_per_byte read chain_id
-
-  let l2_maximum_gas_per_transaction chain_id =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    l2_maximum_gas_per_transaction read chain_id
-
-  let chain_family chain_id =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    chain_family read chain_id
-
-  let world_state chain_id =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    world_state read chain_id
-
-  let storage_version () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    storage_version read
-
-  let kernel_version () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    kernel_version read
-
-  let kernel_root_hash () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    kernel_root_hash read
-
-  let current_block_number ~root =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    block_number ~root read Durable_storage_path.Block.Current
-
-  let list_runtimes () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    list_runtimes read
-end
+let michelson_runtime_activation_level read =
+  inspect_durable_and_decode_opt
+    read
+    Durable_storage_path.michelson_runtime_sunrise_level
+    (fun bytes -> Helpers.decode_z_le bytes |> Z.to_int64)

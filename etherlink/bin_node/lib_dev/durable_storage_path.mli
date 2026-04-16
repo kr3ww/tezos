@@ -19,16 +19,22 @@ val etherlink_root : path
 val etherlink_safe_root : path
 
 (** TezosX: root for Tezos blocks stored under the EVM world state
-    ([/evm/world_state/tezlink]). *)
+    ([/evm/world_state/eth_accounts/tezos]). *)
 val tezosx_tezos_blocks_root : path
 
 val root_of_chain_family : _ L2_types.chain_family -> path
 
 val reboot_counter : string
 
-val evm_node_flag : path
+module BASE : sig
+  val make : string -> path
+end
+
+val evm_node_flag : storage_version:int -> path
 
 val chain_id : path
+
+val michelson_runtime_chain_id : path
 
 val minimum_base_fee_per_gas : path
 
@@ -36,34 +42,60 @@ val backlog : path
 
 val da_fee_per_byte : path
 
+val michelson_to_evm_gas_multiplier : path
+
 val kernel_version : path
 
 val kernel_verbosity : path
 
-val storage_version : path
+val storage_version_base : path
+
+val storage_version_legacy : path
 
 val kernel_root_hash : path
 
 val kernel_upgrade : path
 
-val sequencer_upgrade : path
+val sequencer_upgrade : storage_version:int -> path
 
 val delayed_inbox : path
 
 val sequencer_pool_address : path
 
-val sequencer_key : path
+val sequencer_key_legacy : path
+
+val sequencer_key_world_state : path
+
+val sequencer_key : storage_version:int -> path
 
 val maximum_gas_per_transaction : path
 
+val michelson_runtime_sunrise_level : path
+
 (** Kernel communication canal for individual transaction execution (instant confirmations) *)
 module Single_tx : sig
-  val input_tx : path
+  val input_tx : storage_version:int -> path
 end
+
+(** Kernel communication canal for Tezos X operation simulation *)
+module Tezosx_simulation : sig
+  val input : path
+
+  val result : path
+end
+
+(** Kernel communication channel for Tezos X Michelson entrypoints query *)
+module Tezosx_entrypoints : sig
+  val input : path
+
+  val result : path
+end
+
+val delayed_input : storage_version:int -> path
 
 (** Kernel communication canal for block assembling (instant confirmations) *)
 module Assemble_block : sig
-  val input : path
+  val input : storage_version:int -> path
 end
 
 (** Paths related to accounts. *)

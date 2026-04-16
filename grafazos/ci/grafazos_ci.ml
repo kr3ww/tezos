@@ -16,7 +16,7 @@ let job_build =
   CI.job
     "build"
     ~__POS__
-    ~image:Tezos_ci.Images.jsonnet
+    ~image:Tezos_ci.Images.Base_images.debian_jsonnet_trixie
     ~stage
     ~description:"Build the Grafazos dashboards."
     ~artifacts:
@@ -38,7 +38,7 @@ let job_gitlab_release =
   CI.job
     "gitlab_release"
     ~__POS__
-    ~image:Tezos_ci.Images.ci_release
+    ~image:Tezos_ci.Images.Base_images.ci_release
     ~stage:Publish
     ~description:"Create a GitLab release for Grafazos."
     ~needs:[(Artifacts, job_build Build)]
@@ -84,29 +84,34 @@ let job_release_page =
     ["eval $(opam env)"; "./grafazos/scripts/releases/publish_release_page.sh"]
 
 let register () =
-  CI.register_merge_request_jobs [(Auto, job_build Test)] ;
+  Cacio.register_merge_request_jobs [(Auto, job_build Test)] ;
   CI.register_scheduled_pipeline
     "daily"
     ~description:"Daily tests to run for Grafazos."
     [(Auto, job_build Test)] ;
-  CI.register_global_release_jobs
+  Cacio.register_release_jobs
     [(Manual, job_release_page `real `build_dependencies)] ;
-  CI.register_global_test_release_jobs
+  Cacio.register_test_release_jobs
     [(Manual, job_release_page `test `build_dependencies)] ;
-  CI.register_global_scheduled_test_release_jobs
+  Cacio.register_jobs Non_release_tag [(Auto, job_build Build)] ;
+  Cacio.register_jobs Non_release_tag_test [(Auto, job_build Build)] ;
+  Cacio.register_jobs
+    Scheduled_test_release
     [
       (* Explicitly include the build job so that it has trigger [Auto]. *)
       (Auto, job_build Build);
       (Manual, job_release_page `test `build_dependencies);
     ] ;
-  CI.register_global_publish_release_page_jobs
+  Cacio.register_jobs
+    Publish_release_page
     [
       ( Manual,
         (* [no_build_dependencies] because we don't want the build job to run
            as their artifacts are not needed to update the release page. *)
         job_release_page `real `no_build_dependencies );
     ] ;
-  CI.register_global_test_publish_release_page_jobs
+  Cacio.register_jobs
+    Test_publish_release_page
     [
       ( Manual,
         (* [no_build_dependencies] because we don't want the build job to run

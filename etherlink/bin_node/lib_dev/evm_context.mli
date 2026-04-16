@@ -10,6 +10,12 @@ type init_status = Loaded | Created
 
 type snapshot_source = Url_legacy of string
 
+type signer_source = Sequencer | Sandbox
+
+type sequencer_key_source =
+  | Local of signer_source * Signer.map
+  | RPC_fetch of {evm_node_endpoint : Uri.t; timeout : float; keep_alive : bool}
+
 type head = {
   current_block_hash : Ethereum_types.block_hash;
   finalized_number : Ethereum_types.quantity;
@@ -47,9 +53,8 @@ val start :
   ?kernel_path:Pvm_types.kernel ->
   ?smart_rollup_address:string ->
   store_perm:Sqlite.perm ->
-  ?signer:Signer.map ->
+  ?sequencer_key_source:sequencer_key_source ->
   ?snapshot_source:snapshot_source ->
-  tx_container:_ Services_backend_sig.tx_container ->
   unit ->
   (init_status * Address.t) tzresult Lwt.t
 
@@ -62,7 +67,6 @@ val init_from_rollup_node :
   configuration:Configuration.t ->
   omit_delayed_tx_events:bool ->
   rollup_node_data_dir:string ->
-  tx_container:_ Services_backend_sig.tx_container ->
   unit ->
   unit tzresult Lwt.t
 
@@ -160,14 +164,6 @@ val provision_balance :
   Ethereum_types.quantity ->
   unit tzresult Lwt.t
 
-(** [patch_sequencer_key public_key] modifies the in memory state of the
-    EVM node to replace the sequencer key with [public_key]. It does not
-    modify the current head.  *)
-val patch_sequencer_key :
-  ?block_number:Ethereum_types.quantity ->
-  Signature.public_key ->
-  unit tzresult Lwt.t
-
 (** [patch_state ~key ~value ()] writes [value] at [key]. *)
 val patch_state :
   ?block_number:Ethereum_types.quantity ->
@@ -195,14 +191,14 @@ val next_block_info :
 
 (** [execute_single_transaction transaction hash] executes
     a single Ethereum transaction within the current future block state.
-    Returns the execution outcome as [Transaction_receipt.t].
+    Returns the execution outcome as [Evm_state.single_tx_receipt].
     Returns [None] if instant confirmation is disabled.
     Returns an error if called while awaiting block info, as this indicates
     a bug in the caller. *)
 val execute_single_transaction :
   Broadcast.transaction ->
   Ethereum_types.hash ->
-  (Transaction_receipt.t option, tztrace) result Lwt.t
+  (L2_types.single_tx_receipt option, tztrace) result Lwt.t
 
 (** Watcher that gets notified each time a new block is produced. *)
 val head_watcher :

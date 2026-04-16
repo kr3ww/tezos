@@ -141,7 +141,7 @@ your user account::
 
 .. note::
 
-   It is possible to also register a :ref:`consensus key <consensus_key_details>` and/or a :ref:`companion key <companion_key>` at this step.
+   It is possible to also register a :ref:`consensus key <consensus_key_details>` and/or a :ref:`companion key <companion_key>` at this step. A consensus key is recommended for keeping your manager key offline. See :doc:`../user/key-management` for details on when you need each key and a complete setup example.
 
 You also need to stake some tez, at least ``MINIMAL_FROZEN_STAKE`` (see :ref:`ps_constants`), and to have at least ``MINIMAL_STAKE = 6000`` :ref:`baking power <minimal_baking_power>`, taking into account your own and all your delegators' staked balances, as well as their delegated balances with a lesser weight.
 
@@ -237,6 +237,8 @@ Note that:
 - option ``--liquidity-baking-toggle-vote`` must be placed **after** ``run`` on the command-line.
 - starting with version 22.0 it is recommended to run the Octez node with a DAL node (opting out requires the explicit option ``--without-dal``).
 - starting with version 23.0, and the activation of protocol S, when running a baker with the DAL activated, and a tz4 consensus key, it is required to have also a tz4 :ref:`companion key <companion_key>` registered for the delegate to produce DAL attestations. Otherwise the baker will only produce regular attestations, without any DAL information, and the baker will be seen as not participating in the DAL.
+
+.. _quickstart_baker:
 
 Quickstart baker
 ~~~~~~~~~~~~~~~~

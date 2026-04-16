@@ -114,14 +114,14 @@ let bls_mode_raw t client : Hex.t Lwt.t =
   t.raw <- Some (`Hex inject_bytes) ;
   return (`Hex sign_bytes)
 
-(* Same hash module as [src/proto_alpha/lib_protocol/dal_attestation_repr.ml] *)
+(* Same hash module as [src/proto_alpha/lib_protocol/dal_attestations_repr.ml] *)
 module HashModule =
   Tezos_crypto.Blake2B.Make
     (Tezos_crypto.Base58)
     (struct
-      let name = "Dal attestation hash"
+      let name = "Dal attestations hash"
 
-      let title = "Dal attestation hash"
+      let title = "Dal attestations hash"
 
       let b58check_prefix = "\056\012\165" (* dba(53) *)
 
@@ -1260,3 +1260,17 @@ let dal_entrapment_of_not_published_commitment protocol =
   else
     rex
       {|Invalid accusation for delegate ([\w\d]+), level ([\d]+), and DAL slot index ([\d]+): the DAL slot was not published.|}
+
+let dal_entrapment_invalid_lag_index ~lag_index ~max_bound =
+  rex
+    (sf
+       "The given lag index %d is out of range of representable lag indices \
+        \\[0, %d\\]"
+       lag_index
+       max_bound)
+
+let dal_entrapment_slot_not_attested =
+  rex {|Invalid accusation .*: (the delegate did not attest the DAL slot)\.|}
+
+let dal_entrapment_wrong_shard_owner =
+  rex {|Invalid accusation .*: .* not the attester\.|}

@@ -221,65 +221,6 @@ Run commands:
     --fund <edp...>: The address of an account to provide with funds in Tezlink sandbox (can
       be repeated to fund multiple accounts)
   
-  run proxy [--data-dir <data-dir>] [--config-file <path>] [--rpc-addr <ADDR>]
-      [--rpc-port <PORT>] [--rpc-batch-limit <PORT>] [--cors-origins <ALLOWED_ORIGINS>]
-      [--cors-headers <ALLOWED_HEADERS>] [--ws [BOOL?]] [--max-number-blocks <100>]
-      [--max-number-logs <1000>] [--chunk-size <10>] [-K --keep-alive] [--rpc-timeout <sec>]
-      [--rollup-node-endpoint <url>] [--tx-pool-addr-limit <4_000>]
-      [--tx-pool-timeout-limit <4>] [--tx-pool-max-txs <1_000>]
-      [--tx-pool-tx-per-addr-limit <16>] [-v --verbose] [--restricted-rpcs <regexp>]
-      [--blacklisted-rpcs <blacklist>] [--whitelisted-rpcs <whitelist>] [--finalized-view]
-      [--profiling [BOOL]] [--read-only] [--ignore-block-param] [--evm-node-endpoint <url>]
-    Start the EVM node in proxy mode.
-    --data-dir <data-dir>: The path to the EVM node data directory. Default is
-      $HOME/.octez-evm-node.
-      If set, defaults to the value of the environment variable `$EVM_NODE_DATA_DIR`.
-    --config-file <path>: Path to a configuration file. Defaults to `config.json` inside the
-      data directory of the node.
-      If set, defaults to the value of the environment variable `$EVM_NODE_CONFIG_FILE`.
-    --rpc-addr <ADDR>: The EVM node server rpc address.
-    --rpc-port <PORT>: The EVM node server rpc port.
-    --rpc-batch-limit <PORT>: A limit on the number of requests allowed in a single batch. Can
-      either be `unlimited` or a positive integer.
-    --cors-origins <ALLOWED_ORIGINS>: List of accepted cors origins.
-    --cors-headers <ALLOWED_HEADERS>: List of accepted cors headers.
-    --ws [BOOL?]: Enable websockets server when present or set to true.
-      Defaults to ``true` when the switch is present, and is `false` otherwise`.
-    --max-number-blocks <100>: Maximum number of blocks kept in the log.
-    --max-number-logs <1000>: Maximum number of logs kept.
-    --chunk-size <10>: Blocks to be filtered are split in chunks, which will be filtered in
-      sequence. Within each chunk, the block filtering is done concurrently. DEPRECATED: this
-      argument does not have any effect anymore. Use `--maximum-number-logs` and
-      `--maximum-number-blocks` to bound the computations performed by the `eth_getLogs` RPC
-      request.
-    -K --keep-alive: Keep the EVM node process alive even if the connection is lost with the
-      rollup node.
-    --rpc-timeout <sec>: Timeout in seconds for RPCs made by the EVM node.
-    --rollup-node-endpoint <url>: The address of a rollup node.
-    --tx-pool-addr-limit <4_000>: DEPRECATED and not used anymore : Use `tx-pool-max-txs`
-      instead. Maximum allowed addresses inside the transaction pool.
-    --tx-pool-timeout-limit <4>: Transaction timeout limit inside the transaction pool (in
-      seconds).
-    --tx-pool-max-txs <1_000>: Maximum allowed transactions inside the transaction pool.
-    --tx-pool-tx-per-addr-limit <16>: Maximum allowed transactions per user address inside the
-      transaction pool.
-    -v --verbose: Sets logging level to debug. Beware, it is highly verbose.
-    --restricted-rpcs <regexp>: Disable methods that matches the given Perl-like regular
-      expression. Cannot be used with --whitelisted-rpcs or --blacklisted-rpcs.
-    --blacklisted-rpcs <blacklist>: Disable the RPC methods which are part of the provided
-      list. Cannot be used with --restricted-rpcs or --whitelisted-rpcs.
-    --whitelisted-rpcs <whitelist>: Disable the RPC methods which are not part of the provided
-      list. Cannot be used with --restricted-rpcs or --blacklisted-rpcs.
-    --finalized-view: If the flag is set, the node will use the latest final state of the
-      rollup, not its current HEAD, for any read-only operation.
-    --profiling [BOOL]: Enable or disable profiling with opentelemetry
-      Defaults to `true`.
-    --read-only: If the flag is set, the node refuses transactions.
-    --ignore-block-param: If the flag is set, the node in proxy mode ignores the block
-      parameter submitted by the client and defaults to the latest block for unsupported
-      blocks.
-    --evm-node-endpoint <url>: The address of an EVM node to connect to.
-  
   run sequencer [--data-dir <data-dir>] [--config-file <path>] [--rpc-addr <ADDR>]
       [--rpc-port <PORT>] [--rpc-batch-limit <PORT>] [--cors-origins <ALLOWED_ORIGINS>]
       [--cors-headers <ALLOWED_HEADERS>] [--ws [BOOL?]] [--max-number-blocks <100>]
@@ -562,9 +503,8 @@ Configuration commands:
       [--dont-track-rollup-node] [-d --wallet-dir <path>] [-f --force]
       [--dal-slots <slot indices>] [--network <network>] [--sunset-sec <SEC>]
     Create an initial config with default value.
-    If the <rollup-node-endpoint> is set then adds the configuration for the proxy mode. If
-    the  <sequencer-key> is set,then adds the configuration for the sequencer mode. If the
-    <evm-node-endpoint> is set then adds the configuration for the observer mode.
+    If the <sequencer-key> is set, then adds the configuration for the sequencer mode. If the
+    <evm-node-endpoint> is set, then adds the configuration for the observer mode.
     --data-dir <data-dir>: The path to the EVM node data directory. Default is
       $HOME/.octez-evm-node.
       If set, defaults to the value of the environment variable `$EVM_NODE_DATA_DIR`.
@@ -760,8 +700,12 @@ Storage commands:
 
   switch history to <history> [--data-dir <data-dir>] [--config-file <path>]
     Switch history mode of the node.
-    <history>: History mode, either archive, rolling:n or full:n where n is the number of days
-      of history to retain.
+    <history>: History mode for the EVM node. `archive`: keeps all data indefinitely.
+      `full:N`: prunes Irmin context older than N days, keeps all SQL data (blocks,
+      transactions, blueprints). `rolling:N`: prunes everything older than N days (context,
+      blocks, transactions, blueprints). `seed:N`: minimal mode for sequencers — prunes
+      context, blocks and transactions older than N days, keeps only blueprints and their
+      events.
     --data-dir <data-dir>: The path to the EVM node data directory. Default is
       $HOME/.octez-evm-node.
       If set, defaults to the value of the environment variable `$EVM_NODE_DATA_DIR`.
@@ -824,8 +768,8 @@ Kernel commands:
       [--rollup <sr1...>] [--show-activation-timestamp]
     Create bytes payload for the upgrade entrypoint.
     <kernel-id>: Either a root hash of the kernel to download, or the name of a supported
-      kernel ("bifrost", "calypso", "calypso2", "dionysus", "dionysus-r1", "ebisu", "farfadet"
-      or "farfadet-r1").
+      kernel ("bifrost", "calypso", "calypso2", "dionysus", "dionysus-r1", "ebisu",
+      "farfadet", "farfadet-r1" or "farfadet-r2").
     <activation_timestamp>: After activation timestamp, the kernel will upgrade to this
       value.
       Must follow one of the following format:
@@ -878,7 +822,7 @@ Kernel commands:
       replays of the successor block only.
     -f --force: Force patching the kernel.
   
-  make kernel installer config <kernel config file> [--mainnet-compat]
+  make kernel installer config <kernel config file> [--kernel-compat <bifrost|calypso|...>]
       [--kernel-root-hash <root hash>] [--chain-id <chain id>] [--sequencer <edpk...>]
       [--delayed-bridge <KT1...>] [--ticketer <KT1...>] [--admin <KT1..>]
       [--sequencer-governance <KT1...>] [--kernel-governance <KT1...>]
@@ -895,10 +839,15 @@ Kernel commands:
       [--enable-fast-fa-withdrawal] [--evm-version <cancun|shanghai|prague|osaka>]
       [--set-code <0x...,0x....>] [-r --with-runtime <RUNTIME>]
       [--tez-bootstrap-balance <3800000>] [--tez-bootstrap-account <edp...>]
+      [--tez-bootstrap-contract <KT1...,0x...,0x....>]
+      [--michelson-runtime-chain-id <NetXH12DFfBVHi4>]
+      [--michelson-to-evm-gas-multiplier <10>] [--enable-michelson-gas-refund]
     Create a configuration for the kernel installer.
     <kernel config file>: File path where the config will be written to.
-    --mainnet-compat: Generate a configuration compatible with the first Etherlink Mainnet
-      kernel.
+    --kernel-compat <bifrost|calypso|...>: Generate a configuration compatible with the
+      specified kernel version. Supported values: mainnet-beta, mainnet-gamma, bifrost,
+      calypso, calypso2, dionysus, dionysus-r1, ebisu, farfadet, farfadet-r1, farfadet-r2,
+      latest.
     --kernel-root-hash <root hash>: Value for kernel_root_hash in the installer config.
     --chain-id <chain id>: Value for chain_id in the installer config.
     --sequencer <edpk...>: Value for sequencer in the installer config.
@@ -953,6 +902,15 @@ Kernel commands:
       accounts
       Defaults to `3800000`.
     --tez-bootstrap-account <edp...>: Add a tezlink bootstrap account in the installer config.
+    --tez-bootstrap-contract <KT1...,0x...,0x....>: Add a tezlink bootstrap contract in the
+      installer config passing the address to be used, the script and initial storage comma
+      separated.
+    --michelson-runtime-chain-id <NetXH12DFfBVHi4>: Chain id used for the Michelson runtime,
+      in the usual base58 format
+    --michelson-to-evm-gas-multiplier <10>: Value for michelson_to_evm_gas_multiplier in the
+      installer config.
+    --enable-michelson-gas-refund: Enable flag enable_michelson_gas_refund in the installer
+      config.
   
   make l2 kernel installer config <kernel config file> [--minimum-base-fee-per-gas <111...>]
       [--da-fee-per-byte <111...>] [--sequencer-pool-address <0x...>]
@@ -997,8 +955,8 @@ Kernel commands:
       [--network <network>]
     Preemptively download a kernel before running the EVM node.
     <kernel-id>: Either a root hash of the kernel to download, or the name of a supported
-      kernel ("bifrost", "calypso", "calypso2", "dionysus", "dionysus-r1", "ebisu", "farfadet"
-      or "farfadet-r1").
+      kernel ("bifrost", "calypso", "calypso2", "dionysus", "dionysus-r1", "ebisu",
+      "farfadet", "farfadet-r1" or "farfadet-r2").
     --data-dir <data-dir>: The path to the EVM node data directory. Default is
       $HOME/.octez-evm-node.
       If set, defaults to the value of the environment variable `$EVM_NODE_DATA_DIR`.
@@ -1086,6 +1044,68 @@ Debug commands:
       Defaults to `flamegraph`.
     --disable-da-fees: Disable DA fees for this replay.
     -I --simulate-instant-confirmation: Simulate instant confirmation for this replay.
+  
+  trace block <level> [--data-dir <data-dir>] [--config-file <path>]
+      [--preimages-dir <_evm_installer_preimages>] [--preimages-endpoint <url>]
+      [-n --native-execution-policy <policy>] [--kernel <evm_kernel.wasm>]
+      [--kernel-verbosity <info>] [--profile [minimal|flamegraph]] [--disable-da-fees]
+      [-I --simulate-instant-confirmation] [--tracer <tracer>]
+    Trace all transactions in a specific block level.
+    <level>: Level to trace.
+    --data-dir <data-dir>: The path to the EVM node data directory. Default is
+      $HOME/.octez-evm-node.
+      If set, defaults to the value of the environment variable `$EVM_NODE_DATA_DIR`.
+    --config-file <path>: Path to a configuration file. Defaults to `config.json` inside the
+      data directory of the node.
+      If set, defaults to the value of the environment variable `$EVM_NODE_CONFIG_FILE`.
+    --preimages-dir <_evm_installer_preimages>: Path to the preimages directory.
+    --preimages-endpoint <url>: The address of a service which provides pre-images for the
+      rollup. Missing pre-images will be downloaded remotely if they are not already present
+      on disk.
+    -n --native-execution-policy <policy>: Policy regarding the use of native execution for
+      supported kernels. Can be `never`, `rpcs_only` or `always`.
+    --kernel <evm_kernel.wasm>: Path to the EVM kernel used to launch the PVM, it will be
+      loaded from storage afterward.
+    --kernel-verbosity <info>: Sets kernel's logging verbosity, either `fatal`, `error`,
+      `info`, `debug`.
+    --profile [minimal|flamegraph]: Profile the execution of the WASM PVM; 'minimal' provides
+      a file to which it streamlines tick and gas consumption, 'flamegraph' creates a
+      flamegraph indexed on tick consumption
+      Defaults to `flamegraph`.
+    --disable-da-fees: Disable DA fees for this replay.
+    -I --simulate-instant-confirmation: Simulate instant confirmation for this replay.
+    --tracer <tracer>: Tracer to use (callTracer or structLogger). Default: callTracer.
+  
+  trace transaction <hash> [--data-dir <data-dir>] [--config-file <path>]
+      [--preimages-dir <_evm_installer_preimages>] [--preimages-endpoint <url>]
+      [-n --native-execution-policy <policy>] [--kernel <evm_kernel.wasm>]
+      [--kernel-verbosity <info>] [--profile [minimal|flamegraph]] [--disable-da-fees]
+      [-I --simulate-instant-confirmation] [--tracer <tracer>]
+    Trace a specific transaction.
+    <hash>: Transaction hash to trace.
+    --data-dir <data-dir>: The path to the EVM node data directory. Default is
+      $HOME/.octez-evm-node.
+      If set, defaults to the value of the environment variable `$EVM_NODE_DATA_DIR`.
+    --config-file <path>: Path to a configuration file. Defaults to `config.json` inside the
+      data directory of the node.
+      If set, defaults to the value of the environment variable `$EVM_NODE_CONFIG_FILE`.
+    --preimages-dir <_evm_installer_preimages>: Path to the preimages directory.
+    --preimages-endpoint <url>: The address of a service which provides pre-images for the
+      rollup. Missing pre-images will be downloaded remotely if they are not already present
+      on disk.
+    -n --native-execution-policy <policy>: Policy regarding the use of native execution for
+      supported kernels. Can be `never`, `rpcs_only` or `always`.
+    --kernel <evm_kernel.wasm>: Path to the EVM kernel used to launch the PVM, it will be
+      loaded from storage afterward.
+    --kernel-verbosity <info>: Sets kernel's logging verbosity, either `fatal`, `error`,
+      `info`, `debug`.
+    --profile [minimal|flamegraph]: Profile the execution of the WASM PVM; 'minimal' provides
+      a file to which it streamlines tick and gas consumption, 'flamegraph' creates a
+      flamegraph indexed on tick consumption
+      Defaults to `flamegraph`.
+    --disable-da-fees: Disable DA fees for this replay.
+    -I --simulate-instant-confirmation: Simulate instant confirmation for this replay.
+    --tracer <tracer>: Tracer to use (callTracer or structLogger). Default: callTracer.
   
   transform dump <dump.json> to rlp <dump.rlp> [-k --keep-everything]
     Transforms the JSON list of instructions to a RLP list.

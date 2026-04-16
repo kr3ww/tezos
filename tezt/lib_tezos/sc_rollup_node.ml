@@ -113,6 +113,7 @@ type argument =
   | Apply_unsafe_patches
   | Injector_retention_period of int
   | Acl_allow_all
+  | Slow_vm_fallback
 
 let make_argument = function
   | Data_dir dir -> ["--data-dir"; dir]
@@ -136,6 +137,7 @@ let make_argument = function
   | Injector_retention_period nb_block ->
       ["--injector-retention-period"; string_of_int nb_block]
   | Acl_allow_all -> ["--acl-override"; "allow-all"]
+  | Slow_vm_fallback -> ["--slow-vm-fallback"]
 
 let is_redundant = function
   | Data_dir _, Data_dir _
@@ -156,7 +158,8 @@ let is_redundant = function
   | Pre_images_endpoint _, Pre_images_endpoint _
   | Apply_unsafe_patches, Apply_unsafe_patches
   | Injector_retention_period _, Injector_retention_period _
-  | Acl_allow_all, Acl_allow_all ->
+  | Acl_allow_all, Acl_allow_all
+  | Slow_vm_fallback, Slow_vm_fallback ->
       true
   | Metrics_addr addr1, Metrics_addr addr2 -> addr1 = addr2
   | Metrics_addr _, _
@@ -178,7 +181,8 @@ let is_redundant = function
   | Pre_images_endpoint _, _
   | Apply_unsafe_patches, _
   | Injector_retention_period _, _
-  | Acl_allow_all, _ ->
+  | Acl_allow_all, _
+  | Slow_vm_fallback, _ ->
       false
 
 let make_arguments arguments = List.flatten (List.map make_argument arguments)
@@ -787,7 +791,7 @@ let patch_durable_storage sc_rollup_node ~key ~value =
       Process.check process
   | Running _ -> Test.fail "Cannot patch the state of a running node"
 
-let export_snapshot ?(compress_on_the_fly = false) ?(compact = false)
+let export_snapshot ?(compress_on_the_fly = false) ?(compact = false) ?level
     sc_rollup_node dir =
   let process =
     spawn_command
@@ -801,7 +805,8 @@ let export_snapshot ?(compress_on_the_fly = false) ?(compact = false)
          data_dir sc_rollup_node;
        ]
       @ Cli_arg.optional_switch "compress-on-the-fly" compress_on_the_fly
-      @ Cli_arg.optional_switch "compact" compact)
+      @ Cli_arg.optional_switch "compact" compact
+      @ Cli_arg.optional_arg "level" Fun.id level)
   in
   let parse process =
     let* output = Process.check_and_read_stdout process in
@@ -812,7 +817,7 @@ let export_snapshot ?(compress_on_the_fly = false) ?(compact = false)
   Runnable.{value = process; run = parse}
 
 let import_snapshot ?(apply_unsafe_patches = false) ?(force = false)
-    ?(no_check = false) sc_rollup_node ~snapshot_file =
+    ?(no_check = false) ?level sc_rollup_node ~snapshot_file =
   let process =
     spawn_command
       sc_rollup_node
@@ -825,7 +830,8 @@ let import_snapshot ?(apply_unsafe_patches = false) ?(force = false)
        ]
       @ (if apply_unsafe_patches then make_argument Apply_unsafe_patches else [])
       @ Cli_arg.optional_switch "force" force
-      @ Cli_arg.optional_switch "no-check" no_check)
+      @ Cli_arg.optional_switch "no-check" no_check
+      @ Cli_arg.optional_arg "level" Fun.id level)
   in
   Runnable.{value = process; run = Process.check}
 
@@ -844,33 +850,36 @@ let operators t =
 module RPC = struct
   module RPC_callers : RPC_core.CALLERS with type uri_provider := t = struct
     let call ?rpc_hooks ?log_request ?log_response_status ?log_response_body
-        node rpc =
+        ?log_response_body_max node rpc =
       RPC_core.call
         ?rpc_hooks
         ?log_request
         ?log_response_status
         ?log_response_body
+        ?log_response_body_max
         (as_rpc_endpoint node)
         rpc
 
     let call_raw ?rpc_hooks ?log_request ?log_response_status ?log_response_body
-        ?extra_headers node rpc =
+        ?log_response_body_max ?extra_headers node rpc =
       RPC_core.call_raw
         ?rpc_hooks
         ?log_request
         ?log_response_status
         ?log_response_body
+        ?log_response_body_max
         ?extra_headers
         (as_rpc_endpoint node)
         rpc
 
     let call_json ?rpc_hooks ?log_request ?log_response_status
-        ?log_response_body node rpc =
+        ?log_response_body ?log_response_body_max node rpc =
       RPC_core.call_json
         ?rpc_hooks
         ?log_request
         ?log_response_status
         ?log_response_body
+        ?log_response_body_max
         (as_rpc_endpoint node)
         rpc
   end

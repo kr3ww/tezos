@@ -139,8 +139,7 @@ let internal_inbox_message_encoding =
            (req "page_size" uint16)
            (req
               "slots_by_publisher"
-              (Signature.Public_key_hash.Map.encoding
-                 Dal_attestation_repr.encoding)))
+              (Signature.Public_key_hash.Map.encoding Bitset.encoding)))
         (function
           | Dal_attested_slots
               {
@@ -151,11 +150,15 @@ let internal_inbox_message_encoding =
                 slots_by_publisher;
               } ->
               (* Convert list to bitset for compact encoding *)
+              let add t idx =
+                let i = Dal_slot_index_repr.to_int idx in
+                match Bitset.add t i with
+                | Error _ -> (* unreachable, as [i] is positive *) assert false
+                | Ok v -> v
+              in
               let slots_by_publisher =
                 Signature.Public_key_hash.Map.map
-                  (List.fold_left
-                     Dal_attestation_repr.commit
-                     Dal_attestation_repr.empty)
+                  (List.fold_left add Bitset.empty)
                   slots_by_publisher
               in
               Some
@@ -181,11 +184,16 @@ let internal_inbox_message_encoding =
                 let rec collect acc i =
                   if Compare.Int.(i >= number_of_slots) then List.rev acc
                   else
-                    match Dal_slot_index_repr.of_int_opt ~number_of_slots i with
-                    | None -> List.rev acc
-                    | Some idx ->
-                        if Dal_attestation_repr.is_attested bitset idx then
-                          collect (idx :: acc) (i + 1)
+                    match Bitset.mem bitset i with
+                    | Error _ ->
+                        (* unreachable, as [i] is positive *) assert false
+                    | Ok attested ->
+                        if attested then
+                          match
+                            Dal_slot_index_repr.of_int_opt ~number_of_slots i
+                          with
+                          | None -> (* unreachable *) assert false
+                          | Some idx -> collect (idx :: acc) (i + 1)
                         else collect acc (i + 1)
                 in
                 collect [] 0)
@@ -321,6 +329,46 @@ let dal_attested_slots_serialized ~published_level ~number_of_slots ~slot_size
       assert false
   | Ok msg -> msg
 
+let dal_attested_slots_messages_for_level ~published_level ~number_of_slots
+    ~slot_size ~page_size ~slots_by_publisher =
+  let open Result_syntax in
+  let module Pkh_map = Signature.Public_key_hash.Map in
+  let mk_message slots_by_publisher =
+    Dal_attested_slots
+      {
+        published_level;
+        number_of_slots;
+        slot_size;
+        page_size;
+        slots_by_publisher;
+      }
+  in
+  let flush_chunk messages chunk =
+    let msg = mk_message chunk in
+    match serialize (Internal msg) with
+    | Ok _ -> return (msg :: messages)
+    | Error _ -> tzfail Error_encode_inbox_message
+  in
+  let add_or_split pkh slots (messages, current_chunk) =
+    let candidate_chunk = Pkh_map.add pkh slots current_chunk in
+    let candidate_msg = mk_message candidate_chunk in
+    match serialize (Internal candidate_msg) with
+    | Ok _ -> return (messages, candidate_chunk)
+    | Error _ ->
+        if Pkh_map.is_empty current_chunk then tzfail Error_encode_inbox_message
+        else
+          let* messages = flush_chunk messages current_chunk in
+          return (messages, Pkh_map.singleton pkh slots)
+  in
+  let* messages, current_chunk =
+    Pkh_map.fold_e add_or_split slots_by_publisher ([], Pkh_map.empty)
+  in
+  let* messages =
+    if Pkh_map.is_empty current_chunk then return messages
+    else flush_chunk messages current_chunk
+  in
+  return (List.rev messages)
+
 let dal_attested_slots_messages_of_cells fetch_dal_params cells =
   let open Lwt_result_syntax in
   let open Dal_slot_repr.History in
@@ -370,17 +418,15 @@ let dal_attested_slots_messages_of_cells fetch_dal_params cells =
           let* number_of_slots, slot_size, page_size =
             fetch_dal_params ~published_level
           in
-          let message =
-            Dal_attested_slots
-              {
-                published_level;
-                number_of_slots;
-                slot_size;
-                page_size;
-                slots_by_publisher;
-              }
+          let*? messages_for_level =
+            dal_attested_slots_messages_for_level
+              ~published_level
+              ~number_of_slots
+              ~slot_size
+              ~page_size
+              ~slots_by_publisher
           in
-          return @@ (message :: acc))
+          return @@ List.rev_append messages_for_level acc)
       by_level
       []
   in
@@ -395,3 +441,8 @@ let (_dummy_serialized_dal_attested_slots : serialized) =
     ~slot_size:126944
     ~page_size:3967
     ~slots_by_publisher:Signature.Public_key_hash.Map.empty
+
+module Internal_for_tests = struct
+  let dal_attested_slots_messages_for_level =
+    dal_attested_slots_messages_for_level
+end

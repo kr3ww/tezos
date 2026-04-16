@@ -147,9 +147,6 @@ let default_cryptobox_parameters =
     slot_size = 380_832;
     redundancy_factor = 8;
     number_of_shards = 512;
-    (* TODO: https://gitlab.com/tezos/tezos/-/issues/7742
-       Changing these values will be tricky. (The issue suggests a way to deal
-       with such changes.) *)
   }
 
 let default_dal =
@@ -157,10 +154,29 @@ let default_dal =
     {
       feature_enable = true;
       incentives_enable = true;
-      dynamic_lag_enable = false;
+      dynamic_lag_enable = true;
       number_of_slots = 160;
       attestation_lag = 5;
-      attestation_lags = [5];
+      attestation_lags = [1; 2; 3; 4; 5];
+      (* The list of attestation lags at which an attester can attest a DAL
+         slot. A lag represents the offset of the attested level with respect
+         to the slot's published level.
+
+         There is a trade-off concerning the number of supported lags: more lags
+         can increase the size of the DAL payload in an attestation operation
+         (which is in the worst case proportional to the number of lags and the
+         number of slots). However, more lags provide greater flexibility for
+         attestation timing, enabling better latency optimization.
+
+         Enforced constraints: the list should be increasing and
+         [attestation_lag] should be its last element.
+
+         Note that a DAL specific terminology is used for various levels related
+         to the publication and attestation of a DAL slot (like published,
+         attestation, attested, and committee levels), see
+         {!Dal_slot_repr.Header}'s documentation.
+
+         Introduced in protocol U. *)
       attestation_threshold = 66;
       cryptobox_parameters = default_cryptobox_parameters;
       minimal_participation_ratio = Q.(64 // 100);
@@ -181,9 +197,6 @@ let default_dal =
          rewards, [dal_rewards_weight] is ignored when [incentives_enable =
          false]. *)
       traps_fraction = Q.(5 // 10000);
-      (* TODO: https://gitlab.com/tezos/tezos/-/issues/7742
-         Further changes (both in the protocol and in the DAL node) need to be
-         made if this value changes. *)
     }
 
 let constants_mainnet : Constants.Parametric.t =
@@ -390,6 +403,8 @@ let constants_mainnet : Constants.Parametric.t =
     cache_sampler_state_cycles = 5;
     (* One for the stake info for all cycles stored at any moment (as above). *)
     cache_stake_info_cycles = 5;
+    (* One for the SWRR selected distribution for all cycles stored at any moment (as above). *)
+    cache_swrr_selected_distribution_cycles = 5;
     dal = default_dal;
     sc_rollup;
     zk_rollup =

@@ -160,11 +160,8 @@ let check_block_info ~previous_block_info ~current_block_info ~chain_id
   Check.((operations = expected_operations) (list (list string)))
     ~error_msg:"List of operations is expected to be empty for now"
 
-let next_evm_level ~evm_node ~sc_rollup_node ~client =
+let next_evm_level ~evm_node =
   match Evm_node.mode evm_node with
-  | Proxy _ ->
-      let* _l1_level = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-      unit
   | Sequencer _ | Sandbox _ | Tezlink_sandbox _ ->
       let open Rpc.Syntax in
       let*@ _l2_level = produce_block evm_node in
@@ -368,11 +365,47 @@ let bake_until_sync ?__LOC__ ?timeout_in_blocks ?timeout ?(network = Etherlink)
         if sequencer_level < proxy_level then
           Test.fail
             ~loc:__LOC__
-            "rollup node has more recent block. Not supposed to happened "
+            "Rollup node has more recent block. Not supposed to happen."
         else if sequencer_level = proxy_level then return @@ Some ()
         else Lwt.return_none
   in
   bake_until ?__LOC__ ?timeout_in_blocks ?timeout ~bake ~result_f ()
+
+let bake_until_blueprint_forced ?__LOC__ ?timeout_in_blocks ?timeout
+    ?(network = Etherlink) ~sc_rollup_node ~evm_node ~client () =
+  let bake () =
+    let* _l1_lvl = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+    unit
+  in
+  let result_f () =
+    let open Rpc.Syntax in
+    let* sc_rollup_node_block_number_opt =
+      rollup_level_opt ~network sc_rollup_node
+    in
+    let*@ evm_level = Rpc.generic_block_number evm_node in
+    match sc_rollup_node_block_number_opt with
+    | None -> Lwt.return_none
+    | Some rollup_level ->
+        if evm_level > rollup_level then
+          (* Not all sequencer blueprints were propagated to the
+             rollup yet, continue baking. *)
+          Lwt.return_none
+        else if evm_level = rollup_level then Lwt.return_none
+        else Lwt.return_some ()
+  in
+  let* () =
+    bake_until ?__LOC__ ?timeout_in_blocks ?timeout ~bake ~result_f ()
+  in
+  let* evm_level =
+    let open Rpc.Syntax in
+    let*@ evm_level = Rpc.generic_block_number evm_node in
+    return evm_level
+  in
+  let forced_blueprint_applied =
+    Evm_node.wait_for_blueprint_applied evm_node (Int32.to_int evm_level + 1)
+  in
+  let* _ = repeat 3 bake and* _ = forced_blueprint_applied in
+  unit
 
 (** [wait_for_transaction_receipt ~evm_node ~transaction_hash] takes an
     transaction_hash and returns only when the receipt is non null, or [count]
@@ -484,8 +517,8 @@ let l1_timestamp client =
       |> Tezos_base.Time.Protocol.of_notation_exn)
 
 let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
-    ~commitment_period ~challenge_window ~evm_node ~sc_rollup_node
-    ~sc_rollup_address ~client () =
+    ~commitment_period ~challenge_window ~sc_rollup_node ~sc_rollup_address
+    ~client () =
   (* Bake enough levels to have a commitment and cement it. *)
   let* _ =
     repeat
@@ -542,7 +575,7 @@ let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
         ~proof
         client
     in
-    let* _ = next_evm_level ~evm_node ~sc_rollup_node ~client in
+    let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
     unit
   in
   let* () =
@@ -555,13 +588,14 @@ let find_and_execute_withdrawal ?(outbox_lookup_depth = 10) ~withdrawal_level
 let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
     ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
     ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ?history_mode
-    ?patch_config ?websockets ?(kernel = Constant.WASM.evm_kernel) ?evm_version
+    ?patch_config ?websockets ?(kernel = Kernel.Latest) ?evm_version
+    ?sequencer_pool_address ?chain_id
     ?(eth_bootstrap_accounts =
       List.map
         (fun account -> account.Eth_account.address)
         (Array.to_list Eth_account.bootstrap_accounts))
     ?(tez_bootstrap_accounts = Evm_node.tez_default_bootstrap_accounts)
-    ?(sequencer_keys = []) ?with_runtimes () =
+    ?(sequencer_keys = []) ?with_runtimes ?enable_michelson_gas_refund () =
   let patch_config =
     Option.map
       (fun input_patch json ->
@@ -580,27 +614,34 @@ let init_sequencer_sandbox ?maximum_gas_per_transaction ?genesis_timestamp
     if not Tezosx_runtime.(mem Tezos with_runtimes) then []
     else tez_bootstrap_accounts
   in
-  let*! () =
-    Evm_node.make_kernel_installer_config
+  let kernel_setup =
+    Evm_node.make_kernel_setup
       ?maximum_gas_per_transaction
       ?set_account_code
       ?da_fee_per_byte
       ?minimum_base_fee_per_gas
-      ~output:output_config
       ~eth_bootstrap_accounts
       ~tez_bootstrap_accounts
       ?evm_version
       ?with_runtimes
+      ?chain_id
+      ?enable_michelson_gas_refund
+      ?kernel_compat:(Kernel.name_of kernel)
+      ?sequencer_pool_address
       ?sequencer:
         (Option.map (fun k -> k.Account.public_key)
         @@ List.nth_opt sequencer_keys 0)
       ()
   in
+  let*! () =
+    Evm_node.make_kernel_installer_config kernel_setup ~output:output_config ()
+  in
+  let _tag, uses = Kernel.to_uses_and_tags kernel in
   let* {output; _} =
     Sc_rollup_helpers.prepare_installer_kernel
       ~preimages_dir
       ~config:(`Path output_config)
-      kernel
+      uses
   in
   let () = Account.write Constant.all_secret_keys ~base_dir:wallet_dir in
   let sequencer_config : Evm_node.sequencer_config =
@@ -707,12 +748,18 @@ let deposit ?env ?hooks ?log_output ?endpoint ?wait ?burn_cap ?fee ?gas_limit
     client
   |> Process.check ?expect_failure
 
-let check_operations ~client ~block ~expected =
-  let* block = Client.RPC.call ~hooks client @@ RPC.get_chain_block ~block () in
+let check_operations ~__LOC__ ~client ?endpoint ~block ~expected () =
+  let* block =
+    Client.RPC.call ~hooks ?endpoint client @@ RPC.get_chain_block ~block ()
+  in
   let operations = JSON.(block |-> "operations" |> as_list) in
   let managers = JSON.(List.nth operations 3 |> as_list) in
   let hashes = List.map (fun o -> JSON.(o |-> "hash" |> as_string)) managers in
-  Check.((hashes = expected) (list string) ~error_msg:"Expected %R Actual %L") ;
+  Check.(
+    (hashes = expected)
+      (list string)
+      ~__LOC__
+      ~error_msg:"Expected %R Actual %L") ;
   unit
 
 let produce_block_and_wait_for ?timestamp ~sequencer n =
@@ -726,8 +773,13 @@ let produce_block_and_wait_for ?timestamp ~sequencer n =
 let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel
     ?tx_queue_tx_per_addr_limit ~title ?tez_bootstrap_accounts ?set_account_code
     ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags ?patch_config ?websockets
-    ?sequencer_keys ?with_runtimes body =
-  Test.register
+    ?sequencer_keys ?(regression = false) ?with_runtimes ?chain_id
+    ?enable_michelson_gas_refund body =
+  let register =
+    if regression then Regression.register ?file:None
+    else Test.register ?seed:None
+  in
+  register
     ~__FILE__
     ~title
     ~tags:
@@ -748,7 +800,7 @@ let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel
   @@ fun () ->
   let* sequencer =
     init_sequencer_sandbox
-      ?kernel:(Option.map (fun k -> Kernel.to_uses_and_tags k |> snd) kernel)
+      ?kernel
       ?tx_queue_tx_per_addr_limit
       ?set_account_code
       ?da_fee_per_byte
@@ -758,16 +810,20 @@ let register_sandbox ~__FILE__ ?(uses_client = false) ?kernel
       ?sequencer_keys
       ?tez_bootstrap_accounts
       ?with_runtimes
+      ?chain_id
+      ?enable_michelson_gas_refund
       ()
   in
   body sequencer
 
 type sandbox_test = {sandbox : Evm_node.t; observer : Evm_node.t}
 
-let register_sandbox_with_observer ~__FILE__ ?kernel ?tx_queue_tx_per_addr_limit
-    ~title ?set_account_code ?da_fee_per_byte ?minimum_base_fee_per_gas ~tags
-    ?patch_config ?fail_on_divergence ?websockets ?genesis_timestamp
-    ?(sequencer_keys = [Constant.bootstrap1]) body =
+let register_sandbox_with_observer ~__FILE__ ?(uses_client = false) ?kernel
+    ?tx_queue_tx_per_addr_limit ~title ?eth_bootstrap_accounts
+    ?tez_bootstrap_accounts ?set_account_code ?da_fee_per_byte
+    ?minimum_base_fee_per_gas ~tags ?patch_config ?fail_on_divergence
+    ?websockets ?genesis_timestamp ?(sequencer_keys = [Constant.bootstrap1])
+    ?with_runtimes body =
   Test.register
     ~__FILE__
     ~title
@@ -775,8 +831,10 @@ let register_sandbox_with_observer ~__FILE__ ?kernel ?tx_queue_tx_per_addr_limit
       (tags
       @ (Option.map (fun k -> Kernel.to_uses_and_tags k |> fst) kernel
         |> Option.to_list))
-    ~uses_admin_client:false
-    ~uses_client:false
+    ~uses_admin_client:
+      (* using the client requires to use the admin client *)
+      uses_client
+    ~uses_client
     ~uses_node:false
     ~uses:
       [
@@ -787,7 +845,7 @@ let register_sandbox_with_observer ~__FILE__ ?kernel ?tx_queue_tx_per_addr_limit
   @@ fun () ->
   let* sandbox =
     init_sequencer_sandbox
-      ?kernel:(Option.map (fun k -> Kernel.to_uses_and_tags k |> snd) kernel)
+      ?kernel
       ?tx_queue_tx_per_addr_limit
       ?set_account_code
       ?da_fee_per_byte
@@ -795,6 +853,9 @@ let register_sandbox_with_observer ~__FILE__ ?kernel ?tx_queue_tx_per_addr_limit
       ?patch_config
       ?websockets
       ?genesis_timestamp
+      ?with_runtimes
+      ?eth_bootstrap_accounts
+      ?tez_bootstrap_accounts
       ~sequencer_keys
       ()
   in

@@ -134,11 +134,11 @@ module type T = sig
         Tezos_scoru_wasm.Wasm_pvm_state.input_request
        and type Wasm_2_0_0.info = Tezos_scoru_wasm.Wasm_pvm_state.info
        and type Wasm_2_0_0.Wasm_pvm_machine.context =
-        Tezos_scoru_wasm.Wasm_pvm.Wasm_pvm_in_memory.context
+        Tezos_smart_rollup_wasm_in_memory.Wasm_pvm_in_memory.context
        and type Wasm_2_0_0.Wasm_pvm_machine.state =
-        Tezos_scoru_wasm.Wasm_pvm.Wasm_pvm_in_memory.state
+        Tezos_smart_rollup_wasm_in_memory.Wasm_pvm_in_memory.state
        and type Wasm_2_0_0.Wasm_pvm_machine.proof =
-        Tezos_scoru_wasm.Wasm_pvm.Wasm_pvm_in_memory.proof
+        Tezos_smart_rollup_wasm_in_memory.Wasm_pvm_in_memory.proof
        and module Skip_list = Tezos_base.Skip_list
        and type Smart_rollup.Address.t =
         Tezos_crypto.Hashed.Smart_rollup_address.t
@@ -1265,7 +1265,7 @@ struct
 
     type version = Tezos_scoru_wasm.Wasm_pvm_state.version
 
-    let v5 = Tezos_scoru_wasm.Wasm_pvm_state.V5
+    let v6 = Tezos_scoru_wasm.Wasm_pvm_state.V6
 
     module type WASM_PVM_MACHINE = sig
       type state
@@ -1312,19 +1312,13 @@ struct
       val verify_proof :
         proof -> (state -> (state * 'a) Lwt.t) -> (state * 'a) option Lwt.t
 
-      val produce_proof :
-        context ->
-        state ->
-        (state -> (state * 'a) Lwt.t) ->
-        (proof * 'a) option Lwt.t
-
       module Internal_for_tests : sig
         val insert_failure : state -> state Lwt.t
       end
     end
 
     module Wasm_pvm_machine = struct
-      include Tezos_scoru_wasm.Wasm_pvm.Wasm_pvm_in_memory
+      include Tezos_smart_rollup_wasm_in_memory.Wasm_pvm_in_memory
 
       let compute_step =
         compute_step ~wasm_entrypoint:Tezos_scoru_wasm.Constants.wasm_entrypoint

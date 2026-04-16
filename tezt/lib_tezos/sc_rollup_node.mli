@@ -81,6 +81,7 @@ type argument =
   | Apply_unsafe_patches
   | Injector_retention_period of int
   | Acl_allow_all
+  | Slow_vm_fallback
 
 type event = {name : string; value : JSON.t; timestamp : float}
 
@@ -387,6 +388,7 @@ val dump_durable_storage :
 val export_snapshot :
   ?compress_on_the_fly:bool ->
   ?compact:bool ->
+  ?level:string ->
   t ->
   string ->
   string Runnable.process
@@ -398,6 +400,7 @@ val import_snapshot :
   ?apply_unsafe_patches:bool ->
   ?force:bool ->
   ?no_check:bool ->
+  ?level:string ->
   t ->
   snapshot_file:string ->
   unit Runnable.process

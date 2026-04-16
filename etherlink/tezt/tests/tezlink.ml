@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* Copyright (c) 2025 Nomadic Labs <contact@nomadic-labs.com>                *)
-(* Copyright (c) 2024-2025 Functori <contact@functori.com>                   *)
+(* Copyright (c) 2024-2026 Functori <contact@functori.com>                   *)
 (*                                                                           *)
 (*****************************************************************************)
 
@@ -29,11 +29,12 @@ let check_kernel_version ~evm_node ~equal expected =
       ~error_msg:"Expected kernelVersion to be different than %R" ;
   return kernel_version
 
-let register_tezlink_test ~title ~tags ?bootstrap_accounts ?bootstrap_contracts
-    ?genesis_timestamp ?(time_between_blocks = Evm_node.Nothing)
-    ?additional_uses ?max_blueprints_catchup ?max_blueprints_lag
-    ?catchup_cooldown ?(kernels = [Kernel.Latest])
-    ?(wait_for_valid_block = true) scenario protocols =
+let register_tezlink_only_test ~title ~tags ?bootstrap_accounts
+    ?bootstrap_contracts ?genesis_timestamp
+    ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
+    ?max_blueprints_catchup ?max_blueprints_lag ?catchup_cooldown
+    ?(kernels = [Kernel.Latest]) ?(wait_for_valid_block = true) ?da_fee
+    ?sequencer_pool_address scenario protocols =
   (* Most of the RPCs tezt tests are RPC that are enable on a real Tezos protocol.
        Now that block 0 and 1 are set on protocol Zero and Genesis, we produce two
        blocks to skip the two first blocks. *)
@@ -63,6 +64,8 @@ let register_tezlink_test ~title ~tags ?bootstrap_accounts ?bootstrap_contracts
           l2_chain_family = "Michelson";
           tez_bootstrap_accounts = bootstrap_accounts;
           tez_bootstrap_contracts = bootstrap_contracts;
+          da_fee_per_byte = da_fee;
+          sequencer_pool_address;
         };
       ]
     ~use_multichain:Register_with_feature
@@ -76,7 +79,92 @@ let register_tezlink_test ~title ~tags ?bootstrap_accounts ?bootstrap_contracts
     scenario
     protocols
 
-let register_tezlink_upgrade_test ~title ~tags ~genesis_timestamp
+let register_tezosx_test ~title ~tags ?(kernel = Kernel.Latest)
+    ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
+    ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
+    ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
+    ?catchup_cooldown ?da_fee ?sequencer_pool_address
+    ?michelson_to_evm_gas_multiplier ?enable_michelson_gas_refund scenario =
+  let scenario setup protocol =
+    let* () =
+      if wait_for_valid_block then
+        match time_between_blocks with
+        | Evm_node.Nothing ->
+            (* Blocks are not produced automatically *)
+            let* () = produce_block_and_wait_for ~sequencer:setup.sequencer 1 in
+            produce_block_and_wait_for ~sequencer:setup.sequencer 2
+        | Time_between_blocks _ ->
+            Evm_node.wait_for_blueprint_applied setup.sequencer 2
+      else return ()
+    in
+    scenario setup protocol
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ?tez_bootstrap_accounts:bootstrap_accounts
+    ?tez_bootstrap_contracts:bootstrap_contracts
+    ~michelson_runtime_chain_id:"NetXH12DFfBVHi4"
+    ?genesis_timestamp
+    ?max_blueprints_lag
+    ?max_blueprints_catchup
+    ?catchup_cooldown
+    ~time_between_blocks
+    ?additional_uses
+    ?da_fee
+    ?sequencer_pool_address
+    ?michelson_to_evm_gas_multiplier
+    ~kernel
+    ~title
+    ~tags:("tezlink" :: "tezosx" :: tags)
+    ~with_runtimes:[Tezos]
+    ~enable_dal:false
+    ~enable_multichain:false
+    ~instant_confirmations:false
+    ?enable_michelson_gas_refund
+    scenario
+
+let register_tezlink_test ~title ~tags ?(kernel = Kernel.Latest)
+    ?bootstrap_accounts ?bootstrap_contracts ?genesis_timestamp
+    ?(time_between_blocks = Evm_node.Nothing) ?additional_uses
+    ?(wait_for_valid_block = true) ?max_blueprints_lag ?max_blueprints_catchup
+    ?catchup_cooldown ?da_fee ?sequencer_pool_address scenario protocols =
+  register_tezlink_only_test
+    ~title:(title ^ " (tezlink)")
+    ~tags
+    ~kernels:[kernel]
+    ?bootstrap_accounts
+    ?bootstrap_contracts
+    ?genesis_timestamp
+    ~time_between_blocks
+    ?max_blueprints_lag
+    ?max_blueprints_catchup
+    ?catchup_cooldown
+    ?additional_uses
+    ~wait_for_valid_block
+    ?da_fee
+    ?sequencer_pool_address
+    scenario
+    protocols ;
+  register_tezosx_test
+    ~title:(title ^ " (michelson runtime)")
+    ~tags
+    ~kernel
+    ?bootstrap_accounts
+    ?bootstrap_contracts
+    ?genesis_timestamp
+    ~time_between_blocks
+    ?max_blueprints_lag
+    ?max_blueprints_catchup
+    ?catchup_cooldown
+    ?additional_uses
+    ~wait_for_valid_block
+    ?da_fee
+    ?sequencer_pool_address
+    scenario
+    protocols
+
+let register_tezlink_only_upgrade_test ~title ~tags ~genesis_timestamp
     ?(kernels = Kernel.tezlink_all) ?(upgrade_to = Kernel.upgrade_to)
     ?(additional_uses = []) scenario protocols =
   List.iter
@@ -84,7 +172,7 @@ let register_tezlink_upgrade_test ~title ~tags ~genesis_timestamp
       let from_tag, _ = Kernel.to_uses_and_tags from in
       let to_ = upgrade_to from in
       let to_tag, to_use = Kernel.to_uses_and_tags to_ in
-      register_tezlink_test
+      register_tezlink_only_test
         ~kernels:[from]
         ~genesis_timestamp
         ~time_between_blocks:Nothing
@@ -127,7 +215,6 @@ let register_tezlink_regression_test ~title ~tags ?bootstrap_accounts
   in
   let* setup =
     Setup.setup_sequencer
-      ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:true
       ~l2_chains
@@ -214,28 +301,33 @@ let test_tezlink_current_level =
   (* verify an answer by the current_level rpc *)
   let check_current_level res expected_level =
     (* cycle length is hardcoded for now it won't change for some time *)
-    let cycle_length = 10800 in
+    let cycle_length = 14400 in
     Check.(
       JSON.(res |-> "level" |> as_int = expected_level)
         int
+        ~__LOC__
         ~error_msg:"Level: expected %R but got %L") ;
     Check.(
       JSON.(res |-> "level_position" |> as_int = expected_level - 1)
         int
+        ~__LOC__
         ~error_msg:"Expected %R but got %L") ;
     Check.(
       JSON.(res |-> "cycle" |> as_int = expected_level / cycle_length)
         int
+        ~__LOC__
         ~error_msg:"Cycle: expected %R but got %L") ;
     Check.(
       JSON.(
         res |-> "cycle_position" |> as_int
         = (expected_level - 1) mod cycle_length)
         int
+        ~__LOC__
         ~error_msg:"Cycle_position: expected %R but got %L") ;
     Check.(
       JSON.(res |-> "expected_commitment" |> as_bool = false)
         bool
+        ~__LOC__
         ~error_msg:"Expected_commitment: expected %R but got %L") ;
     unit
   in
@@ -334,7 +426,7 @@ let test_tezlink_genesis_block_arg =
   unit
 
 let test_tezlink_expected_issuance =
-  register_tezlink_test
+  register_tezlink_only_test
     ~title:"Test the mocked expected issuance rpc"
     ~tags:["rpc"; "issuance"; "mock"]
   @@ fun {sequencer; _} _protocol ->
@@ -511,7 +603,7 @@ let test_tezlink_manager_key =
   unit
 
 let test_tezlink_counter =
-  register_tezlink_test
+  register_tezlink_only_test
     ~title:"Test of the counter rpc"
     ~tags:["evm"; "rpc"; "counter"]
     ~bootstrap_accounts:[Constant.bootstrap1]
@@ -617,7 +709,6 @@ let test_tezlink_constants =
   in
   let* {sequencer; client; _} =
     Setup.setup_sequencer
-      ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:true
       ~l2_chains
@@ -1216,6 +1307,188 @@ let test_tezlink_script_rpc =
       bool
       ~error_msg:"Expected script to contain 'storage' field") ;
 
+  unit
+
+let test_tezlink_blocks_list =
+  register_tezlink_test
+    ~title:"Test of the blocks list rpc"
+    ~tags:["rpc"; "blocks"; "list"]
+  @@ fun {sequencer; _} _protocol ->
+  let tezlink_endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* client = Client.init ~endpoint:tezlink_endpoint () in
+
+  let rpc_hash block =
+    Client.RPC.call client @@ RPC.get_chain_block_hash ~block ()
+  in
+  let rpc_blocks ?heads ?length ?min_date () =
+    Client.RPC.call client @@ RPC.get_chain_blocks ?heads ?length ?min_date ()
+  in
+  let rpc_header block =
+    Client.RPC.call client @@ RPC.get_chain_block_header ~block ()
+  in
+
+  let parse_chains res =
+    JSON.(
+      res |> as_list
+      |> List.map (fun chain -> chain |> as_list |> List.map as_string))
+  in
+
+  let check_chains ~__LOC__ ~label ~expected got =
+    Check.(
+      (got = expected)
+        (list (list string))
+        ~__LOC__
+        ~error_msg:
+          (sf "Unexpected block list (%s): expected %%R but got %%L" label))
+  in
+
+  let head_block i = if i = 0 then "head" else sf "head~%d" i in
+
+  let produce_blocks n =
+    (* Give each produced block a distinct timestamp so min_date filtering is
+       deterministic (otherwise multiple blocks can share a timestamp).
+
+       We must also ensure those timestamps are not in the past w.r.t. the
+       current head timestamp, otherwise the EVM node rejects the blueprint
+       (TimestampFromPast). *)
+    let* head_header = rpc_header "head" in
+    let head_timestamp =
+      JSON.(head_header |-> "timestamp" |> as_string)
+      |> Tezos_base.Time.Protocol.of_notation_exn
+    in
+    let rec loop i remaining =
+      if remaining <= 0 then return ()
+      else
+        let timestamp =
+          Tezos_base.Time.Protocol.(add head_timestamp (Int64.of_int (i + 1)))
+          |> Tezos_base.Time.Protocol.to_notation
+        in
+        let*@ _ = produce_block ~timestamp sequencer in
+        loop (i + 1) (remaining - 1)
+    in
+    loop 0 n
+  in
+
+  let collect_head_hashes n =
+    let rec loop i acc =
+      if i >= n then return (List.rev acc)
+      else
+        let* h = rpc_hash (head_block i) in
+        loop (i + 1) (h :: acc)
+    in
+    loop 0 []
+  in
+
+  let fetch_chains ?heads ?length ?min_date () =
+    let* res = rpc_blocks ?heads ?length ?min_date () in
+    return (parse_chains res)
+  in
+
+  let run_and_check ?heads ?length ?min_date ~__LOC__ ~label ~expected () =
+    let* got = fetch_chains ?heads ?length ?min_date () in
+    check_chains ~__LOC__ ~label ~expected got ;
+    return ()
+  in
+
+  let nb_blocks_to_produce = 6 in
+  let* () = produce_blocks nb_blocks_to_produce in
+  let* head_hashes = collect_head_hashes nb_blocks_to_produce in
+
+  let head, head_1, head_2, head_3, head_4, head_5 =
+    match head_hashes with
+    | h0 :: h1 :: h2 :: h3 :: h4 :: h5 :: _ -> (h0, h1, h2, h3, h4, h5)
+    | _ ->
+        Test.fail
+          ~__LOC__
+          "Expected at least %d head hashes, got %d"
+          nb_blocks_to_produce
+          (List.length head_hashes)
+  in
+  let* head_6 = rpc_hash "head~6" in
+  let* head_7 = rpc_hash "head~7" in
+
+  let* () = run_and_check ~__LOC__ ~label:"default" ~expected:[[head]] () in
+  let* () =
+    run_and_check ~__LOC__ ~label:"length=1" ~length:1 ~expected:[[head]] ()
+  in
+  let* () =
+    run_and_check
+      ~__LOC__
+      ~label:"length=nb_blocks_to_produce"
+      ~length:nb_blocks_to_produce
+      ~expected:[head_hashes]
+      ()
+  in
+
+  let* () =
+    run_and_check
+      ~__LOC__
+      ~label:"heads=[head~1],length=2"
+      ~heads:[head_1]
+      ~length:2
+      ~expected:[[head_1; head_2]]
+      ()
+  in
+  let* () =
+    run_and_check
+      ~__LOC__
+      ~label:"heads=[head~3;head~1],length=3"
+      ~heads:[head_3; head_1]
+      ~length:3
+      ~expected:[[head_1; head_2; head_3]; [head_3]]
+      ()
+  in
+  let* () =
+    run_and_check
+      ~__LOC__
+      ~label:"heads=[head~2;head~1],length=3"
+      ~heads:[head_2; head_1]
+      ~length:3
+      ~expected:[[head_1; head_2; head_3]; [head_2]]
+      ()
+  in
+  let* () =
+    run_and_check
+      ~__LOC__
+      ~label:"heads=[head~5;head~1],length=3"
+      ~heads:[head_5; head_1]
+      ~length:3
+      ~expected:[[head_1; head_2; head_3]; [head_5; head_6; head_7]]
+      ()
+  in
+
+  let* head_3_header = rpc_header "head~3" in
+  let min_date =
+    JSON.(head_3_header |-> "timestamp" |> as_string)
+    |> Tezos_base.Time.Protocol.of_notation_exn
+    |> Tezos_base.Time.Protocol.to_seconds |> Int64.to_int
+  in
+
+  let* () =
+    run_and_check
+      ~__LOC__
+      ~label:"heads=[head;head~4],length=3,min_date=head~3"
+      ~heads:[head; head_4]
+      ~length:3
+      ~min_date
+      ~expected:[[head; head_1; head_2]]
+      ()
+  in
+
+  let* () =
+    run_and_check
+      ~__LOC__
+      ~label:"heads=[head;head~4],length=nb_blocks_to_produce,min_date=head~3"
+      ~heads:[head; head_4]
+      ~length:nb_blocks_to_produce
+      ~min_date
+      ~expected:[head_hashes]
+      ()
+  in
   unit
 
 (* This test was copied and adapted from tezt/tests/contract_storage_normalization.ml *)
@@ -2866,7 +3139,7 @@ let test_tezlink_prevalidation =
   in
 
   let hard_gas_limit_per_operation = 1_040_000 in
-  let hard_gas_limit_per_block = 1_386_666 in
+  let hard_gas_limit_per_block = 1_040_000 in
 
   (* case wrong gas limit *)
   let gas_limit_too_high_rex =
@@ -3065,9 +3338,11 @@ let test_tezlink_prevalidation_gas_limit_lower_bound =
   let* () = produce_block_and_wait_for ~sequencer 5 in
   let* () =
     check_operations
+      ~__LOC__
       ~client:client_tezlink
       ~block:"5"
       ~expected:[op_just_enough_hash]
+      ()
   in
   let* _ =
     Client.get_receipt_for ~operation:op_just_enough_hash client_tezlink
@@ -3139,7 +3414,7 @@ let test_tezlink_validation_gas_limit =
           {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
   in
   let* client_tezlink = Client.init ~endpoint () in
-  let hard_gas_limit_per_block = 1_386_666 in
+  let hard_gas_limit_per_block = 1_040_000 in
 
   (* make sure there are no transactions in the queue *)
   let* () = produce_block_and_wait_for ~sequencer 3 in
@@ -3148,11 +3423,16 @@ let test_tezlink_validation_gas_limit =
   let almost_half_block = (hard_gas_limit_per_block / 2) - 1 in
 
   (* Sanity check: can fit two op in a blueprint *)
+  (* fee = 10_000 mutez covers execution gas fee (gas_limit * 10 * base_fee / 10^12
+     ≤ 693_332 * 10 * 10^9 / 10^12 = 6_933 mutez) so operations are not
+     rejected for insufficient fees before the gas limit check. *)
+  let fee = 10_000 in
   let* (`OpHash op1) =
     Operation.inject_transfer
       ~counter:1
       ~source:Constant.bootstrap1
       ~dest:Constant.bootstrap2
+      ~fee
       ~gas_limit:almost_half_block
       client_tezlink
   in
@@ -3161,12 +3441,18 @@ let test_tezlink_validation_gas_limit =
       ~counter:2
       ~source:Constant.bootstrap1
       ~dest:Constant.bootstrap2
+      ~fee
       ~gas_limit:almost_half_block
       client_tezlink
   in
   let* () = produce_block_and_wait_for ~sequencer 5 in
   let* () =
-    check_operations ~client:client_tezlink ~block:"5" ~expected:[op1; op2]
+    check_operations
+      ~__LOC__
+      ~client:client_tezlink
+      ~block:"5"
+      ~expected:[op1; op2]
+      ()
   in
 
   (* check: with just a bit more gas_limit two op don't fit in a blueprint *)
@@ -3175,6 +3461,7 @@ let test_tezlink_validation_gas_limit =
       ~counter:3
       ~source:Constant.bootstrap1
       ~dest:Constant.bootstrap2
+      ~fee
       ~gas_limit:(almost_half_block + 100)
       client_tezlink
   in
@@ -3183,16 +3470,27 @@ let test_tezlink_validation_gas_limit =
       ~counter:4
       ~source:Constant.bootstrap1
       ~dest:Constant.bootstrap2
+      ~fee
       ~gas_limit:(almost_half_block + 100)
       client_tezlink
   in
   let* () = produce_block_and_wait_for ~sequencer 6 in
   let* () = produce_block_and_wait_for ~sequencer 7 in
   let* () =
-    check_operations ~client:client_tezlink ~block:"6" ~expected:[op3]
+    check_operations
+      ~__LOC__
+      ~client:client_tezlink
+      ~block:"6"
+      ~expected:[op3]
+      ()
   in
   let* () =
-    check_operations ~client:client_tezlink ~block:"7" ~expected:[op4]
+    check_operations
+      ~__LOC__
+      ~client:client_tezlink
+      ~block:"7"
+      ~expected:[op4]
+      ()
   in
   unit
 
@@ -3243,7 +3541,12 @@ let test_tezlink_validation_counter =
   in
   let* () = produce_block_and_wait_for ~sequencer 5 in
   let* () =
-    check_operations ~client:client_tezlink ~block:"5" ~expected:[op1; op2; op3]
+    check_operations
+      ~__LOC__
+      ~client:client_tezlink
+      ~block:"5"
+      ~expected:[op1; op2; op3]
+      ()
   in
   unit
 
@@ -3288,7 +3591,12 @@ let test_tezlink_validation_balance =
   in
   let* () = produce_block_and_wait_for ~sequencer 6 in
   let* () =
-    check_operations ~client:client_tezlink ~block:"6" ~expected:[op_reveal]
+    check_operations
+      ~__LOC__
+      ~client:client_tezlink
+      ~block:"6"
+      ~expected:[op_reveal]
+      ()
   in
 
   (* sanity check *)
@@ -3315,7 +3623,12 @@ let test_tezlink_validation_balance =
   let* () = produce_block_and_wait_for ~sequencer 7 in
   (* big transfer should go in but fail *)
   let* () =
-    check_operations ~client:client_tezlink ~block:"7" ~expected:[big_transfer]
+    check_operations
+      ~__LOC__
+      ~client:client_tezlink
+      ~block:"7"
+      ~expected:[big_transfer]
+      ()
   in
   let* receipt =
     Client.get_receipt_for ~operation:big_transfer client_tezlink
@@ -3350,10 +3663,748 @@ let test_tezlink_validation_balance =
   in
   let* () = produce_block_and_wait_for ~sequencer 8 in
   let* () =
-    check_operations ~client:client_tezlink ~block:"8" ~expected:[big_but_in]
+    check_operations
+      ~__LOC__
+      ~client:client_tezlink
+      ~block:"8"
+      ~expected:[big_but_in]
+      ()
   in
   let* () = produce_block_and_wait_for ~sequencer 9 in
-  let* () = check_operations ~client:client_tezlink ~block:"9" ~expected:[] in
+  let* () =
+    check_operations ~__LOC__ ~client:client_tezlink ~block:"9" ~expected:[] ()
+  in
+  unit
+
+(** Sends a Michelson transfer with zero fees and verifies it is rejected.
+    [Client.spawn_transfer] triggers a simulation that rejects the operation
+    with [Insufficient_fees]. *)
+let test_tezlink_insufficient_da_fee =
+  register_tezlink_test
+    ~title:"Michelson transfer with insufficient DA fee is rejected"
+    ~tags:["kernel"; "validation"; "da_fee"; "insufficient"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+    ~da_fee:(Wei.of_eth_int 4)
+  (* For da fees, anything superior to zero works for testing. *)
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let process =
+    Client.spawn_transfer
+      ~endpoint
+      ~fee:Tez.zero
+      ~force:true
+      ~gas_limit:10000
+      ~storage_limit:10000
+      ~burn_cap:Tez.one
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      client
+  in
+  (* Rejected by prevalidation. *)
+  let* err = Process.check_and_read_stderr ~expect_failure:true process in
+  Check.(err =~ rex "evm_node.dev.insufficient_fees")
+    ~error_msg:"Prevalidation should have failed with %R but got %L" ;
+  unit
+
+let test_tezlink_da_fee_credited_to_pool =
+  let sequencer_pool_address = "0xb7a97043983f24991398e5a82f63f4c58a417185" in
+  let da_fee_eth_int = 4 in
+  register_tezlink_test
+    ~title:"DA fees are credited to sequencer pool address"
+    ~tags:["kernel"; "da_fee"; "sequencer_pool_address"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+    ~da_fee:(Wei.of_eth_int da_fee_eth_int)
+    ~sequencer_pool_address
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Check initial balance of pool address is zero. *)
+  let*@ initial_balance =
+    Rpc.get_balance ~address:sequencer_pool_address sequencer
+  in
+  Check.((Wei.zero = initial_balance) Wei.typ)
+    ~error_msg:"Initial balance of the sequencer pool address should be zero" ;
+  (* Perform a successful transfer with fee > 0. *)
+  let fee = Tez.of_int 650 in
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~amount:Tez.one
+      ~fee
+      ~gas_limit:10000
+      ~storage_limit:10000
+      ~fee_cap:fee
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      client
+  in
+  let*@ _ = produce_block sequencer in
+  (* Check balance of pool address increased.
+     In this scenario, DA fees per byte is [da_fee_eth_int=4],
+     and the size of the operation is [raw_op_size=154].
+     [raw_op_size] × [da_fee_eth_int] = 616 *)
+  let raw_op_size = 154 in
+  let expected_da_fees = Tez.of_int (raw_op_size * da_fee_eth_int) in
+  let*@ balance = Rpc.get_balance ~address:sequencer_pool_address sequencer in
+  Check.((Wei.of_tez expected_da_fees = balance) Wei.typ)
+    ~error_msg:"Balance of the sequencer pool address should be %L but go %R" ;
+  unit
+
+(** Tests the interaction between DA fees and fee estimation.
+    The client internally simulates with fee=0 to estimate gas, so the
+    kernel and node must skip the DA fee check during simulation. The fee
+    is then patched using the DA fee before injection.
+    First, verifies that an explicit [--minimal-nanotez-per-byte] below
+    the DA fee (1000 nanotez/byte vs 4 mutez/byte) is rejected with
+    [insufficient_fees]. Then, verifies that without the flag, the client
+    fetches the correct DA fee from the mempool filter RPC and the
+    transfer succeeds. *)
+let test_tezlink_simulation_with_da_fee =
+  register_tezlink_test
+    ~title:"Michelson transfer simulation succeeds with DA fees enabled"
+    ~tags:["kernel"; "validation"; "da_fee"; "simulation"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+    ~da_fee:(Wei.of_string "1000000000000000")
+  (* 1000 mutez/byte = 1000 * 10^12 wei *)
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* 1000 nanotez/byte = 1 mutez/byte (L1 default), below the DA fee of
+     1000 mutez/byte: the total fee doesn't cover the DA cost. *)
+  let process =
+    Client.spawn_transfer
+      ~endpoint
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap:Tez.one
+      ~minimal_nanotez_per_byte:1000
+      client
+  in
+  let* err = Process.check_and_read_stderr ~expect_failure:true process in
+  Check.(err =~ rex "evm_node.dev.insufficient_fees")
+    ~error_msg:"Expected insufficient_fees error with %R but got %L" ;
+
+  (* Without [--minimal-nanotez-per-byte], the client fetches the DA fee
+     from the node's [GET .../mempool/filter] RPC (1000000 nanotez/byte here)
+     and uses it to compute a sufficient fee. *)
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  let* balance =
+    Client.get_balance_for ~endpoint ~account:Constant.bootstrap2.alias client
+  in
+  Check.((Tez.to_mutez balance = Tez.(to_mutez one)) int)
+    ~error_msg:"Wrong balance for bootstrap2: expected %R, actual %L" ;
+  unit
+
+(** Tests that Tezos operations feed the gas backlog.
+    A single Michelson transfer consumes ~1,039 gas (1,039,000 milligas).
+    With DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER = 1,000,000, each adds ~1,039,000,000
+    to cumulative_execution_gas, which exceeds the EIP-1559 TOLERANCE (135,000,000)
+    and pushes baseFeePerGas upward without overflowing the u64 backlog. *)
+let test_michelson_gas_backlog =
+  (* A single Michelson transfer costs ~1,039 gas (1,039,000 milligas / 1000).
+     With a multiplier of 1,000,000 the EVM-equivalent gas is ~1,039,000,000
+     which exceeds the EIP-1559 TOLERANCE (135,000,000), pushing baseFeePerGas
+     upward without overflowing the u64 backlog. *)
+  register_tezosx_test
+    ~title:"Tezos operations update EVM gas backlog"
+    ~tags:["kernel"; "gas"; "backlog"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+    ~michelson_to_evm_gas_multiplier:1_000_000L
+  @@ fun {sequencer; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* client_tezlink = Client.init ~endpoint () in
+  let* initial_result = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let initial_base_fee =
+    match initial_result with
+    | Ok block -> block.Block.baseFeePerGas
+    | Error _ -> Test.fail "Couldn't retrieve latest block"
+  in
+  (* Fee and gas_limit are auto-estimated by the client.
+     fee_cap must be high enough to cover the large execution gas fees
+     induced by multiplier = 1,000,000. *)
+  let fee_cap = Tez.of_mutez_int 1_100_000_000 in
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~fee_cap
+      client_tezlink
+  in
+  (* Produce block containing the transfer, then another whose
+     baseFeePerGas reflects the updated backlog. *)
+  let* () =
+    repeat 2 (fun () ->
+        let*@ _ = Rpc.produce_block sequencer in
+        unit)
+  in
+  let*@ new_block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  Check.((new_block.Block.baseFeePerGas > initial_base_fee) int64)
+    ~error_msg:"baseFeePerGas should have increased: expected > %R, got %L" ;
+  unit
+
+(** Tests that the gas backlog accounts for the actual gas consumed by failed
+    operations — not zero and not the full gas_limit.
+
+    Deploys two contracts and calls both with the same [gas_limit]:
+    - [fail_on_false.tz] with [False]: FAILWITHs almost immediately, consuming
+      very little gas.
+    - [loop.tz] with 1_500_000 iterations: runs until gas exhaustion,
+      consuming the entire gas budget.
+
+    After each call, we measure how much [baseFeePerGas] increased. Since both
+    operations use the same [gas_limit], charging the full limit (or zero) would
+    produce equal increases. Instead, the gas-exhausting operation should produce
+    a significantly larger increase than the early FAILWITH, confirming that
+    actual consumed gas is what feeds the backlog. *)
+let test_michelson_gas_backlog_on_failed_op =
+  register_tezosx_test
+    ~title:"Failed Tezos operations update EVM gas backlog"
+    ~tags:["kernel"; "gas"; "backlog"; "failed"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+    ~michelson_to_evm_gas_multiplier:1_000_000L
+  @@ fun {sequencer; _} protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* client_tezlink = Client.init ~endpoint () in
+  (* Use fixed timestamps so the backlog decay is deterministic
+     (independent of wall-clock / CI speed). *)
+  let next_timestamp =
+    let t = ref 1 in
+    fun () ->
+      let ts = sf "2050-01-01T00:00:%02dZ" !t in
+      incr t ;
+      ts
+  in
+  (* Deploy fail_on_false.tz *)
+  let* fail_contract =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"fail_on_false"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"Unit"
+      ~prg:
+        Michelson_script.(
+          find ["mini_scenarios"; "fail_on_false"] protocol |> path)
+      ~burn_cap:Tez.one
+      client_tezlink
+  in
+  let*@ _ = Rpc.produce_block ~timestamp:(next_timestamp ()) sequencer in
+  (* Deploy loop.tz *)
+  let* loop_contract =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"loop"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"Unit"
+      ~prg:Michelson_script.(find ["mini_scenarios"; "loop"] protocol |> path)
+      ~burn_cap:Tez.one
+      client_tezlink
+  in
+  let*@ _ = Rpc.produce_block ~timestamp:(next_timestamp ()) sequencer in
+  let gas_limit = 10_000 in
+  let get_base_fee () =
+    let* result = Rpc.get_block_by_number ~block:"latest" sequencer in
+    match result with
+    | Ok block -> return block.Block.baseFeePerGas
+    | Error _ -> Test.fail "Couldn't retrieve latest block"
+  in
+  let produce_blocks () =
+    repeat 2 (fun () ->
+        let*@ _ = Rpc.produce_block ~timestamp:(next_timestamp ()) sequencer in
+        unit)
+  in
+  (* Fee must cover execution gas costs. 15 tez is enough for gas_limit = 10,000. *)
+  let fee = Tez.of_mutez_int 15_000_000 in
+  let fee_cap = Tez.of_mutez_int 20_000_000 in
+  (* Both operations below are guaranteed to fail:
+     - fail_on_false.tz + False = immediate FAILWITH
+     - loop.tz + 1,500,000 iterations with gas_limit=10,000 = gas exhaustion
+     ~force:true is needed because the client simulation already rejects them. *)
+  (* 1. Fail early: FAILWITH almost immediately, very little gas consumed *)
+  let* base_fee_0 = get_base_fee () in
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~force:true
+      ~amount:Tez.zero
+      ~fee
+      ~fee_cap
+      ~gas_limit
+      ~storage_limit:0
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:fail_contract
+      ~arg:"False"
+      ~burn_cap:Tez.one
+      client_tezlink
+  in
+  let* () = produce_blocks () in
+  let* base_fee_1 = get_base_fee () in
+  let delta_early = Int64.sub base_fee_1 base_fee_0 in
+  (* 2. Fail late: loop until gas exhaustion, consuming the entire gas budget *)
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~force:true
+      ~amount:Tez.zero
+      ~fee
+      ~fee_cap
+      ~gas_limit
+      ~storage_limit:0
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:loop_contract
+      ~arg:"1500000"
+      ~burn_cap:Tez.one
+      client_tezlink
+  in
+  let* () = produce_blocks () in
+  let* base_fee_2 = get_base_fee () in
+  let delta_late = Int64.sub base_fee_2 base_fee_1 in
+  (* Not (A): early failure still consumes some gas *)
+  Check.((delta_early > 0L) int64)
+    ~error_msg:
+      "baseFeePerGas should increase after early-failing op: delta = %L" ;
+  (* Not (B): gas-exhausting op consumes ~10,000 gas while early FAILWITH
+     consumes ~100 gas, so the expected ratio is ~100x. We use 10x as a
+     conservative threshold that still clearly rules out equal deltas
+     (which would indicate gas_limit is charged instead of actual gas). *)
+  Check.((delta_late > Int64.mul 10L delta_early) int64)
+    ~error_msg:
+      "Gas-exhausting op should bump baseFee much more than early FAILWITH \
+       (delta_late = %L, 10 * delta_early = %R). Equal deltas would mean \
+       gas_limit is charged instead of actual consumed gas." ;
+  unit
+
+(** Tests that Michelson operations in TezosX validate execution gas fees.
+    With base_fee_per_gas = 10^9 (1 Gwei) and MICHELSON_TO_EVM_GAS_MULTIPLIER = 10,
+    gas_limit = 500_000 requires execution gas fee =
+    500_000 * 10 * 10^9 / 10^12 = 5_000 mutez.
+
+    A fee of 1_000 mutez does not cover execution gas.
+    A fee of 10_000 mutez covers execution gas: the operation is included. *)
+let test_michelson_execution_gas_fee =
+  register_tezosx_test
+    ~title:"Michelson transfer validates execution gas fee"
+    ~tags:["kernel"; "validation"; "execution"; "gas"; "fee"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  (* Fee = 1_000 mutez: below execution gas cost → rejected at
+     simulation. *)
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.one
+      ~fee:(Tez.of_mutez_int 1000)
+      ~gas_limit:500_000
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:Constant.bootstrap2.alias
+      ~endpoint
+      client
+  in
+  let* err = Process.check_and_read_stderr ~expect_failure:true process in
+  Check.(err =~ rex "evm_node.dev.insufficient_fees")
+    ~error_msg:"Expected insufficient_fees error with %R but got %L" ;
+  let* () = produce_block_and_wait_for ~sequencer 3 in
+  let* () =
+    check_operations ~__LOC__ ~client ~endpoint ~block:"3" ~expected:[] ()
+  in
+  (* Fee = 10_000 mutez: covers execution gas → included. *)
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:Constant.bootstrap2.alias
+      ~receiver:Constant.bootstrap1.alias
+      ~fee:(Tez.of_mutez_int 10_000)
+      ~gas_limit:500_000
+      ~endpoint
+      client
+  in
+  let* () = produce_block_and_wait_for ~sequencer 4 in
+  unit
+
+(** Test that gas exhaustion is handled correctly.
+
+    Originates [loop.tz] which loops [n] times, then calls it with
+    [n = 150_000] and [gas_limit = 10_000] gas units.  Each iteration
+    costs roughly 0.1 gas unit, so 150k iterations need ~15k gas but
+    only 10k are available.  The operation is included in the block
+    but fails with gas exhaustion, and the fee is fully consumed. *)
+let test_michelson_gas_exhaustion =
+  register_tezlink_test
+    ~title:"Michelson gas exhaustion"
+    ~tags:["gas"; "exhaustion"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let script_path =
+    Michelson_script.(find ["mini_scenarios"; "loop"] protocol |> path)
+  in
+  let* contract =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"loop"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"Unit"
+      ~prg:script_path
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  let* balance_before =
+    Client.get_balance_for
+      ~endpoint
+      ~account:Constant.bootstrap1.public_key_hash
+      client
+  in
+  let fee = 10_000 in
+  (* [~force:true] bypasses client-side simulation which would reject the
+     operation before injection.  The node prevalidator accepts it (gas_limit
+     and fee are valid) and the failure only happens during block execution. *)
+  let* () =
+    Client.transfer
+      ~endpoint
+      ~force:true
+      ~amount:Tez.zero
+      ~fee:(Tez.of_mutez_int fee)
+      ~gas_limit:10_000
+      ~storage_limit:0
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:contract
+      ~arg:"150000"
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  (* Verify the operation was included but failed. *)
+  let* operations =
+    Client.RPC.call ~endpoint client @@ RPC.get_chain_block_operations ()
+  in
+  let op_result =
+    JSON.(
+      operations |=> 3 |=> 0 |-> "contents" |=> 0 |-> "metadata"
+      |-> "operation_result")
+  in
+  let status = JSON.(op_result |-> "status" |> as_string) in
+  Check.(
+    (status = "failed")
+      string
+      ~error_msg:"Expected operation to fail (gas exhaustion), got status %L") ;
+  (* Verify the error is specifically gas exhaustion. *)
+  let error_message =
+    JSON.(op_result |-> "errors" |=> 0 |-> "error_message" |> as_string)
+  in
+  Check.(
+    (error_message =~ rex "Gas_exhaustion")
+      ~error_msg:"Expected Gas_exhaustion error, got %L") ;
+  let* balance_after =
+    Client.get_balance_for
+      ~endpoint
+      ~account:Constant.bootstrap1.public_key_hash
+      client
+  in
+  let consumed = Tez.to_mutez balance_before - Tez.to_mutez balance_after in
+  Check.(
+    (consumed = fee)
+      int
+      ~error_msg:"Expected %R mutez consumed (fee only), got %L") ;
+  unit
+
+(* Tests that the [/mempool/filter] RPC returns the expected
+    [minimal_nanotez_per_gas_unit] and [minimal_nanotez_per_byte] computed
+    from the kernel's [base_fee_per_gas] and [michelson_to_evm_gas_multiplier]
+    instead of the protocol defaults.
+
+    With [base_fee_per_gas = 10^9 Wei] (default) and
+    [michelson_to_evm_gas_multiplier = 25]:
+      [nanotez_per_gas = wei_to_nanotez(10^9) * 25 = 1 * 25 = 25]
+
+    With [da_fee = 5 * 10^15 Wei] (5000 mutez/byte), we expect
+      [nanotez_per_byte = wei_to_nanotez(5 * 10^15) = 5_000_000] *)
+let test_mempool_filter_fields =
+  register_tezosx_test
+    ~title:"mempool/filter RPC returns Michelson base_fee and DA fee"
+    ~tags:["rpc"; "mempool"; "filter"; "fee"]
+    ~da_fee:(Wei.of_string "5000000000000000")
+    ~michelson_to_evm_gas_multiplier:25L
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        Endpoint.
+          {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* json =
+    Client.RPC.call ~endpoint client
+    @@ RPC.get_chain_mempool_filter ~include_default:true ()
+  in
+  (* Michelson nanotez_per_gas = wei_to_nanotez(base_fee) * multiplier
+     = (10^9 / 10^9) * 25 = 25, encoded as ["25", "1"]. *)
+  let michelson_nanotez_per_gas =
+    JSON.(json |-> "minimal_nanotez_per_gas_unit" |> as_list)
+  in
+  Check.(
+    (List.map JSON.as_string michelson_nanotez_per_gas = ["25"; "1"])
+      (list string)
+      ~error_msg:"Expected minimal_nanotez_per_gas_unit = %R but got %L") ;
+  (* nanotez_per_byte = wei_to_nanotez(da_fee)
+     = 5 * 10^15 / 10^9 = 5_000_000, encoded as ["5000000", "1"]. *)
+  let nanotez_per_byte =
+    JSON.(json |-> "minimal_nanotez_per_byte" |> as_list)
+  in
+  Check.(
+    (List.map JSON.as_string nanotez_per_byte = ["5000000"; "1"])
+      (list string)
+      ~error_msg:"Expected minimal_nanotez_per_byte = %R but got %L") ;
+  unit
+
+(* ---- Gas refund test helpers ----
+
+   All gas refund tests use:
+     fee = 1 tez,  gas_limit = 10_000
+   With defaults (base_fee_per_gas = 10^9, multiplier = 10):
+     execution_gas_fees = gas_to_mutez(10^9, 10, 10_000) = 100 mutez. *)
+
+let gas_refund_endpoint sequencer =
+  Client.(
+    Foreign_endpoint
+      Endpoint.{(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+
+let gas_refund_balance ~endpoint client =
+  Client.get_balance_for
+    ~endpoint
+    ~account:Constant.bootstrap1.public_key_hash
+    client
+
+(** Execute [f], produce a block, return mutez consumed by bootstrap1. *)
+let gas_refund_measure_consumed ~endpoint ~sequencer client f =
+  let* before = gas_refund_balance ~endpoint client in
+  let* () = f () in
+  let*@ _ = Rpc.produce_block sequencer in
+  let* after = gas_refund_balance ~endpoint client in
+  Check.((Tez.to_mutez before >= Tez.to_mutez after) int)
+    ~error_msg:"balance increased unexpectedly (before=%L, after=%R)" ;
+  return (Tez.to_mutez before - Tez.to_mutez after)
+
+let gas_refund_originate ~endpoint ~sequencer ~client ~protocol scripts ~alias
+    ~init =
+  let script_path = Michelson_script.(find scripts protocol |> path) in
+  let* contract =
+    Client.originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init
+      ~prg:script_path
+      ~burn_cap:Tez.one
+      client
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  return contract
+
+let gas_refund_last_op_status ~endpoint client =
+  let* operations =
+    Client.RPC.call ~endpoint client @@ RPC.get_chain_block_operations ()
+  in
+  return
+    JSON.(
+      operations |=> 3 |=> 0 |-> "contents" |=> 0 |-> "metadata"
+      |-> "operation_result" |-> "status" |> as_string)
+
+(* ---- Gas refund test scenarios ---- *)
+
+(** Gas refund on a successful implicit transfer.
+    enabled:  consumed < amount + fee (refund).
+    disabled: consumed = amount + fee (no refund). *)
+let test_gas_refund_on_transfer ~enable_refund =
+  let label = if enable_refund then "enabled" else "disabled" in
+  register_tezosx_test
+    ~title:(sf "Gas refund on transfer (%s)" label)
+    ~tags:["gas_refund"; "transfer"]
+    ~bootstrap_accounts:[Constant.bootstrap1; Constant.bootstrap2]
+    ~enable_michelson_gas_refund:enable_refund
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint = gas_refund_endpoint sequencer in
+  let amount = Tez.one in
+  let fee = Tez.one in
+  let gas_limit = 10_000 in
+  let* consumed =
+    gas_refund_measure_consumed ~endpoint ~sequencer client (fun () ->
+        Client.transfer
+          ~endpoint
+          ~amount
+          ~fee
+          ~gas_limit
+          ~giver:Constant.bootstrap1.alias
+          ~receiver:Constant.bootstrap2.alias
+          ~burn_cap:Tez.one
+          client)
+  in
+  let baseline = Tez.to_mutez amount + Tez.to_mutez fee in
+  Log.info "consumed=%d baseline=%d refund=%b" consumed baseline enable_refund ;
+  (if enable_refund then
+     Check.(
+       (consumed < baseline)
+         int
+         ~error_msg:
+           "Expected consumed (%L) < amount + fee (%R), gas refund should occur")
+   else
+     Check.(
+       (consumed = baseline)
+         int
+         ~error_msg:
+           "Expected consumed (%L) = amount + fee (%R), no refund expected")) ;
+  unit
+
+(** Gas refund on a FAILWITH operation.
+    enabled:  consumed < fee (refund even on failure).
+    disabled: consumed = fee (no refund). *)
+let test_gas_refund_on_failwith ~enable_refund =
+  let label = if enable_refund then "enabled" else "disabled" in
+  register_tezosx_test
+    ~title:(sf "Gas refund on FAILWITH (%s)" label)
+    ~tags:["gas_refund"; "failwith"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+    ~enable_michelson_gas_refund:enable_refund
+  @@ fun {sequencer; client; _} protocol ->
+  let endpoint = gas_refund_endpoint sequencer in
+  let* contract =
+    gas_refund_originate
+      ~endpoint
+      ~sequencer
+      ~client
+      ~protocol
+      ["mini_scenarios"; "fail_on_false"]
+      ~alias:"fail_on_false"
+      ~init:"Unit"
+  in
+  let fee = Tez.one in
+  let gas_limit = 10_000 in
+  let* consumed =
+    gas_refund_measure_consumed ~endpoint ~sequencer client (fun () ->
+        Client.transfer
+          ~endpoint
+          ~force:true
+          ~amount:Tez.zero
+          ~fee
+          ~gas_limit
+          ~storage_limit:0
+          ~giver:Constant.bootstrap1.alias
+          ~receiver:contract
+          ~arg:"False"
+          ~burn_cap:Tez.one
+          client)
+  in
+  let* status = gas_refund_last_op_status ~endpoint client in
+  Check.((status = "failed") string ~error_msg:"Expected failed, got %L") ;
+  let fee_mutez = Tez.to_mutez fee in
+  Log.info "consumed=%d fee=%d refund=%b" consumed fee_mutez enable_refund ;
+  (if enable_refund then
+     Check.(
+       (consumed < fee_mutez)
+         int
+         ~error_msg:
+           "Expected consumed (%L) < fee (%R), gas refund should occur on \
+            failure")
+   else
+     Check.(
+       (consumed = fee_mutez)
+         int
+         ~error_msg:"Expected consumed (%L) = fee (%R), no refund expected")) ;
+  unit
+
+(** Gas refund on out-of-gas: all gas consumed, but fee surplus is still refunded.
+    consumed < fee because declared fee exceeds actual costs (DA + gas). *)
+let test_gas_refund_on_out_of_gas =
+  register_tezosx_test
+    ~title:"Gas refund on out-of-gas (fee surplus refunded)"
+    ~tags:["gas_refund"; "out_of_gas"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+    ~enable_michelson_gas_refund:true
+  @@ fun {sequencer; client; _} protocol ->
+  let endpoint = gas_refund_endpoint sequencer in
+  let* contract =
+    gas_refund_originate
+      ~endpoint
+      ~sequencer
+      ~client
+      ~protocol
+      ["mini_scenarios"; "loop"]
+      ~alias:"loop"
+      ~init:"Unit"
+  in
+  let fee = Tez.one in
+  let gas_limit = 10_000 in
+  let* consumed =
+    gas_refund_measure_consumed ~endpoint ~sequencer client (fun () ->
+        Client.transfer
+          ~endpoint
+          ~force:true
+          ~amount:Tez.zero
+          ~fee
+          ~gas_limit
+          ~storage_limit:0
+          ~giver:Constant.bootstrap1.alias
+          ~receiver:contract
+          ~arg:"150000"
+          ~burn_cap:Tez.one
+          client)
+  in
+  let* status = gas_refund_last_op_status ~endpoint client in
+  Check.((status = "failed") string ~error_msg:"Expected failed, got %L") ;
+  let fee_mutez = Tez.to_mutez fee in
+  Log.info "consumed=%d fee=%d" consumed fee_mutez ;
+  Check.(
+    (consumed < fee_mutez)
+      int
+      ~error_msg:
+        "Expected consumed (%L) < fee (%R), fee surplus should be refunded") ;
   unit
 
 let test_tezlink_gas_vs_l1 =
@@ -3417,7 +4468,7 @@ let test_node_catchup_on_multichain =
   let max_blueprints_lag = 10 in
   let max_blueprints_catchup = 10 in
   let catchup_cooldown = 4 in
-  register_tezlink_test
+  register_tezlink_only_test
     ~max_blueprints_lag
     ~max_blueprints_catchup
     ~catchup_cooldown
@@ -3581,7 +4632,7 @@ let test_node_catchup_on_multichain =
   unit
 
 let test_delayed_deposit_is_included =
-  register_tezlink_test
+  register_tezlink_only_test
     ~time_between_blocks:Nothing
     ~tags:["sequencer"; "delayed_inbox"; "inclusion"; "deposit"]
     ~title:"Tezlink Delayed deposit is included"
@@ -3646,7 +4697,7 @@ let test_delayed_deposit_is_included =
   unit
 
 let test_bridged_tez_transfer =
-  register_tezlink_test
+  register_tezlink_only_test
     ~time_between_blocks:Nothing
     ~tags:["deposit"; "transfer"]
     ~title:"A Tezlink account that has only bridged tez can make a transfer"
@@ -3843,9 +4894,9 @@ let test_tezlink_upgrade_kernel_auto_sync =
   in
   let timestamp = "2020-01-01T00:00:05Z" in
   let activation_timestamp = "2020-01-01T00:00:10Z" in
-  register_tezlink_upgrade_test
+  register_tezlink_only_upgrade_test
     ~genesis_timestamp
-    ~tags:["sequencer"; "upgrade"; "auto"; "sync"]
+    ~tags:["sequencer"; "upgrade"; "auto"; "sync"; Tag.flaky]
     ~title:
       "Tezlink rollup-node kernel upgrade is applied to the sequencer state."
   @@
@@ -3929,6 +4980,99 @@ let test_tezlink_upgrade_kernel_auto_sync =
 
   unit
 
+(** Query the /entrypoints RPC for [address] via the Tezlink endpoint. *)
+let get_entrypoints ?(normalize_types = false) sequencer address =
+  let path =
+    sf
+      "/tezlink/chains/main/blocks/head/context/contracts/%s/entrypoints%s"
+      address
+      (if normalize_types then "?normalize_types=true" else "")
+  in
+  let* res =
+    Curl.get_raw
+      ~name:("curl#" ^ Evm_node.name sequencer)
+      (Evm_node.endpoint sequencer ^ path)
+    |> Runnable.run
+  in
+  return @@ JSON.parse ~origin:"entrypoints" res
+
+(** Test that the /entrypoints RPC works for an originated Michelson contract.
+    The faucet contract has a single [%fund : mutez] entrypoint. *)
+let test_entrypoints_originated =
+  let faucet = Michelson_contracts.faucet_contract () in
+  register_tezlink_test
+    ~title:"Entrypoints RPC for originated Michelson contract"
+    ~tags:["rpc"; "entrypoints"; "originated"]
+    ~bootstrap_contracts:[faucet]
+  @@ fun {sequencer; _} _protocol ->
+  let* ep_json = get_entrypoints sequencer faucet.address in
+  let expected =
+    JSON.parse
+      ~origin:"expected_entrypoints"
+      {|{"entrypoints":{"fund":{"prim":"mutez"}}}|}
+  in
+  Check.((ep_json = expected) json ~error_msg:"Expected %R but got %L") ;
+  unit
+
+(** Test that the /entrypoints RPC respects the [normalize_types] query
+    parameter for an originated Michelson contract.  Uses [fa12_reference.tz]
+    whose [%transfer] entrypoint carries [:from], [:to] and [:value] variable
+    annotations that are stripped when [normalize_types=true]. *)
+let test_entrypoints_normalize_types =
+  register_tezlink_test
+    ~title:"Entrypoints RPC normalize_types for originated Michelson contract"
+    ~tags:["rpc"; "entrypoints"; "originated"; "normalize_types"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint =
+    Client.(
+      Foreign_endpoint
+        {(Evm_node.rpc_endpoint_record sequencer) with path = "/tezlink"})
+  in
+  let* _alias, kt1_address =
+    Client.originate_contract_at
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:(sf "Pair {} %S False 0" Constant.bootstrap1.public_key_hash)
+      ~burn_cap:(Tez.of_mutez_int 2_000_000)
+      ~force:true
+      ~endpoint
+      client
+      ["mini_scenarios"; "fa12_reference"]
+      Alpha
+  in
+  let*@ _ = Rpc.produce_block sequencer in
+  (* Without normalize_types, %transfer retains its :from/:to/:value annotations. *)
+  let* entrypoints = get_entrypoints sequencer kt1_address in
+  let transfer_type = JSON.(entrypoints |-> "entrypoints" |-> "transfer") in
+  let expected_transfer_without_normalize =
+    JSON.parse
+      ~origin:"expected_transfer_type"
+      {|{"prim":"pair","args":[{"prim":"address","annots":[":from"]},{"prim":"pair","args":[{"prim":"address","annots":[":to"]},{"prim":"nat","annots":[":value"]}]}]}|}
+  in
+  Check.(
+    (transfer_type = expected_transfer_without_normalize)
+      json
+      ~error_msg:"Expected %R but got %L") ;
+  (* With normalize_types=true, all annotations are stripped and the type is in
+     canonical comb form. *)
+  let* entrypoints_normalized =
+    get_entrypoints ~normalize_types:true sequencer kt1_address
+  in
+  let transfer_type_normalized =
+    JSON.(entrypoints_normalized |-> "entrypoints" |-> "transfer")
+  in
+  let expected_transfer_normalized =
+    JSON.parse
+      ~origin:"expected_transfer_type_normalized"
+      {|{"prim":"pair","args":[{"prim":"address"},{"prim":"address"},{"prim":"nat"}]}|}
+  in
+  Check.(
+    (transfer_type_normalized = expected_transfer_normalized)
+      json
+      ~error_msg:"Expected %R but got %L") ;
+  unit
+
 let () =
   test_observer_starts [Alpha] ;
   test_describe_endpoint [Alpha] ;
@@ -3953,6 +5097,7 @@ let () =
   test_tezlink_produceBlock [Alpha] ;
   test_tezlink_hash_rpc [Alpha] ;
   test_tezlink_script_rpc [Alpha] ;
+  test_tezlink_blocks_list [Alpha] ;
   test_contract_storage_normalization [Alpha] ;
   test_contract_counter [Alpha] ;
   test_tezlink_raw_json_cycle [Alpha] ;
@@ -3984,11 +5129,26 @@ let () =
   test_tezlink_validation_gas_limit [Alpha] ;
   test_tezlink_validation_counter [Alpha] ;
   test_tezlink_validation_balance [Alpha] ;
+  test_tezlink_insufficient_da_fee [Alpha] ;
+  test_tezlink_da_fee_credited_to_pool [Alpha] ;
+  test_tezlink_simulation_with_da_fee [Alpha] ;
   test_tezlink_origination [Alpha] ;
   test_tezlink_forge_operations [Alpha] ;
+  test_michelson_gas_backlog [Alpha] ;
+  test_michelson_gas_backlog_on_failed_op [Alpha] ;
+  test_michelson_execution_gas_fee [Alpha] ;
+  test_michelson_gas_exhaustion [Alpha] ;
+  test_mempool_filter_fields [Alpha] ;
+  test_gas_refund_on_transfer ~enable_refund:true [Alpha] ;
+  test_gas_refund_on_transfer ~enable_refund:false [Alpha] ;
+  test_gas_refund_on_failwith ~enable_refund:true [Alpha] ;
+  test_gas_refund_on_failwith ~enable_refund:false [Alpha] ;
+  test_gas_refund_on_out_of_gas [Alpha] ;
   test_tezlink_gas_vs_l1 [Alpha] ;
   test_node_catchup_on_multichain [Alpha] ;
   test_delayed_deposit_is_included [Alpha] ;
   test_bridged_tez_transfer [Alpha] ;
   test_big_map_transfer [Alpha] ;
-  test_tezlink_upgrade_kernel_auto_sync [Alpha]
+  test_tezlink_upgrade_kernel_auto_sync [Alpha] ;
+  test_entrypoints_originated [Alpha] ;
+  test_entrypoints_normalize_types [Alpha]

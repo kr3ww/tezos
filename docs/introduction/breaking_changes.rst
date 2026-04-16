@@ -16,6 +16,7 @@ calendar of RPCs planned to be removed.
 This page contains the breaking changes and deprecated features of
 current or recent protocols, protocol proposals, and Octez versions:
 
+- :ref:`ushuaia_breaking_changes`
 - :ref:`tallinn_breaking_changes`
 - :ref:`seoul_breaking_changes`
 - :ref:`v24_breaking_changes`
@@ -35,6 +36,38 @@ versions, see :doc:`past_breaking_changes`.
    :hidden:
 
    past_breaking_changes
+
+.. _ushuaia_breaking_changes:
+
+Protocol Ushuaia
+----------------
+
+:doc:`Full Protocol Ushuaia Changelog<../protocols/025_u025>`
+
+(No breaking changes yet.)
+
+
+.. _v25_breaking_changes:
+
+Octez Version 25
+----------------
+
+Octez v25 will deprecate Octez packages, and Octez v26 will remove them.
+Instead, the new ``octez-manager`` tool included in the Octez suite (see https://octez-manager.tezos.com) will handle installation, configuration, and running of static binaries in a more user-friendly way than source or binary packages.
+
+Thus, in Octez v25, installing packages would display a warning about the deprecation and would link to ``octez-manager``.
+
+
+Removal of Adaptive Issuance vote argument from the baker
+^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+
+Octez v25 removes the optional baker argument
+``--adaptive-issuance-vote <vote>``, as well as the
+``adaptive_issuance_vote`` field of the per-block-vote configuration
+file. Both have been deprecated in Octez v24. This per-block vote was
+meant to decide the activation of the Adaptive Issuance feature, and
+has had no effects since the Paris protocol has been voted in.
+
 
 .. _v24_breaking_changes:
 

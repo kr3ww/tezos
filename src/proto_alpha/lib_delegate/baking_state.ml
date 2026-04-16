@@ -116,7 +116,7 @@ module Delegate_infos = struct
            because it is used in [round_proposer] for which we need all slots,
            as the round can be arbitrary. *)
     all_delegate_voting_power : int64 SlotMap.t;
-        (* This is a map having as keys the attestation slot of all delegates, and as
+    (* This is a map having as keys the attestation slot of all delegates, and as
            values their attesting power.
            Without all bakers attest, this map contains just the first slot for a delegate, because it is
            only used in [slot_voting_power] which is about (pre)attestations,
@@ -126,6 +126,12 @@ module Delegate_infos = struct
            non-first-slot operations from the mempool because this check is
            skipped in the mempool to increase its speed; the baker can and
            should ignore such operations. *)
+    slot_to_delegate_pkh : Signature.Public_key_hash.t SlotMap.t;
+        (* This is a map from attestation slot to the delegate public key hash
+           that owns that slot. It contains the first attestation slot for each
+           delegate. This map is used by the DAL attestation cache to resolve
+           attestation operations to delegate identities without requiring
+           operation receipts. *)
     consensus_threshold : int64;
     consensus_committee : int64;
   }
@@ -156,6 +162,8 @@ module Delegate_infos = struct
   let consensus_threshold {consensus_threshold; _} = consensus_threshold
 
   let consensus_committee {consensus_committee; _} = consensus_committee
+
+  let slot_owner t ~slot = SlotMap.find_opt slot t.slot_to_delegate_pkh
 end
 
 type delegate_infos = Delegate_infos.t
@@ -297,11 +305,16 @@ let pp_consensus_vote_kind fmt = function
   | Attestation -> Format.fprintf fmt "attestation"
   | Preattestation -> Format.fprintf fmt "preattestation"
 
+type dal_info = {
+  content : dal_content;
+  attested_slots_per_level : (int32 * int list) list;
+}
+
 type unsigned_consensus_vote = {
   vote_kind : consensus_vote_kind;
   vote_consensus_content : consensus_content;
   delegate : Delegate.t;
-  dal_content : dal_content option;
+  dal_info : dal_info option;
 }
 
 type batch_content = {
@@ -328,7 +341,7 @@ let make_unsigned_consensus_vote_batch kind
           vote_kind = kind;
           vote_consensus_content = consensus_content;
           delegate;
-          dal_content = None;
+          dal_info = None;
         })
       delegates_and_slots
   in
@@ -342,13 +355,16 @@ let dal_content_map_p f unsigned_consensus_vote_batch =
         let fallback_case =
           {
             unsigned_consensus_vote with
-            dal_content = Some {attestations = Dal.Attestations.empty};
+            dal_info =
+              Some
+                {
+                  content = {attestations = Dal.Attestations.empty};
+                  attested_slots_per_level = [];
+                };
           }
         in
         Lwt.catch
-          (fun () ->
-            let* dal_content = f unsigned_consensus_vote in
-            return {unsigned_consensus_vote with dal_content})
+          (fun () -> f unsigned_consensus_vote)
           (fun _exn -> return fallback_case))
       unsigned_consensus_vote_batch.unsigned_consensus_votes
   in
@@ -428,7 +444,7 @@ let make_signed_consensus_vote_batch batch_kind (batch_content : batch_content)
         match batch_kind with
         | Preattestation ->
             error_when
-              (Option.is_some unsigned_consensus_vote.dal_content)
+              (Option.is_some unsigned_consensus_vote.dal_info)
               Unauthorised_dal_content_in_preattestation
         | Attestation -> return_unit)
       signed_consensus_votes
@@ -466,7 +482,17 @@ type forge_event =
   | Preattestation_ready of signed_consensus_vote
   | Attestation_ready of signed_consensus_vote
 
-type forge_request =
+type automaton_state = {
+  name : string;
+  cctxt : Protocol_client_context.full;
+  validation_mode : validation_mode;
+  operation_worker : Operation_worker.t;
+  dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
+  push_forge_event : forge_event -> unit;
+  forge_event_stream : forge_event Lwt_stream.t;
+}
+
+type forge_request_content =
   | Forge_and_sign_block of block_to_bake
   | Forge_and_sign_preattestations of {
       unsigned_preattestations : unsigned_consensus_vote_batch;
@@ -475,39 +501,37 @@ type forge_request =
       unsigned_attestations : unsigned_consensus_vote_batch;
     }
 
+type forge_request = {
+  automaton_state : automaton_state;
+  request : forge_request_content;
+}
+
 type forge_worker_hooks = {
-  push_request : forge_request -> bool Lwt.t;
-  get_forge_event_stream : unit -> forge_event Lwt_stream.t;
+  push_request : forge_request -> unit tzresult Lwt.t;
   cancel_all_pending_tasks : unit -> unit;
 }
 
 type global_state = {
-  (* client context *)
-  cctxt : Protocol_client_context.full;
   (* chain id *)
   chain_id : Chain_id.t;
   (* baker configuration *)
   config : Baking_configuration.t;
-  (* protocol constants *)
-  constants : Constants.t;
   (* round durations *)
   round_durations : Round.round_durations;
-  (* worker that monitors and aggregates new operations *)
-  operation_worker : Operation_worker.t;
-  (* worker that retrieves DAL attestable slots from the DAL node *)
-  dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
+  (* protocol constants *)
+  constants : Constants.t;
   (* hooks to the consensus and block forge worker *)
   mutable forge_worker_hooks : forge_worker_hooks;
-  (* the validation mode used by the baker*)
-  validation_mode : validation_mode;
   (* the delegates on behalf of which the baker is running *)
   delegates : Baking_state_types.Key.t list;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
+  dal_included_attestations_cache : Dal_included_attestations_cache.t;
 }
 
 type state = {
   global_state : global_state;
+  automaton_state : automaton_state;
   level_state : level_state;
   round_state : round_state;
 }
@@ -562,18 +586,29 @@ let dal_content_encoding =
     (fun attestations -> {attestations})
     Dal.Attestations.encoding
 
+let dal_info_encoding =
+  let open Data_encoding in
+  conv
+    (fun {content; attested_slots_per_level} ->
+      (content, attested_slots_per_level))
+    (fun (content, attested_slots_per_level) ->
+      {content; attested_slots_per_level})
+    (obj2
+       (req "content" dal_content_encoding)
+       (dft "attested_slots_per_level" (list (tup2 int32 (list int31))) []))
+
 let unsigned_consensus_vote_encoding_for_logging__cannot_decode =
   let open Data_encoding in
   conv
-    (fun {vote_kind; vote_consensus_content; delegate; dal_content} ->
-      (vote_kind, vote_consensus_content, delegate, dal_content))
-    (fun (vote_kind, vote_consensus_content, delegate, dal_content) ->
-      {vote_kind; vote_consensus_content; delegate; dal_content})
+    (fun {vote_kind; vote_consensus_content; delegate; dal_info} ->
+      (vote_kind, vote_consensus_content, delegate, dal_info))
+    (fun (vote_kind, vote_consensus_content, delegate, dal_info) ->
+      {vote_kind; vote_consensus_content; delegate; dal_info})
     (obj4
        (req "operation_kind" consensus_vote_kind_encoding)
        (req "consensus_content" consensus_content_encoding)
        (req "delegate" Delegate.encoding_for_logging__cannot_decode)
-       (opt "dal_content" dal_content_encoding))
+       (opt "dal_info" dal_info_encoding))
 
 let signed_consensus_vote_encoding_for_logging__cannot_decode =
   let open Data_encoding in
@@ -771,7 +806,7 @@ let state_data_encoding =
 
 let record_state (state : state) =
   let open Lwt_result_syntax in
-  let cctxt = state.global_state.cctxt in
+  let cctxt = state.automaton_state.cctxt in
   let location =
     Baking_files.resolve_location ~chain_id:state.global_state.chain_id `State
   in
@@ -888,7 +923,7 @@ let load_attestable_data cctxt location =
 
 let may_load_attestable_data state =
   let open Lwt_result_syntax in
-  let cctxt = state.global_state.cctxt in
+  let cctxt = state.automaton_state.cctxt in
   let chain_id = state.global_state.chain_id in
   let location = Baking_files.resolve_location ~chain_id `State in
   protect ~on_error:(fun _ -> return state) @@ fun () ->
@@ -926,13 +961,15 @@ let delegate_infos attesting_rights delegates =
   ] ->
       let* ( own_delegate_first_slots,
              own_delegate_rounds,
-             all_delegate_voting_power ) =
+             all_delegate_voting_power,
+             slot_to_delegate_pkh ) =
         Lwt_list.fold_left_s
-          (fun (own_list, own_map, all_map) validator ->
+          (fun (own_list, own_map, all_map, slot_map) validator ->
             let {
               Plugin.RPC.Validators.rounds;
               attesting_power;
               attestation_slot;
+              delegate;
               _;
             } =
               validator
@@ -940,6 +977,7 @@ let delegate_infos attesting_rights delegates =
             let all_map =
               SlotMap.add attestation_slot attesting_power all_map
             in
+            let slot_map = SlotMap.add attestation_slot delegate slot_map in
             let* own_list, own_map =
               let* delegate_opt = Delegate.of_validator ~known_keys validator in
               match delegate_opt with
@@ -956,8 +994,8 @@ let delegate_infos attesting_rights delegates =
                         own_map
                         rounds )
             in
-            return (own_list, own_map, all_map))
-          ([], RoundMap.empty, SlotMap.empty)
+            return (own_list, own_map, all_map, slot_map))
+          ([], RoundMap.empty, SlotMap.empty, SlotMap.empty)
           attesting_rights
       in
       return
@@ -965,6 +1003,7 @@ let delegate_infos attesting_rights delegates =
           Delegate_infos.own_delegates = own_delegate_first_slots;
           own_delegate_rounds;
           all_delegate_voting_power;
+          slot_to_delegate_pkh;
           consensus_threshold;
           consensus_committee;
         }
@@ -1056,17 +1095,22 @@ let pp_validation_mode fmt = function
   | Node -> Format.fprintf fmt "node"
   | Local _ -> Format.fprintf fmt "local"
 
-let pp_global_state fmt {chain_id; config; validation_mode; delegates; _} =
+let pp_automaton_state fmt {validation_mode; _} =
   Format.fprintf
     fmt
-    "@[<v 2>Global state:@ chain_id: %a@ @[<v 2>config:@ %a@]@ \
-     validation_mode: %a@ @[<v 2>delegates:@ %a@]@]"
+    "@[<v 2>Automaton state:@ validation_mode: %a@]"
+    pp_validation_mode
+    validation_mode
+
+let pp_global_state fmt {chain_id; config; delegates; _} =
+  Format.fprintf
+    fmt
+    "@[<v 2>Global state:@ chain_id: %a@ @[<v 2>config:@ %a@]@ @[<v \
+     2>delegates:@ %a@]@]"
     Chain_id.pp
     chain_id
     Baking_configuration.pp
     config
-    pp_validation_mode
-    validation_mode
     Format.(pp_print_list Baking_state_types.Key.pp)
     delegates
 
@@ -1272,12 +1316,14 @@ let pp_round_state fmt
     (List.length early_attestations)
     awaiting_unlocking_pqc
 
-let pp fmt {global_state; level_state; round_state} =
+let pp fmt {global_state; automaton_state; level_state; round_state} =
   Format.fprintf
     fmt
-    "@[<v 2>State:@ %a@ %a@ %a@]"
+    "@[<v 2>State:@ %a@ %a@ %a@ %a@]"
     pp_global_state
     global_state
+    pp_automaton_state
+    automaton_state
     pp_level_state
     level_state
     pp_round_state
@@ -1298,26 +1344,44 @@ let pp_dal_content fmt {attestations} =
     fmt
     (Environment.Bitset.to_z (attestations :> Environment.Bitset.t))
 
-let pp_kind_and_dal fmt {vote_kind; dal_content; _} =
-  match (vote_kind, dal_content) with
+let pp_attested_slots_per_level fmt dal_attested_slots_per_level =
+  let non_empty =
+    List.filter (fun (_, slots) -> slots <> []) dal_attested_slots_per_level
+  in
+  match non_empty with
+  | [] -> Format.fprintf fmt "no DAL slots"
+  | _ ->
+      Format.fprintf fmt "DAL slots at published level(s): " ;
+      Format.pp_print_list
+        ~pp_sep:(fun fmt () -> Format.fprintf fmt "; ")
+        (fun fmt (published_level, slots) ->
+          Format.fprintf
+            fmt
+            "%ld -> [%a]"
+            published_level
+            (Format.pp_print_list
+               ~pp_sep:(fun fmt () -> Format.fprintf fmt ", ")
+               Format.pp_print_int)
+            slots)
+        fmt
+        non_empty
+
+let pp_kind_and_dal fmt {vote_kind; dal_info; _} =
+  match (vote_kind, dal_info) with
   | Preattestation, _ -> Format.fprintf fmt "preattestation"
   | Attestation, None -> Format.fprintf fmt "attestation (without DAL content)"
-  | Attestation, Some dal_attestation ->
+  | Attestation, Some {attested_slots_per_level; _} ->
       Format.fprintf
         fmt
-        "attestation (with DAL bitset %a)"
-        pp_dal_content
-        dal_attestation
+        "attestation (attesting %a)"
+        pp_attested_slots_per_level
+        attested_slots_per_level
 
 let pp_unsigned_consensus_vote fmt
-    ({
-       vote_kind;
-       vote_consensus_content = {level; round; _};
-       delegate;
-       dal_content;
-     } as t) =
+    ({vote_kind; vote_consensus_content = {level; round; _}; delegate; dal_info}
+     as t) =
   let companion_key_is_relevant =
-    match (vote_kind, dal_content) with
+    match (vote_kind, dal_info) with
     | Attestation, Some _ -> Key.is_bls delegate.consensus_key
     | Attestation, None | Preattestation, _ -> false
   in

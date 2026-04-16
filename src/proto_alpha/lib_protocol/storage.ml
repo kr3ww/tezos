@@ -127,13 +127,6 @@ module Protocol_activation_level =
     (Raw_level_repr)
 
 module Tenderbake = struct
-  module First_level_of_protocol =
-    Make_single_data_storage (Registered) (Raw_context)
-      (struct
-        let name = ["first_level_of_protocol"]
-      end)
-      (Raw_level_repr)
-
   module Branch = struct
     type t = Block_hash.t * Block_payload_hash.t
 
@@ -638,7 +631,7 @@ module Contract = struct
     module CLST =
       Make_single_data_storage (Registered) (Raw_context)
         (struct
-          let name = ["clst"]
+          let name = ["stez"]
         end)
         (struct
           type t = Contract_hash.t
@@ -1337,10 +1330,9 @@ module Cycle = struct
         let name = ["selected_bakers"]
       end)
       (struct
-        type t = Signature.Public_key_hash.t list
+        type t = Raw_context.consensus_pk FallbackArray.t
 
-        let encoding =
-          Data_encoding.(Variable.list Signature.Public_key_hash.encoding)
+        let encoding = FallbackArray.encoding Raw_context.consensus_pk_encoding
       end)
 
   module Total_active_stake =
@@ -1520,6 +1512,19 @@ module Cycle = struct
          end))
          (Make_index (Contract_repr.Index))
       (Staking_parameters_repr)
+
+  module Pending_CLST_delegate_parameters =
+    Make_indexed_data_storage
+      (Make_subcontext (Registered) (Indexed_context.Raw_context)
+         (struct
+           let name = ["pending_stez_delegate_parameters"]
+         end))
+         (Make_index (Contract_repr.Index))
+      (struct
+        type t = Clst_delegates_parameters_repr.update
+
+        let encoding = Clst_delegates_parameters_repr.update_encoding
+      end)
 end
 
 module Already_denounced = Cycle.Already_denounced
@@ -1537,6 +1542,20 @@ module Stake = struct
          end))
          (Public_key_hash_index)
       (Full_staking_balance_repr)
+
+  (* TODO: Remove after next protocol *)
+  module Staking_balance_up_to_T =
+    Make_indexed_data_storage
+      (Make_subcontext (Ghost) (Raw_context)
+         (struct
+           let name = ["staking_balance"]
+         end))
+         (Public_key_hash_index)
+      (struct
+        type t = Full_staking_balance_repr.t
+
+        let encoding = Full_staking_balance_repr.encoding_up_to_t
+      end)
 
   module Active_delegates_with_minimal_stake =
     Make_data_set_storage
@@ -1584,6 +1603,17 @@ module Clst = struct
 
         let encoding = Unstake_request.requests_encoding
       end)
+
+  module Registered_delegates =
+    Make_indexed_data_storage
+      (Make_subcontext (Registered) (Raw_context)
+         (struct
+           let name = ["registered_delegates"]
+         end))
+         (Make_index (Contract_repr.Index))
+      (Clst_delegates_parameters_repr)
+
+  module Pending_delegate_parameters = Cycle.Pending_CLST_delegate_parameters
 end
 
 type consensus_pk_in_R = Cycle.consensus_pk_in_R = {
@@ -2426,9 +2456,10 @@ module Dal = struct
         let name = ["attestation_history"]
       end)
       (struct
-        type t = Dal_attestations_repr.Accountability.history
+        type t = Dal_attestations_repr.Accountability.packed_history
 
-        let encoding = Dal_attestations_repr.Accountability.history_encoding
+        let encoding =
+          Dal_attestations_repr.Accountability.packed_history_encoding
       end)
 
   module Slot = struct

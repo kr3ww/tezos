@@ -36,11 +36,9 @@ OCTEZ_ONLY_EXPERIMENTAL_EXECUTABLES := $(shell cat script-inputs/octez-experimen
 OCTEZ_ONLY_EXECUTABLES := $(OCTEZ_ONLY_RELEASED_EXECUTABLES) $(OCTEZ_ONLY_EXPERIMENTAL_EXECUTABLES)
 
 #Define octez layer1 only executables by excluding the EVM-node and teztale tools.
-OCTEZ_ONLY_LAYER1_EXECUTABLES := $(filter-out etherlink-governance-observer octez-evm-node octez-teztale-archiver octez-teztale-server octez-teztale-snitch octez-tezindex octez-smart-rollup-wasm-debugger octez-smart-rollup-node,$(RELEASED_EXECUTABLES) $(EXPERIMENTAL_EXECUTABLES))
+OCTEZ_ONLY_LAYER1_EXECUTABLES := $(filter-out etherlink-governance-observer octez-evm-node octez-teztale-archiver octez-teztale-server octez-teztale-snitch octez-smart-rollup-wasm-debugger octez-smart-rollup-node,$(RELEASED_EXECUTABLES) $(EXPERIMENTAL_EXECUTABLES))
 
 TEZTALE_EXECUTABLES := $(shell cat script-inputs/teztale-experimental-executables)
-
-TEZINDEX_EXECUTABLES := $(shell cat script-inputs/tezindex-experimental-executables)
 
 EVM_EXECUTABLES := $(shell cat script-inputs/etherlink-experimental-executables)
 
@@ -122,10 +120,6 @@ octez-layer1:
 teztale:
 	@$(MAKE) build OCTEZ_EXECUTABLES?="${TEZTALE_EXECUTABLES}"
 
-.PHONY: tezindex
-tezindex:
-	@$(MAKE) build OCTEZ_EXECUTABLES?="${TEZINDEX_EXECUTABLES}"
-
 .PHONY: experimental-release
 experimental-release:
 	@$(MAKE) build PROFILE=release OCTEZ_EXECUTABLES?="$(RELEASED_EXECUTABLES) $(EXPERIMENTAL_EXECUTABLES)"
@@ -152,38 +146,6 @@ build-parameters:
 $(ALL_EXECUTABLES): check-slim-mode check-custom-flags
 	dune build $(DUNE_BUILD_JOBS) $(COVERAGE_OPTIONS) --profile=$(PROFILE) _build/install/default/bin/$@
 	cp -f _build/install/default/bin/$@ ./
-
-# If slim mode is active, kaitai updates should fail, as some protocol encoding
-# will be missing.
-# This check is disabled if file scripts/slim-mode.sh is not available,
-# which may be the case in Docker images or tarballs for instance.
-.PHONY: kaitai-fail-slim-mode
-kaitai-fail-slim-mode:
-	@if [ -f scripts/slim-mode.sh ]; then scripts/slim-mode.sh fail; fi || (echo "Cannot check kaitai struct files, slim mode is active."; exit 1)
-
-.PHONY: kaitai-struct-files-update
-kaitai-struct-files-update: kaitai-fail-slim-mode
-	@dune exe client-libs/bin_codec_kaitai/codec.exe dump kaitai specs in client-libs/kaitai-struct-files/files
-
-.PHONY: kaitai-struct-files
-kaitai-struct-files: kaitai-fail-slim-mode
-	@$(MAKE) kaitai-struct-files-update
-	@$(MAKE) -C client-libs/kaitai-struct-files/
-
-.PHONY: check-kaitai-struct-files
-check-kaitai-struct-files: kaitai-fail-slim-mode
-	@git diff --exit-code HEAD -- client-libs/kaitai-struct-files/files || (echo "Cannot check kaitai struct files, some changes are uncommitted"; exit 1)
-	@dune build client-libs/bin_codec_kaitai/codec.exe
-	@rm client-libs/kaitai-struct-files/files/*.ksy
-	@_build/default/client-libs/bin_codec_kaitai/codec.exe dump kaitai specs in client-libs/kaitai-struct-files/files 2>/dev/null
-	@git add client-libs/kaitai-struct-files/files/*.ksy
-	@git diff --exit-code HEAD -- client-libs/kaitai-struct-files/files/ || (echo "Kaitai struct files mismatch. Update the files with `make kaitai-struct-files-update`."; exit 1)
-
-.PHONY: validate-kaitai-struct-files
-validate-kaitai-struct-files: kaitai-fail-slim-mode
-	@$(MAKE) check-kaitai-struct-files
-	@./client-libs/kaitai-struct-files/scripts/kaitai_e2e.sh client-libs/kaitai-struct-files/files 2>/dev/null || \
-	 (echo "To see the full log run: \"./client-libs/kaitai-struct-files/scripts/kaitai_e2e.sh client-libs/kaitai-struct-files/files client-libs/kaitai-struct-files/input\""; exit 1)
 
 # If slim mode is active, print a message before building anything.
 # This check is disabled if file scripts/slim-mode.sh is not available,
@@ -319,7 +281,7 @@ PROTO_DIRS := $(shell find src/ -maxdepth 1 -type d -path "src/proto_*" 2>/dev/n
 NONPROTO_DIRS := $(shell find src/ -maxdepth 1 -mindepth 1 -type d -not -path "src/proto_*" 2>/dev/null | LC_COLLATE=C sort)
 ETHERLINK_DIRS := etherlink/bin_node/test
 
-OTHER_DIRS := $(shell find contrib/ ci/ client-libs/ -maxdepth 1 -mindepth 1 -type d 2>/dev/null | LC_COLLATE=C sort)
+OTHER_DIRS := $(shell find contrib/ ci/ -maxdepth 1 -mindepth 1 -type d 2>/dev/null | LC_COLLATE=C sort)
 
 .PHONY: test-proto-unit
 test-proto-unit:

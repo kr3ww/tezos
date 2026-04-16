@@ -71,6 +71,7 @@ let job_docker_build =
     ~stage:Build
     ~image:Images_external.docker
     ~arch
+    ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> None)
     ?storage:(if arch = Arm64 then Some Ramfs else None)
     ~variables:
       [
@@ -307,14 +308,8 @@ let tezt_job ?(retry_tests = 1) =
       [
         (Artifacts, job_build_tezt);
         (Artifacts, Tezos_ci_jobs.Kernels.job_build_kernels);
-      ]
-    ~needs_legacy:
-      [
-        ( Artifacts,
-          Tezos_ci_jobs.Code_verification.job_build_x86_64_release
-            Before_merging );
-        ( Artifacts,
-          Tezos_ci_jobs.Code_verification.job_build_x86_64_exp Before_merging );
+        (Artifacts, Tezos_ci_jobs.Build.job_build_released Amd64);
+        (Artifacts, Tezos_ci_jobs.Build.job_build_exp Amd64);
       ]
     ~retry_tests
 
@@ -376,7 +371,7 @@ let job_gitlab_release =
   CI.job
     ~__POS__
     "gitlab:octez-evm-node-release"
-    ~image:Images.ci_release
+    ~image:Images.Base_images.ci_release
     ~stage:Publish
     ~needs:
       [
@@ -434,7 +429,7 @@ let job_docker_promote_to_latest =
 
 let register () =
   let open Runner.Arch in
-  CI.register_merge_request_jobs
+  Cacio.register_merge_request_jobs
     [
       (Manual, job_build_evm_node_static Amd64 Test);
       (Manual, job_build_evm_node_static Arm64 Test);
@@ -462,13 +457,6 @@ let register () =
   CI.register_scheduled_pipeline
     "daily"
     ~description:"Daily tests to run for Etherlink."
-    ~legacy_jobs:
-      [
-        Tezos_ci_jobs.Code_verification.job_build_x86_64_release
-          Schedule_extended_test;
-        Tezos_ci_jobs.Code_verification.job_build_x86_64_exp
-          Schedule_extended_test;
-      ]
     [
       (Auto, job_build_evm_node_static Amd64 Test);
       (Auto, job_build_evm_node_static Arm64 Test);

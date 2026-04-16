@@ -12,17 +12,22 @@ use crate::{
         dal_slots, enable_dal, is_enable_fa_bridge, max_blueprint_lookahead_in_seconds,
         read_admin, read_chain_family, read_delayed_transaction_bridge,
         read_kernel_governance, read_kernel_security_governance,
-        read_maximum_allowed_ticks, read_or_set_maximum_gas_per_transaction,
-        read_sequencer_governance, sequencer,
+        read_maximum_allowed_ticks, read_michelson_runtime_chain_id,
+        read_or_set_maximum_gas_per_transaction, read_sequencer_governance, sequencer,
+        store_michelson_runtime_chain_id,
     },
     tick_model::constants::{MAXIMUM_GAS_LIMIT, MAX_ALLOWED_TICKS},
 };
 use primitive_types::U256;
 use revm_etherlink::storage::{read_ticketer, version::read_evm_version};
-use tezos_crypto_rs::hash::{ChainId, ContractKt1Hash, HashTrait};
+use tezos_crypto_rs::{
+    blake2b,
+    hash::{ChainId, ContractKt1Hash, HashTrait},
+};
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_evm_runtime::runtime::IsEvmNode;
 use tezos_smart_rollup_encoding::public_key::PublicKey;
+use tezos_smart_rollup_host::storage::StorageV1;
 
 /// The chain id will need to be unique when the EVM rollup is deployed in
 /// production.
@@ -139,7 +144,7 @@ impl TezosContracts {
     }
 }
 
-fn fetch_tezos_contracts(host: &mut impl Runtime) -> TezosContracts {
+fn fetch_tezos_contracts(host: &mut impl StorageV1) -> TezosContracts {
     // 1. Fetch the kernel's ticketer, returns `None` if it is badly
     //    encoded or absent.
     let ticketer = read_ticketer(host);
@@ -165,7 +170,10 @@ fn fetch_tezos_contracts(host: &mut impl Runtime) -> TezosContracts {
     }
 }
 
-pub fn fetch_evm_limits(host: &mut impl Runtime) -> EvmLimits {
+pub fn fetch_evm_limits<Host>(host: &mut Host) -> EvmLimits
+where
+    Host: StorageV1,
+{
     let maximum_gas_limit =
         read_or_set_maximum_gas_per_transaction(host).unwrap_or(MAXIMUM_GAS_LIMIT);
 
@@ -177,7 +185,10 @@ pub fn fetch_evm_limits(host: &mut impl Runtime) -> EvmLimits {
     }
 }
 
-fn fetch_dal_configuration<Host: Runtime>(host: &mut Host) -> Option<DalConfiguration> {
+fn fetch_dal_configuration<Host>(host: &mut Host) -> Option<DalConfiguration>
+where
+    Host: StorageV1 + IsEvmNode,
+{
     let enable_dal = enable_dal(host).unwrap_or(false);
     if enable_dal {
         let slot_indices: Vec<u8> = dal_slots(host).unwrap_or(None)?;
@@ -187,33 +198,49 @@ fn fetch_dal_configuration<Host: Runtime>(host: &mut Host) -> Option<DalConfigur
     }
 }
 
-fn fetch_evm_chain_configuration<Host: Runtime>(
-    host: &mut Host,
-    chain_id: U256,
-) -> ChainConfig {
-    let evm_limits = fetch_evm_limits(host);
-    let spec_id = read_evm_version(host).into();
-    let experimental_features = ExperimentalFeatures::read_from_storage(host);
-    let michelson_runtime_chain_id =
-        try_chain_id_from_u256(host, chain_id).unwrap_or_else(|| ChainId::from([0; 4]));
-    ChainConfig::new_evm_config(
-        chain_id,
-        evm_limits,
-        spec_id,
-        experimental_features,
-        michelson_runtime_chain_id,
-    )
+fn fetch_evm_chain_configuration<Host>(host: &mut Host, chain_id: U256) -> ChainConfig
+where
+    Host: StorageV1,
+{
+    let config = fetch_pure_evm_config(host, chain_id);
+    ChainConfig::Evm(Box::new(config))
 }
 
-pub fn fetch_pure_evm_config<Host: Runtime>(
-    host: &mut Host,
-    chain_id: U256,
-) -> EvmChainConfig {
+/// Derive the Michelson runtime chain ID from the EVM chain ID by
+/// hashing the EVM chain ID bytes with Blake2B-256 and taking the
+/// first 4 bytes.  This follows the same pattern as Tezos L1's
+/// `Chain_id.of_block_hash` (hash + truncate to 4 bytes).
+fn derive_michelson_chain_id(evm_chain_id: U256) -> ChainId {
+    let mut evm_chain_id_bytes = [0u8; 32];
+    evm_chain_id.to_little_endian(&mut evm_chain_id_bytes);
+    let hash = blake2b::digest_256(&evm_chain_id_bytes);
+    ChainId::from(<[u8; 4]>::try_from(&hash[..4]).unwrap())
+}
+
+fn fetch_michelson_runtime_chain_id(
+    host: &mut impl StorageV1,
+    evm_chain_id: U256,
+) -> ChainId {
+    let chain_id_res = read_michelson_runtime_chain_id(host);
+    match chain_id_res {
+        Ok(Some(chain_id)) => chain_id,
+        Ok(None) | Err(_) => {
+            // Chain id not in storage yet: derive from the EVM chain id and persist.
+            let chain_id = derive_michelson_chain_id(evm_chain_id);
+            let _ = store_michelson_runtime_chain_id(host, &chain_id);
+            chain_id
+        }
+    }
+}
+
+pub fn fetch_pure_evm_config<Host>(host: &mut Host, chain_id: U256) -> EvmChainConfig
+where
+    Host: StorageV1,
+{
     let limits = fetch_evm_limits(host);
     let spec_id = read_evm_version(host).into();
     let experimental_features = ExperimentalFeatures::read_from_storage(host);
-    let michelson_runtime_chain_id =
-        try_chain_id_from_u256(host, chain_id).unwrap_or_else(|| ChainId::from([0; 4]));
+    let michelson_runtime_chain_id = fetch_michelson_runtime_chain_id(host, chain_id);
     EvmChainConfig::create_config(
         chain_id,
         limits,
@@ -223,20 +250,19 @@ pub fn fetch_pure_evm_config<Host: Runtime>(
     )
 }
 
-fn fetch_michelson_chain_configuration<Host: Runtime>(
-    _host: &mut Host,
+fn fetch_michelson_chain_configuration(
+    _host: &mut impl StorageV1,
     chain_id: ChainId,
 ) -> ChainConfig {
     ChainConfig::new_michelson_config(chain_id)
 }
 
-fn try_chain_id_from_u256(host: &impl Runtime, chain_id: U256) -> Option<ChainId> {
+fn try_chain_id_from_u256(chain_id: U256) -> Option<ChainId> {
     // Tezos-compatible chain ids have only 4 bytes.
     let chain_id_low_bytes = chain_id.low_u32();
 
     if chain_id != chain_id_low_bytes.into() {
         log!(
-            host,
             Error,
             "Configured chain family is Michelson but chain id does not fit on 4 bytes."
         );
@@ -246,9 +272,7 @@ fn try_chain_id_from_u256(host: &impl Runtime, chain_id: U256) -> Option<ChainId
     match ChainId::try_from_bytes(&chain_id_low_bytes.to_le_bytes()) {
         Err(_) => {
             // This is unexpected, any u32 should be decodable as a chain id
-            log!(
-                host,
-                Error,
+            log!(Error,
                 "Configured chain family is Michelson and the chain id fits on 4 bytes but converting to ChainId failed."
             );
             None
@@ -257,26 +281,29 @@ fn try_chain_id_from_u256(host: &impl Runtime, chain_id: U256) -> Option<ChainId
     }
 }
 
-pub fn fetch_chain_configuration<Host: Runtime>(
-    host: &mut Host,
-    chain_id: U256,
-) -> ChainConfig {
+pub fn fetch_chain_configuration<Host>(host: &mut Host, chain_id: U256) -> ChainConfig
+where
+    Host: StorageV1,
+{
     // if the info is not in durable storage, we must not fail, but treat it as EVM
     let chain_family = read_chain_family(host, chain_id).unwrap_or_default();
     match chain_family {
         ChainFamily::Evm => fetch_evm_chain_configuration(host, chain_id),
         ChainFamily::Michelson => {
-            if let Some(chain_id) = try_chain_id_from_u256(host, chain_id) {
+            if let Some(chain_id) = try_chain_id_from_u256(chain_id) {
                 fetch_michelson_chain_configuration(host, chain_id)
             } else {
-                log!(host, Error, "Falling back to EVM chain family.");
+                log!(Error, "Falling back to EVM chain family.");
                 fetch_evm_chain_configuration(host, chain_id)
             }
         }
     }
 }
 
-pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
+pub fn fetch_configuration<Host>(host: &mut Host) -> Configuration
+where
+    Host: StorageV1 + IsEvmNode,
+{
     let tezos_contracts = fetch_tezos_contracts(host);
     let maximum_allowed_ticks =
         read_maximum_allowed_ticks(host).unwrap_or(MAX_ALLOWED_TICKS);
@@ -314,7 +341,7 @@ pub fn fetch_configuration<Host: Runtime>(host: &mut Host) -> Configuration {
                     enable_fa_bridge,
                 },
                 Err(err) => {
-                    log!(host, Fatal, "The kernel failed to created the delayed inbox, reverting configuration to proxy ({:?})", err);
+                    log!(Fatal, "The kernel failed to created the delayed inbox, reverting configuration to proxy ({:?})", err);
                     Configuration::default()
                 }
             }

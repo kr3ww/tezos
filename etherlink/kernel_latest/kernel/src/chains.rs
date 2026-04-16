@@ -3,7 +3,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::{
-    apply::RuntimeExecutionInfo,
+    apply::{extract_cross_runtime_effects, RuntimeExecutionInfo},
     block_in_progress::BlockInProgress,
     blueprint_storage::{
         read_current_blueprint_header, BlueprintHeader, DelayedTransactionFetchingResult,
@@ -12,18 +12,28 @@ use crate::{
     bridge::{execute_tezlink_deposit, Deposit, TEZLINK_DEPOSITOR},
     delayed_inbox::DelayedInbox,
     error,
-    fees::MINIMUM_BASE_FEE_PER_GAS,
+    fees::{DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER, MINIMUM_BASE_FEE_PER_GAS},
     l2block::L2Block,
+    registry_impl::RegistryImpl,
     simulation::start_simulation_mode,
+    storage::{
+        read_michelson_to_evm_gas_multiplier, store_michelson_to_evm_gas_multiplier,
+    },
     tick_model::constants::MAXIMUM_GAS_LIMIT,
     transaction::TransactionContent,
     CHAIN_ID,
 };
 use anyhow::Context;
 use mir::ast::PublicKeyHash;
+use num_bigint::BigUint;
+use num_traits::ToPrimitive;
 use primitive_types::{H160, H256, U256};
 use revm::primitives::hardfork::SpecId;
-use revm_etherlink::inspectors::TracerInput;
+use revm_etherlink::{
+    helpers::legacy::{h160_to_alloy, u256_to_alloy},
+    inspectors::TracerInput,
+    storage::world_state_handler::StorageAccount,
+};
 use rlp::{Decodable, DecoderError, Encodable};
 use sha3::{Digest, Keccak256};
 use std::fmt::{Debug, Display};
@@ -33,15 +43,22 @@ use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_ethereum::{
     rlp_helpers::{decode_field, decode_tx_hash, next},
     transaction::TransactionHash,
+    wei::{eth_from_mutez, gas_to_mutez, mutez_from_wei},
 };
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_tezlink::operation::ManagerOperationField;
+
 use tezos_execution::{
-    context::{self, Context as _},
+    context::{self, Context as _, TezlinkContext},
+    get_required_da_fees,
     mir_ctx::BlockCtx,
+    ProcessedOperation,
 };
 use tezos_smart_rollup::{outbox::OutboxQueue, types::Timestamp};
 use tezos_smart_rollup_host::path::{Path, RefPath};
+use tezos_smart_rollup_host::storage::StorageV1;
+use tezos_smart_rollup_host::wasm::WasmHost;
+use tezos_tezlink::protocol::TARGET_TEZOS_PROTOCOL;
 use tezos_tezlink::{
     block::{AppliedOperation, TezBlock},
     enc_wrappers::BlockNumber,
@@ -52,6 +69,11 @@ use tezos_tezlink::{
     },
 };
 use tezosx_interfaces::{Registry, RuntimeId};
+use tezosx_journal::TezosXJournal;
+
+use crate::apply::push_withdrawals_to_outbox;
+use revm_etherlink::journal::commit_evm_journal_from_external;
+use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 pub use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 
@@ -59,7 +81,8 @@ pub const TEZLINK_SAFE_STORAGE_ROOT_PATH: RefPath = RefPath::assert_from(b"/tezl
 
 /// Path for TezBlock storage within the EVM world state (used by EVM chain config).
 /// This path is under ETHERLINK_SAFE_STORAGE_ROOT_PATH so it's included in SafeStorage transactions.
-pub const TEZOS_BLOCKS_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/tezlink");
+pub const TEZOS_BLOCKS_PATH: RefPath =
+    RefPath::assert_from(b"/evm/world_state/eth_accounts/tezos");
 
 #[derive(Clone, Copy, Debug)]
 pub enum ChainFamily {
@@ -85,20 +108,47 @@ impl From<String> for ChainFamily {
 
 #[derive(Debug, Default)]
 pub struct ExperimentalFeatures {
-    enable_tezos_runtime: bool,
+    enable_michelson_gas_refund: bool,
+    /// If `Some(level)`, the Michelson runtime is enabled and activates at the
+    /// given EVM block number. `None` means the feature flag is not set.
+    enabled_michelson_target_sunrise_level: Option<U256>,
 }
 
 impl ExperimentalFeatures {
-    pub fn read_from_storage(host: &mut impl Runtime) -> Self {
-        let enable_tezos_runtime = crate::storage::enable_tezos_runtime(host);
+    pub fn read_from_storage(host: &mut impl StorageV1) -> Self {
+        let enable_michelson_gas_refund =
+            crate::storage::enable_michelson_gas_refund(host);
+
+        let enabled_michelson_target_sunrise_level =
+            if crate::storage::enable_tezos_runtime(host) {
+                // The target sunrise level defaults to 0 if not set. This allows
+                // current deployment where only enable_tezos_runtime is set to still
+                // activate the Michelson runtime.
+                Some(
+                    crate::storage::read_michelson_runtime_target_sunrise_level(host)
+                        .unwrap_or(U256::zero()),
+                )
+            } else {
+                None
+            };
 
         ExperimentalFeatures {
-            enable_tezos_runtime,
+            enable_michelson_gas_refund,
+            enabled_michelson_target_sunrise_level,
         }
     }
 
-    pub fn is_tezos_runtime_enabled(&self) -> bool {
-        self.enable_tezos_runtime
+    pub fn is_tezos_runtime_enabled(&self, current_level: U256) -> bool {
+        self.enabled_michelson_target_sunrise_level
+            .is_some_and(|target| current_level >= target)
+    }
+
+    pub fn tezos_runtime_feature_flag(&self) -> bool {
+        self.enabled_michelson_target_sunrise_level.is_some()
+    }
+
+    pub(crate) fn is_michelson_gas_refund_enabled(&self) -> bool {
+        self.enable_michelson_gas_refund
     }
 }
 
@@ -112,14 +162,19 @@ pub struct EvmChainConfig {
 }
 
 impl EvmChainConfig {
-    pub fn enable_tezos_runtime(&self) -> bool {
-        self.experimental_features.enable_tezos_runtime
+    pub fn is_tezos_runtime_enabled(&self, current_level: U256) -> bool {
+        self.experimental_features
+            .is_tezos_runtime_enabled(current_level)
+    }
+
+    pub fn tezos_runtime_feature_flag(&self) -> bool {
+        self.experimental_features.tezos_runtime_feature_flag()
     }
 }
 
 #[derive(Debug)]
 pub struct MichelsonChainConfig {
-    chain_id: ChainId,
+    pub chain_id: ChainId,
 }
 
 pub enum ChainConfig {
@@ -309,6 +364,7 @@ impl ChainHeaderTrait for crate::blueprint_storage::TezBlockHeader {
     fn genesis_header() -> Self {
         Self {
             hash: H256(*TezBlock::genesis_block_hash()),
+            next_protocol: TARGET_TEZOS_PROTOCOL,
         }
     }
 }
@@ -320,49 +376,54 @@ pub trait ChainConfigTrait: Debug {
 
     fn get_chain_id(&self) -> U256;
 
+    fn init_registry(&self) -> RegistryImpl;
+
     fn get_chain_family(&self) -> ChainFamily;
 
-    fn storage_root_paths(&self) -> Vec<RefPath>;
+    fn is_tezos_runtime_enabled(&self, current_level: U256) -> bool;
+
+    fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath>;
 
     fn constants(
         &self,
+        host: &mut impl StorageV1,
         block_in_progress: &BlockInProgress,
         da_fee_per_byte: U256,
         coinbase: H160,
     ) -> anyhow::Result<Self::BlockConstants>;
+
+    fn michelson_to_evm_gas_multiplier(&self, constants: &Self::BlockConstants) -> u64;
 
     fn fmt_with_family(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         let chain_family = self.get_chain_family();
         write!(f, "{{Chain family: {chain_family}, {self:?}}}")
     }
 
-    fn fetch_hashes_from_delayed_inbox(
-        host: &mut impl Runtime,
+    fn fetch_hashes_from_delayed_inbox<Host>(
+        host: &mut Host,
         delayed_hashes: Vec<crate::delayed_inbox::Hash>,
         delayed_inbox: &mut DelayedInbox,
         current_blueprint_size: usize,
-    ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>;
-
+        block_number: U256,
+    ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
+    where
+        Host: StorageV1;
     fn transaction_from_bytes(
-        host: &mut impl Runtime,
         bytes: &[u8],
         blueprint_version: u8,
     ) -> anyhow::Result<TezosXTransaction>;
-
-    fn base_fee_per_gas(&self, host: &impl Runtime, timestamp: Timestamp) -> U256;
-
+    fn base_fee_per_gas(&self, host: &impl StorageV1, timestamp: Timestamp) -> U256;
     fn can_fit_in_reboot(
         &self,
         executed_gas: U256,
         tx: &TezosXTransaction,
         block_constants: &Self::BlockConstants,
     ) -> anyhow::Result<bool>;
-
     #[allow(clippy::too_many_arguments)]
-    fn apply_transaction(
+    fn apply_transaction<Host>(
         &self,
         block_in_progress: &BlockInProgress,
-        host: &mut impl Runtime,
+        host: &mut Host,
         registry: &impl Registry,
         outbox_queue: &OutboxQueue<'_, impl Path>,
         block_constants: &Self::BlockConstants,
@@ -370,20 +431,31 @@ pub trait ChainConfigTrait: Debug {
         index: u32,
         sequencer_pool_address: Option<H160>,
         tracer_input: Option<TracerInput>,
-    ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>;
-
-    fn finalize_and_store(
+        // skip_signature_check can be used to simulate the application of
+        // ill-signed Tezos operations, it has no effect in the EVM case.
+        skip_signature_check: bool,
+        // skip_fees_check can be used to simulate the application of Tezos
+        // operations with no fees, it has no effect in the EVM case.
+        skip_fees_check: bool,
+    ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
+    where
+        Host: StorageV1;
+    fn finalize_and_store<Host>(
         &self,
-        host: &mut impl Runtime,
+        host: &mut Host,
         block_in_progress: BlockInProgress,
         block_constants: &Self::BlockConstants,
-    ) -> anyhow::Result<L2Block>;
-
-    fn start_simulation_mode(
+        chain_header: Self::ChainHeader,
+    ) -> anyhow::Result<L2Block>
+    where
+        Host: StorageV1;
+    fn start_simulation_mode<Host>(
         &self,
-        host: &mut impl Runtime,
+        host: &mut Host,
         registry: &impl Registry,
-    ) -> anyhow::Result<()>;
+    ) -> anyhow::Result<()>
+    where
+        Host: StorageV1 + WasmHost;
 }
 
 fn ethereum_transaction_from_bytes(
@@ -472,7 +544,20 @@ impl TransactionTrait for TezosXTransaction {
 pub struct TezosXBlockConstants {
     pub evm_runtime_block_constants: tezos_ethereum::block::BlockConstants,
     #[allow(dead_code)]
-    pub michelson_runtime_block_constants: TezlinkBlockConstants,
+    pub michelson_runtime_block_constants: TezlinkBlockConstants<TezosRuntimeContext>,
+}
+
+fn read_or_init_michelson_to_evm_gas_multiplier(host: &mut impl StorageV1) -> u64 {
+    match read_michelson_to_evm_gas_multiplier(host) {
+        Ok(value) => value,
+        Err(_) => {
+            let _ = store_michelson_to_evm_gas_multiplier(
+                host,
+                DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
+            );
+            DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER
+        }
+    }
 }
 
 impl ChainConfigTrait for EvmChainConfig {
@@ -484,16 +569,32 @@ impl ChainConfigTrait for EvmChainConfig {
         self.chain_id
     }
 
+    fn is_tezos_runtime_enabled(&self, current_level: U256) -> bool {
+        self.experimental_features
+            .is_tezos_runtime_enabled(current_level)
+    }
+
+    fn init_registry(&self) -> RegistryImpl {
+        RegistryImpl::new(self.chain_id, self.michelson_chain_config.chain_id.clone())
+    }
+
     fn get_chain_family(&self) -> ChainFamily {
         ChainFamily::Evm
     }
 
     fn constants(
         &self,
+        host: &mut impl StorageV1,
         block_in_progress: &BlockInProgress,
         da_fee_per_byte: U256,
         coinbase: H160,
     ) -> anyhow::Result<Self::BlockConstants> {
+        let level: BlockNumber = block_in_progress.number.try_into()?;
+        let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+        let da_fee_per_byte_mutez = mutez_from_wei(da_fee_per_byte)
+            .map_err(|_| crate::Error::InvalidConversion)?;
+        let michelson_to_evm_gas_multiplier =
+            read_or_init_michelson_to_evm_gas_multiplier(host);
         Ok(TezosXBlockConstants {
             evm_runtime_block_constants: block_in_progress.constants(
                 self.chain_id,
@@ -501,17 +602,24 @@ impl ChainConfigTrait for EvmChainConfig {
                 da_fee_per_byte,
                 crate::block::GAS_LIMIT,
                 coinbase,
-                self.enable_tezos_runtime(),
+                self.is_tezos_runtime_enabled(level.into()),
             ),
-            michelson_runtime_block_constants: self.michelson_chain_config.constants(
-                block_in_progress,
-                da_fee_per_byte,
-                coinbase,
-            )?,
+            michelson_runtime_block_constants: TezlinkBlockConstants {
+                level,
+                context,
+                da_fee_per_byte_mutez,
+                michelson_to_evm_gas_multiplier,
+            },
         })
     }
 
-    fn base_fee_per_gas(&self, host: &impl Runtime, timestamp: Timestamp) -> U256 {
+    fn michelson_to_evm_gas_multiplier(&self, constants: &Self::BlockConstants) -> u64 {
+        constants
+            .michelson_runtime_block_constants
+            .michelson_to_evm_gas_multiplier
+    }
+
+    fn base_fee_per_gas(&self, host: &impl StorageV1, timestamp: Timestamp) -> U256 {
         crate::gas_price::base_fee_per_gas(
             host,
             timestamp,
@@ -520,7 +628,6 @@ impl ChainConfigTrait for EvmChainConfig {
     }
 
     fn transaction_from_bytes(
-        host: &mut impl Runtime,
         bytes: &[u8],
         blueprint_version: u8,
     ) -> anyhow::Result<TezosXTransaction> {
@@ -550,34 +657,34 @@ impl ChainConfigTrait for EvmChainConfig {
                         Ok(TezosXTransaction::Ethereum(Box::new(tx)))
                     }
                     Err(message) => {
-                        log!(host, Error, "Unknown runtime id tag: {tag}, {message}");
+                        log!(Error, "Unknown runtime id tag: {tag}, {message}");
                         Err(DecoderError::Custom("Unknown runtime id").into())
                     }
                 }
             }
             _ => {
-                log!(
-                    host,
-                    Error,
-                    "Unknown blueprint version: {blueprint_version:?}"
-                );
+                log!(Error, "Unknown blueprint version: {blueprint_version:?}");
                 Err(DecoderError::Custom("Unknown blueprint version").into())
             }
         }
     }
 
-    fn fetch_hashes_from_delayed_inbox(
-        host: &mut impl Runtime,
+    fn fetch_hashes_from_delayed_inbox<Host>(
+        host: &mut Host,
         delayed_hashes: Vec<crate::delayed_inbox::Hash>,
         delayed_inbox: &mut DelayedInbox,
         current_blueprint_size: usize,
+        block_number: U256,
     ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
+    where
+        Host: StorageV1,
     {
         crate::blueprint_storage::fetch_hashes_from_delayed_inbox(
             host,
             delayed_hashes,
             delayed_inbox,
             current_blueprint_size,
+            block_number,
         )
     }
 
@@ -601,10 +708,10 @@ impl ChainConfigTrait for EvmChainConfig {
         }
     }
 
-    fn apply_transaction(
+    fn apply_transaction<Host>(
         &self,
         block_in_progress: &BlockInProgress,
-        host: &mut impl Runtime,
+        host: &mut Host,
         registry: &impl Registry,
         outbox_queue: &OutboxQueue<'_, impl Path>,
         block_constants: &Self::BlockConstants,
@@ -612,54 +719,96 @@ impl ChainConfigTrait for EvmChainConfig {
         index: u32,
         sequencer_pool_address: Option<H160>,
         tracer_input: Option<TracerInput>,
-    ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error> {
+        // skip_signature_check can be used to simulate the application of
+        // ill-signed Tezos operations, it has no effect in the EVM case.
+        skip_signature_check: bool,
+        // skip_fees_check can be used to simulate the application of Tezos
+        // operations with no fees, it has no effect in the EVM case.
+        skip_fees_check: bool,
+    ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
+    where
+        Host: StorageV1,
+    {
         match transaction {
-            TezosXTransaction::Ethereum(transaction) => crate::apply::apply_transaction(
-                host,
-                registry,
-                outbox_queue,
-                &block_constants.evm_runtime_block_constants,
-                *transaction,
-                index,
-                sequencer_pool_address,
-                tracer_input,
-                &self.spec_id,
-                &self.limits,
-            ),
-            TezosXTransaction::Tezos(operation) => apply_tezos_operation(
-                &self.michelson_chain_config.chain_id,
-                block_in_progress,
-                host,
-                registry,
-                &block_constants.michelson_runtime_block_constants,
-                operation,
-            ),
+            TezosXTransaction::Ethereum(transaction) => {
+                let (origin_runtime, id) = match &transaction.content {
+                    TransactionContent::Ethereum(_)
+                    | TransactionContent::EthereumDelayed(_)
+                    | TransactionContent::Deposit(_)
+                    | TransactionContent::FaDeposit(_) => (1, index), // Ethereum
+                    TransactionContent::TezosDelayed(_) => {
+                        (0, block_in_progress.michelson_index)
+                    } // Tezos
+                };
+                let crac_id = tezosx_journal::CracId::new(origin_runtime, id);
+                crate::apply::apply_transaction(
+                    host,
+                    registry,
+                    outbox_queue,
+                    &block_constants.evm_runtime_block_constants,
+                    *transaction,
+                    crac_id,
+                    index,
+                    sequencer_pool_address,
+                    tracer_input,
+                    &self.spec_id,
+                    &self.limits,
+                )
+            }
+            TezosXTransaction::Tezos(operation) => {
+                let crac_id =
+                    tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
+                let mut journal = TezosXJournal::new(crac_id);
+                apply_tezos_operation(
+                    &self.michelson_chain_config.chain_id,
+                    block_in_progress,
+                    host,
+                    registry,
+                    &block_constants.michelson_runtime_block_constants,
+                    operation,
+                    sequencer_pool_address,
+                    skip_signature_check,
+                    skip_fees_check,
+                    Some(outbox_queue),
+                    Some(&block_constants.evm_runtime_block_constants),
+                    &mut journal,
+                    self.experimental_features.is_michelson_gas_refund_enabled(),
+                )
+            }
         }
     }
 
-    fn finalize_and_store(
+    fn finalize_and_store<Host>(
         &self,
-        host: &mut impl Runtime,
+        host: &mut Host,
         block_in_progress: BlockInProgress,
         block_constants: &Self::BlockConstants,
-    ) -> anyhow::Result<L2Block> {
+        _chain_header: Self::ChainHeader,
+    ) -> anyhow::Result<L2Block>
+    where
+        Host: StorageV1,
+    {
+        let current_level = block_in_progress.number;
         block_in_progress.finalize_and_store(
             host,
             block_constants,
-            self.enable_tezos_runtime(),
+            self.is_tezos_runtime_enabled(current_level),
         )
     }
 
-    fn start_simulation_mode(
+    fn start_simulation_mode<Host>(
         &self,
-        host: &mut impl Runtime,
+        host: &mut Host,
         registry: &impl Registry,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<()>
+    where
+        Host: StorageV1 + WasmHost,
+    {
         start_simulation_mode(host, registry, &self.spec_id)
     }
 
-    fn storage_root_paths(&self) -> Vec<RefPath> {
-        if self.enable_tezos_runtime() {
+    fn storage_root_paths(&self, block_number: U256) -> Vec<RefPath> {
+        if self.is_tezos_runtime_enabled(block_number) {
             vec![
                 ETHERLINK_SAFE_STORAGE_ROOT_PATH,
                 TEZLINK_SAFE_STORAGE_ROOT_PATH,
@@ -700,6 +849,10 @@ impl EvmChainConfig {
     pub fn get_spec_id(&self) -> &SpecId {
         &self.spec_id
     }
+
+    pub fn michelson_chain_config(&self) -> &MichelsonChainConfig {
+        &self.michelson_chain_config
+    }
 }
 
 const TEZLINK_SIMULATION_RESULT_PATH: RefPath =
@@ -716,19 +869,173 @@ fn tezos_operation_from_bytes(bytes: &[u8]) -> anyhow::Result<TezlinkOperation> 
     })
 }
 
-pub struct TezlinkBlockConstants {
+pub struct TezlinkBlockConstants<Context: context::Context> {
     pub level: BlockNumber,
-    pub context: context::TezlinkContext,
+    pub context: Context,
+    /// DA fee per byte in mutez, read once at block start from durable storage.
+    /// When `disable_da_fees` is set, this is 0.
+    pub da_fee_per_byte_mutez: u64,
+    /// Conversion factor from Michelson gas to EVM gas, read once at block
+    /// start from durable storage (falls back to the compile-time constant).
+    pub michelson_to_evm_gas_multiplier: u64,
 }
 
-fn apply_tezos_operation(
+fn credit_da_fees<Host>(
+    host: &mut Host,
+    sequencer_pool_address: Option<H160>,
+    da_fees_mutez: u64,
+) -> Result<(), anyhow::Error>
+where
+    Host: StorageV1,
+{
+    if let Some(sequencer_pool_address) = sequencer_pool_address {
+        let da_fees_wei = eth_from_mutez(da_fees_mutez);
+        let mut account =
+            StorageAccount::from_address(&h160_to_alloy(&sequencer_pool_address))?;
+        if account
+            .add_balance(host, u256_to_alloy(&da_fees_wei))
+            .is_err()
+        {
+            return Err(anyhow::anyhow!(
+                "Failed to compensate sequencer with da fees",
+            ));
+        }
+    };
+
+    Ok(())
+}
+
+/// Compute the fee refund: surplus of declared fees beyond actual costs.
+///
+/// fee_refund = total_operation_fees - da_fees - consumed_gas_fees
+/// where consumed_gas_fees = gas_to_mutez(base_fee, multiplier, consumed_gas)
+/// and consumed_gas = ceil(total_consumed_milligas / 1000).
+fn compute_fee_refund(
+    processed_operations: &[ProcessedOperation],
+    total_operation_fees: u64,
+    da_fees: u64,
+    base_fee_per_gas: U256,
+    michelson_to_evm_gas_multiplier: u64,
+) -> u64 {
+    // Sum consumed milligas from ProcessedOperation, which correctly tracks
+    // gas for all outcomes (Applied, BackTracked, Failed) via the gas tracker.
+    let consumed_milligas =
+        ProcessedOperation::total_consumed_milligas(processed_operations);
+    // Safe: consumed_milligas <= gas_limit * 1000, so ceil never exceeds gas_limit.
+    let consumed_gas = consumed_milligas.div_ceil(1000);
+    let consumed_gas_fees = gas_to_mutez(
+        base_fee_per_gas,
+        michelson_to_evm_gas_multiplier,
+        consumed_gas,
+    );
+
+    // saturating_sub ensures the refund is non-negative. This only credits back
+    // a portion of fees already debited from the source, so it can never cause the
+    // source balance to exceed its pre-operation value.
+    total_operation_fees.saturating_sub(da_fees.saturating_add(consumed_gas_fees))
+}
+
+enum CreditDaFees {
+    Skip,
+    Execute {
+        sequencer_pool_address: Option<H160>,
+        da_fees_mutez: u64,
+    },
+}
+
+impl CreditDaFees {
+    fn da_fees(&self) -> u64 {
+        match self {
+            CreditDaFees::Skip => 0,
+            CreditDaFees::Execute { da_fees_mutez, .. } => *da_fees_mutez,
+        }
+    }
+
+    fn apply<Host: StorageV1>(self, host: &mut Host) -> Result<(), anyhow::Error> {
+        match self {
+            CreditDaFees::Skip => Ok(()),
+            CreditDaFees::Execute {
+                sequencer_pool_address,
+                da_fees_mutez,
+            } => credit_da_fees(host, sequencer_pool_address, da_fees_mutez),
+        }
+    }
+}
+
+/// Fees computed from an operation before execution.
+struct FeesData {
+    /// Total required fees (DA + gas) to check against declared fees,
+    /// or `None` in simulation (skip_fees_check).
+    required_fees: Option<u64>,
+    /// Action to credit the sequencer pool with DA fees after execution.
+    /// Also carries the DA fees amount (via `da_fees()`).
+    credit_da_fees: CreditDaFees,
+}
+
+/// Returns the required fees if any and the function to execute
+/// regarding DA fees, either skipped if operation is a simulation
+/// or credit sequencer pool address accordingly.
+fn get_fees_data(
+    operation: &Operation,
+    skip_fees_check: bool,
+    da_fee_per_byte_mutez: u64,
+    base_fee_per_gas: U256,
+    michelson_to_evm_gas_multiplier: u64,
+    sequencer_pool_address: Option<H160>,
+) -> Result<FeesData, anyhow::Error> {
+    if skip_fees_check {
+        Ok(FeesData {
+            required_fees: None,
+            credit_da_fees: CreditDaFees::Skip,
+        })
+    } else {
+        let required_da_fees = get_required_da_fees(operation, da_fee_per_byte_mutez)?;
+
+        let total_gas_limit: u64 = operation
+            .content
+            .iter()
+            .filter_map(|c| c.gas_limit().ok())
+            .filter_map(|gl| gl.0.to_u64())
+            .try_fold(0u64, |acc, x| acc.checked_add(x))
+            .ok_or_else(|| anyhow::anyhow!("gas limit sum overflow"))?;
+
+        let required_execution_gas_fees = gas_to_mutez(
+            base_fee_per_gas,
+            michelson_to_evm_gas_multiplier,
+            total_gas_limit,
+        );
+
+        let required_fees = required_da_fees.saturating_add(required_execution_gas_fees);
+
+        Ok(FeesData {
+            required_fees: Some(required_fees),
+            credit_da_fees: CreditDaFees::Execute {
+                sequencer_pool_address,
+                da_fees_mutez: required_da_fees,
+            },
+        })
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn apply_tezos_operation<Host>(
     chain_id: &ChainId,
     block_in_progress: &BlockInProgress,
-    host: &mut impl Runtime,
+    host: &mut Host,
     registry: &impl Registry,
-    block_constants: &TezlinkBlockConstants,
+    block_constants: &TezlinkBlockConstants<impl context::Context>,
     operation: TezlinkOperation,
-) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error> {
+    sequencer_pool_address: Option<H160>,
+    skip_signature_check: bool,
+    skip_fees_check: bool,
+    outbox_queue: Option<&OutboxQueue<'_, impl Path>>,
+    evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
+    external_journal: &mut TezosXJournal,
+    enable_gas_refund: bool,
+) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
+where
+    Host: StorageV1,
+{
     let context = &block_constants.context;
 
     let level = block_constants.level;
@@ -744,36 +1051,78 @@ fn apply_tezos_operation(
             // Compute the hash of the operation
             let hash = operation.hash()?;
 
-            let skip_signature_check = false;
+            let FeesData {
+                required_fees: fees,
+                credit_da_fees,
+            } = get_fees_data(
+                &operation,
+                skip_fees_check,
+                block_constants.da_fee_per_byte_mutez,
+                block_in_progress.base_fee_per_gas,
+                block_constants.michelson_to_evm_gas_multiplier,
+                sequencer_pool_address,
+            )?;
+
+            // Sum declared fees (mutez) from all operation contents before
+            // `operation` is moved into validate_and_apply_operation.
+            let total_operation_fees: u64 = operation
+                .content
+                .iter()
+                .map(|c| &c.fee().0)
+                .sum::<BigUint>()
+                .to_u64()
+                .ok_or_else(|| anyhow::anyhow!("total fees do not fit in u64"))?;
 
             let branch = operation.branch.clone();
             let signature = operation.signature.clone();
 
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
+            let journal = external_journal;
             let processed_operations = match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
+                journal,
                 context,
                 hash.clone(),
                 operation,
                 &block_ctx,
                 skip_signature_check,
+                fees,
             ) {
-                Ok(receipt) => receipt,
+                Ok(mut receipt) => {
+                    if enable_gas_refund {
+                        let fee_refund = compute_fee_refund(
+                            &receipt,
+                            total_operation_fees,
+                            credit_da_fees.da_fees(),
+                            block_in_progress.base_fee_per_gas,
+                            block_constants.michelson_to_evm_gas_multiplier,
+                        );
+                        tezos_execution::apply_fee_refund(
+                            host,
+                            context,
+                            &mut receipt,
+                            fee_refund,
+                        )?;
+                    }
+                    receipt
+                }
                 Err(OperationError::Validation(err)) => {
-                    log!(
-                        host,
-                        Error,
-                        "Found an invalid operation, dropping it: {:?}",
-                        err
-                    );
+                    log!(Error, "Found an invalid operation, dropping it: {:?}", err);
                     return Ok(crate::apply::ExecutionResult::Invalid);
                 }
                 Err(OperationError::RuntimeError(err)) => {
                     return Err(err.into());
                 }
+                Err(OperationError::BlockAbort(msg)) => {
+                    return Err(anyhow::anyhow!("CRAC block abort: {msg}"));
+                }
             };
+
+            let consumed_milligas =
+                ProcessedOperation::total_consumed_milligas(&processed_operations);
+            let operations = ProcessedOperation::into_receipts(processed_operations);
 
             // Add the applied operation in the block in progress
             let applied_operation = AppliedOperation {
@@ -781,17 +1130,40 @@ fn apply_tezos_operation(
                 branch,
                 op_and_receipt: OperationDataAndMetadata::OperationWithMetadata(
                     OperationBatchWithMetadata {
-                        operations: processed_operations,
+                        operations,
                         signature,
                     },
                 ),
             };
+
+            credit_da_fees.apply(host)?;
+
+            if let (Some(outbox_queue), Some(evm_block_constants)) =
+                (outbox_queue, evm_block_constants)
+            {
+                let etherlink_withdrawals = commit_evm_journal_from_external(
+                    host,
+                    registry,
+                    evm_block_constants,
+                    journal,
+                )?;
+                push_withdrawals_to_outbox(host, outbox_queue, etherlink_withdrawals)?;
+            }
+
+            // Extract cross-runtime side effects from the journal.
+            let cross_runtime_effects =
+                extract_cross_runtime_effects(journal, consumed_milligas);
+
             Ok(crate::apply::ExecutionResult::Valid(
-                RuntimeExecutionInfo::Tezos(applied_operation),
+                RuntimeExecutionInfo::Tezos {
+                    op: applied_operation,
+                    cross_runtime_effects,
+                    consumed_milligas,
+                },
             ))
         }
         TezlinkContent::Deposit(deposit) => {
-            log!(host, Debug, "Execute Tezlink deposit: {deposit:?}");
+            log!(Debug, "Execute Tezlink deposit: {deposit:?}");
 
             let deposit_result = execute_tezlink_deposit(host, context, &deposit)?;
 
@@ -826,18 +1198,31 @@ fn apply_tezos_operation(
                 ),
             };
             Ok(crate::apply::ExecutionResult::Valid(
-                RuntimeExecutionInfo::Tezos(applied_operation),
+                RuntimeExecutionInfo::Tezos {
+                    op: applied_operation,
+                    cross_runtime_effects: Vec::new(),
+                    // Deposits bypass the Michelson interpreter — no gas consumed.
+                    consumed_milligas: 0,
+                },
             ))
         }
     }
 }
 
 impl ChainConfigTrait for MichelsonChainConfig {
-    type BlockConstants = TezlinkBlockConstants;
+    type BlockConstants = TezlinkBlockConstants<TezlinkContext>;
     type ChainHeader = TezBlockHeader;
 
     fn get_chain_id(&self) -> U256 {
         self.chain_id.as_ref().into()
+    }
+
+    fn is_tezos_runtime_enabled(&self, _current_level: U256) -> bool {
+        true
+    }
+
+    fn init_registry(&self) -> RegistryImpl {
+        RegistryImpl::new(self.get_chain_id(), self.chain_id.clone())
     }
 
     fn get_chain_family(&self) -> ChainFamily {
@@ -846,26 +1231,43 @@ impl ChainConfigTrait for MichelsonChainConfig {
 
     fn constants(
         &self,
+        host: &mut impl StorageV1,
         block_in_progress: &BlockInProgress,
-        _da_fee_per_byte: U256,
+        da_fee_per_byte: U256,
         _coinbase: H160,
     ) -> anyhow::Result<Self::BlockConstants> {
         let level = block_in_progress.number.try_into()?;
         let context =
             context::TezlinkContext::from_root(&TEZLINK_SAFE_STORAGE_ROOT_PATH)?;
-        Ok(TezlinkBlockConstants { level, context })
+        let da_fee_per_byte_mutez = mutez_from_wei(da_fee_per_byte)
+            .map_err(|_| crate::Error::InvalidConversion)?;
+        let michelson_to_evm_gas_multiplier =
+            read_or_init_michelson_to_evm_gas_multiplier(host);
+        Ok(TezlinkBlockConstants {
+            level,
+            context,
+            da_fee_per_byte_mutez,
+            michelson_to_evm_gas_multiplier,
+        })
     }
 
-    fn base_fee_per_gas(&self, _host: &impl Runtime, _timestamp: Timestamp) -> U256 {
+    fn michelson_to_evm_gas_multiplier(&self, constants: &Self::BlockConstants) -> u64 {
+        constants.michelson_to_evm_gas_multiplier
+    }
+
+    fn base_fee_per_gas(&self, _host: &impl StorageV1, _timestamp: Timestamp) -> U256 {
         U256::zero()
     }
 
-    fn fetch_hashes_from_delayed_inbox(
-        host: &mut impl Runtime,
+    fn fetch_hashes_from_delayed_inbox<Host>(
+        host: &mut Host,
         delayed_hashes: Vec<crate::delayed_inbox::Hash>,
         delayed_inbox: &mut DelayedInbox,
         current_blueprint_size: usize,
+        block_number: U256,
     ) -> anyhow::Result<(DelayedTransactionFetchingResult<TezosXTransaction>, usize)>
+    where
+        Host: StorageV1,
     {
         // By reusing 'fetch_hashes_from_delayed_inbox', Tezlink don't have to implement
         // the logic to retrieve delayed_inbox items.
@@ -877,6 +1279,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 delayed_hashes,
                 delayed_inbox,
                 current_blueprint_size,
+                block_number,
             )?;
         Ok((
             match delayed {
@@ -907,7 +1310,6 @@ impl ChainConfigTrait for MichelsonChainConfig {
     }
 
     fn transaction_from_bytes(
-        _host: &mut impl Runtime,
         bytes: &[u8],
         _version: u8,
     ) -> anyhow::Result<TezosXTransaction> {
@@ -924,41 +1326,92 @@ impl ChainConfigTrait for MichelsonChainConfig {
         Ok(true)
     }
 
-    fn apply_transaction(
+    fn apply_transaction<Host>(
         &self,
         block_in_progress: &BlockInProgress,
-        host: &mut impl Runtime,
+        host: &mut Host,
         registry: &impl Registry,
         _outbox_queue: &OutboxQueue<'_, impl Path>,
         block_constants: &Self::BlockConstants,
         transaction: TezosXTransaction,
         _index: u32,
-        _sequencer_pool_address: Option<H160>,
+        sequencer_pool_address: Option<H160>,
         _tracer_input: Option<TracerInput>,
-    ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error> {
+        skip_signature_check: bool,
+        skip_fees_check: bool,
+    ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
+    where
+        Host: StorageV1,
+    {
         match transaction {
             TezosXTransaction::Ethereum(_transaction) => {
                 anyhow::bail!("Unexpected Ethereum transaction in Michelson chain family")
             }
-            TezosXTransaction::Tezos(operation) => apply_tezos_operation(
-                &self.chain_id,
-                block_in_progress,
-                host,
-                registry,
-                block_constants,
-                operation,
-            ),
+            TezosXTransaction::Tezos(operation) => {
+                let crac_id =
+                    tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
+                let mut journal = TezosXJournal::new(crac_id);
+                // Not supported in standalone Tezlink (no ExperimentalFeatures).
+                let enable_gas_refund = false;
+                apply_tezos_operation(
+                    &self.chain_id,
+                    block_in_progress,
+                    host,
+                    registry,
+                    block_constants,
+                    operation,
+                    sequencer_pool_address,
+                    skip_signature_check,
+                    skip_fees_check,
+                    None::<&OutboxQueue<'_, RefPath>>,
+                    None,
+                    &mut journal,
+                    enable_gas_refund,
+                )
+            }
         }
     }
 
-    fn finalize_and_store(
+    fn finalize_and_store<Host>(
         &self,
-        host: &mut impl Runtime,
-        block_in_progress: BlockInProgress,
+        host: &mut Host,
+        mut block_in_progress: BlockInProgress,
         block_constants: &Self::BlockConstants,
-    ) -> anyhow::Result<L2Block> {
-        // Create a Tezos block from the block in progress
+        chain_header: Self::ChainHeader,
+    ) -> anyhow::Result<L2Block>
+    where
+        Host: StorageV1,
+    {
+        // After a protocol upgrade, the first block has
+        // chain_header.next_protocol != TARGET_TEZOS_PROTOCOL (it still
+        // reflects the old protocol). In that case the block must be empty
+        // since we cannot execute transactions from the previous protocol.
+        anyhow::ensure!(
+            chain_header.next_protocol == TARGET_TEZOS_PROTOCOL
+                || block_in_progress
+                    .cumulative_tezos_operation_receipts
+                    .list
+                    .is_empty(),
+            "Non-empty block with mismatched protocol: expected {:?} or empty block, \
+             got protocol {:?} with {} operations",
+            TARGET_TEZOS_PROTOCOL,
+            chain_header.next_protocol,
+            block_in_progress
+                .cumulative_tezos_operation_receipts
+                .list
+                .len()
+        );
+
+        // Assign block-sequential nonces to all internal operations.
+        // Each operation uses 0-based local nonces during execution;
+        // this final pass makes them L1-compliant (sequential across
+        // the entire block).
+        crate::apply::renumber_nonces(
+            &mut block_in_progress.cumulative_tezos_operation_receipts.list,
+        );
         let tezblock = TezBlock::new(
+            chain_header.next_protocol,
+            TARGET_TEZOS_PROTOCOL,
             block_constants.level,
             block_in_progress.timestamp,
             block_in_progress.ethereum_parent_hash,
@@ -971,13 +1424,16 @@ impl ChainConfigTrait for MichelsonChainConfig {
         Ok(new_block)
     }
 
-    fn start_simulation_mode(
+    fn start_simulation_mode<Host>(
         &self,
-        host: &mut impl Runtime,
+        host: &mut Host,
         registry: &impl Registry,
-    ) -> anyhow::Result<()> {
+    ) -> anyhow::Result<()>
+    where
+        Host: StorageV1 + WasmHost,
+    {
         fn read_inbox_message(
-            host: &mut impl Runtime,
+            host: &mut impl WasmHost,
         ) -> anyhow::Result<tezos_smart_rollup_host::input::Message> {
             match host.read_input()? {
                 Some(input) => Ok(input),
@@ -1020,9 +1476,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
                 .map_err(|_| crate::error::Error::InvalidConversion)?
         };
         let hash = operation.hash()?;
-        log!(
-            host,
-            Debug,
+        log!(Debug,
             "Tezlink simulation starts for operation hash {hash:?}, skip signature flag: {skip_signature_check:?}, operation length: {:?}, number of chunks: {nb_chunks:?}",
             operation_bytes.len()
         );
@@ -1037,15 +1491,22 @@ impl ChainConfigTrait for MichelsonChainConfig {
         };
         let branch = operation.branch.clone();
         let signature = operation.signature.clone();
-        let operations = tezos_execution::validate_and_apply_operation(
+        // During simulation, skip the fee check: the client sends fee=0
+        // because it doesn't know the fees yet (that's what simulation computes).
+        // The OCaml node-side prevalidation also skips fees during simulation.
+        let mut tezosx_journal = TezosXJournal::default();
+        let processed_operations = tezos_execution::validate_and_apply_operation(
             host,
             registry,
+            &mut tezosx_journal,
             &context,
             hash.clone(),
             operation.clone(),
             &block_ctx,
             skip_signature_check,
+            None,
         )?;
+        let operations = ProcessedOperation::into_receipts(processed_operations);
         let result = AppliedOperation {
             hash,
             branch,
@@ -1057,18 +1518,16 @@ impl ChainConfigTrait for MichelsonChainConfig {
             ),
         };
 
-        log!(
-            host,
-            Debug,
-            "Tezlink simulation finished, result: {:?}",
-            result
-        );
+        log!(Debug, "Tezlink simulation finished, result: {:?}", result);
         host.store_write_all(&TEZLINK_SIMULATION_RESULT_PATH, &result.to_bytes()?)?;
         Ok(())
     }
 
-    fn storage_root_paths(&self) -> Vec<RefPath> {
-        vec![TEZLINK_SAFE_STORAGE_ROOT_PATH]
+    fn storage_root_paths(&self, _block_number: U256) -> Vec<RefPath> {
+        vec![
+            TEZLINK_SAFE_STORAGE_ROOT_PATH,
+            ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+        ]
     }
 }
 

@@ -5,17 +5,14 @@
 
 //! This module defines the OCaml API for the RISC-V PVM and serves as a basis for building the octez-riscv-api OCaml library.
 
-mod move_semantics;
-mod safe_pointer;
-
 use core::panic;
+use std::collections::LinkedList;
 use std::fs;
 use std::str;
-use std::sync::OnceLock;
 
 use arbitrary_int::u31;
-use move_semantics::ImmutableState;
-use move_semantics::MutableState;
+use derive_more::Deref;
+use derive_more::DerefMut;
 use ocaml::ToValue;
 use octez_riscv::machine_state::page_cache::EmptyPageCache;
 use octez_riscv::pvm::InputRequest as PvmInputRequest;
@@ -27,36 +24,74 @@ use octez_riscv::pvm::hooks::StdoutDebugHooks;
 use octez_riscv::pvm::node_pvm::NodePvm;
 use octez_riscv::pvm::node_pvm::PvmStorage;
 use octez_riscv::pvm::node_pvm::PvmStorageError;
+use octez_riscv::pvm::outbox::OutboxMessage;
+use octez_riscv::pvm::outbox::OutboxProof;
+use octez_riscv::pvm::outbox::Output as PvmOutput;
+use octez_riscv::pvm::outbox::OutputInfo as PvmOutputInfo;
 use octez_riscv::state_backend::proof_backend::proof::Proof as PvmProof;
 use octez_riscv::state_backend::proof_backend::proof::deserialise_proof;
 use octez_riscv::state_backend::proof_backend::proof::serialise_proof;
+use octez_riscv::stepper::pvm::verify_outbox_proof;
 use octez_riscv::storage::StorageError;
+use octez_riscv_api_common::OcamlFallible;
+use octez_riscv_api_common::bytes::BytesWrapper;
+use octez_riscv_api_common::move_semantics::CustomGcResource;
+use octez_riscv_api_common::move_semantics::ImmutableState;
+use octez_riscv_api_common::move_semantics::MutableState;
+use octez_riscv_api_common::safe_pointer::SafePointer;
+use octez_riscv_api_common::try_clone::TryClone;
 use octez_riscv_data::hash;
 use octez_riscv_data::merkle_proof::proof_tree::MerkleProof;
 use octez_riscv_data::mode::Normal;
 use octez_riscv_data::mode::Verify;
+use parking_lot::Mutex;
 use parking_lot::RwLock;
-use safe_pointer::SafePointer;
 use sha2::Digest;
 use sha2::Sha256;
 
-type OcamlFallible<T> = Result<T, ocaml::Error>;
+/// Wrapper for `NodePvm<Normal>` to enable
+/// customing OCaml GC's resource tracking.
+#[derive(Deref, DerefMut)]
+#[repr(transparent)]
+pub struct NodePvmState(NodePvm<Normal>);
+
+impl TryClone for NodePvmState {
+    type Error = ocaml::Error;
+
+    fn try_clone(&self) -> Result<Self, Self::Error> {
+        NodePvm::try_clone(self)
+            .map_err(|e| ocaml::Error::Error(Box::new(e)))
+            .map(Self)
+    }
+}
+
+impl CustomGcResource for NodePvmState {
+    const IMMUTABLE_NAME: &'static str = "riscv.imm.node_pvm_state";
+
+    const MUTABLE_NAME: &'static str = "riscv.mut.node_pvm_state";
+
+    const IMMUTABLE_USED: usize = 1;
+
+    const IMMUTABLE_MAX: usize = 2;
+
+    const MUTABLE_USED: usize = 1;
+
+    const MUTABLE_MAX: usize = 2;
+}
 
 #[ocaml::sig]
 pub struct Repo(RwLock<PvmStorage>);
 
 #[ocaml::sig]
-pub type State = ImmutableState<NodePvm<Normal>>;
+pub type State = ImmutableState<NodePvmState>;
 
 #[ocaml::sig]
-pub type MutState = MutableState<NodePvm<Normal>>;
+pub type MutState = MutableState<NodePvmState>;
 
 #[ocaml::sig]
 pub struct Id(hash::Hash);
 
 ocaml::custom!(Repo);
-ocaml::custom!(State);
-ocaml::custom!(MutState);
 ocaml::custom!(Id);
 
 #[derive(ocaml::FromValue, ocaml::ToValue, strum::EnumCount)]
@@ -108,24 +143,6 @@ impl From<Status> for PvmStatus {
         } else {
             unreachable!()
         }
-    }
-}
-
-/// Wrapper to convert a Rust allocated byte-array to an OCaml allocated Bytes type
-pub struct BytesWrapper(Box<[u8]>);
-
-unsafe impl ocaml::ToValue for BytesWrapper {
-    fn to_value(&self, _rt: &ocaml::Runtime) -> ocaml::Value {
-        unsafe { ocaml::Value::bytes(&self.0) }
-    }
-}
-
-unsafe impl ocaml::FromValue for BytesWrapper {
-    fn from_value(value: ocaml::Value) -> Self {
-        // SAFETY: The ToValue implementation for this type uses the OCaml bytes type.
-        // and ocaml-rs will only call this function on an OCaml value coming from BytesWrapper.
-        let bytes: &[u8] = unsafe { value.bytes_val() };
-        BytesWrapper(bytes.into())
     }
 }
 
@@ -181,7 +198,9 @@ impl From<PvmInputRequest> for InputRequest {
             PvmInputRequest::FirstAfter { level, counter } => {
                 InputRequest::FirstAfter { level, counter }
             }
-            PvmInputRequest::NeedsReveal(data) => InputRequest::NeedsReveal(BytesWrapper(data)),
+            PvmInputRequest::NeedsReveal(data) => {
+                InputRequest::NeedsReveal(BytesWrapper::from(data))
+            }
         }
     }
 }
@@ -208,28 +227,6 @@ unsafe impl ocaml::FromValue for RawLevel {
         RawLevel(u31::new(wrapped_value))
     }
 }
-
-/// Metadata of an output message
-#[derive(ocaml::ToValue, ocaml::FromValue)]
-#[ocaml::sig("{message_index : int64; outbox_level : int32}")]
-pub struct OutputInfo {
-    pub message_index: u64,
-    pub outbox_level: RawLevel,
-}
-
-/// A value of this type is generated as part of successfully verifying an output proof.
-#[derive(ocaml::ToValue, ocaml::FromValue)]
-#[ocaml::sig("{info : output_info; encoded_message : bytes}")]
-pub struct Output {
-    pub info: OutputInfo,
-    pub encoded_message: BytesWrapper,
-}
-
-// TODO RV-365 Implement OutputProof types
-#[ocaml::sig]
-pub struct OutputProof;
-
-ocaml::custom!(OutputProof);
 
 /// Hooks for the PVM to call into OCaml code
 struct OCamlHooks<F> {
@@ -262,8 +259,8 @@ pub fn octez_riscv_from_imm(state: SafePointer<State>) -> SafePointer<MutState> 
 
 #[ocaml::func]
 #[ocaml::sig("mut_state -> state")]
-pub fn octez_riscv_to_imm(state: SafePointer<MutState>) -> SafePointer<State> {
-    state.to_imm_state().into()
+pub fn octez_riscv_to_imm(state: SafePointer<MutState>) -> OcamlFallible<SafePointer<State>> {
+    Ok(state.to_imm_state()?.into())
 }
 
 #[ocaml::func]
@@ -307,13 +304,13 @@ pub fn octez_riscv_storage_mut_state_equal(
 #[ocaml::func]
 #[ocaml::sig("unit -> state")]
 pub fn octez_riscv_storage_state_empty() -> SafePointer<State> {
-    ImmutableState::new(NodePvm::empty()).into()
+    ImmutableState::new(NodePvmState(NodePvm::empty())).into()
 }
 
 #[ocaml::func]
 #[ocaml::sig("unit -> mut_state")]
 pub fn octez_riscv_storage_mut_state_empty() -> SafePointer<MutState> {
-    MutableState::owned(NodePvm::empty()).into()
+    MutableState::owned(NodePvmState(NodePvm::empty())).into()
 }
 
 #[ocaml::func]
@@ -353,7 +350,7 @@ pub fn octez_riscv_storage_checkout(
     let id = &id.0;
     let guard = repo.0.read();
     match guard.checkout(id) {
-        Ok(pvm) => Ok(Some(MutableState::owned(pvm).into())),
+        Ok(pvm) => Ok(Some(MutableState::owned(NodePvmState(pvm)).into())),
         Err(PvmStorageError::StorageError(StorageError::NotFound(_))) => Ok(None),
         Err(e) => Err(ocaml::Error::Error(Box::new(e))),
     }
@@ -379,8 +376,8 @@ pub fn octez_riscv_string_of_status(status: Status) -> String {
 
 #[ocaml::func]
 #[ocaml::sig("state -> state")]
-pub fn octez_riscv_compute_step(state: SafePointer<State>) -> SafePointer<State> {
-    state.apply_imm(|pvm| pvm.compute_step(StdoutDebugHooks)).0
+pub fn octez_riscv_compute_step(state: SafePointer<State>) -> OcamlFallible<SafePointer<State>> {
+    Ok(state.apply_imm(|pvm| pvm.compute_step(StdoutDebugHooks))?.0)
 }
 
 #[ocaml::func]
@@ -388,9 +385,9 @@ pub fn octez_riscv_compute_step(state: SafePointer<State>) -> SafePointer<State>
 pub fn octez_riscv_compute_step_with_debug(
     state: SafePointer<State>,
     printer: ocaml::Value,
-) -> SafePointer<State> {
+) -> OcamlFallible<SafePointer<State>> {
     let hooks = pvm_hooks_from_ocaml_fn(printer, gc);
-    state.apply_imm(|pvm| pvm.compute_step(hooks)).0
+    Ok(state.apply_imm(|pvm| pvm.compute_step(hooks))?.0)
 }
 
 #[ocaml::func]
@@ -398,13 +395,16 @@ pub fn octez_riscv_compute_step_with_debug(
 pub fn octez_riscv_compute_step_many(
     max_steps: u64,
     state: SafePointer<State>,
-) -> (SafePointer<State>, i64) {
+) -> OcamlFallible<(SafePointer<State>, i64)> {
     state.apply_imm(|pvm| pvm.compute_step_many(StdoutDebugHooks, max_steps as usize))
 }
 
 #[ocaml::func]
 #[ocaml::sig("int64 -> mut_state -> int64")]
-pub fn octez_riscv_mut_compute_step_many(max_steps: u64, state: SafePointer<MutState>) -> i64 {
+pub fn octez_riscv_mut_compute_step_many(
+    max_steps: u64,
+    state: SafePointer<MutState>,
+) -> OcamlFallible<i64> {
     state.apply(|pvm| pvm.compute_step_many(StdoutDebugHooks, max_steps as usize))
 }
 
@@ -414,7 +414,7 @@ pub fn octez_riscv_compute_step_many_with_debug(
     max_steps: u64,
     state: SafePointer<State>,
     printer: ocaml::Value,
-) -> (SafePointer<State>, i64) {
+) -> OcamlFallible<(SafePointer<State>, i64)> {
     let hooks = pvm_hooks_from_ocaml_fn(printer, gc);
     state.apply_imm(|pvm| pvm.compute_step_many(hooks, max_steps as usize))
 }
@@ -425,7 +425,7 @@ pub fn octez_riscv_mut_compute_step_many_with_debug(
     max_steps: u64,
     state: SafePointer<MutState>,
     printer: ocaml::Value,
-) -> i64 {
+) -> OcamlFallible<i64> {
     let hooks = pvm_hooks_from_ocaml_fn(printer, gc);
     state.apply(|pvm| pvm.compute_step_many(hooks, max_steps as usize))
 }
@@ -496,15 +496,18 @@ fn install_boot_sector(pvm: &mut NodePvm, boot_sector: &[u8]) {
 pub fn octez_riscv_install_boot_sector(
     state: SafePointer<State>,
     boot_sector: &[u8],
-) -> SafePointer<State> {
-    state
-        .apply_imm(|pvm| install_boot_sector(pvm, boot_sector))
-        .0
+) -> OcamlFallible<SafePointer<State>> {
+    Ok(state
+        .apply_imm(|pvm| install_boot_sector(pvm, boot_sector))?
+        .0)
 }
 
 #[ocaml::func]
 #[ocaml::sig("mut_state -> bytes -> unit")]
-pub fn octez_riscv_mut_install_boot_sector(state: SafePointer<MutState>, boot_sector: &[u8]) {
+pub fn octez_riscv_mut_install_boot_sector(
+    state: SafePointer<MutState>,
+    boot_sector: &[u8],
+) -> OcamlFallible<()> {
     state.apply(|pvm| install_boot_sector(pvm, boot_sector))
 }
 
@@ -522,17 +525,21 @@ pub fn octez_riscv_mut_state_hash(state: SafePointer<MutState>) -> [u8; 32] {
 
 #[ocaml::func]
 #[ocaml::sig("state -> input -> state")]
-pub fn octez_riscv_set_input(state: SafePointer<State>, input: Input) -> SafePointer<State> {
-    state
-        .apply_imm(|pvm| NodePvm::set_input(pvm, input.into()))
-        .0
+pub fn octez_riscv_set_input(
+    state: SafePointer<State>,
+    input: Input,
+) -> OcamlFallible<SafePointer<State>> {
+    Ok(state
+        .apply_imm(|pvm| NodePvm::set_input(pvm, input.into()))?
+        .0)
 }
 
 #[ocaml::func]
 #[ocaml::sig("mut_state -> input -> unit")]
-pub fn octez_riscv_mut_set_input(state: SafePointer<MutState>, input: Input) -> () {
-    let res = state.apply(|pvm| NodePvm::set_input(pvm, input.into()));
-    assert!(res)
+pub fn octez_riscv_mut_set_input(state: SafePointer<MutState>, input: Input) -> OcamlFallible<()> {
+    let res = state.apply(|pvm| NodePvm::set_input(pvm, input.into()))?;
+    assert!(res);
+    Ok(())
 }
 
 #[ocaml::func]
@@ -568,7 +575,7 @@ struct Proof {
     final_state_hash: hash::Hash,
     serialised_proof: Box<[u8]>,
     /// When deserialising a proof in the protocol, a verifier backend and its [`MerkleProof`] are needed for the rest of the API.
-    verifier: OnceLock<(NodePvm<Verify, EmptyPageCache>, MerkleProof)>,
+    verifier: Mutex<Option<(NodePvm<Verify, EmptyPageCache>, MerkleProof)>>,
 }
 
 impl From<PvmProof> for Proof {
@@ -576,34 +583,43 @@ impl From<PvmProof> for Proof {
         Proof {
             final_state_hash: proof.final_state_hash(),
             serialised_proof: serialise_proof(&proof).into_boxed_slice(),
-            verifier: OnceLock::new(),
+            verifier: Mutex::new(None),
         }
     }
 }
 
 impl Proof {
+    /// Run a closure over the [`NodePvm`] and [`MerkleProof`] for this proof.
+    ///
+    /// Create them from the raw proof bytes if they do not exist.
+    fn with_verifier<R>(
+        &self,
+        f: impl FnOnce(&(NodePvm<Verify, EmptyPageCache>, MerkleProof)) -> R,
+    ) -> Result<R, String> {
+        let mut guard = self.verifier.lock();
+        if guard.is_none() {
+            let (proof, node_pvm) = deserialise_proof(self.serialised_proof.iter().copied())
+                .map_err(|e| e.to_string())?;
+            *guard = Some((node_pvm, proof.into_tree()));
+        }
+        Ok(f(guard.as_ref().expect(
+            "The verifier either already existed or has just been instantiated",
+        )))
+    }
+
     /// Obtain the [`NodePvm`] and [`MerkleProof`] for this proof.
     ///
-    /// Create them from the raw proof bytes if they do not exist yet.
-    fn get_or_create_verifier(
+    /// Create them from the raw proof bytes if they do not exist.
+    fn take_or_create_verifier(
         &self,
-    ) -> Result<&(NodePvm<Verify, EmptyPageCache>, MerkleProof), String> {
-        match self.verifier.get() {
-            Some(node_pvm_and_merkle_tree) => Ok(node_pvm_and_merkle_tree),
-            None => {
-                let (proof, node_pvm) = deserialise_proof(self.serialised_proof.iter().copied())
-                    .map_err(|e| e.to_string())?;
-                let merkle_tree = proof.into_tree();
-                // Not impossible that some other thread has jumped in and set the value before us.
-                // That is not a problem though as it will have done exactly the same calculation
-                // as us; therefore we can ignore the `Err` returned here.
-                let _ = self.verifier.set((node_pvm, merkle_tree));
-                Ok(self
-                    .verifier
-                    .get()
-                    .expect("The `verifier` field has just been set."))
-            }
+    ) -> Result<(NodePvm<Verify, EmptyPageCache>, MerkleProof), String> {
+        if let Some(verifier) = self.verifier.lock().take() {
+            return Ok(verifier);
         }
+
+        let (proof, node_pvm) =
+            deserialise_proof(self.serialised_proof.iter().copied()).map_err(|e| e.to_string())?;
+        Ok((node_pvm, proof.into_tree()))
     }
 }
 
@@ -612,19 +628,11 @@ ocaml::custom!(Proof);
 #[ocaml::func]
 #[ocaml::sig("proof -> bytes")]
 pub fn octez_riscv_proof_start_state(proof: SafePointer<Proof>) -> OcamlFallible<[u8; 32]> {
-    // Ensure that the proof has been deserialised and contains the verifier backend.
-    let (_, merkle_proof) = match proof.get_or_create_verifier() {
-        Ok(verifier) => verifier,
-        Err(e) => {
-            return Err(ocaml::Error::Error(
-                format!("Error getting start state hash from proof: {e}").into(),
-            ));
-        }
-    };
-
-    Ok(<[u8; hash::Hash::DIGEST_SIZE]>::from(
-        merkle_proof.root_hash(),
-    ))
+    proof
+        .with_verifier(|(_, merkle_proof)| merkle_proof.root_hash().into())
+        .map_err(|e| {
+            ocaml::Error::Error(format!("Error getting start state hash from proof: {e}").into())
+        })
 }
 
 #[ocaml::func]
@@ -649,17 +657,17 @@ pub fn octez_riscv_produce_proof(
 pub fn octez_riscv_verify_proof(
     input: Option<Input>,
     proof: SafePointer<Proof>,
-) -> Option<InputRequest> {
+) -> OcamlFallible<Option<InputRequest>> {
     let input = input.map(|i| i.into());
-
     let final_state_hash = proof.final_state_hash;
-    let (node_pvm, merkle_tree) = proof.get_or_create_verifier().ok()?;
-    let input_request =
-        node_pvm
-            .clone()
-            .verify_proof(merkle_tree, &final_state_hash, input, NoHooks)?;
 
-    Some(InputRequest::from(input_request))
+    let Ok((mut node_pvm, merkle_tree)) = proof.take_or_create_verifier() else {
+        return Ok(None);
+    };
+
+    Ok(node_pvm
+        .verify_proof(merkle_tree, &final_state_hash, input, NoHooks)
+        .map(InputRequest::from))
 }
 
 #[ocaml::func]
@@ -668,7 +676,7 @@ pub unsafe fn octez_riscv_serialise_proof(proof: SafePointer<Proof>) -> BytesWra
     // Safety: the function needs to return the same `ocaml::Value` as in the signature.
     // In this case, an OCaml bytes value has to be returned.
     let bytes = proof.serialised_proof.clone();
-    BytesWrapper(bytes)
+    BytesWrapper::from(bytes)
 }
 
 #[ocaml::func]
@@ -684,70 +692,176 @@ pub fn octez_riscv_deserialise_proof(bytes: &[u8]) -> Result<SafePointer<Proof>,
     Ok(Proof {
         final_state_hash,
         serialised_proof: bytes.into(),
-        verifier: OnceLock::from((node_pvm, merkle_tree)),
+        verifier: Mutex::new(Some((node_pvm, merkle_tree))),
     }
     .into())
+}
+
+/// Metadata of an output message
+#[derive(ocaml::ToValue, ocaml::FromValue)]
+#[ocaml::sig("{message_index : int32; outbox_level : int32}")]
+pub struct OutputInfo {
+    pub message_index: u32,
+    pub outbox_level: RawLevel,
+}
+
+impl From<PvmOutputInfo> for OutputInfo {
+    fn from(output_info: PvmOutputInfo) -> Self {
+        Self {
+            message_index: output_info.index,
+            // On the OCaml side, this is constructed from  a `Bounded.Non_negative_int32.t`,
+            // which guarantees that the conversion to `u31` does not panic.
+            outbox_level: RawLevel(u31::new(output_info.level)),
+        }
+    }
+}
+
+impl From<OutputInfo> for PvmOutputInfo {
+    fn from(output_info: OutputInfo) -> Self {
+        Self {
+            level: output_info.outbox_level.0.into(),
+            index: output_info.message_index,
+        }
+    }
+}
+
+/// A value of this type is generated as part of successfully verifying an output proof.
+#[derive(ocaml::ToValue, ocaml::FromValue)]
+#[ocaml::sig("{info : output_info; encoded_message : bytes}")]
+pub struct Output {
+    pub info: OutputInfo,
+    pub encoded_message: BytesWrapper,
+}
+
+impl From<PvmOutput> for Output {
+    fn from(output: PvmOutput) -> Self {
+        Self {
+            info: output.info.into(),
+            encoded_message: BytesWrapper::from(Box::from(output.message)),
+        }
+    }
+}
+
+impl TryFrom<Output> for PvmOutput {
+    type Error = String;
+
+    fn try_from(output: Output) -> Result<Self, String> {
+        Ok(Self {
+            message: OutboxMessage::try_from(Box::<[u8]>::from(output.encoded_message))
+                .map_err(|e| e.to_string())?,
+            info: output.info.into(),
+        })
+    }
+}
+
+/// Proof for an outbox message
+#[ocaml::sig]
+pub struct OutputProof(OutboxProof);
+
+ocaml::custom!(OutputProof);
+
+#[ocaml::func]
+#[ocaml::sig("state -> output_info -> (output_proof, string) Result.t")]
+pub fn octez_riscv_produce_output_proof(
+    state: SafePointer<State>,
+    output_info: OutputInfo,
+) -> Result<SafePointer<OutputProof>, String> {
+    let output_info = PvmOutputInfo::from(output_info);
+    let proof = state
+        .apply_ro(|pvm| NodePvm::produce_outbox_proof(pvm, output_info))
+        .map_err(|e| e.to_string())?;
+    Ok(OutputProof(proof).into())
+}
+
+#[ocaml::func]
+#[ocaml::sig("output_proof -> (output, string) Result.t")]
+pub fn octez_riscv_verify_output_proof(
+    output_proof: SafePointer<OutputProof>,
+) -> Result<Output, String> {
+    let output = verify_outbox_proof(&output_proof.0).map_err(|e| e.to_string())?;
+    Ok(output.into())
 }
 
 #[ocaml::func]
 #[ocaml::sig("output_proof -> output_info")]
 pub fn octez_riscv_output_info_of_output_proof(
-    _output_proof: SafePointer<OutputProof>,
-) -> Result<OutputInfo, String> {
-    todo!()
+    output_proof: SafePointer<OutputProof>,
+) -> OutputInfo {
+    output_proof.0.info.into()
 }
 
 #[ocaml::func]
 #[ocaml::sig("output_proof -> bytes")]
-pub fn octez_riscv_state_of_output_proof(_output_proof: SafePointer<OutputProof>) -> [u8; 32] {
-    todo!()
-}
-
-#[ocaml::func]
-#[ocaml::sig("output_proof -> output option")]
-pub fn octez_riscv_verify_output_proof(_output_proof: SafePointer<OutputProof>) -> Option<Output> {
-    todo!()
+pub fn octez_riscv_state_hash_of_output_proof(output_proof: SafePointer<OutputProof>) -> [u8; 32] {
+    output_proof.0.state_hash().into()
 }
 
 #[ocaml::func]
 #[ocaml::sig("output_proof -> bytes")]
-pub fn octez_riscv_serialise_output_proof(_output_proof: SafePointer<OutputProof>) -> ocaml::Value {
-    // TODO RV-365 Implement Output & OutputProof types
-    // Ue similar implementation to octez_riscv_serialise_proof
-    todo!()
+pub unsafe fn octez_riscv_serialise_output_proof(
+    output_proof: SafePointer<OutputProof>,
+) -> BytesWrapper {
+    BytesWrapper::from(output_proof.0.serialise().into_boxed_slice())
 }
 
 #[ocaml::func]
 #[ocaml::sig("bytes -> (output_proof, string) result")]
 pub fn octez_riscv_deserialise_output_proof(
-    _bytes: &[u8],
+    bytes: &[u8],
 ) -> Result<SafePointer<OutputProof>, String> {
-    todo!()
+    let outbox_proof = OutboxProof::deserialise(bytes).map_err(|e| e.to_string())?;
+    Ok(OutputProof(outbox_proof).into())
+}
+
+#[ocaml::func]
+#[ocaml::sig("state -> int32 -> output list")]
+pub fn octez_riscv_get_outbox_for_level(
+    state: SafePointer<State>,
+    level: RawLevel,
+) -> LinkedList<Output> {
+    state.apply_ro(|state| {
+        NodePvm::get_outbox_messages(state, level.0.into())
+            .map(|iter| iter.map(Output::from).collect())
+            .unwrap_or_default()
+    })
+}
+
+#[ocaml::func]
+#[ocaml::sig("mut_state -> int32 -> output list")]
+pub fn octez_riscv_mut_get_outbox_for_level(
+    state: SafePointer<MutState>,
+    level: RawLevel,
+) -> LinkedList<Output> {
+    state.apply_ro(|state| {
+        NodePvm::get_outbox_messages(state, level.0.into())
+            .map(|iter| iter.map(Output::from).collect())
+            .unwrap_or_default()
+    })
 }
 
 #[ocaml::func]
 #[ocaml::sig("state -> bytes")]
 pub fn octez_riscv_get_reveal_request(state: SafePointer<State>) -> BytesWrapper {
     let serialised_reveal_request: Vec<u8> = state.apply_ro(NodePvm::get_reveal_request);
-    BytesWrapper(serialised_reveal_request.into_boxed_slice())
+    BytesWrapper::from(serialised_reveal_request.into_boxed_slice())
 }
 
 #[ocaml::func]
 #[ocaml::sig("mut_state -> bytes")]
 pub fn octez_riscv_mut_get_reveal_request(state: SafePointer<MutState>) -> BytesWrapper {
     let serialised_reveal_request: Vec<u8> = state.apply_ro(NodePvm::get_reveal_request);
-    BytesWrapper(serialised_reveal_request.into_boxed_slice())
+    BytesWrapper::from(serialised_reveal_request.into_boxed_slice())
 }
 
 #[ocaml::func]
 #[ocaml::sig("state -> state")]
-pub fn octez_riscv_insert_failure(state: SafePointer<State>) -> SafePointer<State> {
-    state.apply_imm(|pvm| pvm.insert_failure()).0
+pub fn octez_riscv_insert_failure(state: SafePointer<State>) -> OcamlFallible<SafePointer<State>> {
+    Ok(state.apply_imm(|pvm| pvm.insert_failure())?.0)
 }
 
 #[ocaml::func]
 #[ocaml::sig("mut_state -> unit")]
-pub fn octez_riscv_mut_insert_failure(state: SafePointer<MutState>) {
+pub fn octez_riscv_mut_insert_failure(state: SafePointer<MutState>) -> OcamlFallible<()> {
     state.apply(|pvm| pvm.insert_failure())
 }
 

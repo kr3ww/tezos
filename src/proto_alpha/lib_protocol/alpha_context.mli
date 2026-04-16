@@ -981,6 +981,7 @@ module Constants : sig
       cache_stake_distribution_cycles : int;
       cache_sampler_state_cycles : int;
       cache_stake_info_cycles : int;
+      cache_swrr_selected_distribution_cycles : int;
       dal : dal;
       sc_rollup : sc_rollup;
       zk_rollup : zk_rollup;
@@ -1145,6 +1146,8 @@ module Constants : sig
   val allow_tz4_delegate_enable : context -> bool
 
   val tz5_account_enable : context -> bool
+
+  val native_contracts_enable : context -> bool
 
   (** All constants: fixed and parametric and derived. *)
   type t = private {
@@ -2983,6 +2986,8 @@ module Dal : sig
 
     val encoding : t Data_encoding.t
 
+    val rpc_arg : t RPC_arg.t
+
     val empty : t
 
     val is_empty : t -> bool
@@ -3005,6 +3010,17 @@ module Dal : sig
       Slot_index.t ->
       bool
 
+    type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
+
+    val unfolded_lag_attestation_encoding :
+      unfolded_lag_attestation Data_encoding.t
+
+    val decode :
+      t ->
+      number_of_slots:int ->
+      number_of_lags:int ->
+      unfolded_lag_attestation list tzresult
+
     val occupied_size_in_bits : t -> int
 
     val expected_max_size_in_bits :
@@ -3018,14 +3034,14 @@ module Dal : sig
       attested_level:Raw_level.t ->
       t ->
       int Raw_level.Map.t ->
-      context
+      context tzresult
 
     val record_attestation : context -> tb_slot:Slot.t -> t -> context
 
     val attestations : context -> t Slot.Map.t
 
     module Dal_dependent_signing : sig
-      (** See {!Dal_attestation_repr.Dal_dependent_signing.weight}. *)
+      (** See {!Dal_attestations_repr.Dal_dependent_signing.weight}. *)
       val weight :
         consensus_pk:Bls.Public_key.t ->
         companion_pk:Bls.Public_key.t ->
@@ -3033,7 +3049,7 @@ module Dal : sig
         t ->
         Z.t
 
-      (** See {!Dal_attestation_repr.Dal_dependent_signing.aggregate_pk}. *)
+      (** See {!Dal_attestations_repr.Dal_dependent_signing.aggregate_pk}. *)
       val aggregate_pk :
         subgroup_check:bool ->
         consensus_pk:Bls.Public_key.t ->
@@ -3042,7 +3058,7 @@ module Dal : sig
         t ->
         Bls.Public_key.t option
 
-      (** See {!Dal_attestation_repr.Dal_dependent_signing.aggregate_sig}. *)
+      (** See {!Dal_attestations_repr.Dal_dependent_signing.aggregate_sig}. *)
       val aggregate_sig :
         subgroup_check:bool ->
         consensus_pk:Bls.Public_key.t ->
@@ -3055,22 +3071,12 @@ module Dal : sig
     end
 
     module Internal_for_tests : sig
-      (** See {!Dal_attestation_repr.Internal_for_tests.of_z}. *)
+      (** See {!Dal_attestations_repr.Internal_for_tests.of_z}. *)
       val of_z : Z.t -> t tzresult
     end
   end
 
-  (** This module re-exports definitions from {!Dal_attestation_repr} and
-      {!Raw_context.Dal}. *)
-  module Attestation : sig
-    type t
-
-    val of_attestations : Attestations.t -> t
-
-    val is_attested : t -> Slot_index.t -> bool
-  end
-
-  (** See {!Dal_attestation_repr.Slot_availability}. *)
+  (** See {!Dal_attestations_repr.Slot_availability}. *)
   module Slot_availability : sig
     type t = private Bitset.t
 
@@ -3225,6 +3231,10 @@ module Dal : sig
 
     val legacy_attestation_lag : int
 
+    type lag_check = Exact_lag of int | Lag_interval of int * int
+
+    val interval_lag_check : attestation_lags:int list -> lag_check
+
     type cell_id = {
       header_id : Slot.Header.id;
       attestation_lag : attestation_lag_kind;
@@ -3326,7 +3336,7 @@ end
 (** This module re-exports definitions from {!Dal_errors_repr}. *)
 module Dal_errors : sig
   (* We could not expose these errors and instead return them in functions from
-     [Dal_slot_repr] or [Dal_attestation_repr]. *)
+     [Dal_slot_repr] or [Dal_attestations_repr]. *)
   type error +=
     | Dal_feature_disabled
     | Dal_incentives_disabled
@@ -4125,14 +4135,24 @@ module Sc_rollup : sig
       val get_outbox : Raw_level.t -> state -> output list Lwt.t
     end
 
-    module Make_pvm (WASM_machine : Wasm_2_0_0.WASM_PVM_MACHINE) :
+    module type WASM_PVM_MACHINE = sig
+      include Wasm_2_0_0.WASM_PVM_MACHINE
+
+      val produce_proof :
+        context ->
+        state ->
+        (state -> (state * 'a) Lwt.t) ->
+        (proof * 'a) option Lwt.t
+    end
+
+    module Make_pvm (WASM_machine : WASM_PVM_MACHINE) :
       S
         with type context = WASM_machine.context
          and type state = WASM_machine.state
          and type proof = WASM_machine.proof
 
     module Protocol_implementation :
-      S
+      PVM.PROTO_VERIFICATION
         with type context = Wasm_2_0_0.Wasm_pvm_machine.context
          and type state = Wasm_2_0_0.Wasm_pvm_machine.state
          and type proof = Wasm_2_0_0.Wasm_pvm_machine.proof
@@ -4308,7 +4328,7 @@ module Sc_rollup : sig
     module Dal_helpers : sig
       val import_level_is_valid :
         dal_activation_level:Raw_level.t option ->
-        dal_attestation_lag:int ->
+        lag_check:Dal.Slots_history.lag_check ->
         origination_level:Raw_level.t ->
         import_inbox_level:Raw_level.t ->
         published_level:Raw_level.t ->
@@ -4647,8 +4667,8 @@ module Address_registry : sig
 end
 
 module Clst : sig
-  (** [total_amount_of_tez ctxt] returns the total amount of tez available for
-      staking in the CLST contract. *)
+  (** [total_amount_of_tez ctxt] returns the total amount of tez in
+      the sTEZ staking ledger. *)
   val total_amount_of_tez : context -> Tez.t tzresult Lwt.t
 
   (** [add_redemption_request ctxt contract cycle amount] adds a redemption
@@ -4662,6 +4682,29 @@ module Clst : sig
     staker:Contract.t ->
     (context * Receipt.balance_updates * Tez.t) tzresult Lwt.t
 
+  module Delegates : sig
+    val get_delegate_parameters :
+      context ->
+      Signature.Public_key_hash.t ->
+      Clst_delegates_parameters_repr.t option tzresult Lwt.t
+
+    val get_pending_parameters :
+      context ->
+      Signature.Public_key_hash.t ->
+      (Cycle.t * Clst_delegates_parameters_repr.update) list tzresult Lwt.t
+
+    val register_pending_parameters :
+      context ->
+      Signature.Public_key_hash.t ->
+      Clst_delegates_parameters_repr.t ->
+      context tzresult Lwt.t
+
+    val unregister :
+      context -> Signature.Public_key_hash.t -> context tzresult Lwt.t
+
+    val activate_parameters : context -> new_cycle:Cycle.t -> context Lwt.t
+  end
+
   module For_RPC : sig
     (** [get_finalizable_redeemed_balance ctxt contract] returns the
         finalizable tez redeemed by [contract]. *)
@@ -4672,6 +4715,22 @@ module Clst : sig
         tez redeemed by [contract]. *)
     val get_unfinalizable_redeemed_balance :
       context -> Contract.t -> Tez.t option tzresult Lwt.t
+
+    (** [registered_delegates ctxt] returns the list of registered delegates with
+      their parameters. *)
+    val registered_delegates :
+      context -> (Contract.t * Clst_delegates_parameters_repr.t) list Lwt.t
+
+    (** [allocated_rights_of_delegate ctxt delegate] returns the tez amount
+    allocated to [delegate] from the sTez deposits for baking rights (i.e. the
+    [stez_frozen] field of the delegate's staking balance).
+    Returns [Tez_repr.zero] if no sTez stake is allocated to the delegate. *)
+    val allocated_rights_of_delegate :
+      context -> Signature.Public_key_hash.t -> Tez.t tzresult Lwt.t
+
+    (** [total_allocated_rights ctxt] returns the total tez allocated across all
+    registered delegates from the sTez deposits for baking rights. *)
+    val total_allocated_rights : context -> Tez.t tzresult Lwt.t
   end
 end
 

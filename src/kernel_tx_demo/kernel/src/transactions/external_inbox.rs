@@ -16,7 +16,6 @@ use crypto::CryptoError;
 #[cfg(feature = "debug")]
 use tezos_smart_rollup_debug::debug_msg;
 use tezos_smart_rollup_encoding::dac::certificate::{Certificate, CertificateError};
-use tezos_smart_rollup_host::debug::HostDebug;
 use tezos_smart_rollup_host::path::concat;
 use tezos_smart_rollup_host::path::OwnedPath;
 use tezos_smart_rollup_host::path::PathError;
@@ -53,7 +52,7 @@ pub fn process_batch_message<Host>(
     batch: ParsedBatch,
 ) -> Vec<Vec<Withdrawal>>
 where
-    Host: StorageV1 + HostDebug,
+    Host: StorageV1,
 {
     let mut all_withdrawals: Vec<Vec<Withdrawal>> = Vec::new();
 
@@ -64,7 +63,7 @@ where
             }
             Err(_err) => {
                 #[cfg(feature = "debug")]
-                debug_msg!(host, "Could not execute transaction: {}\n", _err);
+                debug_msg!("Could not execute transaction: {}\n", _err);
             }
         };
     }
@@ -97,16 +96,12 @@ pub(crate) fn get_dac_committee<Host: StorageV1>(
 }
 
 /// Parse external message, logging error if it occurs.
-pub(crate) fn parse_external<'a, Host: HostDebug>(
-    _host: &Host,
-    message: &'a [u8],
-) -> Option<ParsedExternalInboxMessage<'a>> {
+pub(crate) fn parse_external(message: &[u8]) -> Option<ParsedExternalInboxMessage<'_>> {
     match ParsedExternalInboxMessage::parse(message) {
         Ok((remaining, external)) => {
             if !remaining.is_empty() {
                 #[cfg(feature = "debug")]
                 debug_msg!(
-                    _host,
                     "External message had unused remaining bytes: {:?}\n",
                     remaining
                 );
@@ -115,7 +110,7 @@ pub(crate) fn parse_external<'a, Host: HostDebug>(
         }
         Err(_err) => {
             #[cfg(feature = "debug")]
-            debug_msg!(_host, "Error parsing external message payload {}\n", _err);
+            debug_msg!("Error parsing external message payload {}\n", _err);
             None
         }
     }

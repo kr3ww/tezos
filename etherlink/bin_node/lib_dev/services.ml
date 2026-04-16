@@ -126,13 +126,6 @@ let configuration_handler config =
         {observer with evm_node_endpoint = Uri.of_string hidden})
       config.observer
   in
-  let proxy : proxy =
-    let evm_node_endpoint =
-      Option.map (fun _ -> Uri.of_string hidden) config.proxy.evm_node_endpoint
-    in
-    {config.proxy with evm_node_endpoint}
-  in
-
   let config =
     {
       config with
@@ -140,7 +133,6 @@ let configuration_handler config =
       rollup_node_endpoint = Uri.of_string hidden;
       kernel_execution;
       sequencer;
-      proxy;
       observer;
       private_rpc = None;
     }
@@ -153,7 +145,7 @@ let configuration_handler config =
 
 let health_check_handler config mode db_liveness_check query =
   match mode with
-  | Mode.Sequencer _ | Observer _ | Proxy _ ->
+  | Mode.Sequencer | Observer ->
       let open Lwt_result_syntax in
       let* () = fail_when (Metrics.is_bootstrapping ()) Node_is_bootstrapping
       and* () =
@@ -188,9 +180,8 @@ let health_check_handler config mode db_liveness_check query =
 let evm_mode_handler config evm_mode =
   let open Lwt_result_syntax in
   match evm_mode with
-  | Mode.Sequencer _ -> return "sequencer"
-  | Observer _ -> return "observer"
-  | Proxy _ -> return "proxy"
+  | Mode.Sequencer -> return "sequencer"
+  | Observer -> return "observer"
   | Rpc {evm_node_endpoint; _} ->
       let+ evm_node_mode =
         Rollup_services.call_service
@@ -221,35 +212,33 @@ let health_check config mode db_liveness_check dir =
   Evm_directory.register0 dir health_check_service (fun query () ->
       health_check_handler config mode db_liveness_check query)
 
-let get_block_by_number ~full_transaction_object block_param
-    (module Rollup_node_rpc : Services_backend_sig.S) =
+let get_block_by_number ~full_transaction_object block_param ro_ctxt =
   let open Lwt_result_syntax in
   let* (Ethereum_types.Qty n) =
-    Rollup_node_rpc.block_param_to_block_number
+    Evm_ro_context.block_param_to_block_number
+      ro_ctxt
       ~chain_family:L2_types.EVM
       (Block_parameter block_param)
   in
-  Rollup_node_rpc.Etherlink_block_storage.nth_block ~full_transaction_object n
+  Evm_ro_context.nth_block ro_ctxt ~full_transaction_object n
 
-let get_block_receipts block_param
-    (module Rollup_node_rpc : Services_backend_sig.S) =
+let get_block_receipts block_param ro_ctxt =
   let open Lwt_result_syntax in
   let* (Ethereum_types.Qty n) =
-    Rollup_node_rpc.block_param_to_block_number
+    Evm_ro_context.block_param_to_block_number
+      ro_ctxt
       ~chain_family:L2_types.EVM
       (Block_parameter block_param)
   in
-  Rollup_node_rpc.Etherlink_block_storage.block_receipts n
+  Evm_ro_context.block_receipts ro_ctxt n
 
-let get_transaction_from_index block index
-    (module Rollup_node_rpc : Services_backend_sig.S) =
+let get_transaction_from_index block index ro_ctxt =
   let open Lwt_result_syntax in
   match block.Ethereum_types.transactions with
   | TxHash l -> (
       match List.nth_opt l index with
       | None -> return_none
-      | Some hash ->
-          Rollup_node_rpc.Etherlink_block_storage.transaction_object hash)
+      | Some hash -> Evm_ro_context.transaction_object ro_ctxt hash)
   | TxFull l -> return @@ List.nth_opt l index
 
 let block_transaction_count block =
@@ -316,8 +305,7 @@ let produce_logs_stream ~bloom_filter stream =
       |> List.map (fun l -> Ethereum_types.Subscription.Logs l))
     stream
 
-let eth_subscribe_direct ~(kind : Ethereum_types.Subscription.kind)
-    (module Backend_rpc : Services_backend_sig.S) =
+let eth_subscribe_direct ~(kind : Ethereum_types.Subscription.kind) ro_ctxt =
   let open Lwt_result_syntax in
   let* stream, stopper =
     match kind with
@@ -379,7 +367,9 @@ let eth_subscribe_direct ~(kind : Ethereum_types.Subscription.kind)
           match from_l1_level with
           | None -> return_nil
           | Some from_l1_level ->
-              let+ l1_l2 = Backend_rpc.list_l1_l2_levels ~from_l1_level in
+              let+ l1_l2 =
+                Evm_ro_context.list_l1_l2_levels ro_ctxt ~from_l1_level
+              in
               List.rev_map
                 (fun ( l1_level,
                        {
@@ -504,8 +494,7 @@ let get_proxied_subscription ws_client ~timeout
    `eth_subscribe`. There is at most one subscription active per kind on the
    server. *)
 let eth_subscribe_rpc_mode ~timeout ~(kind : Ethereum_types.Subscription.kind)
-    (ws_client : Websocket_client.t)
-    (module Backend_rpc : Services_backend_sig.S) =
+    (ws_client : Websocket_client.t) ro_ctxt =
   let open Lwt_result_syntax in
   let* proxied = get_proxied_subscription ws_client ~timeout kind in
   let* stream, stopper =
@@ -534,7 +523,9 @@ let eth_subscribe_rpc_mode ~timeout ~(kind : Ethereum_types.Subscription.kind)
           match from_l1_level with
           | None -> return_nil
           | Some from_l1_level ->
-              let+ l1_l2 = Backend_rpc.list_l1_l2_levels ~from_l1_level in
+              let+ l1_l2 =
+                Evm_ro_context.list_l1_l2_levels ro_ctxt ~from_l1_level
+              in
               List.rev_map
                 (fun ( l1_level,
                        {
@@ -693,8 +684,7 @@ let build_with_input_and_lazy_output method_ ~f parameters =
     ~f:(fun input -> expect_input input f)
     parameters
 
-let get_fee_history block_count block_parameter config
-    (module Backend_rpc : Services_backend_sig.S) =
+let get_fee_history block_count block_parameter config ro_ctxt =
   (* TODO: exclude 0 blocks *)
   let open Lwt_result_syntax in
   let open Ethereum_types in
@@ -704,9 +694,7 @@ let get_fee_history block_count block_parameter config
     | Unlimited -> block_count
     | Limit block_count_limit -> Z.(min (of_int block_count_limit) block_count)
   in
-  let* nb_latest =
-    Backend_rpc.Etherlink_block_storage.current_block_number ()
-  in
+  let* nb_latest = Evm_ro_context.current_block_number ro_ctxt in
   let is_reachable nb =
     match Configuration.(config.fee_history.max_past) with
     | None -> true
@@ -715,21 +703,18 @@ let get_fee_history block_count block_parameter config
         Z.(gt (Qty.to_z nb) oldest_reachable)
   in
   let* newest_block =
-    get_block_by_number
-      ~full_transaction_object:false
-      block_parameter
-      (module Backend_rpc)
+    get_block_by_number ~full_transaction_object:false block_parameter ro_ctxt
   in
   let* base_fee_per_gas_next_block =
     if newest_block.number = nb_latest then
-      Backend_rpc.Etherlink.base_fee_per_gas ()
+      Evm_ro_context.Etherlink.base_fee_per_gas ro_ctxt
     else
       let next_block_number = Qty.next newest_block.number in
       let* next_block =
         get_block_by_number
           ~full_transaction_object:false
           (Block_parameter.Number next_block_number)
-          (module Backend_rpc)
+          ro_ctxt
       in
       return (Option.value next_block.baseFeePerGas ~default:Qty.zero)
   in
@@ -744,7 +729,7 @@ let get_fee_history block_count block_parameter config
         get_block_by_number
           ~full_transaction_object:false
           block_parameter
-          (module Backend_rpc)
+          ro_ctxt
       in
       let gas_used_ratio =
         Float.div
@@ -818,7 +803,7 @@ let inject_rpc_call (config : Configuration.t) request method_
 let process_based_on_mode (type f) (mode : f Mode.t) ~on_rpc ~on_stateful =
   match mode with
   | Mode.Rpc rpc -> on_rpc rpc
-  | Proxy _ | Sequencer _ | Observer _ -> on_stateful ()
+  | Sequencer | Observer -> on_stateful ()
 
 let wait_confirmation_callback wait_confirmation_wakener =
  fun status ->
@@ -876,6 +861,26 @@ let inject_on_rpc (config : Configuration.t) ~evm_node_private_endpoint
 let send_raw_transaction (type f) (config : Configuration.t) (mode : f Mode.t)
     ?wait_confirmation_wakener =
   let open Lwt_result_syntax in
+  let enqueue_tx ~next_nonce ~raw_tx transaction_object =
+    let* tx_hash =
+      match wait_confirmation_wakener with
+      | None ->
+          Tx_queue.add
+            ~next_nonce
+            (Tx_queue_types.Evm transaction_object)
+            ~raw_tx
+      | Some wait_confirmation_wakener ->
+          let callback = wait_confirmation_callback wait_confirmation_wakener in
+          Tx_queue.add
+            ~next_nonce
+            (Tx_queue_types.Evm transaction_object)
+            ~raw_tx
+            ~callback
+    in
+    match tx_hash with
+    | Ok tx_hash -> rpc_ok tx_hash
+    | Error reason -> rpc_error (Rpc_errors.transaction_rejected reason None)
+  in
   let on_rpc raw_tx transaction_object Mode.{evm_node_private_endpoint; _} =
     let inject ~keep_alive ~timeout ~base =
       Injector.inject_transaction
@@ -908,33 +913,33 @@ let send_raw_transaction (type f) (config : Configuration.t) (mode : f Mode.t)
           mode
           ~on_rpc:(on_rpc raw_tx transaction_object)
           ~on_stateful:(fun () ->
-            let* tx_hash =
-              match wait_confirmation_wakener with
-              | None ->
-                  Tx_queue.add
-                    ~next_nonce
-                    (Tx_queue_types.Evm transaction_object)
-                    ~raw_tx
-              | Some wait_confirmation_wakener ->
-                  let callback =
-                    wait_confirmation_callback wait_confirmation_wakener
-                  in
-                  Tx_queue.add
-                    ~next_nonce
-                    (Tx_queue_types.Evm transaction_object)
-                    ~raw_tx
-                    ~callback
-            in
-            match tx_hash with
-            | Ok tx_hash -> rpc_ok tx_hash
-            | Error reason ->
-                rpc_error (Rpc_errors.transaction_rejected reason None))
+            enqueue_tx ~next_nonce ~raw_tx transaction_object)
   in
   f
 
 let send_raw_tezlink_operation (type f) (config : Configuration.t)
     (mode : f Mode.t) ?wait_confirmation_wakener =
   let open Lwt_result_syntax in
+  let enqueue_op ~next_nonce ~raw_tx transaction_object =
+    let* tx_hash =
+      match wait_confirmation_wakener with
+      | None ->
+          Tx_queue.add
+            ~next_nonce
+            (Tx_queue_types.Michelson transaction_object)
+            ~raw_tx
+      | Some wait_confirmation_wakener ->
+          let callback = wait_confirmation_callback wait_confirmation_wakener in
+          Tx_queue.add
+            ~next_nonce
+            (Tx_queue_types.Michelson transaction_object)
+            ~raw_tx
+            ~callback
+    in
+    match tx_hash with
+    | Ok tx_hash -> rpc_ok tx_hash
+    | Error reason -> rpc_error (Rpc_errors.transaction_rejected reason None)
+  in
   let on_rpc raw_op op Mode.{evm_node_private_endpoint; _} =
     let inject ~keep_alive ~timeout ~base =
       Injector.inject_tezlink_operation
@@ -952,7 +957,11 @@ let send_raw_tezlink_operation (type f) (config : Configuration.t)
   in
   let f raw_tx =
     let txn = Ethereum_types.hex_to_bytes raw_tx in
-    let* is_valid = Prevalidator.prevalidate_raw_transaction_tezlink txn in
+    let* is_valid =
+      Prevalidator.prevalidate_raw_transaction_tezlink
+        ~simulator_mode:Preapplication
+        txn
+    in
     match is_valid with
     | Error err ->
         let*! () = Tx_pool_events.invalid_transaction ~transaction:raw_tx in
@@ -969,35 +978,14 @@ let send_raw_tezlink_operation (type f) (config : Configuration.t)
           mode
           ~on_rpc:(on_rpc raw_tx transaction_object)
           ~on_stateful:(fun () ->
-            let* tx_hash =
-              match wait_confirmation_wakener with
-              | None ->
-                  Tx_queue.add
-                    ~next_nonce
-                    (Tx_queue_types.Michelson transaction_object)
-                    ~raw_tx
-              | Some wait_confirmation_wakener ->
-                  let callback =
-                    wait_confirmation_callback wait_confirmation_wakener
-                  in
-                  Tx_queue.add
-                    ~next_nonce
-                    (Tx_queue_types.Michelson transaction_object)
-                    ~raw_tx
-                    ~callback
-            in
-            match tx_hash with
-            | Ok tx_hash -> rpc_ok tx_hash
-            | Error reason ->
-                rpc_error (Rpc_errors.transaction_rejected reason None))
+            enqueue_op ~next_nonce ~raw_tx transaction_object)
   in
   f
 
 let dispatch_request (type f) ~websocket
     (rpc_server_family : f Rpc_types.rpc_server_family)
     (rpc : Configuration.rpc) (config : Configuration.t) (mode : f Mode.t)
-    ((module Backend_rpc : Services_backend_sig.S), _)
-    ({method_; parameters; id} as request : JSONRPC.request) :
+    ro_ctxt ({method_; parameters; id} as request : JSONRPC.request) :
     JSONRPC.return_response Lwt.t =
   let open Lwt_result_syntax in
   let open Ethereum_types in
@@ -1030,46 +1018,101 @@ let dispatch_request (type f) ~websocket
         | Network_id.Method ->
             let f (_ : unit option) =
               let open Lwt_result_syntax in
-              let* (Chain_id chain_id) = Backend_rpc.chain_id () in
+              let* (Chain_id chain_id) = Evm_ro_context.chain_id ro_ctxt in
               rpc_ok (Z.to_string chain_id)
             in
             build ~f module_ parameters
         | Rpc_encodings.Chain_id.Method ->
             let f (_ : unit option) =
-              let* chain_id = Backend_rpc.chain_id () in
+              let* chain_id = Evm_ro_context.chain_id ro_ctxt in
               rpc_ok chain_id
             in
             build ~f module_ parameters
         | Rpc_encodings.Chain_family.Method ->
             let f chain_id =
-              let* chain_family = Backend_rpc.chain_family chain_id in
+              let* chain_family =
+                Evm_ro_context.read_chain_family ro_ctxt chain_id
+              in
               rpc_ok chain_family
             in
             build_with_input ~f module_ parameters
         | Get_balance.Method ->
             let f (address, block_param) =
               let* balance =
-                Backend_rpc.Etherlink.balance address block_param
+                Evm_ro_context.Etherlink.balance ro_ctxt address block_param
               in
               rpc_ok balance
             in
             build_with_input ~f module_ parameters
         | Tezosx.Get_tezos_ethereum_address.Method ->
             let f tezos_address =
-              tezos_address |> Signature.V2.Public_key_hash.to_bytes
+              tezos_address |> Tezos_types.Contract.to_b58check
               |> Tezosx_mod.Ethereum_runtime.generate_alias |> rpc_ok
             in
             build_with_input ~f module_ parameters
         | Tezosx.Get_ethereum_tezos_address.Method ->
             let f ethereum_address =
-              ethereum_address |> Ethereum_types.encode_address
+              ethereum_address |> Ethereum_types.Address.to_string
               |> Tezosx_mod.Tezos_runtime.generate_alias |> rpc_ok
+            in
+            build_with_input ~f module_ parameters
+        | Rpc_encodings.Tezosx.Trace_call.Method ->
+            let f input =
+              let open Lwt_result_syntax in
+              let* result =
+                match input with
+                | Rpc_encodings.Tezosx.Trace_call.Evm {call; block} ->
+                    Simulator.Http_trace.trace_evm_call ro_ctxt call block
+                | Rpc_encodings.Tezosx.Trace_call.Michelson
+                    {operation; skip_signature; block} ->
+                    let (Ethereum_types.Hex hex_str) = operation in
+                    let operation =
+                      Hex.to_string (`Hex hex_str) |> Option.value ~default:""
+                    in
+                    Simulator.Http_trace.trace_michelson_call
+                      ro_ctxt
+                      ~skip_signature
+                      ~operation
+                      ~block
+              in
+              let json_result =
+                match result.simulation_result with
+                | Some (Ok (Ok {value; gas_used})) ->
+                    let open Ethereum_types in
+                    let obj =
+                      `O
+                        (List.filter_map
+                           Fun.id
+                           [
+                             Option.map
+                               (fun (Hash (Hex v)) ->
+                                 ("value", `String ("0x" ^ v)))
+                               value;
+                             Option.map
+                               (fun (Qty z) ->
+                                 ("gasUsed", `String (Z.to_string z)))
+                               gas_used;
+                           ])
+                    in
+                    Some obj
+                | Some (Ok (Error (Hash (Hex reason)))) ->
+                    Some (`O [("error", `String ("0x" ^ reason))])
+                | Some (Error reason) -> Some (`O [("error", `String reason)])
+                | None -> None
+              in
+              rpc_ok
+                Rpc_encodings.Tezosx.Trace_call.
+                  {result = json_result; traces = result.traces}
             in
             build_with_input ~f module_ parameters
         | Get_storage_at.Method ->
             let f (address, position, block_param) =
               let* value =
-                Backend_rpc.Etherlink.storage_at address position block_param
+                Evm_ro_context.Etherlink.storage_at
+                  ro_ctxt
+                  address
+                  position
+                  block_param
               in
               rpc_ok value
             in
@@ -1083,25 +1126,22 @@ let dispatch_request (type f) ~websocket
               let root =
                 Durable_storage_path.root_of_chain_family chain_family
               in
-              let* block_number = Backend_rpc.current_block_number ~root in
+              let* block_number =
+                Evm_ro_context.current_block_number_durable ro_ctxt ~root
+              in
               rpc_ok block_number
             in
             build ~f module_ parameters
         | Block_number.Method ->
             let f (_ : unit option) =
-              let* block_number =
-                Backend_rpc.Etherlink_block_storage.current_block_number ()
-              in
+              let* block_number = Evm_ro_context.current_block_number ro_ctxt in
               rpc_ok block_number
             in
             build ~f module_ parameters
         | Get_block_by_number.Method ->
             let f (block_param, full_transaction_object) =
               let* block =
-                get_block_by_number
-                  ~full_transaction_object
-                  block_param
-                  (module Backend_rpc)
+                get_block_by_number ~full_transaction_object block_param ro_ctxt
               in
               rpc_ok block
             in
@@ -1109,7 +1149,8 @@ let dispatch_request (type f) ~websocket
         | Get_block_by_hash.Method ->
             let f (block_hash, full_transaction_object) =
               let* block =
-                Backend_rpc.Etherlink_block_storage.block_by_hash
+                Evm_ro_context.block_by_hash
+                  ro_ctxt
                   ~full_transaction_object
                   block_hash
               in
@@ -1118,15 +1159,15 @@ let dispatch_request (type f) ~websocket
             build_with_input ~f module_ parameters
         | Get_block_receipts.Method ->
             let f block_param =
-              let* receipts =
-                get_block_receipts block_param (module Backend_rpc)
-              in
+              let* receipts = get_block_receipts block_param ro_ctxt in
               rpc_ok receipts
             in
             build_with_input ~f module_ parameters
         | Get_code.Method ->
             let f (address, block_param) =
-              let* code = Backend_rpc.Etherlink.code address block_param in
+              let* code =
+                Evm_ro_context.Etherlink.code ro_ctxt address block_param
+              in
               rpc_ok code
             in
             build_with_input ~f module_ parameters
@@ -1152,13 +1193,13 @@ let dispatch_request (type f) ~websocket
                  of 1.5Gwei, the result of `eth_gasPrice` cannot be larger than
                  2 Gwei (¾ * 1.5). *)
               let* minimum =
-                Backend_rpc.Etherlink.minimum_base_fee_per_gas ()
+                Evm_ro_context.Etherlink.minimum_base_fee_per_gas ro_ctxt
               in
               let* (Qty latest_price) =
-                Backend_rpc.Etherlink.base_fee_per_gas ()
+                Evm_ro_context.Etherlink.base_fee_per_gas ro_ctxt
               in
-              let* backlog = Backend_rpc.Etherlink.backlog () in
-              let* storage_version = Backend_rpc.storage_version () in
+              let* backlog = Evm_ro_context.Etherlink.backlog ro_ctxt in
+              let* storage_version = Evm_ro_context.storage_version ro_ctxt in
               let base_fee =
                 let open Z in
                 min
@@ -1180,7 +1221,10 @@ let dispatch_request (type f) ~websocket
                     ~on_rpc:(inject_rpc_call config request module_)
                     ~on_stateful:(fun () ->
                       let* next_nonce =
-                        Backend_rpc.Etherlink.nonce address block_param
+                        Evm_ro_context.Etherlink.nonce
+                          ro_ctxt
+                          address
+                          block_param
                       in
                       let next_nonce =
                         Option.value ~default:Qty.zero next_nonce
@@ -1193,7 +1237,7 @@ let dispatch_request (type f) ~websocket
                       rpc_ok nonce)
               | _ ->
                   let* nonce =
-                    Backend_rpc.Etherlink.nonce address block_param
+                    Evm_ro_context.Etherlink.nonce ro_ctxt address block_param
                   in
                   let nonce = Option.value ~default:Qty.zero nonce in
                   rpc_ok nonce
@@ -1202,7 +1246,8 @@ let dispatch_request (type f) ~websocket
         | Get_block_transaction_count_by_hash.Method ->
             let f block_hash =
               let* block =
-                Backend_rpc.Etherlink_block_storage.block_by_hash
+                Evm_ro_context.block_by_hash
+                  ro_ctxt
                   ~full_transaction_object:false
                   block_hash
               in
@@ -1215,7 +1260,7 @@ let dispatch_request (type f) ~websocket
                 get_block_by_number
                   ~full_transaction_object:false
                   block_param
-                  (module Backend_rpc)
+                  ro_ctxt
               in
               rpc_ok (block_transaction_count block)
             in
@@ -1232,7 +1277,7 @@ let dispatch_request (type f) ~websocket
                   Telemetry.Attributes.[Transaction.hash tx_hash]) ;
 
               let* receipt =
-                Backend_rpc.Etherlink_block_storage.transaction_receipt tx_hash
+                Evm_ro_context.transaction_receipt ro_ctxt tx_hash
               in
               rpc_ok receipt
             in
@@ -1240,10 +1285,10 @@ let dispatch_request (type f) ~websocket
         | Get_transaction_gas_info.Method ->
             let f tx_hash =
               let* receipt =
-                Backend_rpc.Etherlink_block_storage.transaction_receipt tx_hash
+                Evm_ro_context.transaction_receipt ro_ctxt tx_hash
               in
               let* object_ =
-                Backend_rpc.Etherlink_block_storage.transaction_object tx_hash
+                Evm_ro_context.transaction_object ro_ctxt tx_hash
               in
               match (receipt, object_) with
               | Some receipt, Some object_ -> (
@@ -1253,13 +1298,14 @@ let dispatch_request (type f) ~websocket
                   in
                   let* block =
                     let (Qty number) = receipt.blockNumber in
-                    Backend_rpc.Etherlink_block_storage.nth_block
+                    Evm_ro_context.nth_block
+                      ro_ctxt
                       ~full_transaction_object:false
                       number
                   in
-                  let* state = Backend_rpc.Reader.get_state () in
+                  let* state = Evm_ro_context.get_state ro_ctxt () in
                   let* da_fee_per_byte_bytes =
-                    Backend_rpc.Reader.read
+                    Evm_ro_context.read_state
                       state
                       Durable_storage_path.da_fee_per_byte
                   in
@@ -1268,10 +1314,15 @@ let dispatch_request (type f) ~websocket
                       let da_fee_per_byte =
                         Helpers.decode_z_le da_fee_per_byte_bytes
                       in
+                      let authorization_list_len =
+                        List.length
+                          (Transaction_object.authorization_list object_)
+                      in
                       let da_fees =
                         Fees.gas_used_for_da_fees
                           ~da_fee_per_byte:(Qty da_fee_per_byte)
                           ~base_fee_per_gas
+                          ~authorization_list_len
                           tx_data
                       in
                       let (Qty gas_used) = receipt.gasUsed in
@@ -1308,8 +1359,7 @@ let dispatch_request (type f) ~websocket
                             GetTransactionByHash")
                   | None ->
                       let* transaction_object =
-                        Backend_rpc.Etherlink_block_storage.transaction_object
-                          tx_hash
+                        Evm_ro_context.transaction_object ro_ctxt tx_hash
                       in
                       rpc_ok transaction_object)
             in
@@ -1317,15 +1367,13 @@ let dispatch_request (type f) ~websocket
         | Get_transaction_by_block_hash_and_index.Method ->
             let f (block_hash, Qty index) =
               let* block =
-                Backend_rpc.Etherlink_block_storage.block_by_hash
+                Evm_ro_context.block_by_hash
+                  ro_ctxt
                   ~full_transaction_object:false
                   block_hash
               in
               let* transaction_object =
-                get_transaction_from_index
-                  block
-                  (Z.to_int index)
-                  (module Backend_rpc)
+                get_transaction_from_index block (Z.to_int index) ro_ctxt
               in
               rpc_ok transaction_object
             in
@@ -1336,13 +1384,10 @@ let dispatch_request (type f) ~websocket
                 get_block_by_number
                   ~full_transaction_object:false
                   block_number
-                  (module Backend_rpc)
+                  ro_ctxt
               in
               let* transaction_object =
-                get_transaction_from_index
-                  block
-                  (Z.to_int index)
-                  (module Backend_rpc)
+                get_transaction_from_index block (Z.to_int index) ro_ctxt
               in
               rpc_ok transaction_object
             in
@@ -1397,67 +1442,71 @@ let dispatch_request (type f) ~websocket
               match block_parameter with
               (* Wait for the receipt in the stream *)
               | Ethereum_types.Block_parameter.Pending -> (
-                  match mode with
-                  | Rpc {evm_node_endpoint; _} -> (
-                      (* For the RPC mode forward the call *)
-                      let* res =
-                        Injector.call_singleton_request
-                          ~keep_alive:config.keep_alive
-                          ~timeout:config.rpc_timeout
-                          ~base:evm_node_endpoint
-                          module_
-                          request
+                  let forward_call ~evm_node_endpoint =
+                    let* res =
+                      Injector.call_singleton_request
+                        ~keep_alive:config.keep_alive
+                        ~timeout:config.rpc_timeout
+                        ~base:evm_node_endpoint
+                        module_
+                        request
+                    in
+                    return
+                    @@
+                    match res with
+                    | Ok output -> rpc_ok output
+                    | Error reason ->
+                        rpc_error (Rpc_errors.transaction_rejected reason None)
+                  in
+                  let run_with_local_stream () =
+                    let transaction_result_stream, stopper =
+                      Broadcast.create_transaction_result_stream ()
+                    in
+                    let* hash = send_raw_transaction config mode raw_tx in
+                    let receipt_from_stream hash =
+                      let*! receipt =
+                        Lwt_stream.find
+                          (fun (r : Broadcast.transaction_result) ->
+                            r.hash = hash)
+                          transaction_result_stream
                       in
                       return
-                      @@
-                      match res with
-                      | Ok output -> rpc_ok output
-                      | Error reason ->
-                          rpc_error
-                            (Rpc_errors.transaction_rejected reason None))
-                  | _ -> (
-                      let transaction_result_stream, stopper =
-                        Broadcast.create_transaction_result_stream ()
+                        (Option.map
+                           (fun Broadcast.{result; _} -> result)
+                           receipt)
+                    in
+                    let close_stream_and_return k =
+                      let lwt_promess =
+                        Lwt.finalize k (fun () ->
+                            Lwt_watcher.shutdown stopper ;
+                            Lwt.return_unit)
                       in
-                      let* hash = send_raw_transaction config mode raw_tx in
-                      let receipt_from_stream hash =
-                        let*! receipt =
-                          Lwt_stream.find
-                            (fun (r : Broadcast.transaction_result) ->
-                              r.hash = hash)
-                            transaction_result_stream
-                        in
-                        return
-                          (Option.map
-                             (fun Broadcast.{result; _} -> result)
-                             receipt)
-                      in
-                      let close_stream_and_return k =
-                        let lwt_promess =
-                          Lwt.finalize k (fun () ->
-                              Lwt_watcher.shutdown stopper ;
-                              Lwt.return_unit)
-                        in
-                        return lwt_promess
-                      in
-                      close_stream_and_return @@ fun () ->
-                      wait_or_timeout timeout @@ fun () ->
-                      match hash with
-                      | Error reason -> rpc_error reason
-                      | Ok hash -> (
-                          let* receipt = receipt_from_stream hash in
-                          match receipt with
-                          | Some (Ok receipt) -> rpc_ok receipt
-                          | Some (Error reason) ->
-                              rpc_error
-                                (Rpc_errors.transaction_rejected
-                                   reason
-                                   (Some hash))
-                          | None ->
-                              rpc_error
-                                (Rpc_errors.transaction_rejected
-                                   "Transaction receipt not found"
-                                   (Some hash)))))
+                      return lwt_promess
+                    in
+                    close_stream_and_return @@ fun () ->
+                    wait_or_timeout timeout @@ fun () ->
+                    match hash with
+                    | Error reason -> rpc_error reason
+                    | Ok hash -> (
+                        let* receipt = receipt_from_stream hash in
+                        match receipt with
+                        | Some (Ok receipt) -> rpc_ok receipt
+                        | Some (Error reason) ->
+                            rpc_error
+                              (Rpc_errors.transaction_rejected
+                                 reason
+                                 (Some hash))
+                        | None ->
+                            rpc_error
+                              (Rpc_errors.transaction_rejected
+                                 "Transaction receipt not found"
+                                 (Some hash)))
+                  in
+                  match mode with
+                  | Rpc {evm_node_endpoint; _} ->
+                      (* For the RPC mode, forward the call directly. *)
+                      forward_call ~evm_node_endpoint
+                  | _ -> run_with_local_stream ())
               | Ethereum_types.Block_parameter.Latest -> (
                   (* Use normal execution infos *)
                   let wait_confirmation, wait_confirmation_wakener =
@@ -1472,8 +1521,7 @@ let dispatch_request (type f) ~websocket
                   in
                   let receipt_from_backend hash =
                     let* receipt =
-                      Backend_rpc.Etherlink_block_storage.transaction_receipt
-                        hash
+                      Evm_ro_context.transaction_receipt ro_ctxt hash
                     in
                     match receipt with
                     | Some receipt -> rpc_ok receipt
@@ -1506,7 +1554,8 @@ let dispatch_request (type f) ~websocket
         | Eth_call.Method ->
             let f (call, block_param, state_override) =
               let* call_result =
-                Backend_rpc.Etherlink.simulate_call
+                Simulator.Etherlink.simulate_call
+                  ro_ctxt
                   ~overwrite_tick_limit:
                     config.experimental_features.overwrite_simulation_tick_limit
                   call
@@ -1533,7 +1582,8 @@ let dispatch_request (type f) ~websocket
         | Get_estimate_gas.Method ->
             let f (call, block_param, state_override) =
               let* result =
-                Backend_rpc.Etherlink.estimate_gas
+                Simulator.Etherlink.estimate_gas
+                  ro_ctxt
                   call
                   block_param
                   state_override
@@ -1581,10 +1631,7 @@ let dispatch_request (type f) ~websocket
         | Get_logs.Method ->
             let f filter =
               let* logs =
-                Filter_helpers.get_logs
-                  config.log_filter
-                  (module Backend_rpc)
-                  filter
+                Filter_helpers.get_logs config.log_filter ro_ctxt filter
               in
               rpc_ok logs
             in
@@ -1592,14 +1639,20 @@ let dispatch_request (type f) ~websocket
         (* Internal RPC methods *)
         | Kernel_version.Method ->
             let f (_ : unit option) =
-              let* kernel_version = Backend_rpc.kernel_version () in
+              let* kernel_version = Evm_ro_context.kernel_version ro_ctxt in
               rpc_ok kernel_version
             in
             build ~f module_ parameters
         | Kernel_root_hash.Method ->
             let f (_ : unit option) =
-              let* kernel_root_hash = Backend_rpc.kernel_root_hash () in
+              let* kernel_root_hash = Evm_ro_context.kernel_root_hash ro_ctxt in
               rpc_ok kernel_root_hash
+            in
+            build ~f module_ parameters
+        | Michelson_activation_level.Method ->
+            let f (_ : unit option) =
+              let* level = Evm_ro_context.michelson_activation_level ro_ctxt in
+              rpc_ok level
             in
             build ~f module_ parameters
         | Rpc_encodings.Sequencer.Method ->
@@ -1609,9 +1662,9 @@ let dispatch_request (type f) ~websocket
                   ~default:(Block_parameter.Block_parameter Latest)
                   block_param
               in
-              let* state = Backend_rpc.Reader.get_state ~block () in
+              let* state = Evm_ro_context.get_state ro_ctxt ~block () in
               let* pk =
-                Durable_storage.sequencer (Backend_rpc.Reader.read state)
+                Durable_storage.sequencer (Evm_ro_context.read_state state)
               in
               rpc_ok pk
             in
@@ -1622,7 +1675,10 @@ let dispatch_request (type f) ~websocket
         | Trace_transaction.Method ->
             let f ((hash, config) : Tracer_types.input) =
               let*! trace =
-                Backend_rpc.Tracer_etherlink.trace_transaction hash config
+                Evm_ro_context.Tracer_etherlink.trace_transaction
+                  ro_ctxt
+                  hash
+                  config
               in
               process_trace_result trace
             in
@@ -1635,11 +1691,7 @@ let dispatch_request (type f) ~websocket
                      "Number of block should be greater than 0.")
               else
                 let* fee_history_result =
-                  get_fee_history
-                    block_count
-                    newest_block
-                    config
-                    (module Backend_rpc)
+                  get_fee_history block_count newest_block config ro_ctxt
                 in
                 rpc_ok fee_history_result
             in
@@ -1647,14 +1699,18 @@ let dispatch_request (type f) ~websocket
         | Coinbase.Method ->
             let f (_ : unit option) =
               let open Lwt_result_syntax in
-              let* coinbase = Backend_rpc.Etherlink.coinbase () in
+              let* coinbase = Evm_ro_context.Etherlink.coinbase ro_ctxt in
               rpc_ok coinbase
             in
             build ~f module_ parameters
         | Trace_call.Method ->
             let f (((call, block), config) : Tracer_types.call_input) =
               let*! trace =
-                Backend_rpc.Tracer_etherlink.trace_call call block config
+                Evm_ro_context.Tracer_etherlink.trace_call
+                  ro_ctxt
+                  call
+                  block
+                  config
               in
               process_trace_result trace
             in
@@ -1662,12 +1718,14 @@ let dispatch_request (type f) ~websocket
         | Trace_block.Method ->
             let f ((block_param, config) : Tracer_types.block_input) =
               let* (Ethereum_types.Qty block_number) =
-                Backend_rpc.block_param_to_block_number
+                Evm_ro_context.block_param_to_block_number
+                  ro_ctxt
                   ~chain_family:L2_types.EVM
                   (Block_parameter block_param)
               in
               let*! traces =
-                Backend_rpc.Tracer_etherlink.trace_block
+                Evm_ro_context.Tracer_etherlink.trace_block
+                  ro_ctxt
                   (Qty block_number)
                   config
               in
@@ -1678,7 +1736,9 @@ let dispatch_request (type f) ~websocket
         | Get_finalized_blocks_of_l1_level.Method ->
             let f l1_level =
               let open Lwt_result_syntax in
-              let* l2_levels = Backend_rpc.l2_levels_of_l1_level l1_level in
+              let* l2_levels =
+                Evm_ro_context.l2_levels_of_l1_level ro_ctxt l1_level
+              in
               match l2_levels with
               | Some {start_l2_level; end_l2_level} ->
                   rpc_ok Rpc_encodings.{start_l2_level; end_l2_level}
@@ -1696,8 +1756,7 @@ let dispatch_request (type f) ~websocket
 let dispatch_private_request (type f) ~websocket
     (rpc_server_family : f Rpc_types.rpc_server_family)
     (rpc : Configuration.rpc) (_config : Configuration.t) (mode : f Mode.t)
-    ((module Backend_rpc : Services_backend_sig.S), _) ~block_production
-    ({method_; parameters; id} : JSONRPC.request) :
+    ro_ctxt ~block_production ({method_; parameters; id} : JSONRPC.request) :
     JSONRPC.return_response Lwt.t =
   let open Lwt_syntax in
   Telemetry.Jsonrpc.trace_dispatch_with
@@ -1819,8 +1878,7 @@ let dispatch_private_request (type f) ~websocket
               let callback = function
                 | `Missing ->
                     let*! receipt =
-                      Backend_rpc.Etherlink_block_storage.transaction_receipt
-                        hash
+                      Evm_ro_context.transaction_receipt ro_ctxt hash
                     in
                     let wakup_value =
                       Result.map
@@ -1870,7 +1928,8 @@ let dispatch_private_request (type f) ~websocket
 
           let* next_nonce =
             let* next_nonce =
-              Backend_rpc.Etherlink.nonce
+              Evm_ro_context.Etherlink.nonce
+                ro_ctxt
                 (Transaction_object.sender transaction_object)
                 (Block_parameter Latest)
             in
@@ -1962,16 +2021,16 @@ let dispatch_private_request (type f) ~websocket
     | Method (Durable_state_value.Method, module_) ->
         let f (path, block) =
           let open Lwt_result_syntax in
-          let* state = Backend_rpc.Reader.get_state ~block () in
-          let* value = Backend_rpc.Reader.read state path in
+          let* state = Evm_ro_context.get_state ro_ctxt ~block () in
+          let* value = Evm_ro_context.read_state state path in
           rpc_ok value
         in
         build_with_input ~f module_ parameters
     | Method (Durable_state_subkeys.Method, module_) ->
         let f (path, block) =
           let open Lwt_result_syntax in
-          let* state = Backend_rpc.Reader.get_state ~block () in
-          let* value = Backend_rpc.Reader.subkeys state path in
+          let* state = Evm_ro_context.get_state ro_ctxt ~block () in
+          let* value = Evm_ro_context.subkeys state path in
           rpc_ok value
         in
         build_with_input ~f module_ parameters
@@ -1983,7 +2042,7 @@ let dispatch_private_request (type f) ~websocket
               ~none:[error_of_fmt "missing block number"]
               block_number
           in
-          let* block = Backend_rpc.Etherlink.replay block_number in
+          let* block = Evm_ro_context.Etherlink.replay ro_ctxt block_number in
           rpc_ok block
         in
         build ~f module_ parameters
@@ -2059,7 +2118,7 @@ let empty_stream =
 let empty_sid = Ethereum_types.(Subscription.Id (Hex ""))
 
 let dispatch_websocket (rpc_server_family : _ Rpc_types.rpc_server_family)
-    (rpc : Configuration.rpc) config mode ctx (input : JSONRPC.request) =
+    (rpc : Configuration.rpc) config mode ro_ctxt (input : JSONRPC.request) =
   let open Lwt_syntax in
   match
     map_method_name
@@ -2072,7 +2131,7 @@ let dispatch_websocket (rpc_server_family : _ Rpc_types.rpc_server_family)
       let sid = ref empty_sid in
       let f (kind : Ethereum_types.Subscription.kind) =
         let open Lwt_result_syntax in
-        let* id, stream = eth_subscribe config mode ~kind (fst ctx) in
+        let* id, stream = eth_subscribe config mode ~kind ro_ctxt in
         (* This is an optimization to avoid having to search in the map
            of subscriptions for `stream` and `id`. *)
         sub_stream := stream ;
@@ -2114,7 +2173,7 @@ let dispatch_websocket (rpc_server_family : _ Rpc_types.rpc_server_family)
           rpc
           config
           mode
-          ctx
+          ro_ctxt
           input
       in
       let+ response =
@@ -2128,7 +2187,7 @@ let dispatch_websocket (rpc_server_family : _ Rpc_types.rpc_server_family)
 
 let dispatch_private_websocket
     (rpc_server_family : _ Rpc_types.rpc_server_family) ~block_production
-    (rpc : Configuration.rpc) config mode ctx (input : JSONRPC.request) =
+    (rpc : Configuration.rpc) config mode ro_ctxt (input : JSONRPC.request) =
   let open Lwt_syntax in
   let* {return_value; id} =
     dispatch_private_request
@@ -2138,7 +2197,7 @@ let dispatch_private_websocket
       rpc
       config
       mode
-      ctx
+      ro_ctxt
       input
   in
   let+ response =
@@ -2221,30 +2280,28 @@ let dispatch_websocket_private
     (dispatch_private_websocket rpc_server_family ~block_production rpc)
 
 let directory (type f) ~(rpc_server_family : f Rpc_types.rpc_server_family)
-    (mode : f Mode.t) rpc config backend dir ~tick =
+    (mode : f Mode.t) rpc config ro_ctxt dir ~tick =
   let db_liveness_check () =
     let open Lwt_result_syntax in
-    let (module Backend : Services_backend_sig.S) = fst backend in
     match rpc_server_family with
     | Rpc_types.Multichain_sequencer_rpc_server -> return_unit
     | Rpc_types.Single_chain_node_rpc_server f -> (
         match f with
         | EVM ->
-            let* _ = Backend.Etherlink_block_storage.current_block_number () in
+            let* _ = Evm_ro_context.current_block_number ro_ctxt in
             return_unit
         | Michelson ->
-            let* _ =
-              Backend.Tezlink.current_level `Main (`Head 0l) ~offset:0l
-            in
+            let (module Tezlink) = Tezlink_services_impl.make ro_ctxt in
+            let* _ = Tezlink.current_level `Main (`Head 0l) ~offset:0l in
             return_unit)
   in
 
   dir |> version |> configuration config |> evm_mode config mode
   |> health_check config mode db_liveness_check
-  |> dispatch_public rpc_server_family rpc config mode backend ~tick
-  |> dispatch_websocket_public rpc_server_family rpc config mode backend
+  |> dispatch_public rpc_server_family rpc config mode ro_ctxt ~tick
+  |> dispatch_websocket_public rpc_server_family rpc config mode ro_ctxt
 
-let private_directory ~rpc_server_family mode rpc config backend
+let private_directory ~rpc_server_family mode rpc config ro_ctxt
     ~block_production ~tick =
   Evm_directory.empty config.experimental_features.rpc_server
   |> version |> evm_mode config mode
@@ -2253,7 +2310,7 @@ let private_directory ~rpc_server_family mode rpc config backend
        rpc
        config
        mode
-       backend
+       ro_ctxt
        ~block_production
        ~tick
   |> dispatch_websocket_private
@@ -2261,5 +2318,5 @@ let private_directory ~rpc_server_family mode rpc config backend
        rpc
        config
        mode
-       backend
+       ro_ctxt
        ~block_production

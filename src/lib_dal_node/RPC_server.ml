@@ -32,6 +32,7 @@ let call_handler1 handler = handler () |> Errors.to_option_tzresult
 type error +=
   | Cryptobox_error of string * string
   | Cannot_publish_on_slot_index of Types.slot_index
+  | Publish_crosses_migration of int32
 
 let () =
   register_error_kind
@@ -58,7 +59,23 @@ let () =
     Data_encoding.(obj1 (req "slot_index" uint8))
     (function
       | Cannot_publish_on_slot_index slot_index -> Some slot_index | _ -> None)
-    (fun slot_index -> Cannot_publish_on_slot_index slot_index)
+    (fun slot_index -> Cannot_publish_on_slot_index slot_index) ;
+  register_error_kind
+    `Permanent
+    ~id:"publish_crosses_migration"
+    ~title:"Publish crosses migration"
+    ~description:
+      "Publishing this slot would cross the T to U protocol migration \
+       boundary, potentially causing attestation issues."
+    ~pp:(fun fmt published_level ->
+      Format.fprintf
+        fmt
+        "Cannot publish slot at level %ld: would cross protocol migration \
+         boundary"
+        published_level)
+    Data_encoding.(obj1 (req "published_level" int32))
+    (function Publish_crosses_migration level -> Some level | _ -> None)
+    (fun level -> Publish_crosses_migration level)
 
 module Slots_handlers = struct
   let get_slot_content ctxt slot_level slot_index () () =
@@ -121,17 +138,26 @@ module Slots_handlers = struct
           fail (Errors.other [Cannot_publish_on_slot_index slot_index])
       | None | Some _ -> return_unit
     in
-    (Slot_production.produce_commitment_and_proof
-       ctxt
-       query#padding
-       slot
-     [@profiler.wrap_f
-       {driver_ids = [Opentelemetry]}
-         (Opentelemetry_helpers.trace_slot_after_es
-            ~name:"inject_slot"
-            ?slot_index:query#slot_index
-            ~error_pp
-            ~commitment_of_result:fst)])
+    let published_level =
+      Node_context.get_l1_current_head_level ctxt |> Int32.succ
+    in
+    let* should_skip =
+      Slot_production.check_publish_crosses_migration ctxt ~published_level
+    in
+    if should_skip then
+      fail (Errors.other [Publish_crosses_migration published_level])
+    else
+      Slot_production.produce_commitment_and_proof
+        ctxt
+        query#padding
+        slot
+      [@profiler.wrap_f
+        {driver_ids = [Opentelemetry]}
+          (Opentelemetry_helpers.trace_slot_after_es
+             ~name:"inject_slot"
+             ?slot_index:query#slot_index
+             ~error_pp
+             ~commitment_of_result:fst)]
 
   let get_slot_commitment ctxt slot_level slot_index () () =
     call_handler1 (fun () ->
@@ -296,26 +322,12 @@ module Profile_handlers = struct
     in
     Lwt.return_unit
 
-  (* TODO: https://gitlab.com/tezos/tezos/-/issues/7969
-
-     We could reuse the internal L1 crawler's newly added status to implement this
-     function. *)
-  let warn_if_lagging ~last_finalized_level ~attestation_level =
-    (* The L1 node's level is at least [last_finalized_level + 2], because the
-       DAL node processes blocks with a delay of two levels, to be sure that
-       processed blocks are final. *)
-    let current_level = Int32.add last_finalized_level 2l in
-    (* The baker's current level is the same as its L1 node and is the level
-       of the latest seen proposal (ie block). The baker asks for slots'
-       status when it has seen a proposal at [attestation_level - 1]. *)
-    let current_baker_level = Int32.sub attestation_level 1l in
-    (* We check that the baker is not in advance wrt the DAL node, which would
-       mean that the DAL node is lagging. We allow a slack of 1 level. *)
-    if Int32.succ current_level < current_baker_level then
-      Event.emit_get_attestable_slots_future_level_warning
-        ~current_level
-        ~current_baker_level
-    else Lwt.return_unit
+  let warn_if_lagging ctxt =
+    match Node_context.get_l1_crawler_status ctxt with
+    | Lagging {levels_to_process} ->
+        Event.emit_get_attestable_slots_future_level_warning ~levels_to_process
+    | Synced | Catching_up _ | L1_bootstrapping | L1_unreachable | Unknown ->
+        Lwt.return_unit
 
   let get_attestable_slots ctxt pkh attested_level () () =
     let get_attestable_slots ~shard_indices store last_known_parameters
@@ -374,7 +386,7 @@ module Profile_handlers = struct
                 else
                   Attestable_slots.is_attestable_slot_with_traps
                     shards_store
-                    last_known_parameters.traps_fraction
+                    published_level_parameters.traps_fraction
                     pkh
                     shard_indices
                     slot_id)
@@ -419,9 +431,8 @@ module Profile_handlers = struct
 
     call_handler1 (fun () ->
         let open Lwt_result_syntax in
-        let last_finalized_level = Node_context.get_last_finalized_level ctxt in
         let attestation_level = Int32.pred attested_level in
-        let*! () = warn_if_lagging ~last_finalized_level ~attestation_level in
+        let*! () = warn_if_lagging ctxt in
         (* For retrieving the assigned shard indexes, we consider the committee
            at [attestation_level], because the (DAL) attestations in the blocks
            at level [attested_level] refer to the predecessor level. *)

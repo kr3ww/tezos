@@ -15,6 +15,113 @@ open Tezos_ci
 open Common.Helpers
 open Common.Packaging
 
+let make_variables ?(kind = "build") add =
+  ( "DEP_IMAGE",
+    sf "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/%s-$DISTRIBUTION" kind )
+  (* this second variable is for a read only registry and we want it to be
+            tezos/tezos *)
+  :: ( "DEP_IMAGE_PROTECTED",
+       sf "${GCP_PROTECTED_REGISTRY}/tezos/tezos/%s-$DISTRIBUTION" kind )
+  :: add
+
+let make_docker_build_dependencies ~__POS__ ?rules ~name ~matrix ~distribution
+    ~base_image ~script () =
+  job_docker_authenticated
+    ~__POS__
+    ~name
+    ?rules
+    ~stage:Stages.images
+    ~variables:
+      (make_variables
+         [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
+    ~parallel:(Matrix matrix)
+    ~tag:Dynamic
+    script
+
+let make_job_merge_build_dependencies ~distribution ~dependencies ~matrix =
+  job_docker_authenticated
+    ~__POS__
+    ~name:(Format.sprintf "oc.docker-build-merge-manifest.%s" distribution)
+    ~stage:Stages.images
+    ~dependencies
+    ~variables:
+      (make_variables
+         [("DISTRIBUTION", distribution); ("IMAGE_NAME", "$DEP_IMAGE")])
+    ~parallel:(Matrix matrix)
+    ["scripts/ci/docker-merge-base-images.sh"]
+
+let build_dependency_image =
+  Image.mk_external
+    ~image_path:
+      "$DEP_IMAGE:${RELEASE}-${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
+
+let make_job_build_packages ~__POS__ ?timeout ?(limit_dune_build_jobs = false)
+    ~name ~matrix ~distribution ~script ~dependencies ?(variables = []) () =
+  job
+    ~__POS__
+    ~name
+    ~image:build_dependency_image
+    ~stage:Stages.build
+    ~variables:
+      (make_variables
+         (("DISTRIBUTION", distribution)
+         ::
+         (if limit_dune_build_jobs then [("DUNE_BUILD_JOBS", "-j 12")] else [])
+         )
+      @ variables)
+    ~parallel:(Matrix matrix)
+    ~dependencies
+    ?timeout
+    ~tag:Dynamic
+    ~artifacts:(Gitlab_ci.Util.artifacts ["packages/$DISTRIBUTION/$RELEASE"])
+    [
+      (* This is a hack to enable Cargo networking for jobs in child pipelines.
+
+         Global variables of the parent pipeline
+         are passed to the child pipeline. Inside the child
+         pipeline, variables received from the parent pipeline take
+         precedence over job-level variables. It's bit strange. So
+         to override the default [CARGO_NET_OFFLINE=true], we cannot
+         just set it in the job-level variables of this job.
+
+         [enable_sccache] adds the cache directive for [$CI_PROJECT_DIR/_sccache].
+
+         See
+         {{:https://docs.gitlab.com/ee/ci/variables/index.html#cicd-variable-precedence}here}
+         for more info. *)
+      "export CARGO_NET_OFFLINE=false";
+      script;
+    ]
+  |> Tezos_ci.Cache.enable_sccache
+
+let make_job_docker_systemd_tests ~__POS__ ~name ~matrix ~distribution ~script
+    ~base_image =
+  job_docker_authenticated
+    ~__POS__
+    ~name
+    ~stage:Stages.images
+    ~variables:
+      (make_variables
+         ~kind:"systemd-tests"
+         [("DISTRIBUTION", distribution); ("BASE_IMAGE", base_image)])
+    ~parallel:(Matrix matrix)
+    ~tag:Dynamic
+    script
+
+let make_job_merge_systemd_test_dependencies ~distribution ~dependencies ~matrix
+    =
+  job_docker_authenticated
+    ~__POS__
+    ~name:(Format.sprintf "oc.docker-systemd-merge-manifest.%s" distribution)
+    ~stage:Stages.images
+    ~dependencies
+    ~variables:
+      (make_variables
+         ~kind:"systemd-tests"
+         [("DISTRIBUTION", distribution); ("IMAGE_NAME", "$DEP_IMAGE")])
+    ~parallel:(Matrix matrix)
+    ["scripts/ci/docker-merge-base-images.sh"]
+
 let tag_amd64 ~ramfs =
   if ramfs then Runner.Tag.show Gcp_very_high_cpu_ramfs
   else Runner.Tag.show Gcp_very_high_cpu
@@ -314,7 +421,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
                Job job_rpm_repo_fedora;
              ])
         ~variables:
-          (Common.Packaging.make_variables
+          (make_variables
              ~kind:"systemd-tests"
              [("DISTRIBUTION", "fedora"); ("RELEASE", "39")])
         [
@@ -345,7 +452,7 @@ let jobs ?(limit_dune_build_jobs = false) pipeline_type =
                Job job_rpm_repo_rockylinux;
              ])
         ~variables:
-          (Common.Packaging.make_variables
+          (make_variables
              ~kind:"systemd-tests"
              [("DISTRIBUTION", "rockylinux"); ("RELEASE", "9")])
         [

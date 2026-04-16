@@ -34,9 +34,6 @@
 open Gitlab_ci.Types
 open Gitlab_ci.Util
 open Tezos_ci
-open Tezos_ci.Cache
-open Common.Docker
-open Common.Build
 open Changesets
 
 (** Variants of the code verification pipeline.
@@ -143,62 +140,8 @@ let depending_on_pipeline_type :
      We just specialize its type to make it more clear what we are doing. *)
   Cacio.parameterize
 
-(* The build_x86_64 jobs are split in two to keep the artifact size
-   under the 1GB hard limit set by GitLab. *)
-(* [job_build_x86_64_release] builds the released executables. *)
-let job_build_x86_64_release =
-  depending_on_pipeline_type @@ fun pipeline_type ->
-  job_build_released_binaries
-    ~__POS__
-    ~arch:Amd64
-    ~cpu:Very_high
-    ~storage:Ramfs
-    ~dependencies:(dependencies_needs_start pipeline_type)
-    ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
-    ()
-
-(* 'oc.build_x86_64-exp-dev-extra' builds the developer and experimental
-   executables, as well as the tezt test suite used by the subsequent
-   'tezt' jobs and TPS evaluation tool. *)
-let job_build_x86_64_extra_dev =
-  depending_on_pipeline_type @@ fun pipeline_type ->
-  job_build_dynamic_binaries
-    ~name:"oc.build_amd64-extra-dev"
-    ~__POS__
-    ~arch:Amd64
-    ~cpu:Very_high
-    ~dependencies:(dependencies_needs_start pipeline_type)
-    ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
-    ~extra:true
-    "script-inputs/dev-executables"
-  |> enable_dune_cache
-
-let job_build_x86_64_exp =
-  depending_on_pipeline_type @@ fun pipeline_type ->
-  job_build_dynamic_binaries
-    ~name:"oc.build_amd64-exp"
-    ~__POS__
-    ~arch:Amd64
-    ~cpu:Very_high
-    ~dependencies:(dependencies_needs_start pipeline_type)
-    ~rules:(make_rules ~pipeline_type ~changes:changeset_octez_or_doc ())
-    "script-inputs/experimental-executables"
-  |> enable_dune_cache
-
 let build_arm_rules ~pipeline_type =
   make_rules ~pipeline_type ~label:"ci--arm64" ~manual:Yes ()
-
-let job_build_arm64_release =
-  depending_on_pipeline_type @@ fun pipeline_type ->
-  job_build_arm64_release ~rules:(build_arm_rules ~pipeline_type) ()
-
-let job_build_arm64_extra_dev =
-  depending_on_pipeline_type @@ fun pipeline_type ->
-  job_build_arm64_extra_dev ~rules:(build_arm_rules ~pipeline_type) ()
-
-let job_build_arm64_exp =
-  depending_on_pipeline_type @@ fun pipeline_type ->
-  job_build_arm64_exp ~rules:(build_arm_rules ~pipeline_type) ()
 
 (* Encodes the conditional [before_merging] pipeline and its unconditional variant
    [schedule_extended_test]. *)
@@ -226,55 +169,6 @@ let jobs pipeline_type =
       child_pipeline_path
   in
   let dependencies_needs_start = dependencies_needs_start pipeline_type in
-  let job_build_x86_64_release = job_build_x86_64_release pipeline_type in
-  let job_build_x86_64_extra_dev = job_build_x86_64_extra_dev pipeline_type in
-  let job_build_x86_64_exp = job_build_x86_64_exp pipeline_type in
-
-  let job_build_arm64_release = job_build_arm64_release pipeline_type in
-  let job_build_arm64_extra_dev = job_build_arm64_extra_dev pipeline_type in
-  let job_build_arm64_exp = job_build_arm64_exp pipeline_type in
-
-  (* Octez static binaries *)
-  let job_static_x86_64_experimental =
-    job_build_static_binaries
-      ~__POS__
-      ~arch:Amd64
-      ~cpu:Very_high
-      ~storage:Ramfs
-        (* Even though not many tests depend on static executables, some
-           of those that do are limiting factors in the total duration
-           of pipelines. So we start this job as early as possible,
-           without waiting for sanity_ci. *)
-      ~dependencies:dependencies_needs_start
-      ~rules:(make_rules ~changes:changeset_octez ())
-      ()
-  in
-  let job_static_arm64_experimental =
-    job_build_static_binaries
-      ~__POS__
-      ~arch:Arm64
-      ~storage:Ramfs
-      ~dependencies:dependencies_needs_start (* See rationale above *)
-      ~rules:(make_rules ~manual:(On_changes changeset_octez) ())
-      ()
-  in
-
-  (* Build jobs *)
-  let build =
-    [
-      job_build_arm64_release;
-      job_build_arm64_extra_dev;
-      job_build_arm64_exp;
-      job_static_x86_64_experimental;
-      job_static_arm64_experimental;
-      job_build_x86_64_release;
-      job_build_x86_64_extra_dev;
-      job_build_x86_64_exp;
-      job_build_layer1_profiling
-        ~rules:(make_rules ~changes:changeset_octez ())
-        ();
-    ]
-  in
 
   (* Test jobs*)
   let test =
@@ -307,144 +201,10 @@ let jobs pipeline_type =
         Homebrew.child_pipeline_full_auto
     in
 
-    (* The set of installation test jobs *)
-    let jobs_install_octez : tezos_job list =
-      let compile_octez_rules =
-        make_rules
-          ~changes:(Changeset.make ["docs/introduction/compile-sources.sh"])
-          ~manual:Yes
-          ()
-      in
-      let job_install_opam_noble : tezos_job =
-        job
-          ~__POS__
-          ~name:"oc.install_opam_noble"
-          ~cpu:Very_high
-          ~image:
-            (Image.mk_external
-               ~image_path:
-                 (* this is not a base image, but the dependency image
-                    from the packages pipelines *)
-                 (Images.Base_images.path_prefix ^ "/build-ubuntu-noble:master"))
-          ~rules:(make_rules ~manual:Yes ())
-          ~allow_failure:Yes
-          ~stage:Stages.test
-            (* As this job is long, we override the default timeout to
-               2 hours. *)
-          ~timeout:(Hours 2)
-          ~before_script:["apt update"; "apt install -y sudo"]
-          ["./docs/introduction/install-opam.sh"]
-        |> enable_networked_cargo
-      in
-      let job_compile_sources_build_deps () =
-        job
-          ~__POS__
-          ~name:"oc.compile_sources_doc_deps"
-          ~cpu:Very_high
-          ~image:
-            (Image.mk_external
-               ~image_path:(Images.Base_images.path_prefix ^ "/$IMAGE"))
-          ~parallel:
-            (Matrix
-               [
-                 [
-                   ( "IMAGE",
-                     [
-                       "debian:trixie-" ^ Images.Base_images.debian_version;
-                       "ubuntu:noble-" ^ Images.Base_images.debian_version;
-                     ] );
-                 ];
-               ])
-          ~dependencies:dependencies_needs_start
-          ~rules:compile_octez_rules
-          ~stage:Stages.test
-          [sf "./docs/introduction/compile-sources-setup.sh"]
-        |> enable_networked_cargo
-      in
-      let job_compile_sources ~__POS__ ~name ~matrix ~project ~branch ?variables
-          ?retry () =
-        job
-          ~__POS__
-          ~name
-          ~cpu:Very_high
-          ~storage:Ramfs
-          ~image:
-            (Image.mk_external
-               ~image_path:(Images.Base_images.path_prefix ^ "/$IMAGE"))
-          ~parallel:(Matrix matrix)
-          ?variables
-          ?retry
-          ~dependencies:dependencies_needs_start
-          ~rules:compile_octez_rules
-          ~stage:Stages.test
-          [sf "./docs/introduction/compile-sources.sh %s %s" project branch]
-        |> enable_networked_cargo |> enable_sccache
-      in
-
-      [(* Test installing through opam *) job_install_opam_noble]
-      @
-      match pipeline_type with
-      (* These tests make sure that the compilation instructions
-         in master are still valid for the latest-release branch *)
-      | Schedule_extended_test ->
-          [
-            job_compile_sources_build_deps ();
-            job_compile_sources
-              ~__POS__
-              ~name:"oc.compile_sources_doc"
-              ~project:"tezos/tezos"
-              ~branch:"latest-release"
-              ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
-              ~matrix:
-                [
-                  [
-                    ( "IMAGE",
-                      [
-                        "build-debian-trixie:master"; "build-ubuntu-noble:master";
-                      ] );
-                  ];
-                ]
-              ();
-          ]
-      (* Test compiling the [master] branch on Bookworm, to make sure
-         that the compilation instructions in this branch are still
-         valid.
-      *)
-      | _ ->
-          [
-            job_compile_sources
-              ~__POS__
-              ~name:"oc.compile_sources_doc_master"
-              ~project:"${CI_MERGE_REQUEST_SOURCE_PROJECT_PATH:-tezos/tezos}"
-              ~branch:"${CI_MERGE_REQUEST_SOURCE_BRANCH_NAME:-master}"
-              ~matrix:[[("IMAGE", ["build-debian-trixie:master"])]]
-              ();
-          ]
-    in
-    let jobs_sdk_rust : tezos_job list =
-      let job_test_sdk_rust =
-        job
-          ~__POS__
-          ~name:"test_sdk_rust"
-          ~image:Images.Base_images.rust_toolchain_trixie
-          ~stage:Stages.test
-          ~dependencies:dependencies_needs_start
-          ~rules:
-            (make_rules ~dependent:true ~changes:changeset_test_sdk_rust ())
-          ["make -C sdk/rust check"; "make -C sdk/rust test"]
-        |> enable_cargo_cache
-        |> enable_sccache ~policy:Pull_push
-      in
-      [job_test_sdk_rust]
-    in
-
-    let jobs_packaging =
-      match pipeline_type with
-      | Before_merging | Merge_train ->
-          [job_debian_repository_trigger_auto; job_homebrew_trigger_auto]
-      | Schedule_extended_test -> []
-    in
-    jobs_packaging @ jobs_sdk_rust @ jobs_install_octez
+    match pipeline_type with
+    | Before_merging | Merge_train ->
+        [job_debian_repository_trigger_auto; job_homebrew_trigger_auto]
+    | Schedule_extended_test -> []
   in
 
   (* Manual jobs *)
@@ -495,82 +255,35 @@ let jobs pipeline_type =
     in
 
     match pipeline_type with
-    | Before_merging | Merge_train ->
+    | Before_merging ->
         (* Note: manual jobs in stage [manual] (which is the final
-           stage) in [Before_merging] pipelines should be [Dependent]
-           by default, and in particular [Dependent []] if they have
-           no need for artifacts from other jobs. Making these
-           dependent on [job_start] is redundant since they are
-           already manual, and what's more, puts the pipeline in a
-           confusing "pending state" with a yellow "pause" icon on the
-           [manual] stage. *)
-        let job_docker_amd64_test_manual : Tezos_ci.tezos_job =
-          job_docker_build
-            ~__POS__
-            ~arch:Amd64
-            ~dependencies:(Dependent [])
-            ~rules:(make_rules ~changes:changeset_docker_files ~manual:Yes ())
-            Test_manual
-        in
-        let job_docker_arm64_test_manual : Tezos_ci.tezos_job =
-          job_docker_build
-            ~__POS__
-            ~arch:Arm64
-            ~storage:Ramfs
-            ~dependencies:(Dependent [])
-            ~rules:(make_rules ~changes:changeset_docker_files ~manual:Yes ())
-            Test_manual
-        in
-        let job_docker_verify_test_amd64 : tezos_job =
-          job_docker_authenticated
-            ~__POS__
-            ~name:"oc.script.docker_verify_image_amd64"
-            ~stage:Stages.manual
-            ~variables:[("IMAGE_ARCH_PREFIX", "amd64_")]
-            ~rules:(make_rules ~manual:Yes ())
-            ~dependencies:(Dependent [Job job_docker_amd64_test_manual])
-            ["./scripts/ci/docker_verify_signature.sh"]
-        in
-        let job_docker_verify_test_arm64 : tezos_job =
-          job_docker_authenticated
-            ~__POS__
-            ~name:"oc.script.docker_verify_image_arm64"
-            ~stage:Stages.manual
-            ~variables:[("IMAGE_ARCH_PREFIX", "arm64_")]
-            ~rules:(make_rules ~manual:Yes ())
-            ~dependencies:(Dependent [Job job_docker_arm64_test_manual])
-            ["./scripts/ci/docker_verify_signature.sh"]
-        in
-        let jobs =
-          [
-            job_docker_amd64_test_manual;
-            job_docker_arm64_test_manual;
-            job_docker_verify_test_arm64;
-            job_docker_verify_test_amd64;
-          ]
-        in
-        if pipeline_type = Merge_train then jobs
-        else
-          [
-            job_homebrew_repository_trigger;
-            job_debian_repository_trigger_partial;
-            job_base_images_trigger;
-            security_scan_trigger;
-          ]
-          @ jobs
+             stage) in [Before_merging] pipelines should be [Dependent]
+             by default, and in particular [Dependent []] if they have
+             no need for artifacts from other jobs. Making these
+             dependent on [job_start] is redundant since they are
+             already manual, and what's more, puts the pipeline in a
+             confusing "pending state" with a yellow "pause" icon on the
+             [manual] stage. *)
+        [
+          job_homebrew_repository_trigger;
+          job_debian_repository_trigger_partial;
+          job_base_images_trigger;
+        ]
+        @
+        if Tezos_ci.container_scanning_flag then [security_scan_trigger] else []
     (* No manual jobs on the scheduled pipeline *)
-    | Schedule_extended_test -> []
+    | Merge_train | Schedule_extended_test -> []
   in
-  start_stage @ build @ test @ manual
+  start_stage @ test @ manual
   @
   (* base image build jobs. *)
   match pipeline_type with
   (* In [before_merging] parent pipeline, base image jobs should start only
-     if [trigger] is started and if the changesets are touched. *)
+       if [trigger] is started and if the changesets are touched. *)
   | Before_merging -> Base_images.jobs ~start_job:job_start ~changeset:true ()
   (* In [merge_train] pipeline, base image jobs should start as early as
-     as possible, but only if the changesets are touched. *)
+       as possible, but only if the changesets are touched. *)
   | Merge_train -> Base_images.jobs ~changeset:true ()
   (* Not added in [schedule_extended_test]
-     as they run nightly in [base_images.daily]. *)
+       as they run nightly in [base_images.daily]. *)
   | Schedule_extended_test -> []

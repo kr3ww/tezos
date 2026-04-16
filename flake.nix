@@ -19,8 +19,7 @@
 
     # This library helps us build OCaml packages and dependencies.
     opam-nix = {
-      # This is a fork with includes a fix for the nixpkgs overrides.
-      url = "github:vapourismo/opam-nix/fix/no-broken-symlinks-hidapi";
+      url = "github:tweag/opam-nix";
       inputs.nixpkgs.follows = "nixpkgs";
     };
   };
@@ -100,7 +99,6 @@
               autoconf
               cacert
               curl
-              kaitai-struct-compiler
               nodejs
               poetry
               rustup
@@ -108,6 +106,8 @@
               shfmt
               taplo
               wabt
+              # For RISC-V kernel cross-compilation
+              pkgsCross.riscv64.pkgsStatic.stdenv.cc
             ]
             ++ (
               if stdenv.isDarwin then

@@ -5,7 +5,8 @@
 use std::collections::BTreeMap;
 
 use crate::account_storage::{
-    Code, TezlinkAccount, TezosImplicitAccount, TezosOriginatedAccount,
+    Code, TezlinkAccount, TezlinkOriginatedAccount, TezosImplicitAccount,
+    TezosOriginatedAccount,
 };
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
@@ -25,10 +26,10 @@ use tezos_crypto_rs::hash::{ChainId, ContractKt1Hash, OperationHash, ScriptExprH
 use tezos_data_encoding::enc::BinWriter;
 use tezos_data_encoding::nom::NomReader;
 use tezos_data_encoding::types::{Narith, Zarith};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezos_tezlink::lazy_storage_diff::{
@@ -37,7 +38,7 @@ use tezos_tezlink::lazy_storage_diff::{
 use tezos_tezlink::operation_result::TransferError;
 use typed_arena::Arena;
 
-pub struct TcCtx<'operation, Host: Runtime, C: Context> {
+pub struct TcCtx<'operation, Host: StorageV1, C: Context> {
     pub host: &'operation mut Host,
     pub context: &'operation C,
     pub operation_gas: &'operation mut crate::gas::TezlinkOperationGas,
@@ -65,9 +66,10 @@ pub struct ExecCtx {
     pub amount: i64,
     pub self_address: AddressHash,
     pub balance: i64,
+    pub contract_account: TezlinkOriginatedAccount,
 }
 
-pub struct Ctx<'a, 'operation, Host: Runtime, C: Context> {
+pub struct Ctx<'a, 'operation, Host: StorageV1, C: Context> {
     pub tc_ctx: &'a mut TcCtx<'operation, Host, C>,
     pub exec_ctx: ExecCtx,
     pub operation_ctx: &'a mut OperationCtx<'operation, C::ImplicitAccountType>,
@@ -88,7 +90,7 @@ fn address_from_contract(contract: Contract) -> AddressHash {
 
 impl ExecCtx {
     pub fn create(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         sender_account: &impl TezlinkAccount,
         dest_account: &impl TezosOriginatedAccount,
         amount: &Narith,
@@ -108,16 +110,21 @@ impl ExecCtx {
                 TransferError::MirAmountToNarithError(err.to_string())
             },
         )?;
+        let contract_account = TezlinkOriginatedAccount {
+            path: dest_account.path().clone(),
+            kt1: dest_account.kt1().clone(),
+        };
         Ok(Self {
             sender,
             amount,
             self_address,
             balance,
+            contract_account,
         })
     }
 }
 
-impl<'a, Host: Runtime, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C> {
+impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C> {
     fn gas(&mut self) -> &mut mir::gas::Gas {
         &mut self.operation_gas.remaining
     }
@@ -158,7 +165,7 @@ impl<'a, Host: Runtime, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C> {
     }
 }
 
-impl<'a, Host: Runtime, C: Context> TypecheckingCtx<'a> for Ctx<'_, '_, Host, C> {
+impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for Ctx<'_, '_, Host, C> {
     fn gas(&mut self) -> &mut mir::gas::Gas {
         self.tc_ctx.gas()
     }
@@ -178,7 +185,7 @@ impl<'a, Host: Runtime, C: Context> TypecheckingCtx<'a> for Ctx<'_, '_, Host, C>
     }
 }
 
-impl<'a, Host: Runtime, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
+impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
     fn sender(&self) -> AddressHash {
         self.exec_ctx.sender.clone()
     }
@@ -243,16 +250,18 @@ impl<'a, Host: Runtime, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         Box::new(self.tc_ctx)
     }
 
-    fn lookup_view_and_storage(
+    fn lookup_view_storage_balance(
         &self,
-        contract: ContractKt1Hash,
+        contract: &ContractKt1Hash,
         view_name: &str,
         arena: &'a Arena<Micheline<'a>>,
     ) -> Option<(
         mir::typechecker::MichelineView<Micheline<'a>>,
-        (Micheline<'a>, Vec<u8>),
+        Micheline<'a>,
+        Vec<u8>,
+        i64,
     )> {
-        let account = self.tc_ctx.context.originated_from_kt1(&contract).ok()?;
+        let account = self.tc_ctx.context.originated_from_kt1(contract).ok()?;
         let serialized_script = account.code(self.tc_ctx.host).ok()?;
         match serialized_script {
             Code::Code(serialized_script) => {
@@ -272,7 +281,9 @@ impl<'a, Host: Runtime, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
                     code: view.code.clone(),
                 };
                 let storage = account.storage(self.tc_ctx.host).ok()?;
-                Some((owned_view, (storage_ty.clone(), storage)))
+                let balance = account.balance(self.tc_ctx.host).ok()?;
+                let balance = balance.0.try_into().ok()?;
+                Some((owned_view, storage_ty.clone(), storage, balance))
             }
             Code::Enshrined(_) => {
                 // Current enshrined contracts have no views
@@ -280,13 +291,44 @@ impl<'a, Host: Runtime, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
             }
         }
     }
+
+    fn set_view_context(
+        &mut self,
+        self_address: AddressHash,
+        sender: AddressHash,
+        amount: i64,
+        balance: i64,
+    ) {
+        self.exec_ctx.self_address = self_address;
+        self.exec_ctx.sender = sender;
+        self.exec_ctx.amount = amount;
+        self.exec_ctx.balance = balance;
+    }
 }
 
-pub trait HasHost<Host: Runtime> {
+pub trait HasHost<Host> {
     fn host(&mut self) -> &mut Host;
 }
 
-impl<'a, 'operation, Host: Runtime, C: Context> HasHost<Host>
+pub trait HasContractAccount {
+    type Account: TezosOriginatedAccount;
+    fn contract_account(&self) -> &Self::Account;
+}
+
+pub trait HasOperationGas {
+    fn operation_gas(&mut self) -> &mut crate::gas::TezlinkOperationGas;
+}
+
+impl<'a, 'operation, Host: StorageV1, C: Context> HasContractAccount
+    for Ctx<'a, 'operation, Host, C>
+{
+    type Account = TezlinkOriginatedAccount;
+    fn contract_account(&self) -> &Self::Account {
+        &self.exec_ctx.contract_account
+    }
+}
+
+impl<'a, 'operation, Host: StorageV1, C: Context> HasHost<Host>
     for Ctx<'a, 'operation, Host, C>
 {
     fn host(&mut self) -> &mut Host {
@@ -294,7 +336,13 @@ impl<'a, 'operation, Host: Runtime, C: Context> HasHost<Host>
     }
 }
 
-impl<Host: Runtime, C: Context> TcCtx<'_, Host, C> {
+impl<Host: StorageV1, C: Context> HasOperationGas for Ctx<'_, '_, Host, C> {
+    fn operation_gas(&mut self) -> &mut crate::gas::TezlinkOperationGas {
+        self.tc_ctx.operation_gas
+    }
+}
+
+impl<Host: StorageV1, C: Context> TcCtx<'_, Host, C> {
     /// Insert in the context a big_map diff that represents an allocation
     fn big_map_diff_alloc(&mut self, id: Zarith, key_type: Vec<u8>, value_type: Vec<u8>) {
         let allocation = StorageDiff::Alloc(Alloc {
@@ -359,7 +407,7 @@ impl<Host: Runtime, C: Context> TcCtx<'_, Host, C> {
     }
 }
 
-fn remove_big_map<Host: Runtime, C: Context>(
+fn remove_big_map<Host: StorageV1, C: Context>(
     host: &mut Host,
     context: &C,
     id: &BigMapId,
@@ -381,7 +429,7 @@ fn remove_big_map<Host: Runtime, C: Context>(
 /// Function to clear temporary big_maps create for an operation
 ///
 /// This function also reset the next temporary id to minus one
-pub fn clear_temporary_big_maps<Host: Runtime, C: Context>(
+pub fn clear_temporary_big_maps<Host: StorageV1, C: Context>(
     host: &mut Host,
     context: &C,
     next_temp_id: &mut BigMapId,
@@ -434,13 +482,13 @@ struct BigMapKeys {
 
 impl BigMapKeys {
     #[cfg(test)]
-    fn get<C: Context>(host: &mut impl Runtime, context: &C, id: &BigMapId) -> Self {
+    fn get<C: Context>(host: &mut impl StorageV1, context: &C, id: &BigMapId) -> Self {
         let path = keys_of_big_map(context, id).unwrap();
         read_nom_value(host, &path).unwrap_or(BigMapKeys { keys: vec![] })
     }
 
     fn add_key<C: Context>(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         context: &C,
         id: &BigMapId,
         key: &ScriptExprHash,
@@ -452,7 +500,7 @@ impl BigMapKeys {
     }
 
     fn remove_key<C: Context>(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         context: &C,
         id: &BigMapId,
         key: &ScriptExprHash,
@@ -467,7 +515,7 @@ impl BigMapKeys {
     }
 
     fn remove_keys_in_storage<C: Context>(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         context: &C,
         id: &BigMapId,
     ) -> Result<(), LazyStorageError> {
@@ -494,7 +542,7 @@ impl BigMapKeys {
     }
 
     fn copy_keys_in_storage<C: Context>(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         context: &C,
         source: &BigMapId,
         dest: &BigMapId,
@@ -528,7 +576,7 @@ impl BigMapKeys {
     }
 }
 
-impl<'a, Host: Runtime, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
+impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
     fn big_map_get(
         &mut self,
         arena: &'a Arena<Micheline<'a>>,
@@ -707,7 +755,7 @@ pub mod tests {
         };
     }
 
-    pub fn assert_big_map_eq<'a, Host: Runtime, C: Context>(
+    pub fn assert_big_map_eq<'a, Host: StorageV1, C: Context>(
         ctx: &mut TcCtx<'a, Host, C>,
         arena: &'a Arena<Micheline<'a>>,
         id: &BigMapId,
@@ -737,7 +785,7 @@ pub mod tests {
         }
     }
 
-    fn assert_big_map_removed<'a, Host: Runtime, C: Context>(
+    fn assert_big_map_removed<'a, Host: StorageV1, C: Context>(
         ctx: &TcCtx<'a, Host, C>,
         id: &BigMapId,
         removed_keys: &BigMapKeys,
@@ -1041,20 +1089,23 @@ pub(crate) mod mock {
     use num_bigint::BigInt;
     use std::collections::HashMap;
     use tezos_crypto_rs::hash::HashTrait;
+    use tezos_smart_rollup_host::path::RefPath;
 
     /// Mock execution context for testing enshrined contracts.
     /// Implements CtxTrait and HasHost with configurable values.
-    pub struct MockCtx<'a, Host: Runtime> {
+    pub struct MockCtx<'a, Host: StorageV1> {
         pub host: &'a mut Host,
         pub sender: AddressHash,
         pub amount: i64,
         pub level: BigUint,
         pub now: BigInt,
         pub operation_group_hash: OperationHash,
-        pub gas: mir::gas::Gas,
+        pub operation_gas: crate::gas::TezlinkOperationGas,
+        pub contract_account: TezlinkOriginatedAccount,
+        pub operation_counter: u128,
     }
 
-    impl<'a, Host: Runtime> MockCtx<'a, Host> {
+    impl<'a, Host: StorageV1> MockCtx<'a, Host> {
         pub fn new(host: &'a mut Host, sender: AddressHash, amount: i64) -> Self {
             Self {
                 host,
@@ -1063,20 +1114,38 @@ pub(crate) mod mock {
                 level: 1u32.into(),
                 now: 0.into(),
                 operation_group_hash: OperationHash::from([0u8; 32]),
-                gas: mir::gas::Gas::default(),
+                operation_gas: crate::gas::TezlinkOperationGas::default(),
+                operation_counter: 0,
+                contract_account: TezlinkOriginatedAccount {
+                    path: RefPath::assert_from(b"/mock").into(),
+                    kt1: ContractKt1Hash::from([0u8; 20]),
+                },
             }
         }
     }
 
-    impl<'a, Host: Runtime> HasHost<Host> for MockCtx<'a, Host> {
+    impl<'a, Host: StorageV1> HasHost<Host> for MockCtx<'a, Host> {
         fn host(&mut self) -> &mut Host {
             self.host
         }
     }
 
-    impl<'a, Host: Runtime> TypecheckingCtx<'a> for MockCtx<'a, Host> {
+    impl<'a, Host: StorageV1> HasContractAccount for MockCtx<'a, Host> {
+        type Account = TezlinkOriginatedAccount;
+        fn contract_account(&self) -> &Self::Account {
+            &self.contract_account
+        }
+    }
+
+    impl<'a, Host: StorageV1> HasOperationGas for MockCtx<'a, Host> {
+        fn operation_gas(&mut self) -> &mut crate::gas::TezlinkOperationGas {
+            &mut self.operation_gas
+        }
+    }
+
+    impl<'a, Host: StorageV1> TypecheckingCtx<'a> for MockCtx<'a, Host> {
         fn gas(&mut self) -> &mut mir::gas::Gas {
-            &mut self.gas
+            &mut self.operation_gas.remaining
         }
 
         fn lookup_entrypoints(
@@ -1094,7 +1163,7 @@ pub(crate) mod mock {
         }
     }
 
-    impl<'a, Host: Runtime> CtxTrait<'a> for MockCtx<'a, Host> {
+    impl<'a, Host: StorageV1> CtxTrait<'a> for MockCtx<'a, Host> {
         fn sender(&self) -> AddressHash {
             self.sender.clone()
         }
@@ -1153,20 +1222,31 @@ pub(crate) mod mock {
         }
 
         fn operation_counter(&mut self) -> u128 {
-            0
+            self.operation_counter += 1;
+            self.operation_counter
         }
 
         fn lazy_storage(&mut self) -> Box<&mut dyn LazyStorage<'a>> {
             unimplemented!("MockCtx does not support lazy_storage")
         }
 
-        fn lookup_view_and_storage(
+        fn lookup_view_storage_balance(
             &self,
-            _contract: ContractKt1Hash,
+            _contract: &ContractKt1Hash,
             _name: &str,
             _arena: &'a Arena<Micheline<'a>>,
-        ) -> Option<(MichelineView<Micheline<'a>>, (Micheline<'a>, Vec<u8>))> {
+        ) -> Option<(MichelineView<Micheline<'a>>, Micheline<'a>, Vec<u8>, i64)> {
             None
+        }
+
+        fn set_view_context(
+            &mut self,
+            _self_address: AddressHash,
+            _sender: AddressHash,
+            _amount: i64,
+            _balance: i64,
+        ) {
+            // MockCtx does not support views
         }
     }
 }

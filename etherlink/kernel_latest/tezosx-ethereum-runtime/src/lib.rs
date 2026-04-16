@@ -2,13 +2,18 @@
 //
 // SPDX-License-Identifier: MIT
 
+mod headers;
+mod url;
+
 use alloy_primitives::{hex::FromHex, Address, Bytes, Keccak256, U256 as AlloyU256};
-use alloy_sol_types::SolCall;
+use alloy_primitives::{IntoLogData, Log};
+use alloy_sol_types::{sol, SolCall};
+use http::StatusCode;
 use primitive_types::U256;
-use revm::context::result::{ExecutionResult, Output};
+use revm::context::result::{ExecutionResult, HaltReason, Output};
 use revm::state::Bytecode;
+use revm_etherlink::precompiles::constants::RUNTIME_GATEWAY_PRECOMPILE_ADDRESS;
 use revm_etherlink::{
-    helpers::legacy::u256_to_alloy,
     precompiles::constants::{
         ALIAS_FORWARDER_PRECOMPILE_ADDRESS, ALIAS_FORWARDER_SOL_CONTRACT,
         TEZOSX_CALLER_ADDRESS,
@@ -17,13 +22,15 @@ use revm_etherlink::{
     storage::{
         code::CodeStorage, version::read_evm_version, world_state_handler::StorageAccount,
     },
-    GasData,
+    ExecutionOutcome, GasData, TransactionOrigin,
 };
 use tezos_ethereum::block::{BlockConstants, BlockFees};
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezosx_interfaces::{
-    CrossCallResult, CrossRuntimeContext, Registry, RuntimeInterface, TezosXRuntimeError,
+    CrossRuntimeContext, Registry, RuntimeInterface, TezosXRuntimeError,
+    X_TEZOS_GAS_CONSUMED,
 };
+use tezosx_journal::TezosXJournal;
 
 alloy_sol_types::sol! {
     function init_tezosx_alias(string nativeAddress) external payable;
@@ -44,9 +51,9 @@ impl EthereumRuntime {
         Self { chain_id }
     }
 
-    fn create_block_constants<Host: Runtime>(
+    fn create_block_constants(
         &self,
-        host: &Host,
+        host: &impl StorageV1,
         context: &CrossRuntimeContext,
     ) -> BlockConstants {
         let coinbase = read_sequencer_pool_address(host).unwrap_or_default();
@@ -69,7 +76,7 @@ impl EthereumRuntime {
 }
 
 /// Read the sequencer pool address (coinbase) from storage.
-fn read_sequencer_pool_address(host: &impl Runtime) -> Option<primitive_types::H160> {
+fn read_sequencer_pool_address(host: &impl StorageV1) -> Option<primitive_types::H160> {
     use tezos_smart_rollup_host::path::RefPath;
     const SEQUENCER_POOL_PATH: RefPath =
         RefPath::assert_from(b"/evm/sequencer_pool_address");
@@ -80,17 +87,193 @@ fn read_sequencer_pool_address(host: &impl Runtime) -> Option<primitive_types::H
     }
 }
 
+/// Build an HTTP response from the result of [`execute_request`].
+///
+/// Execution results are mapped to HTTP status codes:
+/// - `Success` → 200
+/// - `Revert` → 400 (the contract rejected the call)
+/// - `Halt(OutOfGas)` → 429 (OOG)
+/// - `Halt(other)` → 500 (invalid opcode, stack overflow, etc.)
+///
+/// Pre-execution errors are mapped as:
+/// - `BadRequest` → 400
+/// - `NotFound` → 404
+///
+/// All other errors propagate as `Err` — they indicate infrastructure
+/// problems that cannot be meaningfully represented as HTTP responses.
+fn build_response(
+    result: Result<ExecutionOutcome, TezosXRuntimeError>,
+) -> http::Response<Vec<u8>> {
+    let (status, body, gas_consumed) = match result {
+        Ok(outcome) => {
+            // X-Tezos-Gas-Consumed is in the called runtime's units (EVM here).
+            // The caller is responsible for converting to its own units.
+            let gas = outcome.result.gas_used().to_string();
+            match outcome.result {
+                ExecutionResult::Success { output, .. } => {
+                    let body = match output {
+                        Output::Call(bytes) => bytes.to_vec(),
+                        Output::Create(bytes, _) => bytes.to_vec(),
+                    };
+                    (StatusCode::OK, body, gas)
+                }
+                ExecutionResult::Revert { output, .. } => {
+                    (StatusCode::BAD_REQUEST, output.to_vec(), gas)
+                }
+                ExecutionResult::Halt { reason, .. } => {
+                    let status = match reason {
+                        HaltReason::OutOfGas(_) => StatusCode::TOO_MANY_REQUESTS,
+                        _ => StatusCode::INTERNAL_SERVER_ERROR,
+                    };
+                    (
+                        status,
+                        format!("EVM execution halted: {reason:?}").into_bytes(),
+                        gas,
+                    )
+                }
+            }
+        }
+        Err(TezosXRuntimeError::BadRequest(msg)) => {
+            (StatusCode::BAD_REQUEST, msg.into_bytes(), "0".to_string())
+        }
+        Err(TezosXRuntimeError::NotFound(msg)) => {
+            (StatusCode::NOT_FOUND, msg.into_bytes(), "0".to_string())
+        }
+        Err(TezosXRuntimeError::OutOfGas) => (
+            StatusCode::TOO_MANY_REQUESTS,
+            b"OOG".to_vec(),
+            "0".to_string(),
+        ),
+        Err(e) => (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("{e:?}").into_bytes(),
+            "0".to_string(),
+        ),
+    };
+    // Safe to unwrap: status is a predefined constant, header name is a
+    // static ASCII string, and the value is a decimal u64.
+    http::Response::builder()
+        .status(status)
+        .header(X_TEZOS_GAS_CONSUMED, &gas_consumed)
+        .body(body)
+        .unwrap()
+}
+
+sol! {
+    event CracReceived(
+        string cracId,
+        string sourceRuntime,
+        string senderAddress,
+        string sourceAddress,
+        string targetAddress,
+        uint256 amount
+    );
+}
+
+/// Execute a cross-runtime request: parse the URL, extract the
+/// destination address, and run the EVM transaction.
+///
+/// This is the core logic behind [`EthereumRuntime::serve`], separated
+/// so that `serve` only handles the result-to-HTTP-status mapping.
+fn execute_request<Host>(
+    runtime: &EthereumRuntime,
+    registry: &impl Registry,
+    host: &mut Host,
+    journal: &mut TezosXJournal,
+    request: http::Request<Vec<u8>>,
+) -> Result<ExecutionOutcome, TezosXRuntimeError>
+where
+    Host: StorageV1,
+{
+    let parsed = url::parse_ethereum_url(request.uri())?;
+    let hdrs = headers::parse_request_headers(request.headers())?;
+    let call_data = Bytes::from(request.into_body());
+
+    // Verify CRAC-ID from incoming header (debug/consistency check).
+    if let Some(crac_id) = hdrs.crac_id {
+        journal
+            .verify_crac_id(&crac_id)
+            .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
+    }
+    // Save transaction info for building the fake EVM transaction.
+    // set_crac_tx_info is only called once subsequent calls in the same CRAC execution will
+    // result in an error.
+    if !journal.evm.has_crac_data() {
+        journal
+            .evm
+            .set_crac_tx_info(tezosx_journal::CracTransactionInfo {
+                source: hdrs.source.unwrap_or_default(),
+                sender: hdrs.sender,
+                gas_limit: revm::primitives::U256::from(hdrs.gas_limit),
+                amount: revm::primitives::U256::from_limbs(hdrs.amount.into_limbs()),
+            })
+            .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
+    }
+
+    let context = CrossRuntimeContext {
+        gas_limit: hdrs.gas_limit,
+        timestamp: hdrs.timestamp,
+        block_number: hdrs.block_number,
+    };
+
+    let evm_version = read_evm_version(host);
+    let block_constants = runtime.create_block_constants(host, &context);
+    let gas_data = GasData::new(hdrs.gas_limit, 0, hdrs.gas_limit);
+    let crac_log = Log {
+        address: RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
+        data: CracReceived {
+            cracId: journal.crac_id().to_string(),
+            // TODO: Pass it in headers when more than 2 runtimes are supported.
+            sourceRuntime: "tezos".to_string(),
+            senderAddress: hdrs.sender.to_string(),
+            sourceAddress: hdrs.source.unwrap_or_default().to_string(),
+            targetAddress: parsed.destination.to_string(),
+            amount: hdrs.amount,
+        }
+        .into_log_data(),
+    };
+    journal.evm.inner.log(crac_log);
+
+    let outcome = run_transaction(
+        host,
+        registry,
+        journal,
+        evm_version.into(),
+        &block_constants,
+        None,
+        hdrs.sender,
+        Some(parsed.destination),
+        call_data,
+        gas_data,
+        hdrs.amount,
+        None,
+        None,
+        false,
+        TransactionOrigin::CrossRuntime {
+            credit: Some((hdrs.sender, hdrs.amount)),
+        },
+    )
+    .map_err(|e| TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}")))?;
+
+    Ok(outcome)
+}
+
 impl RuntimeInterface for EthereumRuntime {
-    fn generate_alias<Host: Runtime>(
+    fn generate_alias<Host>(
         &self,
         registry: &impl Registry,
         host: &mut Host,
-        native_address: &[u8],
+        journal: &mut TezosXJournal,
+        native_address: &str,
         context: CrossRuntimeContext,
-    ) -> Result<Vec<u8>, TezosXRuntimeError> {
+        gas_remaining: u64,
+    ) -> Result<(String, u64), TezosXRuntimeError>
+    where
+        Host: StorageV1,
+    {
         // Step 1: Compute the alias address deterministically from the native address
         let mut hasher = Keccak256::new();
-        hasher.update(native_address);
+        hasher.update(native_address.as_bytes());
         let hash = hasher.finalize();
         let alias = Address::from_slice(&hash[0..20]);
 
@@ -135,16 +318,10 @@ impl RuntimeInterface for EthereumRuntime {
 
         // Step 3: Call init_tezosx_alias on the alias address to set up storage
         // The native address is passed as a string (e.g., "tz1...")
-        let native_address_str =
-            String::from_utf8(native_address.to_vec()).map_err(|e| {
-                TezosXRuntimeError::Custom(format!(
-                    "Invalid native address encoding: {e}"
-                ))
-            })?;
 
         // Encode the init_tezosx_alias call
         let call_data = init_tezosx_aliasCall {
-            nativeAddress: native_address_str,
+            nativeAddress: native_address.to_string(),
         }
         .abi_encode();
 
@@ -152,8 +329,8 @@ impl RuntimeInterface for EthereumRuntime {
         let evm_version = read_evm_version(host);
         let block_constants = self.create_block_constants(host, &context);
 
-        // Set up gas data (zero gas price since this is an internal transaction)
-        let gas_data = GasData::new(context.gas_limit, 0, context.gas_limit);
+        // Use the caller's remaining gas so it controls the budget.
+        let gas_data = GasData::new(gas_remaining, 0, gas_remaining);
 
         // Ensure the TezosX caller account has balance for gas
         let mut caller_account = StorageAccount::from_address(&TEZOSX_CALLER_ADDRESS)?;
@@ -167,6 +344,7 @@ impl RuntimeInterface for EthereumRuntime {
         let outcome = run_transaction(
             host,
             registry,
+            journal,
             evm_version.into(),
             &block_constants,
             None, // no transaction hash for internal transactions
@@ -175,18 +353,20 @@ impl RuntimeInterface for EthereumRuntime {
             Bytes::from(call_data),
             gas_data,
             AlloyU256::ZERO, // no value transfer
-            revm::context::transaction::AccessList(vec![]),
-            None,  // no authorization list
-            None,  // no tracer
-            false, // not a simulation
+            None,            // no authorization list
+            None,            // no tracer
+            false,           // not a simulation
+            TransactionOrigin::CrossRuntime { credit: None },
         )
         .map_err(|e| {
             TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}"))
         })?;
 
-        // Check that the call succeeded
+        // Check that the call succeeded; return remaining EVM gas.
+        let gas_used = outcome.result.gas_used();
+        let remaining_after = gas_remaining.saturating_sub(gas_used);
         match outcome.result {
-            ExecutionResult::Success { .. } => Ok(alias.0.to_vec()),
+            ExecutionResult::Success { .. } => Ok((alias.to_string(), remaining_after)),
             ExecutionResult::Revert { output, .. } => Err(TezosXRuntimeError::Custom(
                 format!("init_tezosx_alias reverted: {output:?}"),
             )),
@@ -196,117 +376,21 @@ impl RuntimeInterface for EthereumRuntime {
         }
     }
 
-    fn call<Host: Runtime>(
+    fn serve<Host>(
         &self,
-        registry: &impl tezosx_interfaces::Registry,
+        registry: &impl Registry,
         host: &mut Host,
-        from: &[u8],
-        to: &[u8],
-        amount: primitive_types::U256,
-        data: &[u8],
-        context: CrossRuntimeContext,
-    ) -> Result<CrossCallResult, TezosXRuntimeError> {
-        if from.len() != 20 {
-            return Err(TezosXRuntimeError::Custom(
-                "Invalid 'from' address length".to_string(),
-            ));
-        }
-        if to.len() != 20 {
-            return Err(TezosXRuntimeError::Custom(
-                "Invalid 'to' address length".to_string(),
-            ));
-        }
+        journal: &mut TezosXJournal,
+        request: http::Request<Vec<u8>>,
+    ) -> http::Response<Vec<u8>>
+    where
+        Host: StorageV1,
+    {
+        build_response(execute_request(self, registry, host, journal, request))
+    }
 
-        let caller = Address::from_slice(from);
-        let destination = Address::from_slice(to);
-
-        let evm_version = read_evm_version(host);
-        let block_constants = self.create_block_constants(host, &context);
-
-        // Set up gas data (zero gas price since this is a cross-runtime transaction)
-        // unlimited gas for now (ie current block gas limit, to make sure the transaction will
-        // fit and not be rejected)
-        // TODO: L2-869
-        let gas_data = GasData::new(context.gas_limit, 0, context.gas_limit);
-
-        // TODO: L2-870 — pass the real amount to the EVM without debiting the
-        // caller. For now we credit the destination manually and pass zero
-        // value to the EVM.
-        let transfer_amount = u256_to_alloy(&amount);
-        if transfer_amount > AlloyU256::ZERO {
-            let mut to_account = StorageAccount::from_address(&destination)?;
-            let mut to_info = to_account.info(host)?;
-            to_info.balance =
-                to_info
-                    .balance
-                    .checked_add(transfer_amount)
-                    .ok_or_else(|| {
-                        TezosXRuntimeError::Custom("Balance overflow".to_string())
-                    })?;
-            to_account.set_info(host, to_info)?;
-        }
-        let value = AlloyU256::ZERO;
-        let call_data = Bytes::from(data.to_vec());
-
-        // Run the EVM transaction
-        let outcome = run_transaction(
-            host,
-            registry,
-            evm_version.into(),
-            &block_constants,
-            None, // no transaction hash for cross-runtime transactions
-            caller,
-            Some(destination),
-            call_data,
-            gas_data,
-            value,
-            revm::context::transaction::AccessList(vec![]),
-            None,  // no authorization list
-            None,  // no tracer
-            false, // not a simulation
-        )
-        .map_err(|e| {
-            TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}"))
-        })?;
-
-        match outcome.result {
-            ExecutionResult::Success { output, .. } => match output {
-                Output::Call(bytes) => Ok(CrossCallResult::Success(bytes.to_vec())),
-                Output::Create(bytes, _) => Ok(CrossCallResult::Success(bytes.to_vec())),
-            },
-            ExecutionResult::Revert { output, .. } => {
-                // TODO: L2-870 — That revert should be part of run_transaction.
-                if transfer_amount > AlloyU256::ZERO {
-                    let mut to_account = StorageAccount::from_address(&destination)?;
-                    let mut to_info = to_account.info(host)?;
-                    to_info.balance = to_info
-                        .balance
-                        .checked_sub(transfer_amount)
-                        .ok_or_else(|| {
-                            TezosXRuntimeError::Custom("Balance underflow".to_string())
-                        })?;
-                    to_account.set_info(host, to_info)?;
-                }
-                Ok(CrossCallResult::Revert(output.to_vec()))
-            }
-            ExecutionResult::Halt { reason, .. } => {
-                // TODO: L2-870 — That revert should be part of run_transaction.
-                if transfer_amount > AlloyU256::ZERO {
-                    let mut to_account = StorageAccount::from_address(&destination)?;
-                    let mut to_info = to_account.info(host)?;
-                    to_info.balance = to_info
-                        .balance
-                        .checked_sub(transfer_amount)
-                        .ok_or_else(|| {
-                            TezosXRuntimeError::Custom("Balance underflow".to_string())
-                        })?;
-                    to_account.set_info(host, to_info)?;
-                }
-                Ok(CrossCallResult::Halt(
-                    format!("EVM call halted: {reason:?}").into_bytes(),
-                ))
-            }
-        }
+    fn host(&self) -> &'static str {
+        "ethereum"
     }
 
     fn address_from_string(
@@ -321,9 +405,9 @@ impl RuntimeInterface for EthereumRuntime {
 
     // Need to implement this only for IDE. Not needed in compilation or tests.
     #[cfg(feature = "testing")]
-    fn get_balance<Host: Runtime>(
+    fn get_balance(
         &self,
-        _host: &mut Host,
+        _host: &mut impl StorageV1,
         _address: &[u8],
     ) -> Result<primitive_types::U256, TezosXRuntimeError> {
         unimplemented!("Use mocks if you are in tests")
@@ -339,18 +423,20 @@ impl RuntimeInterface for EthereumRuntime {
 #[cfg(test)]
 mod tests {
     use alloy_primitives::{hex::FromHex, Bytes, Keccak256};
-    use primitive_types::U256;
     use revm::primitives::Address;
     use revm::state::{AccountInfo, Bytecode};
+    use revm_etherlink::journal::commit_evm_journal_from_external;
     use revm_etherlink::{
         helpers::storage::bytes_hash,
         storage::{code::CodeStorage, world_state_handler::StorageAccount},
     };
+    use tezos_ethereum::block::BlockConstants;
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_smart_rollup_host::storage::StorageV1;
     use tezosx_interfaces::{
-        CrossCallResult, CrossRuntimeContext, Registry, RuntimeId, RuntimeInterface,
-        TezosXRuntimeError,
+        CrossRuntimeContext, Registry, RuntimeId, RuntimeInterface, TezosXRuntimeError,
     };
+    use tezosx_journal::TezosXJournal;
 
     use crate::EthereumRuntime;
 
@@ -358,26 +444,18 @@ mod tests {
     struct StubRegistry;
 
     impl Registry for StubRegistry {
-        fn bridge<Host: tezos_evm_runtime::runtime::Runtime>(
+        fn generate_alias<Host>(
             &self,
             _host: &mut Host,
-            _destination_runtime: RuntimeId,
-            _destination_address: &[u8],
-            _source_address: &[u8],
-            _amount: U256,
-            _data: &[u8],
-            _context: CrossRuntimeContext,
-        ) -> Result<CrossCallResult, TezosXRuntimeError> {
-            unimplemented!("not needed for this test")
-        }
-
-        fn generate_alias<Host: tezos_evm_runtime::runtime::Runtime>(
-            &self,
-            _host: &mut Host,
-            _native_address: &[u8],
+            _journal: &mut TezosXJournal,
+            _native_address: &str,
             _runtime_id: RuntimeId,
             _context: CrossRuntimeContext,
-        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            _gas_remaining: u64,
+        ) -> Result<(String, u64), TezosXRuntimeError>
+        where
+            Host: StorageV1,
+        {
             unimplemented!("not needed for this test")
         }
 
@@ -388,81 +466,86 @@ mod tests {
         ) -> Result<Vec<u8>, TezosXRuntimeError> {
             unimplemented!("not needed for this test")
         }
+
+        fn serve<Host>(
+            &self,
+            _host: &mut Host,
+            _journal: &mut TezosXJournal,
+            _request: http::Request<Vec<u8>>,
+        ) -> http::Response<Vec<u8>>
+        where
+            Host: StorageV1,
+        {
+            unimplemented!("not needed for this test")
+        }
     }
 
-    /// Adapted from `test_simple_transfer` in `revm/src/lib.rs`.
+    /// Build an HTTP request for the Ethereum runtime's `serve()` method.
+    fn build_serve_request(
+        sender: &Address,
+        destination: &Address,
+        amount: &str,
+        body: Vec<u8>,
+    ) -> http::Request<Vec<u8>> {
+        let url = format!(
+            "http://ethereum/{}",
+            alloy_primitives::hex::encode(destination.0 .0)
+        );
+        http::Request::builder()
+            .uri(&url)
+            .header(
+                tezosx_interfaces::X_TEZOS_SENDER,
+                format!("0x{}", alloy_primitives::hex::encode(sender.0 .0)),
+            )
+            .header(tezosx_interfaces::X_TEZOS_AMOUNT, amount)
+            .header(tezosx_interfaces::X_TEZOS_GAS_LIMIT, u64::MAX.to_string())
+            .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, "1")
+            .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, "1")
+            .body(body)
+            .unwrap()
+    }
+
     #[test]
-    fn test_call_simple_transfer() {
+    fn test_serve_simple_transfer() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
+        let block_constants = BlockConstants::test_block_with_no_fees();
         let registry = StubRegistry;
 
-        let caller = Address::from_slice(&[0x11; 20]);
+        let sender = Address::from_slice(&[0x11; 20]);
         let destination = Address::from_slice(&[0x22; 20]);
-        let value = U256::from(5);
 
-        // Set up caller with sufficient balance
-        let mut caller_account = StorageAccount::from_address(&caller).unwrap();
-        caller_account
-            .set_info_without_code(
-                &mut host,
-                AccountInfo {
-                    balance: revm::primitives::U256::from(1000),
-                    nonce: 0,
-                    code_hash: Default::default(),
-                    account_id: None,
-                    code: None,
-                },
-            )
-            .unwrap();
+        // No need to fund the sender: serve() credits the sender with
+        // the transfer amount (the calling runtime already debited it).
+        let five_tez_wei = revm::primitives::U256::from(5_000_000_000_000_000_000u128);
 
-        let context = CrossRuntimeContext {
-            gas_limit: u64::MAX,
-            timestamp: U256::from(1),
-            block_number: U256::from(1),
-        };
-
-        let result = runtime.call(
-            &registry,
+        let mut journal = TezosXJournal::default();
+        let request = build_serve_request(&sender, &destination, "5", vec![]);
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(resp.status(), http::StatusCode::OK);
+        commit_evm_journal_from_external(
             &mut host,
-            &caller.0 .0,
-            &destination.0 .0,
-            value,
-            &[],
-            context,
-        );
-        assert!(result.is_ok(), "EVM call should succeed: {result:?}");
+            &registry,
+            &block_constants,
+            &mut journal,
+        )
+        .unwrap();
 
-        // Verify destination received the transfer
+        // Verify destination received the transfer (5 TEZ in wei)
         let destination_account = StorageAccount::from_address(&destination).unwrap();
         let info = destination_account.info(&mut host).unwrap();
-        assert_eq!(info.balance, revm::primitives::U256::from(5));
+        assert_eq!(info.balance, five_tez_wei);
     }
 
-    /// Adapted from `test_contract_call_sload_sstore` in `revm/src/lib.rs`.
     #[test]
-    fn test_call_executes_contract_bytecode() {
+    fn test_serve_executes_contract_bytecode() {
         let mut host = MockKernelHost::default();
         let runtime = EthereumRuntime::default();
+        let block_constants = BlockConstants::test_block_with_no_fees();
         let registry = StubRegistry;
 
-        let caller = Address::from_slice(&[0x11; 20]);
+        let sender = Address::from_slice(&[0x11; 20]);
         let contract = Address::from_slice(&[0x22; 20]);
-
-        // Set up caller with balance
-        let mut caller_account = StorageAccount::from_address(&caller).unwrap();
-        caller_account
-            .set_info_without_code(
-                &mut host,
-                AccountInfo {
-                    balance: revm::primitives::U256::from(1000),
-                    nonce: 0,
-                    code_hash: Default::default(),
-                    account_id: None,
-                    code: None,
-                },
-            )
-            .unwrap();
 
         // Deploy a tiny contract:
         //   PUSH1 0x42   (value to store)
@@ -487,28 +570,100 @@ mod tests {
             .unwrap();
         CodeStorage::add(&mut host, &bytecode_raw, Some(code_hash)).unwrap();
 
-        let context = CrossRuntimeContext {
-            gas_limit: u64::MAX,
-            timestamp: U256::from(1),
-            block_number: U256::from(1),
-        };
-
-        let result = runtime.call(
-            &registry,
+        let mut journal = TezosXJournal::default();
+        let request = build_serve_request(&sender, &contract, "0", vec![]);
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(resp.status(), http::StatusCode::OK);
+        commit_evm_journal_from_external(
             &mut host,
-            &caller.0 .0,
-            &contract.0 .0,
-            U256::zero(),
-            &[],
-            context,
-        );
-        assert!(result.is_ok(), "EVM call should succeed: {result:?}");
+            &registry,
+            &block_constants,
+            &mut journal,
+        )
+        .unwrap();
 
         // Verify the contract wrote 0x42 to storage slot 1
         let slot_value = contract_account
             .get_storage(&host, &revm::primitives::U256::from(1))
             .unwrap();
         assert_eq!(slot_value, revm::primitives::U256::from(0x42));
+    }
+
+    /// Test that serve() correctly passes value to an EVM contract via
+    /// X-Tezos-Amount. The contract reads CALLVALUE and stores it.
+    #[test]
+    fn test_serve_with_value_sets_correct_msg_value() {
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = StubRegistry;
+        let block_constants = BlockConstants::test_block_with_no_fees();
+
+        let sender = Address::from_slice(&[0x11; 20]);
+        let contract = Address::from_slice(&[0x22; 20]);
+
+        // No need to fund the sender: execute_request credits the sender
+        // with the transfer amount (the calling runtime already debited it).
+
+        // Deploy a contract that stores CALLVALUE to slot 0:
+        //   CALLVALUE    (0x34)
+        //   PUSH1 0x00   (0x6000)
+        //   SSTORE       (0x55)
+        let bytecode_raw = Bytes::from_hex("34600055").unwrap();
+        let code_hash = bytes_hash(&bytecode_raw);
+        let mut contract_account = StorageAccount::from_address(&contract).unwrap();
+        contract_account
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: revm::primitives::U256::ZERO,
+                    nonce: 0,
+                    code_hash,
+                    account_id: None,
+                    code: Some(Bytecode::new_raw(bytecode_raw.clone())),
+                },
+            )
+            .unwrap();
+        CodeStorage::add(&mut host, &bytecode_raw, Some(code_hash)).unwrap();
+
+        let mut journal = TezosXJournal::default();
+        let request = build_serve_request(&sender, &contract, "42", vec![]);
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(resp.status(), http::StatusCode::OK);
+        commit_evm_journal_from_external(
+            &mut host,
+            &registry,
+            &block_constants,
+            &mut journal,
+        )
+        .unwrap();
+
+        // Contract stored CALLVALUE at slot 0 — verify it saw the real value
+        // "42" TEZ = 42 * 10^18 wei
+        let forty_two_tez_wei =
+            revm::primitives::U256::from(42_000_000_000_000_000_000u128);
+        let stored_value = contract_account
+            .get_storage(&host, &revm::primitives::U256::ZERO)
+            .unwrap();
+        assert_eq!(
+            stored_value, forty_two_tez_wei,
+            "Contract should see msg.value = 42 TEZ in wei"
+        );
+
+        // Contract received the transfer
+        let contract_info = contract_account.info(&mut host).unwrap();
+        assert_eq!(
+            contract_info.balance, forty_two_tez_wei,
+            "Contract should hold the transferred value"
+        );
+
+        // Sender balance should be 0 after sending 42
+        let sender_account = StorageAccount::from_address(&sender).unwrap();
+        let sender_info = sender_account.info(&mut host).unwrap();
+        assert_eq!(
+            sender_info.balance,
+            revm::primitives::U256::ZERO,
+            "Sender balance should be 0 after transfer"
+        );
     }
 
     /// Test that alias addresses are computed deterministically from native addresses.
@@ -547,5 +702,305 @@ mod tests {
         let alias2 = compute_alias(b"tz1xyz");
 
         assert_ne!(alias1, alias2);
+    }
+
+    mod build_response_tests {
+        use super::*;
+        use crate::build_response;
+        use http::StatusCode;
+        use revm::context::result::{
+            ExecutionResult, HaltReason, Output, ResultGas, SuccessReason,
+        };
+        use revm_etherlink::ExecutionOutcome;
+        use tezosx_interfaces::X_TEZOS_GAS_CONSUMED;
+
+        fn make_success(output: Vec<u8>) -> ExecutionOutcome {
+            ExecutionOutcome {
+                result: ExecutionResult::Success {
+                    reason: SuccessReason::Return,
+                    gas: ResultGas::new(u64::MAX, 21000, 0, 0, 0),
+                    output: Output::Call(output.into()),
+                    logs: vec![],
+                },
+                withdrawals: vec![],
+            }
+        }
+
+        #[test]
+        fn success_returns_200() {
+            let resp = build_response(Ok(make_success(b"hello".to_vec())));
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert_eq!(resp.body(), b"hello");
+        }
+
+        #[test]
+        fn success_empty_body() {
+            let resp = build_response(Ok(make_success(vec![])));
+            assert_eq!(resp.status(), StatusCode::OK);
+            assert!(resp.body().is_empty());
+        }
+
+        #[test]
+        fn revert_returns_400() {
+            let outcome = ExecutionOutcome {
+                result: ExecutionResult::Revert {
+                    logs: vec![],
+                    gas: ResultGas::new(u64::MAX, 21000, 0, 0, 0),
+                    output: b"revert reason".to_vec().into(),
+                },
+                withdrawals: vec![],
+            };
+            let resp = build_response(Ok(outcome));
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+            assert_eq!(resp.body(), b"revert reason");
+        }
+
+        #[test]
+        fn halt_out_of_gas_returns_429() {
+            let outcome = ExecutionOutcome {
+                result: ExecutionResult::Halt {
+                    reason: HaltReason::OutOfGas(
+                        revm::context::result::OutOfGasError::Basic,
+                    ),
+                    logs: vec![],
+                    gas: ResultGas::new(u64::MAX, 21000, 0, 0, 0),
+                },
+                withdrawals: vec![],
+            };
+            let resp = build_response(Ok(outcome));
+            assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+        }
+
+        #[test]
+        fn halt_other_returns_500() {
+            let outcome = ExecutionOutcome {
+                result: ExecutionResult::Halt {
+                    reason: HaltReason::StackOverflow,
+                    logs: vec![],
+                    gas: ResultGas::new(u64::MAX, 21000, 0, 0, 0),
+                },
+                withdrawals: vec![],
+            };
+            let resp = build_response(Ok(outcome));
+            assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        }
+
+        #[test]
+        fn bad_request_error_returns_400() {
+            let resp =
+                build_response(Err(TezosXRuntimeError::BadRequest("invalid URL".into())));
+            assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+            assert!(String::from_utf8_lossy(resp.body()).contains("invalid URL"));
+        }
+
+        #[test]
+        fn not_found_error_returns_404() {
+            let resp = build_response(Err(TezosXRuntimeError::NotFound(
+                "no such contract".into(),
+            )));
+            assert_eq!(resp.status(), StatusCode::NOT_FOUND);
+            assert!(String::from_utf8_lossy(resp.body()).contains("no such contract"));
+        }
+
+        #[test]
+        fn custom_error_returns_500() {
+            let resp = build_response(Err(TezosXRuntimeError::Custom("boom".into())));
+            assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        }
+
+        // Gas header tests: make_success uses ResultGas::new(u64::MAX, 21000, 0, 0, 0)
+        // so gas_used() = 21000. X-Tezos-Gas-Consumed is in EVM units (the called runtime).
+
+        #[test]
+        fn success_has_gas_consumed_header() {
+            let resp = build_response(Ok(make_success(vec![])));
+            assert_eq!(
+                resp.headers()
+                    .get(X_TEZOS_GAS_CONSUMED)
+                    .and_then(|v| v.to_str().ok()),
+                Some("21000")
+            );
+        }
+
+        #[test]
+        fn revert_has_gas_consumed_header() {
+            let outcome = ExecutionOutcome {
+                result: ExecutionResult::Revert {
+                    logs: vec![],
+                    gas: ResultGas::new(u64::MAX, 21000, 0, 0, 0),
+                    output: vec![].into(),
+                },
+                withdrawals: vec![],
+            };
+            let resp = build_response(Ok(outcome));
+            assert_eq!(
+                resp.headers()
+                    .get(X_TEZOS_GAS_CONSUMED)
+                    .and_then(|v| v.to_str().ok()),
+                Some("21000")
+            );
+        }
+
+        #[test]
+        fn halt_has_gas_consumed_header() {
+            let outcome = ExecutionOutcome {
+                result: ExecutionResult::Halt {
+                    reason: HaltReason::OutOfGas(
+                        revm::context::result::OutOfGasError::Basic,
+                    ),
+                    logs: vec![],
+                    gas: ResultGas::new(u64::MAX, 21000, 0, 0, 0),
+                },
+                withdrawals: vec![],
+            };
+            let resp = build_response(Ok(outcome));
+            assert_eq!(
+                resp.headers()
+                    .get(X_TEZOS_GAS_CONSUMED)
+                    .and_then(|v| v.to_str().ok()),
+                Some("21000")
+            );
+        }
+
+        #[test]
+        fn error_response_has_zero_gas_consumed() {
+            let resp = build_response(Err(TezosXRuntimeError::BadRequest("err".into())));
+            assert_eq!(resp.headers().get(X_TEZOS_GAS_CONSUMED).unwrap(), "0");
+        }
+    }
+
+    /// Test that serve() handles zero-amount transfers correctly.
+    #[test]
+    fn test_serve_zero_amount_transfer() {
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let block_constants = BlockConstants::test_block_with_no_fees();
+        let registry = StubRegistry;
+
+        let sender = Address::from_slice(&[0x11; 20]);
+        let destination = Address::from_slice(&[0x22; 20]);
+
+        let mut journal = TezosXJournal::default();
+        let request = build_serve_request(&sender, &destination, "0", vec![]);
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(resp.status(), http::StatusCode::OK);
+        commit_evm_journal_from_external(
+            &mut host,
+            &registry,
+            &block_constants,
+            &mut journal,
+        )
+        .unwrap();
+
+        // Destination should have 0 balance (no transfer)
+        let destination_account = StorageAccount::from_address(&destination).unwrap();
+        let info = destination_account.info(&mut host).unwrap();
+        assert_eq!(info.balance, revm::primitives::U256::ZERO);
+    }
+
+    /// Test that serve() correctly handles fractional TEZ amounts.
+    #[test]
+    fn test_serve_fractional_amount_transfer() {
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let block_constants = BlockConstants::test_block_with_no_fees();
+        let registry = StubRegistry;
+
+        let sender = Address::from_slice(&[0x11; 20]);
+        let destination = Address::from_slice(&[0x22; 20]);
+
+        // 0.5 TEZ = 500_000_000_000_000_000 wei
+        let half_tez_wei = revm::primitives::U256::from(500_000_000_000_000_000u64);
+
+        let mut journal = TezosXJournal::default();
+        let request = build_serve_request(&sender, &destination, "0.5", vec![]);
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(resp.status(), http::StatusCode::OK);
+        commit_evm_journal_from_external(
+            &mut host,
+            &registry,
+            &block_constants,
+            &mut journal,
+        )
+        .unwrap();
+
+        let destination_account = StorageAccount::from_address(&destination).unwrap();
+        let info = destination_account.info(&mut host).unwrap();
+        assert_eq!(info.balance, half_tez_wei);
+    }
+
+    #[test]
+    fn test_serve_calls_contract() {
+        let mut host = MockKernelHost::default();
+        let runtime = EthereumRuntime::default();
+        let registry = StubRegistry;
+
+        let contract = Address::from_slice(&[0x33; 20]);
+
+        // Deploy a contract that stores CALLVALUE to slot 0 and returns
+        // the value from slot 0 (32 bytes).
+        //   CALLVALUE      (0x34)
+        //   PUSH1 0x00     (0x6000)
+        //   SSTORE         (0x55)
+        //   PUSH1 0x20     (0x6020)  -- return size: 32 bytes
+        //   PUSH1 0x00     (0x6000)  -- return offset: 0
+        //   PUSH1 0x00     (0x6000)  -- slot 0
+        //   SLOAD          (0x54)    -- load slot 0
+        //   PUSH1 0x00     (0x6000)  -- memory offset: 0
+        //   MSTORE         (0x52)    -- store to memory
+        //   RETURN         (0xF3)
+        let bytecode_raw = Bytes::from_hex("34600055602060006000546000525AF3").unwrap();
+        let code_hash = bytes_hash(&bytecode_raw);
+        let mut contract_account = StorageAccount::from_address(&contract).unwrap();
+        contract_account
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: revm::primitives::U256::ZERO,
+                    nonce: 0,
+                    code_hash,
+                    account_id: None,
+                    code: Some(Bytecode::new_raw(bytecode_raw.clone())),
+                },
+            )
+            .unwrap();
+        CodeStorage::add(&mut host, &bytecode_raw, Some(code_hash)).unwrap();
+
+        // Fund the TEZOSX_CALLER_ADDRESS so run_transaction doesn't fail
+        let caller_addr = revm_etherlink::precompiles::constants::TEZOSX_CALLER_ADDRESS;
+        let mut caller_account = StorageAccount::from_address(&caller_addr).unwrap();
+        caller_account
+            .set_info(
+                &mut host,
+                AccountInfo {
+                    balance: revm::primitives::U256::MAX,
+                    nonce: 0,
+                    code_hash: revm::primitives::B256::ZERO,
+                    account_id: None,
+                    code: None,
+                },
+            )
+            .unwrap();
+
+        let url = format!(
+            "http://ethereum/{}",
+            alloy_primitives::hex::encode(contract.0 .0)
+        );
+        let request = http::Request::builder()
+            .uri(&url)
+            .header(
+                tezosx_interfaces::X_TEZOS_SENDER,
+                format!("0x{}", alloy_primitives::hex::encode(caller_addr.0 .0)),
+            )
+            .header(tezosx_interfaces::X_TEZOS_AMOUNT, "0")
+            .header(tezosx_interfaces::X_TEZOS_GAS_LIMIT, u64::MAX.to_string())
+            .header(tezosx_interfaces::X_TEZOS_TIMESTAMP, "0")
+            .header(tezosx_interfaces::X_TEZOS_BLOCK_NUMBER, "0")
+            .body(vec![])
+            .unwrap();
+
+        let mut journal = TezosXJournal::default();
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+        assert_eq!(resp.status(), http::StatusCode::OK);
     }
 }

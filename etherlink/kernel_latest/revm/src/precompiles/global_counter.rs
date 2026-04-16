@@ -4,21 +4,24 @@
 // SPDX-License-Identifier: MIT
 
 use alloy_sol_types::{sol, SolInterface, SolValue};
+use evm_types::CustomPrecompileError;
 use revm::{
     context::ContextTr,
     interpreter::{CallInputs, Gas, InstructionResult, InterpreterResult},
     primitives::Bytes,
 };
 
+use tezos_smart_rollup_host::storage::StorageV1;
+use tezosx_interfaces::Registry;
+
 use crate::{
-    database::DatabasePrecompileStateChanges,
+    database::EtherlinkVMDB,
     journal::Journal,
     precompiles::{
         constants::{
             FA_BRIDGE_SOL_ADDR, GLOBAL_COUNTER_BASE_COST,
             GLOBAL_COUNTER_PRECOMPILE_ADDRESS, XTZ_BRIDGE_SOL_ADDR,
         },
-        error::CustomPrecompileError,
         guard::{guard, out_of_gas, revert},
     },
 };
@@ -29,14 +32,15 @@ sol! {
     }
 }
 
-pub(crate) fn global_counter_precompile<CTX, DB>(
+pub(crate) fn global_counter_precompile<'j, CTX, Host, R>(
     calldata: &[u8],
     context: &mut CTX,
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    DB: DatabasePrecompileStateChanges,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    Host: StorageV1 + 'j,
+    R: Registry + 'j,
+    CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
     guard(
         GLOBAL_COUNTER_PRECOMPILE_ADDRESS,

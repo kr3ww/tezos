@@ -37,6 +37,8 @@ type slot_header = {
   commitment : Cryptobox.Verifier.commitment;
 }
 
+type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
+
 module type T = sig
   module Proto : Registered_protocol.T
 
@@ -91,6 +93,12 @@ module type T = sig
     slot_index ->
     bool
 
+  val decode_baker_attestations :
+    dal_attestations ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    unfolded_lag_attestation list tzresult
+
   val is_protocol_attested :
     slot_availability ->
     number_of_slots:int ->
@@ -129,6 +137,9 @@ module type T = sig
     Tezos_rpc.Context.generic ->
     pkh:Signature.Public_key_hash.t ->
     bool tzresult Lwt.t
+
+  val is_migration_pending :
+    Tezos_rpc.Context.generic -> (bool * int32) tzresult Lwt.t
 
   (* Section of helpers for Skip lists *)
 

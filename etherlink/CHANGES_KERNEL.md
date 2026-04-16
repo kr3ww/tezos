@@ -2,7 +2,7 @@
 
 ## Version NEXT
 
-Its storage version is 48.
+Its storage version is 50.
 
 ### Features
 
@@ -21,9 +21,23 @@ Its storage version is 48.
 
 ### Bug fixes
 
+- Fix V50 migration aborting when the legacy sequencer paths are absent.
+  Both `/evm/sequencer` and `/evm/sequencer_upgrade` are optional: the
+  sequencer key is missing in proxy mode or after a governance removal, and
+  the sequencer upgrade is only present when a governance upgrade is pending.
+  The migration now tolerates missing paths using `allow_path_not_found`
+  instead of assuming presence. (!21178)
+
 ### Internal
 
+- Migrate the sequencer key and sequencer upgrade paths to the world state.
+  The sequencer key moves from `/evm/sequencer` to `/evm/world_state/sequencer`
+  and the sequencer upgrade from `/evm/sequencer_upgrade` to
+  `/evm/world_state/sequencer_upgrade`. Storage version bumped to V50.
+
 ### Tezos X Experimental Features
+
+- Produce Tezos blocks in Etherlink (!20737). Storage version is 49.
 
 ## Version 6 (Farfadet)
 

@@ -117,21 +117,8 @@ let remove_old_headers ctxt ~published_level =
   | None -> return ctxt
   | Some level -> Storage.Dal.Slot.Headers.remove ctxt level
 
-let get_number_of_shards ctxt ~shard_assignment_level delegate =
-  let delegate_to_shard_count =
-    Raw_context.Consensus.delegate_to_shard_count ctxt
-  in
-  match
-    Raw_level_repr.Map.find shard_assignment_level delegate_to_shard_count
-  with
-  | None -> 0
-  | Some map -> (
-      match Signature.Public_key_hash.Map.find delegate map with
-      | None -> 0
-      | Some n -> n)
-
 (** [merge_attestation_history ~attestation_lag ~threshold
-    ~number_of_shards ~get_attester_shards
+    ~number_of_shards ~get_shard_count_map
     current_block_accountability stored_history] merges the current block's
     accountability data into the stored history.
 
@@ -142,8 +129,9 @@ let get_number_of_shards ctxt ~shard_assignment_level delegate =
     - [stored_history]: Persistent data from PREVIOUS blocks. For each (level,
       slot), contains the attested shard counts (and their attesters) accumulated
       over all previous blocks in the current attestation window.
-    - [get_attester_shards]: Lookup function to get the number of shards
-      assigned to a given delegate.
+    - [get_shard_count_map]: Lookup function returning the delegate-to-shard-count
+      map for a given shard assignment level. The map is resolved once per
+      published level rather than once per delegate.
 
     Returns [(updated_history, newly_attested_by_level)] where:
     - [updated_history] is the merged history with the newly finalized level
@@ -152,8 +140,13 @@ let get_number_of_shards ctxt ~shard_assignment_level delegate =
       slot_indices for slots that crossed the attestation threshold during
       this merge *)
 let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
-    ~get_number_of_shards current_block_accountability stored_history =
+    ~get_shard_count_map current_block_accountability stored_history =
   let open Dal_attestations_repr.Accountability in
+  let number_of_shards_of_delegate shard_count_map delegate =
+    match Signature.Public_key_hash.Map.find delegate shard_count_map with
+    | None -> 0
+    | Some n -> n
+  in
   (* Merge a single slot's attestation data from the current block into the
      stored history for that slot.
 
@@ -162,8 +155,8 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
 
      We only add shards from attesters who haven't attested before (to avoid
      double-counting). For each new attester, we look up their shard count
-     using [get_attester_shards]. *)
-  let merge_slot ~shard_assignment_level slot_index
+     in [shard_count_map]. *)
+  let merge_slot ~shard_count_map slot_index
       {attesters = current_attesters; attested_shards_count = _}
       (level_history, newly_attested_slots) =
     let stored_status =
@@ -187,11 +180,11 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
       (* All current attesters already attested before; nothing to add *)
       (level_history, newly_attested_slots)
     else
-      (* Sum up shards from new attesters using the lookup function. *)
+      (* Sum up shards from new attesters using the pre-resolved map. *)
       let shards_to_add =
         Signature.Public_key_hash.Set.fold
           (fun attester acc ->
-            acc + get_number_of_shards ~shard_assignment_level attester)
+            acc + number_of_shards_of_delegate shard_count_map attester)
           new_attesters
           0
       in
@@ -228,9 +221,14 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
      - [current_slot_map]: attestation data from THIS block for this level
      - Returns updated history and newly attested slots map *)
   let merge_level published_level current_slot_map (history, newly_attested) =
-    (* shard_assignment_level = published_level + attestation_lag - 1 *)
-    let shard_assignment_level =
+    (* committee_level = published_level + attestation_lag - 1 *)
+    let committee_level =
       Raw_level_repr.add published_level (attestation_lag - 1)
+    in
+    let shard_count_map =
+      match get_shard_count_map ~committee_level with
+      | None -> Signature.Public_key_hash.Map.empty
+      | Some map -> map
     in
     let stored_level_history =
       match Raw_level_repr.Map.find published_level history with
@@ -239,7 +237,7 @@ let merge_attestation_history ~attestation_lag ~threshold ~number_of_shards
     in
     let merged_level_history, level_newly_attested_slots =
       Dal_slot_index_repr.Map.fold
-        (merge_slot ~shard_assignment_level)
+        (merge_slot ~shard_count_map)
         current_slot_map
         (stored_level_history, [])
     in
@@ -480,21 +478,16 @@ let record_participation ctxt ~finalized_level ~attestation_lag updated_history
               in
               (* Second, we do not increase the participation of all those that
                  did not attest, while having assigned shards. *)
-              let shard_assignment_level =
+              let committee_level =
                 (* same as [current_level - 1], but in this way we avoid a match *)
                 Raw_level_repr.add finalized_level (attestation_lag - 1)
               in
-              let committee_level_to_delegate_to_shard_count =
-                Raw_context.Consensus.delegate_to_shard_count ctxt
-              in
               match
-                Raw_level_repr.Map.find
-                  shard_assignment_level
-                  committee_level_to_delegate_to_shard_count
+                Raw_context.Consensus.shard_count_map ctxt ~committee_level
               with
               | None ->
                   (* unreachable by construction of
-                  [committee_level_to_delegate_to_shard_count] *)
+                  [delegate_to_shard_count] *)
                   assert false
               | Some delegate_to_shard_count ->
                   Signature.Public_key_hash.Map.fold
@@ -536,6 +529,148 @@ let record_participation ctxt ~finalized_level ~attestation_lag updated_history
         delegate_map
         ctxt
 
+(** Bitset-based storage utilities.
+
+    These functions support a more compact storage format where attestations
+    are represented as bitsets indexed by delegate position in the cycle's
+    stake distribution. *)
+
+(** [get_delegate_ordering ctxt ~committee_level] returns the ordered
+    list of delegates for the cycle containing [committee_level].
+
+    This ordering is derived from the stake distribution cached for that cycle
+    and is used as the basis for bitset indices. The ordering is stable for
+    all blocks within a cycle.
+
+    @param committee_level The level used to determine delegate shard
+           assignments, namely [published_level + attestation_lag - 1]
+    @return The context and an ordered list of delegate public key hashes *)
+let get_delegate_ordering ctxt ~committee_level =
+  let open Lwt_result_syntax in
+  (* Get the cycle for the shard assignment level *)
+  let cycle_eras = Raw_context.cycle_eras ctxt in
+  let cycle = Level_repr.cycle_from_raw ~cycle_eras committee_level in
+  (* Load the stake distribution for that cycle *)
+  let+ ctxt, distribution =
+    Selected_distribution_storage.get_selected_distribution ctxt cycle
+  in
+  (* Extract delegate public key hashes in order *)
+  let delegates = List.map fst distribution in
+  (ctxt, delegates)
+
+(** [ordered_delegates_for_levels ctxt ~committee_levels] retrieves the
+    ordered delegate list for each shard assignment level in
+    [committee_levels]. Returns a map from shard assignment level to the
+    corresponding ordered delegate list. *)
+let ordered_delegates_for_levels ctxt ~committee_levels =
+  let open Lwt_result_syntax in
+  List.fold_left_es
+    (fun (ctxt, map) level ->
+      let+ ctxt, ordered_delegates =
+        get_delegate_ordering ctxt ~committee_level:level
+      in
+      (ctxt, Raw_level_repr.Map.add level ordered_delegates map))
+    (ctxt, Raw_level_repr.Map.empty)
+    committee_levels
+
+(** [committee_level_of_published_levels ctxt published_levels] computes the
+    committee level for each published level in [published_levels], using
+    {!Dal_attestations_storage.committee_level_of} (which is protocol-change
+    aware). Returns a map from published level to committee level. *)
+let committee_level_of_published_levels ctxt published_levels =
+  let open Lwt_result_syntax in
+  List.fold_left_es
+    (fun (ctxt, map) published_level ->
+      let* committee_level =
+        Dal_attestations_storage.committee_level_of ctxt ~published_level
+      in
+      return (ctxt, Raw_level_repr.Map.add published_level committee_level map))
+    (ctxt, Raw_level_repr.Map.empty)
+    published_levels
+
+(** [unpack_history ctxt ~threshold ~number_of_shards stored_history]
+    converts a {!Dal_attestations_repr.Accountability.packed_history} into an
+    unpacked {!Dal_attestations_repr.Accountability.history} by resolving
+    bitsets back into attester sets and computing attestation statuses.
+
+    This involves:
+    - computing committee levels for each published level,
+    - fetching ordered delegates and shard counts for each committee level,
+    - delegating to {!Dal_attestations_repr.Accountability.unpack_history}. *)
+let unpack_history ctxt ~threshold ~number_of_shards
+    (stored_history : Dal_attestations_repr.Accountability.packed_history) :
+    (Raw_context.t * Dal_attestations_repr.Accountability.history) tzresult
+    Lwt.t =
+  let open Lwt_result_syntax in
+  let published_levels =
+    Dal_attestations_repr.Accountability.levels_of_packed_history stored_history
+  in
+  let* ctxt, committee_level_map =
+    committee_level_of_published_levels ctxt published_levels
+  in
+  let committee_levels =
+    Raw_level_repr.Map.fold
+      (fun _ level acc -> level :: acc)
+      committee_level_map
+      []
+  in
+  let+ ctxt, ordered_delegates_for_level =
+    ordered_delegates_for_levels ctxt ~committee_levels
+  in
+  let delegate_to_shard_count =
+    Raw_context.Consensus.delegate_to_shard_count ctxt
+  in
+  let ordered_delegates_for_level ~committee_level =
+    Raw_level_repr.Map.find committee_level ordered_delegates_for_level
+  in
+  let history =
+    Dal_attestations_repr.Accountability.unpack_history
+      ~delegate_to_shard_count
+      ~ordered_delegates_for_level
+      ~threshold
+      ~number_of_shards
+      ~committee_level_map
+      stored_history
+  in
+  (ctxt, history)
+
+(** [pack_history ctxt history] converts an unpacked
+    {!Dal_attestations_repr.Accountability.history} into a
+    {!Dal_attestations_repr.Accountability.packed_history} by encoding each
+    slot's attester set as a bitset.
+
+    This involves:
+    - computing committee levels for each published level,
+    - fetching ordered delegates for each committee level,
+    - delegating to {!Dal_attestations_repr.Accountability.pack_history}. *)
+let pack_history ctxt history =
+  let open Lwt_result_syntax in
+  let published_levels =
+    Raw_level_repr.Map.fold (fun level _ acc -> level :: acc) history []
+  in
+  let* ctxt, committee_level_map =
+    committee_level_of_published_levels ctxt published_levels
+  in
+  let committee_levels =
+    Raw_level_repr.Map.fold
+      (fun _ level acc -> level :: acc)
+      committee_level_map
+      []
+  in
+  let+ ctxt, ordered_delegates_for_level =
+    ordered_delegates_for_levels ctxt ~committee_levels
+  in
+  let ordered_delegates_for_level ~committee_level =
+    Raw_level_repr.Map.find committee_level ordered_delegates_for_level
+  in
+  let history =
+    Dal_attestations_repr.Accountability.pack_history
+      ~ordered_delegates_for_level
+      ~committee_level_map
+      history
+  in
+  (ctxt, history)
+
 (** [finalize_attestation_history ctxt] merges the current block's
     accountability with stored history, updates storage, and returns the newly
     attested slots as a bitset. *)
@@ -548,18 +683,19 @@ let finalize_attestation_history ctxt =
   let number_of_shards = dal.cryptobox_parameters.number_of_shards in
   let current_block_accountability = Raw_context.Dal.get_accountability ctxt in
   let* stored_history_opt = Storage.Dal.AttestationHistory.find ctxt in
-  let stored_history =
-    Option.value
-      ~default:Dal_attestations_repr.Accountability.empty_history
-      stored_history_opt
+  let* ctxt, stored_history =
+    match stored_history_opt with
+    | None -> return (ctxt, Dal_attestations_repr.Accountability.empty_history)
+    | Some stored_history ->
+        unpack_history ctxt ~threshold ~number_of_shards stored_history
   in
-  let get_number_of_shards = get_number_of_shards ctxt in
+  let get_shard_count_map = Raw_context.Consensus.shard_count_map ctxt in
   let updated_history, newly_attested =
     merge_attestation_history
       ~attestation_lag
       ~threshold
       ~number_of_shards
-      ~get_number_of_shards
+      ~get_shard_count_map
       current_block_accountability
       stored_history
   in
@@ -599,6 +735,7 @@ let finalize_attestation_history ctxt =
             Raw_level_repr.(published_level > threshold_level))
           updated_history
   in
+  let* ctxt, pruned_history = pack_history ctxt pruned_history in
   let*! ctxt = Storage.Dal.AttestationHistory.add ctxt pruned_history in
   let*! ctxt =
     match Raw_level_repr.sub current_level attestation_lag with
@@ -614,157 +751,8 @@ let finalize_attestation_history ctxt =
   in
   return (ctxt, attestation_bitset)
 
-(* TODO: https://gitlab.com/tezos/tezos/-/issues/8065
-   CODE TO BE REVERTED IN PROTOCOL V *)
-let finalize_and_migrate_attestation_history_for_U ctxt =
-  let open Lwt_result_syntax in
-  let Constants_parametric_repr.{dal; _} = Raw_context.constants ctxt in
-  let min_attestation_lag =
-    match List.hd dal.attestation_lags with None -> assert false | Some v -> v
-  in
-  let {Level_repr.level = current_level; _} = Raw_context.current_level ctxt in
-  (* We have that [current_level] is the successor of the protocol activation
-     (aka migration) level.
+let finalize_pending_slot_headers ctxt = finalize_attestation_history ctxt
 
-     This also means that for published level [current_level] we need to use the
-     [number_of_slots] parameter from the current protocol, while for previous
-     published levels we need to use the one from the previous protocol. *)
-  let* migration_level = Storage.Protocol_activation_level.get ctxt in
-  assert (Raw_level_repr.(succ migration_level = current_level)) ;
-  let* prev_dal_params = Dal_storage.parameters ctxt migration_level in
-  let prev_attestation_lag = prev_dal_params.attestation_lag in
-  assert (Compare.Int.(min_attestation_lag < prev_attestation_lag)) ;
-  assert (
-    Compare.Int.(
-      prev_attestation_lag
-      < (Raw_level_repr.to_int32 current_level |> Int32.to_int))) ;
-
-  (* Update the skip list as follows :
-
-     1. For all published levels between [current_level - prev_attestation_lag]
-     and [current_level - attestation_lag] (both inclusive), set the attestation
-     status of published slots to Unattested. These are levels that won't be
-     finalized by the normal path in subsequent blocks.
-
-     2. For all published levels between [current_level - prev_attestation_lag]
-     and [current_level] (both inclusive), set the attestation status of
-     non-published slots to Unpublished. *)
-  let threshold_level =
-    match Raw_level_repr.sub current_level dal.attestation_lag with
-    | None ->
-        (* we do not expect a migration in the first [attestation_lag] levels *)
-        assert false
-    | Some v -> v
-  in
-  let rec loop published_level (ctxt, slots_history, cache) =
-    if Raw_level_repr.(published_level > current_level) then
-      return (ctxt, slots_history, cache)
-    else
-      let* published_headers_opt = find_slot_headers ctxt published_level in
-      let published_headers = Option.value ~default:[] published_headers_opt in
-      let attestation_lag =
-        Dal_slot_repr.History.Dynamic
-          (Raw_level_repr.diff current_level published_level |> Int32.to_int)
-      in
-      let number_of_slots =
-        if Raw_level_repr.(published_level = current_level) then
-          dal.number_of_slots
-        else prev_dal_params.number_of_slots
-      in
-      let*? slots_history, cache =
-        if Raw_level_repr.(published_level <= threshold_level) then
-          (* set the status to unattested *)
-          let slot_headers_statuses =
-            List.map
-              (fun (slot, slot_publisher) ->
-                let status =
-                  Dal_attestations_repr.Accountability.
-                    {
-                      is_proto_attested = false;
-                      attested_shards = 0;
-                      total_shards = dal.cryptobox_parameters.number_of_shards;
-                      attesters = Signature.Public_key_hash.Set.empty;
-                    }
-                in
-                (slot, slot_publisher, status))
-              published_headers
-          in
-          let slots =
-            List.map
-              (fun (header, publisher, status) ->
-                (header, publisher, Some status))
-              slot_headers_statuses
-          in
-          Dal_slot_repr.History.update_skip_list
-            slots_history
-            cache
-            ~published_level
-            ~number_of_slots
-            ~attestation_lag
-            ~slots
-            ~fill_unpublished_gaps:true
-        else
-          (* For published slots that haven't reached the attestation
-             deadline, pass [status = None] to skip adding cells for them. *)
-          let slots =
-            List.map
-              (fun (header, publisher) -> (header, publisher, None))
-              published_headers
-          in
-          Dal_slot_repr.History.update_skip_list
-            slots_history
-            cache
-            ~published_level
-            ~number_of_slots
-            ~attestation_lag
-            ~slots
-            ~fill_unpublished_gaps:true
-      in
-      let*! ctxt = remove_old_headers ctxt ~published_level in
-      loop (Raw_level_repr.succ published_level) (ctxt, slots_history, cache)
-  in
-  let first_level =
-    match Raw_level_repr.sub current_level prev_attestation_lag with
-    | None -> assert false
-    | Some v -> v
-  in
-  let* slots_history = get_slot_headers_history ctxt in
-  (* We need to store cells for [prev_attestation_lag + 1] levels, since we
-     process levels from [current_level - prev_attestation_lag] to
-     [current_level] (inclusive). *)
-  let cache =
-    Dal_slot_repr.History.History_cache.empty
-      ~capacity:
-        (Int64.of_int
-           ((prev_attestation_lag * prev_dal_params.number_of_slots)
-           + dal.number_of_slots))
-  in
-  let* ctxt, slots_history, cache =
-    loop first_level (ctxt, slots_history, cache)
-  in
-  let*! ctxt = Storage.Dal.Slot.History.add ctxt slots_history in
-  let*! ctxt =
-    Dal_slot_repr.History.History_cache.(view cache |> Map.bindings)
-    |> Storage.Dal.Slot.LevelHistories.add ctxt
-  in
-  return (ctxt, Dal_attestations_repr.Slot_availability.empty)
-
-let finalize_pending_slot_headers ctxt =
-  let open Lwt_result_syntax in
-  let* sl_history_head = get_slot_headers_history ctxt in
-  let Dal_slot_repr.History.
-        {header_id = _; attestation_lag = last_attestation_lag} =
-    Dal_slot_repr.History.(content sl_history_head |> content_id)
-  in
-  let dynamic_lag =
-    match last_attestation_lag with
-    | Dal_slot_repr.History.Legacy -> false
-    | Dynamic _ -> true
-  in
-  let reset_dummy_genesis =
-    Dal_slot_repr.History.(equal sl_history_head genesis)
-  in
-  if dynamic_lag || reset_dummy_genesis then
-    (* Normal path: use new multi-lag attestation history. *)
-    finalize_attestation_history ctxt
-  else finalize_and_migrate_attestation_history_for_U ctxt
+module Internal_for_tests = struct
+  let get_delegate_ordering = get_delegate_ordering
+end

@@ -32,7 +32,6 @@ use tezos_ethereum::{
     tx_common::EthereumTransactionCommon,
 };
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_encoding::{
     inbox::{
@@ -177,8 +176,7 @@ pub type RollupType = MichelsonOr<
 pub trait Parsable {
     type Context;
 
-    fn parse_external<Host: Runtime>(
-        host: &mut Host,
+    fn parse_external(
         tag: &u8,
         input: &[u8],
         context: &mut Self::Context,
@@ -282,12 +280,7 @@ impl ProxyInput {
 impl Parsable for ProxyInput {
     type Context = ();
 
-    fn parse_external<Host: Runtime>(
-        _host: &mut Host,
-        tag: &u8,
-        input: &[u8],
-        _: &mut (),
-    ) -> InputResult<Self> {
+    fn parse_external(tag: &u8, input: &[u8], _: &mut ()) -> InputResult<Self> {
         // External transactions are only allowed in proxy mode
         match *tag {
             SIMPLE_TRANSACTION_TAG => Self::parse_simple_transaction(input),
@@ -430,8 +423,7 @@ impl SequencerInput {
         InputResult::Input(Input::ModeSpecific(Self::SequencerBlueprint(res)))
     }
 
-    pub fn parse_dal_slot_import_signal<Host: Runtime>(
-        host: &mut Host,
+    pub fn parse_dal_slot_import_signal(
         bytes: &[u8],
         context: &mut SequencerParsingContext,
     ) -> InputResult<Self> {
@@ -448,9 +440,7 @@ impl SequencerInput {
         // The kernel would then rely entirely on DalAttestedSlots internal
         // messages from the protocol.
         if context.legacy_dal_signals_disabled {
-            log!(
-                host,
-                Error,
+            log!(Error,
                 "Legacy DAL slot import signal ignored (disable_legacy_dal_signals is enabled)"
             );
             return InputResult::Unparsable;
@@ -640,8 +630,7 @@ mod delayed_chunked_transaction {
 impl Parsable for SequencerInput {
     type Context = SequencerParsingContext;
 
-    fn parse_external<Host: Runtime>(
-        host: &mut Host,
+    fn parse_external(
         tag: &u8,
         input: &[u8],
         context: &mut Self::Context,
@@ -652,7 +641,7 @@ impl Parsable for SequencerInput {
                 Self::parse_sequencer_blueprint_input(input, context)
             }
             DAL_SLOT_IMPORT_SIGNAL_TAG => {
-                Self::parse_dal_slot_import_signal(host, input, context)
+                Self::parse_dal_slot_import_signal(input, context)
             }
             _ => InputResult::Unparsable,
         }
@@ -674,7 +663,10 @@ impl Parsable for SequencerInput {
 
         let (tag, remaining) = parsable!(bytes.split_first());
 
-        if context.experimental_features.is_tezos_runtime_enabled() {
+        if context
+            .experimental_features
+            .is_tezos_runtime_enabled(context.next_blueprint_number)
+        {
             let (tx, tx_hash) = parsable!(match *tag {
                 delayed_chunked_transaction::NEW_CHUNK_TAG => {
                     delayed_chunked_transaction::parse_new_chunk(
@@ -769,8 +761,7 @@ impl<Mode: Parsable> InputResult<Mode> {
     ///
     // External message structure :
     // FRAMING_PROTOCOL_TARGETTED 21B / MESSAGE_TAG 1B / DATA
-    pub fn parse_external<Host: Runtime>(
-        host: &mut Host,
+    pub fn parse_external(
         input: &[u8],
         smart_rollup_address: &[u8],
         context: &mut Mode::Context,
@@ -789,7 +780,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         // External transactions are only allowed in proxy mode
         match *transaction_tag {
             FORCE_KERNEL_UPGRADE_TAG => Self::Input(Input::ForceKernelUpgrade),
-            _ => Mode::parse_external(host, transaction_tag, remaining, context),
+            _ => Mode::parse_external(transaction_tag, remaining, context),
         }
     }
 
@@ -801,8 +792,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         }
     }
 
-    fn parse_fa_deposit<Host: Runtime>(
-        host: &mut Host,
+    fn parse_fa_deposit(
         ticket: FA2_1Ticket,
         routing_info: MichelsonBytes,
         inbox_level: u32,
@@ -814,12 +804,11 @@ impl<Mode: Parsable> InputResult<Mode> {
         Mode::on_fa_deposit(context);
         match FaDeposit::try_parse(ticket, routing_info, inbox_level, inbox_msg_id) {
             Ok((fa_deposit, chain_id)) => {
-                log!(host, Debug, "Parsed from input: {}", fa_deposit.display());
+                log!(Debug, "Parsed from input: {}", fa_deposit.display());
                 InputResult::Input(Input::FaDeposit((fa_deposit, chain_id)))
             }
             Err(err) => {
                 log!(
-                    host,
                     Debug,
                     "FA deposit ignored because of parsing errors: {}",
                     err
@@ -829,8 +818,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         }
     }
 
-    fn parse_deposit<Host: Runtime>(
-        host: &mut Host,
+    fn parse_deposit(
         ticket: FA2_1Ticket,
         receiver: MichelsonBytes,
         inbox_level: u32,
@@ -842,24 +830,18 @@ impl<Mode: Parsable> InputResult<Mode> {
         Mode::on_deposit(context);
         match Deposit::try_parse(ticket, receiver, inbox_level, inbox_msg_id) {
             Ok((deposit, chain_id)) => {
-                log!(host, Info, "Parsed from input: {}", deposit.display());
+                log!(Info, "Parsed from input: {}", deposit.display());
                 Self::Input(Input::Deposit((deposit, chain_id)))
             }
             Err(err) => {
-                log!(
-                    host,
-                    Info,
-                    "Deposit ignored because of parsing errors: {}",
-                    err
-                );
+                log!(Info, "Deposit ignored because of parsing errors: {}", err);
                 Self::Unparsable
             }
         }
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn parse_internal_transfer<Host: Runtime>(
-        host: &mut Host,
+    fn parse_internal_transfer(
         transfer: Transfer<RollupType>,
         smart_rollup_address: &[u8],
         tezos_contracts: &TezosContracts,
@@ -870,7 +852,6 @@ impl<Mode: Parsable> InputResult<Mode> {
     ) -> Self {
         if transfer.destination.hash().as_ref() != smart_rollup_address {
             log!(
-                host,
                 Info,
                 "Deposit ignored because of different smart rollup address"
             );
@@ -886,7 +867,6 @@ impl<Mode: Parsable> InputResult<Mode> {
                         Contract::Originated(kt1) => {
                             if Some(kt1) == tezos_contracts.ticketer.as_ref() {
                                 Self::parse_deposit(
-                                    host,
                                     ticket,
                                     receiver,
                                     inbox_level,
@@ -895,7 +875,6 @@ impl<Mode: Parsable> InputResult<Mode> {
                                 )
                             } else if enable_fa_deposits {
                                 Self::parse_fa_deposit(
-                                    host,
                                     ticket,
                                     receiver,
                                     inbox_level,
@@ -904,7 +883,6 @@ impl<Mode: Parsable> InputResult<Mode> {
                                 )
                             } else {
                                 log!(
-                                    host,
                                     Info,
                                     "FA deposit ignored because the feature is disabled"
                                 );
@@ -912,11 +890,7 @@ impl<Mode: Parsable> InputResult<Mode> {
                             }
                         }
                         _ => {
-                            log!(
-                                host,
-                                Info,
-                                "Deposit ignored because of invalid ticketer"
-                            );
+                            log!(Info, "Deposit ignored because of invalid ticketer");
                             InputResult::Unparsable
                         }
                     }
@@ -945,8 +919,7 @@ impl<Mode: Parsable> InputResult<Mode> {
     }
 
     #[allow(clippy::too_many_arguments)]
-    fn parse_internal<Host: Runtime>(
-        host: &mut Host,
+    fn parse_internal(
         message: InternalInboxMessage<RollupType>,
         smart_rollup_address: &[u8],
         tezos_contracts: &TezosContracts,
@@ -960,7 +933,6 @@ impl<Mode: Parsable> InputResult<Mode> {
                 InputResult::Input(Input::Info(LevelWithInfo { level, info }))
             }
             InternalInboxMessage::Transfer(transfer) => Self::parse_internal_transfer(
-                host,
                 transfer,
                 smart_rollup_address,
                 tezos_contracts,
@@ -1009,9 +981,7 @@ impl<Mode: Parsable> InputResult<Mode> {
 
                 // Log summary
                 if rejected_publishers.is_empty() {
-                    log!(
-                        host,
-                        Debug,
+                    log!(Debug,
                         "For published level {}, accepted {}/{} DAL slots from {} publishers",
                         dal_attested.published_level,
                         slot_indices.len(),
@@ -1019,9 +989,7 @@ impl<Mode: Parsable> InputResult<Mode> {
                         dal_attested.slots_by_publisher.len()
                     );
                 } else {
-                    log!(
-                        host,
-                        Debug,
+                    log!(Debug,
                         "For published level {}, accepted {}/{} DAL slots; not whitelisted: {}",
                         dal_attested.published_level,
                         slot_indices.len(),
@@ -1041,8 +1009,7 @@ impl<Mode: Parsable> InputResult<Mode> {
         }
     }
 
-    pub fn parse<Host: Runtime>(
-        host: &mut Host,
+    pub fn parse(
         input: Message,
         smart_rollup_address: [u8; 20],
         tezos_contracts: &TezosContracts,
@@ -1058,10 +1025,9 @@ impl<Mode: Parsable> InputResult<Mode> {
         match InboxMessage::<RollupType>::parse(bytes) {
             Ok((_remaing, message)) => match message {
                 InboxMessage::External(message) => {
-                    Self::parse_external(host, message, &smart_rollup_address, context)
+                    Self::parse_external(message, &smart_rollup_address, context)
                 }
                 InboxMessage::Internal(message) => Self::parse_internal(
-                    host,
                     message,
                     &smart_rollup_address,
                     tezos_contracts,
@@ -1080,19 +1046,15 @@ impl<Mode: Parsable> InputResult<Mode> {
 pub mod tests {
     use super::*;
     use tezos_crypto_rs::hash::SecretKeyEd25519;
-    use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::input::Message;
 
     const ZERO_SMART_ROLLUP_ADDRESS: [u8; 20] = [0; 20];
 
     #[test]
     fn parse_unparsable_transaction() {
-        let mut host = MockKernelHost::default();
-
         let message = Message::new(0, 0, vec![1, 9, 32, 58, 59, 30]);
         assert_eq!(
             InputResult::<ProxyInput>::parse(
-                &mut host,
                 message,
                 ZERO_SMART_ROLLUP_ADDRESS,
                 &TezosContracts {

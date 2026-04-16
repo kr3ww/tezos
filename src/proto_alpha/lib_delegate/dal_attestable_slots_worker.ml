@@ -24,27 +24,6 @@ module Events = struct
       ~msg:"Consumed backfill stream for {delegate_id}"
       ("delegate_id", Delegate_id.encoding)
 
-  let no_attestable_slot_at_level =
-    declare_1
-      ~section
-      ~name:"no_attestable_slot_at_level"
-      ~level:Warning
-      ~msg:
-        "No attestable slots found for published level {published_level} in \
-         cache"
-      ("published_level", Data_encoding.int32)
-
-  let no_attestable_slot_at_level_for_delegate =
-    declare_2
-      ~section
-      ~name:"no_attestable_slot_at_level_for_delegate"
-      ~level:Warning
-      ~msg:
-        "No attestable slots found for published level {published_level} and \
-         {delegate_id} in cache"
-      ("published_level", Data_encoding.int32)
-      ("delegate_id", Delegate_id.encoding)
-
   let monitor_attestable_slots_failed =
     declare_2
       ~section
@@ -72,6 +51,17 @@ module Events = struct
       ~level:Error
       ~msg:"consume_streams ended with error {stacktrace}"
       ("stacktrace", Data_encoding.string)
+
+  let dal_worker_started =
+    declare_2
+      ~section
+      ~name:"dal_worker_started"
+      ~level:Info
+      ~msg:
+        "DAL worker started for automaton {automaton_name} with DAL endpoint \
+         {dal_endpoint}"
+      ("automaton_name", Data_encoding.string)
+      ("dal_endpoint", Data_encoding.string)
 end
 
 module DelegateSet = Set.Make (Delegate_id)
@@ -82,7 +72,9 @@ type stream_handle = {
   stopper : Tezos_rpc.Context.stopper;
 }
 
-type slots_by_delegate = bool array Delegate_id.Table.t
+type slot_attestation_status = Attestable | Trap | Unknown
+
+type slots_by_delegate = slot_attestation_status array Delegate_id.Table.t
 
 module Level_map =
   Aches.Vache.Map (Aches.Vache.FIFO_Precise) (Aches.Vache.Strong)
@@ -96,6 +88,7 @@ module Level_map =
 module LevelSet = Set.Make (Int32)
 
 type t = {
+  automaton_name : string;
   attestation_lag : int;
   attestation_lags : int list;
   number_of_slots : int;
@@ -128,7 +121,7 @@ let get_or_create_bit_array state ~published_level ~delegate_id =
   match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
   | Some slots_array -> slots_array
   | None ->
-      let slots_array = Array.make state.number_of_slots false in
+      let slots_array = Array.make state.number_of_slots Unknown in
       Delegate_id.Table.replace slots_by_delegate delegate_id slots_array ;
       slots_array
 
@@ -140,7 +133,7 @@ let update_slots_cache state ~delegate_id ~slot_id ~is_trap =
   let bitset =
     get_or_create_bit_array state ~published_level:slot_level ~delegate_id
   in
-  bitset.(slot_index) <- not is_trap
+  bitset.(slot_index) <- (if is_trap then Trap else Attestable)
 
 (** [update_committee_cache state ~delegate_id ~committee_level] records that
     the [~delegate_id] is NOT in the committee at the given [~committee_level]. *)
@@ -327,19 +320,10 @@ let get_dal_attestable_slots state ~delegate_id ~published_level =
     {verbosity = Notice}
       (Format.sprintf "published_level : %ld" published_level)] ;
   match Level_map.find_opt state.slots_cache published_level with
-  | None ->
-      let* () = Events.(emit no_attestable_slot_at_level published_level) in
-      return_none
+  | None -> return_none
   | Some slots_by_delegate -> (
       match Delegate_id.Table.find_opt slots_by_delegate delegate_id with
-      | None ->
-          let* () =
-            Events.(
-              emit
-                no_attestable_slot_at_level_for_delegate
-                (published_level, delegate_id))
-          in
-          return_none
+      | None -> return_none
       | Some slots -> return_some @@ Array.to_list slots)
 
 let is_not_in_committee state ~delegate_id ~committee_level =
@@ -347,8 +331,9 @@ let is_not_in_committee state ~delegate_id ~committee_level =
   | None -> false
   | Some level_set -> LevelSet.mem committee_level level_set
 
-let create ~attestation_lag ~attestation_lags ~number_of_slots =
+let create ~automaton_name ~attestation_lag ~attestation_lags ~number_of_slots =
   {
+    automaton_name;
     attestation_lag;
     attestation_lags;
     number_of_slots;
@@ -375,3 +360,8 @@ let shutdown_worker state =
   in
   List.iter (fun stopper -> stopper ()) stoppers ;
   return_unit
+
+let get_automaton_name state = state.automaton_name
+
+let emit_dal_worker_started automaton_name dal_endpoint =
+  Events.(emit dal_worker_started (automaton_name, dal_endpoint))

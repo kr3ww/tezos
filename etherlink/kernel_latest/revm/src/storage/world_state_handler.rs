@@ -9,23 +9,20 @@ use revm::{
     state::{AccountInfo, Bytecode},
 };
 use rlp::{Decodable, Encodable, Rlp};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::{
     path::{OwnedPath, RefPath},
     runtime::RuntimeError,
+    storage::StorageV1,
 };
 
+use evm_types::{custom, Error, FaDepositWithProxy};
+
 use crate::{
-    custom,
-    helpers::{
-        legacy::FaDepositWithProxy,
-        storage::{
-            concat, read_b256_be_default, read_u256_be_default, read_u256_le_default,
-            read_u64_le_default, write_u256_le,
-        },
+    helpers::storage::{
+        concat, read_b256_be_default, read_u256_be_default, read_u256_le_default,
+        read_u64_le_default, write_u256_le,
     },
     storage::code::CodeStorage,
-    Error,
 };
 
 /// Path where EVM accounts are stored.
@@ -44,12 +41,13 @@ pub const KT1_B58_SIZE: usize = 36;
 pub const SEQUENCER_KEY_CHANGE_PATH: RefPath =
     RefPath::assert_from(b"/evm/world_state/sequencer_key_change");
 
-/// Path where waiting governance sequencer upgrades are stored. (Must be read through `internal_store_read_all`)
+/// Path where waiting governance sequencer upgrades are stored.
 pub const GOVERNANCE_SEQUENCER_UPGRADE_PATH: RefPath =
-    RefPath::assert_from(b"/evm/sequencer_upgrade");
+    RefPath::assert_from(b"/evm/world_state/sequencer_upgrade");
 
-/// Path where the sequencer key is stored. (Must be read through `internal_store_read_all`)
-pub const SEQUENCER_KEY_PATH: RefPath = RefPath::assert_from(b"/evm/sequencer");
+/// Path where the sequencer key is stored.
+pub const SEQUENCER_KEY_PATH: RefPath =
+    RefPath::assert_from(b"/evm/world_state/sequencer");
 
 /// Path where an account nonce is stored. This should be prefixed with the path to
 /// where the account is stored for the world state or for the current transaction.
@@ -117,9 +115,8 @@ pub struct StorageAccount {
 
 // Used as a value for the durable storage, can't use REVM `AccountInfo`
 // because we need to implement `RlpEncodable` `RlpDecodable`
-// TODO: Remove pub when `evm_execution` doesn't use it anymore.
 #[derive(Copy, Clone, Default, Debug, PartialEq, Eq)]
-pub struct AccountInfoInternal {
+struct AccountInfoInternal {
     pub balance: U256,
     pub nonce: u64,
     pub code_hash: B256,
@@ -208,7 +205,7 @@ impl StorageAccount {
         Self { path }
     }
 
-    pub fn info(&self, host: &mut impl Runtime) -> Result<AccountInfo, Error> {
+    pub fn info(&self, host: &mut impl StorageV1) -> Result<AccountInfo, Error> {
         let path = concat(&self.path, &INFO_PATH)?;
         match host.store_read(&path, 0, AccountInfoInternal::RLP_SIZE) {
             Ok(bytes) => {
@@ -276,7 +273,7 @@ impl StorageAccount {
 
     pub fn info_without_migration(
         &self,
-        host: &impl Runtime,
+        host: &impl StorageV1,
     ) -> Result<Option<AccountInfo>, Error> {
         let path = concat(&self.path, &INFO_PATH)?;
         match host.store_read(&path, 0, AccountInfoInternal::RLP_SIZE) {
@@ -292,7 +289,7 @@ impl StorageAccount {
 
     pub fn set_info(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         mut new_infos: AccountInfo,
     ) -> Result<(), Error> {
         let path = concat(&self.path, &INFO_PATH)?;
@@ -311,7 +308,7 @@ impl StorageAccount {
 
     pub fn set_info_without_code(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         new_infos: AccountInfo,
     ) -> Result<(), Error> {
         let path = concat(&self.path, &INFO_PATH)?;
@@ -321,7 +318,7 @@ impl StorageAccount {
         Ok(())
     }
 
-    pub fn delete_info(&mut self, host: &mut impl Runtime) -> Result<(), Error> {
+    pub fn delete_info(&mut self, host: &mut impl StorageV1) -> Result<(), Error> {
         let path = concat(&self.path, &INFO_PATH)?;
         match host.store_delete(&path) {
             Ok(()) | Err(RuntimeError::PathNotFound) => (),
@@ -333,7 +330,7 @@ impl StorageAccount {
     // In the future we might want to optimize reading to not use `info`.
     pub fn add_balance(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         amount: U256,
     ) -> Result<(), Error> {
         let mut info = self.info(host)?;
@@ -347,7 +344,7 @@ impl StorageAccount {
     // In the future we might want to optimize reading to not use `info`.
     pub fn sub_balance(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         amount: U256,
     ) -> Result<(), Error> {
         let mut info = self.info(host)?;
@@ -364,14 +361,18 @@ impl StorageAccount {
         concat(&storage_path, &index_path)
     }
 
-    pub fn get_storage(&self, host: &impl Runtime, index: &U256) -> Result<U256, Error> {
+    pub fn get_storage(
+        &self,
+        host: &impl StorageV1,
+        index: &U256,
+    ) -> Result<U256, Error> {
         let path = self.storage_path(index)?;
         Ok(read_u256_be_default(host, &path, STORAGE_DEFAULT_VALUE)?)
     }
 
     pub fn set_storage(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         index: &U256,
         value: &U256,
     ) -> Result<(), Error> {
@@ -381,14 +382,17 @@ impl StorageAccount {
         Ok(host.store_write(&path, &value_bytes, 0)?)
     }
 
-    pub(crate) fn read_global_counter(&self, host: &impl Runtime) -> Result<U256, Error> {
+    pub(crate) fn read_global_counter(
+        &self,
+        host: &impl StorageV1,
+    ) -> Result<U256, Error> {
         let path = concat(&self.path, &GLOBAL_COUNTER_PATH)?;
         Ok(read_u256_le_default(host, &path, U256::ZERO)?)
     }
 
     pub(crate) fn write_global_counter(
         &self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         value: U256,
     ) -> Result<(), Error> {
         let path = concat(&self.path, &GLOBAL_COUNTER_PATH)?;
@@ -411,7 +415,7 @@ impl StorageAccount {
 
     pub fn read_ticket_balance(
         &self,
-        host: &impl Runtime,
+        host: &impl StorageV1,
         ticket_hash: &U256,
         owner: &Address,
     ) -> Result<U256, Error> {
@@ -421,7 +425,7 @@ impl StorageAccount {
 
     pub fn write_ticket_balance(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         ticket_hash: &U256,
         owner: &Address,
         amount: U256,
@@ -440,7 +444,7 @@ impl StorageAccount {
 
     pub(crate) fn write_deposit(
         &mut self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         deposit_id: &U256,
         deposit: &FaDepositWithProxy,
     ) -> Result<(), Error> {
@@ -450,7 +454,7 @@ impl StorageAccount {
 
     pub(crate) fn read_deposit_from_queue(
         &self,
-        host: &impl Runtime,
+        host: &impl StorageV1,
         deposit_id: &U256,
     ) -> Result<FaDepositWithProxy, Error> {
         let deposit_path = self.deposit_path(deposit_id)?;
@@ -460,7 +464,7 @@ impl StorageAccount {
 
     pub(crate) fn remove_deposit_from_queue(
         &self,
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         deposit_id: &U256,
     ) -> Result<(), Error> {
         let deposit_path = self.deposit_path(deposit_id)?;
@@ -482,22 +486,23 @@ mod test {
             XTZ_BRIDGE_SOL_CONTRACT,
         },
         storage::code::CodeStorage,
-        Error,
     };
+    use evm_types::Error;
 
     use revm::{
         primitives::{Bytes, FixedBytes, KECCAK_EMPTY},
         state::Bytecode,
     };
     use rlp::Encodable;
-    use tezos_evm_runtime::runtime::{MockKernelHost, Runtime};
+    use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_smart_rollup_host::storage::StorageV1;
 
     fn bytecode_from_static(bytes: &'static [u8]) -> Result<Bytecode, Error> {
         Ok(Bytecode::new_legacy(Bytes::from_static(bytes)))
     }
 
     fn check_account_code_info_fetching(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         code_voucher: Bytecode,
         code_hash_voucher: FixedBytes<32>,
     ) {

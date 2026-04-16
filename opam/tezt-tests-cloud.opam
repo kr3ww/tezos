@@ -18,8 +18,8 @@ depends: [
   "tezt-cloud"
   "tezt-etherlink"
   "octez-protocol-alpha-libs"
+  "octez-protocol-025-PsGXQmSv-libs"
   "octez-protocol-024-PtTALLiN-libs"
-  "octez-protocol-023-PtSeouLo-libs"
 ]
 build: [
   ["rm" "-rf" "vendors" "contrib"]

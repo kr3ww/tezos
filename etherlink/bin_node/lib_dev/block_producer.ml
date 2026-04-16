@@ -8,7 +8,6 @@
 type parameters = {
   signer : Signer.map;
   maximum_number_of_chunks : int;
-  tx_container : Services_backend_sig.ex_tx_container;
   sequencer_sunset_sec : int64;
   preconfirmation_stream_enabled : bool;
 }
@@ -71,7 +70,8 @@ module Types = struct
     | Validating_txs of {
         timestamp : Time.Protocol.t;
         rev_delayed_txs : Ethereum_types.hash list;
-        rev_validated_txs : (string * Ethereum_types.hash) list;
+        rev_validated_txs :
+          (Broadcast.common_transaction * Ethereum_types.hash) list;
         validation_state : Validation_types.validation_state;
       }
 
@@ -83,7 +83,6 @@ module Types = struct
   type state = {
     signer : Signer.map;
     maximum_number_of_chunks : int;
-    tx_container : Services_backend_sig.ex_tx_container;
     sequencer_sunset_sec : int64;
     mutable sunset : bool;
     mutable locked : bool;
@@ -362,9 +361,14 @@ let validate_tezlink_op ~maximum_cumulative_size
 let init_validation_state (head_info : Evm_context.head) =
   let open Lwt_result_syntax in
   let read = Evm_state.read head_info.evm_state in
+  let data_model =
+    if List.mem ~equal:( = ) Tezosx.Tezos head_info.tezosx_runtimes then
+      Tezlink_durable_storage.Rlp
+    else Tezlink_durable_storage.Path
+  in
   let michelson_config =
-    let get_counter = Tezlink_durable_storage.counter read in
-    let get_balance = Tezlink_durable_storage.balance_z read in
+    let get_counter = Tezlink_durable_storage.counter read ~data_model in
+    let get_balance = Tezlink_durable_storage.balance_z read ~data_model in
     Validation_types.{get_balance; get_counter}
   in
   let* minimum_base_fee_per_gas =
@@ -376,11 +380,11 @@ let init_validation_state (head_info : Evm_context.head) =
   in
   let* da_fee_per_byte = Etherlink_durable_storage.da_fee_per_byte read in
   (* TODO #8236 / L2-862
-     Using optional values for [minimum_base_fee_per_gas] and [base_fee_per_gas]
-     is a temporary work around. In the context of Tezlink, no EVM block
-     exists yet so reading these values from the block header raises
-     [Invalid_block_structure]. Once the kernel writes an initial EVM block for
-     all chain families, this fallback can be removed. *)
+   Using optional values for [minimum_base_fee_per_gas] and [base_fee_per_gas]
+   is a temporary work around. In the context of Tezlink, no EVM block
+   exists yet so reading these values from the block header raises
+   [Invalid_block_structure]. Once the kernel writes an initial EVM block for
+   all chain families, this fallback can be removed. *)
   let evm_config =
     Validation_types.
       {
@@ -435,23 +439,19 @@ let pop_valid_tx (head_info : Evm_context.head) ~maximum_cumulative_size =
     let l =
       List.map
         (fun (raw, tx) ->
-          let hash =
-            match tx with
-            | Tx_queue_types.Evm tx -> Transaction_object.hash tx
-            | Tx_queue_types.Michelson tx ->
-                Tezos_types.Operation.hash_operation tx
-          in
-          (raw, hash))
+          match tx with
+          | Tx_queue_types.Evm tx ->
+              (Broadcast.Evm raw, Transaction_object.hash tx)
+          | Tx_queue_types.Michelson tx ->
+              (Broadcast.Michelson raw, Tezos_types.Operation.hash_operation tx))
         l
     in
     return l
 
 (** Produces a block if we find at least one valid transaction in the
     transaction pool. *)
-let produce_block_if_needed (type f) ~signer ~timestamp ~delayed_hashes
-    ~transactions_and_objects
-    ~(tx_container : f Services_backend_sig.tx_container)
-    ~clear_pending_queue_after head_info =
+let produce_block_if_needed ~signer ~timestamp ~delayed_hashes
+    ~transactions_and_objects ~clear_pending_queue_after head_info =
   let open Lwt_result_syntax in
   let n = List.length transactions_and_objects + List.length delayed_hashes in
   if n > 0 then
@@ -463,13 +463,8 @@ let produce_block_if_needed (type f) ~signer ~timestamp ~delayed_hashes
         ~delayed_hashes
         head_info
     in
-    let (module Tx_container) =
-      Services_backend_sig.tx_container_module tx_container
-    in
     let* () =
-      Tx_container.confirm_transactions
-        ~clear_pending_queue_after
-        ~confirmed_txs
+      Tx_queue.confirm_transactions ~clear_pending_queue_after ~confirmed_txs
     in
     return (`Block_produced n)
   else return `No_block
@@ -564,11 +559,6 @@ let add_selected_delayed_txs (head_info : Evm_context.head)
 let add_validated_tx (head_info : Evm_context.head) ~wrapped_raw_tx ~tx_hash
     validation_state preconfirmation_state =
   let open Lwt_result_syntax in
-  let raw_tx =
-    match wrapped_raw_tx with
-    | Broadcast.Evm raw_tx -> raw_tx
-    | Broadcast.Michelson raw_tx -> raw_tx
-  in
   match preconfirmation_state with
   | Types.Potential_next_block_timestamp timestamp ->
       let* () =
@@ -583,7 +573,7 @@ let add_validated_tx (head_info : Evm_context.head) ~wrapped_raw_tx ~tx_hash
              timestamp;
              rev_delayed_txs = [];
              validation_state;
-             rev_validated_txs = [(raw_tx, tx_hash)];
+             rev_validated_txs = [(wrapped_raw_tx, tx_hash)];
            })
   | Selecting_delayed_txs {timestamp; rev_delayed_txs; current_size = _} ->
       let*! () = notify_common_tx ~wrapped_raw_tx ~tx_hash in
@@ -593,7 +583,7 @@ let add_validated_tx (head_info : Evm_context.head) ~wrapped_raw_tx ~tx_hash
              timestamp;
              rev_delayed_txs;
              validation_state;
-             rev_validated_txs = [(raw_tx, tx_hash)];
+             rev_validated_txs = [(wrapped_raw_tx, tx_hash)];
            })
   | Validating_txs
       {timestamp; rev_delayed_txs; rev_validated_txs; validation_state = _} ->
@@ -603,7 +593,7 @@ let add_validated_tx (head_info : Evm_context.head) ~wrapped_raw_tx ~tx_hash
            {
              timestamp;
              rev_delayed_txs;
-             rev_validated_txs = (raw_tx, tx_hash) :: rev_validated_txs;
+             rev_validated_txs = (wrapped_raw_tx, tx_hash) :: rev_validated_txs;
              validation_state;
            })
 
@@ -654,10 +644,6 @@ let choose_block_timestamp preconfirmation_state (force : force) =
 
 let produce_block (state : Types.state) ~force ~with_delayed_transactions =
   let open Lwt_result_syntax in
-  let (Ex_tx_container tx_container) = state.tx_container in
-  let (module Tx_container) =
-    Services_backend_sig.tx_container_module tx_container
-  in
   (* now and timestamp serve distinct but complementary purposes:
      - now: taken at the start of the request, used to predict the next timestamp
        and keep it aligned with real time.
@@ -752,7 +738,6 @@ let produce_block (state : Types.state) ~force ~with_delayed_transactions =
           ~timestamp
           ~transactions_and_objects
           ~delayed_hashes
-          ~tx_container
           ~clear_pending_queue_after:
             (not (preconfirmation_stream_enabled state))
           head_info
@@ -935,11 +920,11 @@ module Handlers = struct
         protect @@ fun () ->
         (* Refuse preconfirmations when locked, before the first
            created block, or when preconfirmations are explicitly disabled *)
-        if state.locked then tzfail Services_backend_sig.IC_disabled
+        if state.locked then tzfail Tx_queue_types.IC_disabled
         else
           match state.preconfirmation_state with
-          | Disabled -> tzfail Services_backend_sig.IC_disabled
-          | Awaiting_first_timestamp -> tzfail Services_backend_sig.IC_disabled
+          | Disabled -> tzfail Tx_queue_types.IC_disabled
+          | Awaiting_first_timestamp -> tzfail Tx_queue_types.IC_disabled
           | Enabled preconfirmation_state ->
               let* preconfirmation_state, selected_txns_hashes =
                 preconfirm_transactions
@@ -964,7 +949,6 @@ module Handlers = struct
       ({
          signer;
          maximum_number_of_chunks;
-         tx_container;
          sequencer_sunset_sec;
          preconfirmation_stream_enabled;
        } :
@@ -976,7 +960,6 @@ module Handlers = struct
           locked = false;
           signer;
           maximum_number_of_chunks;
-          tx_container;
           sequencer_sunset_sec;
           preconfirmation_state =
             (if preconfirmation_stream_enabled then Awaiting_first_timestamp
@@ -1026,8 +1009,8 @@ let () =
     ~title:"Instant_confirmation_is_disabled"
     ~description:"Instant confirmation is disabled, request can't be traited."
     Data_encoding.unit
-    (function Services_backend_sig.IC_disabled -> Some () | _ -> None)
-    (fun () -> Services_backend_sig.IC_disabled)
+    (function Tx_queue_types.IC_disabled -> Some () | _ -> None)
+    (fun () -> Tx_queue_types.IC_disabled)
 
 let worker =
   lazy

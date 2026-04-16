@@ -1,5 +1,5 @@
 {
-    "expected_env_version": 16,
+    "expected_env_version": 17,
     "hash": "ProtoALphaALphaALphaALphaALphaALphaALphaALphaDdp3zK",
     "modules": [
         "Misc",
@@ -58,7 +58,6 @@
 
         "Dal_slot_index_repr",
         "Dal_attestations_repr",
-        "Dal_attestation_repr",
         "Dal_slot_repr",
 
         "Michelson_v1_gas_costs_generated",
@@ -129,6 +128,7 @@
         "Carbonated_map_costs",
         "Carbonated_map",
         "Staking_parameters_repr",
+        "Clst_delegates_parameters_repr",
         "Misbehaviour_repr",
         "Denunciations_repr",
 
@@ -180,6 +180,7 @@
         "Fees_storage",
         "Adaptive_issuance_storage",
         "Delegate_staking_parameters",
+        "Clst_delegates_storage",
         "Shared_stake",
         "Delegate_consensus_key",
         "Delegate_storage",
@@ -196,6 +197,7 @@
         "Staking",
         "Clst_finalization",
         "Clst_redemption_requests_storage",
+        "Clst_stake_allocation",
         "Delegate_cycles",
 
         "Vote_storage",
@@ -220,8 +222,8 @@
         "Sc_rollup_stake_storage",
 
         "Dal_storage",
-        "Dal_slot_storage",
         "Dal_attestations_storage",
+        "Dal_slot_storage",
 
         "Sc_rollup_refutation_storage",
         "Zk_rollup_errors",
@@ -286,7 +288,7 @@
         "Clst_contract_storage",
         "Script_interpreter_defs",
         "Script_interpreter_errors",
-	"Clst_events",
+        "Clst_events",
         "Script_native",
         "Script_interpreter",
         "Sc_rollup_management_protocol",

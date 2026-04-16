@@ -317,6 +317,15 @@ open struct
       ~pp1:Error_monad.pp_print_trace
       ("error", Error_monad.trace_encoding)
 
+  let daemon_loop_unexpected_termination =
+    declare_0
+      ~section
+      ~prefix_name_with_section:true
+      ~name:"daemon_loop_unexpected_termination"
+      ~msg:"the daemon loop terminated unexpectedly with no error"
+      ~level:Warning
+      ()
+
   let failed_to_fetch_block =
     declare_4
       ~section
@@ -970,17 +979,15 @@ open struct
                expected_shards))
 
   let get_attestable_slots_future_level_warning =
-    declare_2
+    declare_1
       ~section
       ~prefix_name_with_section:true
       ~name:"get_attestable_slots_future_level_warning"
       ~msg:
-        "It looks like the DAL node is lagging (its current level is \
-         {current_level}, while the Layer1 node's level is \
-         {current_baker_level})."
+        "It looks like the DAL node is lagging ({levels_to_process} levels to \
+         process)."
       ~level:Warning
-      ("current_level", Data_encoding.int32)
-      ("current_baker_level", Data_encoding.int32)
+      ("levels_to_process", Data_encoding.int32)
 
   let warn_no_attestation =
     declare_2
@@ -1126,7 +1133,7 @@ open struct
       ~msg:
         "{delegate} cannot attest slot {slot_index} at published level \
          {published_level}: shard {shard_index} is a trap."
-      ~level:Notice
+      ~level:Info
       ("delegate", Signature.Public_key_hash.encoding)
       ("published_level", Data_encoding.int32)
       ("slot_index", Data_encoding.int31)
@@ -1348,6 +1355,63 @@ open struct
       ~msg:"Cryptobox registered starting at level {level}"
       ~level:Info
       ("level", Data_encoding.int32)
+
+  let skipped_protocol_without_dal_plugin =
+    declare_1
+      ~section
+      ~name:"skipped_protocol_without_dal_plugin"
+      ~msg:
+        "Skipping protocol activation at level {level}: no DAL plugin is \
+         available for this protocol"
+      ~level:Warning
+      ("level", Data_encoding.int32)
+
+  let cannot_export_snapshot_data =
+    declare_3
+      ~section
+      ~name:"cannot_export_snapshot_data"
+      ~msg:"cannot export {kind}{index} for level {level}"
+      ~level:Debug
+      ("level", Data_encoding.int32)
+      ("index", Data_encoding.int31)
+      ("kind", Data_encoding.string)
+      ~pp3:Format.pp_print_string
+
+  (* TODO: https://gitlab.com/tezos/tezos/-/issues/8064 *)
+  let publish_crosses_migration =
+    declare_3
+      ~section
+      ~name:"publish_crosses_migration"
+      ~msg:
+        "Cannot publish slot at level {published_level} as it would cross \
+         protocol T to U migration at level {migration_level} (attested at \
+         level {attested_level})"
+      ~level:Warning
+      ("published_level", Data_encoding.int32)
+      ("migration_level", Data_encoding.int32)
+      ("attested_level", Data_encoding.int32)
+
+  let snapshot_copying =
+    declare_2
+      ~section
+      ~name:"snapshot_copying"
+      ~msg:"snapshot copy {resource}: {step}"
+      ~level:Notice
+      ("resource", Data_encoding.string)
+      ("step", Data_encoding.string)
+
+  let snapshot_status =
+    declare_5
+      ~section
+      ~name:"snapshot_status"
+      ~msg:
+        "snapshot {status} ({kind}): {path} (levels {min_level} to {max_level})"
+      ~level:Notice
+      ("path", Data_encoding.string)
+      ("kind", Data_encoding.string)
+      ("status", Data_encoding.string)
+      ("min_level", Data_encoding.string)
+      ("max_level", Data_encoding.string)
 end
 
 (* DAL node event emission functions *)
@@ -1449,6 +1513,9 @@ let emit_no_protocol_constnts ~proto_hash ~level =
 let emit_unexpected_protocol_plugin () = emit unexpected_protocol_plugin ()
 
 let emit_daemon_error ~error = emit daemon_error error
+
+let emit_daemon_loop_unexpected_termination () =
+  emit daemon_loop_unexpected_termination ()
 
 let emit_failed_to_fetch_block ~type_ ~level ~last_notified ~error =
   emit failed_to_fetch_block (type_, level, last_notified, error)
@@ -1624,11 +1691,8 @@ let emit_get_attestable_slots_not_ok_warning ~attester ~published_level
     get_attestable_slots_not_ok_warning
     (attester, published_level, slots_indices, slot_indexes_with_details)
 
-let emit_get_attestable_slots_future_level_warning ~current_level
-    ~current_baker_level =
-  emit
-    get_attestable_slots_future_level_warning
-    (current_level, current_baker_level)
+let emit_get_attestable_slots_future_level_warning ~levels_to_process =
+  emit get_attestable_slots_future_level_warning levels_to_process
 
 let emit_warn_no_attestation ~attester ~attested_level =
   emit warn_no_attestation (attester, attested_level)
@@ -1734,3 +1798,22 @@ let emit_publication_failed ~block_level ~error =
   emit publication_failed (block_level, error)
 
 let emit_cryptobox_registered ~level = emit cryptobox_registered level
+
+let emit_skipped_protocol_without_dal_plugin ~level =
+  emit skipped_protocol_without_dal_plugin level
+
+let emit_cannot_export_snapshot_data ~level ~index ~kind =
+  emit cannot_export_snapshot_data (level, index, kind)
+
+let emit_snapshot_copying ~resource ~step =
+  emit snapshot_copying (resource, step)
+
+let emit_snapshot_status ~path ~kind ~status ~min_level ~max_level =
+  let fmt = function None -> "?" | Some l -> Int32.to_string l in
+  emit snapshot_status (path, kind, status, fmt min_level, fmt max_level)
+
+let emit_publish_crosses_migration ~published_level ~migration_level
+    ~attested_level =
+  emit
+    publish_crosses_migration
+    (published_level, migration_level, attested_level)

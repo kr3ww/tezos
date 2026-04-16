@@ -183,6 +183,19 @@ module PVMState : sig
   (** [maybe_readone mode state] returns a read-only version of [state] if
       [mode] is [Read_only]. *)
   val maybe_readonly : 'a Access_mode.t -> [`Read | `Write] value -> 'a value
+
+  (** Returns the cache preference for the context backend. *)
+  val cache_preference : _ index -> Context_sigs.cache_preference
+
+  (** [commit index state] commits the PVM [state] to disk and returns the
+      commit hash. This commits the raw PVM state tree, not a full context tree
+      with the [/pvm_state] subtree prefix. Used for on-disk caching of
+      refutation game states. *)
+  val commit : [`Read | `Write] index -> [`Read | `Write] value -> hash Lwt.t
+
+  (** [checkout index hash] restores a PVM state from the commit [hash].
+      Returns [None] if the commit is not found. *)
+  val checkout : _ index -> hash -> [`Read | `Write] value option Lwt.t
 end
 
 module Version : sig
@@ -224,8 +237,6 @@ module Wrapper : sig
 
     val of_node_context : 'a index -> ('a, repo) Context_sigs.index
 
-    val to_node_context : ('a, repo) Context_sigs.index -> 'a index
-
     (* TODO: TZX-69
        Here we erase access permissions on states because we don't track
        permissions at the backend level (in the protocol plugins). We may need
@@ -233,11 +244,6 @@ module Wrapper : sig
 
     (** WARNING: erase access permissions information. *)
     val of_node_pvmstate : _ pvmstate -> mut_state
-
-    (** WARNING: inject any access permissions information. *)
-    val to_node_pvmstate : mut_state -> Access_mode.rw pvmstate
-
-    val from_imm : state -> mut_state
 
     val to_imm : mut_state -> state
   end

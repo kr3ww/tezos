@@ -383,6 +383,13 @@ module Plugin = struct
     | Ok b -> b
     | Error _ -> false
 
+  let decode_baker_attestations attestation ~number_of_slots:_ ~number_of_lags:_
+      =
+    let open Result_syntax in
+    match Environment.Bitset.to_list attestation with
+    | [] -> return []
+    | slot_indices -> return [{Dal_plugin.lag_index = 0; slot_indices}]
+
   let is_protocol_attested slot_availability ~number_of_slots:_
       ~number_of_lags:_ ~lag_index:_ slot_index =
     match Environment.Bitset.mem slot_availability slot_index with
@@ -403,6 +410,22 @@ module Plugin = struct
       Plugin.Alpha_services.Delegate.deactivated cpctxt (`Main, `Head 0) pkh
     in
     return @@ match res with Ok _deactivated -> true | Error _ -> false
+
+  let is_migration_pending ctxt =
+    let open Lwt_result_syntax in
+    let cpctxt = new Protocol_client_context.wrap_rpc_context ctxt in
+    let+ {voting_period; position; remaining} =
+      Plugin.Voting_services.current_period cpctxt (`Main, `Head 0)
+    in
+    let period_end_level =
+      Int32.add voting_period.start_position (Int32.add position remaining)
+    in
+    let is_migration_pending =
+      match voting_period.kind with
+      | Adoption -> true
+      | Proposal | Exploration | Cooldown | Promotion -> false
+    in
+    (is_migration_pending, period_end_level)
 
   (* Section of helpers for Skip lists *)
 

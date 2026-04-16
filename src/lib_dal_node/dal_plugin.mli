@@ -46,6 +46,8 @@ type slot_header = {
   commitment : Cryptobox.Verifier.commitment;
 }
 
+type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
+
 module type T = sig
   module Proto : Registered_protocol.T
 
@@ -127,6 +129,15 @@ module type T = sig
     slot_index ->
     bool
 
+  (** [decode_baker_attestations attestation ~number_of_slots ~number_of_lags]
+      returns the content of the attestation as a list of
+      [{lag_index; slot_indices}]. *)
+  val decode_baker_attestations :
+    dal_attestations ->
+    number_of_slots:int ->
+    number_of_lags:int ->
+    unfolded_lag_attestation list tzresult
+
   (** [is_protocol_attested slot_availability ~number_of_slots ~number_of_lags
       ~lag_index slot_index] returns [true] if [slot_index] is one of the
       attested slots in [slot_availability] at the given [lag_index] and [false]
@@ -177,6 +188,12 @@ module type T = sig
     Tezos_rpc.Context.generic ->
     pkh:Signature.Public_key_hash.t ->
     bool tzresult Lwt.t
+
+  (** [is_migration_pending cctxt] queries the current voting period and returns
+      a tuple containing whether the migration is pending (we are in adoption) and
+      the level at which the current period ends. *)
+  val is_migration_pending :
+    Tezos_rpc.Context.generic -> (bool * int32) tzresult Lwt.t
 
   (* Section of helpers for Skip lists *)
 

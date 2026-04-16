@@ -44,6 +44,8 @@ let () =
     (function Failed_operation_forging -> Some () | _ -> None)
     (fun () -> Failed_operation_forging)
 
+module Mempool = Tezos_protocol_plugin_024_PtTALLiN.Mempool
+
 let check_chain =
   let open Result_syntax in
   function
@@ -126,6 +128,13 @@ struct
     let open Result_syntax in
     let open Tezlink_mock in
     let* predecessor = ethereum_to_tezos_block_hash block.parent_hash in
+    let round = Tezlink_imports.Imported_protocol.Round_repr.zero in
+    let fitness =
+      Tezlink_constants.fitness
+        ~level:block.level
+        ~predecessor_round:round
+        ~round
+    in
     return
       Block_header.
         {
@@ -179,40 +188,18 @@ struct
 
   let bootstrap_transfers_receipt chain_id backend =
     let open Lwt_result_syntax in
-    let* transfers =
-      Current_block_services.activate_bootstraps_with_transfers backend
-    in
-    let*? transfers =
-      List.fold_left
-        (fun acc (receipt, operation) ->
-          let open Result_syntax in
-          let* acc = acc in
-          let* receipt =
-            Tezos_types.convert_using_serialization
-              ~name:"operation_receipt"
-              ~src:Tezlink_imports.Imported_protocol.operation_receipt_encoding
-              ~dst:Block_services.Proto.operation_receipt_encoding
-              receipt
-          in
-          let* operation =
-            Tezos_types.convert_using_serialization
-              ~name:"operation_data"
-              ~src:Tezlink_imports.Imported_protocol.operation_data_encoding
-              ~dst:Block_services.Proto.operation_data_encoding
-              operation
-          in
-          let item =
-            Block_services.
-              {
-                chain_id;
-                hash = Operation_hash.zero;
-                shell = {branch = Tezos_crypto.Hashed.Block_hash.zero};
-                protocol_data = operation;
-                receipt = Receipt receipt;
-              }
-          in
-          Ok (item :: acc))
-        (Ok [])
+    let* transfers = Proto.activate_bootstraps_with_transfers backend in
+    let transfers =
+      List.map
+        (fun (receipt, operation) ->
+          Block_services.
+            {
+              chain_id;
+              hash = Operation_hash.zero;
+              shell = {branch = Tezos_crypto.Hashed.Block_hash.zero};
+              protocol_data = operation;
+              receipt = Receipt receipt;
+            })
         transfers
     in
     return transfers
@@ -263,10 +250,6 @@ end
 
 module Current_block_header =
   Make_block_header (Tezlink_imported_protocol) (Tezlink_imported_protocol)
-module Zero_block_header =
-  Make_block_header (Tezlink_zero_protocol) (Tezlink_genesis_protocol)
-module Genesis_block_header =
-  Make_block_header (Tezlink_genesis_protocol) (Tezlink_imported_protocol)
 
 (** [wrap conversion service_implementation] changes the output type
     of [service_implementation] using [conversion]. *)
@@ -330,13 +313,14 @@ let build_block_static_directory ~l2_chain_id
          Backend.get_script chain block contract)
   |> opt_register
        ~service:Tezos_services.list_entrypoints
-       ~impl:(fun ((((), chain), block), contract) {normalize_types} () ->
+       ~impl:(fun ((((), chain), block), contract) normalize_types () ->
          let*? chain = check_chain chain in
          let*? block = check_block block in
-         let* code = Backend.get_code chain block contract in
-         match code with
-         | None -> return_none
-         | Some code -> Tezlink_mock.list_entrypoints code normalize_types)
+         Backend.get_entrypoints
+           chain
+           block
+           contract
+           ~normalize_types:normalize_types.normalize_types)
   |> register
        ~service:Tezos_services.balance
        ~impl:(fun ((((), chain), block), contract) _ _ ->
@@ -461,7 +445,7 @@ let build_block_static_directory ~l2_chain_id
          let* result =
            Backend.simulate_operation
              ~chain_id
-             ~skip_signature:true
+             ~simulator_mode:Simulation
              operation
              hash
              block
@@ -476,7 +460,7 @@ let build_block_static_directory ~l2_chain_id
          let* result =
            Backend.simulate_operation
              ~chain_id
-             ~skip_signature:true
+             ~simulator_mode:Simulation
              operation
              (Tezlink_imports.Imported_context.Operation.hash_packed operation)
              block
@@ -502,7 +486,7 @@ let build_block_static_directory ~l2_chain_id
                let* result =
                  Backend.simulate_operation
                    ~chain_id
-                   ~skip_signature:false
+                   ~simulator_mode:Preapplication
                    operation
                    hash
                    block
@@ -536,7 +520,7 @@ let tezlink_protocol_of_protocol = function
   | L2_types.Tezos_block.Protocol.T024 ->
       (module Tezlink_TALLiN_protocol : Tezlink_protocol)
 
-let protocol_for_block_or_level block_result :
+let protocol_for_block_or_level ~allowing_mock block_result :
     (module Tezlink_protocol) * (module Tezlink_protocol) =
   let imported =
     ( (module Tezlink_imported_protocol : Tezlink_protocol),
@@ -545,10 +529,10 @@ let protocol_for_block_or_level block_result :
   match block_result with
   | Ok (block : L2_types.Tezos_block.t) -> (
       match block.level with
-      | 0l ->
+      | 0l when allowing_mock ->
           ( (module Tezlink_zero_protocol : Tezlink_protocol),
             (module Tezlink_genesis_protocol : Tezlink_protocol) )
-      | 1l ->
+      | 1l when allowing_mock ->
           ( (module Tezlink_genesis_protocol : Tezlink_protocol),
             tezlink_protocol_of_protocol block.next_protocol )
       | _ ->
@@ -574,11 +558,7 @@ let register_dynamic_block_services ~l2_chain_id
   let*! tezlink_block = retrieve_block (module Backend) chain block in
   let (module Proto : Tezlink_protocol), (module Next_proto : Tezlink_protocol)
       =
-    match block with
-    | `Head 0 ->
-        ( (module Tezlink_imported_protocol : Tezlink_protocol),
-          (module Tezlink_imported_protocol : Tezlink_protocol) )
-    | _ -> protocol_for_block_or_level tezlink_block
+    protocol_for_block_or_level ~allowing_mock:(block <> `Head 0) tezlink_block
   in
   let module Block_header = Make_block_header (Proto) (Next_proto) in
   let module S = Block_header.Block_services.S in
@@ -726,8 +706,9 @@ let register_dynamic_block_services ~l2_chain_id
   in
   Lwt.return dir
 
-let register_chain_services ~l2_chain_id
-    (module Backend : Tezlink_backend_sig.S) base_dir =
+let register_chain_services ~l2_chain_id ~get_da_fee_per_byte
+    ~get_michelson_base_fee_per_gas (module Backend : Tezlink_backend_sig.S)
+    base_dir =
   let dir =
     Tezos_rpc.Directory.empty
     |> register_with_conversion
@@ -743,6 +724,120 @@ let register_chain_services ~l2_chain_id
              ( true,
                Tezos_shell_services.Chain_validator_worker_state.Synchronised
                  {is_chain_stuck = false} ))
+    |> register
+         ~service:Tezos_services.block_list
+         ~impl:(fun chain list_arg () ->
+           let open Lwt_result_syntax in
+           let*? chain = check_chain chain in
+           let length = Option.value list_arg#length ~default:1 in
+
+           let block_fitness (block : L2_types.Tezos_block.t) =
+             let round = Tezlink_imports.Imported_protocol.Round_repr.zero in
+             Tezlink_constants.fitness
+               ~level:block.level
+               ~predecessor_round:round
+               ~round
+           in
+
+           let block_of_hash_opt hash =
+             let open Lwt_syntax in
+             let* res =
+               Backend.block
+                 chain
+                 (`Hash (tezos_to_ethereum_block_hash hash, 0l))
+             in
+             match res with
+             | Ok block -> return (Ok (Some block))
+             | Error _ -> return (Ok None)
+           in
+
+           let* requested_blocks =
+             match list_arg#heads with
+             | [] ->
+                 let* head = Backend.block chain (`Head 0l) in
+                 return [head]
+             | heads ->
+                 let* blocks = List.filter_map_es block_of_hash_opt heads in
+                 let blocks =
+                   match list_arg#min_date with
+                   | None -> blocks
+                   | Some min_date ->
+                       List.filter
+                         (fun (block : L2_types.Tezos_block.t) ->
+                           Time.Protocol.(min_date <= block.timestamp))
+                         blocks
+                 in
+                 let sorted_blocks =
+                   List.sort
+                     (fun b1 b2 ->
+                       ~-(Fitness.compare (block_fitness b1) (block_fitness b2)))
+                     blocks
+                 in
+                 return sorted_blocks
+           in
+
+           let rec predecessors ignored remaining
+               (block : L2_types.Tezos_block.t) acc =
+             if remaining <= 0 then return (List.rev acc)
+             else
+               let*? current_hash = ethereum_to_tezos_block_hash block.hash in
+               if block.parent_hash = L2_types.Tezos_block.genesis_parent_hash
+               then return (List.rev acc)
+               else if Block_hash.Set.mem current_hash ignored then
+                 return (List.rev acc)
+               else
+                 let* parent =
+                   Backend.block chain (`Hash (block.parent_hash, 0l))
+                 in
+                 let*? parent_hash = ethereum_to_tezos_block_hash parent.hash in
+                 predecessors ignored (remaining - 1) parent (parent_hash :: acc)
+           in
+
+           let* _, chains =
+             List.fold_left_es
+               (fun (ignored, acc) (head_block : L2_types.Tezos_block.t) ->
+                 let*? head_hash =
+                   ethereum_to_tezos_block_hash head_block.hash
+                 in
+                 let* chain =
+                   predecessors ignored (length - 1) head_block [head_hash]
+                 in
+                 let ignored =
+                   List.fold_left
+                     (fun acc hash -> Block_hash.Set.add hash acc)
+                     ignored
+                     chain
+                 in
+                 return (ignored, chain :: acc))
+               (Block_hash.Set.empty, [])
+               requested_blocks
+           in
+
+           return (List.rev chains))
+    |> register
+         ~service:Tezos_services.mempool_get_filter
+         ~impl:(fun chain query () ->
+           let open Lwt_result_syntax in
+           let*? _chain = check_chain chain in
+           let* (Tezos_types.Tez.Nanotez nanotez_per_byte) =
+             get_da_fee_per_byte ()
+           in
+           let* (Tezos_types.Tez.Nanotez nanotez_per_gas) =
+             get_michelson_base_fee_per_gas ()
+           in
+           let config =
+             Mempool.default_config
+             |> Mempool.with_minimal_nanotez_per_byte nanotez_per_byte
+             |> Mempool.with_minimal_nanotez_per_gas_unit nanotez_per_gas
+           in
+           let include_default_fields =
+             if query#include_default then `Always else `Never
+           in
+           return
+             (Data_encoding.Json.construct
+                ~include_default_fields
+                Mempool.config_encoding
+                config))
     |> Tezos_rpc.Directory.map (fun ((), chain) -> Lwt.return chain)
   in
   Tezos_rpc.Directory.merge
@@ -785,7 +880,8 @@ let register_monitor_heads (module Backend : Tezlink_backend_sig.S) dir =
       Tezos_rpc.Answer.return_stream {next; shutdown})
 
 (** Builds the root directory. *)
-let build_dir ~l2_chain_id ~add_operation backend =
+let build_dir ~l2_chain_id ~add_operation ~get_da_fee_per_byte
+    ~get_michelson_base_fee_per_gas backend =
   let (module Backend : Tezlink_backend_sig.S) = backend in
   let base_dir =
     Tezos_rpc.Directory.register_dynamic_directory
@@ -795,7 +891,11 @@ let build_dir ~l2_chain_id ~add_operation backend =
         register_dynamic_block_services ~l2_chain_id backend chain block)
   in
   base_dir
-  |> register_chain_services ~l2_chain_id backend
+  |> register_chain_services
+       ~l2_chain_id
+       ~get_da_fee_per_byte
+       ~get_michelson_base_fee_per_gas
+       backend
   |> register_with_conversion
        ~service:Tezos_services.bootstrapped
        ~impl:(fun () () () -> Backend.bootstrapped ())
@@ -822,8 +922,16 @@ let build_dir ~l2_chain_id ~add_operation backend =
 let tezlink_root = Tezos_rpc.Path.(open_root / "tezlink")
 
 (* module entrypoint *)
-let register_tezlink_services ~l2_chain_id ~add_operation backend =
-  let directory = build_dir ~l2_chain_id ~add_operation backend in
+let register_tezlink_services ~l2_chain_id ~add_operation ~get_da_fee_per_byte
+    ~get_michelson_base_fee_per_gas backend =
+  let directory =
+    build_dir
+      ~l2_chain_id
+      ~add_operation
+      ~get_da_fee_per_byte
+      ~get_michelson_base_fee_per_gas
+      backend
+  in
   let directory =
     Tezos_rpc.Directory.register_describe_directory_service
       directory

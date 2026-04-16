@@ -1,11 +1,12 @@
-// SPDX-FileCopyrightText: 2025 Functori <contact@functori.com>
-//
+// SPDX-FileCopyrightText: 2025-2026 Functori <contact@functori.com>
 // SPDX-License-Identifier: MIT
 
 use account_storage::Code;
 use account_storage::Manager;
 use account_storage::TezlinkAccount;
 use enshrined_contracts::get_enshrined_contract_entrypoint;
+use enshrined_contracts::CracError;
+use mir::ast::BinWriter;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
 use mir::context::TypecheckingCtx;
 use mir::{
@@ -18,22 +19,22 @@ use num_bigint::{BigInt, BigUint};
 use num_traits::ops::checked::CheckedMul;
 use num_traits::ops::checked::CheckedSub;
 use std::collections::{BTreeMap, HashMap};
+use std::vec::IntoIter;
 use tezos_crypto_rs::hash::OperationHash;
 use tezos_crypto_rs::{hash::ContractKt1Hash, PublicKeyWithHash};
 use tezos_data_encoding::types::Narith;
-use tezos_evm_logging::{log, Level::*, Verbosity};
-use tezos_evm_runtime::{
-    runtime::Runtime,
-    safe_storage::{safe_path, SafeStorage},
-};
+use tezos_evm_logging::{log, Level::*};
+use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
-    ManagerOperationContentConv, Operation, OriginationContent, Script,
+    ManagerOperationContentConv, ManagerOperationField as _, Operation,
+    OriginationContent, Script,
 };
 use tezos_tezlink::operation_result::{
-    produce_skipped_receipt, ApplyOperationError, ContentResult,
+    produce_skipped_receipt, ApplyOperationError, BacktrackedResult, ContentResult,
     InternalContentWithMetadata, InternalOperationSum, OperationWithMetadata, Originated,
     OriginationSuccess, TransferTarget,
 };
@@ -46,6 +47,7 @@ use tezos_tezlink::{
     },
 };
 use tezosx_interfaces::Registry;
+use tezosx_journal::TezosXJournal;
 
 use crate::account_storage::{TezosImplicitAccount, TezosOriginatedAccount};
 pub use crate::address::OriginationNonce;
@@ -53,26 +55,68 @@ use crate::context::Context;
 use crate::gas::Cost;
 pub use crate::gas::TezlinkOperationGas;
 use crate::mir_ctx::{
-    clear_temporary_big_maps, convert_big_map_diff, BlockCtx, Ctx, ExecCtx, HasHost,
-    OperationCtx, TcCtx,
+    clear_temporary_big_maps, convert_big_map_diff, BlockCtx, Ctx, ExecCtx,
+    HasContractAccount, HasHost, HasOperationGas, OperationCtx, TcCtx,
 };
+
+/// Result of applying a single operation within a batch.
+///
+/// Wraps the serializable [`OperationWithMetadata`] together with
+/// the amount of gas that was consumed during the execution of the operation.
+/// This struct is internal, it is never serialized nor deserialized.
+#[derive(Debug, PartialEq)]
+pub struct ProcessedOperation {
+    pub operation_with_metadata: OperationWithMetadata,
+    /// Total gas consumed by this operation (including internal operations),
+    /// in milligas.
+    ///
+    /// - For Applied/BackTracked/Failed: total gas consumed since the start
+    ///   of the operation, computed from the gas tracker's initial limit and
+    ///   remaining gas. This includes gas from all internal sub-operations.
+    ///   For BackTracked operations, this reflects gas actually burned during
+    ///   execution, even though the operation's effects were reverted (because
+    ///   a later operation in the batch failed).
+    /// - For Skipped: 0.
+    pub operation_consumed_milligas: u32,
+}
+
+impl ProcessedOperation {
+    /// Total milligas consumed across a batch of processed operations.
+    /// In practice, individual operation gas is bounded by
+    /// `hard_gas_limit_per_operation` (1_040_000 gas = 1_040_000_000 milligas),
+    /// so neither per-operation values nor batch totals will overflow `u64`.
+    pub fn total_consumed_milligas(ops: &[ProcessedOperation]) -> u64 {
+        ops.iter()
+            .map(|p| u64::from(p.operation_consumed_milligas))
+            .sum()
+    }
+
+    /// Extract the operation-with-metadata from each processed operation,
+    /// discarding the per-operation consumed milligas.
+    pub fn into_receipts(ops: Vec<Self>) -> Vec<OperationWithMetadata> {
+        ops.into_iter().map(|p| p.operation_with_metadata).collect()
+    }
+}
 
 extern crate alloc;
 pub mod account_storage;
 mod address;
 mod alias;
 pub mod context;
-mod enshrined_contracts;
+pub mod enshrined_contracts;
 mod gas;
 pub mod mir_ctx;
 mod validate;
 
-fn reveal<Host: Runtime, C: Context>(
+fn reveal<Host, C: Context>(
     tc_ctx: &mut TcCtx<'_, Host, C>,
     source_account: &C::ImplicitAccountType,
     public_key: &PublicKey,
-) -> Result<RevealSuccess, RevealError> {
-    log!(tc_ctx.host, Debug, "Applying a reveal operation");
+) -> Result<RevealSuccess, RevealError>
+where
+    Host: StorageV1,
+{
+    log!(Debug, "Applying a reveal operation");
     let manager = source_account
         .manager(tc_ctx.host)
         .map_err(|_| RevealError::UnretrievableManager)?;
@@ -98,10 +142,13 @@ fn reveal<Host: Runtime, C: Context>(
         .set_manager_public_key(tc_ctx.host, public_key)
         .map_err(|_| RevealError::FailedToWriteManager)?;
 
-    log!(tc_ctx.host, Debug, "Reveal operation succeed");
+    log!(Debug, "Reveal operation succeed");
 
     Ok(RevealSuccess {
-        consumed_milligas: tc_ctx.operation_gas.milligas_consumed_by_operation(),
+        consumed_milligas: tc_ctx
+            .operation_gas
+            .get_and_reset_milligas_consumed()
+            .map_err(|_| RevealError::OutOfGas)?,
     })
 }
 
@@ -113,12 +160,15 @@ fn contract_from_address(address: AddressHash) -> Result<Contract, TransferError
     }
 }
 
-fn transfer_tez<Host: Runtime>(
+fn transfer_tez<Host>(
     host: &mut Host,
     giver_account: &impl TezlinkAccount,
     amount: &Narith,
     receiver_account: &impl TezlinkAccount,
-) -> Result<TransferSuccess, TransferError> {
+) -> Result<TransferSuccess, TransferError>
+where
+    Host: StorageV1,
+{
     let balance_updates =
         compute_balance_updates(giver_account, receiver_account, amount)
             .map_err(|_| TransferError::FailedToComputeBalanceUpdate)?;
@@ -134,6 +184,7 @@ fn transfer_tez<Host: Runtime>(
         storage_size: 0_u64.into(),
         paid_storage_size_diff: 0_u64.into(),
         allocated_destination_contract: false,
+        address_registry_diff: vec![],
     })
 }
 
@@ -144,7 +195,7 @@ fn transfer_tez<Host: Runtime>(
 /// Assumption: this path is enabled from a foreign calling runtime,
 /// and the sender was already debited in that runtime.
 fn credit_destination_without_debiting_sender(
-    host: &mut impl Runtime,
+    host: &mut impl StorageV1,
     amount: &Narith,
     receiver_account: &impl TezlinkAccount,
 ) -> Result<TransferSuccess, TransferError> {
@@ -159,6 +210,7 @@ fn credit_destination_without_debiting_sender(
             storage_size: 0_u64.into(),
             paid_storage_size_diff: 0_u64.into(),
             allocated_destination_contract: false,
+            address_registry_diff: vec![],
         });
     }
     let receiver_balance = receiver_account
@@ -187,11 +239,12 @@ fn credit_destination_without_debiting_sender(
         storage_size: 0_u64.into(),
         paid_storage_size_diff: 0_u64.into(),
         allocated_destination_contract: false,
+        address_registry_diff: vec![],
     })
 }
 
 fn burn_tez(
-    host: &mut impl Runtime,
+    host: &mut impl StorageV1,
     account: &impl TezlinkAccount,
     amount: &num_bigint::BigUint,
 ) -> Result<Narith, TransferError> {
@@ -214,15 +267,21 @@ fn burn_tez(
     Ok(new_balance)
 }
 
-fn execute_internal_operations<'a, Host: Runtime, C: Context>(
+#[allow(clippy::too_many_arguments)]
+fn execute_internal_operations<'a, Host, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     internal_operations: impl Iterator<Item = OperationInfo<'a>>,
     sender_account: &C::OriginatedAccountType,
     parser: &'a Parser<'a>,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
-) -> Result<(), ApplyOperationError> {
+    nonce_counter: &mut u16,
+) -> Result<(), ApplyOperationError>
+where
+    Host: StorageV1,
+{
     let mut failed = None;
     for (index, OperationInfo { operation, counter }) in
         internal_operations.into_iter().enumerate()
@@ -232,15 +291,15 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
             .consume(Cost::manager_operation())
             .map_err(|_| TransferError::OutOfGas)?;
         log!(
-            tc_ctx.host,
             Debug,
             "Executing internal operation {operation:?} with counter {counter:?}"
         );
-        let nonce = counter
-            .try_into()
-            .map_err(|err: std::num::TryFromIntError| {
-                ApplyOperationError::InternalOperationNonceOverflow(err.to_string())
-            })?;
+        // Assign operation-local nonces; block-sequential nonces are
+        // assigned at block finalization by renumber_nonces().
+        let nonce = *nonce_counter;
+        *nonce_counter = nonce_counter.saturating_add(1);
+        let receipts_before = all_internal_receipts.len();
+        let crac_receipts_before = journal.michelson.pending_crac_receipts.len();
         let internal_receipt = match operation {
             mir::ast::Operation::TransferTokens(TransferTokens {
                 param,
@@ -275,6 +334,7 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
                         tc_ctx,
                         operation_ctx,
                         registry,
+                        journal,
                         sender_account,
                         &content.amount,
                         &content.destination,
@@ -283,20 +343,34 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
                         parser,
                         all_internal_receipts,
                         false,
+                        nonce_counter,
                     );
                     InternalOperationSum::Transfer(InternalContentWithMetadata {
                         content,
                         sender: sender_account.contract(),
                         nonce,
                         result: match receipt {
-                            Ok(success) => ContentResult::Applied(success.into()),
-                            Err(err) => {
+                            Ok(success) => {
+                                let sub_ops_succeeded = all_internal_receipts
+                                    .get(receipts_before..)
+                                    .and_then(|s| s.last())
+                                    .is_none_or(InternalOperationSum::is_applied);
+                                if sub_ops_succeeded {
+                                    ContentResult::Applied(success.into())
+                                } else {
+                                    failed = Some(index);
+                                    ContentResult::BackTracked(BacktrackedResult {
+                                        errors: None,
+                                        result: success.into(),
+                                    })
+                                }
+                            }
+                            Err(CracError::BlockAbort(msg)) => {
+                                return Err(ApplyOperationError::BlockAbort(msg));
+                            }
+                            Err(CracError::Operation(err)) => {
                                 failed = Some(index);
-                                log!(
-                                    tc_ctx.host,
-                                    Error,
-                                    "Internal transfer failed: {err:?}"
-                                );
+                                log!(Error, "Internal transfer failed: {err:?}");
                                 ContentResult::Failed(
                                     ApplyOperationError::from(err).into(),
                                 )
@@ -354,11 +428,7 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
                             Ok(success) => ContentResult::Applied(success),
                             Err(err) => {
                                 failed = Some(index);
-                                log!(
-                                    tc_ctx.host,
-                                    Error,
-                                    "Internal origination failed: {err:?}"
-                                );
+                                log!(Error, "Internal origination failed: {err:?}");
                                 ContentResult::Failed(
                                     ApplyOperationError::from(err).into(),
                                 )
@@ -386,21 +456,25 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
                 let payload = Some(
                     value
                         .into_micheline_optimized_legacy(&parser.arena)
-                        .encode(),
+                        .encode()
+                        .into(),
                 );
                 let ty = match arg_ty {
                     mir::ast::Or::Left(typ) => {
                         typ.into_micheline_optimized_legacy(&parser.arena).encode()
                     }
                     mir::ast::Or::Right(mic) => mic.encode(),
-                };
+                }
+                .into();
                 let result = if failed.is_some() {
                     ContentResult::Skipped
                 } else {
                     // Same semantics as OCaml:
                     // Gas.consumed ~since:ctxt_before_op ~until:ctxt
-                    let consumed_milligas =
-                        tc_ctx.operation_gas.milligas_consumed_by_operation();
+                    let consumed_milligas = tc_ctx
+                        .operation_gas
+                        .get_and_reset_milligas_consumed()
+                        .map_err(|_| TransferError::OutOfGas)?;
                     ContentResult::Applied(EventSuccess { consumed_milligas })
                 };
                 InternalOperationSum::Event(InternalContentWithMetadata {
@@ -411,23 +485,22 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
                 })
             }
         };
-        log!(
-            tc_ctx.host,
-            Debug,
-            "Internal operation executed successfully"
+        log!(Debug, "Internal operation executed successfully");
+        // Insert the parent receipt BEFORE its children so the flat
+        // list follows DFS order: parent op, then its sub-ops.
+        // `receipts_before` was captured before `transfer()` added the
+        // child receipts, so inserting at that index puts the parent
+        // receipt in the correct position.
+        all_internal_receipts.insert(receipts_before, internal_receipt);
+        // Drain any re-entrant CRAC ops that accumulated during this
+        // operation's execution (e.g. a gateway call that re-entered
+        // Michelson).  Placing the drain here — right after the gateway
+        // receipt — preserves execution order (RFC Example 8).
+        let reentrant_ops = crate::enshrined_contracts::drain_reentrant_crac_ops(
+            journal,
+            crac_receipts_before,
         );
-        all_internal_receipts.push(internal_receipt);
-    }
-    if let Some(index) = failed {
-        log!(
-            tc_ctx.host,
-            Debug,
-            "Internal operation execution failed at index {index}"
-        );
-        all_internal_receipts
-            .iter_mut()
-            .take(index)
-            .for_each(InternalOperationSum::transform_result_backtrack);
+        all_internal_receipts.extend(reentrant_ops);
     }
     Ok(())
 }
@@ -438,10 +511,11 @@ fn execute_internal_operations<'a, Host: Runtime, C: Context>(
 /// debiting the sender. This is used for cross-runtime calls (e.g. EVM gateway)
 /// where the sender's balance was already debited by the calling runtime.
 #[allow(clippy::too_many_arguments)]
-fn transfer<'a, Host: Runtime, C: Context>(
+fn transfer<'a, Host, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     sender_account: &impl TezlinkAccount,
     amount: &Narith,
     dest_contract: &Contract,
@@ -450,7 +524,11 @@ fn transfer<'a, Host: Runtime, C: Context>(
     parser: &'a Parser<'a>,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
     skip_sender_debit: bool,
-) -> Result<TransferSuccess, TransferError> {
+    nonce_counter: &mut u16,
+) -> Result<TransferSuccess, CracError>
+where
+    Host: StorageV1,
+{
     match dest_contract {
         Contract::Implicit(pkh) => {
             tc_ctx
@@ -459,11 +537,11 @@ fn transfer<'a, Host: Runtime, C: Context>(
                 .map_err(|_| TransferError::OutOfGas)?;
 
             if param != Micheline::from(()) || !entrypoint.is_default() {
-                return Err(TransferError::NonSmartContractExecutionCall);
+                return Err(TransferError::NonSmartContractExecutionCall.into());
             }
             // Transfers of 0 tez to an implicit contract are rejected.
             if amount.eq(&0_u64.into()) {
-                return Err(TransferError::EmptyImplicitTransfer);
+                return Err(TransferError::EmptyImplicitTransfer.into());
             };
 
             let dest_account = tc_ctx
@@ -489,7 +567,10 @@ fn transfer<'a, Host: Runtime, C: Context>(
                 // This incurs a cost, and TZKT expects balance updates in the operation receipt representing this cost.
                 // So, as long as we don't have balance updates to represent this cost, we keep this boolean false.
                 allocated_destination_contract: false,
-                consumed_milligas: tc_ctx.operation_gas.milligas_consumed_by_operation(),
+                consumed_milligas: tc_ctx
+                    .operation_gas
+                    .get_and_reset_milligas_consumed()
+                    .map_err(|_| TransferError::OutOfGas)?,
                 ..receipt
             })
         }
@@ -520,9 +601,10 @@ fn transfer<'a, Host: Runtime, C: Context>(
                 exec_ctx,
                 operation_ctx,
             };
-            let (internal_operations, new_storage) = execute_smart_contract(
-                code, storage, entrypoint, param, parser, &mut ctx, registry,
+            let exec_result = execute_smart_contract(
+                code, storage, entrypoint, param, parser, &mut ctx, registry, journal,
             )?;
+            let new_storage = exec_result.storage;
             dest_account
                 .set_storage(ctx.host(), &new_storage)
                 .map_err(|_| TransferError::FailedToUpdateContractStorage)?;
@@ -530,25 +612,46 @@ fn transfer<'a, Host: Runtime, C: Context>(
             // In L1, the receipt of an operation only shows its own gas
             // consumption, i.e. it does not include that of its internal
             // operations.
-            let consumed_milligas =
-                ctx.tc_ctx.operation_gas.milligas_consumed_by_operation();
+            let consumed_milligas = ctx
+                .tc_ctx
+                .operation_gas
+                .get_and_reset_milligas_consumed()
+                .map_err(|_| TransferError::OutOfGas)?;
             let lazy_storage_diff =
                 convert_big_map_diff(std::mem::take(&mut ctx.tc_ctx.big_map_diff));
-            execute_internal_operations(
+            match execute_internal_operations(
                 ctx.tc_ctx,
                 ctx.operation_ctx,
                 registry,
-                internal_operations,
+                journal,
+                exec_result.internal_operations,
                 &dest_account,
                 parser,
                 all_internal_receipts,
-            )
-            .map_err(|err| {
-                TransferError::FailedToExecuteInternalOperation(err.to_string())
-            })?;
-            log!(ctx.host(), Debug, "Transfer operation succeeded");
+                nonce_counter,
+            ) {
+                Ok(()) => {}
+                Err(ApplyOperationError::BlockAbort(msg)) => {
+                    return Err(CracError::BlockAbort(msg))
+                }
+                Err(other) => {
+                    return Err(CracError::Operation(
+                        TransferError::FailedToExecuteInternalOperation(
+                            other.to_string(),
+                        ),
+                    ))
+                }
+            }
+            // Append any pre-built internal operations (e.g. from
+            // enshrined gateway contracts).
+            all_internal_receipts.extend(exec_result.prebuilt_receipts);
+            log!(Debug, "Transfer operation succeeded");
             Ok(TransferSuccess {
-                storage: Some(new_storage),
+                storage: if new_storage.is_empty() {
+                    None
+                } else {
+                    Some(new_storage.into())
+                },
                 lazy_storage_diff,
                 consumed_milligas,
                 ..receipt
@@ -581,8 +684,8 @@ fn get_originated_contract_entrypoint(
     Some(entrypoints)
 }
 
-fn get_contract_entrypoint<C: Context>(
-    host: &impl Runtime,
+pub fn get_contract_entrypoint<C: Context>(
+    host: &impl StorageV1,
     context: &C,
     address: &AddressHash,
 ) -> Option<HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
@@ -597,29 +700,34 @@ fn get_contract_entrypoint<C: Context>(
 
 // Handles manager transfer operations.
 #[allow(clippy::too_many_arguments)]
-fn transfer_external<'a, Host: Runtime, C: Context>(
+fn transfer_external<'a, Host, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     amount: &Narith,
     dest: &Contract,
     parameters: &Parameters,
     all_internal_receipts: &mut Vec<InternalOperationSum>,
     parser: &'a Parser<'a>,
-) -> Result<TransferTarget, TransferError> {
-    log!(
-        tc_ctx.host,
-        Debug,
+    nonce_counter: &mut u16,
+) -> Result<TransferTarget, CracError>
+where
+    Host: StorageV1,
+{
+    log!(Debug,
         "Applying an external transfer operation from {} to {dest:?} of {amount:?} mutez with parameters {parameters:?}",
         operation_ctx.source.contract()
     );
     let entrypoint = &parameters.entrypoint;
-    let value = Micheline::decode_raw(&parser.arena, &parameters.value)?;
+    let value = Micheline::decode_raw(&parser.arena, &parameters.value)
+        .map_err(|e| CracError::Operation(TransferError::from(e)))?;
 
     transfer(
         tc_ctx,
         operation_ctx,
         registry,
+        journal,
         operation_ctx.source,
         amount,
         dest,
@@ -628,8 +736,45 @@ fn transfer_external<'a, Host: Runtime, C: Context>(
         parser,
         all_internal_receipts,
         false, // external operations always debit the sender
+        nonce_counter,
     )
     .map(Into::into)
+}
+
+fn gw<E: ToString>(e: E) -> TransferError {
+    TransferError::GatewayError(e.to_string())
+}
+
+/// Result of a cross-runtime transfer, carrying both the transfer
+/// outcome and any internal operation receipts produced during
+/// Michelson execution (e.g. sub-transfers, originations, events).
+pub struct CrossRuntimeTransferResult {
+    pub target: TransferTarget,
+    pub internal_receipts: Vec<InternalOperationSum>,
+}
+
+/// Error from [`cross_runtime_transfer`], carrying both the transfer
+/// error and any partial internal operation receipts that were
+/// collected before the failure (RFC Example 4: backtracked / failed /
+/// skipped statuses).
+pub struct CracTransferError {
+    pub error: CracError,
+    pub internal_receipts: Vec<InternalOperationSum>,
+}
+
+impl From<CracError> for CracTransferError {
+    fn from(error: CracError) -> Self {
+        Self {
+            error,
+            internal_receipts: vec![],
+        }
+    }
+}
+
+impl From<TransferError> for CracTransferError {
+    fn from(error: TransferError) -> Self {
+        Self::from(CracError::Operation(error))
+    }
 }
 
 /// Execute a cross-runtime transfer with automatic rollback on failure.
@@ -640,34 +785,37 @@ fn transfer_external<'a, Host: Runtime, C: Context>(
 /// (e.g. Michelson `FAILWITH`).
 // TODO: L2-888 replace the low level revert mechanism by more general one
 #[allow(clippy::too_many_arguments)]
-pub fn cross_runtime_transfer<'a, Host: Runtime, C: Context>(
+pub fn cross_runtime_transfer<'a, Host, C: Context>(
     tc_ctx: &mut TcCtx<'a, Host, C>,
     operation_ctx: &mut OperationCtx<'a, C::ImplicitAccountType>,
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     sender: &impl TezlinkAccount,
     amount: &Narith,
     dest: &Contract,
     parameters: &Parameters,
     parser: &'a Parser<'a>,
-) -> Result<TransferTarget, TransferError> {
+    nonce_counter: &mut u16,
+) -> Result<CrossRuntimeTransferResult, CracTransferError>
+where
+    Host: StorageV1,
+{
     let entrypoint = &parameters.entrypoint;
-    let value = Micheline::decode_raw(&parser.arena, &parameters.value)?;
+    let value = Micheline::decode_raw(&parser.arena, &parameters.value)
+        .map_err(|e| CracTransferError::from(TransferError::from(e)))?;
 
     let world_state = tc_ctx.context.path();
-    let tmp_path = safe_path(&world_state)
-        .map_err(|e| TransferError::GatewayError(format!("safe_path: {e:?}")))?;
-
-    // start: snapshot the world state
-    tc_ctx
-        .host
-        .store_copy(&world_state, &tmp_path)
-        .map_err(|e| TransferError::GatewayError(format!("start: {e:?}")))?;
+    let checkpoint_index = journal
+        .michelson
+        .checkpoint(tc_ctx.host, &world_state)
+        .map_err(|e| CracTransferError::from(gw(e)))?;
 
     let mut internal_receipts = Vec::new();
     match transfer(
         tc_ctx,
         operation_ctx,
         registry,
+        journal,
         sender,
         amount,
         dest,
@@ -676,23 +824,68 @@ pub fn cross_runtime_transfer<'a, Host: Runtime, C: Context>(
         parser,
         &mut internal_receipts,
         true, // skip_sender_debit: the calling runtime already debited the sender
+        nonce_counter,
     ) {
         Ok(success) => {
-            // promote: discard the snapshot, keep changes
-            let _ = tc_ctx.host.store_delete(&tmp_path);
-            Ok(success.into())
+            // transfer() returns Ok even when internal operations FAILWITH,
+            // because execute_internal_operations records failures only in
+            // receipts. We must inspect the receipts to detect this case,
+            // matching the pattern used by produce_operation_result in the
+            // normal Tezos operation path.
+            let all_internal_succeeded = internal_receipts
+                .last()
+                .is_none_or(InternalOperationSum::is_applied);
+            if all_internal_succeeded {
+                // promote: discard the snapshot, keep changes
+                journal
+                    .michelson
+                    .checkpoint_commit(tc_ctx.host, checkpoint_index)
+                    .map_err(|e| CracTransferError::from(gw(e)))?;
+                Ok(CrossRuntimeTransferResult {
+                    target: success.into(),
+                    internal_receipts,
+                })
+            } else {
+                // revert: restore the snapshot
+                journal
+                    .michelson
+                    .checkpoint_revert(tc_ctx.host, &world_state, checkpoint_index)
+                    .map_err(|e| CracTransferError::from(gw(e)))?;
+                internal_receipts
+                    .iter_mut()
+                    .for_each(InternalOperationSum::transform_result_backtrack);
+                // Return the internal receipts so the failed CRAC
+                // receipt can include backtracked/failed/skipped ops
+                // (RFC Example 4).
+                Err(CracTransferError {
+                    error: CracError::Operation(
+                        TransferError::FailedToExecuteInternalOperation(
+                            "internal operation failed during cross-runtime call".into(),
+                        ),
+                    ),
+                    internal_receipts,
+                })
+            }
         }
         Err(e) => {
-            // revert: restore the snapshot
-            let _ = tc_ctx.host.store_move(&tmp_path, &world_state);
-            Err(e)
+            journal
+                .michelson
+                .checkpoint_revert(tc_ctx.host, &world_state, checkpoint_index)
+                .map_err(|e| CracTransferError::from(gw(e)))?;
+            internal_receipts
+                .iter_mut()
+                .for_each(InternalOperationSum::transform_result_backtrack);
+            Err(CracTransferError {
+                error: e,
+                internal_receipts,
+            })
         }
     }
 }
 
 /// This function typechecks both fields of a &Script: the code and the storage.
 /// It returns the typechecked storage.
-fn typecheck_code_and_storage<'a, Host: Runtime, C: Context>(
+fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
     ctx: &mut TcCtx<'a, Host, C>,
     parser: &'a Parser<'a>,
     script: &Script,
@@ -714,7 +907,7 @@ fn typecheck_code_and_storage<'a, Host: Runtime, C: Context>(
         .map_err(|e| OriginationError::MirTypecheckingError(format!("Storage : {e}")))
 }
 
-fn handle_storage_with_big_maps<'a, Host: Runtime, C: Context>(
+fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
     ctx: &mut TcCtx<'a, Host, C>,
     mut storage: TypedValue<'a>,
 ) -> Result<(Vec<u8>, Option<LazyStorageDiffList>), OriginationError> {
@@ -740,7 +933,7 @@ const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
 
 /// Originate a contract deployed by the public key hash given in parameter. For now
 /// the origination is not correctly implemented.
-fn originate_contract<'a, Host: Runtime, C: Context>(
+fn originate_contract<'a, Host, C: Context>(
     ctx: &mut TcCtx<'a, Host, C>,
     contract: ContractKt1Hash,
     source_account: &C::ImplicitAccountType,
@@ -748,7 +941,10 @@ fn originate_contract<'a, Host: Runtime, C: Context>(
     initial_balance: &Narith,
     script_code: &[u8],
     script_storage: TypedValue<'a>,
-) -> Result<OriginationSuccess, OriginationError> {
+) -> Result<OriginationSuccess, OriginationError>
+where
+    Host: StorageV1,
+{
     // If the origination is internal the big map are handled by the first transfer
     // The big_maps vector will be filled only if the origination is "external"
 
@@ -810,7 +1006,10 @@ fn originate_contract<'a, Host: Runtime, C: Context>(
     let dummy_origination_sucess = OriginationSuccess {
         balance_updates,
         originated_contracts: vec![Originated { contract }],
-        consumed_milligas: ctx.operation_gas.milligas_consumed_by_operation(),
+        consumed_milligas: ctx
+            .operation_gas
+            .get_and_reset_milligas_consumed()
+            .map_err(|_| OriginationError::OutOfGas)?,
         // TODO https://linear.app/tezos/issue/L2-325/fix-storage-size-and-paid-diff-at-origination
         // These are probably not the right values for storage_size and
         // paid_storage_size_diff, but having something different than 0
@@ -877,12 +1076,15 @@ fn compute_storage_balance_updates(
 }
 
 /// Applies balance changes by updating both source and destination accounts.
-fn apply_balance_changes(
-    host: &mut impl Runtime,
+fn apply_balance_changes<Host>(
+    host: &mut Host,
     giver_account: &impl TezlinkAccount,
     receiver_account: &impl TezlinkAccount,
     amount: &num_bigint::BigUint,
-) -> Result<(), TransferError> {
+) -> Result<(), TransferError>
+where
+    Host: StorageV1,
+{
     let giver_balance = giver_account
         .balance(host)
         .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
@@ -908,9 +1110,7 @@ fn apply_balance_changes(
         .set_balance(host, &new_receiver_balance)
         .map_err(|_| TransferError::FailedToUpdateDestinationBalance)?;
 
-    log!(
-        host,
-        Debug,
+    log!(Debug,
         "Transfer: OK - the new balance of the giver is {new_giver_balance:?} and the new balance of the receiver is {new_receiver_balance:?}"
     );
 
@@ -963,66 +1163,112 @@ fn execute_smart_contract_originated<'a>(
 /// without the overhead of dynamic dispatch (`Box<dyn Iterator>`). The `Box` solution
 /// was tried, but it involved propagating lifetimes in other modules far and wide.
 ///
-/// - `Active(I)`: Wraps the complex iterator chain produced by the logic.
-/// - `Empty`: Represents a no-op state without requiring a heap allocation.
+/// - `Active(I)`: Wraps the complex iterator chain produced by originated contracts.
+/// - `Enshrined(IntoIter)`: Holds a vec of operations returned by enshrined contracts.
+///
+/// The lifetime `'a` is the MIR arena lifetime (see `Parser<'a>` and `TypedValue<'a>`).
 ///
 /// The change is very local, as the enum doesn't need to be propagated to the
 /// rest of the code, it's hidden behind an opaque type.
-enum InternalOperationIterator<I> {
+enum InternalOperationIterator<'a, I> {
     Active(I),
-    Empty,
+    Enshrined(IntoIter<OperationInfo<'a>>),
 }
 
-impl<'a, I> Iterator for InternalOperationIterator<I>
+impl<'a, I> Iterator for InternalOperationIterator<'a, I>
 where
     I: Iterator<Item = OperationInfo<'a>>,
 {
-    type Item = I::Item;
+    type Item = OperationInfo<'a>;
 
     fn next(&mut self) -> Option<Self::Item> {
         match self {
             Self::Active(iter) => iter.next(),
-            Self::Empty => None,
+            Self::Enshrined(iter) => iter.next(),
         }
     }
 }
 
-fn execute_smart_contract<'a, Host: Runtime>(
+/// Result of executing a smart contract: an iterator of MIR internal
+/// operations, the new storage, and any pre-built receipt-level internal
+/// operations (e.g. CRAC events from enshrined contracts).
+struct ExecutionResult<'a, I: Iterator<Item = OperationInfo<'a>>> {
+    internal_operations: InternalOperationIterator<'a, I>,
+    storage: Vec<u8>,
+    prebuilt_receipts: Vec<InternalOperationSum>,
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_smart_contract<'a, Host>(
     code: account_storage::Code,
     storage: Vec<u8>,
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
-    ctx: &mut (impl CtxTrait<'a> + HasHost<Host>),
+    ctx: &mut (impl CtxTrait<'a> + HasHost<Host> + HasContractAccount + HasOperationGas),
     registry: &impl Registry,
-) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
+    journal: &mut TezosXJournal,
+) -> Result<ExecutionResult<'a, impl Iterator<Item = OperationInfo<'a>>>, CracError>
+where
+    Host: StorageV1,
+{
     match code {
         Code::Code(code) => {
             // Parse and typecheck the contract
             let (iter, storage) = execute_smart_contract_originated(
                 code, storage, entrypoint, value, parser, ctx,
             )?;
-            Ok((InternalOperationIterator::Active(iter), storage))
+            Ok(ExecutionResult {
+                internal_operations: InternalOperationIterator::Active(iter),
+                storage,
+                prebuilt_receipts: vec![],
+            })
         }
         Code::Enshrined(contract) => {
-            // TODO POC
-            enshrined_contracts::execute_enshrined_contract(
-                contract, entrypoint, value, ctx, registry,
+            let ops = enshrined_contracts::execute_enshrined_contract(
+                contract, entrypoint, value, ctx, registry, journal,
             )?;
-            Ok((InternalOperationIterator::<_>::Empty, vec![]))
+            Ok(ExecutionResult {
+                internal_operations: InternalOperationIterator::Enshrined(
+                    ops.into_iter(),
+                ),
+                storage: vec![],
+                prebuilt_receipts: vec![],
+            })
         }
     }
 }
 
-pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
+pub fn get_required_da_fees(
+    operation: &Operation,
+    da_fee_per_byte_mutez: u64,
+) -> anyhow::Result<u64> {
+    let op_raw_size = operation
+        .to_bytes()
+        .map(|bytes| bytes.len())
+        .map_err(|_| anyhow::anyhow!("Cannot map operation to its raw size"))?;
+    // TODO: See: L2-939.
+    // It is needed for the fees to be updated but without
+    // a proper gas system 'à-la-Ethereum' we can't use for `FeeUpdates`
+    // for now.
+    Ok(da_fee_per_byte_mutez.saturating_mul(op_raw_size as u64))
+}
+
+#[allow(clippy::too_many_arguments)]
+pub fn validate_and_apply_operation<Host, C: Context>(
     host: &mut Host,
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     context: &C,
     hash: OperationHash,
     operation: Operation,
     block_ctx: &BlockCtx,
     skip_signature_check: bool,
-) -> Result<Vec<OperationWithMetadata>, OperationError> {
+    required_fees: Option<u64>,
+) -> Result<Vec<ProcessedOperation>, OperationError>
+where
+    Host: StorageV1,
+{
     let mut safe_host = SafeStorage {
         host,
         world_states: vec![context.path()],
@@ -1030,45 +1276,47 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
 
     safe_host.start()?;
 
-    log!(safe_host, Debug, "Verifying that the batch is valid");
+    log!(Debug, "Verifying that the batch is valid");
 
     let validation_info = match validate::execute_validation(
         &mut safe_host,
         context,
         operation,
         skip_signature_check,
+        required_fees,
     ) {
         Ok(validation_info) => validation_info,
         Err(validity_err) => {
-            log!(
-                safe_host,
-                Debug,
-                "Reverting the changes because the batch is invalid."
-            );
+            log!(Debug, "Reverting the changes because the batch is invalid.");
             safe_host.revert()?;
             return Err(OperationError::Validation(validity_err));
         }
     };
 
-    log!(safe_host, Debug, "Batch is valid!");
+    log!(Debug, "Batch is valid!");
 
     safe_host.promote()?;
     safe_host.promote_trace()?;
     safe_host.start()?;
 
+    // Each operation uses 0-based nonces; block-sequential nonces are
+    // assigned at block finalization by renumber_nonces().
+    let mut nonce_counter: u16 = 0;
     let mut origination_nonce = OriginationNonce::initial(hash);
-    let (receipts, applied) = apply_batch(
+    let (processed_ops, applied) = apply_batch(
         &mut safe_host,
         registry,
+        journal,
         context,
         &mut origination_nonce,
         validation_info,
         block_ctx,
-    );
+        &mut nonce_counter,
+    )
+    .map_err(OperationError::BlockAbort)?;
 
     if applied {
         log!(
-            safe_host,
             Debug,
             "Committing the changes because the batch was successfully applied."
         );
@@ -1076,67 +1324,140 @@ pub fn validate_and_apply_operation<Host: Runtime, C: Context>(
         safe_host.promote_trace()?;
     } else {
         log!(
-            safe_host,
             Debug,
             "Reverting the changes because some operation failed."
         );
-        log!(safe_host, Debug, "Receipts: {receipts:#?}");
+        log!(Debug, "Processed operations: {processed_ops:#?}");
         safe_host.revert()?;
+        // Clear the in-memory EVM journal: safe_host.revert() only rolls
+        // back Tezos durable storage but cannot affect the in-memory REVM
+        // JournalInner. Without this, commit_evm_journal_from_external()
+        // would persist EVM state changes from a backtracked operation.
+        journal.evm.clear();
     }
 
-    Ok(receipts)
+    Ok(processed_ops)
 }
 
-fn apply_batch<Host: Runtime, C: Context>(
+/// Credit the source with a fee refund and record balance updates in the receipt.
+///
+/// Returns Ok(()) with no effect when `fee_refund == 0`.
+pub fn apply_fee_refund<Host, C>(
+    host: &mut Host,
+    context: &C,
+    processed_operations: &mut [ProcessedOperation],
+    fee_refund: u64,
+) -> Result<(), anyhow::Error>
+where
+    Host: StorageV1,
+    C: Context,
+{
+    if fee_refund == 0 {
+        return Ok(());
+    }
+
+    // Validate conversions before any storage mutation.
+    let source_delta: i64 = i64::try_from(fee_refund)?;
+    let block_fees_delta: i64 = -source_delta;
+
+    // Safe: validate_and_apply_operation rejects empty batches (ValidityError::EmptyBatch).
+    let first_op = processed_operations
+        .first_mut()
+        .ok_or_else(|| anyhow::anyhow!("Fee refund: empty processed_operations"))?;
+
+    let source_pkh = first_op.operation_with_metadata.content.source()?.clone();
+
+    // Credit source account with the refund.
+    let source_account = context.implicit_from_public_key_hash(&source_pkh)?;
+    source_account.add_balance(host, fee_refund)?;
+
+    log!(
+        Debug,
+        "Fee refund: {} mutez credited to {}",
+        fee_refund,
+        source_pkh
+    );
+
+    // Record balance updates in the receipt (same ordering as
+    // compute_fees_balance_updates: Account first, BlockFees second).
+    let contract = Contract::Implicit(source_pkh);
+    let receipt = &mut first_op.operation_with_metadata.receipt;
+    receipt.push_balance_update(BalanceUpdate {
+        balance: Balance::Account(contract),
+        changes: source_delta,
+        update_origin: UpdateOrigin::BlockApplication,
+    });
+    receipt.push_balance_update(BalanceUpdate {
+        balance: Balance::BlockFees,
+        changes: block_fees_delta,
+        update_origin: UpdateOrigin::BlockApplication,
+    });
+
+    Ok(())
+}
+
+#[allow(clippy::too_many_arguments)]
+fn apply_batch<Host, C: Context>(
     host: &mut Host,
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     context: &C,
     origination_nonce: &mut OriginationNonce,
     validation_info: validate::ValidatedBatch<C::ImplicitAccountType>,
     block_ctx: &BlockCtx,
-) -> (Vec<OperationWithMetadata>, bool) {
+    nonce_counter: &mut u16,
+) -> Result<(Vec<ProcessedOperation>, bool), String>
+where
+    Host: StorageV1,
+{
     let validate::ValidatedBatch {
         source_account,
         validated_operations,
     } = validation_info;
     let mut first_failure: Option<usize> = None;
-    let mut receipts = Vec::with_capacity(validated_operations.len());
+    let mut processed_ops = Vec::with_capacity(validated_operations.len());
     let mut next_temporary_id = BigMapId { value: (-1).into() };
     for (index, validated_operation) in validated_operations.into_iter().enumerate() {
         log!(
-            host,
             Debug,
             "Applying operation #{index} in the batch with counter {:?}.",
             validated_operation.content.counter
         );
-        let receipt = if first_failure.is_some() {
+        let processed = if first_failure.is_some() {
             log!(
-                host,
                 Debug,
                 "Skipping this operation because we already failed on {first_failure:?}."
             );
-            produce_skipped_receipt(
-                validated_operation.content,
-                validated_operation.balance_updates,
-            )
+            ProcessedOperation {
+                operation_with_metadata: produce_skipped_receipt(
+                    validated_operation.content,
+                    validated_operation.balance_updates,
+                ),
+                // Skipped operations were not executed, so consumed no gas.
+                operation_consumed_milligas: 0,
+            }
         } else {
             apply_operation(
                 host,
                 registry,
+                journal,
                 context,
                 origination_nonce,
                 &source_account,
                 validated_operation,
                 &mut next_temporary_id,
                 block_ctx,
-            )
+                nonce_counter,
+            )?
         };
 
-        if first_failure.is_none() && !receipt.receipt.is_applied() {
+        if first_failure.is_none()
+            && !processed.operation_with_metadata.receipt.is_applied()
+        {
             first_failure = Some(index);
         }
 
-        receipts.push(receipt);
+        processed_ops.push(processed);
     }
 
     // Clear all the temporaries big_map after the application of the batch
@@ -1144,33 +1465,50 @@ fn apply_batch<Host: Runtime, C: Context>(
 
     if let Err(lazy_storage_err) = cleared {
         log!(
-            host,
             Error,
             "Cleaning the temporary big_map in the storage failed: {lazy_storage_err}"
         )
     }
 
     if let Some(failure_idx) = first_failure {
-        receipts[..failure_idx].iter_mut().for_each(|receipt| {
-            OperationResultSum::transform_result_backtrack(&mut receipt.receipt)
-        });
-        return (receipts, false);
+        processed_ops[..failure_idx]
+            .iter_mut()
+            .for_each(|processed| {
+                OperationResultSum::transform_result_backtrack(
+                    &mut processed.operation_with_metadata.receipt,
+                )
+            });
+        return Ok((processed_ops, false));
     }
 
-    (receipts, true)
+    Ok((processed_ops, true))
+}
+
+fn log_on_operation_failure<T, E: std::fmt::Debug>(
+    operation_name: &str,
+    result: &Result<T, E>,
+) {
+    if let Err(err) = result {
+        log!(Error, "{operation_name} failed because of: {err:?}");
+    }
 }
 
 #[allow(clippy::too_many_arguments)]
-fn apply_operation<Host: Runtime, C: Context>(
+fn apply_operation<Host, C: Context>(
     host: &mut Host,
     registry: &impl Registry,
+    journal: &mut TezosXJournal,
     context: &C,
     origination_nonce: &mut OriginationNonce,
     source_account: &C::ImplicitAccountType,
     validated_operation: validate::ValidatedOperation,
     next_temporary_id: &mut BigMapId,
     block_ctx: &BlockCtx,
-) -> OperationWithMetadata {
+    nonce_counter: &mut u16,
+) -> Result<ProcessedOperation, String>
+where
+    Host: StorageV1,
+{
     let mut internal_operations_receipts = Vec::new();
     let mut gas = validated_operation.gas;
     let mut tc_ctx = TcCtx {
@@ -1181,23 +1519,16 @@ fn apply_operation<Host: Runtime, C: Context>(
         next_temporary_id,
     };
     let parser = Parser::new();
-    match &validated_operation.content.operation {
+    let mut counter = 0u128;
+    let receipt = match &validated_operation.content.operation {
         OperationContent::Reveal(RevealContent { pk, .. }) => {
             let reveal_result = reveal(&mut tc_ctx, source_account, pk);
-
-            if reveal_result.is_err() {
-                log!(host, Error, "Reveal failed because of: {reveal_result:?}");
-            }
-
-            let manager_result = produce_operation_result(
+            log_on_operation_failure("Reveal", &reveal_result);
+            OperationResultSum::Reveal(produce_operation_result(
                 validated_operation.balance_updates,
                 reveal_result.map_err(Into::into),
                 internal_operations_receipts,
-            );
-            OperationWithMetadata {
-                content: validated_operation.content.into_manager_operation_content(),
-                receipt: OperationResultSum::Reveal(manager_result),
-            }
+            ))
         }
         OperationContent::Transfer(TransferContent {
             amount,
@@ -1206,7 +1537,7 @@ fn apply_operation<Host: Runtime, C: Context>(
         }) => {
             let mut operation_ctx = OperationCtx {
                 source: source_account,
-                counter: &mut 0u128,
+                counter: &mut counter,
                 origination_nonce,
                 level: block_ctx.level,
                 now: block_ctx.now,
@@ -1216,30 +1547,33 @@ fn apply_operation<Host: Runtime, C: Context>(
                 &mut tc_ctx,
                 &mut operation_ctx,
                 registry,
+                journal,
                 amount,
                 destination,
                 parameters,
                 &mut internal_operations_receipts,
                 &parser,
+                nonce_counter,
             );
-
-            if transfer_result.is_err() {
-                log!(
-                    host,
-                    Error,
-                    "Transfer failed because of: {transfer_result:?}"
-                );
-            }
-
-            let manager_result = produce_operation_result(
+            let transfer_result = match transfer_result {
+                Ok(v) => Ok(v),
+                Err(CracError::BlockAbort(msg)) => {
+                    log!(
+                        Error,
+                        "Block abort was triggered by a Michelson transfer: {msg}"
+                    );
+                    return Err(msg);
+                }
+                Err(CracError::Operation(e)) => {
+                    log!(Error, "Transfer failed because of: {e:?}");
+                    Err(e)
+                }
+            };
+            OperationResultSum::Transfer(produce_operation_result(
                 validated_operation.balance_updates,
                 transfer_result.map_err(Into::into),
                 internal_operations_receipts,
-            );
-            OperationWithMetadata {
-                content: validated_operation.content.into_manager_operation_content(),
-                receipt: OperationResultSum::Transfer(manager_result),
-            }
+            ))
         }
         OperationContent::Origination(OriginationContent {
             ref balance,
@@ -1261,89 +1595,75 @@ fn apply_operation<Host: Runtime, C: Context>(
                 ),
                 Err(err) => Err(err),
             };
-
-            if origination_result.is_err() {
-                log!(
-                    host,
-                    Error,
-                    "Origination failed because of: {origination_result:?}"
-                );
-            }
-
-            let manager_result = produce_operation_result(
+            log_on_operation_failure("Origination", &origination_result);
+            OperationResultSum::Origination(produce_operation_result(
                 validated_operation.balance_updates,
                 origination_result.map_err(|e| e.into()),
                 internal_operations_receipts,
-            );
-            OperationWithMetadata {
-                content: validated_operation.content.into_manager_operation_content(),
-                receipt: OperationResultSum::Origination(manager_result),
-            }
+            ))
         }
-    }
+    };
+    // Read the total gas consumed since the start of the operation, immune
+    // to baseline resets performed by per-segment measurements (e.g. via
+    // `get_and_reset_milligas_consumed` while attributing gas to internal
+    // sub-operations). Skipped operations never reach this point: they are
+    // built directly in `apply_batch` with `operation_consumed_milligas: 0`.
+    let operation_consumed_milligas = tc_ctx.operation_gas.total_milligas_consumed();
+    Ok(ProcessedOperation {
+        operation_with_metadata: OperationWithMetadata {
+            content: validated_operation.content.into_manager_operation_content(),
+            receipt,
+        },
+        operation_consumed_milligas,
+    })
 }
 
 /// Shared test utilities for gateway testing
 #[cfg(test)]
 #[allow(clippy::type_complexity)]
 pub(crate) mod test_utils {
-    use primitive_types::U256;
     use std::cell::RefCell;
-    use tezos_evm_runtime::runtime::Runtime;
+    use tezos_smart_rollup_host::storage::StorageV1;
     use tezosx_interfaces::{
-        CrossCallResult, CrossRuntimeContext, Registry, RuntimeId, TezosXRuntimeError,
+        CrossRuntimeContext, Registry, RuntimeId, TezosXRuntimeError,
     };
+    use tezosx_journal::TezosXJournal;
 
     /// Mock Registry for testing gateway operations.
-    /// Tracks all calls to bridge and generate_alias for verification.
+    /// Tracks all calls to serve and generate_alias for verification.
     pub struct MockRegistry {
-        pub generate_alias_calls: RefCell<Vec<(Vec<u8>, RuntimeId)>>,
-        pub bridge_calls: RefCell<Vec<(RuntimeId, Vec<u8>, Vec<u8>, U256, Vec<u8>)>>,
-        generated_alias: Vec<u8>,
+        pub generate_alias_calls: RefCell<Vec<(String, RuntimeId)>>,
+        pub serve_calls: RefCell<Vec<http::Request<Vec<u8>>>>,
+        generated_alias: String,
     }
 
     impl MockRegistry {
-        pub fn new(generated_alias: Vec<u8>) -> Self {
+        pub fn new(generated_alias: String) -> Self {
             Self {
                 generate_alias_calls: RefCell::new(Vec::new()),
-                bridge_calls: RefCell::new(Vec::new()),
+                serve_calls: RefCell::new(Vec::new()),
                 generated_alias,
             }
         }
     }
 
     impl Registry for MockRegistry {
-        fn bridge<Host: Runtime>(
+        fn generate_alias<Host>(
             &self,
             _host: &mut Host,
-            destination_runtime: RuntimeId,
-            destination_address: &[u8],
-            source_address: &[u8],
-            amount: U256,
-            data: &[u8],
-            _context: CrossRuntimeContext,
-        ) -> Result<CrossCallResult, TezosXRuntimeError> {
-            self.bridge_calls.borrow_mut().push((
-                destination_runtime,
-                destination_address.to_vec(),
-                source_address.to_vec(),
-                amount,
-                data.to_vec(),
-            ));
-            Ok(CrossCallResult::Success(vec![]))
-        }
-
-        fn generate_alias<Host: Runtime>(
-            &self,
-            _host: &mut Host,
-            native_address: &[u8],
+            _journal: &mut TezosXJournal,
+            native_address: &str,
             runtime_id: RuntimeId,
             _context: CrossRuntimeContext,
-        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            gas_remaining: u64,
+        ) -> Result<(String, u64), TezosXRuntimeError>
+        where
+            Host: StorageV1,
+        {
             self.generate_alias_calls
                 .borrow_mut()
-                .push((native_address.to_vec(), runtime_id));
-            Ok(self.generated_alias.clone())
+                .push((native_address.to_string(), runtime_id));
+            Ok((self.generated_alias.clone(), gas_remaining))
         }
 
         fn address_from_string(
@@ -1352,6 +1672,89 @@ pub(crate) mod test_utils {
             _runtime_id: RuntimeId,
         ) -> Result<Vec<u8>, TezosXRuntimeError> {
             Ok(address_str.as_bytes().to_vec())
+        }
+
+        fn serve<Host>(
+            &self,
+            _host: &mut Host,
+            _journal: &mut TezosXJournal,
+            request: http::Request<Vec<u8>>,
+        ) -> http::Response<Vec<u8>>
+        where
+            Host: StorageV1,
+        {
+            self.serve_calls.borrow_mut().push(request);
+            http::Response::builder()
+                .status(200)
+                .header(tezosx_interfaces::X_TEZOS_GAS_CONSUMED, "0")
+                .body(vec![])
+                .unwrap()
+        }
+    }
+
+    /// Mock Registry that returns a configurable HTTP status code from serve().
+    /// Used to test error handling when the target runtime returns non-success
+    /// responses.
+    pub struct MockRegistryWithStatus {
+        pub serve_calls: RefCell<Vec<http::Request<Vec<u8>>>>,
+        generated_alias: String,
+        status_code: u16,
+        response_body: Vec<u8>,
+    }
+
+    impl MockRegistryWithStatus {
+        pub fn new(
+            generated_alias: String,
+            status_code: u16,
+            response_body: Vec<u8>,
+        ) -> Self {
+            Self {
+                serve_calls: RefCell::new(Vec::new()),
+                generated_alias,
+                status_code,
+                response_body,
+            }
+        }
+    }
+
+    impl Registry for MockRegistryWithStatus {
+        fn generate_alias<Host>(
+            &self,
+            _host: &mut Host,
+            _journal: &mut TezosXJournal,
+            _native_address: &str,
+            _runtime_id: RuntimeId,
+            _context: CrossRuntimeContext,
+            gas_remaining: u64,
+        ) -> Result<(String, u64), TezosXRuntimeError>
+        where
+            Host: StorageV1,
+        {
+            Ok((self.generated_alias.clone(), gas_remaining))
+        }
+
+        fn address_from_string(
+            &self,
+            address_str: &str,
+            _runtime_id: RuntimeId,
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Ok(address_str.as_bytes().to_vec())
+        }
+
+        fn serve<Host>(
+            &self,
+            _host: &mut Host,
+            _journal: &mut TezosXJournal,
+            request: http::Request<Vec<u8>>,
+        ) -> http::Response<Vec<u8>>
+        where
+            Host: StorageV1,
+        {
+            self.serve_calls.borrow_mut().push(request);
+            http::Response::builder()
+                .status(self.status_code)
+                .body(self.response_body.clone())
+                .unwrap()
         }
     }
 }
@@ -1372,6 +1775,7 @@ mod tests {
     use mir::parser::Parser;
     use mir::typechecker::typecheck_value;
     use num_traits::ops::checked::CheckedSub;
+    use num_traits::ToPrimitive;
     use pretty_assertions::assert_eq;
     use std::collections::BTreeMap;
     use std::fs::read_to_string;
@@ -1380,9 +1784,10 @@ mod tests {
     };
     use tezos_data_encoding::enc::BinWriter;
     use tezos_data_encoding::types::Narith;
-    use tezos_evm_runtime::runtime::{MockKernelHost, Runtime};
+    use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_protocol::contract::Contract;
     use tezos_smart_rollup::types::{PublicKey, PublicKeyHash};
+    use tezos_smart_rollup_host::storage::StorageV1;
     use tezos_tezlink::{
         block::TezBlock,
         operation::{
@@ -1399,44 +1804,37 @@ mod tests {
             TransferError, TransferSuccess, TransferTarget, UpdateOrigin, ValidityError,
         },
     };
+    use tezosx_journal::TezosXJournal;
     use typed_arena::Arena;
 
     use crate::gas::TezlinkOperationGas;
-    use crate::TcCtx;
     use crate::ORIGINATION_COST;
     use crate::{
         account_storage::{Manager, TezlinkAccount},
-        context, validate_and_apply_operation, OperationError,
+        context, validate_and_apply_operation, OperationError, ProcessedOperation,
     };
+    use crate::{get_required_da_fees, TcCtx};
     use crate::{make_default_ctx, COST_PER_BYTES};
     use tezosx_interfaces::{
-        CrossCallResult, CrossRuntimeContext, Registry, RuntimeId, TezosXRuntimeError,
+        CrossRuntimeContext, Registry, RuntimeId, TezosXRuntimeError,
     };
 
     // Mock Registry for tests that don't need cross-runtime functionality
     struct MockRegistry;
 
     impl Registry for MockRegistry {
-        fn bridge<Host: Runtime>(
+        fn generate_alias<Host>(
             &self,
             _host: &mut Host,
-            destination_runtime: RuntimeId,
-            _destination_address: &[u8],
-            _source_address: &[u8],
-            _amount: primitive_types::U256,
-            _data: &[u8],
-            _context: CrossRuntimeContext,
-        ) -> Result<CrossCallResult, TezosXRuntimeError> {
-            Err(TezosXRuntimeError::RuntimeNotFound(destination_runtime))
-        }
-
-        fn generate_alias<Host: Runtime>(
-            &self,
-            _host: &mut Host,
-            _native_address: &[u8],
+            _journal: &mut TezosXJournal,
+            _native_address: &str,
             runtime_id: RuntimeId,
             _context: CrossRuntimeContext,
-        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            _gas_remaining: u64,
+        ) -> Result<(String, u64), TezosXRuntimeError>
+        where
+            Host: StorageV1,
+        {
             Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
         }
 
@@ -1446,6 +1844,18 @@ mod tests {
             runtime_id: RuntimeId,
         ) -> Result<Vec<u8>, TezosXRuntimeError> {
             Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
+        }
+
+        fn serve<Host>(
+            &self,
+            _host: &mut Host,
+            _journal: &mut TezosXJournal,
+            _request: http::Request<Vec<u8>>,
+        ) -> http::Response<Vec<u8>>
+        where
+            Host: StorageV1,
+        {
+            unimplemented!("not needed for this test")
         }
     }
 
@@ -1717,7 +2127,7 @@ mod tests {
 
     // This function setups an account that will pass the validity checks
     fn init_account(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         src: &PublicKeyHash,
         amount: u64,
     ) -> TezlinkImplicitAccount {
@@ -1744,7 +2154,7 @@ mod tests {
         account
     }
 
-    fn reveal_account(host: &mut impl Runtime, source: &Bootstrap) {
+    fn reveal_account(host: &mut impl StorageV1, source: &Bootstrap) {
         let context = context::TezlinkContext::init_context();
         let account = context
             .implicit_from_public_key_hash(&source.pkh)
@@ -1754,7 +2164,7 @@ mod tests {
 
     // This function sets up an account that will pass the validity checks
     fn init_contract(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
         src: &ContractKt1Hash,
         script: &str,
         storage_micheline: &Micheline,
@@ -1821,11 +2231,13 @@ mod tests {
         let result = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error =
@@ -1855,11 +2267,13 @@ mod tests {
         let result = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error =
@@ -1889,11 +2303,13 @@ mod tests {
         let result = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error =
@@ -1934,18 +2350,21 @@ mod tests {
 
         // Applying the operation
         let operation = make_reveal_operation(15, 1, 1000, 5, source.clone());
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         // Reveal operation should fail
         let expected_receipt = vec![OperationWithMetadata {
@@ -2000,18 +2419,21 @@ mod tests {
 
         let operation = make_reveal_operation(15, 1, 1000, 5, source.clone());
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -2064,11 +2486,13 @@ mod tests {
         let result = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error = OperationError::Validation(ValidityError::InvalidSignature);
@@ -2104,18 +2528,21 @@ mod tests {
 
         let operation = make_reveal_operation(15, 1, 1000, 5, source.clone());
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -2180,18 +2607,21 @@ mod tests {
             Parameters::default(),
         );
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -2260,18 +2690,21 @@ mod tests {
             Parameters::default(),
         );
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -2310,6 +2743,7 @@ mod tests {
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: false,
+                        address_registry_diff: vec![],
                     },
                 )),
                 internal_operation_results: vec![],
@@ -2353,18 +2787,21 @@ mod tests {
             Parameters::default(),
         );
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -2403,6 +2840,7 @@ mod tests {
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: false,
+                        address_registry_diff: vec![],
                     },
                 )),
                 internal_operation_results: vec![],
@@ -2474,14 +2912,17 @@ mod tests {
         let res = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context,
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect("validate_and_apply_operation should not have failed with a kernel error")
-        .remove(0);
+        .remove(0)
+        .operation_with_metadata;
         assert_eq!(
             res,
             OperationWithMetadata {
@@ -2503,7 +2944,7 @@ mod tests {
                     ],
                     result: ContentResult::Applied(TransferTarget::ToContrat(
                         TransferSuccess {
-                            storage: Some(storage.encode()),
+                            storage: Some(storage.encode().into()),
                             lazy_storage_diff: None,
                             balance_updates: vec![],
                             ticket_receipt: vec![],
@@ -2512,6 +2953,7 @@ mod tests {
                             storage_size: 0_u64.into(),
                             paid_storage_size_diff: 0_u64.into(),
                             allocated_destination_contract: false,
+                            address_registry_diff: vec![],
                         }
                     )),
                     internal_operation_results: vec![InternalOperationSum::Transfer(
@@ -2525,7 +2967,7 @@ mod tests {
                                 },
                             },
                             sender: Contract::Originated(desthash.clone()),
-                            nonce: 1,
+                            nonce: 0,
                             result: ContentResult::Applied(TransferTarget::ToContrat(
                                 TransferSuccess {
                                     storage: None,
@@ -2552,6 +2994,7 @@ mod tests {
                                     storage_size: 0_u64.into(),
                                     paid_storage_size_diff: 0_u64.into(),
                                     allocated_destination_contract: false,
+                                    address_registry_diff: vec![],
                                 }
                             )),
                         }
@@ -2606,18 +3049,21 @@ mod tests {
             },
         );
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let storage = Some(storage_value.clone());
 
@@ -2638,7 +3084,7 @@ mod tests {
                 ],
                 result: ContentResult::Applied(TransferTarget::ToContrat(
                     TransferSuccess {
-                        storage,
+                        storage: storage.map(Into::into),
                         lazy_storage_diff: None,
                         balance_updates: vec![
                             BalanceUpdate {
@@ -2660,6 +3106,7 @@ mod tests {
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: false,
+                        address_registry_diff: vec![],
                     },
                 )),
                 internal_operation_results: vec![],
@@ -2722,18 +3169,21 @@ mod tests {
             },
         );
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -2804,18 +3254,21 @@ mod tests {
             },
         );
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -2871,18 +3324,21 @@ mod tests {
             },
         );
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let expected_receipt = vec![OperationWithMetadata {
             content: operation.content[0].clone(),
@@ -2955,16 +3411,20 @@ mod tests {
             vec![reveal_content, transfer_content_1, transfer_content_2],
         );
 
-        let receipts = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &ctx,
-            OperationHash::default(),
-            batch.clone(),
-            &block_ctx!(),
-            false,
-        )
-        .unwrap();
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &ctx,
+                OperationHash::default(),
+                batch.clone(),
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .unwrap(),
+        );
 
         let expected_receipts = zip_operations(
             batch,
@@ -3030,6 +3490,7 @@ mod tests {
                             storage_size: 0_u64.into(),
                             paid_storage_size_diff: 0_u64.into(),
                             allocated_destination_contract: false,
+                            address_registry_diff: vec![],
                         },
                     )),
                     internal_operation_results: vec![],
@@ -3075,6 +3536,7 @@ mod tests {
                             storage_size: 0_u64.into(),
                             paid_storage_size_diff: 0_u64.into(),
                             allocated_destination_contract: false,
+                            address_registry_diff: vec![],
                         },
                     )),
                     internal_operation_results: vec![],
@@ -3141,11 +3603,13 @@ mod tests {
         let receipts = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &ctx,
             OperationHash::default(),
             batch,
             &block_ctx!(),
             false,
+            None,
         );
 
         let expected_error =
@@ -3233,16 +3697,20 @@ mod tests {
             vec![reveal_content, succ_transfer, fail_transfer],
         );
 
-        let receipts = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context::TezlinkContext::init_context(),
-            OperationHash::default(),
-            batch,
-            &block_ctx!(),
-            false,
-        )
-        .unwrap();
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context::TezlinkContext::init_context(),
+                OperationHash::default(),
+                batch,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .unwrap(),
+        );
 
         println!("{receipts:?}");
 
@@ -3348,18 +3816,21 @@ mod tests {
         let origination_storage_fee: u64 =
             ((code.len() as u64) + (storage.len() as u64)) * COST_PER_BYTES;
 
-        let receipt = validate_and_apply_operation(
+        let processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context,
             OperationHash::default(),
             operation.clone(),
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         let mut origination_nonce = OriginationNonce::default();
         let expected_kt1 = origination_nonce.generate_kt1();
@@ -3570,17 +4041,21 @@ mod tests {
             ],
         );
         let context = context::TezlinkContext::init_context();
-        let receipts = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
         assert_eq!(
             receipts.len(),
@@ -3734,14 +4209,16 @@ mod tests {
             },
         );
 
-        let _receipt = validate_and_apply_operation(
+        let _processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3798,14 +4275,16 @@ mod tests {
             },
         );
 
-        let _receipt = validate_and_apply_operation(
+        let _processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3866,14 +4345,16 @@ mod tests {
             },
         );
 
-        let _receipt = validate_and_apply_operation(
+        let _processed = validate_and_apply_operation(
             &mut host,
             &MockRegistry,
+            &mut TezosXJournal::default(),
             &context::TezlinkContext::init_context(),
             operation.hash().unwrap(),
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
@@ -3945,17 +4426,21 @@ mod tests {
                 },
             })],
         );
-        let receipts = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation.clone(),
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation.clone(),
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
         assert_eq!(
             receipts.len(),
@@ -4044,7 +4529,7 @@ mod tests {
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash.clone()),
-                nonce: 1
+                nonce: 0
             }),
             "Internal origination should match the expected structure"
         );
@@ -4142,17 +4627,21 @@ mod tests {
                 },
             })],
         );
-        let receipts = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation.clone(),
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation.clone(),
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
         assert_eq!(
             receipts.len(),
@@ -4232,7 +4721,7 @@ mod tests {
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash.clone()),
-                nonce: 3
+                nonce: 0
             }),
             "Internal origination should match the expected structure"
         );
@@ -4285,7 +4774,7 @@ mod tests {
                     lazy_storage_diff: None,
                 }),
                 sender: Contract::Originated(contract_chapo_hash),
-                nonce: 2
+                nonce: 1
             }),
             "Internal origination should match the expected structure"
         );
@@ -4369,16 +4858,20 @@ mod tests {
             ],
         );
 
-        let receipts = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &ctx,
-            OperationHash::default(),
-            batch.clone(),
-            &block_ctx!(),
-            false,
-        )
-        .unwrap();
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &ctx,
+                OperationHash::default(),
+                batch.clone(),
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .unwrap(),
+        );
 
         let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
         let expected_kt1_1 = orignation_nonce.generate_kt1();
@@ -4646,17 +5139,21 @@ mod tests {
             src.clone(),
             vec![OperationContent::Origination(origination_content)],
         );
-        let receipts = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         assert_eq!(receipts.len(), 1, "There should be one receipt");
@@ -4722,17 +5219,21 @@ mod tests {
             Contract::Implicit(dst.pkh),
             Parameters::default(),
         );
-        let receipts1 = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts1 = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         assert_eq!(receipts1.len(), 1, "There should be one receipt");
@@ -4764,17 +5265,21 @@ mod tests {
                 value: Micheline::from(()).encode(),
             },
         );
-        let receipts2 = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts2 = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         assert_eq!(receipts2.len(), 1, "There should be one receipt");
@@ -4807,17 +5312,21 @@ mod tests {
                 value: Micheline::from(src.clone().pkh.to_b58check()).encode(),
             },
         );
-        let receipts3 = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts3 = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         assert_eq!(receipts3.len(), 1, "There should be one receipt");
@@ -4858,17 +5367,21 @@ mod tests {
                 value: Micheline::from(kt1_addr.to_b58check()).encode(),
             },
         );
-        let receipts4 = validate_and_apply_operation(
-            &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts4 = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         assert_eq!(receipts4.len(), 1, "There should be one receipt");
@@ -4952,17 +5465,118 @@ mod tests {
             Parameters::default(),
         );
 
-        let receipts = validate_and_apply_operation(
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
+        );
+
+        assert_eq!(receipts.len(), 1, "There should be one receipt");
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Applied(TransferTarget::ToContrat(
+                        TransferSuccess { .. }
+                    )),
+                    ..
+                })
+            ),
+            "Expected Successful Transfer operation result, got {:?}",
+            receipts[0].receipt
+        );
+    }
+
+    #[test]
+    fn test_view_balance() {
+        let mut host = MockKernelHost::default();
+        let context = context::TezlinkContext::init_context();
+        let src = bootstrap1();
+        let mut orignation_nonce = OriginationNonce::initial(OperationHash::default());
+        let view_addr = orignation_nonce.generate_kt1();
+        let caller_addr = orignation_nonce.generate_kt1();
+
+        let arena = Arena::new();
+
+        init_account(&mut host, &src.pkh, 1000);
+        reveal_account(&mut host, &src);
+
+        // Contract with a view that returns its BALANCE
+        let view_balance = 500;
+        init_contract(
             &mut host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+            &view_addr,
+            r#"
+                parameter unit ;
+                storage unit ;
+                code { CDR ; NIL operation ; PAIR } ;
+                view "get_balance" unit mutez { DROP ; BALANCE }
+            "#,
+            &Micheline::from(()),
+            &view_balance.into(),
+        );
+
+        let mich_addr = TypedValue::Address(Address {
+            hash: mir::ast::AddressHash::Kt1(view_addr),
+            entrypoint: Entrypoint::default(),
+        })
+        .into_micheline_optimized_legacy(&arena);
+
+        // Caller invokes the view and asserts the result equals 500
+        init_contract(
+            &mut host,
+            &caller_addr,
+            r#"
+                parameter unit ;
+                storage address ;
+                code { CDR ;
+                    DUP ;
+                    UNIT ;
+                    VIEW "get_balance" mutez ;
+                    IF_NONE { PUSH string "View failed" ; FAILWITH }
+                            { PUSH mutez 500 ; ASSERT_CMPEQ ; NIL operation ; PAIR } }
+            "#,
+            &mich_addr,
+            &0.into(),
+        );
+
+        let operation = make_transfer_operation(
+            15,
+            1,
+            21000,
+            5,
+            src.clone(),
+            0.into(),
+            Contract::Originated(caller_addr),
+            Parameters::default(),
+        );
+
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         assert_eq!(receipts.len(), 1, "There should be one receipt");
@@ -4988,7 +5602,7 @@ mod tests {
             .unwrap_or_else(|_| panic!("Contract source code not found for {file}"))
     }
 
-    fn big_map_was_removed<Host: Runtime, C: Context>(
+    fn big_map_was_removed<Host: StorageV1, C: Context>(
         ctx: &mut TcCtx<'_, Host, C>,
         id: BigMapId,
     ) {
@@ -5004,14 +5618,17 @@ mod tests {
         receipts: Vec<OperationWithMetadata>,
     }
 
-    fn transfer_big_map<C: Context>(
-        ctx: &mut TcCtx<'_, impl Runtime, C>,
+    fn transfer_big_map<Host, C: Context>(
+        ctx: &mut TcCtx<'_, Host, C>,
         tz1: &Bootstrap,
         script_sender: &str,
         init_sender: &str,
         script_receiver: &str,
         init_receiver: &str,
-    ) -> BigMapTransfer {
+    ) -> BigMapTransfer
+    where
+        Host: StorageV1,
+    {
         let sender_addr = ContractKt1Hash::from_base58_check(CONTRACT_1)
             .expect("ContractKt1Hash b58 conversion should have succeeded");
         let receiver_addr = ContractKt1Hash::from_base58_check(CONTRACT_2)
@@ -5055,17 +5672,21 @@ mod tests {
             },
         );
 
-        let receipts = validate_and_apply_operation(
-            ctx.host,
-            &MockRegistry,
-            ctx.context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                ctx.host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                ctx.context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         BigMapTransfer {
@@ -5353,17 +5974,21 @@ mod tests {
             Parameters::default(),
         );
 
-        let receipts = validate_and_apply_operation(
-            ctx.host,
-            &MockRegistry,
-            &context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                ctx.host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         assert!(receipts.len() == 1);
@@ -5599,17 +6224,21 @@ mod tests {
 
         // After that call, the storage of the receiver should be 'False'
         // as the big_map passed in argument doesn't have the key "d"
-        let receipts = validate_and_apply_operation(
-            ctx.host,
-            &MockRegistry,
-            ctx.context,
-            OperationHash::default(),
-            operation,
-            &block_ctx!(),
-            false,
-        )
-        .expect(
-            "validate_and_apply_operation should not have failed with a kernel error",
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                ctx.host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                ctx.context,
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect(
+                "validate_and_apply_operation should not have failed with a kernel error",
+            ),
         );
 
         for r in receipts {
@@ -5656,26 +6285,30 @@ mod tests {
             100,     // storage_limit
             src.clone(),
             50_u64.into(), // amount to transfer
-            Contract::Originated(gateway_kt1),
+            Contract::Originated(gateway_kt1.clone()),
             Parameters {
                 entrypoint: Entrypoint::default(),
                 value: params_micheline.encode(),
             },
         );
 
-        let registry = crate::test_utils::MockRegistry::new(vec![0x12; 20]);
-        let receipt = validate_and_apply_operation(
+        let registry = crate::test_utils::MockRegistry::new("KT1_mock_alias".to_string());
+        let mut journal = TezosXJournal::new(tezosx_journal::CracId::new(1, 0));
+        let processed = validate_and_apply_operation(
             &mut host,
             &registry,
+            &mut journal,
             &context::TezlinkContext::init_context(),
             OperationHash::default(),
             operation,
             &block_ctx!(),
             false,
+            None,
         )
         .expect(
             "validate_and_apply_operation should not have failed with a kernel error",
         );
+        let receipt = ProcessedOperation::into_receipts(processed);
 
         // Verify the operation succeeded
         assert_eq!(receipt.len(), 1, "There should be one receipt");
@@ -5699,13 +6332,866 @@ mod tests {
             "Source balance should have decreased by fee + transfer amount"
         );
 
-        // Verify that bridge was called with the correct amount
-        let bridge_calls = registry.bridge_calls.borrow();
-        assert_eq!(bridge_calls.len(), 1, "Bridge should have been called once");
+        // Verify that serve was called
+        let serve_calls = registry.serve_calls.borrow();
+        assert_eq!(serve_calls.len(), 1, "Serve should have been called once");
+
+        // Verify that the gateway balance is 0 (funds were forwarded, not locked)
+        let context = context::TezlinkContext::init_context();
+        let gateway_account = context
+            .originated_from_kt1(&gateway_kt1)
+            .expect("Gateway account should exist");
         assert_eq!(
-            bridge_calls[0].3, // amount is the 4th field in the tuple
-            primitive_types::U256::from(50),
-            "Bridge should have been called with transfer amount of 50"
+            gateway_account.balance(&host).unwrap(),
+            0_u64.into(),
+            "Gateway balance should be 0 after successful serve call"
+        );
+    }
+
+    // DA fee enforcement: delayed inbox operations (da_fee_check = None) skip the
+    // DA fee check entirely, so zero-fee operations are accepted.
+    #[test]
+    fn da_fee_delayed_inbox_zero_fees_accepted() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        let dest = bootstrap2();
+        let _src_account = init_account(&mut host, &source.pkh, 1_000_000);
+        let _dst_account = init_account(&mut host, &dest.pkh, 0);
+        reveal_account(&mut host, &source);
+
+        // Transfer with fee = 0 mutez.
+        let operation = make_transfer_operation(
+            0,     // fee
+            1,     // counter
+            21000, // gas_limit
+            0,     // storage_limit
+            source,
+            10_u64.into(), // amount
+            Contract::Implicit(dest.pkh),
+            Parameters::default(),
+        );
+
+        // None = delayed inbox: DA fee check is skipped.
+        let result = validate_and_apply_operation(
+            &mut host,
+            &MockRegistry,
+            &mut TezosXJournal::default(),
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+        );
+
+        assert!(
+            result.is_ok(),
+            "Delayed inbox operation with zero fees should succeed"
+        );
+    }
+
+    // DA fee enforcement: batch with reveal + transfer whose combined fee covers DA cost.
+    #[test]
+    fn da_fee_batch_sufficient_fees_accepted() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        let dest = bootstrap2();
+        let src_account = init_account(&mut host, &source.pkh, 1_000_000);
+        let dst_account = init_account(&mut host, &dest.pkh, 0);
+
+        let reveal_content = OperationContent::Reveal(RevealContent {
+            pk: source.pk.clone(),
+            proof: None,
+        });
+
+        let transfer_content = OperationContent::Transfer(TransferContent {
+            amount: 10_u64.into(),
+            destination: Contract::Implicit(dest.pkh),
+            parameters: Parameters::default(),
+        });
+
+        // Single batch fee of 10_000 mutez shared across both operations.
+        let batch = make_operation(
+            10_000, // fee
+            1,      // counter
+            22000,  // gas_limit
+            0,      // storage_limit
+            source,
+            vec![reveal_content, transfer_content],
+        );
+
+        // DA fee = 4 mutez/byte: 10_000 mutez covers up to 2500 bytes.
+        let da_fee_per_byte_mutez = 4;
+        let required_da_fees =
+            get_required_da_fees(&batch, da_fee_per_byte_mutez).unwrap();
+        let result = validate_and_apply_operation(
+            &mut host,
+            &MockRegistry,
+            &mut TezosXJournal::default(),
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            batch,
+            &block_ctx!(),
+            false,
+            Some(required_da_fees),
+        );
+
+        assert!(result.is_ok(), "Batch with sufficient fees should succeed");
+
+        // Initial: 1_000_000, fee: 10_000 per op × 2 ops = 20_000, transfer: 10
+        assert_eq!(
+            src_account.balance(&host).unwrap(),
+            979_990_u64.into(),
+            "Source balance should be 1_000_000 - 20_000 (fees) - 10 (amount)"
+        );
+        assert_eq!(
+            dst_account.balance(&host).unwrap(),
+            10_u64.into(),
+            "Destination should have received 10 mutez"
+        );
+    }
+
+    // DA fee enforcement: operation with sufficient fees is accepted.
+    #[test]
+    fn da_fee_sufficient_fees_accepted() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        let dest = bootstrap2();
+        let src_account = init_account(&mut host, &source.pkh, 1_000_000);
+        let dst_account = init_account(&mut host, &dest.pkh, 0);
+        reveal_account(&mut host, &source);
+
+        // Transfer with fee = 10_000 mutez, well above DA cost for any reasonable op size.
+        let operation = make_transfer_operation(
+            10_000, // fee
+            1,      // counter
+            21000,  // gas_limit
+            0,      // storage_limit
+            source,
+            10_u64.into(), // amount
+            Contract::Implicit(dest.pkh),
+            Parameters::default(),
+        );
+
+        // DA fee = 4 mutez/byte: 10_000 mutez covers up to 2500 bytes.
+        let da_fee_per_byte_mutez = 4;
+        let required_da_fees =
+            get_required_da_fees(&operation, da_fee_per_byte_mutez).unwrap();
+        let result = validate_and_apply_operation(
+            &mut host,
+            &MockRegistry,
+            &mut TezosXJournal::default(),
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            operation,
+            &block_ctx!(),
+            false,
+            Some(required_da_fees),
+        );
+
+        assert!(
+            result.is_ok(),
+            "Operation with sufficient fees should succeed"
+        );
+
+        // Initial: 1_000_000, fee: 10_000, transfer: 10
+        assert_eq!(
+            src_account.balance(&host).unwrap(),
+            989_990_u64.into(),
+            "Source balance should be 1_000_000 - 10_000 (fee) - 10 (amount)"
+        );
+        assert_eq!(
+            dst_account.balance(&host).unwrap(),
+            10_u64.into(),
+            "Destination should have received 10 mutez"
+        );
+    }
+
+    // DA fee enforcement: operation fees below DA cost are rejected.
+    #[test]
+    fn da_fee_insufficient_fees_rejected() {
+        let mut host = MockKernelHost::default();
+        let source = bootstrap1();
+        let _src_account = init_account(&mut host, &source.pkh, 1_000_000);
+        reveal_account(&mut host, &source);
+
+        // Transfer with fee = 1 mutez, well below DA cost.
+        let operation = make_transfer_operation(
+            1,     // fee
+            1,     // counter
+            21000, // gas_limit
+            0,     // storage_limit
+            source,
+            10_u64.into(), // amount
+            Contract::Implicit(bootstrap2().pkh),
+            Parameters::default(),
+        );
+
+        // DA fee = 4 mutez/byte: for any operation > 0 bytes, 1 mutez is insufficient.
+        let da_fee_per_byte_mutez = 4;
+        let required_da_fees =
+            get_required_da_fees(&operation, da_fee_per_byte_mutez).unwrap();
+        let result = validate_and_apply_operation(
+            &mut host,
+            &MockRegistry,
+            &mut TezosXJournal::default(),
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            operation,
+            &block_ctx!(),
+            false,
+            Some(required_da_fees),
+        );
+
+        assert_eq!(
+            result,
+            Err(OperationError::Validation(ValidityError::InsufficientFee))
+        );
+    }
+
+    /// Calling the gateway with the default entrypoint (plain tez transfer to
+    /// an EVM address) produces an Applied receipt whose storage field is None.
+    ///
+    /// Enshrined contracts always return empty storage bytes; the receipt must
+    /// encode this as absent storage rather than Some([]).
+    #[test]
+    fn gateway_tez_transfer_receipt_storage_is_none() {
+        let mut host = MockKernelHost::default();
+        let src = bootstrap1();
+        let gateway_kt1 =
+            ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .expect("Gateway KT1 address should be valid");
+        init_account(&mut host, &src.pkh, 100);
+        reveal_account(&mut host, &src);
+
+        let operation = make_transfer_operation(
+            15,
+            1,
+            100_000,
+            100,
+            src,
+            50_u64.into(),
+            Contract::Originated(gateway_kt1),
+            Parameters {
+                entrypoint: Entrypoint::default(),
+                value: Micheline::String(
+                    "0x1111111111111111111111111111111111111111".to_string(),
+                )
+                .encode(),
+            },
+        );
+
+        let registry = crate::test_utils::MockRegistry::new("KT1_mock_alias".to_string());
+        let mut journal = TezosXJournal::new(tezosx_journal::CracId::new(1, 0));
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &registry,
+                &mut journal,
+                &context::TezlinkContext::init_context(),
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect("validate_and_apply_operation should not fail"),
+        );
+
+        assert_eq!(receipts.len(), 1);
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Applied(TransferTarget::ToContrat(
+                        TransferSuccess { storage: None, .. }
+                    )),
+                    ..
+                })
+            ),
+            "Expected Applied transfer with storage=None, got {:?}",
+            receipts[0].receipt
+        );
+    }
+
+    /// Calling the gateway with the call entrypoint (EVM contract call with
+    /// value) produces an Applied receipt whose storage field is None.
+    #[test]
+    fn gateway_contract_call_receipt_storage_is_none() {
+        let mut host = MockKernelHost::default();
+        let src = bootstrap1();
+        let gateway_kt1 =
+            ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .expect("Gateway KT1 address should be valid");
+        init_account(&mut host, &src.pkh, 100);
+        reveal_account(&mut host, &src);
+
+        // Encode Pair(dest, Pair(method_sig, abi_params)) for the call entrypoint
+        let arena = Arena::new();
+        let call_value = Micheline::prim2(
+            &arena,
+            mir::lexer::Prim::Pair,
+            Micheline::String("0x2222222222222222222222222222222222222222".to_string()),
+            Micheline::prim2(
+                &arena,
+                mir::lexer::Prim::Pair,
+                Micheline::String("store(uint256)".to_string()),
+                Micheline::prim2(
+                    &arena,
+                    mir::lexer::Prim::Pair,
+                    Micheline::Bytes(vec![0u8; 32]),
+                    Micheline::prim0(mir::lexer::Prim::None),
+                ),
+            ),
+        );
+
+        let operation = make_transfer_operation(
+            15,
+            1,
+            100_000,
+            100,
+            src,
+            50_u64.into(),
+            Contract::Originated(gateway_kt1),
+            Parameters {
+                entrypoint: Entrypoint::try_from("call_evm").unwrap(),
+                value: call_value.encode(),
+            },
+        );
+
+        let registry = crate::test_utils::MockRegistry::new("KT1_mock_alias".to_string());
+        let mut journal = TezosXJournal::new(tezosx_journal::CracId::new(1, 0));
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &registry,
+                &mut journal,
+                &context::TezlinkContext::init_context(),
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect("validate_and_apply_operation should not fail"),
+        );
+
+        assert_eq!(receipts.len(), 1);
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Applied(TransferTarget::ToContrat(
+                        TransferSuccess { storage: None, .. }
+                    )),
+                    ..
+                })
+            ),
+            "Expected Applied transfer with storage=None, got {:?}",
+            receipts[0].receipt
+        );
+    }
+
+    /// A gateway call whose EVM execution reverts propagates as a Failed
+    /// receipt (not Applied), confirming that the revert path does not
+    /// produce an Applied result with a spurious storage field.
+    #[test]
+    fn gateway_evm_revert_yields_failed_receipt() {
+        struct RevertRegistry;
+
+        impl Registry for RevertRegistry {
+            fn generate_alias<Host>(
+                &self,
+                _host: &mut Host,
+                _journal: &mut TezosXJournal,
+                _native_address: &str,
+                _runtime_id: RuntimeId,
+                _context: CrossRuntimeContext,
+                gas_remaining: u64,
+            ) -> Result<(String, u64), TezosXRuntimeError>
+            where
+                Host: StorageV1,
+            {
+                Ok(("KT1_mock_revert".to_string(), gas_remaining))
+            }
+
+            fn address_from_string(
+                &self,
+                address_str: &str,
+                _runtime_id: RuntimeId,
+            ) -> Result<Vec<u8>, TezosXRuntimeError> {
+                Ok(address_str.as_bytes().to_vec())
+            }
+
+            fn serve<Host>(
+                &self,
+                _host: &mut Host,
+                _journal: &mut TezosXJournal,
+                _request: http::Request<Vec<u8>>,
+            ) -> http::Response<Vec<u8>>
+            where
+                Host: StorageV1,
+            {
+                http::Response::builder()
+                    .status(http::StatusCode::BAD_REQUEST)
+                    .body(b"reverted".to_vec())
+                    .unwrap()
+            }
+        }
+
+        let mut host = MockKernelHost::default();
+        let src = bootstrap1();
+        let gateway_kt1 =
+            ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .expect("Gateway KT1 address should be valid");
+        init_account(&mut host, &src.pkh, 100);
+        reveal_account(&mut host, &src);
+
+        let operation = make_transfer_operation(
+            15,
+            1,
+            100_000,
+            100,
+            src,
+            50_u64.into(),
+            Contract::Originated(gateway_kt1),
+            Parameters {
+                entrypoint: Entrypoint::default(),
+                value: Micheline::String(
+                    "0x3333333333333333333333333333333333333333".to_string(),
+                )
+                .encode(),
+            },
+        );
+
+        let mut journal = TezosXJournal::default();
+        let receipts = ProcessedOperation::into_receipts(
+            validate_and_apply_operation(
+                &mut host,
+                &RevertRegistry,
+                &mut journal,
+                &context::TezlinkContext::init_context(),
+                OperationHash::default(),
+                operation,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect("validate_and_apply_operation should not fail at the protocol level"),
+        );
+
+        assert_eq!(receipts.len(), 1);
+        assert!(
+            matches!(
+                &receipts[0].receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Failed(_),
+                    ..
+                })
+            ),
+            "Expected Failed transfer when EVM reverts, got {:?}",
+            receipts[0].receipt
+        );
+    }
+
+    // --- Tezos alias forwarder tests ---
+
+    /// Test that sending funds to a Tezos alias KT1 triggers the forwarding
+    /// Michelson contract, which calls the TezosXGateway enshrined contract,
+    /// which routes funds cross-runtime via registry.serve().
+    #[test]
+    fn tezos_alias_forwarder_forwards_on_transfer() {
+        let mut host = MockKernelHost::default();
+
+        let evm_address = "0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef";
+
+        // Deploy the forwarder contract in the TezlinkContext path
+        // (which is where validate_and_apply_operation reads from)
+        let forwarder_script = r#"
+            parameter unit ;
+            storage string ;
+            code { CDR ;
+                   DUP ;
+                   PUSH address "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw" ;
+                   CONTRACT string ;
+                   IF_NONE { PUSH string "gateway" ; FAILWITH } {} ;
+                   BALANCE ;
+                   DIG 2 ;
+                   TRANSFER_TOKENS ;
+                   NIL operation ;
+                   SWAP ;
+                   CONS ;
+                   PAIR }
+        "#;
+
+        // Use an arbitrary KT1 for the alias
+        let alias_kt1 =
+            ContractKt1Hash::from_base58_check("KT1QbKzQAyJtzprfvUJZv8VGqwQNch2o89di")
+                .unwrap();
+
+        let storage_micheline = Micheline::String(evm_address.to_string());
+        let _alias_account = init_contract(
+            &mut host,
+            &alias_kt1,
+            forwarder_script,
+            &storage_micheline,
+            &0_u64.into(),
+        );
+
+        let alias_contract = Contract::Originated(alias_kt1.clone());
+
+        // Set up a source account with funds
+        let src = bootstrap1();
+        let _src_account = init_account(&mut host, &src.pkh, 1_000_000);
+        reveal_account(&mut host, &src);
+
+        // Transfer 50 mutez to the alias KT1
+        let transfer_amount = 50_u64;
+        let operation = make_transfer_operation(
+            15,      // fee
+            1,       // counter
+            500_000, // gas_limit (needs enough for Michelson + gateway)
+            500,     // storage_limit
+            src.clone(),
+            transfer_amount.into(),
+            alias_contract,
+            Parameters::default(), // unit parameter
+        );
+
+        // Use MockRegistry that tracks serve calls
+        let registry = crate::test_utils::MockRegistry::new("KT1_mock_alias".to_string());
+        let processed = validate_and_apply_operation(
+            &mut host,
+            &registry,
+            &mut TezosXJournal::default(),
+            &context::TezlinkContext::init_context(),
+            OperationHash::default(),
+            operation,
+            &block_ctx!(),
+            false,
+            None,
+        )
+        .expect(
+            "validate_and_apply_operation should not have failed with a kernel error",
+        );
+        let receipt = ProcessedOperation::into_receipts(processed);
+
+        // Verify the operation succeeded
+        assert_eq!(receipt.len(), 1, "There should be one receipt");
+        assert!(
+            matches!(
+                &receipt[0].receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Applied(_),
+                    ..
+                })
+            ),
+            "Expected Applied Transfer result, got {:?}",
+            receipt[0].receipt
+        );
+
+        // Verify serve was called — this means the forwarder called the gateway
+        // which routed the transfer cross-runtime
+        let serve_calls = registry.serve_calls.borrow();
+        assert!(
+            !serve_calls.is_empty(),
+            "serve() should have been called by the gateway (forwarding contract -> gateway -> serve)"
+        );
+
+        // Verify the serve call targeted the ethereum runtime
+        let request = &serve_calls[0];
+        assert_eq!(
+            request.uri().host(),
+            Some("ethereum"),
+            "Cross-runtime call should target the ethereum runtime"
+        );
+
+        // Verify the gateway balance is 0 (funds were forwarded, not locked)
+        let tezlink_ctx = context::TezlinkContext::init_context();
+        let gateway_kt1 =
+            ContractKt1Hash::from_base58_check("KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw")
+                .unwrap();
+        let gateway_account = tezlink_ctx
+            .originated_from_kt1(&gateway_kt1)
+            .expect("Gateway account should exist");
+        assert_eq!(
+            gateway_account.balance(&host).unwrap(),
+            0_u64.into(),
+            "Gateway balance should be 0 after forwarding"
+        );
+    }
+
+    /// Tests that `operation_consumed_milligas` correctly captures gas from
+    /// internal sub-operations (multiple `get_and_reset_milligas_consumed`
+    /// calls within a single manager operation).
+    ///
+    /// Uses `SCRIPT_EMITING_INTERNAL_TRANSFER` which MAP-iterates over a
+    /// list of addresses and emits one `TRANSFER_TOKENS` per address.
+    /// Each internal transfer triggers a separate gas measurement cycle,
+    /// so `total_milligas_consumed` (initial_limit − remaining) is the
+    /// only correct way to compute the total.
+    ///
+    /// Five scenarios:
+    /// 1. **Success**: all internal targets run `UNIT_SCRIPT` → Applied
+    /// 2. **FAILWITH**: one target runs `FAILING_SCRIPT` → BackTracked
+    /// 3. **Out-of-gas**: gas limit too low → Failed, consumes entire limit
+    /// 4. **FAILWITH direct**: transfer to `FAILING_SCRIPT` → Failed, partial gas
+    /// 5. **Skipped**: batch where first op fails → second op Skipped, 0 gas
+    #[test]
+    fn gas_tracking_with_internal_operations() {
+        let mut host = MockKernelHost::default();
+        let ctx = context::TezlinkContext::init_context();
+        let src = bootstrap1();
+        init_account(&mut host, &src.pkh, 100_000);
+        reveal_account(&mut host, &src);
+
+        // Chapo contract: emits internal transfers to each address in param
+        let chapo = ContractKt1Hash::from_base58_check(CONTRACT_1).unwrap();
+        init_contract(
+            &mut host,
+            &chapo,
+            SCRIPT_EMITING_INTERNAL_TRANSFER,
+            &Micheline::from(()),
+            &10_000_u64.into(),
+        );
+
+        // OK target: accepts unit, does nothing
+        let ok_target = ContractKt1Hash::from_base58_check(CONTRACT_2).unwrap();
+        init_contract(
+            &mut host,
+            &ok_target,
+            UNIT_SCRIPT,
+            &Micheline::from(()),
+            &0_u64.into(),
+        );
+
+        // Fail target: always FAILWITHs
+        let fail_target = ContractKt1Hash::from_base58_check(CONTRACT_3).unwrap();
+        init_contract(
+            &mut host,
+            &fail_target,
+            FAILING_SCRIPT,
+            &Micheline::from(()),
+            &0_u64.into(),
+        );
+
+        let ok_addr =
+            Micheline::Bytes(Contract::Originated(ok_target.clone()).to_bytes().unwrap());
+        let fail_addr = Micheline::Bytes(
+            Contract::Originated(fail_target.clone())
+                .to_bytes()
+                .unwrap(),
+        );
+
+        // Gas limit that comfortably covers all scenarios except OOG.
+        const AMPLE_GAS: u64 = 21_150;
+
+        // Helper: build, validate and apply an operation with given content
+        // and gas limit. Reads the counter from durable storage each time
+        // so it stays in sync even if an operation is rejected during
+        // validation.
+        let run = |host: &mut MockKernelHost,
+                   content: Vec<OperationContent>,
+                   gas_limit: u64|
+         -> Vec<ProcessedOperation> {
+            let counter = ctx
+                .implicit_from_public_key_hash(&src.pkh)
+                .unwrap()
+                .counter(host)
+                .unwrap()
+                .0
+                .to_u64()
+                .unwrap()
+                + 1;
+            let op = make_operation(5, counter, gas_limit, 0, src.clone(), content);
+            validate_and_apply_operation(
+                host,
+                &MockRegistry,
+                &mut TezosXJournal::default(),
+                &ctx,
+                OperationHash::default(),
+                op,
+                &block_ctx!(),
+                false,
+                None,
+            )
+            .expect("should not fail with a kernel error")
+        };
+
+        // Helper: build a direct transfer to a contract with unit parameter.
+        let direct_transfer = |target: &ContractKt1Hash| -> OperationContent {
+            OperationContent::Transfer(TransferContent {
+                amount: 0.into(),
+                destination: Contract::Originated(target.clone()),
+                parameters: Parameters {
+                    entrypoint: mir::ast::Entrypoint::default(),
+                    value: Micheline::from(()).encode(),
+                },
+            })
+        };
+
+        // Helper: build a single transfer-to-chapo content with the given
+        // target addresses as parameter.
+        let chapo_transfer = |addrs: &[Micheline]| -> Vec<OperationContent> {
+            vec![OperationContent::Transfer(TransferContent {
+                amount: 0.into(),
+                destination: Contract::Originated(chapo.clone()),
+                parameters: Parameters {
+                    entrypoint: mir::ast::Entrypoint::default(),
+                    value: Micheline::Seq(addrs).encode(),
+                },
+            })]
+        };
+
+        // ── Scenario 1: Success ──────────────────────────────────────
+        let addrs_ok = vec![ok_addr.clone(), ok_addr.clone(), ok_addr.clone()];
+        let success = run(&mut host, chapo_transfer(&addrs_ok), AMPLE_GAS);
+        assert_eq!(success.len(), 1);
+        assert!(
+            matches!(
+                &success[0].operation_with_metadata.receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Applied(_),
+                    ..
+                })
+            ),
+            "Expected Applied, got {:?}",
+            success[0].operation_with_metadata.receipt
+        );
+        let gas_success = success[0].operation_consumed_milligas;
+        assert!(
+            gas_success > 0,
+            "Applied op with internal transfers should consume non-zero gas"
+        );
+
+        // ── Scenario 2: FAILWITH (middle internal target) ────────────
+        let addrs_fail = vec![ok_addr.clone(), fail_addr.clone(), ok_addr.clone()];
+        let failed = run(&mut host, chapo_transfer(&addrs_fail), AMPLE_GAS);
+        assert_eq!(failed.len(), 1);
+        assert!(
+            matches!(
+                &failed[0].operation_with_metadata.receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::BackTracked(_),
+                    ..
+                })
+            ),
+            "Expected BackTracked (internal FAILWITH), got {:?}",
+            failed[0].operation_with_metadata.receipt
+        );
+        let gas_fail = failed[0].operation_consumed_milligas;
+        assert!(
+            gas_fail > 0,
+            "BackTracked op should still report non-zero consumed gas"
+        );
+        assert!(
+            gas_fail < gas_success,
+            "BackTracked gas ({gas_fail}) should be less than success gas ({gas_success}): \
+             the 3rd internal transfer was skipped"
+        );
+
+        // ── Scenario 3: Out-of-gas ──────────────────────────────────
+        // 200 gas = 200_000 milligas. Validation consumes
+        // manager_operation (100k) + check_signature (~65k) ≈ 165k,
+        // leaving ~35k milligas — not enough to interpret the
+        // chapo script.
+        let oog_gas_limit: u64 = 200;
+        let oog = run(&mut host, chapo_transfer(&addrs_ok), oog_gas_limit);
+        assert_eq!(oog.len(), 1);
+        assert!(
+            matches!(
+                &oog[0].operation_with_metadata.receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Failed(ApplyOperationErrors { errors }),
+                    ..
+                }) if errors.iter().any(|e| match e {
+                    ApplyOperationError::Transfer(TransferError::OutOfGas) => true,
+                    ApplyOperationError::Transfer(
+                        TransferError::FailedToExecuteInternalOperation(msg)
+                    ) => msg.contains("Gas exhaustion"),
+                    _ => false,
+                })
+            ),
+            "Expected Failed with gas exhaustion error, got {:?}",
+            oog[0].operation_with_metadata.receipt
+        );
+        let gas_oog = oog[0].operation_consumed_milligas;
+        assert_eq!(
+            u64::from(gas_oog),
+            oog_gas_limit * 1000,
+            "Out-of-gas op should consume its entire gas limit"
+        );
+
+        // ── Scenario 4: Failed (FAILWITH) with partial gas ──────────
+        // Direct transfer to a contract that FAILWITHs immediately.
+        // Unlike scenario 3, the script fails before exhausting gas,
+        // so consumed gas is strictly less than the limit.
+        let fail_direct = run(&mut host, vec![direct_transfer(&fail_target)], AMPLE_GAS);
+        assert_eq!(fail_direct.len(), 1);
+        assert!(
+            matches!(
+                &fail_direct[0].operation_with_metadata.receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Failed(_),
+                    ..
+                })
+            ),
+            "Expected Failed (FAILWITH), got {:?}",
+            fail_direct[0].operation_with_metadata.receipt
+        );
+        let gas_fail_direct = fail_direct[0].operation_consumed_milligas;
+        assert!(
+            gas_fail_direct > 0,
+            "Failed (FAILWITH) op should consume non-zero gas"
+        );
+        assert!(
+            u64::from(gas_fail_direct) < AMPLE_GAS * 1000,
+            "Failed (FAILWITH) gas ({gas_fail_direct}) should be less than \
+             gas limit ({}) — script fails before exhausting gas",
+            AMPLE_GAS * 1000
+        );
+
+        // ── Scenario 5: Skipped ─────────────────────────────────────
+        // Batch of two operations: first fails (FAILWITH), second is
+        // skipped. Skipped operations consume 0 gas.
+        let skipped = run(
+            &mut host,
+            vec![
+                direct_transfer(&fail_target), // Op 1 → Failed
+                direct_transfer(&ok_target),   // Op 2 → Skipped
+            ],
+            AMPLE_GAS,
+        );
+        assert_eq!(skipped.len(), 2, "Batch should produce 2 receipts");
+        assert!(
+            matches!(
+                &skipped[0].operation_with_metadata.receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Failed(_),
+                    ..
+                })
+            ),
+            "First op should be Failed, got {:?}",
+            skipped[0].operation_with_metadata.receipt
+        );
+        assert!(
+            matches!(
+                &skipped[1].operation_with_metadata.receipt,
+                OperationResultSum::Transfer(OperationResult {
+                    result: ContentResult::Skipped,
+                    ..
+                })
+            ),
+            "Second op should be Skipped, got {:?}",
+            skipped[1].operation_with_metadata.receipt
+        );
+        assert!(
+            skipped[0].operation_consumed_milligas > 0,
+            "Failed op should consume non-zero gas"
+        );
+        assert_eq!(
+            skipped[1].operation_consumed_milligas, 0,
+            "Skipped op should consume 0 gas"
         );
     }
 }

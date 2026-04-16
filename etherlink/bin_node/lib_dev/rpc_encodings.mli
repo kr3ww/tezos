@@ -143,6 +143,9 @@ module Kernel_version : METHOD with type input = unit and type output = string
 module Kernel_root_hash :
   METHOD with type input = unit and type output = string option
 
+module Michelson_activation_level :
+  METHOD with type input = unit and type output = int64 option
+
 module Network_id : METHOD with type input = unit and type output = string
 
 module Chain_id :
@@ -442,11 +445,35 @@ type websocket_handler = JSONRPC.request -> websocket_response Lwt.t
 module Tezosx : sig
   module Get_tezos_ethereum_address :
     METHOD
-      with type input = Signature.V2.public_key_hash
+      with type input = Tezos_types.Contract.t
        and type output = Ethereum_types.address
 
   module Get_ethereum_tezos_address :
     METHOD
       with type input = Ethereum_types.address
        and type output = Tezos_types.Contract.t
+
+  module Trace_call : sig
+    type evm_input = {
+      call : Ethereum_types.call;
+      block : Ethereum_types.Block_parameter.extended;
+    }
+
+    type michelson_input = {
+      operation : Ethereum_types.hex;
+      skip_signature : bool;
+      block : Ethereum_types.Block_parameter.extended;
+    }
+
+    type input = Evm of evm_input | Michelson of michelson_input
+
+    type trace_output = {
+      result : Data_encoding.json option;
+      traces : Simulation.http_trace list;
+    }
+
+    type output = trace_output
+
+    include METHOD with type input := input and type output := output
+  end
 end

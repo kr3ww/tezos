@@ -817,9 +817,9 @@ let enc_git_strategy = function
   | Clone -> "clone"
   | No_strategy -> "none"
 
-let number_of_declared_jobs = ref 0
+let declared_jobs = ref String_map.empty
 
-let get_number_of_declared_jobs () = !number_of_declared_jobs
+let get_declared_jobs () = !declared_jobs
 
 let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     ?artifacts ?(before_script = []) ?cache ?id_tokens ?interruptible
@@ -830,7 +830,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
     ?interruptible_runner ?git_strategy ?retry ?parallel ?description
     ?(dev_infra = false) ~__POS__ ?image ?template ?(datadog = true) ~stage
     ~name script : tezos_job =
-  incr number_of_declared_jobs ;
+  declared_jobs := String_map.add name __POS__ !declared_jobs ;
   (* The tezos/tezos CI uses singleton tags for its runners. *)
   let tag : Runner.Tag.t =
     let provider : Runner.Provider.t = if dev_infra then GCP_dev else GCP in
@@ -1408,11 +1408,6 @@ module Images_external = struct
      external image below and the internal image [e2etest]. *)
   let datadog_ci = Image.mk_external ~image_path:"datadog/ci:v4.1.0"
 
-  let ci_release =
-    Image.mk_external
-      ~image_path:
-        "${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-release:v1.8.0"
-
   let hadolint = Image.mk_external ~image_path:"hadolint/hadolint:2.12.0-alpine"
 
   (* We specify the semgrep image by hash to avoid flakiness. Indeed, if we took the
@@ -1433,7 +1428,10 @@ module Images_external = struct
 
   (* Image used in [schedule_security_scans] pipeline. Trivy scans
      Docker images and codebase for CVEs and SBOMs. *)
-  let trivy = Image.mk_external ~image_path:"aquasec/trivy:latest"
+  let trivy =
+    Image.mk_external
+      ~image_path:
+        "aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c"
 end
 
 let opt_var name f = function Some value -> [(name, f value)] | None -> []
@@ -1546,7 +1544,20 @@ module Cache = struct
     |> append_cache
          (cache
             ~key:("cargo-" ^ Gitlab_ci.Predefined_vars.(show ci_job_name_slug))
-            [cargo_home // "registry/cache"])
+            [
+              (* The cache folder contains the .crate (tar.gz) files. *)
+              cargo_home // "registry/cache";
+              (* The index folder contains the database of all
+                 available crates on crates.io. *)
+              cargo_home // "registry/index";
+              (* The src folder contains the unzipped source code
+                 ready for compilation. *)
+              cargo_home // "registry/src";
+              (* cargo_home // "git/db";
+                 These are "bare" git repositories. They contain all
+                 the compressed git history and objects. We might
+                 agree to add them later *)
+            ])
     (* Allow Cargo to access the network *)
     |> enable_networked_cargo
 end
@@ -1573,17 +1584,24 @@ module Images = struct
     let make_img distro version =
       Image.mk_external ~image_path:(sf "%s/%s-%s" path_prefix distro version)
 
-    (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2300621337
+    (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2420224301
        May have been refreshed. Cf. latest base_image.daily pipeline of the commit:
-       https://gitlab.com/tezos/tezos/-/commit/03271731/pipelines
-     *)
-    let common_version = "master-03271731"
+       https://gitlab.com/tezos/tezos/-/commit/be43e621/pipelines
+
+       NB: some images may use a different commit hash. Do check for
+       each image specifically to be certain. *)
+    let common_version = "master-be43e621"
 
     let debian_version = common_version
 
     let debian_bookworm = make_img "debian:bookworm" debian_version
 
     let debian_trixie = make_img "debian:trixie" debian_version
+
+    (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2439598666
+       after https://gitlab.com/tezos/tezos/-/merge_requests/21554 was merged *)
+    let debian_jsonnet_trixie =
+      make_img "debian-jsonnet:trixie" "master-d70f7d37"
 
     let debian_unstable = make_img "debian:unstable" debian_version
 
@@ -1612,34 +1630,18 @@ module Images = struct
     let rust_toolchain_trixie =
       make_img "debian-rust:trixie" rust_toolchain_version
 
+    let _ci_release_version = common_version
+
+    let ci_release =
+      Image.mk_external
+        ~image_path:
+          "${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-release:v1.8.0"
+
     let pp = Image.pp
   end
 
   (* Internal images are built in the stage {!Stages.images}. *)
   let stage = Stages.images
-
-  let client_libs_dependencies =
-    let image_builder_amd64 =
-      job_docker_authenticated
-        ~__POS__
-        ~stage
-        ~name:"oc.docker:client-libs-dependencies"
-        ~description:"Build internal client-libs-dependencies images"
-          (* This image is not built for external use. *)
-        ~ci_docker_hub:false
-          (* Handle docker initialization, if necessary, in [./scripts/ci/docker_client_libs_dependencies_build.sh]. *)
-        ~skip_docker_initialization:true
-        ["./scripts/ci/docker_client_libs_dependencies_build.sh"]
-        ~artifacts:
-          (artifacts
-             ~reports:
-               (reports ~dotenv:"client_libs_dependencies_image_tag.env" ())
-             [])
-    in
-    let image_path =
-      "${client_libs_dependencies_image_name}:${client_libs_dependencies_image_tag}"
-    in
-    Image.mk_internal ~image_builder_amd64 ~image_path ()
 
   (** The rust toolchain image *)
   let rust_toolchain =
@@ -1707,27 +1709,6 @@ module Images = struct
       ~image_path
       ()
 
-  (** The jsonnet image *)
-  let jsonnet =
-    let image_builder arch =
-      job_docker_authenticated
-        ~__POS__
-        ~arch
-        ~stage
-        ~name:("oc.docker:jsonnet:" ^ Runner.Arch.show_uniform arch)
-        ~ci_docker_hub:false
-        ~artifacts:
-          (artifacts ~reports:(reports ~dotenv:"jsonnet_image_tag.env" ()) [])
-        ["./scripts/ci/docker_jsonnet_build.sh"]
-    in
-    let image_path = "${jsonnet_image_name}:${jsonnet_image_tag}" in
-    Image.mk_internal ~image_builder_amd64:(image_builder Amd64) ~image_path ()
-
-  (** The jsonnet image (static tag [master]) *)
-  let jsonnet_master =
-    let image_path = "${jsonnet_image_name_protected}:master" in
-    Image.mk_external ~image_path
-
   module CI = struct
     (* The job that builds the CI images.
        This job is automatically included in any pipeline that uses any of these images. *)
@@ -1773,7 +1754,8 @@ module Images = struct
     (* To use static images from the protected registry. *)
     let mk_ci_image_master name =
       Image.mk_external
-        ~image_path:("${ci_image_name_protected}/" ^ name ^ ":amd64--master")
+        ~image_path:
+          ("${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/" ^ name ^ ":amd64--master")
 
     (* Reuse the same image_builder job [job_docker_ci] for all
        the below images, since they're all produced in that same job.
@@ -1832,6 +1814,8 @@ let job_datadog_pipeline_trace : tezos_job =
       "DATADOG_SITE=datadoghq.eu datadog-ci tag --level pipeline --tags \
        pipeline_type:$PIPELINE_TYPE --tags mr_number:$CI_MERGE_REQUEST_IID";
     ]
+
+let container_scanning_flag = false
 
 let enable_kernels =
   append_variables

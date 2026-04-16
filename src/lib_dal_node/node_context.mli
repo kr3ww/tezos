@@ -94,6 +94,13 @@ val set_proto_plugins : t -> Proto_plugins.t -> unit
 val get_proto_parameters :
   level:[`Head | `Level of int32] -> t -> Types.proto_parameters tzresult
 
+(** [get_traps_fraction ctxt ~published_level ~default] returns the
+    [traps_fraction] from the protocol parameters at [~published_level].
+    Falls back to [~default] if the lookup fails. The published level is
+    used because trap detection depends on the shard content, which is
+    fixed at publication time. *)
+val get_traps_fraction : t -> published_level:int32 -> default:Q.t -> Q.t
+
 (** Reconstruct the given slot id by calling the [reconstruct]
     function unless a reconstruction for the given slot id is alredy
     ongoing in which case the ongoing promise is returned instead. *)
@@ -256,8 +263,34 @@ val get_attestation_lag : t -> level:int32 -> int32 tzresult
     at [~level] using protocol parameters using [ctxt]. *)
 val get_attestation_lags : t -> level:int32 -> int32 list tzresult
 
-(** Assert that [attestation_lags] parameter is a singleton list. *)
-val assert_single_lag : t -> unit tzresult
+(** [get_next_migration_level ctxt] returns the level of the next known pending
+    migration, or [None] if no known migration is pending. *)
+val get_next_migration_level : t -> int32 option tzresult Lwt.t
+
+(** [get_cached_or_fetch_attestation_ops cctxt node_ctxt parameters ~attested_level]
+    returns the attestation operations for [attested_level] from the cache if
+    available. Otherwise, fetches them from L1 using the appropriate plugin,
+    converts them to cache format, stores them, and returns the result. *)
+val get_cached_or_fetch_attestation_ops :
+  Rpc_context.t ->
+  t ->
+  Types.proto_parameters ->
+  attested_level:int32 ->
+  Attestation_ops_cache.cached_ops tzresult Lwt.t
+
+(** [store_attestations_in_cache plugin ctxt parameters attestations ~block_level]
+    converts raw [attestations] obtained from the plugin into cache format and
+    stores them in the attestation operations cache for [block_level] and
+    returns them. *)
+val store_attestations_in_cache :
+  (module Dal_plugin.T
+     with type tb_slot = 'tb_slot
+      and type dal_attestations = 'dal_attestations) ->
+  t ->
+  Types.proto_parameters ->
+  ('tb_slot * 'attestation_operation * 'dal_attestations option) list ->
+  block_level:int32 ->
+  Attestation_ops_cache.cached_ops tzresult Lwt.t
 
 (** Module for P2P-related accessors.  *)
 module P2P : sig

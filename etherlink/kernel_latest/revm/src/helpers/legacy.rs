@@ -3,11 +3,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-use crate::{custom, Error};
+pub use evm_types::FaDepositWithProxy;
+use evm_types::{custom, Error};
 use num_bigint::BigInt;
 use primitive_types::{H160, H256, U256 as PU256};
 use revm::primitives::{alloy_primitives::Keccak256, Address, Log, B256, U256};
-use rlp::{Decodable, Encodable, Rlp, RlpDecodable, RlpEncodable};
+use rlp::{Encodable, RlpDecodable, RlpEncodable};
 use tezos_data_encoding::enc::BinWriter;
 use tezos_smart_rollup_encoding::michelson::{ticket::FA2_1Ticket, MichelsonBytes};
 
@@ -138,24 +139,6 @@ pub fn ticket_hash(ticket: &FA2_1Ticket) -> Result<H256, Error> {
     Ok(H256(hasher.finalize().into()))
 }
 
-#[derive(Debug, Eq, PartialEq, Clone, RlpEncodable, RlpDecodable, Default)]
-pub struct FaDepositWithProxy {
-    pub amount: PU256,
-    pub receiver: H160,
-    // If proxy doesn't have code it will still be used as
-    // ticket owner.
-    pub proxy: H160,
-    pub ticket_hash: H256,
-    pub inbox_level: u32,
-    pub inbox_msg_id: u32,
-}
-
-impl FaDepositWithProxy {
-    pub(crate) fn from_raw(raw_deposit: Vec<u8>) -> Result<Self, Error> {
-        FaDepositWithProxy::decode(&Rlp::new(&raw_deposit)).map_err(custom)
-    }
-}
-
 pub fn u256_to_alloy(value: &PU256) -> U256 {
     let mut bytes = [0u8; 32];
     value.to_little_endian(&mut bytes);
@@ -193,6 +176,26 @@ pub fn h256_to_alloy(value: &H256) -> B256 {
 
 pub fn alloy_to_h256(value: &B256) -> H256 {
     H256::from_slice(value.as_slice())
+}
+
+/// Convert a kernel-side access list (`Vec<tezos_ethereum::access_list::AccessListItem>`)
+/// into the revm-native `AccessList`.
+pub fn access_list_to_revm(
+    access_list: Vec<tezos_ethereum::access_list::AccessListItem>,
+) -> revm::context::transaction::AccessList {
+    revm::context::transaction::AccessList::from(
+        access_list
+            .into_iter()
+            .map(|item| revm::context::transaction::AccessListItem {
+                address: Address::from_slice(&item.address.0),
+                storage_keys: item
+                    .storage_keys
+                    .into_iter()
+                    .map(|key| B256::from_slice(&key.0))
+                    .collect(),
+            })
+            .collect::<Vec<revm::context::transaction::AccessListItem>>(),
+    )
 }
 
 fn bigint_to_u256(value: &BigInt) -> Result<PU256, primitive_types::Error> {

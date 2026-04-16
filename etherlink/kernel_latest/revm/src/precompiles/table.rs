@@ -11,20 +11,21 @@ use revm::{
     primitives::Bytes,
 };
 
+use tezos_smart_rollup_host::storage::StorageV1;
+use tezosx_interfaces::Registry;
+
 use crate::{
-    database::DatabasePrecompileStateChanges,
-    helpers::legacy::{
-        alloy_to_h160, alloy_to_u256, h160_to_alloy, u256_to_alloy, FaDepositWithProxy,
-    },
+    database::EtherlinkVMDB,
+    helpers::legacy::{alloy_to_h160, alloy_to_u256, h160_to_alloy, u256_to_alloy},
     journal::Journal,
     precompiles::{
         constants::{
             FA_BRIDGE_SOL_ADDR, TABLE_PRECOMPILE_ADDRESS, TICKET_TABLE_BASE_COST,
         },
-        error::CustomPrecompileError,
         guard::{guard, out_of_gas, revert},
     },
 };
+use evm_types::{CustomPrecompileError, FaDepositWithProxy};
 
 sol! {
     contract Table {
@@ -60,14 +61,15 @@ sol! {
     }
 }
 
-pub(crate) fn table_precompile<CTX, DB>(
+pub(crate) fn table_precompile<'j, CTX, Host, R>(
     calldata: &[u8],
     context: &mut CTX,
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    DB: DatabasePrecompileStateChanges,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    Host: StorageV1 + 'j,
+    R: Registry + 'j,
+    CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
     guard(TABLE_PRECOMPILE_ADDRESS, &[FA_BRIDGE_SOL_ADDR], inputs)?;
 

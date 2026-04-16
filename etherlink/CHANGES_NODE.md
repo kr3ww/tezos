@@ -6,7 +6,116 @@
 
 ### Configuration changes
 
+- Added a new `Seed` history mode (`--history seed:<days>`).
+  In this mode, the node retains only blueprints with their associated events
+  (deposits, kernel upgrades, sequencer upgrades). Blocks, transactions, and
+  context are pruned by the GC. Intended for nodes that only need to serve
+  blueprints to observers. (!21317)
+
 ### RPCs changes
+
+- `eth_sendRawTransaction` no longer rejects EIP-7702 transactions with invalid
+  authorizations (e.g., stale nonce). Per the EIP-7702 specification, invalid
+  authorizations are silently skipped during execution. (!21395)
+
+### Monitoring changes
+
+### Command-line interface changes
+
+### Execution changes
+
+### Storage changes
+
+- Store all-zero `logs_bloom` values as empty bytes instead of the
+  full 514-byte ASCII hex representation. This saves ~514 bytes per
+  simple-transfer receipt (the majority of transactions). Backward
+  compatible: existing rows are decoded transparently. (!21299)
+
+- Store `logs` stripped of redundant infos to reduce stored data.
+  Backward compatible: existing rows are decoded transparently.
+  (!21299)
+
+### Documentation changes
+
+### Experimental features changes
+
+*No guarantees are provided regarding backward compatibility of experimental
+features. They can be modified or removed without any deprecation notices. If
+you start using them, you probably want to use `octez-evm-node check config
+--config-file PATH` to assert your configuration file is still valid.*
+
+## Version 0.56 (2026-03-27)
+
+This is a bugfix release addressing two issues affecting the EVM node, notably
+under-approximations in `eth_estimateGas` for transactions including
+authorization or access lists. Operators are strongly encouraged to upgrade.
+
+This release will not apply any migration to the node’s store (version 23),
+meaning it is possible to downgrade to previous version).
+
+### RPCs changes
+
+- `eth_estimateGas` RPC takes into account the authorization
+  lists and access lists fields in the gas estimation. (!21388)
+- Fix `eth_sendRawTransaction` leaving the node in a degraded state if
+  ill-formed type-4 transactions are submitted. (!21387)
+
+## Version 0.55 (2026-03-26)
+
+This is a bugfix release addressing compatibility issues between the latest
+Etherlink upgrade (6.2) and the node. Operators are strongly encouraged to
+upgrade.
+
+This release will apply one migrations to the node’s store (version 24),
+meaning it is not possible downgrade to a previous version.
+
+### RPCs changes
+
+- `eth_estimateGas` correctly takes into account the authorization lists when
+  computing the gas used to pay DA fees. Also add the gas consumed by access
+  lists and authorization lists to the simulator. (!21339)
+
+### Execution changes
+
+- Supports executing `farfadet-r2` natively. (!21338 !21350)
+
+### Experimental features changes
+
+*No guarantees are provided regarding backward compatibility of experimental
+features. They can be modified or removed without any deprecation notices. If
+you start using them, you probably want to use `octez-evm-node check config
+--config-file PATH` to assert your configuration file is still valid.*
+
+- Fixes instant confirmation for networks with Etherlink 6.2 deployed (notably
+  Etherlink Mainnet). (!21338)
+
+## Version 0.54 (2026-03-06)
+
+This release includes fixes for `debug_traceBlockByNumber` trace count
+mismatches affecting some blocks of the Calypso kernel, and for the instant
+confirmation gas price computation.
+
+Additionally, we have removed the `proxy` mode of the EVM node. This mode was
+an artifact of the past, at a time where Etherlink did not have a sequencer,
+and the only way to know the state of the chain was to use a rollup node.
+Nowadays, a node in `proxy` mode was not providing any services of note that a
+node in `observer` mode cannot provide.
+
+This release will apply one migrations to the node’s store (version 23),
+meaning it is not possible downgrade to a previous version.
+
+### Breaking changes
+
+- Replace `--mainnet-compat` switch with `--kernel-compat <kernel_name>` in
+  `octez-evm-node make kernel installer config`. The new argument accepts a
+  named kernel version (e.g., `mainnet-beta`, `bifrost`, `latest`) to generate
+  a compatible installer configuration. (!20894)
+- `octez-evm-node run proxy` has been removed. (!20786 !20756)
+
+### RPCs changes
+
+- Fix the `debug_traceBlockByNumber` traces count mismatch error affecting some
+  blocks of the Calypso kernel. (!20855)
 
 ### Monitoring changes
 
@@ -15,6 +124,10 @@
 
 ### Command-line interface changes
 
+- Add `trace block <level>` and `trace transaction <hash>` subcommands to
+  `octez-evm-node`. These commands trace blocks and transactions offline against
+  the node's local store, without requiring the RPC server. Both default to
+  `callTracer` and support `--tracer structLogger`. (!20851)
 - Add `--dal-publishers-whitelist` argument to `octez-evm-node make kernel
   installer config` command. Accepts a comma-separated list of Tezos public key
   hashes (e.g., `tz1abc...,tz1def...`) to configure which DAL publishers
@@ -26,15 +139,32 @@
   DAL slot import signals and relies exclusively on `DalAttestedSlots` internal
   inbox messages for importing DAL data (requires protocol U). (!20143)
 
+### Bug fixes
+
+- Fix `shell` (and children subcommands) failing with "No store found"
+  when the EVM node is running on the same data directory. (!21067)
+
 ### Execution changes
 
-- Supports executing Farfadet-r2 natively. (!20604)
-- Fix: Observer node sends transaction batches in a synchronous request-response
-  fashion (!20553)
+- The observer nodes now preserve the order of transactions they receive more
+  strictly. (!20553)
+- `replay blueprints` now passes the resulting EVM state from one blueprint
+  directly into the execution of the next, rather than fetching the state from
+  the storage at the start of every level. (!20963)
 
 ### Storage changes
 
-### Documentation changes
+- The node now reads and writes the sequencer key and sequencer upgrade from
+  their world state paths (`/evm/world_state/sequencer` and
+  `/evm/world_state/sequencer_upgrade`) for kernels >= V50, falling back to
+  legacy paths (`/evm/sequencer` and `/evm/sequencer_upgrade`) for older
+  kernels.
+
+### Snapshot changes
+
+- Skip the SQLite `VACUUM INTO` step when exporting legacy snapshots in archive
+  mode. The original database files are included directly in the archive,
+  avoiding the expensive vacuum operation on large databases. (!21037)
 
 ### Experimental features changes
 
@@ -42,6 +172,9 @@
 features. They can be modified or removed without any deprecation notices. If
 you start using them, you probably want to use `octez-evm-node check config
 --config-file PATH` to assert your configuration file is still valid.*
+
+- Fix the instant confirmation logic to correctly compute the gas price
+  changes. (!20964)
 
 ## Version 0.53 (2026-01-28)
 

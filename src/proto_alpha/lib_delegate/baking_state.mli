@@ -64,6 +64,10 @@ module Delegate_infos : sig
 
   (** Returns the consensus committee at the level the slots were computed *)
   val consensus_committee : t -> int64
+
+  (** [slot_owner t ~slot] returns the public key hash of the delegate that
+      owns the given attestation slot. *)
+  val slot_owner : t -> slot:Slot.t -> Signature.Public_key_hash.t option
 end
 
 type delegate_infos = Delegate_infos.t
@@ -93,6 +97,14 @@ val pp_dal_content : Format.formatter -> dal_content -> unit
 
 val dal_content_encoding : dal_content Data_encoding.t
 
+type dal_info = {
+  content : dal_content;
+  attested_slots_per_level : (int32 * int list) list;
+      (** For logging purposes: list of (published_level, attested_slot_indices).
+          Only contains entries for published levels that have at least one
+          attested slot. *)
+}
+
 (** An unsigned consensus vote consists of the consensus vote kind, either an
     attestation or a preattestation, the delegate keys and its protocol and dal
     content. *)
@@ -100,7 +112,7 @@ type unsigned_consensus_vote = {
   vote_kind : consensus_vote_kind;
   vote_consensus_content : consensus_content;
   delegate : Delegate.t;
-  dal_content : dal_content option;
+  dal_info : dal_info option;
 }
 
 val pp_unsigned_consensus_vote :
@@ -138,8 +150,8 @@ type unsigned_consensus_vote_batch = private {
     delegates_and_slots] maps the [delegates_and_slots] list to create a list of
     {!type-unsigned_consensus_vote} that is then included in an
     {!type-unsigned_consensus_vote_batch} with [kind], [batch_content] and
-    [batch_branch]. Note: [dal_content] of each operations is set to [None],
-    {!dal_content_map_p} needs to be called to update the [dal_content] field.
+    [batch_branch]. Note: [dal_info] of each operations is set to [None],
+    {!dal_content_map_p} needs to be called to update the [dal_info] field.
 *)
 val make_unsigned_consensus_vote_batch :
   consensus_vote_kind ->
@@ -151,7 +163,7 @@ val make_unsigned_consensus_vote_batch :
 (** [dal_content_map_p f unsigned_consensus_vote_batch] map each
     [unsigned_consensus_vote] in the batch with [f]. *)
 val dal_content_map_p :
-  (unsigned_consensus_vote -> dal_content option Lwt.t) ->
+  (unsigned_consensus_vote -> unsigned_consensus_vote Lwt.t) ->
   unsigned_consensus_vote_batch ->
   unsigned_consensus_vote_batch Lwt.t
 
@@ -345,9 +357,15 @@ type block_to_bake = {
           [baking_commands.ml]). *)
 }
 
-(** [forge_request] type used to push a concurrent forging task in the forge
-    worker. *)
-type forge_request =
+(** The validation mode specifies whether the baker (filters and) validates
+    mempool operations via an RPC to the node, or if it does so "locally", by
+    using the context. *)
+type validation_mode = Node | Local of Abstract_context_index.t
+
+(** The content of a [forge_request]: identifies what needs to be forged
+    and signed, without the node-specific context. Paired with an
+    {!automaton_state} in {!forge_request}. *)
+type forge_request_content =
   | Forge_and_sign_block of block_to_bake
   | Forge_and_sign_preattestations of {
       unsigned_preattestations : unsigned_consensus_vote_batch;
@@ -387,6 +405,33 @@ type forge_event =
 
 val pp_forge_event : Format.formatter -> forge_event -> unit
 
+(** State specific to one automaton instance (one per node). *)
+type automaton_state = {
+  name : string;
+  cctxt : Protocol_client_context.full;
+  validation_mode : validation_mode;
+  operation_worker : Operation_worker.t;
+  dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
+      (** DAL attestable slots worker for monitoring DAL slot availability.
+          Each automaton has its own worker that subscribes to attestable slots
+          from its respective node. *)
+  push_forge_event : forge_event -> unit;
+      (** [push_forge_event] and [forge_event_stream] form a paired
+          producer/consumer channel from the forge worker to a baking automaton.
+          The forge worker calls [push_forge_event] to deliver completed forging
+          results (blocks, attestations, preattestations) to an automaton
+          instance. The automaton consumes them via [forge_event_stream]. Each
+          automaton owns its own channel, ensuring that forging results are
+          delivered exclusively to the automaton that requested them. *)
+  forge_event_stream : forge_event Lwt_stream.t;
+}
+
+(** [forge_request] type used to push a concurrent forging task in the forge worker. *)
+type forge_request = {
+  automaton_state : automaton_state;
+  request : forge_request_content;
+}
+
 (** Partial encoding for {!forge_event} that omits secret keys to
     avoid leaking them in event logs; see
     {!Baking_state_types.Key.encoding_for_logging__cannot_decode}.
@@ -399,17 +444,11 @@ val forge_event_encoding_for_logging__cannot_decode :
 (** [forge_worker_hooks] type that allows interactions with the forge worker.
     Hooks are needed in order to break a circular dependency. *)
 type forge_worker_hooks = {
-  push_request : forge_request -> bool Lwt.t;
-  get_forge_event_stream : unit -> forge_event Lwt_stream.t;
+  push_request : forge_request -> unit tzresult Lwt.t;
   cancel_all_pending_tasks : unit -> unit;
 }
 
 (** {2 Global_state types and functions} *)
-
-(** The validation mode specifies whether the baker (filters and) validates
-    mempool operations via an RPC to the node, or if it does so "locally", by
-    using the context. *)
-type validation_mode = Node | Local of Abstract_context_index.t
 
 val pp_validation_mode : Format.formatter -> validation_mode -> unit
 
@@ -420,27 +459,33 @@ type cache = {
 
 val create_cache : unit -> cache
 
-(** A global state contains all information related to the chain and baker
-    configuration. *)
+(** Static data shared across all automaton instances: chain identity, baker
+    configuration, round durations, and shared workers.  Node-specific context
+    (cctxt, constants, validation mode, operation worker) lives in
+    {!automaton_state}. *)
 type global_state = {
-  cctxt : Protocol_client_context.full;
   chain_id : Chain_id.t;
   config : Baking_configuration.t;
-  constants : Constants.t;
   round_durations : Round.round_durations;
-  operation_worker : Operation_worker.t;
-  dal_attestable_slots_worker : Dal_attestable_slots_worker.t;
+  constants : Constants.t;
   mutable forge_worker_hooks : forge_worker_hooks;
-  validation_mode : validation_mode;
   delegates : Key.t list;
   cache : cache;
   dal_node_rpc_ctxt : Tezos_rpc.Context.generic option;
+      (** Shared DAL node RPC context. All automatons use the same DAL node
+          endpoint for registering profiles and subscribing to attestable slots. *)
+  dal_included_attestations_cache : Dal_included_attestations_cache.t;
+      (** Shared cache for tracking DAL attestations included in blocks.
+          This cache is consulted by all automatons to avoid duplicate work. *)
 }
 
 val pp_global_state : Format.formatter -> global_state -> unit
 
+val pp_automaton_state : Format.formatter -> automaton_state -> unit
+
 type state = {
   global_state : global_state;
+  automaton_state : automaton_state;
   level_state : level_state;
   round_state : round_state;
 }

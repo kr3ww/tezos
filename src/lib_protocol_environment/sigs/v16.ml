@@ -5900,6 +5900,12 @@ val fold : ('b -> 'a -> 'b) -> 'a t -> 'b -> 'b
    [fallback] is required to initialize a fresh array before it can be
    filled. *)
 val fold_map : ('b -> 'a -> 'b * 'c) -> 'a t -> 'b -> 'c -> 'b * 'c t
+
+(** [encoding ?max_length e] is a data encoding for fallback arrays
+    whose elements are encoded with [e]. If [max_length] is provided,
+    the length of the encoded arrays is bounded by [max_length]. *)
+val encoding :
+  ?max_length:int -> 'a Data_encoding.encoding -> 'a t Data_encoding.encoding
 end
 # 48 "v16.in.ml"
 
@@ -12807,7 +12813,7 @@ end
 
 type version
 
-val v5 : version
+val v6 : version
 
 type input = {inbox_level : Bounded.Non_negative_int32.t; message_counter : Z.t}
 
@@ -12867,12 +12873,6 @@ module type WASM_PVM_MACHINE = sig
 
   val verify_proof :
     proof -> (state -> (state * 'a) Lwt.t) -> (state * 'a) option Lwt.t
-
-  val produce_proof :
-    context ->
-    state ->
-    (state -> (state * 'a) Lwt.t) ->
-    (proof * 'a) option Lwt.t
 
   module Internal_for_tests : sig
     val insert_failure : state -> state Lwt.t

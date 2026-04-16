@@ -96,7 +96,7 @@ val prepare :
 type previous_protocol =
   | Genesis of Parameters_repr.t
   | Alpha
-  | (* Alpha predecessor *) T024 (* Alpha predecessor *)
+  | (* Alpha predecessor *) U025 (* Alpha predecessor *)
 
 (** Prepares the context for the first block of the protocol.
 
@@ -384,6 +384,14 @@ module type CONSENSUS = sig
 
   val delegate_to_shard_count :
     t -> int Signature.Public_key_hash.Map.t raw_level_map
+
+  (** [shard_count_map ctxt ~committee_level] returns the
+      delegate-to-shard-count map for the given [committee_level],
+      or [None] if the level is not present in the pre-computed map. *)
+  val shard_count_map :
+    t ->
+    committee_level:Raw_level_repr.t ->
+    int Signature.Public_key_hash.Map.t option
 
   (** Returns the set of delegates that are not allowed to bake or
       attest blocks; i.e., delegates which have zero frozen deposit

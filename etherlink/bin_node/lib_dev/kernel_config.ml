@@ -84,9 +84,9 @@ let clean_path path =
 
 let make_l2 ~eth_bootstrap_balance ~tez_bootstrap_balance
     ?eth_bootstrap_accounts ?tez_bootstrap_accounts ?tez_bootstrap_contracts
-    ?minimum_base_fee_per_gas ?da_fee_per_byte ?sequencer_pool_address
-    ?maximum_gas_per_transaction ?set_account_code ?world_state_path
-    ~l2_chain_id ~l2_chain_family ~output () =
+    ?minimum_base_fee_per_gas ?michelson_to_evm_gas_multiplier ?da_fee_per_byte
+    ?sequencer_pool_address ?maximum_gas_per_transaction ?set_account_code
+    ?world_state_path ~l2_chain_id ~l2_chain_family ~output () =
   let world_state_prefix =
     match world_state_path with
     | None -> ["evm"; "world_state"; l2_chain_id]
@@ -231,6 +231,10 @@ let make_l2 ~eth_bootstrap_balance ~tez_bootstrap_balance
       minimum_base_fee_per_gas
     @ make_l2_config_instr
         ~l2_chain_id
+        ~convert:le_int64_bytes
+        michelson_to_evm_gas_multiplier
+    @ make_l2_config_instr
+        ~l2_chain_id
         ~convert:parse_z_to_padded_32_le_int_bytes
         da_fee_per_byte
     @ make_l2_config_instr
@@ -271,7 +275,7 @@ let make_tezos_bootstrap_instr tez_bootstrap_balance
       let address = Signature.V2.Public_key.hash manager in
       let (Address (Hex alias)) =
         Tezosx.Ethereum_runtime.generate_alias
-          (Bytes.of_string (Signature.V2.Public_key_hash.to_b58check address))
+          (Signature.V2.Public_key_hash.to_b58check address)
       in
       let payload =
         Tezosx.Tezos_runtime.encode_account_info tezos_account_info
@@ -303,18 +307,65 @@ let make_tezos_bootstrap_instr tez_bootstrap_balance
     tez_bootstrap_accounts
   |> List.flatten
 
-let make ~mainnet_compat ~eth_bootstrap_balance ?l2_chain_ids
-    ?eth_bootstrap_accounts ?kernel_root_hash ?chain_id ?sequencer
-    ?delayed_bridge ?ticketer ?admin ?sequencer_governance ?kernel_governance
-    ?kernel_security_governance ?minimum_base_fee_per_gas ?da_fee_per_byte
+let make_tezos_bootstrap_contracts_instr tez_bootstrap_balance contracts =
+  contracts
+  |> List.map (fun (address, script, storage) ->
+         let encode_len (s : string) =
+           s |> String.length |> Z.of_int
+           |> Data_encoding.Binary.to_string_exn Data_encoding.n
+         in
+
+         let encode_hexa_with_len x =
+           let encoded = encode_hexa x in
+           let encoded_len = encode_len encoded in
+           (encoded, encoded_len)
+         in
+
+         let path_prefix =
+           Durable_storage_path.etherlink_root ^ "/contracts/index/"
+           ^ Tezlink_durable_storage.Path.to_path
+               Tezos_types.Contract.encoding
+               address
+           |> String.split_on_char '/' |> clean_path
+         in
+
+         let encoded_balance =
+           Data_encoding.Binary.to_string_exn
+             Tezos_types.Tez.encoding
+             tez_bootstrap_balance
+         in
+
+         let encoded_script, encoded_script_len = encode_hexa_with_len script in
+         let encoded_storage, encoded_storage_len =
+           encode_hexa_with_len storage
+         in
+
+         let instr key value = make_instr ~path_prefix (Some (key, value)) in
+
+         [
+           ("balance", encoded_balance);
+           ("data/code", encoded_script);
+           ("len/code", encoded_script_len);
+           ("data/storage", encoded_storage);
+           ("len/storage", encoded_storage_len);
+         ]
+         |> List.concat_map (fun (k, v) -> instr k v))
+  |> List.flatten
+
+let make ?(kernel_compat = Constants.Latest) ~eth_bootstrap_balance
+    ?l2_chain_ids ?eth_bootstrap_accounts ?kernel_root_hash ?chain_id
+    ?michelson_runtime_chain_id ?sequencer ?delayed_bridge ?ticketer ?admin
+    ?sequencer_governance ?kernel_governance ?kernel_security_governance
+    ?minimum_base_fee_per_gas ?michelson_to_evm_gas_multiplier ?da_fee_per_byte
     ?delayed_inbox_timeout ?delayed_inbox_min_levels ?sequencer_pool_address
     ?maximum_allowed_ticks ?maximum_gas_per_transaction
     ?max_blueprint_lookahead_in_seconds ?remove_whitelist ?enable_fa_bridge
     ?enable_revm ?enable_dal ?dal_slots ?dal_publishers_whitelist
     ?disable_legacy_dal_signals ?enable_fast_withdrawal
-    ?enable_fast_fa_withdrawal ?enable_multichain ?set_account_code
-    ?max_delayed_inbox_blueprint_length ?evm_version ?(with_runtimes = [])
-    ?tez_bootstrap_accounts ~tez_bootstrap_balance ~output () =
+    ?enable_fast_fa_withdrawal ?enable_multichain ?enable_michelson_gas_refund
+    ?set_account_code ?max_delayed_inbox_blueprint_length ?evm_version
+    ?(with_runtimes = []) ?tez_bootstrap_accounts ~tez_bootstrap_balance
+    ?tez_bootstrap_contracts ~output () =
   let eth_bootstrap_accounts =
     let open Ethereum_types in
     match eth_bootstrap_accounts with
@@ -334,6 +385,14 @@ let make ~mainnet_compat ~eth_bootstrap_balance ?l2_chain_ids
     | None -> []
     | Some tez_bootstrap_accounts ->
         make_tezos_bootstrap_instr tez_bootstrap_balance tez_bootstrap_accounts
+  in
+  let tez_bootstrap_contracts =
+    match tez_bootstrap_contracts with
+    | None -> []
+    | Some tez_bootstrap_contracts ->
+        make_tezos_bootstrap_contracts_instr
+          tez_bootstrap_balance
+          tez_bootstrap_contracts
   in
 
   let set_account_code =
@@ -387,6 +446,18 @@ let make ~mainnet_compat ~eth_bootstrap_balance ?l2_chain_ids
           | Osaka -> Z.of_int 3 ))
       evm_version
   in
+  (* We initialize the big map id counter to 4 because Liquidity Baking bootstrap contracts use 4 big maps. *)
+  let first_big_map_id = Z.of_int 4 in
+  let set_first_big_map_id =
+    if List.mem ~equal:( = ) Tezosx.Tezos with_runtimes then
+      make_instr
+        ~path_prefix:["evm"; "world_state"; "big_map"]
+        (Some
+           ( "next_id",
+             Data_encoding.Binary.to_string_exn Data_encoding.z first_big_map_id
+           ))
+    else []
+  in
   let with_runtimes =
     List.map
       (fun runtime ->
@@ -394,15 +465,26 @@ let make ~mainnet_compat ~eth_bootstrap_balance ?l2_chain_ids
       with_runtimes
   in
   let instrs =
-    (if mainnet_compat then make_instr ticketer
-     else
-       (* For compatibility reason for Mainnet and Ghostnet *)
-       make_instr ~path_prefix:["evm"; "world_state"] ticketer)
+    (if Constants.(kernel_is_newer ~than:Mainnet_beta kernel_compat) then
+       make_instr ~path_prefix:["evm"; "world_state"] ticketer
+     else make_instr ticketer)
+    @ (if Constants.(kernel_is_newer ~than:FarfadetR2 kernel_compat) then
+         make_instr ~path_prefix:["evm"; "world_state"] sequencer
+       else make_instr sequencer)
     @ make_instr
         ~convert:(fun s -> Hex.to_bytes_exn (`Hex s) |> Bytes.to_string)
         kernel_root_hash
     @ make_instr ~convert:parse_z_to_padded_32_le_int_bytes chain_id
-    @ make_instr sequencer @ make_instr delayed_bridge @ make_instr admin
+    @ make_instr
+        ~path_prefix:["tezlink"]
+        (Option.map
+           (fun chain_id ->
+             chain_id
+             |> Data_encoding.Binary.to_bytes_exn Chain_id.encoding
+             |> Bytes.to_string
+             |> fun s -> ("chain_id", s))
+           michelson_runtime_chain_id)
+    @ make_instr delayed_bridge @ make_instr admin
     @ make_instr sequencer_governance
     @ make_instr kernel_governance
     @ make_instr kernel_security_governance
@@ -411,6 +493,10 @@ let make ~mainnet_compat ~eth_bootstrap_balance ?l2_chain_ids
         ~path_prefix:["evm"; "world_state"; "fees"]
         ~convert:parse_z_to_padded_32_le_int_bytes
         minimum_base_fee_per_gas
+    @ make_instr
+        ~path_prefix:["evm"; "world_state"; "fees"]
+        ~convert:le_int64_bytes
+        michelson_to_evm_gas_multiplier
     @ make_instr
         ~path_prefix:["evm"; "world_state"; "fees"]
         ~convert:parse_z_to_padded_32_le_int_bytes
@@ -426,7 +512,8 @@ let make ~mainnet_compat ~eth_bootstrap_balance ?l2_chain_ids
     @ make_instr ~convert:le_int64_bytes maximum_allowed_ticks
     @ make_instr ~convert:le_int64_bytes maximum_gas_per_transaction
     @ make_instr ~convert:le_int64_bytes max_blueprint_lookahead_in_seconds
-    @ eth_bootstrap_accounts @ tez_bootstrap_accounts @ set_account_code
+    @ eth_bootstrap_accounts @ tez_bootstrap_accounts @ tez_bootstrap_contracts
+    @ set_first_big_map_id @ set_account_code
     @ make_instr remove_whitelist
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_fa_bridge
     @ make_instr
@@ -472,6 +559,9 @@ let make ~mainnet_compat ~eth_bootstrap_balance ?l2_chain_ids
           Bytes.to_string (encode rlp_item))
         dal_publishers_whitelist
     @ make_instr ~path_prefix:["evm"; "feature_flags"] enable_multichain
+    @ make_instr
+        ~path_prefix:["tezlink"; "feature_flags"]
+        enable_michelson_gas_refund
     @ make_instr
         ~convert:(fun s -> Ethereum_types.u16_to_bytes (int_of_string s))
         max_delayed_inbox_blueprint_length

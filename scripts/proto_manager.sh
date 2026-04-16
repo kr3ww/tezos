@@ -25,6 +25,7 @@ skip_update_source=""
 skip_update_tezt_tests=""
 skip_misc_updates=""
 skip_generate_doc=""
+non_interactive=""
 
 ## Log colors:
 if [[ -t 1 ]]; then
@@ -155,7 +156,6 @@ function usage() {
   t="${green}-t${reset}"
   h="${green}-h${reset}"
   s="${green}-s${reset}"
-  p="${green}-p${reset}"
   c="${green}-c${reset}"
   a="${green}-a${reset}"
   d="${green}-d${reset}"
@@ -165,7 +165,6 @@ function usage() {
   as="${green}--as${reset}"
   help="${green}--help${reset}"
   stabilise="${green}--stabilise${reset}"
-  snapshot="${green}--snapshot${reset}"
   hash="${green}--hash${reset}"
   finalize_docs="${green}--finalize-docs${reset}"
   copy="${green}--copy${reset}"
@@ -173,7 +172,7 @@ function usage() {
   force_snapshot="${green}--force-snapshot${reset}"
   ## colored vars
   alpha="${red}alpha${reset}"
-  beta="${red}beta${reset}"
+  rotuma_022="${red}rotuma_022${reset}"
   stockholm_023="${red}stockholm_023${reset}"
   stockholm="${magenta}stockholm${reset}"
   pt_stockholm="${red}023_PtStockh${reset}"
@@ -187,9 +186,8 @@ ${red}Options:${reset}
   ${h} , ${help}
     Print this help message.
   ${s}, ${stabilise}
-    Stabilise a protocol.
-  ${p}, ${snapshot}
-    Snapshot a protocol.
+    Stabilise and snapshot a protocol in a single pass.
+    Target must be in label_NNN format (e.g., rotuma_022).
   ${hash}
     Updates the hash of a protocol.
   ${finalize_docs}
@@ -198,39 +196,36 @@ ${red}Options:${reset}
     Copy a protocol.
   ${d}, ${delete} ${red}<protocol_source_dirname>${reset}
     Delete a protocol from the source code.
+  ${green}-y${reset}, ${green}--non-interactive${reset}
+    Accept all defaults without prompting (for CI/scripted runs).
   ${f}, ${from} ${red}<protocol_source>${reset}
-    The source protocol to stabilise or snapshot.
+    The source protocol to stabilise.
   ${t}, ${to} ${red}<protocol_target>${reset}
-    The target protocol to stabilise or snapshot.
+    The target protocol (label_NNN format for stabilise).
   ${a}, ${as} ${red}<label>${reset}
 
 ${yellow}tl;dr:${reset}
-- To stabilise protocol alpha into beta and link it in the node, client and codec:
-  ${script} ${stabilise} ${from} ${alpha} ${to} ${beta}
+- To stabilise protocol alpha into rotuma_022 (single-pass stabilise+snapshot):
+  ${script} ${stabilise} ${from} ${alpha} ${to} ${rotuma_022}
   or
-  ${script} ${s} ${f} ${alpha} ${t} ${beta}
-
-- To snapshot protocol alpha into stockholm_023 and link it in the node, client and codec:
-  ${script} ${snapshot} ${from} ${beta} ${to} ${stockholm_023}
-  or
-  ${script} ${p} ${f} ${beta} ${t} ${stockholm_023}
+  ${script} ${s} ${f} ${alpha} ${t} ${rotuma_022}
 
 - To update the hash of a protocol:
-  ${script} ${hash} ${f} ${beta}
+  ${script} ${hash} ${f} ${alpha}
   or
-  ${script} ${hash} ${from} ${beta}
+  ${script} ${hash} ${from} ${alpha}
 To update the hash of a previously snapshotted protocol:
-  ${script} ${hash} ${f} ${beta} ${F}
+  ${script} ${hash} ${f} ${alpha} ${F}
   or
-  ${script} ${hash} ${from} ${beta} ${force_snapshot}
+  ${script} ${hash} ${from} ${alpha} ${force_snapshot}
 
 - To finalize documentation (rename docs folder from code label to human-readable name):
   ${script} ${finalize_docs} ${from} ${t024} ${to} ${tallinn}
 
 - To copy stockholm_023 known as stockholm into beta and link it in the node, client and codec:
-  ${script} ${copy} ${from} ${stockholm_023} ${as} ${stockholm} ${to} ${beta}
+  ${script} ${copy} ${from} ${stockholm_023} ${as} ${stockholm} ${to} ${alpha}
   or
-  ${script} ${c} ${f} ${stockholm_023} ${a} ${stockholm} ${t} ${beta}
+  ${script} ${c} ${f} ${stockholm_023} ${a} ${stockholm} ${t} ${alpha}
 
 - To delete a snapshotted protocol from the source code:
   ${script} ${delete} ${pt_stockholm} ${as} ${stockholm}
@@ -238,9 +233,9 @@ To update the hash of a previously snapshotted protocol:
   ${script} ${d} ${pt_stockholm} ${a} ${stockholm}
 
 - To delete a protocol in stabilisation from the source code:
-  ${script} ${delete} ${beta}
+  ${script} ${delete} ${alpha}
   or
-  ${script} ${d} ${beta}
+  ${script} ${d} ${alpha}
 "
 }
 
@@ -253,10 +248,6 @@ while true; do
     ;;
   -s | --stabilise)
     command="stabilise"
-    shift
-    ;;
-  -p | --snapshot)
-    command="snapshot"
     shift
     ;;
   --hash)
@@ -324,6 +315,10 @@ while true; do
     skip_generate_doc=true
     shift
     ;;
+  --non-interactive | -y)
+    non_interactive=true
+    shift
+    ;;
   *)
     break
     ;;
@@ -338,10 +333,10 @@ fi
 
 ## ensure command is known
 case ${command} in
-stabilise | snapshot | hash | copy | delete | finalize_docs) ;;
+stabilise | hash | copy | delete | finalize_docs) ;;
 *)
   error "Unknown command: ${command}" 1>&2
-  error "Command should be one of stabilise, snapshot, hash, copy, delete or finalize_docs" 1>&2
+  error "Command should be one of stabilise, hash, copy, delete or finalize_docs" 1>&2
   usage 1>&2
   print_and_exit 1 "${LINENO}"
   ;;
@@ -359,7 +354,7 @@ delete) ;;
 esac
 
 case ${command} in
-stabilise | snapshot | copy)
+stabilise | copy)
   if [[ -z ${protocol_target} ]]; then
     error "No protocol target specified" 1>&2
     usage 1>&2
@@ -397,14 +392,15 @@ if [[ ${command} != "finalize_docs" && ! -d "src/proto_${protocol_source}" ]]; t
   print_and_exit 1 "${LINENO}"
 fi
 
-# if stabilise command is used, protocol_target should be of the form [a-z]+[0-9]*
+# if stabilise command is used, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]
 if [[ ${command} == "stabilise" ]]; then
   if ! [[ ${protocol_source} =~ ^[a-z]+[0-9]*$ ]]; then
     error "To ${yellow}stabilise${red}, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
     print_and_exit 1 "${LINENO}"
   fi
-  if ! [[ ${protocol_target} =~ ^[a-z]+[0-9]*$ ]]; then
-    error "To ${yellow}stabilise${red} protocol_target should be of the form [a-z]+[0-9]+" 1>&2
+  if ! [[ ${protocol_target} =~ ^[a-z]+_[0-9][0-9][0-9]$ ]]; then
+    error "target must be in label_NNN format (e.g., rotuma_022)" 1>&2
+    print_and_exit 1 "${LINENO}"
   fi
   # warn if source_label is given that it will not be used
   if [[ -n ${source_label} ]]; then
@@ -426,22 +422,6 @@ if [[ ${command} == "copy" ]]; then
     error "No source label specified" 1>&2
     usage 1>&2
     print_and_exit 1 "${LINENO}"
-  fi
-fi
-
-# if snapshot_command is used, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]
-if [[ ${command} == "snapshot" ]]; then
-  # if ! [[ ${protocol_source} =~ ^[a-z]+[0-9]*$ ]]; then
-  #   error "To ${red}snapshot${reset}, protocol_source should be of the form [a-z]+[0-9]+" 1>&2
-  #   print_and_exit 1 "${LINENO}"
-  # fi
-  if ! [[ ${protocol_target} =~ ^[a-z]+_[0-9][0-9][0-9]$ ]]; then
-    error "To ${red}snapshot${reset}, protocol_target should be of the form [a-z]+_[0-9][0-9][0-9]" 1>&2
-    clean_and_exit 1 "${LINENO}"
-  fi
-  # warn if source_label is given that it will not be used
-  if [[ -n ${source_label} ]]; then
-    warning "source_label will not be used for stabilisation"
   fi
 fi
 
@@ -538,7 +518,7 @@ function sanity_check_before_script() {
     fi
   fi
   case ${command} in
-  stabilise | snapshot | copy)
+  stabilise | copy)
     if [[ -d "src/proto_${version}" && ! ${skip_copy_source} ]]; then
       error "'src/proto_${version}'" "already exists, you should remove it."
       print_and_exit 1 "${LINENO}"
@@ -559,8 +539,9 @@ function sanity_check_before_script() {
 }
 
 # Recompute the different protocol and version names
+# MODE: hashed naming when is_snapshot==true or command=="stabilise"; plain naming otherwise
 function recompute_names() {
-  if [[ ${is_snapshot} == true ]]; then
+  if [[ ${is_snapshot} == true ]] || [[ ${command} == "stabilise" ]]; then
     new_protocol_name="${version}_${short_hash}"
     new_tezos_protocol="${version}-${short_hash}"
     new_versioned_name="${version}_${label}"
@@ -712,8 +693,8 @@ function commit_03_adapt_predecessors() {
 }
 
 # COMMIT 4: Compute hash and rename to hashed protocol
-# MODE: vanity nonce (snapshot only), hash update (both), rename (snapshot only)
-# RENAMES: proto_024 → proto_024_PtXXXXXX (snapshot only)
+# MODE: vanity nonce (snapshot or stabilise), hash update (both), rename (snapshot or stabilise)
+# RENAMES: proto_024 → proto_024_PtXXXXXX (snapshot or stabilise)
 #
 # DESCRIPTION:
 #   Computes the protocol hash and optionally adds vanity nonce.
@@ -725,8 +706,8 @@ function commit_03_adapt_predecessors() {
 #   - "src: replace ${protocol_source} hash with ${label} hash"
 #   - "src: rename proto_${version} to proto_${version}_${short_hash}"
 function commit_04_compute_hash_and_rename() {
-  # Vanity nonce handling (snapshot only)
-  if [[ ${is_snapshot} == true ]]; then
+  # Vanity nonce handling (snapshot or stabilise)
+  if [[ ${is_snapshot} == true ]] || [[ ${command} == "stabilise" ]]; then
 
     log_blue "Computing protocol hash"
 
@@ -743,7 +724,11 @@ function commit_04_compute_hash_and_rename() {
     printf "${yellow}seq 1 8 | parallel --line-buffer ${red}<path_to_hasher> ${blue}proto_to_hash.txt ${magenta}%s${reset}\n" "$(echo "${label}" | cut -c 1-6)"
     echo "Please insert vanity nonce or press enter to continue with the current hash"
     echo -e "${yellow}${blinking}Vanity nonce: ${reset}\c"
-    read -r nonce
+    if [[ ${non_interactive} == true ]]; then
+      nonce=""
+    else
+      read -r nonce
+    fi
 
     if [[ -n ${nonce} ]]; then
       sed -i.old -e "s/Vanity nonce: TBD/Vanity nonce: ${nonce}/" "src/proto_${version}/lib_protocol/main.ml"
@@ -755,7 +740,11 @@ function commit_04_compute_hash_and_rename() {
 
       echo "New hash is: ${long_hash}"
       echo "Press y to continue or n to stop"
-      read -r continue
+      if [[ ${non_interactive} == true ]]; then
+        continue="y"
+      else
+        read -r continue
+      fi
       if [[ ${continue} != "y" ]]; then
         print_and_exit 1 "${LINENO}"
       fi
@@ -773,8 +762,8 @@ function commit_04_compute_hash_and_rename() {
   cd ../../..
   commit_no_hooks "src: replace ${protocol_source} hash with ${label} hash"
 
-  # Rename directory to include hash (snapshot only)
-  if [[ ${is_snapshot} == true ]]; then
+  # Rename directory to include hash (snapshot or stabilise)
+  if [[ ${is_snapshot} == true ]] || [[ ${command} == "stabilise" ]]; then
     log_blue "Renaming src/proto_${version} to src/proto_${new_protocol_name}"
 
     if [[ -d "src/proto_${new_protocol_name}" ]]; then
@@ -879,7 +868,7 @@ function commit_08_update_readme() {
     rm "src/proto_${new_protocol_name}/README.md"
     commit_no_hooks "src: remove README"
   else
-    sed -i "s/${protocol_source}/${label}/g" "src/proto_${label}/README.md"
+    sed -i "s/${protocol_source}/${label}/g" "src/proto_${new_protocol_name}/README.md"
     commit_no_hooks "src: rename protocol in the README"
   fi
 }
@@ -904,7 +893,7 @@ function commit_09_link_in_manifest() {
   elif [[ ${command} == "copy" ]]; then
     sed "/let alpha = active (Name.dev \"alpha\")/i \  let _${label} = active (Name.dev \"${label}\")\n" -i manifest/product_octez.ml
   else
-    sed "/let *${protocol_source} = active (Name.dev \"${protocol_source}\")/i \  let _${label} = active (Name.dev \"${label}\")\n" -i manifest/product_octez.ml
+    sed "/let *${protocol_source} = active (Name.dev \"${protocol_source}\")/i \  let _${version}_${short_hash} = active (Name.dev \"${version}_${short_hash}\")\n" -i manifest/product_octez.ml
   fi
   ocamlformat -i manifest/product_octez.ml
   commit_no_hooks "manifest: link protocol in the node, client and codec"
@@ -1148,7 +1137,7 @@ function protocol_tests_commit_03_update_scoru_wasm_migration() {
       sed -r "s/(Data_encoding.\(Binary.to_string_exn string Constants.proto_${source_label}_name\))/\1 | ${capitalized_label} ->Data_encoding.(Binary.to_string_exn string Constants.proto_${label}_name)/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
       sed -r "s/${capitalized_source} -> (V.*)/ ${capitalized_source} -> \1 | ${capitalized_label} -> \1/" -i.old src/lib_scoru_wasm/wasm_vm.ml
     else
-      sed "/let proto_${protocol_source}_name = .*/i \let proto_${label}_name = \"${label}\"" -i.old src/lib_scoru_wasm/constants.ml
+      sed "/let proto_${protocol_source}_name = .*/i \let proto_${label}_name = \"${label}_${version}\"" -i.old src/lib_scoru_wasm/constants.ml
       sed "/| payload when String.equal payload Constants.proto_${protocol_source}_name ->/i \  | payload when String.equal payload Constants.proto_${label}_name -> Some (Protocol_migration $capitalized_label)" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
       sed -r "s/(Data_encoding.\(Binary.to_string_exn string Constants.proto_${protocol_source}_name\))/\1 | ${capitalized_label} ->Data_encoding.(Binary.to_string_exn string Constants.proto_${label}_name)/" -i.old src/lib_scoru_wasm/pvm_input_kind.ml
       sed -r "s/Proto_${protocol_source} -> (V.*)/ Proto_${protocol_source} -> \1 | ${capitalized_label} -> \1/" -i.old src/lib_scoru_wasm/wasm_vm.ml
@@ -1232,14 +1221,17 @@ function source_commit_01_update_teztale() {
     sed -e "s/${protocol_source}/${version}/g" \
       -e "s/${capitalized_source}/${short_hash}/g" -i.old "teztale/bin_teztale_archiver/teztale_archiver_main.ml"
     ocamlformat -i "teztale/bin_teztale_archiver/${short_hash}_machine.real.ml"
+  elif [[ ${command} == "stabilise" ]]; then
+    cp "teztale/bin_teztale_archiver/${source_short_hash}_machine.real.ml" "teztale/bin_teztale_archiver/${short_hash}_machine.real.ml"
+    git add "teztale/bin_teztale_archiver/${short_hash}_machine.real.ml"
+    sed -e "s/${protocol_source}/${new_protocol_name}/g" -i.old "teztale/bin_teztale_archiver/${short_hash}_machine.real.ml"
+    sed -e "/module Malpha = Alpha_machine.M/i \ module M${version} = ${short_hash}_machine.M" -i.old "teztale/bin_teztale_archiver/teztale_archiver_main.ml"
+    ocamlformat -i "teztale/bin_teztale_archiver/${short_hash}_machine.real.ml"
   else
     cp "teztale/bin_teztale_archiver/${source_short_hash}_machine.real.ml" "teztale/bin_teztale_archiver/${label}_machine.real.ml"
     git add "teztale/bin_teztale_archiver/${label}_machine.real.ml"
     sed -e "s/${protocol_source}/${label}/g" -i.old "teztale/bin_teztale_archiver/${label}_machine.real.ml"
-    # sed -e "s/${protocol_source}/${version}/g" \
-    #   -e "s/${capitalized_source}/${capitalized_label}/g" -i.old "teztale/bin_teztale_archiver/teztale_archiver_main.ml"
     sed -e "/module Malpha = Alpha_machine.M/i \ module M${label} = ${capitalized_label}_machine.M" -i.old "teztale/bin_teztale_archiver/teztale_archiver_main.ml"
-
     ocamlformat -i "teztale/bin_teztale_archiver/${label}_machine.real.ml"
   fi
   ocamlformat -i "teztale/bin_teztale_archiver/teztale_archiver_main.ml"
@@ -1267,6 +1259,109 @@ function source_helper_update_alpha_constants_previous() {
   # Remove comment that is meant for constants_parametric_repr and should not be copied to constants_parametric_previous_repr.
   perl -0777 -i -pe 's/\(\*\* Protocol-specific constants\..*?\*\)//s' src/proto_alpha/lib_protocol/constants_parametric_previous_repr.mli
   ocamlformat -i src/proto_alpha/lib_protocol/constants_parametric_previous_repr.mli
+}
+
+# SOURCE HELPER: Fix DAL storage migration after constants_previous update
+#
+# DESCRIPTION:
+#   After source_helper_update_alpha_constants_previous() makes
+#   Constants_parametric_previous_repr identical to Constants_parametric_repr,
+#   the migration code in dal_storage.ml and its test file must be updated
+#   to reflect the new field set.
+#   Dynamically extracts DAL field names from constants_parametric_repr.mli
+#   and generates identity migration code (destructure all fields, reconstruct
+#   with same fields, no hardcoded defaults).
+#
+# CREATES: 0 commits (helper function only)
+function source_helper_fix_dal_storage_migration() {
+  local dal_storage="src/proto_alpha/lib_protocol/dal_storage.ml"
+  local dal_test="src/proto_alpha/lib_protocol/test/unit/test_dal_past_parameters_storage.ml"
+  local mli="src/proto_alpha/lib_protocol/constants_parametric_repr.mli"
+
+  log_blue "fix DAL storage migration after constants_previous update"
+
+  # Extract DAL field names from type dal = { ... } in constants_parametric_repr.mli
+  local dal_fields
+  dal_fields=$(awk '/^type dal = \{/,/^\}/' "$mli" | sed -n 's/^[[:space:]]*\([a-z_]*\)[[:space:]]*:.*/\1/p')
+
+  # Build the destructure pattern: "feature_enable; incentives_enable; ..."
+  local field_list
+  field_list=$(echo "$dal_fields" | tr '\n' ';' | sed 's/;$//' | sed 's/;/; /g')
+
+  # === Fix dal_storage.ml ===
+  # Replace the migration let-binding with an identity pass-through.
+  # Write replacement to temp file to avoid shell escaping issues with perl.
+  local tmp_migration="/tmp/dal_migration_replacement.txt"
+  cat > "$tmp_migration" << OCAML
+let previous_parameters : Constants_parametric_repr.dal =
+    let Constants_parametric_previous_repr.{${field_list}} =
+      previous_parameters
+    in
+    {${field_list}}
+  in
+OCAML
+
+  perl -0777 -e '
+    my $replacement = do { local $/; open my $fh, $ARGV[0]; <$fh> };
+    chomp $replacement;
+    my $file = do { local $/; open my $fh, $ARGV[1]; <$fh> };
+    $file =~ s/let previous_parameters : Constants_parametric_repr\.dal =.*?\n  in\n/$replacement\n/s;
+    open my $out, ">", $ARGV[1];
+    print $out $file;
+  ' "$tmp_migration" "$dal_storage"
+  ocamlformat -i "$dal_storage"
+
+  # === Fix test file ===
+  if [[ -f "$dal_test" ]]; then
+    # Build new record literal with test default values
+    local new_record_fields=""
+    for field in $dal_fields; do
+      case "$field" in
+      feature_enable) new_record_fields="${new_record_fields}        ${field} = true;\n" ;;
+      incentives_enable) new_record_fields="${new_record_fields}        ${field} = true;\n" ;;
+      dynamic_lag_enable) new_record_fields="${new_record_fields}        ${field} = false;\n" ;;
+      number_of_slots) new_record_fields="${new_record_fields}        ${field} = 1;\n" ;;
+      attestation_lag) new_record_fields="${new_record_fields}        ${field} = n;\n" ;;
+      attestation_lags) new_record_fields="${new_record_fields}        ${field} = [n];\n" ;;
+      attestation_threshold) new_record_fields="${new_record_fields}        ${field} = 1;\n" ;;
+      cryptobox_parameters)
+        new_record_fields="${new_record_fields}        ${field} =\n          Cryptobox.\n            {\n              redundancy_factor = 1;\n              page_size = 1;\n              slot_size = 1;\n              number_of_shards = 1;\n            };\n"
+        ;;
+      minimal_participation_ratio) new_record_fields="${new_record_fields}        ${field} = Q.zero;\n" ;;
+      rewards_ratio) new_record_fields="${new_record_fields}        ${field} = Q.zero;\n" ;;
+      traps_fraction) new_record_fields="${new_record_fields}        ${field} = Q.zero;\n" ;;
+      *) new_record_fields="${new_record_fields}        ${field} = Obj.magic ();\n" ;;
+      esac
+    done
+
+    # Write record and conversion replacements to temp files
+    local tmp_record="/tmp/dal_test_record.txt"
+    printf "Constants_parametric_previous_repr.\n      {\n%b      }" "$new_record_fields" > "$tmp_record"
+
+    local tmp_conversion="/tmp/dal_test_conversion.txt"
+    cat > "$tmp_conversion" << OCAML
+let previous_parameters_to_current previous_parameters =
+    let Constants_parametric_previous_repr.{${field_list}} =
+      previous_parameters
+    in
+    Constants_parametric_repr.{${field_list}}
+  in
+OCAML
+
+    perl -0777 -e '
+      my $record = do { local $/; open my $fh, $ARGV[0]; <$fh> };
+      my $conversion = do { local $/; open my $fh, $ARGV[1]; <$fh> };
+      chomp $conversion;
+      my $file = do { local $/; open my $fh, $ARGV[2]; <$fh> };
+      $file =~ s/Constants_parametric_previous_repr\.\s*\{[^}]*cryptobox_parameters\s*=\s*\n\s*Cryptobox\.\s*\{[^}]*\}[^}]*\}/$record/s;
+      $file =~ s/let previous_parameters_to_current previous_parameters =.*?\n  in\n/$conversion\n/s;
+      open my $out, ">", $ARGV[2];
+      print $out $file;
+    ' "$tmp_record" "$tmp_conversion" "$dal_test"
+    ocamlformat -i "$dal_test"
+
+    rm -f "$tmp_migration" "$tmp_record" "$tmp_conversion"
+  fi
 }
 
 # SOURCE HELPER: Define stitching markers
@@ -1382,6 +1477,7 @@ function source_commit_02_fix_alpha_raw_context_snapshot() {
 function source_commit_03_fix_alpha_raw_context_stabilise() {
   # Call helper to update alpha constants (needed for stabilise mode)
   source_helper_update_alpha_constants_previous
+  source_helper_fix_dal_storage_migration
 
   source_helper_define_stitching_markers
   # === Process raw_context.ml ===
@@ -1417,7 +1513,11 @@ function source_commit_03_fix_alpha_raw_context_stabilise() {
   perl -0777 -pe "s/${type_to_remove}[ \t]+[a-zA-Z0-9_]+[ \t]+${type_to_remove}/${type_to_remove}${capitalized_label}${type_to_remove}/" -i "src/proto_alpha/lib_protocol/raw_context.mli"
 
   # Step 7: Update Compare.String condition for protocol matching
-  replace_string="Compare.String.(s = \"${label}\") then return (${capitalized_label}, ctxt)"
+  if [[ ${command} == "stabilise" ]]; then
+    replace_string="Compare.String.(s = \"${protocol_target}\") then return (${capitalized_label}, ctxt)"
+  else
+    replace_string="Compare.String.(s = \"${label}\") then return (${capitalized_label}, ctxt)"
+  fi
   perl -0777 -pe "s/${type_to_remove}[ \t]+Compare.*${type_to_remove}/${type_to_remove}$replace_string${type_to_remove}/s" -i "src/proto_alpha/lib_protocol/raw_context.ml"
 
   # Reformat raw_context files
@@ -1513,34 +1613,20 @@ let register () =
   commit "tezt: generate regression test"
 }
 
-function update_tezt_tests() {
-
-  if [[ $skip_update_tezt_tests ]]; then
-    echo "Skipping tezt tests update"
-    return 0
-  fi
-
-  # ensure protocols compile and parameter files are generated
-  make
-
-  # Update tezt tests
-
-  # automatically add the new protocol tag to alcotezt
-
-  if [[ ${is_snapshot} == true ]]; then
-    sed -i.old -e "s/| Some \"${protocol_source}\" -> \[\"${protocol_source}\"\]/| Some \"${new_protocol_name}\" -> [\"${label}\"]"/ tezt/lib_alcotezt/alcotezt_utils.ml
-    commit "tezt: update protocol tag in alcotezt"
-  else
-    temp_file=$(mktemp)
-    tac tezt/lib_alcotezt/alcotezt_utils.ml | tail -n +2 | tac > "${temp_file}"
-    echo "  | Some \"${new_protocol_name}\" -> [\"${label}\"]" >> "${temp_file}"
-    echo "  | Some _ -> assert false" >> "${temp_file}"
-    mv "${temp_file}" tezt/lib_alcotezt/alcotezt_utils.ml
-    commit "tezt: add new protocol tag to alcotezt"
-  fi
-
-  cd "${script_dir}"/..
-
+# TEZT COMMIT 02: Adapt lib_tezos/protocol.ml and protocol.mli
+#
+# MODE: snapshot (replace), stabilise (add + increment), copy (add + duplicate)
+# MODIFIES: tezt/lib_tezos/protocol.ml, tezt/lib_tezos/protocol.mli
+#
+# DESCRIPTION:
+#   Updates the protocol type definition, hash mapping, number mapping,
+#   tag mapping, and predecessor chain in tezt protocol files.
+#   Snapshot: replaces all source references with new label.
+#   Stabilise: adds new variant before Alpha, increments Alpha number.
+#   Copy: adds new variant duplicating source's number.
+#
+# CREATES: 1 commit — "tezt: adapt lib_tezos/protocol.ml"
+function tezt_commit_02_adapt_lib_tezos_protocol() {
   log_blue "Adapt tezt/lib_tezos/protocol.ml"
 
   if [[ ${is_snapshot} == true ]]; then
@@ -1567,10 +1653,22 @@ function update_tezt_tests() {
     else
       sed -r 's/(.*) '${capitalized_source}' -> ([0-9][0-9][0-9])/printf "\1 '${capitalized_label}' -> \2 | '${capitalized_source}' -> %03i" "$(echo \2+1 | bc)"/ge' -i.old tezt/lib_tezos/protocol.ml
     fi
-    sed "/| ${capitalized_source} -> \"proto_${protocol_source}\"/a | ${capitalized_label} -> \"proto_${label}\"\n" -i.old tezt/lib_tezos/protocol.ml
+    if [[ ${command} == "stabilise" ]]; then
+      sed "/| ${capitalized_source} -> \"proto_${protocol_source}\"/a | ${capitalized_label} -> \"proto_${new_protocol_name}\"\n" -i.old tezt/lib_tezos/protocol.ml
+    else
+      sed "/| ${capitalized_source} -> \"proto_${protocol_source}\"/a | ${capitalized_label} -> \"proto_${label}\"\n" -i.old tezt/lib_tezos/protocol.ml
+    fi
 
     # add $(capitalized_label) -> "$long_hash" before "(* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE *)"
     sed "/\(\* DO NOT REMOVE, AUTOMATICALLY ADD STABILISED PROTOCOL HASH HERE \*\)/i \ | ${capitalized_label} -> \"${long_hash}\"" -i.old tezt/lib_tezos/protocol.ml
+
+    # Remove erroneous encoding_prefix entry for stabilised protocol.
+    # The sed above adds an entry to encoding_prefix because the pattern
+    # Alpha -> "alpha" also matches there. Stabilised protocols should use
+    # the default case which computes the prefix from number and hash.
+    if [[ ${command} == "stabilise" ]]; then
+      sed -i.old "s/ | ${capitalized_label} -> \"${label}\"//g" tezt/lib_tezos/protocol.ml
+    fi
 
     if [[ ${command} == "copy" ]]; then
       sed -r "s/(.*) Alpha -> Some (.*)/\1 Alpha -> Some ${capitalized_label}/g" -i.old tezt/lib_tezos/protocol.ml
@@ -1583,28 +1681,74 @@ function update_tezt_tests() {
   ocamlformat -i tezt/lib_tezos/protocol.ml
   ocamlformat -i tezt/lib_tezos/protocol.mli
   commit "tezt: adapt lib_tezos/protocol.ml"
+}
 
-  # TODO: fix and reintroduce this test
-  #generate_regression_test
-
-  #fix testnets_scenarios:
+# TEZT COMMIT 01: Update alcotezt protocol tag
+#
+# MODE: snapshot (replace), stabilise/copy (add)
+# MODIFIES: tezt/lib_alcotezt/alcotezt_utils.ml
+#
+# DESCRIPTION:
+#   Updates the protocol tag in alcotezt utilities.
+#   Snapshot: replaces the source protocol tag with the new label.
+#   Stabilise/copy: appends a new protocol tag entry before the catch-all.
+#
+# CREATES: 1 commit — "tezt: update protocol tag in alcotezt" (snapshot)
+#          or "tezt: add new protocol tag to alcotezt" (stabilise/copy)
+function tezt_commit_01_update_alcotezt() {
   if [[ ${is_snapshot} == true ]]; then
-    sed -e "s/Protocol.${capitalized_source}/Protocol.${capitalized_label}/g" -i src/bin_testnet_scenarios/*.ml
+    sed -i.old -e "s/| Some \"${protocol_source}\" -> \[\"${protocol_source}\"\]/| Some \"${new_protocol_name}\" -> [\"${label}\"]"/ tezt/lib_alcotezt/alcotezt_utils.ml
+    commit "tezt: update protocol tag in alcotezt"
   else
-    sed -r "s/(.*) Protocol.${capitalized_source} -> (.*)/ \1 Protocol.${capitalized_source} -> \2 | Protocol.${capitalized_label} -> \2/g" -i src/bin_testnet_scenarios/*.ml
+    temp_file=$(mktemp)
+    tac tezt/lib_alcotezt/alcotezt_utils.ml | tail -n +2 | tac > "${temp_file}"
+    echo "  | Some \"${new_protocol_name}\" -> [\"${label}\"]" >> "${temp_file}"
+    echo "  | Some _ -> assert false" >> "${temp_file}"
+    mv "${temp_file}" tezt/lib_alcotezt/alcotezt_utils.ml
+    commit "tezt: add new protocol tag to alcotezt"
   fi
-  ocamlformat -i src/bin_testnet_scenarios/*.ml
-  commit_if_changes "tezt: fix testnets_scenarios"
+}
 
-  #fix other tests:
+# TEZT COMMIT 04: Fix other tests
+#
+# MODE: snapshot (replace), stabilise/copy (add)
+# MODIFIES: tezt/tests/*.ml
+#
+# DESCRIPTION:
+#   Updates protocol references in tezt test files.
+#   Snapshot: replaces source protocol with new label.
+#   Stabilise/copy: adds new label as alternative match.
+#
+# CREATES: 1 commit — "tezt: fix other tests"
+function tezt_commit_04_fix_other_tests() {
   if [[ ${is_snapshot} == true ]]; then
-    sed -e "s/Protocol.${capitalized_source}/Protocol.${capitalized_label}/g" -i tezt/tests/*.ml
+    # Handle both qualified (Protocol.Alpha) and bare (| Alpha ->) variant names
+    sed -e "s/Protocol.${capitalized_source}/Protocol.${capitalized_label}/g" \
+      -e "s/| ${capitalized_source} ->/| ${capitalized_label} ->/g" \
+      -i tezt/tests/*.ml
   else
+    # Handle qualified variant names (e.g., Protocol.Alpha -> ...)
     sed -r "s/(.*) Protocol.${capitalized_source} -> (.*)/ \1 Protocol.${capitalized_source} -> \2 | Protocol.${capitalized_label} -> \2/g" -i tezt/tests/*.ml
+    # Handle bare variant names in match expressions (e.g., | Alpha -> ...)
+    sed -r "s/(\|) ${capitalized_source} -> (.*)/\1 ${capitalized_source} -> \2 | ${capitalized_label} -> \2/g" -i tezt/tests/*.ml
   fi
   ocamlformat -i tezt/tests/*.ml
   commit "tezt: fix other tests"
+}
 
+# TEZT COMMIT 05: Handle encoding samples
+#
+# MODE: snapshot (git mv), copy (cp from source_label), stabilise (cp from protocol_source)
+# MODIFIES: tezt/tests/encoding_samples/ directory
+#
+# DESCRIPTION:
+#   Moves or copies encoding sample files to the new protocol label directory.
+#   Snapshot: git mv from protocol_source.
+#   Copy: cp from source_label.
+#   Stabilise: cp from protocol_source.
+#
+# CREATES: 1 commit — "tezt: move/copy encoding samples"
+function tezt_commit_05_handle_encoding_samples() {
   mkdir -p "tezt/tests/encoding_samples/${label}"
   if [[ ${is_snapshot} == true ]]; then
     git mv tezt/tests/encoding_samples/"${protocol_source}"/* tezt/tests/encoding_samples/"${label}"
@@ -1616,7 +1760,20 @@ function update_tezt_tests() {
     cp -r tezt/tests/encoding_samples/"${protocol_source}"/* tezt/tests/encoding_samples/"${label}"
     commit "tezt: copy ${protocol_source} encoding samples to ${label}"
   fi
+}
 
+# TEZT COMMIT 06: Handle regression files
+#
+# MODE: snapshot (git mv + sed), stabilise/copy (cp + sed)
+# MODIFIES: tezt/tests/encoding_samples/*/*.out regression files
+#
+# DESCRIPTION:
+#   Moves or copies regression .out files, renaming them with the new
+#   protocol name and updating their content (protocol references, hashes).
+#   Handles 80-char filename limit. Largest extraction block (~77 lines).
+#
+# CREATES: 1 commit — "tezt: move/copy regression files"
+function tezt_commit_06_handle_regression_files() {
   regression_protocol_name="${capitalized_label}-"
   regression_source_name="${capitalized_source}-"
   alpha_regression="Alpha-"
@@ -1695,10 +1852,44 @@ function update_tezt_tests() {
   else
     commit "tezt: copy ${protocol_source} regression files"
   fi
+}
 
+# TEZT COMMIT 07: Add unused baker
+#
+# MODE: stabilise/copy (awk insert), snapshot (awk rename)
+# MODIFIES: tezt/lib_tezos/constant.ml
+#
+# DESCRIPTION:
+#   Adds or renames the unused baker constant for the new protocol.
+#   Stabilise/copy: duplicates the source baker entry with new target name.
+#   Snapshot: renames the source baker entry to use the short hash.
+#
+# CREATES: 0-1 commits — "tezt: add unused ${protocol_target} baker" (conditional)
+function tezt_commit_07_add_unused_baker() {
   # add new protocol baker
   # this can be removed once https://gitlab.com/tezos/tezos/-/issues/7763 has been tackled
-  if [[ ${is_snapshot} == false ]]; then
+  if [[ ${command} == "stabilise" ]]; then
+    lowercase_shorthash=$(echo "$short_hash" | tr '[:upper:]' '[:lower:]')
+    awk -v source="$protocol_source" -v full_label="$full_label" -v short_hash="$short_hash" -v lowercase_shorthash="$lowercase_shorthash" '
+$0 ~ "let _octez_baker_" source " =" {
+  orig1 = $0
+  getline
+  orig2 = $0
+  new1 = gensub(source, full_label, "g", orig1)
+  new2 = orig2
+  gsub("baker_" source, "baker_" lowercase_shorthash, new2)
+  gsub("./octez-baker-" source, "./octez-baker-" short_hash, new2)
+  print new1
+  print new2
+  print ""
+  print orig1
+  print orig2
+  next
+}
+1
+' tezt/lib_tezos/constant.ml > tezt/lib_tezos/constant.ml.tmp
+    mv tezt/lib_tezos/constant.ml.tmp tezt/lib_tezos/constant.ml
+  elif [[ ${is_snapshot} == false ]]; then
     awk -v source="$protocol_source" -v target="$protocol_target" '
 $0 ~ "let _octez_baker_" source " =" {
   orig1 = $0
@@ -1732,10 +1923,43 @@ $0 ~ "let _octez_baker_" source " =" {
 
   ocamlformat -i tezt/lib_tezos/constant.ml
   commit_if_changes "tezt: add unused ${protocol_target} baker"
+}
 
+# TEZT COMMIT 08: Add unused accuser
+#
+# MODE: stabilise/copy (awk insert), snapshot (awk rename)
+# MODIFIES: tezt/lib_tezos/constant.ml
+#
+# DESCRIPTION:
+#   Adds or renames the unused accuser constant for the new protocol.
+#   Stabilise/copy: duplicates the source accuser entry with new target name.
+#   Snapshot: renames the source accuser entry to use the short hash.
+#
+# CREATES: 0-1 commits — "tezt: add unused ${protocol_target} accuser" (conditional)
+function tezt_commit_08_add_unused_accuser() {
   # add new protocol accuser
   # this can be removed once https://gitlab.com/tezos/tezos/-/issues/7763 has been tackled
-  if [[ ${is_snapshot} == false ]]; then
+  if [[ ${command} == "stabilise" ]]; then
+    awk -v source="$protocol_source" -v full_label="$full_label" -v short_hash="$short_hash" '
+$0 ~ "let _octez_accuser_" source " =" {
+  orig1 = $0
+  getline
+  orig2 = $0
+  new1 = gensub(source, full_label, "g", orig1)
+  new2 = orig2
+  gsub("accuser_" source, "accuser_" full_label, new2)
+  gsub("./octez-accuser-" source, "./octez-accuser-" short_hash, new2)
+  print new1
+  print new2
+  print ""
+  print orig1
+  print orig2
+  next
+}
+1
+' tezt/lib_tezos/constant.ml > tezt/lib_tezos/constant.ml.tmp
+    mv tezt/lib_tezos/constant.ml.tmp tezt/lib_tezos/constant.ml
+  elif [[ ${is_snapshot} == false ]]; then
     awk -v source="$protocol_source" -v target="$protocol_target" '
 $0 ~ "let _octez_accuser_" source " =" {
   orig1 = $0
@@ -1769,30 +1993,175 @@ $0 ~ "let _octez_accuser_" source " =" {
 
   ocamlformat -i tezt/lib_tezos/constant.ml
   commit_if_changes "tezt: add unused ${protocol_target} accuser"
+}
 
-  # mkdir -p "tezt/tests/expected/check_proto_${label}_changes.ml"
-  # rm -rf /tmp/tezos_proto_snapshot
-  # mkdir -p /tmp/tezos_proto_snapshot
-  # git archive HEAD "src/proto_${new_protocol_name}/" | tar -x -C /tmp/tezos_proto_snapshot
-  # find /tmp/tezos_proto_snapshot -type f -exec md5sum {} \; | sort -k 2 | md5sum >"tezt/tests/expected/check_proto_${label}_changes.ml/Check that the ${label} protocol has not changed.out"
-  # rm -rf /tmp/tezos_proto_snapshot
-  # if [[ -n ${git} ]]; then
-  #   git add "tezt/tests/expected/check_proto_${label}_changes.ml"
-  # fi
-  # commit "tezt: add expected output for stabilisation regression test"
-
+# TEZT COMMIT 09: Delete unknown regression files
+#
+# MODE: all modes
+# MODIFIES: regression output files (via dune exec)
+#
+# DESCRIPTION:
+#   Runs the tezt test suite with --on-unknown-regression-files delete
+#   to clean up regression files that no longer match any test.
+#
+# CREATES: 0-1 commits — "tezt: delete unknown regression files" (conditional)
+function tezt_commit_09_delete_unknown_regression_files() {
   dune exec tezt/tests/main.exe -- --on-unknown-regression-files delete
   commit_if_changes "tezt: delete unknown regression files"
+}
 
+# TEZT COMMIT 10: Reset runtime dependencies regressions
+#
+# MODE: all modes
+# MODIFIES: regression output files (via dune exec)
+#
+# DESCRIPTION:
+#   Resets the runtime dependencies regression test output.
+#
+# CREATES: 1 commit — "tezt: reset runtime dependencies regressions"
+function tezt_commit_10_reset_runtime_deps_regressions() {
   dune exec tezt/tests/main.exe -- --title 'meta: list runtime dependencies' --reset-regressions
   commit "tezt: reset runtime dependencies regressions"
+}
 
-  if [[ ${is_snapshot} != true ]]; then
+# TEZT COMMIT 11: Reset weeklynet regression test
+#
+# MODE: stabilise/copy only (not snapshot)
+# MODIFIES: tezt/tests/weeklynet_configs/last_snapshotted_protocol.json,
+#           regression files (via dune exec)
+#
+# DESCRIPTION:
+#   Copies alpha weeklynet config to last_snapshotted_protocol.json and
+#   resets the weeklynet regression test. Only runs for non-snapshot modes.
+#
+# CREATES: 0-1 commits — "tezt: reset weeklynet regression test" (conditional)
+function tezt_commit_11_reset_weeklynet_regression() {
+  if [[ ${command} == "stabilise" ]]; then
+    cp tezt/tests/weeklynet_configs/alpha.json tezt/tests/weeklynet_configs/last_snapshotted_protocol.json
+    dune exec tezt/tests/main.exe -- --file tezt/tests/weeklynet.ml --reset-regressions
+    commit_if_changes "tezt: reset weeklynet regression test"
+  elif [[ ${is_snapshot} != true ]]; then
     cp tezt/tests/weeklynet_configs/alpha.json tezt/tests/weeklynet_configs/last_snapshotted_protocol.json
     dune exec tezt/tests/main.exe -- --file tezt/tests/weeklynet.ml --reset-regressions
     commit_if_changes "tezt: reset weeklynet regression test"
   fi
+}
 
+function update_tezt_tests() {
+
+  if [[ $skip_update_tezt_tests ]]; then
+    echo "Skipping tezt tests update"
+    return 0
+  fi
+
+  # ensure protocols compile and parameter files are generated
+  make
+
+  # Update tezt tests
+
+  tezt_commit_01_update_alcotezt
+
+  cd "${script_dir}"/..
+
+  tezt_commit_02_adapt_lib_tezos_protocol
+
+  # TODO: fix and reintroduce this test
+  #generate_regression_test
+
+  tezt_commit_04_fix_other_tests
+  tezt_commit_05_handle_encoding_samples
+  tezt_commit_06_handle_regression_files
+  tezt_commit_07_add_unused_baker
+  tezt_commit_08_add_unused_accuser
+  tezt_commit_09_delete_unknown_regression_files
+  tezt_commit_10_reset_runtime_deps_regressions
+  tezt_commit_11_reset_weeklynet_regression
+
+}
+
+# MISC COMMIT 02: Update testnet_experiment_tools
+#
+# MODE: snapshot (replace), stabilise/copy (add)
+# MODIFIES: devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+#
+# DESCRIPTION:
+#   Updates the testnet experiment tools with the new protocol parameters.
+#   Snapshot: removes source protocol template, replaces references.
+#   Stabilise/copy: adds new protocol template and match case.
+#
+# CREATES: 1 commit — "devtools: update testnet_experiment_tools"
+function misc_commit_02_update_testnet_experiment_tools() {
+  log_blue "add octez-activate-${label} command to client sandbox"
+
+  if [[ ${is_snapshot} == true ]]; then
+    sed "/let protocol_${protocol_source}_parameters_template =/,/^$/d" -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+    sed -i.old -e "s/${capitalized_source}/${capitalized_label}/g" \
+      -e "s/protocol_${protocol_source}_parameters_template/(Filename.concat network_parameters_templates_dir \"proto_${version}_${short_hash}_mainnet.json\")/" \
+      devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  elif [[ ${command} == "stabilise" ]]; then
+    sed "/| Tezt_tezos.Protocol.${capitalized_source} ->/i \  | Tezt_tezos.Protocol.${capitalized_label} ->\n      Some\n        (Filename.concat\n           network_parameters_templates_dir\n           \"proto_${new_protocol_name}_mainnet.json\")" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  else
+    sed "/let protocol_${protocol_source}_parameters_template =/i \ let protocol_${label}_parameters_template =\n  Filename.current_dir_name \/\/ \"src\" \/\/ \"proto_${label}\" \/\/ \"parameters\"\n  \/\/ \"mainnet_parameters.json\"" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+    sed "/| Tezt_tezos.Protocol.${capitalized_source} ->/i \  | Tezt_tezos.Protocol.${capitalized_label} ->\n Some protocol_${label}_parameters_template" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  fi
+  ocamlformat -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
+  commit "devtools: update testnet_experiment_tools"
+}
+
+# MISC COMMIT 03: Update linter
+#
+# MODE: snapshot (remove rule), stabilise/copy (add rule)
+# MODIFIES: scripts/lint.sh
+#
+# DESCRIPTION:
+#   Snapshot: removes the special formatting exclusion for the source protocol.
+#   Stabilise/copy: adds the new protocol to the formatting exclusion list.
+#
+# CREATES: 1 commit — "scripts: update linter to remove/add rule"
+function misc_commit_03_update_linter() {
+  if [[ ${is_snapshot} == true ]]; then
+    # update linter to remove special rule for stabilised protocol
+    sed -i.old -e "s/ -not -name \"proto_${protocol_source}\"//" scripts/lint.sh
+    commit "scripts: update linter to remove special rule for ${protocol_source} protocol"
+  elif [[ ${command} == "stabilise" ]]; then
+    # in single-pass stabilise, the frozen protocol doesn't need a formatting exclusion
+    :
+  else
+    # update linter to allow reformating of beta protocol
+    sed -i.old -e "s/-not -name \"proto_alpha\"/-not -name \"proto_${label}\" -not -name \"proto_alpha\"/" scripts/lint.sh
+    commit "scripts: update linter to allow reformating of ${label} protocol"
+  fi
+}
+
+# MISC COMMIT 04: Run linting
+#
+# MODE: all modes
+# MODIFIES: OCaml files (via scripts/lint.sh)
+#
+# DESCRIPTION:
+#   Cleans up .old files, then runs ocamlformat update and check.
+#
+# CREATES: 0-1 commits — "scripts: lint" (conditional)
+function misc_commit_04_run_linting() {
+  find . -name '*.old' -exec rm {} \;
+  scripts/lint.sh --update-ocamlformat || echo "updating ocamlformat files"
+  scripts/lint.sh --check-ocamlformat || echo "linting updated ocamlformat files"
+  commit_if_changes "scripts: lint"
+}
+
+# MISC COMMIT 05: Regenerate CI
+#
+# MODE: all modes
+# MODIFIES: CI configuration files (via make -C ci)
+#
+# DESCRIPTION:
+#   Regenerates CI configuration after all protocol changes.
+#
+# CREATES: 1 commit — "ci: regenerate ci"
+function misc_commit_05_regenerate_ci() {
+  log_blue "Update ci"
+  make -C ci
+  commit "ci: regenerate ci"
 }
 
 function misc_updates() {
@@ -1804,56 +2173,34 @@ function misc_updates() {
 
   # Misc. updates
 
-  log_blue "Update kaitai structs"
-  make check-kaitai-struct-files || log_blue "updated kaitai files"
-  make kaitai-struct-files-update
-  if [[ ${is_snapshot} == true ]]; then
-    rm -rf "client-libs/kaitai-struct-files/files/${protocol_source}*"
-  fi
-  commit_if_changes "kaitai: update structs"
-
-  log_blue "add octez-activate-${label} command to client sandbox"
-
-  if [[ ${is_snapshot} == true ]]; then
-    sed "/let protocol_${protocol_source}_parameters_template =/,/^$/d" -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
-    sed -i.old -e "s/${capitalized_source}/${capitalized_label}/g" \
-      -e "s/protocol_${protocol_source}_parameters_template/(Filename.concat network_parameters_templates_dir \"proto_${version}_${short_hash}_mainnet.json\")/" \
-      devtools/testnet_experiment_tools/testnet_experiment_tools.ml
-  else
-    sed "/let protocol_${protocol_source}_parameters_template =/i \ let protocol_${label}_parameters_template =\n  Filename.current_dir_name \/\/ \"src\" \/\/ \"proto_${label}\" \/\/ \"parameters\"\n  \/\/ \"mainnet_parameters.json\"" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
-    sed "/| Tezt_tezos.Protocol.${capitalized_source} ->/i \  | Tezt_tezos.Protocol.${capitalized_label} ->\n Some protocol_${label}_parameters_template" -i.old devtools/testnet_experiment_tools/testnet_experiment_tools.ml
-  fi
-  ocamlformat -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
-  commit "devtools: update testnet_experiment_tools"
-
-  if [[ ${is_snapshot} == true ]]; then
-    # update linter to remove special rule for stabilised protocol
-    sed -i.old -e "s/ -not -name \"proto_${protocol_source}\"//" scripts/lint.sh
-    commit "scripts: update linter to remove special rule for ${protocol_source} protocol"
-  else
-    # update linter to allow reformating of beta protocol
-    sed -i.old -e "s/-not -name \"proto_alpha\"/-not -name \"proto_${label}\" -not -name \"proto_alpha\"/" scripts/lint.sh
-    commit "scripts: update linter to allow reformating of ${label} protocol"
-  fi
-
-  find . -name '*.old' -exec rm {} \;
-  scripts/lint.sh --update-ocamlformat || echo "updating ocamlformat files"
-  scripts/lint.sh --check-ocamlformat || echo "linting updated ocamlformat files"
-  commit_if_changes "scripts: lint"
-
-  log_blue "Update ci"
-  make -C ci
-  commit "ci: regenerate ci"
+  misc_commit_02_update_testnet_experiment_tools
+  misc_commit_03_update_linter
+  misc_commit_04_run_linting
+  misc_commit_05_regenerate_ci
 
 }
 
-function generate_doc() {
+# =============================================================================
+# DOCS COMMIT FUNCTIONS
+# =============================================================================
+# Extracted from generate_doc(). Each function produces exactly one commit.
+# Functions are listed in execution order.
+# =============================================================================
 
-  if [[ $skip_generate_doc ]]; then
-    echo "Skipping doc generation"
-    return 0
-  fi
-
+# DOCS COMMIT 01: Move or copy docs directory
+#
+# MODE: snapshot (git mv), stabilise/copy (archive + extract)
+# MODIFIES: docs/<label>/ directory
+#
+# DESCRIPTION:
+#   Moves or copies the protocol documentation directory.
+#   Snapshot: git mv from docs/<source> to docs/<label>.
+#   Stabilise/copy: archives and extracts docs/<source> to docs/<label>.
+#
+# CREATES: 1 commit — "docs: move from docs/<source>"
+#          (snapshot) or "docs: copy from docs/<source>"
+#          (stabilise/copy)
+function docs_commit_01_move_or_copy_docs_dir() {
   if [[ ${command} == "copy" ]]; then
     doc_path="${source_label}"
   else
@@ -1873,6 +2220,22 @@ function generate_doc() {
     rm -rf /tmp/tezos_proto_doc_snapshot
     commit "docs: copy from docs/${doc_path}"
   fi
+}
+
+# DOCS COMMIT 02: Fix versioned links
+#
+# MODE: copy (sed on source_label refs), snapshot/stabilise (sed on
+#       protocol_source refs)
+# MODIFIES: docs/<label>/*.rst
+#
+# DESCRIPTION:
+#   Fixes versioned links in labels, references, and paths within
+#   the protocol documentation rst files.
+#   Copy: replaces source_label-based references with new label.
+#   Snapshot/stabilise: replaces protocol_source-based references.
+#
+# CREATES: 1 commit — "docs: fix versioned links"
+function docs_commit_02_fix_versioned_links() {
   # fix versioned links (in labels, references, and paths) in docs
   echo "Fixing versioned links in docs"
   cd "docs/${label}"
@@ -1902,7 +2265,15 @@ function generate_doc() {
   commit "docs: fix versioned links"
 
   cd ../..
+}
 
+# DOCS HELPER: Adjust protocol_source for copy mode
+#
+# DESCRIPTION:
+#   In copy mode, adjusts protocol_source to use source_label for
+#   the protocols index operations. Saves original value for later
+#   restoration.
+function docs_helper_adjust_protocol_source_for_copy() {
   if [[ ${command} == "copy" ]]; then
     protocol_source_original="${protocol_source}"
     #use first part of protocol_source + source_label as new protocol_source (e.g. 023_PtStockholm + stockholm -> stockholm_023)
@@ -1910,6 +2281,22 @@ function generate_doc() {
     protocol_source="${protocol_source}_${source_label}"
     log_blue "protocol_source is now ${protocol_source}"
   fi
+}
+
+# DOCS COMMIT 03: Move or copy protocols index
+#
+# MODE: snapshot (git mv), stabilise/copy (cp)
+# MODIFIES: docs/protocols/<name>.rst
+#
+# DESCRIPTION:
+#   Moves or copies the protocol index rst file.
+#   Snapshot: git mv from protocol_source.rst to new_versioned_name.rst.
+#   Stabilise/copy: cp from protocol_source.rst to new_versioned_name.rst.
+#
+# CREATES: 1 commit — "docs: move docs/protocols/..." (snapshot) or
+#          "docs: copy docs/protocols/..." (stabilise/copy)
+function docs_commit_03_move_or_copy_protocols_index() {
+  docs_helper_adjust_protocol_source_for_copy
 
   # generate docs/protocols/${new_versioned_name}.rst from docs/protocols/${protocol_source}.rst
   echo "Copying docs/protocols/${protocol_source}.rst to docs/protocols/${new_versioned_name}.rst"
@@ -1920,6 +2307,23 @@ function generate_doc() {
     cp "docs/protocols/${protocol_source}.rst" "docs/protocols/${new_versioned_name}.rst"
     commit "docs: copy docs/protocols/${protocol_source}.rst to docs/protocols/${new_versioned_name}.rst"
   fi
+}
+
+# DOCS COMMIT 04: Fix protocols rst
+#
+# MODE: copy (additional sed on source_label), all modes (sed on
+#       capitalized_source + label-length padding)
+# MODIFIES: docs/protocols/<new_versioned_name>.rst
+#
+# DESCRIPTION:
+#   Fixes protocol rst content: replaces protocol names, capitalizations,
+#   and paths. In copy mode, also replaces source_label references and
+#   restores protocol_source. Handles label-length padding for rst
+#   underlines when label > 5 chars.
+#
+# CREATES: 0-1 commits — "docs: fix docs/protocols/<name>.rst"
+#          (conditional)
+function docs_commit_04_fix_protocols_rst() {
   if [[ ${command} == "copy" ]]; then
     sed -e "s/^Protocol ${capitalized_source}/Protocol ${capitalized_label}/" \
       -e "s/protocol ${capitalized_source}/protocol ${capitalized_label}/" \
@@ -1932,6 +2336,7 @@ function generate_doc() {
   sed -e "s/^Protocol ${capitalized_source}/Protocol ${capitalized_label}/" \
     -e "s/protocol ${capitalized_source}/protocol ${capitalized_label}/" \
     -e "s,src/proto_${protocol_source},src/proto_${new_protocol_name},g" \
+    -e "s/${uncapitalized_source}_breaking_changes/${full_label}_breaking_changes/g" \
     -e "s/${capitalized_source}/${capitalized_label}/g" \
     -e "s/${uncapitalized_source}/${label}/g" \
     -i "docs/protocols/${new_versioned_name}.rst"
@@ -1946,10 +2351,36 @@ function generate_doc() {
   fi
 
   commit_if_changes "docs: fix docs/protocols/${new_protocol_name}.rst"
+}
 
+# DOCS COMMIT 05: Reset alpha.rst
+#
+# MODE: all modes (no mode checks)
+# MODIFIES: docs/protocols/alpha.rst
+#
+# DESCRIPTION:
+#   Regenerates docs/protocols/alpha.rst using the alpha_rst function
+#   with the new capitalized label.
+#
+# CREATES: 1 commit — "docs: reset docs/protocols/alpha.rst"
+function docs_commit_05_reset_alpha_rst() {
   alpha_rst "${capitalized_label}" > "docs/protocols/alpha.rst"
   commit "docs: reset docs/protocols/alpha.rst"
+}
 
+# DOCS COMMIT 06: Update doc index
+#
+# MODE: snapshot (sed replace), stabilise/copy (awk insert)
+# MODIFIES: docs/index.rst
+#
+# DESCRIPTION:
+#   Adds entries in the doc index for the snapshotted protocol.
+#   Snapshot: replaces protocol_source references with new label.
+#   Stabilise/copy: inserts new entries before existing alpha entries
+#   using awk pattern matching.
+#
+# CREATES: 1 commit — "docs: add entries in the doc index"
+function docs_commit_06_update_doc_index() {
   # add entries in the doc index for the snaptshotted protocol by
   # pattern-matching some existing lines and inserting variations thereof
   echo "Add entries in the doc index"
@@ -1982,7 +2413,22 @@ function generate_doc() {
     mv "${doc_index}.tmp" "${doc_index}"
   fi
   commit "docs: add entries in the doc index"
+}
 
+# DOCS COMMIT 07: Update docs Makefile
+#
+# MODE: snapshot (sed replace), stabilise/copy (sed insert)
+# MODIFIES: docs/Makefile
+#
+# DESCRIPTION:
+#   Updates the docs Makefile with new protocol entries.
+#   Snapshot: replaces protocol_source references with new label,
+#   updates NAMED_PROTOS, PROTOCOLS, short hash, and rpc paths.
+#   Stabilise/copy: inserts new entries for xrefscheck, PROTOCOLS,
+#   long/short hashes, and rpc paths.
+#
+# CREATES: 1 commit — "docs: update docs Makefile"
+function docs_commit_07_update_docs_makefile() {
   # update docs Makefile
   if [[ ${is_snapshot} == true ]]; then
     sed -i.old -r "s/(NAMED_PROTOS .*)/\1 ${label}/" docs/Makefile
@@ -1994,6 +2440,14 @@ function generate_doc() {
       -e "s/${protocol_source}/${label}/g" \
       -e "s/${source_hash}/${long_hash}/g" \
       -i docs/Makefile
+  elif [[ ${command} == "stabilise" ]]; then
+    sed -i.old -e "s/xrefscheck:/xrefscheck:\n\t\$\(CHECKXREFS\) -l ${label}/g" docs/Makefile
+    sed -i.old -r "s/(NAMED_PROTOS .*)/\1 ${label}/" docs/Makefile
+    line=$(printf "%s_long%*s= %s" "${label}" $((10 - ${#label})) '' "$long_hash")
+    sed "/alpha_long .*/i${line}" -i docs/Makefile
+    sed "/alpha_short .*/i${label}_short       = ${short_hash}" -i docs/Makefile
+    sed -i.old -e "/[#>]/! s/alpha\/rpc\.rst/alpha\/rpc.rst ${label}\/rpc.rst/g" docs/Makefile
+    sed -i.old -r "s/alpha\/octez-\*\.html/alpha\/octez-*.html ${label}\/octez-*.html/g" docs/Makefile
   else
     sed -i.old -e "s/xrefscheck:/xrefscheck:\n\t\$\(CHECKXREFS\) -l ${label}/g" docs/Makefile
     sed -i.old -r "s/(PROTOCOLS .*) alpha/\1 ${protocol_source} ${label}/" docs/Makefile
@@ -2005,45 +2459,101 @@ function generate_doc() {
     sed -i.old -r "s/alpha\/octez-\*\.html/alpha\/octez-*.html ${label}\/octez-*.html/g" docs/Makefile
   fi
   commit "docs: update docs Makefile"
+}
 
+# DOCS COMMIT 08: Generate rpc.rst
+#
+# MODE: all modes (no mode checks)
+# MODIFIES: docs/<label>/rpc.rst
+#
+# DESCRIPTION:
+#   Generates the rpc.rst file for the new protocol by running
+#   make in the docs directory.
+#
+# CREATES: 1 commit — "docs: generate <label>/rpc.rst"
+function docs_commit_08_generate_rpc_rst() {
   rm -f "docs/${label}/rpc.rst"
   make -C docs "${label}"/rpc.rst
   commit "docs: generate ${label}/rpc.rst"
+}
+
+# DOCS COMMIT 09: Update breaking_changes.rst
+#
+# MODE: stabilise/copy
+# MODIFIES: docs/introduction/breaking_changes.rst
+#
+# DESCRIPTION:
+#   Adds the new protocol's breaking changes label and section to
+#   docs/introduction/breaking_changes.rst. Inserts the anchor, section
+#   header, and changelog link before the first existing protocol section.
+#   Also adds a ref link in the table of contents near the top.
+#
+# CREATES: 0-1 commits — "docs: add <protocol_name> to breaking_changes.rst"
+#          (conditional)
+function docs_commit_09_update_breaking_changes() {
+  local breaking_file="docs/introduction/breaking_changes.rst"
+  if [[ ! -f "${breaking_file}" ]]; then
+    return 0
+  fi
+  local capitalized_full_label
+  capitalized_full_label=$(tr '[:lower:]' '[:upper:]' <<< "${full_label:0:1}")${full_label:1}
+  # Add ref link before the first existing _breaking_changes ref in the TOC
+  sed -i "0,/^- :ref:\`.*_breaking_changes\`/s//- :ref:\`${full_label}_breaking_changes\`\n&/" "${breaking_file}"
+  # Add anchor and section before the first existing protocol anchor
+  sed -i "0,/^\.\. _.*_breaking_changes:/s//.. _${full_label}_breaking_changes:\n\nProtocol ${capitalized_full_label}\n$(printf '%0.s-' $(seq 1 $((${#capitalized_full_label} + 9))))\n\n:doc:\`Full Protocol ${capitalized_full_label} Changelog<..\/protocols\/${new_versioned_name}>\`\n\n(No breaking changes yet.)\n\n\n&/" "${breaking_file}"
+  commit_if_changes "docs: add ${full_label} to breaking_changes.rst"
+}
+
+function generate_doc() {
+
+  if [[ $skip_generate_doc ]]; then
+    echo "Skipping doc generation"
+    return 0
+  fi
+
+  docs_commit_01_move_or_copy_docs_dir
+  docs_commit_02_fix_versioned_links
+  docs_commit_03_move_or_copy_protocols_index
+  docs_commit_04_fix_protocols_rst
+  docs_commit_05_reset_alpha_rst
+  docs_commit_06_update_doc_index
+  docs_commit_07_update_docs_makefile
+  docs_commit_08_generate_rpc_rst
+  docs_commit_09_update_breaking_changes
 
 }
 
+# MODE: interactive variant/tag prompt runs when is_snapshot==true or command=="stabilise"
 function snapshot_protocol() {
   compute_protocol_names
 
-  if [[ ${is_snapshot} == true ]]; then
+  if [[ ${is_snapshot} == true ]] || [[ ${command} == "stabilise" ]]; then
     # by default only propose to use one character values for variant and label
     expected_variant="${capitalized_label:0:1}"
     log_blue "Current expected variant is ${magenta}${expected_variant}${reset}"
-    read -r -p "Please enter the new variant or press enter to keep this one: " -e -i "${expected_variant}" new_variant
-    expected_label="${label:0:1}"
+    if [[ ${non_interactive} == true ]]; then
+      new_variant="${expected_variant}"
+    else
+      read -r -p "Please enter the new variant or press enter to keep this one: " -e -i "${expected_variant}" new_variant
+    fi
+    expected_label="${label:0:1}${version}"
     echo -e "Current expected tag is ${magenta}${expected_label}${reset}"
-    read -r -p "Please enter the new tag or press enter to keep this one: " -e -i "${expected_label}" new_tag
-    # new_tag must use only lowercase digits and underscores
-    while [[ ! "${new_tag}" =~ ^[a-z0-9_]+$ ]]; do
-      echo "Tag must use only lowercase digits and underscores"
-      read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${previous_tag}" new_tag
-    done
+    if [[ ${non_interactive} == true ]]; then
+      new_tag="${expected_label}"
+    else
+      read -r -p "Please enter the new tag or press enter to keep this one: " -e -i "${expected_label}" new_tag
+      # new_tag must use only lowercase digits and underscores
+      while [[ ! "${new_tag}" =~ ^[a-z0-9_]+$ ]]; do
+        echo "Tag must use only lowercase digits and underscores"
+        read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${previous_tag}" new_tag
+      done
+    fi
     capitalized_new_tag=$(tr '[:lower:]' '[:upper:]' <<< "${new_tag:0:1}")${new_tag:1}
+    full_label="${label}"
     label="${new_tag}"
     capitalized_label="${capitalized_new_tag}"
 
     tezos_protocol_source=$(echo "${protocol_source}" | tr '_' '-')
-
-    short_hash=$(echo "${protocol_source}" | cut -d'_' -f2)
-    if [[ "${is_snapshot}" == false ]]; then
-      if [[ ${source_short_hash} != "${short_hash}" ]]; then
-        is_snapshot=false
-      else
-        is_snapshot=true
-      fi
-    fi
-    label="${new_tag}"
-    capitalized_label="${capitalized_new_tag}"
 
     protocol_target="${label}_${version}"
 
@@ -2119,7 +2629,11 @@ function remove_from_tezt_tests() {
     echo "Please replace 'Some ${capitalized_label}' in tezt/lib_tezos/protocol.ml"
     grep -C 3 ".* -> Some ${capitalized_label}" tezt/lib_tezos/protocol.ml
     # query the user for the Protocol to use instead and replace it
-    read -r -p "What Protocol should be used instead? " -e -i "Alpha" replacing_protocol
+    if [[ ${non_interactive} == true ]]; then
+      replacing_protocol="Alpha"
+    else
+      read -r -p "What Protocol should be used instead? " -e -i "Alpha" replacing_protocol
+    fi
     #ensure the user input is capitalized
     capitalized_replacing_protocol=$(tr '[:lower:]' '[:upper:]' <<< "${replacing_protocol:0:1}")${replacing_protocol:1}
     sed -i.old -e "s/Some ${capitalized_label}/Some ${capitalized_replacing_protocol}/g" tezt/lib_tezos/protocol.ml
@@ -2150,7 +2664,11 @@ function remove_from_tezt_tests() {
     echo "Please replace 'Protocol.${capitalized_label}' in tezt/tests/protocol_migration.ml"
     grep -C 3 "Protocol.${capitalized_label}" tezt/tests/protocol_migration.ml
     # query the user for the Protocol to use instead and replace it
-    read -r -p "What Protocol should be used instead? " -e -i "Alpha" replacing_protocol
+    if [[ ${non_interactive} == true ]]; then
+      replacing_protocol="Alpha"
+    else
+      read -r -p "What Protocol should be used instead? " -e -i "Alpha" replacing_protocol
+    fi
     #ensure the user input is capitalized
     capitalized_replacing_protocol=$(tr '[:lower:]' '[:upper:]' <<< "${replacing_protocol:0:1}")${replacing_protocol:1}
     sed -i.old -e "s/Protocol.${capitalized_label}/Protocol.${capitalized_replacing_protocol}/g" tezt/tests/protocol_migration.ml
@@ -2158,10 +2676,8 @@ function remove_from_tezt_tests() {
     commit_if_changes "tezt: adapt protocol_migration.ml"
   fi
 
-  sed -i.old -e "/| Protocol.${capitalized_label} -> */d" src/bin_testnet_scenarios/upgrade_etherlink.ml
   sed -i.old -e "/| Protocol.${capitalized_label} -> */d" tezt/tests/sc_rollup_migration.ml
   sed -i.old -e "/| Protocol.${capitalized_label} -> */d" tezt/tests/sc_rollup.ml
-  ocamlformat -i src/bin_testnet_scenarios/upgrade_etherlink.ml
   ocamlformat -i tezt/tests/sc_rollup_migration.ml
   ocamlformat -i tezt/tests/sc_rollup.ml
   commit "test: fix other tests"
@@ -2182,14 +2698,6 @@ function remove_from_tezt_tests() {
 }
 
 function misc_removals() {
-
-  log_blue "Update kaitai structs"
-  make check-kaitai-struct-files || log_blue "updated kaitai files"
-  make kaitai-struct-files-update
-  if [[ ${is_snapshot} == true ]]; then
-    rm -rf "client-libs/kaitai-struct-files/files/${protocol_source}*"
-  fi
-  commit_if_changes "kaitai: update structs"
 
   #if deleting a protocol in stabilisation
   if [[ ${source_label} == "${protocol_source}" ]]; then
@@ -2477,14 +2985,22 @@ function hash() {
   previous_variant=$(grep "| .* -> \"proto_${protocol_source}\"" "tezt/lib_tezos/protocol.ml" | cut -d'|' -f2 | cut -d'-' -f1)
   previous_variant=$(echo "${previous_variant}" | tr -d ' ')
   log_blue "Current variant used in types is ${magenta}${previous_variant}${reset}"
-  read -r -p "Please enter the new variant or press enter to keep the current one: " -e -i "${previous_variant}" new_variant
+  if [[ ${non_interactive} == true ]]; then
+    new_variant="${previous_variant}"
+  else
+    read -r -p "Please enter the new variant or press enter to keep the current one: " -e -i "${previous_variant}" new_variant
+  fi
   echo -e "Current used tag is ${magenta}${previous_tag}${reset}"
-  read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${previous_tag}" new_tag
-  # new_tag must use only lowercase digits and underscores
-  while [[ ! "${new_tag}" =~ ^[a-z0-9_]+$ ]]; do
-    echo "Tag must use only lowercase digits and underscores"
+  if [[ ${non_interactive} == true ]]; then
+    new_tag="${previous_tag}"
+  else
     read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${previous_tag}" new_tag
-  done
+    # new_tag must use only lowercase digits and underscores
+    while [[ ! "${new_tag}" =~ ^[a-z0-9_]+$ ]]; do
+      echo "Tag must use only lowercase digits and underscores"
+      read -r -p "Please enter the new tag or press enter to keep the current one: " -e -i "${previous_tag}" new_tag
+    done
+  fi
   capitalized_new_tag=$(tr '[:lower:]' '[:upper:]' <<< "${new_tag:0:1}")${new_tag:1}
   label="${new_tag}"
   capitalized_label="${capitalized_new_tag}"
@@ -2523,21 +3039,29 @@ function hash() {
   log_magenta "Computed hash is: ${long_hash}"
   if [[ ${source_hash} == "${long_hash}" ]]; then
     log_green "Hashes match"
-    log_blue "Press y to recompute a vanity hash or n to stop"
-    read -r continue
-    if [[ ${continue} != "y" ]]; then
-      print_and_exit 1 "${LINENO}"
+    if [[ ${non_interactive} == true ]]; then
+      vanity=false
     else
-      vanity=true
+      log_blue "Press y to recompute a vanity hash or n to stop"
+      read -r continue
+      if [[ ${continue} != "y" ]]; then
+        print_and_exit 1 "${LINENO}"
+      else
+        vanity=true
+      fi
     fi
   else
     warning "Hashes don't match"
-    log_blue "Press y to compute a vanity hash or n to simply update the hash"
-    read -r continue
-    if [[ ${continue} != "y" ]]; then
+    if [[ ${non_interactive} == true ]]; then
       vanity=false
     else
-      vanity=true
+      log_blue "Press y to compute a vanity hash or n to simply update the hash"
+      read -r continue
+      if [[ ${continue} != "y" ]]; then
+        vanity=false
+      else
+        vanity=true
+      fi
     fi
   fi
 
@@ -2556,7 +3080,11 @@ function hash() {
     printf "${yellow}seq 1 8 | parallel --line-buffer ${red}<path_to_hasher> ${blue}proto_to_hash.txt ${magenta}%s${reset}\n" "$(echo "${label}" | cut -c 1-6)"
     echo "Please insert vanity nonce or press enter to continue with the current hash"
     echo -e "${yellow}${blinking}Vanity nonce: ${reset}\c"
-    read -r nonce
+    if [[ ${non_interactive} == true ]]; then
+      nonce=""
+    else
+      read -r nonce
+    fi
     # if nonce is not empty, sed     '(* Vanity nonce: TBD *)'  in proto_${version}/lib_protocol/main.ml
     if [[ -n ${nonce} ]]; then
       sed -i.old -e "s/Vanity nonce: TBD/Vanity nonce: ${nonce}/" "src/proto_${protocol_source}/lib_protocol/main.ml"
@@ -2567,7 +3095,11 @@ function hash() {
       log_magenta "Short hash: ${short_hash}"
       echo "New hash is: ${long_hash}"
       echo "Press y to continue or n to stop"
-      read -r continue
+      if [[ ${non_interactive} == true ]]; then
+        continue="y"
+      else
+        read -r continue
+      fi
       if [[ ${continue} != "y" ]]; then
         rm -f proto_to_hash.txt
         print_and_exit 1 "${LINENO}"
@@ -2710,12 +3242,6 @@ function hash() {
   ocamlformat -i tezt/lib_tezos/protocol.mli
   commit_if_changes "tezt: adapt lib_tezos/protocol.ml"
 
-  #fix testnets_scenarios:
-  sed -e "s/Protocol.${capitalized_source}/Protocol.${capitalized_label}/g" \
-    -e "s/${previous_tag}/${new_tag}/g" -i src/bin_testnet_scenarios/*.ml
-  ocamlformat -i src/bin_testnet_scenarios/*.ml
-  commit_if_changes "tezt: fix testnets_scenarios"
-
   # fix tezt/lib_tezos/constants.ml
   # replace short hash in Uses.make ~tag:"baker_<uncapitalized short hash>" ~path:"./octez-baker-<short hash>" ()
   echo "Adding new protocol baker"
@@ -2823,13 +3349,6 @@ function hash() {
     fi
   fi
 
-  if [[ "${is_snapshot}" == true ]]; then
-    log_blue "Update kaitai structs"
-    make check-kaitai-struct-files || log_blue "updated kaitai files"
-    make kaitai-struct-files-update
-    commit_if_changes "kaitai: update structs"
-  fi
-
   update_files devtools/testnet_experiment_tools/testnet_experiment_tools.ml
   ocamlformat -i devtools/testnet_experiment_tools/testnet_experiment_tools.ml
   commit_if_changes "devtools: update testnet_experiment_tools"
@@ -2934,37 +3453,9 @@ function hash() {
 #run command
 case ${command} in
 stabilise)
-  label=${protocol_target}
-  version=${protocol_target}
-  snapshot_protocol "${protocol_source}" "${protocol_target}"
-  ;;
-snapshot)
   label=$(echo "${protocol_target}" | cut -d'_' -f1)
   version=$(echo "${protocol_target}" | cut -d'_' -f2)
-  if ! { [[ ${label} =~ ^[a-z]+$ ]] && [[ ${version} =~ ^[0-9][0-9][0-9]$ ]]; }; then
-    error "Wrong protocol version."
-    error "Name should be a lowercase alphabetic word."
-    error "Number should be a 3-digit number."
-    echo
-    usage
-    print_and_exit 1 "${LINENO}"
-  fi
-  capitalized_source=$(tr '[:lower:]' '[:upper:]' <<< "${protocol_source:0:1}")${protocol_source:1}
-
-  # extract number in "let number = function ParisC -> 020 | $capitalized_source -> 021 | Alpha -> 022"
-  expected_version=$(grep -oP "(?<=${capitalized_source} -> )[0-9]+" "tezt/lib_tezos/protocol.ml")
-
-  if [[ ${version} != "${expected_version}" ]]; then
-    error "Wrong protocol version: ${version}"
-    error "Expected version: ${expected_version}"
-    echo "press y to continue"
-    read -r -n 1 -s -p "" key
-    if [[ ${key} != "y" ]]; then
-      print_and_exit 1 "${LINENO}"
-    fi
-  fi
-
-  is_snapshot=true
+  # is_snapshot stays false → insertion semantics in all commit functions
   snapshot_protocol "${protocol_source}" "${protocol_target}"
   ;;
 hash)

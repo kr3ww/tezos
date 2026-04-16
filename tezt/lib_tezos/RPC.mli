@@ -85,8 +85,18 @@ val get_network_greylist_ips : JSON.t t
 
 (** RPC: [GET /chains/<chain>/blocks]
 
-    [chain] defaults to ["main"]. *)
-val get_chain_blocks : ?chain:string -> unit -> JSON.t t
+    [chain] defaults to ["main"].
+    Optional arguments map to query parameters:
+    - [heads] -> repeated [head] query args.
+    - [length] -> [length] query arg.
+    - [min_date] -> [min_date] query arg (seconds since epoch). *)
+val get_chain_blocks :
+  ?chain:string ->
+  ?heads:string list ->
+  ?length:int ->
+  ?min_date:int ->
+  unit ->
+  JSON.t t
 
 (** RPC: [GET /chains/<chain>/invalid_blocks]
 
@@ -1543,39 +1553,46 @@ val get_abaab_activation_level :
 val get_chain_block_context_destination_index :
   ?chain:string -> ?block:string -> string -> int option t
 
-(** RPC: [GET /chains/<chain>/blocks/<block>/context/clst/contract_hash]
+(** RPC: [GET /chains/<chain>/blocks/<block>/context/stez/contract_hash]
 
     [chain] defaults to ["main"].
     [block] defaults to ["head"]. *)
-val get_chain_block_context_clst_contract_hash :
+val get_chain_block_context_stez_contract_hash :
   ?chain:string -> ?block:string -> unit -> string t
 
-(** RPC: [GET /chains/<chain>/blocks/<block>/context/clst/total_supply]
+(** RPC: [GET /chains/<chain>/blocks/<block>/context/stez/total_supply]
 
     [chain] defaults to ["main"].
     [block] defaults to ["head"]. *)
-val get_chain_block_context_clst_total_supply :
+val get_chain_block_context_stez_total_supply :
   ?chain:string -> ?block:string -> unit -> JSON.t t
 
-(** RPC: [GET /chains/<chain>/blocks/<block>/context/clst/total_amount_of_tez]
+(** RPC: [GET /chains/<chain>/blocks/<block>/context/stez/total_amount_of_tez]
 
     [chain] defaults to ["main"].
     [block] defaults to ["head"]. *)
-val get_chain_block_context_clst_total_amount_of_tez :
+val get_chain_block_context_stez_total_amount_of_tez :
   ?chain:string -> ?block:string -> unit -> JSON.t t
 
-(** RPC: [GET /chains/<chain>/blocks/<block>/context/clst/exchange_rate]
+(** RPC: [GET /chains/<chain>/blocks/<block>/context/stez/exchange_rate]
 
     [chain] defaults to ["main"].
     [block] defaults to ["head"]. *)
-val get_chain_block_context_clst_exchange_rate :
+val get_chain_block_context_stez_exchange_rate :
   ?chain:string -> ?block:string -> unit -> JSON.t t
 
-(** RPC: [GET /chains/<chain>/blocks/<block>/context/contracts/<id>/clst_balance]
+(** RPC: [GET /chains/<chain>/blocks/<block>/context/contracts/<id>/stez_balance]
 
     [chain] defaults to ["main"].
     [block] defaults to ["head"]. *)
-val get_chain_block_context_contract_clst_balance :
+val get_chain_block_context_contract_stez_balance :
+  ?chain:string -> ?block:string -> id:string -> unit -> JSON.t t
+
+(** RPC: [GET /chains/<chain>/blocks/<block>/context/contracts/<id>/stez_ticket_balance]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_context_contract_stez_ticket_balance :
   ?chain:string -> ?block:string -> id:string -> unit -> JSON.t t
 
 (** RPC: [GET /chains/main/blocks/head/context/raw/json/contracts/address_registry/next]
@@ -1584,3 +1601,40 @@ val get_chain_block_context_contract_clst_balance :
     [block] defaults to ["head"]. *)
 val get_chain_block_context_address_registry :
   ?chain:string -> ?block:string -> unit -> int t
+
+(** RPC: [GET /chains/<chain>/blocks/<block>/helpers/swrr_credits]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_helpers_swrr_credits :
+  ?chain:string -> ?block:string -> unit -> JSON.t t
+
+(** RPC: [GET /chains/<chain>/blocks/<block>/helpers/swrr_selected_bakers?cycle=<cycle>]
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"].
+    [cycle] doesn't have to be specified (defaults to current cycle). *)
+val get_chain_block_helpers_swrr_selected_bakers :
+  ?chain:string -> ?block:string -> ?cycle:int -> unit -> JSON.t t
+
+type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
+
+(** RPC: [GET /chains/<chain>/blocks/<block>/helpers/decode_dal_attestation/<bitset>]
+
+    Decodes a DAL attestation bitset (as a decimal string) into an explicit
+    representation of attested slots per lag.
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val get_chain_block_helpers_decode_dal_attestation :
+  ?chain:string -> ?block:string -> string -> unfolded_lag_attestation list t
+
+(** RPC: [POST /chains/<chain>/blocks/<block>/helpers/encode_dal_attestation]
+
+    Encodes an explicit representation of attested slots per lag into a
+    DAL attestation bitset (returned as a decimal string).
+
+    [chain] defaults to ["main"].
+    [block] defaults to ["head"]. *)
+val post_chain_block_helpers_encode_dal_attestation :
+  ?chain:string -> ?block:string -> unfolded_lag_attestation list -> string t

@@ -106,7 +106,6 @@ let job_oc_misc_checks =
         "scripts/**/*";
         "docs/**/*";
         "contrib/**/*";
-        "client-libs/**/*";
         "etherlink/**/*";
       ]
     (List.flatten
@@ -138,7 +137,7 @@ let job_check_jsonnet =
   CI.job
     "check_jsonnet"
     ~__POS__
-    ~image:Tezos_ci.Images.jsonnet_master
+    ~image:Tezos_ci.Images.Base_images.debian_jsonnet_trixie
     ~description:"Check jsonnet format and lint."
     ~stage:Test
     ~only_if_changed:["**/*.jsonnet"]
@@ -213,7 +212,7 @@ let job_commit_titles =
     ]
 
 let register () =
-  CI.register_merge_request_jobs
+  Cacio.register_merge_request_jobs
     [
       (Immediate, job_sanity_ci);
       (Immediate, job_docker_hadolint);
@@ -224,9 +223,10 @@ let register () =
       (Immediate, job_check_rust_fmt);
       (Immediate, job_nix);
     ] ;
-  CI.register_before_merging_jobs [(Immediate, job_commit_titles `lenient)] ;
-  CI.register_merge_train_jobs [(Immediate, job_commit_titles `strict)] ;
-  CI.register_schedule_extended_test_jobs
+  Cacio.register_jobs Before_merging [(Immediate, job_commit_titles `lenient)] ;
+  Cacio.register_jobs Merge_train [(Immediate, job_commit_titles `strict)] ;
+  Cacio.register_jobs
+    Schedule_extended_test
     [
       (Immediate, job_sanity_ci);
       (Immediate, job_docker_hadolint);

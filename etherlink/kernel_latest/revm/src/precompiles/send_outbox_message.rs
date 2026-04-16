@@ -27,8 +27,11 @@ use tezos_smart_rollup_encoding::{
     outbox::OutboxMessageTransaction,
 };
 
+use tezos_smart_rollup_host::storage::StorageV1;
+use tezosx_interfaces::Registry;
+
 use crate::{
-    database::DatabasePrecompileStateChanges,
+    database::EtherlinkVMDB,
     helpers::storage::u256_to_bigint,
     journal::Journal,
     precompiles::{
@@ -36,10 +39,10 @@ use crate::{
             FA_BRIDGE_SOL_ADDR, SEND_OUTBOX_MESSAGE_BASE_COST,
             SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS, XTZ_BRIDGE_SOL_ADDR,
         },
-        error::CustomPrecompileError,
         guard::{guard, out_of_gas},
     },
 };
+use evm_types::{CustomPrecompileError, DatabasePrecompileStateChanges};
 
 sol! {
     contract SendOutboxMessage {
@@ -80,39 +83,7 @@ sol! {
     }
 }
 
-/// Withdrawal interface of the ticketer contract
-pub type RouterInterface = MichelsonPair<MichelsonContract, FA2_1Ticket>;
-
-/// Interface of the default entrypoint of the fast withdrawal contract.
-///
-/// The parameters corresponds to (from left to right w.r.t. `MichelsonPair`):
-/// * withdrawal_id
-/// * ticket
-/// * timestamp
-/// * withdrawer's address
-/// * generic payload
-/// * l2 caller's address
-pub type FastWithdrawalInterface = MichelsonPair<
-    MichelsonNat,
-    MichelsonPair<
-        FA2_1Ticket,
-        MichelsonPair<
-            MichelsonTimestamp,
-            MichelsonPair<
-                MichelsonContract,
-                MichelsonPair<MichelsonBytes, MichelsonBytes>,
-            >,
-        >,
-    >,
->;
-
-/// Outbox messages that implements the different withdrawal interfaces,
-/// ready to be encoded and posted.
-#[derive(Debug, PartialEq, Eq)]
-pub enum Withdrawal {
-    Standard(OutboxMessage<RouterInterface>),
-    Fast(OutboxMessage<FastWithdrawalInterface>),
-}
+pub use michelson_types::{FastWithdrawalInterface, RouterInterface, Withdrawal};
 
 #[derive(Debug, thiserror::Error)]
 enum SendOutboxRevertReason {
@@ -268,13 +239,14 @@ fn parse_l1_routing_info(
     Ok((receiver, proxy))
 }
 
-fn send_outbox_methods<CTX, DB>(
+fn send_outbox_methods<'j, CTX, Host, R>(
     input: &[u8],
     context: &mut CTX,
 ) -> Result<Bytes, SendOutboxRevertReason>
 where
-    DB: DatabasePrecompileStateChanges,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    Host: StorageV1 + 'j,
+    R: Registry + 'j,
+    CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
     match SendOutboxMessage::SendOutboxMessageCalls::abi_decode(input)? {
         SendOutboxMessage::SendOutboxMessageCalls::push_withdrawal_to_outbox(
@@ -454,15 +426,15 @@ where
     }
 }
 
-pub(crate) fn send_outbox_message_precompile<CTX, DB>(
+pub(crate) fn send_outbox_message_precompile<'j, CTX, Host, R>(
     calldata: &[u8],
     context: &mut CTX,
     inputs: &CallInputs,
 ) -> Result<InterpreterResult, CustomPrecompileError>
 where
-    CTX: ContextTr,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
-    DB: DatabasePrecompileStateChanges,
+    Host: StorageV1 + 'j,
+    R: Registry + 'j,
+    CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
     guard(
         SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS,

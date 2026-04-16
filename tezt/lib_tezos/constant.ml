@@ -34,6 +34,9 @@ let octez_admin_client = Uses.octez_admin_client
 
 let octez_node = Uses.octez_node
 
+let michelson_test_scripts =
+  Uses.make ~tag:"michelson_test_scripts" ~path:"michelson_test_scripts" ()
+
 let octez_codec = Uses.make ~tag:"codec" ~path:"./octez-codec" ()
 
 let octez_snoop = Uses.make ~tag:"snoop" ~path:"./octez-snoop" ()
@@ -86,8 +89,6 @@ let teztale_server =
 let _teztale_snitch =
   Uses.make ~tag:"teztale_snitch" ~path:"./octez-teztale-snitch" ()
 
-let octez_tezindex = Uses.make ~tag:"octez_tezindex" ~path:"./octez-tezindex" ()
-
 (* TODO: Remove these once the binaries are completely removed from
    [released-executables] or [experimental-executables].
    (issue : https://gitlab.com/tezos/tezos/-/issues/7763) *)
@@ -100,6 +101,9 @@ let _octez_baker_seoul =
 
 let _octez_baker_tallinn =
   Uses.make ~tag:"baker_psd5wvtj" ~path:"./octez-baker-PtTALLiN" ()
+
+let _octez_baker_ushuaia =
+  Uses.make ~tag:"baker_psgxqmsv" ~path:"./octez-baker-PsGXQmSv" ()
 
 let _octez_baker_alpha =
   Uses.make ~tag:"baker_alpha" ~path:"./octez-baker-alpha" ()
@@ -115,6 +119,9 @@ let _octez_accuser_seoul =
 
 let _octez_accuser_tallinn =
   Uses.make ~tag:"accuser_tallinn" ~path:"./octez-accuser-PtTALLiN" ()
+
+let _octez_accuser_ushuaia =
+  Uses.make ~tag:"accuser_ushuaia" ~path:"./octez-accuser-PsGXQmSv" ()
 
 let _octez_accuser_alpha =
   Uses.make ~tag:"accuser_alpha" ~path:"./octez-accuser-alpha" ()
@@ -202,6 +209,12 @@ module WASM = struct
         "tezt/tests/kernels/echo_dal_reveal_pages_with_external_message.wasm"
       ()
 
+  let unreachable_kernel =
+    Uses.make
+      ~tag:"unreachable_kernel"
+      ~path:"tezt/tests/kernels/unreachable_kernel.wasm"
+      ()
+
   let evm_kernel =
     Uses.make
       ~how_to_build:"make -f etherlink.mk build"
@@ -222,7 +235,7 @@ module WASM = struct
       ~path:"etherlink/kernel_latest/kernel/tests/resources/mainnet_kernel.wasm"
       ()
 
-  let mainnet_commit = "d748ae500d2a9d7ac381053d436e8992f8d731bd"
+  let mainnet_commit = "7af992cf274a0902c172b5e9829397107e817178"
 
   let tezlink_shadownet_kernel =
     Uses.make

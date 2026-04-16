@@ -2,7 +2,7 @@
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
 (* SPDX-FileCopyrightText: 2025 Nomadic Labs <contact@nomadic-labs.com>      *)
-(* SPDX-FileCopyrightText: 2025 Functori <contact@functori.com>              *)
+(* SPDX-FileCopyrightText: 2025-2026 Functori <contact@functori.com>         *)
 (*                                                                           *)
 (*****************************************************************************)
 open Tezlink_imports
@@ -29,6 +29,7 @@ type error +=
   | Unsupported_manager_operation of clue
   | Oversized_operation of clue * int * int
   | Bls_is_not_allowed of clue * Signature.V2.public_key_hash
+  | Insufficient_fees of string * string
 
 let () =
   register_error_kind
@@ -125,17 +126,38 @@ let () =
     (function
       | Oversized_operation (clue, size, max) -> Some (clue, size, max)
       | _ -> None)
-    (fun (clue, size, max) -> Oversized_operation (clue, size, max))
+    (fun (clue, size, max) -> Oversized_operation (clue, size, max)) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.dev.insufficient_fees"
+    ~title:"Fees are insufficient"
+    ~description:
+      "Fees are insufficient to cover for the cost of the transaction"
+    ~pp:(fun ppf (current, required) ->
+      Format.fprintf
+        ppf
+        "Fees are insufficient to cover for the cost of the transaction, \
+         current fees are %s but %s is required"
+        current
+        required)
+    Data_encoding.(obj2 (req "current" string) (req "required" string))
+    (function
+      | Insufficient_fees (current, required) -> Some (current, required)
+      | _ -> None)
+    (fun (current, required) -> Insufficient_fees (current, required))
 
 (** Search for the manager info (public key, counter), and checks that it is
     valid: the public key must be already revealed, or be the reveal must be
     the first operation of the batch. *)
-let validate_manager_info ~read ~error_clue (Contents op : packed_contents) =
+let validate_manager_info ~read ~data_model ~error_clue
+    (Contents op : packed_contents) =
   let open Lwt_result_syntax in
   match op with
   | Manager_operation {source; operation; counter; _} -> (
       let contract = Tezos_types.Contract.of_implicit source in
-      let* manager = Tezlink_durable_storage.manager read contract in
+      let* manager =
+        Tezlink_durable_storage.manager ~data_model read contract
+      in
       match (manager, operation) with
       | Some (Public_key _), Reveal _ ->
           tzfail_p
@@ -398,10 +420,10 @@ let rec validate_batch ~(ctxt : batch_validation_context)
       let** ctxt = validate_operation_in_batch ~ctxt c in
       (validate_batch [@ocaml.tailcall]) ~ctxt rest
 
-let validate_first_counter ~read ~source ~first_counter =
+let validate_first_counter ~read ~data_model ~source ~first_counter =
   let open Lwt_result_syntax in
   let* counter =
-    Tezlink_durable_storage.counter read
+    Tezlink_durable_storage.counter read ~data_model
     @@ Tezos_types.Contract.of_implicit source
   in
   let counter = Option.value ~default:Z.zero counter in
@@ -421,14 +443,13 @@ let validate_first_counter ~read ~source ~first_counter =
     @@ Imported_protocol.Contract_storage.(
          Counter_in_the_past {contract = Implicit source; expected; found})
 
-let validate_size ~raw ~error_clue =
+let validate_size ~op_raw_size ~error_clue =
   let open Lwt_result_syntax in
-  let length = Bytes.length raw in
-  if length <= Constants.max_operation_data_length then return (Ok ())
+  if op_raw_size <= Constants.max_operation_data_length then return (Ok ())
   else
     tzfail
     @@ Oversized_operation
-         (error_clue, length, Constants.max_operation_data_length)
+         (error_clue, op_raw_size, Constants.max_operation_data_length)
 
 let get_signature signature =
   let open Lwt_result_syntax in
@@ -481,11 +502,29 @@ let signature_cost pk {shell; protocol_data = Operation_data protocol_data} =
        pk)
     {shell; protocol_data}
 
-let parse_and_validate_for_queue ?(check_signature = true) ~read raw =
+let compute_minimal_fees ~(op_raw_size : int) ~(op_gas_limit : Z.t)
+    ~(da_fee_per_byte : Tezos_types.Tez.t)
+    ~(nanotez_per_michelson_gas : Tezos_types.Tez.nanotez) =
+  let open Tezos_types.Tez in
+  let open Result_syntax in
+  let open Imported_env in
+  let* da_fees =
+    wrap_tzresult @@ (da_fee_per_byte *? Int64.of_int op_raw_size)
+  in
+  let execution_fees =
+    let (Nanotez per_michelson_gas) = nanotez_per_michelson_gas in
+    Nanotez Q.(mul per_michelson_gas (of_bigint op_gas_limit))
+  in
+  let* execution_fees = of_nanotez_ceil execution_fees in
+  Imported_env.wrap_tzresult @@ Tezos_types.Tez.(da_fees +? execution_fees)
+
+let parse_and_validate_for_queue ~simulator_mode ~nanotez_per_michelson_gas
+    ~read ~data_model raw =
   let open Lwt_result_syntax in
   let raw = Bytes.of_string raw in
+  let op_raw_size = Bytes.length raw in
   let error_clue = Operation_hash.hash_bytes [raw] in
-  let** () = validate_size ~raw ~error_clue in
+  let** () = validate_size ~op_raw_size ~error_clue in
   let* op =
     match Data_encoding.Binary.of_bytes Operation.encoding raw with
     | Error e -> tzfail @@ Parsing_failure (error_clue, e)
@@ -498,16 +537,24 @@ let parse_and_validate_for_queue ?(check_signature = true) ~read raw =
     | Cons (first_operation, rest) ->
         (Contents first_operation, Operation.to_list (Contents_list rest))
   in
+  (* During operation simulation, fees are not yet estimated and the
+     operation is not properly signed yet. For this reason, the
+     simulator bypasses the corresponding checks during validation. *)
+  let check_signature, check_minimal_fees =
+    match simulator_mode with
+    | Tezlink_backend_sig.Simulation -> (false, false)
+    | Preapplication -> (true, true)
+  in
   let** () = signature_exists ~check_signature signature in
   let** pk, source, first_counter =
-    validate_manager_info ~read ~error_clue first
+    validate_manager_info ~read ~data_model ~error_clue first
   in
   let signature_check_cost = signature_cost pk op in
   let* balance_left =
-    Tezlink_durable_storage.balance read
+    Tezlink_durable_storage.balance read ~data_model
     @@ Tezos_types.Contract.of_implicit source
   in
-  let** () = validate_first_counter ~read ~source ~first_counter in
+  let** () = validate_first_counter ~read ~data_model ~source ~first_counter in
   let initial_context =
     {
       source;
@@ -523,32 +570,46 @@ let parse_and_validate_for_queue ?(check_signature = true) ~read raw =
     }
   in
   let** ctxt = validate_batch ~ctxt:initial_context (first :: rest) in
-  let** () =
-    validate_signature
-      ~check_signature
-      shell
-      (Contents_list contents)
-      pk
-      signature
+  let* da_fee_per_byte = Tezlink_durable_storage.da_fee_per_byte_mutez read in
+  let*? minimal_fees =
+    compute_minimal_fees
+      ~op_raw_size
+      ~op_gas_limit:ctxt.gas_limit_sum
+      ~da_fee_per_byte
+      ~nanotez_per_michelson_gas
   in
-  let*? first_counter = Tezos_types.Operation.counter_to_z ctxt.first_counter in
-  let operation : Tezos_types.Operation.t =
-    Tezos_types.Operation.
-      {
-        length = ctxt.length;
-        source = ctxt.source;
-        raw;
-        op;
-        first_counter;
-        fee = ctxt.fee_sum;
-        gas_limit = ctxt.gas_limit_sum;
-      }
-  in
-  return (Ok operation)
+  if check_minimal_fees && ctxt.fee_sum < minimal_fees then
+    tzfail
+    @@ Insufficient_fees (Tez.to_string ctxt.fee_sum, Tez.to_string minimal_fees)
+  else
+    let** () =
+      validate_signature
+        ~check_signature
+        shell
+        (Contents_list contents)
+        pk
+        signature
+    in
+    let*? first_counter =
+      Tezos_types.Operation.counter_to_z ctxt.first_counter
+    in
+    let operation : Tezos_types.Operation.t =
+      Tezos_types.Operation.
+        {
+          length = ctxt.length;
+          source = ctxt.source;
+          raw;
+          op;
+          first_counter;
+          fee = ctxt.fee_sum;
+          gas_limit = ctxt.gas_limit_sum;
+        }
+    in
+    return (Ok operation)
 
-let init_blueprint_validation read () =
-  let get_counter = Tezlink_durable_storage.counter read in
-  let get_balance = Tezlink_durable_storage.balance_z read in
+let init_blueprint_validation read ~data_model () =
+  let get_counter = Tezlink_durable_storage.counter read ~data_model in
+  let get_balance = Tezlink_durable_storage.balance_z read ~data_model in
   let michelson_config = {get_balance; get_counter} in
   empty_validation_state
     ~michelson_config

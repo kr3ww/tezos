@@ -106,6 +106,7 @@ type apply_result =
   | Apply_success of {
       evm_state : t;
       block : Ethereum_types.legacy_transaction_object L2_types.block;
+      tezos_block : L2_types.Tezos_block.t option;
     }
   | Apply_failure
 
@@ -141,6 +142,7 @@ type block_in_progress = {
     to execute [txn] on top of [evm_state], where [txn] is the
     [block_in_progress.transactions_count]th transaction of the next block. *)
 val execute_single_transaction :
+  storage_version:int ->
   data_dir:string ->
   pool:Lwt_domain.pool ->
   native_execution:bool ->
@@ -149,7 +151,23 @@ val execute_single_transaction :
   block_in_progress ->
   Ethereum_types.hash ->
   Broadcast.transaction ->
-  (Transaction_receipt.t * t) tzresult Lwt.t
+  (L2_types.single_tx_receipt * t) tzresult Lwt.t
+
+(** [execute_entrypoint ~data_dir ~pool ~native_execution ~config evm_state
+    ~input_path ~input ~output_path ~entrypoint] writes [input] to
+    [input_path] in durable storage, calls the kernel [entrypoint], and
+    reads the result bytes from [output_path]. *)
+val execute_entrypoint :
+  data_dir:string ->
+  pool:Lwt_domain.pool ->
+  native_execution_policy:Configuration.native_execution_policy ->
+  config:Pvm_types.config ->
+  t ->
+  input_path:string ->
+  input:bytes ->
+  output_path:string ->
+  entrypoint:string ->
+  bytes tzresult Lwt.t
 
 (** [assemble_block ~pool ~data_dir ~chain_family ~config ~timestamp ~number
     ~native_execution t]
@@ -159,6 +177,7 @@ val execute_single_transaction :
     assembles the block from already recorded effects and returns the result
     of this operation. *)
 val assemble_block :
+  storage_version:int ->
   pool:Lwt_domain.pool ->
   data_dir:string ->
   chain_family:'a L2_types.chain_family ->
@@ -171,7 +190,7 @@ val assemble_block :
 
 (** [flag_local_exec evm_state] adds a flag telling the kernel it is executed
     by an EVM node, not a rollup node. *)
-val flag_local_exec : t -> t Lwt.t
+val flag_local_exec : t -> storage_version:int -> t Lwt.t
 
 (** [clear_delayed_inbox evm_state] removes the delayed inbox from the current
     EVM state. *)

@@ -1,4 +1,5 @@
 # SPDX-FileCopyrightText: 2026 Nomadic-Labs <contact@nomadic-labs.com>
+# SPDX-FileCopyrightText: 2026 Functori <contact@functori.com>
 #
 # SPDX-License-Identifier: MIT
 
@@ -10,21 +11,23 @@ license = "MIT"
 
 [dependencies]
 alloy-primitives.workspace = true
+http.workspace = true
 alloy-sol-types.workspace = true
 primitive-types.workspace = true
+hex.workspace = true
 revm.workspace = true
 revm-etherlink.workspace = true
-thiserror.workspace = true
-nom.workspace = true
+rlp.workspace = true
 
 tezos_ethereum.workspace = true
 tezosx-interfaces.workspace = true
+tezos-evm-logging.workspace = true
+tezosx-journal.workspace = true
 tezos-evm-runtime.workspace = true
 tezos-smart-rollup-host.workspace = true
-tezos_data_encoding.workspace = true
 
 [dev-dependencies]
-hex.workspace = true
+tezos_ethereum = { workspace = true, features = ["testing"] }
 
 [features]
 testing = ["tezosx-interfaces/testing"]

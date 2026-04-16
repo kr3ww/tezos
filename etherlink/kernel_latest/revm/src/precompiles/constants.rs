@@ -22,9 +22,9 @@ pub(crate) const XTZ_BRIDGE_SOL_CONTRACT: PredeployedContract = PredeployedContr
 pub(crate) const FA_BRIDGE_SOL_CONTRACT: PredeployedContract = PredeployedContract {
     code: include_bytes!("../../contracts/predeployed/fa_bridge.bin"),
     code_hash: FixedBytes::new([
-        0xec, 0x80, 0x8f, 0x56, 0xc8, 0xec, 0xb8, 0xb6, 0x6c, 0x0f, 0x11, 0x88, 0xe2,
-        0xa3, 0xb3, 0x39, 0x56, 0xd2, 0x13, 0xe4, 0xa5, 0x35, 0xbe, 0xbd, 0x4b, 0x19,
-        0x2d, 0xd6, 0xb5, 0x90, 0x47, 0xc9,
+        0x97, 0xbc, 0x24, 0xdd, 0xa9, 0xc6, 0x51, 0xbd, 0xa3, 0xe0, 0xce, 0x31, 0x02,
+        0xd0, 0xd0, 0xc2, 0x6a, 0x4a, 0xff, 0xea, 0x4f, 0x49, 0x13, 0x41, 0x33, 0xf4,
+        0x7d, 0xcc, 0xd0, 0x14, 0xd6, 0x28,
     ]),
 };
 
@@ -44,6 +44,18 @@ pub const ALWAYS_REVERT_SOL_CONTRACT: PredeployedContract = PredeployedContract 
         0xdc, 0x27, 0x8f, 0x37, 0x0e, 0x1a, 0xd6, 0x65, 0x24, 0x70, 0x67, 0x16, 0x17,
         0x2b, 0x9a, 0x8a, 0x4c, 0xec, 0x0d, 0xb9, 0xff, 0xea, 0xc2, 0xe6, 0x12, 0x3b,
         0xbd, 0xc4, 0x8d, 0x74, 0x78, 0x1f,
+    ]),
+};
+
+/// FA1.2 Wrapper contract deployed at a precompile address.
+/// Provides an EVM-friendly interface for calling FA1.2 token contracts
+/// on the Michelson runtime via the RuntimeGateway.
+pub const FA12_WRAPPER_SOL_CONTRACT: PredeployedContract = PredeployedContract {
+    code: include_bytes!("../../contracts/predeployed/fa12_wrapper.bin"),
+    code_hash: FixedBytes::new([
+        0x04, 0xc9, 0xf7, 0xcb, 0x31, 0x9c, 0x77, 0x7b, 0x28, 0x6b, 0x99, 0x83, 0x9c,
+        0x35, 0x7e, 0x32, 0x63, 0x23, 0x78, 0x1a, 0x1b, 0x85, 0x1b, 0x78, 0x04, 0x0e,
+        0xbd, 0x71, 0x52, 0x40, 0xd4, 0xec,
     ]),
 };
 
@@ -97,17 +109,21 @@ pub(crate) const CHANGE_SEQUENCER_KEY_PRECOMPILE_ADDRESS: Address =
         0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x06,
     ]));
 
-pub(crate) const RUNTIME_GATEWAY_PRECOMPILE_ADDRESS: Address =
-    Address(FixedBytes::new([
-        0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-        0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x07,
-    ]));
+pub const RUNTIME_GATEWAY_PRECOMPILE_ADDRESS: Address = Address(FixedBytes::new([
+    0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0x00, 0x00, 0x07,
+]));
 
 /// Address where the AliasForwarder contract is deployed as a precompile.
 /// Alias addresses use EIP-7702 delegation to delegate execution to this address.
 pub const ALIAS_FORWARDER_PRECOMPILE_ADDRESS: Address = Address(FixedBytes::new([
     0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-    0x00, 0x00, 0x00, 0x00, 0x00, 0x08,
+    0x00, 0x00, 0x00, 0xff, 0xff, 0x08,
+]));
+
+pub const FA12_WRAPPER_SOL_ADDR: Address = Address(FixedBytes::new([
+    0xff, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
+    0x00, 0x00, 0x00, 0xff, 0xff, 0x09,
 ]));
 
 /// Dedicated caller address for TezosX internal transactions.
@@ -115,10 +131,17 @@ pub const ALIAS_FORWARDER_PRECOMPILE_ADDRESS: Address = Address(FixedBytes::new(
 /// This address is used when the actual caller doesn't have an Ethereum-format
 /// address (e.g., when initializing aliases for Tezos addresses). We use a specific
 /// non-zero address because the zero address is reserved for simulation.
-pub const TEZOSX_CALLER_ADDRESS: Address = Address::new([
+const TEZOSX_CALLER_ADDRESS_BYTES: [u8; 20] = [
     0x7e, 0x20, 0x58, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
     0x00, 0x00, 0x00, 0x00, 0x00, 0x01,
-]);
+];
+
+pub const TEZOSX_CALLER_ADDRESS: Address = Address::new(TEZOSX_CALLER_ADDRESS_BYTES);
+
+/// Same address as [`TEZOSX_CALLER_ADDRESS`] but as `primitive_types::H160`,
+/// for use in contexts that don't depend on alloy types.
+pub const TEZOSX_CALLER_H160: primitive_types::H160 =
+    primitive_types::H160(TEZOSX_CALLER_ADDRESS_BYTES);
 
 #[cfg(test)]
 pub(crate) const PRECOMPILE_BURN_ADDRESS: Address = Address(FixedBytes::new([
@@ -126,7 +149,7 @@ pub(crate) const PRECOMPILE_BURN_ADDRESS: Address = Address(FixedBytes::new([
     0x00, 0x00, 0x00, 0x00, 0xde, 0xad,
 ]));
 
-pub(crate) const CUSTOMS: [Address; 8] = [
+pub(crate) const CUSTOMS: [Address; 9] = [
     XTZ_BRIDGE_SOL_ADDR,
     FA_BRIDGE_SOL_ADDR,
     SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS,
@@ -135,6 +158,7 @@ pub(crate) const CUSTOMS: [Address; 8] = [
     CHANGE_SEQUENCER_KEY_PRECOMPILE_ADDRESS,
     RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
     ALIAS_FORWARDER_PRECOMPILE_ADDRESS,
+    FA12_WRAPPER_SOL_ADDR,
 ];
 
 // Rationale regarding the cost:
@@ -159,8 +183,25 @@ pub(crate) const GLOBAL_COUNTER_BASE_COST: u64 = 24_200;
 // cold write 22100 (inserting a non zero value to a zero value).
 pub(crate) const UPGRADE_SEQUENCER_PRECOMPILE_BASE_COST: u64 = 24_200;
 
-// TODO Define the cost: https://linear.app/tezos/issue/L2-662/define-cost-of-precompile-gateway-on-ethereum
-pub(crate) const RUNTIME_GATEWAY_TRANSFER_BASE_COST: u64 = 1_000;
+// Gateway base cost: covers ABI decoding, HTTP request construction,
+// header injection (7 X-Tezos-* headers), gas conversion arithmetic,
+// response parsing, and CracSent event emission (LOG4).
+// Derived from Ethereum gas schedule: G_log=375, G_logtopic=375,
+// G_logdata=8/byte, G_copy=3/word, G_memory=3/word.
+// See RFC: Gas model for gateways and aliases.
+pub(crate) const RUNTIME_GATEWAY_BASE_COST: u64 = 5_000;
+
+// Alias lookup: charged upfront before each alias resolution (durable
+// storage read). Equivalent to a cold SLOAD (EIP-2929).
+pub(crate) const ALIAS_CACHE_HIT_COST: u64 = 2_100;
+
+// Surcharge when msg.value > 0 (precompile balance burn after cross-runtime
+// value transfer). Equivalent to SSTORE non-zero to zero (EIP-2929 + YP).
+pub(crate) const VALUE_TRANSFER_SURCHARGE: u64 = 5_000;
+
+// Per user-supplied header validation cost for the generic call() function.
+// Covers the string prefix check against forbidden X-Tezos-* headers.
+pub(crate) const HEADER_VALIDATION_PER_HEADER: u64 = 10;
 
 // Rationale regarding the cost:
 // Consumed gas is ~81000 for both queue execute_without_proxy entrypoints
@@ -196,7 +237,8 @@ pub(crate) const SEQUENCER_UPGRADE_DELAY: u64 = 60 * 60 * 24; // 24 hours
 mod test {
     use super::{
         PredeployedContract, ALIAS_FORWARDER_SOL_CONTRACT, ALWAYS_REVERT_SOL_CONTRACT,
-        FA_BRIDGE_SOL_CONTRACT, INTERNAL_FORWARDER_SOL_CONTRACT, XTZ_BRIDGE_SOL_CONTRACT,
+        FA12_WRAPPER_SOL_CONTRACT, FA_BRIDGE_SOL_CONTRACT,
+        INTERNAL_FORWARDER_SOL_CONTRACT, XTZ_BRIDGE_SOL_CONTRACT,
     };
 
     use crate::helpers::storage::bytes_hash;
@@ -240,5 +282,10 @@ mod test {
     #[test]
     fn check_alias_forwarder_sol_code_hash() {
         check_code_hash_validity(&ALIAS_FORWARDER_SOL_CONTRACT)
+    }
+
+    #[test]
+    fn check_fa12_wrapper_sol_code_hash() {
+        check_code_hash_validity(&FA12_WRAPPER_SOL_CONTRACT)
     }
 }

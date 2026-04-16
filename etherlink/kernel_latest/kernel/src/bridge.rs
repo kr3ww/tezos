@@ -28,11 +28,11 @@ use tezos_ethereum::{
     wei::eth_from_mutez,
 };
 use tezos_evm_logging::{log, Level::Error, Level::Info};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_execution::account_storage::{TezlinkAccount, TezosImplicitAccount};
 use tezos_execution::context::Context;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::michelson::{ticket::FA2_1Ticket, MichelsonBytes};
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::block::AppliedOperation;
 use tezos_tezlink::operation::{
     ManagerOperation, ManagerOperationContent, Parameters, TransferContent,
@@ -166,7 +166,14 @@ impl rlp::Decodable for DepositReceiver {
                             "Can't decode Tezos receiver using NomReader",
                         )
                     })?;
-                    Ok(Self::Tezos(contract))
+
+                    if contract.is_implicit() {
+                        Ok(Self::Tezos(contract))
+                    } else {
+                        Err(DecoderError::Custom(
+                            "Deposit to smart contracts are disabled",
+                        ))
+                    }
                 }
                 _ => Err(DecoderError::Custom("Unknown receiver tag.")),
             }
@@ -194,6 +201,10 @@ pub struct DepositInfo {
 
 impl DepositInfo {
     fn decode(bytes: &[u8]) -> Result<Self, DecoderError> {
+        if bytes.is_empty() {
+            return Err(DecoderError::Custom("Unexpected empty deposit info"));
+        }
+
         let version = bytes[0];
         let decoder = Rlp::new(&bytes[1..]);
         if version == 1u8 {
@@ -387,7 +398,7 @@ pub struct DepositResult<Outcome> {
 
 #[allow(clippy::too_many_arguments)]
 #[trace_kernel]
-pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
+pub fn apply_tezosx_xtz_deposit<Host>(
     host: &mut Host,
     registry: &impl Registry,
     deposit: &Deposit,
@@ -396,7 +407,10 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
     tracer_input: Option<TracerInput>,
     spec_id: &SpecId,
     limits: &EvmLimits,
-) -> Result<ExecutionResult<RuntimeTransactionResult>, crate::Error> {
+) -> Result<ExecutionResult<RuntimeTransactionResult>, crate::Error>
+where
+    Host: StorageV1,
+{
     match &deposit.receiver {
         DepositReceiver::Ethereum(_) => {
             let execution_outcome = pure_xtz_deposit(
@@ -416,6 +430,7 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
                 RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
                     caller: alloy_to_h160(&FEED_DEPOSIT_ADDR),
                     execution_outcome,
+                    crac_receipts: vec![],
                 });
 
             Ok(ExecutionResult::Valid(transaction_result))
@@ -446,7 +461,7 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
                     TransferSuccess::default(),
                 )),
                 Err(err) => {
-                    log!(host, Info, "Deposit failed because of {err}");
+                    log!(Info, "Deposit failed because of {err}");
                     ContentResult::Failed(ApplyOperationErrors { errors: vec![] })
                 }
             };
@@ -478,9 +493,13 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
                 ),
             };
 
-            Ok(ExecutionResult::Valid(RuntimeTransactionResult::Tezos(
-                applied_operation,
-            )))
+            Ok(ExecutionResult::Valid(RuntimeTransactionResult::Tezos {
+                op: applied_operation,
+                etherlink_withdrawals: vec![],
+                cross_runtime_effects: vec![],
+                // Deposits bypass the Michelson interpreter — no gas consumed.
+                consumed_milligas: 0,
+            }))
         }
         DepositReceiver::Tezos(Contract::Originated(kt1)) => Err(
             crate::Error::BridgeError(format!("Invalid deposit receiver: {kt1}")),
@@ -490,12 +509,15 @@ pub fn apply_tezosx_xtz_deposit<Host: Runtime>(
 
 pub const TEZLINK_DEPOSITOR: [u8; 22] = [0u8; 22];
 
-fn tezlink_deposit<Host: Runtime, C: Context>(
+fn tezlink_deposit<Host, C: Context>(
     host: &mut Host,
     context: &C,
     amount: u64,
     receiver: Contract,
-) -> Result<TransferSuccess, TransferError> {
+) -> Result<TransferSuccess, TransferError>
+where
+    Host: StorageV1,
+{
     let to_account = context
         .implicit_from_contract(&receiver)
         .map_err(|_| TransferError::FailedToFetchDestinationAccount)?;
@@ -507,14 +529,13 @@ fn tezlink_deposit<Host: Runtime, C: Context>(
     match to_account.add_balance(host, amount) {
         Ok(()) => {
             let mut success = TransferSuccess::default();
-            let depositor = Contract::nom_read_exact(&TEZLINK_DEPOSITOR)
-                .map_err(|e| TransferError::DepositError(format!("{e:?}")))?;
+            let depositor = Contract::nom_read_exact(&TEZLINK_DEPOSITOR).unwrap();
             let balance_updates = BalanceUpdate::transfer(depositor, receiver, amount);
             success.balance_updates = balance_updates;
             Ok(success)
         }
         Err(e) => {
-            log!(host, Error, "Deposit failed because of {e}");
+            log!(Error, "Deposit failed because of {e}");
             Err(TransferError::DepositError(e.to_string()))
         }
     }
@@ -522,11 +543,14 @@ fn tezlink_deposit<Host: Runtime, C: Context>(
 
 type TezlinkOutcome = (ContentResult<TransferContent>, TransferContent);
 
-pub fn execute_tezlink_deposit<Host: Runtime, C: Context>(
+pub fn execute_tezlink_deposit<Host, C: Context>(
     host: &mut Host,
     context: &C,
     deposit: &Deposit,
-) -> Result<DepositResult<TezlinkOutcome>, BridgeError> {
+) -> Result<DepositResult<TezlinkOutcome>, BridgeError>
+where
+    Host: StorageV1,
+{
     // We should be able to obtain an account for arbitrary H160 address
     // otherwise it is a fatal error.
     let receiver = deposit.receiver.to_contract()?;
@@ -782,7 +806,7 @@ mod tests {
     fn deposit_execution_outcome_contains_event() {
         let mut host = MockKernelHost::default();
         let registry = &RegistryImpl::default();
-        init_precompile_bytecodes(&mut host).unwrap();
+        init_precompile_bytecodes(&mut host, true).unwrap();
 
         let deposit = dummy_deposit();
 
@@ -836,7 +860,7 @@ mod tests {
     fn deposit_execution_fails_due_to_balance_overflow() {
         let mut host = MockKernelHost::default();
         let registry = &RegistryImpl::default();
-        init_precompile_bytecodes(&mut host).unwrap();
+        init_precompile_bytecodes(&mut host, true).unwrap();
 
         let mut deposit = dummy_deposit();
         deposit.amount = U256::MAX;

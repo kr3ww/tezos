@@ -2,17 +2,12 @@
 //
 // SPDX-License-Identifier: MIT
 
-use std::{cell::RefCell, io::Write};
-
-use tezos_evm_logging::Verbosity;
 use tezos_evm_runtime::{
     extensions::WithGas,
-    internal_runtime::{ExtendedRuntime, InternalRuntime},
     runtime::{IsEvmNode, MockKernelHost},
 };
 use tezos_smart_rollup_host::{
     dal_parameters::RollupDalParameters,
-    debug::HostDebug,
     input::Message,
     metadata::RollupMetadata,
     path::Path,
@@ -26,25 +21,15 @@ use tezos_smart_rollup_core::PREIMAGE_HASH_SIZE;
 
 pub struct EvalHost {
     pub host: MockKernelHost,
-    pub buffer: RefCell<Vec<u8>>,
 }
 
 impl EvalHost {
-    /// Create a new instance of the `MockHost`, additionally provide the buffer
-    /// where the logs will be outputed.
-    pub fn default_with_buffer(buffer: RefCell<Vec<u8>>) -> Self {
+    /// Create a new instance of the `MockHost`. Resets the global log capture -
+    /// care should therefore be taken to not have two instances of `EvalHost` in parallel.
+    pub fn default_with_buffer_reset() -> Self {
+        tezos_evm_logging::DEBUG_LOG.with_borrow_mut(|log| log.truncate(0));
         let host = MockKernelHost::default();
-        Self { host, buffer }
-    }
-}
-
-impl HostDebug for EvalHost {
-    #[inline(always)]
-    fn write_debug(&self, data: &str) {
-        let mut unboxed_buffer = self.buffer.borrow_mut();
-        if let Err(e) = write!(*unboxed_buffer, "{data}") {
-            eprint!("Error due to: {e}")
-        }
+        Self { host }
     }
 }
 
@@ -221,37 +206,6 @@ impl WasmHost for EvalHost {
 }
 
 impl SdkRuntime for EvalHost {}
-
-impl InternalRuntime for EvalHost {
-    fn __internal_store_get_hash<T: tezos_smart_rollup_host::path::Path>(
-        &mut self,
-        path: &T,
-    ) -> Result<Vec<u8>, tezos_smart_rollup_host::runtime::RuntimeError> {
-        self.host.__internal_store_get_hash(path)
-    }
-}
-
-impl ExtendedRuntime for EvalHost {
-    fn store_get_hash<T: tezos_smart_rollup_host::path::Path>(
-        &mut self,
-        path: &T,
-    ) -> Result<Vec<u8>, tezos_smart_rollup_host::runtime::RuntimeError> {
-        self.host.store_get_hash(path).map(|hash| hash.to_vec())
-    }
-
-    fn internal_store_read_all<T: Path>(
-        &self,
-        path: &T,
-    ) -> Result<Vec<u8>, RuntimeError> {
-        self.host.store_read_all(path)
-    }
-}
-
-impl Verbosity for EvalHost {
-    fn verbosity(&self) -> tezos_evm_logging::Level {
-        self.host.verbosity()
-    }
-}
 
 // This is a blank implementation on purpose, as this is not useful for the
 // evaluation

@@ -28,7 +28,7 @@
 
 type time_between_blocks = Nothing | Time_between_blocks of float
 
-type history_mode = Archive | Rolling of int | Full of int
+type history_mode = Archive | Rolling of int | Full of int | Seed of int
 
 type tez_contract = {address : string; path : string; initial_storage : string}
 
@@ -49,8 +49,10 @@ type l2_setup = {
   tez_bootstrap_contracts : tez_contract list option;
   sequencer_pool_address : string option;
   minimum_base_fee_per_gas : Wei.t option;
+  michelson_to_evm_gas_multiplier : int64 option;
   da_fee_per_byte : Wei.t option;
   maximum_gas_per_transaction : int64 option;
+  michelson_runtime_chain_id : string option;
 }
 
 let eth_default_bootstrap_accounts =
@@ -70,8 +72,10 @@ let default_l2_setup ~l2_chain_id =
     tez_bootstrap_contracts = None;
     sequencer_pool_address = None;
     minimum_base_fee_per_gas = None;
+    michelson_to_evm_gas_multiplier = None;
     da_fee_per_byte = None;
     maximum_gas_per_transaction = None;
+    michelson_runtime_chain_id = None;
   }
 
 type mode =
@@ -101,7 +105,6 @@ type mode =
       funded_addresses : string list;
       verbose : bool;
     }
-  | Proxy of string
   | Rpc of mode
 
 type node_setup = {
@@ -123,6 +126,119 @@ type node_setup = {
   tx_queue_max_size : int option;
   tx_queue_tx_per_addr_limit : int option;
 }
+
+type kernel_setup = {
+  kernel : Kernel.t;
+  l2_chain_ids : int list option;
+  max_delayed_inbox_blueprint_length : int option;
+  kernel_compat : string option;
+  remove_whitelist : bool option;
+  kernel_root_hash : string option;
+  chain_id : int option;
+  eth_bootstrap_balance : Wei.t option;
+  eth_bootstrap_accounts : string list option;
+  tez_bootstrap_balance : Tez.t option;
+  tez_bootstrap_accounts : Account.key list option;
+  tez_bootstrap_contracts : string list option;
+  sequencer : string option;
+  delayed_bridge : string option;
+  ticketer : string option;
+  administrator : string option;
+  sequencer_governance : string option;
+  kernel_governance : string option;
+  kernel_security_governance : string option;
+  minimum_base_fee_per_gas : Wei.t option;
+  michelson_to_evm_gas_multiplier : int64 option;
+  da_fee_per_byte : Wei.t option;
+  delayed_inbox_timeout : int option;
+  delayed_inbox_min_levels : int option;
+  sequencer_pool_address : string option;
+  maximum_allowed_ticks : int64 option;
+  maximum_gas_per_transaction : int64 option;
+  max_blueprint_lookahead_in_seconds : int64 option;
+  set_account_code : (string * string) list option;
+  enable_fa_bridge : bool option;
+  enable_revm : bool option;
+  enable_dal : bool option;
+  dal_slots : int list option;
+  dal_publishers_whitelist : string list option;
+  disable_legacy_dal_signals : bool option;
+  enable_fast_withdrawal : bool option;
+  enable_fast_fa_withdrawal : bool option;
+  enable_multichain : bool option;
+  enable_michelson_gas_refund : bool option;
+  evm_version : Evm_version.t option;
+  with_runtimes : Tezosx_runtime.t list option;
+  michelson_runtime_chain_id : string option;
+}
+
+let make_kernel_setup ?kernel ?l2_chain_ids ?max_delayed_inbox_blueprint_length
+    ?kernel_compat ?remove_whitelist ?kernel_root_hash ?chain_id
+    ?eth_bootstrap_balance
+    ?(eth_bootstrap_accounts = eth_default_bootstrap_accounts)
+    ?tez_bootstrap_balance ?tez_bootstrap_accounts ?tez_bootstrap_contracts
+    ?sequencer ?delayed_bridge ?ticketer ?administrator ?sequencer_governance
+    ?kernel_governance ?kernel_security_governance ?minimum_base_fee_per_gas
+    ?michelson_to_evm_gas_multiplier ?da_fee_per_byte ?delayed_inbox_timeout
+    ?delayed_inbox_min_levels ?sequencer_pool_address ?maximum_allowed_ticks
+    ?maximum_gas_per_transaction ?max_blueprint_lookahead_in_seconds
+    ?set_account_code ?enable_fa_bridge ?enable_revm ?enable_dal ?dal_slots
+    ?dal_publishers_whitelist ?disable_legacy_dal_signals
+    ?enable_fast_withdrawal ?enable_fast_fa_withdrawal ?enable_multichain
+    ?enable_michelson_gas_refund ?evm_version ?with_runtimes
+    ?michelson_runtime_chain_id () =
+  let tez_bootstrap_accounts =
+    match tez_bootstrap_accounts with
+    | Some _ -> tez_bootstrap_accounts
+    | None ->
+        if Tezosx_runtime.(mem Tezos with_runtimes) then
+          Some tez_default_bootstrap_accounts
+        else Some []
+  in
+  {
+    kernel = Option.value ~default:Kernel.Latest kernel;
+    l2_chain_ids;
+    max_delayed_inbox_blueprint_length;
+    kernel_compat;
+    remove_whitelist;
+    kernel_root_hash;
+    chain_id;
+    eth_bootstrap_balance;
+    eth_bootstrap_accounts = Some eth_bootstrap_accounts;
+    tez_bootstrap_balance;
+    tez_bootstrap_accounts;
+    tez_bootstrap_contracts;
+    sequencer;
+    delayed_bridge;
+    ticketer;
+    administrator;
+    sequencer_governance;
+    kernel_governance;
+    kernel_security_governance;
+    minimum_base_fee_per_gas;
+    michelson_to_evm_gas_multiplier;
+    da_fee_per_byte;
+    delayed_inbox_timeout;
+    delayed_inbox_min_levels;
+    sequencer_pool_address;
+    maximum_allowed_ticks;
+    maximum_gas_per_transaction;
+    max_blueprint_lookahead_in_seconds;
+    set_account_code;
+    enable_fa_bridge;
+    enable_revm;
+    enable_dal;
+    dal_slots;
+    dal_publishers_whitelist;
+    disable_legacy_dal_signals;
+    enable_fast_withdrawal;
+    enable_fast_fa_withdrawal;
+    enable_multichain;
+    enable_michelson_gas_refund;
+    evm_version;
+    with_runtimes;
+    michelson_runtime_chain_id;
+  }
 
 module Per_level_map = Map.Make (Int)
 
@@ -173,11 +289,11 @@ let mode t = t.persistent_state.mode
 let is_sequencer t =
   match t.persistent_state.mode with
   | Sequencer _ | Sandbox _ | Tezlink_sandbox _ -> true
-  | Observer _ | Proxy _ | Rpc _ -> false
+  | Observer _ | Rpc _ -> false
 
 let is_observer t =
   match t.persistent_state.mode with
-  | Sequencer _ | Sandbox _ | Tezlink_sandbox _ | Proxy _ | Rpc _ -> false
+  | Sequencer _ | Sandbox _ | Tezlink_sandbox _ | Rpc _ -> false
   | Observer _ -> true
 
 let initial_kernel t = t.persistent_state.initial_kernel
@@ -185,7 +301,7 @@ let initial_kernel t = t.persistent_state.initial_kernel
 let can_apply_blueprint t =
   match t.persistent_state.mode with
   | Sequencer _ | Sandbox _ | Tezlink_sandbox _ | Observer _ -> true
-  | Proxy _ | Rpc _ -> false
+  | Rpc _ -> false
 
 let connection_arguments ?rpc_addr ?rpc_port ?runner () =
   let rpc_port =
@@ -495,6 +611,17 @@ let wait_for_retrying_connect ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"retrying_connect.v0"
   @@ Fun.const (Some ())
 
+let wait_for_connection_acquired ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"connection_acquired.v0"
+  @@ Fun.const (Some ())
+
+let wait_for_trying_reconnection ?timeout evm_node =
+  wait_for_event
+    ?timeout
+    evm_node
+    ~event:"rollup_node_follower_trying_reconnection.v0"
+  @@ Fun.const (Some ())
+
 type delayed_transaction_kind = Deposit | Transaction | FaDeposit | Operation
 
 let delayed_transaction_kind_of_string = function
@@ -734,6 +861,21 @@ let wait_for_next_block_info ?timeout evm_node =
   wait_for_event ?timeout evm_node ~event:"next_block_info.v0" @@ fun json ->
   Some JSON.(json |-> "timestamp" |> as_string)
 
+let wait_for_ic_reset ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"evm_context_ic_reset.v0"
+  @@ fun _json -> Some ()
+
+let wait_for_ic_reset_unexpected_level ?timeout evm_node =
+  wait_for_event
+    ?timeout
+    evm_node
+    ~event:"evm_context_ic_reset_unexpected_level.v0"
+  @@ fun _json -> Some ()
+
+let wait_for_ic_execute_skipped ?timeout evm_node =
+  wait_for_event ?timeout evm_node ~event:"evm_context_ic_execute_skipped.v0"
+  @@ fun _json -> Some ()
+
 let wait_for_inclusion ?timeout ?hash evm_node =
   wait_for_event ?timeout evm_node ~event:"inclusion.v0" @@ fun json ->
   let found_hash = JSON.(json |-> "txn_hash" |> as_string) in
@@ -783,7 +925,6 @@ let create ?(node_setup = make_setup ()) ~mode () =
   in
   let mode_prefix =
     match mode with
-    | Proxy _ -> "proxy_"
     | Sequencer _ -> "sequencer_"
     | Sandbox _ -> "sandbox_"
     | Tezlink_sandbox _ -> "tezlink_sandbox_"
@@ -869,7 +1010,6 @@ let run_args evm_node =
   in
   let mode_args =
     match evm_node.persistent_state.mode with
-    | Proxy _ -> ["run"; "proxy"]
     | Sequencer {sequencer_config; _} ->
         ["run"; "sequencer"]
         @ Cli_arg.optional_arg "initial-kernel" Fun.id initial_kernel
@@ -1071,7 +1211,8 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
         (function
           | Archive -> "archive"
           | Rolling n -> sf "rolling:%d" n
-          | Full n -> sf "full:%d" n)
+          | Full n -> sf "full:%d" n
+          | Seed n -> sf "seed:%d" n)
         ps.history
     @ Cli_arg.optional_switch "ws" ps.websockets
     @ Cli_arg.optional_arg "preimages-dir" Fun.id ps.preimages_dir
@@ -1105,8 +1246,6 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
   in
   let mode_args =
     match ps.mode with
-    | Proxy rollup_node_endpoint ->
-        ["--rollup-node-endpoint"; rollup_node_endpoint]
     | Rpc _ ->
         Tezt.Test.fail
           ~__LOC__
@@ -1280,7 +1419,8 @@ let patch_config_gc ?history_mode json =
   |> Config_file.optional_json_put ~name:"history" history_mode (function
        | Archive -> `String "archive"
        | Rolling retention -> `String (Format.sprintf "rolling:%d" retention)
-       | Full retention -> `String (Format.sprintf "full:%d" retention))
+       | Full retention -> `String (Format.sprintf "full:%d" retention)
+       | Seed retention -> `String (Format.sprintf "seed:%d" retention))
 
 let init ?patch_config ?node_setup ~mode ?end_test_on_failure ?extra_arguments
     () =
@@ -1609,137 +1749,165 @@ let wait_termination (evm_node : t) =
 
 let ten_years_in_seconds = 3600 * 24 * 365 * 10 |> Int64.of_int
 
-let make_kernel_installer_config ?(l2_chain_ids = [])
-    ?max_delayed_inbox_blueprint_length ?(mainnet_compat = false)
-    ?(remove_whitelist = false) ?kernel_root_hash ?chain_id
-    ?eth_bootstrap_balance ?eth_bootstrap_accounts ?tez_bootstrap_balance
-    ?tez_bootstrap_accounts ?sequencer ?delayed_bridge ?ticketer ?administrator
-    ?sequencer_governance ?kernel_governance ?kernel_security_governance
-    ?minimum_base_fee_per_gas ?(da_fee_per_byte = Wei.zero)
-    ?delayed_inbox_timeout ?delayed_inbox_min_levels ?sequencer_pool_address
-    ?maximum_allowed_ticks ?maximum_gas_per_transaction
-    ?(max_blueprint_lookahead_in_seconds = ten_years_in_seconds)
-    ?(set_account_code = []) ?(enable_fa_bridge = false) ?(enable_revm = false)
-    ?(enable_dal = false) ?dal_slots ?dal_publishers_whitelist
-    ?(disable_legacy_dal_signals = false) ?(enable_fast_withdrawal = false)
-    ?(enable_fast_fa_withdrawal = false) ?(enable_multichain = false)
-    ?evm_version ?(with_runtimes = []) ~output () =
+let make_kernel_installer_config (kernel_setup : kernel_setup) ~output () =
   let set_account_code =
-    List.flatten
-    @@ List.map
-         (fun (address, code) ->
-           ["--set-code"; Format.sprintf "%s,%s" address code])
-         set_account_code
+    List.concat_map
+      (fun (address, code) ->
+        ["--set-code"; Format.sprintf "%s,%s" address code])
+      (Option.value ~default:[] kernel_setup.set_account_code)
   in
   let l2_chain_ids =
-    List.flatten
-    @@ List.map
-         (fun l2_chain_id -> ["--l2-chain-id"; string_of_int l2_chain_id])
-         l2_chain_ids
+    List.concat_map
+      (fun l2_chain_id -> ["--l2-chain-id"; string_of_int l2_chain_id])
+      (Option.value ~default:[] kernel_setup.l2_chain_ids)
   in
   let with_runtimes =
     List.concat_map
       (fun runtime -> ["--with-runtime"; Tezosx_runtime.to_string runtime])
-      with_runtimes
+      (Option.value ~default:[] kernel_setup.with_runtimes)
   in
   let cmd =
     ["make"; "kernel"; "installer"; "config"; output]
     @ Cli_arg.optional_arg
         "max-delayed-inbox-blueprint-length"
         Int.to_string
-        max_delayed_inbox_blueprint_length
-    @ Cli_arg.optional_switch "mainnet-compat" mainnet_compat
-    @ Cli_arg.optional_switch "remove-whitelist" remove_whitelist
-    @ Cli_arg.optional_arg "kernel-root-hash" Fun.id kernel_root_hash
-    @ Cli_arg.optional_arg "chain-id" string_of_int chain_id
+        kernel_setup.max_delayed_inbox_blueprint_length
+    @ Cli_arg.optional_arg "kernel-compat" Fun.id kernel_setup.kernel_compat
+    @ Cli_arg.optional_switch
+        "remove-whitelist"
+        (Option.value ~default:false kernel_setup.remove_whitelist)
+    @ Cli_arg.optional_arg
+        "kernel-root-hash"
+        Fun.id
+        kernel_setup.kernel_root_hash
+    @ Cli_arg.optional_arg "chain-id" string_of_int kernel_setup.chain_id
     @ l2_chain_ids
-    @ Cli_arg.optional_arg "sequencer" Fun.id sequencer
-    @ Cli_arg.optional_arg "delayed-bridge" Fun.id delayed_bridge
-    @ Cli_arg.optional_arg "ticketer" Fun.id ticketer
-    @ Cli_arg.optional_arg "admin" Fun.id administrator
-    @ Cli_arg.optional_arg "sequencer-governance" Fun.id sequencer_governance
-    @ Cli_arg.optional_arg "kernel-governance" Fun.id kernel_governance
+    @ Cli_arg.optional_arg "sequencer" Fun.id kernel_setup.sequencer
+    @ Cli_arg.optional_arg "delayed-bridge" Fun.id kernel_setup.delayed_bridge
+    @ Cli_arg.optional_arg "ticketer" Fun.id kernel_setup.ticketer
+    @ Cli_arg.optional_arg "admin" Fun.id kernel_setup.administrator
+    @ Cli_arg.optional_arg
+        "sequencer-governance"
+        Fun.id
+        kernel_setup.sequencer_governance
+    @ Cli_arg.optional_arg
+        "kernel-governance"
+        Fun.id
+        kernel_setup.kernel_governance
     @ Cli_arg.optional_arg
         "kernel-security-governance"
         Fun.id
-        kernel_security_governance
+        kernel_setup.kernel_security_governance
     @ Cli_arg.optional_arg
         "minimum-base-fee-per-gas"
         Wei.to_string
-        minimum_base_fee_per_gas
-    @ ["--da-fee-per-byte"; Wei.to_string da_fee_per_byte]
+        kernel_setup.minimum_base_fee_per_gas
+    @ Cli_arg.optional_arg
+        "michelson-to-evm-gas-multiplier"
+        Int64.to_string
+        kernel_setup.michelson_to_evm_gas_multiplier
+    @ [
+        "--da-fee-per-byte";
+        Wei.to_string
+          (Option.value ~default:Wei.zero kernel_setup.da_fee_per_byte);
+      ]
     @ Cli_arg.optional_arg
         "delayed-inbox-timeout"
         string_of_int
-        delayed_inbox_timeout
+        kernel_setup.delayed_inbox_timeout
     @ Cli_arg.optional_arg
         "delayed-inbox-min-levels"
         string_of_int
-        delayed_inbox_min_levels
+        kernel_setup.delayed_inbox_min_levels
     @ Cli_arg.optional_arg
         "sequencer-pool-address"
         Fun.id
-        sequencer_pool_address
+        kernel_setup.sequencer_pool_address
     @ Cli_arg.optional_arg
         "maximum-allowed-ticks"
         Int64.to_string
-        maximum_allowed_ticks
+        kernel_setup.maximum_allowed_ticks
     @ set_account_code
     @ Cli_arg.optional_arg
         "maximum-gas-per-transaction"
         Int64.to_string
-        maximum_gas_per_transaction
+        kernel_setup.maximum_gas_per_transaction
     @ [
         "--max-blueprint-lookahead-in-seconds";
-        Int64.to_string max_blueprint_lookahead_in_seconds;
+        Int64.to_string
+          (Option.value
+             ~default:ten_years_in_seconds
+             kernel_setup.max_blueprint_lookahead_in_seconds);
       ]
-    @ Cli_arg.optional_switch "enable-fa-bridge" enable_fa_bridge
-    @ Cli_arg.optional_switch "enable-revm" enable_revm
-    @ Cli_arg.optional_switch "enable-multichain" enable_multichain
-    @ Cli_arg.optional_switch "enable-dal" enable_dal
-    @ Cli_arg.optional_switch "enable-fast-withdrawal" enable_fast_withdrawal
+    @ Cli_arg.optional_switch
+        "enable-fa-bridge"
+        (Option.value ~default:false kernel_setup.enable_fa_bridge)
+    @ Cli_arg.optional_switch
+        "enable-revm"
+        (Option.value ~default:false kernel_setup.enable_revm)
+    @ Cli_arg.optional_switch
+        "enable-multichain"
+        (Option.value ~default:false kernel_setup.enable_multichain)
+    @ Cli_arg.optional_switch
+        "enable-michelson-gas-refund"
+        (Option.value ~default:false kernel_setup.enable_michelson_gas_refund)
+    @ Cli_arg.optional_switch
+        "enable-dal"
+        (Option.value ~default:false kernel_setup.enable_dal)
+    @ Cli_arg.optional_switch
+        "enable-fast-withdrawal"
+        (Option.value ~default:false kernel_setup.enable_fast_withdrawal)
     @ Cli_arg.optional_switch
         "enable-fast-fa-withdrawal"
-        enable_fast_fa_withdrawal
+        (Option.value ~default:false kernel_setup.enable_fast_fa_withdrawal)
     @ Cli_arg.optional_arg
         "dal-slots"
         (fun l -> String.concat "," (List.map string_of_int l))
-        dal_slots
+        kernel_setup.dal_slots
     @ Cli_arg.optional_arg
         "dal-publishers-whitelist"
         (fun l -> String.concat "," l)
-        dal_publishers_whitelist
+        kernel_setup.dal_publishers_whitelist
     @ Cli_arg.optional_switch
         "disable-legacy-dal-signals"
-        disable_legacy_dal_signals
+        (Option.value ~default:false kernel_setup.disable_legacy_dal_signals)
     @ Cli_arg.optional_arg
         "eth-bootstrap-balance"
         Wei.to_string
-        eth_bootstrap_balance
-    @ Cli_arg.optional_arg "evm-version" Evm_version.to_string evm_version
-    @ (match eth_bootstrap_accounts with
+        kernel_setup.eth_bootstrap_balance
+    @ Cli_arg.optional_arg
+        "evm-version"
+        Evm_version.to_string
+        kernel_setup.evm_version
+    @ (match kernel_setup.eth_bootstrap_accounts with
       | None -> []
       | Some eth_bootstrap_accounts ->
-          List.flatten
-          @@ List.map
-               (fun eth_bootstrap_account ->
-                 ["--eth-bootstrap-account"; eth_bootstrap_account])
-               eth_bootstrap_accounts)
+          List.concat_map
+            (fun account -> ["--eth-bootstrap-account"; account])
+            eth_bootstrap_accounts)
     @ Cli_arg.optional_arg
         "tez-bootstrap-balance"
         Tez.to_string
-        tez_bootstrap_balance
-    @ (match tez_bootstrap_accounts with
+        kernel_setup.tez_bootstrap_balance
+    @ (match kernel_setup.tez_bootstrap_accounts with
       | None -> []
       | Some tez_bootstrap_accounts ->
+          List.concat_map
+            (fun account ->
+              ["--tez-bootstrap-account"; account.Account.public_key])
+            tez_bootstrap_accounts)
+    @ (match kernel_setup.tez_bootstrap_contracts with
+      | None -> []
+      | Some tez_bootstrap_contracts ->
           List.flatten
           @@ List.map
-               (fun tez_bootstrap_account ->
-                 [
-                   "--tez-bootstrap-account";
-                   tez_bootstrap_account.Account.public_key;
-                 ])
-               tez_bootstrap_accounts)
+               (fun tez_bootstrap_contract ->
+                 ["--tez-bootstrap-contract"; tez_bootstrap_contract])
+               tez_bootstrap_contracts)
+    @ Cli_arg.optional_arg
+        "michelson-runtime-chain-id"
+        Fun.id
+        kernel_setup.michelson_runtime_chain_id
     @ with_runtimes
   in
   let process = Process.spawn (Uses.path Constant.octez_evm_node) cmd in
@@ -1748,9 +1916,9 @@ let make_kernel_installer_config ?(l2_chain_ids = [])
 let make_l2_kernel_installer_config ?chain_id ?chain_family
     ?eth_bootstrap_balance ?tez_bootstrap_balance ?eth_bootstrap_accounts
     ?tez_bootstrap_accounts ?tez_bootstrap_contracts ?minimum_base_fee_per_gas
-    ?(da_fee_per_byte = Wei.zero) ?sequencer_pool_address
-    ?maximum_gas_per_transaction ?(set_account_code = []) ?world_state_path
-    ~output () =
+    ?michelson_to_evm_gas_multiplier ?(da_fee_per_byte = Wei.zero)
+    ?sequencer_pool_address ?maximum_gas_per_transaction
+    ?(set_account_code = []) ?world_state_path ~output () =
   let set_account_code =
     List.flatten
     @@ List.map
@@ -1766,6 +1934,10 @@ let make_l2_kernel_installer_config ?chain_id ?chain_family
         "minimum-base-fee-per-gas"
         Wei.to_string
         minimum_base_fee_per_gas
+    @ Cli_arg.optional_arg
+        "michelson-to-evm-gas-multiplier"
+        Int64.to_string
+        michelson_to_evm_gas_multiplier
     @ Cli_arg.optional_arg "world-state-path" Fun.id world_state_path
     @ ["--da-fee-per-byte"; Wei.to_string da_fee_per_byte]
     @ Cli_arg.optional_arg
@@ -1841,6 +2013,7 @@ let switch_history_mode evm_node history =
     | Archive -> "archive"
     | Rolling n -> sf "rolling:%d" n
     | Full n -> sf "full:%d" n
+    | Seed n -> sf "seed:%d" n
   in
   let args =
     ["switch"; "history"; "to"; hist; "--data-dir"; data_dir evm_node]
@@ -1852,6 +2025,36 @@ let switch_history_mode evm_node history =
   in
   let process = spawn_command evm_node args in
   {Runnable.value = process; run}
+
+let trace_block evm_node block_number =
+  let process =
+    spawn_command
+      evm_node
+      (["trace"; "block"; string_of_int block_number]
+      @ ["--data-dir"; data_dir evm_node])
+  in
+  let parse process =
+    let* stdout = Process.check_and_read_stdout process in
+    return (JSON.parse ~origin:"trace block CLI" stdout |> JSON.as_list)
+  in
+  Runnable.{value = process; run = parse}
+
+let trace_transaction ?tracer evm_node tx_hash =
+  let tracer_args =
+    match tracer with Some t -> ["--tracer"; t] | None -> []
+  in
+  let process =
+    spawn_command
+      evm_node
+      (["trace"; "transaction"; tx_hash]
+      @ tracer_args
+      @ ["--data-dir"; data_dir evm_node])
+  in
+  let parse process =
+    let* stdout = Process.check_and_read_stdout process in
+    return (JSON.parse ~origin:"trace transaction CLI" stdout)
+  in
+  Runnable.{value = process; run = parse}
 
 let switch_sequencer_to_observer ~(old_sequencer : t) ~(new_sequencer : t) =
   let rollup_node_endpoint =

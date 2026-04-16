@@ -1,8 +1,9 @@
 // SPDX-FileCopyrightText: 2025 Nomadic Labs <contact@nomadic-labs.com>
-// SPDX-FileCopyrightText: 2025 Functori <contact@functori.com>
+// SPDX-FileCopyrightText: 2025-2026 Functori <contact@functori.com>
 //
 // SPDX-License-Identifier: MIT
 
+use evm_types::CustomPrecompileError;
 use revm::{
     context::{Cfg, ContextTr, LocalContextTr},
     handler::{EthPrecompiles, PrecompileProvider},
@@ -10,8 +11,11 @@ use revm::{
     primitives::Address,
 };
 
+use tezos_smart_rollup_host::storage::StorageV1;
+use tezosx_interfaces::Registry;
+
 use crate::{
-    database::DatabasePrecompileStateChanges,
+    database::EtherlinkVMDB,
     journal::Journal,
     precompiles::{
         change_sequencer_key::change_sequencer_key_precompile,
@@ -20,25 +24,31 @@ use crate::{
             GLOBAL_COUNTER_PRECOMPILE_ADDRESS, RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
             SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS, TABLE_PRECOMPILE_ADDRESS,
         },
-        error::CustomPrecompileError,
         global_counter::global_counter_precompile,
-        guard::revert,
+        guard::{out_of_gas, revert},
         runtime_gateway::runtime_gateway_precompile,
         send_outbox_message::send_outbox_message_precompile,
         table::table_precompile,
     },
-    Error,
+    storage::version::EVMVersion,
 };
+use evm_types::Error;
 
-#[derive(Debug, Default, Clone)]
+#[derive(Debug, Clone)]
 pub struct EtherlinkPrecompiles {
     pub builtins: EthPrecompiles,
+}
+
+impl Default for EtherlinkPrecompiles {
+    fn default() -> Self {
+        Self::new()
+    }
 }
 
 impl EtherlinkPrecompiles {
     pub fn new() -> Self {
         Self {
-            builtins: EthPrecompiles::default(),
+            builtins: EthPrecompiles::new(EVMVersion::default().into()),
         }
     }
 
@@ -50,14 +60,15 @@ impl EtherlinkPrecompiles {
         CUSTOMS.contains(address) || self.builtins.contains(address)
     }
 
-    fn run_custom_precompile<CTX, DB>(
+    fn run_custom_precompile<'j, CTX, Host, R>(
         &mut self,
         context: &mut CTX,
         inputs: &CallInputs,
     ) -> Result<Option<InterpreterResult>, Error>
     where
-        DB: DatabasePrecompileStateChanges,
-        CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+        Host: StorageV1 + 'j,
+        R: Registry + 'j,
+        CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
     {
         // NIT: can probably do this more efficiently by keeping an immutable
         // reference on the slice but next mutable call makes it nontrivial
@@ -96,8 +107,13 @@ impl EtherlinkPrecompiles {
             Err(CustomPrecompileError::Revert(reason)) => {
                 revert(reason, Gas::new_spent(inputs.gas_limit))
             }
-            Err(CustomPrecompileError::Abort(runtime)) => {
+            Err(CustomPrecompileError::OutOfGas(gas)) => out_of_gas(gas.spent()),
+            Err(CustomPrecompileError::RevertKeepGas(reason, gas)) => revert(reason, gas),
+            Err(CustomPrecompileError::RuntimeAbort(runtime)) => {
                 return Err(Error::Runtime(runtime))
+            }
+            Err(CustomPrecompileError::CracAbort(msg)) => {
+                return Err(Error::Custom(format!("CRAC block abort: {msg}")))
             }
         };
 
@@ -105,10 +121,11 @@ impl EtherlinkPrecompiles {
     }
 }
 
-impl<CTX, DB> PrecompileProvider<CTX> for EtherlinkPrecompiles
+impl<'j, CTX, Host, R> PrecompileProvider<CTX> for EtherlinkPrecompiles
 where
-    DB: DatabasePrecompileStateChanges,
-    CTX: ContextTr<Db = DB, Journal = Journal<DB>>,
+    Host: StorageV1 + 'j,
+    R: Registry + 'j,
+    CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
     type Output = InterpreterResult;
 

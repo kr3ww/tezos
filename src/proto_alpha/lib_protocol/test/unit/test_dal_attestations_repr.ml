@@ -29,6 +29,33 @@ let slot_index_of_int i =
 let assert_equal_bool ~loc msg expected actual =
   Assert.equal ~loc Bool.equal msg Format.pp_print_bool expected actual
 
+let assert_equal_decoded_attestations ~loc msg expected actual =
+  let open Dal_attestations_repr in
+  let pp_unfolded_lag_attestation fmt {lag_index; slot_indices} =
+    Format.fprintf
+      fmt
+      "{lag = %d; slots = %a}"
+      lag_index
+      Format.(
+        pp_print_list
+          ~pp_sep:Format.(fun fmt () -> fprintf fmt "%a" pp_print_string ",")
+          pp_print_int)
+      slot_indices
+  in
+  Assert.equal
+    ~loc
+    (List.equal
+       (fun
+         {lag_index = lag_idx_a; slot_indices = slot_idx_a}
+         {lag_index = lag_idx_b; slot_indices = slot_idx_b}
+       ->
+         Int.equal lag_idx_a lag_idx_b
+         && List.equal Int.equal slot_idx_a slot_idx_b))
+    msg
+    (Format.pp_print_list pp_unfolded_lag_attestation)
+    expected
+    actual
+
 (** Helper for is_attested with pre-filled number_of_slots and number_of_lags *)
 let is_attested t ~lag_index slot_index =
   Dal_attestations_repr.is_attested
@@ -515,7 +542,211 @@ let test_complex_pattern () =
   let* () = check_slot 3 31 true in
   let* () = check_slot 3 1 false in
 
-  return_unit
+  let decoded =
+    Dal_attestations_repr.decode ~number_of_slots ~number_of_lags t
+  in
+  match decoded with
+  | Error _ -> Alcotest.fail "Cannot decode DAL attestation"
+  | Ok decoded ->
+      assert_equal_decoded_attestations
+        ~loc:__LOC__
+        ""
+        [
+          {lag_index = 0; slot_indices = [1; 3; 5]};
+          {lag_index = 1; slot_indices = [10]};
+          {lag_index = 3; slot_indices = [0; 15; 31]};
+        ]
+        decoded
+
+let test_out_of_window_failure () =
+  let open Lwt_result_syntax in
+  (* One wants to construct [t] the attestation of slots 0 and 11 for slot 0.
+     [t] contains:
+     1000 as the prefix (only lag 0 is attested),
+     0 0100000 (not the last byte of lag 0 and slot 1 is attested),
+     1 0000100 (last byte of lag 1 and slot 11 is attested).
+     So a total of 20 bits used.
+  *)
+  let z_repr =
+    Z.(one + shift_left one 6 + shift_left one 12 + shift_left one 17)
+  in
+  let*? t =
+    Environment.wrap_tzresult
+      (Dal_attestations_repr.Internal_for_tests.of_z z_repr)
+  in
+  let decoded =
+    Dal_attestations_repr.decode ~number_of_slots ~number_of_lags t
+  in
+  (* We check that the manually constructed bitset is indeed the encoding we want. *)
+  let* () =
+    match decoded with
+    | Error _ -> Alcotest.fail "Cannot decode DAL attestation"
+    | Ok decoded ->
+        assert_equal_decoded_attestations
+          ~loc:__LOC__
+          ""
+          [{lag_index = 0; slot_indices = [1; 11]}]
+          decoded
+  in
+  (* We add a spurious bit after the end of the bitset. *)
+  let z_repr = Z.(z_repr + shift_left one 20) in
+  let*? t =
+    Environment.wrap_tzresult
+      (Dal_attestations_repr.Internal_for_tests.of_z z_repr)
+  in
+  (* We expect decode to detect that the attestation bitset is not valid.*)
+  let decoded =
+    Dal_attestations_repr.decode ~number_of_slots ~number_of_lags t
+  in
+  Assert.error ~loc:__LOC__ (Environment.wrap_tzresult decoded) (fun _ -> true)
+
+(** Build a non-decodable attestation bitset that passes the size check.
+
+    Given [number_of_lags] and [number_of_slots], we build a bitset where:
+    - The prefix says only lag 0 is attested
+    - Lag 0 has [max_chunks + 1] non-last chunks, exceeding the limit
+
+    max_chunks = ceil(number_of_slots / 7), so with an extra chunk the decode
+    fails while the total size stays within expected_max_size_in_bits. *)
+let make_non_decodable_attestation ~number_of_lags ~number_of_slots =
+  let open Result_syntax in
+  (* max_chunks per lag = ceil(number_of_slots / 7) *)
+  let max_chunks = (number_of_slots + 6) / 7 in
+  let nb_bad_chunks = max_chunks + 1 in
+  (* The bitset layout is:
+       Prefix (number_of_lags bits): 1 0 0 ... 0
+         (only lag 0 is marked as attested)
+       Then (max_chunks + 1) chunks of 8 bits each for lag 0:
+         Chunk i: is_last=0, slots=0000010  (bit 5 set, i.e. slot 5)
+       Since none of the chunks has is_last=1 and there are more chunks
+       than max_chunks = ceil(number_of_slots / 7), decode will reject
+       the bitset.
+       Total occupied size: number_of_lags + (max_chunks + 1) * 8 bits,
+       which is still <= expected_max_size_in_bits. *)
+  let z_repr =
+    let chunk_bit_positions =
+      List.map
+        (fun chunk_idx ->
+          let chunk_start = number_of_lags + (chunk_idx * 8) in
+          (* is_last = 0, set slot bit at position 5 within the chunk *)
+          chunk_start + 5)
+        (0 -- (nb_bad_chunks - 1))
+    in
+    List.fold_left
+      (fun acc pos -> Z.(logor acc (shift_left one pos)))
+      Z.one (* prefix: only bit 0 set *)
+      chunk_bit_positions
+  in
+  (* Sanity check: size is within bounds *)
+  let* bitset = Environment.Bitset.from_z z_repr in
+  let size = Environment.Bitset.occupied_size_in_bits bitset in
+  let max_size =
+    Dal_attestations_repr.expected_max_size_in_bits
+      ~number_of_slots
+      ~number_of_lags
+  in
+  assert (Compare.Int.(size <= max_size)) ;
+  return z_repr
+
+(** Test that a DAL attestation with correct size but non-decodable content
+    is rejected by [Dal_apply.validate_attestations] (validation) and by
+    [Accountability.record_number_of_attested_shards] (application). *)
+let test_non_decodable_correct_size () =
+  let open Lwt_result_syntax in
+  (* 1. Test through Dal_apply.validate_attestations using a real context *)
+  let* b, _contract = Context.init1 () in
+  let* inc = Incremental.begin_construction b in
+  let ctxt = Incremental.alpha_ctxt inc in
+  let ctxt_number_of_slots = Alpha_context.Constants.dal_number_of_slots ctxt in
+  let ctxt_number_of_lags = Alpha_context.Constants.dal_number_of_lags ctxt in
+  let*? t =
+    Environment.wrap_tzresult
+    @@
+    let open Result_syntax in
+    let* z_repr =
+      make_non_decodable_attestation
+        ~number_of_lags:ctxt_number_of_lags
+        ~number_of_slots:ctxt_number_of_slots
+    in
+    Alpha_context.Dal.Attestations.Internal_for_tests.of_z z_repr
+  in
+  let consensus_key =
+    let open Account in
+    Alpha_context.Consensus_key.
+      {
+        delegate = dummy_account.pkh;
+        consensus_pk = dummy_account.pk;
+        consensus_pkh = dummy_account.pkh;
+        companion_pk = None;
+        companion_pkh = None;
+      }
+  in
+  let attestation_level = Alpha_context.Level.current ctxt in
+  let validate_result =
+    Dal_apply.validate_attestations
+      ctxt
+      ~attestation_level:attestation_level.level
+      consensus_key
+      t
+  in
+  let* () =
+    Assert.error
+      ~loc:__LOC__
+      (Environment.wrap_tzresult validate_result)
+      (fun _ -> true)
+  in
+  (* 2. Test through Accountability.record_number_of_attested_shards
+     (called by Dal_apply.apply_attestations) *)
+  let*? t2 =
+    Environment.wrap_tzresult
+    @@
+    let open Result_syntax in
+    let* z_repr =
+      make_non_decodable_attestation ~number_of_lags ~number_of_slots
+    in
+    Dal_attestations_repr.Internal_for_tests.of_z z_repr
+  in
+  let accountability =
+    Dal_attestations_repr.Accountability.init ~number_of_slots ~number_of_lags
+  in
+  let delegate = Signature.Public_key_hash.zero in
+  let attested_level = Raw_level_repr.of_int32_exn 100l in
+  let result =
+    Dal_attestations_repr.Accountability.record_number_of_attested_shards
+      accountability
+      ~number_of_slots
+      ~attestation_lag:1
+      ~lags:[1]
+      ~delegate
+      ~attested_level
+      t2
+      Raw_level_repr.Map.empty
+  in
+  Assert.error ~loc:__LOC__ (Environment.wrap_tzresult result) (function
+    | Environment.Ecoproto_error
+        (Dal_attestations_repr.Dal_invalid_attestation_bitset _) ->
+        true
+    | _ -> false)
+
+(** Test that decode accepts a bitset whose highest set bit is the very last
+    bit of the last chunk. This exercises the boundary of the trailing-bits
+    check: slot 6 at lag 0 lands at bit 7 of chunk 0 (position 11), which is
+    the last bit before next_offset (12). *)
+let test_decode_last_bit_of_chunk () =
+  let t = Dal_attestations_repr.empty in
+  let t = commit t ~lag_index:0 6 in
+  let decoded =
+    Dal_attestations_repr.decode ~number_of_slots ~number_of_lags t
+  in
+  match decoded with
+  | Error _ ->
+      Alcotest.fail "decode rejected a valid bitset with slot 6 at lag 0"
+  | Ok decoded ->
+      assert_equal_decoded_attestations
+        ~loc:__LOC__
+        ""
+        [{lag_index = 0; slot_indices = [6]}]
+        decoded
 
 let tests =
   [
@@ -535,6 +766,15 @@ let tests =
     Tztest.tztest "many slots at same lag" `Quick test_many_slots_same_lag;
     Tztest.tztest "size calculation" `Quick test_size_calculation;
     Tztest.tztest "complex pattern" `Quick test_complex_pattern;
+    Tztest.tztest "out of window failure" `Quick test_out_of_window_failure;
+    Tztest.tztest
+      "non-decodable attestation with correct size"
+      `Quick
+      test_non_decodable_correct_size;
+    Tztest.tztest
+      "decode last bit of chunk"
+      `Quick
+      test_decode_last_bit_of_chunk;
   ]
 
 let () =

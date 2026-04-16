@@ -7,8 +7,7 @@ use crate::sequencer_blueprint::UnsignedSequencerBlueprint;
 use primitive_types::U256;
 use rlp::{DecoderError, PayloadInfo};
 use tezos_evm_logging::{log, Level::*};
-
-use tezos_evm_runtime::runtime::Runtime;
+use tezos_smart_rollup_host::reveal::HostReveal;
 
 const TAG_SIZE: usize = 1;
 
@@ -23,8 +22,8 @@ enum ParsedInput {
 }
 
 // Import all the pages of a DAL slot and concatenate them.
-fn import_dal_slot<Host: Runtime>(
-    host: &mut Host,
+fn import_dal_slot(
+    host: &mut impl HostReveal,
     slot_size: u64,
     page_size: u64,
     published_level: u32,
@@ -70,8 +69,7 @@ fn rlp_length(data: &[u8]) -> Result<usize, DecoderError> {
     Result::Ok(header_len + value_len)
 }
 
-fn parse_unsigned_sequencer_blueprint<Host: Runtime>(
-    host: &mut Host,
+fn parse_unsigned_sequencer_blueprint(
     bytes: &[u8],
     next_blueprint_number: &U256,
 ) -> (Option<ParsedInput>, usize) {
@@ -92,13 +90,12 @@ fn parse_unsigned_sequencer_blueprint<Host: Runtime>(
             SequencerBlueprintRes::Unparsable => (None, chunk_length + TAG_SIZE),
         }
     } else {
-        log!(host, Debug, "Read an invalid chunk from slot.");
+        log!(Debug, "Read an invalid chunk from slot.");
         (None, TAG_SIZE)
     }
 }
 
-fn parse_input<Host: Runtime>(
-    host: &mut Host,
+fn parse_input(
     bytes: &[u8],
     next_blueprint_number: &U256,
 ) -> (Option<ParsedInput>, usize) {
@@ -110,11 +107,10 @@ fn parse_input<Host: Runtime>(
         DAL_PADDING_TAG => (Some(ParsedInput::Padding), TAG_SIZE),
         DAL_BLUEPRINT_INPUT_TAG => {
             let bytes = &bytes[TAG_SIZE..];
-            parse_unsigned_sequencer_blueprint(host, bytes, next_blueprint_number)
+            parse_unsigned_sequencer_blueprint(bytes, next_blueprint_number)
         }
         invalid_tag => {
             log!(
-                host,
                 Debug,
                 "DAL slot contains an invalid message tag: '{}'.",
                 invalid_tag
@@ -125,8 +121,7 @@ fn parse_input<Host: Runtime>(
     }
 }
 
-fn parse_slot<Host: Runtime>(
-    host: &mut Host,
+fn parse_slot(
     slot: &[u8],
     next_blueprint_number: &U256,
 ) -> Vec<UnsignedSequencerBlueprint> {
@@ -148,8 +143,7 @@ fn parse_slot<Host: Runtime>(
         if offset >= slot.len() {
             return buffer;
         };
-        let (next_input, length) =
-            parse_input(host, &slot[offset..], next_blueprint_number);
+        let (next_input, length) = parse_input(&slot[offset..], next_blueprint_number);
 
         match next_input {
             None => return buffer, // Once an unparsable input has been read,
@@ -166,19 +160,21 @@ fn parse_slot<Host: Runtime>(
     }
 }
 
-pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host: Runtime>(
+pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host>(
     host: &mut Host,
     slot_size: u64,
     page_size: u64,
     next_blueprint_number: &U256,
     slot_index: u8,
     published_level: u32,
-) -> Option<Vec<UnsignedSequencerBlueprint>> {
+) -> Option<Vec<UnsignedSequencerBlueprint>>
+where
+    Host: HostReveal,
+{
     if let Some(slot) =
         import_dal_slot(host, slot_size, page_size, published_level, slot_index)
     {
         log!(
-            host,
             Debug,
             "DAL slot at level {} and index {} successfully imported",
             published_level,
@@ -189,9 +185,8 @@ pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host: Runtime>(
         // size, we need to remove this padding before parsing the
         // slot as a blueprint chunk.
 
-        let chunks = parse_slot(host, &slot, next_blueprint_number);
+        let chunks = parse_slot(&slot, next_blueprint_number);
         log!(
-            host,
             Debug,
             "DAL slot successfully parsed as {} unsigned blueprint chunks",
             chunks.len()
@@ -199,7 +194,6 @@ pub fn fetch_and_parse_sequencer_blueprint_from_dal<Host: Runtime>(
         Some(chunks)
     } else {
         log!(
-            host,
             Debug,
             "Slot {} at level {} is invalid",
             slot_index,

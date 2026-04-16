@@ -209,6 +209,16 @@ module Contract : sig
       with type elt = Contract_repr.t
        and type t = Raw_context.t * Contract_repr.t
 
+  (* SWRR Credit Storage
+
+   Per-delegate credit for the SWRR baker selection algorithm.
+   Stored as [Z.t] to avoid overflow and keep exact integer arithmetic.
+
+     Persistence:
+     - Credits persist across cycles (cross-cycle fairness)
+     - Reset to zero on delegate deactivation
+     - No expiration: indefinite persistence for active delegates
+  *)
   module SWRR_credit :
     Indexed_data_storage
       with type key = Contract_repr.t
@@ -604,6 +614,13 @@ module Stake : sig
        and type value = Full_staking_balance_repr.t
        and type t := Raw_context.t
 
+  (* TODO: Remove after next protocol *)
+  module Staking_balance_up_to_T :
+    Indexed_data_storage
+      with type key = Signature.Public_key_hash.t
+       and type value = Full_staking_balance_repr.t
+       and type t := Raw_context.t
+
   (** This should be fairly small compared to staking balance *)
   module Active_delegates_with_minimal_stake :
     Data_set_storage
@@ -617,10 +634,19 @@ module Stake : sig
        and type value = (Signature.Public_key_hash.t * Stake_repr.t) list
        and type t := Raw_context.t
 
+  (* Selected Bakers Storage
+
+   Per-cycle precomputed baker selections stored as a [List] of
+   [Raw_context.consensus_pk].
+
+   Rationale: [get_baker] needs indexed access; [FallbackArray.get] provides
+   O(1) lookup, while lists would require linear traversal.
+
+  *)
   module Selected_bakers :
     Indexed_data_storage
       with type key = Cycle_repr.t
-       and type value = Signature.Public_key_hash.t list
+       and type value = Raw_context.consensus_pk FallbackArray.t
        and type t := Raw_context.t
 
   (** Sum of the active stakes of all the delegates with
@@ -659,6 +685,19 @@ module Clst : sig
       with type key = Contract_repr.t
        and type value = Unstake_request.requests
        and type t := Raw_context.t
+
+  (** Delegates registered to the CLST contract, with their parameters *)
+  module Registered_delegates :
+    Indexed_data_storage
+      with type key = Contract_repr.t
+       and type value = Clst_delegates_parameters_repr.t
+       and type t := Raw_context.t
+
+  module Pending_delegate_parameters :
+    Indexed_data_storage
+      with type t := Raw_context.t * Cycle_repr.t
+       and type key = Contract_repr.t
+       and type value = Clst_delegates_parameters_repr.update
 end
 
 type consensus_pk_in_R = {
@@ -930,13 +969,6 @@ module Protocol_activation_level :
 (** Tenderbake *)
 
 module Tenderbake : sig
-  (* TODO: #8065: delete in V
-     Use {!Protocol_activation_level} instead. *)
-  module First_level_of_protocol :
-    Single_data_storage
-      with type t := Raw_context.t
-       and type value = Raw_level_repr.t
-
   (** [Attestation_branch] stores a single value composed of the
       grandparent hash and the predecessor's payload (computed with
       the grandparent hash) used to verify the validity of
@@ -1164,7 +1196,7 @@ module Dal : sig
   module AttestationHistory :
     Single_data_storage
       with type t := Raw_context.t
-       and type value = Dal_attestations_repr.Accountability.history
+       and type value = Dal_attestations_repr.Accountability.packed_history
 
   module Slot : sig
     (** This is a temporary storage for slot headers proposed onto the L1. The

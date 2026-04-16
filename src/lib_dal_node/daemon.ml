@@ -325,6 +325,21 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
     Dal_metrics.Slot_id_bounded_map.create
       (proto_parameters.number_of_slots * proto_parameters.attestation_lag)
   in
+  let canceler = Lwt_canceler.create () in
+  let _ : Lwt_exit.clean_up_callback_id =
+    Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _ ->
+        let open Lwt_syntax in
+        let* c = Lwt_canceler.cancel canceler in
+        match c with
+        | Ok () | Error [] -> Lwt.return_unit
+        | Error excs ->
+            let texcs =
+              List.map (fun exc -> TzTrace.make (Error_monad.Exn exc)) excs
+            in
+            let errs = TzTrace.conp_list [] texcs in
+            Format.eprintf "Error: %a@." Error_monad.pp_print_trace errs ;
+            return_unit)
+  in
   Lwt.catch
     (fun () ->
       Gossipsub.Transport_layer_hooks.activate
@@ -332,14 +347,28 @@ let connect_gossipsub_with_p2p proto_parameters gs_worker transport_layer
         transport_layer
         ~app_out_callback:(shards_out_handler node_store)
         ~app_in_callback:(shards_in_handler still_to_receive_indices)
+        ~canceler
         ~verbose)
     (fun exn ->
-      let msg =
-        "[dal_node] error in Daemon.connect_gossipsub_with_p2p: "
-        ^ Printexc.to_string exn
-      in
-      Format.eprintf "Error: %s@." msg ;
-      Lwt_exit.exit_and_raise 1)
+      match exn with
+      | Lwt.Canceled ->
+          (* This is expected when the daemon loop terminates and [Lwt.pick]
+             cancels us. Re-raise so the actual error can surface. *)
+          Lwt.fail exn
+      | Effect.Unhandled Eio.Private.Effects.Get_context ->
+          (* When [gs] is canceled (e.g. daemon loop failed and [Lwt.pick]
+             canceled us), code inside [Lwt_eio.run_eio] can surface as
+             unhandled Eio [Cancel.Get_context] instead of [Lwt.Canceled]. Treat
+             that as cancellation so the real error (e.g. daemon failure) can
+             surface. *)
+          Lwt.fail Lwt.Canceled
+      | _ ->
+          let msg =
+            "[dal_node] error in Daemon.connect_gossipsub_with_p2p: "
+            ^ Printexc.to_string exn
+          in
+          Format.eprintf "Error: %s@." msg ;
+          Lwt_exit.exit_and_raise 1)
 
 let resolve names =
   let open Lwt_result_syntax in
@@ -630,6 +659,12 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
     Lwt_exit.register_clean_up_callback ~loc:__LOC__ (fun _exit_status ->
         Gossipsub.Transport_layer.shutdown transport_layer)
   in
+  (* Ban addresses specified in the configuration. *)
+  let*! () =
+    List.iter_s
+      (Gossipsub.Transport_layer.ban_addr transport_layer)
+      config.banned_addrs
+  in
   (* Initialize store *)
   let* store = Store.init config profile_ctxt proto_parameters in
   let* current_chain_id = L1_helpers.fetch_l1_chain_id cctxt in
@@ -675,7 +710,6 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
       ~cctxt
       ~header
       ~config
-      ~current_head_proto_parameters:proto_parameters
       ~first_seen_level:(Option.value first_seen_level ~default:head_level)
       profile_ctxt
       proto_plugins
@@ -856,11 +890,20 @@ let run ?(disable_shard_validation = false) ~ignore_pkhs ~data_dir ~config_file
   (* Start never-ending monitoring daemons *)
   let*! () = Event.emit_node_is_ready () in
   () [@profiler.overwrite may_start_profiler data_dir] ;
-  let* _ =
-    Lwt.pick
-      [
-        Lwt.bind gs return;
-        daemonize [on_new_finalized_head ctxt cctxt crawler amplificator];
-      ]
+  let* () =
+    let daemon =
+      daemonize [on_new_finalized_head ctxt cctxt crawler amplificator]
+    in
+    let daemon_with_log =
+      let open Lwt_syntax in
+      let* result = daemon in
+      let* () =
+        match result with
+        | Ok () -> Event.emit_daemon_loop_unexpected_termination ()
+        | Error errs -> Event.emit_daemon_error ~error:errs
+      in
+      Lwt.return result
+    in
+    Lwt.pick [gs; daemon_with_log]
   in
   return_unit

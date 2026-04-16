@@ -167,8 +167,11 @@ let execute ~pool ?execution_timestamp ?(wasm_pvm_fallback = false) ?profile
 let modify ?edit_readonly ~key ~value evm_state =
   Pvm.Kernel.set_durable_value ?edit_readonly evm_state key value
 
-let flag_local_exec evm_state =
-  modify evm_state ~key:Durable_storage_path.evm_node_flag ~value:""
+let flag_local_exec evm_state ~storage_version =
+  modify
+    evm_state
+    ~key:Durable_storage_path.(evm_node_flag ~storage_version)
+    ~value:""
 
 let init_reboot_counter evm_state =
   let initial_reboot_counter =
@@ -193,7 +196,6 @@ let init ~kernel =
   (* The WASM Runtime completely ignores the reboot counter, but some versions
      of the Etherlink kernel will need it to exist. *)
   let*! evm_state = init_reboot_counter evm_state in
-  let*! evm_state = flag_local_exec evm_state in
   return evm_state
 
 let inspect evm_state key =
@@ -347,6 +349,7 @@ type apply_result =
   | Apply_success of {
       evm_state : t;
       block : Ethereum_types.legacy_transaction_object L2_types.block;
+      tezos_block : L2_types.Tezos_block.t option;
     }
   | Apply_failure
 
@@ -356,23 +359,34 @@ type block_in_progress = {
   transactions_count : int32;
 }
 
-let execute_single_transaction ~data_dir ~pool ~native_execution ~config
-    evm_state block_in_progress (Hash hash) (tx : Broadcast.transaction) =
+let encode ~tezos_x_tag inner =
+  (Rlp.(List [Value (Rlp.encode_int tezos_x_tag); inner]), tezos_x_tag = 1)
+
+let encode_inner ~inner_tag hash raw =
+  let hash = Ethereum_types.hex_to_real_bytes hash in
+  let bytes = String.to_bytes raw in
+  Rlp.(List [Value hash; List [Value (Rlp.encode_int inner_tag); Value bytes]])
+
+let execute_single_transaction ~storage_version ~data_dir ~pool
+    ~native_execution ~config evm_state block_in_progress (Hash hash)
+    (tx : Broadcast.transaction) =
   let open Lwt_result_syntax in
   Octez_telemetry.Trace.add_attrs (fun () ->
       Telemetry.Attributes.
         [Transaction.hash (Hash hash); Block.number block_in_progress.number]) ;
-  let* tx =
+  let tezosx = Storage_version.tezosx_single_tx ~storage_version in
+  let tx, read_receipt =
     match tx with
+    | Broadcast.Delayed tx ->
+        if tezosx then
+          encode ~tezos_x_tag:1 (Evm_events.Delayed_transaction.to_rlp tx)
+        else (Evm_events.Delayed_transaction.to_rlp tx, true)
     | Broadcast.Common (Evm tx) ->
-        let hash = Ethereum_types.hex_to_real_bytes hash in
-        let tx_bytes = String.to_bytes tx in
-        let tag = Bytes.of_string "\x01" in
-        let rlp = Rlp.(List [Value hash; List [Value tag; Value tx_bytes]]) in
-        return rlp
-    | Broadcast.Common (Michelson _op) ->
-        failwith "Michelson operations can not be executed individually"
-    | Broadcast.Delayed tx -> return (Evm_events.Delayed_transaction.to_rlp tx)
+        let inner = encode_inner ~inner_tag:1 hash tx in
+        if tezosx then encode ~tezos_x_tag:1 inner else (inner, true)
+    | Broadcast.Common (Michelson op) ->
+        let inner = encode_inner ~inner_tag:1 hash op in
+        if tezosx then encode ~tezos_x_tag:0 inner else (inner, false)
   in
   let rlp =
     Rlp.List
@@ -384,7 +398,7 @@ let execute_single_transaction ~data_dir ~pool ~native_execution ~config
   in
   let*! evm_state =
     modify
-      ~key:Durable_storage_path.Single_tx.input_tx
+      ~key:(Durable_storage_path.Single_tx.input_tx ~storage_version)
       ~value:(Rlp.encode rlp |> Bytes.to_string)
       evm_state
   in
@@ -398,22 +412,58 @@ let execute_single_transaction ~data_dir ~pool ~native_execution ~config
       evm_state
       (`Inbox [])
   in
-  let*! read_res =
-    inspect
-      evm_state
-      (Durable_storage_path.Block.current_receipts
-         ~root:Durable_storage_path.etherlink_safe_root)
-  in
-  match read_res with
-  | Some bytes ->
-      return
-        ( Transaction_receipt.decode_last_from_list
+  if read_receipt then
+    let*! read_res =
+      inspect
+        evm_state
+        (Durable_storage_path.Block.current_receipts
+           ~root:Durable_storage_path.etherlink_safe_root)
+    in
+    match read_res with
+    | Some bytes ->
+        let receipt =
+          Transaction_receipt.decode_last_from_list
             Ethereum_types.(Block_hash (Hex (String.make 64 '0')))
-            bytes,
-          evm_state )
-  | None ->
-      failwith
-        "No value found in context where transactions receipts should be stored"
+            bytes
+        in
+        return (L2_types.Ethereum receipt, evm_state)
+    | None ->
+        failwith
+          "No value found in context where transactions receipts should be \
+           stored"
+  else return (L2_types.Tezos, evm_state)
+
+let execute_entrypoint ~data_dir ~pool ~native_execution_policy ~config
+    evm_state ~input_path ~input ~output_path ~entrypoint =
+  let open Lwt_result_syntax in
+  let*! evm_state =
+    modify ~key:input_path ~value:(Bytes.to_string input) evm_state
+  in
+  let output_path_parts =
+    String.split_on_char '/' output_path |> List.filter (fun s -> s <> "")
+  in
+  let execution_input =
+    Simulation.Encodings.
+      {
+        messages = [];
+        reveal_pages = None;
+        insight_requests = [Durable_storage_key output_path_parts];
+        log_kernel_debug_file = None;
+      }
+  in
+  let* bytes_opt_l =
+    execute_and_inspect
+      ~pool
+      ~native_execution_policy
+      ~data_dir
+      ~config
+      ~wasm_entrypoint:entrypoint
+      ~input:execution_input
+      evm_state
+  in
+  match bytes_opt_l with
+  | [Some bytes] -> return bytes
+  | _ -> failwith "No value found at the entrypoint output path %s" output_path
 
 let retrieve_block_at_root ~chain_family ~root evm_state =
   let open Lwt_result_syntax in
@@ -432,11 +482,42 @@ let retrieve_block_at_root ~chain_family ~root evm_state =
     in
     return (Option.map (L2_types.block_from_bytes ~chain_family) bytes)
 
-let retrieve_block ~chain_family evm_state =
-  let root = Durable_storage_path.root_of_chain_family chain_family in
-  retrieve_block_at_root ~chain_family ~root evm_state
+(** [retrieve_block ~chain_family evm_state] returns 0, 1, or 2 blocks
+    as a (first_block * second_block option) option as follows:
 
-let assemble_block (type f) ~pool ~data_dir
+    - The first block's kind and the path at which it is read depends
+      on the [chain_family] argument; if the chain family is Michelson,
+      the block is read at the Tezlink root path and expected to be a
+      Tezos block, if the chain family is EVM, the block is read at the
+      Etherlink root path and expected to be an Ethereum block.
+
+    - The second block is attempted to be read at the Tezos X Michelson
+      runtime's path, if something is found at that path, it is always
+      expected to be a Tezos block.
+
+    - If the fist block cannot be read or deserialized, the second read
+      is ignored and this function returns [None].
+
+*)
+let retrieve_block ~chain_family evm_state =
+  let open Lwt_result_syntax in
+  let root = Durable_storage_path.root_of_chain_family chain_family in
+  let* block_opt = retrieve_block_at_root ~chain_family ~root evm_state in
+  let* tezos_block_opt =
+    retrieve_block_at_root
+      ~chain_family:Michelson
+      ~root:Durable_storage_path.tezosx_tezos_blocks_root
+      evm_state
+  in
+  let tezos_block =
+    match tezos_block_opt with
+    | Some (L2_types.Tez block) -> Some block
+    | Some (L2_types.Eth _) -> None
+    | None -> None
+  in
+  return (Option.map (fun block -> (block, tezos_block)) block_opt)
+
+let assemble_block (type f) ~storage_version ~pool ~data_dir
     ~(chain_family : f L2_types.chain_family) ~config ~timestamp ~number
     ~native_execution evm_state =
   let open Lwt_result_syntax in
@@ -455,7 +536,7 @@ let assemble_block (type f) ~pool ~data_dir
   in
   let*! evm_state =
     modify
-      ~key:Durable_storage_path.Assemble_block.input
+      ~key:(Durable_storage_path.Assemble_block.input ~storage_version)
       ~value:(Rlp.encode rlp |> Bytes.to_string)
       evm_state
   in
@@ -473,10 +554,10 @@ let assemble_block (type f) ~pool ~data_dir
   let before_height = Z.pred height in
   let* block = retrieve_block ~chain_family evm_state in
   match block with
-  | Some block ->
+  | Some (block, tezos_block) ->
       let (Qty after_height) = L2_types.block_number block in
       if Z.(equal (succ before_height) after_height) then
-        return (Apply_success {evm_state; block})
+        return (Apply_success {evm_state; block; tezos_block})
       else return Apply_failure
   | None -> return Apply_failure
 
@@ -519,7 +600,7 @@ let apply_unsigned_chunks ~pool ?wasm_pvm_fallback ?log_file ?profile ~data_dir
   in
   let* block = retrieve_block ~chain_family evm_state in
   match block with
-  | Some block ->
+  | Some (block, tezos_block) ->
       let (Qty after_height) = L2_types.block_number block in
       let*! () =
         match (profile, log_file) with
@@ -528,7 +609,7 @@ let apply_unsigned_chunks ~pool ?wasm_pvm_fallback ?log_file ?profile ~data_dir
         | _ -> Lwt_syntax.return_unit
       in
       if Z.(equal (succ before_height) after_height) then
-        return (Apply_success {evm_state; block})
+        return (Apply_success {evm_state; block; tezos_block})
       else return Apply_failure
   | _ -> return Apply_failure
 
@@ -536,8 +617,13 @@ let delete ~kind evm_state path =
   let open Lwt_syntax in
   let key = Tezos_scoru_wasm.Durable.key_of_string_exn path in
   let* pvm_state = Pvm.Kernel.decode evm_state in
-  let* durable = Tezos_scoru_wasm.Durable.delete ~kind pvm_state.durable key in
-  Pvm.Kernel.encode {pvm_state with durable} evm_state
+  let open Tezos_scoru_wasm.Wasm_pvm_state.Internal_state in
+  let* durable =
+    Tezos_scoru_wasm.Durable.delete ~kind (durable_of pvm_state.storage) key
+  in
+  Pvm.Kernel.encode
+    {pvm_state with storage = update_durable pvm_state.storage durable}
+    evm_state
 
 let clear_delayed_inbox evm_state =
   delete ~kind:Directory evm_state Durable_storage_path.delayed_inbox

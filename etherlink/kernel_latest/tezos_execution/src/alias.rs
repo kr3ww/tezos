@@ -3,8 +3,8 @@
 // SPDX-License-Identifier: MIT
 
 use mir::ast::{AddressHash, ByteReprTrait};
-use tezos_evm_runtime::runtime::Runtime;
 use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
+use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::operation_result::TransferError;
 use tezosx_interfaces::RuntimeId;
 
@@ -29,29 +29,32 @@ fn alias_path(
         .map_err(|e| TransferError::GatewayError(e.to_string()))
 }
 
-pub fn store_alias<Host: Runtime>(
-    host: &mut Host,
+pub fn store_alias(
+    host: &mut impl StorageV1,
     source: &AddressHash,
     runtime: RuntimeId,
-    alias: &[u8],
+    alias: &str,
 ) -> Result<(), TransferError> {
     let path = alias_path(source, runtime)?;
 
-    host.store_write_all(&path, alias)
+    host.store_write_all(&path, alias.as_bytes())
         .map_err(|e| TransferError::GatewayError(e.to_string()))?;
 
     Ok(())
 }
 
-pub fn get_alias<Host: Runtime>(
-    host: &mut Host,
+pub fn get_alias(
+    host: &mut impl StorageV1,
     source: &AddressHash,
     runtime: RuntimeId,
-) -> Result<Option<Vec<u8>>, TransferError> {
+) -> Result<Option<String>, TransferError> {
     let path = alias_path(source, runtime)?;
 
     match host.store_read_all(&path) {
-        Ok(bytes) => Ok(Some(bytes)),
+        Ok(bytes) => Ok(Some(
+            String::from_utf8(bytes)
+                .map_err(|e| TransferError::GatewayError(e.to_string()))?,
+        )),
         Err(tezos_smart_rollup_host::runtime::RuntimeError::PathNotFound) => Ok(None),
         Err(e) => Err(TransferError::GatewayError(e.to_string())),
     }

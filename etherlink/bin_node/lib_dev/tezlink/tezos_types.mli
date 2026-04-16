@@ -41,6 +41,8 @@ module Contract : sig
 
   val implicit_encoding : Signature.V2.public_key_hash Data_encoding.t
 
+  val to_b58check : t -> string
+
   val of_b58check : string -> t tzresult
 
   val of_implicit : Signature.V2.public_key_hash -> t
@@ -53,9 +55,23 @@ end
 module Tez : sig
   include module type of Tezlink_imports.Imported_context.Tez
 
+  type nanotez = Nanotez of Q.t
+
+  type wei = Wei of Z.t
+
   val of_string_exn : string -> t
 
   val to_mutez_z : t -> Z.t
+
+  val of_mutez_z : Z.t -> t tzresult
+
+  val of_wei : wei -> t tzresult
+
+  val nanotez_of_wei : wei -> nanotez
+
+  val to_wei : t -> wei
+
+  val of_nanotez_ceil : nanotez -> t tzresult
 end
 
 module Operation : sig

@@ -65,11 +65,11 @@ assets/etherlink assets/etherlink.checksum::
 
 # Update the serialised proof for the initial tick of jstz used in the CI tests
 assets/jstz_proof_initial:
-	@curl -L -o $@ $(RISCV_PVM_REPO)/src/riscv/lib/tests/expected/jstz/proof_initial
+	@curl -L -o $@ $(RISCV_PVM_REPO)/pvm/tests/expected/jstz/proof_initial
 
 # Update the serialised proof for the initial tick of Etherlink used in the CI tests
 assets/etherlink_proof_initial:
-	@curl -L -o $@ $(RISCV_PVM_REPO)/src/riscv/lib/tests/expected/etherlink/proof_initial
+	@curl -L -o $@ $(RISCV_PVM_REPO)/pvm/tests/expected/etherlink/proof_initial
 
 .PHONY: build-deps
 build-deps:
@@ -82,8 +82,10 @@ ifneq ($(NATIVE_TARGET),)
 	@rustup target add $(NATIVE_TARGET)
 endif
 
-	# Install Nightly for formatting with its Rustfmt, and running Miri
-	@rustup toolchain install $(NIGHTLY_VERSION) -c rustfmt miri rust-src
+	# Install Nightly for formatting with its Rustfmt, and running Miri.
+	# Pass components as one comma-separated -c value (rustup 1.28+); otherwise
+	# "miri" is parsed as a second toolchain name.
+	@rustup toolchain install $(NIGHTLY_VERSION) -c rustfmt,miri,rust-src
 
 	# Iterate through all the toolchains. 'rustup show' (before Rustup 1.28) and
 	# 'rustup toolchain install' (Rustup 1.28+) will install the toolchain.

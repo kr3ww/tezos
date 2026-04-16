@@ -453,6 +453,13 @@ let base_fee_per_gas read =
         "Attempted to get the base fee per gas from a block which does not \
          have one."
 
+let michelson_to_evm_gas_multiplier read =
+  inspect_durable_and_decode_default
+    ~default:10L
+    read
+    Durable_storage_path.michelson_to_evm_gas_multiplier
+    Data_encoding.(Binary.of_bytes_exn Little_endian.int64)
+
 let backlog read =
   let open Lwt_result_syntax in
   let+ read_result = read Durable_storage_path.backlog in
@@ -518,118 +525,3 @@ let da_fee_per_byte read =
     read
     Durable_storage_path.da_fee_per_byte
     decode_number_le
-
-module Make (Reader : READER) = struct
-  let read = Reader.read
-
-  let read_with_state ?block () =
-    let open Lwt_result_syntax in
-    let* state = Reader.get_state ?block () in
-    return (Reader.read state)
-
-  let balance address block =
-    let open Lwt_result_syntax in
-    let* read = read_with_state ~block () in
-    balance read address
-
-  let nonce address block =
-    let open Lwt_result_syntax in
-    let* read = read_with_state ~block () in
-    nonce read address
-
-  let code address block =
-    let open Lwt_result_syntax in
-    let* read = read_with_state ~block () in
-    code read address
-
-  let base_fee_per_gas () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    base_fee_per_gas read
-
-  let base_fee_per_gas_opt () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    base_fee_per_gas_opt read
-
-  let backlog () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    backlog read
-
-  let minimum_base_fee_per_gas () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    minimum_base_fee_per_gas read
-
-  let minimum_base_fee_per_gas_opt () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    minimum_base_fee_per_gas_opt read
-
-  let storage_at address pos block =
-    let open Lwt_result_syntax in
-    let* read = read_with_state ~block () in
-    storage_at read address pos
-
-  let coinbase () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    coinbase read
-end
-
-(**
-  This module is only used by the proxy mode, which is deprecated and
-  scheduled to be removed. Therefore, this module will also be removed in the
-  near future.
-  For now, after storage version 40, it still support serving data that are available
-  in the last block only. It does not support querying historical blocks anymore.
-  It would be removed after the proxy mode removal.
-  See https://linear.app/tezos/issue/L2-301/drop-the-proxy-mode
-  for more details.
-*)
-module Make_block_storage (Reader : READER) = struct
-  let read = Reader.read
-
-  let read_with_state () =
-    let open Lwt_result_syntax in
-    let* state = Reader.get_state () in
-    return (Reader.read state)
-
-  let transaction_receipt tx_hash =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    transaction_receipt read tx_hash
-
-  let current_block_number () =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    current_block_number read
-
-  let nth_block ~full_transaction_object n =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    let+ block = nth_block read ~full_transaction_object n in
-    Transaction_object.block_from_legacy block
-
-  let block_by_hash ~full_transaction_object block_hash =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    let+ block = block_by_hash read ~full_transaction_object block_hash in
-    Transaction_object.block_from_legacy block
-
-  let block_receipts n =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    block_receipts read n
-
-  let block_range_receipts ?mask:_ _n _len = failwith "Not supported"
-
-  let transaction_object tx_hash =
-    let open Lwt_result_syntax in
-    let* read = read_with_state () in
-    let+ transaction_object = transaction_object read tx_hash in
-    Option.map
-      Transaction_object.from_store_transaction_object
-      transaction_object
-end

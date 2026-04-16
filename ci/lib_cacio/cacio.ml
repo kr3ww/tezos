@@ -7,7 +7,7 @@
 
 open Gitlab_ci.Base
 
-type stage = Build | Test | Publish
+type stage = Build | Test | Publish | Test_publication
 
 (* Should actually be equivalent to [Stdlib.compare]
    if stages are defined in the right order.
@@ -19,17 +19,21 @@ type stage = Build | Test | Publish
 let compare_stages a b =
   match (a, b) with
   | Build, Build -> 0
-  | Build, (Test | Publish) -> -1
+  | Build, (Test | Publish | Test_publication) -> -1
   | Test, Build -> 1
   | Test, Test -> 0
-  | Test, Publish -> -1
+  | Test, (Publish | Test_publication) -> -1
   | Publish, (Build | Test) -> 1
   | Publish, Publish -> 0
+  | Publish, Test_publication -> -1
+  | Test_publication, (Build | Test | Publish) -> 1
+  | Test_publication, Test_publication -> 0
 
 let show_stage = function
   | Build -> "build"
   | Test -> "test"
   | Publish -> "publish"
+  | Test_publication -> "publishing_tests"
 
 type need = Job | Artifacts
 
@@ -81,7 +85,10 @@ module Condition : sig
       [when_] should be positive ([Always], [On_success] or [Manual]).
       It is the [when_] clause for rules when the condition holds. *)
   val encode :
-    ?when_:Gitlab_ci.Types.when_ -> t -> Gitlab_ci.Types.job_rule list option
+    ?when_:Gitlab_ci.Types.when_ ->
+    ?allow_failure:Gitlab_ci.Types.allow_failure_rule ->
+    t ->
+    Gitlab_ci.Types.job_rule list option
 end = struct
   type base_predicate =
     | False
@@ -105,13 +112,13 @@ end = struct
 
   let empty_changeset = Tezos_ci.Changeset.make []
 
-  let encode ?when_ condition =
+  let encode ?when_ ?allow_failure condition =
     if List.mem True condition then
       (* If any of the base predicate is [True],
          the whole condition is equivalent to [True]. *)
       match when_ with
       | None -> None
-      | Some when_ -> Some [Gitlab_ci.Util.job_rule ~when_ ()]
+      | Some when_ -> Some [Gitlab_ci.Util.job_rule ~when_ ?allow_failure ()]
     else
       (* Else, the condition can be rewritten to have the form
          [changes or labels] where [changes] is a disjunction of [Changes] predicates
@@ -154,7 +161,7 @@ end = struct
             (* The [changes] part of the disjunction is equivalent to [False].
                  Don't add a rule. *)
             []
-        | _ :: _ -> [Gitlab_ci.Util.job_rule ~changes ?when_ ()]
+        | _ :: _ -> [Gitlab_ci.Util.job_rule ~changes ?when_ ?allow_failure ()]
       in
       let rules_from_labels =
         (* Simplify the disjunction by observing that [a or b] is equivalent to [a]
@@ -175,6 +182,7 @@ end = struct
                      (Tezos_ci.Rules.has_mr_label first_label)
                      other_labels)
                 ?when_
+                ?allow_failure
                 ();
             ]
       in
@@ -191,7 +199,8 @@ type job = {
   arch : Tezos_ci.Runner.Arch.t option;
   cpu : Tezos_ci.Runner.CPU.t option;
   storage : Tezos_ci.Runner.Storage.t option;
-  image : Tezos_ci.Image.t;
+  tag : Tezos_ci.Runner.Tag.t option;
+  image : Tezos_ci.Image.t option;
   needs : (need * job) list;
   needs_legacy : (need * Tezos_ci.tezos_job) list;
   parallel : Gitlab_ci.Types.parallel option;
@@ -203,11 +212,13 @@ type job = {
   cargo_cache : bool;
   sccache : sccache_config option;
   dune_cache : bool;
+  disable_datadog : bool;
   allow_failure : Gitlab_ci.Types.allow_failure_job option;
   retry : Gitlab_ci.Types.retry option;
   timeout : Gitlab_ci.Types.time_interval option;
   image_dependencies : Tezos_ci.Image.t list;
   services : Gitlab_ci.Types.service list option;
+  id_tokens : Gitlab_ci.Types.id_tokens option;
 }
 
 type trigger = Auto | Immediate | Manual
@@ -399,28 +410,49 @@ let fix_graph (graph : job_graph) : fixed_job_graph =
               let rev_deps = rev_deps |> UID_set.elements |> List.map fix_uid in
               (* Fix [trigger]. *)
               let trigger =
-                let merge_triggers a b =
-                  match (a, b) with
-                  | Manual, Manual -> Manual
-                  | Immediate, (Auto | Immediate | Manual)
-                  | (Auto | Manual), Immediate ->
-                      Immediate
-                  | Auto, (Auto | Manual) | Manual, Auto ->
-                      (* If a job is supposed to run automatically,
-                         its dependencies must run automatically as well. *)
-                      Auto
-                in
-                let initial_trigger =
-                  match trigger with
-                  | None ->
-                      (* We don't know yet.
-                         [Manual] will be upgraded to [Auto] if necessary. *)
-                      Manual
-                  | Some trigger -> trigger
-                in
-                rev_deps
-                |> List.map (fun node -> node.trigger)
-                |> List.fold_left merge_triggers initial_trigger
+                match trigger with
+                | Some Immediate -> Immediate
+                | Some ((Auto | Manual) as trigger) ->
+                    (* If a job A that was requested to be [Immediate] depends
+                       on a job B that was requested to be non-[Immediate],
+                       the job A will not actually be [Immediate].
+                       So this is probably a mistake.
+                       Here we check that this is not the case (with B = [job]). *)
+                    ( Fun.flip List.iter rev_deps @@ fun rev_dep ->
+                      match rev_dep.trigger with
+                      | Auto | Manual -> ()
+                      | Immediate ->
+                          failwith
+                          @@ sf
+                               "Job %s, which is Immediate, depends on job %s, \
+                                which is non-Immediate; this is probably a \
+                                mistake."
+                               rev_dep.job.name
+                               job.name ) ;
+                    trigger
+                | None ->
+                    (* Job was added automatically because of reverse dependencies.
+                       - If all explicit reverse dependencies are [Manual],
+                         we don't want to trigger this job automatically;
+                         it must also be [Manual].
+                       - If there is an explicit reverse dependency that is [Immediate],
+                         the job must be [Immediate].
+                       - Else it should be [Auto]. *)
+                    let auto_rev_deps = ref false in
+                    let immediate_rev_deps = ref false in
+                    let manual_rev_deps = ref false in
+                    ( Fun.flip List.iter rev_deps @@ fun rev_dep ->
+                      match rev_dep.trigger with
+                      | Auto -> auto_rev_deps := true
+                      | Immediate -> immediate_rev_deps := true
+                      | Manual -> manual_rev_deps := true ) ;
+                    if !immediate_rev_deps then Immediate
+                    else if !auto_rev_deps then Auto
+                    else if !manual_rev_deps then Manual
+                    else
+                      (* No reverse dependency, yet the job was added automatically?
+                         This does not make sense. *)
+                      assert false
               in
               (* Fix the job's conditions so that it becomes the disjunction
                  of the conditions of its transitive dependencies (including itself)
@@ -480,6 +512,7 @@ let convert_stage (trigger : trigger) (stage : stage) : Tezos_ci.Stage.t =
       Tezos_ci.Stages.sanity
   | Test, _ -> Tezos_ci.Stages.test
   | Publish, _ -> Tezos_ci.Stages.publish
+  | Test_publication, _ -> Tezos_ci.Stages.publishing_tests
 
 type tezos_job_graph = Tezos_ci.tezos_job UID_map.t
 
@@ -532,6 +565,7 @@ let convert_graph ?(interruptible_pipeline = true)
                     arch;
                     cpu;
                     storage;
+                    tag;
                     image;
                     needs;
                     needs_legacy;
@@ -544,11 +578,13 @@ let convert_graph ?(interruptible_pipeline = true)
                     cargo_cache;
                     sccache;
                     dune_cache;
+                    disable_datadog;
                     allow_failure;
                     retry;
                     timeout;
                     image_dependencies;
                     services;
+                    id_tokens;
                   };
                 trigger;
                 only_if;
@@ -571,27 +607,57 @@ let convert_graph ?(interruptible_pipeline = true)
                  whether we actually want the condition ([with_condition]),
                  and the [trigger]. *)
               let rules =
-                let when_ : Gitlab_ci.Types.when_ option =
+                let (when_, allow_failure) :
+                    Gitlab_ci.Types.when_ option
+                    * Gitlab_ci.Types.allow_failure_rule option =
                   match trigger with
-                  | Auto | Immediate -> None
-                  | Manual -> Some Manual
+                  | Auto | Immediate -> (None, None)
+                  | Manual ->
+                      ( Some Manual,
+                        match allow_failure with
+                        | Some No ->
+                            (* Make sure that one can disable the [allow_failure: true]
+                               that is added by default (by [Gitlab_ci.Util.job_rule])
+                               by specifying [~allow_failure: No]. *)
+                            Some No
+                        | None | Some (Yes | With_exit_codes _) -> None )
                 in
                 let condition =
                   if with_condition then only_if else Condition.true_
                 in
-                Condition.encode ?when_ condition
+                Condition.encode ?when_ ?allow_failure condition
               in
-              let interruptible_stage =
+              let interruptible, interruptible_runner =
                 match stage with
-                | Build | Test -> true
-                | Publish -> interruptible_publish
+                | Build | Test ->
+                    (* Build and test jobs are canceled if another pipeline starts.
+                         This can be overridden by [interruptible_pipeline].
+                         The runner itself can always be preempted, to reduce costs. *)
+                    if interruptible_pipeline then (true, None)
+                    else (false, None)
+                | Publish ->
+                    (* Publish jobs are not canceled if another pipeline starts.
+                         This is to avoid partial publications.
+                         This can be overridden by [interruptible_publish].
+                         The runner can be preempted only if the job is interruptible,
+                         for the same reason (avoiding partial publications). *)
+                    if interruptible_publish then (true, None)
+                    else (false, Some false)
+                | Test_publication ->
+                    (* Tests that are performed after publish jobs are not canceled
+                         if another pipeline starts, because we do want to check
+                         that published artifacts are working.
+                         However, this is not a strong enough requirement for us
+                         to justify the increased costs,
+                         so the runners can still be preempted. *)
+                    if interruptible_publish then (true, None) else (false, None)
               in
               let retry : Gitlab_ci.Types.retry option =
                 match retry with
                 | Some _ -> retry
                 | None -> (
                     match stage with
-                    | Build | Test -> None
+                    | Build | Test | Test_publication -> None
                     | Publish -> Some {max = 0; when_ = []})
               in
               let dev_infra =
@@ -621,23 +687,21 @@ let convert_graph ?(interruptible_pipeline = true)
                 ?arch
                 ?cpu
                 ?storage
-                ~image
+                ?tag
+                ?image
                 ~image_dependencies
                 ~dependencies:(Dependent dependencies)
                 ?parallel
                 ?rules
                 ?services
-                ~interruptible:(interruptible_stage && interruptible_pipeline)
-                ?interruptible_runner:
-                  (if interruptible_stage then
-                     (* Can be interruptible, or not. *)
-                     None
-                   else (* Cannot be interruptible. *)
-                     Some false)
+                ?id_tokens
+                ~interruptible
+                ?interruptible_runner
                 ?retry
                 ?timeout
                 ?variables
                 ?artifacts
+                ~datadog:(not disable_datadog)
                 ?allow_failure
                 ?cache
                 script
@@ -695,7 +759,8 @@ module type COMPONENT_API = sig
     ?arch:Tezos_ci.Runner.Arch.t ->
     ?cpu:Tezos_ci.Runner.CPU.t ->
     ?storage:Tezos_ci.Runner.Storage.t ->
-    image:Tezos_ci.Image.t ->
+    ?tag:Tezos_ci.Runner.Tag.t ->
+    ?image:Tezos_ci.Image.t ->
     ?only_if_changed:string list ->
     ?force:bool ->
     ?force_if_label:string list ->
@@ -708,11 +773,13 @@ module type COMPONENT_API = sig
     ?cargo_cache:bool ->
     ?sccache:sccache_config ->
     ?dune_cache:bool ->
+    ?disable_datadog:bool ->
     ?allow_failure:Gitlab_ci.Types.allow_failure_job ->
     ?retry:Gitlab_ci.Types.retry ->
     ?timeout:Gitlab_ci.Types.time_interval ->
     ?image_dependencies:Tezos_ci.Image.t list ->
     ?services:Gitlab_ci.Types.service list ->
+    ?id_tokens:Gitlab_ci.Types.id_tokens ->
     string ->
     string list ->
     job
@@ -727,9 +794,11 @@ module type COMPONENT_API = sig
     ?arch:Tezos_ci.Runner.Arch.t ->
     ?cpu:Tezos_ci.Runner.CPU.t ->
     ?storage:Tezos_ci.Runner.Storage.t ->
+    ?tag:Tezos_ci.Runner.Tag.t ->
     ?only_if_changed:string list ->
     ?needs:(need * job) list ->
     ?needs_legacy:(need * Tezos_ci.tezos_job) list ->
+    ?disable_datadog:bool ->
     ?allow_failure:Gitlab_ci.Types.allow_failure_job ->
     ?tezt_exe:string ->
     ?global_timeout:tezt_timeout ->
@@ -740,20 +809,9 @@ module type COMPONENT_API = sig
     ?retry_tests:int ->
     ?test_selection:Tezt_core.TSL_AST.t ->
     ?before_script:string list ->
+    ?select_tezts:bool ->
     string ->
     job
-
-  val register_before_merging_jobs : (trigger * job) list -> unit
-
-  val register_merge_train_jobs : (trigger * job) list -> unit
-
-  val register_merge_request_jobs : (trigger * job) list -> unit
-
-  val register_schedule_extended_test_jobs : (trigger * job) list -> unit
-
-  val register_custom_extended_test_jobs : (trigger * job) list -> unit
-
-  val register_master_jobs : (trigger * job) list -> unit
 
   val register_scheduled_pipeline :
     description:string ->
@@ -762,100 +820,98 @@ module type COMPONENT_API = sig
     (trigger * job) list ->
     unit
 
-  val register_global_release_jobs : (trigger * job) list -> unit
-
-  val register_global_test_release_jobs : (trigger * job) list -> unit
-
-  val register_global_scheduled_test_release_jobs : (trigger * job) list -> unit
-
-  val register_global_publish_release_page_jobs : (trigger * job) list -> unit
-
-  val register_global_test_publish_release_page_jobs :
-    (trigger * job) list -> unit
-
   val register_dedicated_release_pipeline :
-    ?tag_rex:string -> (trigger * job) list -> unit
+    ?tag_rex:string ->
+    ?legacy_jobs:Tezos_ci.tezos_job list ->
+    (trigger * job) list ->
+    unit
 
   val register_dedicated_test_release_pipeline :
-    ?tag_rex:string -> (trigger * job) list -> unit
+    ?tag_rex:string ->
+    ?legacy_jobs:Tezos_ci.tezos_job list ->
+    (trigger * job) list ->
+    unit
 end
 
-(* Some jobs are to be added to shared pipelines.
-   We must only call [convert_jobs] once we know all of them,
-   otherwise some jobs (such as [select_tezts]) could be added twice. *)
-let before_merging_jobs = ref []
+type global_pipeline =
+  | Before_merging
+  | Merge_train
+  | Schedule_extended_test
+  | Custom_extended_test
+  | Master
+  | Scheduled_docker_build
+  | Scheduled_test_release
+  | Publish_release_page
+  | Test_publish_release_page
+  | Octez_monitoring
+  (* Release tag pipelines *)
+  | Major_release_tag
+  | Major_release_tag_test
+  | Minor_release_tag
+  | Minor_release_tag_test
+  | Beta_release_tag
+  | Beta_release_tag_test
+  | Non_release_tag
+  | Non_release_tag_test
+  | Packaging_revision
+  | Packaging_revision_test
+  | Octez_latest_release
+  | Octez_latest_release_test
+  (* Debian packaging pipelines *)
+  | Debian_partial
+  | Debian_daily
 
-let get_before_merging_jobs () =
-  (* Add [trigger] as a dependency of all [jobs]. *)
-  (* The actual [trigger] job is defined deep inside [code_verification.ml]
-     (look for [job_start]). CIAO only really cares about the name of the job,
-     so we hackishly redefine it here. *)
-  let job_trigger =
-    Tezos_ci.job ~__POS__ ~stage:Tezos_ci.Stages.start ~name:"trigger" []
-  in
-  convert_jobs
-    ~with_job_trigger:job_trigger
-    ~with_condition:true
-    !before_merging_jobs
+let global_jobs : (global_pipeline, trigger * job) Hashtbl.t =
+  Hashtbl.create 128
 
-let merge_train_jobs = ref []
+let register_jobs pipeline jobs =
+  List.iter (Hashtbl.add global_jobs pipeline) jobs
 
-let get_merge_train_jobs () =
-  convert_jobs ~with_condition:true !merge_train_jobs
+let register_merge_request_jobs jobs =
+  register_jobs Before_merging jobs ;
+  register_jobs Merge_train jobs
 
-let schedule_extended_test_jobs = ref []
+let register_release_jobs jobs =
+  register_jobs Major_release_tag jobs ;
+  register_jobs Beta_release_tag jobs
 
-let get_schedule_extended_test_jobs () =
-  convert_jobs
-    ~interruptible_pipeline:false
-    ~with_condition:false
-    !schedule_extended_test_jobs
+let register_test_release_jobs jobs =
+  register_jobs Major_release_tag_test jobs ;
+  register_jobs Beta_release_tag_test jobs
 
-let custom_extended_test_jobs = ref []
+let get_jobs pipeline =
+  let jobs = Hashtbl.find_all global_jobs pipeline |> List.rev in
+  match pipeline with
+  | Before_merging ->
+      (* Add [trigger] as a dependency of all [jobs]. *)
+      (* The actual [trigger] job is defined deep inside [code_verification.ml]
+           (look for [job_start]). CIAO only really cares about the name of the job,
+           so we hackishly redefine it here. *)
+      let job_trigger =
+        Tezos_ci.job ~__POS__ ~stage:Tezos_ci.Stages.start ~name:"trigger" []
+      in
+      convert_jobs ~with_job_trigger:job_trigger ~with_condition:true jobs
+  | Merge_train -> convert_jobs ~with_condition:true jobs
+  | Schedule_extended_test ->
+      convert_jobs ~interruptible_pipeline:false ~with_condition:false jobs
+  | Master ->
+      convert_jobs ~interruptible_publish:true ~with_condition:false jobs
+  | Packaging_revision_test ->
+      convert_jobs ~interruptible_publish:true ~with_condition:false jobs
+  | Debian_partial ->
+      convert_jobs ~interruptible_publish:true ~with_condition:false jobs
+  | _ -> convert_jobs ~with_condition:false jobs
 
-let get_custom_extended_test_jobs () =
-  convert_jobs ~with_condition:false !custom_extended_test_jobs
+let release_tag_rexes = ref String_set.empty
 
-let master_jobs = ref []
-
-let get_master_jobs () =
-  convert_jobs ~interruptible_publish:true ~with_condition:false !master_jobs
-
-let global_release_jobs = ref []
-
-let get_global_release_jobs () =
-  convert_jobs ~with_condition:false !global_release_jobs
-
-let global_test_release_jobs = ref []
-
-let get_global_test_release_jobs () =
-  convert_jobs ~with_condition:false !global_test_release_jobs
-
-let global_scheduled_test_release_jobs = ref []
-
-let get_global_scheduled_test_release_jobs () =
-  convert_jobs ~with_condition:false !global_scheduled_test_release_jobs
-
-let global_publish_release_page_jobs = ref []
-
-let get_global_publish_release_page_jobs () =
-  convert_jobs ~with_condition:false !global_publish_release_page_jobs
-
-let global_test_publish_release_page_jobs = ref []
-
-let get_global_test_publish_release_page_jobs () =
-  convert_jobs ~with_condition:false !global_test_publish_release_page_jobs
-
-let release_tag_rexes = ref []
-
-let get_release_tag_rexes () = !release_tag_rexes
+let get_release_tag_rexes () = String_set.elements !release_tag_rexes
 
 (* [job_select_tezts] will be initialized further down. *)
 let job_select_tezts = ref None
 
-let number_of_declared_jobs = ref 0
+let declared_jobs = ref String_map.empty
 
-let get_number_of_declared_jobs () = !number_of_declared_jobs
+let get_declared_jobs () = !declared_jobs
 
 (* Data to be written using [output_tezt_job_list]. *)
 type tezt_job_info = {
@@ -929,12 +985,13 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
     | Some component -> component ^ "." ^ name
 
   let job ~__POS__:source_location ~stage ~description ?provider ?arch ?cpu
-      ?storage ~image ?only_if_changed ?(force = false) ?(force_if_label = [])
-      ?(needs = []) ?(needs_legacy = []) ?parallel ?variables ?artifacts ?cache
-      ?(cargo_cache = false) ?sccache ?(dune_cache = false) ?allow_failure
-      ?retry ?timeout ?(image_dependencies = []) ?services name script =
-    incr number_of_declared_jobs ;
+      ?storage ?tag ?image ?only_if_changed ?(force = false)
+      ?(force_if_label = []) ?(needs = []) ?(needs_legacy = []) ?parallel
+      ?variables ?artifacts ?cache ?(cargo_cache = false) ?sccache
+      ?(dune_cache = false) ?(disable_datadog = false) ?allow_failure ?retry
+      ?timeout ?(image_dependencies = []) ?services ?id_tokens name script =
     let name = make_name name in
+    declared_jobs := String_map.add name source_location !declared_jobs ;
     (* Check that no dependency is in an ulterior stage. *)
     ( Fun.flip List.iter needs @@ fun (_, dep) ->
       if compare_stages dep.stage stage > 0 then
@@ -956,6 +1013,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       arch;
       cpu;
       storage;
+      tag;
       image;
       needs;
       needs_legacy;
@@ -976,11 +1034,13 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       cargo_cache;
       sccache;
       dune_cache;
+      disable_datadog;
       allow_failure;
       retry;
       timeout;
       image_dependencies;
       services;
+      id_tokens;
     }
 
   module SH = struct
@@ -1008,15 +1068,17 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
   type tezt_timeout = No_timeout | Minutes of int
 
   let tezt_job ~__POS__:source_location ~pipeline ~description ?provider ?arch
-      ?(cpu = Tezos_ci.Runner.CPU.Tezt) ?storage ?only_if_changed ?(needs = [])
-      ?needs_legacy ?allow_failure ?tezt_exe ?(global_timeout = Minutes 30)
-      ?(test_timeout = Minutes 9) ?(parallel_jobs = 1) ?(parallel_tests = 1)
-      ?retry_jobs ?(retry_tests = 0) ?(test_selection = Tezt_core.TSL_AST.True)
-      ?(before_script = []) variant =
+      ?(cpu = Tezos_ci.Runner.CPU.Tezt) ?storage ?tag ?only_if_changed
+      ?(needs = []) ?needs_legacy ?disable_datadog ?allow_failure ?tezt_exe
+      ?(global_timeout = Minutes 30) ?(test_timeout = Minutes 9)
+      ?(parallel_jobs = 1) ?(parallel_tests = 1) ?retry_jobs ?(retry_tests = 0)
+      ?(test_selection = Tezt_core.TSL_AST.True) ?(before_script = [])
+      ?(select_tezts = true) variant =
     if not (is_a_valid_name variant) then
       failwith @@ sf "Cacio.tezt_job: invalid variant name: %S" variant ;
     let select_tezts =
-      match pipeline with `merge_request -> true | `scheduled -> false
+      select_tezts
+      && match pipeline with `merge_request -> true | `scheduled -> false
     in
     let record_dir =
       let dir =
@@ -1197,6 +1259,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       ?arch
       ~cpu
       ?storage
+      ?tag
       ~image:Tezos_ci.Images.CI.e2etest
       ?only_if_changed
       ~needs
@@ -1216,6 +1279,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
            ]
            ~expire_in:(Duration (Days 7))
            ~when_:Always)
+      ?disable_datadog
       ?allow_failure
       ?retry:
         (match retry_jobs with
@@ -1232,35 +1296,6 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
           cmd_store_list_of_selected_tests;
           wrap_with_exit_code (wrap_with_timeout cmd_run_tests);
         ])
-
-  let register_before_merging_jobs jobs =
-    before_merging_jobs := jobs @ !before_merging_jobs
-
-  let register_merge_train_jobs jobs =
-    merge_train_jobs := jobs @ !merge_train_jobs
-
-  let register_merge_request_jobs jobs =
-    register_before_merging_jobs jobs ;
-    register_merge_train_jobs jobs
-
-  let register_schedule_extended_test_jobs jobs =
-    match Component.name with
-    | Some _ ->
-        failwith
-          "register_schedule_extended_test_jobs can only be used from the \
-           Shared component; regular components should define their own \
-           schedule pipelines with register_scheduled_pipeline"
-    | None -> schedule_extended_test_jobs := jobs @ !schedule_extended_test_jobs
-
-  let register_custom_extended_test_jobs jobs =
-    match Component.name with
-    | Some _ ->
-        failwith
-          "register_custom_extended_test_jobs can only be used from the Shared \
-           component to migrate old custom extended test jobs"
-    | None -> custom_extended_test_jobs := jobs @ !custom_extended_test_jobs
-
-  let register_master_jobs jobs = master_jobs := jobs @ !master_jobs
 
   (* Helper for other functions below, that is not exposed to users of this module.
      It is responsible for:
@@ -1289,37 +1324,17 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
         Gitlab_ci.If.(
           scheduled && var "TZ_SCHEDULE_KIND" == str (make_name name)))
 
-  let register_global_release_jobs jobs =
-    global_release_jobs := jobs @ !global_release_jobs
-
-  let register_global_test_release_jobs jobs =
-    global_test_release_jobs := jobs @ !global_test_release_jobs
-
-  let register_global_scheduled_test_release_jobs jobs =
-    global_scheduled_test_release_jobs :=
-      jobs @ !global_scheduled_test_release_jobs
-
-  let register_global_publish_release_page_jobs jobs =
-    global_publish_release_page_jobs := jobs @ !global_publish_release_page_jobs
-
-  let register_global_test_publish_release_page_jobs jobs =
-    global_test_publish_release_page_jobs :=
-      jobs @ !global_test_publish_release_page_jobs
-
   (* Use this function to get the release tag regular expression,
      as it makes sure that it is registered only once. *)
-  let get_release_tag_rex =
-    let tag = ref None in
-    fun component_name ->
-      match !tag with
-      | Some tag -> tag
-      | None ->
-          let result =
-            "/^" ^ String.lowercase_ascii component_name ^ "-v\\d+\\.\\d+$/"
-          in
-          tag := Some result ;
-          release_tag_rexes := result :: !release_tag_rexes ;
-          result
+  let get_release_tag_rex component_name requested_tag_rex =
+    let result =
+      match requested_tag_rex with
+      | None -> "/^" ^ String.lowercase_ascii component_name ^ "-v\\d+\\.\\d+$/"
+      | Some tag_rex -> tag_rex
+    in
+    if not (String_set.mem result !release_tag_rexes) then
+      release_tag_rexes := String_set.add result !release_tag_rexes ;
+    result
 
   (* Wrap a function with this function to make sure
      the component is an actual component, not [Shared]. *)
@@ -1341,32 +1356,28 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       already_called := true ;
       f x
 
-  let register_dedicated_release_pipeline ?tag_rex =
+  let register_dedicated_release_pipeline ?tag_rex ?(legacy_jobs = []) =
     only_once "register_dedicated_release_pipeline" @@ fun jobs ->
     component_must_not_be_shared "register_dedicated_release_pipeline"
     @@ fun component_name ->
-    let release_tag_rex =
-      Option.value ~default:(get_release_tag_rex component_name) tag_rex
-    in
+    let release_tag_rex = get_release_tag_rex component_name tag_rex in
     register_pipeline
       "release"
       ~description:(sf "Release %s." component_name)
-      ~jobs:(convert_jobs ~with_condition:false jobs)
+      ~jobs:(legacy_jobs @ convert_jobs ~with_condition:false jobs)
       Tezos_ci.Rules.(
         Gitlab_ci.If.(
           on_tezos_namespace && push && has_tag_match release_tag_rex))
 
-  let register_dedicated_test_release_pipeline ?tag_rex =
+  let register_dedicated_test_release_pipeline ?tag_rex ?(legacy_jobs = []) =
     only_once "register_dedicated_test_release_pipeline" @@ fun jobs ->
     component_must_not_be_shared "register_dedicated_release_pipeline"
     @@ fun component_name ->
-    let release_tag_rex =
-      Option.value ~default:(get_release_tag_rex component_name) tag_rex
-    in
+    let release_tag_rex = get_release_tag_rex component_name tag_rex in
     register_pipeline
       "test_release"
       ~description:(sf "Release %s (test)." component_name)
-      ~jobs:(convert_jobs ~with_condition:false jobs)
+      ~jobs:(legacy_jobs @ convert_jobs ~with_condition:false jobs)
       Tezos_ci.Rules.(
         Gitlab_ci.If.(
           not_on_tezos_namespace && push && has_tag_match release_tag_rex))

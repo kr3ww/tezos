@@ -33,10 +33,11 @@ use revm_etherlink::storage::block::BLOCKS_STORED;
 use revm_etherlink::storage::version::{store_evm_version, EVMVersion};
 use tezos_ethereum::block::EthBlock;
 use tezos_evm_logging::{log, Level::*};
-use tezos_evm_runtime::runtime::{evm_node_flag, Runtime};
+use tezos_evm_runtime::runtime::{evm_node_flag, IsEvmNode};
 use tezos_smart_rollup::storage::path::RefPath;
 use tezos_smart_rollup_host::path::{concat, OwnedPath};
 use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_host::storage::StorageV1;
 
 #[derive(Eq, PartialEq)]
 pub enum MigrationStatus {
@@ -55,7 +56,7 @@ const MAINNET_CHAIN_ID: u64 = 42793;
 
 #[allow(dead_code)]
 fn is_etherlink_network(
-    host: &impl Runtime,
+    host: &impl StorageV1,
     expected_chain_id: u64,
 ) -> Result<bool, Error> {
     match read_chain_id(host) {
@@ -76,9 +77,6 @@ pub fn allow_path_not_found(res: Result<(), RuntimeError>) -> Result<(), Runtime
     }
 }
 
-const TMP_NEXT_BLUEPRINT_PATH: RefPath =
-    RefPath::assert_from(b"/__tmp_next_blueprint_path");
-
 mod legacy {
     // This module contains copies of old implementations of some
     // functions. The legacy semantics of these functions is needed in
@@ -97,8 +95,11 @@ mod legacy {
     use tezos_storage::read_h256_be;
     use thiserror::Error;
 
-    pub fn read_next_blueprint_number<Host: Runtime>(
-        host: &Host,
+    pub const TMP_NEXT_BLUEPRINT_PATH: RefPath =
+        RefPath::assert_from(b"/__tmp_next_blueprint_path");
+
+    pub fn read_next_blueprint_number(
+        host: &impl StorageV1,
     ) -> Result<U256, crate::Error> {
         match block_storage::read_current_number(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH)
         {
@@ -150,7 +151,7 @@ mod legacy {
         /// integer.
         pub fn increment_nonce(
             &mut self,
-            host: &mut impl Runtime,
+            host: &mut impl StorageV1,
         ) -> Result<(), AccountStorageError> {
             let mut old_info = self.info(host)?;
 
@@ -165,7 +166,7 @@ mod legacy {
         /// Get the **balance** of an account in Wei held by the account.
         pub fn balance(
             &self,
-            host: &mut impl Runtime,
+            host: &mut impl StorageV1,
         ) -> Result<U256, AccountStorageError> {
             let new_format_account = StorageAccount::from_path(self.path.clone());
             Ok(alloy_to_u256(&new_format_account.info(host)?.balance))
@@ -177,7 +178,7 @@ mod legacy {
         /// ie the account held enough funds, the function returns `Ok(true)`.
         pub fn balance_remove(
             &mut self,
-            host: &mut impl Runtime,
+            host: &mut impl StorageV1,
             amount: U256,
         ) -> Result<bool, AccountStorageError> {
             let mut old_info = self.info(host)?;
@@ -193,7 +194,7 @@ mod legacy {
 
         pub fn set_info_without_code(
             &mut self,
-            host: &mut impl Runtime,
+            host: &mut impl StorageV1,
             info: AccountInfo,
         ) -> Result<(), AccountStorageError> {
             let mut new_format_account = StorageAccount::from_path(self.path.clone());
@@ -204,7 +205,7 @@ mod legacy {
 
         pub fn info(
             &self,
-            host: &mut impl Runtime,
+            host: &mut impl StorageV1,
         ) -> Result<AccountInfo, AccountStorageError> {
             let new_format_account = StorageAccount::from_path(self.path.clone());
             new_format_account
@@ -283,14 +284,14 @@ mod legacy {
     }
 
     pub fn read_current_hash(
-        host: &impl Runtime,
+        host: &impl StorageV1,
         root: &impl Path,
     ) -> anyhow::Result<H256> {
         read_h256_be(host, &current_hash(root)?)
     }
 
     pub fn read_current_etherlink_block(
-        host: &mut impl Runtime,
+        host: &mut impl StorageV1,
     ) -> anyhow::Result<EthBlock> {
         let hash = read_current_hash(host, &ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
         let block_path = path(&ETHERLINK_SAFE_STORAGE_ROOT_PATH, hash)?;
@@ -300,11 +301,14 @@ mod legacy {
     }
 }
 
-fn migrate_to<Host: Runtime>(
+fn migrate_to<Host>(
     host: &mut Host,
     version: StorageVersion,
-) -> anyhow::Result<MigrationStatus> {
-    log!(host, Info, "Migrating to {:?}", version);
+) -> anyhow::Result<MigrationStatus>
+where
+    Host: StorageV1 + IsEvmNode,
+{
+    log!(Info, "Migrating to {:?}", version);
     match version {
         StorageVersion::V11 => anyhow::bail!(Error::UpgradeError(
             UpgradeProcessError::InternalUpgrade("V11 has no predecessor"),
@@ -434,11 +438,11 @@ fn migrate_to<Host: Runtime>(
             let next_blueprint_number = legacy::read_next_blueprint_number(host)?;
             let blueprint_path = blueprint_path(next_blueprint_number)?;
             allow_path_not_found(
-                host.store_move(&blueprint_path, &TMP_NEXT_BLUEPRINT_PATH),
+                host.store_move(&blueprint_path, &legacy::TMP_NEXT_BLUEPRINT_PATH),
             )?;
             clear_all_blueprints(host)?;
             allow_path_not_found(
-                host.store_move(&TMP_NEXT_BLUEPRINT_PATH, &blueprint_path),
+                host.store_move(&legacy::TMP_NEXT_BLUEPRINT_PATH, &blueprint_path),
             )?;
             Ok(MigrationStatus::Done)
         }
@@ -777,6 +781,60 @@ fn migrate_to<Host: Runtime>(
         StorageVersion::V49 => {
             // Starting version 49, the kernel produce blocks for Michelson Runtime
             // when TezosX feature is activated.
+
+            Ok(MigrationStatus::Done)
+        }
+        StorageVersion::V50 => {
+            // Starting version 50, the sequencer upgrade is stored in the world state, and the sequencer key
+            // is also stored in the world state. We move them from their legacy location to the new one.
+            let legacy_sequencer_upgrade =
+                RefPath::assert_from(b"/evm/sequencer_upgrade");
+            let legacy_sequencer_key = RefPath::assert_from(b"/evm/sequencer");
+
+            // Both paths are optional: the sequencer upgrade only exists when a
+            // governance upgrade is pending, and the sequencer key is absent in
+            // proxy mode or after a governance removal.
+            allow_path_not_found(host.store_move(
+                &legacy_sequencer_upgrade,
+                &RefPath::assert_from(b"/evm/world_state/sequencer_upgrade"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &legacy_sequencer_key,
+                &RefPath::assert_from(b"/evm/world_state/sequencer"),
+            ))?;
+
+            Ok(MigrationStatus::Done)
+        }
+        StorageVersion::V51 => {
+            // Phase 1 of the durable storage reorganization: move IPC
+            // paths from root-level locations to /base/ prefix.
+            // Note: tezosx paths (__simulation, tezosx_entrypoints) are
+            // not in production and do not need migration.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/__evm_node"),
+                &RefPath::assert_from(b"/base/__evm_node"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/__delayed_input"),
+                &RefPath::assert_from(b"/base/__delayed_input"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/__backup_kernel"),
+                &RefPath::assert_from(b"/base/__backup_kernel"),
+            ))?;
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/__tmp"),
+                &RefPath::assert_from(b"/base/__tmp"),
+            ))?;
+
+            // Clean up dead migration artifact from V23.
+            allow_path_not_found(host.store_delete(&legacy::TMP_NEXT_BLUEPRINT_PATH))?;
+
+            Ok(MigrationStatus::Done)
+        }
+        StorageVersion::V52 => {
+            // Starting version 52, the EVM node uses the TezosX
+            // envelope format (List [runtime_id, inner_transaction]).
             Ok(MigrationStatus::Done)
         }
     }
@@ -801,7 +859,10 @@ fn migrate_to<Host: Runtime>(
 //     in an inconsistent storage.
 // /!\
 //
-fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> {
+fn migration<Host>(host: &mut Host) -> anyhow::Result<MigrationStatus>
+where
+    Host: StorageV1 + IsEvmNode,
+{
     match read_storage_version(host)?.next() {
         Some(next_version) => {
             let status = migrate_to(host, next_version)?;
@@ -821,9 +882,10 @@ fn migration<Host: Runtime>(host: &mut Host) -> anyhow::Result<MigrationStatus> 
     }
 }
 
-pub fn storage_migration<Host: Runtime>(
-    host: &mut Host,
-) -> Result<MigrationStatus, Error> {
+pub fn storage_migration<Host>(host: &mut Host) -> Result<MigrationStatus, Error>
+where
+    Host: StorageV1 + IsEvmNode,
+{
     let migration_result = migration(host);
     migration_result.map_err(|_| Error::UpgradeError(UpgradeProcessError::Fallback))
 }

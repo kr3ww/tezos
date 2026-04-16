@@ -14,7 +14,6 @@ use tezos_smart_rollup_debug::debug_msg;
 use tezos_smart_rollup_encoding::entrypoint::Entrypoint;
 use tezos_smart_rollup_encoding::michelson::ticket::StringTicket;
 use tezos_smart_rollup_encoding::outbox::{OutboxMessage, OutboxMessageTransaction};
-use tezos_smart_rollup_host::debug::HostDebug;
 use tezos_smart_rollup_host::wasm::WasmHost;
 
 /// Withdrawal to be sent to L1.
@@ -37,7 +36,7 @@ pub struct Withdrawal {
 /// withdrawal message goes into the rollup outbox.
 pub fn process_withdrawals<Host>(host: &mut Host, withdrawals: Vec<Withdrawal>)
 where
-    Host: WasmHost + HostDebug,
+    Host: WasmHost,
 {
     if withdrawals.is_empty() {
         return;
@@ -68,7 +67,7 @@ where
 
     if let Err(_err) = output.bin_write(&mut encoded) {
         #[cfg(feature = "debug")]
-        debug_msg!(host, "Failed to encode outbox message: {}\n", _err);
+        debug_msg!("Failed to encode outbox message: {}\n", _err);
     } else {
         // TODO: need to make sure withdrawals will never hit this limit
         // - part of the 'verify' step
@@ -76,7 +75,7 @@ where
             panic!("Failed to write outbox message {err:?}\n");
         } else {
             #[cfg(feature = "debug")]
-            debug_msg!(host, "Withdrawal executed: {output:?}\n");
+            debug_msg!("Withdrawal executed: {output:?}\n");
         }
     }
 }

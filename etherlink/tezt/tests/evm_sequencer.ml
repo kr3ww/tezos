@@ -50,6 +50,19 @@ end
 open Test_helpers
 open Setup
 
+let get_rollup_kernel_version ~sc_rollup_node =
+  let* kernel_version =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind:"wasm_2_0_0"
+         ~operation:Sc_rollup_rpc.Value
+         ~key:"/evm/kernel_version"
+         ()
+  in
+  match kernel_version with
+  | None -> Test.fail "Kernel version not found in rollup node durable storage"
+  | Some hex -> return (Hex.to_string (`Hex hex))
+
 let check_kernel_version ~evm_node ~equal expected =
   let*@ kernel_version = Rpc.tez_kernelVersion evm_node in
   if equal then
@@ -144,7 +157,7 @@ let register_upgrade_all ~title ~tags ~genesis_timestamp
     kernels
 
 let test_make_l2_kernel_installer_config chain_family =
-  Protocol.register_test
+  Test.register
     ~__FILE__
     ~title:
       (Printf.sprintf
@@ -152,19 +165,16 @@ let test_make_l2_kernel_installer_config chain_family =
           account at the right path with %s family"
          chain_family)
     ~tags:["evm"; "multichain"; "installer"]
-    ~uses_admin_client:true
-    ~uses_client:true
-    ~uses_node:true
-    ~uses:(fun _protocol ->
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
       [
         Constant.octez_evm_node;
-        Constant.octez_smart_rollup_node;
         Constant.WASM.evm_kernel;
         Constant.smart_rollup_installer;
-      ])
-  @@ fun protocol ->
-  let* node, client = setup_l1 protocol in
-
+      ]
+  @@ fun () ->
   (* Random chain id, let's not take one that could have been set by default (1, 42, 1337) *)
   let chain_id_1 = 2988 in
   let chain_id_2 = 4571 in
@@ -196,42 +206,21 @@ let test_make_l2_kernel_installer_config chain_family =
   in
   let*! () =
     Evm_node.make_kernel_installer_config
-    (* No need for a real sequencer governance *)
-      ~sequencer_governance:"KT1"
-      ~l2_chain_ids:[chain_id_1; chain_id_2]
+      (Evm_node.make_kernel_setup (* No need for a real sequencer governance *)
+         ~sequencer_governance:"KT1"
+         ~l2_chain_ids:[chain_id_1; chain_id_2]
+         ())
       ~output:rollup_config
       ()
   in
 
-  (* Setup the rollup (Origination and Start a rollup node) *)
-  let sc_rollup_node =
-    Sc_rollup_node.create
-      ~default_operator:Constant.bootstrap1.public_key_hash
-      Batcher
-      node
-      ~base_dir:(Client.base_dir client)
-      ~kind:"wasm_2_0_0"
-  in
-
-  let preimages_dir = Sc_rollup_node.data_dir sc_rollup_node // "wasm_2_0_0" in
-  let kernel = Constant.WASM.evm_kernel in
+  let preimages_dir = Temp.dir "wasm_2_0_0" in
   let* {output = kernel; _} =
     prepare_installer_kernel_with_multiple_setup_file
       ~output:(Temp.file "kernel.hex")
       ~preimages_dir
       ~configs:[rollup_config; l2_config_1; l2_config_2]
-      (Uses.path kernel)
-  in
-  let* sc_rollup_address =
-    originate_sc_rollup
-      ~keys:[]
-      ~kind:"wasm_2_0_0"
-      ~boot_sector:("file:" ^ kernel)
-      ~parameters_ty:Rollup.evm_type
-      client
-  in
-  let* () =
-    Sc_rollup_node.run sc_rollup_node sc_rollup_address [Log_kernel_debug]
+      (Kernel.path Latest)
   in
 
   (* Setup a sequencer with a private rpc port to verify the durable storage. *)
@@ -240,21 +229,16 @@ let test_make_l2_kernel_installer_config chain_family =
       time_between_blocks = Some Nothing;
       genesis_timestamp = None;
       max_number_of_chunks = None;
-      wallet_dir = Some (Client.base_dir client);
+      wallet_dir = None;
     }
   in
   let sequencer_mode =
-    Evm_node.Sequencer
+    Evm_node.Sandbox
       {
-        rollup_node_endpoint = Sc_rollup_node.endpoint sc_rollup_node;
         sequencer_config;
-        sequencer_keys = [Constant.bootstrap1.alias];
-        max_blueprints_lag = None;
-        max_blueprints_ahead = None;
-        max_blueprints_catchup = None;
-        catchup_cooldown = None;
-        dal_slots = None;
-        sequencer_sunset_sec = None;
+        sequencer_keys = [];
+        funded_addresses = [];
+        network = None;
       }
   in
   let* sequencer =
@@ -326,6 +310,60 @@ let test_make_l2_kernel_installer_config chain_family =
         "Unexpected value decoded at path %s in durable storage"
         chain_ids
 
+(* Guards against the [Kernel.name_of Mainnet] string drifting out of sync
+   with the WASM kernel we actually ship as [Constant.WASM.mainnet_kernel].
+   The name is consumed by the EVM node's [--kernel-compat] flag to pick
+   the right storage-path / feature gates in [kernel_config.ml]; a
+   mismatch is silent at parse time but breaks installer configs the
+   moment a gate keyed on the wrong kernel version is introduced. *)
+let test_mainnet_kernel_name_matches_root_hash () =
+  Test.register
+    ~__FILE__
+    ~title:"Kernel.name_of Mainnet matches mainnet_kernel.wasm root hash"
+    ~tags:["kernel"; "mainnet"; "compat"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:[Constant.WASM.mainnet_kernel; Constant.smart_rollup_installer]
+  @@ fun () ->
+  let name =
+    match Kernel.name_of Mainnet with
+    | Some n -> n
+    | None -> Test.fail "Kernel.name_of Mainnet returned None"
+  in
+  let kernel_enum =
+    match Evm_node_lib_dev.Constants.kernel_from_string name with
+    | Some k -> k
+    | None ->
+        Test.fail
+          "Kernel.name_of Mainnet returned %S, which \
+           Constants.kernel_from_string does not recognize"
+          name
+  in
+  let expected_hash =
+    match
+      Evm_node_lib_dev.Constants.root_hash_from_released_kernel kernel_enum
+    with
+    | Some (`Hex h) -> h
+    | None ->
+        Test.fail
+          "No released root hash known for kernel %S — Kernel.name_of Mainnet \
+           must point to a released kernel"
+          name
+  in
+  let preimages_dir = Temp.dir "wasm_2_0_0" in
+  let* {root_hash; _} =
+    prepare_installer_kernel ~preimages_dir Constant.WASM.mainnet_kernel
+  in
+  Check.((root_hash = expected_hash) string)
+    ~error_msg:
+      (Printf.sprintf
+         "mainnet_kernel.wasm has root hash %%L, but Kernel.name_of Mainnet = \
+          %S points to a kernel whose released root hash is %%R — update \
+          Kernel.name_of in etherlink/tezt/lib/kernel.ml"
+         name) ;
+  unit
+
 (* The test uses a very specific setup, so it doesn't use general  *)
 let test_observer_reset =
   Protocol.register_test
@@ -371,13 +409,13 @@ let test_observer_reset =
   let invalid_config = Temp.file "invalid_config.yaml" in
   let*! () =
     Evm_node.make_kernel_installer_config
-      ~sequencer:valid_sequencer.public_key
+      (Evm_node.make_kernel_setup ~sequencer:valid_sequencer.public_key ())
       ~output:valid_config
       ()
   in
   let*! () =
     Evm_node.make_kernel_installer_config
-      ~sequencer:invalid_sequencer.public_key
+      (Evm_node.make_kernel_setup ~sequencer:invalid_sequencer.public_key ())
       ~output:invalid_config
       ()
   in
@@ -660,9 +698,12 @@ let test_patch_state =
     ~tags:["evm"; "patch"; "state"]
     ~title:"Patch state via command"
     ~time_between_blocks:Nothing
-  @@ fun {sequencer; sc_rollup_node; sc_rollup_address; client; _} _protocol ->
+  @@
+  fun {sequencer; sc_rollup_node; sc_rollup_address; client; kernel; _}
+      _protocol
+    ->
   (* Test patch state for the evm-node. *)
-  let path = Durable_storage_path.sequencer in
+  let path = Durable_storage_path.sequencer kernel in
   let*@! before_patch = Rpc.state_value sequencer path in
   let* () = Evm_node.terminate sequencer in
   let* () = Evm_node.patch_state sequencer ~key:path ~value:"00" in
@@ -935,15 +976,22 @@ let test_snapshots_import_outdated ~desync =
 
 (* A test for the fix introduced in
    https://gitlab.com/tezos/tezos/-/merge_requests/14794. *)
-let test_snapshots_reexport ~desync =
+let test_snapshots_reexport ~desync ?history_mode =
+  let archive = history_mode = Some Evm_node.Archive in
+  let tags =
+    ["evm"; "sequencer"; "snapshots"] |> add_desync_tag desync |> fun tags ->
+    if archive then tags @ ["archive"] else tags
+  in
   register_all
     ~__FILE__
-    ~tags:(["evm"; "sequencer"; "snapshots"] |> add_desync_tag desync)
+    ~tags
     ~title:
       (sf
-         "Import %ssequencer snapshot and re-export"
-         (if desync then "desync " else ""))
+         "Import %s%ssequencer snapshot and re-export"
+         (if desync then "desync " else "")
+         (if archive then "archive " else ""))
     ~time_between_blocks:Nothing
+    ?history_mode
   @@ fun ({sequencer; sc_rollup_node = _; _} as setup) _protocol ->
   let* _snapshot_file_before, snapshot_file, _block_number =
     snapshots_setup ~desync setup
@@ -1565,6 +1613,80 @@ let test_delayed_deposit_is_included =
     ~error_msg:"Expected a bigger balance" ;
   unit
 
+let test_empty_deposit_info_does_not_block_valid_deposits =
+  register_all
+    ~__FILE__
+    ~time_between_blocks:Nothing
+    ~da_fee:arb_da_fee_for_delayed_inbox
+      (* TODO: Remove once the Mainnet kernel has been updated *)
+    ~kernels:[Latest]
+    ~tags:["evm"; "sequencer"; "delayed_inbox"; "deposit"; "empty"]
+    ~title:"Empty deposit info does not block valid deposits"
+    ~use_dal:ci_enabled_dal_registration
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  let endpoint = Evm_node.endpoint sequencer in
+  let amount = Tez.of_int 16 in
+  let depositor = Constant.bootstrap5 in
+  let receiver =
+    Eth_account.
+      {
+        address = "0x1074Fd1EC02cbeaa5A90450505cF3B48D834f3EB";
+        private_key =
+          "0xb7c548b5442f5b28236f0dcd619f65aaaafd952240908adcf9642d8e616587ee";
+      }
+  in
+  let* receiver_balance_prev =
+    Eth_cli.balance ~account:receiver.address ~endpoint ()
+  in
+  (* First, send a deposit with empty deposit info (without baking). *)
+  let* () =
+    Client.transfer
+      ~entrypoint:"deposit"
+      ~arg:(sf "Pair %S 0x" sc_rollup_address)
+      ~amount
+      ~giver:depositor.Account.public_key_hash
+      ~receiver:l1_contracts.bridge
+      ~burn_cap:Tez.one
+      client
+  in
+  (* Then, send a valid deposit. Both will be included in the same L1 block
+     since we have not baked yet. *)
+  let deposit_info =
+    {receiver = EthereumAddr receiver.address; chain_id = None}
+  in
+  let* () =
+    send_deposit_to_delayed_inbox
+      ~amount
+      ~bridge:l1_contracts.bridge
+      ~depositor:
+        (* Use a different depositor to avoid counter collision. *)
+        Constant.bootstrap4
+      ~deposit_info
+      ~sc_rollup_node
+      ~sc_rollup_address
+      client
+  in
+  (* Wait for the valid deposit to be picked up and included. *)
+  let* () =
+    wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
+  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  let* receiver_balance_next =
+    Eth_cli.balance ~account:receiver.address ~endpoint ()
+  in
+  Check.((receiver_balance_next > receiver_balance_prev) Wei.typ)
+    ~error_msg:
+      "Expected a bigger balance after the valid deposit, the empty deposit \
+       info should not have blocked it" ;
+  unit
+
 let encode_data json codec =
   let* hex_string = Codec.encode ~name:codec json in
   let hex = `Hex (Durable_storage_path.no_0x hex_string) in
@@ -1812,7 +1934,7 @@ let test_delayed_transaction_peeked =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:kernel
+      ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp:"0"
   in
   (* Produce a block. The sequencer will include the deposit, but won't upgrade.
@@ -1947,7 +2069,7 @@ let call_fa_fast_withdraw ?expect_failure ?timestamp ~sender ~sequencer
 let test_fa_withdrawal_is_included =
   register_all
     ~__FILE__
-    ~da_fee:Wei.one
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
     ~tags:
       [
         "evm";
@@ -2066,14 +2188,11 @@ let test_fa_withdrawal_is_included =
       ~withdrawal_level
       ~commitment_period:5
       ~challenge_window:5
-      ~evm_node:sequencer
       ~sc_rollup_node
       ~sc_rollup_address
       ~client
       ()
   in
-
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
 
   (* Check ticket balance for the zero account on L1 *)
   let* l1_balance =
@@ -2094,7 +2213,7 @@ let test_fa_withdrawal_is_included =
 let test_fa_reentrant_deposit_reverts =
   register_all
     ~__FILE__
-    ~da_fee:Wei.one
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
     ~tags:
       [
         "evm";
@@ -2806,7 +2925,7 @@ let test_get_block_by_number_block_param =
   let observer_offset = 3l in
   let* () =
     repeat Int32.(to_int observer_offset) @@ fun () ->
-    next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client
+    next_evm_level ~evm_node:sequencer
   in
   let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
   let* _ =
@@ -2848,10 +2967,7 @@ let test_get_block_by_number_block_param =
       sc_rollup_node
   in
   let* () = Evm_node.run observer_partial_history in
-  let* () =
-    repeat 2 @@ fun () ->
-    next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client
-  in
+  let* () = repeat 2 @@ fun () -> next_evm_level ~evm_node:sequencer in
 
   let*@ earliest_block_sequencer =
     Rpc.get_block_by_number ~block:"earliest" sequencer
@@ -3081,7 +3197,7 @@ let test_sequencer_is_reimbursed =
   let sequencer_pool_address = "0xb7a97043983f24991398e5a82f63f4c58a417185" in
   register_all
     ~__FILE__
-    ~da_fee:Wei.one
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
     ~time_between_blocks:(Time_between_blocks tbb)
     ~sequencer_pool_address
     ~tags:["evm"; "sequencer"; "transaction"; "reimbursed"]
@@ -3177,7 +3293,7 @@ let test_self_upgrade_kernel =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:kernel
+      ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp
   in
 
@@ -3267,7 +3383,7 @@ let test_empty_block_on_upgrade =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:kernel
+      ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp:"2077-01-01T00:00:00Z"
   in
 
@@ -3478,6 +3594,7 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
   in
 
   let _, to_use = Kernel.to_uses_and_tags to_ in
+  let pending_upgrade = Evm_node.wait_for_pending_upgrade sequencer in
   let* _root_hash =
     upgrade
       ~sc_rollup_node
@@ -3496,6 +3613,7 @@ let test_legacy_deposits_dispatched_after_kernel_upgrade =
         let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
         unit)
   in
+  let* _ = pending_upgrade in
 
   (* Produce a block where the upgrade would happen *)
   let*@ _ = produce_block ~timestamp:"2020-01-01T00:00:10Z" sequencer in
@@ -4571,7 +4689,7 @@ let test_upgrade_injected_before_flush_level =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:kernel
+      ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp
   in
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
@@ -4717,7 +4835,7 @@ let test_upgrade_activated_after_flush_level =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:kernel
+      ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp
   in
   (* Produces 2 valid blocks and wait until they are synchronized. *)
@@ -4884,7 +5002,7 @@ let test_upgrade_injected_after_flush_level =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:kernel
+      ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp
   in
   let* _ =
@@ -5031,7 +5149,7 @@ let test_flushed_blueprint_reorg_upgrade =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:kernel
+      ~upgrade_to:(Kernel.to_uses kernel)
       ~activation_timestamp
   in
 
@@ -5105,6 +5223,7 @@ let test_flushed_blueprint_reorg_upgrade =
 let test_delayed_transfer_timeout =
   register_all
     ~__FILE__
+    ~time_between_blocks:Nothing
     ~delayed_inbox_timeout:3
     ~delayed_inbox_min_levels:1
     ~da_fee:arb_da_fee_for_delayed_inbox
@@ -5119,17 +5238,13 @@ let test_delayed_transfer_timeout =
         sc_rollup_address;
         sc_rollup_node;
         sequencer;
-        proxy;
         _;
       }
       _protocol
     ->
-  (* Kill the sequencer *)
-  let* () = Evm_node.terminate sequencer in
-  let endpoint = Evm_node.endpoint proxy in
+  let endpoint = Evm_node.endpoint sequencer in
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0).address in
-  let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
   let* sender_balance_prev = Eth_cli.balance ~account:sender ~endpoint () in
   let* receiver_balance_prev = Eth_cli.balance ~account:receiver ~endpoint () in
@@ -5148,18 +5263,15 @@ let test_delayed_transfer_timeout =
   in
   let* _hash =
     send_raw_transaction_to_delayed_inbox
+      ~wait_for_next_level:false
       ~sc_rollup_node
       ~client
       ~l1_contracts
       ~sc_rollup_address
       raw_transfer
   in
-  (* Bake a few blocks, should be enough for the tx to time out and be
-     forced *)
-  let* _ =
-    repeat 5 (fun () ->
-        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-        unit)
+  let* () =
+    bake_until_blueprint_forced ~sc_rollup_node ~evm_node:sequencer ~client ()
   in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint () in
   let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint () in
@@ -5184,15 +5296,7 @@ let test_forced_blueprint_takes_pred_timestamp =
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Forced blueprint can take predecessor timestamp"
   @@
-  fun {
-        client;
-        l1_contracts;
-        sc_rollup_address;
-        sc_rollup_node;
-        sequencer;
-        proxy;
-        _;
-      }
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
       _protocol
     ->
   (* The head timestamp will be high enough that we don't use the L1 timestamp
@@ -5219,18 +5323,21 @@ let test_forced_blueprint_takes_pred_timestamp =
       ~sc_rollup_address
       raw_transfer
   in
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-
-  let*@ proxy_head = Rpc.get_block_by_number ~block:"latest" proxy in
+  let* () =
+    bake_until_blueprint_forced ~sc_rollup_node ~evm_node:sequencer ~client ()
+  in
+  (* The sequencer has applied the force blueprint, it's latest is the
+     forced blueprint *)
+  let*@ sequencer_head = Rpc.get_block_by_number ~block:"latest" sequencer in
   Check.(
-    (Tezos_base.Time.Protocol.to_notation proxy_head.timestamp
+    (Tezos_base.Time.Protocol.to_notation sequencer_head.timestamp
     = "2020-01-01T00:04:00Z")
       string)
     ~error_msg:
       "The forced blueprint should have the same timestamp as its predecessor" ;
   let* l1_timestamp = l1_timestamp client in
   Check.(
-    (Tezos_base.Time.Protocol.to_seconds proxy_head.timestamp
+    (Tezos_base.Time.Protocol.to_seconds sequencer_head.timestamp
     > Tezos_base.Time.Protocol.to_seconds l1_timestamp)
       int64)
     ~error_msg:"The proxy should have taken a timestamp greater than L1 one" ;
@@ -5247,15 +5354,7 @@ let test_forced_blueprint_takes_l1_timestamp =
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "timeout"]
     ~title:"Forced blueprint can take l1 timestamp"
   @@
-  fun {
-        client;
-        l1_contracts;
-        sc_rollup_address;
-        sc_rollup_node;
-        sequencer;
-        proxy;
-        _;
-      }
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
       _protocol
     ->
   let*@ (_ : int) = produce_block ~timestamp:"2020-01-01T00:00:00Z" sequencer in
@@ -5281,12 +5380,14 @@ let test_forced_blueprint_takes_l1_timestamp =
       raw_transfer
   in
   let* l1_timestamp = l1_timestamp client in
-  let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
+  let* () =
+    bake_until_blueprint_forced ~sc_rollup_node ~evm_node:sequencer ~client ()
+  in
 
-  let*@ proxy_head = Rpc.get_block_by_number ~block:"latest" proxy in
+  let*@ sequencer_head = Rpc.get_block_by_number ~block:"latest" sequencer in
   (* The forced block will have a timestamp of l1_timestamp. *)
   Check.(
-    (Tezos_base.Time.Protocol.to_notation proxy_head.timestamp
+    (Tezos_base.Time.Protocol.to_notation sequencer_head.timestamp
     = Tezos_base.Time.Protocol.to_notation l1_timestamp)
       string)
     ~error_msg:
@@ -5296,6 +5397,7 @@ let test_forced_blueprint_takes_l1_timestamp =
 let test_delayed_transfer_timeout_fails_l1_levels =
   register_all
     ~__FILE__
+    ~time_between_blocks:Nothing
     ~delayed_inbox_timeout:3
     ~delayed_inbox_min_levels:20
     ~da_fee:arb_da_fee_for_delayed_inbox
@@ -5310,17 +5412,13 @@ let test_delayed_transfer_timeout_fails_l1_levels =
         sc_rollup_address;
         sc_rollup_node;
         sequencer;
-        proxy;
         _;
       }
       _protocol
     ->
-  (* Kill the sequencer *)
-  let* () = Evm_node.terminate sequencer in
-  let endpoint = Evm_node.endpoint proxy in
+  let endpoint = Evm_node.endpoint sequencer in
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0).address in
-  let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
   let* sender_balance_prev = Eth_cli.balance ~account:sender ~endpoint () in
   let* receiver_balance_prev = Eth_cli.balance ~account:receiver ~endpoint () in
@@ -5362,10 +5460,8 @@ let test_delayed_transfer_timeout_fails_l1_levels =
   Check.((receiver_balance_prev = receiver_balance_next) Wei.typ)
     ~error_msg:"Receiver balance should be the same (prev %L = next %R)" ;
   (* Wait until it's forced *)
-  let* _ =
-    repeat 15 (fun () ->
-        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-        unit)
+  let* () =
+    bake_until_blueprint_forced ~sc_rollup_node ~evm_node:sequencer ~client ()
   in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint () in
   let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint () in
@@ -5390,36 +5486,16 @@ let test_force_kernel_upgrade_too_early =
   @@
   fun _from
       to_
-      {
-        sc_rollup_node;
-        l1_contracts;
-        sc_rollup_address;
-        client;
-        sequencer;
-        l2_chains;
-        enable_multichain;
-        _;
-      }
+      {sc_rollup_node; l1_contracts; sc_rollup_address; client; sequencer; _}
       _protocol
     ->
   (* Wait for the sequencer to publish its genesis block. *)
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
-  let patch_config =
-    Evm_node.patch_config_with_experimental_feature
-      ?l2_chains:(if enable_multichain then Some l2_chains else None)
-      ()
-  in
-  let* proxy =
-    Evm_node.init
-      ~patch_config
-      ~mode:(Proxy (Sc_rollup_node.endpoint sc_rollup_node))
-      ()
-  in
 
   (* Assert the kernel version is the same at start up. *)
   let*@ sequencer_kernelVersion = Rpc.tez_kernelVersion sequencer in
-  let*@ proxy_kernelVersion = Rpc.tez_kernelVersion proxy in
-  Check.((sequencer_kernelVersion = proxy_kernelVersion) string)
+  let* rollup_kernelVersion = get_rollup_kernel_version ~sc_rollup_node in
+  Check.((sequencer_kernelVersion = rollup_kernelVersion) string)
     ~error_msg:"Kernel versions should be the same at start up" ;
 
   (* Activation timestamp is 1 day after the genesis. Therefore, it cannot
@@ -5443,8 +5519,8 @@ let test_force_kernel_upgrade_too_early =
 
   (* Assert the kernel version are still the same. *)
   let*@ sequencer_kernelVersion = Rpc.tez_kernelVersion sequencer in
-  let*@ new_proxy_kernelVersion = Rpc.tez_kernelVersion proxy in
-  Check.((sequencer_kernelVersion = new_proxy_kernelVersion) string)
+  let* new_rollup_kernelVersion = get_rollup_kernel_version ~sc_rollup_node in
+  Check.((sequencer_kernelVersion = new_rollup_kernelVersion) string)
     ~error_msg:"The force kernel upgrade should have failed" ;
   unit
 
@@ -5463,36 +5539,15 @@ let test_force_kernel_upgrade =
     ~title:"Force kernel upgrade"
     ~additional_uses:[Constant.WASM.debug_kernel]
   @@
-  fun {
-        sc_rollup_node;
-        l1_contracts;
-        sc_rollup_address;
-        client;
-        sequencer;
-        l2_chains;
-        enable_multichain;
-        _;
-      }
+  fun {sc_rollup_node; l1_contracts; sc_rollup_address; client; sequencer; _}
       _protocol
     ->
   (* Wait for the sequencer to publish its genesis block. *)
   let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
-  let patch_config =
-    Evm_node.patch_config_with_experimental_feature
-      ?l2_chains:(if enable_multichain then Some l2_chains else None)
-      ()
-  in
-  let* proxy =
-    Evm_node.init
-      ~patch_config
-      ~mode:(Proxy (Sc_rollup_node.endpoint sc_rollup_node))
-      ()
-  in
-
   (* Assert the kernel version is the same at start up. *)
   let*@ sequencer_kernelVersion = Rpc.tez_kernelVersion sequencer in
-  let*@ proxy_kernelVersion = Rpc.tez_kernelVersion proxy in
-  Check.((sequencer_kernelVersion = proxy_kernelVersion) string)
+  let* rollup_kernelVersion = get_rollup_kernel_version ~sc_rollup_node in
+  Check.((sequencer_kernelVersion = rollup_kernelVersion) string)
     ~error_msg:"Kernel versions should be the same at start up" ;
 
   (* Activation timestamp is 1 day before the genesis. Therefore, it can
@@ -5520,8 +5575,8 @@ let test_force_kernel_upgrade =
   (* Assert the kernel version is the same, it proves the upgrade did not
       happen. *)
   let*@ sequencer_kernelVersion = Rpc.tez_kernelVersion sequencer in
-  let*@ proxy_kernelVersion = Rpc.tez_kernelVersion proxy in
-  Check.((sequencer_kernelVersion = proxy_kernelVersion) string)
+  let* rollup_kernelVersion = get_rollup_kernel_version ~sc_rollup_node in
+  Check.((sequencer_kernelVersion = rollup_kernelVersion) string)
     ~error_msg:"Kernel versions should be the same even after the message" ;
 
   (* Now we force the kernel upgrade via an external message. They will
@@ -5559,12 +5614,15 @@ let test_external_transaction_to_delayed_inbox_fails =
     ~eth_bootstrap_accounts:Eth_account.lots_of_address
     ~tags:["evm"; "sequencer"; "delayed_inbox"; "external"]
     ~title:"Sending an external transaction to the delayed inbox fails"
-  @@ fun {client; sequencer; proxy; sc_rollup_node; _} _protocol ->
-  let* () = Evm_node.wait_for_blueprint_injected ~timeout:5. sequencer 0 in
-  (* Bake a couple more levels for the blueprint to be final *)
-  let* () = bake_until_sync ~sc_rollup_node ~client ~sequencer () in
-  let raw_tx, _ = read_tx_from_file () |> List.hd in
-  let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx proxy in
+  @@ fun {client; sequencer; sc_rollup_node; sc_rollup_address; _} _protocol ->
+  let raw_tx, tx_hash = read_tx_from_file () |> List.hd in
+  let* _ =
+    Sc_rollup_node.RPC.call sc_rollup_node
+    @@ Sc_rollup_rpc.post_local_batcher_injection
+       (* See Message_format.frame_message for the used encoding *)
+         ~messages:["\000" ^ sc_rollup_address ^ "\000" ^ tx_hash ^ raw_tx]
+         ()
+  in
   (* Bake enough levels to make sure the transaction would be processed
      if added *)
   let* () =
@@ -5574,8 +5632,6 @@ let test_external_transaction_to_delayed_inbox_fails =
         unit)
   in
   (* Response should be none *)
-  let*@ response = Rpc.get_transaction_receipt ~tx_hash proxy in
-  assert (Option.is_none response) ;
   let*@ response = Rpc.get_transaction_receipt ~tx_hash sequencer in
   assert (Option.is_none response) ;
   unit
@@ -5591,6 +5647,7 @@ let test_delayed_inbox_flushing =
   *)
   register_all
     ~__FILE__
+    ~time_between_blocks:Nothing
     ~delayed_inbox_timeout:1
     ~delayed_inbox_min_levels:20
     ~da_fee:arb_da_fee_for_delayed_inbox
@@ -5604,17 +5661,13 @@ let test_delayed_inbox_flushing =
         sc_rollup_address;
         sc_rollup_node;
         sequencer;
-        proxy;
         _;
       }
       _protocol
     ->
-  (* Kill the sequencer *)
-  let* () = Evm_node.terminate sequencer in
-  let endpoint = Evm_node.endpoint proxy in
+  let endpoint = Evm_node.endpoint sequencer in
   let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
   let sender = Eth_account.bootstrap_accounts.(0).address in
-  let _ = Rpc.block_number proxy in
   let receiver = Eth_account.bootstrap_accounts.(1).address in
   let* sender_balance_prev = Eth_cli.balance ~account:sender ~endpoint () in
   let* receiver_balance_prev = Eth_cli.balance ~account:receiver ~endpoint () in
@@ -5669,10 +5722,8 @@ let test_delayed_inbox_flushing =
   in
   (* Bake a few more blocks to make sure the first tx times out, but not
      the second one. However, the latter should also be included. *)
-  let* _ =
-    repeat 10 (fun () ->
-        let* _ = Rollup.next_rollup_node_level ~sc_rollup_node ~client in
-        unit)
+  let* () =
+    bake_until_blueprint_forced ~sc_rollup_node ~evm_node:sequencer ~client ()
   in
   let* sender_balance_next = Eth_cli.balance ~account:sender ~endpoint () in
   let* receiver_balance_next = Eth_cli.balance ~account:receiver ~endpoint () in
@@ -5878,9 +5929,9 @@ let test_sequencer_sunset =
     must upgrade as well, even the one that is not connected to a
     rollup node. *)
 let test_sequencer_upgrade =
-  let check_sequencer ~evm_node ~expected_sequencer =
+  let check_sequencer ~evm_node ~expected_sequencer kernel =
     let*@! current_sequencer =
-      Rpc.state_value evm_node Durable_storage_path.sequencer
+      Rpc.state_value evm_node (Durable_storage_path.sequencer kernel)
     in
     Check.(
       (Hex.to_string (`Hex current_sequencer) = expected_sequencer)
@@ -5919,6 +5970,7 @@ let test_sequencer_upgrade =
         client;
         sequencer;
         observer;
+        kernel;
         _;
       }
       _protocol
@@ -5957,11 +6009,13 @@ let test_sequencer_upgrade =
     check_sequencer
       ~evm_node:sequencer
       ~expected_sequencer:sequencer_key.public_key
+      kernel
   in
   let* () =
     check_sequencer
       ~evm_node:observer
       ~expected_sequencer:sequencer_key.public_key
+      kernel
   in
 
   Log.info "Sending the sequencer upgrade to the L1 contract" ;
@@ -6030,7 +6084,7 @@ let test_sequencer_upgrade =
       @@ Sc_rollup_rpc.get_global_block_durable_state_value
            ~pvm_kind:"wasm_2_0_0"
            ~operation:Sc_rollup_rpc.Value
-           ~key:Durable_storage_path.sequencer
+           ~key:(Durable_storage_path.sequencer kernel)
            ()
     in
     let current_sequencer_in_rollup =
@@ -6058,11 +6112,13 @@ let test_sequencer_upgrade =
     check_sequencer
       ~evm_node:sequencer
       ~expected_sequencer:sequencer_key.public_key
+      kernel
   in
   let* () =
     check_sequencer
       ~evm_node:observer
       ~expected_sequencer:sequencer_key.public_key
+      kernel
   in
 
   Log.info
@@ -6284,6 +6340,7 @@ let test_duplicate_sequencer_upgrade =
         client;
         sequencer;
         observer;
+        kernel;
         _;
       }
       _protocol
@@ -6318,7 +6375,7 @@ let test_duplicate_sequencer_upgrade =
       @@ Sc_rollup_rpc.get_global_block_durable_state_value
            ~pvm_kind:"wasm_2_0_0"
            ~operation:Sc_rollup_rpc.Value
-           ~key:Durable_storage_path.sequencer
+           ~key:(Durable_storage_path.sequencer kernel)
            ()
     in
     let current_sequencer_in_rollup =
@@ -6667,7 +6724,6 @@ let test_outbox_size_limit_resilience ~slow =
         sc_rollup_address;
         sc_rollup_node;
         sequencer;
-        proxy;
         evm_version;
         _;
       }
@@ -6794,7 +6850,6 @@ let test_outbox_size_limit_resilience ~slow =
         ~withdrawal_level
         ~commitment_period
         ~challenge_window
-        ~evm_node:proxy
         ~sc_rollup_node
         ~sc_rollup_address
         ~client
@@ -6813,7 +6868,6 @@ let test_outbox_size_limit_resilience ~slow =
         ~withdrawal_level:(actual_withdrawal_level + 1)
         ~commitment_period
         ~challenge_window
-        ~evm_node:proxy
         ~sc_rollup_node
         ~sc_rollup_address
         ~client
@@ -6924,13 +6978,13 @@ let test_blueprint_is_limited_in_size =
       (* IC set to false because transaction dropping mechanism from IC workflow invalidates it:
       Remaining transactions are not included in the last block *)
     ~instant_confirmations:false
-  @@ fun {sc_rollup_node; client; sequencer; _} _protocol ->
+  @@ fun {sequencer; _} _protocol ->
   let txs = read_tx_from_file () |> List.map (fun (tx, _hash) -> tx) in
   let* requests, hashes = batch_n_transactions ~evm_node:sequencer txs in
   (* Each transaction is about 114 bytes, hence 100 * 114 = 11400 bytes, which
      will fit in two blueprints of two chunks each. *)
-  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
-  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+  let* () = next_evm_level ~evm_node:sequencer in
+  let* () = next_evm_level ~evm_node:sequencer in
   let first_hash = List.hd hashes in
   let* level_of_first_transaction =
     let*@ receipt = Rpc.get_transaction_receipt ~tx_hash:first_hash sequencer in
@@ -6956,7 +7010,7 @@ let test_blueprint_is_limited_in_size =
         List.length hashes
   in
 
-  let* () = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+  let* () = next_evm_level ~evm_node:sequencer in
   (* It's not clear the first transaction of the batch is applied in the first
      blueprint or the second, as it depends how the tx_pool sorts the
      transactions (by caller address). We need to check that either the previous
@@ -7046,9 +7100,9 @@ let test_blueprint_limit_with_delayed_inbox =
   in
   (* Due to the overapproximation of 4096 bytes per delayed transactions, there
      should be only a single delayed transaction per blueprints with 2 chunks. *)
-  let* _ = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
-  let* _ = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
-  let* _ = next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client in
+  let* _ = next_evm_level ~evm_node:sequencer in
+  let* _ = next_evm_level ~evm_node:sequencer in
+  let* _ = next_evm_level ~evm_node:sequencer in
   (* Checks the delayed transactions and at least the first transaction from the
      batch have been applied *)
   let* block_numbers =
@@ -7095,18 +7149,14 @@ let test_reset =
   let reset_level = 5 in
   let after_reset_level = 5 in
   Log.info "Producing %d level then syncing" reset_level ;
-  let* () =
-    repeat reset_level (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
-  in
+  let* () = repeat reset_level (fun () -> next_evm_level ~evm_node:sequencer) in
   let* () = bake_until_sync ~sequencer ~sc_rollup_node ~client () in
   Log.info
     "Stopping the rollup node, then produce %d more blocks "
     (reset_level + after_reset_level) ;
   let* () = Sc_rollup_node.terminate sc_rollup_node in
   let* () =
-    repeat after_reset_level (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+    repeat after_reset_level (fun () -> next_evm_level ~evm_node:sequencer)
   in
   let*@ sequencer_level = Rpc.block_number sequencer in
   Check.(
@@ -7169,8 +7219,7 @@ let test_reset =
       "The sequencer (currently at level %L) and observer (currently at level \
        %R) should be at the same level after both being reset." ;
   let* () =
-    repeat after_reset_level (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
+    repeat after_reset_level (fun () -> next_evm_level ~evm_node:sequencer)
   in
   let* () = bake_until_sync ~sequencer ~sc_rollup_node ~client () in
   (* Check sequencer is at the expected level *)
@@ -7194,8 +7243,8 @@ let test_preimages_endpoint =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "preimages_endpoint"]
     ~title:"Sequencer use remote server to get preimages"
-    ~kernels:[Latest]
-    ~additional_uses:[Constant.WASM.mainnet_kernel]
+    ~kernels:[Mainnet]
+    ~additional_uses:[Constant.WASM.evm_kernel]
     ~genesis_timestamp
   @@
   fun {
@@ -7285,7 +7334,7 @@ let test_preimages_endpoint =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:Constant.WASM.mainnet_kernel
+      ~upgrade_to:Constant.WASM.evm_kernel
       ~activation_timestamp
   in
   let* _ =
@@ -7351,8 +7400,8 @@ let test_preimages_endpoint_retry =
     ~time_between_blocks:Nothing
     ~tags:["evm"; "sequencer"; "preimages_endpoint"; "retry"; Tag.slow]
     ~title:"Sequencer use remote server to get preimages with retries"
-    ~kernels:[Latest]
-    ~additional_uses:[Constant.WASM.mainnet_kernel]
+    ~kernels:[Mainnet]
+    ~additional_uses:[Constant.WASM.evm_kernel]
     ~genesis_timestamp
     ~use_multichain:
       (* TODO #7843: Adapt this test to multichain context *)
@@ -7414,7 +7463,7 @@ let test_preimages_endpoint_retry =
       ~admin:Constant.bootstrap2.public_key_hash
       ~admin_contract:l1_contracts.admin
       ~client
-      ~upgrade_to:Constant.WASM.mainnet_kernel
+      ~upgrade_to:Constant.WASM.evm_kernel
       ~activation_timestamp
   in
   let* () = finalizeL1 () in
@@ -7510,10 +7559,7 @@ let test_replay_rpc =
     Rpc.get_transaction_by_hash ~transaction_hash sequencer
   in
   (* Block few levels to ensure we are replaying on an old block. *)
-  let* () =
-    repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
-  in
+  let* () = repeat 2 (fun () -> next_evm_level ~evm_node:sequencer) in
   let* () = bake_until_sync ~sequencer ~sc_rollup_node ~client () in
   let blockNumber =
     match blockNumber with
@@ -9032,6 +9078,21 @@ let test_fast_withdrawal_feature_flag =
          Durable_storage_path.enable_fast_withdrawal) ;
   unit
 
+let test_evm_node_flag =
+  register_all
+    ~__FILE__
+    ~tags:["evm_node"; "flag"]
+    ~title:"EVM node flag is set in durable storage"
+    ~use_dal:Register_without_feature
+    ~use_multichain:Register_without_feature
+  @@ fun {sequencer; kernel; _} _protocol ->
+  let key = Durable_storage_path.evm_node_flag kernel in
+  let*@ flag = Rpc.state_value sequencer key in
+  Check.is_true
+    (Option.is_some flag)
+    ~error_msg:(sf "Expected evm_node flag to be set at %s" key) ;
+  unit
+
 let fast_withdrawal ?(expect_failure = false) ~sender ~endpoint ~amount_wei
     ~produce_block ~receiver ~fast_withdrawal_contract_address () =
   let* () =
@@ -9334,7 +9395,6 @@ let test_deposit_and_fast_withdraw =
         sc_rollup_address;
         client;
         l1_contracts;
-        proxy;
         sc_rollup_node;
         kernel;
         _;
@@ -9474,7 +9534,6 @@ let test_deposit_and_fast_withdraw =
       ~withdrawal_level
       ~commitment_period
       ~challenge_window
-      ~evm_node:proxy
       ~sc_rollup_node
       ~sc_rollup_address
       ~client
@@ -9521,7 +9580,6 @@ let test_deposit_and_fa_fast_withdraw =
         sc_rollup_address;
         client;
         l1_contracts;
-        proxy;
         sc_rollup_node;
         kernel;
         _;
@@ -9684,7 +9742,6 @@ let test_deposit_and_fa_fast_withdraw =
       ~withdrawal_level
       ~commitment_period
       ~challenge_window
-      ~evm_node:proxy
       ~sc_rollup_node
       ~sc_rollup_address
       ~client
@@ -9717,7 +9774,7 @@ let test_trace_call =
     ~tags:["evm"; "rpc"; "trace"; "call"]
     ~title:"Sequencer can run debug_traceCall and return a valid log"
     ~da_fee:Wei.zero
-  @@ fun {sc_rollup_node; sequencer; client; evm_version; _} _protocol ->
+  @@ fun {sequencer; evm_version; _} _protocol ->
   (* Start a RPC node as well, since we will want to check it returns the
      same result as the sequencer *)
   let* rpc_node = run_new_rpc_endpoint sequencer in
@@ -9744,10 +9801,7 @@ let test_trace_call =
          ~bin:simple_storage_resolved.bin)
       sequencer
   in
-  let* () =
-    repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
-  in
+  let* () = repeat 2 (fun () -> next_evm_level ~evm_node:sequencer) in
 
   let value_in_storage = 10 in
   let* _ =
@@ -9760,10 +9814,7 @@ let test_trace_call =
          ~method_call:(Format.sprintf "set(%d)" value_in_storage))
       sequencer
   in
-  let* () =
-    repeat 2 (fun () ->
-        next_evm_level ~evm_node:sequencer ~sc_rollup_node ~client)
-  in
+  let* () = repeat 2 (fun () -> next_evm_level ~evm_node:sequencer) in
 
   let* abi_string =
     Eth_cli.encode_method
@@ -9839,9 +9890,7 @@ let test_patch_kernel =
       Constant.WASM.mainnet_commit
   in
   let* () = Evm_node.terminate sequencer in
-  let* () =
-    Evm_node.patch_kernel sequencer Uses.(path Constant.WASM.mainnet_kernel)
-  in
+  let* () = Evm_node.patch_kernel sequencer (Kernel.path Mainnet) in
   let* () = Evm_node.run sequencer in
   (* Produce a block so that the migration code is executed *)
   let* _ = produce_block sequencer in
@@ -10605,7 +10654,8 @@ let test_da_fees_after_execution =
       sequencer
   in
 
-  let* res =
+  let wait_for = Evm_node.wait_for_tx_queue_add_transaction sequencer in
+  let res =
     Lwt.catch
       (fun () ->
         Eth_cli.transaction_send
@@ -10617,8 +10667,158 @@ let test_da_fees_after_execution =
       (fun _exn -> Lwt.return "")
   in
 
+  let* _ = wait_for in
+  let*@ _ = produce_block sequencer in
+
+  let* res in
+
   Check.((res = "") string) ~error_msg:"The transaction should have failed" ;
 
+  unit
+
+(* Regression test for the DA fee reservation vulnerability (F62).
+   The attacker delegates their EOA to a drain contract via EIP-7702,
+   then sends a tx (value=0) calling drain() on their own address,
+   transferring their entire balance to a receiver during execution.
+   Without the fix, the DA fee reserve stays in the balance during
+   execution, the drain succeeds completely, and the post-execution
+   fee settlement fails — reverting the entire block at zero cost.
+   With the fix, the DA fee is deducted before execution, so the
+   drain can only take what remains after the DA fee. *)
+let test_da_fee_drain_via_eip7702 =
+  register_all
+    ~__FILE__
+    ~time_between_blocks:Nothing
+    ~tags:["evm"; "da_fees"; "eip7702"]
+    ~da_fee:(Wei.of_string "4_000_000_000_000")
+    ~title:"DA fee reservation cannot be drained via EIP-7702"
+    ~kernels:[Kernel.Latest]
+  @@ fun {sequencer; evm_version; _} _protocol ->
+  let endpoint = Evm_node.endpoint sequencer in
+  let whale = Eth_account.bootstrap_accounts.(0) in
+  let attacker =
+    Eth_account.
+      {
+        address = "0xA257edC8ad1D8f8f463aC0D947cc381000b3c863";
+        private_key =
+          "0xb80e5dd2ba9281e482589973600609bb0f10f6a075e6c733e4472d4dd2df238a";
+      }
+  in
+  let receiver = "0x1074Fd1EC02cbeaa5A90450505cF3B48D834f3EB" in
+  (* Step 1: Fund the attacker with 1 ETH. *)
+  let* _ =
+    send_transaction_to_sequencer
+      (Eth_cli.transaction_send
+         ~source_private_key:whale.private_key
+         ~to_public_key:attacker.address
+         ~value:(Wei.of_eth_int 1)
+         ~endpoint)
+      sequencer
+  in
+  (* Deploy the drain contract. *)
+  let* drain = Solidity_contracts.drain_balance evm_version in
+  let* () = Eth_cli.add_abi ~label:drain.label ~abi:drain.abi () in
+  let* drain_contract, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:whale.private_key
+         ~endpoint
+         ~abi:drain.abi
+         ~bin:drain.bin)
+      sequencer
+  in
+  let* gas_price = Rpc.get_gas_price sequencer in
+  let gas_price = Int32.to_int gas_price in
+  (* Step 2: The whale sends an EIP-7702 tx that sets the attacker's
+     delegation to the drain contract. The attacker signs the auth
+     but the whale pays for the tx. *)
+  let* signed_auth =
+    Cast.wallet_sign_auth
+      ~authorization:drain_contract
+      ~private_key:attacker.private_key
+      ~endpoint
+      ()
+  in
+  let*@ whale_nonce =
+    Rpc.get_transaction_count ~address:whale.address sequencer
+  in
+  let auth_list_json =
+    ( "authorizationList",
+      `A
+        [
+          `O
+            [
+              ("chainId", `String "0x539");
+              ("address", `String drain_contract);
+              ("nonce", `String "0x0");
+              ("yParity", `String "0x0");
+              ("r", `String "0x0");
+              ("s", `String "0x0");
+            ];
+        ] )
+  in
+  let*@ estimated_gas =
+    Rpc.estimate_gas
+      [
+        ("from", `String whale.address);
+        ("to", `String attacker.address);
+        auth_list_json;
+      ]
+      sequencer
+  in
+  let* raw_setup =
+    Cast.craft_tx
+      ~source_private_key:whale.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int whale_nonce)
+      ~gas_price
+      ~gas:(Int64.to_int estimated_gas)
+      ~value:Wei.zero
+      ~authorization:signed_auth
+      ~legacy:false
+      ~address:attacker.address
+      ~arguments:[]
+      ()
+  in
+  let*@ _setup_hash = Rpc.send_raw_transaction ~raw_tx:raw_setup sequencer in
+  let*@ _ = produce_block sequencer in
+  (* Step 3: The attacker sends a tx to themselves with value=0.
+     Because their address now has the drain contract's code, this
+     calls drain(receiver), transferring the balance out during
+     execution. The attacker's nonce is 1 (bumped by the auth). *)
+  let*@ attacker_nonce =
+    Rpc.get_transaction_count ~address:attacker.address sequencer
+  in
+  let* raw_attack =
+    Cast.craft_tx
+      ~source_private_key:attacker.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int attacker_nonce)
+      ~gas_price
+      ~gas:1_000_000
+      ~value:Wei.zero
+      ~legacy:true
+      ~address:attacker.address
+      ~signature:"drain(address)"
+      ~arguments:[receiver]
+      ()
+  in
+  let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx:raw_attack sequencer in
+  let*@ _ = produce_block sequencer in
+  let*@! Transaction.{status; _} =
+    Rpc.get_transaction_receipt ~tx_hash sequencer
+  in
+  (* The transaction must be included (no block revert). *)
+  Log.info "Transaction included, status = %b" status ;
+  (* The receiver should have received less than 1 ETH: the DA fee
+     was deducted from the attacker before execution. *)
+  let*@ receiver_balance = Rpc.get_balance ~address:receiver sequencer in
+  Check.((receiver_balance < Wei.of_eth_int 1) Wei.typ)
+    ~error_msg:
+      "Receiver should have less than 1 ETH (DA fee was deducted), got %L" ;
+  Log.info
+    "Receiver balance: %s (less than 1 ETH as expected)"
+    (Wei.to_string receiver_balance) ;
   unit
 
 let test_configuration_service =
@@ -10635,11 +10835,7 @@ let test_configuration_service =
       ])
   @@ fun protocol ->
   let* {sequencer; observer; _} =
-    Setup.setup_sequencer
-      ~mainnet_compat:false
-      ~enable_dal:false
-      ~enable_multichain:false
-      protocol
+    Setup.setup_sequencer ~enable_dal:false ~enable_multichain:false protocol
   in
   let* sequencer_config = Rpc.configuration sequencer in
   let* observer_config = Rpc.configuration observer in
@@ -12104,6 +12300,172 @@ let test_estimate_gas_with_block_param =
       unit
   | _ -> Test.fail "Test contract deployment failed"
 
+let test_estimate_gas_accounts_for_access_list =
+  register_all
+    ~__FILE__
+    ~kernels:[Latest]
+    ~tags:["evm"; "eth_estimategas"; "estimate_gas"; "access_list"; "eip2930"]
+    ~title:"eth_estimateGas with access list gives enough gas"
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
+    ~time_between_blocks:Nothing
+  @@ fun {sequencer; evm_version; _} _protocol ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let* eip2930 = Solidity_contracts.eip2930_storage_access evm_version in
+  let* () = Eth_cli.add_abi ~label:eip2930.label ~abi:eip2930.abi () in
+  let* contract, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:sender.private_key
+         ~endpoint:(Evm_node.endpoint sequencer)
+         ~abi:eip2930.abi
+         ~bin:eip2930.bin)
+      sequencer
+  in
+  let storage_slot =
+    "0x0000000000000000000000000000000000000000000000000000000000000000"
+  in
+  let* data = Cast.calldata ~args:["42"] "setValue(uint256)" in
+  let data = String.trim data in
+  let call_params =
+    [
+      ("from", `String sender.address);
+      ("to", `String contract);
+      ("input", `String data);
+      ( "accessList",
+        `A
+          [
+            `O
+              [
+                ("address", `String contract);
+                ("storageKeys", `A [`String storage_slot]);
+              ];
+          ] );
+    ]
+  in
+  let*@ estimated_gas = Rpc.estimate_gas call_params sequencer in
+  let* gas_price = Rpc.get_gas_price sequencer in
+  let gas_price = Int32.to_int gas_price in
+  let* raw_tx =
+    Cast.craft_tx
+      ~signature:"setValue(uint256)"
+      ~source_private_key:sender.private_key
+      ~chain_id:1337
+      ~nonce:1
+      ~gas:(Int64.to_int estimated_gas)
+      ~gas_price
+      ~value:Wei.zero
+      ~access_list:[(contract, [storage_slot])]
+      ~address:contract
+      ~arguments:["42"]
+      ~legacy:false
+      ()
+  in
+  let*@ tx_hash = Rpc.send_raw_transaction ~raw_tx sequencer in
+  let* _ = produce_block sequencer in
+  let*@! Transaction.{status; _} =
+    Rpc.get_transaction_receipt ~tx_hash sequencer
+  in
+  Check.((status = true) bool)
+    ~error_msg:
+      "Transaction with access list should succeed with gas estimated by \
+       eth_estimateGas" ;
+  unit
+
+let test_estimate_gas_accounts_for_authorization_list =
+  register_all
+    ~__FILE__
+    ~kernels:[Latest]
+    ~tags:
+      [
+        "evm"; "eth_estimategas"; "estimate_gas"; "authorization_list"; "eip7702";
+      ]
+    ~title:"eth_estimateGas with authorization list gives enough gas"
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
+    ~time_between_blocks:Nothing
+  @@ fun {sequencer; evm_version; _} _protocol ->
+  let whale = Eth_account.bootstrap_accounts.(0) in
+  let sponsored = Eth_account.bootstrap_accounts.(1) in
+  let endpoint = Evm_node.endpoint sequencer in
+  let* eip7702 = Solidity_contracts.eip7702 evm_version in
+  let* () = Eth_cli.add_abi ~label:eip7702.label ~abi:eip7702.abi () in
+  let* eip7702_contract, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:whale.private_key
+         ~endpoint
+         ~abi:eip7702.abi
+         ~bin:eip7702.bin)
+      sequencer
+  in
+  let* gas_price = Rpc.get_gas_price sequencer in
+  let gas_price = Int32.to_int gas_price in
+  let*@ whale_nonce =
+    Rpc.get_transaction_count ~address:whale.address sequencer
+  in
+  let* signed_auth =
+    Cast.wallet_sign_auth
+      ~authorization:eip7702_contract
+      ~private_key:sponsored.private_key
+      ~endpoint
+      ()
+  in
+  let base_call =
+    [("from", `String whale.address); ("to", `String sponsored.address)]
+  in
+  let auth_list_json =
+    ( "authorizationList",
+      `A
+        [
+          `O
+            [
+              ("chainId", `String "0x539");
+              ("address", `String eip7702_contract);
+              ("nonce", `String "0x0");
+              ("yParity", `String "0x0");
+              ("r", `String "0x0");
+              ("s", `String "0x0");
+            ];
+        ] )
+  in
+  (* Estimate gas without and with authorization list *)
+  let*@ gas_without_auth = Rpc.estimate_gas base_call sequencer in
+  let*@ gas_with_auth =
+    Rpc.estimate_gas (auth_list_json :: base_call) sequencer
+  in
+  (* The fix makes eth_estimateGas account for DA fee overhead of the
+     authorization list. The estimate with auth list should be higher. *)
+  Check.(
+    (gas_with_auth > gas_without_auth)
+      int64
+      ~error_msg:
+        "eth_estimateGas should return higher gas with authorization list (%L) \
+         than without (%R)") ;
+  let gas = Int64.to_int gas_with_auth in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:whale.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int whale_nonce)
+      ~gas
+      ~gas_price
+      ~value:Wei.zero
+      ~authorization:signed_auth
+      ~address:sponsored.address
+      ~arguments:[]
+      ~legacy:false
+      ()
+  in
+  let*@ _tx_hash = Rpc.send_raw_transaction ~raw_tx sequencer in
+  let* _ = produce_block sequencer in
+  (* The bare call reverts (no fallback in the delegation contract) but
+     the authorization is processed regardless. Verify the delegation
+     code was set on the sponsored address. *)
+  let*@ code = Rpc.get_code ~address:sponsored.address sequencer in
+  Check.((code <> "0x") string)
+    ~error_msg:
+      "Expected the sponsored EOA to have delegation code after EIP-7702 tx" ;
+  unit
+
 let test_transaction_object expected_type_ name make_transaction =
   register_all
     ~__FILE__
@@ -12946,7 +13308,6 @@ let test_deposit_event =
     Setup.setup_sequencer
       ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
       ~time_between_blocks:Nothing
-      ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
       protocol
@@ -13004,7 +13365,6 @@ let test_withdrawal_events =
     Setup.setup_sequencer
       ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
       ~time_between_blocks:Nothing
-      ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
       ~enable_fast_withdrawal:true
@@ -13092,7 +13452,6 @@ let test_fa_deposit_and_withdrawals_events =
     Setup.setup_sequencer
       ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
       ~time_between_blocks:Nothing
-      ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
       ~enable_fa_bridge:true
@@ -13406,8 +13765,8 @@ let test_durable_storage_consistency =
     ~tags:["durable_storage"; "consistency"]
     ~time_between_blocks:Nothing
     ~title:"Everyone agrees on L1 level"
-  @@ fun {sequencer; observer; sc_rollup_node; _} _protocol ->
-  let key = Durable_storage_path.storage_version in
+  @@ fun {sequencer; observer; sc_rollup_node; kernel; _} _protocol ->
+  let key = Durable_storage_path.storage_version kernel in
   let* val_from_rollup_node_opt =
     Sc_rollup_node.RPC.call sc_rollup_node ~rpc_hooks:Tezos_regression.rpc_hooks
     @@ Sc_rollup_rpc.get_global_block_durable_state_value
@@ -13463,6 +13822,82 @@ let test_durable_storage_consistency =
               key)
       evm_nodes_with_private_servers
   in
+  unit
+
+let test_tezosx_single_tx_execution_input () =
+  register_sandbox_with_observer
+    ~fail_on_divergence:false
+    ~patch_config:
+      (Evm_node.patch_config_with_experimental_feature
+         ~preconfirmation_stream_enabled:true
+         ())
+    ~__FILE__
+    ~tags:["observer"; "single_tx"; "tezosx"; "version_gate"]
+    ~title:
+      "TezosX SingleTxExecutionInput is correctly encoded and decoded after V52"
+  @@ fun {sandbox; observer} ->
+  (* 1. Produce initial block so the system is ready *)
+  let* _ = produce_block sandbox
+  and* () = Evm_node.wait_for_blueprint_applied observer 1 in
+  (* 2. Read storage version and verify it is >= 52 (TezosX gate active) *)
+  let*@ storage_version_opt =
+    Rpc.state_value observer (Durable_storage_path.storage_version Latest)
+  in
+  let storage_version =
+    match storage_version_opt with
+    | None -> Test.fail ~__LOC__ "No storage version found in durable storage"
+    | Some hex ->
+        (* Storage version is stored as u64 little-endian *)
+        let bytes = Hex.to_bytes (`Hex hex) in
+        Bytes.get_int64_le bytes 0 |> Int64.to_int
+  in
+  Log.info "Storage version: %d" storage_version ;
+  Check.(
+    (storage_version >= 52)
+      int
+      ~error_msg:
+        "Storage version should be >= 52 for TezosX SingleTxExecutionInput \
+         gate, got %L") ;
+  (* 3. Send a first transaction to the observer to initialize IC
+     (instant confirmations must process at least one tx to become ready) *)
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let receiver = Eth_account.bootstrap_accounts.(1) in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:sender.private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~value:(Wei.of_eth_int 1)
+      ~gas:21000
+      ~gas_price:1_000_000_000
+      ~address:receiver.address
+      ()
+  in
+  let*@ _hash = Rpc.send_raw_transaction ~raw_tx observer in
+  (* 4. Craft a second transaction and execute it via single_tx_execution.
+     This exercises the full TezosX encoding/decoding pipeline:
+     - EVM node encodes SingleTxExecutionInput with TezosX envelope
+       (because storage_version >= 52)
+     - Kernel decodes SingleTxExecutionInput with TezosX envelope
+       (because storage_version >= V52) *)
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:receiver.private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~value:(Wei.of_eth_int 1)
+      ~gas:21000
+      ~gas_price:1_000_000_000
+      ~address:sender.address
+      ()
+  in
+  let execution_done_promise =
+    Evm_node.wait_for_single_tx_execution_done observer
+  in
+  let* () = Evm_node.execute_single_transaction observer ~raw_tx in
+  let* _tx_hash = execution_done_promise in
+  Log.info
+    "Single transaction executed successfully with TezosX envelope format" ;
   unit
 
 let get_deposit_nonce_from_latest_block evm_node =
@@ -13718,7 +14153,6 @@ let test_claim_deposit_event =
     Setup.setup_sequencer
       ~genesis_timestamp:Client.(At (Time.of_notation_exn genesis_timestamp))
       ~time_between_blocks:Nothing
-      ~mainnet_compat:false
       ~enable_dal:false
       ~enable_multichain:false
       ~enable_fa_bridge:true
@@ -13808,7 +14242,7 @@ let test_sequencer_key_change =
     ~additional_sequencer_keys:[new_sequencer_owner]
     ~genesis_timestamp
     ~instant_confirmations:true
-  @@ fun {sequencer; sc_rollup_node; client; _} _protocol ->
+  @@ fun {sequencer; sc_rollup_node; client; kernel; _} _protocol ->
   let whale = Eth_account.bootstrap_accounts.(0) in
   let new_key = new_sequencer_owner.public_key in
   let*@ () =
@@ -13832,7 +14266,9 @@ let test_sequencer_key_change =
   let*@ _ = produce_block ~timestamp:activation_timestamp sequencer in
   let* () = bake_until_sync ~sequencer ~sc_rollup_node ~client () in
   let*@ _ = produce_block ~timestamp:activation_timestamp sequencer in
-  let*@! value = Rpc.state_value sequencer Durable_storage_path.sequencer in
+  let*@! value =
+    Rpc.state_value sequencer (Durable_storage_path.sequencer kernel)
+  in
   let expected_key = Hex.of_string new_key |> Hex.show in
   Check.(
     (value = expected_key)
@@ -13845,7 +14281,7 @@ let test_sequencer_key_change =
     @@ Sc_rollup_rpc.get_global_block_durable_state_value
          ~pvm_kind:"wasm_2_0_0"
          ~operation:Sc_rollup_rpc.Value
-         ~key:Durable_storage_path.sequencer
+         ~key:(Durable_storage_path.sequencer kernel)
          ()
   in
   Check.(
@@ -14478,6 +14914,146 @@ let test_eip7702_auto_sign =
     ~error_msg:"Expected msg.sender of %R, got %L" ;
   unit
 
+(* Per EIP-7702, a transaction carrying an authorization with a stale nonce
+   should not be rejected by the node — the invalid authorization is silently
+   skipped during execution. This test sends a type-4 tx to set a delegation,
+   then sends a second type-4 tx reusing the same (now stale) authorization.
+   The second tx must be accepted into a block. *)
+let test_eip7702_stale_auth_is_skipped =
+  register_all
+    ~__FILE__
+    ~kernels:[Latest]
+    ~tags:["evm"; "eip7702"; "nonce"; "stale_auth"]
+    ~title:"EIP-7702 stale authorization is skipped, not rejected"
+    ~da_fee:Wei.zero
+    ~time_between_blocks:Nothing
+  @@ fun {sequencer; evm_version; _} _protocol ->
+  let whale = Eth_account.bootstrap_accounts.(0) in
+  let authority = Eth_account.bootstrap_accounts.(1) in
+  let endpoint = Evm_node.endpoint sequencer in
+  (* Deploy the delegation contract. *)
+  let* eip7702 = Solidity_contracts.eip7702 evm_version in
+  let* () = Eth_cli.add_abi ~label:eip7702.label ~abi:eip7702.abi () in
+  let* eip7702_contract, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:whale.private_key
+         ~endpoint
+         ~abi:eip7702.abi
+         ~bin:eip7702.bin)
+      sequencer
+  in
+  let* gas_price = Rpc.get_gas_price sequencer in
+  let gas_price = Int32.to_int gas_price in
+  let*@ whale_nonce =
+    Rpc.get_transaction_count ~address:whale.address sequencer
+  in
+  let whale_nonce = Int64.to_int whale_nonce in
+  (* Authority signs an authorization at nonce 0. *)
+  let* signed_auth =
+    Cast.wallet_sign_auth
+      ~nonce:0
+      ~authorization:eip7702_contract
+      ~private_key:authority.private_key
+      ~endpoint
+      ()
+  in
+  (* Build the eth_call JSON for gas estimation with the authorization list. *)
+  let base_call =
+    [("from", `String whale.address); ("to", `String authority.address)]
+  in
+  let auth_list_json =
+    ( "authorizationList",
+      `A
+        [
+          `O
+            [
+              ("chainId", `String "0x539");
+              ("address", `String eip7702_contract);
+              ("nonce", `String "0x0");
+              ("yParity", `String "0x0");
+              ("r", `String "0x0");
+              ("s", `String "0x0");
+            ];
+        ] )
+  in
+  let*@ gas = Rpc.estimate_gas (auth_list_json :: base_call) sequencer in
+  let gas = Int64.to_int gas in
+  (* TX1: whale sends type-4 tx with the fresh authorization.
+     The bare call may revert (delegation contract has no fallback), but
+     the authorization is processed regardless and sets the delegation. *)
+  let* raw_tx1 =
+    Cast.craft_tx
+      ~source_private_key:whale.private_key
+      ~chain_id:1337
+      ~nonce:whale_nonce
+      ~gas
+      ~gas_price
+      ~value:Wei.zero
+      ~authorization:signed_auth
+      ~address:authority.address
+      ~arguments:[]
+      ~legacy:false
+      ()
+  in
+  let*@ tx1_hash = Rpc.send_raw_transaction ~raw_tx:raw_tx1 sequencer in
+  let*@ _ = produce_block sequencer in
+  let*@! _tx1_receipt =
+    Rpc.get_transaction_receipt ~tx_hash:tx1_hash sequencer
+  in
+  (* Verify the delegation was set and authority nonce bumped. *)
+  let*@ code = Rpc.get_code ~address:authority.address sequencer in
+  let expected_code =
+    "0xef0100" ^ String.(lowercase_ascii @@ sub eip7702_contract 2 40)
+  in
+  Check.((code = expected_code) string)
+    ~error_msg:"Expected delegation code %R after TX1, got %L" ;
+  let*@ authority_nonce =
+    Rpc.get_transaction_count ~address:authority.address sequencer
+  in
+  Check.((authority_nonce = 1L) int64)
+    ~error_msg:"Expected authority nonce of 1 after TX1, got %L" ;
+  (* TX2: whale sends another type-4 tx reusing the SAME signed_auth.
+     The authorization has nonce 0, but authority's nonce is now 1.
+     Per EIP-7702 spec, the stale auth is silently skipped during execution.
+     The node must accept and include this transaction — not reject it. *)
+  let* raw_tx2 =
+    Cast.craft_tx
+      ~source_private_key:whale.private_key
+      ~chain_id:1337
+      ~nonce:(whale_nonce + 1)
+      ~gas
+      ~gas_price
+      ~value:Wei.zero
+      ~authorization:signed_auth
+      ~address:authority.address
+      ~arguments:[]
+      ~legacy:false
+      ()
+  in
+  let*@ tx2_hash = Rpc.send_raw_transaction ~raw_tx:raw_tx2 sequencer in
+  let*@ _ = produce_block sequencer in
+  (* The critical check: TX2 must have been included in a block.
+     Getting a receipt proves the node accepted the transaction despite
+     the stale authorization. *)
+  let*@! tx2_receipt =
+    Rpc.get_transaction_receipt ~tx_hash:tx2_hash sequencer
+  in
+  Check.((tx2_receipt.Transaction.type_ = Int32.of_int 4) int32)
+    ~error_msg:"Expected TX2 to be type 4, got %L" ;
+  (* The delegation should still be intact — the stale auth was skipped,
+     it did not overwrite the existing delegation. *)
+  let*@ code_after = Rpc.get_code ~address:authority.address sequencer in
+  Check.((code_after = expected_code) string)
+    ~error_msg:"Expected delegation code unchanged after stale auth, got %L" ;
+  (* The stale authorization must not have bumped the authority nonce. *)
+  let*@ authority_nonce_after =
+    Rpc.get_transaction_count ~address:authority.address sequencer
+  in
+  Check.((authority_nonce_after = 1L) int64)
+    ~error_msg:"Expected authority nonce still 1 after stale auth, got %L" ;
+  unit
+
 let test_eip2537 =
   register_all
     ~__FILE__
@@ -14886,6 +15462,134 @@ let test_xtz_deposit_watchtower =
   let* () = scenario_for ~address:sponsored.address in
   scenario_for ~address:eip7702_contract
 
+let test_xtz_deposit_watchtower_with_fa_whitelist =
+  register_test
+    ~__FILE__
+    ~kernel:Kernel.Latest
+    ~tags:["evm"; "xtz_deposit"; "watchtower"; "whitelist"]
+    ~title:
+      "XTZ deposit is claimed by the watchtower even when an FA whitelist is \
+       configured"
+    ~enable_fa_bridge:true
+    ~enable_multichain:false
+    ~enable_dal:false
+    ~da_fee:Wei.zero
+    ~time_between_blocks:Nothing
+    ~additional_uses:[Constant.watchtower]
+    ~websockets:true
+  @@
+  fun {
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        evm_version;
+        _;
+      }
+      _protocol
+    ->
+  let whale = Eth_account.bootstrap_accounts.(0) in
+  (* Deploy a dummy proxy so we can configure the watchtower with a
+     non-empty FA whitelist. *)
+  let* dummy_proxy = Solidity_contracts.dummy_proxy evm_version in
+  let* () = Eth_cli.add_abi ~label:dummy_proxy.label ~abi:dummy_proxy.abi () in
+  let* proxy, _tx_hash =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:whale.private_key
+         ~endpoint:(Evm_node.endpoint sequencer)
+         ~abi:dummy_proxy.abi
+         ~bin:dummy_proxy.bin)
+      sequencer
+  in
+  (* Deploy an eip7702 contract so we have an address with code to receive
+     the XTZ deposit (the two-step queue/claim path). *)
+  let* eip7702 = Solidity_contracts.eip7702_fallback evm_version in
+  let* () = Eth_cli.add_abi ~label:eip7702.label ~abi:eip7702.abi () in
+  let* eip7702_contract, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:whale.private_key
+         ~endpoint:(Evm_node.endpoint sequencer)
+         ~abi:eip7702.abi
+         ~bin:eip7702.bin)
+      sequencer
+  in
+  (* Start the watchtower with an FA whitelist. Before the fix, the
+     whitelist topic filter would prevent XTZ deposit logs (which have no
+     indexed ticket_hash/proxy topics) from being returned by getLogs,
+     so the watchtower would never see or claim them. *)
+  let rpc_port = Port.fresh () in
+  let* _watchtower =
+    let config =
+      Watchtower.
+        {
+          evm_node_endpoint = Evm_node.endpoint sequencer;
+          gas_limit = None;
+          max_fee_per_gas = None;
+          rpc = Some {addr = "127.0.0.1"; port = rpc_port};
+          secret_key = Some whale.private_key;
+          whitelist = Some [{proxy; ticket_hashes = None}];
+        }
+    in
+    Watchtower.init ~config ~first_block:1 ()
+  in
+  let depositor = Constant.bootstrap5 in
+  let amount = Tez.of_int 1125 in
+  let deposit_info =
+    {receiver = EthereumAddr eip7702_contract; chain_id = None}
+  in
+  let* () =
+    send_deposit_to_delayed_inbox
+      ~amount
+      ~bridge:l1_contracts.bridge
+      ~depositor
+      ~deposit_info
+      ~sc_rollup_node
+      ~sc_rollup_address
+      client
+  in
+  let* () =
+    wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
+  let* () = Delayed_inbox.assert_empty (Sc_rollup_node sc_rollup_node) in
+  (* The deposit goes to an address with code, so it is queued, not
+     credited directly. Balance should still be zero. *)
+  let*@ balance = Rpc.get_balance ~address:eip7702_contract sequencer in
+  Check.((balance = Wei.zero) Wei.typ)
+    ~error_msg:"Expected zero balance before claim, got %L wei" ;
+  let* () =
+    repeat 4 (fun () ->
+        let* _ = produce_block sequencer in
+        unit)
+  in
+  (* After the watchtower claims, the balance should match the deposit. *)
+  let*@ balance = Rpc.get_balance ~address:eip7702_contract sequencer in
+  Check.((balance = Wei.of_tez amount) Wei.typ)
+    ~error_msg:
+      "Expected balance of %R after watchtower claim, got %L wei (XTZ deposit \
+       was likely not seen due to whitelist topic filter)" ;
+  (* Also verify the deposit appears in GET /deposits?receiver=... — this
+     exercises the list_by_receiver query which had the same whitelist JOIN
+     bug as get_unclaimed. *)
+  let* deposits_json =
+    let url =
+      sf "http://127.0.0.1:%d/deposits?receiver=%s" rpc_port eip7702_contract
+    in
+    Curl.get_raw ~name:"watchtower_get_deposits" url |> Runnable.run
+  in
+  let deposits = JSON.parse ~origin:"watchtower_get_deposits" deposits_json in
+  Check.((JSON.as_list deposits |> List.length = 1) int)
+    ~error_msg:
+      "Expected 1 deposit in GET /deposits?receiver=..., got %L (XTZ deposit \
+       was likely excluded by whitelist JOIN in list_by_receiver query)" ;
+  unit
+
 let test_evm_events_cleanup () =
   Test_helpers.register_sandbox
     ~__FILE__
@@ -14942,6 +15646,694 @@ let test_locked_tx_queue_timestamp () =
     ~error_msg:"Block timestamp should be current, not stale (got %L)" ;
   unit
 
+let test_next_block_info_ic_reset () =
+  register_sandbox_with_observer
+    ~fail_on_divergence:false
+    ~patch_config:
+      (Evm_node.patch_config_with_experimental_feature
+         ~preconfirmation_stream_enabled:true
+         ())
+    ~__FILE__
+    ~genesis_timestamp
+    ~tags:["evm"; "observer"; "next_block_info"; "ic_reset"]
+    ~title:
+      "Observer re-enters Executing on duplicate next_block_info, drops old tx \
+       and executes new one"
+  @@ fun {sandbox; observer} ->
+  (* Step 1: produce an initial block so both nodes are synced and the
+     observer's preconfirmation stream callbacks are activated. *)
+  let*@ _ = produce_block ~timestamp:"2020-01-01T00:00:01Z" sandbox in
+  let* () = Evm_node.wait_for_blueprint_applied observer 1 in
+
+  (* Step 2: submit a transaction so the observer enters IC Executing
+     state via the preconfirmation stream's next_block_info. *)
+  let next_block_info_p = Evm_node.wait_for_next_block_info observer in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas_price:1_000_000_000
+      ~gas:21_000
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ()
+  in
+  let*@ _hash = Rpc.send_raw_transaction ~raw_tx sandbox in
+  let* _ = next_block_info_p in
+
+  (* Step 3: restart the sequencer without producing a block. The observer
+     reconnects while its IC state is still Executing. After restart, the
+     block_producer is in Awaiting_first_timestamp so we re-enable
+     preconfirmations by proposing a timestamp. *)
+  let* () = Evm_node.terminate sandbox in
+  let* () = Evm_node.run sandbox in
+  let* () = Evm_node.wait_for_ready sandbox in
+  let*@ () =
+    Rpc.propose_next_block_timestamp ~timestamp:"2020-01-01T00:00:02Z" sandbox
+  in
+  let* () = Evm_node.wait_for_connection_acquired observer in
+
+  (* Step 4: re-submit a transaction. The sequencer sends a new
+     next_block_info which the observer receives while still in Executing
+     state from step 2. This triggers ic_reset (discarding the first tx's
+     partial IC work), then IC re-enters Executing with the new block info.
+     The re-submitted transaction should be executed via IC
+     (single_tx_execution_done fires). *)
+  let ic_reset_p = Evm_node.wait_for_ic_reset observer in
+  let single_tx_done_p = Evm_node.wait_for_single_tx_execution_done observer in
+  let* raw_tx =
+    Cast.craft_tx
+      ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+      ~chain_id:1337
+      ~nonce:0
+      ~gas_price:1_000_000_000
+      ~gas:21_000
+      ~value:(Wei.of_eth_int 1)
+      ~address:Eth_account.bootstrap_accounts.(1).address
+      ()
+  in
+  let*@ _hash = Rpc.send_raw_transaction ~raw_tx sandbox in
+  let* () = ic_reset_p in
+  let* _hash = single_tx_done_p in
+  let*@ _ = produce_block ~timestamp:"2020-01-01T00:00:02Z" sandbox in
+  let* () = Evm_node.wait_for_blueprint_applied observer 2 in
+  unit
+
+let test_fa_withdrawal_eoa_without_code =
+  register_all
+    ~__FILE__
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
+    ~tags:["evm"; "sequencer"; "fa_withdrawal"; "eoa"]
+    ~title:"FA withdrawal from an EOA without code succeeds"
+    ~enable_fa_bridge:true
+    ~kernels:[Kernel.Latest]
+    ~time_between_blocks:Nothing
+    ~additional_uses:[Constant.octez_codec]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  let amount = 42 in
+  let depositor = Constant.bootstrap5 in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let receiver = sender.address in
+
+  (* Deposit FA tokens to the EOA without proxy *)
+  let* () =
+    send_fa_deposit_to_delayed_inbox
+      ~amount
+      ~l1_contracts
+      ~depositor
+      ~receiver
+      ~sc_rollup_node
+      ~sc_rollup_address
+      client
+  in
+  let* () =
+    wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
+
+  let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
+  let* ticket_balance_before =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:receiver
+      (Either.Right sequencer)
+  in
+  Check.((amount = ticket_balance_before) int)
+    ~error_msg:"After deposit we expect %L ticket balance, got %R" ;
+
+  let* ticketer = ticket_creator l1_contracts.ticket_router_tester in
+  let* content = ticket_content 0 in
+  let routing_info =
+    String.concat
+      ""
+      [
+        "00000000000000000000000000000000000000000000";
+        ticketer |> Hex.of_bytes |> Hex.show;
+      ]
+  in
+
+  let ticketer_hex = ticketer |> Hex.of_bytes |> Hex.show in
+  let content_hex = content |> Hex.of_bytes |> Hex.show in
+
+  (* The EOA withdraws half its tickets via withdraw *)
+  let* _tx =
+    call_fa_withdraw
+      ~sender
+      ~endpoint:(Evm_node.endpoint sequencer)
+      ~evm_node:sequencer
+      ~ticket_owner:receiver
+      ~routing_info
+      ~amount:(amount / 2)
+      ~ticketer:ticketer_hex
+      ~content:content_hex
+      ()
+  in
+
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~client () in
+
+  let* ticket_balance_mid =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:receiver
+      (Either.Right sequencer)
+  in
+  Check.((amount / 2 = ticket_balance_mid) int)
+    ~error_msg:"After first withdrawal we expect %L ticket balance, got %R" ;
+
+  (* The EOA withdraws the rest via fa_fast_withdraw *)
+  let* _tx =
+    call_fa_fast_withdraw
+      ~sender
+      ~sequencer
+      ~ticket_owner:receiver
+      ~receiver:Constant.bootstrap4.public_key_hash
+      ~amount:(amount / 2)
+      ~ticketer:ticketer_hex
+      ~content:content_hex
+      ~fast_withdrawal_contract_address:Constant.bootstrap3.public_key_hash
+      ()
+  in
+
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~client () in
+
+  let* ticket_balance_after =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:receiver
+      (Either.Right sequencer)
+  in
+  Check.((0 = ticket_balance_after) int)
+    ~error_msg:"After both withdrawals we expect %L ticket balance, got %R" ;
+  unit
+
+let test_fa_withdrawal_eoa_unauthorized_caller_fails =
+  register_all
+    ~__FILE__
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
+    ~tags:["evm"; "sequencer"; "fa_withdrawal"; "eoa"; "unauthorized"]
+    ~title:"FA withdrawal from another EOA fails"
+    ~enable_fa_bridge:true
+    ~kernels:[Kernel.Latest]
+    ~time_between_blocks:Nothing
+    ~additional_uses:[Constant.octez_codec]
+  @@
+  fun {client; l1_contracts; sc_rollup_address; sc_rollup_node; sequencer; _}
+      _protocol
+    ->
+  let amount = 42 in
+  let depositor = Constant.bootstrap5 in
+  let owner = Eth_account.bootstrap_accounts.(0) in
+  let attacker = Eth_account.bootstrap_accounts.(1) in
+
+  (* Deposit FA tokens to the owner EOA *)
+  let* () =
+    send_fa_deposit_to_delayed_inbox
+      ~amount
+      ~l1_contracts
+      ~depositor
+      ~receiver:owner.address
+      ~sc_rollup_node
+      ~sc_rollup_address
+      client
+  in
+  let* () =
+    wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
+
+  let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
+  let* ticket_balance_before =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:owner.address
+      (Either.Right sequencer)
+  in
+  Check.((amount = ticket_balance_before) int)
+    ~error_msg:"After deposit we expect %L ticket balance, got %R" ;
+
+  let* ticketer = ticket_creator l1_contracts.ticket_router_tester in
+  let* content = ticket_content 0 in
+  let routing_info =
+    String.concat
+      ""
+      [
+        "00000000000000000000000000000000000000000000";
+        ticketer |> Hex.of_bytes |> Hex.show;
+      ]
+  in
+
+  let ticketer_hex = ticketer |> Hex.of_bytes |> Hex.show in
+  let content_hex = content |> Hex.of_bytes |> Hex.show in
+
+  (* A different EOA tries to withdraw the owner's tickets via withdraw *)
+  let* () =
+    expect_failure
+      "Unauthorized caller should not be able to withdraw another EOA's tickets"
+    @@ fun () ->
+    call_fa_withdraw
+      ~sender:attacker
+      ~endpoint:(Evm_node.endpoint sequencer)
+      ~evm_node:sequencer
+      ~ticket_owner:owner.address
+      ~routing_info
+      ~amount
+      ~ticketer:ticketer_hex
+      ~content:content_hex
+      ()
+  in
+
+  (* A different EOA tries via fa_fast_withdraw *)
+  let* () =
+    expect_failure
+      "Unauthorized caller should not be able to fast-withdraw another EOA's \
+       tickets"
+    @@ fun () ->
+    call_fa_fast_withdraw
+      ~sender:attacker
+      ~sequencer
+      ~ticket_owner:owner.address
+      ~receiver:Constant.bootstrap4.public_key_hash
+      ~amount
+      ~ticketer:ticketer_hex
+      ~content:content_hex
+      ~fast_withdrawal_contract_address:Constant.bootstrap3.public_key_hash
+      ()
+  in
+
+  (* Verify the owner's tickets are still there *)
+  let* ticket_balance_after =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:owner.address
+      (Either.Right sequencer)
+  in
+  Check.((amount = ticket_balance_after) int)
+    ~error_msg:"After failed withdrawals we expect %L ticket balance, got %R" ;
+  unit
+
+let test_fa_withdrawal_eip7702_unauthorized_caller_fails =
+  register_all
+    ~__FILE__
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
+    ~tags:
+      ["evm"; "sequencer"; "fa_withdrawal"; "eoa"; "eip7702"; "unauthorized"]
+    ~title:"FA withdrawal from an EIP-7702 EOA by another EOA fails"
+    ~enable_fa_bridge:true
+    ~kernels:[Kernel.Latest]
+    ~time_between_blocks:Nothing
+    ~additional_uses:[Constant.octez_codec]
+  @@
+  fun {
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        evm_version;
+        _;
+      }
+      _protocol
+    ->
+  let whale = Eth_account.bootstrap_accounts.(0) in
+  let owner = Eth_account.bootstrap_accounts.(1) in
+  let attacker = Eth_account.bootstrap_accounts.(2) in
+  let endpoint = Evm_node.endpoint sequencer in
+
+  (* Deploy an EIP-7702 delegation contract and set it on the owner *)
+  let* eip7702 = Solidity_contracts.eip7702 evm_version in
+  let* () = Eth_cli.add_abi ~label:eip7702.label ~abi:eip7702.abi () in
+  let* eip7702_contract, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:whale.private_key
+         ~endpoint
+         ~abi:eip7702.abi
+         ~bin:eip7702.bin)
+      sequencer
+  in
+
+  let* gas_price = Rpc.get_gas_price sequencer in
+  let gas_price = Int32.to_int gas_price in
+  let*@ whale_nonce =
+    Rpc.get_transaction_count ~address:whale.address sequencer
+  in
+  let* signed_auth =
+    Cast.wallet_sign_auth
+      ~authorization:eip7702_contract
+      ~private_key:owner.private_key
+      ~endpoint
+      ()
+  in
+  let auth_list_json =
+    ( "authorizationList",
+      `A
+        [
+          `O
+            [
+              ("chainId", `String "0x539");
+              ("address", `String eip7702_contract);
+              ("nonce", `String "0x0");
+              ("yParity", `String "0x0");
+              ("r", `String "0x0");
+              ("s", `String "0x0");
+            ];
+        ] )
+  in
+  let*@ estimated_gas =
+    Rpc.estimate_gas
+      [
+        ("from", `String whale.address);
+        ("to", `String owner.address);
+        auth_list_json;
+      ]
+      sequencer
+  in
+  let gas = Int64.to_int estimated_gas in
+  let* raw_set_eoa =
+    Cast.craft_tx
+      ~source_private_key:whale.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int whale_nonce)
+      ~gas
+      ~gas_price
+      ~value:Wei.zero
+      ~authorization:signed_auth
+      ~address:owner.address
+      ~arguments:[]
+      ~legacy:false
+      ()
+  in
+  let*@ _set_eoa_hash =
+    Rpc.send_raw_transaction ~raw_tx:raw_set_eoa sequencer
+  in
+  let* _ = produce_block sequencer in
+
+  (* Verify the owner EOA now has code (EIP-7702 delegation) *)
+  let*@ code = Rpc.get_code ~address:owner.address sequencer in
+  Check.((code <> "0x") string)
+    ~error_msg:"Expected the owner EOA to have code after EIP-7702 delegation" ;
+
+  (* Deposit FA tokens to the EIP-7702 owner *)
+  let amount = 42 in
+  let depositor = Constant.bootstrap5 in
+  let* () =
+    send_fa_deposit_to_delayed_inbox
+      ~amount
+      ~l1_contracts
+      ~depositor
+      ~receiver:owner.address
+      ~sc_rollup_node
+      ~sc_rollup_address
+      client
+  in
+  let* () =
+    wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
+
+  let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
+  let* ticket_balance_before =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:owner.address
+      (Either.Right sequencer)
+  in
+  Check.((amount = ticket_balance_before) int)
+    ~error_msg:"After deposit we expect %L ticket balance, got %R" ;
+
+  let* ticketer = ticket_creator l1_contracts.ticket_router_tester in
+  let* content = ticket_content 0 in
+  let routing_info =
+    String.concat
+      ""
+      [
+        "00000000000000000000000000000000000000000000";
+        ticketer |> Hex.of_bytes |> Hex.show;
+      ]
+  in
+
+  let ticketer_hex = ticketer |> Hex.of_bytes |> Hex.show in
+  let content_hex = content |> Hex.of_bytes |> Hex.show in
+
+  (* A plain EOA tries to withdraw the EIP-7702 owner's tickets via withdraw.
+     The owner has code (delegation designator), but isWallet recognizes it,
+     so the guard requires msg.sender == ticketOwner. *)
+  let* () =
+    expect_failure
+      "Plain EOA should not be able to withdraw an EIP-7702 EOA's tickets"
+    @@ fun () ->
+    call_fa_withdraw
+      ~sender:attacker
+      ~endpoint
+      ~evm_node:sequencer
+      ~ticket_owner:owner.address
+      ~routing_info
+      ~amount
+      ~ticketer:ticketer_hex
+      ~content:content_hex
+      ()
+  in
+
+  (* The plain EOA attacker tries via fa_fast_withdraw *)
+  let* () =
+    expect_failure
+      "Plain EOA should not be able to fast-withdraw an EIP-7702 EOA's tickets"
+    @@ fun () ->
+    call_fa_fast_withdraw
+      ~sender:attacker
+      ~sequencer
+      ~ticket_owner:owner.address
+      ~receiver:Constant.bootstrap4.public_key_hash
+      ~amount
+      ~ticketer:ticketer_hex
+      ~content:content_hex
+      ~fast_withdrawal_contract_address:Constant.bootstrap3.public_key_hash
+      ()
+  in
+
+  (* Verify the owner's tickets are still there *)
+  let* ticket_balance_after =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:owner.address
+      (Either.Right sequencer)
+  in
+  Check.((amount = ticket_balance_after) int)
+    ~error_msg:"After failed withdrawals we expect %L ticket balance, got %R" ;
+  unit
+
+let test_fa_withdrawal_eip7702_eoa =
+  register_all
+    ~__FILE__
+    ~da_fee:(Wei.of_string "1_000_000_000_000")
+    ~tags:["evm"; "sequencer"; "fa_withdrawal"; "eoa"; "eip7702"]
+    ~title:"FA withdrawal from an EIP-7702 EOA succeeds"
+    ~enable_fa_bridge:true
+    ~kernels:[Kernel.Latest]
+    ~time_between_blocks:Nothing
+    ~additional_uses:[Constant.octez_codec]
+  @@
+  fun {
+        client;
+        l1_contracts;
+        sc_rollup_address;
+        sc_rollup_node;
+        sequencer;
+        evm_version;
+        _;
+      }
+      _protocol
+    ->
+  let whale = Eth_account.bootstrap_accounts.(0) in
+  let eoa = Eth_account.bootstrap_accounts.(1) in
+  let endpoint = Evm_node.endpoint sequencer in
+
+  (* Deploy an EIP-7702 delegation contract *)
+  let* eip7702 = Solidity_contracts.eip7702 evm_version in
+  let* () = Eth_cli.add_abi ~label:eip7702.label ~abi:eip7702.abi () in
+  let* eip7702_contract, _ =
+    send_transaction_to_sequencer
+      (Eth_cli.deploy
+         ~source_private_key:whale.private_key
+         ~endpoint
+         ~abi:eip7702.abi
+         ~bin:eip7702.bin)
+      sequencer
+  in
+
+  (* Set up EIP-7702 delegation for the EOA *)
+  let* gas_price = Rpc.get_gas_price sequencer in
+  let gas_price = Int32.to_int gas_price in
+  let*@ whale_nonce =
+    Rpc.get_transaction_count ~address:whale.address sequencer
+  in
+  let* signed_auth =
+    Cast.wallet_sign_auth
+      ~authorization:eip7702_contract
+      ~private_key:eoa.private_key
+      ~endpoint
+      ()
+  in
+  let auth_list_json =
+    ( "authorizationList",
+      `A
+        [
+          `O
+            [
+              ("chainId", `String "0x539");
+              ("address", `String eip7702_contract);
+              ("nonce", `String "0x0");
+              ("yParity", `String "0x0");
+              ("r", `String "0x0");
+              ("s", `String "0x0");
+            ];
+        ] )
+  in
+  let*@ estimated_gas =
+    Rpc.estimate_gas
+      [
+        ("from", `String whale.address);
+        ("to", `String eoa.address);
+        auth_list_json;
+      ]
+      sequencer
+  in
+  let gas = Int64.to_int estimated_gas in
+  let* raw_set_eoa =
+    Cast.craft_tx
+      ~source_private_key:whale.private_key
+      ~chain_id:1337
+      ~nonce:(Int64.to_int whale_nonce)
+      ~gas
+      ~gas_price
+      ~value:Wei.zero
+      ~authorization:signed_auth
+      ~address:eoa.address
+      ~arguments:[]
+      ~legacy:false
+      ()
+  in
+  let*@ _set_eoa_hash =
+    Rpc.send_raw_transaction ~raw_tx:raw_set_eoa sequencer
+  in
+  let* _ = produce_block sequencer in
+
+  (* Verify the EOA now has code *)
+  let*@ code = Rpc.get_code ~address:eoa.address sequencer in
+  Check.((code <> "0x") string)
+    ~error_msg:"Expected the EOA to have code after EIP-7702 delegation" ;
+
+  (* Deposit FA tokens to the EOA without proxy *)
+  let amount = 42 in
+  let depositor = Constant.bootstrap5 in
+  let* () =
+    send_fa_deposit_to_delayed_inbox
+      ~amount
+      ~l1_contracts
+      ~depositor
+      ~receiver:eoa.address
+      ~sc_rollup_node
+      ~sc_rollup_address
+      client
+  in
+  let* () =
+    wait_for_delayed_inbox_add_tx_and_injected
+      ~sequencer
+      ~sc_rollup_node
+      ~client
+  in
+  let* () = bake_until_sync ~sc_rollup_node ~sequencer ~client () in
+
+  let* zero_ticket_hash = ticket_hash l1_contracts.ticket_router_tester 0 in
+  let* ticket_balance_before =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:eoa.address
+      (Either.Right sequencer)
+  in
+  Check.((amount = ticket_balance_before) int)
+    ~error_msg:"After deposit we expect %L ticket balance, got %R" ;
+
+  let* ticketer = ticket_creator l1_contracts.ticket_router_tester in
+  let* content = ticket_content 0 in
+  let routing_info =
+    String.concat
+      ""
+      [
+        "00000000000000000000000000000000000000000000";
+        ticketer |> Hex.of_bytes |> Hex.show;
+      ]
+  in
+
+  let ticketer_hex = ticketer |> Hex.of_bytes |> Hex.show in
+  let content_hex = content |> Hex.of_bytes |> Hex.show in
+
+  (* The EIP-7702 EOA withdraws half its tickets via withdraw.
+     Even though ticketOwner.code.length > 0, the guard allows it
+     because msg.sender == ticketOwner. *)
+  let* _tx =
+    call_fa_withdraw
+      ~sender:eoa
+      ~endpoint
+      ~evm_node:sequencer
+      ~ticket_owner:eoa.address
+      ~routing_info
+      ~amount:(amount / 2)
+      ~ticketer:ticketer_hex
+      ~content:content_hex
+      ()
+  in
+
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~client () in
+
+  let* ticket_balance_mid =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:eoa.address
+      (Either.Right sequencer)
+  in
+  Check.((amount / 2 = ticket_balance_mid) int)
+    ~error_msg:"After first withdrawal we expect %L ticket balance, got %R" ;
+
+  (* The EIP-7702 EOA withdraws the rest via fa_fast_withdraw *)
+  let* _tx =
+    call_fa_fast_withdraw
+      ~sender:eoa
+      ~sequencer
+      ~ticket_owner:eoa.address
+      ~receiver:Constant.bootstrap4.public_key_hash
+      ~amount:(amount / 2)
+      ~ticketer:ticketer_hex
+      ~content:content_hex
+      ~fast_withdrawal_contract_address:Constant.bootstrap3.public_key_hash
+      ()
+  in
+
+  let* () = bake_until_sync ~sequencer ~sc_rollup_node ~client () in
+
+  let* ticket_balance_after =
+    ticket_balance
+      ~ticket_hash:zero_ticket_hash
+      ~account:eoa.address
+      (Either.Right sequencer)
+  in
+  Check.((0 = ticket_balance_after) int)
+    ~error_msg:"After both withdrawals we expect %L ticket balance, got %R" ;
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -14949,6 +16341,7 @@ let () =
   test_persistent_state () ;
   test_snapshots ~desync:false protocols ;
   test_snapshots ~desync:true protocols ;
+  test_snapshots_reexport ~desync:false ~history_mode:Archive protocols ;
   test_patch_state [Protocol.Alpha] ;
   test_publish_blueprints protocols ;
   test_publish_blueprints_signatory protocols ;
@@ -14964,6 +16357,7 @@ let () =
   test_extended_block_param protocols ;
   test_delayed_transfer_is_included protocols ;
   test_delayed_deposit_is_included protocols ;
+  test_empty_deposit_info_does_not_block_valid_deposits protocols ;
   test_delayed_fa_deposit_is_included protocols ;
   test_delayed_fa_deposit_is_ignored_if_feature_disabled protocols ;
   test_fa_reentrant_deposit_reverts protocols ;
@@ -15028,8 +16422,10 @@ let () =
   test_miner protocols ;
   test_fa_bridge_feature_flag protocols ;
   test_multichain_feature_flag protocols ;
-  test_make_l2_kernel_installer_config "EVM" protocols ;
-  test_make_l2_kernel_installer_config "Michelson" protocols ;
+  test_evm_node_flag [Alpha] ;
+  test_make_l2_kernel_installer_config "EVM" ;
+  test_make_l2_kernel_installer_config "Michelson" ;
+  test_mainnet_kernel_name_matches_root_hash () ;
   test_fast_withdrawal_feature_flag protocols ;
   test_deposit_and_fast_withdraw protocols ;
   test_deposit_and_fa_fast_withdraw protocols ;
@@ -15071,6 +16467,7 @@ let () =
   test_batch_eth_send_raw_transaction_sync_rpc () ;
   test_tx_pool_pending_nonce () ;
   test_da_fees_after_execution protocols ;
+  test_da_fee_drain_via_eip7702 protocols ;
   test_trace_transaction_calltracer_failed_create protocols ;
   test_configuration_service [Protocol.Alpha] ;
   test_clean_bps protocols ;
@@ -15095,6 +16492,8 @@ let () =
   test_init_config_network "mainnet" ;
   test_init_config_network "testnet" ;
   test_estimate_gas_with_block_param protocols ;
+  test_estimate_gas_accounts_for_access_list [Alpha] ;
+  test_estimate_gas_accounts_for_authorization_list [Alpha] ;
   test_filling_max_slots_cant_lead_to_out_of_memory protocols ;
   test_rpc_getLogs_with_earliest_fail protocols ;
   test_eip2930_transaction_object [Alpha] ;
@@ -15122,10 +16521,18 @@ let () =
   test_eip7702 [Alpha] ;
   test_deposits_on_eip7702_accounts [Alpha] ;
   test_eip7702_auto_sign [Alpha] ;
+  test_fa_withdrawal_eoa_without_code [Alpha] ;
+  test_fa_withdrawal_eoa_unauthorized_caller_fails [Alpha] ;
+  test_fa_withdrawal_eip7702_unauthorized_caller_fails [Alpha] ;
+  test_fa_withdrawal_eip7702_eoa [Alpha] ;
   test_validate_encoding_compatibility_accounts [Alpha] ;
   test_eip2537 [Alpha] ;
   test_eip3607_disabled_for_simulation [Alpha] ;
   test_fa_deposit_watchtower [Alpha] ;
   test_xtz_deposit_watchtower [Alpha] ;
+  test_xtz_deposit_watchtower_with_fa_whitelist [Alpha] ;
   test_evm_events_cleanup () ;
-  test_locked_tx_queue_timestamp ()
+  test_locked_tx_queue_timestamp () ;
+  test_next_block_info_ic_reset () ;
+  test_eip7702_stale_auth_is_skipped [Alpha] ;
+  test_tezosx_single_tx_execution_input ()

@@ -2497,6 +2497,10 @@ module Anonymous = struct
                    {delegate; level = raw_level; slot_index; lag_index_opt})
           | Some level -> return level
         in
+        (* The parameters at attestation time are used to compute the committee level. *)
+        let committee_level =
+          Raw_level.(add published_level (dal_params.attestation_lag - 1))
+        in
         let* dal_params =
           Dal.Past_parameters.parameters vi.ctxt published_level
         in
@@ -2514,47 +2518,25 @@ module Anonymous = struct
         let number_of_lags = List.length dal_params.attestation_lags in
         let*? () = check_lag_index_is_in_range ~number_of_lags lag_index_opt in
         let* () =
-          let* protocol_activation_level =
-            Protocol_activation_level.get vi.ctxt
-          in
           let* is_attested =
-            if Raw_level.(raw_level <= protocol_activation_level) then
-              let* () =
-                match lag_index_opt with
-                | None -> return_unit
-                | Some _ ->
-                    tzfail
-                      (Invalid_accusation_unexpected_lag_index
-                         {
-                           tb_slot = consensus_slot;
-                           level = raw_level;
-                           slot_index;
-                           lag_index_opt;
-                         })
-              in
-              let attestation =
-                Dal.Attestation.of_attestations dal_content.attestations
-              in
-              return @@ Dal.Attestation.is_attested attestation slot_index
-            else
-              match lag_index_opt with
-              | None ->
-                  tzfail
-                    (Invalid_accusation_unexpected_lag_index
-                       {
-                         tb_slot = consensus_slot;
-                         level = raw_level;
-                         slot_index;
-                         lag_index_opt;
-                       })
-              | Some lag_index ->
-                  return
-                  @@ Dal.Attestations.is_attested
-                       dal_content.attestations
-                       ~number_of_slots
-                       ~number_of_lags
-                       ~lag_index
-                       slot_index
+            match lag_index_opt with
+            | None ->
+                tzfail
+                  (Invalid_accusation_unexpected_lag_index
+                     {
+                       tb_slot = consensus_slot;
+                       level = raw_level;
+                       slot_index;
+                       lag_index_opt;
+                     })
+            | Some lag_index ->
+                return
+                @@ Dal.Attestations.is_attested
+                     dal_content.attestations
+                     ~number_of_slots
+                     ~number_of_lags
+                     ~lag_index
+                     slot_index
           in
           fail_unless
             is_attested
@@ -2595,7 +2577,11 @@ module Anonymous = struct
         in
         let* _ctxt, _, shard_owner =
           let*? tb_round = Round.of_int shard_index in
-          Stake_distribution.baking_rights_owner vi.ctxt level ~round:tb_round
+          let committee_level = Level.from_raw vi.ctxt committee_level in
+          Stake_distribution.baking_rights_owner
+            vi.ctxt
+            committee_level
+            ~round:tb_round
         in
         let*? () =
           error_unless

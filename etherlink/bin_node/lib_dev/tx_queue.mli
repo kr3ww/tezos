@@ -10,18 +10,6 @@
     [eth_sendRawTransaction] at a regular interval. It provides a non-blocking
     interface based on the use of callbacks. *)
 
-(** Backward-compatible typed container wrapper around the unified queue API.
-    This is removed once all callers switch to direct [Tx_queue] functions. *)
-val tx_container :
-  chain_family:'f L2_types.chain_family ->
-  (config:Configuration.tx_queue ->
-  keep_alive:bool ->
-  timeout:float ->
-  start_injector_worker:bool ->
-  unit ->
-  unit tzresult Lwt.t)
-  * 'f Services_backend_sig.tx_container
-
 (** [nonce ~next_nonce address] must returns the next gap nonce
     available. *)
 val nonce :
@@ -33,7 +21,7 @@ val nonce :
     available based on the pending transaction of the tx_queue.
     [next_nonce] is the next expected nonce found in the backend. *)
 val add :
-  ?callback:Services_backend_sig.callback ->
+  ?callback:Tx_queue_types.callback ->
   next_nonce:Ethereum_types.quantity ->
   Tx_queue_types.transaction_object_t ->
   raw_tx:Ethereum_types.hex ->
@@ -56,15 +44,18 @@ val shutdown : unit -> unit tzresult Lwt.t
 (** [clear ()] removes the container data but keeps the allocated space *)
 val clear : unit -> unit tzresult Lwt.t
 
+(** Trigger a cleaning in the [Tx_queue]. *)
+val drop_stale_transactions : unit -> unit tzresult Lwt.t
+
 (** Trigger a tick in the [Tx_queue]. *)
 val tx_queue_tick :
-  evm_node_endpoint:Services_backend_sig.endpoint -> unit tzresult Lwt.t
+  evm_node_endpoint:Tx_queue_types.endpoint -> unit tzresult Lwt.t
 
 (** [tx_queue_beacon ~evm_node_endpoint ~tick_interval] is a never fulfilled
     promise which triggers a tick in the [Tx_queue] every
     [tick_interval] seconds. *)
 val tx_queue_beacon :
-  evm_node_endpoint:Services_backend_sig.endpoint ->
+  evm_node_endpoint:Tx_queue_types.endpoint ->
   tick_interval:float ->
   unit tzresult Lwt.t
 
@@ -98,8 +89,7 @@ val dropped_transaction :
     called when the transaction is either confirmed or dropped. *)
 val add_pending_callback :
   Ethereum_types.hash ->
-  callback:
-    [`Confirmed | `Dropped | `Missing] Services_backend_sig.variant_callback ->
+  callback:[`Confirmed | `Dropped | `Missing] Tx_queue_types.variant_callback ->
   unit tzresult Lwt.t
 
 (** The Tx_pool pops transactions until the sum of the sizes of the

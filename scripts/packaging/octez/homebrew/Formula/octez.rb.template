@@ -15,7 +15,7 @@ class Octez < Formula
   version "%%VERSION%%"
   license "MIT"
 
-  build_dependencies = %w[pkg-config coreutils autoconf rsync wget opam protobuf cmake rustup]
+  build_dependencies = %w[pkg-config coreutils autoconf rsync wget opam protobuf cmake rustup gcc]
   build_dependencies.each do |dependency|
     depends_on dependency => :build
   end
@@ -33,6 +33,22 @@ class Octez < Formula
     ENV["BLST_PORTABLE"]="yes"
     ENV["LDFLAGS"] = "-L#{HOMEBREW_PREFIX}/lib"
     ENV["DUNE_BUILD_JOBS"]="-j 12"
+    if OS.mac?
+      sdk_path = Utils.safe_popen_read("xcrun", "--show-sdk-path").chomp
+      ENV["CPLUS_INCLUDE_PATH"] = "#{sdk_path}/usr/include/c++/v1" unless sdk_path.empty?
+      (buildpath/"cc-override").mkpath
+      (buildpath/"cc-override/cc").write <<~SH
+        #!/bin/sh
+        exec xcrun clang "$@"
+      SH
+      chmod 0755, buildpath/"cc-override/cc"
+      (buildpath/"cc-override/c++").write <<~SH
+        #!/bin/sh
+        exec xcrun clang++ "$@"
+      SH
+      chmod 0755, buildpath/"cc-override/c++"
+      ENV.prepend_path "PATH", buildpath/"cc-override"
+    end
 
     # Set the internal variable for CI use
     if ENV["HOMEBREW_KISSCACHE"]

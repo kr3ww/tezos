@@ -47,25 +47,40 @@ module Helpers = struct
   let address_ty =
     {untyped = prim Script.T_address []; typed = Ty_ex_c address_t}
 
-  let address_map_ty (type value)
+  let string_ty = {untyped = prim Script.T_string []; typed = Ty_ex_c string_t}
+
+  let bytes_ty = {untyped = prim Script.T_bytes []; typed = Ty_ex_c bytes_t}
+
+  let key_hash_ty =
+    {untyped = prim Script.T_key_hash []; typed = Ty_ex_c key_hash_t}
+
+  let map_ty (type key value) (ty_key : key comparable_ty)
+      (unty_key : Script.node)
       ({untyped = unty_value; typed = Ty_ex_c ty_value; _} : value ty_node) :
-      (address, value) map ty_node tzresult =
+      (key, value) map ty_node tzresult =
     let open Result_syntax in
-    let* map_t : ((address, value) map, _) ty = map_t loc address_t ty_value in
-    let untyped_map = prim Script.T_map [address_ty.untyped; unty_value] in
+    let* map_t : ((key, value) map, _) ty = map_t loc ty_key ty_value in
+    let untyped_map = prim Script.T_map [unty_key; unty_value] in
     return {untyped = untyped_map; typed = Ty_ex_c map_t}
 
-  let address_big_map_ty (type value)
+  let address_map_ty value = map_ty address_t address_ty.untyped value
+
+  let string_map_ty value = map_ty string_t string_ty.untyped value
+
+  let big_map_ty (type key value) (ty_key : key comparable_ty)
+      (unty_key : Script.node)
       ({untyped = unty_value; typed = Ty_ex_c ty_value; _} : value ty_node) :
-      (address, value) big_map ty_node tzresult =
+      (key, value) big_map ty_node tzresult =
     let open Result_syntax in
-    let* big_map_t : ((address, value) big_map, _) ty =
-      big_map_t loc address_t ty_value
+    let* big_map_t : ((key, value) big_map, _) ty =
+      big_map_t loc ty_key ty_value
     in
-    let untyped_big_map =
-      prim Script.T_big_map [address_ty.untyped; unty_value]
-    in
+    let untyped_big_map = prim Script.T_big_map [unty_key; unty_value] in
     return {untyped = untyped_big_map; typed = Ty_ex_c big_map_t}
+
+  let address_big_map_ty value = big_map_ty address_t address_ty.untyped value
+
+  let nat_big_map_ty value = big_map_ty nat_t nat_ty.untyped value
 
   let pair_ty (type a b) ({untyped = unty1; typed = Ty_ex_c ty1; _} : a ty_node)
       ({untyped = unty2; typed = Ty_ex_c ty2; _} : b ty_node) :
@@ -109,6 +124,29 @@ module Helpers = struct
     let open Result_syntax in
     let+ typed = Script_typed_ir.option_t loc ty in
     {untyped = prim Script.T_option [untyped]; typed = Ty_ex_c typed}
+
+  let contract_ty (type t) ({untyped; typed = Ty_ex_c ty; _} : t ty_node) :
+      t typed_contract ty_node tzresult =
+    let open Result_syntax in
+    let+ typed = Script_typed_ir.contract_t loc ty in
+    {untyped = prim Script.T_contract [untyped]; typed = Ty_ex_c typed}
+
+  let ticket_ty (type t) (ty : t comparable_ty) (untyped : Script.node) :
+      t ticket ty_node tzresult =
+    let open Result_syntax in
+    let+ typed = Script_typed_ir.ticket_t loc ty in
+    {untyped = prim Script.T_ticket [untyped]; typed = Ty_ex_c typed}
+
+  let operation_ty : operation ty_node =
+    {untyped = prim Script.T_operation []; typed = Ty_ex_c operation_t}
+
+  let lambda_ty (type a b)
+      ({untyped = unty_arg; typed = Ty_ex_c ty_arg; _} : a ty_node)
+      ({untyped = unty_ret; typed = Ty_ex_c ty_ret; _} : b ty_node) :
+      (a, b) lambda ty_node tzresult =
+    let open Result_syntax in
+    let+ typed = Script_typed_ir.lambda_t loc ty_arg ty_ret in
+    {untyped = prim Script.T_lambda [unty_arg; unty_ret]; typed = Ty_ex_c typed}
 
   (** Entrypoints combinator *)
 
@@ -201,9 +239,25 @@ module CLST_types = struct
 
   type redeem = nat
 
-  type finalize = unit
+  type finalize_redeem = Signature.public_key_hash
 
-  type clst_entrypoints = ((deposit, redeem) or_, finalize) or_
+  type staker_entrypoints = ((deposit, redeem) or_, finalize_redeem) or_
+
+  type delegate_parameters =
+    nat (* edge_of_clst_staking *) * nat (* ratio_of_clst_staking *)
+
+  type register_delegate = delegate_parameters option
+
+  type update_delegate_parameters = delegate_parameters
+
+  type unregister_delegate = unit
+
+  type delegate_entrypoints =
+    ( register_delegate,
+      (update_delegate_parameters, unregister_delegate) or_ )
+    or_
+
+  type clst_entrypoints = (staker_entrypoints, delegate_entrypoints) or_
 
   type transfer =
     ( address (* from_ *),
@@ -232,7 +286,49 @@ module CLST_types = struct
 
   type update_operators = operator_delta s_list
 
-  type fa21_entrypoints = ((transfer, approve) or_, update_operators) or_
+  type balance_request = address (* owner *) * nat (* token_id *)
+
+  type balance_of =
+    balance_request s_list
+    * (balance_request * nat (* balance*)) s_list typed_contract
+
+  type ticket_with_token_id = (nat (* token_id *) * bytes option) ticket
+
+  type export_ticket =
+    ( (address * ticket_with_token_id s_list) s_list typed_contract option
+    (* destination *),
+      ( address (* to_ *),
+        (address (* from_ *), nat (* token_id *), nat (* amount *)) tup3 s_list
+      (* tickets_to_export *) )
+      pair
+      s_list
+    (* txs *) )
+    pair
+    s_list
+
+  type import_ticket =
+    (address (* to_ *), ticket_with_token_id s_list (* tickets *)) pair s_list
+
+  type import_ticket_from_implicit = ticket_with_token_id
+
+  type lambda_export =
+    ( (address (* from_ *), nat (* token_id *), nat (* amount *)) tup3 s_list
+    (* tickets_to_export *),
+      (ticket_with_token_id s_list, operation s_list) lambda
+    (* action *) )
+    pair
+
+  type allowance_entrypoints = (approve, update_operators) or_
+
+  type tickets_entrypoints =
+    ( (export_ticket, import_ticket) or_,
+      (lambda_export, import_ticket_from_implicit) or_ )
+    or_
+
+  type fa21_entrypoints =
+    ( (transfer, balance_of) or_,
+      (allowance_entrypoints, tickets_entrypoints) or_ )
+    or_
 
   type arg = (clst_entrypoints, fa21_entrypoints) or_
 
@@ -244,31 +340,59 @@ module CLST_types = struct
 
   type operators_table = (address, operators) big_map
 
-  type storage = (ledger, total_supply, operators_table) tup3
+  type token_info = (Script_string.t, bytes) map
+
+  type token_metadata = (nat, nat (* token_id *) * token_info) big_map
+
+  type storage = (ledger, total_supply, operators_table, token_metadata) tup4
 
   type entrypoint =
     | Deposit of deposit
     | Redeem of redeem
-    | Finalize of finalize
+    | Finalize_redeem of finalize_redeem
+    | Register_delegate of register_delegate
+    | Update_delegate_parameters of update_delegate_parameters
+    | Unregister_delegate of unregister_delegate
     | Transfer of transfer
+    | Balance_of of balance_of
     | Approve of approve
     | Update_operators of update_operators
+    | Export_ticket of export_ticket
+    | Import_ticket of import_ticket
+    | Lambda_export of lambda_export
+    | Import_ticket_from_implicit of import_ticket_from_implicit
 
   let entrypoint_from_arg : arg -> entrypoint = function
-    | L (L (L p)) -> Deposit p
-    | L (L (R p)) -> Redeem p
-    | L (R p) -> Finalize p
+    | L (L (L (L p))) -> Deposit p
+    | L (L (L (R p))) -> Redeem p
+    | L (L (R p)) -> Finalize_redeem p
+    | L (R (L p)) -> Register_delegate p
+    | L (R (R (L p))) -> Update_delegate_parameters p
+    | L (R (R (R p))) -> Unregister_delegate p
     | R (L (L p)) -> Transfer p
-    | R (L (R p)) -> Approve p
-    | R (R p) -> Update_operators p
+    | R (L (R p)) -> Balance_of p
+    | R (R (L (L p))) -> Approve p
+    | R (R (L (R p))) -> Update_operators p
+    | R (R (R (L (L p)))) -> Export_ticket p
+    | R (R (R (L (R p)))) -> Import_ticket p
+    | R (R (R (R (L p)))) -> Lambda_export p
+    | R (R (R (R (R p)))) -> Import_ticket_from_implicit p
 
   let entrypoint_to_arg : entrypoint -> arg = function
-    | Deposit p -> L (L (L p))
-    | Redeem p -> L (L (R p))
-    | Finalize p -> L (R p)
+    | Deposit p -> L (L (L (L p)))
+    | Redeem p -> L (L (L (R p)))
+    | Finalize_redeem p -> L (L (R p))
+    | Register_delegate p -> L (R (L p))
+    | Update_delegate_parameters p -> L (R (R (L p)))
+    | Unregister_delegate p -> L (R (R (R p)))
     | Transfer p -> R (L (L p))
-    | Approve p -> R (L (R p))
-    | Update_operators p -> R (R p)
+    | Balance_of p -> R (L (R p))
+    | Approve p -> R (R (L (L p)))
+    | Update_operators p -> R (R (L (R p)))
+    | Export_ticket p -> R (R (R (L (L p))))
+    | Import_ticket p -> R (R (R (L (R p))))
+    | Lambda_export p -> R (R (R (R (L p))))
+    | Import_ticket_from_implicit p -> R (R (R (R (R p))))
 
   let deposit_type : (deposit ty_node * deposit entrypoints_node) tzresult =
     make_entrypoint_leaf "deposit" unit_ty
@@ -289,8 +413,33 @@ module CLST_types = struct
     let* transfer = list_ty elt in
     make_entrypoint_leaf "transfer" transfer
 
-  let finalize_type : (finalize ty_node * finalize entrypoints_node) tzresult =
-    make_entrypoint_leaf "finalize" unit_ty
+  let finalize_redeem_type :
+      (finalize_redeem ty_node * finalize_redeem entrypoints_node) tzresult =
+    make_entrypoint_leaf "finalize_redeem" key_hash_ty
+
+  let delegate_parameters_type : delegate_parameters ty_node tzresult =
+    pair_ty
+      (add_name "edge_of_stez_staking" nat_ty)
+      (add_name "ratio_of_stez_staking" nat_ty)
+
+  let register_delegate_type :
+      (register_delegate ty_node * register_delegate entrypoints_node) tzresult
+      =
+    let open Result_syntax in
+    let* delegate_parameters_type in
+    let* param_ty = option_ty delegate_parameters_type in
+    make_entrypoint_leaf "register_delegate" param_ty
+
+  let update_delegate_parameters_type :
+      (update_delegate_parameters ty_node
+      * update_delegate_parameters entrypoints_node)
+      tzresult =
+    let open Result_syntax in
+    let* delegate_parameters_type in
+    make_entrypoint_leaf "update_delegate_parameters" delegate_parameters_type
+
+  let unregister_delegate_type =
+    make_entrypoint_leaf "unregister_delegate" unit_ty
 
   let approval_type : approval ty_node tzresult =
     let open Result_syntax in
@@ -326,25 +475,171 @@ module CLST_types = struct
     let* update_operators_type = list_ty operator_delta_type in
     make_entrypoint_leaf "update_operators" update_operators_type
 
+  let balance_of_type :
+      (balance_of ty_node * balance_of entrypoints_node) tzresult =
+    let open Result_syntax in
+    let* balance_request_type =
+      pair_ty (add_name "owner" address_ty) (add_name "token_id" nat_ty)
+    in
+    let* balance_response_type =
+      pair_ty
+        (add_name "request" balance_request_type)
+        (add_name "balance" nat_ty)
+    in
+    let* balance_requests_type = list_ty balance_request_type in
+    let* balance_responses_type = list_ty balance_response_type in
+    let* callback_type = contract_ty balance_responses_type in
+    let* balance_of_type =
+      pair_ty
+        (add_name "requests" balance_requests_type)
+        (add_name "callback" callback_type)
+    in
+    make_entrypoint_leaf "balance_of" balance_of_type
+
+  let clst_contents_ticket_ty : (nat * bytes option) comparable_ty tzresult =
+    Script_typed_ir.comparable_pair_t loc nat_t Script_typed_ir.option_bytes_t
+
+  let clst_ticket_ty : (ticket_with_token_id, _) ty tzresult =
+    let open Result_syntax in
+    let* clst_contents_ticket_ty in
+    Script_typed_ir.ticket_t loc clst_contents_ticket_ty
+
+  let ticket_with_token_id_type : ticket_with_token_id ty_node tzresult =
+    let open Result_syntax in
+    let* clst_contents_ticket_ty in
+    let untyped =
+      prim
+        Script.T_pair
+        [nat_ty.untyped; prim Script.T_option [bytes_ty.untyped]]
+    in
+    ticket_ty clst_contents_ticket_ty untyped
+
+  let export_ticket_type :
+      (export_ticket ty_node * export_ticket entrypoints_node) tzresult =
+    let open Result_syntax in
+    let* ticket_to_export_ty =
+      tup3_ty
+        (add_name "from_" address_ty)
+        (add_name "token_id" nat_ty)
+        (add_name "amount" nat_ty)
+    in
+    let* tickets_to_export_ty = list_ty ticket_to_export_ty in
+    let* tx_ty =
+      pair_ty
+        (add_name "to_" address_ty)
+        (add_name "tickets_to_export" tickets_to_export_ty)
+    in
+    let* txs_ty = list_ty tx_ty in
+
+    let* ticket_ty = ticket_with_token_id_type in
+    let* tickets_ty = list_ty ticket_ty in
+    let* dest_ty = pair_ty address_ty tickets_ty in
+    let* dests_ty = list_ty dest_ty in
+    let* dests_contract_ty = contract_ty dests_ty in
+    let* destination_ty = option_ty dests_contract_ty in
+    let* export_ticket_ty =
+      pair_ty (add_name "destination" destination_ty) (add_name "txs" txs_ty)
+    in
+    let* export_tickets_ty = list_ty export_ticket_ty in
+    make_entrypoint_leaf "export_ticket" export_tickets_ty
+
+  let import_ticket_type :
+      (import_ticket ty_node * import_ticket entrypoints_node) tzresult =
+    let open Result_syntax in
+    let* ticket_ty = ticket_with_token_id_type in
+    let* tickets_ty = list_ty ticket_ty in
+    let* import_ticket_ty =
+      pair_ty (add_name "to_" address_ty) (add_name "tickets" tickets_ty)
+    in
+    let* import_tickets_ty = list_ty import_ticket_ty in
+    make_entrypoint_leaf "import_ticket" import_tickets_ty
+
+  let import_ticket_from_implicit_type :
+      (import_ticket_from_implicit ty_node
+      * import_ticket_from_implicit entrypoints_node)
+      tzresult =
+    let open Result_syntax in
+    let* ticket_ty = ticket_with_token_id_type in
+    make_entrypoint_leaf "import_ticket_from_implicit" ticket_ty
+
+  let lambda_export_type :
+      (lambda_export ty_node * lambda_export entrypoints_node) tzresult =
+    let open Result_syntax in
+    let* ticket_to_export_ty =
+      tup3_ty
+        (add_name "from_" address_ty)
+        (add_name "token_id" nat_ty)
+        (add_name "amount" nat_ty)
+    in
+    let* tickets_to_export_ty = list_ty ticket_to_export_ty in
+    let* ticket_ty = ticket_with_token_id_type in
+    let* tickets_ty = list_ty ticket_ty in
+    let* operations_ty = list_ty operation_ty in
+    let* action_ty = lambda_ty tickets_ty operations_ty in
+    let* lambda_export_ty =
+      pair_ty
+        (add_name "tickets_to_export" tickets_to_export_ty)
+        (add_name "action" action_ty)
+    in
+    make_entrypoint_leaf "lambda_export" lambda_export_ty
+
   let arg_type : (arg ty_node * arg entrypoints) tzresult =
     let open Result_syntax in
     let* deposit_type in
     let* redeem_type in
-    let* finalize_type in
+    let* finalize_redeem_type in
+    let* register_delegate_type in
+    let* update_delegate_parameters_type in
+    let* unregister_delegate_type in
     let* transfer_type in
+    let* balance_of_type in
     let* approve_type in
     let* update_operators_type in
-    let* clst_entrypoints_type_l =
+    let* export_ticket_type in
+    let* import_ticket_type in
+    let* lambda_export_type in
+    let* import_ticket_from_implicit_type in
+    let* clst_staker_entrypoints_type_l =
       make_entrypoint_node deposit_type redeem_type
     in
+    let* clst_staker_entrypoints_type =
+      make_entrypoint_node clst_staker_entrypoints_type_l finalize_redeem_type
+    in
+    let* clst_delegate_entrypoints_type_r =
+      make_entrypoint_node
+        update_delegate_parameters_type
+        unregister_delegate_type
+    in
+    let* clst_delegate_entrypoints_type =
+      make_entrypoint_node
+        register_delegate_type
+        clst_delegate_entrypoints_type_r
+    in
     let* clst_entrypoints_type =
-      make_entrypoint_node clst_entrypoints_type_l finalize_type
+      make_entrypoint_node
+        clst_staker_entrypoints_type
+        clst_delegate_entrypoints_type
     in
     let* fa21_entrypoints_type_l =
-      make_entrypoint_node transfer_type approve_type
+      make_entrypoint_node transfer_type balance_of_type
+    in
+    let* allowance_entrypoints_type =
+      make_entrypoint_node approve_type update_operators_type
+    in
+    let* tickets_entrypoints_type_l =
+      make_entrypoint_node export_ticket_type import_ticket_type
+    in
+    let* tickets_entrypoints_type_r =
+      make_entrypoint_node lambda_export_type import_ticket_from_implicit_type
+    in
+    let* tickets_entrypoints_type =
+      make_entrypoint_node tickets_entrypoints_type_l tickets_entrypoints_type_r
+    in
+    let* fa21_entrypoints_type_r =
+      make_entrypoint_node allowance_entrypoints_type tickets_entrypoints_type
     in
     let* fa21_entrypoints_type =
-      make_entrypoint_node fa21_entrypoints_type_l update_operators_type
+      make_entrypoint_node fa21_entrypoints_type_l fa21_entrypoints_type_r
     in
     let* arg_type =
       make_entrypoint_node clst_entrypoints_type fa21_entrypoints_type
@@ -357,15 +652,24 @@ module CLST_types = struct
     let* operators_ty = address_map_ty allowance_ty in
     address_big_map_ty operators_ty
 
+  let token_info_ty : token_info ty_node tzresult = string_map_ty bytes_ty
+
+  let token_metadata_ty : token_metadata ty_node tzresult =
+    let open Result_syntax in
+    let* token_info_ty in
+    let* token_metadata_one_ty = pair_ty nat_ty token_info_ty in
+    nat_big_map_ty token_metadata_one_ty
+
   let storage_type : storage ty_node tzresult =
     let open Result_syntax in
     let* ledger_ty = address_big_map_ty nat_ty in
     let* operators_table_ty in
-    tup3_ty ledger_ty nat_ty operators_table_ty
+    let* token_metadata_ty in
+    tup4_ty ledger_ty nat_ty operators_table_ty token_metadata_ty
 
   type balance_view = (address * nat, nat) view_type
 
-  type total_supply_view = (unit, nat) view_type
+  type total_supply_view = (nat, nat) view_type
 
   type is_token_view = (nat, bool) view_type
 
@@ -379,13 +683,14 @@ module CLST_types = struct
       bool (* is_operator *) )
     view_type
 
+  type get_token_metadata_view = (nat (* token_id *), token_info) view_type
+
   let balance_view_ty =
     let open Result_syntax in
     let* {typed = input_ty; _} = pair_ty address_ty nat_ty in
     return {input_ty; output_ty = nat_ty.typed}
 
-  let total_supply_view_ty =
-    {input_ty = unit_ty.typed; output_ty = nat_ty.typed}
+  let total_supply_view_ty = {input_ty = nat_ty.typed; output_ty = nat_ty.typed}
 
   let is_token_view_ty = {input_ty = nat_ty.typed; output_ty = bool_ty.typed}
 
@@ -398,6 +703,11 @@ module CLST_types = struct
     let open Result_syntax in
     let* {typed = input_ty; _} = tup3_ty address_ty address_ty nat_ty in
     return {input_ty; output_ty = bool_ty.typed}
+
+  let get_token_metadata_view_ty =
+    let open Result_syntax in
+    let* {typed = output_ty; _} = token_info_ty in
+    return {input_ty = nat_ty.typed; output_ty}
 
   let transfer_event_type =
     let open Result_syntax in
@@ -453,6 +763,17 @@ module CLST_types = struct
         (add_name "is_operator" bool_ty)
     in
     return @@ add_name "operator_update" x
+
+  let token_metadata_update_event_type =
+    let open Result_syntax in
+    let* token_info_ty in
+    let* token_info_ty = option_ty token_info_ty in
+    let* x =
+      pair_ty
+        (add_name "token_id" nat_ty)
+        (add_name "new_metadata" token_info_ty)
+    in
+    return @@ add_name "token_metadata_update" x
 end
 
 type ('arg, 'storage) kind =

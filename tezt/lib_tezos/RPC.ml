@@ -120,8 +120,13 @@ let get_network_peer peer_id = make GET ["network"; "peers"; peer_id] Fun.id
 let get_network_peer_banned peer_id =
   make GET ["network"; "peers"; peer_id; "banned"] Fun.id
 
-let get_chain_blocks ?(chain = "main") () =
-  make GET ["chains"; chain; "blocks"] Fun.id
+let get_chain_blocks ?(chain = "main") ?heads ?length ?min_date () =
+  let query_string =
+    Query_arg.opt_list "head" (fun name head -> (name, head)) heads
+    @ Query_arg.opt "length" string_of_int length
+    @ Query_arg.opt "min_date" string_of_int min_date
+  in
+  make ~query_string GET ["chains"; chain; "blocks"] Fun.id
 
 let get_chain_invalid_blocks ?(chain = "main") () =
   make GET ["chains"; chain; "invalid_blocks"] Fun.id
@@ -2116,35 +2121,35 @@ let get_chain_block_context_destination_index ?(chain = "main")
     ]
   @@ JSON.as_int_opt
 
-let get_chain_block_context_clst_contract_hash ?(chain = "main")
+let get_chain_block_context_stez_contract_hash ?(chain = "main")
     ?(block = "head") () =
   make
     GET
-    ["chains"; chain; "blocks"; block; "context"; "clst"; "contract_hash"]
+    ["chains"; chain; "blocks"; block; "context"; "stez"; "contract_hash"]
     JSON.as_string
 
-let get_chain_block_context_clst_total_supply ?(chain = "main")
+let get_chain_block_context_stez_total_supply ?(chain = "main")
     ?(block = "head") () =
   make
     GET
-    ["chains"; chain; "blocks"; block; "context"; "clst"; "total_supply"]
+    ["chains"; chain; "blocks"; block; "context"; "stez"; "total_supply"]
     Fun.id
 
-let get_chain_block_context_clst_total_amount_of_tez ?(chain = "main")
+let get_chain_block_context_stez_total_amount_of_tez ?(chain = "main")
     ?(block = "head") () =
   make
     GET
-    ["chains"; chain; "blocks"; block; "context"; "clst"; "total_amount_of_tez"]
+    ["chains"; chain; "blocks"; block; "context"; "stez"; "total_amount_of_tez"]
     Fun.id
 
-let get_chain_block_context_clst_exchange_rate ?(chain = "main")
+let get_chain_block_context_stez_exchange_rate ?(chain = "main")
     ?(block = "head") () =
   make
     GET
-    ["chains"; chain; "blocks"; block; "context"; "clst"; "exchange_rate"]
+    ["chains"; chain; "blocks"; block; "context"; "stez"; "exchange_rate"]
     Fun.id
 
-let get_chain_block_context_contract_clst_balance ?(chain = "main")
+let get_chain_block_context_contract_stez_balance ?(chain = "main")
     ?(block = "head") ~id () =
   make
     GET
@@ -2156,7 +2161,23 @@ let get_chain_block_context_contract_clst_balance ?(chain = "main")
       "context";
       "contracts";
       id;
-      "clst_balance";
+      "stez_balance";
+    ]
+    Fun.id
+
+let get_chain_block_context_contract_stez_ticket_balance ?(chain = "main")
+    ?(block = "head") ~id () =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "context";
+      "contracts";
+      id;
+      "stez_ticket_balance";
     ]
     Fun.id
 
@@ -2177,3 +2198,63 @@ let get_chain_block_context_address_registry ?(chain = "main") ?(block = "head")
       "next";
     ]
   @@ fun json -> JSON.as_string json |> int_of_string
+
+let get_chain_block_helpers_swrr_credits ?(chain = "main") ?(block = "head") ()
+    =
+  make GET ["chains"; chain; "blocks"; block; "helpers"; "swrr_credits"] Fun.id
+
+let get_chain_block_helpers_swrr_selected_bakers ?(chain = "main")
+    ?(block = "head") ?cycle () =
+  let query_string = Option.map (fun c -> [("cycle", Int.to_string c)]) cycle in
+  make
+    ?query_string
+    GET
+    ["chains"; chain; "blocks"; block; "helpers"; "swrr_selected_bakers"]
+    Fun.id
+
+type unfolded_lag_attestation = {lag_index : int; slot_indices : int list}
+
+let get_chain_block_helpers_decode_dal_attestation ?(chain = "main")
+    ?(block = "head") bitset =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "helpers";
+      "decode_dal_attestation";
+      bitset;
+    ]
+  @@ fun json ->
+  JSON.as_list json
+  |> List.map (fun entry ->
+         let lag_index = JSON.(entry |-> "lag_index" |> as_int) in
+         let slot_indices =
+           JSON.(entry |-> "slot_indices" |> as_list |> List.map as_int)
+         in
+         {lag_index; slot_indices})
+
+let post_chain_block_helpers_encode_dal_attestation ?(chain = "main")
+    ?(block = "head") attestations =
+  let data =
+    RPC_core.Data
+      (`A
+         (List.map
+            (fun {lag_index; slot_indices} ->
+              `O
+                [
+                  ("lag_index", `Float (Float.of_int lag_index));
+                  ( "slot_indices",
+                    `A
+                      (List.map (fun i -> `Float (Float.of_int i)) slot_indices)
+                  );
+                ])
+            attestations))
+  in
+  make
+    ~data
+    POST
+    ["chains"; chain; "blocks"; block; "helpers"; "encode_dal_attestation"]
+    JSON.as_string

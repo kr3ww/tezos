@@ -9,9 +9,9 @@ LATEST_TAG="${CI_COMMIT_REF_SLUG}-${CI_COMMIT_SHORT_SHA}"
 LATEST_TAG_GENERIC="${CI_COMMIT_REF_SLUG}"
 
 ## Build multi-arch Docker image
-gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG}"
-gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:$RELEASE-${LATEST_TAG_GENERIC}"
-protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:$RELEASE"
+gcp="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:${RELEASE}-${LATEST_TAG}"
+gcp_generic="${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/$DISTRIBUTION:${RELEASE}-${LATEST_TAG_GENERIC}"
+protected_gcp="${GCP_PROTECTED_REGISTRY}/tezos/tezos/$DISTRIBUTION:${RELEASE}"
 
 # Native vs emulated build.
 # if we set the platform to only one architecture, we
@@ -82,6 +82,10 @@ docker buildx build --push \
   --build-arg APT_PROXY="${APT_PROXY_DEB:-}" \
   --build-arg NPM_REGISTRY_DOMAIN="${NPM_REGISTRY_DOMAIN:-}" \
   --build-arg NPM_REGISTRY="${NPM_REGISTRY:-}" \
+  --build-arg DOCKER_VERSION="${DOCKER_VERSION:-}" \
+  --build-arg GCLOUD_VERSION="${GCLOUD_VERSION:-}" \
+  --build-arg HADOLINT_VERSION="${HADOLINT_VERSION:-}" \
+  --build-arg REGCTL_VERSION="${REGCTL_VERSION:-}" \
   --tag "${gcp}" \
   --tag "${gcp_generic}" \
   $(if [ "$CI_COMMIT_REF_PROTECTED" = "true" ]; then echo "--tag=${protected_gcp}"; fi) \

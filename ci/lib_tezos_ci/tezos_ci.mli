@@ -546,8 +546,6 @@ module Images_external : sig
 
   val datadog_ci : Image.t
 
-  val ci_release : Image.t
-
   val hadolint : Image.t
 
   val semgrep_agent : Image.t
@@ -560,25 +558,17 @@ module Images : sig
 
   val datadog_ci : Image.t
 
-  val ci_release : Image.t
-
   val hadolint : Image.t
 
   val semgrep_agent : Image.t
 
   val macosx_15 : Image.t
 
-  val client_libs_dependencies : Image.t
-
   val rust_toolchain : Image.t
 
   val rust_sdk_bindings : Image.t
 
   val trivy : Image.t
-
-  val jsonnet : Image.t
-
-  val jsonnet_master : Image.t
 
   module CI : sig
     val job_docker_ci :
@@ -623,6 +613,8 @@ module Images : sig
 
     val debian_trixie : Image.t
 
+    val debian_jsonnet_trixie : Image.t
+
     val ubuntu_22_04 : Image.t
 
     val ubuntu_24_04 : Image.t
@@ -647,6 +639,8 @@ module Images : sig
     val homebrew : Image.t
 
     val rust_toolchain_trixie : Image.t
+
+    val ci_release : Image.t
   end
 end
 
@@ -655,8 +649,12 @@ val id_tokens : Gitlab_ci.Types.id_tokens
 
 val job_datadog_pipeline_trace : tezos_job
 
+(* Toggle to enable security scan jobs. Jobs activated if set to [true]. Currently set to [false]. *)
+val container_scanning_flag : bool
+
 (** Add common variables used by jobs compiling kernels *)
 val enable_kernels : tezos_job -> tezos_job
 
-(** Get the number of times the [job] function was called. *)
-val get_number_of_declared_jobs : unit -> int
+(** Get the names and locations of the jobs that were registered with the [job] function. *)
+val get_declared_jobs :
+  unit -> (string * int * int * int) Gitlab_ci.Base.String_map.t

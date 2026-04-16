@@ -449,6 +449,12 @@ let eip7702_fallback =
     ~label:"eip7702fallbackcontract"
     ~contract:"EIP7702FallbackContract"
 
+let gateway_catch_revert =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/gateway_catch_revert.sol")
+    ~label:"gateway_catch_revert"
+    ~contract:"GatewayCatchRevert"
+
 let nested_delegatecalls_A =
   compile_contract
     ~source:(solidity_contracts_path ^ "/nested_delegatecalls.sol")
@@ -472,6 +478,42 @@ let nested_delegatecalls_D =
     ~source:(solidity_contracts_path ^ "/nested_delegatecalls.sol")
     ~label:"nested_delegatecalls_D"
     ~contract:"D"
+
+let transfer_crac =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/transfer_crac.sol")
+    ~label:"crac_caller"
+    ~contract:"CracCaller"
+
+let drain_balance =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/drain_balance.sol")
+    ~label:"drain_balance"
+    ~contract:"DrainBalance"
+
+let multi_run_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/multi_run_caller.sol")
+    ~label:"multi_run_caller"
+    ~contract:"MultiRunCaller"
+
+let cross_runtime_run_tez =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/cross_runtime_run_tez.sol")
+    ~label:"cross_runtime_run_tez"
+    ~contract:"CrossRuntimeRunTez"
+
+let crac_http_call =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_http_call.sol")
+    ~label:"crac_http_call"
+    ~contract:"CracHttpCall"
+
+let store_and_return =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/store_and_return.sol")
+    ~label:"store_and_return"
+    ~contract:"StoreAndReturn"
 
 module Precompile = struct
   let xtz_bridge = "0xff00000000000000000000000000000000000001"

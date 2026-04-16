@@ -178,13 +178,19 @@ module Params = struct
       ~desc:
         "Either a root hash of the kernel to download, or the name of a \
          supported kernel (\"bifrost\", \"calypso\", \"calypso2\", \
-         \"dionysus\", \"dionysus-r1\", \"ebisu\", \"farfadet\" or \
-         \"farfadet-r1\")."
+         \"dionysus\", \"dionysus-r1\", \"ebisu\", \"farfadet\", \
+         \"farfadet-r1\" or \"farfadet-r2\")."
       (parameter (fun _ str ->
            let open Evm_node_lib_dev.Constants in
            let open Lwt_result_syntax in
            match kernel_from_string str with
-           | Some kernel -> return (root_hash_from_kernel kernel)
+           | Some kernel -> (
+               match root_hash_from_released_kernel kernel with
+               | Some hex -> return hex
+               | None ->
+                   failwith
+                     "%s is a known kernel but has no fixed root hash"
+                     str)
            | None ->
                trace
                  (error_of_fmt
@@ -314,6 +320,11 @@ module Params = struct
         Lwt.return_ok
         @@ Evm_node_lib_dev_encoding.Ethereum_types.Qty (Z.of_string s))
 
+  let tx_hash =
+    Tezos_clic.parameter (fun () s ->
+        Lwt.return_ok
+        @@ Evm_node_lib_dev_encoding.Ethereum_types.hash_of_string s)
+
   let snapshot_file_or_url next =
     Tezos_clic.param
       ~name:"snapshot"
@@ -351,15 +362,20 @@ module Params = struct
     | Some mode -> return mode
     | None ->
         failwith
-          "Invalid history mode. Must be either archive, rolling:n or full:n \
-           where n is the number of days to retain history."
+          "Invalid history mode. Must be archive, full:N, rolling:N or seed:N \
+           where N is the retention period in days."
 
   let history next =
     Tezos_clic.param
       ~name:"history"
       ~desc:
-        "History mode, either archive, rolling:n or full:n where n is the \
-         number of days of history to retain."
+        "History mode for the EVM node. `archive`: keeps all data \
+         indefinitely. `full:N`: prunes Irmin context older than N days, keeps \
+         all SQL data (blocks, transactions, blueprints). `rolling:N`: prunes \
+         everything older than N days (context, blocks, transactions, \
+         blueprints). `seed:N`: minimal mode for sequencers — prunes context, \
+         blocks and transactions older than N days, keeps only blueprints and \
+         their events."
       history_param
       next
 
@@ -538,13 +554,19 @@ let cors_allowed_origins_arg =
     ~doc:"List of accepted cors origins."
     Params.string_list
 
-let mainnet_compat_arg =
-  Tezos_clic.switch
-    ~long:"mainnet-compat"
+let kernel_compat_arg =
+  Tezos_clic.arg
+    ~long:"kernel-compat"
+    ~placeholder:"bifrost|calypso|..."
     ~doc:
-      "Generate a configuration compatible with the first Etherlink Mainnet \
-       kernel."
-    ()
+      "Generate a configuration compatible with the specified kernel version. \
+       Supported values: mainnet-beta, mainnet-gamma, bifrost, calypso, \
+       calypso2, dionysus, dionysus-r1, ebisu, farfadet, farfadet-r1, \
+       farfadet-r2, latest."
+  @@ Tezos_clic.parameter (fun _ kernel_name ->
+         match Evm_node_lib_dev.Constants.kernel_from_string kernel_name with
+         | Some kernel -> Lwt.return_ok kernel
+         | None -> failwith "Unknown kernel name: %s" kernel_name)
 
 let profile_arg =
   Tezos_clic.arg_or_switch
@@ -985,27 +1007,12 @@ let log_filter_chunk_size_arg =
     ~placeholder:"10"
     Params.int
 
-let read_only_arg =
-  Tezos_clic.switch
-    ~doc:"If the flag is set, the node refuses transactions."
-    ~long:"read-only"
-    ()
-
 let finalized_view_arg =
   Tezos_clic.switch
     ~doc:
       "If the flag is set, the node will use the latest final state of the \
        rollup, not its current HEAD, for any read-only operation."
     ~long:"finalized-view"
-    ()
-
-let ignore_block_param_arg =
-  Tezos_clic.switch
-    ~doc:
-      "If the flag is set, the node in proxy mode ignores the block parameter \
-       submitted by the client and defaults to the latest block for \
-       unsupported blocks."
-    ~long:"ignore-block-param"
     ()
 
 let restricted_rpcs_arg =
@@ -1301,61 +1308,6 @@ let set_gc_parameters (config : Configuration.t) =
           let params = Gc.get () in
           let minor_heap_size, space_overhead = performance_gc_params in
           Gc.set {params with minor_heap_size; space_overhead})
-
-let start_proxy ~data_dir ?config_file ~keep_alive ?rpc_timeout ?rpc_addr
-    ?rpc_port ?rpc_batch_limit ?cors_origins ?cors_headers ?enable_websocket
-    ?log_filter_max_nb_blocks ?log_filter_max_nb_logs ?log_filter_chunk_size
-    ?rollup_node_endpoint ?evm_node_endpoint ?tx_queue_max_lifespan
-    ?tx_queue_max_size ?tx_queue_tx_per_addr_limit ?restricted_rpcs ~verbose
-    ?profiling ~read_only ~finalized_view ~ignore_block_param () =
-  let open Lwt_result_syntax in
-  let* config =
-    Cli.create_or_read_config
-      ~data_dir
-      ~keep_alive
-      ?rpc_timeout
-      ?rpc_addr
-      ?rpc_port
-      ?rpc_batch_limit
-      ?cors_origins
-      ?cors_headers
-      ?enable_websocket
-      ?log_filter_max_nb_blocks
-      ?log_filter_max_nb_logs
-      ?log_filter_chunk_size
-      ?rollup_node_endpoint
-      ?evm_node_endpoint
-      ?tx_queue_max_lifespan
-      ?tx_queue_max_size
-      ?tx_queue_tx_per_addr_limit
-      ?restricted_rpcs
-      ~finalized_view
-      ~proxy_ignore_block_param:ignore_block_param
-      ~verbose
-      ?profiling
-      (config_filename ~data_dir ?config_file ())
-  in
-  (* We patch [config] to take into account the proxy-specific argument
-     [--read-only]. *)
-  let config =
-    {
-      config with
-      experimental_features =
-        {
-          config.experimental_features with
-          enable_send_raw_transaction =
-            (if read_only then false
-             else config.experimental_features.enable_send_raw_transaction);
-        };
-    }
-  in
-  let*! () = init_logs ~daily_logs:true config in
-  let*! () = set_gc_parameters config in
-  let*! () = Internal_event.Simple.emit Event.event_starting "proxy" in
-  let* () = Evm_node_lib_dev.Proxy.main config in
-  let wait, _resolve = Lwt.wait () in
-  let* () = wait in
-  return_unit
 
 let register_wallet ?password_filename ~wallet_dir () =
   let wallet_ctxt =
@@ -1733,7 +1685,8 @@ let make_dev_messages ~kind ~smart_rollup_address data =
               version = Option.value ~default:Sequencer_blueprint.Legacy version;
               parent_hash = Ethereum_types.block_hash_of_string parent_hash;
               delayed_transactions = [];
-              transactions;
+              transactions =
+                List.map (fun raw -> Broadcast.Evm raw) transactions;
               timestamp;
             }
         in
@@ -2021,14 +1974,10 @@ let init_from_rollup_node_command =
       in
       let* configuration = Cli.create_or_read_config ~data_dir config_file in
       let*! () = init_logs ~daily_logs:false configuration in
-      let _start_tx_queue, tx_container =
-        Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
-      in
       Evm_node_lib_dev.Evm_context.init_from_rollup_node
         ~configuration
         ~omit_delayed_tx_events
         ~rollup_node_data_dir
-        ~tx_container
         ())
 
 let dump_to_rlp_command =
@@ -2118,6 +2067,24 @@ let replay_args =
     disable_da_fees_arg
     simulate_instant_confirmation_arg
 
+let tracer_arg =
+  Tezos_clic.arg
+    ~long:"tracer"
+    ~placeholder:"tracer"
+    ~doc:"Tracer to use (callTracer or structLogger). Default: callTracer."
+    (Tezos_clic.parameter (fun () s ->
+         match
+           Data_encoding.Json.destruct
+             Evm_node_lib_dev_encoding.Tracer_types.tracer_kind_encoding
+             (`String s)
+         with
+         | v -> Lwt.return_ok v
+         | exception _ ->
+             failwith "Unknown tracer %S, expected callTracer or structLogger" s))
+
+let trace_args =
+  Tezos_clic.merge_options replay_args (Tezos_clic.args1 tracer_arg)
+
 let replay_many_command =
   let open Tezos_clic in
   command
@@ -2154,7 +2121,7 @@ let replay_many_command =
       in
       let*! () = init_logs ~daily_logs:false configuration in
       let*! () = set_gc_parameters configuration in
-      Evm_node_lib_dev.Replay.main
+      Evm_node_lib_dev.Replay.replay_blueprint
         ~strategy:
           (if simulate_instant_confirmation then Assemble else Blueprint)
         ~disable_da_fees
@@ -2209,7 +2176,7 @@ let replay_command =
       in
       let*! () = init_logs ~daily_logs:false configuration in
       let*! () = set_gc_parameters configuration in
-      Evm_node_lib_dev.Replay.main
+      Evm_node_lib_dev.Replay.replay_blueprint
         ~strategy:
           (if simulate_instant_confirmation then Assemble else Blueprint)
         ~disable_da_fees
@@ -2218,6 +2185,111 @@ let replay_command =
         ~number:l2_level
         ?profile
         ~upto
+        configuration)
+
+let trace_block_command =
+  let open Tezos_clic in
+  command
+    ~group:Groups.debug
+    ~desc:"Trace all transactions in a specific block level."
+    trace_args
+    (prefixes ["trace"; "block"]
+    @@ Tezos_clic.param ~name:"level" ~desc:"Level to trace." Params.l2_level
+    @@ stop)
+    (fun ( ( data_dir,
+             config_file,
+             preimages,
+             preimages_endpoint,
+             native_execution_policy,
+             kernel,
+             kernel_verbosity,
+             profile,
+             disable_da_fees,
+             _simulate_instant_confirmation ),
+           tracer_kind )
+         l2_level
+         ()
+       ->
+      let open Lwt_result_syntax in
+      let config_file =
+        Configuration.config_filename ~data_dir ?config_file ()
+      in
+      let* configuration =
+        Cli.create_or_read_config
+          ~data_dir
+          ?preimages
+          ?preimages_endpoint
+          ?native_execution_policy
+          config_file
+      in
+      let*! () = init_logs ~daily_logs:false configuration in
+      let*! () = set_gc_parameters configuration in
+      let tracer_kind =
+        Option.value
+          ~default:Evm_node_lib_dev_encoding.Tracer_types.CallTracer
+          tracer_kind
+      in
+      Evm_node_lib_dev.Replay.trace_block
+        ~tracer_kind
+        ~disable_da_fees
+        ?kernel
+        ?kernel_verbosity
+        ~number:l2_level
+        ?profile
+        configuration)
+
+let trace_transaction_command =
+  let open Tezos_clic in
+  command
+    ~group:Groups.debug
+    ~desc:"Trace a specific transaction."
+    trace_args
+    (prefixes ["trace"; "transaction"]
+    @@ Tezos_clic.param
+         ~name:"hash"
+         ~desc:"Transaction hash to trace."
+         Params.tx_hash
+    @@ stop)
+    (fun ( ( data_dir,
+             config_file,
+             preimages,
+             preimages_endpoint,
+             native_execution_policy,
+             kernel,
+             kernel_verbosity,
+             profile,
+             disable_da_fees,
+             _simulate_instant_confirmation ),
+           tracer_kind )
+         tx_hash
+         ()
+       ->
+      let open Lwt_result_syntax in
+      let config_file =
+        Configuration.config_filename ~data_dir ?config_file ()
+      in
+      let* configuration =
+        Cli.create_or_read_config
+          ~data_dir
+          ?preimages
+          ?preimages_endpoint
+          ?native_execution_policy
+          config_file
+      in
+      let*! () = init_logs ~daily_logs:false configuration in
+      let*! () = set_gc_parameters configuration in
+      let tracer_kind =
+        Option.value
+          ~default:Evm_node_lib_dev_encoding.Tracer_types.CallTracer
+          tracer_kind
+      in
+      Evm_node_lib_dev.Replay.trace_transaction
+        ~tracer_kind
+        ~disable_da_fees
+        ?kernel
+        ?kernel_verbosity
+        ~tx_hash
+        ?profile
         configuration)
 
 let patch_kernel_command =
@@ -2254,15 +2326,8 @@ let patch_kernel_command =
          to interact with an upstream EVM node. *)
       let configuration = {configuration with observer = None} in
       if force then
-        let _start_tx_queue, tx_container =
-          Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
-        in
         let* _status =
-          Evm_context.start
-            ~configuration
-            ~store_perm:Read_write
-            ~tx_container
-            ()
+          Evm_context.start ~configuration ~store_perm:Read_write ()
         in
         Evm_context.patch_kernel ?block_number (On_disk kernel_path)
       else
@@ -2291,10 +2356,9 @@ let init_config_command =
     ~group:Groups.config
     ~desc:
       "Create an initial config with default value.\n\
-       If the <rollup-node-endpoint> is set then adds the configuration for \
-       the proxy mode. If the  <sequencer-key> is set,then adds the \
-       configuration for the sequencer mode. If the <evm-node-endpoint> is set \
-       then adds the configuration for the observer mode."
+       If the <sequencer-key> is set, then adds the configuration for the \
+       sequencer mode. If the <evm-node-endpoint> is set, then adds the \
+       configuration for the observer mode."
     (merge_options
        common_config_args
        (args20
@@ -2535,6 +2599,16 @@ let tez_bootstrap_balance_arg =
          Lwt.return @@ Error_monad.catch
          @@ fun () -> Evm_node_lib_dev_tezlink.Tezos_types.Tez.of_string_exn s)
 
+let michelson_runtime_chain_id_arg =
+  Tezos_clic.arg
+    ~long:"michelson-runtime-chain-id"
+    ~doc:"Chain id used for the Michelson runtime, in the usual base58 format"
+    ~placeholder:"NetXH12DFfBVHi4"
+  @@ Tezos_clic.parameter (fun () s ->
+         let open Lwt_result_syntax in
+         let*? chain_id = Chain_id.of_b58check s in
+         return chain_id)
+
 let set_account_code =
   let long = "set-code" in
   let doc = Format.sprintf "Add code to an account in the installer config." in
@@ -2662,7 +2736,7 @@ let make_kernel_config_command =
     ~desc:"Create a configuration for the kernel installer."
     (merge_options
        (args24
-          mainnet_compat_arg
+          kernel_compat_arg
           (config_key_arg ~name:"kernel_root_hash" ~placeholder:"root hash")
           (config_key_arg ~name:"chain_id" ~placeholder:"chain id")
           (config_key_arg ~name:"sequencer" ~placeholder:"edpk...")
@@ -2696,7 +2770,7 @@ let make_kernel_config_command =
           (config_key_flag ~name:"enable_fa_bridge")
           (config_key_flag ~name:"enable_revm")
           (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
-       (args13
+       (args17
           (config_key_arg
              ~name:"dal_publishers_whitelist"
              ~placeholder:"tz1...,tz2...,...")
@@ -2713,14 +2787,20 @@ let make_kernel_config_command =
           set_account_code
           enable_runtime_arg
           tez_bootstrap_balance_arg
-          tez_bootstrap_account_arg))
+          tez_bootstrap_account_arg
+          tez_bootstrap_contract_arg
+          michelson_runtime_chain_id_arg
+          (config_key_arg
+             ~name:"michelson_to_evm_gas_multiplier"
+             ~placeholder:"10")
+          (config_key_flag ~name:"enable_michelson_gas_refund")))
     (prefixes ["make"; "kernel"; "installer"; "config"]
     @@ param
          ~name:"kernel config file"
          ~desc:"File path where the config will be written to."
          Params.string
     @@ stop)
-    (fun ( ( mainnet_compat,
+    (fun ( ( kernel_compat,
              kernel_root_hash,
              chain_id,
              sequencer,
@@ -2756,16 +2836,21 @@ let make_kernel_config_command =
              set_account_code,
              with_runtimes,
              tez_bootstrap_balance,
-             tez_bootstrap_accounts ) )
+             tez_bootstrap_accounts,
+             tez_bootstrap_contracts,
+             michelson_runtime_chain_id,
+             michelson_to_evm_gas_multiplier,
+             enable_michelson_gas_refund ) )
          output
          ()
        ->
       Evm_node_lib_dev.Kernel_config.make
-        ~mainnet_compat
+        ?kernel_compat
         ~eth_bootstrap_balance
         ?l2_chain_ids
         ?kernel_root_hash
         ?chain_id
+        ?michelson_runtime_chain_id
         ?sequencer
         ?delayed_bridge
         ?ticketer
@@ -2775,6 +2860,7 @@ let make_kernel_config_command =
         ?kernel_security_governance
         ?evm_version
         ?minimum_base_fee_per_gas
+        ?michelson_to_evm_gas_multiplier
         ?da_fee_per_byte
         ?delayed_inbox_timeout
         ?delayed_inbox_min_levels
@@ -2791,6 +2877,7 @@ let make_kernel_config_command =
         ?dal_publishers_whitelist
         ?disable_legacy_dal_signals
         ?enable_multichain
+        ?enable_michelson_gas_refund
         ?set_account_code
         ?max_delayed_inbox_blueprint_length
         ?enable_fast_withdrawal
@@ -2798,74 +2885,8 @@ let make_kernel_config_command =
         ?with_runtimes
         ?tez_bootstrap_accounts
         ~tez_bootstrap_balance
+        ?tez_bootstrap_contracts
         ~output
-        ())
-
-let proxy_command =
-  let open Tezos_clic in
-  command
-    ~group:Groups.run
-    ~desc:"Start the EVM node in proxy mode."
-    (merge_options
-       common_config_args
-       (args3 read_only_arg ignore_block_param_arg evm_node_endpoint_arg))
-    (prefixes ["run"; "proxy"] @@ stop)
-    (fun ( ( data_dir,
-             config_file,
-             rpc_addr,
-             rpc_port,
-             rpc_batch_limit,
-             cors_origins,
-             cors_headers,
-             enable_websocket,
-             log_filter_max_nb_blocks,
-             log_filter_max_nb_logs,
-             log_filter_chunk_size,
-             keep_alive,
-             rpc_timeout,
-             rollup_node_endpoint,
-             _tx_pool_addr_limit,
-             tx_queue_max_lifespan,
-             tx_queue_max_size,
-             tx_queue_tx_per_addr_limit,
-             verbose,
-             restricted_rpcs,
-             blacklisted_rpcs,
-             whitelisted_rpcs,
-             finalized_view,
-             profiling ),
-           (read_only, ignore_block_param, evm_node_endpoint) )
-         ()
-       ->
-      let open Lwt_result_syntax in
-      let* restricted_rpcs =
-        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
-      in
-      start_proxy
-        ~data_dir
-        ?config_file
-        ~keep_alive
-        ?rpc_timeout
-        ?rpc_addr
-        ?rpc_port
-        ?rpc_batch_limit
-        ?cors_origins
-        ?cors_headers
-        ?enable_websocket
-        ?log_filter_max_nb_blocks
-        ?log_filter_max_nb_logs
-        ?log_filter_chunk_size
-        ?rollup_node_endpoint
-        ?evm_node_endpoint
-        ?tx_queue_max_lifespan
-        ?tx_queue_max_size
-        ?tx_queue_tx_per_addr_limit
-        ?restricted_rpcs
-        ~verbose
-        ?profiling
-        ~read_only
-        ~finalized_view
-        ~ignore_block_param
         ())
 
 let sequencer_config_args =
@@ -3486,7 +3507,7 @@ let pp_snapshot_history fmt history_info =
         "@,History mode:    %s@,First level:     %a"
         (match history_mode with
         | Archive -> "Archive"
-        | Rolling gc | Full gc ->
+        | Rolling gc | Full gc | Seed gc ->
             let hist_span =
               Ptime.Span.of_int_s
                 (gc.split_frequency_in_seconds * gc.number_of_chunks)
@@ -3769,15 +3790,8 @@ let patch_state_command =
         (* We remove the [observer] configuration. This [patch] should not need
            to interact with an upstream EVM node. *)
         let configuration = {configuration with observer = None} in
-        let _start_tx_queue, tx_container =
-          Evm_node_lib_dev.Tx_queue.tx_container ~chain_family:EVM
-        in
         let* _status =
-          Evm_context.start
-            ~configuration
-            ~store_perm:Read_write
-            ~tx_container
-            ()
+          Evm_context.start ~configuration ~store_perm:Read_write ()
         in
         Evm_context.patch_state ?block_number ~key ~value ()
       else
@@ -4013,7 +4027,6 @@ let commands =
   [
     sandbox_command;
     tezlink_sandbox_command;
-    proxy_command;
     sequencer_command;
     observer_command;
     rpc_command;
@@ -4033,6 +4046,8 @@ let commands =
     reset_command;
     replay_command;
     replay_many_command;
+    trace_block_command;
+    trace_transaction_command;
     patch_kernel_command;
     check_config_command;
     describe_config_command;
