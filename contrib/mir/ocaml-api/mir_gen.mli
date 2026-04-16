@@ -5,11 +5,27 @@ open! Bigarray
 (* file: ocaml_bindings.rs *)
 
 type parser_handle
+
 type ctx_handle
+
 type instruction_handle
+
 type stack_handle
-external mir_parser_new: unit -> parser_handle = "mir_parser_new"
-external mir_ctx_default: unit -> ctx_handle = "mir_ctx_default"
-external mir_stack_empty: unit -> stack_handle = "mir_stack_empty"
-external mir_parse_instruction: parser_handle -> string -> (instruction_handle, string) result = "mir_parse_instruction"
-external mir_interpret_one: ctx_handle -> instruction_handle -> stack_handle -> (unit, string) result = "mir_interpret_one"
+
+external mir_parser_new : unit -> parser_handle = "mir_parser_new"
+
+external mir_ctx_default : unit -> ctx_handle = "mir_ctx_default"
+
+external mir_stack_empty : unit -> stack_handle = "mir_stack_empty"
+
+external mir_stack_push_value :
+  stack_handle -> parser_handle -> string -> string -> (unit, string) result
+  = "mir_stack_push_value"
+
+external mir_parse_instruction :
+  parser_handle -> string -> (instruction_handle, string) result
+  = "mir_parse_instruction"
+
+external mir_interpret_one :
+  ctx_handle -> instruction_handle -> stack_handle -> (unit, string) result
+  = "mir_interpret_one"
