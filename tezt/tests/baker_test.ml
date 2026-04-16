@@ -1217,7 +1217,7 @@ let attestations_aggregation_on_reproposal_local_context ~abaab =
       (title_abaab
          ~abaab
          "Attestations aggregation on reproposal local context")
-    ~tags:[team; "baker"; "attestation"; "aggregation"; "reproposal"; "local"]
+    ~tags:[team; "baker"; "attestation"; "aggregation"; "reproposal"; "local"; Tag.slow]
     ~supports:Protocol.(From_protocol 023)
     ~uses:(fun _protocol -> [Constant.octez_agnostic_baker])
   @@ fun protocol ->
