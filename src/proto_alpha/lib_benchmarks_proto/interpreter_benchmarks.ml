@@ -414,6 +414,103 @@ let make_benchmark :
   end in
   (module B : Benchmark.S)
 
+(* Like [make_benchmark] but runs the MIR (Rust) interpreter instead of the
+   OCaml one. The instruction is supplied as Micheline text (e.g. ["ADD"])
+   and parsed once via MIR's parser. No amplification is supported because
+   [mir_interpret_one] mutates the stack in place.
+
+   The workload is still extracted from the OCaml-side typed IR so the same
+   cost models can be fitted. *)
+let make_mir_benchmark :
+    ?intercept:bool ->
+    ?salt:string ->
+    ?more_tags:string list ->
+    ?check:(unit -> unit) ->
+    name:Interpreter_workload.instruction_name ->
+    mir_instr:string ->
+    kinstr_and_stack_sampler:
+      (Default_config.config -> Random.State.t -> unit -> ex_stack_and_kinstr) ->
+    unit ->
+    Benchmark.t =
+ fun ?(intercept = false)
+     ?salt
+     ?(more_tags = [])
+     ?(check = fun () -> ())
+     ~name
+     ~mir_instr
+     ~kinstr_and_stack_sampler
+     () ->
+  let module B : Benchmark.S = struct
+    include Default_config
+    include Default_boilerplate
+
+    let tags = tags @ more_tags
+
+    let models = Interpreter_model.make_model Time (Instr_name name)
+
+    let info, name =
+      info_and_name
+        ~benchmark_type:Time
+        ~intercept
+        ?salt
+        (Interpreter_workload.string_of_instruction_name name ^ "_mir")
+
+    let module_filename = __FILE__
+
+    let purpose = Benchmark.Generate_code "michelson_v1_gas"
+
+    let benchmark mir_parser mir_instr kinstr_and_stack_sampler ctxt
+        step_constants () =
+      let (Ex_stack_and_kinstr {stack; stack_type; kinstr}) =
+        kinstr_and_stack_sampler ()
+      in
+      let workload =
+        prepare_workload ctxt step_constants stack_type kinstr stack
+      in
+      (* Build the MIR stack from the OCaml-side typed values. *)
+      let mir_stack = Octez_mir.Mir_gen.mir_stack_empty () in
+      (match
+         Lwt_main.run
+           (Mir_bridge.push_stack ctxt mir_parser mir_stack stack_type stack)
+       with
+      | Ok () -> ()
+      | Error errs ->
+          Format.eprintf
+            "%a@."
+            (Error_monad.TzTrace.pp_print Error_monad.pp)
+            errs ;
+          Stdlib.failwith "mir_bridge: push_stack failed") ;
+      let mir_ctx = Octez_mir.Mir_gen.mir_ctx_default () in
+      let closure () =
+        ignore (Octez_mir.Mir_gen.mir_interpret_one mir_ctx mir_instr mir_stack)
+      in
+      Generator.Plain {workload; closure}
+
+    let create_benchmarks ~rng_state ~bench_num (config : config) =
+      check () ;
+      let mir_parser = Octez_mir.Mir_gen.mir_parser_new () in
+      let mir_instr =
+        match Octez_mir.Mir_gen.mir_parse_instruction mir_parser mir_instr with
+        | Ok instr -> instr
+        | Error msg -> Stdlib.failwith ("mir_parse_instruction: " ^ msg)
+      in
+      match Lwt_main.run (Execution_context.make ~rng_state ()) with
+      | Error _errs -> assert false
+      | Ok (ctxt, step_constants) ->
+          let kinstr_and_stack_sampler =
+            kinstr_and_stack_sampler config rng_state
+          in
+          List.repeat
+            bench_num
+            (benchmark
+               mir_parser
+               mir_instr
+               kinstr_and_stack_sampler
+               ctxt
+               step_constants)
+  end in
+  (module B : Benchmark.S)
+
 let make_simple_benchmark : type bef_top bef res_top res.
     ?amplification:int ->
     ?intercept:bool ->
