@@ -422,6 +422,7 @@ let make_benchmark :
    The workload is still extracted from the OCaml-side typed IR so the same
    cost models can be fitted. *)
 let make_mir_benchmark :
+    ?amplification:int ->
     ?intercept:bool ->
     ?salt:string ->
     ?more_tags:string list ->
@@ -432,7 +433,8 @@ let make_mir_benchmark :
       (Default_config.config -> Random.State.t -> unit -> ex_stack_and_kinstr) ->
     unit ->
     Benchmark.t =
- fun ?(intercept = false)
+ fun ?amplification
+     ?(intercept = false)
      ?salt
      ?(more_tags = [])
      ?(check = fun () -> ())
@@ -446,7 +448,8 @@ let make_mir_benchmark :
 
     let tags = tags @ more_tags
 
-    let models = Interpreter_model.make_model Time (Instr_name name)
+    let models =
+      Interpreter_model.make_mir_model ?amplification (Instr_name name)
 
     let info, name =
       info_and_name
@@ -457,17 +460,10 @@ let make_mir_benchmark :
 
     let module_filename = __FILE__
 
-    let purpose = Benchmark.Generate_code "michelson_v1_gas"
+    let purpose = Benchmark.Other_purpose "Benchmark MIR"
 
-    let benchmark mir_parser mir_instr kinstr_and_stack_sampler ctxt
-        step_constants () =
-      let (Ex_stack_and_kinstr {stack; stack_type; kinstr}) =
-        kinstr_and_stack_sampler ()
-      in
-      let workload =
-        prepare_workload ctxt step_constants stack_type kinstr stack
-      in
-      (* Build the MIR stack from the OCaml-side typed values. *)
+    (* Build a fresh MIR stack from OCaml-side typed values. *)
+    let build_mir_stack mir_parser ctxt stack_type stack =
       let mir_stack = Octez_mir.Mir_gen.mir_stack_empty () in
       (match
          Lwt_main.run
@@ -480,9 +476,49 @@ let make_mir_benchmark :
             (Error_monad.TzTrace.pp_print Error_monad.pp)
             errs ;
           Stdlib.failwith "mir_bridge: push_stack failed") ;
-      let mir_ctx = Octez_mir.Mir_gen.mir_ctx_default () in
-      let closure () =
-        ignore (Octez_mir.Mir_gen.mir_interpret_one mir_ctx mir_instr mir_stack)
+      mir_stack
+
+    let benchmark mir_parser mir_instr kinstr_and_stack_sampler ctxt
+        step_constants () =
+      let (Ex_stack_and_kinstr {stack; stack_type; kinstr}) =
+        kinstr_and_stack_sampler ()
+      in
+      let workload =
+        prepare_workload
+          ?amplification
+          ctxt
+          step_constants
+          stack_type
+          kinstr
+          stack
+      in
+      (* [mir_interpret_one] mutates both the stack and the context, so when
+         amplification is requested we pre-build one (stack, ctx) pair per
+         iteration.  Only the interpretation loop is timed. *)
+      let closure =
+        match amplification with
+        | None ->
+            let mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
+            let mir_ctx = Octez_mir.Mir_gen.mir_ctx_default () in
+            fun () ->
+              ignore
+                (Octez_mir.Mir_gen.mir_interpret_one
+                   mir_ctx
+                   mir_instr
+                   mir_stack)
+        | Some amplification_factor ->
+            assert (amplification_factor > 0) ;
+            let mir_stacks_and_ctxs =
+              Array.init amplification_factor (fun _ ->
+                  let s = build_mir_stack mir_parser ctxt stack_type stack in
+                  let c = Octez_mir.Mir_gen.mir_ctx_default () in
+                  (s, c))
+            in
+            fun () ->
+              for i = 0 to amplification_factor - 1 do
+                let s, c = mir_stacks_and_ctxs.(i) in
+                ignore (Octez_mir.Mir_gen.mir_interpret_one c mir_instr s)
+              done
       in
       Generator.Plain {workload; closure}
 
