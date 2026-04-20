@@ -300,6 +300,54 @@ require_vars() {
   done
 }
 
+# Fetch the passphrase(s) for the previously-imported key(s) into
+# GPG_PASSPHRASE and (if dual-signing) GPG_PASSPHRASE_BIS.
+# Three cases are handled explicitly:
+#   A) Single key    -- fetch `latest` only.
+#   B) Dual signing, shared primary    -- fetch `latest`, reuse for both.
+#   C) Dual signing, different primaries -- fetch `latest` + previous version.
+#      If no previous version exists, downgrade to single signing.
+# Args: $1=token, $2=passphrase secret path (no /versions/*), $3=has_second_key
+# May clear GPG_KEY_ID_BIS, GPG_PASSPHRASE_BIS and flip GPG_DUAL_SIGNING to
+# "false" in case C when the previous passphrase version is missing.
+fetch_passphrases() {
+  # shellcheck disable=SC3043
+  local token="$1" path="$2" has_second_key="$3"
+
+  GPG_PASSPHRASE=$(fetch_secret "${token}" "${path}" "latest") || return 1
+
+  # Case A -- single key
+  if [ "${has_second_key}" != "true" ]; then
+    return 0
+  fi
+
+  # Case B -- dual signing, both keys share a primary
+  # get_master_fingerprint returns the primary's fingerprint whether the
+  # input is a primary key ID or a subkey ID, so matching fingerprints
+  # means both keys are protected by the same passphrase.
+  if [ "$(get_master_fingerprint "${GPG_KEY_ID}")" \
+    = "$(get_master_fingerprint "${GPG_KEY_ID_BIS}")" ]; then
+    GPG_PASSPHRASE_BIS="${GPG_PASSPHRASE}"
+    echo "Both keys share the same primary key - reusing latest passphrase for both keys." >&2
+    return 0
+  fi
+
+  # Case C -- dual signing, different primaries
+  echo "Keys have different primary keys - separate passphrases required." >&2
+  # shellcheck disable=SC3043
+  local pass_version_2
+  pass_version_2=$(list_latest_versions "${token}" "${path}" 2 | sed -n '2p')
+  if [ -z "${pass_version_2}" ]; then
+    echo "WARNING: Different primary keys but only one passphrase version - falling back to single signing." >&2
+    GPG_KEY_ID_BIS=""
+    GPG_PASSPHRASE_BIS=""
+    GPG_DUAL_SIGNING="false"
+    return 0
+  fi
+  GPG_PASSPHRASE_BIS=$(fetch_secret "${token}" "${path}" "${pass_version_2}") || return 1
+  echo "Different primary keys - fetched previous passphrase (version ${pass_version_2})." >&2
+}
+
 # Fetch all secrets from GCP (Secret Manager + GCS bucket).
 # Sets GPG_* variables and imports keys into the GPG keyring.
 # Args: $1=access_token
@@ -351,65 +399,23 @@ fetch_gcp_secrets() {
     echo "Only one private key version available - dual signing disabled." >&2
   fi
 
-  ##############################################
-  # Step 2: Determine primary key relationship #
-  ##############################################
-  # For subkeys: get_master_fingerprint returns the primary key's fingerprint.
-  # For primary keys: get_master_fingerprint returns the key's own fingerprint.
-  # Either way, matching fingerprints means both keys share the same passphrase.
-
-  # shellcheck disable=SC3043
-  local same_master=false
+  # If we have a second key, dual signing is on the table. fetch_passphrases
+  # may flip this back to "false" if the passphrase data is inconsistent.
   if [ "${has_second_key}" = "true" ]; then
-    # shellcheck disable=SC3043
-    local master_fpr_1 master_fpr_2
-    master_fpr_1=$(get_master_fingerprint "${GPG_KEY_ID}")
-    master_fpr_2=$(get_master_fingerprint "${GPG_KEY_ID_BIS}")
-
-    if [ "${master_fpr_1}" = "${master_fpr_2}" ]; then
-      same_master=true
-      echo "Both keys share the same primary key - one passphrase covers both." >&2
-    else
-      echo "Keys have different primary keys - separate passphrases required." >&2
-    fi
-
     GPG_DUAL_SIGNING="true"
   fi
 
   ##############################################
-  # Step 3: Retrieve passphrases               #
+  # Step 2: Retrieve passphrases               #
   ##############################################
 
   echo "Fetching passphrases..." >&2
-
-  GPG_PASSPHRASE=$(fetch_secret "${token}" \
-    "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "latest") || return 1
-
-  if [ "${has_second_key}" = "true" ]; then
-    if [ "${same_master}" = "true" ]; then
-      GPG_PASSPHRASE_BIS="${GPG_PASSPHRASE}"
-      echo "Same primary key - reusing latest passphrase for both keys." >&2
-    else
-      # shellcheck disable=SC3043
-      local pass_list pass_version_2
-      pass_list=$(list_latest_versions "${token}" "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" 2)
-      pass_version_2=$(printf '%s\n' "${pass_list}" | sed -n '2p')
-      if [ -z "${pass_version_2}" ]; then
-        echo "WARNING: Different primary keys but only one passphrase version - falling back to single signing." >&2
-        GPG_PRIVATE_KEY_BIS=""
-        GPG_KEY_ID_BIS=""
-        GPG_PASSPHRASE_BIS=""
-        GPG_DUAL_SIGNING="false"
-      else
-        GPG_PASSPHRASE_BIS=$(fetch_secret "${token}" \
-          "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "${pass_version_2}") || return 1
-        echo "Different primary keys - fetched previous passphrase (version ${pass_version_2})." >&2
-      fi
-    fi
-  fi
+  fetch_passphrases "${token}" \
+    "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "${has_second_key}" \
+    || return 1
 
   ##############################################
-  # Step 4: Retrieve public key from bucket    #
+  # Step 3: Retrieve public key from bucket    #
   ##############################################
 
   echo "Fetching public key from GCS bucket..." >&2
