@@ -278,6 +278,19 @@ get_master_fingerprint() {
     awk -F: '/^fpr/ { print $10; exit }'
 }
 
+# Check that every named env var is non-empty.
+# Returns 0 if all set, 1 if any missing (prints which one to stderr).
+# Args: list of variable names (not values).
+require_vars() {
+  for _var do
+    eval "_val=\${${_var}:-}"
+    if [ -z "${_val}" ]; then
+      echo "Required variable '${_var}' is not set." >&2
+      return 1
+    fi
+  done
+}
+
 # Fetch all secrets from GCP (Secret Manager + GCS bucket).
 # Sets GPG_* variables and imports keys into the GPG keyring.
 # Args: $1=access_token
@@ -424,19 +437,9 @@ if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
   # If any required variable is unset or any step fails, fall back to GitLab CI/CD variables.
   GCP_AVAILABLE=false
 
-  GCP_VARS_SET=true
-  for var in GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
+  if require_vars GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
     GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE \
-    GCP_BUCKET_GPG_PUBLIC_KEY_URL; do
-    eval "val=\${${var}:-}"
-    if [ -z "${val}" ]; then
-      echo "WARNING: Required GCP variable '${var}' is not set - will use fallback keys." >&2
-      GCP_VARS_SET=false
-      break
-    fi
-  done
-
-  if [ "${GCP_VARS_SET}" = "true" ]; then
+    GCP_BUCKET_GPG_PUBLIC_KEY_URL; then
     if ACCESS_TOKEN=$(./scripts/ci/gcp_get_access_token.sh); then
       if fetch_gcp_secrets "${ACCESS_TOKEN}"; then
         GCP_AVAILABLE=true
@@ -453,15 +456,12 @@ if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
 
     echo "/!\\ WARNING: GCP is NOT available, fallback keys will be used. /!\\" >&2
 
-    for var in GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE \
+    if ! require_vars GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE \
       GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY \
-      GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY; do
-      eval "val=\${${var}:-}"
-      if [ -z "${val}" ]; then
-        echo "ERROR: Fallback variable '${var}' is not set. Cannot proceed." >&2
-        exit 1
-      fi
-    done
+      GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY; then
+      echo "ERROR: Cannot proceed without fallback variables." >&2
+      exit 1
+    fi
 
     GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY}"
     GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}")
