@@ -2,7 +2,7 @@
 
 ## Version NEXT
 
-Its storage version is 54.
+Its storage version is 55.
 
 ### Features
 
@@ -30,6 +30,12 @@ Its storage version is 54.
 
 ### Internal
 
+- Drop the legacy `path` field from the LinkedList metadata RLP layout
+  (`<root>/meta`). The path is now supplied by `LinkedList::new`'s caller,
+  which lets the metadata survive subtree relocations (e.g. `/evm/...` →
+  `/base/...`). The V55 migration rewrites the existing
+  `/base/delayed-inbox/meta` blob to the new one-element layout. Storage
+  version bumped to V55.
 - Consolidate all feature flags under `/base/feature_flags/`. Moves the 5
   flags at `/evm/feature_flags/`, the 3 flags at
   `/evm/world_state/feature_flags/` (`enable_fast_withdrawal`,
