@@ -17,13 +17,17 @@
 
     A path carries two phantom parameters: the decoded value type ['a]
     and a capability row ['cap] made of the polymorphic-variant tags
-    [`Read] and [`Write]. The alias {!rw} (read+write) names the row
-    every current path uses. [Raw_path] is the escape hatch that
-    decodes to raw bytes; new code should add typed constructors with
-    the precise capability row instead. *)
+    [`Read] and [`Write]. The aliases {!rw} (read+write) and {!ro}
+    (read-only) name the two closed rows. [Raw_path] is the escape hatch
+    that decodes to raw bytes; new code should add typed constructors
+    with the precise capability row instead. *)
 
-(** Phantom capability marker for [path]: [rw] is read+write. *)
+(** Phantom capability markers for [path]: [rw] is read+write, [ro] is
+    read-only. *)
 type rw = [`Read | `Write]
+
+type ro = [`Read]
+
 
 type ('a, 'cap) path =
   | Raw_path : string -> (bytes, rw) path

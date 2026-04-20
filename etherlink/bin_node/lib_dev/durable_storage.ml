@@ -52,8 +52,12 @@ let subkeys_durable evm_state key =
 
 (* Typed path GADT — see [.mli] for the capability semantics. *)
 
-(** Phantom capability marker for [path]: [rw] is read+write. *)
+(** Phantom capability markers for [path]: [rw] is read+write, [ro] is
+    read-only. *)
 type rw = [`Read | `Write]
+
+type ro = [`Read]
+
 
 type ('a, 'cap) path =
   | Raw_path : string -> (bytes, rw) path
@@ -73,8 +77,9 @@ type ('a, 'cap) path =
       -> (Ethereum_types.quantity, rw) path
 
 (** How a typed path is resolved to a concrete storage access. Every
-    current path resolves to a [Read_write]; new variants will be
-    introduced alongside paths that need narrower capabilities. *)
+    current path resolves to a [Read_write]; a [Read_only] variant (for
+    [ro] paths with no meaningful [encode]) will be introduced alongside
+    the first typed read-only constructor. *)
 type ('a, 'cap) resolved =
   | Read_write : {
       path : string;
