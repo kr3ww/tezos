@@ -436,75 +436,79 @@ export GPG_PUBLIC_KEY=""
 export GPG_DUAL_SIGNING="false"
 
 ##############################################
-# Protected branch: full key retrieval       #
+# Mode-specific configuration functions      #
 ##############################################
 
-if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
-
-  echo "Protected branch - fetching GPG keys from GCP..." >&2
-
-  # Disable debug to prevent leaking tokens/secrets
-  { set +x; } 2> /dev/null
-
-  export GPG_TTY=/dev/console
-
-  # --- Authenticate via WIF and fetch secrets ---
-  # If any required variable is unset or any step fails, fall back to GitLab CI/CD variables.
-  GCP_AVAILABLE=false
-
-  if require_vars GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
+# Protected branch, GCP available: authenticate via WIF, fetch all secrets.
+# Returns 0 on success, 1 on any failure (caller falls back).
+configure_keys_from_gcp() {
+  if ! require_vars GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY \
     GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE \
     GCP_BUCKET_GPG_PUBLIC_KEY_URL; then
-    if ACCESS_TOKEN=$(./scripts/ci/gcp_get_access_token.sh); then
-      if fetch_gcp_secrets "${ACCESS_TOKEN}"; then
-        GCP_AVAILABLE=true
-      fi
-    fi
+    echo "WARNING: GCP variables missing - will use fallback keys." >&2
+    return 1
   fi
 
-  if [ "${GCP_AVAILABLE}" = "true" ]; then
-    echo "GPG keys successfully retrieved from GCP." >&2
-  else
-    #######################################################
-    # Fallback: use pre-configured GitLab CI/CD variables #
-    #######################################################
-
-    echo "/!\\ WARNING: GCP is NOT available, fallback keys will be used. /!\\" >&2
-
-    if ! require_vars GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE \
-      GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY \
-      GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY; then
-      echo "ERROR: Cannot proceed without fallback variables." >&2
-      exit 1
-    fi
-
-    GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY}"
-    GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}")
-    GPG_PRIVATE_KEY=""
-    GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE}"
-    GPG_PUBLIC_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY}"
-
-    echo "Fallback key imported - key ID: ${GPG_KEY_ID}" >&2
+  # shellcheck disable=SC3043
+  local access_token
+  if ! access_token=$(./scripts/ci/gcp_get_access_token.sh); then
+    return 1
+  fi
+  if ! fetch_gcp_secrets "${access_token}"; then
+    return 1
   fi
 
-##############################################
-# Non-protected branch: test keys            #
-##############################################
+  echo "GPG keys successfully retrieved from GCP." >&2
+}
 
-else
+# Protected branch, GCP unavailable: use pre-configured GitLab CI/CD variables.
+# Exits 1 (hard failure) if any fallback variable is missing.
+configure_keys_from_fallback_vars() {
+  echo "/!\\ WARNING: GCP is NOT available, fallback keys will be used. /!\\" >&2
+
+  if ! require_vars GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE \
+    GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY \
+    GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY; then
+    echo "ERROR: Cannot proceed without fallback variables." >&2
+    exit 1
+  fi
+
+  GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY}"
+  GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}")
+  GPG_PRIVATE_KEY=""
+  GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE}"
+  GPG_PUBLIC_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY}"
+
+  echo "Fallback key imported - key ID: ${GPG_KEY_ID}" >&2
+}
+
+# Non-protected branch: use embedded test keys from scripts/packaging/.
+configure_keys_from_test_files() {
   echo "Non-protected branch - using embedded test keys." >&2
-
-  export GPG_TTY=/dev/console
 
   GPG_KEY_ID="24EA481996EB8138"
   GPG_PASSPHRASE="07cde771b39a4ed394864baa46126b"
   GPG_PRIVATE_KEY=$(cat ./scripts/packaging/test_repo_private.key)
   GPG_PUBLIC_KEY=$(cat "./scripts/packaging/package-signing-key.asc")
 
-  # Import test key into GPG keyring
   echo "${GPG_PRIVATE_KEY}" | base64 --decode | gpg --batch --import -- 2> /dev/null
   GPG_PRIVATE_KEY=""
   echo "Test key imported into GPG keyring." >&2
+}
+
+##############################################
+# Main                                       #
+##############################################
+
+export GPG_TTY=/dev/console
+
+if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
+  echo "Protected branch - fetching GPG keys from GCP..." >&2
+  # Disable debug to prevent leaking tokens/secrets.
+  { set +x; } 2> /dev/null
+  configure_keys_from_gcp || configure_keys_from_fallback_vars
+else
+  configure_keys_from_test_files
 fi
 
 echo "GPG keys configured (dual_signing=${GPG_DUAL_SIGNING})." >&2
