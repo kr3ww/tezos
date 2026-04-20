@@ -549,6 +549,8 @@ module Images_external : sig
   val hadolint : Image.t
 
   val semgrep_agent : Image.t
+
+  val node_alpine : Image.t
 end
 
 module Images : sig
@@ -569,6 +571,8 @@ module Images : sig
   val rust_sdk_bindings : Image.t
 
   val trivy : Image.t
+
+  val node_alpine : Image.t
 
   module CI : sig
     val job_docker_ci :

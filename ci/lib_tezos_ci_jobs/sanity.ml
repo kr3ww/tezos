@@ -211,6 +211,21 @@ let job_commit_titles =
       "./scripts/ci/check_commit_messages.sh || exit $?";
     ]
 
+(* TODO: Remove [~allow_failure] once existing critical npm
+   vulnerabilities have been fixed in all package-lock.json files. *)
+let job_npm_audit =
+  CI.job
+    "npm_audit"
+    ~__POS__
+    ~description:
+      "Run npm audit on changed package-lock.json files to detect critical \
+       vulnerabilities."
+    ~image:Tezos_ci.Images.node_alpine
+    ~stage:Test
+    ~allow_failure:Yes
+    ~only_if_changed:["**/package-lock.json"; "**/package.json"]
+    ["apk add --no-cache git"; "./scripts/ci/npm_audit.sh"]
+
 let register () =
   Cacio.register_merge_request_jobs
     [
@@ -222,6 +237,7 @@ let register () =
       (Immediate, job_check_jsonnet);
       (Immediate, job_check_rust_fmt);
       (Immediate, job_nix);
+      (Immediate, job_npm_audit);
     ] ;
   Cacio.register_jobs Before_merging [(Immediate, job_commit_titles `lenient)] ;
   Cacio.register_jobs Merge_train [(Immediate, job_commit_titles `strict)] ;
@@ -235,5 +251,6 @@ let register () =
       (Immediate, job_oc_misc_checks `no_license_check);
       (Immediate, job_check_jsonnet);
       (Immediate, job_check_rust_fmt);
+      (Immediate, job_npm_audit);
     ] ;
   ()
