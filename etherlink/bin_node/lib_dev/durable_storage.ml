@@ -113,12 +113,13 @@ let resolve : type a. a path -> a resolution =
             encode = Ethereum_types.hex_to_string;
           })
   | Multichain_flag ->
-      Static
-        {
-          path = Durable_storage_path.Feature_flags.multichain;
-          decode = (fun _bytes -> Ok ());
-          encode = (fun () -> "");
-        }
+      Versioned
+        (fun ~storage_version ->
+          {
+            path = Durable_storage_path.Feature_flags.multichain ~storage_version;
+            decode = (fun _bytes -> Ok ());
+            encode = (fun () -> "");
+          })
   | Sequencer_key ->
       Versioned
         (fun ~storage_version ->
@@ -143,12 +144,13 @@ let resolve : type a. a path -> a resolution =
                 L2_types.Chain_family.to_string cf);
           })
   | Tezosx_feature_flag runtime ->
-      Static
-        {
-          path = Tezosx.feature_flag runtime;
-          decode = (fun _bytes -> Ok ());
-          encode = (fun () -> "");
-        }
+      Versioned
+        (fun ~storage_version ->
+          {
+            path = Tezosx.feature_flag ~storage_version runtime;
+            decode = (fun _bytes -> Ok ());
+            encode = (fun () -> "");
+          })
   | Michelson_runtime_sunrise_level ->
       Static
         {

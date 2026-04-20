@@ -20,10 +20,10 @@ val pp_runtime : Format.formatter -> runtime -> unit
 (** The list of known runtimes which can be enabled in Tezos X. *)
 val known_runtimes : runtime list
 
-(** [feature_flag runtime] is the path of the feature flag for [runtime].
-    Creating a file at this path in the durable storage of the kernel will
-    enable the feature. *)
-val feature_flag : runtime -> string
+(** [feature_flag ~storage_version runtime] is the path of the feature flag
+    for [runtime]. Creating a file at this path in the durable storage of
+    the kernel will enable the feature. *)
+val feature_flag : storage_version:int -> runtime -> string
 
 module Ethereum_runtime : sig
   type address = Ethereum_types.address

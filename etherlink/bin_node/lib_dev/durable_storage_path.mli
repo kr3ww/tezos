@@ -259,5 +259,21 @@ module Chain_configuration : sig
 end
 
 module Feature_flags : sig
-  val multichain : path
+  val multichain : storage_version:int -> path
+
+  val tezos_runtime : storage_version:int -> path
+
+  val dal : storage_version:int -> path
+
+  val disable_legacy_dal_signals : storage_version:int -> path
+
+  val fa_bridge : storage_version:int -> path
+
+  val fast_withdrawal : storage_version:int -> path
+
+  val fast_fa_withdrawal : storage_version:int -> path
+
+  val revm : storage_version:int -> path
+
+  val michelson_gas_refund : storage_version:int -> path
 end

@@ -171,7 +171,7 @@ let activate_tezlink ~storage_version chain_id =
   let open Lwt_result_syntax in
   let* () =
     Evm_context.patch_state
-      ~key:"/evm/feature_flags/enable_multichain"
+      ~key:(Durable_storage_path.Feature_flags.multichain ~storage_version)
       ~value:""
       ()
   in
@@ -302,7 +302,10 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
           List.iter_es
             (fun runtime ->
               Evm_context.patch_state
-                ~key:(Tezosx.feature_flag runtime)
+                ~key:
+                  (Tezosx.feature_flag
+                     ~storage_version:head.storage_version
+                     runtime)
                 ~value:""
                 ())
             with_runtimes

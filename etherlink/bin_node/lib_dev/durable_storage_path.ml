@@ -419,7 +419,40 @@ module Chain_configuration = struct
 end
 
 module Feature_flags = struct
-  let root = EVM.make "/feature_flags"
+  let root ~storage_version =
+    if Storage_version.feature_flags_moved_to_base ~storage_version then
+      BASE.make "/feature_flags"
+    else EVM.make "/feature_flags"
 
-  let multichain = root ^ "/enable_multichain"
+  let multichain ~storage_version = root ~storage_version ^ "/enable_multichain"
+
+  let tezos_runtime ~storage_version =
+    root ~storage_version ^ "/enable_tezos_runtime"
+
+  let dal ~storage_version = root ~storage_version ^ "/enable_dal"
+
+  let disable_legacy_dal_signals ~storage_version =
+    root ~storage_version ^ "/disable_legacy_dal_signals"
+
+  let fa_bridge ~storage_version = root ~storage_version ^ "/enable_fa_bridge"
+
+  let fast_withdrawal ~storage_version =
+    if Storage_version.feature_flags_moved_to_base ~storage_version then
+      BASE.make "/feature_flags/enable_fast_withdrawal"
+    else World_state.make "/feature_flags/enable_fast_withdrawal"
+
+  let fast_fa_withdrawal ~storage_version =
+    if Storage_version.feature_flags_moved_to_base ~storage_version then
+      BASE.make "/feature_flags/enable_fast_fa_withdrawal"
+    else World_state.make "/feature_flags/enable_fast_fa_withdrawal"
+
+  let revm ~storage_version =
+    if Storage_version.feature_flags_moved_to_base ~storage_version then
+      BASE.make "/feature_flags/enable_revm"
+    else World_state.make "/feature_flags/enable_revm"
+
+  let michelson_gas_refund ~storage_version =
+    if Storage_version.feature_flags_moved_to_base ~storage_version then
+      BASE.make "/feature_flags/enable_michelson_gas_refund"
+    else Tezlink.root ^ "/feature_flags/enable_michelson_gas_refund"
 end
