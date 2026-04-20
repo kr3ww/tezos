@@ -1102,3 +1102,75 @@ where
     let migration_result = migration(host);
     migration_result.map_err(|_| Error::UpgradeError(UpgradeProcessError::Fallback))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tezos_evm_runtime::runtime::MockKernelHost;
+
+    fn delayed_inbox_meta_path() -> OwnedPath {
+        OwnedPath::try_from(b"/base/delayed-inbox/meta".to_vec()).unwrap()
+    }
+
+    /// Encode a synthetic legacy LinkedList meta blob: `[path, raw_pointers]`.
+    fn legacy_meta(stale_path: &[u8], raw_pointers: &[u8]) -> Vec<u8> {
+        let mut stream = rlp::RlpStream::new_list(2);
+        stream.append(&stale_path);
+        stream.append_raw(raw_pointers, 1);
+        stream.out().to_vec()
+    }
+
+    fn v55_meta(raw_pointers: &[u8]) -> Vec<u8> {
+        let mut stream = rlp::RlpStream::new_list(1);
+        stream.append_raw(raw_pointers, 1);
+        stream.out().to_vec()
+    }
+
+    #[test]
+    fn v55_rewrites_legacy_meta_preserving_pointers() {
+        // Empty list (canonical encoding of `None` via append_option).
+        let raw_pointers: &[u8] = &[0xc0];
+        let mut host = MockKernelHost::default();
+        let meta_path = delayed_inbox_meta_path();
+        host.store_write_all(
+            &meta_path,
+            &legacy_meta(b"/evm/delayed-inbox", raw_pointers),
+        )
+        .unwrap();
+
+        let status = migrate_to(&mut host, StorageVersion::V55).unwrap();
+        assert!(status == MigrationStatus::Done);
+
+        let migrated = host.store_read_all(&meta_path).unwrap();
+        assert_eq!(migrated, v55_meta(raw_pointers));
+    }
+
+    #[test]
+    fn v55_is_idempotent_on_v55_meta() {
+        // Pointers payload is a non-empty list shaped like `[front, back]`
+        // — its exact contents do not matter to the rewrite.
+        let raw_pointers: &[u8] = &[0xc2, 0x80, 0x80];
+        let mut host = MockKernelHost::default();
+        let meta_path = delayed_inbox_meta_path();
+        let already_v55 = v55_meta(raw_pointers);
+        host.store_write_all(&meta_path, &already_v55).unwrap();
+
+        let status = migrate_to(&mut host, StorageVersion::V55).unwrap();
+        assert!(status == MigrationStatus::Done);
+
+        let after = host.store_read_all(&meta_path).unwrap();
+        assert_eq!(after, already_v55);
+    }
+
+    #[test]
+    fn v55_no_op_when_meta_absent() {
+        let mut host = MockKernelHost::default();
+        // The delayed inbox has never been touched: /meta does not exist.
+        let status = migrate_to(&mut host, StorageVersion::V55).unwrap();
+        assert!(status == MigrationStatus::Done);
+        assert!(matches!(
+            host.store_read_all(&delayed_inbox_meta_path()),
+            Err(RuntimeError::PathNotFound)
+        ));
+    }
+}
