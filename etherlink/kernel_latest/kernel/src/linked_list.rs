@@ -1,14 +1,21 @@
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
 
 use anyhow::{Context, Result};
-use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpIterator, RlpStream};
+use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 use std::marker::PhantomData;
 use tezos_ethereum::rlp_helpers::{append_option, decode_field, decode_option, next};
-use tezos_smart_rollup_host::path::{concat, OwnedPath, Path};
+use tezos_smart_rollup_host::path::{concat, OwnedPath, Path, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::{read_optional_rlp, read_rlp, store_rlp};
 
 use crate::migration::allow_path_not_found;
+
+/// Placeholder used when decoding a [`LinkedList`] from storage. The
+/// serialised metadata no longer carries the list's root path; callers
+/// must always overwrite this field with the path passed to
+/// [`LinkedList::new`].
+const DECODED_PATH_PLACEHOLDER: RefPath =
+    RefPath::assert_from(b"/__linked_list_decoded_placeholder");
 
 /// Doubly linked list using the durable storage.
 ///
@@ -46,15 +53,6 @@ struct Pointer<Id, Elt> {
     /// Next index of the pointer
     next: Option<Id>,
     _type: PhantomData<Elt>,
-}
-
-/// Helper function to decode a path from rlp
-fn decode_path(
-    it: &mut RlpIterator,
-    field_name: &'static str,
-) -> Result<OwnedPath, rlp::DecoderError> {
-    let path: Vec<u8> = decode_field(&next(it)?, field_name)?;
-    OwnedPath::try_from(path).map_err(|_| DecoderError::Custom("not a path"))
 }
 
 impl<Id: Decodable, Elt> Decodable for LinkedListPointer<Id, Elt> {
@@ -117,8 +115,11 @@ where
     Elt: Encodable + Decodable + Clone,
 {
     fn rlp_append(&self, stream: &mut rlp::RlpStream) {
-        stream.begin_list(2);
-        stream.append(&self.path.as_bytes());
+        // The list's root path is not serialised: it is supplied by the
+        // caller of `LinkedList::new` and may legitimately differ from
+        // the location at which a previous version of the kernel wrote
+        // this metadata.
+        stream.begin_list(1);
         append_option(stream, &self.pointers);
     }
 }
@@ -132,16 +133,15 @@ where
         if !decoder.is_list() {
             return Err(DecoderError::RlpExpectedToBeList);
         }
-        if decoder.item_count()? != 2 {
+        if decoder.item_count()? != 1 {
             return Err(DecoderError::RlpIncorrectListLen);
         }
 
         let mut it = decoder.iter();
-        let path = decode_path(&mut it, "path")?;
         let pointers = decode_option(&next(&mut it)?, "pointers")?;
 
         Ok(Self {
-            path,
+            path: DECODED_PATH_PLACEHOLDER.into(),
             pointers,
             _type: PhantomData,
         })
@@ -229,16 +229,12 @@ where
     /// If the list does not exist, a new empty list is created.
     /// Otherwise the existing list is read from the storage.
     pub fn new(path: &impl Path, host: &impl StorageV1) -> Result<Self> {
-        let mut list = Self::read(host, path)?.unwrap_or(Self {
+        let pointers = Self::read(host, path)?.and_then(|list| list.pointers);
+        Ok(Self {
             path: path.into(),
-            pointers: None,
+            pointers,
             _type: PhantomData,
-        });
-        // Always use the caller-supplied path. The serialised metadata
-        // may contain a stale path when the subtree has been relocated
-        // (e.g. /evm/delayed-inbox → /base/delayed-inbox by V53).
-        list.path = path.into();
-        Ok(list)
+        })
     }
 
     /// Path to the metadata that defines the list.
