@@ -996,6 +996,60 @@ where
 
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V55 => {
+            // Drop the legacy `path` field from LinkedList metadata.
+            //
+            // Pre-V55 the metadata at `<root>/meta` was RLP-encoded as a
+            // two-element list `[path, Option<pointers>]`. Starting with
+            // V55, only the pointers are serialised. Rewrite the metadata
+            // of every production LinkedList user.
+            //
+            // NB: only `DelayedInbox` (at /base/delayed-inbox) uses
+            // LinkedList in production; all other users live in tests.
+            // If a new production LinkedList is introduced, extend this
+            // list.
+            const LINKED_LIST_ROOTS: &[&[u8]] = &[b"/base/delayed-inbox"];
+            for root in LINKED_LIST_ROOTS {
+                let meta_path = OwnedPath::try_from([root, &b"/meta"[..]].concat())?;
+                rewrite_linked_list_meta(host, &meta_path)?;
+            }
+
+            Ok(MigrationStatus::Done)
+        }
+    }
+}
+
+/// Rewrite a LinkedList `/meta` blob from the pre-V55 two-element layout
+/// `[path, Option<pointers>]` to the V55 one-element layout
+/// `[Option<pointers>]`. No-op when the path is missing (empty list) or
+/// the blob already uses the new layout.
+fn rewrite_linked_list_meta<Host: StorageV1>(
+    host: &mut Host,
+    meta_path: &OwnedPath,
+) -> anyhow::Result<()> {
+    let bytes = match host.store_read_all(meta_path) {
+        Ok(bytes) => bytes,
+        Err(RuntimeError::PathNotFound) => return Ok(()),
+        Err(err) => return Err(err.into()),
+    };
+    let rlp = rlp::Rlp::new(&bytes);
+    if !rlp.is_list() {
+        anyhow::bail!("LinkedList metadata at {meta_path} is not an RLP list");
+    }
+    match rlp.item_count()? {
+        // Already in the V55 layout — leave it alone.
+        1 => Ok(()),
+        // Legacy layout: drop item 0 (path), keep item 1 (pointers) verbatim.
+        2 => {
+            let pointers_raw = rlp.at(1)?.as_raw();
+            let mut stream = rlp::RlpStream::new_list(1);
+            stream.append_raw(pointers_raw, 1);
+            host.store_write_all(meta_path, &stream.out())?;
+            Ok(())
+        }
+        n => anyhow::bail!(
+            "LinkedList metadata at {meta_path} has unexpected RLP item count {n}"
+        ),
     }
 }
 
