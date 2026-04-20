@@ -215,6 +215,22 @@ ${key_prev}"
   return 0
 }
 
+# Read `gpg --with-colons` output on stdin.
+# Print the long key ID of the most-recently-created signing subkey, or empty.
+# Picks the subkey whose capability field (12) contains 's' and whose
+# creation-date field (6) is greatest. Using max-by-creation-date handles
+# the case where the input contains multiple signing subkeys.
+latest_signing_subkey_id() {
+  awk -F: '/^ssb:/ && $12 ~ /s/ && $6 >= max { max=$6; id=$5 } END { print id }'
+}
+
+# Read `gpg --with-colons` output on stdin.
+# Print the long key ID of the primary secret key, or empty.
+# Matches `sec:` records (real key, not `sec#` stubs).
+primary_sec_key_id() {
+  awk -F: '/^sec:/ { print $5; exit }'
+}
+
 # Import a base64-encoded GPG private key and return the signing key ID.
 # The key may be a full primary key export (e.g. for fallback keys or test keys)
 # or a subkey-only export (e.g. for keys stored in GCP Secret Manager).
@@ -232,19 +248,12 @@ import_gpg_key() {
 
   # shellcheck disable=SC3043
   local key_id
-  # For subkeys: pick the most recently created signing subkey (ssb, field 12 ~ 's').
-  # The creation-date max ensures we get the latest rotation even if multiple
-  # signing subkeys are present (e.g. a full primary key export).
-  key_id=$(echo "${show_output}" | awk -F: '
-    /^ssb:/ && $12 ~ /s/ && $6 >= max_creation_date { max_creation_date=$6; key_id=$5 }
-    END { print key_id }
-  ')
+  key_id=$(printf '%s' "${show_output}" | latest_signing_subkey_id)
 
   if [ -z "${key_id}" ]; then
 
-    # For primary keys: sec (real key, not sec# stub) with no signing subkey.
     echo "WARNING: No subkey found, checking primary keys instead." >&2
-    key_id=$(echo "${show_output}" | awk -F: '/^sec:/ { print $5; exit }')
+    key_id=$(printf '%s' "${show_output}" | primary_sec_key_id)
 
     if [ -z "${key_id}" ]; then
       echo "ERROR: No signing key found in key material." >&2
