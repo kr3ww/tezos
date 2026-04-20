@@ -720,20 +720,30 @@ fn maintenance_for_config(
     // Estimate avg row size from a sample (up to 1000 uncompressed rows).
     // LENGTH is computed inside the subquery on the CAST'd blob so it
     // sees the full byte length (TEXT LENGTH stops at \0 bytes).
-    let (sample_sum, sample_count): (i64, i64) = db
-        .query_row(
-            &format!(
-                "select coalesce(sum(len), 0), count(*) \
-                 from (select length(cast({datacol} as blob)) as len \
-                 from {tbl} where {dictcol} is null limit 1000)",
-                tbl = esc_names.compressed_tablename,
-                dictcol = esc_names.dict_colname,
-                datacol = esc_names.data_colname,
-            ),
-            params![],
-            |row| Ok((row.get(0)?, row.get(1)?)),
-        )
-        .unwrap_or((0, 0));
+    let (sample_sum, sample_count): (i64, i64) = match db.query_row(
+        &format!(
+            "select coalesce(sum(len), 0), count(*) \
+             from (select length(cast({datacol} as blob)) as len \
+             from {tbl} where {dictcol} is null limit 1000)",
+            tbl = esc_names.compressed_tablename,
+            dictcol = esc_names.dict_colname,
+            datacol = esc_names.data_colname,
+        ),
+        params![],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    ) {
+        Ok(v) => v,
+        Err(rusqlite::Error::QueryReturnedNoRows) => (0, 0),
+        Err(e) => {
+            log::warn!(
+                "{}.{}: failed to sample row sizes: {}",
+                config.table,
+                config.column,
+                e
+            );
+            return Ok(MaintRet::Completed);
+        }
+    };
 
     if sample_count == 0 {
         log::info!("{}.{}: No rows to compress.", config.table, config.column);
@@ -746,18 +756,27 @@ fn maintenance_for_config(
     // MAX(rowid) without WHERE is instant. MIN(rowid) WHERE _dict IS NULL
     // is an index seek. The difference is an upper bound on row count
     // (exact for sequential rowids like auto-increment).
-    let estimated_row_count: i64 = db
-        .query_row(
-            &format!(
-                "SELECT (SELECT MAX(rowid) FROM {tbl}) - \
-                 (SELECT MIN(rowid) FROM {tbl} WHERE {dictcol} IS NULL) + 1",
-                tbl = esc_names.compressed_tablename,
-                dictcol = esc_names.dict_colname,
-            ),
-            params![],
-            |row| row.get(0),
-        )
-        .unwrap_or(sample_count);
+    let estimated_row_count: i64 = match db.query_row(
+        &format!(
+            "SELECT (SELECT MAX(rowid) FROM {tbl}) - \
+             (SELECT MIN(rowid) FROM {tbl} WHERE {dictcol} IS NULL) + 1",
+            tbl = esc_names.compressed_tablename,
+            dictcol = esc_names.dict_colname,
+        ),
+        params![],
+        |row| row.get(0),
+    ) {
+        Ok(v) => v,
+        Err(e) => {
+            log::warn!(
+                "{}.{}: failed to estimate row count: {}, falling back to sample count",
+                config.table,
+                config.column,
+                e
+            );
+            sample_count
+        }
+    };
     let estimated_total_bytes = estimated_row_count * sample_avg;
 
     // Get dict groups. For constant choosers (e.g. '[nodict]', 'a') we evaluate
