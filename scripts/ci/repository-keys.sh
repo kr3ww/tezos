@@ -492,15 +492,4 @@ else
   echo "Test key imported into GPG keyring." >&2
 fi
 
-##############################################
-# Export all variables                       #
-##############################################
-
-export GPG_KEY_ID
-export GPG_KEY_ID_BIS
-export GPG_PASSPHRASE
-export GPG_PASSPHRASE_BIS
-export GPG_PUBLIC_KEY
-export GPG_DUAL_SIGNING
-
 echo "GPG keys configured (dual_signing=${GPG_DUAL_SIGNING})." >&2
