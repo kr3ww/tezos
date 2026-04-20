@@ -932,6 +932,70 @@ where
 
             Ok(MigrationStatus::Done)
         }
+        StorageVersion::V54 => {
+            // Phase 3 of the durable storage reorganization: consolidate
+            // all feature flags under /base/feature_flags/.
+            //
+            // - Move the 5 flags at /evm/feature_flags/* (outside safe
+            //   storage) by moving the whole subtree.
+            // - Move the 3 flags at /evm/world_state/feature_flags/*
+            //   (enable_fast_withdrawal, enable_fast_fa_withdrawal,
+            //   enable_revm) across the safe-storage boundary; these are
+            //   only written at migration or install time, never during
+            //   block execution.
+            // - Move enable_michelson_gas_refund from /tezlink/feature_flags/
+            //   to /base/feature_flags/ so all rollup-level flags sit in a
+            //   single keyspace.
+            //
+            // Finally, delete the now-empty /evm/world_state/feature_flags
+            // and /tezlink/feature_flags directories.
+
+            // Move the /evm/feature_flags subtree wholesale.
+            allow_path_not_found(host.store_move(
+                &RefPath::assert_from(b"/evm/feature_flags"),
+                &RefPath::assert_from(b"/base/feature_flags"),
+            ))?;
+
+            // Individual flags from other roots.
+            let individual_moves: &[(&[u8], &[u8])] = &[
+                (
+                    b"/evm/world_state/feature_flags/enable_fast_withdrawal",
+                    b"/base/feature_flags/enable_fast_withdrawal",
+                ),
+                (
+                    b"/evm/world_state/feature_flags/enable_fast_fa_withdrawal",
+                    b"/base/feature_flags/enable_fast_fa_withdrawal",
+                ),
+                (
+                    b"/evm/world_state/feature_flags/enable_revm",
+                    b"/base/feature_flags/enable_revm",
+                ),
+                (
+                    b"/tezlink/feature_flags/enable_michelson_gas_refund",
+                    b"/base/feature_flags/enable_michelson_gas_refund",
+                ),
+            ];
+            for (old, new) in individual_moves {
+                allow_path_not_found(
+                    host.store_move(
+                        &RefPath::assert_from(old),
+                        &RefPath::assert_from(new),
+                    ),
+                )?;
+            }
+
+            // Remove the now-empty parent directories.
+            allow_path_not_found(
+                host.store_delete(&RefPath::assert_from(
+                    b"/evm/world_state/feature_flags",
+                )),
+            )?;
+            allow_path_not_found(
+                host.store_delete(&RefPath::assert_from(b"/tezlink/feature_flags")),
+            )?;
+
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
