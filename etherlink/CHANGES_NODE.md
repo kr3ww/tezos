@@ -26,6 +26,11 @@
 
 ### Storage changes
 
+- Read all feature flags from `/base/feature_flags/` on V54+ kernels, and
+  from their legacy locations (`/evm/feature_flags/`,
+  `/evm/world_state/feature_flags/`, `/tezlink/feature_flags/`) on older
+  kernels. (!21668)
+
 - Read governance, sequencing, DAL, blueprints, delayed inbox, chain
   configurations and kernel events from `/base/...` on V53+ kernels,
   and from `/evm/...` on older kernels. (!21565)
