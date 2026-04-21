@@ -68,6 +68,13 @@ pub enum TezosXRuntimeError {
     /// The target address was not found. Maps to HTTP 404.
     #[error("Not found: {0}")]
     NotFound(String),
+    /// The request conflicts with the current runtime state — e.g. trying
+    /// to set a per-frame slot that is already populated, or to write to
+    /// one that does not exist. Maps to HTTP 409 so the caller's CRAC
+    /// handling classifies it as an operation failure (catchable,
+    /// backtracks the manager op) rather than a block abort.
+    #[error("Conflict: {0}")]
+    Conflict(String),
     /// An X-Tezos-* header is missing or contains an invalid value.
     /// Indicates a gateway bug; propagates as Err and reverts the blueprint.
     #[error("Header error: {0}")]
