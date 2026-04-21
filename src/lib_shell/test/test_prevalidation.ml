@@ -618,10 +618,16 @@ let () =
         assert (not (Operation_hash.Map.mem op.hash bounding_ophmap)) ;
         assert (List.is_empty replacements) ;
         assert (count = count_before)) ;
-    (* Check that the operation has been correctly updated (or left alone). *)
+    (* Check that the operation has been correctly updated (or left alone).
+       For [Proto_crash]: the exception escapes [add_valid_operation] and is
+       caught by [protect] above, which returns the original [op] — physical
+       identity holds. For all other outcomes: [handle_partially_validated]
+       succeeded and recorded the signature check before [add_valid_operation]
+       ran, so [returned_op.signature_checked = true] regardless of whether
+       [add_valid_operation] itself succeeded. *)
     (match proto_outcome with
-    | Proto_success _ | Proto_unchanged -> assert returned_op.signature_checked
-    | _ -> assert (returned_op == op)) ;
+    | Proto_crash -> assert (returned_op == op)
+    | _ -> assert returned_op.signature_checked) ;
     Lwt.return state
   in
   let timestamp : Time.Protocol.t = now () in
