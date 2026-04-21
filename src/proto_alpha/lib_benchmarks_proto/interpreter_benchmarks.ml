@@ -64,7 +64,7 @@ let sf = Printf.sprintf
 (* End of Stack *)
 let eos = Script_typed_ir.(EmptyCell, EmptyCell)
 
-let info_and_name ~benchmark_type ~intercept ?(salt = "") s =
+let info_and_name ~benchmark_type ~intercept ?(salt = "") ?(ns = ns) s =
   (* TODO: https://gitlab.com/tezos/tezos/-/issues/6072
      Time benchmarks should be qualified with "time" when we switch to time-alloc cost model
   *)
@@ -428,7 +428,6 @@ let make_mir_benchmark :
     ?more_tags:string list ->
     ?check:(unit -> unit) ->
     name:Interpreter_workload.instruction_name ->
-    mir_instr:string ->
     kinstr_and_stack_sampler:
       (Default_config.config -> Random.State.t -> unit -> ex_stack_and_kinstr) ->
     unit ->
@@ -439,7 +438,6 @@ let make_mir_benchmark :
      ?(more_tags = [])
      ?(check = fun () -> ())
      ~name
-     ~mir_instr
      ~kinstr_and_stack_sampler
      () ->
   let module B : Benchmark.S = struct
@@ -456,6 +454,7 @@ let make_mir_benchmark :
         ~benchmark_type:Time
         ~intercept
         ?salt
+        ~ns:(Namespace.make Registration_helpers.ns "mir_interpreter")
         (Interpreter_workload.string_of_instruction_name name ^ "_mir")
 
     let module_filename = __FILE__
@@ -478,8 +477,7 @@ let make_mir_benchmark :
           Stdlib.failwith "mir_bridge: push_stack failed") ;
       mir_stack
 
-    let benchmark mir_parser mir_instr kinstr_and_stack_sampler ctxt
-        step_constants () =
+    let benchmark mir_parser kinstr_and_stack_sampler ctxt step_constants () =
       let (Ex_stack_and_kinstr {stack; stack_type; kinstr}) =
         kinstr_and_stack_sampler ()
       in
@@ -492,6 +490,24 @@ let make_mir_benchmark :
           kinstr
           stack
       in
+      let string_instr =
+        Format.asprintf "%a" Plugin.RPC.Scripts.pp_instr_name kinstr
+      in
+      (* Build a stack first so the parser knows the types for overload
+         resolution, then parse the instruction. *)
+      let typing_mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
+      let mir_instr =
+        match
+          Octez_mir.Mir_gen.mir_parse_instruction
+            mir_parser
+            typing_mir_stack
+            string_instr
+        with
+        | Ok r -> r
+        | Error e ->
+            Format.eprintf "%s@." e ;
+            assert false
+      in
       (* [mir_interpret_one] mutates both the stack and the context, so when
          amplification is requested we pre-build one (stack, ctx) pair per
          iteration.  Only the interpretation loop is timed. *)
@@ -499,13 +515,10 @@ let make_mir_benchmark :
         match amplification with
         | None ->
             let mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
-            let mir_ctx = Octez_mir.Mir_gen.mir_ctx_default () in
+            let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
             fun () ->
-              ignore
-                (Octez_mir.Mir_gen.mir_interpret_one
-                   mir_ctx
-                   mir_instr
-                   mir_stack)
+              let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
+              ignore (Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s)
         | Some amplification_factor ->
             assert (amplification_factor > 0) ;
             let mir_stacks_and_ctxs =
@@ -525,11 +538,6 @@ let make_mir_benchmark :
     let create_benchmarks ~rng_state ~bench_num (config : config) =
       check () ;
       let mir_parser = Octez_mir.Mir_gen.mir_parser_new () in
-      let mir_instr =
-        match Octez_mir.Mir_gen.mir_parse_instruction mir_parser mir_instr with
-        | Ok instr -> instr
-        | Error msg -> Stdlib.failwith ("mir_parse_instruction: " ^ msg)
-      in
       match Lwt_main.run (Execution_context.make ~rng_state ()) with
       | Error _errs -> assert false
       | Ok (ctxt, step_constants) ->
@@ -538,12 +546,7 @@ let make_mir_benchmark :
           in
           List.repeat
             bench_num
-            (benchmark
-               mir_parser
-               mir_instr
-               kinstr_and_stack_sampler
-               ctxt
-               step_constants)
+            (benchmark mir_parser kinstr_and_stack_sampler ctxt step_constants)
   end in
   (module B : Benchmark.S)
 
@@ -606,7 +609,25 @@ let benchmark ?(benchmark_type = Time) ?amplification ?intercept ?more_tags
       ~kinstr_and_stack_sampler
       ()
   in
-  Registration_helpers.register ~benchmark_type bench
+  let () = Registration_helpers.register ~benchmark_type bench in
+  let () =
+    match benchmark_type with
+    | Time ->
+        let mir_bench =
+          make_mir_benchmark
+            ?amplification
+            ?intercept
+            ?salt
+            ?more_tags
+            ?check
+            ~name
+            ~kinstr_and_stack_sampler
+            ()
+        in
+        Registration_helpers.register ~benchmark_type mir_bench
+    | _ -> ()
+  in
+  ()
 
 let time_alloc_benchmark ?amplification ?intercept ?more_tags ?salt ?check ~name
     ~kinstr_and_stack_sampler () =
@@ -650,7 +671,25 @@ let benchmark_with_stack_sampler ?(benchmark_type = Time) ?amplification
       ~kinstr_and_stack_sampler
       ()
   in
-  Registration_helpers.register ~benchmark_type bench
+  let () = Registration_helpers.register ~benchmark_type bench in
+  let () =
+    match benchmark_type with
+    | Time ->
+        let mir_bench =
+          make_mir_benchmark
+            ?amplification
+            ?intercept
+            ?salt
+            ?more_tags
+            ?check
+            ~name
+            ~kinstr_and_stack_sampler
+            ()
+        in
+        Registration_helpers.register ~benchmark_type mir_bench
+    | _ -> ()
+  in
+  ()
 
 let benchmark_with_fixed_stack ?(benchmark_type = Time) ?amplification
     ?intercept ?more_tags ?salt ?check ~name ~stack_type ~stack ~kinstr () =
@@ -768,7 +807,36 @@ let simple_benchmark ?(benchmark_type = Time) ?amplification ?intercept_stack
       ~kinstr
       ()
   in
-  Registration_helpers.register ~benchmark_type bench ;
+  let () = Registration_helpers.register ~benchmark_type bench in
+  let () =
+    match benchmark_type with
+    | Time ->
+        let kinstr_and_stack_sampler config rng_state =
+          let _, (module Samplers) =
+            make_default_samplers config.Default_config.sampler
+          in
+          fun () ->
+            Ex_stack_and_kinstr
+              {
+                stack = Samplers.Random_value.stack stack_type rng_state;
+                stack_type;
+                kinstr;
+              }
+        in
+        let mir_bench =
+          make_mir_benchmark
+            ?amplification
+            ~intercept:false
+            ?salt
+            ?more_tags
+            ?check
+            ~name
+            ~kinstr_and_stack_sampler
+            ()
+        in
+        Registration_helpers.register ~benchmark_type mir_bench
+    | _ -> ()
+  in
   Option.iter
     (fun stack ->
       benchmark_with_fixed_stack
