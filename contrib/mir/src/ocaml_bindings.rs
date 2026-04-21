@@ -32,8 +32,8 @@ use crate::ast::{Instruction, Micheline};
 use crate::context::Ctx;
 use crate::gas::Gas;
 use crate::parser::Parser;
-use crate::stack::{IStack, Stack};
-use crate::typechecker::{parse_ty, typecheck_value};
+use crate::stack::{FailingTypeStack, IStack, Stack, TypeStack};
+use crate::typechecker::{self, parse_ty, typecheck_value};
 
 // ---------------------------------------------------------------------------
 // Custom blocks exposed to OCaml
@@ -57,10 +57,13 @@ ocaml::custom!(InstructionHandle);
 
 /// A runtime stack together with the leaked arena the interpreter uses to
 /// allocate new Micheline nodes (e.g. for `DIP`-style continuations).
+/// Also tracks a parallel `TypeStack` so that `mir_parse_instruction` can
+/// resolve overloaded instructions against the current stack types.
 #[ocaml::sig]
 pub struct StackHandle {
     arena: &'static Arena<Micheline<'static>>,
     stack: IStack<'static>,
+    types: TypeStack,
 }
 ocaml::custom!(StackHandle);
 
@@ -88,6 +91,22 @@ pub fn mir_stack_empty() -> Pointer<StackHandle> {
     Pointer::alloc_custom(StackHandle {
         arena,
         stack: Stack::new(),
+        types: Stack::new(),
+    })
+}
+
+/// Create a deep copy of a stack handle. The clone gets its own arena and
+/// independent copies of all values and types, so mutating one stack does
+/// not affect the other.
+#[ocaml::func]
+#[ocaml::sig("stack_handle -> stack_handle")]
+pub fn mir_stack_clone(src: Pointer<StackHandle>) -> Pointer<StackHandle> {
+    let src = src.as_ref();
+    let arena: &'static Arena<Micheline<'static>> = Box::leak(Box::new(Arena::new()));
+    Pointer::alloc_custom(StackHandle {
+        arena,
+        stack: src.stack.clone(),
+        types: src.types.clone(),
     })
 }
 
@@ -118,6 +137,7 @@ pub fn mir_stack_push_value(
 
     let stack = stack.as_mut();
     stack.stack.push(Rc::new(typed_value));
+    stack.types.push(ty);
     Ok(())
 }
 
@@ -126,18 +146,20 @@ pub fn mir_stack_push_value(
 // ---------------------------------------------------------------------------
 
 #[ocaml::func]
-#[ocaml::sig("parser_handle -> string -> (instruction_handle, string) result")]
+#[ocaml::sig("parser_handle -> stack_handle -> string -> (instruction_handle, string) result")]
 pub fn mir_parse_instruction(
     parser: Pointer<ParserHandle>,
+    stack: Pointer<StackHandle>,
     source: String,
 ) -> Result<Pointer<InstructionHandle>, String> {
     let parser: &'static Parser<'static> = parser.as_ref().0;
     let source: &'static str = Box::leak(source.into_boxed_str());
     let micheline: Micheline<'static> = parser.parse(source).map_err(|e| e.to_string())?;
     let mut gas = Gas::default();
-    let instr: Instruction<'static> = micheline
-        .typecheck_instruction(&mut gas, None, &[])
-        .map_err(|e| e.to_string())?;
+    let mut opt_stack = FailingTypeStack::Ok(stack.as_ref().types.clone());
+    let instr: Instruction<'static> =
+        typechecker::typecheck_instruction(&micheline, &mut gas, None, &mut opt_stack, false)
+            .map_err(|e| e.to_string())?;
     Ok(Pointer::alloc_custom(InstructionHandle(instr)))
 }
 

@@ -18,12 +18,14 @@ external mir_ctx_default : unit -> ctx_handle = "mir_ctx_default"
 
 external mir_stack_empty : unit -> stack_handle = "mir_stack_empty"
 
+external mir_stack_clone : stack_handle -> stack_handle = "mir_stack_clone"
+
 external mir_stack_push_value :
   stack_handle -> parser_handle -> string -> string -> (unit, string) result
   = "mir_stack_push_value"
 
 external mir_parse_instruction :
-  parser_handle -> string -> (instruction_handle, string) result
+  parser_handle -> stack_handle -> string -> (instruction_handle, string) result
   = "mir_parse_instruction"
 
 external mir_interpret_one :
