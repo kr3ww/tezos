@@ -6,6 +6,12 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+(* The compression worker runs incremental maintenance to train
+   dictionaries and compress rows that were inserted before the
+   dictionaries existed. Once all dictionaries are trained, the
+   inline-compressing INSERT/UPDATE triggers handle compression at
+   write time, and this worker shuts itself down. *)
+
 module Name = struct
   type t = unit
 
@@ -79,7 +85,20 @@ module Handlers = struct
         let* () = loop () in
         let elapsed = Ptime.diff (Ptime_clock.now ()) t0 in
         let*! () = Sqlite_compression_events.(emit maintenance_done) elapsed in
-        return_unit
+        (* After maintenance completes, check if all dictionaries are now
+           trained. If so, the inline-compressing triggers handle everything
+           and we can shut down. *)
+        let* all_trained =
+          Evm_store.use state.store @@ fun conn ->
+          Sqlite_zstd.all_dicts_trained conn
+        in
+        if all_trained then (
+          let*! () =
+            Sqlite_compression_events.(emit worker_shutdown_dicts_trained) ()
+          in
+          Worker.trigger_shutdown w ;
+          return_unit)
+        else return_unit
 
   type launch_error = error trace
 
@@ -105,30 +124,40 @@ let table =
   Worker.create_table
     (Dropbox {merge = (fun _w new_request _old -> Some new_request)})
 
-let worker_promise, worker_waker = Lwt.task ()
+let worker_ref : worker option ref = ref None
 
 let worker () =
-  match Lwt.state worker_promise with
-  | Lwt.Return worker -> Some worker
+  match !worker_ref with
+  | Some w when not (Worker.is_shutting_down w) -> Some w
   | _ -> None
 
 let start ~store ~(config : Configuration.sqlite_compression_config)
     ?(db_load = 1.) () =
   let open Lwt_result_syntax in
-  let*! () = Sqlite_compression_events.(emit worker_started) db_load in
-  let+ w =
-    Worker.launch
-      table
-      ()
-      {
-        store;
-        db_load;
-        maintenance_interval = config.maintenance_interval;
-        maintenance_chunk_duration = config.maintenance_chunk_duration;
-      }
-      (module Handlers)
+  (* Check if all dictionaries are already trained. If so, the
+     inline-compressing triggers are already effective and we don't
+     need the worker at all. *)
+  let* all_trained =
+    Evm_store.use store @@ fun conn -> Sqlite_zstd.all_dicts_trained conn
   in
-  Lwt.wakeup worker_waker w
+  if all_trained then
+    let*! () = Sqlite_compression_events.(emit inline_compression_active) () in
+    return_unit
+  else
+    let*! () = Sqlite_compression_events.(emit worker_started) db_load in
+    let+ w =
+      Worker.launch
+        table
+        ()
+        {
+          store;
+          db_load;
+          maintenance_interval = config.maintenance_interval;
+          maintenance_chunk_duration = config.maintenance_chunk_duration;
+        }
+        (module Handlers)
+    in
+    worker_ref := Some w
 
 let incremental_maintenance ~next_blueprint_number =
   match worker () with

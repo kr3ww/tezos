@@ -147,6 +147,23 @@ let maintenance_done =
     ("elapsed", Time.System.Span.encoding)
     ~pp1:Time.System.Span.pp_hum
 
+let inline_compression_active =
+  declare_0
+    ~section
+    ~name:"compression_inline_active"
+    ~msg:
+      "all dictionaries trained, inline compression active — worker not needed"
+    ~level:Notice
+    ()
+
+let worker_shutdown_dicts_trained =
+  declare_0
+    ~section
+    ~name:"compression_worker_shutdown_dicts_trained"
+    ~msg:"all dictionaries trained, shutting down compression worker"
+    ~level:Notice
+    ()
+
 let worker_started =
   declare_1
     ~section
