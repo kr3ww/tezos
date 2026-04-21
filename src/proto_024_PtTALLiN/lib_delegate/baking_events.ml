@@ -814,7 +814,7 @@ module Actions = struct
     declare_2
       ~section
       ~name:"skipping_consensus_vote"
-      ~level:Error
+      ~level:Debug
       ~msg:"unable to sign {operation_information} -- {trace}"
       ~pp1:pp_unsigned_consensus_vote
       ( "operation_information",

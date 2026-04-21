@@ -35,6 +35,11 @@ type error += Block_previously_attested of highwatermark
 
 type t
 
+val empty : t
+
+val record_block_mem :
+  t -> delegate:Baking_state_types.Key_id.t -> level:int32 -> round:Round.t -> t
+
 val load :
   #Protocol_client_context.full ->
   [`Highwatermarks] Baking_files.location ->
@@ -47,6 +52,13 @@ val may_sign_block :
   level:int32 ->
   round:Round.t ->
   bool tzresult Lwt.t
+
+val may_sign_block_mem :
+  t ->
+  delegate:Baking_state_types.Key_id.t ->
+  level:int32 ->
+  round:Round.t ->
+  bool
 
 val may_sign_preattestation :
   t ->
