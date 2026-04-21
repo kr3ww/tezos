@@ -100,7 +100,7 @@ module type T = sig
       | `Refused of tztrace
       | `Outdated of tztrace ]
 
-    (** Return a conflict handler for {!Mempool.add_operation}.
+    (** Return a conflict handler for {!Mempool.add_valid_operation}.
 
         See the documentation of type {!Mempool.conflict_handler} in
         e.g. [lib_protocol_environment/sigs/v8/updater.mli].
@@ -128,7 +128,7 @@ module type T = sig
         t -> new_operation:operation -> replacements:operation list -> t
 
       (** This function should be called when
-          {!Mempool.add_operation} has returned [Unchanged]. This
+          {!Mempool.add_valid_operation} has returned [Unchanged]. This
           means that the [candidate_op] has been rejected because there
           was a conflict with an pre-existing operation and the
           {!val-conflict_handler} has returned [`Keep]. This function
