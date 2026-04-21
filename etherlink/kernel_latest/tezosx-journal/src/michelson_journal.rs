@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, Path, RefPath},
     runtime::RuntimeError,
@@ -20,27 +21,34 @@ struct ExternalCheckpoint {
     /// frame.  Populated at most once per frame; dropped (alongside the
     /// checkpoint) on `commit_frame`/`revert_frame`.
     frame_result: Option<Vec<u8>>,
+    /// KT1 address allowed to call `%collect_result` in this frame.
+    /// Set by the EVM caller via the `X-Collect-Result-Sender` CRAC
+    /// header.  When `Some`, only a matching Michelson `SENDER` may
+    /// deposit a result; when `None`, any caller may.
+    authorized_sender: Option<ContractKt1Hash>,
 }
 
 /// Error returned by [`MichelsonJournal::set_frame_result`].
-#[derive(Debug, PartialEq, Eq)]
+#[derive(thiserror::Error, Debug, PartialEq, Eq)]
 pub enum SetFrameResultError {
     /// No external checkpoint is active — there is no frame to write to.
+    #[error("no active external checkpoint")]
     NoFrame,
     /// The current frame already holds a result (once-per-frame invariant).
+    #[error("frame result already set")]
     AlreadySet,
 }
 
-impl core::fmt::Display for SetFrameResultError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::NoFrame => f.write_str("no active external checkpoint"),
-            Self::AlreadySet => f.write_str("frame result already set"),
-        }
-    }
+/// Error returned by [`MichelsonJournal::set_frame_authorized_sender`].
+#[derive(thiserror::Error, Debug, PartialEq, Eq)]
+pub enum SetFrameSenderError {
+    /// No external checkpoint is active — there is no frame to write to.
+    #[error("no active external checkpoint")]
+    NoFrame,
+    /// The current frame already holds an authorized sender.
+    #[error("frame authorized sender already set")]
+    AlreadySet,
 }
-
-impl std::error::Error for SetFrameResultError {}
 
 #[derive(Debug, PartialEq, Eq)]
 pub struct MichelsonJournal {
@@ -103,6 +111,7 @@ impl MichelsonJournal {
             snapshot_watermark: self.snapshots.len(),
             receipt_count: self.pending_crac_receipts.len(),
             frame_result: None,
+            authorized_sender: None,
         });
     }
 
@@ -133,6 +142,35 @@ impl MichelsonJournal {
         Ok(())
     }
 
+    /// Returns the KT1 authorized to call `%collect_result` in the
+    /// current frame, if one was specified by the EVM caller via the
+    /// `X-Collect-Result-Sender` header.  `None` means the header was
+    /// absent — any Michelson caller may deposit the frame's result.
+    pub fn authorized_sender(&self) -> Option<&ContractKt1Hash> {
+        self.external_checkpoints.last()?.authorized_sender.as_ref()
+    }
+
+    /// Record the KT1 authorized to call `%collect_result` on the topmost
+    /// frame.
+    ///
+    /// Fails with [`SetFrameSenderError::NoFrame`] if called outside an
+    /// external checkpoint, or [`SetFrameSenderError::AlreadySet`] if the
+    /// current frame already has an authorized sender.
+    pub fn set_frame_authorized_sender(
+        &mut self,
+        sender: ContractKt1Hash,
+    ) -> Result<(), SetFrameSenderError> {
+        let top = self
+            .external_checkpoints
+            .last_mut()
+            .ok_or(SetFrameSenderError::NoFrame)?;
+        if top.authorized_sender.is_some() {
+            return Err(SetFrameSenderError::AlreadySet);
+        }
+        top.authorized_sender = Some(sender);
+        Ok(())
+    }
+
     // Called by EVM journal on checkpoint commit.
     //
     // Pops the current frame's watermark. If a parent EVM frame exists,
@@ -150,6 +188,7 @@ impl MichelsonJournal {
                 snapshot_watermark: 0,
                 receipt_count: 0,
                 frame_result: None,
+                authorized_sender: None,
             });
         let drain_from = if self.external_checkpoints.is_empty() {
             checkpoint.snapshot_watermark
@@ -182,6 +221,7 @@ impl MichelsonJournal {
                 snapshot_watermark: 0,
                 receipt_count: 0,
                 frame_result: None,
+                authorized_sender: None,
             });
         // Drop CRAC receipts pushed during this frame.
         self.pending_crac_receipts
@@ -1196,5 +1236,126 @@ mod tests {
             journal.set_frame_result(vec![0xCC]),
             Err(SetFrameResultError::AlreadySet)
         );
+    }
+
+    // --- authorized sender slot ---
+
+    fn kt1_a() -> ContractKt1Hash {
+        use tezos_crypto_rs::hash::HashTrait;
+        ContractKt1Hash::from_b58check("KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT").unwrap()
+    }
+
+    fn kt1_b() -> ContractKt1Hash {
+        use tezos_crypto_rs::hash::HashTrait;
+        ContractKt1Hash::from_b58check("KT1QbKzQAyJtzprfvUJZv8VGqwQNch2o89di").unwrap()
+    }
+
+    // With no active frame, `authorized_sender` observes nothing and
+    // `set_frame_authorized_sender` refuses to write.
+    #[test]
+    fn test_authorized_sender_no_frame() {
+        let mut journal = MichelsonJournal::new();
+        assert_eq!(journal.authorized_sender(), None);
+        assert_eq!(
+            journal.set_frame_authorized_sender(kt1_a()),
+            Err(SetFrameSenderError::NoFrame)
+        );
+    }
+
+    // A KT1 deposited on the top frame is visible to repeated reads until
+    // the frame is dropped.
+    #[test]
+    fn test_authorized_sender_set_is_observable() {
+        let mut journal = MichelsonJournal::new();
+        journal.push_external_checkpoint();
+        assert_eq!(journal.authorized_sender(), None);
+
+        journal.set_frame_authorized_sender(kt1_a()).unwrap();
+        assert_eq!(journal.authorized_sender(), Some(&kt1_a()));
+        // Non-destructive: still there on re-read.
+        assert_eq!(journal.authorized_sender(), Some(&kt1_a()));
+    }
+
+    // `commit_frame` drops the slot: the outer frame has no authorized
+    // sender of its own.
+    #[test]
+    fn test_authorized_sender_commit_drops_slot() {
+        let mut host = MockHost::default();
+        let world = world_path();
+        let mut journal = MichelsonJournal::new();
+        write_data(&mut host, &world, b"v0");
+
+        journal.push_external_checkpoint();
+        journal.push_external_checkpoint();
+        journal.set_frame_authorized_sender(kt1_a()).unwrap();
+        assert_eq!(journal.authorized_sender(), Some(&kt1_a()));
+
+        journal.commit_frame(&mut host).unwrap();
+        assert_eq!(journal.authorized_sender(), None);
+    }
+
+    // `revert_frame` drops the slot just like `commit_frame`.
+    #[test]
+    fn test_authorized_sender_revert_drops_slot() {
+        let mut host = MockHost::default();
+        let world = world_path();
+        let mut journal = MichelsonJournal::new();
+        write_data(&mut host, &world, b"v0");
+
+        journal.push_external_checkpoint();
+        journal.set_frame_authorized_sender(kt1_a()).unwrap();
+        journal.revert_frame(&mut host, &world).unwrap();
+
+        journal.push_external_checkpoint();
+        assert_eq!(journal.authorized_sender(), None);
+    }
+
+    // Second call to `set_frame_authorized_sender` on the same frame
+    // fails; the first value is kept intact.
+    #[test]
+    fn test_authorized_sender_double_set_fails() {
+        let mut journal = MichelsonJournal::new();
+        journal.push_external_checkpoint();
+        journal.set_frame_authorized_sender(kt1_a()).unwrap();
+        assert_eq!(
+            journal.set_frame_authorized_sender(kt1_b()),
+            Err(SetFrameSenderError::AlreadySet)
+        );
+        assert_eq!(journal.authorized_sender(), Some(&kt1_a()));
+    }
+
+    // Nested frames carry independent authorized senders.
+    #[test]
+    fn test_authorized_sender_nested_frames_independent() {
+        let mut host = MockHost::default();
+        let world = world_path();
+        let mut journal = MichelsonJournal::new();
+        write_data(&mut host, &world, b"v0");
+
+        journal.push_external_checkpoint();
+        journal.set_frame_authorized_sender(kt1_a()).unwrap();
+
+        journal.push_external_checkpoint();
+        assert_eq!(journal.authorized_sender(), None);
+        journal.set_frame_authorized_sender(kt1_b()).unwrap();
+        assert_eq!(journal.authorized_sender(), Some(&kt1_b()));
+
+        journal.commit_frame(&mut host).unwrap();
+        assert_eq!(journal.authorized_sender(), Some(&kt1_a()));
+    }
+
+    // The result slot and the authorized-sender slot are independent:
+    // setting one does not affect the other.
+    #[test]
+    fn test_authorized_sender_and_result_are_independent() {
+        let mut journal = MichelsonJournal::new();
+        journal.push_external_checkpoint();
+
+        journal.set_frame_authorized_sender(kt1_a()).unwrap();
+        assert_eq!(journal.frame_result(), None);
+
+        journal.set_frame_result(vec![0x42]).unwrap();
+        assert_eq!(journal.authorized_sender(), Some(&kt1_a()));
+        assert_eq!(journal.frame_result(), Some(&[0x42][..]));
     }
 }
