@@ -125,19 +125,6 @@ let add_valid_operation ?(conflict_handler : conflict_handler option) mempool
                   Replaced {removed = existing} ))
       | None -> Error (Add_conflict x))
 
-let add_operation ?check_signature ?conflict_handler info mempool (oph, op) :
-    (t * add_result, add_error) result Lwt.t =
-  let open Lwt_syntax in
-  let map_error e = Result.map_error (fun trace -> Validation_error trace) e in
-  let* pending_checks = partial_op_validation ?check_signature info op in
-  match map_error pending_checks with
-  | Error _ as e -> Lwt.return e
-  | Ok pending_checks -> (
-      match List.iter_e (fun check -> check ()) pending_checks with
-      | Error _ as e -> Lwt.return (map_error e)
-      | Ok () ->
-          Lwt.return (add_valid_operation ?conflict_handler mempool (oph, op)))
-
 let merge ?conflict_handler existing_mempool new_mempool =
   let open Result_syntax in
   if

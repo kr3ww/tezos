@@ -53,6 +53,25 @@ let extract_values ctxt (b : Block.t) =
 
 let op_with_hash op = (Operation.hash_packed op, op)
 
+(** Validate and add an operation to the mempool. This combines
+    [partial_op_validation] and [add_valid_operation]. *)
+let add_operation ?check_signature ?conflict_handler info mempool (oph, op) =
+  let open Lwt_syntax in
+  let map_error e =
+    Result.map_error (fun trace -> Mempool.Validation_error trace) e
+  in
+  let* pending_checks =
+    Mempool.partial_op_validation ?check_signature info op
+  in
+  match map_error pending_checks with
+  | Error _ as e -> Lwt.return e
+  | Ok pending_checks -> (
+      match List.iter_e (fun check -> check ()) pending_checks with
+      | Error _ as e -> Lwt.return (map_error e)
+      | Ok () ->
+          Lwt.return
+            (Mempool.add_valid_operation ?conflict_handler mempool (oph, op)))
+
 let expect_ok_added ~__LOC__ x =
   match x with
   | Ok (mempool, Mempool.Added) -> mempool
@@ -120,11 +139,11 @@ let test_simple () =
   let op1' = op_with_hash op1' in
   let* op2 = Op.transaction (B block) c2 c1 Tez.one in
   let op2 = op_with_hash op2 in
-  let*! res = Mempool.add_operation vs mempool op1 in
+  let*! res = add_operation vs mempool op1 in
   let mempool = expect_ok_added ~__LOC__ res in
-  let*! res = Mempool.add_operation vs mempool op2 in
+  let*! res = add_operation vs mempool op2 in
   let mempool = expect_ok_added ~__LOC__ res in
-  let*! res = Mempool.add_operation vs mempool op1' in
+  let*! res = add_operation vs mempool op1' in
   let () = expect_conflict ~__LOC__ res in
   return_unit
 
@@ -200,9 +219,9 @@ let test_merge () =
   let op1 = op_with_hash op1 in
   let* op2 = Op.transaction (B block) c2 c1 Tez.one in
   let op2 = op_with_hash op2 in
-  let*! res = Mempool.add_operation vs mempool_i op1 in
+  let*! res = add_operation vs mempool_i op1 in
   let mempool1 = expect_ok_added ~__LOC__ res in
-  let*! res = Mempool.add_operation vs mempool_i op2 in
+  let*! res = add_operation vs mempool_i op2 in
   let mempool2 = expect_ok_added ~__LOC__ res in
   let merged_non_conflicting_mempool =
     match Mempool.merge mempool1 mempool2 with
@@ -212,9 +231,9 @@ let test_merge () =
   in
   let* op1' = Op.transaction (B block) c1 c2 Tez.one in
   let op1' = op_with_hash op1' in
-  let*! res = Mempool.add_operation vs mempool_i op1' in
+  let*! res = add_operation vs mempool_i op1' in
   let mempool3 = expect_ok_added ~__LOC__ res in
-  let*! res = Mempool.add_operation vs mempool3 op2 in
+  let*! res = add_operation vs mempool3 op2 in
   let mempool3 = expect_ok_added ~__LOC__ res in
   let () =
     match Mempool.merge merged_non_conflicting_mempool mempool3 with
@@ -289,7 +308,7 @@ let test_add_invalid_operation () =
   in
   let* op1 = Op.transaction (B block) c1 c1 ~gas_limit:Zero Tez.one_cent in
   let op1 = op_with_hash op1 in
-  let*! res = Mempool.add_operation vs mempool_i op1 in
+  let*! res = add_operation vs mempool_i op1 in
   match res with
   | Error (Mempool.Validation_error _) -> return_unit
   | Error _ -> Stdlib.failwith "unexpected error"
@@ -318,27 +337,19 @@ let test_add_and_replace () =
   let op1 = op_with_hash op1 in
   let* op1' = Op.transaction (B block) c1 c2 Tez.one in
   let op1' = op_with_hash op1' in
-  let*! res = Mempool.add_operation info mempool_i op1 in
+  let*! res = add_operation info mempool_i op1 in
   let mempool = expect_ok_added ~__LOC__ res in
-  let*! res = Mempool.add_operation info mempool op1' in
+  let*! res = add_operation info mempool op1' in
   let () = expect_conflict ~__LOC__ res in
   let*! res =
-    Mempool.add_operation
-      ~conflict_handler:handler_always_keep
-      info
-      mempool
-      op1'
+    add_operation ~conflict_handler:handler_always_keep info mempool op1'
   in
   let final_mempool = expect_conflict_handled ~__LOC__ Unchanged res in
   let* () =
     assert_operation_present_in_mempool ~__LOC__ final_mempool [fst op1]
   in
   let*! res =
-    Mempool.add_operation
-      ~conflict_handler:handler_always_replace
-      info
-      mempool
-      op1'
+    add_operation ~conflict_handler:handler_always_replace info mempool op1'
   in
   let final_mempool =
     expect_conflict_handled ~__LOC__ (Replaced {removed = fst op1}) res
@@ -371,7 +382,7 @@ let test_remove_operation () =
   let* op2 = Op.transaction (B block) c1 c2 Tez.one in
   let op2 = op_with_hash op2 in
   (* Add one operation to the mempoolg *)
-  let*! res = Mempool.add_operation info mempool_i op1 in
+  let*! res = add_operation info mempool_i op1 in
   let mempool = expect_ok_added ~__LOC__ res in
   let* () = assert_operation_present_in_mempool ~__LOC__ mempool [fst op1] in
   (* Try removing unknown operation and check that the mempool is unchanged *)

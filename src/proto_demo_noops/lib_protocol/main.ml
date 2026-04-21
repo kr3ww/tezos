@@ -202,9 +202,6 @@ module Mempool = struct
 
   let add_valid_operation ?conflict_handler:_ _ _  = Ok ((), Unchanged)
 
-  let add_operation ?check_signature:_ ?conflict_handler:_ _ _ _ =
-    Lwt.return_ok ((), Unchanged)
-
   let remove_operation () _ = ()
 
   let merge ?conflict_handler:_ () () = Ok ()

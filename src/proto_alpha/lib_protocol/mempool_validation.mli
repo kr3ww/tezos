@@ -90,8 +90,8 @@ type add_error =
           takes precedence over [Add_conflict _] which implies that
           we have the implicit invariant that the operation would be
           valid if there was no conflict. Therefore, if
-          [add_operation] would have to be called again, it would be
-          redondant to check the operation's signature. *)
+          [add_valid_operation] would have to be called again, it
+          would be redondant to check the operation's signature. *)
 
 (** Error type returned when the merge of two mempools fails. *)
 type merge_error =
@@ -148,17 +148,6 @@ val add_valid_operation :
   Operation_hash.t * packed_operation ->
   (t * add_result, add_error) result
 
-(** Legacy function that combines checks of [partial_op_validation] and action
-    of [add_valid_operation]. This is not expected to be used by protocols using
-    this environment. *)
-val add_operation :
-  ?check_signature:bool ->
-  ?conflict_handler:conflict_handler ->
-  validation_info ->
-  t ->
-  Operation_hash.t * packed_operation ->
-  (t * add_result, add_error) result Lwt.t
-
 (** [remove_operation mempool oph] removes the operation [oph] from
     the [mempool]. The [mempool] remains unchanged when [oph] is not
     present in the [mempool] *)
@@ -172,7 +161,7 @@ val remove_operation : t -> Operation_hash.t -> t
     [Incompatible_mempool] error is returned.
 
     Conflicts between operations from the two mempools can
-    occur. Similarly as [add_operation], a [Merge_conflict] error
+    occur. Similarly as [add_valid_operation], a [Merge_conflict] error
     may be raised when no [conflict_handler] is provided.
 
     [existing_operation] in [conflict_handler ~existing_operation ~new_operation]
