@@ -52,6 +52,7 @@ type tag =
   | Example
   | Micheline
   | Dal
+  | Mir
 
 type michelson_term_kind = Data | Code
 
@@ -354,6 +355,7 @@ let string_of_tag (tag : tag) =
   | Example -> "example"
   | Micheline -> "micheline"
   | Dal -> "dal"
+  | Mir -> "mir"
 
 let list_benchmarks_command mode tags =
   let tags = List.map string_of_tag tags in
