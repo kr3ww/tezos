@@ -224,6 +224,34 @@ module Etherlink : sig
     Ethereum_types.legacy_transaction_object Ethereum_types.block tzresult Lwt.t
 end
 
+(** {2 HTTP trace operations (replay-based)} *)
+
+module Http_tracer : sig
+  (** [trace_transaction ctxt tx_hash] re-executes the block containing the
+      transaction [tx_hash] with HTTP trace capture enabled, and returns the
+      list of HTTP exchanges performed by that transaction. Returns
+      [Transaction_not_found] if the hash is unknown to the node. A
+      transaction that performs no cross-runtime HTTP call returns the empty
+      list rather than an error. *)
+  val trace_transaction :
+    t -> Ethereum_types.hash -> Simulation.http_trace list tzresult Lwt.t
+
+  (** [trace_block ctxt block_number] re-executes the block at [block_number]
+      with HTTP trace capture enabled, and returns one [(tx_hash, traces)]
+      entry per transaction of the block, in the block's transaction order.
+      Transactions that performed no HTTP call come back with the empty list. *)
+  val trace_block :
+    t ->
+    Ethereum_types.quantity ->
+    (Ethereum_types.hash * Simulation.http_trace list) list tzresult Lwt.t
+
+  (** Same as {!trace_block}, but resolves the block by hash. *)
+  val trace_block_by_hash :
+    t ->
+    Ethereum_types.block_hash ->
+    (Ethereum_types.hash * Simulation.http_trace list) list tzresult Lwt.t
+end
+
 (** {2 Tracer operations} *)
 
 module Tracer_etherlink : sig

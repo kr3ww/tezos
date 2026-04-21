@@ -476,4 +476,48 @@ module Tezosx : sig
 
     include METHOD with type input := input and type output := output
   end
+
+  (** Implements [http_traceTransaction]: re-runs the block containing the
+      given transaction with HTTP trace capture enabled and returns the
+      collected HTTP exchanges. *)
+  module Http_trace_transaction : sig
+    type input = Ethereum_types.hash
+
+    type output = {
+      tx_hash : Ethereum_types.hash;
+      traces : Simulation.http_trace list;
+    }
+
+    include METHOD with type input := input and type output := output
+  end
+
+  (** Implements [http_traceBlockByNumber]: re-runs the block at the given
+      block number with HTTP trace capture enabled and returns one entry per
+      transaction, in transaction order. *)
+  module Http_trace_block_by_number : sig
+    type input = Ethereum_types.Block_parameter.t
+
+    type entry = {
+      tx_hash : Ethereum_types.hash;
+      traces : Simulation.http_trace list;
+    }
+
+    type output = entry list
+
+    include METHOD with type input := input and type output := output
+  end
+
+  (** Same as {!Http_trace_block_by_number} but indexed by block hash. *)
+  module Http_trace_block_by_hash : sig
+    type input = Ethereum_types.block_hash
+
+    type entry = Http_trace_block_by_number.entry = {
+      tx_hash : Ethereum_types.hash;
+      traces : Simulation.http_trace list;
+    }
+
+    type output = entry list
+
+    include METHOD with type input := input and type output := output
+  end
 end

@@ -725,6 +725,74 @@ let make_executor ctxt =
         (`Inbox message)
   end : Evm_execution.S)
 
+module Http_tracer = struct
+  (* Enable per-transaction HTTP trace capture for the upcoming replay by
+     writing to the durable storage flag consumed by the kernel. *)
+  let set_http_trace_flag state =
+    Durable_storage.write
+      (Raw_path Durable_storage_path.Http_trace.enabled_flag)
+      (Bytes.of_string "\001")
+      state
+
+  (* Read the RLP-encoded HTTP traces the kernel wrote for a single
+     transaction during a replay triggered by [set_http_trace_flag]. A missing
+     key means the transaction performed no cross-runtime HTTP call — return
+     the empty list rather than an error. *)
+  let read_http_traces_for state transaction_hash =
+    let open Lwt_result_syntax in
+    let (Ethereum_types.Hash (Hex hash)) = transaction_hash in
+    let path = Durable_storage_path.Http_trace.for_tx ~transaction_hash:hash in
+    let* bytes_opt = Durable_storage.read_opt (Raw_path path) state in
+    match bytes_opt with
+    | None -> return []
+    | Some bytes -> (
+        match Simulation.decode_http_traces bytes with
+        | Ok traces -> return traces
+        | Error _ -> failwith "Failed to decode HTTP traces from kernel output")
+
+  let trace_transaction ctxt transaction_hash =
+    let open Lwt_result_syntax in
+    let* receipt = transaction_receipt ctxt transaction_hash in
+    match receipt with
+    | None -> tzfail (Tracer_types.Transaction_not_found transaction_hash)
+    | Some Transaction_receipt.{blockNumber; _} -> (
+        let (module Exe) = make_executor ctxt in
+        let* apply_result =
+          Exe.replay ~alter_evm_state:set_http_trace_flag blockNumber
+        in
+        match apply_result with
+        | Evm_state.Apply_failure -> tzfail Tracer_types.Trace_not_found
+        | Evm_state.Apply_success {evm_state; _} ->
+            read_http_traces_for evm_state transaction_hash)
+
+  let trace_block ctxt block_number =
+    let open Lwt_result_syntax in
+    let (Ethereum_types.Qty block_z) = block_number in
+    let* block = nth_block ctxt ~full_transaction_object:false block_z in
+    let tx_hashes =
+      match block.transactions with
+      | TxHash hashes -> hashes
+      | TxFull objs -> List.map Transaction_object.hash objs
+    in
+    let (module Exe) = make_executor ctxt in
+    let* apply_result =
+      Exe.replay ~alter_evm_state:set_http_trace_flag block_number
+    in
+    match apply_result with
+    | Evm_state.Apply_failure -> tzfail Tracer_types.Trace_not_found
+    | Evm_state.Apply_success {evm_state; _} ->
+        List.map_es
+          (fun hash ->
+            let+ traces = read_http_traces_for evm_state hash in
+            (hash, traces))
+          tx_hashes
+
+  let trace_block_by_hash ctxt block_hash =
+    let open Lwt_result_syntax in
+    let* block = block_by_hash ctxt ~full_transaction_object:false block_hash in
+    trace_block ctxt block.number
+end
+
 module Tracer_etherlink = struct
   let trace_transaction ctxt transaction_hash config =
     let open Lwt_result_syntax in
