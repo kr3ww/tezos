@@ -649,6 +649,171 @@ let generate_forwarding_code ep =
       ]
     @ emit_ops)
 
+let gateway_address = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw"
+
+(* Generate the Michelson body of one callback entrypoint.
+
+   A callback entrypoint is invoked by the target contract to deliver
+   its result back to the EVM caller that initiated the cross-runtime
+   call. On entry the stack is
+       callback_result : storage
+   where `callback_result` has the shape expected by the target's
+   original `contract T` parameter.
+
+   The generated body:
+
+   1. Verifies SENDER equals the stored `%target` address. Any other
+      caller (including an unrelated Michelson contract trying to
+      forge a callback) is rejected with `FAILWITH`.
+
+   2. Reads the `%pending` evm_callback pair from storage (failing if
+      empty), so that only a callback matching an in-flight forwarding
+      call is accepted.
+
+   3. PACKs `callback_result` into its canonical Michelson bytes, then
+      wraps those bytes in Ethereum ABI `bytes` encoding:
+          offset(32) ++ length(32) ++ data ++ zero_padding(32)
+      The 32-byte length field is built by computing
+      BYTES(2^256 + len) and SLICE-ing bytes [1..33) out of the
+      resulting 33-byte value. That trick works for any length
+      without truncation and avoids a custom nat-to-bytes loop.
+
+   4. Builds the gateway's `%call_evm` parameter
+          (pair string                      (* evm_address *)
+                (pair string                (* evm_method *)
+                      (pair bytes            (* ABI-encoded result *)
+                            (option (contract bytes)))))
+                                             (* no further callback *)
+      and TRANSFER_TOKENS'es it to the gateway at [gateway_address].
+
+   5. Clears the `%pending` slot (setting it to None) and emits the
+      single outgoing operation. *)
+
+let generate_callback_code _cb =
+  seq
+    [
+      (* Verify SENDER is the target contract *)
+      prim "SWAP" [];
+      prim "DUP" [];
+      prim "CAR" [];
+      prim "SENDER" [];
+      prim "COMPARE" [];
+      prim "NEQ" [];
+      prim "IF" [seq (fail_with "Unauthorized callback sender"); seq []];
+      (* Stack: storage : callback_result *)
+      prim "DUP" [];
+      prim "CDR" [];
+      prim "IF_NONE" [seq (fail_with "No pending callback"); seq []];
+      prim "DIG" [int_node 2];
+      prim "PACK" [];
+      (* Stack: packed_bytes : (pair evm_addr evm_method) : storage *)
+      (* ABI-encode packed_bytes as a (bytes) parameter:
+         offset(32) ++ length(32) ++ data ++ zero_padding(32)
+         Length is encoded as 32-byte big-endian via BYTES(2^256 + len)
+         then SLICE to extract bytes [1..33). Works for any length. *)
+      prim "DUP" [];
+      prim "SIZE" [];
+      (* len_nat : packed_bytes : ... *)
+      prim
+        "PUSH"
+        [prim "nat" []; Micheline.Int (no_loc, Z.shift_left Z.one 256)];
+      (* 2^256 : len_nat : packed_bytes : ... *)
+      prim "ADD" [];
+      prim "BYTES" [];
+      (* 33-byte value : packed_bytes : ... *)
+      (* Stack: 33-bytes : packed_bytes : ... *)
+      (* SLICE :: nat(offset) : nat(length) : bytes : S -> option bytes : S *)
+      prim "PUSH" [prim "nat" []; int_node 32];
+      prim "PUSH" [prim "nat" []; int_node 1];
+      (* Stack: 1 : 32 : 33-bytes : packed_bytes : ... *)
+      prim "SLICE" [];
+      prim "IF_NONE" [seq (fail_with "ABI length encoding failed"); seq []];
+      (* abi_length(32) : packed_bytes : ... *)
+      prim "SWAP" [];
+      (* packed_bytes : abi_length : ... *)
+      prim
+        "PUSH"
+        [prim "bytes" []; Micheline.Bytes (no_loc, Bytes.make 32 '\x00')];
+      (* 32_zeros : packed_bytes : abi_length : ... *)
+      prim "SWAP" [];
+      prim "CONCAT" [];
+      (* padded_data : abi_length : ... *)
+      prim "SWAP" [];
+      prim "CONCAT" [];
+      (* (abi_length ++ padded_data) : (pair evm_addr evm_method) : storage *)
+      prim
+        "PUSH"
+        [
+          prim "bytes" [];
+          Micheline.Bytes
+            ( no_loc,
+              let b = Bytes.make 32 '\x00' in
+              Bytes.set b 31 '\x20' ;
+              b );
+        ];
+      (* abi_offset : (abi_length ++ padded_data) : ... *)
+      prim "CONCAT" [];
+      (* abi_encoded_bytes : (pair evm_addr evm_method) : storage *)
+      prim "SWAP" [];
+      (* (pair evm_addr evm_method) : abi_encoded_bytes : storage *)
+      prim "UNPAIR" [];
+      (* evm_addr : evm_method : abi_encoded_bytes : storage *)
+      prim
+        "DIP"
+        [
+          seq
+            [
+              (* evm_method : abi_encoded_bytes : storage *)
+              prim "SWAP" [];
+              (* abi_encoded_bytes : evm_method : storage *)
+              prim "NONE" [prim "contract" [prim "bytes" []]];
+              prim "SWAP" [];
+              prim "PAIR" [];
+              prim "SWAP" [];
+              prim "PAIR" [];
+              (* (pair evm_method (pair abi_encoded_bytes None)) : storage *)
+            ];
+        ];
+      (* evm_addr : (pair evm_method (pair packed_bytes None)) : storage *)
+      prim "PAIR" [];
+      prim "PUSH" [prim "address" []; string_node gateway_address];
+      prim
+        ~annots:["%call_evm"]
+        "CONTRACT"
+        [
+          prim
+            "pair"
+            [
+              prim "string" [];
+              prim
+                "pair"
+                [
+                  prim "string" [];
+                  prim
+                    "pair"
+                    [
+                      prim "bytes" [];
+                      prim "option" [prim "contract" [prim "bytes" []]];
+                    ];
+                ];
+            ];
+        ];
+      prim "IF_NONE" [seq (fail_with "Gateway not found"); seq []];
+      prim "PUSH" [prim "mutez" []; int_node 0];
+      prim "DIG" [int_node 2];
+      prim "TRANSFER_TOKENS" [];
+      prim "SWAP" [];
+      prim "CAR" [];
+      prim "NONE" [prim "pair" [prim "string" []; prim "string" []]];
+      prim "SWAP" [];
+      prim "PAIR" [];
+      prim "SWAP" [];
+      prim "NIL" [prim "operation" []];
+      prim "SWAP" [];
+      prim "CONS" [];
+      prim "PAIR" [];
+    ]
+
 let generate ~endpoint ~target () =
   let open Lwt_result_syntax in
   let* entrypoints = get_entrypoints ~endpoint ~target in
