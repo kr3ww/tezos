@@ -621,6 +621,16 @@ module Term = struct
   let disable_shard_validation =
     switch_to_cmdliner disable_shard_validation_switch
 
+  let stop_on_self_accusation_switch =
+    make_switch
+      ~doc:
+        "Stop the DAL node when it detects that a tracked attester attested a \
+         slot containing traps."
+      "stop-on-self-accusation"
+
+  let stop_on_self_accusation =
+    switch_to_cmdliner stop_on_self_accusation_switch
+
   let verbose_switch =
     make_switch
       ~doc:
@@ -776,6 +786,7 @@ module Run = struct
        telemetry_env
        fetch_trusted_setup
        disable_shard_validation
+       stop_on_self_accusation
        verbose
        ignore_l1_config_peers
        disable_amplification
@@ -865,6 +876,7 @@ module Run = struct
     in
     Daemon.run
       ~disable_shard_validation
+      ~stop_on_self_accusation
       ~ignore_pkhs
       ~data_dir
       ~config_file
@@ -881,9 +893,10 @@ module Run = struct
        $ trust_slots_backup_uris $ metrics_addr $ attester_profile
        $ operator_profile $ observer_profile $ bootstrap_profile $ peers
        $ history_mode $ service_name $ service_namespace $ telemetry_env
-       $ fetch_trusted_setup $ disable_shard_validation $ verbose
-       $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
-       $ ignore_topics $ batching_configuration $ publish_slots_regularly))
+       $ fetch_trusted_setup $ disable_shard_validation
+       $ stop_on_self_accusation $ verbose $ ignore_l1_config_peers
+       $ disable_amplification $ banned_addrs $ ignore_topics
+       $ batching_configuration $ publish_slots_regularly))
 
   let cmd = Cmdliner.Cmd.v info term
 end
@@ -1335,10 +1348,10 @@ module Action = struct
       ?(trust_slots_backup_uris = false) ?metrics_addr ?attesters ?operators
       ?observers ?(bootstrap = false) ?peers ?history_mode ?service_name
       ?service_namespace ?telemetry_env ?fetch_trusted_setup
-      ?(disable_shard_validation = false) ?(verbose = false)
-      ?(ignore_l1_config_peers = false) ?(disable_amplification = false)
-      ?banned_addrs ?ignore_topics ?batching_configuration
-      ?publish_slots_regularly () =
+      ?(disable_shard_validation = false) ?(stop_on_self_accusation = false)
+      ?(verbose = false) ?(ignore_l1_config_peers = false)
+      ?(disable_amplification = false) ?banned_addrs ?ignore_topics
+      ?batching_configuration ?publish_slots_regularly () =
     Run.action
       data_dir
       config_file
@@ -1361,6 +1374,7 @@ module Action = struct
       telemetry_env
       fetch_trusted_setup
       disable_shard_validation
+      stop_on_self_accusation
       verbose
       ignore_l1_config_peers
       disable_amplification

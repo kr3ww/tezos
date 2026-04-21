@@ -43,6 +43,7 @@ val init :
   last_finalized_level:int32 ->
   l1_current_level:int32 ->
   ?disable_shard_validation:bool ->
+  ?stop_on_self_accusation:bool ->
   ignore_pkhs:Signature.Public_key_hash.Set.t ->
   unit ->
   t
@@ -245,6 +246,10 @@ val warn_if_attesters_not_delegates :
 (** [get_disable_shard_validation ctxt] returns whether we should disable shard
     validation in the DAL node. *)
 val get_disable_shard_validation : t -> bool
+
+(** [get_stop_on_self_accusation ctxt] returns whether the node should stop
+    when it detects that a tracked attester attested a trapped slot. *)
+val get_stop_on_self_accusation : t -> bool
 
 (** [get_last_migration_level ctxt] returns the first block with a new [proto_level],
     which is the last block of the old protocol. See
