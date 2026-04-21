@@ -1107,6 +1107,82 @@ let dispatch_request (type f) ~websocket
                   {result = json_result; traces = result.traces}
             in
             build_with_input ~f module_ parameters
+        | Rpc_encodings.Tezosx.Http_trace_transaction.Method ->
+            let f tx_hash =
+              let*! traces =
+                Evm_ro_context.Http_tracer.trace_transaction ro_ctxt tx_hash
+              in
+              match traces with
+              | Ok traces ->
+                  rpc_ok
+                    Rpc_encodings.Tezosx.Http_trace_transaction.
+                      {tx_hash; traces}
+              | Error (Tracer_types.Transaction_not_found hash :: _) ->
+                  rpc_error (Rpc_errors.trace_transaction_not_found hash)
+              | Error (Tracer_types.Trace_not_found :: _) ->
+                  rpc_error Rpc_errors.trace_not_found
+              | Error _ ->
+                  rpc_error
+                    (Rpc_errors.method_not_supported
+                       Rpc_encodings.Tezosx.Http_trace_transaction.method_)
+            in
+            build_with_input ~f module_ parameters
+        | Rpc_encodings.Tezosx.Http_trace_block_by_number.Method ->
+            let f block_param =
+              let* (Ethereum_types.Qty block_z) =
+                Evm_ro_context.block_param_to_block_number
+                  ro_ctxt
+                  ~chain_family:L2_types.EVM
+                  (Block_parameter block_param)
+              in
+              let*! entries =
+                Evm_ro_context.Http_tracer.trace_block
+                  ro_ctxt
+                  (Ethereum_types.Qty block_z)
+              in
+              match entries with
+              | Ok entries ->
+                  rpc_ok
+                    (List.map
+                       (fun (tx_hash, traces) ->
+                         Rpc_encodings.Tezosx.Http_trace_block_by_number.
+                           {tx_hash; traces})
+                       entries)
+              | Error (Tracer_types.Block_not_found num :: _) ->
+                  rpc_error (Rpc_errors.trace_block_not_found num)
+              | Error (Tracer_types.Trace_not_found :: _) ->
+                  rpc_error Rpc_errors.trace_not_found
+              | Error _ ->
+                  rpc_error
+                    (Rpc_errors.method_not_supported
+                       Rpc_encodings.Tezosx.Http_trace_block_by_number.method_)
+            in
+            build_with_input ~f module_ parameters
+        | Rpc_encodings.Tezosx.Http_trace_block_by_hash.Method ->
+            let f block_hash =
+              let*! entries =
+                Evm_ro_context.Http_tracer.trace_block_by_hash
+                  ro_ctxt
+                  block_hash
+              in
+              match entries with
+              | Ok entries ->
+                  rpc_ok
+                    (List.map
+                       (fun (tx_hash, traces) ->
+                         Rpc_encodings.Tezosx.Http_trace_block_by_hash.
+                           {tx_hash; traces})
+                       entries)
+              | Error (Tracer_types.Block_not_found num :: _) ->
+                  rpc_error (Rpc_errors.trace_block_not_found num)
+              | Error (Tracer_types.Trace_not_found :: _) ->
+                  rpc_error Rpc_errors.trace_not_found
+              | Error _ ->
+                  rpc_error
+                    (Rpc_errors.method_not_supported
+                       Rpc_encodings.Tezosx.Http_trace_block_by_hash.method_)
+            in
+            build_with_input ~f module_ parameters
         | Get_storage_at.Method ->
             let f (address, position, block_param) =
               let* value =

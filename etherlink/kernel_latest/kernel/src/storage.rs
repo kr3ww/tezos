@@ -201,6 +201,22 @@ pub const SIMULATION_RESULT: RefPath = RefPath::assert_from(b"/evm/simulation_re
 pub const SIMULATION_HTTP_TRACES: RefPath =
     RefPath::assert_from(b"/evm/simulation_http_traces");
 
+/// Flag path enabling per-transaction HTTP trace capture during block replay.
+/// Set by the EVM node (via `alter_evm_state`) just before a replay driven by
+/// the `http_traceTransaction` / `http_traceBlock*` RPCs. When this key is
+/// present, every transaction applied during the replay writes its HTTP
+/// traces to [`HTTP_TRACES_ROOT`].
+///
+/// Lives under `/evm/world_state/` so that [`SafeStorage`] transparently
+/// copies the flag into `/tmp/` at block start, making it visible to the
+/// kernel while transactions are being applied. Traces are persisted under
+/// the same subtree and promoted back along with the rest of the world state.
+pub const HTTP_TRACE_ENABLED: RefPath =
+    RefPath::assert_from(b"/evm/world_state/__http_trace/enabled");
+
+const HTTP_TRACES_ROOT: RefPath =
+    RefPath::assert_from(b"/evm/world_state/__http_trace/traces");
+
 // Path to the number of seconds until delayed txs are timed out.
 const EVM_DELAYED_INBOX_TIMEOUT: RefPath =
     RefPath::assert_from(b"/base/delayed_inbox_timeout");
@@ -275,6 +291,61 @@ pub fn store_simulation_http_traces(
     let encoded = stream.out();
     host.store_write(&SIMULATION_HTTP_TRACES, &encoded, 0)
         .context("Failed to write the simulation HTTP traces.")
+}
+
+/// Returns whether per-transaction HTTP trace capture is enabled for the
+/// current kernel run. Cheap storage existence check — called on every
+/// transaction during block assembly.
+pub fn is_http_trace_enabled(host: &impl StorageV1) -> bool {
+    matches!(host.store_has(&HTTP_TRACE_ENABLED), Ok(Some(_)))
+}
+
+/// Returns the durable storage path under which the HTTP traces for the
+/// transaction `tx_hash` are written when HTTP trace capture is enabled.
+pub fn http_traces_path(tx_hash: &TransactionHash) -> Result<OwnedPath, Error> {
+    let raw_suffix: Vec<u8> = format!("/{}", hex::encode(tx_hash)).into();
+    let suffix = OwnedPath::try_from(raw_suffix)?;
+    concat(&HTTP_TRACES_ROOT, &suffix).map_err(Error::from)
+}
+
+/// Store the HTTP traces collected for a single transaction during a replay
+/// driven by the `http_trace*` RPCs. The traces are RLP-encoded as a list,
+/// using the same shape as [`store_simulation_http_traces`] so both outputs
+/// share the EVM-node-side decoder.
+pub fn store_http_traces_for_tx(
+    host: &mut impl StorageV1,
+    tx_hash: &TransactionHash,
+    traces: &[tezosx_journal::HttpTrace],
+) -> Result<(), anyhow::Error> {
+    let path = http_traces_path(tx_hash)?;
+    let mut stream = rlp::RlpStream::new_list(traces.len());
+    for trace in traces {
+        stream.append(trace);
+    }
+    let encoded = stream.out();
+    host.store_write_all(&path, &encoded)
+        .context("Failed to write the per-transaction HTTP traces.")
+}
+
+/// When [`is_http_trace_enabled`] holds, persist `journal`'s HTTP traces for
+/// `tx_hash`. Failures are logged but never propagated, to keep replay
+/// instrumentation unable to break the replay itself.
+pub fn maybe_store_http_traces_for_tx(
+    host: &mut impl StorageV1,
+    tx_hash: &TransactionHash,
+    journal: &tezosx_journal::TezosXJournal,
+) {
+    if !is_http_trace_enabled(host) {
+        return;
+    }
+    if let Err(err) = store_http_traces_for_tx(host, tx_hash, journal.http_traces()) {
+        log!(
+            Error,
+            "Failed to store HTTP traces for tx {}: {:?}",
+            hex::encode(tx_hash),
+            err
+        );
+    }
 }
 
 const CHUNKED_TRANSACTIONS: RefPath = RefPath::assert_from(b"/chunked_transactions");
@@ -1085,6 +1156,8 @@ pub fn read_delayed_transaction_bridge(host: &impl StorageV1) -> Option<Contract
 #[cfg(test)]
 mod tests {
     use tezos_evm_runtime::runtime::MockKernelHost;
+    use tezos_smart_rollup_host::storage::StorageV1;
+    use tezosx_journal::{CracId, TezosXJournal};
 
     #[test]
     fn update_burned_fees() {
@@ -1104,5 +1177,43 @@ mod tests {
 
         let burned = super::read_burned_fees(&mut host);
         assert_eq!(fst + snd, burned);
+    }
+
+    #[test]
+    fn http_trace_flag_default_off() {
+        let host = MockKernelHost::default();
+        assert!(!super::is_http_trace_enabled(&host));
+    }
+
+    #[test]
+    fn http_trace_flag_on_once_written() {
+        let mut host = MockKernelHost::default();
+        host.store_write_all(&super::HTTP_TRACE_ENABLED, &[1u8])
+            .unwrap();
+        assert!(super::is_http_trace_enabled(&host));
+    }
+
+    #[test]
+    fn maybe_store_http_traces_is_noop_when_flag_off() {
+        let mut host = MockKernelHost::default();
+        let tx_hash = [7u8; 32];
+        let journal = TezosXJournal::new(CracId::new(0, 0));
+        super::maybe_store_http_traces_for_tx(&mut host, &tx_hash, &journal);
+        let path = super::http_traces_path(&tx_hash).unwrap();
+        assert!(matches!(host.store_has(&path), Ok(None)));
+    }
+
+    #[test]
+    fn maybe_store_http_traces_writes_empty_list_when_flag_on() {
+        let mut host = MockKernelHost::default();
+        host.store_write_all(&super::HTTP_TRACE_ENABLED, &[1u8])
+            .unwrap();
+        let tx_hash = [42u8; 32];
+        let journal = TezosXJournal::new(CracId::new(0, 0));
+        super::maybe_store_http_traces_for_tx(&mut host, &tx_hash, &journal);
+        let path = super::http_traces_path(&tx_hash).unwrap();
+        let bytes = host.store_read_all(&path).unwrap();
+        // Empty RLP list is `0xc0`.
+        assert_eq!(bytes, vec![0xc0]);
     }
 }

@@ -1354,6 +1354,79 @@ module Tezosx = struct
 
     type ('input, 'output) method_ += Method : (input, output) method_
   end
+
+  module Http_trace_transaction = struct
+    type input = Ethereum_types.hash
+
+    type output = {
+      tx_hash : Ethereum_types.hash;
+      traces : Simulation.http_trace list;
+    }
+
+    let input_encoding = Data_encoding.tup1 Ethereum_types.hash_encoding
+
+    let output_encoding =
+      Data_encoding.(
+        conv
+          (fun {tx_hash; traces} -> (tx_hash, traces))
+          (fun (tx_hash, traces) -> {tx_hash; traces})
+          (obj2
+             (req "txHash" Ethereum_types.hash_encoding)
+             (req "traces" (list Simulation.http_trace_encoding))))
+
+    let method_ = "http_traceTransaction"
+
+    type ('input, 'output) method_ += Method : (input, output) method_
+  end
+
+  module Http_trace_block_by_number = struct
+    type entry = {
+      tx_hash : Ethereum_types.hash;
+      traces : Simulation.http_trace list;
+    }
+
+    type input = Ethereum_types.Block_parameter.t
+
+    type output = entry list
+
+    let entry_encoding =
+      Data_encoding.(
+        conv
+          (fun {tx_hash; traces} -> (tx_hash, traces))
+          (fun (tx_hash, traces) -> {tx_hash; traces})
+          (obj2
+             (req "txHash" Ethereum_types.hash_encoding)
+             (req "traces" (list Simulation.http_trace_encoding))))
+
+    let input_encoding =
+      Data_encoding.tup1 Ethereum_types.Block_parameter.encoding
+
+    let output_encoding = Data_encoding.list entry_encoding
+
+    let method_ = "http_traceBlockByNumber"
+
+    type ('input, 'output) method_ += Method : (input, output) method_
+  end
+
+  module Http_trace_block_by_hash = struct
+    type entry = Http_trace_block_by_number.entry = {
+      tx_hash : Ethereum_types.hash;
+      traces : Simulation.http_trace list;
+    }
+
+    type input = Ethereum_types.block_hash
+
+    type output = entry list
+
+    let input_encoding = Data_encoding.tup1 Ethereum_types.block_hash_encoding
+
+    let output_encoding =
+      Data_encoding.list Http_trace_block_by_number.entry_encoding
+
+    let method_ = "http_traceBlockByHash"
+
+    type ('input, 'output) method_ += Method : (input, output) method_
+  end
 end
 
 type map_result =
@@ -1430,6 +1503,9 @@ let evm_supported_methods : (module METHOD) list =
     (module Tezosx.Get_tezos_ethereum_address);
     (module Tezosx.Get_ethereum_tezos_address);
     (module Tezosx.Trace_call);
+    (module Tezosx.Http_trace_transaction);
+    (module Tezosx.Http_trace_block_by_number);
+    (module Tezosx.Http_trace_block_by_hash);
     (module Send_raw_tezlink_operation);
   ]
 

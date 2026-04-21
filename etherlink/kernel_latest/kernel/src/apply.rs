@@ -670,6 +670,8 @@ where
     // this transaction so they can be included in the Michelson runtime block.
     let crac_receipts = drain_pending_crac_receipts(&mut journal);
 
+    crate::storage::maybe_store_http_traces_for_tx(host, &transaction_hash, &journal);
+
     let transaction_result =
         RuntimeTransactionResult::Ethereum(EthereumTransactionResult {
             caller,
@@ -1251,6 +1253,11 @@ where
                     let cross_runtime_effects = extract_cross_runtime_effects(
                         &mut tezosx_journal,
                         consumed_milligas,
+                    );
+                    crate::storage::maybe_store_http_traces_for_tx(
+                        host,
+                        &transaction.tx_hash,
+                        &tezosx_journal,
                     );
                     Ok::<_, anyhow::Error>(ExecutionResult::Valid(
                         RuntimeTransactionResult::Tezos {

@@ -3313,6 +3313,147 @@ let test_trace_call_evm ~runtime () =
   Log.info "First trace URL: %s" trace_url ;
   unit
 
+(** End-to-end test for the replay-based HTTP trace RPCs
+    [http_traceTransaction], [http_traceBlockByNumber] and
+    [http_traceBlockByHash].
+
+    1. Originate a Michelson [store_input.tz] contract.
+    2. Send an EVM transaction to the gateway precompile that triggers a
+       cross-runtime call to the Michelson contract. This produces a block
+       containing the CRAC transaction.
+    3. Call [http_traceTransaction] with the tx hash — expect a non-empty
+       [traces] list and a matching [txHash].
+    4. Call [http_traceBlockByNumber] with the containing block's number —
+       expect one entry matching the CRAC tx with non-empty traces.
+    5. Call [http_traceBlockByHash] with the containing block's hash — expect
+       the same entries as [http_traceBlockByNumber].
+    6. Call [http_traceTransaction] on a bogus hash — expect an error.
+    7. Call [http_traceBlockByNumber] on an empty (no-tx) block — expect the
+       empty list, not an error. *)
+let test_http_trace_replay ~runtime () =
+  Setup.register_sandbox_with_oberver_test
+    ~title:
+      "http_traceTransaction and http_traceBlock* replay EVM-to-Michelson CRAC"
+    ~tags:["rpc"; "cross_runtime"; "http_trace"; "replay"]
+    ~with_runtimes:[runtime]
+    ~uses_client:true
+    ~tez_bootstrap_accounts:[Constant.bootstrap1]
+    ~eth_bootstrap_accounts:[Eth_account.bootstrap_accounts.(0).address]
+  @@ fun {sandbox; observer = _} ->
+  (* Step 1: originate a Michelson contract that will be the CRAC target. *)
+  let* tez_client = tezos_client sandbox in
+  let script_path =
+    Michelson_script.(
+      find ["opcodes"; "store_input"] Michelson_contracts.tezlink_protocol
+      |> path)
+  in
+  let* kt1_address =
+    Client.originate_contract
+      ~alias:"store_input_http_trace"
+      ~amount:Tez.zero
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:{|""|}
+      ~prg:script_path
+      ~burn_cap:Tez.one
+      tez_client
+  in
+  let*@ _ = Rpc.produce_block sandbox in
+  (* Produce an extra, empty block up-front so we have a known no-CRAC block
+     to exercise the empty-traces path in step 7. *)
+  let*@ empty_block_number = Rpc.produce_block sandbox in
+  (* Step 2: send an EVM tx that triggers a CRAC. This bakes a new block
+     which contains the traced transaction. *)
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let url = sf "http://tezos/%s/default" kt1_address in
+  let micheline_hello = "0x010000000e48656c6c6f2066726f6d2045564d" in
+  let* receipt =
+    craft_and_send_evm_transaction
+      ~sequencer:sandbox
+      ~sender
+      ~nonce:0
+      ~value:Wei.zero
+      ~address:evm_gateway_address
+      ~abi_signature:"call(string,(string,string)[],bytes,uint8)"
+      ~arguments:[url; "[]"; micheline_hello; "1"]
+      ()
+  in
+  let tx_hash = receipt.transactionHash in
+  let block_hash = receipt.blockHash in
+  let block_number = Printf.sprintf "0x%lx" receipt.blockNumber in
+  (* Step 3: http_traceTransaction. *)
+  let*@ result = Rpc.Tezosx.http_traceTransaction ~tx_hash sandbox in
+  let returned_tx_hash = JSON.(result |-> "txHash" |> as_string) in
+  Check.(
+    (returned_tx_hash = tx_hash)
+      string
+      ~error_msg:"http_traceTransaction returned txHash %L, expected %R") ;
+  let traces = JSON.(result |-> "traces" |> as_list) in
+  Check.(
+    (List.length traces > 0)
+      int
+      ~error_msg:"Expected at least one HTTP trace on the CRAC tx but got none") ;
+  (* Step 4: http_traceBlockByNumber. *)
+  let*@ by_number_result =
+    Rpc.Tezosx.http_traceBlockByNumber ~block:block_number sandbox
+  in
+  let entries = JSON.(by_number_result |> as_list) in
+  let matching_entry =
+    List.find_opt
+      (fun e -> JSON.(e |-> "txHash" |> as_string) = tx_hash)
+      entries
+  in
+  let entry =
+    match matching_entry with
+    | Some e -> e
+    | None -> Test.fail "http_traceBlockByNumber is missing the CRAC tx entry"
+  in
+  let entry_traces = JSON.(entry |-> "traces" |> as_list) in
+  Check.(
+    (List.length entry_traces > 0)
+      int
+      ~error_msg:
+        "Expected non-empty traces on the CRAC tx in http_traceBlockByNumber \
+         response") ;
+  (* Step 5: http_traceBlockByHash returns the same entries. *)
+  let*@ by_hash_result = Rpc.Tezosx.http_traceBlockByHash ~block_hash sandbox in
+  let by_hash_entries = JSON.(by_hash_result |> as_list) in
+  Check.(
+    (List.length by_hash_entries = List.length entries)
+      int
+      ~error_msg:
+        "http_traceBlockByHash returned %L entries, expected %R (matching \
+         http_traceBlockByNumber)") ;
+  (* Step 6: http_traceTransaction on an unknown hash returns a JSON-RPC
+     error rather than silently producing empty traces. *)
+  let bogus_hash =
+    "0x0000000000000000000000000000000000000000000000000000000000000042"
+  in
+  let* bogus_result =
+    Rpc.Tezosx.http_traceTransaction ~tx_hash:bogus_hash sandbox
+  in
+  (match bogus_result with
+  | Ok _ ->
+      Test.fail
+        "http_traceTransaction on an unknown tx hash should fail, got a \
+         successful response"
+  | Error _ -> ()) ;
+  (* Step 7: a block with no CRAC returns the empty list. *)
+  let empty_block_number_hex = Printf.sprintf "0x%x" empty_block_number in
+  let*@ empty_result =
+    Rpc.Tezosx.http_traceBlockByNumber ~block:empty_block_number_hex sandbox
+  in
+  let empty_entries = JSON.(empty_result |> as_list) in
+  Check.(
+    (List.length empty_entries = 0)
+      int
+      ~error_msg:
+        "Expected empty list for a block with no transactions, got %L entries") ;
+  Log.info
+    "http_traceTransaction ok (%d traces); http_traceBlockBy* ok (%d entries)"
+    (List.length traces)
+    (List.length entries) ;
+  unit
+
 (** Test RPC/kernel consistency over Michelson aliases of EVM address.
     Uses a Michelson contract that stores the sender and perform a cross-runtime
     call. Compare the storage contents with the result of the RPC. *)
@@ -3770,6 +3911,7 @@ let () =
   test_entrypoints_enshrined () ;
   test_script_coherency_enshrined () ;
   test_trace_call_evm ~runtime:Tezos () ;
+  test_http_trace_replay ~runtime:Tezos () ;
   test_cross_runtime_evm_sender_is_alias [Alpha] ;
   test_cross_runtime_michelson_sender_is_alias [Alpha] ;
   test_alias_forwarder_forwards_to_evm [Alpha] ;
