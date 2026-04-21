@@ -355,13 +355,15 @@ module Evm_events = struct
 end
 
 module Http_trace = struct
-  (* Durable storage root under which the kernel writes per-transaction HTTP
-     traces when the replay-time flag /evm/__http_trace/enabled is set.
-     Consumed by the [http_traceTransaction] / [http_traceBlockByNumber] /
-     [http_traceBlockByHash] RPCs. *)
-  let root = EVM.make "/http_traces"
+  (* Durable storage paths used by the per-transaction HTTP trace replay
+     RPCs. Both the flag and the trace storage live under [/evm/world_state/]
+     so that the kernel's [SafeStorage] wrapper (which mirrors world-state
+     writes through [/tmp/] before promoting them) observes the flag and
+     persists the traces. See [storage.rs] in the kernel for the matching
+     paths. *)
+  let root = World_state.make "/__http_trace/traces"
 
-  let enabled_flag = EVM.make "/__http_trace/enabled"
+  let enabled_flag = World_state.make "/__http_trace/enabled"
 
   let for_tx ~transaction_hash = root ^ "/" ^ transaction_hash
 end

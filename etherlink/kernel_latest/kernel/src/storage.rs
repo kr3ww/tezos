@@ -205,11 +205,17 @@ pub const SIMULATION_HTTP_TRACES: RefPath =
 /// Set by the EVM node (via `alter_evm_state`) just before a replay driven by
 /// the `http_traceTransaction` / `http_traceBlock*` RPCs. When this key is
 /// present, every transaction applied during the replay writes its HTTP
-/// traces to `/evm/http_traces/<hex_tx_hash>`.
+/// traces to [`HTTP_TRACES_ROOT`].
+///
+/// Lives under `/evm/world_state/` so that [`SafeStorage`] transparently
+/// copies the flag into `/tmp/` at block start, making it visible to the
+/// kernel while transactions are being applied. Traces are persisted under
+/// the same subtree and promoted back along with the rest of the world state.
 pub const HTTP_TRACE_ENABLED: RefPath =
-    RefPath::assert_from(b"/evm/__http_trace/enabled");
+    RefPath::assert_from(b"/evm/world_state/__http_trace/enabled");
 
-const HTTP_TRACES_ROOT: RefPath = RefPath::assert_from(b"/evm/http_traces");
+const HTTP_TRACES_ROOT: RefPath =
+    RefPath::assert_from(b"/evm/world_state/__http_trace/traces");
 
 // Path to the number of seconds until delayed txs are timed out.
 const EVM_DELAYED_INBOX_TIMEOUT: RefPath =
