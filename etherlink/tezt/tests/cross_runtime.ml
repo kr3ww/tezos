@@ -506,6 +506,22 @@ module EvmCollectResult = struct
     in
     unit
 
+  (** Arm the [X-Collect-Result-Sender] gate on future [run()] calls.
+   *  Passing the empty string leaves the gate disabled. *)
+  let set_collect_result_sender ~sequencer ~sender ~nonce ~kt1 contract =
+    let* _receipt =
+      craft_and_send_transaction
+        ~sequencer
+        ~sender
+        ~nonce
+        ~value:Wei.zero
+        ~address:contract
+        ~abi_signature:"setCollectResultSender(string)"
+        ~arguments:[kt1]
+        ()
+    in
+    unit
+
   let call_run ?expected_status ~sequencer ~sender ~nonce ~value contract =
     let* receipt =
       craft_and_send_transaction
@@ -1196,6 +1212,8 @@ module CracRunnerWrapper = struct
     module EvmCollectResult : sig
       val deploy_and_init : ?value:Wei.t -> tez_runner -> evm_runner Lwt.t
 
+      val set_collect_result_sender : kt1:string -> evm_runner -> unit Lwt.t
+
       val call_run :
         ?expected_status:bool -> ?value:Wei.t -> evm_runner -> int64 Lwt.t
 
@@ -1506,6 +1524,14 @@ module CracRunnerWrapper = struct
               addr
           in
           return (`Evm_runner addr)
+
+        let set_collect_result_sender ~kt1 (`Evm_runner runner) =
+          EvmCollectResult.set_collect_result_sender
+            ~sequencer
+            ~sender
+            ~nonce:(evm_nonce ())
+            ~kt1
+            runner
 
         let call_run ?expected_status ?(value = Wei.zero) (`Evm_runner runner) =
           let* gas_used =
@@ -7951,6 +7977,70 @@ let test_crac_collect_result_surfaces_in_response_body =
   Log.debug ~prefix "Verify the returned bytes" ;
   EvmCollectResult.check_result ~expected_hex:payload_hex evm_reader
 
+(** Access-control check: the EVM caller pins [%collect_result] to the
+    KT1 that will actually deposit the bytes via
+    [X-Collect-Result-Sender].  The gate passes and the payload is
+    surfaced to the EVM side as before. *)
+let test_crac_collect_result_sender_match =
+  register_crac_runner_test
+    ~title:"CRAC: %collect_result authorized sender match surfaces bytes"
+    ~tags:["collect_result"; "http_call"; "sender"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let payload_hex = "feedface" in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate Michelson contract that calls %%collect_result" ;
+  let* tez_collector = TezCollectResult.originate ~payload_hex () in
+  Log.debug ~prefix "Deploy EVM reader contract" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_collector in
+  Log.debug ~prefix "Arm X-Collect-Result-Sender with the adapter's KT1" ;
+  let tez_collector_kt1 =
+    let (`Tez_runner (_, addr)) = tez_collector in
+    addr
+  in
+  let* () =
+    EvmCollectResult.set_collect_result_sender ~kt1:tez_collector_kt1 evm_reader
+  in
+  Log.debug ~prefix "Run: EVM → Michelson → gateway %%collect_result" ;
+  let* _ = EvmCollectResult.call_run evm_reader in
+  Log.debug ~prefix "Verify the returned bytes" ;
+  EvmCollectResult.check_result ~expected_hex:payload_hex evm_reader
+
+(** Access-control check: the EVM caller pins [%collect_result] to a
+    KT1 that is *not* the adapter actually calling the entrypoint.  The
+    gate must reject, the CRAC call must revert 4xx, and the EVM
+    [try/catch] must fire — [result] stays empty. *)
+let test_crac_collect_result_sender_mismatch_reverts =
+  register_crac_runner_test
+    ~title:"CRAC: %collect_result authorized sender mismatch reverts"
+    ~tags:["collect_result"; "http_call"; "sender"; "revert"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let payload_hex = "feedface" in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate Michelson adapter that calls %%collect_result" ;
+  let* tez_collector = TezCollectResult.originate ~payload_hex () in
+  (* Originate a second Michelson contract whose KT1 we can point the
+     gate at — guaranteed distinct from the actual adapter's KT1. *)
+  Log.debug ~prefix "Originate a second Michelson contract for a wrong KT1" ;
+  let* tez_other = TezCollectResult.originate ~payload_hex () in
+  let wrong_kt1 =
+    let (`Tez_runner (_, addr)) = tez_other in
+    addr
+  in
+  Log.debug ~prefix "Deploy EVM reader contract" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_collector in
+  Log.debug ~prefix "Arm X-Collect-Result-Sender with a mismatched KT1" ;
+  let* () =
+    EvmCollectResult.set_collect_result_sender ~kt1:wrong_kt1 evm_reader
+  in
+  Log.debug ~prefix "Run (catching): gate rejects, no bytes leaked" ;
+  let* _ = EvmCollectResult.call_run_catch evm_reader in
+  Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
+  let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
+  Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
+  EvmCollectResult.check_result ~expected_hex:"" evm_reader
+
 (** End-to-end revert-path check: the Michelson contract deposits bytes
     via [%collect_result] then triggers a failure via a second internal
     op.  The server must return 4xx with no bytes leaking, so the EVM
@@ -8071,4 +8161,6 @@ let () =
   test_crac_gas_error_path_reporting [Alpha] ;
   test_crac_gas_oog_path_reporting [Alpha] ;
   test_crac_collect_result_surfaces_in_response_body [Alpha] ;
-  test_crac_collect_result_revert_discards_bytes [Alpha]
+  test_crac_collect_result_revert_discards_bytes [Alpha] ;
+  test_crac_collect_result_sender_match [Alpha] ;
+  test_crac_collect_result_sender_mismatch_reverts [Alpha]
