@@ -23,6 +23,11 @@ pub const X_TEZOS_GAS_CONSUMED: &str = "X-Tezos-Gas-Consumed";
 pub const X_TEZOS_TIMESTAMP: &str = "X-Tezos-Timestamp";
 pub const X_TEZOS_BLOCK_NUMBER: &str = "X-Tezos-Block-Number";
 pub const X_TEZOS_CRAC_ID: &str = "X-Tezos-CRAC-ID";
+/// Caller-supplied header that gates `%collect_result`: when present, only
+/// the KT1 whose address matches this value may deposit a result payload
+/// in the corresponding frame.  Unlike `X-Tezos-*` headers, this one is
+/// set by the EVM caller, not by the trusted gateway.
+pub const X_COLLECT_RESULT_SENDER: &str = "X-Collect-Result-Sender";
 
 /// Error message emitted when a user supplies an X-Tezos-* header that must
 /// only be injected by the trusted gateway.
