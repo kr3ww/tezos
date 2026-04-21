@@ -80,7 +80,7 @@ let check_self_accusation node_ctxt ~delegate ~slot_index ~attested_level =
           ~slot_index
           ~attested_level
       in
-      Lwt_exit.exit_and_raise 1
+      Lwt_exit.exit_and_raise Errors.Exit_codes.trapped_attester_code
     else return_unit
 
 (* [inject_entrapment_evidences] processes and injects trap evidence
