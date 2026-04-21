@@ -1,0 +1,57 @@
+# Emit a TRANSFER_TOKENS to the TezosXGateway enshrined contract's %call
+# entrypoint, passing a URL and a single X-Collect-Result-Sender header.
+# Used to exercise the frame-slot conflict paths:
+#
+# - When the caller is inside an EVM-armed CRAC, the re-emitted header
+#   hits an already-stamped frame (AlreadySet → 409).
+# - When the caller is a top-level Tezos manager op, no external frame
+#   exists (NoFrame → 409).
+#
+# In both cases the inner %call must surface as a catchable 4xx so the
+# enclosing manager op backtracks without aborting the block.
+#
+# Storage: pair address (pair string string)
+#   address    = gateway KT1 (target of TRANSFER_TOKENS, %call entrypoint)
+#   1st string = URL (e.g. "http://tezos/<gateway>/default") — any tezos
+#                runtime URL reaches execute_request and thus the
+#                set_frame_authorized_sender call site.
+#   2nd string = value for the X-Collect-Result-Sender header
+parameter unit;
+storage (pair address (pair string string));
+code {
+       CDR;
+       DUP;
+       UNPAIR;
+       CONTRACT %call (pair string (pair (list (pair string string)) (pair bytes (pair nat (option (contract bytes))))));
+       ASSERT_SOME;
+       SWAP;
+       UNPAIR;
+       # url : sender_value : gateway_contract : storage
+       PUSH string "X-Collect-Result-Sender";
+       DIP { SWAP };
+       PAIR;
+       # ("X-Collect-Result-Sender", sender_value) : url : gateway_contract : storage
+       NIL (pair string string);
+       SWAP;
+       CONS;
+       # [header] : url : gateway_contract : storage
+       NONE (contract bytes);
+       PUSH nat 1;
+       PAIR;
+       PUSH bytes 0x;
+       PAIR;
+       # (0x, (1, None)) : [header] : url : gateway_contract : storage
+       SWAP;
+       PAIR;
+       # ([header], (0x, (1, None))) : url : gateway_contract : storage
+       SWAP;
+       PAIR;
+       # (url, ([header], (0x, (1, None)))) : gateway_contract : storage
+       AMOUNT;
+       SWAP;
+       TRANSFER_TOKENS;
+       NIL operation;
+       SWAP;
+       CONS;
+       PAIR
+     };

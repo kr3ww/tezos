@@ -1116,6 +1116,43 @@ module TezAlwaysFailsUnit = struct
       protocol
 end
 
+(** Tezos contract whose [%default] entrypoint emits a TRANSFER_TOKENS to
+ *  the gateway's [%call] entrypoint, passing an [X-Collect-Result-Sender]
+ *  header.  Used to exercise frame-slot conflicts: the inner [%call] hits
+ *  [AlreadySet] (when the outer CRAC frame is already armed) or
+ *  [NoFrame] (when there is no external frame at all).  Both must
+ *  surface as a catchable 4xx from the inner [%call] rather than
+ *  aborting the block. *)
+module TezGatewayCallWithSenderHeader = struct
+  open TezContract
+
+  (** Originates [gateway_call_with_sender_header.tz] with storage
+   *  [Pair gateway_address (Pair url sender_value)].  [url] is the URL
+   *  the contract will pass to the gateway's [%call] — any tezos URL
+   *  reaches [execute_request] and the [set_frame_authorized_sender]
+   *  call site.  [sender_value] is the string that ends up in the
+   *  [X-Collect-Result-Sender] header on the inner call. *)
+  let originate ~sc_rollup_address ~sc_rollup_node ~client ~l1_contracts
+      ~sequencer ~source ~counter ~protocol ?init_balance ~url ~sender_value ()
+      =
+    let script_name = ["mini_scenarios"; "gateway_call_with_sender_header"] in
+    let init_storage_data =
+      sf {|Pair "%s" (Pair "%s" "%s")|} gateway_address url sender_value
+    in
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter
+      ~script_name
+      ~init_storage_data
+      ?init_balance
+      protocol
+end
+
 (** Tezos contract that emits two internal operations:  a call to the
  *  gateway's [%collect_result] with a fixed payload, and a call to a
  *  failing contract.  Used to verify that bytes deposited by the first
@@ -1279,6 +1316,21 @@ module CracRunnerWrapper = struct
     module TezCollectResult : sig
       val originate :
         ?init_balance:int -> payload_hex:string -> unit -> tez_runner Lwt.t
+    end
+
+    module TezGatewayCallWithSenderHeader : sig
+      val originate :
+        ?init_balance:int ->
+        url:string ->
+        sender_value:string ->
+        unit ->
+        tez_runner Lwt.t
+
+      (** Call the contract's [%default] entrypoint with [Unit] via a
+          top-level Tezos manager op (not a CRAC).  Used to exercise the
+          non-CRAC path: no REVM frame exists, so the inner [%call] hits
+          [NoFrame] rather than [AlreadySet]. *)
+      val call_default : tez_runner -> unit Lwt.t
     end
 
     module TezAlwaysFailsUnit : sig
@@ -1741,6 +1793,41 @@ module CracRunnerWrapper = struct
               ()
           in
           return (`Tez_runner (runner_hex, runner))
+      end
+
+      module TezGatewayCallWithSenderHeader = struct
+        let originate ?init_balance ~url ~sender_value () =
+          let* runner_hex, runner =
+            TezGatewayCallWithSenderHeader.originate
+              ~sc_rollup_address
+              ~sc_rollup_node
+              ~client
+              ~l1_contracts
+              ~sequencer
+              ~source
+              ~counter:(tez_counter ())
+              ~protocol
+              ?init_balance
+              ~url
+              ~sender_value
+              ()
+          in
+          return (`Tez_runner (runner_hex, runner))
+
+        let call_default (`Tez_runner (_, runner_address)) =
+          TezContract.call_contract_via_delayed_inbox
+            ~sc_rollup_address
+            ~sc_rollup_node
+            ~client
+            ~l1_contracts
+            ~sequencer
+            ~source
+            ~counter:(tez_counter ())
+            ~dest:runner_address
+            ~arg_data:"Unit"
+            ~entrypoint:"default"
+            ~gas_limit:200_000
+            ()
       end
 
       module TezAlwaysFailsUnit = struct
@@ -8041,6 +8128,93 @@ let test_crac_collect_result_sender_mismatch_reverts =
   Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
   EvmCollectResult.check_result ~expected_hex:"" evm_reader
 
+(** Block-survival check: an EVM-armed CRAC reaches a Michelson adapter
+    whose code re-emits [X-Collect-Result-Sender] on a nested [%call].
+    The nested call hits the already-stamped frame — [AlreadySet] — and
+    must surface as a catchable 4xx (409 Conflict) rather than a 500
+    that would abort the block via [CracError::BlockAbort].  Verifies
+    that [runCatch()] returns normally and the EVM [try/catch] fires. *)
+let test_crac_collect_result_sender_nested_rearm_does_not_abort_block =
+  register_crac_runner_test
+    ~title:
+      "CRAC: nested %call re-arming X-Collect-Result-Sender reverts without \
+       aborting the block"
+    ~tags:["collect_result"; "http_call"; "sender"; "conflict"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC" in
+  (* Inner URL must target the tezos runtime so [execute_request] runs
+     and reaches [set_frame_authorized_sender].  Any syntactically valid
+     KT1 in the path works — the request fails at the slot-conflict
+     check before entrypoint dispatch. *)
+  let inner_url = "http://tezos/" ^ gateway_address ^ "/default" in
+  (* Any value distinct from what the EVM caller will arm; the conflict
+     fires on slot presence, not value mismatch. *)
+  let inner_sender_value = gateway_address in
+  Log.debug
+    ~prefix
+    "Originate Michelson adapter that re-arms the header in a nested %%call" ;
+  let* tez_adapter =
+    TezGatewayCallWithSenderHeader.originate
+      ~url:inner_url
+      ~sender_value:inner_sender_value
+      ()
+  in
+  Log.debug ~prefix "Deploy EVM reader with try/catch" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_adapter in
+  Log.debug ~prefix "Arm outer X-Collect-Result-Sender with the adapter's KT1" ;
+  let outer_sender_kt1 =
+    let (`Tez_runner (_, addr)) = tez_adapter in
+    addr
+  in
+  let* () =
+    EvmCollectResult.set_collect_result_sender ~kt1:outer_sender_kt1 evm_reader
+  in
+  Log.debug ~prefix "runCatch: inner %%call rearm → 409 → caught revert" ;
+  let* _ = EvmCollectResult.call_run_catch evm_reader in
+  Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
+  let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
+  Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
+  EvmCollectResult.check_result ~expected_hex:"" evm_reader
+
+(** Block-survival check for the non-CRAC path: a plain Tezos manager op
+    targets a Michelson contract whose [%default] entrypoint emits an
+    internal [%call] on the gateway with [X-Collect-Result-Sender].  No
+    REVM frame was ever pushed, so the inner call hits [NoFrame] and
+    must surface as 409, backtracking the outer manager op without
+    aborting the block.
+
+    The assertion is implicit: [call_default] returns only when the
+    block has been baked and the delayed inbox emptied — a
+    [BlockAbort] would hang this step.  A Michelson-only contract
+    exercising this path means the header cannot be silently dropped
+    as "not from a CRAC". *)
+let test_toplevel_gateway_call_with_sender_does_not_abort_block =
+  register_crac_runner_test
+    ~title:
+      "TEZ: top-level %call with X-Collect-Result-Sender backtracks without \
+       aborting the block"
+    ~tags:["collect_result"; "http_call"; "sender"; "conflict"; "noncrac"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TEZ" in
+  let inner_url = "http://tezos/" ^ gateway_address ^ "/default" in
+  let inner_sender_value = gateway_address in
+  Log.debug
+    ~prefix
+    "Originate Michelson contract that calls gateway %%call with \
+     X-Collect-Result-Sender" ;
+  let* tez_contract =
+    TezGatewayCallWithSenderHeader.originate
+      ~url:inner_url
+      ~sender_value:inner_sender_value
+      ()
+  in
+  Log.debug
+    ~prefix
+    "Invoke via top-level manager op — block must bake despite the inner 409" ;
+  TezGatewayCallWithSenderHeader.call_default tez_contract
+
 (** End-to-end revert-path check: the Michelson contract deposits bytes
     via [%collect_result] then triggers a failure via a second internal
     op.  The server must return 4xx with no bytes leaking, so the EVM
@@ -8163,4 +8337,6 @@ let () =
   test_crac_collect_result_surfaces_in_response_body [Alpha] ;
   test_crac_collect_result_revert_discards_bytes [Alpha] ;
   test_crac_collect_result_sender_match [Alpha] ;
-  test_crac_collect_result_sender_mismatch_reverts [Alpha]
+  test_crac_collect_result_sender_mismatch_reverts [Alpha] ;
+  test_crac_collect_result_sender_nested_rearm_does_not_abort_block [Alpha] ;
+  test_toplevel_gateway_call_with_sender_does_not_abort_block [Alpha]
