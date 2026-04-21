@@ -755,10 +755,11 @@ impl ChainConfigTrait for EvmChainConfig {
                 )
             }
             TezosXTransaction::Tezos(operation) => {
+                let tx_hash = operation.tx_hash;
                 let crac_id =
                     tezosx_journal::CracId::new(0, block_in_progress.michelson_index);
                 let mut journal = TezosXJournal::new(crac_id);
-                apply_tezos_operation(
+                let result = apply_tezos_operation(
                     &self.michelson_chain_config.chain_id,
                     block_in_progress,
                     host,
@@ -772,7 +773,9 @@ impl ChainConfigTrait for EvmChainConfig {
                     Some(&block_constants.evm_runtime_block_constants),
                     &mut journal,
                     self.experimental_features.is_michelson_gas_refund_enabled(),
-                )
+                );
+                crate::storage::maybe_store_http_traces_for_tx(host, &tx_hash, &journal);
+                result
             }
         }
     }
