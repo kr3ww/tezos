@@ -541,7 +541,8 @@ where
                     | TransferError::MirNarithToAmountError(_)
                     | TransferError::FailedToExecuteInternalOperation(_)
                     | TransferError::DepositError(_)
-                    | TransferError::GatewayError(_) => {
+                    | TransferError::GatewayError(_)
+                    | TransferError::UnauthorizedCollectResultSender(_) => {
                         TezosXRuntimeError::BadRequest(e.to_string())
                     }
                     // Infrastructure errors: 500 (block abort)

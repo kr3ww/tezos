@@ -19,8 +19,11 @@ use sha3::{Digest, Keccak256};
 use std::collections::HashMap;
 use std::rc::Rc;
 use tezos_crypto_rs::hash::ContractKt1Hash;
+use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_tezlink::operation_result::{InternalOperationSum, TransferError};
+use tezos_tezlink::operation_result::{
+    InternalOperationSum, TransferError, UnauthorizedCollectResultSender,
+};
 use tezosx_interfaces::{
     gas::convert as convert_gas, headers::format_tez_from_mutez, CrossRuntimeContext,
     Registry, RuntimeId, ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT,
@@ -211,6 +214,43 @@ where
                     )
                     .into());
                 };
+                // TODO: L2-1224 charge milligas for authorized-sender
+                // comparison (~36 mgas on the match path, ~35 mgas on
+                // the no-header path) per RFC draft.
+                if let Some(authorized) = journal.michelson.authorized_sender() {
+                    // Clone lives only on the error path so L2-1224's
+                    // match-path cost stays minimal.
+                    match ctx.sender() {
+                        AddressHash::Kt1(kt1) if &kt1 == authorized => {}
+                        AddressHash::Kt1(kt1) => {
+                            return Err(TransferError::UnauthorizedCollectResultSender(
+                                UnauthorizedCollectResultSender {
+                                    authorized: authorized.clone(),
+                                    actual: Contract::Originated(kt1),
+                                },
+                            )
+                            .into());
+                        }
+                        AddressHash::Implicit(pkh) => {
+                            return Err(TransferError::UnauthorizedCollectResultSender(
+                                UnauthorizedCollectResultSender {
+                                    authorized: authorized.clone(),
+                                    actual: Contract::Implicit(pkh),
+                                },
+                            )
+                            .into());
+                        }
+                        AddressHash::Sr1(_) => {
+                            // SR1 SENDER is not reachable in TezosX
+                            // cross-runtime flows; fail closed.
+                            return Err(TransferError::GatewayError(
+                                "collect_result: SR1 sender cannot match authorized KT1"
+                                    .into(),
+                            )
+                            .into());
+                        }
+                    }
+                }
                 journal.michelson.set_frame_result(payload).map_err(|e| {
                     TransferError::GatewayError(format!("collect_result: {e}"))
                 })?;
@@ -2324,6 +2364,150 @@ mod tests {
         // clobber what the frame already holds.
         assert_eq!(journal.michelson.frame_result(), Some(&[0xCA, 0xFE][..]));
         assert!(registry.serve_calls.borrow().is_empty());
+    }
+
+    // --- %collect_result authorized-sender gate ---
+
+    // With no authorized sender set on the frame, any caller may deposit
+    // a result — preserves the pre-L2-1173 behaviour.
+    #[test]
+    fn test_collect_result_gate_no_authorized_allows_any() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+
+        // Implicit tz1 sender — wouldn't pass the gate if one were set.
+        let source = AddressHash::from_bytes(&[
+            0x00, 0x00, 0x6b, 0x82, 0x19, 0x8e, 0xb6, 0x4a, 0x5f, 0x10, 0x19, 0x24, 0x42,
+            0x40, 0xe0, 0x7c, 0xb2, 0x85, 0x22, 0x76, 0xa0, 0x05,
+        ])
+        .unwrap();
+
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        // No `set_frame_authorized_sender` — the gate is off.
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        let value = Micheline::Bytes(vec![0xAB]);
+        let result = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            value,
+            &mut ctx,
+            &registry,
+            &mut journal,
+        );
+        assert!(result.is_ok());
+        assert_eq!(journal.michelson.frame_result(), Some(&[0xAB][..]));
+    }
+
+    // Matching KT1 sender passes the gate.
+    #[test]
+    fn test_collect_result_gate_matching_sender_succeeds() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+
+        let authorized = ContractKt1Hash::from([0x42u8; 20]);
+        let source = AddressHash::Kt1(authorized.clone());
+
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        journal
+            .michelson
+            .set_frame_authorized_sender(authorized)
+            .unwrap();
+
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        let value = Micheline::Bytes(vec![0xCA, 0xFE]);
+        let result = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            value,
+            &mut ctx,
+            &registry,
+            &mut journal,
+        );
+        assert!(result.is_ok());
+        assert_eq!(journal.michelson.frame_result(), Some(&[0xCA, 0xFE][..]));
+    }
+
+    // Different KT1 sender: gate rejects with UnauthorizedCollectResultSender
+    // and the frame's result stays empty.
+    #[test]
+    fn test_collect_result_gate_mismatched_kt1_rejected() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+
+        let authorized = ContractKt1Hash::from([0x42u8; 20]);
+        let wrong_kt1 = ContractKt1Hash::from([0x99u8; 20]);
+        let source = AddressHash::Kt1(wrong_kt1.clone());
+
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        journal
+            .michelson
+            .set_frame_authorized_sender(authorized.clone())
+            .unwrap();
+
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        let value = Micheline::Bytes(vec![0xDE, 0xAD]);
+        let err = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            value,
+            &mut ctx,
+            &registry,
+            &mut journal,
+        )
+        .unwrap_err();
+        match err {
+            CracError::Operation(TransferError::UnauthorizedCollectResultSender(
+                inner,
+            )) => {
+                assert_eq!(inner.authorized, authorized);
+                assert_eq!(inner.actual, Contract::Originated(wrong_kt1));
+            }
+            other => panic!("expected UnauthorizedCollectResultSender, got {other}"),
+        }
+        assert!(journal.michelson.frame_result().is_none());
+    }
+
+    // Implicit sender against an authorized KT1: rejected — implicit
+    // addresses can never match a KT1.
+    #[test]
+    fn test_collect_result_gate_implicit_sender_rejected() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+
+        let authorized = ContractKt1Hash::from([0x42u8; 20]);
+        // Implicit tz1 sender.
+        let source = AddressHash::from_bytes(&[
+            0x00, 0x00, 0x6b, 0x82, 0x19, 0x8e, 0xb6, 0x4a, 0x5f, 0x10, 0x19, 0x24, 0x42,
+            0x40, 0xe0, 0x7c, 0xb2, 0x85, 0x22, 0x76, 0xa0, 0x05,
+        ])
+        .unwrap();
+
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        journal
+            .michelson
+            .set_frame_authorized_sender(authorized)
+            .unwrap();
+
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        let value = Micheline::Bytes(vec![0xBE, 0xEF]);
+        let err = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            value,
+            &mut ctx,
+            &registry,
+            &mut journal,
+        )
+        .unwrap_err();
+        assert!(matches!(
+            err,
+            CracError::Operation(TransferError::UnauthorizedCollectResultSender(_))
+        ));
+        assert!(journal.michelson.frame_result().is_none());
     }
 
     fn make_test_address() -> Address {
