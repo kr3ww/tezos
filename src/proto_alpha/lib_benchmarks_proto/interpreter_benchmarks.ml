@@ -444,7 +444,7 @@ let make_mir_benchmark :
     include Default_config
     include Default_boilerplate
 
-    let tags = tags @ more_tags
+    let tags = "mir" :: (tags @ more_tags)
 
     let models =
       Interpreter_model.make_mir_model ?amplification (Instr_name name)

@@ -144,6 +144,7 @@ type tag =
   | Example
   | Micheline
   | Dal
+  | Mir
 
 type list_mode = All | Any | Exactly
 

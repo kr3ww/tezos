@@ -213,6 +213,42 @@ let perform_interpreter_benchmarks snoop proto =
   in
   perform_benchmarks patches snoop benches
 
+let perform_mir_interpreter_benchmarks snoop proto =
+  (* Patches are applied from top to bottom *)
+  let patches =
+    [
+      ( rex "Concat_(bytes|string).*",
+        fun (json, parameters) ->
+          let json = Option.value ~default:interpreter_benchmark_config json in
+          let json =
+            json.%{["sampler"; "list_size"; "max"]} <- Ezjsonm.int 100
+          in
+          let json =
+            json.%{["sampler"; "bytes_size"; "max"]} <- Ezjsonm.int 1024
+          in
+          let json =
+            json.%{["sampler"; "string_size"; "max"]} <- Ezjsonm.int 1024
+          in
+          return (Some json, parameters) );
+      ( rex "Pairing_check_bls12_381.*",
+        fun (json, parameters) -> return (json, {parameters with nsamples = 100})
+      );
+      ( rex "Sapling_verify_update.*",
+        fun (_json, parameters) ->
+          return (Some interpreter_benchmark_config, parameters) );
+      (* This patch must come at the end to make sure each alloc benchmark has only
+         1 sample. *)
+      ( rex "/alloc",
+        fun (json, parameters) -> return (json, {parameters with nsamples = 1})
+      );
+    ]
+  in
+  let* benches =
+    Snoop.(
+      list_benchmarks ~mode:All ~tags:[Mir; Interpreter; Proto proto] snoop)
+  in
+  perform_benchmarks patches snoop benches
+
 let create_config file (json_opt, parameters) =
   let* dir_nonempty =
     Files.(is_directory_nonempty (working_dir // michelson_data_dir))
@@ -349,17 +385,19 @@ let main ~io_only_flag ?io_data_dir ?io_cache_dir protocol =
   let snoop = Snoop.create () in
   if io_only_flag then perform_io_benchmarks snoop io_data_dir io_cache_dir
   else
-    let* () = perform_misc_benchmarks snoop in
-    let* () = perform_interpreter_benchmarks snoop protocol in
-    let* () = perform_typechecker_benchmarks snoop protocol in
-    let* () = perform_tickets_benchmarks snoop protocol in
-    let* () = perform_global_constants_benchmarks snoop in
-    let* () = perform_cache_benchmarks snoop in
-    let* () = perform_encoding_benchmarks snoop protocol in
-    let* () = perform_big_map_benchmarks snoop protocol in
-    let* () = perform_skip_list_benchmarks snoop protocol in
-    let* () = perform_carbonated_map_benchmarks snoop protocol in
-    let* () = perform_sc_rollup_benchmarks snoop protocol in
-    let* () = perform_shell_micheline_benchmarks snoop in
-    let* () = perform_dal_benchmarks snoop in
-    perform_sapling_benchmarks snoop
+    (* let* () = perform_misc_benchmarks snoop in *)
+    (* let* () = perform_interpreter_benchmarks snoop protocol in *)
+    let* () = perform_mir_interpreter_benchmarks snoop protocol in
+    (* let* () = perform_typechecker_benchmarks snoop protocol in *)
+    (* let* () = perform_tickets_benchmarks snoop protocol in *)
+    (* let* () = perform_global_constants_benchmarks snoop in *)
+    (* let* () = perform_cache_benchmarks snoop in *)
+    (* let* () = perform_encoding_benchmarks snoop protocol in *)
+    (* let* () = perform_big_map_benchmarks snoop protocol in *)
+    (* let* () = perform_skip_list_benchmarks snoop protocol in *)
+    (* let* () = perform_carbonated_map_benchmarks snoop protocol in *)
+    (* let* () = perform_sc_rollup_benchmarks snoop protocol in *)
+    (* let* () = perform_shell_micheline_benchmarks snoop in *)
+    (* let* () = perform_dal_benchmarks snoop in *)
+    (* let* () = perform_sapling_benchmarks snoop in *)
+    unit
