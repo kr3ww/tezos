@@ -123,3 +123,17 @@ let root_hash_from_released_kernel = function
         (`Hex
            "00a932181ea0b3446ec1d509c33680a473f133bd1aa92d144d2011fe9fd1e2787f")
   | Latest -> None
+
+let kernel_to_storage_version = function
+  | Mainnet_beta -> 11
+  | Mainnet_gamma -> 14
+  | Bifrost -> 22
+  | Calypso -> 26
+  | Calypso2 -> 26
+  | Dionysus -> 33
+  | DionysusR1 -> 33
+  | Ebisu -> 38
+  | Farfadet -> 44
+  | FarfadetR1 -> 45
+  | FarfadetR2 -> 47
+  | Latest -> Int.max_int

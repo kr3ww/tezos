@@ -46,3 +46,8 @@ val kernel_is_newer : kernel -> than:kernel -> bool
 (** Returns the root hash of a released kernel, or [None] for [Latest]
     whose root hash changes over time. *)
 val root_hash_from_released_kernel : kernel -> Hex.t option
+
+(** Storage version shipped by a released kernel. [Latest] returns
+    [Int.max_int] since it tracks the dev kernel. Values are sourced from
+    [etherlink/CHANGES_KERNEL.md]. *)
+val kernel_to_storage_version : kernel -> int

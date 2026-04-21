@@ -62,6 +62,42 @@ val delayed_inbox : storage_version:int -> path
 
 val sequencer_pool_address : path
 
+val evm_version : path
+
+val chain_ids : path
+
+val max_delayed_inbox_blueprint_length : storage_version:int -> path
+
+(** [sequencer_governance] is always stored under [/evm/]; the V53
+    migration does not relocate it. *)
+val sequencer_governance : path
+
+(** {2 Governance paths moved from [/evm/] to [/base/] at V53.} *)
+
+val delayed_bridge : storage_version:int -> path
+
+val admin : storage_version:int -> path
+
+val kernel_governance : storage_version:int -> path
+
+val kernel_security_governance : storage_version:int -> path
+
+val delayed_inbox_timeout : storage_version:int -> path
+
+val delayed_inbox_min_levels : storage_version:int -> path
+
+val max_blueprint_lookahead_in_seconds : storage_version:int -> path
+
+val remove_whitelist : storage_version:int -> path
+
+val dal_slots : storage_version:int -> path
+
+val dal_publishers_whitelist : storage_version:int -> path
+
+(** Ticketer moved from [/evm/ticketer] to [/evm/world_state/ticketer]
+    at storage V12. *)
+val ticketer : storage_version:int -> path
+
 val sequencer_key_legacy : path
 
 val sequencer_key_world_state : path
@@ -262,4 +298,59 @@ module Feature_flags : sig
   val multichain : path
 
   val tezos_runtime : path
+
+  (** {2 Versioned helpers.}
+
+      V54 moves all feature flags to [/base/feature_flags/]. Each helper
+      returns the correct path for the target [~storage_version]. *)
+
+  val enable_fa_bridge : storage_version:int -> path
+
+  val enable_dal : storage_version:int -> path
+
+  val disable_legacy_dal_signals : storage_version:int -> path
+
+  val enable_multichain : storage_version:int -> path
+
+  val enable_tezos_runtime : storage_version:int -> path
+
+  val enable_michelson_gas_refund : storage_version:int -> path
+
+  (** Pre-V54 only. V54+ kernels run the corresponding code paths
+      unconditionally and ignore any stored value. *)
+
+  val enable_revm_legacy : path
+
+  val enable_fast_withdrawal_legacy : path
+
+  val enable_fast_fa_withdrawal_legacy : path
+end
+
+(** {1 Big map counter.} *)
+val big_map_next_id : path
+
+(** {1 Tezos X account and alias paths.} *)
+module Tezosx_accounts : sig
+  val info_path : Signature.V2.Public_key_hash.t -> path
+
+  val alias_path : address -> path
+end
+
+(** {1 Tezos contract (Michelson) paths.}
+
+    The [hex_contract_path] argument must be the hex-encoded binary form
+    of the contract (via [Data_encoding.Binary] over
+    [Tezos_types.Contract.encoding]). Callers pass the already-encoded
+    identifier to avoid a dependency cycle with
+    [Tezlink_durable_storage]. *)
+module Tezos_contract : sig
+  val balance : hex_contract_path:string -> path
+
+  val code : hex_contract_path:string -> path
+
+  val code_len : hex_contract_path:string -> path
+
+  val storage : hex_contract_path:string -> path
+
+  val storage_len : hex_contract_path:string -> path
 end

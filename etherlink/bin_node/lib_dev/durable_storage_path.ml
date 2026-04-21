@@ -153,6 +153,61 @@ let delayed_inbox ~storage_version =
 
 let sequencer_pool_address = EVM.make "/sequencer_pool_address"
 
+let evm_version = EVM.make "/evm_version"
+
+let chain_ids = EVM.make "/chain_ids"
+
+(** [sequencer_governance] is always stored under [/evm/]; the V53 governance
+    migration does not relocate it. *)
+let sequencer_governance = EVM.make "/sequencer_governance"
+
+(** {2 Governance paths (V53-gated: legacy [/evm/], moved to [/base/]).}
+
+    Each helper takes [~storage_version] and returns the correct path for
+    the target kernel. *)
+
+let governance_path ~storage_version suffix =
+  if Storage_version.governance_config_moved_to_base ~storage_version then
+    BASE.make suffix
+  else EVM.make suffix
+
+let max_delayed_inbox_blueprint_length ~storage_version =
+  governance_path ~storage_version "/max_delayed_inbox_blueprint_length"
+
+let delayed_bridge ~storage_version =
+  governance_path ~storage_version "/delayed_bridge"
+
+let admin ~storage_version = governance_path ~storage_version "/admin"
+
+let kernel_governance ~storage_version =
+  governance_path ~storage_version "/kernel_governance"
+
+let kernel_security_governance ~storage_version =
+  governance_path ~storage_version "/kernel_security_governance"
+
+let delayed_inbox_timeout ~storage_version =
+  governance_path ~storage_version "/delayed_inbox_timeout"
+
+let delayed_inbox_min_levels ~storage_version =
+  governance_path ~storage_version "/delayed_inbox_min_levels"
+
+let max_blueprint_lookahead_in_seconds ~storage_version =
+  governance_path ~storage_version "/max_blueprint_lookahead_in_seconds"
+
+let remove_whitelist ~storage_version =
+  governance_path ~storage_version "/remove_whitelist"
+
+let dal_slots ~storage_version = governance_path ~storage_version "/dal_slots"
+
+let dal_publishers_whitelist ~storage_version =
+  governance_path ~storage_version "/dal_publishers_whitelist"
+
+(** [ticketer] moved from [/evm/ticketer] to [/evm/world_state/ticketer] at
+    storage V12 (Etherlink 1.x). *)
+let ticketer ~storage_version =
+  if storage_version >= 12 then World_state.make "/ticketer"
+  else EVM.make "/ticketer"
+
 let sequencer_key_legacy = EVM.make "/sequencer"
 
 let sequencer_key_world_state = World_state.make "/sequencer"
@@ -424,4 +479,116 @@ module Feature_flags = struct
   let multichain = root ^ "/enable_multichain"
 
   let tezos_runtime = root ^ "/enable_tezos_runtime"
+
+  (** {2 Versioned feature flag paths.}
+
+      V54 (kernel Latest) moves feature flags from their per-feature legacy
+      prefixes to a single [/base/feature_flags/] root. Each helper picks the
+      right path for the target [~storage_version]; the legacy prefix varies
+      by flag:
+      - [/evm/feature_flags/]        for fa_bridge, dal, multichain,
+        tezos_runtime, disable_legacy_dal_signals
+      - [/evm/world_state/feature_flags/] for revm, fast_withdrawal,
+        fast_fa_withdrawal (pre-V54 only; dropped from V54)
+      - [/tezlink/feature_flags/]    for enable_michelson_gas_refund *)
+
+  let legacy_evm_root = EVM.make "/feature_flags"
+
+  let legacy_world_state_root = World_state.make "/feature_flags"
+
+  let legacy_tezlink_root = Tezlink.root ^ "/feature_flags"
+
+  let feature_flag_path ~legacy_root ~storage_version suffix =
+    if Storage_version.feature_flags_in_base ~storage_version then root ^ suffix
+    else legacy_root ^ suffix
+
+  let enable_fa_bridge ~storage_version =
+    feature_flag_path
+      ~legacy_root:legacy_evm_root
+      ~storage_version
+      "/enable_fa_bridge"
+
+  let enable_dal ~storage_version =
+    feature_flag_path
+      ~legacy_root:legacy_evm_root
+      ~storage_version
+      "/enable_dal"
+
+  let disable_legacy_dal_signals ~storage_version =
+    feature_flag_path
+      ~legacy_root:legacy_evm_root
+      ~storage_version
+      "/disable_legacy_dal_signals"
+
+  let enable_multichain ~storage_version =
+    feature_flag_path
+      ~legacy_root:legacy_evm_root
+      ~storage_version
+      "/enable_multichain"
+
+  let enable_tezos_runtime ~storage_version =
+    feature_flag_path
+      ~legacy_root:legacy_evm_root
+      ~storage_version
+      "/enable_tezos_runtime"
+
+  let enable_michelson_gas_refund ~storage_version =
+    feature_flag_path
+      ~legacy_root:legacy_tezlink_root
+      ~storage_version
+      "/enable_michelson_gas_refund"
+
+  (** Pre-V54 only flags. From V54+ the kernel runs the corresponding code
+      paths unconditionally and ignores any stored value. *)
+
+  let enable_revm_legacy = legacy_world_state_root ^ "/enable_revm"
+
+  let enable_fast_withdrawal_legacy =
+    legacy_world_state_root ^ "/enable_fast_withdrawal"
+
+  let enable_fast_fa_withdrawal_legacy =
+    legacy_world_state_root ^ "/enable_fast_fa_withdrawal"
+end
+
+(** {1 Big map counter.} *)
+let big_map_next_id = World_state.make "/big_map/next_id"
+
+(** {1 Tezos X account and alias paths.}
+
+    Tezos X account info is stored under the EVM world state so it is
+    included in SafeStorage transactions. *)
+
+module Tezosx_accounts = struct
+  let info_path pkh =
+    tezosx_tezos_blocks_root ^ "/"
+    ^ Signature.V2.Public_key_hash.to_b58check pkh
+    ^ "/info"
+
+  (** Ethereum-alias → Tezos-pkh mapping used by the alias forwarder
+      contract. The alias is the 20-byte Keccak prefix of the pkh's
+      base58-check encoding (see [Tezosx.Ethereum_runtime.generate_alias]). *)
+  let alias_path (Address (Hex alias)) =
+    World_state.make "/eth_accounts/tezosx/native/ethereum/0x" ^ alias
+end
+
+(** {1 Tezos contract (Michelson) paths.}
+
+    Paths for Michelson contract state inside the EVM world state. The
+    hex-encoded contract identifier helper lives in [Tezlink_durable_storage]
+    but that module depends on [Durable_storage], so callers have to pass
+    the already-hex-encoded identifier here. *)
+
+module Tezos_contract = struct
+  let root ~hex_contract_path =
+    World_state.make "/contracts/index/" ^ hex_contract_path
+
+  let balance ~hex_contract_path = root ~hex_contract_path ^ "/balance"
+
+  let code ~hex_contract_path = root ~hex_contract_path ^ "/data/code"
+
+  let code_len ~hex_contract_path = root ~hex_contract_path ^ "/len/code"
+
+  let storage ~hex_contract_path = root ~hex_contract_path ^ "/data/storage"
+
+  let storage_len ~hex_contract_path = root ~hex_contract_path ^ "/len/storage"
 end
