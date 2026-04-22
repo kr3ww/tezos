@@ -38,3 +38,5 @@ let ipc_paths_moved_to_base ~storage_version = storage_version >= 51
 let tezosx_single_tx ~storage_version = storage_version >= 52
 
 let governance_config_moved_to_base ~storage_version = storage_version >= 53
+
+let feature_flags_in_base ~storage_version = storage_version >= 54

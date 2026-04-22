@@ -2847,44 +2847,117 @@ let make_kernel_config_command =
          output
          ()
        ->
+      let storage_version =
+        Option.map
+          Evm_node_lib_dev.Constants.kernel_to_storage_version
+          kernel_compat
+      in
+      (* Each CLI flag defined with [config_key_arg] yields a [(name, value)]
+         tuple where [name] is the durable-storage key; the GADT in
+         [Durable_storage] now carries the key, so only the value is needed.
+         [config_key_flag] yields the same tuple with an empty value — we
+         drop it to [unit] for typed flags. *)
+      let of_value (type a) (parse : string -> a) :
+          (string * string) option -> a option =
+        Option.map (fun (_, v) -> parse v)
+      in
+      let to_unit : (string * string) option -> unit option =
+        Option.map (fun _ -> ())
+      in
+      let parse_pkh_list s =
+        if String.trim s = "" then []
+        else
+          List.map
+            (fun pkh_str ->
+              Tezos_crypto.Signature.Public_key_hash.of_b58check_exn
+                (String.trim pkh_str))
+            (String.split_on_char ',' s)
+      in
+      let parse_int_list s =
+        if String.trim s = "" then []
+        else List.map int_of_string (String.split_on_char ',' (String.trim s))
+      in
+      let hex_of_string_unprefixed s =
+        match Evm_node_lib_dev.Misc.normalize_hex s with
+        | Ok hex -> hex
+        | Error _ -> raise (Invalid_argument s)
+      in
+      let parse_hex_ethereum s =
+        let (`Hex h) = hex_of_string_unprefixed s in
+        Evm_node_lib_dev_encoding.Ethereum_types.Hex h
+      in
+      (* The CLI parser for [set_account_code] has already stripped the
+         optional "0x" prefix from the address and validated the hex. *)
+      let set_account_code =
+        Option.map
+          (List.map (fun (addr, code) ->
+               let addr =
+                 Evm_node_lib_dev_encoding.Ethereum_types.(Address (Hex addr))
+               in
+               let code_bytes =
+                 let (`Hex h) = hex_of_string_unprefixed code in
+                 Hex.to_bytes_exn (`Hex h)
+               in
+               (addr, code_bytes)))
+          set_account_code
+      in
+      let tez_bootstrap_contracts =
+        Option.map
+          (List.map (fun (addr, script_hex, storage_hex) ->
+               let decode_hex s =
+                 let (`Hex h) = hex_of_string_unprefixed s in
+                 Hex.to_bytes_exn (`Hex h)
+               in
+               (addr, decode_hex script_hex, decode_hex storage_hex)))
+          tez_bootstrap_contracts
+      in
       Evm_node_lib_dev.Kernel_config.make
-        ?kernel_compat
+        ?storage_version
         ~eth_bootstrap_balance
         ?l2_chain_ids
-        ?kernel_root_hash
-        ?chain_id
+        ?kernel_root_hash:
+          (of_value (fun s -> parse_hex_ethereum s) kernel_root_hash)
+        ?chain_id:(of_value Z.of_string chain_id)
         ?michelson_runtime_chain_id
-        ?sequencer
-        ?delayed_bridge
-        ?ticketer
-        ?admin
-        ?sequencer_governance
-        ?kernel_governance
-        ?kernel_security_governance
+        ?sequencer:(of_value Signature.Public_key.of_b58check_exn sequencer)
+        ?delayed_bridge:(of_value Fun.id delayed_bridge)
+        ?ticketer:(of_value Fun.id ticketer)
+        ?admin:(of_value Fun.id admin)
+        ?sequencer_governance:(of_value Fun.id sequencer_governance)
+        ?kernel_governance:(of_value Fun.id kernel_governance)
+        ?kernel_security_governance:(of_value Fun.id kernel_security_governance)
         ?evm_version
-        ?minimum_base_fee_per_gas
-        ?michelson_to_evm_gas_multiplier
-        ?da_fee_per_byte
-        ?delayed_inbox_timeout
-        ?delayed_inbox_min_levels
-        ?sequencer_pool_address
-        ?maximum_allowed_ticks
-        ?maximum_gas_per_transaction
-        ?max_blueprint_lookahead_in_seconds
-        ?remove_whitelist
+        ?minimum_base_fee_per_gas:
+          (of_value Z.of_string minimum_base_fee_per_gas)
+        ?michelson_to_evm_gas_multiplier:
+          (of_value Int64.of_string michelson_to_evm_gas_multiplier)
+        ?da_fee_per_byte:(of_value Z.of_string da_fee_per_byte)
+        ?delayed_inbox_timeout:(of_value Int64.of_string delayed_inbox_timeout)
+        ?delayed_inbox_min_levels:
+          (of_value Int64.of_string delayed_inbox_min_levels)
+        ?sequencer_pool_address:
+          (of_value parse_hex_ethereum sequencer_pool_address)
+        ?maximum_allowed_ticks:(of_value Int64.of_string maximum_allowed_ticks)
+        ?maximum_gas_per_transaction:
+          (of_value Int64.of_string maximum_gas_per_transaction)
+        ?max_blueprint_lookahead_in_seconds:
+          (of_value Int64.of_string max_blueprint_lookahead_in_seconds)
+        ?remove_whitelist:(to_unit remove_whitelist)
         ?eth_bootstrap_accounts
-        ?enable_fa_bridge
-        ?enable_dal
-        ?enable_revm
-        ?dal_slots
-        ?dal_publishers_whitelist
-        ?disable_legacy_dal_signals
-        ?enable_multichain
-        ?enable_michelson_gas_refund
+        ?enable_fa_bridge:(to_unit enable_fa_bridge)
+        ?enable_dal:(to_unit enable_dal)
+        ?enable_revm:(to_unit enable_revm)
+        ?dal_slots:(of_value parse_int_list dal_slots)
+        ?dal_publishers_whitelist:
+          (of_value parse_pkh_list dal_publishers_whitelist)
+        ?disable_legacy_dal_signals:(to_unit disable_legacy_dal_signals)
+        ?enable_multichain:(to_unit enable_multichain)
+        ?enable_michelson_gas_refund:(to_unit enable_michelson_gas_refund)
         ?set_account_code
-        ?max_delayed_inbox_blueprint_length
-        ?enable_fast_withdrawal
-        ?enable_fast_fa_withdrawal
+        ?max_delayed_inbox_blueprint_length:
+          (of_value int_of_string max_delayed_inbox_blueprint_length)
+        ?enable_fast_withdrawal:(to_unit enable_fast_withdrawal)
+        ?enable_fast_fa_withdrawal:(to_unit enable_fast_fa_withdrawal)
         ?with_runtimes
         ?tez_bootstrap_accounts
         ~tez_bootstrap_balance
