@@ -14,6 +14,9 @@ contract CracCollectResult {
     bytes public result;
     string public destination;
     bool public caught;
+    // Populated only when setCollectResultSender is called.  An empty
+    // string means "do not emit the X-Collect-Result-Sender header".
+    string public collectResultSender;
 
     struct Header {
         string name;
@@ -24,15 +27,27 @@ contract CracCollectResult {
         destination = _destination;
     }
 
+    // Arm the gate: the Michelson frame will accept %collect_result
+    // only from the contract whose SENDER matches this KT1.
+    function setCollectResultSender(string calldata _kt1) external {
+        collectResultSender = _kt1;
+    }
+
     function _buildCalldata() internal view returns (bytes memory) {
         bytes memory url = abi.encodePacked(
             "http://tezos/", destination, "/default"
         );
-        Header[] memory emptyHeaders = new Header[](0);
+        Header[] memory headers;
+        if (bytes(collectResultSender).length > 0) {
+            headers = new Header[](1);
+            headers[0] = Header("X-Collect-Result-Sender", collectResultSender);
+        } else {
+            headers = new Header[](0);
+        }
         return abi.encodeWithSignature(
             "call(string,(string,string)[],bytes,uint8)",
             string(url),
-            emptyHeaders,
+            headers,
             hex"",
             uint8(1)
         );

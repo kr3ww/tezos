@@ -9,8 +9,8 @@
 //! caller; absent or malformed headers produce a `HeaderError`.
 
 pub use tezosx_interfaces::{
-    X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID, X_TEZOS_GAS_LIMIT,
-    X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
+    X_COLLECT_RESULT_SENDER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID,
+    X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
 };
 
 use tezos_crypto_rs::hash::{ContractKt1Hash, HashTrait};
@@ -43,6 +43,11 @@ pub struct MichelsonHeaders {
     /// Kept as a raw string; verified by `journal.verify_crac_id()`.
     /// `None` if the header is absent (non-CRAC request).
     pub crac_id: Option<String>,
+    /// Caller-supplied KT1 authorized to call `%collect_result` in this
+    /// frame (from `X-Collect-Result-Sender`).  `None` when absent — any
+    /// Michelson caller may deposit a result.  A present-but-invalid
+    /// value fails parsing as a `HeaderError`.
+    pub collect_result_sender: Option<ContractKt1Hash>,
 }
 
 /// Parse `X-Tezos-*` headers from `headers`.
@@ -63,6 +68,10 @@ pub fn parse_request_headers(
 
     let crac_id = parse_str(headers, X_TEZOS_CRAC_ID)?;
 
+    // TODO: L2-1224 charge milligas for Base58Check decode
+    // (~3,200 mgas per RFC draft).
+    let collect_result_sender = parse_collect_result_sender(headers)?;
+
     Ok(MichelsonHeaders {
         amount: Narith(
             parse_tez_to_mutez(&require_str(headers, X_TEZOS_AMOUNT)?)?.into(),
@@ -73,6 +82,7 @@ pub fn parse_request_headers(
         sender: require_kt1(headers, X_TEZOS_SENDER)?,
         crac_origin_contract,
         crac_id,
+        collect_result_sender,
     })
 }
 
@@ -84,6 +94,32 @@ fn require_kt1(
     ContractKt1Hash::from_b58check(&s).map_err(|e| {
         TezosXRuntimeError::HeaderError(format!(
             "Invalid {name}: expected KT1 address: {e}"
+        ))
+    })
+}
+
+/// Parse the optional caller-supplied `X-Collect-Result-Sender` header.
+///
+/// Returns `None` when the header is absent (gate off), `Some(kt1)` on a
+/// valid KT1, and `BadRequest` when the header is present but its value
+/// does not parse as a KT1 (including tz1/tz2/tz3 or arbitrary garbage).
+///
+/// `BadRequest` — not `HeaderError` — because this header is caller-
+/// controlled: a malformed value is user input, not a gateway bug.
+/// `HeaderError` maps to 500 and aborts the block; `BadRequest` maps to
+/// 400 and surfaces to the caller as a catchable operation failure.
+fn parse_collect_result_sender(
+    headers: &http::HeaderMap,
+) -> Result<Option<ContractKt1Hash>, TezosXRuntimeError> {
+    let Some(s) = parse_str(headers, X_COLLECT_RESULT_SENDER)? else {
+        return Ok(None);
+    };
+    ContractKt1Hash::from_b58check(&s).map(Some).map_err(|e| {
+        // Echo the received value (Debug-formatted so it's quoted and
+        // escapes any exotic unicode) — most useful piece for the
+        // caller debugging why their CRAC failed.
+        TezosXRuntimeError::BadRequest(format!(
+            "Invalid {X_COLLECT_RESULT_SENDER}: expected KT1 address, got {s:?}: {e}"
         ))
     })
 }
@@ -372,5 +408,53 @@ mod tests {
             (X_TEZOS_SENDER, "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU");
         let err = parse_request_headers(&headers_from(&hdrs)).unwrap_err();
         assert!(matches!(err, TezosXRuntimeError::HeaderError(_)));
+    }
+
+    // --- X-Collect-Result-Sender edge cases ---
+
+    #[test]
+    fn collect_result_sender_absent() {
+        let parsed = parse_request_headers(&headers_from(&required_headers())).unwrap();
+        assert!(parsed.collect_result_sender.is_none());
+    }
+
+    #[test]
+    fn collect_result_sender_kt1_parsed() {
+        let mut hdrs = required_headers();
+        hdrs.push((X_COLLECT_RESULT_SENDER, KT1));
+        let parsed = parse_request_headers(&headers_from(&hdrs)).unwrap();
+        assert_eq!(
+            parsed.collect_result_sender,
+            Some(ContractKt1Hash::from_b58check(KT1).unwrap())
+        );
+    }
+
+    // A malformed X-Collect-Result-Sender must surface as `BadRequest`,
+    // not `HeaderError`: the header is caller-supplied, so a bad value
+    // is user input (400, catchable) rather than a gateway bug (500,
+    // block abort).  The error message must echo both the header name
+    // and the received value so the caller can see what they sent.
+    #[test]
+    fn collect_result_sender_tz1_rejected() {
+        let mut hdrs = required_headers();
+        hdrs.push((X_COLLECT_RESULT_SENDER, TZ1));
+        let err = parse_request_headers(&headers_from(&hdrs)).unwrap_err();
+        let TezosXRuntimeError::BadRequest(msg) = err else {
+            panic!("expected BadRequest, got {err:?}");
+        };
+        assert!(msg.contains(X_COLLECT_RESULT_SENDER), "message: {msg}");
+        assert!(msg.contains(TZ1), "message: {msg}");
+    }
+
+    #[test]
+    fn collect_result_sender_malformed_rejected() {
+        let mut hdrs = required_headers();
+        hdrs.push((X_COLLECT_RESULT_SENDER, "not-a-kt1"));
+        let err = parse_request_headers(&headers_from(&hdrs)).unwrap_err();
+        let TezosXRuntimeError::BadRequest(msg) = err else {
+            panic!("expected BadRequest, got {err:?}");
+        };
+        assert!(msg.contains(X_COLLECT_RESULT_SENDER), "message: {msg}");
+        assert!(msg.contains("not-a-kt1"), "message: {msg}");
     }
 }

@@ -118,6 +118,13 @@ pub struct BalanceTooLow {
     pub amount: Narith,
 }
 
+#[derive(thiserror::Error, Clone, Debug, PartialEq, Eq, BinWriter, NomReader)]
+#[error("collect_result: unauthorized sender {actual}, expected {authorized}")]
+pub struct UnauthorizedCollectResultSender {
+    pub authorized: ContractKt1Hash,
+    pub actual: Contract,
+}
+
 #[derive(Error, Clone, Debug, PartialEq, Eq, BinWriter, NomReader)]
 pub enum TransferError {
     #[error(transparent)]
@@ -173,6 +180,8 @@ pub enum TransferError {
     // this should reference tezosx-interfaces::TezosXRuntimeError if possible
     #[error("Gateway problem: {0}")]
     GatewayError(String),
+    #[error(transparent)]
+    UnauthorizedCollectResultSender(UnauthorizedCollectResultSender),
 }
 
 #[derive(Error, Debug, PartialEq, Eq, NomReader)]

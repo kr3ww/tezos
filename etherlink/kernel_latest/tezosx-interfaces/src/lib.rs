@@ -23,6 +23,11 @@ pub const X_TEZOS_GAS_CONSUMED: &str = "X-Tezos-Gas-Consumed";
 pub const X_TEZOS_TIMESTAMP: &str = "X-Tezos-Timestamp";
 pub const X_TEZOS_BLOCK_NUMBER: &str = "X-Tezos-Block-Number";
 pub const X_TEZOS_CRAC_ID: &str = "X-Tezos-CRAC-ID";
+/// Caller-supplied header that gates `%collect_result`: when present, only
+/// the KT1 whose address matches this value may deposit a result payload
+/// in the corresponding frame.  Unlike `X-Tezos-*` headers, this one is
+/// set by the EVM caller, not by the trusted gateway.
+pub const X_COLLECT_RESULT_SENDER: &str = "X-Collect-Result-Sender";
 
 /// Error message emitted when a user supplies an X-Tezos-* header that must
 /// only be injected by the trusted gateway.
@@ -63,6 +68,13 @@ pub enum TezosXRuntimeError {
     /// The target address was not found. Maps to HTTP 404.
     #[error("Not found: {0}")]
     NotFound(String),
+    /// The request conflicts with the current runtime state — e.g. trying
+    /// to set a per-frame slot that is already populated, or to write to
+    /// one that does not exist. Maps to HTTP 409 so the caller's CRAC
+    /// handling classifies it as an operation failure (catchable,
+    /// backtracks the manager op) rather than a block abort.
+    #[error("Conflict: {0}")]
+    Conflict(String),
     /// An X-Tezos-* header is missing or contains an invalid value.
     /// Indicates a gateway bug; propagates as Err and reverts the blueprint.
     #[error("Header error: {0}")]

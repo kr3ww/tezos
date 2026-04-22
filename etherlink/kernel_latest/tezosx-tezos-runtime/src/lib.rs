@@ -103,6 +103,9 @@ fn build_response(
         Err(TezosXRuntimeError::NotFound(msg)) => {
             (StatusCode::NOT_FOUND, msg.into_bytes())
         }
+        Err(TezosXRuntimeError::Conflict(msg)) => {
+            (StatusCode::CONFLICT, msg.into_bytes())
+        }
         Err(TezosXRuntimeError::OutOfGas) => {
             (StatusCode::TOO_MANY_REQUESTS, b"OOG".to_vec())
         }
@@ -409,6 +412,27 @@ where
             .map_err(|e| TezosXRuntimeError::Custom(format!("CRAC-ID mismatch: {e}")))?;
     }
 
+    // Record the EVM caller's `X-Collect-Result-Sender` on the topmost
+    // frame — pushed by REVM when the `http_call` precompile entered
+    // this frame — so `%collect_result` can gate depositing a result on
+    // the Michelson `SENDER` matching this KT1.
+    if let Some(ref authorized) = hdrs.collect_result_sender {
+        // Conflict (409), not Custom (500): `AlreadySet` is reachable via a
+        // nested `%call` that re-emits the header on an already-armed
+        // frame, and `NoFrame` via a top-level Tezos op invoking the
+        // gateway `%call` outside any CRAC context.  Both must surface as
+        // catchable operation failures so the enclosing manager op
+        // backtracks rather than aborting the block.
+        journal
+            .michelson
+            .set_frame_authorized_sender(authorized.clone())
+            .map_err(|e| {
+                TezosXRuntimeError::Conflict(format!(
+                    "Failed to set authorized sender on frame: {e}"
+                ))
+            })?;
+    }
+
     // SOURCE is always the null implicit account.  Michelson requires
     // SOURCE to be tz1/tz2/tz3; the null PKH fills that role for both
     // CRAC and non-CRAC requests.
@@ -517,7 +541,8 @@ where
                     | TransferError::MirNarithToAmountError(_)
                     | TransferError::FailedToExecuteInternalOperation(_)
                     | TransferError::DepositError(_)
-                    | TransferError::GatewayError(_) => {
+                    | TransferError::GatewayError(_)
+                    | TransferError::UnauthorizedCollectResultSender(_) => {
                         TezosXRuntimeError::BadRequest(e.to_string())
                     }
                     // Infrastructure errors: 500 (block abort)
@@ -888,6 +913,19 @@ mod tests {
         );
         assert_eq!(resp.status(), StatusCode::NOT_FOUND);
         assert!(String::from_utf8_lossy(resp.body()).contains("KT1 not found"));
+    }
+
+    #[test]
+    fn build_response_conflict() {
+        // Conflict maps to 409 so the caller's CRAC classifier routes it
+        // to an operation-level failure (catchable), not a block abort.
+        let resp = build_response(
+            Err(TezosXRuntimeError::Conflict("already set".into())),
+            0,
+            None,
+        );
+        assert_eq!(resp.status(), StatusCode::CONFLICT);
+        assert!(String::from_utf8_lossy(resp.body()).contains("already set"));
     }
 
     #[test]
@@ -1468,6 +1506,207 @@ mod tests {
             panic!("expected Transfer");
         };
         assert!(transfer.result.is_failed(), "transfer must be failed");
+    }
+
+    // `X-Collect-Result-Sender` on a request with no active external
+    // checkpoint must map to HTTP 409 (Conflict) — not 500 — so a
+    // top-level Tezos manager op that reaches the gateway `%call`
+    // entrypoint outside any CRAC context fails the operation and
+    // backtracks, instead of aborting the block.
+    #[test]
+    fn serve_collect_result_sender_no_frame_returns_conflict() {
+        use tezosx_interfaces::{
+            X_COLLECT_RESULT_SENDER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
+            X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_TIMESTAMP,
+        };
+        let mut host = MockKernelHost::default();
+        let runtime = test_runtime();
+        let registry = StubRegistry;
+
+        // Seed a sender KT1 in storage via an alias so
+        // `originated_from_kt1` succeeds and we reach
+        // `set_frame_authorized_sender`.
+        let mut journal = TezosXJournal::default();
+        let sender_kt1 = {
+            let evm = "0x1111111111111111111111111111111111111111";
+            runtime
+                .generate_alias(
+                    &registry,
+                    &mut host,
+                    &mut journal,
+                    evm,
+                    None,
+                    test_context(),
+                    1_000_000,
+                )
+                .unwrap()
+                .0
+        };
+
+        // No `push_external_checkpoint` — the journal has no frame.
+        assert!(journal.michelson.authorized_sender().is_none());
+
+        // Any KT1 for the destination and for the authorized sender; we
+        // fail before either is dereferenced.
+        let dest_kt1 = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
+        let auth_kt1 = "KT1GRAN26ni19mgd6xpL6tsH52LNnhKSQzP2";
+        let request = http::Request::builder()
+            .uri(format!("http://tezos/{dest_kt1}/default"))
+            .header(X_TEZOS_AMOUNT, "0")
+            .header(X_TEZOS_GAS_LIMIT, "1000000")
+            .header(X_TEZOS_TIMESTAMP, "1000000")
+            .header(X_TEZOS_BLOCK_NUMBER, "1")
+            .header(X_TEZOS_SENDER, sender_kt1.as_str())
+            .header(X_COLLECT_RESULT_SENDER, auth_kt1)
+            .body(vec![])
+            .unwrap();
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+
+        assert_eq!(
+            resp.status(),
+            StatusCode::CONFLICT,
+            "no-frame + X-Collect-Result-Sender must surface as 409, not 500"
+        );
+        assert!(String::from_utf8_lossy(resp.body())
+            .contains("no active external checkpoint"));
+    }
+
+    // Re-arming `X-Collect-Result-Sender` on an already-stamped frame
+    // must also map to 409.  Reachable when a nested `%call` inside an
+    // armed CRAC tries to re-emit the header on the same frame — this
+    // is the trap-contract scenario the gate is designed to defend
+    // against, and it must fail the operation without killing the block.
+    #[test]
+    fn serve_collect_result_sender_already_set_returns_conflict() {
+        use tezos_crypto_rs::hash::HashTrait;
+        use tezosx_interfaces::{
+            X_COLLECT_RESULT_SENDER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
+            X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_TIMESTAMP,
+        };
+        let mut host = MockKernelHost::default();
+        let runtime = test_runtime();
+        let registry = StubRegistry;
+
+        let mut journal = TezosXJournal::default();
+        let sender_kt1 = {
+            let evm = "0x2222222222222222222222222222222222222222";
+            runtime
+                .generate_alias(
+                    &registry,
+                    &mut host,
+                    &mut journal,
+                    evm,
+                    None,
+                    test_context(),
+                    1_000_000,
+                )
+                .unwrap()
+                .0
+        };
+
+        // Frame pre-armed with KT_prior — mirrors the state after the
+        // outer EVM CRAC armed the gate.
+        let kt_prior = "KT18amZmM5W7qDWVt2pH6uj7sCEd3kbzLrHT";
+        journal.michelson.push_external_checkpoint();
+        journal
+            .michelson
+            .set_frame_authorized_sender(
+                ContractKt1Hash::from_b58check(kt_prior).unwrap(),
+            )
+            .unwrap();
+
+        // Inner request with a *different* KT1 re-armed on the header.
+        let dest_kt1 = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
+        let kt_inner = "KT1GRAN26ni19mgd6xpL6tsH52LNnhKSQzP2";
+        let request = http::Request::builder()
+            .uri(format!("http://tezos/{dest_kt1}/default"))
+            .header(X_TEZOS_AMOUNT, "0")
+            .header(X_TEZOS_GAS_LIMIT, "1000000")
+            .header(X_TEZOS_TIMESTAMP, "1000000")
+            .header(X_TEZOS_BLOCK_NUMBER, "1")
+            .header(X_TEZOS_SENDER, sender_kt1.as_str())
+            .header(X_COLLECT_RESULT_SENDER, kt_inner)
+            .body(vec![])
+            .unwrap();
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+
+        assert_eq!(
+            resp.status(),
+            StatusCode::CONFLICT,
+            "double-set of X-Collect-Result-Sender must surface as 409, not 500"
+        );
+        assert!(String::from_utf8_lossy(resp.body())
+            .contains("frame authorized sender already set"));
+
+        // Outer frame's sender must remain untouched.
+        assert_eq!(
+            journal.michelson.authorized_sender(),
+            Some(&ContractKt1Hash::from_b58check(kt_prior).unwrap()),
+            "prior authorized sender must not be clobbered by the rejected inner request"
+        );
+    }
+
+    // A malformed `X-Collect-Result-Sender` is caller-supplied input, so
+    // it must surface as HTTP 400 (caller gets a catchable operation
+    // failure) rather than 500 (which would abort the block).
+    // `HeaderError`, by contrast, is reserved for gateway bugs on
+    // `X-Tezos-*` and still propagates as 500.
+    #[test]
+    fn serve_collect_result_sender_malformed_returns_bad_request() {
+        use tezosx_interfaces::{
+            X_COLLECT_RESULT_SENDER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
+            X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_TIMESTAMP,
+        };
+        let mut host = MockKernelHost::default();
+        let runtime = test_runtime();
+        let registry = StubRegistry;
+
+        // Seed a sender KT1 — unneeded for this test (parse fails before
+        // the sender lookup) but keeps the headers uniform.
+        let mut journal = TezosXJournal::default();
+        let sender_kt1 = {
+            let evm = "0x3333333333333333333333333333333333333333";
+            runtime
+                .generate_alias(
+                    &registry,
+                    &mut host,
+                    &mut journal,
+                    evm,
+                    None,
+                    test_context(),
+                    1_000_000,
+                )
+                .unwrap()
+                .0
+        };
+
+        let dest_kt1 = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
+        let request = http::Request::builder()
+            .uri(format!("http://tezos/{dest_kt1}/default"))
+            .header(X_TEZOS_AMOUNT, "0")
+            .header(X_TEZOS_GAS_LIMIT, "1000000")
+            .header(X_TEZOS_TIMESTAMP, "1000000")
+            .header(X_TEZOS_BLOCK_NUMBER, "1")
+            .header(X_TEZOS_SENDER, sender_kt1.as_str())
+            // tz1 is syntactically valid base58 but the wrong address kind.
+            .header(
+                X_COLLECT_RESULT_SENDER,
+                "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU",
+            )
+            .body(vec![])
+            .unwrap();
+        let resp = runtime.serve(&registry, &mut host, &mut journal, request);
+
+        assert_eq!(
+            resp.status(),
+            StatusCode::BAD_REQUEST,
+            "malformed X-Collect-Result-Sender must surface as 400, not 500"
+        );
+        let body = String::from_utf8_lossy(resp.body()).to_string();
+        assert!(
+            body.contains("X-Collect-Result-Sender"),
+            "error body should name the offending header, got: {body}"
+        );
     }
 
     // `serve` must peek `frame_result` before REVM unwinds, but

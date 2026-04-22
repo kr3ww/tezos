@@ -233,6 +233,26 @@ module TezContract = struct
         json |-> "contents" |=> 0 |-> "metadata" |-> "operation_result"
         |-> "consumed_milligas" |> as_int)
 
+  (** [get_toplevel_op_status ~block sequencer] queries the tezlink RPC
+   *  for [block]'s first manager operation and returns the top-level
+   *  [operation_result.status] ("applied" / "failed" / "backtracked" /
+   *  "skipped").
+   *
+   *  @param block Block identifier (default ["head"]). *)
+  let get_toplevel_op_status ?(block = "head") sequencer =
+    let path = sf "/tezlink/chains/main/blocks/%s/operations/3/0" block in
+    let* res =
+      Curl.get_raw
+        ~name:("curl#" ^ Evm_node.name sequencer)
+        (Evm_node.endpoint sequencer ^ path)
+      |> Runnable.run
+    in
+    let json = JSON.parse ~origin:"tezlink_operation_receipt" res in
+    return
+      JSON.(
+        json |-> "contents" |=> 0 |-> "metadata" |-> "operation_result"
+        |-> "status" |> as_string)
+
   (** [get_gateway_consumed_milligas ~block ~entrypoint sequencer] queries
    *  the tezlink RPC for [block]'s first manager operation and returns
    *  the [consumed_milligas] of the internal gateway operation matching
@@ -502,6 +522,22 @@ module EvmCollectResult = struct
         ~address:contract
         ~abi_signature:"initialize(string)"
         ~arguments:[tez_contract_target_address]
+        ()
+    in
+    unit
+
+  (** Arm the [X-Collect-Result-Sender] gate on future [run()] calls.
+   *  Passing the empty string leaves the gate disabled. *)
+  let set_collect_result_sender ~sequencer ~sender ~nonce ~kt1 contract =
+    let* _receipt =
+      craft_and_send_transaction
+        ~sequencer
+        ~sender
+        ~nonce
+        ~value:Wei.zero
+        ~address:contract
+        ~abi_signature:"setCollectResultSender(string)"
+        ~arguments:[kt1]
         ()
     in
     unit
@@ -1100,6 +1136,43 @@ module TezAlwaysFailsUnit = struct
       protocol
 end
 
+(** Tezos contract whose [%default] entrypoint emits a TRANSFER_TOKENS to
+ *  the gateway's [%call] entrypoint, passing an [X-Collect-Result-Sender]
+ *  header.  Used to exercise frame-slot conflicts: the inner [%call] hits
+ *  [AlreadySet] (when the outer CRAC frame is already armed) or
+ *  [NoFrame] (when there is no external frame at all).  Both must
+ *  surface as a catchable 4xx from the inner [%call] rather than
+ *  aborting the block. *)
+module TezGatewayCallWithSenderHeader = struct
+  open TezContract
+
+  (** Originates [gateway_call_with_sender_header.tz] with storage
+   *  [Pair gateway_address (Pair url sender_value)].  [url] is the URL
+   *  the contract will pass to the gateway's [%call] — any tezos URL
+   *  reaches [execute_request] and the [set_frame_authorized_sender]
+   *  call site.  [sender_value] is the string that ends up in the
+   *  [X-Collect-Result-Sender] header on the inner call. *)
+  let originate ~sc_rollup_address ~sc_rollup_node ~client ~l1_contracts
+      ~sequencer ~source ~counter ~protocol ?init_balance ~url ~sender_value ()
+      =
+    let script_name = ["mini_scenarios"; "gateway_call_with_sender_header"] in
+    let init_storage_data =
+      sf {|Pair "%s" (Pair "%s" "%s")|} gateway_address url sender_value
+    in
+    originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter
+      ~script_name
+      ~init_storage_data
+      ?init_balance
+      protocol
+end
+
 (** Tezos contract that emits two internal operations:  a call to the
  *  gateway's [%collect_result] with a fixed payload, and a call to a
  *  failing contract.  Used to verify that bytes deposited by the first
@@ -1196,6 +1269,8 @@ module CracRunnerWrapper = struct
     module EvmCollectResult : sig
       val deploy_and_init : ?value:Wei.t -> tez_runner -> evm_runner Lwt.t
 
+      val set_collect_result_sender : kt1:string -> evm_runner -> unit Lwt.t
+
       val call_run :
         ?expected_status:bool -> ?value:Wei.t -> evm_runner -> int64 Lwt.t
 
@@ -1233,6 +1308,8 @@ module CracRunnerWrapper = struct
 
       val get_gateway_consumed_milligas :
         ?block:string -> ?entrypoint:string -> unit -> int Lwt.t
+
+      val get_toplevel_op_status : ?block:string -> unit -> string Lwt.t
     end
 
     module TezCrossRuntimeRunnerEvm : sig
@@ -1261,6 +1338,21 @@ module CracRunnerWrapper = struct
     module TezCollectResult : sig
       val originate :
         ?init_balance:int -> payload_hex:string -> unit -> tez_runner Lwt.t
+    end
+
+    module TezGatewayCallWithSenderHeader : sig
+      val originate :
+        ?init_balance:int ->
+        url:string ->
+        sender_value:string ->
+        unit ->
+        tez_runner Lwt.t
+
+      (** Call the contract's [%default] entrypoint with [Unit] via a
+          top-level Tezos manager op (not a CRAC).  Used to exercise the
+          non-CRAC path: no REVM frame exists, so the inner [%call] hits
+          [NoFrame] rather than [AlreadySet]. *)
+      val call_default : tez_runner -> unit Lwt.t
     end
 
     module TezAlwaysFailsUnit : sig
@@ -1507,6 +1599,14 @@ module CracRunnerWrapper = struct
           in
           return (`Evm_runner addr)
 
+        let set_collect_result_sender ~kt1 (`Evm_runner runner) =
+          EvmCollectResult.set_collect_result_sender
+            ~sequencer
+            ~sender
+            ~nonce:(evm_nonce ())
+            ~kt1
+            runner
+
         let call_run ?expected_status ?(value = Wei.zero) (`Evm_runner runner) =
           let* gas_used =
             EvmCollectResult.call_run
@@ -1614,6 +1714,9 @@ module CracRunnerWrapper = struct
 
         let get_gateway_consumed_milligas ?block ?entrypoint () =
           TezContract.get_gateway_consumed_milligas ?block ?entrypoint sequencer
+
+        let get_toplevel_op_status ?block () =
+          TezContract.get_toplevel_op_status ?block sequencer
       end
 
       module TezCrossRuntimeRunnerEvm = struct
@@ -1715,6 +1818,41 @@ module CracRunnerWrapper = struct
               ()
           in
           return (`Tez_runner (runner_hex, runner))
+      end
+
+      module TezGatewayCallWithSenderHeader = struct
+        let originate ?init_balance ~url ~sender_value () =
+          let* runner_hex, runner =
+            TezGatewayCallWithSenderHeader.originate
+              ~sc_rollup_address
+              ~sc_rollup_node
+              ~client
+              ~l1_contracts
+              ~sequencer
+              ~source
+              ~counter:(tez_counter ())
+              ~protocol
+              ?init_balance
+              ~url
+              ~sender_value
+              ()
+          in
+          return (`Tez_runner (runner_hex, runner))
+
+        let call_default (`Tez_runner (_, runner_address)) =
+          TezContract.call_contract_via_delayed_inbox
+            ~sc_rollup_address
+            ~sc_rollup_node
+            ~client
+            ~l1_contracts
+            ~sequencer
+            ~source
+            ~counter:(tez_counter ())
+            ~dest:runner_address
+            ~arg_data:"Unit"
+            ~entrypoint:"default"
+            ~gas_limit:200_000
+            ()
       end
 
       module TezAlwaysFailsUnit = struct
@@ -7949,6 +8087,235 @@ let test_crac_collect_result_surfaces_in_response_body =
   Log.debug ~prefix "Verify the returned bytes" ;
   EvmCollectResult.check_result ~expected_hex:payload_hex evm_reader
 
+(** Access-control check: the EVM caller pins [%collect_result] to the
+    KT1 that will actually deposit the bytes via
+    [X-Collect-Result-Sender].  The gate passes and the payload is
+    surfaced to the EVM side as before. *)
+let test_crac_collect_result_sender_match =
+  register_crac_runner_test
+    ~title:"CRAC: %collect_result authorized sender match surfaces bytes"
+    ~tags:["collect_result"; "http_call"; "sender"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let payload_hex = "feedface" in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate Michelson contract that calls %%collect_result" ;
+  let* tez_collector = TezCollectResult.originate ~payload_hex () in
+  Log.debug ~prefix "Deploy EVM reader contract" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_collector in
+  Log.debug ~prefix "Arm X-Collect-Result-Sender with the adapter's KT1" ;
+  let tez_collector_kt1 =
+    let (`Tez_runner (_, addr)) = tez_collector in
+    addr
+  in
+  let* () =
+    EvmCollectResult.set_collect_result_sender ~kt1:tez_collector_kt1 evm_reader
+  in
+  Log.debug ~prefix "Run: EVM → Michelson → gateway %%collect_result" ;
+  let* _ = EvmCollectResult.call_run evm_reader in
+  Log.debug ~prefix "Verify the returned bytes" ;
+  EvmCollectResult.check_result ~expected_hex:payload_hex evm_reader
+
+(** Access-control check: the EVM caller pins [%collect_result] to a
+    KT1 that is *not* the adapter actually calling the entrypoint.  The
+    gate must reject, the CRAC call must revert 4xx, and the EVM
+    [try/catch] must fire — [result] stays empty. *)
+let test_crac_collect_result_sender_mismatch_reverts =
+  register_crac_runner_test
+    ~title:"CRAC: %collect_result authorized sender mismatch reverts"
+    ~tags:["collect_result"; "http_call"; "sender"; "revert"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let payload_hex = "feedface" in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate Michelson adapter that calls %%collect_result" ;
+  let* tez_collector = TezCollectResult.originate ~payload_hex () in
+  (* Originate a second Michelson contract whose KT1 we can point the
+     gate at — guaranteed distinct from the actual adapter's KT1. *)
+  Log.debug ~prefix "Originate a second Michelson contract for a wrong KT1" ;
+  let* tez_other = TezCollectResult.originate ~payload_hex () in
+  let wrong_kt1 =
+    let (`Tez_runner (_, addr)) = tez_other in
+    addr
+  in
+  Log.debug ~prefix "Deploy EVM reader contract" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_collector in
+  Log.debug ~prefix "Arm X-Collect-Result-Sender with a mismatched KT1" ;
+  let* () =
+    EvmCollectResult.set_collect_result_sender ~kt1:wrong_kt1 evm_reader
+  in
+  Log.debug ~prefix "Run (catching): gate rejects, no bytes leaked" ;
+  let* _ = EvmCollectResult.call_run_catch evm_reader in
+  Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
+  let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
+  Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
+  EvmCollectResult.check_result ~expected_hex:"" evm_reader
+
+(** Block-survival check: an EVM-armed CRAC reaches a Michelson adapter
+    whose code re-emits [X-Collect-Result-Sender] on a nested [%call].
+    The nested call hits the already-stamped frame — [AlreadySet] — and
+    must surface as a catchable 4xx (409 Conflict) rather than a 500
+    that would abort the block via [CracError::BlockAbort].  Verifies
+    that [runCatch()] returns normally and the EVM [try/catch] fires. *)
+let test_crac_collect_result_sender_nested_rearm_does_not_abort_block =
+  register_crac_runner_test
+    ~title:
+      "CRAC: nested %call re-arming X-Collect-Result-Sender reverts without \
+       aborting the block"
+    ~tags:["collect_result"; "http_call"; "sender"; "conflict"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC" in
+  (* Inner URL must target the tezos runtime so [execute_request] runs
+     and reaches [set_frame_authorized_sender].  Any syntactically valid
+     KT1 in the path works — the request fails at the slot-conflict
+     check before entrypoint dispatch. *)
+  let inner_url = "http://tezos/" ^ gateway_address ^ "/default" in
+  (* Any value distinct from what the EVM caller will arm; the conflict
+     fires on slot presence, not value mismatch. *)
+  let inner_sender_value = gateway_address in
+  Log.debug
+    ~prefix
+    "Originate Michelson adapter that re-arms the header in a nested %%call" ;
+  let* tez_adapter =
+    TezGatewayCallWithSenderHeader.originate
+      ~url:inner_url
+      ~sender_value:inner_sender_value
+      ()
+  in
+  Log.debug ~prefix "Deploy EVM reader with try/catch" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_adapter in
+  Log.debug ~prefix "Arm outer X-Collect-Result-Sender with the adapter's KT1" ;
+  let outer_sender_kt1 =
+    let (`Tez_runner (_, addr)) = tez_adapter in
+    addr
+  in
+  let* () =
+    EvmCollectResult.set_collect_result_sender ~kt1:outer_sender_kt1 evm_reader
+  in
+  Log.debug ~prefix "runCatch: inner %%call rearm → 409 → caught revert" ;
+  let* _ = EvmCollectResult.call_run_catch evm_reader in
+  Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
+  let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
+  Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
+  EvmCollectResult.check_result ~expected_hex:"" evm_reader
+
+(** Block-survival check for the non-CRAC path: a plain Tezos manager op
+    targets a Michelson contract whose [%default] entrypoint emits an
+    internal [%call] on the gateway with [X-Collect-Result-Sender].  No
+    REVM frame was ever pushed, so the inner call hits [NoFrame] and
+    must surface as 409, backtracking the outer manager op without
+    aborting the block.
+
+    The assertion is implicit: [call_default] returns only when the
+    block has been baked and the delayed inbox emptied — a
+    [BlockAbort] would hang this step.  A Michelson-only contract
+    exercising this path means the header cannot be silently dropped
+    as "not from a CRAC". *)
+let test_toplevel_gateway_call_with_sender_does_not_abort_block =
+  register_crac_runner_test
+    ~title:
+      "TEZ: top-level %call with X-Collect-Result-Sender backtracks without \
+       aborting the block"
+    ~tags:["collect_result"; "http_call"; "sender"; "conflict"; "noncrac"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TEZ" in
+  let inner_url = "http://tezos/" ^ gateway_address ^ "/default" in
+  let inner_sender_value = gateway_address in
+  Log.debug
+    ~prefix
+    "Originate Michelson contract that calls gateway %%call with \
+     X-Collect-Result-Sender" ;
+  let* tez_contract =
+    TezGatewayCallWithSenderHeader.originate
+      ~url:inner_url
+      ~sender_value:inner_sender_value
+      ()
+  in
+  Log.debug
+    ~prefix
+    "Invoke via top-level manager op — block must bake despite the inner 409" ;
+  TezGatewayCallWithSenderHeader.call_default tez_contract
+
+(** Malformed-value variant of the non-CRAC block-survival check: the
+    [X-Collect-Result-Sender] header carries a tz1 (valid base58, wrong
+    address kind) instead of a KT1.  The inner [%call] must surface as
+    HTTP 400 — not 500 — so the manager op backtracks rather than
+    aborting the block.  Asserts both (a) the block is baked (implicit:
+    [call_default] returns) and (b) the manager op's top-level
+    [operation_result.status] is ["backtracked"], proving the inner op
+    actually failed. *)
+let test_toplevel_gateway_call_with_malformed_sender_backtracks =
+  register_crac_runner_test
+    ~title:
+      "TEZ: top-level %call with malformed X-Collect-Result-Sender backtracks \
+       with 400"
+    ~tags:["collect_result"; "http_call"; "sender"; "bad_request"; "noncrac"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TEZ" in
+  let inner_url = "http://tezos/" ^ gateway_address ^ "/default" in
+  (* Valid tz1 base58 — parses as a PublicKeyHash but not as a KT1, so
+     [parse_collect_result_sender] produces BadRequest (400). *)
+  let malformed_sender_value = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU" in
+  Log.debug
+    ~prefix
+    "Originate Michelson contract with tz1 in X-Collect-Result-Sender" ;
+  let* tez_contract =
+    TezGatewayCallWithSenderHeader.originate
+      ~url:inner_url
+      ~sender_value:malformed_sender_value
+      ()
+  in
+  Log.debug
+    ~prefix
+    "Invoke via top-level manager op — block must bake despite the inner 400" ;
+  let* () = TezGatewayCallWithSenderHeader.call_default tez_contract in
+  Log.debug ~prefix "Verify the manager op backtracked (inner op failed)" ;
+  let* status = TezRunner.get_toplevel_op_status () in
+  Check.(
+    (status = "backtracked")
+      string
+      ~error_msg:
+        "Expected top-level op status %R after malformed header, got %L") ;
+  unit
+
+(** Malformed-value variant of the CRAC block-survival check: an
+    EVM-driven CRAC reaches an adapter that re-emits a tz1 value in the
+    [X-Collect-Result-Sender] header.  [parse_collect_result_sender]
+    fails with BadRequest (400); the inner [%call] fails the adapter's
+    internal op; the CRAC precompile reverts; the EVM [try/catch]
+    catches.  No bytes leak into the [result] slot. *)
+let test_crac_collect_result_sender_malformed_does_not_abort_block =
+  register_crac_runner_test
+    ~title:
+      "CRAC: adapter %call with malformed X-Collect-Result-Sender reverts with \
+       400"
+    ~tags:["collect_result"; "http_call"; "sender"; "bad_request"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC" in
+  let inner_url = "http://tezos/" ^ gateway_address ^ "/default" in
+  let malformed_sender_value = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU" in
+  Log.debug
+    ~prefix
+    "Originate Michelson adapter that re-emits a tz1 in the inner header" ;
+  let* tez_adapter =
+    TezGatewayCallWithSenderHeader.originate
+      ~url:inner_url
+      ~sender_value:malformed_sender_value
+      ()
+  in
+  Log.debug ~prefix "Deploy EVM reader with try/catch" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_adapter in
+  Log.debug ~prefix "runCatch: inner %%call parse → 400 → caught revert" ;
+  let* _ = EvmCollectResult.call_run_catch evm_reader in
+  Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
+  let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
+  Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
+  EvmCollectResult.check_result ~expected_hex:"" evm_reader
+
 (** End-to-end revert-path check: the Michelson contract deposits bytes
     via [%collect_result] then triggers a failure via a second internal
     op.  The server must return 4xx with no bytes leaking, so the EVM
@@ -8069,4 +8436,10 @@ let () =
   test_crac_gas_error_path_reporting [Alpha] ;
   test_crac_gas_oog_path_reporting [Alpha] ;
   test_crac_collect_result_surfaces_in_response_body [Alpha] ;
-  test_crac_collect_result_revert_discards_bytes [Alpha]
+  test_crac_collect_result_revert_discards_bytes [Alpha] ;
+  test_crac_collect_result_sender_match [Alpha] ;
+  test_crac_collect_result_sender_mismatch_reverts [Alpha] ;
+  test_crac_collect_result_sender_nested_rearm_does_not_abort_block [Alpha] ;
+  test_toplevel_gateway_call_with_sender_does_not_abort_block [Alpha] ;
+  test_toplevel_gateway_call_with_malformed_sender_backtracks [Alpha] ;
+  test_crac_collect_result_sender_malformed_does_not_abort_block [Alpha]
