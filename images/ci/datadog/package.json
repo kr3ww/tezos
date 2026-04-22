@@ -11,5 +11,8 @@
   "license": "ISC",
   "dependencies": {
     "@datadog/datadog-ci": "^4.1.0"
+  },
+  "overrides": {
+    "simple-git": ">=3.32.3"
   }
 }
