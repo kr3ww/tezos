@@ -2,26 +2,38 @@
 #
 # Retrieve, configure, and import GPG keys for package dual-signing.
 #
-# On protected branches (tezos namespace):
+# On protected branches (on tezos/tezos only, WIF is currently configured to
+# filter the access based on GitLab project):
 #   1. Fetch the last two private keys (primary or subkey) from GCP Secret Manager.
 #   2. Import them into the GPG keyring and extract key IDs.
 #   3. Determine if both subkeys share the same master key.
 #   4. Fetch passphrase(s): one if same master, two if different masters.
 #   5. Fetch and merge the last two public key versions from a GCS bucket.
+#      Dual Signing is only enabled when: two private keys are accessible
+#      and valid with their own passphrases
 #   If any GCP step fails, fall back to pre-configured GitLab CI/CD variables.
 #
 # On non-protected branches:
 #   Embedded test keys from ./scripts/packaging/ are used.
 #
-# Expected environment variables (protected branch):
+# Expected GitLab CI/CD variables:
+#
+# - These variables must be protected, but can be unmasked:
 #   - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PRIVATE_KEY  (projects/PROJECT/secrets/NAME)
 #   - GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE   (projects/PROJECT/secrets/NAME)
 #   Note: legacy format with /versions/latest suffix is also accepted
 #         but the version will be ignored.
 #   - GCP_BUCKET_GPG_PUBLIC_KEY_URL  (gs://bucket/path/to/key.asc)
+#
+# - These variables are related to fallback keys and must be protected,
+#   masked and hidden; make sure to keep a backup before hiding them:
 #   - GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE
 #   - GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY
 #   - GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY
+#
+# Note: The fallback keys are marked as "Package Signing Failback Temporary Key
+#       (Temporary key, if this key is used, it indicates that the signing key
+#       service is currently down.)"
 #
 # Exports:
 #   GPG_KEY_ID, GPG_KEY_ID_BIS,
@@ -351,6 +363,7 @@ fetch_gcp_secrets() {
       echo "Keys have different primary keys - separate passphrases required." >&2
     fi
 
+    # Unique case when Dual Signing is enabled
     GPG_DUAL_SIGNING="true"
   fi
 
@@ -377,7 +390,7 @@ fetch_gcp_secrets() {
         GPG_PRIVATE_KEY_BIS=""
         GPG_KEY_ID_BIS=""
         GPG_PASSPHRASE_BIS=""
-        GPG_DUAL_SIGNING="false"
+        GPG_DUAL_SIGNING="false" # Needed passphrase not accessible for the second key: disable dual signing
       else
         GPG_PASSPHRASE_BIS=$(fetch_secret "${token}" \
           "${GCP_SECRET_PATH_GPG_LINUX_PACKAGES_PASSPHRASE}" "${pass_version_2}") || return 1
@@ -400,6 +413,7 @@ fetch_gcp_secrets() {
 # Main                                       #
 ##############################################
 
+# Flush the output variables to avoid any injection during the process
 export GPG_KEY_ID=""
 export GPG_KEY_ID_BIS=""
 export GPG_PASSPHRASE=""
