@@ -42,13 +42,26 @@ val write : 'a path -> 'a -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t
 
 val delete : 'a path -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t
 
-val delete_dir : 'a path -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t
-
 val exists : 'a path -> Pvm.State.t -> bool tzresult Lwt.t
 
-val subkeys : 'a path -> Pvm.State.t -> string trace tzresult Lwt.t
-
 val list_runtimes : Pvm.State.t -> Tezosx.runtime list tzresult Lwt.t
+
+type dir =
+  | Raw_dir of string
+  | Delayed_inbox
+  | Delayed_transactions
+  | Evm_events
+  | Transaction_receipts
+  | Transaction_objects
+  | Michelson_runtime_accounts_index
+  | Michelson_runtime_contracts_index
+  | Michelson_runtime_ledger
+
+val delete_dir : dir -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t
+
+val exists_dir : dir -> Pvm.State.t -> bool tzresult Lwt.t
+
+val subkeys : dir -> Pvm.State.t -> string trace tzresult Lwt.t
 
 (** {2 Deprecated untyped API}
 
