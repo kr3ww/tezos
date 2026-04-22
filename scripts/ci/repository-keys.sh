@@ -477,9 +477,7 @@ if [ "${CI_COMMIT_REF_PROTECTED}" = "true" ]; then
       fi
     done
 
-    GPG_PRIVATE_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY}"
-    GPG_KEY_ID=$(import_gpg_key "${GPG_PRIVATE_KEY}")
-    GPG_PRIVATE_KEY=""
+    GPG_KEY_ID=$(import_gpg_key "${GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY}")
     GPG_PASSPHRASE="${GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE}"
     GPG_PUBLIC_KEY="${GPG_LINUX_PACKAGES_FALLBACK_PUBLIC_KEY}"
 
@@ -497,14 +495,19 @@ else
 
   GPG_KEY_ID="24EA481996EB8138"
   GPG_PASSPHRASE="07cde771b39a4ed394864baa46126b"
-  GPG_PRIVATE_KEY=$(cat ./scripts/packaging/test_repo_private.key)
   GPG_PUBLIC_KEY=$(cat "./scripts/packaging/package-signing-key.asc")
 
   # Import test key into GPG keyring
-  echo "${GPG_PRIVATE_KEY}" | base64 --decode | gpg --batch --import -- 2> /dev/null
-  GPG_PRIVATE_KEY=""
+  base64 --decode < ./scripts/packaging/test_repo_private.key | gpg --batch --import -- 2> /dev/null
   echo "Test key imported into GPG keyring." >&2
 fi
+
+##############################################
+# Flush sensitive variables                  #
+##############################################
+
+unset GPG_LINUX_PACKAGES_FALLBACK_PRIVATE_KEY
+unset GPG_LINUX_PACKAGES_FALLBACK_PASSPHRASE
 
 ##############################################
 # Export all variables                       #
