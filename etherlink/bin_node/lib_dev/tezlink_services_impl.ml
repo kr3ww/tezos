@@ -105,9 +105,7 @@ let make (ctxt : Evm_ro_context.t) =
     let list_contracts chain block =
       let open Lwt_result_syntax in
       let `Main = chain in
-      let+ contracts_keys =
-        subkeys ~block Tezlink_durable_storage.Path.accounts_index
-      in
+      let+ contracts_keys = subkeys ~block Michelson_runtime_accounts_index in
       List.filter_map
         (fun k ->
           let open Option_syntax in
@@ -121,9 +119,7 @@ let make (ctxt : Evm_ro_context.t) =
          at the start of the chain. *)
       let block = `Level 0l in
       let chain = `Main in
-      let* contracts_keys =
-        subkeys ~block Tezlink_durable_storage.Path.accounts_index
-      in
+      let* contracts_keys = subkeys ~block Michelson_runtime_accounts_index in
       let contracts =
         List.filter_map Tezlink_durable_storage.contract_of_path contracts_keys
       in
