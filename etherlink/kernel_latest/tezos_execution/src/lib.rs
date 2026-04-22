@@ -56,7 +56,7 @@ use crate::account_storage::{TezosImplicitAccount, TezosOriginatedAccount};
 pub use crate::address::OriginationNonce;
 use crate::context::Context;
 use crate::gas::Cost;
-pub use crate::gas::TezlinkOperationGas;
+pub use crate::gas::{TezlinkOperationGas, COLLECT_RESULT_SENDER_DECODE_MILLIGAS};
 use crate::mir_ctx::{
     clear_temporary_big_maps, convert_big_map_diff, BlockCtx, Ctx, ExecCtx,
     HasContractAccount, HasHost, HasOperationGas, HasSourcePublicKey, OperationCtx,
