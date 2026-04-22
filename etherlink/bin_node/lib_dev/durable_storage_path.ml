@@ -444,7 +444,5 @@ end
 module Feature_flags = struct
   let root = BASE.make "/feature_flags"
 
-  let multichain = root ^ "/enable_multichain"
-
   let tezos_runtime = root ^ "/enable_tezos_runtime"
 end

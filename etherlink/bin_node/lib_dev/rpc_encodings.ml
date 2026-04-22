@@ -172,15 +172,6 @@ module type METHOD = sig
 end
 
 (* A simple equality check for two (module METHOD) values by comparing the method_ field. *)
-let equal_method (module M1 : METHOD) (module M2 : METHOD) =
-  M1.method_ = M2.method_
-
-let get_diff (list1 : (module METHOD) list) (list2 : (module METHOD) list) :
-    (module METHOD) list =
-  List.filter
-    (fun m1 -> not (List.exists (fun m2 -> equal_method m1 m2) list2))
-    list1
-
 let encoding_with_optional_extended_block_param encoding =
   Evm_node_lib_dev_encoding.Helpers.encoding_with_optional_last_param
     encoding
@@ -1548,43 +1539,12 @@ let evm_unsupported_methods : string list =
 
 let michelson_supported_methods = evm_supported_methods
 
-let multichain_sequencer_supported_methods : (module METHOD) list =
-  [
-    (module Generic_block_number);
-    (module Send_raw_transaction);
-    (module Send_raw_tezlink_operation);
-    (module Send_raw_transaction_sync);
-    (* Private RPCs *)
-    (module Produce_block);
-    (module Propose_next_block_timestamp);
-    (module Inject_transaction);
-    (module Wait_transaction_confirmation);
-    (module Inject_tezlink_operation);
-    (module Durable_state_value);
-    (module Durable_state_subkeys);
-    (module Replay_block);
-    (module Lock_block_production);
-    (module Unlock_block_production);
-  ]
-
 let michelson_unsupported_methods = evm_unsupported_methods
-
-let multichain_sequencer_unsupported_methods =
-  let diff_methods =
-    get_diff evm_supported_methods multichain_sequencer_supported_methods
-  in
-  let diff_method_names =
-    List.map (fun (module M : METHOD) -> M.method_) diff_methods
-  in
-  evm_unsupported_methods @ diff_method_names
 
 let map_method_name (type f)
     ~(rpc_server_family : f Rpc_types.rpc_server_family) ~restrict method_name =
   let supported_methods, unsupported_methods =
     match rpc_server_family with
-    | Rpc_types.Multichain_sequencer_rpc_server ->
-        ( multichain_sequencer_supported_methods,
-          multichain_sequencer_unsupported_methods )
     | Rpc_types.Single_chain_node_rpc_server EVM ->
         (evm_supported_methods, evm_unsupported_methods)
     | Rpc_types.Single_chain_node_rpc_server Michelson ->

@@ -1367,27 +1367,6 @@ let kernel_from_args network kernel =
       | Testnet -> None
       | Shadownet -> Some (In_memory Evm_node_supported_installers.shadownet)))
 
-let add_tezlink_to_node_configuration tezlink_chain_id configuration =
-  let open Configuration in
-  let experimental_features =
-    {
-      configuration.experimental_features with
-      l2_chains =
-        Option.either
-          configuration.experimental_features.l2_chains
-          (Some
-             [
-               {
-                 chain_id = Chain_id Z.(of_int tezlink_chain_id);
-                 chain_family = Ex_chain_family Michelson;
-               };
-             ]);
-      spawn_rpc =
-        Option.either configuration.experimental_features.spawn_rpc (Some 12345);
-    }
-  in
-  {configuration with experimental_features}
-
 let start_sequencer ~wallet_ctxt ~data_dir ?sequencer_keys ?rpc_addr ?rpc_port
     ?rpc_batch_limit ?cors_origins ?cors_headers ?enable_websocket
     ?tx_queue_max_lifespan ?tx_queue_max_size ?tx_queue_tx_per_addr_limit
@@ -1442,16 +1421,7 @@ let start_sequencer ~wallet_ctxt ~data_dir ?sequencer_keys ?rpc_addr ?rpc_port
     | None ->
         (* We are running in sequencer mode (not in sandbox mode), we need to disable native execution *)
         sequencer_disable_native_execution configuration
-    | Some Evm_node_lib_dev.Sequencer.{tezlink = Some {chain_id; _}; _} ->
-        (* We are running a tezlink sandbox, we need to activate tezlink node *)
-        let configuration =
-          add_tezlink_to_node_configuration chain_id configuration
-        in
-        (* We need to save the configuration to the data_dir, as we spawn a rpc
-           server based on the data_dir *)
-        let*! _ = Configuration.save ~force:true configuration config_file in
-        Lwt.return configuration
-    | _ -> Lwt.return configuration
+    | Some _ -> Lwt.return configuration
   in
   let* () = websocket_checks configuration in
   let*! () = set_gc_parameters configuration in
@@ -2636,102 +2606,6 @@ let evm_version_arg =
          | "osaka" -> return Evm_node_lib_dev.Kernel_config.Osaka
          | _ -> failwith "Parsing error for evm-version")
 
-let make_l2_kernel_config_command =
-  let open Tezos_clic in
-  let open Lwt_result_syntax in
-  let open Evm_node_lib_dev_encoding.L2_types in
-  command
-    ~group:Groups.kernel
-    ~desc:
-      "Produce a file containing the part of the kernel configuration \
-       instructions related to a particular L2 chain."
-    (args14
-       kernel_compat_arg
-       (config_key_arg ~name:"minimum_base_fee_per_gas" ~placeholder:"111...")
-       (config_key_arg ~name:"da_fee_per_byte" ~placeholder:"111...")
-       (config_key_arg ~name:"sequencer_pool_address" ~placeholder:"0x...")
-       (config_key_arg
-          ~name:"maximum_gas_per_transaction"
-          ~placeholder:"30000...")
-       eth_bootstrap_balance_arg
-       eth_bootstrap_account_arg
-       tez_bootstrap_balance_arg
-       tez_bootstrap_account_arg
-       tez_bootstrap_contract_arg
-       set_account_code
-       (config_key_arg
-          ~name:"world_state_path"
-          ~placeholder:"/evm/world_state/<chain_id>")
-       (Tezos_clic.arg
-          ~long:"l2-chain-id"
-          ~doc:"L2 chain id."
-          ~placeholder:"1"
-          (Tezos_clic.parameter (fun _ s -> return @@ Chain_id.of_string_exn s)))
-       (Tezos_clic.default_arg
-          ~long:"l2-chain-family"
-          ~doc:"Configure the family (either EVM or Michelson) of the L2 chain."
-          ~default:"EVM"
-          ~placeholder:"EVM"
-          (Tezos_clic.parameter (fun _ s ->
-               return @@ Chain_family.of_string_exn s))))
-    (prefixes ["make"; "l2"; "kernel"; "installer"; "config"]
-    @@ param
-         ~name:"kernel config file"
-         ~desc:"File path where the config will be written to."
-         Params.string
-    @@ stop)
-    (fun ( kernel_compat,
-           minimum_base_fee_per_gas,
-           da_fee_per_byte,
-           sequencer_pool_address,
-           maximum_gas_per_transaction,
-           eth_bootstrap_balance,
-           eth_bootstrap_accounts,
-           tez_bootstrap_balance,
-           tez_bootstrap_accounts,
-           tez_bootstrap_contracts,
-           set_account_code,
-           world_state_path,
-           l2_chain_id,
-           Ex_chain_family l2_chain_family )
-         output
-         ()
-       ->
-      let* l2_chain_id =
-        match l2_chain_id with
-        | None ->
-            failwith
-              "Chain_id is mandatory when trying to setup an l2 chain, use \
-               --l2-chain-id to set it."
-        | Some l2_chain_id -> return (Chain_id.to_string l2_chain_id)
-      in
-      Evm_node_lib_dev.Kernel_config.make_l2
-        ?kernel_compat
-        ~eth_bootstrap_balance
-        ~tez_bootstrap_balance
-        ?eth_bootstrap_accounts
-        ?tez_bootstrap_accounts
-        ?tez_bootstrap_contracts
-        ?minimum_base_fee_per_gas
-        ?da_fee_per_byte
-        ?sequencer_pool_address
-        ?maximum_gas_per_transaction
-        ?set_account_code
-        ?world_state_path
-        ~l2_chain_id
-        ~l2_chain_family
-        ~output
-        ())
-
-let l2_chain_ids_arg =
-  let open Evm_node_lib_dev_encoding in
-  Tezos_clic.multiple_arg
-    ~long:"l2-chain-id"
-    ~doc:"Specify one of the chain ids in the kernel, can be used several times"
-    ~placeholder:"1"
-  @@ Tezos_clic.parameter (fun _ chain_id ->
-         Lwt.return_ok @@ L2_types.Chain_id.of_string_exn chain_id)
-
 let make_kernel_config_command =
   let open Tezos_clic in
   command
@@ -2773,14 +2647,12 @@ let make_kernel_config_command =
           (config_key_flag ~name:"enable_fa_bridge")
           (config_key_flag ~name:"enable_revm")
           (config_key_arg ~name:"dal_slots" ~placeholder:"0,1,4,6,..."))
-       (args17
+       (args15
           (config_key_arg
              ~name:"dal_publishers_whitelist"
              ~placeholder:"tz1...,tz2...,...")
           (config_key_flag ~name:"enable_dal")
           (config_key_flag ~name:"disable_legacy_dal_signals")
-          (config_key_flag ~name:"enable_multichain")
-          l2_chain_ids_arg
           (config_key_arg
              ~name:"max_delayed_inbox_blueprint_length"
              ~placeholder:"1000")
@@ -2830,8 +2702,6 @@ let make_kernel_config_command =
            ( dal_publishers_whitelist,
              enable_dal,
              disable_legacy_dal_signals,
-             enable_multichain,
-             l2_chain_ids,
              max_delayed_inbox_blueprint_length,
              enable_fast_withdrawal,
              enable_fast_fa_withdrawal,
@@ -2850,7 +2720,6 @@ let make_kernel_config_command =
       Evm_node_lib_dev.Kernel_config.make
         ?kernel_compat
         ~eth_bootstrap_balance
-        ?l2_chain_ids
         ?kernel_root_hash
         ?chain_id
         ?michelson_runtime_chain_id
@@ -2879,7 +2748,6 @@ let make_kernel_config_command =
         ?dal_slots
         ?dal_publishers_whitelist
         ?disable_legacy_dal_signals
-        ?enable_multichain
         ?enable_michelson_gas_refund
         ?set_account_code
         ?max_delayed_inbox_blueprint_length
@@ -2938,17 +2806,6 @@ let sandbox_config_args =
     (Client_config.password_filename_arg ())
     disable_da_fees_arg
     kernel_verbosity_arg
-
-let tezlink_fund_arg =
-  let long = "fund" in
-  let doc =
-    Format.sprintf
-      "The address of an account to provide with funds in Tezlink sandbox (can \
-       be repeated to fund multiple accounts)"
-  in
-  Tezos_clic.multiple_arg ~long ~doc ~placeholder:"edp..." Params.tez_account
-
-let tezlink_sandbox_command_args = Tezos_clic.args1 tezlink_fund_arg
 
 let etherlink_sandbox_config_args =
   Tezos_clic.args5
@@ -3149,132 +3006,6 @@ let sandbox_command =
             disable_da_fees;
             kernel_verbosity;
             with_runtimes = Option.value ~default:[] with_runtimes;
-            tezlink = None;
-          }
-      in
-      let config_file =
-        Configuration.config_filename ~data_dir ?config_file ()
-      in
-      start_sequencer
-        ~data_dir
-        ~wallet_ctxt
-        ~sequencer_keys
-        ?rpc_addr
-        ?rpc_port
-        ?rpc_batch_limit
-        ?cors_origins
-        ?cors_headers
-        ?enable_websocket
-        ?tx_queue_max_lifespan
-        ?tx_queue_max_size
-        ?tx_queue_tx_per_addr_limit
-        ~keep_alive
-        ?rpc_timeout
-        ~rollup_node_endpoint
-        ~verbose
-        ?profiling
-        ?preimages
-        ?preimages_endpoint
-        ?native_execution_policy
-        ?time_between_blocks
-        ?max_number_of_chunks
-        ?private_rpc_port
-        ~max_blueprints_lag:100_000_000
-        ~max_blueprints_ahead:100_000_000
-        ~max_blueprints_catchup:100_000_000
-        ~catchup_cooldown:100_000_000
-        ?log_filter_max_nb_blocks
-        ?log_filter_max_nb_logs
-        ?log_filter_chunk_size
-        ?genesis_timestamp
-        ?restricted_rpcs
-        ?kernel
-        ~sandbox_config
-        ~finalized_view
-        config_file)
-
-let tezlink_sandbox_chain_id = 12
-
-let tezlink_sandbox_command =
-  let open Tezos_clic in
-  command
-    ~group:Groups.run
-    ~desc:
-      "Start the EVM node in tezlink sandbox mode. The sandbox mode is a \
-       sequencer-like mode that produces blocks with a fake key and no rollup \
-       node connection."
-    (merge_options
-       common_config_args
-       (merge_options sandbox_config_args tezlink_sandbox_command_args))
-    (prefixes ["run"; "tezlink"; "sandbox"] stop)
-    (fun ( ( data_dir,
-             config_file,
-             rpc_addr,
-             rpc_port,
-             rpc_batch_limit,
-             cors_origins,
-             cors_headers,
-             enable_websocket,
-             log_filter_max_nb_blocks,
-             log_filter_max_nb_logs,
-             log_filter_chunk_size,
-             keep_alive,
-             rpc_timeout,
-             rollup_node_endpoint,
-             _tx_pool_addr_limit,
-             tx_queue_max_lifespan,
-             tx_queue_max_size,
-             tx_queue_tx_per_addr_limit,
-             verbose,
-             restricted_rpcs,
-             blacklisted_rpcs,
-             whitelisted_rpcs,
-             finalized_view,
-             profiling ),
-           ( ( preimages,
-               preimages_endpoint,
-               native_execution_policy,
-               time_between_blocks,
-               max_number_of_chunks,
-               private_rpc_port,
-               sequencer_keys_str,
-               genesis_timestamp,
-               kernel,
-               wallet_dir,
-               password_filename,
-               disable_da_fees,
-               kernel_verbosity ),
-             tezlink_funded_addresses ) )
-         ()
-       ->
-      let open Lwt_result_syntax in
-      let* restricted_rpcs =
-        pick_restricted_rpcs restricted_rpcs whitelisted_rpcs blacklisted_rpcs
-      in
-      let rollup_node_endpoint =
-        Option.value ~default:Uri.empty rollup_node_endpoint
-      in
-      let wallet_ctxt = register_wallet ?password_filename ~wallet_dir () in
-      let* sequencer_keys =
-        get_keys_or_generate_one wallet_ctxt sequencer_keys_str
-      in
-      let sandbox_config =
-        Evm_node_lib_dev.Sequencer.
-          {
-            init_from_snapshot = None;
-            network = None;
-            funded_addresses = [];
-            parent_chain = None;
-            disable_da_fees;
-            kernel_verbosity;
-            with_runtimes = [];
-            tezlink =
-              Some
-                {
-                  chain_id = tezlink_sandbox_chain_id;
-                  funded_addresses =
-                    Option.value ~default:[] tezlink_funded_addresses;
-                };
           }
       in
       let config_file =
@@ -4029,7 +3760,6 @@ let in_development_commands = []
 let commands =
   [
     sandbox_command;
-    tezlink_sandbox_command;
     sequencer_command;
     observer_command;
     rpc_command;
@@ -4055,7 +3785,6 @@ let commands =
     check_config_command;
     describe_config_command;
     make_kernel_config_command;
-    make_l2_kernel_config_command;
     preemptive_kernel_download_command;
     dump_to_rlp_command;
     patch_state_command;

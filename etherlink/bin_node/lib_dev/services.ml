@@ -2343,16 +2343,13 @@ let directory (type f) ~(rpc_server_family : f Rpc_types.rpc_server_family)
   let db_liveness_check () =
     let open Lwt_result_syntax in
     match rpc_server_family with
-    | Rpc_types.Multichain_sequencer_rpc_server -> return_unit
-    | Rpc_types.Single_chain_node_rpc_server f -> (
-        match f with
-        | EVM ->
-            let* _ = Evm_ro_context.current_block_number ro_ctxt in
-            return_unit
-        | Michelson ->
-            let (module Tezlink) = Tezlink_services_impl.make ro_ctxt in
-            let* _ = Tezlink.current_level `Main (`Head 0l) ~offset:0l in
-            return_unit)
+    | Rpc_types.Single_chain_node_rpc_server EVM ->
+        let* _ = Evm_ro_context.current_block_number ro_ctxt in
+        return_unit
+    | Rpc_types.Single_chain_node_rpc_server Michelson ->
+        let (module Tezlink) = Tezlink_services_impl.make ro_ctxt in
+        let* _ = Tezlink.current_level `Main (`Head 0l) ~offset:0l in
+        return_unit
   in
 
   dir |> version |> configuration config |> evm_mode config mode

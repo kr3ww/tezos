@@ -6,11 +6,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type tezlink_sandbox = {
-  chain_id : int;
-  funded_addresses : Signature.V2.public_key list;
-}
-
 type sandbox_config = {
   init_from_snapshot : string option;
   network : Configuration.supported_network option;
@@ -19,7 +14,6 @@ type sandbox_config = {
   disable_da_fees : bool;
   kernel_verbosity : Events.kernel_log_level option;
   with_runtimes : Tezosx.runtime list;
-  tezlink : tezlink_sandbox option;
 }
 
 let install_finalizer_seq server_public_finalizer server_private_finalizer
@@ -84,14 +78,13 @@ let validate_and_add_tx (tx : Broadcast.common_transaction) :
   | Evm raw -> validate_and_add_etherlink_tx raw
   | Michelson raw -> validate_and_add_tezlink_operation raw
 
-let loop_sequencer multichain ?sandbox_config ~rpc_timeout
-    ~instant_confirmations time_between_blocks =
+let loop_sequencer ?sandbox_config ~rpc_timeout ~instant_confirmations
+    time_between_blocks =
   let open Lwt_result_syntax in
   match sandbox_config with
   | Some {parent_chain = Some evm_node_endpoint; _} ->
       let*! head = Evm_context.head_info () in
       Blueprints_follower.start
-        ~multichain
         ~time_between_blocks
         ~evm_node_endpoint
         ~rpc_timeout
@@ -166,39 +159,6 @@ let loop_sequencer multichain ?sandbox_config ~rpc_timeout
             | `No_block -> loop last_produced_block
           in
           loop Misc.(now ()))
-
-let activate_tezlink ~storage_version chain_id =
-  let open Lwt_result_syntax in
-  let* () =
-    Evm_context.patch_state
-      ~key:Durable_storage_path.Feature_flags.multichain
-      ~value:""
-      ()
-  in
-  let* () =
-    Evm_context.patch_state
-      ~key:"/evm/chain_id"
-      ~value:
-        Ethereum_types.(
-          encode_u256_le (Qty Z.(of_int chain_id)) |> String.of_bytes)
-      ()
-  in
-  let* () =
-    Evm_context.patch_state
-      ~key:
-        (Durable_storage_path.Chain_configuration.chain_family
-           ~storage_version
-           (L2_types.Chain_id.of_string_exn (string_of_int chain_id)))
-      ~value:"Michelson"
-      ()
-  in
-  let* () =
-    Evm_context.patch_state
-      ~key:(Format.sprintf "%s/next_id" Tezlink_durable_storage.Path.big_map)
-      ~value:(Data_encoding.Binary.to_string_exn Data_encoding.z @@ Z.of_int 4)
-      ()
-  in
-  return_unit
 
 let main ~cctxt ?(genesis_timestamp = Misc.now ())
     ~(configuration : Configuration.t) ?kernel ?sandbox_config () =
@@ -282,14 +242,8 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
   let* () =
     match sandbox_config with
     | Some
-        {
-          funded_addresses;
-          disable_da_fees;
-          kernel_verbosity;
-          with_runtimes;
-          tezlink;
-          _;
-        } ->
+        {funded_addresses; disable_da_fees; kernel_verbosity; with_runtimes; _}
+      ->
         let new_balance =
           Ethereum_types.quantity_of_z Z.(of_int 10_000 * pow (of_int 10) 18)
         in
@@ -346,61 +300,6 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
               Ethereum_types.(encode_u256_le (Qty Z.zero) |> String.of_bytes)
             ()
         in
-        let* () =
-          Option.iter_es
-            (fun (tezlink : tezlink_sandbox) ->
-              let* () =
-                activate_tezlink
-                  ~storage_version:head.storage_version
-                  tezlink.chain_id
-              in
-              let bootstrap_balances =
-                Data_encoding.Binary.to_string_exn
-                  Tezos_types.Tez.encoding
-                  Tezos_types.Tez.(mul_exn one 3_800_000)
-              in
-              let* () =
-                List.iter_es
-                  (fun pk ->
-                    let contract =
-                      Tezos_types.Contract.of_implicit
-                        (Signature.V2.Public_key.hash pk)
-                    in
-                    (* Patch the balance of bootstrap accounts *)
-                    let* () =
-                      Evm_context.patch_state
-                        ~key:(Tezlink_durable_storage.Path.balance contract)
-                        ~value:bootstrap_balances
-                        ()
-                    in
-                    let manager =
-                      Data_encoding.Binary.to_string_exn
-                        Tezos_types.Manager.encoding
-                        (Tezos_types.Manager.Public_key pk)
-                    in
-                    (* Patch the manager field of bootstrap accounts to make operations *)
-                    let* () =
-                      Evm_context.patch_state
-                        ~key:(Tezlink_durable_storage.Path.manager contract)
-                        ~value:manager
-                        ()
-                    in
-                    (* Patch the counter field of bootstrap accounts to make operations *)
-                    let* () =
-                      Evm_context.patch_state
-                        ~key:(Tezlink_durable_storage.Path.counter contract)
-                        ~value:
-                          (Data_encoding.Binary.to_string_exn
-                             Data_encoding.n
-                             Z.zero)
-                        ()
-                    in
-                    return ())
-                  tezlink.funded_addresses
-              in
-              return ())
-            tezlink
-        in
         return_unit
     | None -> return_unit
   in
@@ -451,12 +350,8 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       ~unlock_block_production:Block_producer.unlock_block_production
       ()
   in
-  let* enable_multichain = Evm_ro_context.read_enable_multichain_flag ro_ctxt in
   let* l2_chain_id, _chain_family =
-    Evm_ro_context.single_chain_id_and_family
-      ro_ctxt
-      ~config:configuration
-      ~enable_multichain
+    Evm_ro_context.single_chain_id_and_family ~config:configuration
   in
   Metrics.init
     ~mode:"sequencer"
@@ -517,9 +412,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
       ~evm_services:
         Evm_ro_context.(
           evm_services_methods ro_ctxt sequencer_config.time_between_blocks)
-      ~rpc_server_family:
-        (if enable_multichain then Rpc_types.Multichain_sequencer_rpc_server
-         else Rpc_types.Single_chain_node_rpc_server chain_family)
+      ~rpc_server_family:(Rpc_types.Single_chain_node_rpc_server chain_family)
       ~tick
       configuration
       ro_ctxt
@@ -527,9 +420,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
   let* finalizer_private_server =
     Rpc_server.start_private_server
       ~mode:Sequencer
-      ~rpc_server_family:
-        (if enable_multichain then Rpc_types.Multichain_sequencer_rpc_server
-         else Rpc_types.Single_chain_node_rpc_server chain_family)
+      ~rpc_server_family:(Rpc_types.Single_chain_node_rpc_server chain_family)
       ~block_production:`Single_node
       ~tick
       configuration
@@ -568,7 +459,6 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
         ~evm_node_endpoint:block_producer_endpoint
         ~tick_interval:(float_of_int configuration.tx_queue.max_lifespan_s)) ;
   loop_sequencer
-    enable_multichain
     ~rpc_timeout:configuration.rpc_timeout
     ~instant_confirmations:
       configuration.experimental_features.preconfirmation_stream_enabled

@@ -37,9 +37,6 @@ let read_chain_family ctxt chain_id =
   with_latest_state ctxt (fun state ->
       Durable_storage.read (Chain_config_family chain_id) state)
 
-let read_enable_multichain_flag ctxt =
-  with_latest_state ctxt (Durable_storage.exists Multichain_flag)
-
 let chain_id ctxt = with_latest_state ctxt (Durable_storage.read Chain_id)
 
 let michelson_runtime_chain_id ctxt =
@@ -125,29 +122,12 @@ let block_param_to_block_number ctxt ~chain_family:_ ?hash_column
       | Some (finalized, _) -> return finalized
       | None -> failwith "The EVM node is not aware of any finalized block")
 
-let single_chain_id_and_family ctxt ~(config : Configuration.t)
-    ~enable_multichain =
+let single_chain_id_and_family ~(config : Configuration.t) =
   let open Lwt_result_syntax in
-  match (config.experimental_features.l2_chains, enable_multichain) with
-  | None, false -> return (None, L2_types.Ex_chain_family EVM)
-  | None, true -> tzfail Node_error.Singlechain_node_multichain_kernel
-  | Some [l2_chain], false ->
-      let*! () = Events.multichain_node_singlechain_kernel () in
-      return (Some l2_chain.chain_id, L2_types.Ex_chain_family EVM)
-  | Some [l2_chain], true ->
-      let chain_id = l2_chain.chain_id in
-      let* chain_family = read_chain_family ctxt chain_id in
-      if l2_chain.chain_family = chain_family then
-        return (Some chain_id, chain_family)
-      else
-        tzfail
-          (Node_error.Mismatched_chain_family
-             {
-               chain_id;
-               node_family = l2_chain.chain_family;
-               kernel_family = chain_family;
-             })
-  | _ -> tzfail Node_error.Unexpected_multichain
+  match config.experimental_features.l2_chains with
+  | None -> return (None, L2_types.Ex_chain_family EVM)
+  | Some [l2_chain] -> return (Some l2_chain.chain_id, l2_chain.chain_family)
+  | Some _ -> tzfail Node_error.Multiple_l2_chains_unsupported
 
 (* Block storage operations (store-backed) *)
 

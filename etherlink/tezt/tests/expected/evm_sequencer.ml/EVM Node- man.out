@@ -134,93 +134,6 @@ Run commands:
     -r --with-runtime <RUNTIME>: Enable a Tezos X experimental runtime alongside the default
       Ethereum runtime of Etherlink
   
-  run tezlink sandbox [--data-dir <data-dir>] [--config-file <path>] [--rpc-addr <ADDR>]
-      [--rpc-port <PORT>] [--rpc-batch-limit <PORT>] [--cors-origins <ALLOWED_ORIGINS>]
-      [--cors-headers <ALLOWED_HEADERS>] [--ws [BOOL?]] [--max-number-blocks <100>]
-      [--max-number-logs <1000>] [--chunk-size <10>] [-K --keep-alive] [--rpc-timeout <sec>]
-      [--rollup-node-endpoint <url>] [--tx-pool-addr-limit <4_000>]
-      [--tx-pool-timeout-limit <4>] [--tx-pool-max-txs <1_000>]
-      [--tx-pool-tx-per-addr-limit <16>] [-v --verbose] [--restricted-rpcs <regexp>]
-      [--blacklisted-rpcs <blacklist>] [--whitelisted-rpcs <whitelist>] [--finalized-view]
-      [--profiling [BOOL]] [--preimages-dir <_evm_installer_preimages>]
-      [--preimages-endpoint <url>] [-n --native-execution-policy <policy>]
-      [--time-between-blocks <10.>] [--max-number-of-chunks <10.>] [--private-rpc-port <PORT>]
-      [--sequencer-key <edsk...>] [--genesis-timestamp <[TIMESTAMP]>]
-      [--kernel <evm_kernel.wasm>] [-d --wallet-dir <path>]
-      [-f --password-filename <filename>] [--disable-da-fees] [--kernel-verbosity <info>]
-      [--fund <edp...>]
-    Start the EVM node in tezlink sandbox mode. The sandbox mode is a sequencer-like mode that
-    produces blocks with a fake key and no rollup node connection.
-    --data-dir <data-dir>: The path to the EVM node data directory. Default is
-      $HOME/.octez-evm-node.
-      If set, defaults to the value of the environment variable `$EVM_NODE_DATA_DIR`.
-    --config-file <path>: Path to a configuration file. Defaults to `config.json` inside the
-      data directory of the node.
-      If set, defaults to the value of the environment variable `$EVM_NODE_CONFIG_FILE`.
-    --rpc-addr <ADDR>: The EVM node server rpc address.
-    --rpc-port <PORT>: The EVM node server rpc port.
-    --rpc-batch-limit <PORT>: A limit on the number of requests allowed in a single batch. Can
-      either be `unlimited` or a positive integer.
-    --cors-origins <ALLOWED_ORIGINS>: List of accepted cors origins.
-    --cors-headers <ALLOWED_HEADERS>: List of accepted cors headers.
-    --ws [BOOL?]: Enable websockets server when present or set to true.
-      Defaults to ``true` when the switch is present, and is `false` otherwise`.
-    --max-number-blocks <100>: Maximum number of blocks kept in the log.
-    --max-number-logs <1000>: Maximum number of logs kept.
-    --chunk-size <10>: Blocks to be filtered are split in chunks, which will be filtered in
-      sequence. Within each chunk, the block filtering is done concurrently. DEPRECATED: this
-      argument does not have any effect anymore. Use `--maximum-number-logs` and
-      `--maximum-number-blocks` to bound the computations performed by the `eth_getLogs` RPC
-      request.
-    -K --keep-alive: Keep the EVM node process alive even if the connection is lost with the
-      rollup node.
-    --rpc-timeout <sec>: Timeout in seconds for RPCs made by the EVM node.
-    --rollup-node-endpoint <url>: The address of a rollup node.
-    --tx-pool-addr-limit <4_000>: DEPRECATED and not used anymore : Use `tx-pool-max-txs`
-      instead. Maximum allowed addresses inside the transaction pool.
-    --tx-pool-timeout-limit <4>: Transaction timeout limit inside the transaction pool (in
-      seconds).
-    --tx-pool-max-txs <1_000>: Maximum allowed transactions inside the transaction pool.
-    --tx-pool-tx-per-addr-limit <16>: Maximum allowed transactions per user address inside the
-      transaction pool.
-    -v --verbose: Sets logging level to debug. Beware, it is highly verbose.
-    --restricted-rpcs <regexp>: Disable methods that matches the given Perl-like regular
-      expression. Cannot be used with --whitelisted-rpcs or --blacklisted-rpcs.
-    --blacklisted-rpcs <blacklist>: Disable the RPC methods which are part of the provided
-      list. Cannot be used with --restricted-rpcs or --whitelisted-rpcs.
-    --whitelisted-rpcs <whitelist>: Disable the RPC methods which are not part of the provided
-      list. Cannot be used with --restricted-rpcs or --blacklisted-rpcs.
-    --finalized-view: If the flag is set, the node will use the latest final state of the
-      rollup, not its current HEAD, for any read-only operation.
-    --profiling [BOOL]: Enable or disable profiling with opentelemetry
-      Defaults to `true`.
-    --preimages-dir <_evm_installer_preimages>: Path to the preimages directory.
-    --preimages-endpoint <url>: The address of a service which provides pre-images for the
-      rollup. Missing pre-images will be downloaded remotely if they are not already present
-      on disk.
-    -n --native-execution-policy <policy>: Policy regarding the use of native execution for
-      supported kernels. Can be `never`, `rpcs_only` or `always`.
-    --time-between-blocks <10.>: Interval (in seconds) at which the sequencer creates an empty
-      block by default. If set to `none`, blocks are produced on demand only (see private
-      method produceBlock).
-    --max-number-of-chunks <10.>: Maximum number of chunks per blueprint.
-    --private-rpc-port <PORT>: The EVM node private server rpc port.
-    --sequencer-key <edsk...>: Key to sign the blueprints.
-    --genesis-timestamp <[TIMESTAMP]>: Timestamp used for the genesis block, uses
-      machine's clock if not provided.
-    --kernel <evm_kernel.wasm>: Path to the EVM kernel used to launch the PVM, it will be
-      loaded from storage afterward.
-    -d --wallet-dir <path>: The directory where the Tezos client stores all its wallet
-      data.
-      Defaults to the value of the environment variable `$TEZOS_CLIENT_DIR` if it exists, or
-      `$HOME/.tezos-client` otherwise.
-    -f --password-filename <filename>: path to the password filename
-    --disable-da-fees: Disable DA fees for this replay.
-    --kernel-verbosity <info>: Sets kernel's logging verbosity, either `fatal`, `error`,
-      `info`, `debug`.
-    --fund <edp...>: The address of an account to provide with funds in Tezlink sandbox (can
-      be repeated to fund multiple accounts)
-  
   run sequencer [--data-dir <data-dir>] [--config-file <path>] [--rpc-addr <ADDR>]
       [--rpc-port <PORT>] [--rpc-batch-limit <PORT>] [--cors-origins <ALLOWED_ORIGINS>]
       [--cors-headers <ALLOWED_HEADERS>] [--ws [BOOL?]] [--max-number-blocks <100>]
@@ -834,12 +747,11 @@ Kernel commands:
       [--eth-bootstrap-balance <9999000000000000000000>] [--eth-bootstrap-account <0x...>]
       [--enable-fa-bridge] [--enable-revm] [--dal-slots <0,1,4,6,...>]
       [--dal-publishers-whitelist <tz1...,tz2...,...>] [--enable-dal]
-      [--disable-legacy-dal-signals] [--enable-multichain] [--l2-chain-id <1>]
-      [--max-delayed-inbox-blueprint-length <1000>] [--enable-fast-withdrawal]
-      [--enable-fast-fa-withdrawal] [--evm-version <cancun|shanghai|prague|osaka>]
-      [--set-code <0x...,0x....>] [-r --with-runtime <RUNTIME>]
-      [--tez-bootstrap-balance <3800000>] [--tez-bootstrap-account <edp...>]
-      [--tez-bootstrap-contract <KT1...,0x...,0x....>]
+      [--disable-legacy-dal-signals] [--max-delayed-inbox-blueprint-length <1000>]
+      [--enable-fast-withdrawal] [--enable-fast-fa-withdrawal]
+      [--evm-version <cancun|shanghai|prague|osaka>] [--set-code <0x...,0x....>]
+      [-r --with-runtime <RUNTIME>] [--tez-bootstrap-balance <3800000>]
+      [--tez-bootstrap-account <edp...>] [--tez-bootstrap-contract <KT1...,0x...,0x....>]
       [--michelson-runtime-chain-id <NetXH12DFfBVHi4>]
       [--michelson-to-evm-gas-multiplier <10>] [--enable-michelson-gas-refund]
     Create a configuration for the kernel installer.
@@ -886,8 +798,6 @@ Kernel commands:
     --enable-dal: Enable flag enable_dal in the installer config.
     --disable-legacy-dal-signals: Enable flag disable_legacy_dal_signals in the installer
       config.
-    --enable-multichain: Enable flag enable_multichain in the installer config.
-    --l2-chain-id <1>: Specify one of the chain ids in the kernel, can be used several times
     --max-delayed-inbox-blueprint-length <1000>: Value for max_delayed_inbox_blueprint_length
       in the installer config.
     --enable-fast-withdrawal: Enable flag enable_fast_withdrawal in the installer config.
@@ -911,48 +821,6 @@ Kernel commands:
       installer config.
     --enable-michelson-gas-refund: Enable flag enable_michelson_gas_refund in the installer
       config.
-  
-  make l2 kernel installer config <kernel config file> [--kernel-compat <bifrost|calypso|...>]
-      [--minimum-base-fee-per-gas <111...>] [--da-fee-per-byte <111...>]
-      [--sequencer-pool-address <0x...>] [--maximum-gas-per-transaction <30000...>]
-      [--eth-bootstrap-balance <9999000000000000000000>] [--eth-bootstrap-account <0x...>]
-      [--tez-bootstrap-balance <3800000>] [--tez-bootstrap-account <edp...>]
-      [--tez-bootstrap-contract <KT1...,0x...,0x....>] [--set-code <0x...,0x....>]
-      [--world-state-path </evm/world_state/<chain_id>>] [--l2-chain-id <1>]
-      [--l2-chain-family <EVM>]
-    Produce a file containing the part of the kernel configuration instructions related to a
-    particular L2 chain.
-    <kernel config file>: File path where the config will be written to.
-    --kernel-compat <bifrost|calypso|...>: Generate a configuration compatible with the
-      specified kernel version. Supported values: mainnet-beta, mainnet-gamma, bifrost,
-      calypso, calypso2, dionysus, dionysus-r1, ebisu, farfadet, farfadet-r1, farfadet-r2,
-      latest.
-    --minimum-base-fee-per-gas <111...>: Value for minimum_base_fee_per_gas in the installer
-      config.
-    --da-fee-per-byte <111...>: Value for da_fee_per_byte in the installer config.
-    --sequencer-pool-address <0x...>: Value for sequencer_pool_address in the installer
-      config.
-    --maximum-gas-per-transaction <30000...>: Value for maximum_gas_per_transaction in the
-      installer config.
-    --eth-bootstrap-balance <9999000000000000000000>: Balance (in Wei) of the etherlink
-      bootstrap accounts
-      Defaults to `9999000000000000000000`.
-    --eth-bootstrap-account <0x...>: Add an etherlink bootstrap account in the installer
-      config.
-    --tez-bootstrap-balance <3800000>: Balance (in tez) of the tezlink bootstrap
-      accounts
-      Defaults to `3800000`.
-    --tez-bootstrap-account <edp...>: Add a tezlink bootstrap account in the installer config.
-    --tez-bootstrap-contract <KT1...,0x...,0x....>: Add a tezlink bootstrap contract in the
-      installer config passing the address to be used, the script and initial storage comma
-      separated.
-    --set-code <0x...,0x....>: Add code to an account in the installer config.
-    --world-state-path </evm/world_state/<chain_id>>: Value for world_state_path in the
-      installer config.
-    --l2-chain-id <1>: L2 chain id.
-    --l2-chain-family <EVM>: Configure the family (either EVM or Michelson) of the L2
-      chain.
-      Defaults to `EVM`.
   
   download kernel <kernel-id> [--data-dir <data-dir>] [--config-file <path>]
       [--preimages-dir <_evm_installer_preimages>] [--preimages-endpoint <url>] [--retry <1>]

@@ -46,7 +46,7 @@ type inclusion_handler =
     every dropped transaction fetched from a remote EVM. *)
 type dropped_handler = Ethereum_types.hash -> string -> unit tzresult Lwt.t
 
-(** [start ~multichain ~time_between_blocks ~evm_node_endpoint ~rpc_timeout
+(** [start ~time_between_blocks ~evm_node_endpoint ~rpc_timeout
     ~get_next_blueprint_number on_new_blueprint on_finalized_levels on_next_block_info
     on_inclusion on_dropped]
     is a never-returning function that continuously streams blueprints from
@@ -63,10 +63,8 @@ type dropped_handler = Ethereum_types.hash -> string -> unit tzresult Lwt.t
 
     [next_blueprint_number] is the height of the current local head, while
     [time_between_blocks] is used to detect when a connection to
-    [evm_node_endpoint] is stalling.
-    [multichain] is used to know where to retrieve the block number. *)
+    [evm_node_endpoint] is stalling. *)
 val start :
-  multichain:bool ->
   time_between_blocks:Configuration.time_between_blocks ->
   evm_node_endpoint:Uri.t ->
   rpc_timeout:float ->

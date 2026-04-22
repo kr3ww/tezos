@@ -61,7 +61,7 @@ type time_between_blocks =
       (** Interval at which the sequencer creates an empty block by
           default. *)
 
-(** Configuration shared by Sequencer, Sandbox, and Tezlink_sandbox modes. *)
+(** Configuration shared by Sequencer and Sandbox modes. *)
 type sequencer_config = {
   time_between_blocks : time_between_blocks option;
       (** See {!time_between_blocks}, if the value is not
@@ -99,11 +99,6 @@ type mode =
       network : string option;
       funded_addresses : string list;
       sequencer_keys : string list;
-    }
-  | Tezlink_sandbox of {
-      sequencer_config : sequencer_config;
-      funded_addresses : string list;
-      verbose : bool;
     }
   | Rpc of mode
 
@@ -167,7 +162,6 @@ val make_setup :
     consuming function can apply its own defaults. *)
 type kernel_setup = {
   kernel : Kernel.t;
-  l2_chain_ids : int list option;
   max_delayed_inbox_blueprint_length : int option;
   kernel_compat : string option;
   remove_whitelist : bool option;
@@ -217,7 +211,6 @@ type kernel_setup = {
     [None] and can be overridden via optional arguments. *)
 val make_kernel_setup :
   ?kernel:Kernel.t ->
-  ?l2_chain_ids:int list ->
   ?max_delayed_inbox_blueprint_length:int ->
   ?kernel_compat:string ->
   ?remove_whitelist:bool ->
@@ -790,28 +783,6 @@ val snapshot_info :
   desync:bool -> snapshot_file:string -> (Process.t, string) runnable
 
 val wait_termination : t -> unit Lwt.t
-
-(** [make_l2_kernel_installer_config ~output ()] creates the config needed for
-    an l2 chain in a multichain kernel *)
-val make_l2_kernel_installer_config :
-  ?kernel_compat:string ->
-  ?chain_id:int ->
-  ?chain_family:string ->
-  ?eth_bootstrap_balance:Wei.t ->
-  ?tez_bootstrap_balance:Tez.t ->
-  ?eth_bootstrap_accounts:string list ->
-  ?tez_bootstrap_accounts:Account.key list ->
-  ?tez_bootstrap_contracts:string list ->
-  ?minimum_base_fee_per_gas:Wei.t ->
-  ?michelson_to_evm_gas_multiplier:int64 ->
-  ?da_fee_per_byte:Wei.t ->
-  ?sequencer_pool_address:string ->
-  ?maximum_gas_per_transaction:int64 ->
-  ?set_account_code:(string * string) list ->
-  ?world_state_path:string ->
-  output:string ->
-  unit ->
-  (Process.t, unit) runnable
 
 (** [make_kernel_installer_config ks ~output ()] creates the config
     needed for the evm kernel used by the installer.  All kernel

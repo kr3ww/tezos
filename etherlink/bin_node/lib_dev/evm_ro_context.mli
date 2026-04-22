@@ -39,10 +39,6 @@ val load :
 val read_chain_family :
   t -> L2_types.chain_id -> L2_types.ex_chain_family tzresult Lwt.t
 
-(** [read_enable_multichain_flag] reads the value of the `enable_multichain`
-    feature_flag that enables multichain and tezos compatibility on the l2_node. *)
-val read_enable_multichain_flag : t -> bool tzresult Lwt.t
-
 (** [preload_known_kernels ctxt] uses [ctxt] to preload every kernel known to
     the node in the Fast Execution kernel cache. *)
 val preload_known_kernels : t -> unit tzresult Lwt.t
@@ -101,12 +97,11 @@ val block_param_to_block_number :
   Ethereum_types.Block_parameter.extended ->
   Ethereum_types.quantity tzresult Lwt.t
 
-(** [single_chain_id_and_family ctxt ~config ~enable_multichain] should only
-    be called if the node is expected to follow a single chain. *)
+(** [single_chain_id_and_family ~config] resolves the chain id and family
+    from the node's [l2_chains] configuration. Fails if the configuration
+    specifies more than one L2 chain. *)
 val single_chain_id_and_family :
-  t ->
   config:Configuration.t ->
-  enable_multichain:bool ->
   (L2_types.chain_id option * L2_types.ex_chain_family) tzresult Lwt.t
 
 (** {2 Block storage operations (store-backed)} *)

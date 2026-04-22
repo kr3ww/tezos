@@ -539,16 +539,6 @@ let rpc_call_fallback =
     ~pp1:Format.pp_print_string
     ~pp2:pp_print_trace
 
-let multichain_node_singlechain_kernel =
-  Internal_event.Simple.declare_0
-    ~level:Warning
-    ~section
-    ~name:"multichain_node_singlechain_kernel"
-    ~msg:
-      "the configuration for the `l2_chains` experimental feature was ignored \
-       because the multichain feature is not yet enabled in the rollup"
-    ()
-
 let event_next_block_info =
   Internal_event.Simple.declare_3
     ~section
@@ -713,9 +703,6 @@ let rpc_call_fallback name error = emit rpc_call_fallback (name, error)
 let missing_chain_id () = emit missing_chain_id ()
 
 let missing_block level = emit missing_block level
-
-let multichain_node_singlechain_kernel () =
-  emit multichain_node_singlechain_kernel ()
 
 let importing_snapshot f = emit importing_snapshot f
 

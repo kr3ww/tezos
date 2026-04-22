@@ -32,7 +32,7 @@ type history_mode = Archive | Rolling of int | Full of int | Seed of int
 
 type tez_contract = {address : string; path : string; initial_storage : string}
 
-(** Configuration shared by Sequencer, Sandbox, and Tezlink_sandbox modes. *)
+(** Configuration shared by Sequencer and Sandbox modes. *)
 type sequencer_config = {
   time_between_blocks : time_between_blocks option;
   genesis_timestamp : Client.timestamp option;
@@ -100,11 +100,6 @@ type mode =
       funded_addresses : string list;
       sequencer_keys : string list;
     }
-  | Tezlink_sandbox of {
-      sequencer_config : sequencer_config;
-      funded_addresses : string list;
-      verbose : bool;
-    }
   | Rpc of mode
 
 type node_setup = {
@@ -129,7 +124,6 @@ type node_setup = {
 
 type kernel_setup = {
   kernel : Kernel.t;
-  l2_chain_ids : int list option;
   max_delayed_inbox_blueprint_length : int option;
   kernel_compat : string option;
   remove_whitelist : bool option;
@@ -171,9 +165,8 @@ type kernel_setup = {
   michelson_runtime_chain_id : string option;
 }
 
-let make_kernel_setup ?kernel ?l2_chain_ids ?max_delayed_inbox_blueprint_length
-    ?kernel_compat ?remove_whitelist ?kernel_root_hash ?chain_id
-    ?eth_bootstrap_balance
+let make_kernel_setup ?kernel ?max_delayed_inbox_blueprint_length ?kernel_compat
+    ?remove_whitelist ?kernel_root_hash ?chain_id ?eth_bootstrap_balance
     ?(eth_bootstrap_accounts = eth_default_bootstrap_accounts)
     ?tez_bootstrap_balance ?tez_bootstrap_accounts ?tez_bootstrap_contracts
     ?sequencer ?delayed_bridge ?ticketer ?administrator ?sequencer_governance
@@ -196,7 +189,6 @@ let make_kernel_setup ?kernel ?l2_chain_ids ?max_delayed_inbox_blueprint_length
   in
   {
     kernel = Option.value ~default:Kernel.Latest kernel;
-    l2_chain_ids;
     max_delayed_inbox_blueprint_length;
     kernel_compat;
     remove_whitelist;
@@ -286,19 +278,19 @@ let mode t = t.persistent_state.mode
 
 let is_sequencer t =
   match t.persistent_state.mode with
-  | Sequencer _ | Sandbox _ | Tezlink_sandbox _ -> true
+  | Sequencer _ | Sandbox _ -> true
   | Observer _ | Rpc _ -> false
 
 let is_observer t =
   match t.persistent_state.mode with
-  | Sequencer _ | Sandbox _ | Tezlink_sandbox _ | Rpc _ -> false
+  | Sequencer _ | Sandbox _ | Rpc _ -> false
   | Observer _ -> true
 
 let initial_kernel t = t.persistent_state.initial_kernel
 
 let can_apply_blueprint t =
   match t.persistent_state.mode with
-  | Sequencer _ | Sandbox _ | Tezlink_sandbox _ | Observer _ -> true
+  | Sequencer _ | Sandbox _ | Observer _ -> true
   | Rpc _ -> false
 
 let connection_arguments ?rpc_addr ?rpc_port ?runner () =
@@ -925,7 +917,6 @@ let create ?(node_setup = make_setup ()) ~mode () =
     match mode with
     | Sequencer _ -> "sequencer_"
     | Sandbox _ -> "sandbox_"
-    | Tezlink_sandbox _ -> "tezlink_sandbox_"
     | Observer _ -> "observer_"
     | Rpc _ -> "rpc_"
   in
@@ -1023,12 +1014,6 @@ let run_args evm_node =
         @ sequencer_keys
         @ sequencer_args sequencer_config
         @ fund_args funded_addresses
-    | Tezlink_sandbox {sequencer_config; funded_addresses; verbose} ->
-        ["run"; "tezlink"; "sandbox"]
-        @ Cli_arg.optional_arg "kernel" Fun.id initial_kernel
-        @ sequencer_args sequencer_config
-        @ fund_args funded_addresses
-        @ Cli_arg.optional_switch "verbose" verbose
     | Observer _ ->
         ["run"; "observer"]
         @ Cli_arg.optional_arg "initial-kernel" Fun.id initial_kernel
@@ -1301,17 +1286,6 @@ let spawn_init_config ?(extra_arguments = []) evm_node =
             "http://dummyvalue:8932";
           ]
         @ sequencer_args sequencer_config
-    | Tezlink_sandbox {sequencer_config; verbose; _} ->
-        [
-          (* These two fields are not necessary for the sandbox mode, however,
-           the init configuration needs them. *)
-          "--sequencer-key";
-          "unencrypted:edsk3tNH5Ye6QaaRQev3eZNcXgcN6sjCJRXChYFz42L6nKfRVwuL1n";
-          "--rollup-node-endpoint";
-          "http://dummyvalue:8932";
-        ]
-        @ sequencer_args sequencer_config
-        @ Cli_arg.optional_switch "verbose" verbose
     | Observer {rollup_node_endpoint; evm_node_endpoint} ->
         ["--evm-node-endpoint"; evm_node_endpoint]
         @ (match rollup_node_endpoint with
@@ -1754,11 +1728,6 @@ let make_kernel_installer_config (kernel_setup : kernel_setup) ~output () =
         ["--set-code"; Format.sprintf "%s,%s" address code])
       (Option.value ~default:[] kernel_setup.set_account_code)
   in
-  let l2_chain_ids =
-    List.concat_map
-      (fun l2_chain_id -> ["--l2-chain-id"; string_of_int l2_chain_id])
-      (Option.value ~default:[] kernel_setup.l2_chain_ids)
-  in
   let with_runtimes =
     List.concat_map
       (fun runtime -> ["--with-runtime"; Tezosx_runtime.to_string runtime])
@@ -1779,7 +1748,6 @@ let make_kernel_installer_config (kernel_setup : kernel_setup) ~output () =
         Fun.id
         kernel_setup.kernel_root_hash
     @ Cli_arg.optional_arg "chain-id" string_of_int kernel_setup.chain_id
-    @ l2_chain_ids
     @ Cli_arg.optional_arg "sequencer" Fun.id kernel_setup.sequencer
     @ Cli_arg.optional_arg "delayed-bridge" Fun.id kernel_setup.delayed_bridge
     @ Cli_arg.optional_arg "ticketer" Fun.id kernel_setup.ticketer
@@ -1904,82 +1872,6 @@ let make_kernel_installer_config (kernel_setup : kernel_setup) ~output () =
         Fun.id
         kernel_setup.michelson_runtime_chain_id
     @ with_runtimes
-  in
-  let process = Process.spawn (Uses.path Constant.octez_evm_node) cmd in
-  Runnable.{value = process; run = Process.check}
-
-let make_l2_kernel_installer_config ?kernel_compat ?chain_id ?chain_family
-    ?eth_bootstrap_balance ?tez_bootstrap_balance ?eth_bootstrap_accounts
-    ?tez_bootstrap_accounts ?tez_bootstrap_contracts ?minimum_base_fee_per_gas
-    ?michelson_to_evm_gas_multiplier ?(da_fee_per_byte = Wei.zero)
-    ?sequencer_pool_address ?maximum_gas_per_transaction
-    ?(set_account_code = []) ?world_state_path ~output () =
-  let set_account_code =
-    List.flatten
-    @@ List.map
-         (fun (address, code) ->
-           ["--set-code"; Format.sprintf "%s,%s" address code])
-         set_account_code
-  in
-  let cmd =
-    ["make"; "l2"; "kernel"; "installer"; "config"; output]
-    @ Cli_arg.optional_arg "kernel-compat" Fun.id kernel_compat
-    @ Cli_arg.optional_arg "l2-chain-id" string_of_int chain_id
-    @ Cli_arg.optional_arg "l2-chain-family" Fun.id chain_family
-    @ Cli_arg.optional_arg
-        "minimum-base-fee-per-gas"
-        Wei.to_string
-        minimum_base_fee_per_gas
-    @ Cli_arg.optional_arg
-        "michelson-to-evm-gas-multiplier"
-        Int64.to_string
-        michelson_to_evm_gas_multiplier
-    @ Cli_arg.optional_arg "world-state-path" Fun.id world_state_path
-    @ ["--da-fee-per-byte"; Wei.to_string da_fee_per_byte]
-    @ Cli_arg.optional_arg
-        "sequencer-pool-address"
-        Fun.id
-        sequencer_pool_address
-    @ set_account_code
-    @ Cli_arg.optional_arg
-        "maximum-gas-per-transaction"
-        Int64.to_string
-        maximum_gas_per_transaction
-    @ Cli_arg.optional_arg
-        "eth-bootstrap-balance"
-        Wei.to_string
-        eth_bootstrap_balance
-    @ Cli_arg.optional_arg
-        "tez-bootstrap-balance"
-        Tez.to_string
-        tez_bootstrap_balance
-    @ (match tez_bootstrap_accounts with
-      | None -> []
-      | Some tez_bootstrap_accounts ->
-          List.flatten
-          @@ List.map
-               (fun tez_bootstrap_account ->
-                 [
-                   "--tez-bootstrap-account";
-                   tez_bootstrap_account.Account.public_key;
-                 ])
-               tez_bootstrap_accounts)
-    @ (match tez_bootstrap_contracts with
-      | None -> []
-      | Some contracts ->
-          List.flatten
-          @@ List.map
-               (fun contract -> ["--tez-bootstrap-contract"; contract])
-               contracts)
-    @
-    match eth_bootstrap_accounts with
-    | None -> []
-    | Some eth_bootstrap_accounts ->
-        List.flatten
-        @@ List.map
-             (fun eth_bootstrap_account ->
-               ["--eth-bootstrap-account"; eth_bootstrap_account])
-             eth_bootstrap_accounts
   in
   let process = Process.spawn (Uses.path Constant.octez_evm_node) cmd in
   Runnable.{value = process; run = Process.check}

@@ -1519,14 +1519,6 @@ missing_chain_id:
     { /* missing_chain_id version 0 */
       "missing_chain_id.v0": any }
   
-multichain_node_singlechain_kernel:
-  description: the configuration for the `l2_chains` experimental feature was ignored because the multichain feature is not yet enabled in the rollup
-  level: warning
-  section: evm_node.dev
-  json format:
-    { /* multichain_node_singlechain_kernel version 0 */
-      "multichain_node_singlechain_kernel.v0": any }
-  
 new_access_token:
   description: successfully fetched a new access token
   level: info

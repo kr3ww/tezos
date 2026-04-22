@@ -26,13 +26,7 @@ type error +=
     }
   | Out_of_sync of {level_expected : int32; level_received : int32}
   | Cannot_handle_flushed_blueprint of Ethereum_types.quantity
-  | Unexpected_multichain
-  | Singlechain_node_multichain_kernel
-  | Mismatched_chain_family of {
-      chain_id : L2_types.chain_id;
-      node_family : L2_types.ex_chain_family;
-      kernel_family : L2_types.ex_chain_family;
-    }
+  | Multiple_l2_chains_unsupported
   | Dream_rpc_tezlink
 
 let () =
@@ -101,25 +95,14 @@ let () =
     (fun level -> Cannot_handle_flushed_blueprint level) ;
   register_error_kind
     `Permanent
-    ~id:"unexpected_multichain"
-    ~title:"Multiple chains configured to a single chain node"
+    ~id:"multiple_l2_chains_unsupported"
+    ~title:"Multiple L2 chains configured"
     ~description:
-      "Observer and rpc nodes follow a single chain. However, the \
-       configuration attempted to configure multiple chains."
+      "The EVM node follows a single L2 chain but the configuration specifies \
+       more than one entry in the l2_chains experimental feature."
     Data_encoding.empty
-    (function Unexpected_multichain -> Some () | _ -> None)
-    (fun () -> Unexpected_multichain) ;
-  register_error_kind
-    `Permanent
-    ~id:"singlechain_node_multichain_kernel"
-    ~title:"Node is single chain while the Kernel is multichain"
-    ~description:
-      "The rollup has the mulichain feature enabled, please configure the \
-       l2_chains experimental feature to specify which layer-2 chain this node \
-       should follow."
-    Data_encoding.empty
-    (function Singlechain_node_multichain_kernel -> Some () | _ -> None)
-    (fun () -> Singlechain_node_multichain_kernel) ;
+    (function Multiple_l2_chains_unsupported -> Some () | _ -> None)
+    (fun () -> Multiple_l2_chains_unsupported) ;
   register_error_kind
     `Permanent
     ~id:"dream_rpc_tezlink"
@@ -127,38 +110,4 @@ let () =
     ~description:"Tezlink is only compatible with Resto RPC nodes."
     Data_encoding.empty
     (function Dream_rpc_tezlink -> Some () | _ -> None)
-    (fun () -> Dream_rpc_tezlink) ;
-  register_error_kind
-    `Permanent
-    ~id:"mismatched_chain_family"
-    ~title:"Mismatched chain family"
-    ~description:
-      "The node was configured with a chain family which does not match the \
-       one found in the durable storage."
-    ~pp:(fun
-        ppf
-        ( chain_id,
-          L2_types.Ex_chain_family node_family,
-          L2_types.Ex_chain_family kernel_family )
-      ->
-      Format.fprintf
-        ppf
-        "The node was configured with the %a chain family for chain %a but the \
-         rollup expects the %a chain family for this chain."
-        L2_types.Chain_id.pp
-        chain_id
-        L2_types.Chain_family.pp
-        node_family
-        L2_types.Chain_family.pp
-        kernel_family)
-    Data_encoding.(
-      obj3
-        (req "chain_id" L2_types.Chain_id.encoding)
-        (req "node_family" L2_types.Chain_family.encoding)
-        (req "kernel_family" L2_types.Chain_family.encoding))
-    (function
-      | Mismatched_chain_family {chain_id; node_family; kernel_family} ->
-          Some (chain_id, node_family, kernel_family)
-      | _ -> None)
-    (fun (chain_id, node_family, kernel_family) ->
-      Mismatched_chain_family {chain_id; node_family; kernel_family})
+    (fun () -> Dream_rpc_tezlink)

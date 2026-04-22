@@ -54,7 +54,7 @@ let timeout_from_tbb = function
       let*! _ = Lwt_unix.sleep (tbb +. 1.) in
       tzfail Timeout
 
-let local_head_too_old ?remote_head ~multichain ~evm_node_endpoint ~rpc_timeout
+let local_head_too_old ?remote_head ~evm_node_endpoint ~rpc_timeout
     (Qty next_blueprint_number) =
   let open Lwt_result_syntax in
   let open Rpc_encodings in
@@ -83,20 +83,12 @@ let local_head_too_old ?remote_head ~multichain ~evm_node_endpoint ~rpc_timeout
         return (Qty remote_head)
     | None | Some _ ->
         (* See {Note keep_alive} *)
-        if multichain then
-          Batch.call
-            (module Generic_block_number)
-            ~keep_alive:true
-            ~timeout:rpc_timeout
-            ~evm_node_endpoint
-            ()
-        else
-          Batch.call
-            (module Block_number)
-            ~keep_alive:true
-            ~timeout:rpc_timeout
-            ~evm_node_endpoint
-            ()
+        Batch.call
+          (module Block_number)
+          ~keep_alive:true
+          ~timeout:rpc_timeout
+          ~evm_node_endpoint
+          ()
   in
   return
     ( is_too_old ~remote:remote_head_number ~next:next_blueprint_number,
@@ -122,15 +114,14 @@ module Blueprints_sequence = struct
         | `Continue acc -> (fold [@tailcall]) f acc seq
         | `Cut c -> return (`Cut c))
 
-  let make_legacy_rpc ~multichain ~next_blueprint_number ~rpc_timeout
-      evm_node_endpoint : t =
+  let make_legacy_rpc ~next_blueprint_number ~rpc_timeout evm_node_endpoint : t
+      =
     let open Lwt_result_syntax in
     Seq_es.ES.unfold
       (fun (remote_head, next_blueprint_number) ->
         let* is_too_old, remote_head =
           local_head_too_old
             ?remote_head
-            ~multichain
             ~evm_node_endpoint
             ~rpc_timeout
             next_blueprint_number
@@ -151,14 +142,13 @@ module Blueprints_sequence = struct
         else return None)
       (None, next_blueprint_number)
 
-  let rec make_with_chunks ?remote_head ~multichain ~next_blueprint_number
-      ~rpc_timeout evm_node_endpoint : t =
+  let rec make_with_chunks ?remote_head ~next_blueprint_number ~rpc_timeout
+      evm_node_endpoint : t =
    fun () ->
     let open Lwt_result_syntax in
     let* is_too_old, remote_head =
       local_head_too_old
         ?remote_head
-        ~multichain
         ~evm_node_endpoint
         ~rpc_timeout
         next_blueprint_number
@@ -182,7 +172,6 @@ module Blueprints_sequence = struct
           let next_chunks =
             make_with_chunks
               ~remote_head
-              ~multichain
               ~next_blueprint_number:
                 (quantity_add next_blueprint_number (List.length blueprints))
               ~rpc_timeout
@@ -197,7 +186,6 @@ module Blueprints_sequence = struct
           :: _) ->
           legacy_rpc_fallback := true ;
           make_legacy_rpc
-            ~multichain
             ~next_blueprint_number
             ~rpc_timeout
             evm_node_endpoint
@@ -205,23 +193,13 @@ module Blueprints_sequence = struct
       | Error err -> fail err
     else return Seq_es.Nil
 
-  let make ~multichain ~next_blueprint_number ~rpc_timeout evm_node_endpoint : t
-      =
+  let make ~next_blueprint_number ~rpc_timeout evm_node_endpoint : t =
     if !legacy_rpc_fallback then
-      make_legacy_rpc
-        ~multichain
-        ~next_blueprint_number
-        ~rpc_timeout
-        evm_node_endpoint
-    else
-      make_with_chunks
-        ~multichain
-        ~next_blueprint_number
-        ~rpc_timeout
-        evm_node_endpoint
+      make_legacy_rpc ~next_blueprint_number ~rpc_timeout evm_node_endpoint
+    else make_with_chunks ~next_blueprint_number ~rpc_timeout evm_node_endpoint
 end
 
-let rec catchup ~multichain ~next_blueprint_number ~first_connection
+let rec catchup ~next_blueprint_number ~first_connection
     ~sbl_callbacks_activated ~instant_confirmations params :
     Empty.t tzresult Lwt.t =
   let open Lwt_result_syntax in
@@ -239,7 +217,6 @@ let rec catchup ~multichain ~next_blueprint_number ~first_connection
 
   let seq =
     Blueprints_sequence.make
-      ~multichain
       ~next_blueprint_number
       ~rpc_timeout:params.rpc_timeout
       params.evm_node_endpoint
@@ -265,7 +242,6 @@ let rec catchup ~multichain ~next_blueprint_number ~first_connection
   match fold_result with
   | `Cut level ->
       catchup
-        ~multichain
         ~next_blueprint_number:level
         ~first_connection
         params
@@ -286,7 +262,6 @@ let rec catchup ~multichain ~next_blueprint_number ~first_connection
             Events.connection_acquired ~endpoint:params.evm_node_endpoint
           in
           (stream_loop [@tailcall])
-            ~multichain
             ~sbl_callbacks_activated
             ~instant_confirmations
             next_blueprint_number
@@ -294,15 +269,14 @@ let rec catchup ~multichain ~next_blueprint_number ~first_connection
             monitor
       | Error _ ->
           (catchup [@tailcall])
-            ~multichain
             ~next_blueprint_number
             ~first_connection:false
             ~sbl_callbacks_activated
             ~instant_confirmations
             params)
 
-and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
-    ?block_hash (Qty next_blueprint_number) params monitor =
+and stream_loop ~sbl_callbacks_activated ~instant_confirmations ?block_hash
+    (Qty next_blueprint_number) params monitor =
   let open Lwt_result_syntax in
   Metrics.stop_bootstrapping () ;
   let*! instrumented_message =
@@ -329,7 +303,6 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
                   ~end_l2_level)
           in
           (stream_loop [@tailcall])
-            ~multichain
             ~sbl_callbacks_activated
             ~instant_confirmations
             (Qty next_blueprint_number)
@@ -352,7 +325,6 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
           match r with
           | `Continue is_sub_block_activated ->
               (stream_loop [@tailcall])
-                ~multichain
                 ~sbl_callbacks_activated:is_sub_block_activated
                 ~instant_confirmations
                 (Qty (Z.succ next_blueprint_number))
@@ -361,7 +333,6 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
           | `Restart_from level ->
               Evm_services.close_monitor monitor ;
               (catchup [@tailcall])
-                ~multichain
                 ~sbl_callbacks_activated
                 ~instant_confirmations
                 ~next_blueprint_number:level
@@ -385,7 +356,6 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
               return_unit
           in
           (stream_loop [@tailcall])
-            ~multichain
             ~sbl_callbacks_activated
             ~instant_confirmations
             (Qty next_blueprint_number)
@@ -410,7 +380,6 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
               return_unit
           in
           (stream_loop [@tailcall])
-            ~multichain
             ~sbl_callbacks_activated
             ~instant_confirmations
             (Qty next_blueprint_number)
@@ -435,7 +404,6 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
               return_unit
           in
           (stream_loop [@tailcall])
-            ~multichain
             ~sbl_callbacks_activated
             ~instant_confirmations
             (Qty next_blueprint_number)
@@ -450,7 +418,6 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
               (fun _scope _data -> return_unit)
           in
           (stream_loop [@tailcall])
-            ~multichain
             ~sbl_callbacks_activated
             ~instant_confirmations
             ~block_hash:hash
@@ -460,7 +427,6 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
   | Ok None | Error [Timeout] ->
       Evm_services.close_monitor monitor ;
       (catchup [@tailcall])
-        ~multichain
         ~sbl_callbacks_activated
         ~instant_confirmations
         ~next_blueprint_number:(Qty next_blueprint_number)
@@ -470,14 +436,13 @@ and stream_loop ~multichain ~sbl_callbacks_activated ~instant_confirmations
       Evm_services.close_monitor monitor ;
       fail err
 
-let start ~multichain ~time_between_blocks ~evm_node_endpoint ~rpc_timeout
+let start ~time_between_blocks ~evm_node_endpoint ~rpc_timeout
     ~next_blueprint_number ~instant_confirmations ~on_new_blueprint
     ~on_finalized_levels ~on_next_block_info ~on_inclusion ~on_dropped () =
   let open Lwt_result_syntax in
   let sbl_callbacks_activated = {sbl_callbacks_activated = false} in
   let*! res =
     catchup
-      ~multichain
       ~next_blueprint_number
       ~first_connection:true
       ~sbl_callbacks_activated

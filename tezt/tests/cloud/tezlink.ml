@@ -742,24 +742,28 @@ let init_umami agent ~sequencer_endpoint ~tzkt_api_endpoint ~tzkt_url
   Umami_process.run ?runner ~port ()
 
 let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
-    ~(sequencer_proxy : proxy_info) (verbose : bool)
+    ~(sequencer_proxy : proxy_info)
     (time_between_blocks : Evm_node.time_between_blocks) agent =
   let chain_id = 1 in
   let () = toplog "Initializing the tezlink scenario" in
-  let tezlink_config = Temp.file "l2-tezlink-config.yaml" in
   let tez_bootstrap_accounts = Account.Bootstrap.keys |> Array.to_list in
-  let*! () =
-    Evm_node.make_l2_kernel_installer_config
+  let config = Temp.file "config.yaml" in
+  let kernel_setup =
+    Evm_node.make_kernel_setup
       ~chain_id
-      ~chain_family:"Michelson"
       ~eth_bootstrap_accounts:[]
       ~tez_bootstrap_accounts
-      ~output:tezlink_config
       ()
   in
-  let* () = Process.spawn "cat" [tezlink_config] |> Process.check in
+  let*! () =
+    Tezt_etherlink.Evm_node.make_kernel_installer_config
+      kernel_setup
+      ~output:config
+      ()
+  in
+  let* () = Process.spawn "cat" [config] |> Process.check in
   let () = toplog "Configuring the kernel" in
-  let* remote_tezlink_config = Agent.copy agent ~source:tezlink_config in
+  let* remote_tezlink_config = Agent.copy agent ~source:config in
   let wallet_dir = Temp.dir "wallet" in
   let () = Account.write Constant.all_secret_keys ~base_dir:wallet_dir in
   let preimages_dir = Temp.dir "wasm_2_0_0" in
@@ -781,7 +785,13 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
     }
   in
   let mode =
-    Evm_node.Tezlink_sandbox {sequencer_config; funded_addresses = []; verbose}
+    Evm_node.Sandbox
+      {
+        sequencer_config;
+        network = None;
+        funded_addresses = [];
+        sequencer_keys = [];
+      }
   in
   let () = toplog "Launching the sandbox L2 node" in
   let rpc_port = proxy_internal_port sequencer_proxy in
@@ -809,14 +819,6 @@ let init_tezlink_sequencer (cloud : Cloud.t) (name : string)
              ~blueprints_publisher_order_enabled:true
              ~rpc_server:Resto
              ~spawn_rpc
-             ~l2_chains:
-               [
-                 {
-                   (Evm_node.default_l2_setup ~l2_chain_id:chain_id) with
-                   l2_chain_family = "Michelson";
-                   tez_bootstrap_accounts = Some tez_bootstrap_accounts;
-                 };
-               ]
              ())
       ~name:"tezlink-sandboxed-sequencer"
       ~mode
@@ -1106,7 +1108,6 @@ let register (module Cli : Scenarios_cli.Tezlink) =
               cloud
               name
               ~sequencer_proxy
-              Cli.verbose
               Cli.time_between_blocks
               tezlink_sequencer_agent
         | External _ -> unit

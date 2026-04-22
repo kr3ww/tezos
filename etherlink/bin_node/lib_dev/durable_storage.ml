@@ -50,7 +50,6 @@ type _ path =
   | Michelson_runtime_chain_id : L2_types.chain_id path
   | Kernel_version : string path
   | Kernel_root_hash : Ethereum_types.hex path
-  | Multichain_flag : unit path
   | Sequencer_key : Signature.Public_key.t path
   | Chain_config_family : L2_types.chain_id -> L2_types.ex_chain_family path
   | Tezosx_feature_flag : Tezosx.runtime -> unit path
@@ -112,13 +111,6 @@ let resolve : type a. a path -> a resolution =
                 Ok (Ethereum_types.Hex s));
             encode = Ethereum_types.hex_to_string;
           })
-  | Multichain_flag ->
-      Static
-        {
-          path = Durable_storage_path.Feature_flags.multichain;
-          decode = (fun _bytes -> Ok ());
-          encode = (fun () -> "");
-        }
   | Sequencer_key ->
       Versioned
         (fun ~storage_version ->

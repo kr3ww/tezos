@@ -89,9 +89,8 @@ let main ~evm_node_endpoint ~evm_node_private_endpoint
     ~timeout:config.rpc_timeout
     ctxt.store ;
 
-  let* enable_multichain = Evm_ro_context.read_enable_multichain_flag ctxt in
   let* l2_chain_id, Ex_chain_family chain_family =
-    Evm_ro_context.single_chain_id_and_family ctxt ~config ~enable_multichain
+    Evm_ro_context.single_chain_id_and_family ~config
   in
 
   let* () = set_metrics_level ctxt in
@@ -156,7 +155,6 @@ let main ~evm_node_endpoint ~evm_node_private_endpoint
 
   let* next_blueprint_number = Evm_ro_context.next_blueprint_number ctxt in
   Blueprints_follower.start
-    ~multichain:enable_multichain
     ~time_between_blocks
     ~evm_node_endpoint
     ~rpc_timeout:config.rpc_timeout

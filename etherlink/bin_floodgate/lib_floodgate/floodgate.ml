@@ -663,7 +663,6 @@ let start_blueprint_follower ~relay_endpoint ~rpc_endpoint ?ic_data () =
   in
   let instant_confirmations = Option.is_some ic_data in
   Blueprints_follower.start
-    ~multichain:false
     ~time_between_blocks
     ~evm_node_endpoint:relay_endpoint
     ~rpc_timeout:Network_info.timeout

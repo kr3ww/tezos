@@ -251,11 +251,8 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
   in
   let* () = Evm_ro_context.preload_known_kernels ro_ctxt in
 
-  (* Check that the multichain configuration is consistent with the
-     kernel config. *)
-  let* enable_multichain = Evm_ro_context.read_enable_multichain_flag ro_ctxt in
   let* l2_chain_id, _chain_family =
-    Evm_ro_context.single_chain_id_and_family ro_ctxt ~config ~enable_multichain
+    Evm_ro_context.single_chain_id_and_family ~config
   in
 
   Metrics.init
@@ -370,7 +367,6 @@ let main ?network ?kernel_path ~(config : Configuration.t) ~no_sync
           ~evm_node_endpoint:(Rpc evm_node_endpoint)
           ~tick_interval:(float_of_int config.tx_queue.max_lifespan_s)) ;
     Blueprints_follower.start
-      ~multichain:enable_multichain
       ~time_between_blocks
       ~evm_node_endpoint
       ~rpc_timeout:config.rpc_timeout

@@ -153,7 +153,6 @@ let start_blueprint_follower ~relay_endpoint ~rpc_endpoint =
       ()
   in
   Blueprints_follower.start
-    ~multichain:false
     ~time_between_blocks
     ~evm_node_endpoint:relay_endpoint
     ~rpc_timeout:10.

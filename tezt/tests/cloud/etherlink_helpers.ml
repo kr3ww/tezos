@@ -242,21 +242,6 @@ let init_etherlink_operator_setup cloud ~data_dir ~external_rpc ~network
      kernel will be pushed to Etherlink. *)
   let tezlink_config = Temp.file "l2-tezlink-config.yaml" in
   let tez_bootstrap_accounts = Account.Bootstrap.keys |> Array.to_list in
-  let* () =
-    if tezlink then
-      let*! () =
-        Evm_node.make_l2_kernel_installer_config
-          ~chain_id
-          ~chain_family:"Michelson"
-          ~eth_bootstrap_accounts:[]
-          ~tez_bootstrap_accounts
-          ~output:tezlink_config
-          ()
-      in
-      let* () = Process.spawn "cat" [tezlink_config] |> Process.check in
-      unit
-    else unit
-  in
   let rollup_config = Temp.file "rollup-config.yaml" in
   let eth_bootstrap_accounts =
     Tezt_etherlink.Eth_account.bootstrap_accounts |> Array.to_list
@@ -270,11 +255,12 @@ let init_etherlink_operator_setup cloud ~data_dir ~external_rpc ~network
     let kernel_setup =
       Tezt_etherlink.Evm_node.make_kernel_setup
         ?sequencer
+        ~with_runtimes:(if tezlink then [Tezos] else [])
+        ~tez_bootstrap_accounts:(if tezlink then tez_bootstrap_accounts else [])
         ~eth_bootstrap_accounts
         ~enable_dal:(Option.is_some dal_slots)
         ~chain_id
         ?dal_slots
-        ?l2_chain_ids:(if tezlink then Some [chain_id] else None)
         ()
     in
     Tezt_etherlink.Evm_node.make_kernel_installer_config
