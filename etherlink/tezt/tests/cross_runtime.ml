@@ -233,6 +233,26 @@ module TezContract = struct
         json |-> "contents" |=> 0 |-> "metadata" |-> "operation_result"
         |-> "consumed_milligas" |> as_int)
 
+  (** [get_toplevel_op_status ~block sequencer] queries the tezlink RPC
+   *  for [block]'s first manager operation and returns the top-level
+   *  [operation_result.status] ("applied" / "failed" / "backtracked" /
+   *  "skipped").
+   *
+   *  @param block Block identifier (default ["head"]). *)
+  let get_toplevel_op_status ?(block = "head") sequencer =
+    let path = sf "/tezlink/chains/main/blocks/%s/operations/3/0" block in
+    let* res =
+      Curl.get_raw
+        ~name:("curl#" ^ Evm_node.name sequencer)
+        (Evm_node.endpoint sequencer ^ path)
+      |> Runnable.run
+    in
+    let json = JSON.parse ~origin:"tezlink_operation_receipt" res in
+    return
+      JSON.(
+        json |-> "contents" |=> 0 |-> "metadata" |-> "operation_result"
+        |-> "status" |> as_string)
+
   (** [get_gateway_consumed_milligas ~block ~entrypoint sequencer] queries
    *  the tezlink RPC for [block]'s first manager operation and returns
    *  the [consumed_milligas] of the internal gateway operation matching
@@ -1288,6 +1308,8 @@ module CracRunnerWrapper = struct
 
       val get_gateway_consumed_milligas :
         ?block:string -> ?entrypoint:string -> unit -> int Lwt.t
+
+      val get_toplevel_op_status : ?block:string -> unit -> string Lwt.t
     end
 
     module TezCrossRuntimeRunnerEvm : sig
@@ -1692,6 +1714,9 @@ module CracRunnerWrapper = struct
 
         let get_gateway_consumed_milligas ?block ?entrypoint () =
           TezContract.get_gateway_consumed_milligas ?block ?entrypoint sequencer
+
+        let get_toplevel_op_status ?block () =
+          TezContract.get_toplevel_op_status ?block sequencer
       end
 
       module TezCrossRuntimeRunnerEvm = struct
@@ -8215,6 +8240,84 @@ let test_toplevel_gateway_call_with_sender_does_not_abort_block =
     "Invoke via top-level manager op — block must bake despite the inner 409" ;
   TezGatewayCallWithSenderHeader.call_default tez_contract
 
+(** Malformed-value variant of the non-CRAC block-survival check: the
+    [X-Collect-Result-Sender] header carries a tz1 (valid base58, wrong
+    address kind) instead of a KT1.  The inner [%call] must surface as
+    HTTP 400 — not 500 — so the manager op backtracks rather than
+    aborting the block.  Asserts both (a) the block is baked (implicit:
+    [call_default] returns) and (b) the manager op's top-level
+    [operation_result.status] is ["backtracked"], proving the inner op
+    actually failed. *)
+let test_toplevel_gateway_call_with_malformed_sender_backtracks =
+  register_crac_runner_test
+    ~title:
+      "TEZ: top-level %call with malformed X-Collect-Result-Sender backtracks \
+       with 400"
+    ~tags:["collect_result"; "http_call"; "sender"; "bad_request"; "noncrac"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TEZ" in
+  let inner_url = "http://tezos/" ^ gateway_address ^ "/default" in
+  (* Valid tz1 base58 — parses as a PublicKeyHash but not as a KT1, so
+     [parse_collect_result_sender] produces BadRequest (400). *)
+  let malformed_sender_value = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU" in
+  Log.debug
+    ~prefix
+    "Originate Michelson contract with tz1 in X-Collect-Result-Sender" ;
+  let* tez_contract =
+    TezGatewayCallWithSenderHeader.originate
+      ~url:inner_url
+      ~sender_value:malformed_sender_value
+      ()
+  in
+  Log.debug
+    ~prefix
+    "Invoke via top-level manager op — block must bake despite the inner 400" ;
+  let* () = TezGatewayCallWithSenderHeader.call_default tez_contract in
+  Log.debug ~prefix "Verify the manager op backtracked (inner op failed)" ;
+  let* status = TezRunner.get_toplevel_op_status () in
+  Check.(
+    (status = "backtracked")
+      string
+      ~error_msg:
+        "Expected top-level op status %R after malformed header, got %L") ;
+  unit
+
+(** Malformed-value variant of the CRAC block-survival check: an
+    EVM-driven CRAC reaches an adapter that re-emits a tz1 value in the
+    [X-Collect-Result-Sender] header.  [parse_collect_result_sender]
+    fails with BadRequest (400); the inner [%call] fails the adapter's
+    internal op; the CRAC precompile reverts; the EVM [try/catch]
+    catches.  No bytes leak into the [result] slot. *)
+let test_crac_collect_result_sender_malformed_does_not_abort_block =
+  register_crac_runner_test
+    ~title:
+      "CRAC: adapter %call with malformed X-Collect-Result-Sender reverts with \
+       400"
+    ~tags:["collect_result"; "http_call"; "sender"; "bad_request"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC" in
+  let inner_url = "http://tezos/" ^ gateway_address ^ "/default" in
+  let malformed_sender_value = "tz1Ke2h7sDdakHJQh8WX4Z372du1KChsksyU" in
+  Log.debug
+    ~prefix
+    "Originate Michelson adapter that re-emits a tz1 in the inner header" ;
+  let* tez_adapter =
+    TezGatewayCallWithSenderHeader.originate
+      ~url:inner_url
+      ~sender_value:malformed_sender_value
+      ()
+  in
+  Log.debug ~prefix "Deploy EVM reader with try/catch" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_adapter in
+  Log.debug ~prefix "runCatch: inner %%call parse → 400 → caught revert" ;
+  let* _ = EvmCollectResult.call_run_catch evm_reader in
+  Log.debug ~prefix "Verify the precompile call was caught as reverted" ;
+  let* () = EvmCollectResult.check_caught ~expected:true evm_reader in
+  Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
+  EvmCollectResult.check_result ~expected_hex:"" evm_reader
+
 (** End-to-end revert-path check: the Michelson contract deposits bytes
     via [%collect_result] then triggers a failure via a second internal
     op.  The server must return 4xx with no bytes leaking, so the EVM
@@ -8339,4 +8442,6 @@ let () =
   test_crac_collect_result_sender_match [Alpha] ;
   test_crac_collect_result_sender_mismatch_reverts [Alpha] ;
   test_crac_collect_result_sender_nested_rearm_does_not_abort_block [Alpha] ;
-  test_toplevel_gateway_call_with_sender_does_not_abort_block [Alpha]
+  test_toplevel_gateway_call_with_sender_does_not_abort_block [Alpha] ;
+  test_toplevel_gateway_call_with_malformed_sender_backtracks [Alpha] ;
+  test_crac_collect_result_sender_malformed_does_not_abort_block [Alpha]
