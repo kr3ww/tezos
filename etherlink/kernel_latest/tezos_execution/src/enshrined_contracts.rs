@@ -206,20 +206,26 @@ where
                 // can later surface it as the HTTP response body to the
                 // EVM gateway, giving EVM callers a synchronous return
                 // value.
-                // TODO: L2-1224 define a gas model for %collect_result
-                // and charge it here.
                 let TypedValue::Bytes(payload) = typed else {
                     return Err(TransferError::GatewayError(
                         "Expected bytes for collect_result entrypoint".into(),
                     )
                     .into());
                 };
-                // TODO: L2-1224 charge milligas for authorized-sender
-                // comparison (~36 mgas on the match path, ~35 mgas on
-                // the no-header path) per RFC draft.
+                // Once-per-frame discriminant check on the authorized
+                // sender slot — always charged, even when the gate is
+                // not armed.
+                ctx.operation_gas()
+                    .cast_and_consume_milligas(COLLECT_RESULT_FRAME_CHECK_MILLIGAS)
+                    .map_err(|_| TransferError::OutOfGas)?;
                 if let Some(authorized) = journal.michelson.authorized_sender() {
-                    // Clone lives only on the error path so L2-1224's
-                    // match-path cost stays minimal.
+                    // Gate armed: charge the SENDER == authorized compare
+                    // before running the match.
+                    ctx.operation_gas()
+                        .cast_and_consume_milligas(COLLECT_RESULT_SENDER_COMPARE_MILLIGAS)
+                        .map_err(|_| TransferError::OutOfGas)?;
+                    // Clone lives only on the error path so the match-path
+                    // cost stays minimal.
                     match ctx.sender() {
                         AddressHash::Kt1(kt1) if &kt1 == authorized => {}
                         AddressHash::Kt1(kt1) => {
@@ -251,6 +257,13 @@ where
                         }
                     }
                 }
+                // Pre-charge store + read-on-unwind + forward. The read
+                // and forward happen after `TezlinkOperationGas` has
+                // already reported its consumption, so they must be
+                // paid here at deposit time.
+                ctx.operation_gas()
+                    .cast_and_consume_milligas(collect_result_size_cost(payload.len()))
+                    .map_err(|_| TransferError::OutOfGas)?;
                 journal.michelson.set_frame_result(payload).map_err(|e| {
                     TransferError::GatewayError(format!("collect_result: {e}"))
                 })?;
@@ -308,6 +321,36 @@ const CALLBACK_DISPATCH_MILLIGAS: u64 = 220;
 /// Durable storage read for alias lookup, equivalent to cold SLOAD
 /// (2,100 EVM gas × 100).
 pub(crate) const ALIAS_CACHE_HIT_MILLIGAS: u64 = 210_000;
+
+/// Once-per-frame discriminant check in %collect_result. Conservative
+/// upper bound, baselined on MIR's `cmp_bytes(1, 1)` — the actual
+/// check is an `Option::is_some()` test on the frame's authorized
+/// sender slot.
+const COLLECT_RESULT_FRAME_CHECK_MILLIGAS: u64 = 35;
+
+/// SENDER == authorized compare in %collect_result — `cmp_bytes(51, 51)`
+/// in MIR `gas.rs`. Charged only when the gate is armed.
+const COLLECT_RESULT_SENDER_COMPARE_MILLIGAS: u64 = 36;
+
+/// Size-independent portion of storing the payload in the frame,
+/// reading it on unwind, and forwarding it as the HTTP response body:
+/// `100 + 260 + 100 = 460`. See [`collect_result_size_cost`] for the
+/// full formula. Pre-charged at deposit time because the read and
+/// forward happen after `TezlinkOperationGas` has already reported
+/// its consumption.
+const COLLECT_RESULT_SIZE_BASE_MILLIGAS: u64 = 460;
+
+/// Full size-dependent cost of storing the payload, reading it on
+/// unwind, and forwarding it as the HTTP response body:
+/// `(100 + size/2) + (260 + size/2) + (100 + size/2) = 460 + 1.5 * size`.
+///
+/// The third term ("forward into HTTP response") is a conservative
+/// over-count — the real forward is a `Vec` move into the response
+/// builder, not a copy. Kept in as a safety margin until a
+/// benchmarking pass validates the constants.
+fn collect_result_size_cost(payload_len: usize) -> u64 {
+    COLLECT_RESULT_SIZE_BASE_MILLIGAS + ((payload_len as u64).saturating_mul(3) >> 1)
+}
 
 /// Charge the fixed per-call overhead for gateway entrypoints that
 /// cross into another runtime (HTTP request construction, header
@@ -2507,6 +2550,206 @@ mod tests {
             err,
             CracError::Operation(TransferError::UnauthorizedCollectResultSender(_))
         ));
+        assert!(journal.michelson.frame_result().is_none());
+    }
+
+    // --- %collect_result gas charges (L2-1224) ---
+
+    /// MIR's typechecker charges `tc_cost::VALUE_STEP = 100` mgas when
+    /// typechecking any leaf Micheline value. The %collect_result gas
+    /// tests pre-fund this so that budgets isolate the handler's own
+    /// charges from the typecheck cost.
+    const TYPECHECK_VALUE_STEP_MILLIGAS: u64 = 100;
+
+    // No gate armed, empty payload, budget exactly equals the typecheck
+    // step plus the two handler charges that fire: the 35 mgas frame
+    // check and the 460 mgas size-independent base. Remaining gas must
+    // be zero after a successful deposit.
+    #[test]
+    fn test_collect_result_charges_fixed_cost_no_gate() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+        let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        ctx.operation_gas = crate::gas::TezlinkOperationGas::start_milligas(
+            TYPECHECK_VALUE_STEP_MILLIGAS
+                + COLLECT_RESULT_FRAME_CHECK_MILLIGAS
+                + COLLECT_RESULT_SIZE_BASE_MILLIGAS,
+        )
+        .unwrap();
+        let result = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            Micheline::Bytes(vec![]),
+            &mut ctx,
+            &registry,
+            &mut journal,
+        );
+        assert!(result.is_ok());
+        assert_eq!(ctx.operation_gas().remaining.milligas().unwrap(), 0);
+    }
+
+    // Gate armed, matching KT1, empty payload. Budget covers the
+    // frame check, the sender compare, and the size-independent base.
+    #[test]
+    fn test_collect_result_charges_sender_compare_when_armed() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+        let authorized = ContractKt1Hash::from([0x42u8; 20]);
+        let source = AddressHash::Kt1(authorized.clone());
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        journal
+            .michelson
+            .set_frame_authorized_sender(authorized)
+            .unwrap();
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        ctx.operation_gas = crate::gas::TezlinkOperationGas::start_milligas(
+            TYPECHECK_VALUE_STEP_MILLIGAS
+                + COLLECT_RESULT_FRAME_CHECK_MILLIGAS
+                + COLLECT_RESULT_SENDER_COMPARE_MILLIGAS
+                + COLLECT_RESULT_SIZE_BASE_MILLIGAS,
+        )
+        .unwrap();
+        let result = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            Micheline::Bytes(vec![]),
+            &mut ctx,
+            &registry,
+            &mut journal,
+        );
+        assert!(result.is_ok());
+        assert_eq!(ctx.operation_gas().remaining.milligas().unwrap(), 0);
+    }
+
+    // 256-byte payload, no gate: typecheck (100) + frame check (35) +
+    // size base (460) + 1.5 * 256 (384) = 979 mgas total consumed.
+    #[test]
+    fn test_collect_result_charges_size_dependent() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+        let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        ctx.operation_gas =
+            crate::gas::TezlinkOperationGas::start_milligas(100_000).unwrap();
+        let result = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            Micheline::Bytes(vec![0u8; 256]),
+            &mut ctx,
+            &registry,
+            &mut journal,
+        );
+        assert!(result.is_ok());
+        assert_eq!(
+            ctx.operation_gas().total_milligas_consumed() as u64,
+            TYPECHECK_VALUE_STEP_MILLIGAS
+                + COLLECT_RESULT_FRAME_CHECK_MILLIGAS
+                + COLLECT_RESULT_SIZE_BASE_MILLIGAS
+                + (3 * 256 / 2)
+        );
+    }
+
+    // Budget covers the typecheck step but falls strictly below the
+    // 35-mgas frame check: the first handler charge trips OutOfGas and
+    // the frame's result slot stays empty.
+    #[test]
+    fn test_collect_result_out_of_gas_on_fixed_check() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+        let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        ctx.operation_gas = crate::gas::TezlinkOperationGas::start_milligas(
+            TYPECHECK_VALUE_STEP_MILLIGAS + COLLECT_RESULT_FRAME_CHECK_MILLIGAS - 1,
+        )
+        .unwrap();
+        let err = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            Micheline::Bytes(vec![0xCA, 0xFE]),
+            &mut ctx,
+            &registry,
+            &mut journal,
+        )
+        .unwrap_err();
+        assert!(matches!(err, CracError::Operation(TransferError::OutOfGas)));
+        assert!(journal.michelson.frame_result().is_none());
+    }
+
+    // Budget covers typecheck (100) and the frame check (35), but not
+    // the size-dependent charge: OutOfGas and no partial write to the
+    // frame's slot.
+    #[test]
+    fn test_collect_result_out_of_gas_on_size_charge() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+        let source = AddressHash::Kt1(ContractKt1Hash::from([0u8; 20]));
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        ctx.operation_gas = crate::gas::TezlinkOperationGas::start_milligas(
+            TYPECHECK_VALUE_STEP_MILLIGAS + COLLECT_RESULT_FRAME_CHECK_MILLIGAS,
+        )
+        .unwrap();
+        let err = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            Micheline::Bytes(vec![0xCA, 0xFE]),
+            &mut ctx,
+            &registry,
+            &mut journal,
+        )
+        .unwrap_err();
+        assert!(matches!(err, CracError::Operation(TransferError::OutOfGas)));
+        assert!(journal.michelson.frame_result().is_none());
+    }
+
+    // Gate armed but SENDER mismatches: the frame-check (35) and
+    // sender-compare (36) charges land, the rejection is still
+    // UnauthorizedCollectResultSender, and the size-dependent charge
+    // never fires.
+    #[test]
+    fn test_collect_result_gate_mismatch_charges_compare_but_not_size() {
+        let mut host = MockKernelHost::default();
+        let registry = MockRegistry::new("KT1_mock_alias".to_string());
+        let authorized = ContractKt1Hash::from([0x42u8; 20]);
+        let wrong_kt1 = ContractKt1Hash::from([0x99u8; 20]);
+        let source = AddressHash::Kt1(wrong_kt1.clone());
+        let mut journal = TezosXJournal::new(CracId::new(1, 0));
+        journal.michelson.push_external_checkpoint();
+        journal
+            .michelson
+            .set_frame_authorized_sender(authorized.clone())
+            .unwrap();
+        let mut ctx = MockCtx::new(&mut host, source, 0);
+        ctx.operation_gas =
+            crate::gas::TezlinkOperationGas::start_milligas(100_000).unwrap();
+        let err = execute_enshrined_contract(
+            EnshrinedContracts::TezosXGateway,
+            &Entrypoint::try_from("collect_result").unwrap(),
+            Micheline::Bytes(vec![0u8; 256]),
+            &mut ctx,
+            &registry,
+            &mut journal,
+        )
+        .unwrap_err();
+        match err {
+            CracError::Operation(TransferError::UnauthorizedCollectResultSender(_)) => {}
+            other => panic!("expected UnauthorizedCollectResultSender, got {other}"),
+        }
+        assert_eq!(
+            ctx.operation_gas().total_milligas_consumed() as u64,
+            TYPECHECK_VALUE_STEP_MILLIGAS
+                + COLLECT_RESULT_FRAME_CHECK_MILLIGAS
+                + COLLECT_RESULT_SENDER_COMPARE_MILLIGAS
+        );
         assert!(journal.michelson.frame_result().is_none());
     }
 

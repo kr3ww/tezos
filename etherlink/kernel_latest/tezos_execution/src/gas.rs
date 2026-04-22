@@ -14,6 +14,15 @@ use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::PublicKey;
 use thiserror::Error;
 
+/// Base58Check decode of `X-Collect-Result-Sender`'s KT1 value.
+/// Matches MIR `KEY_HASH_READABLE` (3,200 milligas). Charged in
+/// `execute_request` only when the header is present. The actual
+/// decode runs in `parse_collect_result_sender` before the gas
+/// tracker is alive, so this is a post-hoc charge once the budget
+/// is initialised — consistent with how `%call` charges the callee's
+/// gas via `extract_gas_consumed`.
+pub const COLLECT_RESULT_SENDER_DECODE_MILLIGAS: u64 = 3_200;
+
 /// Tracks gas consumption during the execution of a single manager
 /// operation, including all its internal sub-operations.
 pub struct TezlinkOperationGas {

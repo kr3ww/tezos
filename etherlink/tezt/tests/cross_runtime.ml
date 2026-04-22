@@ -8348,6 +8348,117 @@ let test_crac_collect_result_revert_discards_bytes =
   Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
   EvmCollectResult.check_result ~expected_hex:"" evm_reader
 
+(** Gas carbonation for [%collect_result] (L2-1224): after an
+    EVM-initiated CRAC that reaches the gateway's [%collect_result]
+    entrypoint, the synthetic tezlink receipt records the handler's
+    milligas on the matching internal operation.  Per-internal-op the
+    apply loop charges [Cost::manager_operation()] = 100,000 mgas; on
+    top of that MIR charges [VALUE_STEP] = 100 mgas for the typecheck
+    of the bytes literal, then the handler adds 35 mgas (frame check)
+    + 36 mgas (sender compare, when armed) + 460 mgas (size base) +
+    1.5 * size mgas.  For a 0-byte payload with the gate armed, that
+    comes out to exactly 100,631 mgas. *)
+let test_crac_collect_result_gas_consumption_surfaces_in_receipt =
+  register_crac_runner_test
+    ~title:"CRAC: %collect_result gas consumption surfaces in receipt"
+    ~tags:["collect_result"; "gas"; "carbonation"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-gas-collect_result" in
+  let payload_hex = "" in
+  Log.debug ~prefix "Originate Michelson adapter with empty payload" ;
+  let* tez_collector = TezCollectResult.originate ~payload_hex () in
+  let tez_collector_kt1 =
+    let (`Tez_runner (_, addr)) = tez_collector in
+    addr
+  in
+  Log.debug ~prefix "Deploy EVM reader and arm the gate" ;
+  let* evm_reader = EvmCollectResult.deploy_and_init tez_collector in
+  let* () =
+    EvmCollectResult.set_collect_result_sender ~kt1:tez_collector_kt1 evm_reader
+  in
+  Log.debug ~prefix "Warmup: seed alias cache and warm storage" ;
+  let* _ = EvmCollectResult.call_run evm_reader in
+  Log.debug ~prefix "Measurement run" ;
+  let* _ = EvmCollectResult.call_run evm_reader in
+  let* mgas =
+    TezRunner.get_gateway_consumed_milligas ~entrypoint:"collect_result" ()
+  in
+  let expected = 100_000 + 100 + 35 + 36 + 460 in
+  Log.info
+    ~prefix
+    "collect_result internal op consumed_milligas=%d (expected exactly %d)"
+    mgas
+    expected ;
+  Check.(
+    (mgas = expected)
+      int
+      ~error_msg:
+        "collect_result internal op consumed_milligas %L does not match the \
+         RFC model %R (manager-op 100000 + typecheck 100 + frame 35 + compare \
+         36 + size-base 460)") ;
+  unit
+
+(** Size sweep for [%collect_result] (L2-1224): the handler pre-charges
+    [460 + 1.5 * size] milligas for the store + read-on-unwind +
+    response-body forward triptych.  Run three adapters with 256, 1024,
+    and 4096-byte payloads and check that the measured handler cost
+    matches the RFC model exactly.  The gate is left disarmed so the
+    sender-compare term is not charged. *)
+let test_crac_collect_result_size_sweep_matches_model =
+  register_crac_runner_test
+    ~title:"CRAC: %collect_result size sweep matches model"
+    ~tags:["collect_result"; "gas"; "carbonation"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "CRAC-gas-size" in
+  let hex_of_bytes n = String.make (2 * n) '0' in
+  let sizes = [256; 1024; 4096] in
+  Log.debug ~prefix "Originate adapters for sizes 256/1024/4096" ;
+  let* adapters =
+    Lwt_list.map_s
+      (fun n ->
+        let* t = TezCollectResult.originate ~payload_hex:(hex_of_bytes n) () in
+        let* e = EvmCollectResult.deploy_and_init t in
+        return (n, e))
+      sizes
+  in
+  (* Model: per-internal-op [Cost::manager_operation()] 100000 mgas +
+     MIR typecheck [VALUE_STEP] 100 mgas + handler charges for a
+     disarmed gate: frame-check 35 + size-base 460 + 1.5 * size. *)
+  let expected_mgas n = 100_000 + 100 + 35 + 460 + (3 * n / 2) in
+  Log.debug ~prefix "Warmup each reader (alias + storage)" ;
+  let* () =
+    Lwt_list.iter_s
+      (fun (_, e) ->
+        let* _ = EvmCollectResult.call_run e in
+        unit)
+      adapters
+  in
+  Log.debug ~prefix "Measurement runs" ;
+  let* () =
+    Lwt_list.iter_s
+      (fun (n, e) ->
+        let* _ = EvmCollectResult.call_run e in
+        let* mgas =
+          TezRunner.get_gateway_consumed_milligas
+            ~entrypoint:"collect_result"
+            ()
+        in
+        let expected = expected_mgas n in
+        Log.info ~prefix "size=%d mgas=%d (expected %d)" n mgas expected ;
+        Check.(
+          (mgas = expected)
+            int
+            ~error_msg:
+              (Printf.sprintf
+                 "size=%d: consumed_milligas %%L does not match model %%R"
+                 n)) ;
+        unit)
+      adapters
+  in
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -8444,4 +8555,6 @@ let () =
   test_crac_collect_result_sender_nested_rearm_does_not_abort_block [Alpha] ;
   test_toplevel_gateway_call_with_sender_does_not_abort_block [Alpha] ;
   test_toplevel_gateway_call_with_malformed_sender_backtracks [Alpha] ;
-  test_crac_collect_result_sender_malformed_does_not_abort_block [Alpha]
+  test_crac_collect_result_sender_malformed_does_not_abort_block [Alpha] ;
+  test_crac_collect_result_gas_consumption_surfaces_in_receipt [Alpha] ;
+  test_crac_collect_result_size_sweep_matches_model [Alpha]

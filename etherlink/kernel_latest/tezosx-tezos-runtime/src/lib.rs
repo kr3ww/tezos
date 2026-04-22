@@ -24,6 +24,7 @@ use tezos_execution::{
     enshrined_contracts::CracError,
     mir_ctx::{OperationCtx, TcCtx},
     CracTransferError, OriginationNonce, TezlinkOperationGas,
+    COLLECT_RESULT_SENDER_DECODE_MILLIGAS,
 };
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKeyHash;
@@ -462,6 +463,14 @@ where
 
     let mut gas = TezlinkOperationGas::start_milligas(hdrs.gas_limit)
         .map_err(|e| TezosXRuntimeError::Custom(format!("Failed to start gas: {e:?}")))?;
+    // Post-hoc charge for the Base58Check decode of
+    // `X-Collect-Result-Sender` performed in `parse_collect_result_sender`
+    // before the gas tracker was alive. Folds in the trivial slot write
+    // done above by `set_frame_authorized_sender`.
+    if hdrs.collect_result_sender.is_some() {
+        gas.cast_and_consume_milligas(COLLECT_RESULT_SENDER_DECODE_MILLIGAS)
+            .map_err(|_| TezosXRuntimeError::OutOfGas)?;
+    }
     let mut next_temp_id = BigMapId {
         value: Zarith(0.into()),
     };
@@ -1707,6 +1716,129 @@ mod tests {
             body.contains("X-Collect-Result-Sender"),
             "error body should name the offending header, got: {body}"
         );
+    }
+
+    // --- X-Collect-Result-Sender decode carbonation (L2-1224) ---
+
+    // Drive a single `runtime.serve(...)` request to completion with or
+    // without `X-Collect-Result-Sender`. Returns the response status and
+    // the milligas reported in the `X-Tezos-Gas-Consumed` header so
+    // callers can compare runs and isolate the decode charge.
+    fn run_collect_result_sender_request(
+        with_header: bool,
+        gas_limit: u64,
+    ) -> (StatusCode, u64) {
+        use tezosx_interfaces::{
+            X_COLLECT_RESULT_SENDER, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER,
+            X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_TIMESTAMP,
+        };
+        let mut host = MockKernelHost::default();
+        let runtime = test_runtime();
+        let registry = StubRegistry;
+
+        let mut journal = TezosXJournal::default();
+        let sender_kt1 = runtime
+            .generate_alias(
+                &registry,
+                &mut host,
+                &mut journal,
+                "0x4444444444444444444444444444444444444444",
+                None,
+                test_context(),
+                1_000_000,
+            )
+            .unwrap()
+            .0;
+
+        // Pushed but unarmed: `set_frame_authorized_sender` will succeed
+        // if the header is present, letting the decode charge fire.
+        journal.michelson.push_external_checkpoint();
+
+        let dest_kt1 = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw";
+        let auth_kt1 = "KT1GRAN26ni19mgd6xpL6tsH52LNnhKSQzP2";
+        let mut builder = http::Request::builder()
+            .uri(format!("http://tezos/{dest_kt1}/default"))
+            .header(X_TEZOS_AMOUNT, "0")
+            .header(X_TEZOS_GAS_LIMIT, gas_limit.to_string())
+            .header(X_TEZOS_TIMESTAMP, "1000000")
+            .header(X_TEZOS_BLOCK_NUMBER, "1")
+            .header(X_TEZOS_SENDER, sender_kt1.as_str());
+        if with_header {
+            builder = builder.header(X_COLLECT_RESULT_SENDER, auth_kt1);
+        }
+        let resp = runtime.serve(
+            &registry,
+            &mut host,
+            &mut journal,
+            builder.body(vec![]).unwrap(),
+        );
+
+        let gas = resp
+            .headers()
+            .get(X_TEZOS_GAS_CONSUMED)
+            .and_then(|v| v.to_str().ok())
+            .unwrap()
+            .parse::<u64>()
+            .unwrap();
+        (resp.status(), gas)
+    }
+
+    // With the header set, `X-Tezos-Gas-Consumed` must grow by exactly
+    // 3,200 milligas relative to the same request without the header —
+    // all other work between the two runs is identical so the delta
+    // isolates the decode charge.
+    #[test]
+    fn serve_charges_header_decode_when_present() {
+        let (status_with, gas_with) = run_collect_result_sender_request(true, 1_000_000);
+        let (status_without, gas_without) =
+            run_collect_result_sender_request(false, 1_000_000);
+        assert_eq!(status_with, status_without);
+        assert_eq!(
+            gas_with - gas_without,
+            3_200,
+            "X-Collect-Result-Sender decode must charge 3,200 milligas"
+        );
+    }
+
+    // Without the header, the gas consumed must match the with-header
+    // run minus exactly the 3,200-milligas decode charge. Framed as the
+    // counterpart to `serve_charges_header_decode_when_present` so a
+    // regression that silently charges the decode unconditionally
+    // surfaces here.
+    #[test]
+    fn serve_does_not_charge_decode_when_absent() {
+        let (_, gas_with) = run_collect_result_sender_request(true, 1_000_000);
+        let (_, gas_without) = run_collect_result_sender_request(false, 1_000_000);
+        assert_eq!(
+            gas_without + 3_200,
+            gas_with,
+            "no X-Collect-Result-Sender must not add the decode charge"
+        );
+    }
+
+    // Gas limit below the 3,200-milligas decode charge must surface as
+    // a catchable 4xx (HTTP 429), not a 5xx — the EVM CRAC caller needs
+    // to classify this as a reverting operation failure, not a block
+    // abort.
+    #[test]
+    fn serve_out_of_gas_on_header_decode() {
+        let (status, _) = run_collect_result_sender_request(true, 3_199);
+        assert_eq!(
+            status,
+            StatusCode::TOO_MANY_REQUESTS,
+            "decode-charge OOG must map to 4xx, not 5xx"
+        );
+    }
+
+    // `build_response` must classify `OutOfGas` as 4xx (TOO_MANY_REQUESTS)
+    // consistent with `BadRequest` and `Conflict`; a 5xx here would
+    // abort the block instead of reverting the operation.
+    #[test]
+    fn build_response_out_of_gas_maps_to_4xx() {
+        let resp = build_response(Err(TezosXRuntimeError::OutOfGas), 0, None);
+        let status = resp.status();
+        assert_eq!(status, StatusCode::TOO_MANY_REQUESTS);
+        assert!(status.is_client_error(), "OutOfGas must be a 4xx status");
     }
 
     // `serve` must peek `frame_result` before REVM unwinds, but
