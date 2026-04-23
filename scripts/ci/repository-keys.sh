@@ -64,11 +64,12 @@ list_latest_versions() {
   # shellcheck disable=SC3043
   local response
   response=$(
-    curl --silent --fail --show-error \
-      --max-time "${CURL_MAX_TIME}" \
-      --retry "${CURL_RETRIES}" \
-      --header "Authorization: Bearer ${token}" \
-      "${GCP_SM_BASE_URL}/${path}/versions?filter=state:ENABLED"
+    printf 'Authorization: Bearer %s\n' "${token}" |
+      curl --silent --fail --show-error \
+        --max-time "${CURL_MAX_TIME}" \
+        --retry "${CURL_RETRIES}" \
+        --header @- \
+        "${GCP_SM_BASE_URL}/${path}/versions?filter=state:ENABLED"
   ) || {
     echo "ERROR: Failed to list versions for ${path}." >&2
     return 1

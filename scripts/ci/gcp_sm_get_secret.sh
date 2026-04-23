@@ -57,13 +57,14 @@ echo "Getting secret from GCP Secret Manager (${GCP_SECRET_PATH})..." >&2
 ##############################################
 
 SECRET_RESPONSE=$(
-  curl --silent --fail --show-error \
-    --max-time "${CURL_MAX_TIME}" \
-    --retry "${CURL_RETRIES}" \
-    --request GET \
-    --header "Content-Type: application/json" \
-    --header "Authorization: Bearer ${ACCESS_TOKEN}" \
-    "${GCP_SM_BASE_URL}/${GCP_SECRET_PATH}:access"
+  printf 'Authorization: Bearer %s\n' "${ACCESS_TOKEN}" |
+    curl --silent --fail --show-error \
+      --max-time "${CURL_MAX_TIME}" \
+      --retry "${CURL_RETRIES}" \
+      --request GET \
+      --header "Content-Type: application/json" \
+      --header @- \
+      "${GCP_SM_BASE_URL}/${GCP_SECRET_PATH}:access"
 ) || {
   echo "ERROR: HTTP request to Secret Manager failed (curl exit code: $?)." >&2
   exit 1

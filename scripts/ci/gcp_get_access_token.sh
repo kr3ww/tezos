@@ -62,13 +62,14 @@ EOF
 #####################################################
 
 ACCESS_TOKEN_RESPONSE=$(
-  curl --silent --fail --show-error \
-    --max-time "${CURL_MAX_TIME}" \
-    --retry "${CURL_RETRIES}" \
-    -X POST "${GCP_STS_ENDPOINT}" \
-    --header "Accept: application/json" \
-    --header "Content-Type: application/json" \
-    --data "${FEDERATION_PAYLOAD}"
+  printf '%s' "${FEDERATION_PAYLOAD}" |
+    curl --silent --fail --show-error \
+      --max-time "${CURL_MAX_TIME}" \
+      --retry "${CURL_RETRIES}" \
+      -X POST "${GCP_STS_ENDPOINT}" \
+      --header "Accept: application/json" \
+      --header "Content-Type: application/json" \
+      --data @-
 ) || {
   echo "ERROR: HTTP request to ${GCP_STS_ENDPOINT} failed (curl exit code: $?)." >&2
   exit 1
