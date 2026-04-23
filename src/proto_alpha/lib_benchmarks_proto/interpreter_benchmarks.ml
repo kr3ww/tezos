@@ -1843,11 +1843,11 @@ module Registration_section = struct
                 ( (),
                   I_IF_CONS,
                   [
-                    Seq ((), []);
                     Seq
                       ( (),
                         [Prim ((), I_DROP, [], []); Prim ((), I_DROP, [], [])]
                       );
+                    Seq ((), []);
                   ],
                   [] )) )
         ()
@@ -2068,7 +2068,9 @@ module Registration_section = struct
             Some (map int unit),
             IFailwith (dummy_loc, cpair int unit),
             halt ),
-        node_of_prim I_FAILWITH )
+        Michelson_v1_primitives.(
+          Micheline.Prim
+            ((), I_MAP, [Seq ((), [Prim ((), I_FAILWITH, [], [])])], [])) )
 
     let () =
       (*
@@ -3223,7 +3225,15 @@ module Registration_section = struct
         ~kinstr:
           ( ILambda (dummy_loc, dummy_lambda, halt),
             Michelson_v1_primitives.(
-              Prim ((), I_LAMBDA, [dummy_lambda_node ()], [])) )
+              Prim
+                ( (),
+                  I_LAMBDA,
+                  [
+                    Prim ((), T_unit, [], []);
+                    Prim ((), T_unit, [], []);
+                    dummy_lambda_node ();
+                  ],
+                  [] )) )
         ()
 
     let () =
@@ -3237,7 +3247,15 @@ module Registration_section = struct
         ~kinstr:
           ( ILambda (dummy_loc, dummy_lambda_rec, halt),
             Michelson_v1_primitives.(
-              Prim ((), I_LAMBDA_REC, [dummy_lambda_rec_node ()], [])) )
+              Prim
+                ( (),
+                  I_LAMBDA_REC,
+                  [
+                    Prim ((), T_unit, [], []);
+                    Prim ((), T_unit, [], []);
+                    dummy_lambda_rec_node ();
+                  ],
+                  [] )) )
         ()
 
     let () =
