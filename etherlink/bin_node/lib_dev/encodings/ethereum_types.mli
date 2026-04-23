@@ -312,6 +312,15 @@ val state_override_empty : state_override
 
 val block_from_rlp : bytes -> legacy_transaction_object block
 
+(** [block_to_rlp block] encodes [block] into the kernel's versioned RLP
+    format (version tag 0x02 + RLP list of 15 fields, numbers in
+    little-endian).  This is the inverse of {!block_from_rlp}.
+
+    @raise Invalid_argument if [block.transactions] is [TxFull].
+    Callers must ensure [~full_transaction_object:false] when fetching
+    the block. *)
+val block_to_rlp : _ block -> bytes
+
 module Block_parameter : sig
   (** Ethereum block params in RPCs. *)
   type t = Number of quantity | Earliest | Latest | Pending | Finalized

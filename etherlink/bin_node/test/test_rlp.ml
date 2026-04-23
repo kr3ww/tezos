@@ -177,6 +177,69 @@ let test_truncated_input () =
           result)
     truncated_cases
 
+let test_block_rlp_roundtrip () =
+  let open Ethereum_types in
+  let zero_hash = Hash (Hex (String.make 64 '0')) in
+  let zero_block_hash = Block_hash (Hex (String.make 64 '0')) in
+  let block : legacy_transaction_object block =
+    {
+      number = Qty (Z.of_int 42);
+      hash = zero_block_hash;
+      parent = zero_block_hash;
+      nonce = Hex (String.make 16 '0');
+      sha3Uncles = zero_hash;
+      logsBloom = Hex (String.make 512 '0');
+      transactionRoot = zero_hash;
+      stateRoot = zero_hash;
+      receiptRoot = zero_hash;
+      miner = Hex (String.make 40 '0');
+      difficulty = Qty Z.zero;
+      totalDifficulty = Qty Z.zero;
+      extraData = Hex "";
+      size = Qty Z.zero;
+      gasLimit = Qty (Z.of_int 30_000_000);
+      gasUsed = Qty (Z.of_int 21_000);
+      timestamp = Qty (Z.of_int 1_700_000_000);
+      transactions = TxHash [zero_hash; zero_hash];
+      uncles = [];
+      baseFeePerGas = Some (Qty (Z.of_int 1_000_000_000));
+      prevRandao = Some zero_block_hash;
+      withdrawals = Some [];
+      withdrawalsRoot = Some zero_hash;
+      blobGasUsed = Some (Hex "0");
+      excessBlobGas = Some (Hex "0");
+      parentBeaconBlockRoot = Some zero_hash;
+    }
+  in
+  let encoded = block_to_rlp block in
+  let decoded = block_from_rlp encoded in
+  (* Compare the fields that survive the round-trip (block_from_rlp fills in
+     constant fields like withdrawals, nonce, etc. from hardcoded values). *)
+  let check_qty name (Qty a) (Qty b) =
+    if not (Z.equal a b) then
+      Test.fail
+        "block_to_rlp roundtrip: %s mismatch: %s vs %s"
+        name
+        (Z.to_string a)
+        (Z.to_string b)
+  in
+  check_qty "number" block.number decoded.number ;
+  check_qty "gasLimit" block.gasLimit decoded.gasLimit ;
+  check_qty "gasUsed" block.gasUsed decoded.gasUsed ;
+  check_qty "timestamp" block.timestamp decoded.timestamp ;
+  (match (block.baseFeePerGas, decoded.baseFeePerGas) with
+  | Some a, Some b -> check_qty "baseFeePerGas" a b
+  | _ -> Test.fail "baseFeePerGas mismatch") ;
+  (* Check transaction count preserved *)
+  match (block.transactions, decoded.transactions) with
+  | TxHash a, TxHash b ->
+      if List.length a <> List.length b then
+        Test.fail
+          "transaction count mismatch: %d vs %d"
+          (List.length a)
+          (List.length b)
+  | _ -> Test.fail "transaction type mismatch"
+
 let tests =
   [
     ( "RLP",
@@ -187,6 +250,7 @@ let tests =
           `Quick,
           test_canonical_invalid_vectors );
         ("test truncated input", `Quick, test_truncated_input);
+        ("test block_to_rlp roundtrip", `Quick, test_block_rlp_roundtrip);
       ] );
   ]
 
