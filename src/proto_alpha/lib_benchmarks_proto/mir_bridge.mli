@@ -20,3 +20,7 @@ val push_stack :
   ('a, 'b) Script_typed_ir.stack_ty ->
   'a * 'b ->
   unit tzresult Lwt.t
+
+(** Convert a Micheline node (with prim encoding) to its
+    human-readable text representation. *)
+val node_to_string : Alpha_context.Script.node -> string

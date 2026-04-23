@@ -38,7 +38,9 @@ type ex_stack_and_kinstr =
   | Ex_stack_and_kinstr : {
       stack : 'a * 'b;
       stack_type : ('a, 'b) Script_typed_ir.stack_ty;
-      kinstr : ('a, 'b, 'c, 'd) Script_typed_ir.kinstr;
+      kinstr :
+        ('a, 'b, 'c, 'd) Script_typed_ir.kinstr
+        * unit Alpha_context.Script.michelson_node;
     }
       -> ex_stack_and_kinstr
 
@@ -243,7 +245,7 @@ let time_benchmark_from_kinstr_and_stack :
       ctxt
       step_constants
       stack_type
-      kinstr
+      (fst kinstr)
       (bef_top, bef)
   in
   let _gas_counter, outdated_ctxt =
@@ -259,7 +261,7 @@ let time_benchmark_from_kinstr_and_stack :
             (Script_interpreter.Internals.step
                (outdated_ctxt, step_constants)
                (Local_gas_counter 9_999_999_999)
-               kinstr
+               (fst kinstr)
                bef_top
                bef)
         in
@@ -273,7 +275,7 @@ let time_benchmark_from_kinstr_and_stack :
               (Script_interpreter.Internals.step
                  (outdated_ctxt, step_constants)
                  (Local_gas_counter 9_999_999_999)
-                 kinstr
+                 (fst kinstr)
                  bef_top
                  bef)
           done
@@ -292,6 +294,7 @@ let alloc_benchmark_from_kinstr_and_stack :
   let (Ex_stack_and_kinstr {stack = bef_top, bef; stack_type; kinstr}) =
     stack_kinstr
   in
+  let kinstr, _instr_node = kinstr in
   let workload =
     prepare_workload ctxt step_constants stack_type kinstr (bef_top, bef)
   in
@@ -481,6 +484,7 @@ let make_mir_benchmark :
       let (Ex_stack_and_kinstr {stack; stack_type; kinstr}) =
         kinstr_and_stack_sampler ()
       in
+      let kinstr, instr_node = kinstr in
       let workload =
         prepare_workload
           ?amplification
@@ -491,7 +495,8 @@ let make_mir_benchmark :
           stack
       in
       let string_instr =
-        Format.asprintf "%a" Plugin.RPC.Scripts.pp_instr_name kinstr
+        Mir_bridge.node_to_string @@ Micheline.root
+        @@ Micheline.strip_locations instr_node
       in
       (* Build a stack first so the parser knows the types for overload
          resolution, then parse the instruction. *)
@@ -608,7 +613,9 @@ let make_simple_benchmark : type bef_top bef res_top res.
     name:Interpreter_workload.instruction_name ->
     benchmark_type:benchmark_type ->
     stack_type:(bef_top, bef) Script_typed_ir.stack_ty ->
-    kinstr:(bef_top, bef, res_top, res) Script_typed_ir.kinstr ->
+    kinstr:
+      (bef_top, bef, res_top, res) Script_typed_ir.kinstr
+      * unit Alpha_context.Script.michelson_node ->
     unit ->
     Benchmark.t =
  fun ?amplification
@@ -1199,6 +1206,25 @@ let raise_if_error = function
       Format.eprintf "%a@." (Error_monad.TzTrace.pp_print Error_monad.pp) e ;
       Stdlib.failwith "raise_if_error"
 
+let node_of_prim (prim : Michelson_v1_primitives.prim) =
+  Micheline.Prim ((), prim, [], [])
+
+let node_of_prim_with_ty (prim : Michelson_v1_primitives.prim)
+    (ty : (_, _) Script_typed_ir.ty) =
+  Micheline.Prim
+    ((), prim, [Script_ir_unparser.unparse_ty_uncarbonated ~loc:() ty], [])
+
+let node_of_prim_with_two_types (prim : Michelson_v1_primitives.prim)
+    (ty1 : (_, _) Script_typed_ir.ty) (ty2 : (_, _) Script_typed_ir.ty) =
+  Micheline.Prim
+    ( (),
+      prim,
+      [
+        Script_ir_unparser.unparse_ty_uncarbonated ~loc:() ty1;
+        Script_ir_unparser.unparse_ty_uncarbonated ~loc:() ty2;
+      ],
+      [] )
+
 (* ------------------------------------------------------------------------- *)
 
 (** [Registration_section] contains all interpreter benchmarks. The goal of
@@ -1227,7 +1253,7 @@ module Registration_section = struct
       ~amplification:100
       ~name:Interpreter_workload.N_IHalt
       ~stack_type:(unit @$ bot)
-      ~kinstr:halt
+      ~kinstr:(halt, Seq ((), []))
       ()
 
   module Amplification = struct
@@ -1285,7 +1311,7 @@ module Registration_section = struct
         ~amplification:100
         ~name:Interpreter_workload.N_IDrop
         ~stack_type:(unit @$ unit @$ bot)
-        ~kinstr:(IDrop (dummy_loc, halt))
+        ~kinstr:(IDrop (dummy_loc, halt), node_of_prim I_DROP)
         ()
 
     let () =
@@ -1294,7 +1320,7 @@ module Registration_section = struct
         ~amplification:100
         ~name:Interpreter_workload.N_IDup
         ~stack_type:(unit @$ unit @$ bot)
-        ~kinstr:(IDup (dummy_loc, halt))
+        ~kinstr:(IDup (dummy_loc, halt), node_of_prim I_DUP)
         ()
 
     let () =
@@ -1302,7 +1328,7 @@ module Registration_section = struct
         ~amplification:100
         ~name:Interpreter_workload.N_ISwap
         ~stack_type:(unit @$ unit @$ bot)
-        ~kinstr:(ISwap (dummy_loc, halt))
+        ~kinstr:(ISwap (dummy_loc, halt), node_of_prim I_SWAP)
         ()
 
     let () =
@@ -1310,7 +1336,14 @@ module Registration_section = struct
         ~amplification:100
         ~name:Interpreter_workload.N_IPush
         ~stack_type:(unit @$ unit @$ bot)
-        ~kinstr:(IPush (dummy_loc, unit, (), halt))
+        ~kinstr:
+          ( IPush (dummy_loc, unit, (), halt),
+            Michelson_v1_primitives.(
+              Prim
+                ( (),
+                  I_PUSH,
+                  [Prim ((), T_unit, [], []); Prim ((), D_Unit, [], [])],
+                  [] )) )
         ()
 
     let () =
@@ -1318,7 +1351,7 @@ module Registration_section = struct
         ~amplification:100
         ~name:Interpreter_workload.N_IUnit
         ~stack_type:(unit @$ unit @$ bot)
-        ~kinstr:(IUnit (dummy_loc, halt))
+        ~kinstr:(IUnit (dummy_loc, halt), node_of_prim I_UNIT)
         ()
 
     (* deep stack manipulation *)
@@ -1365,7 +1398,13 @@ module Registration_section = struct
                     let kinstr = descr.instr.apply (IHalt dummy_loc) in
                     return
                       (Ex_stack_and_kinstr
-                         {stack; kinstr; stack_type = descr.bef})
+                         {
+                           stack;
+                           kinstr =
+                             ( kinstr,
+                               Micheline.map_node (fun _ -> ()) Fun.id node );
+                           stack_type = descr.bef;
+                         })
                 | Script_ir_translator.Failed _ -> assert false))
 
     open Protocol.Michelson_v1_primitives
@@ -1646,28 +1685,28 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICons_pair
         ~stack_type:(unit @$ unit @$ bot)
-        ~kinstr:(ICons_pair (dummy_loc, halt))
+        ~kinstr:(ICons_pair (dummy_loc, halt), node_of_prim I_PAIR)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICar
         ~stack_type:(cpair unit unit @$ bot)
-        ~kinstr:(ICar (dummy_loc, halt))
+        ~kinstr:(ICar (dummy_loc, halt), node_of_prim I_CAR)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICdr
         ~stack_type:(cpair unit unit @$ bot)
-        ~kinstr:(ICdr (dummy_loc, halt))
+        ~kinstr:(ICdr (dummy_loc, halt), node_of_prim I_CDR)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IUnpair
         ~stack_type:(cpair unit unit @$ bot)
-        ~kinstr:(IUnpair (dummy_loc, halt))
+        ~kinstr:(IUnpair (dummy_loc, halt), node_of_prim I_UNPAIR)
         ()
   end
 
@@ -1676,14 +1715,14 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICons_some
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ICons_some (dummy_loc, halt))
+        ~kinstr:(ICons_some (dummy_loc, halt), node_of_prim I_SOME)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICons_none
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ICons_none (dummy_loc, unit, halt))
+        ~kinstr:(ICons_none (dummy_loc, unit, halt), node_of_prim I_NONE)
         ()
 
     let () =
@@ -1691,13 +1730,19 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IIf_none
         ~stack_type:(option unit @$ bot)
         ~kinstr:
-          (IIf_none
-             {
-               loc = dummy_loc;
-               branch_if_none = halt;
-               branch_if_some = IDrop (dummy_loc, halt);
-               k = halt;
-             })
+          ( IIf_none
+              {
+                loc = dummy_loc;
+                branch_if_none = halt;
+                branch_if_some = IDrop (dummy_loc, halt);
+                k = halt;
+              },
+            Michelson_v1_primitives.(
+              Prim
+                ( (),
+                  I_IF_NONE,
+                  [Seq ((), []); Seq ((), [Prim ((), I_DROP, [], [])])],
+                  [] )) )
         ()
 
     let () =
@@ -1705,7 +1750,9 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IOpt_map_none
         ~stack:(None, ((), eos))
         ~stack_type:(option unit @$ unit @$ bot)
-        ~kinstr:(IOpt_map {loc = dummy_loc; body = halt; k = halt})
+        ~kinstr:
+          ( IOpt_map {loc = dummy_loc; body = halt; k = halt},
+            Michelson_v1_primitives.(Prim ((), I_MAP, [Seq ((), [])], [])) )
         ()
 
     let () =
@@ -1713,7 +1760,9 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IOpt_map_some
         ~stack:(Some (), ((), eos))
         ~stack_type:(option unit @$ unit @$ bot)
-        ~kinstr:(IOpt_map {loc = dummy_loc; body = halt; k = halt})
+        ~kinstr:
+          ( IOpt_map {loc = dummy_loc; body = halt; k = halt},
+            Michelson_v1_primitives.(Prim ((), I_MAP, [Seq ((), [])], [])) )
         ()
 
     let () =
@@ -1731,14 +1780,17 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ILeft
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ICons_left (dummy_loc, unit, halt))
+        ~kinstr:
+          (ICons_left (dummy_loc, unit, halt), node_of_prim_with_ty I_LEFT unit)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IRight
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ICons_right (dummy_loc, unit, halt))
+        ~kinstr:
+          ( ICons_right (dummy_loc, unit, halt),
+            node_of_prim_with_ty I_RIGHT unit )
         ()
 
     let () =
@@ -1746,13 +1798,15 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IIf_left
         ~stack_type:(cor unit unit @$ bot)
         ~kinstr:
-          (IIf_left
-             {
-               loc = dummy_loc;
-               branch_if_left = halt;
-               branch_if_right = halt;
-               k = halt;
-             })
+          ( IIf_left
+              {
+                loc = dummy_loc;
+                branch_if_left = halt;
+                branch_if_right = halt;
+                k = halt;
+              },
+            Michelson_v1_primitives.(
+              Prim ((), I_IF_LEFT, [Seq ((), []); Seq ((), [])], [])) )
         ()
   end
 
@@ -1761,14 +1815,14 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICons_list
         ~stack_type:(unit @$ list unit @$ bot)
-        ~kinstr:(ICons_list (dummy_loc, halt))
+        ~kinstr:(ICons_list (dummy_loc, halt), node_of_prim I_CONS)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_INil
         ~stack_type:(unit @$ bot)
-        ~kinstr:(INil (dummy_loc, unit, halt))
+        ~kinstr:(INil (dummy_loc, unit, halt), node_of_prim_with_ty I_NIL unit)
         ()
 
     let () =
@@ -1776,13 +1830,25 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IIf_cons
         ~stack_type:(list unit @$ unit @$ bot)
         ~kinstr:
-          (IIf_cons
-             {
-               loc = dummy_loc;
-               branch_if_cons = IDrop (dummy_loc, IDrop (dummy_loc, halt));
-               branch_if_nil = halt;
-               k = halt;
-             })
+          ( IIf_cons
+              {
+                loc = dummy_loc;
+                branch_if_cons = IDrop (dummy_loc, IDrop (dummy_loc, halt));
+                branch_if_nil = halt;
+                k = halt;
+              },
+            Michelson_v1_primitives.(
+              Prim
+                ( (),
+                  I_IF_CONS,
+                  [
+                    Seq ((), []);
+                    Seq
+                      ( (),
+                        [Prim ((), I_DROP, [], []); Prim ((), I_DROP, [], [])]
+                      );
+                  ],
+                  [] )) )
         ()
 
     module Mapping = struct
@@ -1796,7 +1862,9 @@ module Registration_section = struct
           ~name:Interpreter_workload.N_IList_map
           ~stack:(Script_list.empty, ((), eos))
           ~stack_type:(list unit @$ unit @$ bot)
-          ~kinstr:(IList_map (dummy_loc, halt, Some (list unit), halt))
+          ~kinstr:
+            ( IList_map (dummy_loc, halt, Some (list unit), halt),
+              Michelson_v1_primitives.(Prim ((), I_MAP, [Seq ((), [])], [])) )
           ()
     end
 
@@ -1804,7 +1872,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IList_size
         ~stack_type:(list unit @$ bot)
-        ~kinstr:(IList_size (dummy_loc, halt))
+        ~kinstr:(IList_size (dummy_loc, halt), node_of_prim I_SIZE)
         ()
 
     let () =
@@ -1818,7 +1886,9 @@ module Registration_section = struct
         ~stack:(Script_list.empty, ((), eos))
         ~stack_type:(list unit @$ unit @$ bot)
         ~kinstr:
-          (IList_iter (dummy_loc, Some unit, IDrop (dummy_loc, halt), halt))
+          ( IList_iter (dummy_loc, Some unit, IDrop (dummy_loc, halt), halt),
+            Michelson_v1_primitives.(
+              Prim ((), I_ITER, [Seq ((), [Prim ((), I_DROP, [], [])])], [])) )
         ()
   end
 
@@ -1827,11 +1897,16 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IEmpty_set
         ~stack_type:(unit @$ bot)
-        ~kinstr:(IEmpty_set (dummy_loc, unit, halt))
+        ~kinstr:
+          ( IEmpty_set (dummy_loc, unit, halt),
+            node_of_prim_with_ty I_EMPTY_SET unit )
         ()
 
     let set_iter_code =
-      ISet_iter (dummy_loc, Some int, IDrop (dummy_loc, halt), halt)
+      ( ISet_iter (dummy_loc, Some int, IDrop (dummy_loc, halt), halt),
+        Michelson_v1_primitives.(
+          Micheline.Prim
+            ((), I_ITER, [Seq ((), [Prim ((), I_DROP, [], [])])], [])) )
 
     let () =
       (*
@@ -1862,7 +1937,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_ISet_mem
         ~stack_type:(int @$ set int @$ unit @$ bot)
-        ~kinstr:(ISet_mem (dummy_loc, halt))
+        ~kinstr:(ISet_mem (dummy_loc, halt), node_of_prim I_MEM)
         ~intercept_stack:(Script_int.zero, (Script_set.empty int, ((), eos)))
         ~alloc_intercept:false
         ~stack_sampler:(fun cfg rng_state () ->
@@ -1890,7 +1965,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_ISet_update
         ~stack_type:(int @$ bool @$ set int @$ bot)
-        ~kinstr:(ISet_update (dummy_loc, halt))
+        ~kinstr:(ISet_update (dummy_loc, halt), node_of_prim I_UPDATE)
         ~intercept_stack:(Script_int.zero, (false, (Script_set.empty int, eos)))
         ~stack_sampler:(fun cfg rng_state () ->
           assert (cfg.sampler.set_size.min >= 2) ;
@@ -1927,7 +2002,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ISet_size
         ~stack_type:(set unit @$ bot)
-        ~kinstr:(ISet_size (dummy_loc, halt))
+        ~kinstr:(ISet_size (dummy_loc, halt), node_of_prim I_SIZE)
         ()
   end
 
@@ -1973,7 +2048,9 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IEmpty_map
         ~stack_type:(unit @$ bot)
-        ~kinstr:(IEmpty_map (dummy_loc, unit, Some unit, halt))
+        ~kinstr:
+          ( IEmpty_map (dummy_loc, unit, Some unit, halt),
+            node_of_prim_with_two_types I_EMPTY_MAP unit unit )
         ()
 
     (*
@@ -1985,11 +2062,12 @@ module Registration_section = struct
      *)
 
     let map_map_code () =
-      IMap_map
-        ( dummy_loc,
-          Some (map int unit),
-          IFailwith (dummy_loc, cpair int unit),
-          halt )
+      ( IMap_map
+          ( dummy_loc,
+            Some (map int unit),
+            IFailwith (dummy_loc, cpair int unit),
+            halt ),
+        node_of_prim I_FAILWITH )
 
     let () =
       (*
@@ -2015,7 +2093,11 @@ module Registration_section = struct
       register_time_alloc_codegen_model (Instr_name N_IMap_map)
 
     let kmap_iter_code =
-      IMap_iter (dummy_loc, Some (cpair int unit), IDrop (dummy_loc, halt), halt)
+      ( IMap_iter
+          (dummy_loc, Some (cpair int unit), IDrop (dummy_loc, halt), halt),
+        Michelson_v1_primitives.(
+          Micheline.Prim
+            ((), I_ITER, [Seq ((), [Prim ((), I_DROP, [], [])])], [])) )
 
     let () =
       (*
@@ -2049,7 +2131,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IMap_mem
         ~stack_type:(int @$ map int unit @$ unit @$ bot)
-        ~kinstr:(IMap_mem (dummy_loc, halt))
+        ~kinstr:(IMap_mem (dummy_loc, halt), node_of_prim I_MEM)
         ~intercept_stack:
           (let map = Script_map.empty int in
            (Script_int.zero, (map, ((), eos))))
@@ -2068,7 +2150,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IMap_get
         ~stack_type:(int @$ map int unit @$ unit @$ bot)
-        ~kinstr:(IMap_get (dummy_loc, halt))
+        ~kinstr:(IMap_get (dummy_loc, halt), node_of_prim I_GET)
         ~intercept_stack:
           (let map = Script_map.empty int in
            (Script_int.zero, (map, ((), eos))))
@@ -2087,7 +2169,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IMap_update
         ~stack_type:(int @$ option unit @$ map int unit @$ bot)
-        ~kinstr:(IMap_update (dummy_loc, halt))
+        ~kinstr:(IMap_update (dummy_loc, halt), node_of_prim I_UPDATE)
         ~intercept_stack:
           (let map = Script_map.empty int in
            (Script_int.zero, (None, (map, eos))))
@@ -2106,7 +2188,8 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IMap_get_and_update
         ~stack_type:(int @$ option unit @$ map int unit @$ bot)
-        ~kinstr:(IMap_get_and_update (dummy_loc, halt))
+        ~kinstr:
+          (IMap_get_and_update (dummy_loc, halt), node_of_prim I_GET_AND_UPDATE)
         ~intercept_stack:
           (let map = Script_map.empty int in
            (Script_int.zero, (None, (map, eos))))
@@ -2125,7 +2208,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IMap_size
         ~stack_type:(map int unit @$ bot)
-        ~kinstr:(IMap_size (dummy_loc, halt))
+        ~kinstr:(IMap_size (dummy_loc, halt), node_of_prim I_SIZE)
         ~stack_sampler:(fun _cfg _rng_state ->
           let map = Script_map.empty int in
           fun () -> (map, eos))
@@ -2166,7 +2249,9 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IEmpty_big_map
         ~stack_type:(unit @$ bot)
-        ~kinstr:(IEmpty_big_map (dummy_loc, unit, unit, halt))
+        ~kinstr:
+          ( IEmpty_big_map (dummy_loc, unit, unit, halt),
+            node_of_prim_with_two_types I_EMPTY_BIG_MAP unit unit )
         ()
 
     let () =
@@ -2179,7 +2264,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IBig_map_mem
         ~stack_type:(int @$ big_map int unit @$ unit @$ bot)
-        ~kinstr:(IBig_map_mem (dummy_loc, halt))
+        ~kinstr:(IBig_map_mem (dummy_loc, halt), node_of_prim I_MEM)
         ~intercept_stack:
           (let map = Script_big_map.empty int unit in
            (Script_int.zero, (map, ((), eos))))
@@ -2198,7 +2283,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IBig_map_get
         ~stack_type:(int @$ big_map int unit @$ unit @$ bot)
-        ~kinstr:(IBig_map_get (dummy_loc, halt))
+        ~kinstr:(IBig_map_get (dummy_loc, halt), node_of_prim I_GET)
         ~intercept_stack:
           (let map = Script_big_map.empty int unit in
            (Script_int.zero, (map, ((), eos))))
@@ -2217,7 +2302,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IBig_map_update
         ~stack_type:(int @$ option unit @$ big_map int unit @$ bot)
-        ~kinstr:(IBig_map_update (dummy_loc, halt))
+        ~kinstr:(IBig_map_update (dummy_loc, halt), node_of_prim I_UPDATE)
         ~intercept_stack:
           (let map = Script_big_map.empty int unit in
            (Script_int.zero, (None, (map, eos))))
@@ -2236,7 +2321,9 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IBig_map_get_and_update
         ~stack_type:(int @$ option unit @$ big_map int unit @$ bot)
-        ~kinstr:(IBig_map_get_and_update (dummy_loc, halt))
+        ~kinstr:
+          ( IBig_map_get_and_update (dummy_loc, halt),
+            node_of_prim I_GET_AND_UPDATE )
         ~intercept_stack:
           (let map = Script_big_map.empty int unit in
            (Script_int.zero, (None, (map, eos))))
@@ -2254,7 +2341,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IConcat_string
         ~intercept_stack:(Script_list.empty, eos)
         ~stack_type:(list string @$ bot)
-        ~kinstr:(IConcat_string (dummy_loc, halt))
+        ~kinstr:(IConcat_string (dummy_loc, halt), node_of_prim I_CONCAT)
         ()
 
     let () =
@@ -2262,14 +2349,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IConcat_string_pair
         ~intercept_stack:(empty, (empty, eos))
         ~stack_type:(string @$ string @$ bot)
-        ~kinstr:(IConcat_string_pair (dummy_loc, halt))
+        ~kinstr:(IConcat_string_pair (dummy_loc, halt), node_of_prim I_CONCAT)
         ()
 
     let () =
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_ISlice_string
         ~stack_type:(nat @$ nat @$ string @$ bot)
-        ~kinstr:(ISlice_string (dummy_loc, halt))
+        ~kinstr:(ISlice_string (dummy_loc, halt), node_of_prim I_SLICE)
         ~intercept_stack:
           (let z = Script_int.zero_n in
            (z, (z, (empty, eos))))
@@ -2288,7 +2375,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IString_size
         ~stack_type:(string @$ bot)
-        ~kinstr:(IString_size (dummy_loc, halt))
+        ~kinstr:(IString_size (dummy_loc, halt), node_of_prim I_SIZE)
         ()
   end
 
@@ -2300,7 +2387,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IConcat_bytes
         ~intercept_stack:(Script_list.empty, eos)
         ~stack_type:(list bytes @$ bot)
-        ~kinstr:(IConcat_bytes (dummy_loc, halt))
+        ~kinstr:(IConcat_bytes (dummy_loc, halt), node_of_prim I_CONCAT)
         ()
 
     let () =
@@ -2308,14 +2395,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IConcat_bytes_pair
         ~intercept_stack:(Bytes.empty, (Bytes.empty, eos))
         ~stack_type:(bytes @$ bytes @$ bot)
-        ~kinstr:(IConcat_bytes_pair (dummy_loc, halt))
+        ~kinstr:(IConcat_bytes_pair (dummy_loc, halt), node_of_prim I_CONCAT)
         ()
 
     let () =
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_ISlice_bytes
         ~stack_type:(nat @$ nat @$ bytes @$ bot)
-        ~kinstr:(ISlice_bytes (dummy_loc, halt))
+        ~kinstr:(ISlice_bytes (dummy_loc, halt), node_of_prim I_SLICE)
         ~intercept_stack:
           (let z = Script_int.zero_n in
            (z, (z, (Bytes.empty, eos))))
@@ -2334,7 +2421,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IBytes_size
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(IBytes_size (dummy_loc, halt))
+        ~kinstr:(IBytes_size (dummy_loc, halt), node_of_prim I_SIZE)
         ()
 
     let () =
@@ -2342,7 +2429,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IAnd_bytes
         ~intercept_stack:(Bytes.empty, (Bytes.empty, eos))
         ~stack_type:(bytes @$ bytes @$ bot)
-        ~kinstr:(IAnd_bytes (dummy_loc, halt))
+        ~kinstr:(IAnd_bytes (dummy_loc, halt), node_of_prim I_AND)
         ()
 
     let stack_sampler_for_or_and_xor_on_bytes cfg rng_state =
@@ -2366,7 +2453,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IOr_bytes
         ~intercept_stack:(Bytes.empty, (Bytes.empty, eos))
         ~stack_type:(bytes @$ bytes @$ bot)
-        ~kinstr:(IOr_bytes (dummy_loc, halt))
+        ~kinstr:(IOr_bytes (dummy_loc, halt), node_of_prim I_OR)
         ~stack_sampler:stack_sampler_for_or_and_xor_on_bytes
         ()
 
@@ -2375,7 +2462,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IXor_bytes
         ~intercept_stack:(Bytes.empty, (Bytes.empty, eos))
         ~stack_type:(bytes @$ bytes @$ bot)
-        ~kinstr:(IXor_bytes (dummy_loc, halt))
+        ~kinstr:(IXor_bytes (dummy_loc, halt), node_of_prim I_XOR)
         ~stack_sampler:stack_sampler_for_or_and_xor_on_bytes
         ()
 
@@ -2384,7 +2471,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_INot_bytes
         ~intercept_stack:(Bytes.empty, eos)
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(INot_bytes (dummy_loc, halt))
+        ~kinstr:(INot_bytes (dummy_loc, halt), node_of_prim I_NOT)
         ()
 
     let () =
@@ -2392,7 +2479,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ILsl_bytes
         ~intercept_stack:(Bytes.empty, (Script_int.one_n, eos))
         ~stack_type:(bytes @$ nat @$ bot)
-        ~kinstr:(ILsl_bytes (dummy_loc, halt))
+        ~kinstr:(ILsl_bytes (dummy_loc, halt), node_of_prim I_LSL)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           fun () ->
@@ -2414,7 +2501,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ILsr_bytes
         ~intercept_stack:(Bytes.empty, (Script_int.one_n, eos))
         ~stack_type:(bytes @$ nat @$ bot)
-        ~kinstr:(ILsr_bytes (dummy_loc, halt))
+        ~kinstr:(ILsr_bytes (dummy_loc, halt), node_of_prim I_LSR)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           fun () ->
@@ -2438,7 +2525,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IBytes_nat
         ~stack_type:(nat @$ bot)
-        ~kinstr:(IBytes_nat (dummy_loc, halt))
+        ~kinstr:(IBytes_nat (dummy_loc, halt), node_of_prim I_BYTES)
         ~intercept_stack:(Script_int.one_n, eos)
           (* Avoid the optimized case of 0 *)
         ~stack_sampler:(fun cfg rng_state ->
@@ -2458,7 +2545,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_INat_bytes
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(INat_bytes (dummy_loc, halt))
+        ~kinstr:(INat_bytes (dummy_loc, halt), node_of_prim I_NAT)
         ~intercept_stack:(Bytes.empty, eos)
         ~stack_sampler:(fun cfg rng_state ->
           let base_parameters =
@@ -2480,7 +2567,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IBytes_int
         ~stack_type:(int @$ bot)
-        ~kinstr:(IBytes_int (dummy_loc, halt))
+        ~kinstr:(IBytes_int (dummy_loc, halt), node_of_prim I_BYTES)
         ~intercept_stack:(Script_int.one, eos)
           (* Avoid the optimized case of 0 *)
         ~stack_sampler:(fun cfg rng_state ->
@@ -2500,7 +2587,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IInt_bytes
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(IInt_bytes (dummy_loc, halt))
+        ~kinstr:(IInt_bytes (dummy_loc, halt), node_of_prim I_INT)
         ~intercept_stack:(Bytes.empty, eos)
         ~stack_sampler:(fun cfg rng_state ->
           let base_parameters =
@@ -2529,7 +2616,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IAdd_seconds_to_timestamp
         ~intercept_stack:(zero_int, (zero_timestamp, eos))
         ~stack_type:(int @$ timestamp @$ bot)
-        ~kinstr:(IAdd_seconds_to_timestamp (dummy_loc, halt))
+        ~kinstr:(IAdd_seconds_to_timestamp (dummy_loc, halt), node_of_prim I_ADD)
         ()
 
     let () =
@@ -2537,7 +2624,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IAdd_timestamp_to_seconds
         ~intercept_stack:(zero_timestamp, (zero_int, eos))
         ~stack_type:(timestamp @$ int @$ bot)
-        ~kinstr:(IAdd_timestamp_to_seconds (dummy_loc, halt))
+        ~kinstr:(IAdd_timestamp_to_seconds (dummy_loc, halt), node_of_prim I_ADD)
         ()
 
     let () =
@@ -2545,7 +2632,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ISub_timestamp_seconds
         ~intercept_stack:(zero_timestamp, (zero_int, eos))
         ~stack_type:(timestamp @$ int @$ bot)
-        ~kinstr:(ISub_timestamp_seconds (dummy_loc, halt))
+        ~kinstr:(ISub_timestamp_seconds (dummy_loc, halt), node_of_prim I_SUB)
         ()
 
     let () =
@@ -2553,7 +2640,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IDiff_timestamps
         ~intercept_stack:(zero_timestamp, (zero_timestamp, eos))
         ~stack_type:(timestamp @$ timestamp @$ bot)
-        ~kinstr:(IDiff_timestamps (dummy_loc, halt))
+        ~kinstr:(IDiff_timestamps (dummy_loc, halt), node_of_prim I_SUB)
         ()
   end
 
@@ -2562,14 +2649,14 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IAdd_tez
         ~stack_type:(mutez @$ mutez @$ bot)
-        ~kinstr:(IAdd_tez (dummy_loc, halt))
+        ~kinstr:(IAdd_tez (dummy_loc, halt), node_of_prim I_ADD)
         ()
 
     let () =
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_ISub_tez
         ~stack_type:(mutez @$ mutez @$ bot)
-        ~kinstr:(ISub_tez (dummy_loc, halt))
+        ~kinstr:(ISub_tez (dummy_loc, halt), node_of_prim I_SUB_MUTEZ)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) =
             make_default_samplers cfg.Default_config.sampler
@@ -2588,7 +2675,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_ISub_tez_legacy
         ~stack_type:(mutez @$ mutez @$ bot)
-        ~kinstr:(ISub_tez_legacy (dummy_loc, halt))
+        ~kinstr:(ISub_tez_legacy (dummy_loc, halt), node_of_prim I_SUB)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) =
             make_default_samplers cfg.Default_config.sampler
@@ -2618,7 +2705,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IMul_teznat
         ~stack_type:(mutez @$ nat @$ bot)
-        ~kinstr:(IMul_teznat (dummy_loc, halt))
+        ~kinstr:(IMul_teznat (dummy_loc, halt), node_of_prim I_MUL)
         ~stack_sampler:(fun cfg rng_state ->
           let _, samplers = make_default_samplers cfg.sampler in
           fun () ->
@@ -2630,7 +2717,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IMul_nattez
         ~stack_type:(nat @$ mutez @$ bot)
-        ~kinstr:(IMul_nattez (dummy_loc, halt))
+        ~kinstr:(IMul_nattez (dummy_loc, halt), node_of_prim I_MUL)
         ~stack_sampler:(fun cfg rng_state ->
           let _, samplers = make_default_samplers cfg.sampler in
           fun () ->
@@ -2642,7 +2729,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IEdiv_teznat
         ~stack_type:(mutez @$ nat @$ bot)
-        ~kinstr:(IEdiv_teznat (dummy_loc, halt))
+        ~kinstr:(IEdiv_teznat (dummy_loc, halt), node_of_prim I_EDIV)
         ~stack_sampler:(fun cfg rng_state ->
           let _, samplers = make_default_samplers cfg.sampler in
           fun () ->
@@ -2654,7 +2741,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IEdiv_tez
         ~stack_type:(mutez @$ mutez @$ bot)
-        ~kinstr:(IEdiv_tez (dummy_loc, halt))
+        ~kinstr:(IEdiv_tez (dummy_loc, halt), node_of_prim I_EDIV)
         ()
   end
 
@@ -2663,28 +2750,28 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IOr
         ~stack_type:(bool @$ bool @$ bot)
-        ~kinstr:(IOr (dummy_loc, halt))
+        ~kinstr:(IOr (dummy_loc, halt), node_of_prim I_OR)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IAnd
         ~stack_type:(bool @$ bool @$ bot)
-        ~kinstr:(IAnd (dummy_loc, halt))
+        ~kinstr:(IAnd (dummy_loc, halt), node_of_prim I_AND)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IXor
         ~stack_type:(bool @$ bool @$ bot)
-        ~kinstr:(IXor (dummy_loc, halt))
+        ~kinstr:(IXor (dummy_loc, halt), node_of_prim I_XOR)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_INot
         ~stack_type:(bool @$ bot)
-        ~kinstr:(INot (dummy_loc, halt))
+        ~kinstr:(INot (dummy_loc, halt), node_of_prim I_NOT)
         ()
   end
 
@@ -2697,7 +2784,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IIs_nat
         ~stack_type:(int @$ bot)
-        ~kinstr:(IIs_nat (dummy_loc, halt))
+        ~kinstr:(IIs_nat (dummy_loc, halt), node_of_prim I_ISNAT)
         ()
 
     let () =
@@ -2705,14 +2792,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_INeg
         ~intercept_stack:(zero, eos)
         ~stack_type:(int @$ bot)
-        ~kinstr:(INeg (dummy_loc, halt))
+        ~kinstr:(INeg (dummy_loc, halt), node_of_prim I_NEG)
         ()
 
     let () =
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IAbs_int
         ~stack_type:(int @$ bot)
-        ~kinstr:(IAbs_int (dummy_loc, halt))
+        ~kinstr:(IAbs_int (dummy_loc, halt), node_of_prim I_ABS)
         ~intercept_stack:(zero, eos)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
@@ -2726,7 +2813,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IInt_nat
         ~stack_type:(nat @$ bot)
-        ~kinstr:(IInt_nat (dummy_loc, halt))
+        ~kinstr:(IInt_nat (dummy_loc, halt), node_of_prim I_INT)
         ()
 
     let () =
@@ -2734,7 +2821,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IAdd_int
         ~intercept_stack:(zero, (zero, eos))
         ~stack_type:(int @$ int @$ bot)
-        ~kinstr:(IAdd_int (dummy_loc, halt))
+        ~kinstr:(IAdd_int (dummy_loc, halt), node_of_prim I_ADD)
         ()
 
     let () =
@@ -2742,7 +2829,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IAdd_nat
         ~intercept_stack:(zero_n, (zero_n, eos))
         ~stack_type:(nat @$ nat @$ bot)
-        ~kinstr:(IAdd_nat (dummy_loc, halt))
+        ~kinstr:(IAdd_nat (dummy_loc, halt), node_of_prim I_ADD)
         ()
 
     let () =
@@ -2750,7 +2837,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ISub_int
         ~intercept_stack:(zero, (zero, eos))
         ~stack_type:(int @$ int @$ bot)
-        ~kinstr:(ISub_int (dummy_loc, halt))
+        ~kinstr:(ISub_int (dummy_loc, halt), node_of_prim I_SUB)
         ()
 
     let () =
@@ -2758,7 +2845,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IMul_int
         ~intercept_stack:(zero, (zero, eos))
         ~stack_type:(int @$ int @$ bot)
-        ~kinstr:(IMul_int (dummy_loc, halt))
+        ~kinstr:(IMul_int (dummy_loc, halt), node_of_prim I_MUL)
         ()
 
     let () =
@@ -2766,7 +2853,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IMul_nat
         ~intercept_stack:(zero_n, (zero, eos))
         ~stack_type:(nat @$ int @$ bot)
-        ~kinstr:(IMul_nat (dummy_loc, halt))
+        ~kinstr:(IMul_nat (dummy_loc, halt), node_of_prim I_MUL)
         ()
 
     let () =
@@ -2774,7 +2861,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IEdiv_int
         ~intercept_stack:(zero, (zero, eos))
         ~stack_type:(int @$ int @$ bot)
-        ~kinstr:(IEdiv_int (dummy_loc, halt))
+        ~kinstr:(IEdiv_int (dummy_loc, halt), node_of_prim I_EDIV)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           fun () ->
@@ -2790,7 +2877,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IEdiv_nat
         ~intercept_stack:(zero_n, (zero, eos))
         ~stack_type:(nat @$ int @$ bot)
-        ~kinstr:(IEdiv_nat (dummy_loc, halt))
+        ~kinstr:(IEdiv_nat (dummy_loc, halt), node_of_prim I_EDIV)
         ()
 
     let () =
@@ -2798,7 +2885,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ILsl_nat
         ~intercept_stack:(zero_n, (zero_n, eos))
         ~stack_type:(nat @$ nat @$ bot)
-        ~kinstr:(ILsl_nat (dummy_loc, halt))
+        ~kinstr:(ILsl_nat (dummy_loc, halt), node_of_prim I_LSL)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           fun () ->
@@ -2815,7 +2902,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ILsr_nat
         ~intercept_stack:(zero_n, (zero_n, eos))
         ~stack_type:(nat @$ nat @$ bot)
-        ~kinstr:(ILsr_nat (dummy_loc, halt))
+        ~kinstr:(ILsr_nat (dummy_loc, halt), node_of_prim I_LSR)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           fun () ->
@@ -2832,7 +2919,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IOr_nat
         ~intercept_stack:(zero_n, (zero_n, eos))
         ~stack_type:(nat @$ nat @$ bot)
-        ~kinstr:(IOr_nat (dummy_loc, halt))
+        ~kinstr:(IOr_nat (dummy_loc, halt), node_of_prim I_OR)
         ()
 
     let () =
@@ -2840,7 +2927,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IAnd_nat
         ~intercept_stack:(zero_n, (zero_n, eos))
         ~stack_type:(nat @$ nat @$ bot)
-        ~kinstr:(IAnd_nat (dummy_loc, halt))
+        ~kinstr:(IAnd_nat (dummy_loc, halt), node_of_prim I_AND)
         ()
 
     let () =
@@ -2848,7 +2935,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IAnd_int_nat
         ~intercept_stack:(zero, (zero_n, eos))
         ~stack_type:(int @$ nat @$ bot)
-        ~kinstr:(IAnd_int_nat (dummy_loc, halt))
+        ~kinstr:(IAnd_int_nat (dummy_loc, halt), node_of_prim I_AND)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           fun () ->
@@ -2863,7 +2950,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IXor_nat
         ~intercept_stack:(zero_n, (zero_n, eos))
         ~stack_type:(nat @$ nat @$ bot)
-        ~kinstr:(IXor_nat (dummy_loc, halt))
+        ~kinstr:(IXor_nat (dummy_loc, halt), node_of_prim I_XOR)
         ()
 
     let () =
@@ -2871,7 +2958,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_INot_int
         ~intercept_stack:(zero, eos)
         ~stack_type:(int @$ bot)
-        ~kinstr:(INot_int (dummy_loc, halt))
+        ~kinstr:(INot_int (dummy_loc, halt), node_of_prim I_NOT)
         ()
   end
 
@@ -2881,17 +2968,41 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IIf
         ~stack_type:(bool @$ unit @$ bot)
         ~kinstr:
-          (IIf
-             {
-               loc = dummy_loc;
-               branch_if_true = halt;
-               branch_if_false = halt;
-               k = halt;
-             })
+          ( IIf
+              {
+                loc = dummy_loc;
+                branch_if_true = halt;
+                branch_if_false = halt;
+                k = halt;
+              },
+            Michelson_v1_primitives.(
+              Prim ((), I_IF, [Seq ((), []); Seq ((), [])], [])) )
         ()
 
     let () =
       let push_false = IPush (dummy_loc, bool, false, halt) in
+      let kinstr =
+        ( ILoop (dummy_loc, push_false, halt),
+          Michelson_v1_primitives.(
+            Micheline.Prim
+              ( (),
+                I_LOOP,
+                [
+                  Seq
+                    ( (),
+                      [
+                        Prim
+                          ( (),
+                            I_PUSH,
+                            [
+                              Prim ((), T_bool, [], []);
+                              Prim ((), D_False, [], []);
+                            ],
+                            [] );
+                      ] );
+                ],
+                [] )) )
+      in
       (* The case true is on top of stack
          ILoop ->
          IPush false ->
@@ -2901,7 +3012,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ILoop_in
         ~stack:(true, eos)
         ~stack_type:(bool @$ bot)
-        ~kinstr:(ILoop (dummy_loc, push_false, halt))
+        ~kinstr
         () ;
       (* The case false is on top of stack
          ILoop ->
@@ -2911,7 +3022,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ILoop_out
         ~stack:(false, eos)
         ~stack_type:(bool @$ bot)
-        ~kinstr:(ILoop (dummy_loc, push_false, halt))
+        ~kinstr
         ()
 
     let () =
@@ -2925,6 +3036,17 @@ module Registration_section = struct
 
     let () =
       let cons_r = ICons_right (dummy_loc, unit, halt) in
+      let kinstr =
+        ( ILoop_left (dummy_loc, cons_r, halt),
+          Michelson_v1_primitives.(
+            Micheline.Prim
+              ( (),
+                I_LOOP_LEFT,
+                [
+                  Seq ((), [Prim ((), I_RIGHT, [Prim ((), T_unit, [], [])], [])]);
+                ],
+                [] )) )
+      in
       (*
           ILoop_left ->
           ICons_right ->
@@ -2934,7 +3056,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ILoop_left_in
         ~stack:(L (), eos)
         ~stack_type:(cor unit unit @$ bot)
-        ~kinstr:(ILoop_left (dummy_loc, cons_r, halt))
+        ~kinstr
         () ;
       (*
         ILoop_left ->
@@ -2944,7 +3066,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ILoop_left_out
         ~stack:(R (), eos)
         ~stack_type:(cor unit unit @$ bot)
-        ~kinstr:(ILoop_left (dummy_loc, cons_r, halt))
+        ~kinstr
         ()
 
     let () =
@@ -2966,8 +3088,12 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IDip
         ~stack_type:(unit @$ unit @$ bot)
-        ~kinstr:(IDip (dummy_loc, halt, Some unit, halt))
+        ~kinstr:
+          ( IDip (dummy_loc, halt, Some unit, halt),
+            Prim ((), I_DIP, [Seq ((), [])], []) )
         ()
+
+    let dummy_lambda_node loc = Micheline.Seq (loc, [])
 
     let dummy_lambda =
       let open Script_typed_ir in
@@ -2979,7 +3105,21 @@ module Registration_section = struct
           kinstr = halt;
         }
       in
-      Lam (descr, Micheline.Int (dummy_loc, Z.zero))
+      Lam (descr, dummy_lambda_node dummy_loc)
+
+    let dummy_lambda_rec_node loc =
+      Michelson_v1_primitives.(
+        Micheline.Seq
+          ( loc,
+            [
+              Prim (loc, I_DROP, [], []);
+              Prim (loc, I_DROP, [], []);
+              Prim
+                ( loc,
+                  I_PUSH,
+                  [Prim (loc, T_unit, [], []); Prim (loc, D_Unit, [], [])],
+                  [] );
+            ] ))
 
     let dummy_lambda_rec =
       let open Script_typed_ir in
@@ -2993,7 +3133,7 @@ module Registration_section = struct
               (dummy_loc, IDrop (dummy_loc, IPush (dummy_loc, unit, (), halt)));
         }
       in
-      LamRec (descr, Micheline.Int (dummy_loc, Z.zero))
+      LamRec (descr, dummy_lambda_rec_node dummy_loc)
 
     let () =
       (*
@@ -3005,7 +3145,8 @@ module Registration_section = struct
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IExec
         ~stack_type:(unit @$ lambda unit unit @$ bot)
-        ~kinstr:(IExec (dummy_loc, Some (unit @$ bot), halt))
+        ~kinstr:
+          (IExec (dummy_loc, Some (unit @$ bot), halt), node_of_prim I_EXEC)
         ~stack_sampler:(fun _cfg rng_state () ->
           if Base_samplers.uniform_bool rng_state then ((), (dummy_lambda, eos))
           else ((), (dummy_lambda_rec, eos)))
@@ -3029,7 +3170,7 @@ module Registration_section = struct
             kinstr = ICdr (dummy_loc, halt);
           }
         in
-        Lam (descr, Micheline.Int (dummy_loc, Z.zero))
+        Lam (descr, Micheline.Seq (dummy_loc, [Prim (dummy_loc, I_CDR, [], [])]))
       in
       let dummy_lambda_pair_rec =
         let open Script_typed_ir in
@@ -3043,12 +3184,27 @@ module Registration_section = struct
                 (dummy_loc, IDrop (dummy_loc, IPush (dummy_loc, unit, (), halt)));
           }
         in
-        LamRec (descr, Micheline.Int (dummy_loc, Z.zero))
+        LamRec
+          ( descr,
+            Micheline.Seq
+              ( dummy_loc,
+                [
+                  Prim (dummy_loc, I_DROP, [], []);
+                  Prim (dummy_loc, I_DROP, [], []);
+                  Prim
+                    ( dummy_loc,
+                      I_PUSH,
+                      [
+                        Prim (dummy_loc, T_unit, [], []);
+                        Prim (dummy_loc, D_Unit, [], []);
+                      ],
+                      [] );
+                ] ) )
       in
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_IApply
         ~stack_type:(unit @$ lambda (cpair unit unit) unit @$ bot)
-        ~kinstr:(IApply (dummy_loc, unit, halt))
+        ~kinstr:(IApply (dummy_loc, unit, halt), node_of_prim I_APPLY)
         ~stack_sampler:(fun _cfg rng_state () ->
           if Base_samplers.uniform_bool rng_state then
             ((), (dummy_lambda_pair, eos))
@@ -3063,7 +3219,10 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ILambda_lam
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ILambda (dummy_loc, dummy_lambda, halt))
+        ~kinstr:
+          ( ILambda (dummy_loc, dummy_lambda, halt),
+            Michelson_v1_primitives.(
+              Prim ((), I_LAMBDA, [dummy_lambda_node ()], [])) )
         ()
 
     let () =
@@ -3074,7 +3233,10 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ILambda_lamrec
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ILambda (dummy_loc, dummy_lambda_rec, halt))
+        ~kinstr:
+          ( ILambda (dummy_loc, dummy_lambda_rec, halt),
+            Michelson_v1_primitives.(
+              Prim ((), I_LAMBDA_REC, [dummy_lambda_rec_node ()], [])) )
         ()
 
     let () =
@@ -3097,7 +3259,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IFailwith
         ~amplification:100
         ~stack_type:(unit @$ bot)
-        ~kinstr:(IFailwith (dummy_loc, unit))
+        ~kinstr:(IFailwith (dummy_loc, unit), node_of_prim I_FAILWITH)
         ()
   end
 
@@ -3117,7 +3279,9 @@ module Registration_section = struct
               Samplers.Random_type.m_comparable_type ~size rng_state
             in
             let value = Samplers.Random_value.comparable ty rng_state in
-            let kinstr = ICompare (dummy_loc, ty, halt) in
+            let kinstr =
+              (ICompare (dummy_loc, ty, halt), node_of_prim I_COMPARE)
+            in
             Ex_stack_and_kinstr
               {
                 stack = (value, (value, eos));
@@ -3156,7 +3320,9 @@ module Registration_section = struct
             in
             let (Ex_comparable_ty ty) = ty in
             let value = Samplers.Random_value.comparable ty rng_state in
-            let kinstr = ICompare (dummy_loc, ty, halt) in
+            let kinstr =
+              (ICompare (dummy_loc, ty, halt), node_of_prim I_COMPARE)
+            in
             Ex_stack_and_kinstr
               {
                 stack = (value, (value, eos));
@@ -3170,7 +3336,7 @@ module Registration_section = struct
         ~benchmark_type:Alloc
         ~name:Interpreter_workload.N_ICompare
         ~stack_type:(string @$ string @$ bot)
-        ~kinstr:(ICompare (dummy_loc, String_t, halt))
+        ~kinstr:(ICompare (dummy_loc, String_t, halt), node_of_prim I_COMPARE)
         ()
 
     let () = register_time_alloc_codegen_model (Instr_name N_ICompare)
@@ -3181,42 +3347,42 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IEq
         ~stack_type:(int @$ bot)
-        ~kinstr:(IEq (dummy_loc, halt))
+        ~kinstr:(IEq (dummy_loc, halt), node_of_prim I_EQ)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_INeq
         ~stack_type:(int @$ bot)
-        ~kinstr:(INeq (dummy_loc, halt))
+        ~kinstr:(INeq (dummy_loc, halt), node_of_prim I_NEQ)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ILt
         ~stack_type:(int @$ bot)
-        ~kinstr:(ILt (dummy_loc, halt))
+        ~kinstr:(ILt (dummy_loc, halt), node_of_prim I_LT)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IGt
         ~stack_type:(int @$ bot)
-        ~kinstr:(IGt (dummy_loc, halt))
+        ~kinstr:(IGt (dummy_loc, halt), node_of_prim I_GT)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ILe
         ~stack_type:(int @$ bot)
-        ~kinstr:(ILe (dummy_loc, halt))
+        ~kinstr:(ILe (dummy_loc, halt), node_of_prim I_LE)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IGe
         ~stack_type:(int @$ bot)
-        ~kinstr:(IGe (dummy_loc, halt))
+        ~kinstr:(IGe (dummy_loc, halt), node_of_prim I_GE)
         ()
   end
 
@@ -3225,7 +3391,7 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IAddress
         ~stack_type:(contract unit @$ bot)
-        ~kinstr:(IAddress (dummy_loc, halt))
+        ~kinstr:(IAddress (dummy_loc, halt), node_of_prim I_ADDRESS)
         ()
 
     let () =
@@ -3233,14 +3399,16 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IContract
         ~stack_type:(address @$ bot)
         ~kinstr:
-          (IContract (dummy_loc, unit, Alpha_context.Entrypoint.default, halt))
+          ( IContract (dummy_loc, unit, Alpha_context.Entrypoint.default, halt),
+            node_of_prim_with_ty I_CONTRACT unit )
         ()
 
     let () =
       simple_time_alloc_benchmark_with_stack_sampler
         ~name:Interpreter_workload.N_ITransfer_tokens
         ~stack_type:(unit @$ mutez @$ contract unit @$ bot)
-        ~kinstr:(ITransfer_tokens (dummy_loc, halt))
+        ~kinstr:
+          (ITransfer_tokens (dummy_loc, halt), node_of_prim I_TRANSFER_TOKENS)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           fun () ->
@@ -3260,28 +3428,33 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IImplicit_account
         ~stack_type:(key_hash @$ bot)
-        ~kinstr:(IImplicit_account (dummy_loc, halt))
+        ~kinstr:
+          (IImplicit_account (dummy_loc, halt), node_of_prim I_IMPLICIT_ACCOUNT)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IIs_implicit_account
         ~stack_type:(address @$ bot)
-        ~kinstr:(IIs_implicit_account (dummy_loc, halt))
+        ~kinstr:
+          ( IIs_implicit_account (dummy_loc, halt),
+            node_of_prim I_IS_IMPLICIT_ACCOUNT )
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IIndex_address
         ~stack_type:(address @$ bot)
-        ~kinstr:(IIndex_address (dummy_loc, halt))
+        ~kinstr:(IIndex_address (dummy_loc, halt), node_of_prim I_INDEX_ADDRESS)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IGet_address_index
         ~stack_type:(address @$ bot)
-        ~kinstr:(IGet_address_index (dummy_loc, halt))
+        ~kinstr:
+          ( IGet_address_index (dummy_loc, halt),
+            node_of_prim I_GET_ADDRESS_INDEX )
         ()
 
     let () =
@@ -3289,13 +3462,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ICreate_contract
         ~stack_type:(option key_hash @$ mutez @$ unit @$ bot)
         ~kinstr:
-          (ICreate_contract
-             {
-               loc = dummy_loc;
-               storage_type = unit;
-               code = Micheline.(strip_locations @@ Seq (0, []));
-               k = halt;
-             })
+          ( ICreate_contract
+              {
+                loc = dummy_loc;
+                storage_type = unit;
+                code = Micheline.(strip_locations @@ Seq (0, []));
+                k = halt;
+              },
+            Prim ((), I_CREATE_CONTRACT, [Seq ((), [])], []) )
         ()
 
     let () =
@@ -3308,46 +3482,55 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IView
         ~stack_type:(unit @$ address @$ bot)
         ~kinstr:
-          (IView
-             ( dummy_loc,
-               View_signature {name; input_ty = unit; output_ty = unit},
-               Some bot,
-               halt ))
+          ( IView
+              ( dummy_loc,
+                View_signature {name; input_ty = unit; output_ty = unit},
+                Some bot,
+                halt ),
+            Prim
+              ( (),
+                I_VIEW,
+                [
+                  String ((), Script_string.to_string name);
+                  Prim ((), T_unit, [], []);
+                ],
+                [] ) )
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ISet_delegate
         ~stack_type:(option key_hash @$ bot)
-        ~kinstr:(ISet_delegate (dummy_loc, halt))
+        ~kinstr:(ISet_delegate (dummy_loc, halt), node_of_prim I_SET_DELEGATE)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_INow
         ~stack_type:(unit @$ bot)
-        ~kinstr:(INow (dummy_loc, halt))
+        ~kinstr:(INow (dummy_loc, halt), node_of_prim I_NOW)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IMin_block_time
         ~stack_type:bot
-        ~kinstr:(IMin_block_time (dummy_loc, halt))
+        ~kinstr:
+          (IMin_block_time (dummy_loc, halt), node_of_prim I_MIN_BLOCK_TIME)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IBalance
         ~stack_type:(unit @$ bot)
-        ~kinstr:(IBalance (dummy_loc, halt))
+        ~kinstr:(IBalance (dummy_loc, halt), node_of_prim I_BALANCE)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ILevel
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ILevel (dummy_loc, halt))
+        ~kinstr:(ILevel (dummy_loc, halt), node_of_prim I_LEVEL)
         ()
 
     let name_of_algo = function
@@ -3363,7 +3546,8 @@ module Registration_section = struct
         ~intercept:for_intercept
         ~name:(name_of_algo algo)
         ~stack_type:(public_key @$ signature @$ bytes @$ bot)
-        ~kinstr:(ICheck_signature (dummy_loc, halt))
+        ~kinstr:
+          (ICheck_signature (dummy_loc, halt), node_of_prim I_CHECK_SIGNATURE)
         ~stack_sampler:(fun cfg rng_state ->
           let (module Crypto_samplers), (module Samplers) =
             make_default_samplers ~algo:(`Algo algo) cfg.Default_config.sampler
@@ -3399,14 +3583,14 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IHash_key
         ~stack_type:(public_key @$ bot)
-        ~kinstr:(IHash_key (dummy_loc, halt))
+        ~kinstr:(IHash_key (dummy_loc, halt), node_of_prim I_HASH_KEY)
         ()
 
     let () =
       time_alloc_benchmark
         ~name:Interpreter_workload.N_IPack
         ~kinstr_and_stack_sampler:(fun _cfg _rng_state ->
-          let kinstr = IPack (dummy_loc, unit, halt) in
+          let kinstr = (IPack (dummy_loc, unit, halt), node_of_prim I_PACK) in
           fun () ->
             Ex_stack_and_kinstr
               {stack = ((), eos); stack_type = unit @$ bot; kinstr})
@@ -3429,7 +3613,9 @@ module Registration_section = struct
                   in
                   return bytes))
           in
-          let kinstr = IUnpack (dummy_loc, unit, halt) in
+          let kinstr =
+            (IUnpack (dummy_loc, unit, halt), node_of_prim_with_ty I_UNPACK unit)
+          in
           fun () ->
             Ex_stack_and_kinstr
               {stack = (b, eos); stack_type = bytes @$ bot; kinstr})
@@ -3441,14 +3627,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IBlake2b
         ~intercept_stack:(Environment.Bytes.empty, eos)
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(IBlake2b (dummy_loc, halt))
+        ~kinstr:(IBlake2b (dummy_loc, halt), node_of_prim I_BLAKE2B)
         () ;
       (* no intercept for alloc *)
       simple_benchmark
         ~benchmark_type:Alloc
         ~name:Interpreter_workload.N_IBlake2b
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(IBlake2b (dummy_loc, halt))
+        ~kinstr:(IBlake2b (dummy_loc, halt), node_of_prim I_BLAKE2B)
         () ;
       register_time_alloc_codegen_model (Instr_name N_IBlake2b)
 
@@ -3458,14 +3644,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ISha256
         ~intercept_stack:(Environment.Bytes.empty, eos)
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(ISha256 (dummy_loc, halt))
+        ~kinstr:(ISha256 (dummy_loc, halt), node_of_prim I_SHA256)
         () ;
       (* no intercept for alloc *)
       simple_benchmark
         ~benchmark_type:Alloc
         ~name:Interpreter_workload.N_ISha256
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(ISha256 (dummy_loc, halt))
+        ~kinstr:(ISha256 (dummy_loc, halt), node_of_prim I_SHA256)
         () ;
       register_time_alloc_codegen_model (Instr_name N_ISha256)
 
@@ -3475,14 +3661,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ISha512
         ~intercept_stack:(Environment.Bytes.empty, eos)
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(ISha512 (dummy_loc, halt))
+        ~kinstr:(ISha512 (dummy_loc, halt), node_of_prim I_SHA512)
         () ;
       (* no intercept for alloc *)
       simple_benchmark
         ~benchmark_type:Alloc
         ~name:Interpreter_workload.N_ISha512
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(ISha512 (dummy_loc, halt))
+        ~kinstr:(ISha512 (dummy_loc, halt), node_of_prim I_SHA512)
         () ;
       register_time_alloc_codegen_model (Instr_name N_ISha512)
 
@@ -3492,14 +3678,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IKeccak
         ~intercept_stack:(Environment.Bytes.empty, eos)
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(IKeccak (dummy_loc, halt))
+        ~kinstr:(IKeccak (dummy_loc, halt), node_of_prim I_KECCAK)
         () ;
       (* no intercept for alloc *)
       simple_benchmark
         ~benchmark_type:Alloc
         ~name:Interpreter_workload.N_IKeccak
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(IKeccak (dummy_loc, halt))
+        ~kinstr:(IKeccak (dummy_loc, halt), node_of_prim I_KECCAK)
         () ;
       register_time_alloc_codegen_model (Instr_name N_IKeccak)
 
@@ -3509,14 +3695,14 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ISha3
         ~intercept_stack:(Environment.Bytes.empty, eos)
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(ISha3 (dummy_loc, halt))
+        ~kinstr:(ISha3 (dummy_loc, halt), node_of_prim I_SHA3)
         () ;
       (* no intercept for alloc *)
       simple_benchmark
         ~benchmark_type:Alloc
         ~name:Interpreter_workload.N_ISha3
         ~stack_type:(bytes @$ bot)
-        ~kinstr:(ISha3 (dummy_loc, halt))
+        ~kinstr:(ISha3 (dummy_loc, halt), node_of_prim I_SHA3)
         () ;
       register_time_alloc_codegen_model (Instr_name N_ISha3)
 
@@ -3524,14 +3710,14 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ISource
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ISource (dummy_loc, halt))
+        ~kinstr:(ISource (dummy_loc, halt), node_of_prim I_SOURCE)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ISender
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ISender (dummy_loc, halt))
+        ~kinstr:(ISender (dummy_loc, halt), node_of_prim I_SENDER)
         ()
 
     let () =
@@ -3539,42 +3725,45 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_ISelf
         ~stack_type:(unit @$ bot)
         ~kinstr:
-          (ISelf (dummy_loc, unit, Alpha_context.Entrypoint.default, halt))
+          ( ISelf (dummy_loc, unit, Alpha_context.Entrypoint.default, halt),
+            node_of_prim I_SELF )
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ISelf_address
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ISelf_address (dummy_loc, halt))
+        ~kinstr:(ISelf_address (dummy_loc, halt), node_of_prim I_SELF_ADDRESS)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IAmount
         ~stack_type:(unit @$ bot)
-        ~kinstr:(IAmount (dummy_loc, halt))
+        ~kinstr:(IAmount (dummy_loc, halt), node_of_prim I_AMOUNT)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IChainId
         ~stack_type:(unit @$ bot)
-        ~kinstr:(IChainId (dummy_loc, halt))
+        ~kinstr:(IChainId (dummy_loc, halt), node_of_prim I_CHAIN_ID)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IVoting_power
         ~stack_type:(key_hash @$ bot)
-        ~kinstr:(IVoting_power (dummy_loc, halt))
+        ~kinstr:(IVoting_power (dummy_loc, halt), node_of_prim I_VOTING_POWER)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ITotal_voting_power
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ITotal_voting_power (dummy_loc, halt))
+        ~kinstr:
+          ( ITotal_voting_power (dummy_loc, halt),
+            node_of_prim I_TOTAL_VOTING_POWER )
         ()
   end
 
@@ -3587,7 +3776,13 @@ module Registration_section = struct
     simple_time_alloc_benchmark
       ~name:Interpreter_workload.N_ISapling_empty_state
       ~stack_type:(unit @$ bot)
-      ~kinstr:(ISapling_empty_state (dummy_loc, memo_size, halt))
+      ~kinstr:
+        ( ISapling_empty_state (dummy_loc, memo_size, halt),
+          Prim
+            ( (),
+              I_SAPLING_EMPTY_STATE,
+              [Int ((), Alpha_context.Sapling.Memo_size.unparse_to_z memo_size)],
+              [] ) )
       ()
 
   module type Type_transaction = sig
@@ -3634,7 +3829,9 @@ module Registration_section = struct
           let spl_tx = sapling_transaction memo_size in
           spl_tx @$ spl_state @$ bot
 
-        let kinstr = ISapling_verify_update (dummy_loc, halt)
+        let kinstr =
+          ( ISapling_verify_update (dummy_loc, halt),
+            node_of_prim I_SAPLING_VERIFY_UPDATE )
 
         let prepare_sapling_execution_environment sapling_forge_rng_seed
             sapling_transition =
@@ -3783,7 +3980,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IAdd_bls12_381_g1
         ~stack_type:(bls12_381_g1 @$ bls12_381_g1 @$ bot)
-        ~kinstr:(IAdd_bls12_381_g1 (dummy_loc, halt))
+        ~kinstr:(IAdd_bls12_381_g1 (dummy_loc, halt), node_of_prim I_ADD)
         ()
 
     let () =
@@ -3791,7 +3988,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IAdd_bls12_381_g2
         ~stack_type:(bls12_381_g2 @$ bls12_381_g2 @$ bot)
-        ~kinstr:(IAdd_bls12_381_g2 (dummy_loc, halt))
+        ~kinstr:(IAdd_bls12_381_g2 (dummy_loc, halt), node_of_prim I_ADD)
         ()
 
     let () =
@@ -3799,7 +3996,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IAdd_bls12_381_fr
         ~stack_type:(bls12_381_fr @$ bls12_381_fr @$ bot)
-        ~kinstr:(IAdd_bls12_381_fr (dummy_loc, halt))
+        ~kinstr:(IAdd_bls12_381_fr (dummy_loc, halt), node_of_prim I_ADD)
         ()
 
     let () =
@@ -3807,7 +4004,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IMul_bls12_381_g1
         ~stack_type:(bls12_381_g1 @$ bls12_381_fr @$ bot)
-        ~kinstr:(IMul_bls12_381_g1 (dummy_loc, halt))
+        ~kinstr:(IMul_bls12_381_g1 (dummy_loc, halt), node_of_prim I_MUL)
         ()
 
     let () =
@@ -3815,7 +4012,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IMul_bls12_381_g2
         ~stack_type:(bls12_381_g2 @$ bls12_381_fr @$ bot)
-        ~kinstr:(IMul_bls12_381_g2 (dummy_loc, halt))
+        ~kinstr:(IMul_bls12_381_g2 (dummy_loc, halt), node_of_prim I_MUL)
         ()
 
     let () =
@@ -3823,7 +4020,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IMul_bls12_381_fr
         ~stack_type:(bls12_381_fr @$ bls12_381_fr @$ bot)
-        ~kinstr:(IMul_bls12_381_fr (dummy_loc, halt))
+        ~kinstr:(IMul_bls12_381_fr (dummy_loc, halt), node_of_prim I_MUL)
         ()
 
     let () =
@@ -3831,7 +4028,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IMul_bls12_381_z_fr
         ~stack_type:(bls12_381_fr @$ int @$ bot)
-        ~kinstr:(IMul_bls12_381_z_fr (dummy_loc, halt))
+        ~kinstr:(IMul_bls12_381_z_fr (dummy_loc, halt), node_of_prim I_MUL)
         ()
 
     let () =
@@ -3840,7 +4037,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IMul_bls12_381_z_fr
         ~intercept:true
         ~stack_type:(bls12_381_fr @$ int @$ bot)
-        ~kinstr:(IMul_bls12_381_z_fr (dummy_loc, halt))
+        ~kinstr:(IMul_bls12_381_z_fr (dummy_loc, halt), node_of_prim I_MUL)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           let fr_sampler = Samplers.Random_value.value bls12_381_fr in
@@ -3853,7 +4050,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IMul_bls12_381_fr_z
         ~stack_type:(int @$ bls12_381_fr @$ bot)
-        ~kinstr:(IMul_bls12_381_fr_z (dummy_loc, halt))
+        ~kinstr:(IMul_bls12_381_fr_z (dummy_loc, halt), node_of_prim I_MUL)
         ()
 
     let () =
@@ -3862,7 +4059,7 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IMul_bls12_381_fr_z
         ~intercept:true
         ~stack_type:(int @$ bls12_381_fr @$ bot)
-        ~kinstr:(IMul_bls12_381_fr_z (dummy_loc, halt))
+        ~kinstr:(IMul_bls12_381_fr_z (dummy_loc, halt), node_of_prim I_MUL)
         ~stack_sampler:(fun cfg rng_state ->
           let _, (module Samplers) = make_default_samplers cfg.sampler in
           let fr_sampler = Samplers.Random_value.value bls12_381_fr in
@@ -3875,7 +4072,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IInt_bls12_381_z_fr
         ~stack_type:(bls12_381_fr @$ bot)
-        ~kinstr:(IInt_bls12_381_fr (dummy_loc, halt))
+        ~kinstr:(IInt_bls12_381_fr (dummy_loc, halt), node_of_prim I_INT)
         ()
 
     let () =
@@ -3883,7 +4080,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_INeg_bls12_381_g1
         ~stack_type:(bls12_381_g1 @$ bot)
-        ~kinstr:(INeg_bls12_381_g1 (dummy_loc, halt))
+        ~kinstr:(INeg_bls12_381_g1 (dummy_loc, halt), node_of_prim I_NEG)
         ()
 
     let () =
@@ -3891,7 +4088,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_INeg_bls12_381_g2
         ~stack_type:(bls12_381_g2 @$ bot)
-        ~kinstr:(INeg_bls12_381_g2 (dummy_loc, halt))
+        ~kinstr:(INeg_bls12_381_g2 (dummy_loc, halt), node_of_prim I_NEG)
         ()
 
     let () =
@@ -3899,7 +4096,7 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_INeg_bls12_381_fr
         ~stack_type:(bls12_381_fr @$ bot)
-        ~kinstr:(INeg_bls12_381_fr (dummy_loc, halt))
+        ~kinstr:(INeg_bls12_381_fr (dummy_loc, halt), node_of_prim I_NEG)
         ()
 
     let () =
@@ -3910,7 +4107,9 @@ module Registration_section = struct
         ~name:Interpreter_workload.N_IPairing_check_bls12_381
         ~intercept_stack:(Script_list.empty, eos)
         ~stack_type:(list p @$ bot)
-        ~kinstr:(IPairing_check_bls12_381 (dummy_loc, halt))
+        ~kinstr:
+          ( IPairing_check_bls12_381 (dummy_loc, halt),
+            node_of_prim I_PAIRING_CHECK )
         () ;
       (* no intercept for alloc *)
       simple_benchmark
@@ -3918,7 +4117,9 @@ module Registration_section = struct
         ~check
         ~name:Interpreter_workload.N_IPairing_check_bls12_381
         ~stack_type:(list p @$ bot)
-        ~kinstr:(IPairing_check_bls12_381 (dummy_loc, halt))
+        ~kinstr:
+          ( IPairing_check_bls12_381 (dummy_loc, halt),
+            node_of_prim I_PAIRING_CHECK )
         () ;
       register_time_alloc_codegen_model (Instr_name N_IPairing_check_bls12_381)
   end
@@ -3928,17 +4129,19 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ITicket
         ~stack_type:(unit @$ nat @$ bot)
-        ~kinstr:(ITicket (dummy_loc, Some unit, halt))
+        ~kinstr:(ITicket (dummy_loc, Some unit, halt), node_of_prim I_TICKET)
         ()
 
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_IRead_ticket
         ~stack_type:(ticket unit @$ bot)
-        ~kinstr:(IRead_ticket (dummy_loc, Some unit, halt))
+        ~kinstr:
+          (IRead_ticket (dummy_loc, Some unit, halt), node_of_prim I_READ_TICKET)
         ()
 
-    let split_ticket_instr = ISplit_ticket (dummy_loc, halt)
+    let split_ticket_instr =
+      (ISplit_ticket (dummy_loc, halt), node_of_prim I_SPLIT_TICKET)
 
     let stack_type = ticket unit @$ cpair nat nat @$ bot
 
@@ -4027,7 +4230,7 @@ module Registration_section = struct
               {
                 stack = ((ticket, ticket), eos);
                 stack_type;
-                kinstr = join_tickets_instr;
+                kinstr = (join_tickets_instr, node_of_prim I_JOIN_TICKETS);
               })
         ()
 
@@ -4056,7 +4259,7 @@ module Registration_section = struct
                   {
                     stack = ((ticket, ticket'), eos);
                     stack_type;
-                    kinstr = join_tickets_instr;
+                    kinstr = (join_tickets_instr, node_of_prim I_JOIN_TICKETS);
                   })
             ()) ;
       register_time_alloc_codegen_model (Instr_name N_IJoin_tickets)
@@ -4068,7 +4271,7 @@ module Registration_section = struct
     let stack_type =
       Michelson_types.chest_key @$ Michelson_types.chest @$ nat @$ bot
 
-    let kinstr = IOpen_chest (dummy_loc, halt)
+    let kinstr = (IOpen_chest (dummy_loc, halt), node_of_prim I_OPEN_CHEST)
 
     let resulting_stack chest chest_key time =
       let chest = Script_timelock.make_chest chest in
@@ -4464,13 +4667,14 @@ module Registration_section = struct
       ~name:Interpreter_workload.N_IEmit
       ~stack_type:(unit_t @$ bot)
       ~kinstr:
-        (IEmit
-           {
-             ty = unit_t;
-             k = halt;
-             loc = dummy_loc;
-             tag = Entrypoint_repr.default;
-             unparsed_ty = Script_repr.unit;
-           })
+        ( IEmit
+            {
+              ty = unit_t;
+              k = halt;
+              loc = dummy_loc;
+              tag = Entrypoint_repr.default;
+              unparsed_ty = Script_repr.unit;
+            },
+          node_of_prim I_EMIT )
       ()
 end
