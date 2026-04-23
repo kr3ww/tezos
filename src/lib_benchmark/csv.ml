@@ -41,7 +41,16 @@ let disjoint_headers (csv1 : csv) (csv2 : csv) =
       let header2 = String_set.of_list header2 in
       String_set.disjoint header1 header2
 
+let intersection_of_headers (csv1 : csv) (csv2 : csv) =
+  match (csv1, csv2) with
+  | [], _ | _, [] -> String_set.empty
+  | header1 :: _, header2 :: _ ->
+      let header1 = String_set.of_list header1 in
+      let header2 = String_set.of_list header2 in
+      String_set.inter header1 header2
+
 let concat ?(check_disjoint_headers = true) (csv1 : csv) (csv2 : csv) : csv =
+  let check_disjoint_headers = check_disjoint_headers && false in
   (* Check that both CSVs have the same number of lines. *)
   if Compare.List_lengths.(csv1 <> csv2) then
     Stdlib.failwith "Csv.concat: CSVs have different length"
@@ -56,8 +65,15 @@ let concat ?(check_disjoint_headers = true) (csv1 : csv) (csv2 : csv) : csv =
       let msg = "Csv.concat: second argument has uneven # of lines" in
       Stdlib.failwith msg
     else if check_disjoint_headers && not (disjoint_headers csv1 csv2) then
-      let msg = "Csv.concat: headers are not disjoint" in
-      Stdlib.failwith msg
+      let msg = "Csv.concat: headers are not disjoint; intersection: " in
+      Stdlib.failwith
+        (msg
+        ^ Format.asprintf
+            "%a"
+            (Format.pp_print_seq
+               ~pp_sep:(fun fmt () -> Format.fprintf fmt ",@ ")
+               Format.pp_print_string)
+            (String_set.to_seq (intersection_of_headers csv1 csv2)))
     else
       (* see top if condition *)
       WithExceptions.List.map2

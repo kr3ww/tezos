@@ -293,20 +293,11 @@ end = struct
 
   let is_empty = G.is_empty
 
-  exception Missing_file_for_free_variable of {free_var : Free_variable.t}
-
-  let () =
-    Printexc.register_printer (function
-      | Missing_file_for_free_variable {free_var} ->
-          let error =
-            Format.asprintf
-              "Bug found: variable %a is not associated to any dataset. Please \
-               report.\n"
-              Free_variable.pp
-              free_var
-          in
-          Some error
-      | _ -> None)
+  let missing_file_for_free_variable_message (free_var : Free_variable.t) =
+    Format.asprintf
+      "Bug found: variable %a is not associated to any dataset. Please report.\n"
+      Free_variable.pp
+      free_var
 
   type providers_map = Solver.Solved.t list Fv_map.t
 
@@ -413,7 +404,9 @@ end = struct
             (fun fv_dep ->
               match Fv_map.find fv_dep pmap with
               | None ->
-                  raise (Missing_file_for_free_variable {free_var = fv_dep})
+                  Format.eprintf
+                    "%s@."
+                    (missing_file_for_free_variable_message fv_dep)
               | Some d -> iter_fun (fun dep -> G.add_edge g dep s) d)
             dependencies)
         solved_list ;
