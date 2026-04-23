@@ -6,8 +6,8 @@
 use std::mem;
 
 use evm_types::{
-    ArithmeticError, CustomPrecompileError, DatabasePrecompileStateChanges,
-    EtherlinkEntry, FaDepositWithProxy, PrecompileStateChanges, SequencerKeyChange,
+    ArithmeticError, DatabasePrecompileStateChanges, EtherlinkEntry, FaDepositWithProxy,
+    InternalError, PrecompileStateChanges, SequencerKeyChange, StateError,
 };
 use michelson_types::Withdrawal;
 use revm::primitives::{Address, U256};
@@ -41,7 +41,7 @@ impl LayeredState {
     pub fn get_and_increment_global_counter<DB: DatabasePrecompileStateChanges>(
         &mut self,
         db: &DB,
-    ) -> Result<U256, CustomPrecompileError> {
+    ) -> Result<U256, InternalError> {
         let returned = self
             .etherlink_data
             .global_counter
@@ -61,18 +61,15 @@ impl LayeredState {
         owner: &Address,
         amount: U256,
         db: &DB,
-    ) -> Result<(), CustomPrecompileError> {
+    ) -> Result<(), InternalError> {
         let key = (*owner, *ticket_hash);
         let ticket_balance = match self.etherlink_data.ticket_balances.get(&key) {
             Some(balance) => *balance,
             None => db.ticket_balance(ticket_hash, owner)?,
         };
-        let new_balance =
-            ticket_balance
-                .checked_add(amount)
-                .ok_or(CustomPrecompileError::Revert(format!(
-                "Adding {amount} to {owner} balance failed, ticket hash is {ticket_hash}"
-            )))?;
+        let new_balance = ticket_balance
+            .checked_add(amount)
+            .ok_or(ArithmeticError::BalanceOverflow)?;
         self.etherlink_data.ticket_balances.insert(key, new_balance);
         self.entries.push(EtherlinkEntry::TicketBalanceAdd {
             ticket_hash: *ticket_hash,
@@ -88,18 +85,15 @@ impl LayeredState {
         owner: &Address,
         amount: U256,
         db: &DB,
-    ) -> Result<(), CustomPrecompileError> {
+    ) -> Result<(), InternalError> {
         let key = (*owner, *ticket_hash);
         let ticket_balance = match self.etherlink_data.ticket_balances.get(&key) {
             Some(balance) => *balance,
             None => db.ticket_balance(ticket_hash, owner)?,
         };
-        let new_balance =
-            ticket_balance
-                .checked_sub(amount)
-                .ok_or(CustomPrecompileError::Revert(format!(
-            "Removing {amount} from {owner} balance failed, ticket hash is {ticket_hash}"
-        )))?;
+        let new_balance = ticket_balance
+            .checked_sub(amount)
+            .ok_or(ArithmeticError::BalanceUnderflow)?;
         self.etherlink_data.ticket_balances.insert(key, new_balance);
         self.entries.push(EtherlinkEntry::TicketBalanceRemove {
             ticket_hash: *ticket_hash,
@@ -113,11 +107,9 @@ impl LayeredState {
         &mut self,
         deposit_id: &U256,
         db: &impl DatabasePrecompileStateChanges,
-    ) -> Result<(), CustomPrecompileError> {
+    ) -> Result<(), InternalError> {
         if self.etherlink_data.removed_deposits.contains(deposit_id) {
-            return Err(CustomPrecompileError::Revert(
-                "Deposit already removed".to_string(),
-            ));
+            return Err(StateError::DepositAlreadyRemoved.into());
         }
         db.deposit_in_queue(deposit_id)?;
         self.etherlink_data.removed_deposits.insert(*deposit_id);
@@ -231,7 +223,7 @@ impl LayeredState {
 #[cfg(test)]
 mod tests {
     use evm_types::{
-        CustomPrecompileError, DatabasePrecompileStateChanges, FaDepositWithProxy,
+        DatabasePrecompileStateChanges, DecodeError, FaDepositWithProxy, InternalError,
     };
     use revm::primitives::{Address, U256};
     use tezos_crypto_rs::{hash::ContractKt1Hash, public_key::PublicKey};
@@ -243,7 +235,7 @@ mod tests {
     impl DatabasePrecompileStateChanges for DummyDB {
         fn log_node_message(&mut self, _: tezos_evm_logging::Level, _: &str) {}
 
-        fn global_counter(&self) -> Result<U256, CustomPrecompileError> {
+        fn global_counter(&self) -> Result<U256, InternalError> {
             Ok(U256::ZERO)
         }
 
@@ -251,34 +243,30 @@ mod tests {
             &self,
             _ticket_hash: &U256,
             _owner: &Address,
-        ) -> Result<U256, CustomPrecompileError> {
+        ) -> Result<U256, InternalError> {
             Ok(U256::ZERO)
         }
 
         fn deposit_in_queue(
             &self,
             _deposit_id: &U256,
-        ) -> Result<FaDepositWithProxy, CustomPrecompileError> {
+        ) -> Result<FaDepositWithProxy, InternalError> {
             Ok(FaDepositWithProxy::default())
         }
 
-        fn ticketer(&self) -> Result<ContractKt1Hash, CustomPrecompileError> {
+        fn ticketer(&self) -> Result<ContractKt1Hash, InternalError> {
             ContractKt1Hash::from_base58_check("tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX")
-                .map_err(|e| CustomPrecompileError::Revert(e.to_string()))
+                .map_err(|e| DecodeError::Base58(e.to_string()).into())
         }
 
-        fn sequencer(&self) -> Result<PublicKey, CustomPrecompileError> {
+        fn sequencer(&self) -> Result<PublicKey, InternalError> {
             PublicKey::from_b58check(
                 "edpkv4NmL2YPe8eiVGXUDXmPQybD725ofKirTzGRxs1X9UmaG3voKw",
             )
-            .map_err(|e| {
-                CustomPrecompileError::Revert(format!("Invalid sequencer address: {e}"))
-            })
+            .map_err(|e| DecodeError::Base58(e.to_string()).into())
         }
 
-        fn governance_sequencer_upgrade_exists(
-            &self,
-        ) -> Result<bool, CustomPrecompileError> {
+        fn governance_sequencer_upgrade_exists(&self) -> Result<bool, InternalError> {
             Ok(false)
         }
     }

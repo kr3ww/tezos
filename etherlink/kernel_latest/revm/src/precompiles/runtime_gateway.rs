@@ -71,12 +71,13 @@ fn build_http_request(
     gas: &mut Gas,
 ) -> Result<http::Request<Vec<u8>>, CustomPrecompileError> {
     // Charge per-header validation cost for user-supplied headers
-    let header_cost =
-        HEADER_VALIDATION_PER_HEADER
-            .checked_mul(headers.len().try_into().map_err(|_| {
-                CustomPrecompileError::Revert("header cost overflow".into())
-            })?)
-            .ok_or(CustomPrecompileError::Revert("header cost overflow".into()))?;
+    let header_cost = HEADER_VALIDATION_PER_HEADER
+        .checked_mul(headers.len().try_into().map_err(|_| {
+            CustomPrecompileError::RevertKeepGas("header cost overflow".into(), *gas)
+        })?)
+        .ok_or_else(|| {
+            CustomPrecompileError::RevertKeepGas("header cost overflow".into(), *gas)
+        })?;
     if header_cost > 0 && !gas.record_cost(header_cost) {
         return Err(CustomPrecompileError::OutOfGas(*gas));
     }
@@ -84,9 +85,10 @@ fn build_http_request(
         0 => http::Method::GET,
         1 => http::Method::POST,
         _ => {
-            return Err(CustomPrecompileError::Revert(format!(
-                "unsupported HTTP method: {method_u8}"
-            )))
+            return Err(CustomPrecompileError::RevertKeepGas(
+                format!("unsupported HTTP method: {method_u8}"),
+                *gas,
+            ))
         }
     };
 
@@ -94,15 +96,19 @@ fn build_http_request(
 
     for (name, value) in headers {
         if name.as_str().to_ascii_lowercase().starts_with("x-tezos-") {
-            return Err(CustomPrecompileError::Revert(format!(
-                "{ERR_FORBIDDEN_TEZOS_HEADER}: {name}"
-            )));
+            return Err(CustomPrecompileError::RevertKeepGas(
+                format!("{ERR_FORBIDDEN_TEZOS_HEADER}: {name}"),
+                *gas,
+            ));
         }
         builder = builder.header(name.as_str(), value.as_str());
     }
 
     builder.body(body.to_vec()).map_err(|e| {
-        CustomPrecompileError::Revert(format!("failed to build HTTP request: {e}"))
+        CustomPrecompileError::RevertKeepGas(
+            format!("failed to build HTTP request: {e}"),
+            *gas,
+        )
     })
 }
 
@@ -137,8 +143,9 @@ fn classify_and_charge_crac_response(
 
     if response.status().is_success() {
         if callee_gas.is_none() {
-            return Err(CustomPrecompileError::Revert(
+            return Err(CustomPrecompileError::RevertKeepGas(
                 "X-Tezos-Gas-Consumed header missing or invalid in CRAC response".into(),
+                *gas,
             ));
         }
         Ok(response.into_body())
@@ -246,10 +253,14 @@ fn inject_tezos_headers(
     timestamp: U256,
     block_number: U256,
     crac_id: &str,
+    gas: Gas,
 ) -> Result<(), CustomPrecompileError> {
     let parse_value = |v: &str| -> Result<http::HeaderValue, CustomPrecompileError> {
         v.parse().map_err(|e| {
-            CustomPrecompileError::Revert(format!("invalid header value: {e}"))
+            CustomPrecompileError::RevertKeepGas(
+                format!("invalid header value: {e}"),
+                gas,
+            )
         })
     };
     headers.insert(X_TEZOS_SENDER, parse_value(sender_alias)?);
@@ -285,9 +296,10 @@ where
     let mut gas = Gas::new(inputs.gas_limit);
 
     let Ok(function_call) = RuntimeGatewayCalls::abi_decode(calldata) else {
-        return Err(CustomPrecompileError::Revert(String::from(
-            "invalid input encoding",
-        )));
+        return Err(CustomPrecompileError::RevertKeepGas(
+            String::from("invalid input encoding"),
+            gas,
+        ));
     };
 
     match function_call {
@@ -306,9 +318,10 @@ where
                 .uri(&url)
                 .body(Vec::new())
                 .map_err(|e| {
-                    CustomPrecompileError::Revert(format!(
-                        "failed to build HTTP request: {e}"
-                    ))
+                    CustomPrecompileError::RevertKeepGas(
+                        format!("failed to build HTTP request: {e}"),
+                        gas,
+                    )
                 })?;
 
             let source = resolve_original_source(context);
@@ -328,9 +341,12 @@ where
             // Convert remaining EVM gas to Tezos milligas for the target runtime
             let gas_limit =
                 gas::convert(RuntimeId::Ethereum, RuntimeId::Tezos, gas.remaining())
-                    .ok_or(CustomPrecompileError::Revert(
-                        "transfer: EVM gas limit overflows Tezos milligas".into(),
-                    ))?;
+                    .ok_or_else(|| {
+                        CustomPrecompileError::RevertKeepGas(
+                            "transfer: EVM gas limit overflows Tezos milligas".into(),
+                            gas,
+                        )
+                    })?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
             let crac_id = context.journal().crac_id();
@@ -344,6 +360,7 @@ where
                 timestamp,
                 block_number,
                 &crac_id,
+                gas,
             )?;
 
             let response = context.journal_mut().tezosx_call_http(request);
@@ -384,9 +401,10 @@ where
                 .uri(&url)
                 .body(parameters.to_vec())
                 .map_err(|e| {
-                    CustomPrecompileError::Revert(format!(
-                        "failed to build HTTP request: {e}"
-                    ))
+                    CustomPrecompileError::RevertKeepGas(
+                        format!("failed to build HTTP request: {e}"),
+                        gas,
+                    )
                 })?;
 
             let source = resolve_original_source(context);
@@ -403,9 +421,13 @@ where
 
             let gas_limit =
                 gas::convert(RuntimeId::Ethereum, RuntimeId::Tezos, gas.remaining())
-                    .ok_or(CustomPrecompileError::Revert(
-                        "callMichelson: EVM gas limit overflows Tezos milligas".into(),
-                    ))?;
+                    .ok_or_else(|| {
+                        CustomPrecompileError::RevertKeepGas(
+                            "callMichelson: EVM gas limit overflows Tezos milligas"
+                                .into(),
+                            gas,
+                        )
+                    })?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
             let crac_id = context.journal().crac_id();
@@ -419,6 +441,7 @@ where
                 timestamp,
                 block_number,
                 &crac_id,
+                gas,
             )?;
 
             let response = context.journal_mut().tezosx_call_http(request);
@@ -464,17 +487,25 @@ where
                 return Ok(out_of_gas(inputs.gas_limit));
             }
 
-            let target_runtime =
-                request.uri().host().and_then(RuntimeId::from_host).ok_or(
-                    CustomPrecompileError::Revert(
+            let target_runtime = request
+                .uri()
+                .host()
+                .and_then(RuntimeId::from_host)
+                .ok_or_else(|| {
+                    CustomPrecompileError::RevertKeepGas(
                         "httpCall: unknown or missing target runtime in URL host".into(),
-                    ),
-                )?;
+                        gas,
+                    )
+                })?;
             let gas_limit =
                 gas::convert(RuntimeId::Ethereum, target_runtime, gas.remaining())
-                    .ok_or(CustomPrecompileError::Revert(
-                        "httpCall: EVM gas limit overflows target runtime units".into(),
-                    ))?;
+                    .ok_or_else(|| {
+                        CustomPrecompileError::RevertKeepGas(
+                            "httpCall: EVM gas limit overflows target runtime units"
+                                .into(),
+                            gas,
+                        )
+                    })?;
             let timestamp = context.block().timestamp();
             let block_number = context.block().number();
             let crac_id = context.journal().crac_id();
@@ -491,6 +522,7 @@ where
                 timestamp,
                 block_number,
                 &crac_id,
+                gas,
             )?;
 
             // Extract URI info before the request is consumed by the call.
@@ -517,8 +549,9 @@ where
                         true,
                     )
                     .map_err(|_| {
-                        CustomPrecompileError::Revert(
+                        CustomPrecompileError::RevertKeepGas(
                             "failed to load precompile account".into(),
+                            gas,
                         )
                     })?;
                 account_load.data.set_balance(U256::ZERO);
@@ -553,7 +586,10 @@ where
             .journal_mut()
             .load_account_mut_skip_cold_load(RUNTIME_GATEWAY_PRECOMPILE_ADDRESS, true)
             .map_err(|_| {
-                CustomPrecompileError::Revert("failed to load precompile account".into())
+                CustomPrecompileError::RevertKeepGas(
+                    "failed to load precompile account".into(),
+                    gas,
+                )
             })?;
         account_load.data.set_balance(U256::ZERO);
     }
@@ -646,7 +682,7 @@ mod tests {
         );
         assert!(matches!(
             result,
-            Err(CustomPrecompileError::Revert(msg)) if msg.contains("unsupported HTTP method")
+            Err(CustomPrecompileError::RevertKeepGas(msg, _)) if msg.contains("unsupported HTTP method")
         ));
     }
 
@@ -725,6 +761,7 @@ mod tests {
             timestamp,
             block_number,
             "test-crac-id",
+            Gas::new(u64::MAX),
         )
         .unwrap();
 
@@ -815,7 +852,7 @@ mod tests {
         );
         assert!(matches!(
             result,
-            Err(CustomPrecompileError::Revert(msg)) if msg.contains("X-Tezos-* headers are forbidden")
+            Err(CustomPrecompileError::RevertKeepGas(msg, _)) if msg.contains("X-Tezos-* headers are forbidden")
         ));
     }
 
@@ -830,7 +867,7 @@ mod tests {
         );
         assert!(matches!(
             result,
-            Err(CustomPrecompileError::Revert(msg)) if msg.contains("X-Tezos-* headers are forbidden")
+            Err(CustomPrecompileError::RevertKeepGas(msg, _)) if msg.contains("X-Tezos-* headers are forbidden")
         ));
     }
 
@@ -861,6 +898,7 @@ mod tests {
             U256::from(1_700_000_000u64),
             U256::from(1u64),
             "test-crac-id",
+            Gas::new(u64::MAX),
         )
         .unwrap();
 
@@ -902,6 +940,7 @@ mod tests {
             U256::from(1_700_000_000u64),
             U256::from(1u64),
             "test-crac-id",
+            Gas::new(u64::MAX),
         )
         .unwrap();
 
@@ -941,6 +980,7 @@ mod tests {
             U256::ZERO,
             U256::ZERO,
             "test-crac-id",
+            Gas::new(u64::MAX),
         )
         .unwrap();
 
@@ -1015,7 +1055,7 @@ mod tests {
         );
         assert!(matches!(
             result,
-            Err(CustomPrecompileError::Revert(msg)) if msg.contains("X-Tezos-* headers are forbidden")
+            Err(CustomPrecompileError::RevertKeepGas(msg, _)) if msg.contains("X-Tezos-* headers are forbidden")
         ));
     }
 
@@ -1114,6 +1154,7 @@ mod tests {
             U256::from(100u64),
             U256::from(42u64),
             "test-crac-id",
+            Gas::new(u64::MAX),
         )
         .unwrap();
 

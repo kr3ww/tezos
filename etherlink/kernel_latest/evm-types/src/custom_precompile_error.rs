@@ -22,7 +22,6 @@ pub enum CustomPrecompileAbort {
 
 #[derive(Debug)]
 pub enum CustomPrecompileError {
-    Revert(String),
     RevertKeepGas(String, Gas),
     OutOfGas(Gas),
     Abort(CustomPrecompileAbort),
@@ -34,51 +33,61 @@ impl From<CustomPrecompileAbort> for CustomPrecompileError {
     }
 }
 
-impl From<RuntimeError> for CustomPrecompileError {
-    fn from(error: RuntimeError) -> Self {
-        match error {
+/// Classify a source error as an abort or a revert carrying the
+/// remaining `gas`. There is no gas-less revert variant on
+/// [`CustomPrecompileError`], so the gas context is required at the
+/// conversion boundary.
+pub trait IntoWithRemainder {
+    fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError;
+}
+
+impl IntoWithRemainder for RuntimeError {
+    fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError {
+        match self {
             RuntimeError::PathNotFound => {
-                CustomPrecompileError::Revert("Path not found".to_string())
+                CustomPrecompileError::RevertKeepGas("Path not found".to_string(), gas)
             }
             other => CustomPrecompileError::Abort(CustomPrecompileAbort::Runtime(other)),
         }
     }
 }
 
-impl From<StorageError> for CustomPrecompileError {
-    fn from(error: StorageError) -> Self {
-        match error {
-            StorageError::Runtime(runtime) => runtime.into(),
-            StorageError::Path(path) => CustomPrecompileError::Revert(path.to_string()),
+impl IntoWithRemainder for StorageError {
+    fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError {
+        match self {
+            StorageError::Runtime(e) => e.into_with_remainder(gas),
+            StorageError::Path(e) => {
+                CustomPrecompileError::RevertKeepGas(e.to_string(), gas)
+            }
         }
     }
 }
 
-impl From<DecodeError> for CustomPrecompileError {
-    fn from(error: DecodeError) -> Self {
-        CustomPrecompileError::Revert(error.to_string())
+impl IntoWithRemainder for DecodeError {
+    fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError {
+        CustomPrecompileError::RevertKeepGas(self.to_string(), gas)
     }
 }
 
-impl From<ArithmeticError> for CustomPrecompileError {
-    fn from(error: ArithmeticError) -> Self {
-        CustomPrecompileError::Revert(error.to_string())
+impl IntoWithRemainder for ArithmeticError {
+    fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError {
+        CustomPrecompileError::RevertKeepGas(self.to_string(), gas)
     }
 }
 
-impl From<StateError> for CustomPrecompileError {
-    fn from(error: StateError) -> Self {
-        CustomPrecompileError::Revert(error.to_string())
+impl IntoWithRemainder for StateError {
+    fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError {
+        CustomPrecompileError::RevertKeepGas(self.to_string(), gas)
     }
 }
 
-impl From<InternalError> for CustomPrecompileError {
-    fn from(error: InternalError) -> Self {
-        match error {
-            InternalError::Storage(e) => e.into(),
-            InternalError::Decode(e) => e.into(),
-            InternalError::Arithmetic(e) => e.into(),
-            InternalError::State(e) => e.into(),
+impl IntoWithRemainder for InternalError {
+    fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError {
+        match self {
+            InternalError::Storage(e) => e.into_with_remainder(gas),
+            InternalError::Decode(e) => e.into_with_remainder(gas),
+            InternalError::Arithmetic(e) => e.into_with_remainder(gas),
+            InternalError::State(e) => e.into_with_remainder(gas),
         }
     }
 }

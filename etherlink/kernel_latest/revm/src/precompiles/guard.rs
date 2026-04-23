@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use evm_types::CustomPrecompileError;
+use evm_types::{InternalError, StateError};
 use revm::{
     interpreter::{CallInputs, Gas, InstructionResult, InterpreterResult},
     primitives::{Address, Bytes},
@@ -14,26 +14,18 @@ pub(crate) fn guard(
     current: Address,
     authorized: &[Address],
     inputs: &CallInputs,
-) -> Result<(), CustomPrecompileError> {
+) -> Result<(), InternalError> {
     if inputs.target_address != inputs.bytecode_address {
-        return Err(CustomPrecompileError::Revert(
-            "DELEGATECALLs and CALLCODEs are not allowed".to_string(),
-        ));
+        return Err(StateError::DelegateOrCallcodeNotAllowed.into());
     }
     if inputs.target_address != current {
-        return Err(CustomPrecompileError::Revert(
-            "invalid transfer target address".to_string(),
-        ));
+        return Err(StateError::InvalidTransferTargetAddress.into());
     }
     if inputs.is_static {
-        return Err(CustomPrecompileError::Revert(
-            "STATICCALLs are not allowed".to_string(),
-        ));
+        return Err(StateError::StaticCallNotAllowed.into());
     }
     if !authorized.contains(&inputs.caller) {
-        return Err(CustomPrecompileError::Revert(
-            "unauthorized caller".to_string(),
-        ));
+        return Err(StateError::UnauthorizedCaller.into());
     }
     Ok(())
 }

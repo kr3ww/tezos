@@ -39,21 +39,24 @@ pub(crate) fn verify_tezos_signature_precompile(
     let Ok(VerifyTezosSignature::VerifyTezosSignatureCalls::verifyTezosSignature(call)) =
         VerifyTezosSignature::VerifyTezosSignatureCalls::abi_decode(calldata)
     else {
-        return Err(CustomPrecompileError::Revert(
+        return Err(CustomPrecompileError::RevertKeepGas(
             "invalid input encoding".to_string(),
+            gas,
         ));
     };
 
     let Ok(public_key) = PublicKey::nom_read_exact(&call.publicKey) else {
-        return Err(CustomPrecompileError::Revert(
+        return Err(CustomPrecompileError::RevertKeepGas(
             "invalid public key encoding".to_string(),
+            gas,
         ));
     };
 
     let signature_bytes: &[u8] = &call.signature;
     let Ok(signature) = Signature::try_from(signature_bytes) else {
-        return Err(CustomPrecompileError::Revert(
+        return Err(CustomPrecompileError::RevertKeepGas(
             "invalid signature encoding".to_string(),
+            gas,
         ));
     };
 

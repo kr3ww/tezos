@@ -25,7 +25,7 @@ use crate::{
         guard::{guard, out_of_gas, revert},
     },
 };
-use evm_types::{CustomPrecompileError, FaDepositWithProxy};
+use evm_types::{CustomPrecompileError, FaDepositWithProxy, IntoWithRemainder};
 
 sol! {
     contract Table {
@@ -71,9 +71,10 @@ where
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
-    guard(TABLE_PRECOMPILE_ADDRESS, &[FA_BRIDGE_SOL_ADDR], inputs)?;
-
     let mut gas = Gas::new(inputs.gas_limit);
+    guard(TABLE_PRECOMPILE_ADDRESS, &[FA_BRIDGE_SOL_ADDR], inputs)
+        .map_err(|e| e.into_with_remainder(gas))?;
+
     if !gas.record_cost(TICKET_TABLE_BASE_COST) {
         return Ok(out_of_gas(inputs.gas_limit));
     }
@@ -91,7 +92,8 @@ where
         }) => {
             context
                 .journal_mut()
-                .ticket_balance_add(ticket_hash, owner, amount)?;
+                .ticket_balance_add(ticket_hash, owner, amount)
+                .map_err(|e| e.into_with_remainder(gas))?;
             None
         }
         Table::TableCalls::ticket_balance_remove(Table::ticket_balance_removeCall {
@@ -101,7 +103,8 @@ where
         }) => {
             context
                 .journal_mut()
-                .ticket_balance_remove(ticket_hash, owner, amount)?;
+                .ticket_balance_remove(ticket_hash, owner, amount)
+                .map_err(|e| e.into_with_remainder(gas))?;
             None
         }
         Table::TableCalls::queue_deposit(Table::queue_depositCall {
@@ -115,16 +118,18 @@ where
                     proxy: alloy_to_h160(&deposit.proxy),
                     inbox_level: alloy_to_u256(&deposit.inbox_level).try_into().map_err(
                         |_| {
-                            CustomPrecompileError::Revert(
+                            CustomPrecompileError::RevertKeepGas(
                                 "invalid inbox level".to_string(),
+                                gas,
                             )
                         },
                     )?,
                     inbox_msg_id: alloy_to_u256(&deposit.inbox_msg_id)
                         .try_into()
                         .map_err(|_| {
-                            CustomPrecompileError::Revert(
+                            CustomPrecompileError::RevertKeepGas(
                                 "invalid message id".to_string(),
+                                gas,
                             )
                         })?,
                     ticket_hash: H256::from_slice(
@@ -136,7 +141,10 @@ where
             None
         }
         Table::TableCalls::find_deposit(Table::find_depositCall { deposit_id }) => {
-            let deposit = context.journal().find_deposit_in_queue(&deposit_id)?;
+            let deposit = context
+                .journal()
+                .find_deposit_in_queue(&deposit_id)
+                .map_err(|e| e.into_with_remainder(gas))?;
             let sol_deposit = Table::SolFaDepositWithProxy {
                 amount: u256_to_alloy(&deposit.amount),
                 receiver: h160_to_alloy(&deposit.receiver),
@@ -152,7 +160,8 @@ where
         Table::TableCalls::remove_deposit(Table::remove_depositCall { deposit_id }) => {
             context
                 .journal_mut()
-                .remove_deposit_from_queue(deposit_id)?;
+                .remove_deposit_from_queue(deposit_id)
+                .map_err(|e| e.into_with_remainder(gas))?;
             None
         }
     };

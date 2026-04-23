@@ -29,8 +29,8 @@ use crate::database::EtherlinkVMDB;
 use crate::tezosx::{get_alias, store_alias};
 use evm_types::{
     CustomPrecompileError, DatabaseCommitPrecompileStateChanges,
-    DatabasePrecompileStateChanges, FaDepositWithProxy, InternalError,
-    SequencerKeyChange,
+    DatabasePrecompileStateChanges, FaDepositWithProxy, InternalError, IntoWithRemainder,
+    SequencerKeyChange, StateError,
 };
 use michelson_types::Withdrawal;
 use tezos_ethereum::block::BlockConstants;
@@ -498,9 +498,7 @@ impl<Host: StorageV1, R: Registry> JournalExt for Journal<'_, Host, R> {
 }
 
 impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
-    pub fn get_and_increment_global_counter(
-        &mut self,
-    ) -> Result<U256, CustomPrecompileError> {
+    pub fn get_and_increment_global_counter(&mut self) -> Result<U256, InternalError> {
         self.journal
             .evm
             .layered_state
@@ -512,7 +510,7 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
         ticket_hash: U256,
         owner: Address,
         amount: U256,
-    ) -> Result<(), CustomPrecompileError> {
+    ) -> Result<(), InternalError> {
         self.journal.evm.layered_state.ticket_balance_add(
             &ticket_hash,
             &owner,
@@ -526,7 +524,7 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
         ticket_hash: U256,
         owner: Address,
         amount: U256,
-    ) -> Result<(), CustomPrecompileError> {
+    ) -> Result<(), InternalError> {
         self.journal.evm.layered_state.ticket_balance_remove(
             &ticket_hash,
             &owner,
@@ -538,7 +536,7 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
     pub fn remove_deposit_from_queue(
         &mut self,
         deposit_id: U256,
-    ) -> Result<(), CustomPrecompileError> {
+    ) -> Result<(), InternalError> {
         self.journal
             .evm
             .layered_state
@@ -559,16 +557,14 @@ impl<Host: StorageV1, R: Registry> Journal<'_, Host, R> {
     pub fn find_deposit_in_queue(
         &self,
         deposit_id: &U256,
-    ) -> Result<FaDepositWithProxy, CustomPrecompileError> {
+    ) -> Result<FaDepositWithProxy, InternalError> {
         if self
             .journal
             .evm
             .layered_state
             .is_deposit_removed(deposit_id)
         {
-            return Err(CustomPrecompileError::Revert(
-                "Deposit removed in layered state".to_string(),
-            ));
+            return Err(StateError::DepositAlreadyRemoved.into());
         }
         self.database.deposit_in_queue(deposit_id)
     }
@@ -631,7 +627,10 @@ where
             timestamp: self.database.block.timestamp,
             block_number: self.database.block.number,
         };
-        match get_alias(self.database.host, &source, RuntimeId::Tezos)? {
+        let remaining = revm::interpreter::Gas::new(remaining_evm_gas);
+        match get_alias(self.database.host, &source, RuntimeId::Tezos)
+            .map_err(|e| e.into_with_remainder(remaining))?
+        {
             Some(alias) => Ok((alias, 0)),
             None => {
                 // Convert remaining EVM gas to Tezos milligas to cap
@@ -641,9 +640,12 @@ where
                     RuntimeId::Tezos,
                     remaining_evm_gas,
                 )
-                .ok_or(CustomPrecompileError::Revert(
-                    "alias generation: EVM gas overflows Tezos milligas".into(),
-                ))?;
+                .ok_or_else(|| {
+                    CustomPrecompileError::RevertKeepGas(
+                        "alias generation: EVM gas overflows Tezos milligas".into(),
+                        remaining,
+                    )
+                })?;
                 let source_hex = source.to_string().to_lowercase();
                 let (alias_str, tezos_gas_remaining) = self
                     .database
@@ -658,11 +660,13 @@ where
                         tezos_gas_budget,
                     )
                     .map_err(|e| {
-                        CustomPrecompileError::Revert(format!(
-                            "Failed to generate alias for source address: {e:?}"
-                        ))
+                        CustomPrecompileError::RevertKeepGas(
+                            format!("Failed to generate alias for source address: {e:?}"),
+                            remaining,
+                        )
                     })?;
-                store_alias(self.database.host, &source, RuntimeId::Tezos, &alias_str)?;
+                store_alias(self.database.host, &source, RuntimeId::Tezos, &alias_str)
+                    .map_err(|e| e.into_with_remainder(remaining))?;
                 let consumed_milligas = tezos_gas_budget - tezos_gas_remaining;
                 Ok((alias_str, consumed_milligas))
             }

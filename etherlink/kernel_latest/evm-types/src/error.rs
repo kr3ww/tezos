@@ -25,6 +25,8 @@ pub enum DecodeError {
     Bytecode(String),
     #[error("RLP decoding failed: {0}")]
     Rlp(#[from] DecoderError),
+    #[error("Base58Check decoding failed: {0}")]
+    Base58(String),
     #[error("Malformed block hash")]
     MalformedBlockHash,
 }
@@ -59,6 +61,16 @@ pub enum StateError {
     IndexableStorage(String),
     #[error("Can't convert deposit receiver")]
     InvalidDepositReceiver,
+    #[error("Deposit already removed")]
+    DepositAlreadyRemoved,
+    #[error("DELEGATECALLs and CALLCODEs are not allowed")]
+    DelegateOrCallcodeNotAllowed,
+    #[error("invalid transfer target address")]
+    InvalidTransferTargetAddress,
+    #[error("STATICCALLs are not allowed")]
+    StaticCallNotAllowed,
+    #[error("unauthorized caller")]
+    UnauthorizedCaller,
 }
 
 #[derive(Error, Debug, PartialEq, Eq, Clone)]

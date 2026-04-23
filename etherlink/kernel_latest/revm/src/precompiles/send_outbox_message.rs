@@ -42,7 +42,10 @@ use crate::{
         guard::{guard, out_of_gas},
     },
 };
-use evm_types::{CustomPrecompileError, DatabasePrecompileStateChanges};
+use evm_types::{
+    CustomPrecompileError, DatabasePrecompileStateChanges, InternalError,
+    IntoWithRemainder,
+};
 
 sol! {
     contract SendOutboxMessage {
@@ -108,19 +111,22 @@ enum SendOutboxRevertReason {
     #[error("Fixed byte array conversion error: {0}")]
     IntoFixedInvalidSize(usize),
 
-    #[error("Database access error")]
-    DatabaseAccess(CustomPrecompileError),
+    #[error("Database access error: {0}")]
+    DatabaseAccess(InternalError),
 }
 
-impl From<CustomPrecompileError> for SendOutboxRevertReason {
-    fn from(e: CustomPrecompileError) -> Self {
+impl From<InternalError> for SendOutboxRevertReason {
+    fn from(e: InternalError) -> Self {
         SendOutboxRevertReason::DatabaseAccess(e)
     }
 }
 
-impl From<SendOutboxRevertReason> for CustomPrecompileError {
-    fn from(e: SendOutboxRevertReason) -> Self {
-        CustomPrecompileError::Revert(e.to_string())
+impl IntoWithRemainder for SendOutboxRevertReason {
+    fn into_with_remainder(self, gas: Gas) -> CustomPrecompileError {
+        match self {
+            SendOutboxRevertReason::DatabaseAccess(e) => e.into_with_remainder(gas),
+            other => CustomPrecompileError::RevertKeepGas(other.to_string(), gas),
+        }
     }
 }
 
@@ -436,18 +442,20 @@ where
     R: Registry + 'j,
     CTX: ContextTr<Db = EtherlinkVMDB<'j, Host, R>, Journal = Journal<'j, Host, R>>,
 {
+    let mut gas = Gas::new(inputs.gas_limit);
     guard(
         SEND_OUTBOX_MESSAGE_PRECOMPILE_ADDRESS,
         &[XTZ_BRIDGE_SOL_ADDR, FA_BRIDGE_SOL_ADDR],
         inputs,
-    )?;
+    )
+    .map_err(|e| e.into_with_remainder(gas))?;
 
-    let mut gas = Gas::new(inputs.gas_limit);
     if !gas.record_cost(SEND_OUTBOX_MESSAGE_BASE_COST) {
         return Ok(out_of_gas(inputs.gas_limit));
     }
 
-    let output = send_outbox_methods(calldata, context)?;
+    let output =
+        send_outbox_methods(calldata, context).map_err(|e| e.into_with_remainder(gas))?;
 
     Ok(InterpreterResult {
         result: InstructionResult::Return,

@@ -7,7 +7,7 @@ use evm_types::{CustomPrecompileAbort, CustomPrecompileError};
 use revm::{
     context::{Cfg, ContextTr, LocalContextTr},
     handler::{EthPrecompiles, PrecompileProvider},
-    interpreter::{CallInput, CallInputs, Gas, InterpreterResult},
+    interpreter::{CallInput, CallInputs, InterpreterResult},
     primitives::Address,
 };
 
@@ -108,9 +108,6 @@ impl EtherlinkPrecompiles {
 
         let interpreter_result = match result {
             Ok(interpreter_result) => interpreter_result,
-            Err(CustomPrecompileError::Revert(reason)) => {
-                revert(reason, Gas::new_spent(inputs.gas_limit))
-            }
             Err(CustomPrecompileError::OutOfGas(gas)) => out_of_gas(gas.spent()),
             Err(CustomPrecompileError::RevertKeepGas(reason, gas)) => revert(reason, gas),
             Err(CustomPrecompileError::Abort(abort)) => return Err(abort),
