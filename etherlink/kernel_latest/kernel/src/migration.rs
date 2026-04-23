@@ -232,7 +232,7 @@ mod legacy {
         #[error("Transaction storage API error: {0:?}")]
         StorageError(tezos_smart_rollup_storage::StorageError),
         #[error("REVM Storage error: {0}")]
-        REVMStorageError(revm_etherlink::Error),
+        REVMStorageError(revm_etherlink::InternalError),
         /// Technically, the Ethereum account nonce can overflow if
         /// an account does an incredible number of transactions.
         #[error("Nonce overflow")]
@@ -245,8 +245,8 @@ mod legacy {
         }
     }
 
-    impl From<revm_etherlink::Error> for AccountStorageError {
-        fn from(error: revm_etherlink::Error) -> Self {
+    impl From<revm_etherlink::InternalError> for AccountStorageError {
+        fn from(error: revm_etherlink::InternalError) -> Self {
             AccountStorageError::REVMStorageError(error)
         }
     }

@@ -313,17 +313,14 @@ pub mod gas {
     }
 }
 
-impl From<evm_types::Error> for TezosXRuntimeError {
-    fn from(value: evm_types::Error) -> Self {
+impl From<evm_types::InternalError> for TezosXRuntimeError {
+    fn from(value: evm_types::InternalError) -> Self {
+        use evm_types::{InternalError, StorageError};
         match value {
-            evm_types::Error::Runtime(err) => TezosXRuntimeError::Runtime(err),
-            evm_types::Error::Custom(msg) => TezosXRuntimeError::Custom(msg),
-            evm_types::Error::FeesToGasOverflow => TezosXRuntimeError::Custom(
-                "Gas for fees overflowed u64::max in conversion".to_string(),
-            ),
-            evm_types::Error::GasToFeesUnderflow => TezosXRuntimeError::Custom(
-                "Insufficient gas to cover the non-execution fees".to_string(),
-            ),
+            InternalError::Storage(StorageError::Runtime(err)) => {
+                TezosXRuntimeError::Runtime(err)
+            }
+            other => TezosXRuntimeError::Custom(other.to_string()),
         }
     }
 }

@@ -8,13 +8,13 @@ use tezos_evm_logging::{log, Level::Info};
 use tezos_smart_rollup_host::{path::OwnedPath, storage::StorageV1};
 
 use crate::storage::world_state_handler::SEQUENCER_KEY_CHANGE_PATH;
-use evm_types::Error;
+use evm_types::InternalError;
 pub use evm_types::SequencerKeyChange;
 
 pub fn store_sequencer_key_change<Host>(
     host: &mut Host,
     sequencer_key_change: SequencerKeyChange,
-) -> Result<(), Error>
+) -> Result<(), InternalError>
 where
     Host: StorageV1,
 {

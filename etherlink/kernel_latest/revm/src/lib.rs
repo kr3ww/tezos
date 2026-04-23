@@ -8,8 +8,9 @@ use crate::{
     storage::world_state_handler::StorageAccount,
 };
 use database::EtherlinkVMDB;
-use evm_types::custom;
-pub use evm_types::Error;
+pub use evm_types::{
+    ArithmeticError, DecodeError, InternalError, StateError, StorageError,
+};
 use helpers::storage::u256_to_le_bytes;
 use inspectors::{
     call_tracer::{CallTracer, CallTracerInput},
@@ -103,17 +104,13 @@ impl GasData {
     }
 }
 
-fn block_env(block_constants: &BlockConstants) -> Result<BlockEnv, Error> {
+fn block_env(block_constants: &BlockConstants) -> Result<BlockEnv, InternalError> {
     // TODO: Whenever the switch to REVM is completely made, readapt BlockConstants
     // structure to match alloy's type. The current structure is highly dependant
     // on what is needed for Sputnik.
     let basefee: u64 = match block_constants.base_fee_per_gas().try_into() {
         Ok(basefee) => basefee,
-        Err(err) => {
-            return Err(Error::Custom(format!(
-                "Invalid base fee per gas conversion: {err:?}"
-            )))
-        }
+        Err(err) => return Err(ArithmeticError::BaseFeePerGas(format!("{err:?}")).into()),
     };
     Ok(BlockEnv {
         number: U256::from_le_slice(&u256_to_le_bytes(block_constants.number)),
@@ -150,7 +147,7 @@ fn tx_env(
     authorization_list: Option<Vec<SignedAuthorization>>,
     chain_id: u64,
     origin: &mut TransactionOrigin,
-) -> Result<TxEnv, Error> {
+) -> Result<TxEnv, InternalError> {
     let kind = match destination {
         Some(address) => TxKind::Call(address),
         None => TxKind::Create,
@@ -170,7 +167,7 @@ fn tx_env(
             journal
                 .evm
                 .set_access_list(std::mem::take(access_list))
-                .map_err(custom)?;
+                .map_err(|e| StateError::AccessListPropagation(e.to_string()))?;
         }
         TransactionOrigin::CrossRuntime { .. } => (),
     };
@@ -192,20 +189,16 @@ fn tx_env(
     let tx_env_builder = match authorization_list {
         Some(authorization_list) => {
             if authorization_list.is_empty() {
-                return Err(Error::Custom(
-                    "Authorization list cannot be empty per EIP-7702.".to_string(),
-                ));
+                return Err(StateError::EmptyAuthorizationList.into());
             }
             tx_env_builder.authorization_list_signed(authorization_list)
         }
         None => tx_env_builder,
     };
 
-    let tx_env = tx_env_builder.build().map_err(|err| {
-        Error::Custom(format!(
-            "Building the transaction environment failed with: {err:?}"
-        ))
-    })?;
+    let tx_env = tx_env_builder
+        .build()
+        .map_err(|err| StateError::TxEnvBuild(format!("{err:?}")))?;
 
     Ok(tx_env)
 }
@@ -331,7 +324,7 @@ fn execute_transaction<'a, Host, R: Registry>(
     evm_context: &mut EvmContext<'a, Host, R>,
     tx: &'a TxEnv,
     transaction_hash: Option<[u8; TRANSACTION_HASH_SIZE]>,
-) -> Result<ExecutionResult, EVMError<Error>>
+) -> Result<ExecutionResult, EVMError<InternalError>>
 where
     Host: StorageV1,
 {
@@ -375,7 +368,7 @@ pub fn run_transaction<'a, Host, R: Registry>(
     tracer_input: Option<TracerInput>,
     is_simulation: bool,
     mut origin: TransactionOrigin,
-) -> Result<ExecutionOutcome, EVMError<Error>>
+) -> Result<ExecutionOutcome, EVMError<InternalError>>
 where
     Host: StorageV1,
 {
@@ -565,7 +558,7 @@ mod test {
     use tezos_ethereum::block::BlockConstants;
     use utilities::{test_alias_creation_context, Registry, DEFAULT_SPEC_ID};
 
-    use super::{Error, TransactionOrigin};
+    use super::{InternalError, TransactionOrigin};
     use crate::helpers::storage::bytes_hash;
     use crate::precompiles::constants::{
         FEED_DEPOSIT_ADDR, RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
@@ -1946,8 +1939,8 @@ mod test {
 
         assert_eq!(
             result,
-            Err(EVMError::Database(Error::Custom(
-                "Authorization list cannot be empty per EIP-7702.".to_owned()
+            Err(EVMError::Database(InternalError::State(
+                evm_types::StateError::EmptyAuthorizationList
             )))
         );
     }

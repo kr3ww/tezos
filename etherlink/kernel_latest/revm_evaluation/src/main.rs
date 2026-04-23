@@ -317,7 +317,7 @@ fn get_block_constants(env: &Env, chain_id: primitive_types::U256) -> BlockConst
 }
 
 fn extract_gas_refunded(
-    execution_result: &Result<ExecutionOutcome, EVMError<revm_etherlink::Error>>,
+    execution_result: &Result<ExecutionOutcome, EVMError<revm_etherlink::InternalError>>,
 ) -> u64 {
     match execution_result {
         Ok(ExecutionOutcome {

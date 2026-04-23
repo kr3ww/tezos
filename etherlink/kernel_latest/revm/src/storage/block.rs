@@ -5,35 +5,36 @@
 use revm::primitives::B256;
 use tezos_smart_rollup_host::{path::OwnedPath, storage::StorageV1};
 
-use evm_types::Error;
+use evm_types::{DecodeError, InternalError};
 
 // Ref. https://www.evm.codes/?fork=cancun#40
 // (opcode 0x40: BLOCKHASH)
 pub const BLOCKS_STORED: u64 = 256;
 
-const MALFORMED_HASH_ERR: &str = "Malformed block hash";
-
-fn to_block_hash_path(block_number: u64) -> Result<OwnedPath, Error> {
+fn to_block_hash_path(block_number: u64) -> Result<OwnedPath, InternalError> {
     let path: Vec<u8> = format!("/evm/world_state/indexes/blocks/{block_number}").into();
-    OwnedPath::try_from(path).map_err(|err| Error::Custom(err.to_string()))
+    Ok(OwnedPath::try_from(path)?)
 }
 
 /// Get block hash by block number.
-pub fn get_block_hash(host: &impl StorageV1, block_number: u64) -> Result<B256, Error> {
+pub fn get_block_hash(
+    host: &impl StorageV1,
+    block_number: u64,
+) -> Result<B256, InternalError> {
     let block_path = to_block_hash_path(block_number)?;
     let block_hash = host.store_read(&block_path, 0, 32)?;
 
     if block_hash.len() == 32 {
         Ok(B256::from_slice(&block_hash))
     } else {
-        Err(Error::Custom(MALFORMED_HASH_ERR.to_owned()))
+        Err(DecodeError::MalformedBlockHash.into())
     }
 }
 
 #[cfg(test)]
 mod test {
-    use super::{get_block_hash, to_block_hash_path, MALFORMED_HASH_ERR};
-    use evm_types::Error;
+    use super::{get_block_hash, to_block_hash_path};
+    use evm_types::{DecodeError, InternalError};
     use revm::primitives::B256;
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::storage::StorageV1;
@@ -46,16 +47,10 @@ mod test {
         let path = to_block_hash_path(block_number).unwrap();
         host.store_write(&path, &[1; 31], 0).unwrap();
 
-        if let Err(Error::Custom(error)) = get_block_hash(&host, block_number) {
-            if error != MALFORMED_HASH_ERR {
-                panic!(
-                    "Wrong error, got \"{error}\" \
-                     while \"{MALFORMED_HASH_ERR}\" was expected"
-                )
-            }
-        } else {
-            panic!("Expected a malformed hash")
-        }
+        assert!(matches!(
+            get_block_hash(&host, block_number),
+            Err(InternalError::Decode(DecodeError::MalformedBlockHash))
+        ));
     }
 
     #[test]

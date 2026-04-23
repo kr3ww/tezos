@@ -4,7 +4,7 @@
 
 use crate::{precompiles::provider::EtherlinkPrecompiles, EVMInnerContext};
 use call_tracer::CallTracerInput;
-use evm_types::Error;
+use evm_types::InternalError;
 use revm::{
     context::{
         result::{EVMError, ExecutionResult, HaltReason},
@@ -55,7 +55,7 @@ where
 {
     type ExecutionResult = ExecutionResult;
     type State = EvmState;
-    type Error = EVMError<Error>;
+    type Error = EVMError<InternalError>;
     type Tx = <EVMInnerContext<'a, Host, R> as ContextTr>::Tx;
     type Block = <EVMInnerContext<'a, Host, R> as ContextTr>::Block;
 

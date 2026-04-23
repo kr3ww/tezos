@@ -455,7 +455,7 @@ where
                     .map_err(|_| crate::Error::InvalidConversion)?;
 
             let result = match TezosRuntime::add_balance(host, pkh, U256::from(amount))
-                .map_err(|e| revm_etherlink::Error::Custom(e.to_string()))
+                .map_err(|e| e.to_string())
             {
                 Ok(()) => ContentResult::Applied(TransferTarget::ToContrat(
                     TransferSuccess::default(),

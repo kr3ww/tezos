@@ -34,7 +34,7 @@ use crate::{
     },
     storage::version::EVMVersion,
 };
-use evm_types::Error;
+use evm_types::{InternalError, StateError};
 
 #[derive(Debug, Clone)]
 pub struct EtherlinkPrecompiles {
@@ -66,7 +66,7 @@ impl EtherlinkPrecompiles {
         &mut self,
         context: &mut CTX,
         inputs: &CallInputs,
-    ) -> Result<Option<InterpreterResult>, Error>
+    ) -> Result<Option<InterpreterResult>, InternalError>
     where
         Host: StorageV1 + 'j,
         R: Registry + 'j,
@@ -115,10 +115,10 @@ impl EtherlinkPrecompiles {
             Err(CustomPrecompileError::OutOfGas(gas)) => out_of_gas(gas.spent()),
             Err(CustomPrecompileError::RevertKeepGas(reason, gas)) => revert(reason, gas),
             Err(CustomPrecompileError::RuntimeAbort(runtime)) => {
-                return Err(Error::Runtime(runtime))
+                return Err(runtime.into())
             }
             Err(CustomPrecompileError::CracAbort(msg)) => {
-                return Err(Error::Custom(format!("CRAC block abort: {msg}")))
+                return Err(StateError::CracBlockAbort(msg).into())
             }
         };
 

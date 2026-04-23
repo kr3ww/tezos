@@ -15,7 +15,7 @@ use tezos_smart_rollup_host::{
     storage::StorageV1,
 };
 
-use evm_types::{custom, Error, FaDepositWithProxy};
+use evm_types::{ArithmeticError, FaDepositWithProxy, InternalError};
 
 use crate::{
     helpers::storage::{
@@ -99,14 +99,14 @@ const BALANCE_DEFAULT_VALUE: U256 = U256::ZERO;
 /// Default nonce value for an account.
 const NONCE_DEFAULT_VALUE: u64 = 0;
 
-pub fn account_path(address: &Address) -> Result<OwnedPath, Error> {
+pub fn account_path(address: &Address) -> Result<OwnedPath, InternalError> {
     let path_string = format!("/{address:x}");
-    OwnedPath::try_from(path_string).map_err(custom)
+    Ok(OwnedPath::try_from(path_string)?)
 }
 
-pub fn path_from_u256(index: &U256) -> Result<OwnedPath, Error> {
+pub fn path_from_u256(index: &U256) -> Result<OwnedPath, InternalError> {
     let path_string = format!("/{}", hex::encode::<[u8; 32]>(index.to_be_bytes()));
-    OwnedPath::try_from(path_string).map_err(custom)
+    Ok(OwnedPath::try_from(path_string)?)
 }
 
 pub struct StorageAccount {
@@ -196,7 +196,7 @@ impl From<AccountInfo> for AccountInfoInternal {
 }
 
 impl StorageAccount {
-    pub fn from_address(address: &Address) -> Result<Self, Error> {
+    pub fn from_address(address: &Address) -> Result<Self, InternalError> {
         let path = concat(&EVM_ACCOUNTS_PATH, &account_path(address)?)?;
         Ok(path.into())
     }
@@ -205,7 +205,7 @@ impl StorageAccount {
         Self { path }
     }
 
-    pub fn info(&self, host: &mut impl StorageV1) -> Result<AccountInfo, Error> {
+    pub fn info(&self, host: &mut impl StorageV1) -> Result<AccountInfo, InternalError> {
         let path = concat(&self.path, &INFO_PATH)?;
         match host.store_read(&path, 0, AccountInfoInternal::RLP_SIZE) {
             Ok(bytes) => {
@@ -253,7 +253,7 @@ impl StorageAccount {
                         )?;
                     }
                     Err(RuntimeError::PathNotFound) => (),
-                    Err(err) => return Err(Error::Runtime(err)),
+                    Err(err) => return Err(err.into()),
                 };
                 host.store_write(&path, &info.rlp_bytes(), 0)?;
 
@@ -261,20 +261,20 @@ impl StorageAccount {
                 for path in &[balance_path, nonce_path, code_hash_path, code_path] {
                     match host.store_delete(path) {
                         Ok(()) | Err(RuntimeError::PathNotFound) => (),
-                        Err(err) => return Err(Error::Runtime(err)),
+                        Err(err) => return Err(err.into()),
                     };
                 }
 
                 Ok(info.into())
             }
-            Err(err) => Err(Error::Runtime(err)),
+            Err(err) => Err(err.into()),
         }
     }
 
     pub fn info_without_migration(
         &self,
         host: &impl StorageV1,
-    ) -> Result<Option<AccountInfo>, Error> {
+    ) -> Result<Option<AccountInfo>, InternalError> {
         let path = concat(&self.path, &INFO_PATH)?;
         match host.store_read(&path, 0, AccountInfoInternal::RLP_SIZE) {
             Ok(bytes) => {
@@ -283,7 +283,7 @@ impl StorageAccount {
                 Ok(Some(account_info.into()))
             }
             Err(RuntimeError::PathNotFound) => Ok(None),
-            Err(err) => Err(Error::Runtime(err)),
+            Err(err) => Err(err.into()),
         }
     }
 
@@ -291,7 +291,7 @@ impl StorageAccount {
         &mut self,
         host: &mut impl StorageV1,
         mut new_infos: AccountInfo,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let path = concat(&self.path, &INFO_PATH)?;
         if let Some(code) = new_infos.code.take() {
             CodeStorage::add(
@@ -310,7 +310,7 @@ impl StorageAccount {
         &mut self,
         host: &mut impl StorageV1,
         new_infos: AccountInfo,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let path = concat(&self.path, &INFO_PATH)?;
         let value = AccountInfoInternal::from(new_infos).rlp_bytes();
 
@@ -318,11 +318,14 @@ impl StorageAccount {
         Ok(())
     }
 
-    pub fn delete_info(&mut self, host: &mut impl StorageV1) -> Result<(), Error> {
+    pub fn delete_info(
+        &mut self,
+        host: &mut impl StorageV1,
+    ) -> Result<(), InternalError> {
         let path = concat(&self.path, &INFO_PATH)?;
         match host.store_delete(&path) {
             Ok(()) | Err(RuntimeError::PathNotFound) => (),
-            Err(err) => return Err(Error::Runtime(err)),
+            Err(err) => return Err(err.into()),
         };
         Ok(())
     }
@@ -332,12 +335,12 @@ impl StorageAccount {
         &mut self,
         host: &mut impl StorageV1,
         amount: U256,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let mut info = self.info(host)?;
         info.balance = info
             .balance
             .checked_add(amount)
-            .ok_or(Error::Custom("Balance overflow".to_string()))?;
+            .ok_or(ArithmeticError::BalanceOverflow)?;
         self.set_info(host, info)
     }
 
@@ -346,16 +349,16 @@ impl StorageAccount {
         &mut self,
         host: &mut impl StorageV1,
         amount: U256,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let mut info = self.info(host)?;
         info.balance = info
             .balance
             .checked_sub(amount)
-            .ok_or(Error::Custom("Balance underflow".to_string()))?;
+            .ok_or(ArithmeticError::BalanceUnderflow)?;
         self.set_info(host, info)
     }
 
-    pub fn storage_path(&self, index: &U256) -> Result<OwnedPath, Error> {
+    pub fn storage_path(&self, index: &U256) -> Result<OwnedPath, InternalError> {
         let storage_path = concat(&self.path, &STORAGE_ROOT_PATH)?;
         let index_path = path_from_u256(index)?;
         concat(&storage_path, &index_path)
@@ -365,7 +368,7 @@ impl StorageAccount {
         &self,
         host: &impl StorageV1,
         index: &U256,
-    ) -> Result<U256, Error> {
+    ) -> Result<U256, InternalError> {
         let path = self.storage_path(index)?;
         Ok(read_u256_be_default(host, &path, STORAGE_DEFAULT_VALUE)?)
     }
@@ -375,7 +378,7 @@ impl StorageAccount {
         host: &mut impl StorageV1,
         index: &U256,
         value: &U256,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let path = self.storage_path(index)?;
         let value_bytes = value.to_be_bytes::<{ U256::BYTES }>();
 
@@ -385,7 +388,7 @@ impl StorageAccount {
     pub(crate) fn read_global_counter(
         &self,
         host: &impl StorageV1,
-    ) -> Result<U256, Error> {
+    ) -> Result<U256, InternalError> {
         let path = concat(&self.path, &GLOBAL_COUNTER_PATH)?;
         Ok(read_u256_le_default(host, &path, U256::ZERO)?)
     }
@@ -394,7 +397,7 @@ impl StorageAccount {
         &self,
         host: &mut impl StorageV1,
         value: U256,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let path = concat(&self.path, &GLOBAL_COUNTER_PATH)?;
         Ok(write_u256_le(host, &path, value)?)
     }
@@ -403,7 +406,7 @@ impl StorageAccount {
         &self,
         ticket_hash: &U256,
         owner: &Address,
-    ) -> Result<OwnedPath, Error> {
+    ) -> Result<OwnedPath, InternalError> {
         concat(
             &self.path,
             &concat(
@@ -418,7 +421,7 @@ impl StorageAccount {
         host: &impl StorageV1,
         ticket_hash: &U256,
         owner: &Address,
-    ) -> Result<U256, Error> {
+    ) -> Result<U256, InternalError> {
         let path = self.ticket_path(ticket_hash, owner)?;
         Ok(read_u256_le_default(host, &path, U256::ZERO)?)
     }
@@ -429,13 +432,13 @@ impl StorageAccount {
         ticket_hash: &U256,
         owner: &Address,
         amount: U256,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let path = self.ticket_path(ticket_hash, owner)?;
         write_u256_le(host, &path, amount)?;
         Ok(())
     }
 
-    fn deposit_path(&self, withdrawal_id: &U256) -> Result<OwnedPath, Error> {
+    fn deposit_path(&self, withdrawal_id: &U256) -> Result<OwnedPath, InternalError> {
         concat(
             &concat(&self.path, &DEPOSIT_QUEUE_TABLE)?,
             &RefPath::assert_from(format!("/{withdrawal_id}").as_bytes()),
@@ -447,7 +450,7 @@ impl StorageAccount {
         host: &mut impl StorageV1,
         deposit_id: &U256,
         deposit: &FaDepositWithProxy,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let deposit_path = self.deposit_path(deposit_id)?;
         Ok(host.store_write_all(&deposit_path, &deposit.rlp_bytes())?)
     }
@@ -456,7 +459,7 @@ impl StorageAccount {
         &self,
         host: &impl StorageV1,
         deposit_id: &U256,
-    ) -> Result<FaDepositWithProxy, Error> {
+    ) -> Result<FaDepositWithProxy, InternalError> {
         let deposit_path = self.deposit_path(deposit_id)?;
         let bytes = host.store_read_all(&deposit_path)?;
         FaDepositWithProxy::from_raw(bytes)
@@ -466,7 +469,7 @@ impl StorageAccount {
         &self,
         host: &mut impl StorageV1,
         deposit_id: &U256,
-    ) -> Result<(), Error> {
+    ) -> Result<(), InternalError> {
         let deposit_path = self.deposit_path(deposit_id)?;
         Ok(host.store_delete(&deposit_path)?)
     }
@@ -487,7 +490,7 @@ mod test {
         },
         storage::code::CodeStorage,
     };
-    use evm_types::Error;
+    use evm_types::InternalError;
 
     use revm::{
         primitives::{Bytes, FixedBytes, KECCAK_EMPTY},
@@ -497,7 +500,7 @@ mod test {
     use tezos_evm_runtime::runtime::MockKernelHost;
     use tezos_smart_rollup_host::storage::StorageV1;
 
-    fn bytecode_from_static(bytes: &'static [u8]) -> Result<Bytecode, Error> {
+    fn bytecode_from_static(bytes: &'static [u8]) -> Result<Bytecode, InternalError> {
         Ok(Bytecode::new_legacy(Bytes::from_static(bytes)))
     }
 

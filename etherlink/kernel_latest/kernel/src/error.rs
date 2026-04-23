@@ -107,10 +107,10 @@ pub enum Error {
     NomReadError(String),
     #[error("Invalid parsing")]
     InvalidParsing,
-    #[error(transparent)]
-    InvalidRunTransaction(revm_etherlink::Error),
+    #[error("Invalid run transaction: {0}")]
+    InvalidRunTransaction(String),
     #[error("Simulation failed: {0}")]
-    Simulation(revm_etherlink::Error),
+    Simulation(revm_etherlink::InternalError),
     #[error("Tezlink simulation failed: {0}")]
     TezlinkSimulation(TezlinkSimulationError),
     #[error(transparent)]
@@ -141,8 +141,8 @@ pub enum Error {
     BlockNumberOverflowError(BlockNumberOverflowError),
 }
 
-impl From<revm_etherlink::Error> for Error {
-    fn from(err: revm_etherlink::Error) -> Self {
+impl From<revm_etherlink::InternalError> for Error {
+    fn from(err: revm_etherlink::InternalError) -> Self {
         Error::Simulation(err)
     }
 }

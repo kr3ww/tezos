@@ -6,8 +6,8 @@
 use std::mem;
 
 use evm_types::{
-    CustomPrecompileError, DatabasePrecompileStateChanges, Error, EtherlinkEntry,
-    FaDepositWithProxy, PrecompileStateChanges, SequencerKeyChange,
+    ArithmeticError, CustomPrecompileError, DatabasePrecompileStateChanges,
+    EtherlinkEntry, FaDepositWithProxy, PrecompileStateChanges, SequencerKeyChange,
 };
 use michelson_types::Withdrawal;
 use revm::primitives::{Address, U256};
@@ -49,7 +49,7 @@ impl LayeredState {
             .unwrap_or_else(|| db.global_counter())?;
         let counter = returned
             .checked_add(U256::ONE)
-            .ok_or(Error::Custom("Global counter overflow".to_string()))?;
+            .ok_or(ArithmeticError::GlobalCounterOverflow)?;
         self.etherlink_data.global_counter = Some(counter);
         self.entries.push(EtherlinkEntry::IncrementGlobalCounter);
         Ok(returned)
@@ -231,7 +231,7 @@ impl LayeredState {
 #[cfg(test)]
 mod tests {
     use evm_types::{
-        custom, CustomPrecompileError, DatabasePrecompileStateChanges, FaDepositWithProxy,
+        CustomPrecompileError, DatabasePrecompileStateChanges, FaDepositWithProxy,
     };
     use revm::primitives::{Address, U256};
     use tezos_crypto_rs::{hash::ContractKt1Hash, public_key::PublicKey};
@@ -263,12 +263,8 @@ mod tests {
         }
 
         fn ticketer(&self) -> Result<ContractKt1Hash, CustomPrecompileError> {
-            Ok(
-                ContractKt1Hash::from_base58_check(
-                    "tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX",
-                )
-                .map_err(custom)?,
-            )
+            ContractKt1Hash::from_base58_check("tz1fp5ncDmqYwYC568fREYz9iwQTgGQuKZqX")
+                .map_err(|e| CustomPrecompileError::Revert(e.to_string()))
         }
 
         fn sequencer(&self) -> Result<PublicKey, CustomPrecompileError> {

@@ -15,7 +15,7 @@ pub use custom_precompile_error::CustomPrecompileError;
 pub use database::{
     DatabaseCommitPrecompileStateChanges, DatabasePrecompileStateChanges,
 };
-pub use error::{custom, Error};
+pub use error::{ArithmeticError, DecodeError, InternalError, StateError, StorageError};
 pub use etherlink_entry::EtherlinkEntry;
 pub use fa_deposit_with_proxy::FaDepositWithProxy;
 pub use precompile_state_changes::{PrecompileStateChanges, TicketBalanceKey};

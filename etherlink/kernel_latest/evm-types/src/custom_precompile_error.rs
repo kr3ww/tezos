@@ -6,7 +6,9 @@
 use revm_interpreter::Gas;
 use tezos_smart_rollup_host::runtime::RuntimeError;
 
-use crate::Error;
+use crate::error::{
+    ArithmeticError, DecodeError, InternalError, StateError, StorageError,
+};
 
 #[derive(Debug)]
 pub enum CustomPrecompileError {
@@ -28,15 +30,47 @@ impl From<RuntimeError> for CustomPrecompileError {
     }
 }
 
-impl From<Error> for CustomPrecompileError {
-    fn from(error: Error) -> Self {
+impl From<StorageError> for CustomPrecompileError {
+    fn from(error: StorageError) -> Self {
         match error {
-            Error::Runtime(runtime) => CustomPrecompileError::from(runtime),
-            Error::Custom(message) => CustomPrecompileError::Revert(message),
-            Error::FeesToGasOverflow => CustomPrecompileError::Revert(
+            StorageError::Runtime(runtime) => runtime.into(),
+            StorageError::Path(path) => CustomPrecompileError::Revert(path.to_string()),
+        }
+    }
+}
+
+impl From<DecodeError> for CustomPrecompileError {
+    fn from(error: DecodeError) -> Self {
+        CustomPrecompileError::Revert(error.to_string())
+    }
+}
+
+impl From<ArithmeticError> for CustomPrecompileError {
+    fn from(error: ArithmeticError) -> Self {
+        CustomPrecompileError::Revert(error.to_string())
+    }
+}
+
+impl From<StateError> for CustomPrecompileError {
+    fn from(error: StateError) -> Self {
+        match error {
+            StateError::CracBlockAbort(msg) => CustomPrecompileError::CracAbort(msg),
+            other => CustomPrecompileError::Revert(other.to_string()),
+        }
+    }
+}
+
+impl From<InternalError> for CustomPrecompileError {
+    fn from(error: InternalError) -> Self {
+        match error {
+            InternalError::Storage(e) => e.into(),
+            InternalError::Decode(e) => e.into(),
+            InternalError::Arithmetic(e) => e.into(),
+            InternalError::State(e) => e.into(),
+            InternalError::FeesToGasOverflow => CustomPrecompileError::Revert(
                 "Fees to gas conversion overflow".to_string(),
             ),
-            Error::GasToFeesUnderflow => CustomPrecompileError::Revert(
+            InternalError::GasToFeesUnderflow => CustomPrecompileError::Revert(
                 "Gas to fees conversion underflow".to_string(),
             ),
         }

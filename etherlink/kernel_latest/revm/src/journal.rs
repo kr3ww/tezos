@@ -29,7 +29,8 @@ use crate::database::EtherlinkVMDB;
 use crate::tezosx::{get_alias, store_alias};
 use evm_types::{
     CustomPrecompileError, DatabaseCommitPrecompileStateChanges,
-    DatabasePrecompileStateChanges, Error, FaDepositWithProxy, SequencerKeyChange,
+    DatabasePrecompileStateChanges, FaDepositWithProxy, InternalError,
+    SequencerKeyChange,
 };
 use michelson_types::Withdrawal;
 use tezos_ethereum::block::BlockConstants;
@@ -697,7 +698,7 @@ pub fn commit_evm_journal_from_external<Host>(
     registry: &impl Registry,
     block_constants: &BlockConstants,
     journal: &mut TezosXJournal,
-) -> Result<Vec<Withdrawal>, Error>
+) -> Result<Vec<Withdrawal>, InternalError>
 where
     Host: StorageV1,
 {

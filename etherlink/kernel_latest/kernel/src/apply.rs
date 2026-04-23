@@ -500,9 +500,9 @@ where
     let effective_gas_price = u128::from_le_bytes(if effective_gas_price.bits() < 128 {
         effective_gas_price.low_u128().to_le_bytes()
     } else {
-        return Err(Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
+        return Err(Error::InvalidRunTransaction(
             "Given amount does not fit in a u128".to_string(),
-        ))
+        )
         .into());
     });
     let gas_data =
@@ -552,12 +552,7 @@ where
         is_simulation,
         origin,
     )
-    .map_err(|err| {
-        Error::InvalidRunTransaction(revm_etherlink::Error::Custom(format!(
-            "REVM error {err:?}"
-        )))
-        .into()
-    })
+    .map_err(|err| Error::InvalidRunTransaction(format!("REVM error {err:?}")).into())
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -673,10 +668,7 @@ where
     let execution_outcome = match run_result {
         Ok(outcome) => outcome,
         Err(err) => {
-            return Err(Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
-                err.to_string(),
-            ))
-            .into());
+            return Err(Error::InvalidRunTransaction(err.to_string()).into());
         }
     };
 
@@ -774,9 +766,7 @@ where
         Err(err) => {
             // Something went wrong, we remove the added balance for the xtz deposit.
             caller_account.sub_balance(host, u256_to_alloy(&value))?;
-            Err(Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
-                err.to_string(),
-            )))
+            Err(Error::InvalidRunTransaction(err.to_string()))
         }
     }
 }
@@ -895,9 +885,7 @@ where
         },
     ) {
         Ok(outcome) => Ok(outcome),
-        Err(err) => Err(Error::InvalidRunTransaction(revm_etherlink::Error::Custom(
-            err.to_string(),
-        ))),
+        Err(err) => Err(Error::InvalidRunTransaction(err.to_string())),
     }
 }
 
@@ -1207,9 +1195,9 @@ where
             block_constants
                 .chain_id
                 .to_little_endian(&mut chain_id_bytes);
-            let op_hash = op.hash().map_err(|e| {
-                Error::InvalidRunTransaction(revm_etherlink::Error::Custom(e.to_string()))
-            })?;
+            let op_hash = op
+                .hash()
+                .map_err(|e| Error::InvalidRunTransaction(e.to_string()))?;
             // Delayed operations already paid L1 fees through the delayed inbox,
             // so DA fee check is not applicable.
             let mut tezosx_journal = TezosXJournal::new(crac_id);

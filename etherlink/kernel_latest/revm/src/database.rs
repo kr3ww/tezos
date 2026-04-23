@@ -13,8 +13,9 @@ use crate::storage::{
     },
 };
 use evm_types::{
-    custom, CustomPrecompileError, DatabaseCommitPrecompileStateChanges,
-    DatabasePrecompileStateChanges, Error, FaDepositWithProxy, PrecompileStateChanges,
+    CustomPrecompileError, DatabaseCommitPrecompileStateChanges,
+    DatabasePrecompileStateChanges, FaDepositWithProxy, InternalError,
+    PrecompileStateChanges,
 };
 use michelson_types::Withdrawal;
 use revm::{
@@ -66,7 +67,7 @@ where
         host: &'a mut Host,
         registry: &'a R,
         block: &'a BlockConstants,
-    ) -> Result<Self, Error> {
+    ) -> Result<Self, InternalError> {
         let system = StorageAccount::from_address(&Address::ZERO)?;
         Ok(EtherlinkVMDB {
             host,
@@ -204,8 +205,10 @@ where
         let ticketer =
             self.host
                 .store_read(&NATIVE_TOKEN_TICKETER_PATH, 0, KT1_B58_SIZE)?;
-        let kt1_b58 = String::from_utf8(ticketer.to_vec()).map_err(custom)?;
-        Ok(ContractKt1Hash::from_b58check(&kt1_b58).map_err(custom)?)
+        let kt1_b58 = String::from_utf8(ticketer.to_vec())
+            .map_err(|e| CustomPrecompileError::Revert(e.to_string()))?;
+        ContractKt1Hash::from_b58check(&kt1_b58)
+            .map_err(|e| CustomPrecompileError::Revert(e.to_string()))
     }
 
     fn sequencer(&self) -> Result<PublicKey, CustomPrecompileError> {
@@ -235,7 +238,7 @@ impl<Host, R: Registry> Database for EtherlinkVMDB<'_, Host, R>
 where
     Host: StorageV1,
 {
-    type Error = Error;
+    type Error = InternalError;
 
     fn basic(&mut self, address: Address) -> Result<Option<AccountInfo>, Self::Error> {
         let storage_account = StorageAccount::from_address(&address)?;

@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use evm_types::Error;
+use evm_types::{DecodeError, InternalError};
 use num_bigint::{BigInt, Sign};
 use revm::primitives::{alloy_primitives::Keccak256, B256, U256};
 use tezos_smart_rollup_host::{
@@ -12,8 +12,11 @@ use tezos_smart_rollup_host::{
     storage::StorageV1,
 };
 
-pub fn concat(prefix: &impl Path, suffix: &impl Path) -> Result<OwnedPath, Error> {
-    host_concat(prefix, suffix).map_err(|err| Error::Custom(err.to_string()))
+pub fn concat(
+    prefix: &impl Path,
+    suffix: &impl Path,
+) -> Result<OwnedPath, InternalError> {
+    Ok(host_concat(prefix, suffix)?)
 }
 
 #[cfg(test)]
@@ -27,21 +30,19 @@ pub fn read_u64_le_default(
     host: &impl StorageV1,
     path: &impl Path,
     default: u64,
-) -> Result<u64, Error> {
+) -> Result<u64, InternalError> {
     match host.store_read(path, 0, std::mem::size_of::<u64>()) {
         Ok(bytes) if bytes.len() == std::mem::size_of::<u64>() => {
             let bytes_array: [u8; std::mem::size_of::<u64>()] = match bytes.try_into() {
                 Ok(bytes) => bytes,
                 Err(err) => {
-                    return Err(Error::Custom(format!(
-                        "Bytes array conversion failed with {err:?}",
-                    )))
+                    return Err(DecodeError::BytesConversion(format!("{err:?}")).into())
                 }
             };
             Ok(u64::from_le_bytes(bytes_array))
         }
         Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),
-        Err(err) => Err(Error::Runtime(err)),
+        Err(err) => Err(err.into()),
     }
 }
 
