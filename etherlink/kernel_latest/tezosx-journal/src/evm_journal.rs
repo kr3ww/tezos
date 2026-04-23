@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: MIT
 
 use anyhow::anyhow;
+use evm_types::StateError;
 use revm::{
     context::{transaction::AccessList, JournalInner},
     primitives::{Address, U256},
@@ -56,15 +57,12 @@ impl EvmJournal {
         self.access_list = None;
     }
 
-    pub fn set_access_list(
-        &mut self,
-        input_list: AccessList,
-    ) -> Result<(), anyhow::Error> {
+    pub fn set_access_list(&mut self, input_list: AccessList) -> Result<(), StateError> {
         if self.access_list.is_none() {
             self.access_list = Some(input_list);
             Ok(())
         } else {
-            Err(anyhow!("Access list should only be set once per context"))
+            Err(StateError::AccessListAlreadySet)
         }
     }
 

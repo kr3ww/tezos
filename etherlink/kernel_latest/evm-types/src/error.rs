@@ -4,6 +4,8 @@
 // SPDX-License-Identifier: MIT
 
 use revm_database_interface::DBErrorMarker;
+use rlp::DecoderError;
+use std::string::FromUtf8Error;
 use tezos_smart_rollup_host::{path::PathError, runtime::RuntimeError};
 use thiserror::Error;
 
@@ -18,11 +20,11 @@ pub enum StorageError {
 #[derive(Error, Debug, PartialEq, Eq, Clone)]
 pub enum DecodeError {
     #[error("UTF-8 decoding failed: {0}")]
-    Utf8(String),
+    Utf8(#[from] FromUtf8Error),
     #[error("Bytecode decoding failed: {0}")]
     Bytecode(String),
-    #[error("Bytes array conversion failed: {0}")]
-    BytesConversion(String),
+    #[error("RLP decoding failed: {0}")]
+    Rlp(#[from] DecoderError),
     #[error("Malformed block hash")]
     MalformedBlockHash,
 }
@@ -35,10 +37,10 @@ pub enum ArithmeticError {
     BalanceUnderflow,
     #[error("Global counter overflow")]
     GlobalCounterOverflow,
-    #[error("Amount conversion overflow: {0}")]
-    AmountConversion(String),
-    #[error("Invalid base-fee-per-gas conversion: {0}")]
-    BaseFeePerGas(String),
+    #[error("Amount conversion overflow")]
+    AmountConversion,
+    #[error("Invalid base-fee-per-gas conversion")]
+    BaseFeePerGas,
 }
 
 #[derive(Error, Debug, PartialEq, Eq, Clone)]
@@ -47,8 +49,8 @@ pub enum StateError {
     EmptyAuthorizationList,
     #[error("Building the transaction environment failed with: {0}")]
     TxEnvBuild(String),
-    #[error("Access list propagation failed: {0}")]
-    AccessListPropagation(String),
+    #[error("Access list should only be set once per context")]
+    AccessListAlreadySet,
     #[error("CRAC block abort: {0}")]
     CracBlockAbort(String),
     #[error("Invalid routing info length")]
@@ -71,10 +73,6 @@ pub enum InternalError {
     Arithmetic(#[from] ArithmeticError),
     #[error(transparent)]
     State(#[from] StateError),
-    #[error("Gas for fees overflowed u64::max in conversion")]
-    FeesToGasOverflow,
-    #[error("Insufficient gas to cover the non-execution fees")]
-    GasToFeesUnderflow,
 }
 
 impl From<RuntimeError> for InternalError {
@@ -86,6 +84,18 @@ impl From<RuntimeError> for InternalError {
 impl From<PathError> for InternalError {
     fn from(e: PathError) -> Self {
         InternalError::Storage(StorageError::Path(e))
+    }
+}
+
+impl From<FromUtf8Error> for InternalError {
+    fn from(e: FromUtf8Error) -> Self {
+        InternalError::Decode(DecodeError::Utf8(e))
+    }
+}
+
+impl From<DecoderError> for InternalError {
+    fn from(e: DecoderError) -> Self {
+        InternalError::Decode(DecodeError::Rlp(e))
     }
 }
 

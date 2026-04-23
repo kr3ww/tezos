@@ -6,7 +6,7 @@
 // SPDX-License-Identifier: MIT
 
 use crate::bridge::Deposit;
-use crate::fees::tx_execution_gas_limit;
+use crate::fees::{tx_execution_gas_limit, FeeError};
 
 use primitive_types::{H160, U256};
 use revm_etherlink::helpers::legacy::{alloy_to_h160, FaDeposit};
@@ -134,7 +134,7 @@ impl Transaction {
         }
     }
 
-    pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, InternalError> {
+    pub fn execution_gas_limit(&self, fees: &BlockFees) -> Result<u64, FeeError> {
         match &self.content {
             TransactionContent::Deposit(_) => Ok(XTZ_DEPOSIT_EXECUTION_COST),
             TransactionContent::Ethereum(e) => tx_execution_gas_limit(e, fees, false),

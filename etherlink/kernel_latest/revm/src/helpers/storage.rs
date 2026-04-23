@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use evm_types::{DecodeError, InternalError};
+use evm_types::InternalError;
 use num_bigint::{BigInt, Sign};
 use revm::primitives::{alloy_primitives::Keccak256, B256, U256};
 use tezos_smart_rollup_host::{
@@ -33,12 +33,8 @@ pub fn read_u64_le_default(
 ) -> Result<u64, InternalError> {
     match host.store_read(path, 0, std::mem::size_of::<u64>()) {
         Ok(bytes) if bytes.len() == std::mem::size_of::<u64>() => {
-            let bytes_array: [u8; std::mem::size_of::<u64>()] = match bytes.try_into() {
-                Ok(bytes) => bytes,
-                Err(err) => {
-                    return Err(DecodeError::BytesConversion(format!("{err:?}")).into())
-                }
-            };
+            let mut bytes_array = [0u8; std::mem::size_of::<u64>()];
+            bytes_array.copy_from_slice(&bytes);
             Ok(u64::from_le_bytes(bytes_array))
         }
         Ok(_) | Err(RuntimeError::PathNotFound) => Ok(default),

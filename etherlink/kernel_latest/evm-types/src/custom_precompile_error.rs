@@ -67,12 +67,6 @@ impl From<InternalError> for CustomPrecompileError {
             InternalError::Decode(e) => e.into(),
             InternalError::Arithmetic(e) => e.into(),
             InternalError::State(e) => e.into(),
-            InternalError::FeesToGasOverflow => CustomPrecompileError::Revert(
-                "Fees to gas conversion overflow".to_string(),
-            ),
-            InternalError::GasToFeesUnderflow => CustomPrecompileError::Revert(
-                "Gas to fees conversion underflow".to_string(),
-            ),
         }
     }
 }

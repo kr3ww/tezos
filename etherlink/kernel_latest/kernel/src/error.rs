@@ -4,6 +4,7 @@
 // SPDX-FileCopyrightText: 2023 Marigold <contact@marigold.dev>
 //
 // SPDX-License-Identifier: MIT
+use crate::fees::FeeError;
 use core::str::Utf8Error;
 use num_bigint::{BigUint, TryFromBigIntError};
 use primitive_types::U256;
@@ -139,6 +140,8 @@ pub enum Error {
     BridgeError(String),
     #[error(transparent)]
     BlockNumberOverflowError(BlockNumberOverflowError),
+    #[error(transparent)]
+    Fee(#[from] FeeError),
 }
 
 impl From<revm_etherlink::InternalError> for Error {

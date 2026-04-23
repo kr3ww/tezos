@@ -108,10 +108,10 @@ fn block_env(block_constants: &BlockConstants) -> Result<BlockEnv, InternalError
     // TODO: Whenever the switch to REVM is completely made, readapt BlockConstants
     // structure to match alloy's type. The current structure is highly dependant
     // on what is needed for Sputnik.
-    let basefee: u64 = match block_constants.base_fee_per_gas().try_into() {
-        Ok(basefee) => basefee,
-        Err(err) => return Err(ArithmeticError::BaseFeePerGas(format!("{err:?}")).into()),
-    };
+    let basefee: u64 = block_constants
+        .base_fee_per_gas()
+        .try_into()
+        .map_err(|_| ArithmeticError::BaseFeePerGas)?;
     Ok(BlockEnv {
         number: U256::from_le_slice(&u256_to_le_bytes(block_constants.number)),
         beneficiary: Address::from(block_constants.coinbase.0),
@@ -164,10 +164,7 @@ fn tx_env(
 
     match origin {
         TransactionOrigin::UserInput { access_list } => {
-            journal
-                .evm
-                .set_access_list(std::mem::take(access_list))
-                .map_err(|e| StateError::AccessListPropagation(e.to_string()))?;
+            journal.evm.set_access_list(std::mem::take(access_list))?;
         }
         TransactionOrigin::CrossRuntime { .. } => (),
     };

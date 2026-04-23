@@ -22,13 +22,22 @@ use crate::transaction::TransactionContent;
 
 use primitive_types::{H160, H256, U256};
 use revm_etherlink::helpers::legacy::{h160_to_alloy, u256_to_alloy};
-use revm_etherlink::{storage::world_state_handler::StorageAccount, InternalError};
+use revm_etherlink::storage::world_state_handler::StorageAccount;
 use tezos_ethereum::access_list::AccessListItem;
 use tezos_ethereum::block::BlockFees;
 use tezos_ethereum::tx_common::EthereumTransactionCommon;
 use tezos_smart_rollup_host::storage::StorageV1;
+use thiserror::Error;
 
 use std::mem::size_of;
+
+#[derive(Error, Debug, PartialEq, Eq, Clone)]
+pub enum FeeError {
+    #[error("Gas for fees overflowed u64::max in conversion")]
+    FeesToGasOverflow,
+    #[error("Insufficient gas to cover the non-execution fees")]
+    GasToFeesUnderflow,
+}
 
 // /!\
 //     If you update these constants, you need to update the evm-node as well.
@@ -229,7 +238,7 @@ pub fn simulation_add_gas_for_fees(
     mut outcome: SimulationOutcome,
     block_fees: &BlockFees,
     tx_data: &[u8],
-) -> Result<SimulationOutcome, InternalError> {
+) -> Result<SimulationOutcome, FeeError> {
     // Simulation does not have an access list or authorization list
     let gas_for_fees = gas_for_fees(
         block_fees.da_fee_per_byte(),
@@ -257,7 +266,7 @@ pub fn tx_execution_gas_limit(
     tx: &EthereumTransactionCommon,
     fees: &BlockFees,
     delayed: bool,
-) -> Result<u64, InternalError> {
+) -> Result<u64, FeeError> {
     if delayed {
         return Ok(tx.gas_limit_with_fees());
     }
@@ -272,7 +281,7 @@ pub fn tx_execution_gas_limit(
 
     tx.gas_limit_with_fees()
         .checked_sub(gas_for_fees)
-        .ok_or(InternalError::GasToFeesUnderflow)
+        .ok_or(FeeError::GasToFeesUnderflow)
 }
 
 /// Calculate gas for fees
@@ -282,7 +291,7 @@ pub(crate) fn gas_for_fees(
     tx_data: &[u8],
     tx_access_list: &[AccessListItem],
     authorization_list_len: usize,
-) -> Result<u64, InternalError> {
+) -> Result<u64, FeeError> {
     let fees = da_fee(
         da_fee_per_byte,
         tx_data,
@@ -331,10 +340,10 @@ fn cdiv(l: U256, r: U256) -> U256 {
     }
 }
 
-fn gas_as_u64(gas_for_fees: U256) -> Result<u64, InternalError> {
+fn gas_as_u64(gas_for_fees: U256) -> Result<u64, FeeError> {
     gas_for_fees
         .try_into()
-        .map_err(|_e| InternalError::FeesToGasOverflow)
+        .map_err(|_e| FeeError::FeesToGasOverflow)
 }
 
 #[cfg(test)]

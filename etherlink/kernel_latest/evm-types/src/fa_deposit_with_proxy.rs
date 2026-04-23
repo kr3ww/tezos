@@ -6,7 +6,7 @@
 use primitive_types::{H160, H256, U256 as PU256};
 use rlp::{Decodable, Rlp, RlpDecodable, RlpEncodable};
 
-use crate::{DecodeError, InternalError};
+use crate::InternalError;
 
 // DEV: This struct uses deprecated types and encoding
 // It is only here for backwards compatibility
@@ -25,7 +25,6 @@ pub struct FaDepositWithProxy {
 
 impl FaDepositWithProxy {
     pub fn from_raw(raw_deposit: Vec<u8>) -> Result<Self, InternalError> {
-        FaDepositWithProxy::decode(&Rlp::new(&raw_deposit))
-            .map_err(|e| DecodeError::Bytecode(e.to_string()).into())
+        Ok(FaDepositWithProxy::decode(&Rlp::new(&raw_deposit))?)
     }
 }

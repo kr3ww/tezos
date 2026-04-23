@@ -527,8 +527,7 @@ impl Evaluation {
                     outcome.into(),
                     &constants.block_fees,
                     &self.data,
-                )
-                .map_err(Error::Simulation)?;
+                )?;
 
                 let result: SimulationResult<CallResult, String> =
                     Result::Ok(outcome).into();

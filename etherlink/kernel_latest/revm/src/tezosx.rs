@@ -5,7 +5,7 @@ use tezos_smart_rollup_host::{
 };
 use tezosx_interfaces::RuntimeId;
 
-use evm_types::{DecodeError, InternalError};
+use evm_types::InternalError;
 
 // Path where accounts informations are stored.
 const ACCOUNTS_PATH: RefPath = crate::storage::world_state_handler::EVM_ACCOUNTS_PATH;
@@ -38,9 +38,7 @@ pub fn get_alias(
         <RuntimeId as Into<u8>>::into(runtime_id)
     ))?;
     match host.store_read_all(&concat(&ACCOUNTS_PATH, &path)?) {
-        Ok(bytes) => Ok(Some(
-            String::from_utf8(bytes).map_err(|e| DecodeError::Utf8(e.to_string()))?,
-        )),
+        Ok(bytes) => Ok(Some(String::from_utf8(bytes)?)),
         Err(tezos_smart_rollup_host::runtime::RuntimeError::PathNotFound) => Ok(None),
         Err(e) => Err(e.into()),
     }
