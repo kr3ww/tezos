@@ -3,7 +3,7 @@
 //
 // SPDX-License-Identifier: MIT
 
-use evm_types::CustomPrecompileError;
+use evm_types::{CustomPrecompileAbort, CustomPrecompileError};
 use revm::{
     context::{Cfg, ContextTr, LocalContextTr},
     handler::{EthPrecompiles, PrecompileProvider},
@@ -34,7 +34,6 @@ use crate::{
     },
     storage::version::EVMVersion,
 };
-use evm_types::{InternalError, StateError};
 
 #[derive(Debug, Clone)]
 pub struct EtherlinkPrecompiles {
@@ -66,7 +65,7 @@ impl EtherlinkPrecompiles {
         &mut self,
         context: &mut CTX,
         inputs: &CallInputs,
-    ) -> Result<Option<InterpreterResult>, InternalError>
+    ) -> Result<Option<InterpreterResult>, CustomPrecompileAbort>
     where
         Host: StorageV1 + 'j,
         R: Registry + 'j,
@@ -114,12 +113,7 @@ impl EtherlinkPrecompiles {
             }
             Err(CustomPrecompileError::OutOfGas(gas)) => out_of_gas(gas.spent()),
             Err(CustomPrecompileError::RevertKeepGas(reason, gas)) => revert(reason, gas),
-            Err(CustomPrecompileError::RuntimeAbort(runtime)) => {
-                return Err(runtime.into())
-            }
-            Err(CustomPrecompileError::CracAbort(msg)) => {
-                return Err(StateError::CracBlockAbort(msg).into())
-            }
+            Err(CustomPrecompileError::Abort(abort)) => return Err(abort),
         };
 
         Ok(Some(interpreter_result))
@@ -145,7 +139,7 @@ where
     ) -> Result<Option<Self::Output>, String> {
         if let Some(custom_result) = self
             .run_custom_precompile(context, inputs)
-            .map_err(|e| e.to_string())?
+            .map_err(|e| format!("{e:?}"))?
         {
             return Ok(Some(custom_result));
         }

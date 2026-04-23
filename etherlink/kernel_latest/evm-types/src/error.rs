@@ -51,8 +51,6 @@ pub enum StateError {
     TxEnvBuild(String),
     #[error("Access list should only be set once per context")]
     AccessListAlreadySet,
-    #[error("CRAC block abort: {0}")]
-    CracBlockAbort(String),
     #[error("Invalid routing info length")]
     InvalidRoutingInfoLength,
     #[error("Bytecode encoding failure: {0}")]

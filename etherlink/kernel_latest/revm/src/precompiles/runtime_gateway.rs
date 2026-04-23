@@ -1,5 +1,5 @@
 use alloy_sol_types::{sol, SolInterface, SolValue};
-use evm_types::CustomPrecompileError;
+use evm_types::{CustomPrecompileAbort, CustomPrecompileError};
 use http::header::HeaderMap;
 use revm::{
     context::{Block, ContextTr, JournalTr, Transaction},
@@ -152,11 +152,12 @@ fn classify_and_charge_crac_response(
             *gas,
         ))
     } else {
-        Err(CustomPrecompileError::CracAbort(format!(
+        Err(CustomPrecompileAbort::Crac(format!(
             "Cross-runtime call returned status {}: {}",
             response.status(),
             String::from_utf8_lossy(response.body())
-        )))
+        ))
+        .into())
     }
 }
 

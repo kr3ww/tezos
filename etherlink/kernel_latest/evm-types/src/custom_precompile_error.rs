@@ -10,13 +10,28 @@ use crate::error::{
     ArithmeticError, DecodeError, InternalError, StateError, StorageError,
 };
 
+/// Actual errors produced by custom precompiles. These are propagated
+/// up the stack as regular errors (as opposed to the revert-like
+/// variants of [`CustomPrecompileError`], which the provider catches
+/// and turns into an [`revm_interpreter::InterpreterResult`]).
+#[derive(Debug)]
+pub enum CustomPrecompileAbort {
+    Runtime(RuntimeError),
+    Crac(String),
+}
+
 #[derive(Debug)]
 pub enum CustomPrecompileError {
-    RuntimeAbort(RuntimeError),
-    CracAbort(String),
     Revert(String),
     RevertKeepGas(String, Gas),
     OutOfGas(Gas),
+    Abort(CustomPrecompileAbort),
+}
+
+impl From<CustomPrecompileAbort> for CustomPrecompileError {
+    fn from(abort: CustomPrecompileAbort) -> Self {
+        CustomPrecompileError::Abort(abort)
+    }
 }
 
 impl From<RuntimeError> for CustomPrecompileError {
@@ -25,7 +40,7 @@ impl From<RuntimeError> for CustomPrecompileError {
             RuntimeError::PathNotFound => {
                 CustomPrecompileError::Revert("Path not found".to_string())
             }
-            other => CustomPrecompileError::RuntimeAbort(other),
+            other => CustomPrecompileError::Abort(CustomPrecompileAbort::Runtime(other)),
         }
     }
 }
@@ -53,10 +68,7 @@ impl From<ArithmeticError> for CustomPrecompileError {
 
 impl From<StateError> for CustomPrecompileError {
     fn from(error: StateError) -> Self {
-        match error {
-            StateError::CracBlockAbort(msg) => CustomPrecompileError::CracAbort(msg),
-            other => CustomPrecompileError::Revert(other.to_string()),
-        }
+        CustomPrecompileError::Revert(error.to_string())
     }
 }
 
