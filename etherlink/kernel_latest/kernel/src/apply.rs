@@ -1171,6 +1171,11 @@ pub fn apply_transaction<Host>(
     spec_id: &SpecId,
     limits: &EvmLimits,
     http_trace_enabled: bool,
+    // SafeStorage roots to snapshot around a [TezosDelayed] operation.
+    // Mirrors [TezlinkBlockConstants::safe_roots]; threaded in from the
+    // caller because [BlockConstants] is EVM-flavored and doesn't carry
+    // Tezos-side storage boundaries.
+    tezos_safe_roots: &[tezos_smart_rollup_host::path::OwnedPath],
 ) -> Result<ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
     Host: StorageV1,
@@ -1276,6 +1281,7 @@ where
                 skip_signature_check,
                 None,
                 None, // No fee refund for delayed inbox operations
+                tezos_safe_roots,
             );
 
             // Persist HTTP traces collected in [tezosx_journal] regardless of

@@ -12,7 +12,7 @@ use tezosx_interfaces::RuntimeId;
 // built from tezosx-tezos-runtime::account::TEZOS_ACCOUNTS_PATH but copied here
 // for now to avoid a circular dependency.
 const TEZLINK_ALIASES_PATH: RefPath =
-    RefPath::assert_from(b"/evm/world_state/eth_accounts/tezos/aliases");
+    RefPath::assert_from(b"/tez/tez_accounts/tezosx/aliases");
 
 fn alias_path(
     source: &AddressHash,
