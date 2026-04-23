@@ -2064,14 +2064,10 @@ module Registration_section = struct
      *)
 
     let map_map_code () =
-      ( IMap_map
-          ( dummy_loc,
-            Some (map int unit),
-            IFailwith (dummy_loc, cpair int unit),
-            halt ),
+      ( IMap_map (dummy_loc, Some (map int unit), ICdr (dummy_loc, halt), halt),
         Michelson_v1_primitives.(
-          Micheline.Prim
-            ((), I_MAP, [Seq ((), [Prim ((), I_FAILWITH, [], [])])], [])) )
+          Micheline.Prim ((), I_MAP, [Seq ((), [Prim ((), I_CDR, [], [])])], []))
+      )
 
     let () =
       (*
