@@ -550,6 +550,55 @@ let make_mir_benchmark :
   end in
   (module B : Benchmark.S)
 
+let mir_supported =
+  let open Interpreter_workload in
+  function
+  | N_ICheck_signature_bls | N_ICheck_signature_mldsa44 | N_IAdd_bls12_381_g1
+  | N_IAdd_bls12_381_g2 | N_IAdd_bls12_381_fr | N_IMul_bls12_381_g1
+  | N_IMul_bls12_381_g2 | N_IMul_bls12_381_fr | N_INeg_bls12_381_g1
+  | N_INeg_bls12_381_g2 | N_INeg_bls12_381_fr | N_IMul_bls12_381_fr_z
+  | N_IMul_bls12_381_z_fr | N_IInt_bls12_381_z_fr | N_IPairing_check_bls12_381
+  | N_ISapling_empty_state | N_ISapling_verify_update | N_IOpen_chest
+  | N_IGet_address_index | N_IIndex_address ->
+      false (* Unsupported features *)
+  | N_IHalt | N_ILog -> false (* Ocaml internals *)
+  | N_IAddress | N_IApply | N_IBig_map_get_and_update | N_IBig_map_get
+  | N_IBig_map_mem | N_IBig_map_update | N_IComb_get | N_IComb_set | N_ICompare
+  | N_ICons_none | N_IContract | N_ICreate_contract | N_IDiff_timestamps
+  | N_IDig | N_IDipN | N_IDip | N_IDrop | N_IDug | N_IEmpty_big_map
+  | N_IEmpty_map | N_IEmpty_set | N_IExec | N_IFailwith | N_IHash_key
+  | N_IIf_cons | N_IIf_left | N_IIf | N_IIf_none | N_IImplicit_account
+  | N_IIs_implicit_account | N_IJoin_tickets | N_ILambda_lam | N_ILambda_lamrec
+  | N_ILeft | N_IList_iter | N_IList_map | N_ILoop_left_in | N_ILoop_left_out
+  | N_ILoop_in | N_ILoop_out | N_IMap_get_and_update | N_IMap_get | N_IMap_iter
+  | N_IMap_map | N_IMap_mem | N_IMap_update | N_INil | N_IOpt_map_none
+  | N_IOpt_map_some | N_IPush | N_IRead_ticket | N_IRight | N_ISelf
+  | N_ISet_delegate | N_ISet_iter | N_ISet_mem | N_ISet_update | N_ISplit_ticket
+  | N_ISub_tez_legacy | N_ITransfer_tokens | N_IUnpack | N_IView
+  | N_IVoting_power ->
+      false (* Bugs *)
+  | N_IAbs_int | N_IAdd_int | N_IAdd_nat | N_IAdd_seconds_to_timestamp
+  | N_IAdd_tez | N_IAdd_timestamp_to_seconds | N_IAmount | N_IAnd_bytes
+  | N_IAnd_int_nat | N_IAnd | N_IAnd_nat | N_IBalance | N_IBlake2b
+  | N_IBytes_int | N_IBytes_nat | N_IBytes_size | N_ICar | N_ICdr | N_IChainId
+  | N_ICheck_signature_ed25519 | N_ICheck_signature_p256
+  | N_ICheck_signature_secp256k1 | N_IComb | N_IConcat_bytes
+  | N_IConcat_bytes_pair | N_IConcat_string | N_IConcat_string_pair
+  | N_ICons_list | N_ICons_pair | N_ICons_some | N_IDropN | N_IDup | N_IDupN
+  | N_IEdiv_int | N_IEdiv_nat | N_IEdiv_tez | N_IEdiv_teznat | N_IEmit | N_IEq
+  | N_IGe | N_IGt | N_IInt_bytes | N_IInt_nat | N_IIs_nat | N_IKeccak | N_ILe
+  | N_ILevel | N_IList_size | N_ILsl_bytes | N_ILsl_nat | N_ILsr_bytes
+  | N_ILsr_nat | N_ILt | N_IMap_size | N_IMin_block_time | N_IMul_int
+  | N_IMul_nat | N_IMul_nattez | N_IMul_teznat | N_INat_bytes | N_INeg | N_INeq
+  | N_INot_bytes | N_INot_int | N_INot | N_INow | N_IOr_bytes | N_IOr
+  | N_IOr_nat | N_IPack | N_ISelf_address | N_ISender | N_ISet_size | N_ISha256
+  | N_ISha3 | N_ISha512 | N_ISlice_bytes | N_ISlice_string | N_ISource
+  | N_IString_size | N_ISub_int | N_ISub_tez | N_ISub_timestamp_seconds
+  | N_ISwap | N_ITicket | N_ITotal_voting_power | N_IUncomb | N_IUnit
+  | N_IUnpair | N_IXor_bytes | N_IXor | N_IXor_nat ->
+      true
+  | N_IIter | N_INever -> false (* No benchmark found *)
+
 let make_simple_benchmark : type bef_top bef res_top res.
     ?amplification:int ->
     ?intercept:bool ->
@@ -612,7 +661,7 @@ let benchmark ?(benchmark_type = Time) ?amplification ?intercept ?more_tags
   let () = Registration_helpers.register ~benchmark_type bench in
   let () =
     match benchmark_type with
-    | Time ->
+    | Time when mir_supported name ->
         let mir_bench =
           make_mir_benchmark
             ?amplification
@@ -674,7 +723,7 @@ let benchmark_with_stack_sampler ?(benchmark_type = Time) ?amplification
   let () = Registration_helpers.register ~benchmark_type bench in
   let () =
     match benchmark_type with
-    | Time ->
+    | Time when mir_supported name ->
         let mir_bench =
           make_mir_benchmark
             ?amplification
@@ -810,7 +859,7 @@ let simple_benchmark ?(benchmark_type = Time) ?amplification ?intercept_stack
   let () = Registration_helpers.register ~benchmark_type bench in
   let () =
     match benchmark_type with
-    | Time ->
+    | Time when mir_supported name ->
         let kinstr_and_stack_sampler config rng_state =
           let _, (module Samplers) =
             make_default_samplers config.Default_config.sampler

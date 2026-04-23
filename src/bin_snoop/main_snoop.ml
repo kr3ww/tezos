@@ -416,7 +416,7 @@ and infer_for_measurements ?local_model_name measurements
                       Free_variable.pp
                       variable
                       solution ;
-                    exit 1)
+                    map)
                   else (
                     (* Variables eliminated at dependency analysis may not be gone
                        at the infernece. They have arbitrary solution

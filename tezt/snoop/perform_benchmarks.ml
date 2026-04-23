@@ -140,43 +140,59 @@ let with_config_dir snoop bench_name json_opt f =
       rm_config ~file:config_file
 
 let perform_benchmarks (patches : patch_rule list) snoop benchmarks =
-  Lwt_list.iter_s
-    (fun bench_name ->
-      (* Check if target file exists, if it does we skip. *)
-      let bench_file_name = bench_name_to_file_name bench_name in
-      let save_to =
-        Files.(working_dir // benchmark_results_dir // workload bench_file_name)
-      in
-      let* exists = Lwt_unix.file_exists save_to in
-      if exists then (
-        Log.info
-          "Benchmark %s: target %s already exists, skipping"
-          bench_name
-          save_to ;
-        return ())
-      else
-        let* config, {nsamples; bench_num} =
-          patch_benchmark_config
-            ~patches
-            ~bench_name
-            (None, {nsamples = default_nsamples; bench_num = default_bench_num})
+  let exceptions = ref [] in
+  let* () =
+    Lwt_list.iter_s
+      (fun bench_name ->
+        (* Check if target file exists, if it does we skip. *)
+        let bench_file_name = bench_name_to_file_name bench_name in
+        let save_to =
+          Files.(
+            working_dir // benchmark_results_dir // workload bench_file_name)
         in
-        with_config_dir snoop bench_name config (fun config_file ->
-            Snoop.benchmark
+        let* exists = Lwt_unix.file_exists save_to in
+        if exists then (
+          Log.info
+            "Benchmark %s: target %s already exists, skipping"
+            bench_name
+            save_to ;
+          return ())
+        else
+          let* config, {nsamples; bench_num} =
+            patch_benchmark_config
+              ~patches
               ~bench_name
-              ~bench_num
-              ~nsamples
-              ~save_to:
-                Files.(
-                  working_dir // benchmark_results_dir
-                  // workload bench_file_name)
-              ?config_file
-              ~csv_dump:
-                Files.(
-                  working_dir // benchmark_results_dir // csv bench_file_name)
-              ~seed:87612786
-              snoop))
-    benchmarks
+              ( None,
+                {nsamples = default_nsamples; bench_num = default_bench_num} )
+          in
+          Lwt.catch
+            (fun () ->
+              with_config_dir snoop bench_name config (fun config_file ->
+                  Snoop.benchmark
+                    ~bench_name
+                    ~bench_num
+                    ~nsamples
+                    ~save_to:
+                      Files.(
+                        working_dir // benchmark_results_dir
+                        // workload bench_file_name)
+                    ?config_file
+                    ~csv_dump:
+                      Files.(
+                        working_dir // benchmark_results_dir
+                        // csv bench_file_name)
+                    ~seed:87612786
+                    snoop))
+            (fun _exn ->
+              exceptions := bench_name :: !exceptions ;
+              Lwt.return_unit))
+      benchmarks
+  in
+  Lwt.return
+  @@
+  match !exceptions with
+  | [] -> ()
+  | l -> Format.eprintf "%a" (Format.pp_print_list Format.pp_print_string) l
 
 let perform_interpreter_benchmarks snoop proto =
   (* Patches are applied from top to bottom *)
