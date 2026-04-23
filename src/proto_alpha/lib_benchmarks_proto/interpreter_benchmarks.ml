@@ -564,7 +564,7 @@ let mir_supported =
   | N_INeg_bls12_381_g2 | N_INeg_bls12_381_fr | N_IMul_bls12_381_fr_z
   | N_IMul_bls12_381_z_fr | N_IInt_bls12_381_z_fr | N_IPairing_check_bls12_381
   | N_ISapling_empty_state | N_ISapling_verify_update | N_IOpen_chest
-  | N_IGet_address_index | N_IIndex_address ->
+  | N_IGet_address_index | N_IIndex_address | N_ISub_tez_legacy ->
       false (* Unsupported features *)
   | N_ILog -> false (* Ocaml internals *)
   | N_IHalt -> true
@@ -580,8 +580,7 @@ let mir_supported =
   | N_IMap_map | N_IMap_mem | N_IMap_update | N_INil | N_IOpt_map_none
   | N_IOpt_map_some | N_IPush | N_IRead_ticket | N_IRight | N_ISelf
   | N_ISet_delegate | N_ISet_iter | N_ISet_mem | N_ISet_update | N_ISplit_ticket
-  | N_ISub_tez_legacy | N_ITransfer_tokens | N_IUnpack | N_IView
-  | N_IVoting_power ->
+  | N_ITransfer_tokens | N_IUnpack | N_IView | N_IVoting_power ->
       true (* Previous bugs *)
   | N_IAbs_int | N_IAdd_int | N_IAdd_nat | N_IAdd_seconds_to_timestamp
   | N_IAdd_tez | N_IAdd_timestamp_to_seconds | N_IAmount | N_IAnd_bytes
