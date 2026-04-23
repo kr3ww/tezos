@@ -3473,6 +3473,28 @@ module Registration_section = struct
             node_of_prim I_GET_ADDRESS_INDEX )
         ()
 
+    let dummy_contract loc =
+      Michelson_v1_primitives.(
+        Micheline.Seq
+          ( loc,
+            [
+              Prim (loc, K_parameter, [Prim (loc, T_unit, [], [])], []);
+              Prim (loc, K_storage, [Prim (loc, T_unit, [], [])], []);
+              Prim
+                ( loc,
+                  K_code,
+                  [
+                    Seq
+                      ( loc,
+                        [
+                          Prim (loc, I_CDR, [], []);
+                          Prim (loc, I_NIL, [Prim ((), T_operation, [], [])], []);
+                          Prim (loc, I_PAIR, [], []);
+                        ] );
+                  ],
+                  [] );
+            ] ))
+
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICreate_contract
@@ -3482,10 +3504,10 @@ module Registration_section = struct
               {
                 loc = dummy_loc;
                 storage_type = unit;
-                code = Micheline.(strip_locations @@ Seq (0, []));
+                code = Micheline.(strip_locations @@ dummy_contract ());
                 k = halt;
               },
-            Prim ((), I_CREATE_CONTRACT, [Seq ((), [])], []) )
+            Prim ((), I_CREATE_CONTRACT, [dummy_contract ()], []) )
         ()
 
     let () =
