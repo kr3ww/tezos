@@ -34,6 +34,16 @@
 
 ### Storage changes
 
+- Read Michelson contract state (`contracts/`, `big_map/`) from
+  `/tez/tez_accounts/tezlink/` and TezosX projected accounts,
+  aliases and cross-runtime alias resolution from
+  `/tez/tez_accounts/tezosx/`. The installer is updated accordingly.
+  Michelson block reads (including standalone Tezlink) now share the
+  `/tez/world_state/tez_blocks/` root with TezosX-mode.
+  Decode `Tezos_block` V2 blocks: adds a `state_root : bytes` field
+  (fixed 32 bytes). V1 legacy blocks are still decoded, with
+  `state_root` zero-filled on upgrade. (!21716)
+
 - Read Michelson `chain_id`, `simulation_result` and Tezos block data
   (`current_chain_header`, `blocks/`, `indexes/blocks/`) from
   `/tez/world_state/...` instead of `/tezlink/` and
