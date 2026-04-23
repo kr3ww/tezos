@@ -1723,7 +1723,8 @@ module Registration_section = struct
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICons_none
         ~stack_type:(unit @$ bot)
-        ~kinstr:(ICons_none (dummy_loc, unit, halt), node_of_prim I_NONE)
+        ~kinstr:
+          (ICons_none (dummy_loc, unit, halt), node_of_prim_with_ty I_NONE unit)
         ()
 
     let () =
