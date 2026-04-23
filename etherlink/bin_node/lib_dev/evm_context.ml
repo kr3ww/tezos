@@ -411,8 +411,17 @@ module State = struct
             genesis_parent_hash,
             Created )
 
-  let commit store (context : Pvm.Context.rw) evm_state number =
+  let commit store ~enable_slim_context ~storage_version
+      (context : Pvm.Context.rw) evm_state number =
     let open Lwt_result_syntax in
+    (* Clear the kernel's [/tmp] SafeStorage scratch on every commit,
+       independently of [enable_slim_context]: it is always empty between
+       blocks, so this only drops residue left by an interrupted run. *)
+    let* evm_state = Evm_state.clear_tmp evm_state in
+    let* evm_state =
+      if enable_slim_context then Evm_state.slim ~storage_version evm_state
+      else return evm_state
+    in
     let*! context = Pvm.State.set context evm_state in
     let*! checkpoint = Pvm.Context.commit context in
     let* () = Evm_store.Context_hashes.store store number checkpoint in
@@ -512,9 +521,14 @@ module State = struct
 
   let commit_next_head (ctxt : t) conn timestamp evm_state =
     let open Lwt_result_syntax in
+    let enable_slim_context =
+      ctxt.configuration.experimental_features.enable_slim_context
+    in
     let* context =
       commit
         conn
+        ~enable_slim_context
+        ~storage_version:ctxt.session.storage_version
         ctxt.session.context
         evm_state
         ctxt.session.next_blueprint_number
@@ -526,10 +540,15 @@ module State = struct
 
   let replace_current_commit (ctxt : t) conn =
     let open Lwt_result_syntax in
+    let enable_slim_context =
+      ctxt.configuration.experimental_features.enable_slim_context
+    in
     let (Qty next) = ctxt.session.next_blueprint_number in
     let* context =
       commit
         conn
+        ~enable_slim_context
+        ~storage_version:ctxt.session.storage_version
         ctxt.session.context
         ctxt.session.evm_state
         (Qty Z.(pred next))
@@ -2302,7 +2321,18 @@ module State = struct
       else return evm_state
     in
     let (Qty next) = next_blueprint_number in
-    let* context = commit conn context evm_state (Qty Z.(pred next)) in
+    let enable_slim_context =
+      configuration.Configuration.experimental_features.enable_slim_context
+    in
+    let* context =
+      commit
+        conn
+        ~enable_slim_context
+        ~storage_version
+        context
+        evm_state
+        (Qty Z.(pred next))
+    in
     return (evm_state, context, storage_version)
 
   let init ~(configuration : Configuration.t) ?kernel_path ?smart_rollup_address
@@ -2558,9 +2588,14 @@ module State = struct
           else return (current_blueprint_number ctxt)
       | Some block_number ->
           if commit then (
+            let enable_slim_context =
+              ctxt.configuration.experimental_features.enable_slim_context
+            in
             let* context =
               perform_commit
                 conn
+                ~enable_slim_context
+                ~storage_version:ctxt.session.storage_version
                 ctxt.session.context
                 ctxt.session.evm_state
                 block_number

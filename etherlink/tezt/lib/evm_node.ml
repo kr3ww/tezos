@@ -1355,8 +1355,9 @@ type rpc_server = Resto | Dream
 let patch_config_with_experimental_feature
     ?(drop_duplicate_when_injection = false)
     ?(blueprints_publisher_order_enabled = false) ?(next_wasm_runtime = true)
-    ?rpc_server ?spawn_rpc ?periodic_snapshot_path ?l2_chains
-    ?preconfirmation_stream_enabled ?compact_receipt_encoding () =
+    ?(enable_slim_context = false) ?rpc_server ?spawn_rpc
+    ?periodic_snapshot_path ?l2_chains ?preconfirmation_stream_enabled
+    ?compact_receipt_encoding () =
   let open Config_file in
   json_update_experimental_feature @@ fun json ->
   conditional_json_put
@@ -1399,6 +1400,10 @@ let patch_config_with_experimental_feature
        compact_receipt_encoding
        ~name:"compact_receipt_encoding"
        (fun bool -> `Bool bool)
+  |> conditional_json_put
+       enable_slim_context
+       ~name:"enable_slim_context"
+       (`Bool true)
 
 let patch_config_websockets_if_enabled ?max_message_length
     ?(monitor_heartbeat = true) ?rate_limit =

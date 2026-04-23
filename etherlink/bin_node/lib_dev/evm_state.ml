@@ -629,6 +629,55 @@ let clear_block_storage chain_family block evm_state =
     let* evm_state = Durable_storage.delete_dir Transaction_objects evm_state in
     return evm_state
 
+(* [slim evm_state] removes durable storage paths that are now persisted in
+   SQLite (blueprints, transaction receipts, transaction objects, current
+   block blob), reducing the size of the resulting Irmin commit.  Called at
+   commit time when [enable_slim_context] is active.  Deleting absent paths
+   is a no-op, making the function idempotent. *)
+let current_block_path =
+  Durable_storage_path.Block.current_block
+    ~root:Durable_storage_path.etherlink_root
+
+let slim ~storage_version evm_state =
+  let open Lwt_result_syntax in
+  (* Blueprints are stored in SQLite before execution; safe to delete for all
+     storage versions. *)
+  let* evm_state = Durable_storage.delete_dir Blueprints evm_state in
+  (* The block blob is persisted to SQLite before the Irmin commit and must be
+     re-injected before the next kernel execution; delete it for all versions.
+     For storage_version < 41 states the current kernel runs the V41 migration
+     inside [apply_unsigned_chunks], which moves the block to this path. *)
+  let* evm_state =
+    Durable_storage.delete Etherlink_current_block_blob evm_state
+  in
+  (* Events are write-only from the kernel's perspective and are not written
+     at all when running in EVM node mode (is_evm_node = true).  Previously
+     they were committed to Irmin and only cleared from the in-memory session
+     state afterwards (for V<43) or not at all (for V>=43).  Deleting them
+     here prevents stale or empty event data from reaching Irmin. *)
+  let* evm_state = Durable_storage.delete_dir Evm_events evm_state in
+  if Storage_version.legacy_storage_compatible ~storage_version then
+    (* storage_version < 41: receipts and objects are stored at per-tx paths
+       that are persisted to SQLite at block commit time. *)
+    let* evm_state =
+      Durable_storage.delete_dir Transaction_receipts evm_state
+    in
+    let* evm_state = Durable_storage.delete_dir Transaction_objects evm_state in
+    return evm_state
+  else
+    (* storage_version >= 41: receipts and objects are stored as per-block
+       blobs under /evm/world_state/blocks/current/, persisted to SQLite
+       before the Irmin commit. *)
+    let* evm_state =
+      Durable_storage.delete Etherlink_current_receipts_blob evm_state
+    in
+    let* evm_state =
+      Durable_storage.delete
+        Etherlink_current_transactions_objects_blob
+        evm_state
+    in
+    return evm_state
+
 let delayed_inbox_hashes evm_state =
   let open Lwt_result_syntax in
   let* keys = Durable_storage.subkeys Delayed_transactions evm_state in
