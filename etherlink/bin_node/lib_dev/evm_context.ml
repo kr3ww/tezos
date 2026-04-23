@@ -628,12 +628,54 @@ module State = struct
               preimages_endpoint
               (Configuration.preimages_path config))
 
+  (** [reinject_current_block ~current_block_level conn evm_state] restores
+      the current block blob from SQLite at [current_block_level].  Intended
+      to be called only when the blob is known to be missing. *)
+  let reinject_current_block ~current_block_level conn evm_state =
+    let open Lwt_result_syntax in
+    let* block_opt =
+      Evm_store.Blocks.find_with_level
+        ~full_transaction_object:false
+        conn
+        current_block_level
+    in
+    match block_opt with
+    | Some block ->
+        Durable_storage.write
+          Etherlink_current_block_blob
+          (Ethereum_types.block_to_rlp block)
+          evm_state
+    | None ->
+        failwith
+          "current block blob is missing from Irmin (slimmed) and from SQLite \
+           at level %a — cannot reconstruct state"
+          Ethereum_types.pp_quantity
+          current_block_level
+
+  (** [get_evm_state ~current_block_level context conn] retrieves the EVM
+      state from the Irmin [context] and re-injects the current block blob
+      from SQLite when necessary.
+
+      The pre-genesis commit (level < 0) carries the kernel's initial state
+      but never had a [current_block] entry, so we return it as-is — callers
+      reading kernel-init data (flags, config) get the right thing, and
+      reinjection is impossible (SQLite has no row at this level). *)
+  let get_evm_state ~current_block_level context conn =
+    let open Lwt_result_syntax in
+    let*! evm_state = Pvm.State.get context in
+    let (Ethereum_types.Qty level) = current_block_level in
+    if Z.(lt level zero) then return evm_state
+    else
+      let* missing = Evm_state.current_block_blob_missing evm_state in
+      if missing then reinject_current_block ~current_block_level conn evm_state
+      else return evm_state
+
   let reset_to_level ctxt conn l2_level checkpoint =
     let open Lwt_result_syntax in
     let*! () = Evm_context_events.reset_at_level l2_level in
     (* Find the [l2_level] evm_state. *)
     let*! context = Pvm.Context.checkout_exn ctxt.index checkpoint in
-    let*! evm_state = Pvm.State.get context in
+    let* evm_state = get_evm_state ~current_block_level:l2_level context conn in
     let* storage_version = Durable_storage.storage_version evm_state in
     let* tezosx_runtimes = Durable_storage.list_runtimes evm_state in
     (* Clear the TX queue if needed, to preserve its invariants about nonces always increasing. *)
@@ -1090,7 +1132,13 @@ module State = struct
         let*! () =
           Evm_context_events.ic_reset ctxt.session.next_blueprint_number
         in
-        let*! evm_state = Pvm.State.get ctxt.session.context in
+        (* See {!get_evm_state} — re-injects the block blob when needed. *)
+        let current_block_level =
+          Ethereum_types.Qty.pred ctxt.session.next_blueprint_number
+        in
+        let* evm_state =
+          get_evm_state ~current_block_level ctxt.session.context conn
+        in
         ctxt.session.evm_state <- evm_state ;
         Octez_telemetry.Trace.add_attrs (fun () ->
             [Telemetry.Attributes.Block.number number]) ;
@@ -2227,9 +2275,11 @@ module State = struct
   (** Load the existing evm_state from Irmin, read the storage_version
       and patch the sequencer key if necessary. Used on restart when no
       kernel execution is needed. *)
-  let load_existing_state ~sequencer_key_source ~next_blueprint_number context =
+  let load_existing_state ~sequencer_key_source ~next_blueprint_number conn
+      context =
     let open Lwt_result_syntax in
-    let*! evm_state = Pvm.State.get context in
+    let current_block_level = Ethereum_types.Qty.pred next_blueprint_number in
+    let* evm_state = get_evm_state ~current_block_level context conn in
     let* storage_version = Durable_storage.storage_version evm_state in
     let sequencer_key_path =
       Durable_storage_path.sequencer_key ~storage_version
@@ -2430,6 +2480,7 @@ module State = struct
           load_existing_state
             ~sequencer_key_source
             ~next_blueprint_number
+            conn
             context
       | Some kernel, Created ->
           (* First start: initialize a fresh evm_state from the kernel and
@@ -2557,7 +2608,9 @@ module State = struct
           match hash with
           | Some hash ->
               let*! context = Pvm.Context.checkout_exn ctxt.index hash in
-              let*! evm_state = Pvm.State.get context in
+              let* evm_state =
+                get_evm_state ~current_block_level:block_number context conn
+              in
               ctxt.session.evm_state <- evm_state ;
               return_unit
           | None ->
@@ -2849,7 +2902,12 @@ module Handlers = struct
             delayed_transactions
         in
         let retry_apply_blueprint ctxt conn =
-          let*! evm_state = Pvm.State.get ctxt.session.context in
+          let current_block_level =
+            Ethereum_types.Qty.pred ctxt.session.next_blueprint_number
+          in
+          let* evm_state =
+            State.get_evm_state ~current_block_level ctxt.session.context conn
+          in
           ctxt.session.evm_state <- evm_state ;
           State.reset_future_block_info_if_enabled ctxt ;
           apply_blueprint ?expected_block_hash:None ctxt conn

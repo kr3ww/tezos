@@ -23,19 +23,56 @@ type t = {
           [run sandbox] / [run tezlink sandbox]; [None] in production. *)
 }
 
-let get_evm_state ctxt hash =
+(** [reinject_current_block ~current_block_level ctxt evm_state] restores the
+    current block blob from SQLite at [current_block_level].  Intended to be
+    called only when the blob is known to be missing. *)
+let reinject_current_block ~current_block_level ctxt evm_state =
+  let open Lwt_result_syntax in
+  let* block_opt =
+    Evm_store.(
+      use ctxt.store @@ fun conn ->
+      Blocks.find_with_level
+        ~full_transaction_object:false
+        conn
+        current_block_level)
+  in
+  match block_opt with
+  | Some block ->
+      Durable_storage.write
+        Etherlink_current_block_blob
+        (Ethereum_types.block_to_rlp block)
+        evm_state
+  | None ->
+      failwith
+        "current block blob is missing from Irmin (slimmed) and from SQLite at \
+         level %a — cannot reconstruct state"
+        Ethereum_types.pp_quantity
+        current_block_level
+
+(** The pre-genesis commit (level < 0) carries the kernel's initial state but
+    never had a [current_block] entry, so we return it as-is — callers reading
+    kernel-init data (flags, config) get the right thing, and reinjection is
+    impossible (SQLite has no row at this level). *)
+let get_evm_state ~current_block_level ctxt hash =
   let open Lwt_result_syntax in
   Pvm.Context.reload ctxt.index ;
   let*! context = Pvm.Context.checkout_exn ctxt.index hash in
-  let*! res = Pvm.State.get context in
-  return res
+  let*! evm_state = Pvm.State.get context in
+  let (Ethereum_types.Qty level) = current_block_level in
+  if Z.(lt level zero) then return evm_state
+  else
+    let* missing = Evm_state.current_block_blob_missing evm_state in
+    if missing then reinject_current_block ~current_block_level ctxt evm_state
+    else return evm_state
 
 let read state path = Durable_storage.read_opt (Raw_path path) state
 
 let with_latest_state ctxt f =
   let open Lwt_result_syntax in
-  let* _, hash = Evm_store.(use ctxt.store Context_hashes.get_latest) in
-  let* evm_state = get_evm_state ctxt hash in
+  let* current_block_level, hash =
+    Evm_store.(use ctxt.store Context_hashes.get_latest)
+  in
+  let* evm_state = get_evm_state ~current_block_level ctxt hash in
   f evm_state
 
 let read_chain_family ctxt chain_id =
@@ -221,8 +258,10 @@ let network_sanity_check ~network ctxt =
   let expected_smart_rollup_address = Constants.rollup_address network in
   let (Chain_id expected_chain_id) = Configuration.chain_id network in
 
-  let* _, hash = Evm_store.(use ctxt.store Context_hashes.get_latest) in
-  let* evm_state = get_evm_state ctxt hash in
+  let* current_block_level, hash =
+    Evm_store.(use ctxt.store Context_hashes.get_latest)
+  in
+  let* evm_state = get_evm_state ~current_block_level ctxt hash in
   let*! chain_id = Durable_storage.read Chain_id evm_state in
 
   let* () =
@@ -317,14 +356,14 @@ let find_latest_hash ctxt =
   let open Lwt_result_syntax in
   let* res = Evm_store.(use ctxt.store Context_hashes.find_latest) in
   match res with
-  | Some (_, hash) -> return hash
+  | Some (level, hash) -> return (level, hash)
   | None -> failwith "No state available"
 
 let find_finalized_hash ctxt =
   let open Lwt_result_syntax in
   let* res = Evm_store.(use ctxt.store Context_hashes.find_finalized) in
   match res with
-  | Some (_, hash) -> return hash
+  | Some (level, hash) -> return (level, hash)
   | None -> failwith "No state available"
 
 let get_irmin_hash_from_number ctxt number =
@@ -340,6 +379,7 @@ let get_irmin_hash_from_number ctxt number =
         Ethereum_types.pp_quantity
         number
 
+(** Returns [(level, context_hash)].  Fails if either cannot be resolved. *)
 let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
   let open Lwt_result_syntax in
   match block with
@@ -349,7 +389,7 @@ let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
   | Block_parameter Earliest -> (
       let* res = Evm_store.(use ctxt.store Context_hashes.find_earliest) in
       match res with
-      | Some (_, hash) -> return hash
+      | Some pair -> return pair
       | None -> failwith "No state available")
   | Block_parameter Finalized -> find_finalized_hash ctxt
   | Block_parameter (Number number) -> (
@@ -358,7 +398,7 @@ let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
           use ctxt.store @@ fun conn -> Context_hashes.find conn number)
       in
       match res with
-      | Some hash -> return hash
+      | Some hash -> return (number, hash)
       | None ->
           failwith
             "No state available for block %a"
@@ -367,15 +407,17 @@ let find_irmin_hash ctxt (block : Ethereum_types.Block_parameter.extended) =
   | Block_hash {hash; require_canonical = _} -> (
       Evm_store.use ctxt.store @@ fun conn ->
       let* context_hash_opt = Evm_store.context_hash_of_block_hash conn hash in
-      match context_hash_opt with
-      | Some context_hash -> return context_hash
-      | None -> failwith "Unknown block %a" Ethereum_types.pp_block_hash hash)
+      let* level_opt = Evm_store.Blocks.find_number_of_hash conn hash in
+      match (context_hash_opt, level_opt) with
+      | Some context_hash, Some level -> return (level, context_hash)
+      | None, _ | _, None ->
+          failwith "Unknown block %a" Ethereum_types.pp_block_hash hash)
 
 let get_state ctxt
     ?(block = Ethereum_types.Block_parameter.Block_parameter Latest) () =
   let open Lwt_result_syntax in
-  let* hash = find_irmin_hash ctxt block in
-  get_evm_state ctxt hash
+  let* current_block_level, hash = find_irmin_hash ctxt block in
+  get_evm_state ~current_block_level ctxt hash
 
 let read_state = read
 
@@ -598,8 +640,9 @@ let replay ctxt ?log_file ?profile ?evm_state
     match evm_state with
     | Some evm_state -> return evm_state
     | None ->
-        let* hash = get_irmin_hash_from_number ctxt (Qty (Z.pred number)) in
-        get_evm_state ctxt hash
+        let current_block_level = Ethereum_types.Qty (Z.pred number) in
+        let* hash = get_irmin_hash_from_number ctxt current_block_level in
+        get_evm_state ~current_block_level ctxt hash
   in
   let* evm_state = alter_evm_state evm_state in
   let* blueprint =
@@ -717,8 +760,8 @@ let make_executor ctxt =
         | Never -> false
       in
       let message = Simulation.Encodings.(input.messages) in
-      let* hash = find_irmin_hash ctxt block in
-      let* evm_state = get_evm_state ctxt hash in
+      let* current_block_level, hash = find_irmin_hash ctxt block in
+      let* evm_state = get_evm_state ~current_block_level ctxt hash in
       let* evm_state = alter_evm_state evm_state in
       Evm_state.execute
         ~pool:ctxt.execution_pool
@@ -936,7 +979,7 @@ let preload_kernel_from_level ctxt level =
   in
   match hash with
   | Some hash ->
-      let* evm_state = get_evm_state ctxt hash in
+      let* evm_state = get_evm_state ~current_block_level:level ctxt hash in
       let*! () = Evm_state.preload_kernel ~pool:ctxt.execution_pool evm_state in
       return_unit
   | None -> return_unit

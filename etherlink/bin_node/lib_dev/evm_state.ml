@@ -634,9 +634,10 @@ let clear_block_storage chain_family block evm_state =
    block blob), reducing the size of the resulting Irmin commit.  Called at
    commit time when [enable_slim_context] is active.  Deleting absent paths
    is a no-op, making the function idempotent. *)
-let current_block_path =
-  Durable_storage_path.Block.current_block
-    ~root:Durable_storage_path.etherlink_root
+let current_block_blob_missing evm_state =
+  let open Lwt_result_syntax in
+  let* exists = Durable_storage.exists Etherlink_current_block_blob evm_state in
+  return (not exists)
 
 let slim ~storage_version evm_state =
   let open Lwt_result_syntax in

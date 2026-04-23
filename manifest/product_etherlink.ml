@@ -459,6 +459,7 @@ let _etherlink_tezts =
       "validate";
       "dal_sequencer";
       "eth_call";
+      "slim_context";
       "gc";
       "michelson_runtime";
       "preconfirmation";
