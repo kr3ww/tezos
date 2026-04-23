@@ -564,24 +564,24 @@ let mir_supported =
   | N_INeg_bls12_381_g2 | N_INeg_bls12_381_fr | N_IMul_bls12_381_fr_z
   | N_IMul_bls12_381_z_fr | N_IInt_bls12_381_z_fr | N_IPairing_check_bls12_381
   | N_ISapling_empty_state | N_ISapling_verify_update | N_IOpen_chest
-  | N_IGet_address_index | N_IIndex_address ->
+  | N_IGet_address_index | N_IIndex_address | N_ISub_tez_legacy ->
       false (* Unsupported features *)
   | N_ILog -> false (* Ocaml internals *)
+  | N_ISelf | N_IFailwith -> false (* Special typechecking rule *)
   | N_IHalt -> true
   | N_IAddress | N_IApply | N_IBig_map_get_and_update | N_IBig_map_get
   | N_IBig_map_mem | N_IBig_map_update | N_IComb_get | N_IComb_set | N_ICompare
   | N_ICons_none | N_IContract | N_ICreate_contract | N_IDiff_timestamps
   | N_IDig | N_IDipN | N_IDip | N_IDrop | N_IDug | N_IEmpty_big_map
-  | N_IEmpty_map | N_IEmpty_set | N_IExec | N_IFailwith | N_IHash_key
-  | N_IIf_cons | N_IIf_left | N_IIf | N_IIf_none | N_IImplicit_account
+  | N_IEmpty_map | N_IEmpty_set | N_IExec | N_IHash_key | N_IIf_cons
+  | N_IIf_left | N_IIf | N_IIf_none | N_IImplicit_account
   | N_IIs_implicit_account | N_IJoin_tickets | N_ILambda_lam | N_ILambda_lamrec
   | N_ILeft | N_IList_iter | N_IList_map | N_ILoop_left_in | N_ILoop_left_out
   | N_ILoop_in | N_ILoop_out | N_IMap_get_and_update | N_IMap_get | N_IMap_iter
   | N_IMap_map | N_IMap_mem | N_IMap_update | N_INil | N_IOpt_map_none
-  | N_IOpt_map_some | N_IPush | N_IRead_ticket | N_IRight | N_ISelf
-  | N_ISet_delegate | N_ISet_iter | N_ISet_mem | N_ISet_update | N_ISplit_ticket
-  | N_ISub_tez_legacy | N_ITransfer_tokens | N_IUnpack | N_IView
-  | N_IVoting_power ->
+  | N_IOpt_map_some | N_IPush | N_IRead_ticket | N_IRight | N_ISet_delegate
+  | N_ISet_iter | N_ISet_mem | N_ISet_update | N_ISplit_ticket
+  | N_ITransfer_tokens | N_IUnpack | N_IView | N_IVoting_power ->
       true (* Previous bugs *)
   | N_IAbs_int | N_IAdd_int | N_IAdd_nat | N_IAdd_seconds_to_timestamp
   | N_IAdd_tez | N_IAdd_timestamp_to_seconds | N_IAmount | N_IAnd_bytes
@@ -2064,14 +2064,10 @@ module Registration_section = struct
      *)
 
     let map_map_code () =
-      ( IMap_map
-          ( dummy_loc,
-            Some (map int unit),
-            IFailwith (dummy_loc, cpair int unit),
-            halt ),
+      ( IMap_map (dummy_loc, Some (map int unit), ICdr (dummy_loc, halt), halt),
         Michelson_v1_primitives.(
-          Micheline.Prim
-            ((), I_MAP, [Seq ((), [Prim ((), I_FAILWITH, [], [])])], [])) )
+          Micheline.Prim ((), I_MAP, [Seq ((), [Prim ((), I_CDR, [], [])])], []))
+      )
 
     let () =
       (*
@@ -3477,6 +3473,28 @@ module Registration_section = struct
             node_of_prim I_GET_ADDRESS_INDEX )
         ()
 
+    let dummy_contract loc =
+      Michelson_v1_primitives.(
+        Micheline.Seq
+          ( loc,
+            [
+              Prim (loc, K_parameter, [Prim (loc, T_unit, [], [])], []);
+              Prim (loc, K_storage, [Prim (loc, T_unit, [], [])], []);
+              Prim
+                ( loc,
+                  K_code,
+                  [
+                    Seq
+                      ( loc,
+                        [
+                          Prim (loc, I_CDR, [], []);
+                          Prim (loc, I_NIL, [Prim ((), T_operation, [], [])], []);
+                          Prim (loc, I_PAIR, [], []);
+                        ] );
+                  ],
+                  [] );
+            ] ))
+
     let () =
       simple_time_alloc_benchmark
         ~name:Interpreter_workload.N_ICreate_contract
@@ -3486,10 +3504,10 @@ module Registration_section = struct
               {
                 loc = dummy_loc;
                 storage_type = unit;
-                code = Micheline.(strip_locations @@ Seq (0, []));
+                code = Micheline.(strip_locations @@ dummy_contract ());
                 k = halt;
               },
-            Prim ((), I_CREATE_CONTRACT, [Seq ((), [])], []) )
+            Prim ((), I_CREATE_CONTRACT, [dummy_contract ()], []) )
         ()
 
     let () =
