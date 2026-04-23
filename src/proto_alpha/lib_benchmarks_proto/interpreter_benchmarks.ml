@@ -567,6 +567,7 @@ let mir_supported =
   | N_IGet_address_index | N_IIndex_address | N_ISub_tez_legacy ->
       false (* Unsupported features *)
   | N_ILog -> false (* Ocaml internals *)
+  | N_ISelf -> false (* Special typechecking rule *)
   | N_IHalt -> true
   | N_IAddress | N_IApply | N_IBig_map_get_and_update | N_IBig_map_get
   | N_IBig_map_mem | N_IBig_map_update | N_IComb_get | N_IComb_set | N_ICompare
@@ -578,8 +579,8 @@ let mir_supported =
   | N_ILeft | N_IList_iter | N_IList_map | N_ILoop_left_in | N_ILoop_left_out
   | N_ILoop_in | N_ILoop_out | N_IMap_get_and_update | N_IMap_get | N_IMap_iter
   | N_IMap_map | N_IMap_mem | N_IMap_update | N_INil | N_IOpt_map_none
-  | N_IOpt_map_some | N_IPush | N_IRead_ticket | N_IRight | N_ISelf
-  | N_ISet_delegate | N_ISet_iter | N_ISet_mem | N_ISet_update | N_ISplit_ticket
+  | N_IOpt_map_some | N_IPush | N_IRead_ticket | N_IRight | N_ISet_delegate
+  | N_ISet_iter | N_ISet_mem | N_ISet_update | N_ISplit_ticket
   | N_ITransfer_tokens | N_IUnpack | N_IView | N_IVoting_power ->
       true (* Previous bugs *)
   | N_IAbs_int | N_IAdd_int | N_IAdd_nat | N_IAdd_seconds_to_timestamp
