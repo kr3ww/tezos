@@ -12,8 +12,6 @@ open Ethereum_types
 
 type path = string
 
-val tezlink_root : path
-
 val etherlink_root : path
 
 val etherlink_safe_root : path

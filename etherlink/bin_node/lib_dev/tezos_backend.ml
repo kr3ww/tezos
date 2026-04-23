@@ -198,9 +198,7 @@ let make (ctxt : Evm_ro_context.t) =
               bytes)
           contracts_keys
       in
-      let* accounts_keys =
-        subkeys ~block "/evm/world_state/eth_accounts/tezos"
-      in
+      let* accounts_keys = subkeys ~block "/tez/tez_accounts/tezosx" in
       let accounts =
         List.filter_map
           (fun k -> Result.to_option @@ Tezos_types.Contract.of_b58check k)
