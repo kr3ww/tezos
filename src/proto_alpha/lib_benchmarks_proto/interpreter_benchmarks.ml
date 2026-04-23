@@ -566,7 +566,8 @@ let mir_supported =
   | N_ISapling_empty_state | N_ISapling_verify_update | N_IOpen_chest
   | N_IGet_address_index | N_IIndex_address ->
       false (* Unsupported features *)
-  | N_IHalt | N_ILog -> false (* Ocaml internals *)
+  | N_ILog -> false (* Ocaml internals *)
+  | N_IHalt -> true
   | N_IAddress | N_IApply | N_IBig_map_get_and_update | N_IBig_map_get
   | N_IBig_map_mem | N_IBig_map_update | N_IComb_get | N_IComb_set | N_ICompare
   | N_ICons_none | N_IContract | N_ICreate_contract | N_IDiff_timestamps
@@ -581,7 +582,7 @@ let mir_supported =
   | N_ISet_delegate | N_ISet_iter | N_ISet_mem | N_ISet_update | N_ISplit_ticket
   | N_ISub_tez_legacy | N_ITransfer_tokens | N_IUnpack | N_IView
   | N_IVoting_power ->
-      false (* Bugs *)
+      true (* Previous bugs *)
   | N_IAbs_int | N_IAdd_int | N_IAdd_nat | N_IAdd_seconds_to_timestamp
   | N_IAdd_tez | N_IAdd_timestamp_to_seconds | N_IAmount | N_IAnd_bytes
   | N_IAnd_int_nat | N_IAnd | N_IAnd_nat | N_IBalance | N_IBlake2b
