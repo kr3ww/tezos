@@ -30,7 +30,7 @@ module type Param_S = sig
 
   val size : int
 
-  val algo : [`Algo of algo | `Default]
+  val algo : [`List of algo list | `Algo of algo | `Default]
 end
 
 module type P_Finite_key_pool_S = sig
@@ -77,7 +77,14 @@ module Make_p_finite_key_pool
 
   let key_pool = Queue.create ()
 
-  let all_algos = Array.of_list Signature.algos
+  let all_algos =
+    let algos =
+      match Arg.algo with
+      | `List algos -> algos
+      | `Algo algo -> [algo]
+      | `Default -> Signature.algos
+    in
+    Array.of_list algos
 
   let uniform_algo state =
     let i = Random.State.int state (Array.length all_algos) in
@@ -87,8 +94,8 @@ module Make_p_finite_key_pool
     if Queue.length key_pool < Arg.size then (
       let algo =
         match Arg.algo with
-        | `Default -> uniform_algo state
         | `Algo algo -> algo
+        | `Default | `List _ -> uniform_algo state
       in
       let seed =
         Base_samplers.uniform_bytes ~nbytes:minimal_seed_length state

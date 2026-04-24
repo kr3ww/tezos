@@ -37,8 +37,11 @@ module type Param_S = sig
   (** Maximal size of the key pool. *)
   val size : int
 
-  (** Algorithm to use for triplet generation. *)
-  val algo : [`Algo of algo | `Default]
+  (** Algorithms to use for triplet generation. *)
+  val algo :
+    [ `List of algo list
+    | `Algo of algo (* Same as `List [algo]  *)
+    | `Default (* Same as `List Signature.algos *) ]
 end
 
 module type P_Finite_key_pool_S = sig

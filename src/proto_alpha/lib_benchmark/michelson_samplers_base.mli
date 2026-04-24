@@ -36,6 +36,8 @@ type parameters = {
       (** The range of the size, measured in bytes, in which strings must be sampled.*)
   bytes_size : Base_samplers.range;
       (** The range of the size, measured in bytes, in which [bytes] must be sampled.*)
+  mir : bool;
+      (** When sampling for Michelson-In-Rust, restrict to the supported signature algorithms. *)
 }
 
 (** Encoding for [parameters] *)

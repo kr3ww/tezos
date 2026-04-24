@@ -133,6 +133,7 @@ module Default_config = struct
             int_size = {min = 8; max = 100_000};
             string_size = {min = 1 lsl 10; max = 1 lsl 17};
             bytes_size = {min = 1 lsl 10; max = 1 lsl 17};
+            mir = false;
           };
         list_size = {min = 10; max = 1000};
         set_size = {min = 10; max = 1000};
@@ -181,8 +182,17 @@ module Default_config = struct
          (req "compare" compare_config_encoding))
 end
 
-let make_default_samplers ?(algo = `Default) cfg :
+let make_default_samplers ?algo cfg :
     (module Crypto_samplers.Finite_key_pool_S) * (module Michelson_samplers.S) =
+  let algo =
+    match algo with
+    | Some algo -> algo
+    | None ->
+        if cfg.Michelson_samplers.base_parameters.mir then
+          (* MIR supports neither Bls nor Mldsa44 *)
+          `List Tezos_crypto.Signature.V_latest.[Ed25519; Secp256k1; P256]
+        else `Default
+  in
   let module Crypto_samplers = Crypto_samplers.Make_finite_key_pool (struct
     let size = 16
 
@@ -446,6 +456,17 @@ let make_mir_benchmark :
   let module B : Benchmark.S = struct
     include Default_config
     include Default_boilerplate
+
+    let default_config =
+      {
+        default_config with
+        sampler =
+          {
+            default_config.sampler with
+            base_parameters =
+              {default_config.sampler.base_parameters with mir = true};
+          };
+      }
 
     let tags = "mir" :: (tags @ more_tags)
 
@@ -3321,6 +3342,7 @@ module Registration_section = struct
                   int_size = {min = 1; max = 1};
                   string_size = {min = 1; max = 1};
                   bytes_size = {min = 1; max = 1};
+                  mir = cfg.sampler.base_parameters.mir;
                 };
             }
           in
