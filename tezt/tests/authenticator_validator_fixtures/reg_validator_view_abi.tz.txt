@@ -1,0 +1,4 @@
+; Placeholder. Pin the Michelson type of the %validate_manager view here
+; once the ABI is frozen (see test-plan §4.1 test_view_signature_abi and
+; §13). The test reads this file and asserts the Alpha typechecker parses
+; it as a valid view signature matching the reference validator contract.
