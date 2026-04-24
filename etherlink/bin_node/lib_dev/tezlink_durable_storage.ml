@@ -77,11 +77,7 @@ let balance state ~data_model (c : Contract.t) =
   | Rlp -> (
       match c with
       | Originated _ -> (
-          let path =
-            Durable_storage_path.etherlink_root ^ "/contracts/index/"
-            ^ Path.to_path Tezos_types.Contract.encoding c
-            ^ "balance"
-          in
+          let path = Path.balance c in
           let* bytes_opt = Durable_storage.read_opt (Raw_path path) state in
           match bytes_opt with
           | Some bytes -> (

@@ -109,11 +109,7 @@ let make (ctxt : Evm_ro_context.t) =
       | Originated _ -> failwith "Only implicit account are supported"
 
     let contract_path contract suffix =
-      Durable_storage_path.etherlink_root ^ "/contracts/index/"
-      ^ Tezlink_durable_storage.Path.to_path
-          Tezos_types.Contract.encoding
-          contract
-      ^ suffix
+      Tezlink_durable_storage.Path.account contract ^ suffix
 
     let constants chain (_block : block_param) =
       let open Lwt_result_syntax in
@@ -186,7 +182,7 @@ let make (ctxt : Evm_ro_context.t) =
       let open Lwt_result_syntax in
       let `Main = chain in
       let* contracts_keys =
-        subkeys ~block (Durable_storage_path.etherlink_root ^ "/contracts/index")
+        subkeys ~block Tezlink_durable_storage.Path.accounts_index
       in
       let contracts =
         List.filter_map
