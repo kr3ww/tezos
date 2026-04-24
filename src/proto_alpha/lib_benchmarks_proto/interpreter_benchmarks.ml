@@ -567,14 +567,14 @@ let mir_supported =
   | N_IGet_address_index | N_IIndex_address | N_ISub_tez_legacy ->
       false (* Unsupported features *)
   | N_ILog -> false (* Ocaml internals *)
-  | N_ISelf -> false (* Special typechecking rule *)
+  | N_ISelf | N_IFailwith -> false (* Special typechecking rule *)
   | N_IHalt -> true
   | N_IAddress | N_IApply | N_IBig_map_get_and_update | N_IBig_map_get
   | N_IBig_map_mem | N_IBig_map_update | N_IComb_get | N_IComb_set | N_ICompare
   | N_ICons_none | N_IContract | N_ICreate_contract | N_IDiff_timestamps
   | N_IDig | N_IDipN | N_IDip | N_IDrop | N_IDug | N_IEmpty_big_map
-  | N_IEmpty_map | N_IEmpty_set | N_IExec | N_IFailwith | N_IHash_key
-  | N_IIf_cons | N_IIf_left | N_IIf | N_IIf_none | N_IImplicit_account
+  | N_IEmpty_map | N_IEmpty_set | N_IExec | N_IHash_key | N_IIf_cons
+  | N_IIf_left | N_IIf | N_IIf_none | N_IImplicit_account
   | N_IIs_implicit_account | N_IJoin_tickets | N_ILambda_lam | N_ILambda_lamrec
   | N_ILeft | N_IList_iter | N_IList_map | N_ILoop_left_in | N_ILoop_left_out
   | N_ILoop_in | N_ILoop_out | N_IMap_get_and_update | N_IMap_get | N_IMap_iter
