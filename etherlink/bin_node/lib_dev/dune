@@ -45,7 +45,8 @@
   octez-libs.octez-telemetry
   octez-lwt-domain
   octez-l2-libs.layer2_shell
-  octez-evm-node-libs.sqlite_receipt_bloom)
+  octez-evm-node-libs.sqlite_receipt_bloom
+  octez-l2-libs.sqlite_zstd)
  (flags
   (:standard)
   -open Tezos_base.TzPervasives
@@ -60,4 +61,5 @@
   -open Tezos_scoru_wasm_helpers_functor
   -open Tezos_layer2_store
   -open Tezos_layer2_irmin_context
-  -open Octez_smart_rollup))
+  -open Octez_smart_rollup
+  -open Sqlite_zstd))

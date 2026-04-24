@@ -165,6 +165,53 @@ let default_websockets_config =
     rate_limit = None;
   }
 
+type sqlite_compression_column_config = {
+  table : string;
+  column : string;
+  compression_level : int;
+  dictionary : string;
+}
+
+type sqlite_compression_config = {
+  columns : sqlite_compression_column_config list;
+  maintenance_interval : int;
+  maintenance_chunk_duration : float;
+}
+
+let authorized_compression_targets =
+  [
+    ("transactions", "receipt_fields");
+    ("transactions", "object_fields");
+    ("blocks", "block");
+    ("blueprints", "payload");
+  ]
+
+let default_compression_level = 3
+
+let default_dictionary = "global"
+
+let default_maintenance_interval = 10
+
+let default_maintenance_chunk_duration = 0.1
+
+let default_sqlite_compression_columns =
+  List.map
+    (fun (table, column) ->
+      {
+        table;
+        column;
+        compression_level = default_compression_level;
+        dictionary = default_dictionary;
+      })
+    authorized_compression_targets
+
+let default_sqlite_compression_config =
+  {
+    columns = default_sqlite_compression_columns;
+    maintenance_interval = default_maintenance_interval;
+    maintenance_chunk_duration = default_maintenance_chunk_duration;
+  }
+
 type experimental_features = {
   drop_duplicate_on_injection : bool;
   blueprints_publisher_order_enabled : bool;
@@ -175,6 +222,7 @@ type experimental_features = {
   l2_chains : l2_chain list option;
   periodic_snapshot_path : string option;
   preconfirmation_stream_enabled : bool;
+  sqlite_compression : sqlite_compression_config option;
 }
 
 type gcp_key = {
@@ -340,6 +388,7 @@ let default_experimental_features =
     l2_chains = default_l2_chains;
     periodic_snapshot_path = None;
     preconfirmation_stream_enabled = false;
+    sqlite_compression = None;
   }
 
 let default_rpc_addr = "127.0.0.1"
@@ -1029,6 +1078,110 @@ let websocket_rate_limit_encoding =
           websocket_rate_limit_strategy_encoding
           default_websocket_rate_limit_strategy)
 
+let sqlite_compression_column_config_encoding =
+  let open Data_encoding in
+  conv
+    (fun {table; column; compression_level; dictionary} ->
+      (table, column, compression_level, dictionary))
+    (fun (table, column, compression_level, dictionary) ->
+      {table; column; compression_level; dictionary})
+    (obj4
+       (req "table" ~description:"Table name." string)
+       (req "column" ~description:"Column name." string)
+       (dft
+          "compression_level"
+          ~description:
+            "Zstd compression level (1-19). Higher = better ratio but slower \
+             compression."
+          int31
+          default_compression_level)
+       (dft
+          "dictionary"
+          ~description:
+            "Dictionary strategy: \"global\" for a single shared dictionary, \
+             \"none\" for no dictionary."
+          string
+          default_dictionary))
+
+let sqlite_compression_config_obj_encoding =
+  let open Data_encoding in
+  conv
+    (fun {columns; maintenance_interval; maintenance_chunk_duration} ->
+      (columns, maintenance_interval, maintenance_chunk_duration))
+    (fun (columns, maintenance_interval, maintenance_chunk_duration) ->
+      {columns; maintenance_interval; maintenance_chunk_duration})
+    (obj3
+       (dft
+          "columns"
+          ~description:
+            "Columns to compress. Each element has fields table, column, and \
+             optional compression_level and dictionary."
+          (list sqlite_compression_column_config_encoding)
+          default_sqlite_compression_columns)
+       (dft
+          "maintenance_interval"
+          ~description:"Number of blocks between incremental maintenance runs."
+          int31
+          default_maintenance_interval)
+       (dft
+          "maintenance_chunk_duration"
+          ~description:
+            "Duration in seconds of each maintenance chunk. Between chunks, \
+             the DB connection is released so other operations can proceed."
+          float
+          default_maintenance_chunk_duration))
+
+let sqlite_compression_config_encoding =
+  let open Data_encoding in
+  union
+    [
+      case
+        ~title:"bool"
+        (Tag 0)
+        bool
+        (function
+          | Some c when c = default_sqlite_compression_config -> Some true
+          | None -> Some false
+          | _ -> None)
+        (function
+          | true -> Some default_sqlite_compression_config | false -> None);
+      case
+        ~title:"object"
+        (Tag 1)
+        sqlite_compression_config_obj_encoding
+        (function Some c -> Some c | None -> None)
+        (fun c -> Some c);
+    ]
+
+let validate_sqlite_compression_config config =
+  match config with
+  | None -> Ok ()
+  | Some {columns; _} ->
+      List.iter_e
+        (fun {table; column; _} ->
+          if
+            List.exists
+              (fun (t, c) -> String.equal t table && String.equal c column)
+              authorized_compression_targets
+          then Ok ()
+          else
+            Error
+              [
+                Exn
+                  (Failure
+                     (Format.sprintf
+                        "sqlite_compression: unauthorized table/column pair \
+                         (%s, %s). Authorized pairs are: %s"
+                        table
+                        column
+                        (String.concat
+                           ", "
+                           (List.map
+                              (fun (t, c) -> Format.sprintf "(%s, %s)" t c)
+                              authorized_compression_targets))));
+              ])
+        columns
+
 let experimental_features_encoding =
   let open Data_encoding in
   conv
@@ -1042,6 +1195,7 @@ let experimental_features_encoding =
            l2_chains : l2_chain list option;
            periodic_snapshot_path;
            preconfirmation_stream_enabled;
+           sqlite_compression;
          }
        ->
       ( ( drop_duplicate_on_injection,
@@ -1054,7 +1208,8 @@ let experimental_features_encoding =
           spawn_rpc,
           l2_chains,
           periodic_snapshot_path,
-          preconfirmation_stream_enabled ) ))
+          preconfirmation_stream_enabled,
+          sqlite_compression ) ))
     (fun ( ( drop_duplicate_on_injection,
              blueprints_publisher_order_enabled,
              enable_send_raw_transaction,
@@ -1065,7 +1220,8 @@ let experimental_features_encoding =
              spawn_rpc,
              l2_chains,
              periodic_snapshot_path,
-             preconfirmation_stream_enabled ) )
+             preconfirmation_stream_enabled,
+             sqlite_compression ) )
        ->
       {
         drop_duplicate_on_injection;
@@ -1077,6 +1233,7 @@ let experimental_features_encoding =
         l2_chains;
         periodic_snapshot_path;
         preconfirmation_stream_enabled;
+        sqlite_compression;
       })
     (merge_objs
        (obj6
@@ -1127,7 +1284,7 @@ let experimental_features_encoding =
                 DEPRECATED: You should remove this option from your \
                 configuration file."
              bool))
-       (obj5
+       (obj6
           (dft
              "rpc_server"
              ~description:
@@ -1159,7 +1316,16 @@ let experimental_features_encoding =
                "Activate or not the preconfirmation stream. This includes the \
                 sequencer as well as the observer."
              bool
-             default_experimental_features.preconfirmation_stream_enabled)))
+             default_experimental_features.preconfirmation_stream_enabled)
+          (dft
+             "sqlite_compression"
+             ~description:
+               "Enable sqlite-zstd transparent compression on large BLOB \
+                columns. Accepts true (default settings), false/null \
+                (disabled), or an array of {table, column, ?compression_level, \
+                ?dictionary} objects."
+             sqlite_compression_config_encoding
+             default_experimental_features.sqlite_compression)))
 
 (* A chunk is at most 4 KBytes. A transaction is around 150 bytes. Having 4
    connections up gives roughly 100TPS (4 * 4000 / 150), which should cover
@@ -1959,6 +2125,10 @@ let load_file ?network path =
   let* () = precheck json in
   let json = migrate_stabilized_experimental_features json in
   let config = Data_encoding.Json.destruct (encoding ?network ()) json in
+  let*? () =
+    validate_sqlite_compression_config
+      config.experimental_features.sqlite_compression
+  in
   return config
 
 let load ?network config_file = load_file ?network config_file

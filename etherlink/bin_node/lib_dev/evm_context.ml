@@ -377,13 +377,15 @@ module State = struct
     ctxt.session.evm_state <- evm_state ;
     return_unit
 
-  let load ~l2_chains ~data_dir ~store_perm:perm index =
+  let load ~l2_chains ~sqlite_compression ~data_dir ~store_perm:perm index =
     let open Lwt_result_syntax in
     (* TODO: We should iterate when multichain https://gitlab.com/tezos/tezos/-/issues/7859 *)
     let (Ex_chain_family chain_family) =
       Configuration.retrieve_chain_family ~l2_chains
     in
-    let* store = Evm_store.init ~chain_family ~data_dir ~perm () in
+    let* store =
+      Evm_store.init ~sqlite_compression ~chain_family ~data_dir ~perm ()
+    in
     Evm_store.use store @@ fun conn ->
     let* latest = Evm_store.Context_hashes.find_latest conn in
     match latest with
@@ -1650,6 +1652,8 @@ module State = struct
               {number = ctxt.session.next_blueprint_number; timestamp; payload};
           }
       in
+      (let (Qty n) = ctxt.session.next_blueprint_number in
+       Compression_worker.incremental_maintenance ~next_blueprint_number:n) ;
       return (current_block, current_tezos_block, execution_gas)
     in
     (current_block, current_tezos_block)
@@ -2190,6 +2194,8 @@ module State = struct
         =
       load
         ~l2_chains:configuration.experimental_features.l2_chains
+        ~sqlite_compression:
+          configuration.experimental_features.sqlite_compression
         ~data_dir:configuration.data_dir
         ~store_perm
         index
@@ -2620,6 +2626,11 @@ module Handlers = struct
     @@ (ctxt.configuration.data_dir, pvm_config ctxt) ;
     Lwt.wakeup init_status_waker status ;
     State.Transaction.initialize_head_info ctxt ;
+    let* () =
+      match ctxt.configuration.experimental_features.sqlite_compression with
+      | Some config -> Compression_worker.start ~store:ctxt.store ~config ()
+      | None -> return_unit
+    in
     return ctxt
 
   let on_request : type r request_error.

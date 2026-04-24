@@ -16021,6 +16021,145 @@ let test_fa_withdrawal_eip7702_eoa =
     ~error_msg:"After both withdrawals we expect %L ticket balance, got %R" ;
   unit
 
+let patch_config_sqlite_compression value =
+  JSON.update
+    "experimental_features"
+    (JSON.put
+       ("sqlite_compression", JSON.annotate ~origin:"sqlite_compression" value))
+
+let compression_check_rpcs sequencer ~tx_hash =
+  let*@! receipt = Rpc.get_transaction_receipt ~tx_hash sequencer in
+  Check.((receipt.transactionHash = tx_hash) string)
+    ~error_msg:"eth_getTransactionReceipt hash mismatch: %L vs %R" ;
+  let*@ block_obj =
+    Rpc.get_block_by_number
+      ~block:(Int32.to_string receipt.blockNumber)
+      ~full_tx_objects:true
+      sequencer
+  in
+  Check.((block_obj.number = receipt.blockNumber) int32)
+    ~error_msg:"eth_getBlockByNumber: expected %R, got %L" ;
+  let* block_receipts =
+    Evm_node.(
+      jsonrpc
+        sequencer
+        {
+          method_ = "eth_getBlockReceipts";
+          parameters = `A [`String (Format.sprintf "%#lx" block_obj.number)];
+        })
+  in
+  Check.is_true
+    ~__LOC__
+    (JSON.(block_receipts |-> "result" |> as_list) <> [])
+    ~error_msg:"eth_getBlockReceipts should return non-empty receipts" ;
+  unit
+
+let test_sqlite_compression_migration () =
+  Test.register
+    ~__FILE__
+    ~title:"SQLite compression migration and incremental maintenance"
+    ~tags:["evm"; "sequencer"; "sqlite_compression"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
+      [
+        Constant.octez_evm_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+  @@ fun () ->
+  let send_tx sequencer =
+    send_transaction_to_sequencer
+      (Eth_cli.transaction_send
+         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+         ~to_public_key:"0xB7A97043983f24991398E5a82f63F4C58a417185"
+         ~value:(Wei.of_eth_int 10)
+         ~endpoint:(Evm_node.endpoint sequencer))
+      sequencer
+  in
+  Log.info "Starting sequencer without compression" ;
+  let* sequencer = init_sequencer_sandbox () in
+  let*@ _ = produce_block sequencer in
+  Log.info "Sending transaction on uncompressed database" ;
+  let* tx_hash_before = send_tx sequencer in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_before in
+  Log.info "Restarting with compression enabled" ;
+  let* () = Evm_node.terminate sequencer in
+  let* () =
+    Evm_node.Config_file.update
+      sequencer
+      (patch_config_sqlite_compression
+         (`O [("maintenance_interval", `Float 1.)]))
+  in
+  let migration_done =
+    Evm_node.wait_for_event sequencer ~event:"compression_migration_done.v0"
+    @@ Fun.const (Some ())
+  in
+  let* () = Evm_node.run sequencer in
+  let* () = migration_done in
+  Log.info "Checking previously uncompressed data is still readable" ;
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_before in
+  Log.info "Sending transaction on compressed database" ;
+  let* tx_hash_after = send_tx sequencer in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_after in
+  Log.info "Checking incremental maintenance runs after blueprint" ;
+  let maintenance_done =
+    Evm_node.wait_for_event sequencer ~event:"compression_maintenance_done.v0"
+    @@ Fun.const (Some ())
+  in
+  let*@ _ = produce_block sequencer in
+  let* () = maintenance_done in
+  Log.info "Restarting node to verify post-compression data survived on disk" ;
+  let* () = Evm_node.terminate sequencer in
+  let* () = Evm_node.run sequencer in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_before in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_after in
+  unit
+
+let test_sqlite_compression_not_enabled_error () =
+  Test.register
+    ~__FILE__
+    ~title:"SQLite compression fails without feature flag"
+    ~tags:["evm"; "sequencer"; "sqlite_compression"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
+      [
+        Constant.octez_evm_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+  @@ fun () ->
+  Log.info "Starting sequencer with compression enabled" ;
+  let* sequencer =
+    init_sequencer_sandbox
+      ~patch_config:(patch_config_sqlite_compression (`Bool true))
+      ()
+  in
+  let*@ _ = produce_block sequencer in
+  Log.info "Restarting without compression flag — expecting crash" ;
+  let* () = Evm_node.terminate sequencer in
+  let* () =
+    Evm_node.Config_file.update
+      sequencer
+      (patch_config_sqlite_compression (`Bool false))
+  in
+  let process = Evm_node.spawn_run sequencer in
+  let* () =
+    Lwt.pick
+      [
+        Process.check_error
+          ~exit_code:1
+          ~msg:(rex "compressed columns.*sqlite_compression")
+          process;
+        (let* () = Lwt_unix.sleep 2. in
+         Test.fail ~__LOC__ "EVM node did not exit");
+      ]
+  in
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -16220,4 +16359,6 @@ let () =
   test_locked_tx_queue_timestamp () ;
   test_next_block_info_ic_reset () ;
   test_eip7702_stale_auth_is_skipped [Alpha] ;
-  test_tezosx_single_tx_execution_input ()
+  test_tezosx_single_tx_execution_input () ;
+  test_sqlite_compression_migration () ;
+  test_sqlite_compression_not_enabled_error ()

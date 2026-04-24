@@ -122,6 +122,28 @@ type websockets_config = {
   rate_limit : websocket_rate_limit option;
 }
 
+(** Per-column configuration for sqlite-zstd transparent compression. *)
+type sqlite_compression_column_config = {
+  table : string;
+  column : string;
+  compression_level : int;
+  dictionary : string;
+      (** Dictionary strategy: ["global"] for a single shared dictionary,
+          ["none"] for no dictionary. *)
+}
+
+(** Configuration for sqlite-zstd transparent compression. *)
+type sqlite_compression_config = {
+  columns : sqlite_compression_column_config list;
+  maintenance_interval : int;
+      (** Number of blocks between incremental maintenance runs
+          (default 10). *)
+  maintenance_chunk_duration : float;
+      (** Duration in seconds of each maintenance chunk (default 0.1).
+          Between chunks, the DB connection is released so other
+          operations can proceed. *)
+}
+
 (** Configuration settings for experimental features, with no backward
     compatibility guarantees. *)
 type experimental_features = {
@@ -134,6 +156,7 @@ type experimental_features = {
   l2_chains : l2_chain list option;
   periodic_snapshot_path : string option;
   preconfirmation_stream_enabled : bool;
+  sqlite_compression : sqlite_compression_config option;
 }
 
 type gcp_key = {
