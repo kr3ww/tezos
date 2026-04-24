@@ -254,7 +254,7 @@ let perform_mir_interpreter_benchmarks snoop proto =
     Snoop.(
       list_benchmarks ~mode:All ~tags:[Mir; Interpreter; Proto proto] snoop)
   in
-  perform_benchmarks patches snoop benches
+  perform_benchmarks patches snoop ("interpreter/amplification_loop" :: benches)
 
 let create_config file (json_opt, parameters) =
   let* dir_nonempty =

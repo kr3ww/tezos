@@ -84,6 +84,16 @@ pub fn mir_ctx_default() -> Pointer<CtxHandle> {
     Pointer::alloc_custom(CtxHandle(Ctx::default()))
 }
 
+/// Reset an existing context in place to its default state. Used by
+/// benchmark loops that reuse a single context across many measurement
+/// iterations: without this, the per-call gas charges accumulate and the
+/// context eventually returns [`OutOfGas`].
+#[ocaml::func]
+#[ocaml::sig("ctx_handle -> unit")]
+pub fn mir_ctx_reset(mut ctx: Pointer<CtxHandle>) {
+    ctx.as_mut().0 = Ctx::default();
+}
+
 #[ocaml::func]
 #[ocaml::sig("unit -> stack_handle")]
 pub fn mir_stack_empty() -> Pointer<StackHandle> {

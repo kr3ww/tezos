@@ -515,6 +515,20 @@ let make_mir_benchmark :
           kinstr
           stack
       in
+      (* [prepare_workload] traces the OCaml interpreter, which emits
+         continuation steps ([KCons], [KNil], ...) interleaved with
+         instructions. The MIR Rust interpreter has no separate
+         continuation cost, so keeping these in the MIR workload would
+         introduce [N_K*_const] free variables that no MIR benchmark
+         provides data for. Filter them out. *)
+      let workload =
+        List.filter
+          (fun step ->
+            match step.Interpreter_workload.name with
+            | Instr_name _ -> true
+            | Cont_name _ -> false)
+          workload
+      in
       let string_instr =
         Mir_bridge.node_to_string @@ Micheline.root
         @@ Micheline.strip_locations instr_node
@@ -534,17 +548,29 @@ let make_mir_benchmark :
             Format.eprintf "%s@." e ;
             assert false
       in
-      (* [mir_interpret_one] mutates both the stack and the context, so when
-         amplification is requested we pre-build one (stack, ctx) pair per
-         iteration.  Only the interpretation loop is timed. *)
+      (* [mir_interpret_one] mutates both the stack and the context,
+         so when amplification is requested we pre-build one (stack,
+         ctx) pair per iteration.  Only the interpretation loop (and
+         the cloning of the stack) is timed. *)
+      let mir_clone_and_interpret mir_ctxt mir_instr mir_stack =
+        let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
+        (* Refresh the gas budget so the context can be reused across
+           Snoop's many measurement iterations without exhausting gas. *)
+        Octez_mir.Mir_gen.mir_ctx_reset mir_ctxt ;
+        match Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s with
+        | Ok () -> ()
+        | Error msg ->
+            Stdlib.failwith
+              (Printf.sprintf
+                 "MIR interpreter failed with error message %S"
+                 msg)
+      in
       let closure =
         match amplification with
         | None ->
             let mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
             let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
-            fun () ->
-              let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
-              ignore (Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s)
+            fun () -> mir_clone_and_interpret mir_ctxt mir_instr mir_stack
         | Some amplification_factor ->
             assert (amplification_factor > 0) ;
             let mir_stacks_and_ctxs =
@@ -555,8 +581,8 @@ let make_mir_benchmark :
             in
             fun () ->
               for i = 0 to amplification_factor - 1 do
-                let s, c = mir_stacks_and_ctxs.(i) in
-                ignore (Octez_mir.Mir_gen.mir_interpret_one c mir_instr s)
+                let s_master, c = mir_stacks_and_ctxs.(i) in
+                mir_clone_and_interpret c mir_instr s_master
               done
       in
       Generator.Plain {workload; closure}
@@ -1308,7 +1334,11 @@ module Registration_section = struct
       let workload_to_vector n =
         Sparse_vec.String.of_list [("iterations", float_of_int n)]
 
-      let models = [("interpreter", Interpreter_model.amplification_loop_model)]
+      (* Bound as ["*"] so the workload is picked up by every local model
+         that consumes [amplification_loop_iteration] (currently [interpreter]
+         and [mir_interpreter]). The coefficient is the same per-iteration
+         cost regardless of the consumer. *)
+      let models = [("*", Interpreter_model.amplification_loop_model)]
 
       let benchmark rng_state config () =
         let workload = Random.State.int rng_state config.max_iterations in
