@@ -60,6 +60,7 @@ module Samplers =
               int_size = {min = 8; max = 32};
               string_size = {min = 8; max = 128};
               bytes_size = {min = 8; max = 128};
+              mir = false;
             };
           list_size = {min = 0; max = 1000};
           set_size = {min = 0; max = 1000};

@@ -31,6 +31,7 @@ type parameters = {
   int_size : Base_samplers.range;
   string_size : Base_samplers.range;
   bytes_size : Base_samplers.range;
+  mir : bool;
 }
 
 (** Encoding for basic samplers parameters *)
@@ -38,14 +39,15 @@ let parameters_encoding =
   let open Data_encoding in
   let range = Base_samplers.range_encoding in
   conv
-    (fun {int_size; string_size; bytes_size} ->
-      (int_size, string_size, bytes_size))
-    (fun (int_size, string_size, bytes_size) ->
-      {int_size; string_size; bytes_size})
-    (obj3
+    (fun {int_size; string_size; bytes_size; mir} ->
+      (int_size, string_size, bytes_size, mir))
+    (fun (int_size, string_size, bytes_size, mir) ->
+      {int_size; string_size; bytes_size; mir})
+    (obj4
        (req "int_size" range)
        (req "string_size" range)
-       (req "bytes_size" range))
+       (req "bytes_size" range)
+       (dft "mir" bool false))
 
 (** A module of type [S] packs samplers used to construct basic Michelson values. *)
 module type S = sig
