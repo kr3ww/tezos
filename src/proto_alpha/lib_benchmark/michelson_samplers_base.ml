@@ -80,27 +80,34 @@ end) : S = struct
     Script_int.abs (Script_int.of_zint i)
 
   let signature rng_state =
-    let i = Random.State.int rng_state 6 in
-    match i with
-    | 0 -> (
+    let algos =
+      if P.parameters.mir then
+        (* MIR supports neither Bls nor Mldsa44 *)
+        Tezos_crypto.Signature.V_latest.[|Ed25519; Secp256k1; P256|]
+      else Array.of_list Tezos_crypto.Signature.V_latest.algos
+    in
+    let i = Random.State.int rng_state (1 + Array.length algos) in
+    let algo = if i < Array.length algos then Some algos.(i) else None in
+    match algo with
+    | Some Ed25519 -> (
         let open Tezos_crypto.Signature.Ed25519 in
         let bytes = Base_samplers.uniform_bytes ~nbytes:size rng_state in
         match of_bytes_opt bytes with
         | None -> assert false
         | Some s -> Tezos_crypto.Signature.of_ed25519 s)
-    | 1 -> (
+    | Some Secp256k1 -> (
         let open Tezos_crypto.Signature.Secp256k1 in
         let bytes = Base_samplers.uniform_bytes ~nbytes:size rng_state in
         match of_bytes_opt bytes with
         | None -> assert false
         | Some s -> Tezos_crypto.Signature.of_secp256k1 s)
-    | 2 -> (
+    | Some P256 -> (
         let open Tezos_crypto.Signature.P256 in
         let bytes = Base_samplers.uniform_bytes ~nbytes:size rng_state in
         match of_bytes_opt bytes with
         | None -> assert false
         | Some s -> Tezos_crypto.Signature.of_p256 s)
-    | 3 ->
+    | Some Bls ->
         (* BLS checks that signatures are on the curve so we need to generate real
            ones by signing a message. *)
         let open Tezos_crypto.Signature.Bls in
@@ -108,13 +115,13 @@ end) : S = struct
         let seed = Base_samplers.uniform_bytes ~nbytes:32 rng_state in
         let _, _, sk = generate_key ~seed () in
         Tezos_crypto.Signature.of_bls (sign sk msg)
-    | 4 ->
+    | Some Mldsa44 ->
         let open Tezos_crypto.Signature.Mldsa44 in
         let msg = Base_samplers.uniform_bytes ~nbytes:32 rng_state in
         let seed = Base_samplers.uniform_bytes ~nbytes:32 rng_state in
         let _, _, sk = generate_key ~seed () in
         Tezos_crypto.Signature.of_mldsa44 (sign sk msg)
-    | _ ->
+    | None ->
         let open Tezos_crypto.Signature in
         let bytes =
           Base_samplers.uniform_bytes
