@@ -258,6 +258,13 @@ let perform_mir_interpreter_benchmarks snoop proto =
       ( rex "Sapling_verify_update.*",
         fun (_json, parameters) ->
           return (Some interpreter_benchmark_config, parameters) );
+      ( rex "I(Map|Set|Big_map).*",
+        (* Avoid large keys in map/set/big_map benchmarks to reduce
+           the memory footprint of these benchmarks. *)
+        fun (json, parameters) ->
+          let json = Option.value ~default:interpreter_benchmark_config json in
+          let json = json.%{["sampler"; "int_size"; "max"]} <- Ezjsonm.int 16 in
+          return (Some json, parameters) );
       (* This patch must come at the end to make sure each alloc benchmark has only
          1 sample. *)
       ( rex "/alloc",
