@@ -1116,6 +1116,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
         in
         let* setup =
           Tzel_helpers.init_tzel
+            ~cloud
             ~operator_agent
             ~proving_service_agent
             ~wallet_daemon_agent

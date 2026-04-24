@@ -13,27 +13,26 @@
     [docs/shadownet-tezt-cloud-analysis.md] in tzel-infra — §3.1–§3.4 for
     the module shape, §3.2 for the [init_tzel] call sequence.
 
-    This is Phase B scaffolding: types and signatures only. The body of
-    [init_tzel] is a [failwith] stub, to be filled in by Track C.
+    Track C chose the lighter shim over [Agent.docker_run_command] +
+    manual process handle + [/healthz] polling, rather than
+    instantiating one [Daemon.Make] per tzel binary. Rationale: tzel
+    services do not emit the structured ready/level events the
+    [Daemon.Make] functor is designed around; their readiness is probed
+    via HTTP [GET /healthz]. The extra per-binary scaffolding would
+    have doubled the LOC without functional benefit. The abstract
+    [daemon_handle] keeps the option open. *)
 
-    Phase B constrains the stack to the "everything-spawned" shape:
-    the proving-service is always started locally. The opt-out for a
-    shared external proving-service (the Phase C flag
-    [--tzel-no-proving-service]) will extend this module — do not anticipate
-    it here. *)
-
-(** Abstract handle for a running tzel HTTP daemon.
-
-    {b Track-C gotcha}: there is no bare [Daemon.t] in tezt — the
-    [Daemon.Make] functor produces one [t] per binary (see
-    [tezt/lib_tezos/daemon.mli:100] and
-    [tezt/lib_tezos/sc_rollup_node.ml:240] for the pattern). When Track C
-    lands the real init bodies, the three tzel services will each need
-    their own [Daemon.Make] instantiation (or a simpler
-    [Agent.docker_run_command] + process handle shim if no event loop is
-    required). This abstract alias keeps the Phase-B signatures compilable
-    without committing to either choice. *)
+(** Abstract handle for a running tzel HTTP daemon. Holds the spawned
+    process, the endpoint URL, and the agent it runs on. *)
 type daemon_handle
+
+(** [daemon_endpoint h] returns the HTTP base URL (e.g.
+    ["http://host:port"]) of a running tzel daemon. *)
+val daemon_endpoint : daemon_handle -> string
+
+(** [daemon_process h] returns the underlying [Process.t] of the
+    spawned daemon. Useful for log-watch or custom termination. *)
+val daemon_process : daemon_handle -> Process.t
 
 (** Static knobs wired from the scenario CLI / config. *)
 type tzel_configuration = {
@@ -62,11 +61,17 @@ type tzel_setup = {
   wallet_dir : string;
       (** Directory on the wallet-daemon agent that holds [wallet.json],
           [dal-fee-address.json] and [view-material.json]. *)
+  rollup_endpoint : string;  (** RPC URL of the operator-mode rollup-node. *)
+  l1_node_endpoint : string;  (** L1 RPC URL used by the operator/daemon. *)
+  chain_id : string;  (** Chain-id of the L1 at setup time (Temple hint). *)
+  wallet_daemon_agent : Agent.t;
+      (** Agent hosting the wallet-daemon. Needed by the flow driver to
+          run [tzel-wallet receive --json] for the [send] step. *)
+  wallet_file : string;  (** Path to [wallet.json] on the wallet-daemon agent. *)
 }
 
-(** Initialize the full tzel stack for one scenario run.
-
-    Executes the 10-step sequence from §3.2 of the design doc:
+(** Initialize the full tzel stack for one scenario run. Implements
+    the 10-step sequence from §3.2 of the design doc:
     operator-key lifecycle (gen + fund + reveal), wallet bootstrap,
     bridge-ticketer + rollup origination, rollup-node startup, then
     proving-service, operator, wallet profile init, wallet-daemon, plus
@@ -76,6 +81,7 @@ type tzel_setup = {
     opt-out lands in Phase C together with a
     [--tzel-proving-service-url] flag. *)
 val init_tzel :
+  cloud:Cloud.t ->
   operator_agent:Agent.t ->
   proving_service_agent:Agent.t ->
   wallet_daemon_agent:Agent.t ->
@@ -84,3 +90,16 @@ val init_tzel :
   network:Network.t ->
   tzel_configuration ->
   tzel_setup Lwt.t
+
+(** [run_bridge_flow setup ~client] executes the 6-op flow (deposit →
+    shield → send → unshield → withdraw → outbox-execute) against the
+    wallet-daemon. Port of [services/wallet/scripts/e2e-sandbox.sh]
+    ~930–1380. *)
+val run_bridge_flow : tzel_setup -> client:Client.t -> unit Lwt.t
+
+(** [emit_temple_info_block setup ~client] logs the Temple-setup info
+    block modeled on [install-sandbox.sh:156–186]. Surfaces the daemon
+    URL, chain-id, rollup/bridge/operator addresses so a human can
+    paste them into Temple for manual UI testing under
+    [--keep-alive]. *)
+val emit_temple_info_block : tzel_setup -> client:Client.t -> unit Lwt.t
