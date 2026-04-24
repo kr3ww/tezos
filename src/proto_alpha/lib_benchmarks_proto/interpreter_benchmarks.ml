@@ -538,14 +538,16 @@ let make_mir_benchmark :
          so when amplification is requested we pre-build one (stack,
          ctx) pair per iteration.  Only the interpretation loop (and
          the cloning of the stack) is timed. *)
+      let mir_clone_and_interpret mir_ctxt mir_instr mir_stack =
+        let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
+        ignore (Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s)
+      in
       let closure =
         match amplification with
         | None ->
             let mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
             let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
-            fun () ->
-              let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
-              ignore (Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s)
+            fun () -> mir_clone_and_interpret mir_ctxt mir_instr mir_stack
         | Some amplification_factor ->
             assert (amplification_factor > 0) ;
             let mir_stacks_and_ctxs =
@@ -557,8 +559,7 @@ let make_mir_benchmark :
             fun () ->
               for i = 0 to amplification_factor - 1 do
                 let s_master, c = mir_stacks_and_ctxs.(i) in
-                let s = Octez_mir.Mir_gen.mir_stack_clone s_master in
-                ignore (Octez_mir.Mir_gen.mir_interpret_one c mir_instr s)
+                mir_clone_and_interpret c mir_instr s_master
               done
       in
       Generator.Plain {workload; closure}
