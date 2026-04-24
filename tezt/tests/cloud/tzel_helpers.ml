@@ -108,9 +108,24 @@ let spawn_daemon ~cloud:_ ~agent ~name ~bin ~args ~env ~endpoint :
     Format.sprintf "%s %s %s" env_prefix bin (String.concat " " args)
   in
   toplog "[tzel] starting %s: %s" name cmd_line ;
-  (* Use a detached docker_run_command so it runs in the background. *)
+  (* We can't use [detach:true] because its [run_detached] wrapper
+     concatenates the command with spaces and loses the inner quoting
+     of `sh -c CMD_LINE`. Instead, assemble a setsid-wrapped script by
+     hand — the outer [sh -c SCRIPT] receives the script as a single
+     argv element via Process.spawn's array argv, and then the inner
+     [sh -c 'cmd_line'] keeps the env+bin+args glued together. *)
+  let log_file =
+    Filename.concat (Filename.get_temp_dir_name ()) (name ^ ".log")
+  in
+  let script =
+    Format.sprintf
+      "mkdir -p %s; setsid -f sh -c %s > %s 2>&1"
+      (Filename.quote (Filename.dirname log_file))
+      (Filename.quote cmd_line)
+      (Filename.quote log_file)
+  in
   let process =
-    Agent.docker_run_command ~name ~detach:true agent "sh" ["-c"; cmd_line]
+    Agent.docker_run_command ~name agent "sh" ["-c"; script]
   in
   let handle =
     {process; endpoint; _agent = agent; _name = name}
@@ -130,17 +145,24 @@ let spawn_daemon ~cloud:_ ~agent ~name ~bin ~args ~env ~endpoint :
    TEZT_CLOUD_FUNDRAISER). We import + reveal it idempotently, then
    transfer.
 
-   On [Sandbox], the bootstrap accounts are already funded + revealed
-   at protocol activation (see `e2e-sandbox.sh:activate_alpha`). We
-   skip the fundraiser dance entirely and transfer directly from
-   [bootstrap1] to the operator — matches the sandbox harness's own
-   funding step at `e2e-sandbox.sh:614–621`. *)
+   On [Sandbox] under dal.ml, the default [bootstrap1..5] aliases are
+   replaced at protocol activation by [baker-NN] delegates (see
+   `dal.ml:405 baker_accounts` + `dal.ml:737 bootstrap_accounts`).
+   We pick the first funded known alias from the client — which is
+   baker-00 in a default run — and transfer directly from it. *)
+let pick_sandbox_giver_alias ~client ~exclude =
+  let excluded a = List.mem a ("activator" :: exclude) in
+  let* addrs = Client.list_known_addresses client in
+  match List.find_opt (fun (a, _) -> not (excluded a)) addrs with
+  | Some (alias, _) -> Lwt.return alias
+  | None -> Test.fail "[tzel] no known addresses to use as giver on sandbox"
+
 let fund_and_reveal_operator ~client ~fundraiser ~network ~operator_alias
     ~operator_pkh ~amount_tez =
-  let giver_alias =
+  let* giver_alias =
     match network with
-    | `Sandbox -> "bootstrap1"
-    | _ -> "fundraiser"
+    | `Sandbox -> pick_sandbox_giver_alias ~client ~exclude:[operator_alias]
+    | _ -> Lwt.return "fundraiser"
   in
   let* () =
     match network with
@@ -213,6 +235,9 @@ let locate_ticketer_script_host () =
       Option.map
         (fun h -> h // "git/tzel/tezos/tez_bridge_ticketer.tz")
         (Sys.getenv_opt "HOME");
+      (* Staged by scripts/build-tzel-for-cloud.sh into the tezos
+         worktree, readable by a local octez-client in --localhost. *)
+      Some "pre-built/tzel/tez_bridge_ticketer.tz";
     ]
   in
   let found =
@@ -224,32 +249,33 @@ let locate_ticketer_script_host () =
   | Some (Some p) -> Some p
   | _ -> None
 
-(* [locate_ticketer_script ~agent] — try the agent-local path first
-   (works for cloud-image runs), fall back to host paths (works for
-   [--localhost] dev runs without the image). *)
+(* [locate_ticketer_script ~agent] — in --localhost mode octez-client
+   runs on the host, so prefer host paths first. Fall back to the
+   agent-local path (works for remote runs where the client is in
+   the container). *)
 let locate_ticketer_script ~agent : string Lwt.t =
-  let process =
-    Agent.docker_run_command
-      ~name:"ticketer-probe"
-      agent
-      "sh"
-      ["-c"; Format.sprintf "test -f %s" image_ticketer_path]
-  in
-  let* status = Process.wait process in
-  match status with
-  | Unix.WEXITED 0 ->
-      toplog
-        "[tzel] bridge-ticketer script found at image-local %s"
-        image_ticketer_path ;
-      Lwt.return image_ticketer_path
-  | _ -> (
-      match locate_ticketer_script_host () with
-      | Some p ->
-          toplog "[tzel] bridge-ticketer script found at host %s" p ;
-          Lwt.return p
-      | None ->
+  match locate_ticketer_script_host () with
+  | Some p ->
+      toplog "[tzel] bridge-ticketer script found at host %s" p ;
+      Lwt.return p
+  | None -> (
+      let process =
+        Agent.docker_run_command
+          ~name:"ticketer-probe"
+          agent
+          "sh"
+          ["-c"; Format.sprintf "test -f %s" image_ticketer_path]
+      in
+      let* status = Process.wait process in
+      match status with
+      | Unix.WEXITED 0 ->
+          toplog
+            "[tzel] bridge-ticketer script found at image-local %s"
+            image_ticketer_path ;
+          Lwt.return image_ticketer_path
+      | _ ->
           Test.fail
-            "tez_bridge_ticketer.tz not found on agent (%s) nor on host. \
+            "tez_bridge_ticketer.tz not found on host nor on agent (%s). \
              Set TZEL_BRIDGE_TICKETER_TZ or TZEL_INFRA_ROOT, or rebuild the \
              image via scripts/build-tzel-for-cloud.sh."
             image_ticketer_path)
@@ -270,7 +296,9 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
       ~network
       ~operator_alias:operator_key.alias
       ~operator_pkh:operator_key.public_key_hash
-      ~amount_tez:100
+      ~amount_tez:20_000
+      (* 10 000 tez rollup stake + margin for ticketer origination,
+         reveal, and outbox-execute fees. *)
   in
 
   (* 2. Wallet bootstrap on wallet-daemon agent ────────────────────────── *)
@@ -365,29 +393,53 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
   in
 
   (* 4. Originate rollup ──────────────────────────────────────────────── *)
-  let* rollup_address =
-    match cfg.rollup_address with
-    | Some sr1 ->
-        toplog "[tzel] 4. using pre-originated rollup %s" sr1 ;
-        Lwt.return sr1
-    | None ->
-        Test.fail
-          "[tzel] originating a fresh rollup requires the tzel kernel WASM, \
-           which is not staged in tzel.Dockerfile (Track A scope). Provide \
-           --tzel-rollup-address with a pre-existing sr1 or extend Track A \
-           to stage the kernel. See Track C report."
+  let locate_kernel_wasm () =
+    let candidates =
+      [
+        Sys.getenv_opt "TZEL_ROLLUP_KERNEL";
+        Option.map
+          (fun r ->
+            r // "target/wasm32-unknown-unknown/release/tzel_rollup_kernel.wasm")
+          (Sys.getenv_opt "TZEL_ROOT");
+        Option.map
+          (fun h ->
+            h
+            // "git/tzel/target/wasm32-unknown-unknown/release/tzel_rollup_kernel.wasm")
+          (Sys.getenv_opt "HOME");
+      ]
+    in
+    List.find_map
+      (function
+        | Some p when Sys.file_exists p -> Some p
+        | _ -> None)
+      candidates
   in
-
-  (* 5. Start rollup-node ─────────────────────────────────────────────── *)
-  (* Track D: spawn an operator-mode rollup-node co-located with the
-     tzel-operator (they share the operator key). Mirrors
-     e2e-sandbox.sh:start_rollup_node and echo_rollup.ml:151. *)
-  toplog "[tzel] 5. starting rollup-node on operator agent (rollup=%s)"
-    rollup_address ;
+  (* 5a. Provision operator-side client + rollup-node handle first so we
+     know its on-agent data_dir — the preimages must live under
+     [<data_dir>/wasm_2_0_0/<hash>] for the reveal machinery to find
+     them when the node starts. *)
+  toplog "[tzel] 5. creating operator-side client + importing key" ;
+  let* operator_client =
+    Client.Agent.create
+      ~endpoint:(Client.Node node)
+      operator_agent
+  in
+  let* _ =
+    agent_sh
+      operator_agent
+      ~name:"operator-client-mkdir"
+      (Format.sprintf "mkdir -p %s" (Client.base_dir operator_client))
+  in
+  let* () =
+    Client.import_secret_key
+      operator_client
+      operator_key.secret_key
+      ~alias:operator_key.alias
+  in
   let* rollup_node =
     Sc_rollup_node.Agent.create
       ~name:"tzel-rollup-node"
-      ~base_dir:(Client.base_dir client)
+      ~base_dir:(Client.base_dir operator_client)
       ~kind:"wasm_2_0_0"
       ~default_operator:operator_key.alias
       ~operators:[(Sc_rollup_node.Operating, operator_key.alias)]
@@ -397,6 +449,69 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
       Sc_rollup_node.Operator
       node
   in
+
+  (* 4. Originate rollup (after the node is allocated so we can write
+     preimages straight into its data-dir). *)
+  let* rollup_address =
+    match cfg.rollup_address with
+    | Some sr1 ->
+        toplog "[tzel] 4. using pre-originated rollup %s" sr1 ;
+        Lwt.return sr1
+    | None -> (
+        match locate_kernel_wasm () with
+        | None ->
+            Test.fail
+              "[tzel] fresh rollup origination needs the kernel wasm at \
+               $TZEL_ROLLUP_KERNEL / $TZEL_ROOT / $HOME/git/tzel/target/…. \
+               Set one of these env vars, or pass --tzel-rollup-address with \
+               a pre-existing sr1."
+        | Some kernel_wasm ->
+            toplog "[tzel] 4. originating fresh rollup from kernel %s" kernel_wasm ;
+            (* Use a parent dir with a child called wasm_2_0_0 so that
+               `scp -r <parent>/wasm_2_0_0 <remote_data_dir>/` lands the
+               preimages at <remote_data_dir>/wasm_2_0_0/<hash>. *)
+            let local_staging = Temp.dir "tzel-rollup-staging" in
+            let local_preimages_dir =
+              Filename.concat local_staging "wasm_2_0_0"
+            in
+            Sys.mkdir local_preimages_dir 0o755 ;
+            let* {Sc_rollup_helpers.boot_sector; _} =
+              Sc_rollup_helpers.prepare_installer_kernel
+                ~preimages_dir:local_preimages_dir
+                (Uses.make ~tag:"tzel_rollup_kernel" ~path:kernel_wasm ())
+            in
+            let remote_data_dir = Sc_rollup_node.data_dir rollup_node in
+            let* _ =
+              agent_sh
+                operator_agent
+                ~name:"tzel-rollup-data-mkdir"
+                (Format.sprintf "mkdir -p %s" remote_data_dir)
+            in
+            let* () =
+              Agent.scp
+                operator_agent
+                ~is_directory:true
+                ~source:local_preimages_dir
+                ~destination:remote_data_dir
+                `ToRunner
+            in
+            let* sr1 =
+              Client.Sc_rollup.originate
+                ~wait:"1"
+                ~alias:"tzel"
+                ~src:operator_key.alias
+                ~kind:"wasm_2_0_0"
+                ~parameters_ty:"(pair bytes (ticket (pair nat (option bytes))))"
+                ~boot_sector
+                ~burn_cap:(Tez.of_int 999)
+                client
+            in
+            toplog "[tzel] 4. rollup originated at %s" sr1 ;
+            Lwt.return sr1)
+  in
+
+  toplog "[tzel] 5. starting rollup-node on operator agent (rollup=%s)"
+    rollup_address ;
   let* () =
     let extra_args : Sc_rollup_node.argument list =
       let base = [Sc_rollup_node.Acl_allow_all; Sc_rollup_node.No_degraded] in

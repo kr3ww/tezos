@@ -84,6 +84,7 @@ FROM raw AS full
 # project root before `docker build`.
 COPY ./octez-node              /usr/local/bin/octez-node
 COPY ./octez-client            /usr/local/bin/octez-client
+COPY ./octez-baker             /usr/local/bin/octez-baker
 COPY ./octez-smart-rollup-node /usr/local/bin/octez-smart-rollup-node
 COPY ./octez-dal-node          /usr/local/bin/octez-dal-node
 
