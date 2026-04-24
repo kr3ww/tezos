@@ -520,9 +520,21 @@ module Make
         Alpha_context.Sc_rollup.Address.encoding
         string
 
+    (* This sampler does not generate the full grammar of entrypoints
+       which is a bit complex; it only produces lowercase letters and ensures that:
+       - the generated entrypoint is not "default",
+       - the length of the entrypoint is below the 31-char limit.
+    *)
     let entrypoint rng_state =
-      Alpha_context.Entrypoint.of_string_strict_exn
-      @@ Base_samplers.string ~size:{min = 1; max = 31} rng_state
+      let len =
+        Base_samplers.sample_in_interval rng_state ~range:{min = 1; max = 31}
+      in
+      let lower_case_letter rng_state =
+        Char.chr (Char.code 'a' + Random.State.int rng_state 26)
+      in
+      let s = String.init len (fun _ -> lower_case_letter rng_state) in
+      let s = if s = "default" then "a" else s in
+      Alpha_context.Entrypoint.of_string_strict_exn s
 
     let address rng_state =
       if Base_samplers.uniform_bool rng_state then
@@ -581,7 +593,10 @@ module Make
       match arg_ty with
       | Unit_t ->
           let* b = Base_samplers.uniform_bool in
-          if b then
+          (* For MIR we always produce implicit accounts to avoid the
+           need to originate the contracts before sending the input
+           stack to the MIR typechecker. *)
+          if P.parameters.base_parameters.mir || b then
             let* pkh = implicit in
             let destination =
               Alpha_context.Destination.Contract (Implicit pkh)
