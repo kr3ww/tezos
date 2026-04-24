@@ -540,7 +540,13 @@ let make_mir_benchmark :
          the cloning of the stack) is timed. *)
       let mir_clone_and_interpret mir_ctxt mir_instr mir_stack =
         let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
-        ignore (Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s)
+        match Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s with
+        | Ok () -> ()
+        | Error msg ->
+            Stdlib.failwith
+              (Printf.sprintf
+                 "MIR interpreter failed with error message %S"
+                 msg)
       in
       let closure =
         match amplification with
