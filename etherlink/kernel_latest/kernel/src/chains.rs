@@ -1468,7 +1468,7 @@ impl ChainConfigTrait for MichelsonChainConfig {
         // the entire block).
         crate::apply::renumber_nonces(
             &mut block_in_progress.cumulative_tezos_operation_receipts.list,
-        );
+        )?;
         let tezblock = TezBlock::new(
             chain_header.next_protocol,
             TARGET_TEZOS_PROTOCOL,
