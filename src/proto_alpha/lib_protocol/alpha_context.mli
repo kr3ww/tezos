@@ -73,6 +73,7 @@ val pkh_of_implicit_hash_when_pkh_backed : implicit_hash -> public_key_hash
 type authenticator = Authenticator_repr.t =
   | Single_pk of public_key
   | Multiple_pks of (string * public_key) list
+  | Validator_contract of Contract_hash.t
 
 module Internal_for_authenticator : sig
   val find_authenticator :

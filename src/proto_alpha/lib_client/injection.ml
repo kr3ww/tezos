@@ -343,6 +343,15 @@ let wrap_signature ?auth ?key_name signature =
         Option.value key_name ~default:Authenticator.default_key_name
       in
       For_auth (Authenticator.encode_sig_multiple_pks ~key_name signature)
+  | Some (Validator_contract _) ->
+      (* TODO-PA Phase 5: decide the wire format for validator-backed
+         accounts. Two reasonable choices: always For_auth (structured
+         per-view input) or Signature_alone when no key_name is given.
+         For now, fail loudly so users don't silently produce unsigned
+         batches. *)
+      Stdlib.failwith
+        "Phase 1: client-side signing for Validator_contract authenticators is \
+         not wired yet (TODO-PA Phase 5)."
 
 let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
     ?(verbose_signing = false) ?fee_parameter ?branch ?src_sk ?auth ?key_name
@@ -438,7 +447,13 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
                     (Option.value
                        key_name
                        ~default:Authenticator.default_key_name)
-                    alias)
+                    alias
+              | Some (Validator_contract kt1) ->
+                  Format.asprintf
+                    "client alias %S (validator contract %a)"
+                    alias
+                    Contract_hash.pp
+                    kt1)
           in
           return_unit
         in
@@ -1762,6 +1777,17 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
         let pkh = Signature.Public_key.hash pk in
         let* _pkh, pk, sk = Client_keys.get_key cctxt pkh in
         return (pk, sk)
+    | Validator_contract _, _ ->
+        (* TODO-PA Phase 5: look up the signing key by key_name in the
+           client's wallet; the validator contract holds the canonical
+           key list but the client cannot read arbitrary script storage
+           here without more plumbing. *)
+        let*! () =
+          cctxt#error
+            "Source's authenticator is a validator contract; client-side \
+             signing for this case is not wired yet (TODO-PA Phase 5)."
+        in
+        exit 1
   in
   let signature_algo =
     match pk with

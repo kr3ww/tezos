@@ -2819,6 +2819,10 @@ let commands_rw () =
           | Some (Single_pk pk) ->
               Lwt.return [(Authenticator.default_key_name, pk)]
           | Some (Multiple_pks keys) -> Lwt.return keys
+          | Some (Validator_contract _) ->
+              cctxt#error
+                "Cannot add a key: account is controlled by a validator \
+                 contract. Use the validator's %%add_key entrypoint instead."
         in
         let*! () =
           if List.mem_assoc ~equal:String.equal new_key_name current_keys then
@@ -2901,6 +2905,11 @@ let commands_rw () =
               cctxt#error
                 "Can only remove a key from a contract with a multiple-keys \
                  authenticator"
+          | Some (Validator_contract _) ->
+              cctxt#error
+                "Cannot remove a key: account is controlled by a validator \
+                 contract. Use the validator's %%remove_key entrypoint \
+                 instead."
         in
         let*! remaining_keys =
           if List.mem_assoc ~equal:String.equal key_name_to_remove current_keys

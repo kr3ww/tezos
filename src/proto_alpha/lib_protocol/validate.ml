@@ -3287,7 +3287,7 @@ module Manager = struct
           (Implicit_hash.of_pkh source)
           reveal
     | Update_authenticator auth ->
-        let*? () = Authenticator.validate_update_authenticator auth in
+        let* () = Authenticator.validate_update_authenticator vi.ctxt auth in
         return_unit
     | Transaction {parameters; destination; _} ->
         let*? () = check_tz5_account_enabled vi.ctxt destination in

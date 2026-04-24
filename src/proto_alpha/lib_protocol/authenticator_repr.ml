@@ -15,8 +15,14 @@ type keys = (string * Signature.Public_key.t) list
   of the keys are relevant too (sk for signing, pkh for looking the
   key up in the client's wallet). In doc we will probably talk of
   single-key and multiple-key authenticators. *)
-type t = Single_pk of Signature.Public_key.t | Multiple_pks of keys
-(* | Custom of code * storage *)
+type t =
+  | Single_pk of Signature.Public_key.t
+  | Multiple_pks of keys
+  | Validator_contract of Contract_hash.t
+      (** Points the account at an originated validator contract that
+          exposes the %validate_manager view. Signature authorization
+          for manager operations from this account is delegated to that
+          contract; see [session-notes/validator-poc-spec.md]. *)
 
 let pp_keys fmt keys =
   Format.pp_print_string fmt "[ " ;
@@ -33,6 +39,8 @@ let pp fmt = function
       Format.fprintf fmt "{single public key: %a}" Signature.Public_key.pp pk
   | Multiple_pks keys ->
       Format.fprintf fmt "{multiple public keys: %a}" pp_keys keys
+  | Validator_contract kt1 ->
+      Format.fprintf fmt "{validator contract: %a}" Contract_hash.pp kt1
 
 let keys_encoding =
   Data_encoding.(
@@ -57,6 +65,12 @@ let encoding =
         keys_encoding
         (function Multiple_pks keys -> Some keys | _ -> None)
         (fun keys -> Multiple_pks keys);
+      case
+        (Tag 2)
+        ~title:"validator_contract"
+        Contract_hash.encoding
+        (function Validator_contract kt1 -> Some kt1 | _ -> None)
+        (fun kt1 -> Validator_contract kt1);
     ]
 
 let to_bytes t = Data_encoding.Binary.to_bytes_exn encoding t

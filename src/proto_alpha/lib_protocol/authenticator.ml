@@ -223,14 +223,47 @@ let check_key_name_format (_key_name : string) =
   characters, is not too long, etc.*)
   Result.return_unit
 
-let validate_update_authenticator auth =
-  let open Result_syntax in
+(*TODO-PA: move these errors to Validate_errors.Manager and register them*)
+type error += Validator_contract_not_originated of Contract_hash.t
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"authenticator.validator_contract_not_originated"
+    ~title:"Validator contract does not exist"
+    ~description:
+      "The update_authenticator operation references a validator contract that \
+       is not originated on this chain."
+    ~pp:(fun ppf kt1 ->
+      Format.fprintf
+        ppf
+        "Authenticator.Validator_contract_not_originated: %a"
+        Contract_hash.pp
+        kt1)
+    (obj1 (req "contract" Contract_hash.encoding))
+    (function Validator_contract_not_originated kt1 -> Some kt1 | _ -> None)
+    (fun kt1 -> Validator_contract_not_originated kt1)
+
+let validate_update_authenticator ctxt auth =
+  let open Lwt_result_syntax in
   match auth with
   | Single_pk _ -> return_unit
   | Multiple_pks keys ->
-      List.iter_e
-        (fun (key_name, (_pk : public_key)) -> check_key_name_format key_name)
-        keys
+      let*? () =
+        List.iter_e
+          (fun (key_name, (_pk : public_key)) -> check_key_name_format key_name)
+          keys
+      in
+      return_unit
+  | Validator_contract kt1 ->
+      (* Minimal sanity check for Phase 1: the referenced KT1 must exist.
+         Deep checks (that %validate_manager view exists and has the
+         right type) are TODO-PA and will be added with the hook in
+         Phase 2, where view-type machinery is already in scope. *)
+      let*! exists = Contract.exists ctxt (Contract.Originated kt1) in
+      if exists then return_unit
+      else tzfail (Validator_contract_not_originated kt1)
 
 let apply_update_authenticator ~ctxt ~ctxt_before_op address auth =
   let open Lwt_result_syntax in
@@ -321,6 +354,31 @@ let encode_sig_multiple_pks ~key_name si =
     separator
     (Signature.to_b58check si)
 
+(*TODO-PA: move this error to Validate_errors.Manager and register it
+  (it should disappear once Phase 2 routes Validator_contract through
+  the on-chain view hook). *)
+type error += Validator_contract_not_yet_routed of Contract_hash.t
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"authenticator.validator_contract_not_yet_routed"
+    ~title:"Validator contract hook not wired"
+    ~description:
+      "An Update_authenticator referencing a validator contract has been \
+       accepted but the per-operation hook that runs its %validate_manager \
+       view is not wired yet (Phase 2 of the POC)."
+    ~pp:(fun ppf kt1 ->
+      Format.fprintf
+        ppf
+        "Authenticator.Validator_contract_not_yet_routed: %a"
+        Contract_hash.pp
+        kt1)
+    (obj1 (req "contract" Contract_hash.encoding))
+    (function Validator_contract_not_yet_routed kt1 -> Some kt1 | _ -> None)
+    (fun kt1 -> Validator_contract_not_yet_routed kt1)
+
 (* TODO: ensure that global constant gas_limit is not exceeded *)
 let check (type kind) auth (op : kind Kind.manager operation) =
   let open Result_syntax in
@@ -343,5 +401,10 @@ let check (type kind) auth (op : kind Kind.manager operation) =
     | Multiple_pks _, Signature_alone _ ->
         (*TODO-PA: or use "default" key?*)
         tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
+    | Validator_contract kt1, _ ->
+        (* Phase 2 will replace this with a call to Validator_contract.check
+           that invokes the %validate_manager on-chain view and maps
+           failures to normalized Validate_errors.Manager errors. *)
+        tzfail (Validator_contract_not_yet_routed kt1)
   in
   Operation.check_manager_op_signature pk op signature
