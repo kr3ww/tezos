@@ -109,6 +109,8 @@ module type Dal = sig
 
   val etherlink : bool
 
+  val tzel : bool
+
   val etherlink_sequencer : bool
 
   val etherlink_producers : int
@@ -494,6 +496,15 @@ module Dal () : Dal = struct
       ~set_long:"etherlink"
       (* If --tezlink is given, there is no need to also pass --etherlink *)
       (Option.value ~default:tezlink config.etherlink)
+
+  let tzel =
+    Clap.flag
+      ~section
+      ~set_long:"tzel"
+      ~description:
+        "Enable the tzel stack (originate bridge ticketer + rollup, spawn \
+         tzel-operator + tzel-proving-service + tzel-wallet-daemon)."
+      false
 
   let etherlink_sequencer =
     (* We want the sequencer to be active by default if etherlink is activated. *)
