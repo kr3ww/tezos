@@ -1,0 +1,165 @@
+# Reference Michelson validator contract for the validator-contract PoC.
+# See session-notes/validator-poc-spec.md for the specification.
+#
+# Storage:
+#   (pair owner keys)
+# where:
+#   owner : address   — the tz1 that controls this validator (the only
+#                       SENDER accepted by the admin entrypoints).
+#   keys  : list (pair string key) — authorized (name, pk) entries;
+#                                    single-pk accounts use a one-element
+#                                    list with the reserved name "default".
+#
+# Parameter (user-invoked manager-op entrypoints):
+#   %set_keys   list (pair string key)
+#   %add_key    pair string key
+#   %remove_key string
+#
+# View (protocol-invoked during manager-op validation):
+#   %validate_manager
+#     pair bytes (or signature (pair string signature))
+#     unit
+#
+# Bounds (enforced by the admin entrypoints):
+#   MAX_KEYS = 10  (name length is not enforced on-chain in this PoC;
+#                   the client caps it at MAX_KEY_NAME_BYTES = 31.)
+
+parameter
+  (or (list %set_keys (pair string key))
+      (or (pair %add_key string key)
+          (string %remove_key))) ;
+
+storage
+  (pair (address %owner)
+        (list %keys (pair string key))) ;
+
+view "validate_manager"
+     (pair bytes (or signature (pair string signature)))
+     unit
+     { # Stack: (pair input storage)
+       # input   = pair unsigned_bytes sig_case
+       # storage = pair owner keys
+       UNPAIR ;                         # input ; storage
+       DIP { CDR } ;                    # input ; keys
+       UNPAIR ;                         # bytes ; sig_case ; keys
+       SWAP ;                           # sig_case ; bytes ; keys
+       # Destructure sig_case into (name, sig):
+       #   Left  sig       -> ("default", sig)
+       #   Right (n, sig)  -> (n,         sig)
+       IF_LEFT
+         { PUSH string "default" ;
+           PAIR }
+         { } ;                          # (name, sig) ; bytes ; keys
+       UNPAIR ;                         # name ; sig ; bytes ; keys
+       # Look up pk by name. Accumulator is (option key); the target name
+       # stays at depth 3 during the iter so we compare via DUP 4.
+       NONE key ;                       # None ; name ; sig ; bytes ; keys
+       DIG 4 ;                          # keys ; None ; name ; sig ; bytes
+       ITER
+         { # (n, pk) ; acc ; name ; sig ; bytes
+           DUP ;
+           CAR ;                        # n ; (n, pk) ; acc ; name ; sig ; bytes
+           DUP 4 ;                      # target ; n ; (n, pk) ; acc ; name ; sig ; bytes
+           COMPARE ; EQ ;
+           IF
+             { CDR ;                    # pk ; acc ; name ; sig ; bytes
+               SOME ;
+               DIP { DROP } }           # Some pk ; name ; sig ; bytes
+             { DROP }                   # (n, pk) dropped; acc unchanged
+         } ;
+       IF_NONE
+         { PUSH string "validator: unknown_key_name" ; FAILWITH }
+         { } ;                          # pk ; name ; sig ; bytes
+       DIP { DROP } ;                   # pk ; sig ; bytes
+       CHECK_SIGNATURE ;
+       IF { UNIT }
+          { PUSH string "validator: bad_signature" ; FAILWITH } ;
+     } ;
+
+# Helper macro for admin entrypoints: assert SENDER = storage.owner.
+# Before: [ storage ; …rest ]
+# After:  [ storage ; …rest ]   (storage untouched; fails if caller is not owner)
+#
+# Michelson has no macros here, so the pattern is inlined in each branch.
+
+code
+  { UNPAIR ;                            # param ; storage
+    IF_LEFT
+      { # %set_keys : list (pair string key)
+        # Stack: new_keys ; storage
+        # -- owner check --
+        SENDER ;                        # sender ; new_keys ; storage
+        DIP 2 { DUP ; CAR } ;           # sender ; new_keys ; owner ; storage
+        DIG 2 ;                         # owner ; sender ; new_keys ; storage
+        COMPARE ; EQ ;
+        IF { } { PUSH string "validator: not_owner" ; FAILWITH } ;
+        # Stack: new_keys ; storage
+        # -- non-empty --
+        DUP ; SIZE ;                    # size ; new_keys ; storage
+        PUSH nat 0 ; SWAP ; COMPARE ; GT ;
+        IF { } { PUSH string "validator: empty_key_list" ; FAILWITH } ;
+        # -- length ≤ MAX_KEYS = 10 --
+        DUP ; SIZE ;                    # size ; new_keys ; storage
+        PUSH nat 10 ; SWAP ; COMPARE ; LE ;
+        IF { } { PUSH string "validator: too_many_keys" ; FAILWITH } ;
+        # Replace keys in storage.
+        SWAP ;                          # storage ; new_keys
+        CAR ;                           # owner ; new_keys
+        PAIR ;                          # (owner, new_keys)
+        NIL operation ; PAIR }
+      { IF_LEFT
+          { # %add_key : pair string key
+            # Stack: (name, pk) ; storage
+            # -- owner check --
+            SENDER ;                        # sender ; entry ; storage
+            DIP 2 { DUP ; CAR } ;           # sender ; entry ; owner ; storage
+            DIG 2 ;                         # owner ; sender ; entry ; storage
+            COMPARE ; EQ ;
+            IF { } { PUSH string "validator: not_owner" ; FAILWITH } ;
+            # Stack: entry ; storage
+            # -- length < MAX_KEYS --
+            DIP { DUP ; CDR ; SIZE ;
+                  PUSH nat 10 ; SWAP ; COMPARE ; LT ;
+                  IF { } { PUSH string "validator: too_many_keys" ; FAILWITH } } ;
+            # Stack: entry ; storage
+            # Prepend entry to keys.
+            DIP { DUP } ;                   # entry ; storage ; storage
+            DIP { CDR } ;                   # entry ; keys ; storage
+            CONS ;                          # new_keys ; storage
+            SWAP ; CAR ;                    # owner ; new_keys
+            PAIR ;                          # (owner, new_keys)
+            NIL operation ; PAIR }
+          { # %remove_key : string
+            # Stack: target ; storage
+            # -- owner check --
+            SENDER ;                        # sender ; target ; storage
+            DIP 2 { DUP ; CAR } ;           # sender ; target ; owner ; storage
+            DIG 2 ;                         # owner ; sender ; target ; storage
+            COMPARE ; EQ ;
+            IF { } { PUSH string "validator: not_owner" ; FAILWITH } ;
+            # Stack: target ; storage
+            # Filter keys: keep every (n, pk) where n != target.
+            DIP { DUP ; CDR } ;             # target ; keys ; storage
+            NIL (pair string key) ;         # acc ; target ; keys ; storage
+            DIG 2 ;                         # keys ; acc ; target ; storage
+            ITER
+              { # (n, pk) ; acc ; target ; storage
+                DUP ;
+                CAR ;                       # n ; (n, pk) ; acc ; target ; storage
+                DUP 4 ;                     # target' ; n ; (n, pk) ; acc ; target ; storage
+                COMPARE ; EQ ;
+                IF { DROP }                 # drop (n, pk); acc unchanged
+                   { CONS }                 # prepend (n, pk) to acc
+              } ;
+            # Stack: new_keys ; target ; storage
+            DUP ; SIZE ;
+            PUSH nat 0 ; SWAP ; COMPARE ; GT ;
+            IF { } { PUSH string "validator: last_key" ; FAILWITH } ;
+            # Stack: new_keys ; target ; storage
+            DIP { DROP } ;                  # new_keys ; storage
+            SWAP ;                          # storage ; new_keys
+            CAR ;                           # owner ; new_keys
+            PAIR ;                          # (owner, new_keys)
+            NIL operation ; PAIR }
+      }
+  } ;

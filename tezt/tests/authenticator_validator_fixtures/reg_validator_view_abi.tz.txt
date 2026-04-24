@@ -1,4 +1,15 @@
-; Placeholder. Pin the Michelson type of the %validate_manager view here
-; once the ABI is frozen (see test-plan §4.1 test_view_signature_abi and
-; §13). The test reads this file and asserts the Alpha typechecker parses
-; it as a valid view signature matching the reference validator contract.
+; ABI pin for the %validate_manager on-chain view exposed by the reference
+; validator contract (src/proto_alpha/lib_protocol/contracts/validator.tz).
+;
+; Format: three required lines in the order below. The matching Tezt test
+; parses this file, builds the corresponding Michelson declaration, and
+; asserts that it typechecks under the Alpha typechecker and matches the
+; view signature of the reference contract on disk.
+;
+; Changing any line below is an ABI break; it must be accompanied by a
+; matching update to the protocol hook's parameter encoding (see
+; session-notes/validator-poc-spec.md §4).
+
+name:   validate_manager
+input:  (pair bytes (or signature (pair string signature)))
+output: unit
