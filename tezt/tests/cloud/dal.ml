@@ -58,6 +58,7 @@ type configuration = {
   attestation_lags : int list option;
   traps_fraction : Q.t option;
   stresstest : Stresstest.t option;
+  tzel : Tzel_helpers.tzel_configuration option;
 }
 
 type bootstrap = {
@@ -84,6 +85,7 @@ type t = {
   observers : Dal_node_helpers.observer list;
   archivers : Dal_node_helpers.archiver list;
   etherlink : Etherlink_helpers.etherlink option;
+  tzel : Tzel_helpers.tzel_setup option;
   stresstesters : Stresstest.stresstester list;
   echo_rollups : Echo_rollup.operator list;
   time_between_blocks : int;
@@ -1099,6 +1101,31 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       etherlink_batching_operator_keys
       etherlink_configuration
   in
+  let* tzel =
+    match configuration.tzel with
+    | None -> Lwt.return_none
+    | Some cfg ->
+        let* operator_agent =
+          next_agent ~name:(Agent_kind.name_of Tzel_operator)
+        in
+        let* proving_service_agent =
+          next_agent ~name:(Agent_kind.name_of Tzel_proving_service)
+        in
+        let* wallet_daemon_agent =
+          next_agent ~name:(Agent_kind.name_of Tzel_wallet_daemon)
+        in
+        let* setup =
+          Tzel_helpers.init_tzel
+            ~operator_agent
+            ~proving_service_agent
+            ~wallet_daemon_agent
+            ~client:bootstrap.client
+            ~fundraiser:configuration.fundraiser
+            ~network:configuration.network
+            cfg
+        in
+        Lwt.return_some setup
+  in
   let* stresstesters =
     Stresstest.init_stresstesters
       ?seed:
@@ -1179,6 +1206,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       archivers;
       echo_rollups;
       etherlink;
+      tzel;
       stresstesters;
       time_between_blocks;
       parameters;
@@ -1478,6 +1506,19 @@ let register (module Cli : Scenarios_cli.Dal) =
             }
       else None
     in
+    let tzel =
+      if tzel then
+        Some
+          Tzel_helpers.
+            {
+              bridge_ticketer = None;
+              rollup_address = None;
+              dal_fee = 1;
+              operator_bearer_token = None;
+              source_alias = "operator";
+            }
+      else None
+    in
     let external_rpc = Cli.node_external_rpc_server in
     let network_health_monitoring = Cli.enable_network_health_monitoring in
     let daily_logs_destination =
@@ -1527,6 +1568,7 @@ let register (module Cli : Scenarios_cli.Dal) =
         traps_fraction;
         publish_slots_regularly;
         stresstest;
+        tzel;
       }
     in
     (t, etherlink)
@@ -1580,6 +1622,9 @@ let register (module Cli : Scenarios_cli.Dal) =
                              (fun slot_index ->
                                Echo_rollup_dal_observer {operator; slot_index})
                              configuration.dal_node_producers))
+            else []);
+           (if configuration.tzel <> None then
+              [Tzel_operator; Tzel_proving_service; Tzel_wallet_daemon]
             else []);
            (match configuration.stresstest with
            | None -> []
