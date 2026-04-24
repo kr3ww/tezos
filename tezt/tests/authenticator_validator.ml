@@ -365,6 +365,545 @@ let test_set_empty_keys_rejected =
       ~error_msg:"Expected empty-list rejection, got %L") ;
   unit
 
+(* ======================================================================= *)
+(* Tier B — reference validator contract (validator.tz)                    *)
+(* ======================================================================= *)
+(* The tests below exercise the reference Michelson validator contract on *)
+(* its own: typecheck, view behaviour for accept/reject cases, admin      *)
+(* entrypoint authorization, and a regression pin on the view ABI. They   *)
+(* do not yet require the protocol hook that invokes the view at manager- *)
+(* op validation time — that is Tier D/E. See test plan §4.                *)
+(* ------------------------------------------------------------------------ *)
+
+let validator_tz_path protocol =
+  Format.asprintf
+    "./src/%s/lib_protocol/contracts/validator.tz"
+    (Protocol.directory protocol)
+
+let abi_pin_path =
+  "./tezt/tests/authenticator_validator_fixtures/reg_validator_view_abi.tz.txt"
+
+(** Render the initial [(owner, keys)] storage as Michelson concrete syntax. *)
+let render_init_storage ~owner_pkh keys =
+  let keys_lit =
+    match keys with
+    | [] -> "{}"
+    | _ ->
+        keys
+        |> List.map (fun (n, pk) -> Format.asprintf {|Pair "%s" "%s"|} n pk)
+        |> String.concat " ; " |> Format.asprintf "{ %s }"
+  in
+  Format.asprintf {|Pair "%s" %s|} owner_pkh keys_lit
+
+(** Render a [list (pair string key)] literal for %set_keys arguments. *)
+let render_key_list keys =
+  match keys with
+  | [] -> "{}"
+  | _ ->
+      keys
+      |> List.map (fun (n, pk) -> Format.asprintf {|Pair "%s" "%s"|} n pk)
+      |> String.concat " ; " |> Format.asprintf "{ %s }"
+
+(** Originate the reference validator.tz with [keys] as initial list and
+    [owner_alias] (whose public-key hash goes into storage.owner). Returns
+    the KT1 address. *)
+let originate_validator ~protocol ~owner ~keys client =
+  let owner_alias = owner.Account.alias in
+  let owner_pkh = owner.Account.public_key_hash in
+  let* kt1 =
+    Client.originate_contract
+      ~alias:("validator_" ^ owner_alias)
+      ~amount:Tez.zero
+      ~src:owner_alias
+      ~prg:(validator_tz_path protocol)
+      ~init:(render_init_storage ~owner_pkh keys)
+      ~burn_cap:(Tez.of_int 5)
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  return kt1
+
+(** [Alone s] → [Left "s"] ; [Named (n, s)] → [Right (Pair "n" "s")]. *)
+type sig_case = Alone of string | Named of string * string
+
+let render_view_input ~bytes_hex = function
+  | Alone s -> Format.asprintf {|Pair %s (Left "%s")|} bytes_hex s
+  | Named (n, s) ->
+      Format.asprintf {|Pair %s (Right (Pair "%s" "%s"))|} bytes_hex n s
+
+(** Read an entire file into a string. *)
+let read_file path =
+  let ic = open_in path in
+  let n = in_channel_length ic in
+  let buf = Bytes.create n in
+  really_input ic buf 0 n ;
+  close_in ic ;
+  Bytes.unsafe_to_string buf
+
+(** [contains_substring hay needle] — robust substring test used for
+    storage snapshot and ABI assertions. *)
+let contains_substring hay needle =
+  let nlen = String.length needle and hlen = String.length hay in
+  if nlen = 0 then true
+  else if nlen > hlen then false
+  else
+    let rec loop i =
+      if i + nlen > hlen then false
+      else if String.sub hay i nlen = needle then true
+      else loop (i + 1)
+    in
+    loop 0
+
+(* ------------------------------------------------------------------------ *)
+(* §4.2 test_ref_contract_typechecks                                         *)
+(* ------------------------------------------------------------------------ *)
+
+let test_ref_contract_typechecks =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: validator.tz typechecks"
+    ~tags:(tags ["contract"; "typecheck"])
+    ~uses_node:false
+  @@ fun protocol ->
+  let* client = Client.init_mockup ~protocol () in
+  Client.typecheck_script ~scripts:[validator_tz_path protocol] client
+
+(* ------------------------------------------------------------------------ *)
+(* §4.1 test_view_signature_abi — regression against the golden fixture     *)
+(* ------------------------------------------------------------------------ *)
+
+let test_view_signature_abi_pin =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: view ABI matches golden fixture"
+    ~tags:(tags ["contract"; "abi"; "regression"])
+    ~uses_node:false
+  @@ fun _protocol ->
+  let pin = read_file abi_pin_path in
+  let contract = read_file (validator_tz_path Protocol.Alpha) in
+  (* The pin records the view name and the input/output types on separate
+     lines. Each of them must appear verbatim in the contract's view
+     declaration; drift in either direction is an ABI break. *)
+  let expect_in_contract needle =
+    Check.is_true
+      (contains_substring contract needle)
+      ~__LOC__
+      ~error_msg:
+        (Format.asprintf
+           "Contract at %s missing ABI-pinned fragment %S"
+           (validator_tz_path Protocol.Alpha)
+           needle)
+  in
+  let lines = String.split_on_char '\n' pin in
+  let find_field label =
+    List.find_map
+      (fun l ->
+        let l = String.trim l in
+        let prefix = label ^ ":" in
+        if
+          String.length l > String.length prefix
+          && String.sub l 0 (String.length prefix) = prefix
+        then
+          Some
+            (String.trim
+               (String.sub
+                  l
+                  (String.length prefix)
+                  (String.length l - String.length prefix)))
+        else None)
+      lines
+  in
+  (match find_field "name" with
+  | Some n -> expect_in_contract (Format.asprintf "view \"%s\"" n)
+  | None -> Test.fail "ABI pin is missing 'name:' line") ;
+  (match find_field "input" with
+  | Some t -> expect_in_contract t
+  | None -> Test.fail "ABI pin is missing 'input:' line") ;
+  (match find_field "output" with
+  | Some t -> expect_in_contract t
+  | None -> Test.fail "ABI pin is missing 'output:' line") ;
+  unit
+
+(* ------------------------------------------------------------------------ *)
+(* §4.2 validate_manager: single-key accept and reject                       *)
+(* ------------------------------------------------------------------------ *)
+
+let bytes_to_sign = "0x01"
+
+let test_ref_contract_single_pk_accept =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_validator: view accepts Signature_alone with default pk"
+    ~tags:(tags ["contract"; "view"; "single_key"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let signer = Constant.bootstrap2 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", signer.public_key)]
+      client
+  in
+  let* signature =
+    Client.sign_bytes ~signer:signer.alias ~data:bytes_to_sign client
+  in
+  let input = render_view_input ~bytes_hex:bytes_to_sign (Alone signature) in
+  let* view_output =
+    Client.run_view ~view:"validate_manager" ~contract:kt1 ~input client
+  in
+  Check.(
+    (String.trim view_output = "Unit")
+      string
+      ~__LOC__
+      ~error_msg:"Expected view to return Unit on accept, got %L") ;
+  unit
+
+let test_ref_contract_single_pk_reject_wrong_sig =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_validator: view rejects Signature_alone with wrong sig"
+    ~tags:(tags ["contract"; "view"; "single_key"; "negative"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let expected = Constant.bootstrap2 in
+  let wrong_signer = Constant.bootstrap3 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", expected.public_key)]
+      client
+  in
+  let* wrong_sig =
+    Client.sign_bytes ~signer:wrong_signer.alias ~data:bytes_to_sign client
+  in
+  let input = render_view_input ~bytes_hex:bytes_to_sign (Alone wrong_sig) in
+  let process =
+    Client.spawn_run_view ~view:"validate_manager" ~contract:kt1 ~input client
+  in
+  let* _ = Process.check_error ~msg:(rex "validator: bad_signature") process in
+  unit
+
+(* ------------------------------------------------------------------------ *)
+(* §4.2 validate_manager: multi-key by name, and unknown name                *)
+(* ------------------------------------------------------------------------ *)
+
+let test_ref_contract_multi_pk_by_name_accept =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: view accepts For_auth (name, sig) by name"
+    ~tags:(tags ["contract"; "view"; "multi_key"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let k2 = Constant.bootstrap2 and k3 = Constant.bootstrap3 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:
+        [
+          ("default", owner.public_key);
+          ("k2", k2.public_key);
+          ("k3", k3.public_key);
+        ]
+      client
+  in
+  let* sig_k3 = Client.sign_bytes ~signer:k3.alias ~data:bytes_to_sign client in
+  let input =
+    render_view_input ~bytes_hex:bytes_to_sign (Named ("k3", sig_k3))
+  in
+  let* view_output =
+    Client.run_view ~view:"validate_manager" ~contract:kt1 ~input client
+  in
+  Check.(
+    (String.trim view_output = "Unit")
+      string
+      ~__LOC__
+      ~error_msg:"Expected view to return Unit for Named k3, got %L") ;
+  unit
+
+let test_ref_contract_multi_pk_unknown_name_reject =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: view rejects For_auth with unknown name"
+    ~tags:(tags ["contract"; "view"; "multi_key"; "negative"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let signer = Constant.bootstrap2 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", owner.public_key); ("k2", signer.public_key)]
+      client
+  in
+  let* sig_ =
+    Client.sign_bytes ~signer:signer.alias ~data:bytes_to_sign client
+  in
+  let input =
+    render_view_input ~bytes_hex:bytes_to_sign (Named ("does_not_exist", sig_))
+  in
+  let process =
+    Client.spawn_run_view ~view:"validate_manager" ~contract:kt1 ~input client
+  in
+  let* _ =
+    Process.check_error ~msg:(rex "validator: unknown_key_name") process
+  in
+  unit
+
+(* ------------------------------------------------------------------------ *)
+(* §4.3 admin entrypoints: %set_keys                                         *)
+(* ------------------------------------------------------------------------ *)
+
+let test_set_keys_replaces_full_list =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: %set_keys replaces the full list"
+    ~tags:(tags ["contract"; "admin"; "set_keys"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", Constant.bootstrap2.public_key)]
+      client
+  in
+  let new_keys =
+    [
+      ("a", Constant.bootstrap3.public_key);
+      ("b", Constant.bootstrap4.public_key);
+    ]
+  in
+  Log.info "Owner %s calls %%set_keys with a fresh 2-entry list" owner.alias ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:owner.alias
+      ~receiver:kt1
+      ~entrypoint:"set_keys"
+      ~arg:(render_key_list new_keys)
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* storage = Client.contract_storage kt1 client in
+  Check.is_true
+    (contains_substring storage "\"a\""
+    && contains_substring storage "\"b\""
+    && not (contains_substring storage "\"default\""))
+    ~__LOC__
+    ~error_msg:"Expected storage to list keys a,b and drop 'default'; got: %L" ;
+  unit
+
+let test_set_keys_requires_owner =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: %set_keys rejects non-owner"
+    ~tags:(tags ["contract"; "admin"; "set_keys"; "negative"; "auth"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", owner.public_key)]
+      client
+  in
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.zero
+      ~giver:Constant.bootstrap2.alias (* NOT the owner *)
+      ~receiver:kt1
+      ~entrypoint:"set_keys"
+      ~arg:(render_key_list [("a", Constant.bootstrap3.public_key)])
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* _ = Process.check_error ~msg:(rex "validator: not_owner") process in
+  unit
+
+let test_set_keys_rejects_empty_list =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: %set_keys with [] rejected"
+    ~tags:(tags ["contract"; "admin"; "set_keys"; "negative"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", owner.public_key)]
+      client
+  in
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.zero
+      ~giver:owner.alias
+      ~receiver:kt1
+      ~entrypoint:"set_keys"
+      ~arg:(render_key_list [])
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* _ = Process.check_error ~msg:(rex "validator: empty_key_list") process in
+  unit
+
+let test_set_keys_rejects_too_many_keys =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: %set_keys caps list at MAX_KEYS=10"
+    ~tags:(tags ["contract"; "admin"; "set_keys"; "negative"; "limits"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", owner.public_key)]
+      client
+  in
+  (* 11 entries, all reusing bootstrap2's pk (pk identity is irrelevant
+     for the length check). *)
+  let eleven =
+    List.init 11 (fun i ->
+        (Format.asprintf "k%d" i, Constant.bootstrap2.public_key))
+  in
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.zero
+      ~giver:owner.alias
+      ~receiver:kt1
+      ~entrypoint:"set_keys"
+      ~arg:(render_key_list eleven)
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* _ = Process.check_error ~msg:(rex "validator: too_many_keys") process in
+  unit
+
+(* ------------------------------------------------------------------------ *)
+(* §4.3 admin entrypoints: %remove_key                                       *)
+(* ------------------------------------------------------------------------ *)
+
+let test_remove_key_last_key_rejected =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_validator: %remove_key on a 1-key list rejected"
+    ~tags:(tags ["contract"; "admin"; "remove_key"; "negative"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", owner.public_key)]
+      client
+  in
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.zero
+      ~giver:owner.alias
+      ~receiver:kt1
+      ~entrypoint:"remove_key"
+      ~arg:{|"default"|}
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* _ = Process.check_error ~msg:(rex "validator: last_key") process in
+  unit
+
+(* ------------------------------------------------------------------------ *)
+(* §4.3 admin entrypoints: %add_key — current policy on duplicate names     *)
+(* ------------------------------------------------------------------------ *)
+
+(* Pins the current PoC-v1 behaviour of %add_key when the new entry's name
+   is already present: the contract does NOT reject it, and [validate_manager]
+   resolves the name to the ORIGINAL (older) public key — the newly added
+   entry is shadowed.
+
+   Rationale: lookup iterates the storage list head-to-tail and lets later
+   matches overwrite earlier ones (see the [ITER] loop in validator.tz);
+   because %add_key prepends via [CONS], the existing entry appears later
+   in the list and wins.
+
+   This test pins the observed behaviour so a future change (either "reject
+   duplicates" or "last-write-wins") is caught. It resolves the placeholder
+   left in test plan §4.3 [test_add_key_duplicate_name_rejected]. *)
+let test_add_key_duplicate_name_current_policy =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_validator: %add_key duplicate name — original key wins"
+    ~tags:(tags ["contract"; "admin"; "add_key"; "policy_pin"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let original = Constant.bootstrap2 in
+  let shadowed = Constant.bootstrap3 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", original.public_key)]
+      client
+  in
+  Log.info "%%add_key (\"default\", <bootstrap3 pk>) (duplicate name)" ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.zero
+      ~giver:owner.alias
+      ~receiver:kt1
+      ~entrypoint:"add_key"
+      ~arg:(Format.asprintf {|Pair "default" "%s"|} shadowed.public_key)
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Signature by the ORIGINAL key must still verify" ;
+  let* sig_original =
+    Client.sign_bytes ~signer:original.alias ~data:bytes_to_sign client
+  in
+  let* view_output =
+    Client.run_view
+      ~view:"validate_manager"
+      ~contract:kt1
+      ~input:(render_view_input ~bytes_hex:bytes_to_sign (Alone sig_original))
+      client
+  in
+  Check.(
+    (String.trim view_output = "Unit")
+      string
+      ~__LOC__
+      ~error_msg:
+        "Original key expected to still verify after duplicate add_key, got %L") ;
+  Log.info "Signature by the SHADOWED key must NOT verify" ;
+  let* sig_shadowed =
+    Client.sign_bytes ~signer:shadowed.alias ~data:bytes_to_sign client
+  in
+  let process =
+    Client.spawn_run_view
+      ~view:"validate_manager"
+      ~contract:kt1
+      ~input:(render_view_input ~bytes_hex:bytes_to_sign (Alone sig_shadowed))
+      client
+  in
+  let* _ = Process.check_error ~msg:(rex "validator: bad_signature") process in
+  unit
+
 (* ------------------------------------------------------------------------ *)
 (* Registration                                                              *)
 (* ------------------------------------------------------------------------ *)
@@ -373,10 +912,24 @@ let register ~protocols =
   let protocols = List.filter (fun p -> p = Protocol.Alpha) protocols in
   if protocols = [] then ()
   else (
+    (* Tier A — scenarios against the built-in authenticator path. *)
     test_reveal_and_single_key_transfer protocols ;
     test_multi_key_set_spend_each protocols ;
     test_transfer_unknown_key_name_rejected protocols ;
     test_counter_replay_rejected protocols ;
     test_counter_gap_rejected protocols ;
     test_self_transfer_with_named_key protocols ;
-    test_set_empty_keys_rejected protocols)
+    test_set_empty_keys_rejected protocols ;
+    (* Tier B — reference validator contract standalone. *)
+    test_ref_contract_typechecks protocols ;
+    test_view_signature_abi_pin protocols ;
+    test_ref_contract_single_pk_accept protocols ;
+    test_ref_contract_single_pk_reject_wrong_sig protocols ;
+    test_ref_contract_multi_pk_by_name_accept protocols ;
+    test_ref_contract_multi_pk_unknown_name_reject protocols ;
+    test_set_keys_replaces_full_list protocols ;
+    test_set_keys_requires_owner protocols ;
+    test_set_keys_rejects_empty_list protocols ;
+    test_set_keys_rejects_too_many_keys protocols ;
+    test_remove_key_last_key_rejected protocols ;
+    test_add_key_duplicate_name_current_policy protocols)
