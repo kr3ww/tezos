@@ -92,6 +92,8 @@ tezt/lib_cloud/dockerfiles/*.Dockerfile.dockerignore
 !tezt/lib_cloud/dockerfiles/octez.Dockerfile.dockerignore
 !tezt/lib_cloud/dockerfiles/etherlink.Dockerfile
 !tezt/lib_cloud/dockerfiles/etherlink.Dockerfile.dockerignore
+!tezt/lib_cloud/dockerfiles/tzel.Dockerfile
+!tezt/lib_cloud/dockerfiles/tzel.Dockerfile.dockerignore
 .merlin
 
 *~
