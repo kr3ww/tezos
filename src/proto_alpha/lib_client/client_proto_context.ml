@@ -271,7 +271,7 @@ let build_reveal_operation cctxt ?fee ?gas_limit ?storage_limit ~src_sk
         return_some proof
     | _ -> return_none
   in
-  let operation = Reveal {public_key; proof} in
+  let operation = Reveal (Old_reveal {public_key; proof}) in
   Injection.prepare_manager_operation
     ~fee:(Limit.of_option fee)
     ~gas_limit:(Limit.of_option gas_limit)
