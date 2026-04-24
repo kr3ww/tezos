@@ -192,7 +192,13 @@ let perform_benchmarks (patches : patch_rule list) snoop benchmarks =
   @@
   match !exceptions with
   | [] -> ()
-  | l -> Format.eprintf "%a" (Format.pp_print_list Format.pp_print_string) l
+  | l ->
+      Format.eprintf
+        "%a"
+        (Format.pp_print_list
+           ~pp_sep:(fun fmt () -> Format.fprintf fmt "@ ")
+           Format.pp_print_string)
+        l
 
 let perform_interpreter_benchmarks snoop proto =
   (* Patches are applied from top to bottom *)
