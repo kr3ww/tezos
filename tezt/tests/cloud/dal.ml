@@ -1118,8 +1118,11 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           match bootstrap.node with
           | None ->
               Test.fail
-                "[tzel] --tzel requires a local bootstrap L1 node (Track C \
-                 pre-req). Run without --no-bootstrap."
+                "[tzel] --tzel requires a local bootstrap L1 node. On public \
+                 networks (e.g. shadownet) the default is --no-bootstrap; \
+                 pass --bootstrap and a --snapshot (e.g. file:/path or a \
+                 teztnets URL) so the orchestrator syncs an L1 node we can \
+                 drive."
           | Some bootstrap_node ->
               Tzel_helpers.init_tzel
                 ~cloud
