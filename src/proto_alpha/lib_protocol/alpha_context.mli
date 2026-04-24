@@ -68,7 +68,6 @@ type signature = Signature.t
 
 type implicit_hash = Implicit_hash.t
 
-
 val pkh_of_implicit_hash_when_pkh_backed : implicit_hash -> public_key_hash
 
 type authenticator = Authenticator_repr.t =
