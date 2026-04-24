@@ -593,7 +593,10 @@ module Make
       match arg_ty with
       | Unit_t ->
           let* b = Base_samplers.uniform_bool in
-          if b then
+          (* For MIR we always produce implicit accounts to avoid the
+           need to originate the contracts before sending the input
+           stack to the MIR typechecker. *)
+          if P.parameters.base_parameters.mir || b then
             let* pkh = implicit in
             let destination =
               Alpha_context.Destination.Contract (Implicit pkh)
