@@ -123,36 +123,56 @@ let spawn_daemon ~cloud:_ ~agent ~name ~bin ~args ~env ~endpoint :
   Cloud.service_register ~name ~executable:bin ~on_shutdown:[on_shutdown] agent ;
   Lwt.return handle
 
-(* Fund [dest] by [amount] tez from [fundraiser], then reveal the key. *)
-let fund_and_reveal_operator ~client ~fundraiser ~operator_alias ~operator_pkh
-    ~amount_tez =
-  (* Port of dal_node_helpers.ml:47 fund_producers_accounts (single
-     account specialized). *)
-  let* () =
-    match fundraiser with
-    | None ->
-        Test.fail
-          "No fundraiser key was specified. Use --fundraiser or \
-           TEZT_CLOUD_FUNDRAISER."
-    | Some fundraiser_sk ->
-        let* () =
-          Client.import_secret_key
-            client
-            (Unencrypted fundraiser_sk)
-            ~alias:"fundraiser"
-        in
-        (* Reveal fundraiser idempotently — it may already be revealed
-           on shadownet / re-runs. *)
-        let*? process = Client.reveal ~src:"fundraiser" client in
-        let* _ = Process.wait process in
-        Lwt.return_unit
+(* Fund [operator] by [amount_tez] tez.
+
+   On a public network, the source of funds is the [fundraiser]
+   secret key (required — comes from --fundraiser or
+   TEZT_CLOUD_FUNDRAISER). We import + reveal it idempotently, then
+   transfer.
+
+   On [Sandbox], the bootstrap accounts are already funded + revealed
+   at protocol activation (see `e2e-sandbox.sh:activate_alpha`). We
+   skip the fundraiser dance entirely and transfer directly from
+   [bootstrap1] to the operator — matches the sandbox harness's own
+   funding step at `e2e-sandbox.sh:614–621`. *)
+let fund_and_reveal_operator ~client ~fundraiser ~network ~operator_alias
+    ~operator_pkh ~amount_tez =
+  let giver_alias =
+    match network with
+    | `Sandbox -> "bootstrap1"
+    | _ -> "fundraiser"
   in
-  toplog "[tzel] transferring %d tez from fundraiser to operator %s" amount_tez
-    operator_pkh ;
+  let* () =
+    match network with
+    | `Sandbox ->
+        (* Bootstrap accounts are pre-imported + pre-revealed by the
+           sandbox protocol activation. Nothing to do. *)
+        Lwt.return_unit
+    | _ -> (
+        match fundraiser with
+        | None ->
+            Test.fail
+              "No fundraiser key was specified. Use --fundraiser or \
+               TEZT_CLOUD_FUNDRAISER (required for non-sandbox networks)."
+        | Some fundraiser_sk ->
+            let* () =
+              Client.import_secret_key
+                client
+                (Unencrypted fundraiser_sk)
+                ~alias:"fundraiser"
+            in
+            (* Reveal fundraiser idempotently — it may already be
+               revealed on shadownet / re-runs. *)
+            let*? process = Client.reveal ~src:"fundraiser" client in
+            let* _ = Process.wait process in
+            Lwt.return_unit)
+  in
+  toplog "[tzel] transferring %d tez from %s to operator %s" amount_tez
+    giver_alias operator_pkh ;
   let* () =
     Client.transfer
       ~amount:(Tez.of_int amount_tez)
-      ~giver:"fundraiser"
+      ~giver:giver_alias
       ~receiver:operator_alias
       ~burn_cap:(Tez.of_int 1)
       client
@@ -247,6 +267,7 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
     fund_and_reveal_operator
       ~client
       ~fundraiser
+      ~network
       ~operator_alias:operator_key.alias
       ~operator_pkh:operator_key.public_key_hash
       ~amount_tez:100
