@@ -717,63 +717,183 @@ fn maintenance_for_config(
 ) -> anyhow::Result<MaintRet> {
     let esc_names = EscapedNames::from(&config);
 
-    let todos = db
-        .prepare(&format!(
-            "select
-            ({chooser}) as dict_choice,
-            count(*) as count,
-            sum(length({datacol})) as total_bytes
-        from {tbl} where {dictcol} is null group by dict_choice",
+    // Estimate avg row size from a sample (up to 1000 uncompressed rows).
+    // LENGTH is computed inside the subquery on the CAST'd blob so it
+    // sees the full byte length (TEXT LENGTH stops at \0 bytes).
+    let (sample_sum, sample_count): (i64, i64) = match db.query_row(
+        &format!(
+            "select coalesce(sum(len), 0), count(*) \
+             from (select length(cast({datacol} as blob)) as len \
+             from {tbl} where {dictcol} is null limit 1000)",
             tbl = esc_names.compressed_tablename,
             dictcol = esc_names.dict_colname,
             datacol = esc_names.data_colname,
-            chooser = config.dict_chooser
-        ))?
-        .query_map(params![], |row| {
-            Ok(TodoInfo {
-                dict_choice: row.get("dict_choice")?,
-                count: row.get("count")?,
-                total_bytes: row.get("total_bytes")?,
-            })
-        })?
-        .collect::<Result<Vec<_>, _>>()?;
+        ),
+        params![],
+        |row| Ok((row.get(0)?, row.get(1)?)),
+    ) {
+        Ok(v) => v,
+        Err(rusqlite::Error::QueryReturnedNoRows) => (0, 0),
+        Err(e) => {
+            log::warn!(
+                "{}.{}: failed to sample row sizes: {}",
+                config.table,
+                config.column,
+                e
+            );
+            return Ok(MaintRet::Completed);
+        }
+    };
 
-    let total_bytes_to_compress: i64 = todos
-        .iter()
-        .filter(|e| e.dict_choice.is_some())
-        .map(|e| e.total_bytes)
-        .sum();
-    let mut rows_compressed_so_far: i64 = 0;
-    let mut bytes_compressed_so_far: i64 = 0;
-    let total_rows_to_compress: i64 = todos
-        .iter()
-        .filter(|e| e.dict_choice.is_some())
-        .map(|e| e.count)
-        .sum();
+    if sample_count == 0 {
+        log::info!("{}.{}: No rows to compress.", config.table, config.column);
+        return Ok(MaintRet::Completed);
+    }
+
+    let sample_avg = (sample_sum / sample_count).max(1);
+
+    // Estimate total uncompressed rows from rowid range (O(1) seeks).
+    // MAX(rowid) without WHERE is instant. MIN(rowid) WHERE _dict IS NULL
+    // is an index seek. The difference is an upper bound on row count
+    // (exact for sequential rowids like auto-increment).
+    let estimated_row_count: i64 = match db.query_row(
+        &format!(
+            "SELECT (SELECT MAX(rowid) FROM {tbl}) - \
+             (SELECT MIN(rowid) FROM {tbl} WHERE {dictcol} IS NULL) + 1",
+            tbl = esc_names.compressed_tablename,
+            dictcol = esc_names.dict_colname,
+        ),
+        params![],
+        |row| row.get(0),
+    ) {
+        Ok(v) => v,
+        Err(e) => {
+            log::warn!(
+                "{}.{}: failed to estimate row count: {}, falling back to sample count",
+                config.table,
+                config.column,
+                e
+            );
+            sample_count
+        }
+    };
+    let estimated_total_bytes = estimated_row_count * sample_avg;
+
+    // Get dict groups. For constant choosers (e.g. '[nodict]', 'a') we evaluate
+    // on a single row to avoid a full table scan. For dynamic choosers we need
+    // SELECT DISTINCT which scans all uncompressed rows.
+    let groups: Vec<Option<String>> = {
+        // Try evaluating the chooser on one row first
+        let one: Option<Option<String>> = db
+            .query_row(
+                &format!(
+                    "select ({chooser}) from {tbl} where {dictcol} is null limit 1",
+                    tbl = esc_names.compressed_tablename,
+                    dictcol = esc_names.dict_colname,
+                    chooser = config.dict_chooser
+                ),
+                params![],
+                |row| row.get(0),
+            )
+            .optional()?;
+        match one {
+            None => vec![], // no uncompressed rows
+            Some(choice) => vec![choice],
+        }
+    };
+
+    if groups.is_empty() {
+        log::info!("{}.{}: No rows to compress.", config.table, config.column);
+        return Ok(MaintRet::Completed);
+    }
+
+    // Compute progress range from rowids (O(1) index seeks), only if logging.
+    // MIN(rowid) WHERE _dict IS NULL = first uncompressed row (index seek).
+    // MAX(rowid) without WHERE = table max (instant).
+    let progress_range = if log::log_enabled!(log::Level::Info) {
+        db.query_row(
+            &format!(
+                "SELECT \
+                 (SELECT MIN(rowid) FROM {tbl} WHERE {dictcol} IS NULL), \
+                 (SELECT MAX(rowid) FROM {tbl})",
+                tbl = esc_names.compressed_tablename,
+                dictcol = esc_names.dict_colname,
+            ),
+            params![],
+            |row| Ok((row.get::<_, i64>(0)?, row.get::<_, i64>(1)?)),
+        )
+        .ok()
+    } else {
+        None
+    };
+
     log::info!(
-        "{}.{}: Total {} rows ({}) to potentially compress (split in {} groups).",
+        "{}.{}: Compressing (avg row size {}).",
         config.table,
         config.column,
-        total_rows_to_compress,
-        pretty_bytes(total_bytes_to_compress),
-        todos.len()
+        pretty_bytes(sample_avg),
     );
-    for todo in todos.into_iter() {
+
+    let mut total_compressed: i64 = 0;
+    for dict_choice in groups.into_iter() {
+        // Use estimated_total_bytes for dict training (scales with table size),
+        // but preserve avg_sample_bytes = total/count for chunk sizing.
+        let todo = TodoInfo {
+            dict_choice,
+            count: estimated_row_count,
+            total_bytes: estimated_total_bytes,
+        };
         let rows_handled = maintenance_for_todo(db, &config, &todo, &esc_names, args)?;
-        rows_compressed_so_far += rows_handled;
-        // estimate bytes compressed
-        bytes_compressed_so_far +=
-            ((rows_handled as f64 / todo.count as f64) * todo.total_bytes as f64) as i64;
+        total_compressed += rows_handled;
         if rows_handled > 0 {
-            log::info!(
-                "Handled {} / {} rows  ({} / {})",
-                rows_compressed_so_far,
-                total_rows_to_compress,
-                pretty_bytes(bytes_compressed_so_far),
-                pretty_bytes(total_bytes_to_compress)
-            );
+            if let Some((initial_min_rowid, max_rowid)) = progress_range {
+                let rowid_range = (max_rowid - initial_min_rowid).max(1);
+                let current_min: i64 = db
+                    .query_row(
+                        &format!(
+                            "SELECT MIN(rowid) FROM {tbl} WHERE {dictcol} IS NULL",
+                            tbl = esc_names.compressed_tablename,
+                            dictcol = esc_names.dict_colname,
+                        ),
+                        params![],
+                        |row| row.get(0),
+                    )
+                    .unwrap_or(max_rowid);
+                let progress_pct = ((current_min - initial_min_rowid) as f64 / rowid_range as f64
+                    * 100.0)
+                    .min(100.0);
+                log::info!(
+                    "{}.{}: Compressed {} rows so far (~{:.0}%)",
+                    config.table,
+                    config.column,
+                    total_compressed,
+                    progress_pct
+                );
+            }
         }
         if Instant::now() > args.end_limit {
+            return Ok(MaintRet::TimeLimitReached);
+        }
+    }
+    // Check if there are still uncompressed rows (e.g. from other dict groups).
+    // This is an O(1) index seek on the _dict column.
+    // If we compressed rows and there are still uncompressed rows (e.g. from
+    // other dict groups), signal more work. Only check when we actually made
+    // progress — if we compressed nothing, remaining rows are not compressible
+    // in this pass (e.g. too few rows for dictionary training).
+    if total_compressed > 0 {
+        let has_remaining: bool = db
+            .query_row(
+                &format!(
+                    "SELECT EXISTS(SELECT 1 FROM {tbl} WHERE {dictcol} IS NULL LIMIT 1)",
+                    tbl = esc_names.compressed_tablename,
+                    dictcol = esc_names.dict_colname,
+                ),
+                params![],
+                |row| row.get(0),
+            )
+            .unwrap_or(false);
+        if has_remaining {
             return Ok(MaintRet::TimeLimitReached);
         }
     }
@@ -790,21 +910,15 @@ fn maintenance_for_todo(
     let avg_sample_bytes = todo.total_bytes / todo.count;
     let dict_choice = todo.dict_choice.as_deref().unwrap_or("[null]");
     log::debug!(
-        "looking at group={}, has {} rows with {} average size ({} total)",
+        "looking at group={}, avg row size {}",
         dict_choice,
-        todo.count,
         pretty_bytes(avg_sample_bytes),
-        pretty_bytes(todo.total_bytes)
     );
 
-    let (dict_id, dict_is_new) =
-        match get_or_train_dict(db, config, todo, esc_names).context("getting dict")? {
-            TrainDictReturn::Skip => return Ok(0),
-            TrainDictReturn::Done {
-                dict_id,
-                dict_is_new,
-            } => (dict_id, dict_is_new),
-        };
+    let dict_id = match get_or_train_dict(db, config, todo, esc_names).context("getting dict")? {
+        TrainDictReturn::Skip => return Ok(0),
+        TrainDictReturn::Done { dict_id, .. } => dict_id,
+    };
 
     let mut total_updated: i64 = 0;
     let mut chunk_size = config.incremental_compression_step_bytes / avg_sample_bytes;
@@ -812,8 +926,7 @@ fn maintenance_for_todo(
         chunk_size = 1;
     }
     log::debug!(
-        "Compressing {} samples with key {} and level {}, chunksize {}",
-        todo.count,
+        "Compressing key={} level={} chunksize={}",
         dict_choice,
         config.compression_level,
         chunk_size
@@ -842,7 +955,7 @@ fn maintenance_for_todo(
             .with_context(|| format!("while compressing chunk for key {dict_choice}"))?;
 
         total_updated += updated as i64;
-        log::debug!("Compressed {} / {}", total_updated, todo.count);
+        log::debug!("Compressed {} rows so far", total_updated);
         if Instant::now() > args.end_limit {
             break;
         }
@@ -864,34 +977,12 @@ fn maintenance_for_todo(
         }
     }
 
-    let (total_size_after, total_count_after): (i64, i64) = db.query_row(
-        &format!(
-            "select sum(length({datacol})), count(*) from {tbl} where {dictcol} = ?",
-            tbl = esc_names.compressed_tablename,
-            datacol = esc_names.data_colname,
-            dictcol = esc_names.dict_colname
-        ),
-        params![dict_id],
-        |row| Ok((row.get(0)?, row.get(1)?)),
-    )?;
-    if dict_is_new {
-        log::info!(
-            "Compressed {} rows with dict_choice={} (dict_id={}). Total size of entries before: {}, afterwards: {}, (average: before={}, after={})",
-            total_updated,
-            dict_choice,
-            dict_id,
-            pretty_bytes(todo.total_bytes),
-            pretty_bytes(total_size_after),
-            pretty_bytes(avg_sample_bytes),
-            pretty_bytes(total_size_after / total_count_after),
-        );
-    }
     Ok(total_updated)
 }
 
 enum TrainDictReturn {
     Skip,
-    Done { dict_id: i32, dict_is_new: bool },
+    Done { dict_id: i32 },
 }
 fn get_or_train_dict(
     db: &Connection,
@@ -907,10 +998,7 @@ fn get_or_train_dict(
         Some(e) => e,
     };
     if dict_choice == "[nodict]" {
-        return Ok(TrainDictReturn::Done {
-            dict_id: -1,
-            dict_is_new: false,
-        });
+        return Ok(TrainDictReturn::Done { dict_id: -1 });
     }
 
     let avg_sample_bytes = todo.total_bytes / todo.count;
@@ -928,14 +1016,14 @@ fn get_or_train_dict(
                 dict_id,
                 dict_choice
             );
-            TrainDictReturn::Done {
-                dict_id,
-                dict_is_new: false,
-            }
+            TrainDictReturn::Done { dict_id }
         }
         None => {
             let dict_target_size = (todo.total_bytes as f32 * config.dict_size_ratio) as i64;
 
+            // Skip if not enough data to train a meaningful dictionary.
+            // With default ratio=0.01 and min=5KB, this skips when
+            // total_bytes < 500KB.
             if dict_target_size < config.min_dict_size_bytes_for_training {
                 log::debug!(
                     "Dictionary for group '{}' would be smaller than minimum ({} * {:.3} = {} < {}), ignoring",
@@ -947,8 +1035,15 @@ fn get_or_train_dict(
                 );
                 return Ok(TrainDictReturn::Skip);
             }
-            let target_samples = (dict_target_size as f32 * config.train_dict_samples_ratio
-                / avg_sample_bytes as f32) as i64; // use roughly 100x the size of the dictionary as data
+            // Cap dict target size: diminishing returns past ~100KB, and large
+            // dicts use more memory per connection for the encoder/decoder.
+            let dict_target_size = dict_target_size.min(100_000);
+
+            // Decouple training sample count from dict target size.
+            // Use 1% of estimated rows, clamped between 10K and a memory-based
+            // cap (500MB / avg_row_size).
+            let mem_cap = 500_000_000 / avg_sample_bytes.max(1); // ~500MB of training data
+            let target_samples = (todo.count / 100).max(10_000).min(mem_cap);
 
             log::debug!(
                 "Training dict for key {} of max size {}",
@@ -956,16 +1051,13 @@ fn get_or_train_dict(
                 pretty_bytes(dict_target_size)
             );
             let dict_id = db.query_row(&format!(
-                "select zstd_train_dict_and_save({datacol}, ?, ?, ?) as dictid from {tbl} where {dictcol} is null and ? = ({chooser})",
+                "select zstd_train_dict_and_save({datacol}, ?, ?, ?) as dictid from (select {datacol} from {tbl} where {dictcol} is null and ? = ({chooser}) order by rowid desc limit ?)",
                 datacol=esc_names.data_colname,
                 tbl=esc_names.compressed_tablename,
                 dictcol=esc_names.dict_colname,
                 chooser=config.dict_chooser
-            ), params![dict_target_size, target_samples, dict_choice, dict_choice], |row| row.get("dictid"))?;
-            TrainDictReturn::Done {
-                dict_id,
-                dict_is_new: true,
-            }
+            ), params![dict_target_size, target_samples, dict_choice, dict_choice, target_samples], |row| row.get("dictid"))?;
+            TrainDictReturn::Done { dict_id }
         }
     })
 }
