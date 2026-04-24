@@ -85,6 +85,15 @@ pub trait Registry {
     /// budget is exceeded.
     ///
     /// Returns `(alias, gas_remaining_after)`.
+    ///
+    /// **Invariant**: the returned `gas_remaining_after` MUST satisfy
+    /// `gas_remaining_after <= gas_remaining`. Callers compute
+    /// `consumed = gas_remaining - gas_remaining_after` and charge the
+    /// user for it; a violation of this invariant would wrap around u64
+    /// (in release builds) and bill the user an astronomical amount.
+    /// Implementations that decrement gas via `checked_sub` or
+    /// `saturating_sub` automatically satisfy this invariant. Callers
+    /// should still defensively use `checked_sub`.
     #[allow(clippy::too_many_arguments)]
     fn generate_alias<Host>(
         &self,
@@ -253,6 +262,19 @@ mod from_host_tests {
 pub mod gas {
     use crate::RuntimeId;
 
+    /// Compute the gas consumed by a `Registry::generate_alias` call
+    /// from the budget forwarded to the implementation and the
+    /// remaining gas it returned.
+    ///
+    /// Returns `None` if `remaining_after > budget`, which violates the
+    /// trait invariant (see `Registry::generate_alias` doc). Callers
+    /// should map `None` to a clear error — a plain `budget -
+    /// remaining_after` would wrap around u64 and bill the caller
+    /// astronomical gas.
+    pub fn alias_generation_consumed(budget: u64, remaining_after: u64) -> Option<u64> {
+        budget.checked_sub(remaining_after)
+    }
+
     /// Convert `gas` from `source` runtime units to `target` runtime units.
     ///
     /// Returns `None` on overflow (only possible for Ethereum→Tezos when
@@ -326,6 +348,24 @@ pub mod gas {
         fn zero() {
             assert_eq!(convert(RuntimeId::Ethereum, RuntimeId::Tezos, 0), Some(0));
             assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 0), Some(0));
+        }
+
+        #[test]
+        fn alias_generation_consumed_nominal() {
+            assert_eq!(alias_generation_consumed(100, 30), Some(70));
+            assert_eq!(alias_generation_consumed(100, 100), Some(0));
+            assert_eq!(alias_generation_consumed(100, 0), Some(100));
+        }
+
+        #[test]
+        fn alias_generation_consumed_invariant_violation() {
+            // Regression: if a `Registry::generate_alias` impl ever
+            // returns `remaining_after > budget`, a naive `budget -
+            // remaining_after` would wrap around u64 in release mode
+            // and bill the caller an astronomical amount. The helper
+            // returns None so callers can surface a clean error.
+            assert_eq!(alias_generation_consumed(30, 100), None);
+            assert_eq!(alias_generation_consumed(0, 1), None);
         }
     }
 }

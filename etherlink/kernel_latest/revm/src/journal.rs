@@ -702,7 +702,18 @@ where
                     })?;
                 store_alias(self.database.host, &source, target_runtime, &alias_str)
                     .map_err(|e| e.into_with_remainder(remaining))?;
-                let consumed_target = target_gas_budget - target_gas_remaining;
+                let consumed_target = tezosx_interfaces::gas::alias_generation_consumed(
+                    target_gas_budget,
+                    target_gas_remaining,
+                )
+                .ok_or_else(|| {
+                    CustomPrecompileError::Revert(
+                        "Registry::generate_alias invariant violated: \
+                             remaining gas exceeded budget"
+                            .into(),
+                        remaining,
+                    )
+                })?;
                 Ok((alias_str, consumed_target))
             }
         }
