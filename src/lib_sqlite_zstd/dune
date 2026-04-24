@@ -6,7 +6,15 @@
  (public_name octez-l2-libs.sqlite_zstd)
  (instrumentation (backend bisect_ppx))
  (libraries
-  sqlite3)
+  sqlite3
+  octez-libs.error-monad
+  octez-l2-libs.sqlite)
+ (flags
+  (:standard)
+  -open Tezos_error_monad
+  -open Tezos_error_monad.TzLwtreslib
+  -open Tezos_error_monad.Error_monad
+  -open Octez_sqlite)
  (foreign_archives octez_sqlite_zstd)
  (foreign_stubs
   (language c)

@@ -9,12 +9,18 @@
   bls12-381.archive
   octez-l2-libs.sqlite_zstd
   sqlite3
+  octez-libs.error-monad
+  octez-l2-libs.sqlite
   octez-alcotezt)
  (library_flags (:standard -linkall))
  (flags
   (:standard)
   -open Tezt_core
   -open Tezt_core.Base
+  -open Tezos_error_monad
+  -open Tezos_error_monad.TzLwtreslib
+  -open Tezos_error_monad.Error_monad
+  -open Octez_sqlite
   -open Octez_alcotezt)
  (modules test_sqlite_zstd))
 
