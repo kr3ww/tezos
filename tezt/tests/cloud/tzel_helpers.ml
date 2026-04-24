@@ -17,6 +17,7 @@
     and ~930–1380 (6-op flow). *)
 
 open Scenarios_helpers
+open Tezos
 
 (* ─── daemon_handle — a lightweight shim over Agent.docker_run_command ──── *)
 
@@ -236,8 +237,8 @@ let locate_ticketer_script ~agent : string Lwt.t =
 (* ─── init_tzel ──────────────────────────────────────────────────────── *)
 
 let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
-    ~client ~fundraiser ~network (cfg : tzel_configuration) : tzel_setup Lwt.t =
-  ignore network ;
+    ~client ~node ~dal_node ~fundraiser ~network (cfg : tzel_configuration) :
+    tzel_setup Lwt.t =
   (* 1. Operator key lifecycle ─────────────────────────────────────────── *)
   toplog "[tzel] 1. generating fresh operator tz1 key (alias=%s)"
     cfg.source_alias ;
@@ -357,22 +358,52 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
   in
 
   (* 5. Start rollup-node ─────────────────────────────────────────────── *)
-  (* NOTE: Track C punts on spawning a fresh rollup-node here. Re-using
-     Sc_rollup_node.Agent.create requires matching the existing
-     Node.t/Client.t bootstrap plumbing (see echo_rollup.ml:151) and a
-     pre-existing rollup; for the ticketer-origination path we don't
-     have that. Consumers of --tzel today should pass
-     --tzel-rollup-address for an existing rollup whose RPC is
-     reachable via the agent; the address is used as a string key for
-     the operator/wallet profile below. *)
-  let rollup_rpc_port = Agent.next_available_port operator_agent in
-  let rollup_endpoint =
-    Format.sprintf "http://%s:%d" (agent_host operator_agent) rollup_rpc_port
+  (* Track D: spawn an operator-mode rollup-node co-located with the
+     tzel-operator (they share the operator key). Mirrors
+     e2e-sandbox.sh:start_rollup_node and echo_rollup.ml:151. *)
+  toplog "[tzel] 5. starting rollup-node on operator agent (rollup=%s)"
+    rollup_address ;
+  let* rollup_node =
+    Sc_rollup_node.Agent.create
+      ~name:"tzel-rollup-node"
+      ~base_dir:(Client.base_dir client)
+      ~kind:"wasm_2_0_0"
+      ~default_operator:operator_key.alias
+      ~operators:[(Sc_rollup_node.Operating, operator_key.alias)]
+      ?dal_node
+      cloud
+      operator_agent
+      Sc_rollup_node.Operator
+      node
   in
-  toplog
-    "[tzel] 5. rollup-node startup is TODO (Track D). Using placeholder \
-     endpoint %s"
-    rollup_endpoint ;
+  let* () =
+    let extra_args : Sc_rollup_node.argument list =
+      let base = [Sc_rollup_node.Acl_allow_all; Sc_rollup_node.No_degraded] in
+      match dal_node with
+      | None -> base
+      | Some dn -> Sc_rollup_node.Dal_node dn :: base
+    in
+    Sc_rollup_node.run
+      ~event_level:`Notice
+      rollup_node
+      rollup_address
+      extra_args
+  in
+  let* () = Sc_rollup_node.wait_for_ready rollup_node in
+  let rollup_endpoint = Sc_rollup_node.endpoint rollup_node in
+  toplog "[tzel] 5. rollup-node ready at %s" rollup_endpoint ;
+  Cloud.service_register
+    ~name:"tzel-rollup-node"
+    ~executable:"octez-smart-rollup-node"
+    ~on_shutdown:
+      [
+        (fun () ->
+          toplog "[tzel] shutting down tzel-rollup-node" ;
+          Lwt.catch
+            (fun () -> Sc_rollup_node.terminate rollup_node)
+            (fun _ -> Lwt.return_unit));
+      ]
+    operator_agent ;
 
   (* 6. Start proving-service ─────────────────────────────────────────── *)
   let ps_port = Agent.next_available_port proving_service_agent in
@@ -433,7 +464,25 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
     | None -> "http://127.0.0.1:8732"
   in
   let l1_node_endpoint = endpoint_of_client in
-  toplog "[tzel] 7. starting operator on %s" operator_endpoint ;
+  (* DAL node endpoint — mandatory for the operator to compute/submit
+     DAL-fee metadata. Falls back to the L1 endpoint if no DAL node
+     was run (pathological; the operator will reject startup). *)
+  let dal_node_endpoint =
+    match dal_node with
+    | Some dn -> Dal_node.rpc_endpoint dn
+    | None ->
+        toplog
+          "[tzel] warning: no DAL node attached to bootstrap; operator \
+           will likely reject startup" ;
+        l1_node_endpoint
+  in
+  (* Protocol hash — derived from --network's default protocol so the
+     operator uses the right --octez-protocol flag. *)
+  let octez_protocol_hash = Protocol.hash (Network.default_protocol network) in
+  toplog "[tzel] 7. starting operator on %s (proto=%s dal=%s)"
+    operator_endpoint
+    octez_protocol_hash
+    dal_node_endpoint ;
   let* operator =
     spawn_daemon
       ~cloud
@@ -454,6 +503,10 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
           Client.base_dir client;
           "--octez-node-endpoint";
           l1_node_endpoint;
+          "--dal-node-endpoint";
+          dal_node_endpoint;
+          "--octez-protocol";
+          octez_protocol_hash;
           "--required-dal-fee";
           string_of_int cfg.dal_fee;
           "--dal-fee-view-material";
@@ -512,6 +565,8 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
       l1_node_endpoint;
       "--octez-client-bin";
       "/usr/local/bin/octez-client";
+      "--octez-protocol";
+      octez_protocol_hash;
       "--burn-cap";
       "1";
       "--force";

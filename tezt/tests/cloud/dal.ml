@@ -1115,15 +1115,23 @@ let init ~(configuration : configuration) etherlink_configuration cloud
           next_agent ~name:(Agent_kind.name_of Tzel_wallet_daemon)
         in
         let* setup =
-          Tzel_helpers.init_tzel
-            ~cloud
-            ~operator_agent
-            ~proving_service_agent
-            ~wallet_daemon_agent
-            ~client:bootstrap.client
-            ~fundraiser:configuration.fundraiser
-            ~network:configuration.network
-            cfg
+          match bootstrap.node with
+          | None ->
+              Test.fail
+                "[tzel] --tzel requires a local bootstrap L1 node (Track C \
+                 pre-req). Run without --no-bootstrap."
+          | Some bootstrap_node ->
+              Tzel_helpers.init_tzel
+                ~cloud
+                ~operator_agent
+                ~proving_service_agent
+                ~wallet_daemon_agent
+                ~client:bootstrap.client
+                ~node:bootstrap_node
+                ~dal_node:bootstrap.dal_node
+                ~fundraiser:configuration.fundraiser
+                ~network:configuration.network
+                cfg
         in
         Lwt.return_some setup
   in

@@ -86,6 +86,8 @@ val init_tzel :
   proving_service_agent:Agent.t ->
   wallet_daemon_agent:Agent.t ->
   client:Client.t ->
+  node:Node.t ->
+  dal_node:Dal_node.t option ->
   fundraiser:string option ->
   network:Network.t ->
   tzel_configuration ->
