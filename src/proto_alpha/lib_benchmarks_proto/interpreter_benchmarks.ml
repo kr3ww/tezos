@@ -534,9 +534,10 @@ let make_mir_benchmark :
             Format.eprintf "%s@." e ;
             assert false
       in
-      (* [mir_interpret_one] mutates both the stack and the context, so when
-         amplification is requested we pre-build one (stack, ctx) pair per
-         iteration.  Only the interpretation loop is timed. *)
+      (* [mir_interpret_one] mutates both the stack and the context,
+         so when amplification is requested we pre-build one (stack,
+         ctx) pair per iteration.  Only the interpretation loop (and
+         the cloning of the stack) is timed. *)
       let closure =
         match amplification with
         | None ->
@@ -555,7 +556,8 @@ let make_mir_benchmark :
             in
             fun () ->
               for i = 0 to amplification_factor - 1 do
-                let s, c = mir_stacks_and_ctxs.(i) in
+                let s_master, c = mir_stacks_and_ctxs.(i) in
+                let s = Octez_mir.Mir_gen.mir_stack_clone s_master in
                 ignore (Octez_mir.Mir_gen.mir_interpret_one c mir_instr s)
               done
       in
