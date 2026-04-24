@@ -47,6 +47,12 @@ type tzel_configuration = {
           generate 32 random bytes per run. *)
   source_alias : string;
       (** Client alias for the operator tz1 key. Default: ["operator"]. *)
+  state_file : string option;
+      (** If set, persist the expensive one-shot artefacts (operator sk,
+          bridge ticketer KT1, rollup sr1) to JSON at this path. On a
+          subsequent run, if the file exists, load and reuse them
+          instead of re-originating. Meant for shadownet where
+          re-origination burns tez every run. *)
 }
 
 (** Per-run runtime handles + keys + on-disk paths produced by

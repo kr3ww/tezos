@@ -42,6 +42,7 @@ type tzel_configuration = {
   dal_fee : int;
   operator_bearer_token : string option;
   source_alias : string;
+  state_file : string option;
 }
 
 type tzel_setup = {
@@ -280,25 +281,98 @@ let locate_ticketer_script ~agent : string Lwt.t =
              image via scripts/build-tzel-for-cloud.sh."
             image_ticketer_path)
 
+(* ─── state file — persist expensive artefacts across runs ─────────────── *)
+
+type persisted_state = {
+  operator_sk : string;  (* unencrypted:edsk… or edsk… *)
+  bridge_ticketer : string;
+  rollup_address : string;
+}
+
+let load_state_file path : persisted_state option =
+  if not (Sys.file_exists path) then None
+  else
+    let json = JSON.parse_file path in
+    Some
+      {
+        operator_sk = JSON.(json |-> "operator_sk" |> as_string);
+        bridge_ticketer = JSON.(json |-> "bridge_ticketer" |> as_string);
+        rollup_address = JSON.(json |-> "rollup_address" |> as_string);
+      }
+
+let save_state_file path (s : persisted_state) : unit =
+  let contents =
+    Format.sprintf
+      {|{
+  "operator_sk": %S,
+  "bridge_ticketer": %S,
+  "rollup_address": %S
+}
+|}
+      s.operator_sk s.bridge_ticketer s.rollup_address
+  in
+  let oc = open_out path in
+  output_string oc contents ;
+  close_out oc
+
 (* ─── init_tzel ──────────────────────────────────────────────────────── *)
 
 let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
     ~client ~node ~dal_node ~fundraiser ~network (cfg : tzel_configuration) :
     tzel_setup Lwt.t =
+  (* State-file load: if present, reuse the baked artefacts and skip the
+     fund+reveal / ticketer / rollup origination paths. *)
+  let loaded_state =
+    match cfg.state_file with
+    | None -> None
+    | Some path -> load_state_file path
+  in
+
   (* 1. Operator key lifecycle ─────────────────────────────────────────── *)
-  toplog "[tzel] 1. generating fresh operator tz1 key (alias=%s)"
-    cfg.source_alias ;
-  let* operator_key = Client.gen_and_show_keys ~alias:cfg.source_alias client in
+  let* operator_key =
+    match loaded_state with
+    | Some s ->
+        toplog "[tzel] 1. reusing operator key from state file (alias=%s)"
+          cfg.source_alias ;
+        let sk = Account.Unencrypted s.operator_sk in
+        let* () =
+          Client.import_secret_key client sk ~alias:cfg.source_alias
+        in
+        Client.show_address ~alias:cfg.source_alias client
+    | None ->
+        toplog "[tzel] 1. generating fresh operator tz1 key (alias=%s)"
+          cfg.source_alias ;
+        Client.gen_and_show_keys ~alias:cfg.source_alias client
+  in
   let* () =
-    fund_and_reveal_operator
-      ~client
-      ~fundraiser
-      ~network
-      ~operator_alias:operator_key.alias
-      ~operator_pkh:operator_key.public_key_hash
-      ~amount_tez:20_000
-      (* 10 000 tez rollup stake + margin for ticketer origination,
-         reveal, and outbox-execute fees. *)
+    match loaded_state with
+    | Some _ ->
+        (* Loaded key is already funded + revealed from a prior run. Top
+           up fundraiser import for public networks so subsequent L1 ops
+           can still be signed on its behalf if needed. *)
+        (match network with
+        | `Sandbox -> Lwt.return_unit
+        | _ -> (
+            match fundraiser with
+            | None -> Lwt.return_unit
+            | Some fundraiser_sk ->
+                let* () =
+                  Client.import_secret_key
+                    client
+                    (Unencrypted fundraiser_sk)
+                    ~alias:"fundraiser"
+                in
+                Lwt.return_unit))
+    | None ->
+        fund_and_reveal_operator
+          ~client
+          ~fundraiser
+          ~network
+          ~operator_alias:operator_key.alias
+          ~operator_pkh:operator_key.public_key_hash
+          ~amount_tez:20_000
+          (* 10 000 tez rollup stake + margin for ticketer origination,
+             reveal, and outbox-execute fees. *)
   in
 
   (* 2. Wallet bootstrap on wallet-daemon agent ────────────────────────── *)
@@ -367,8 +441,13 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
   in
 
   (* 3. Originate bridge ticketer ─────────────────────────────────────── *)
+  let preloaded_ticketer =
+    match loaded_state with
+    | Some s -> Some s.bridge_ticketer
+    | None -> cfg.bridge_ticketer
+  in
   let* bridge_ticketer =
-    match cfg.bridge_ticketer with
+    match preloaded_ticketer with
     | Some kt1 ->
         toplog "[tzel] 3. using pre-originated bridge ticketer %s" kt1 ;
         Lwt.return kt1
@@ -450,65 +529,103 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
       node
   in
 
-  (* 4. Originate rollup (after the node is allocated so we can write
-     preimages straight into its data-dir). *)
+  (* 4. Originate (or reuse) rollup. Preimages must be staged into the
+     rollup-node's on-agent data-dir in BOTH the fresh-origination and
+     the reuse paths, because the running node needs them to install
+     the kernel on startup. *)
+  let preloaded_rollup =
+    match loaded_state with
+    | Some s -> Some s.rollup_address
+    | None -> cfg.rollup_address
+  in
+  let* boot_sector, needs_origination =
+    match locate_kernel_wasm () with
+    | None ->
+        if Option.is_some preloaded_rollup then
+          (* Reusing an sr1 and the caller did not provide the kernel:
+             the operator-mode rollup-node will fail to boot without
+             preimages. Be explicit. *)
+          Test.fail
+            "[tzel] reusing a pre-existing rollup still requires the kernel \
+             wasm so the rollup-node can stage its preimages. Set \
+             TZEL_ROLLUP_KERNEL / TZEL_ROOT / put it at \
+             $HOME/git/tzel/target/wasm32-unknown-unknown/release/tzel_rollup_kernel.wasm."
+        else
+          Test.fail
+            "[tzel] fresh rollup origination needs the kernel wasm at \
+             $TZEL_ROLLUP_KERNEL / $TZEL_ROOT / $HOME/git/tzel/target/…. \
+             Set one of these env vars, or pass --tzel-rollup-address with \
+             a pre-existing sr1."
+    | Some kernel_wasm ->
+        toplog "[tzel] 4. staging rollup preimages from kernel %s" kernel_wasm ;
+        let local_staging = Temp.dir "tzel-rollup-staging" in
+        let local_preimages_dir =
+          Filename.concat local_staging "wasm_2_0_0"
+        in
+        Sys.mkdir local_preimages_dir 0o755 ;
+        let* {Sc_rollup_helpers.boot_sector; _} =
+          Sc_rollup_helpers.prepare_installer_kernel
+            ~preimages_dir:local_preimages_dir
+            (Uses.make ~tag:"tzel_rollup_kernel" ~path:kernel_wasm ())
+        in
+        let remote_data_dir = Sc_rollup_node.data_dir rollup_node in
+        let* _ =
+          agent_sh
+            operator_agent
+            ~name:"tzel-rollup-data-mkdir"
+            (Format.sprintf "mkdir -p %s" remote_data_dir)
+        in
+        let* () =
+          Agent.scp
+            operator_agent
+            ~is_directory:true
+            ~source:local_preimages_dir
+            ~destination:remote_data_dir
+            `ToRunner
+        in
+        Lwt.return (boot_sector, Option.is_none preloaded_rollup)
+  in
   let* rollup_address =
-    match cfg.rollup_address with
+    match preloaded_rollup with
     | Some sr1 ->
         toplog "[tzel] 4. using pre-originated rollup %s" sr1 ;
         Lwt.return sr1
-    | None -> (
-        match locate_kernel_wasm () with
-        | None ->
-            Test.fail
-              "[tzel] fresh rollup origination needs the kernel wasm at \
-               $TZEL_ROLLUP_KERNEL / $TZEL_ROOT / $HOME/git/tzel/target/…. \
-               Set one of these env vars, or pass --tzel-rollup-address with \
-               a pre-existing sr1."
-        | Some kernel_wasm ->
-            toplog "[tzel] 4. originating fresh rollup from kernel %s" kernel_wasm ;
-            (* Use a parent dir with a child called wasm_2_0_0 so that
-               `scp -r <parent>/wasm_2_0_0 <remote_data_dir>/` lands the
-               preimages at <remote_data_dir>/wasm_2_0_0/<hash>. *)
-            let local_staging = Temp.dir "tzel-rollup-staging" in
-            let local_preimages_dir =
-              Filename.concat local_staging "wasm_2_0_0"
-            in
-            Sys.mkdir local_preimages_dir 0o755 ;
-            let* {Sc_rollup_helpers.boot_sector; _} =
-              Sc_rollup_helpers.prepare_installer_kernel
-                ~preimages_dir:local_preimages_dir
-                (Uses.make ~tag:"tzel_rollup_kernel" ~path:kernel_wasm ())
-            in
-            let remote_data_dir = Sc_rollup_node.data_dir rollup_node in
-            let* _ =
-              agent_sh
-                operator_agent
-                ~name:"tzel-rollup-data-mkdir"
-                (Format.sprintf "mkdir -p %s" remote_data_dir)
-            in
-            let* () =
-              Agent.scp
-                operator_agent
-                ~is_directory:true
-                ~source:local_preimages_dir
-                ~destination:remote_data_dir
-                `ToRunner
-            in
-            let* sr1 =
-              Client.Sc_rollup.originate
-                ~wait:"1"
-                ~alias:"tzel"
-                ~src:operator_key.alias
-                ~kind:"wasm_2_0_0"
-                ~parameters_ty:"(pair bytes (ticket (pair nat (option bytes))))"
-                ~boot_sector
-                ~burn_cap:(Tez.of_int 999)
-                client
-            in
-            toplog "[tzel] 4. rollup originated at %s" sr1 ;
-            Lwt.return sr1)
+    | None ->
+        let _ = needs_origination in
+        let* sr1 =
+          Client.Sc_rollup.originate
+            ~wait:"1"
+            ~alias:"tzel"
+            ~src:operator_key.alias
+            ~kind:"wasm_2_0_0"
+            ~parameters_ty:"(pair bytes (ticket (pair nat (option bytes))))"
+            ~boot_sector
+            ~burn_cap:(Tez.of_int 999)
+            client
+        in
+        toplog "[tzel] 4. rollup originated at %s" sr1 ;
+        Lwt.return sr1
   in
+  (* Persist newly-baked artefacts for reuse next run. *)
+  (match (cfg.state_file, loaded_state) with
+  | Some path, None ->
+      let sk_str =
+        match operator_key.secret_key with
+        | Account.Unencrypted s -> s
+        | _ ->
+            Test.fail
+              "[tzel] cannot persist non-unencrypted operator secret key to \
+               state file; use an unencrypted edsk."
+      in
+      save_state_file
+        path
+        {
+          operator_sk = sk_str;
+          bridge_ticketer;
+          rollup_address;
+        } ;
+      toplog "[tzel] persisted state to %s" path
+  | _, _ -> ()) ;
 
   toplog "[tzel] 5. starting rollup-node on operator agent (rollup=%s)"
     rollup_address ;

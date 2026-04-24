@@ -1525,6 +1525,7 @@ let register (module Cli : Scenarios_cli.Dal) =
               dal_fee = 1;
               operator_bearer_token = None;
               source_alias = "operator";
+              state_file = tzel_state_file;
             }
       else None
     in

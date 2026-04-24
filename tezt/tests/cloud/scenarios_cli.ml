@@ -113,6 +113,8 @@ module type Dal = sig
 
   val tzel_rollup_address : string option
 
+  val tzel_state_file : string option
+
   val etherlink_sequencer : bool
 
   val etherlink_producers : int
@@ -516,6 +518,21 @@ module Dal () : Dal = struct
         "Reuse an existing smart-rollup address (sr1…) for the tzel stack. \
          When set, skip fresh rollup origination and attach the rollup-node \
          to this rollup instead."
+      ()
+
+  let tzel_state_file =
+    Clap.optional_string
+      ~section
+      ~long:"tzel-state-file"
+      ~placeholder:"<path>"
+      ~description:
+        "Path to a JSON file that persists the expensive one-shot setup \
+         artefacts across runs (operator secret key, bridge ticketer KT1, \
+         rollup sr1). If the file exists, load and reuse it — skips \
+         operator-key gen + funding + reveal, ticketer origination, and \
+         rollup origination. If the file does not exist, run the full \
+         origination path and write the resulting artefacts to this path \
+         for future runs."
       ()
 
   let etherlink_sequencer =
