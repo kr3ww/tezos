@@ -38,7 +38,9 @@ let get_for_validate ctxt address reveal_opt =
       | Some auth -> return auth
       | None ->
           let* pk =
-            Contract.get_manager_key ctxt (pkh_of_implicit_hash_when_pkh_backed address)
+            Contract.get_manager_key
+              ctxt
+              (pkh_of_implicit_hash_when_pkh_backed address)
           in
           return (Single_pk pk))
 
@@ -122,7 +124,10 @@ type error +=
    issues with unexpected corner cases. *)
 let validate_reveal ctxt remaining_gas address reveal =
   let open Lwt_result_syntax in
-  let contract = Contract_repr.Implicit (Implicit_hash.pkh_of_implicit_hash_when_pkh_backed address) in
+  let contract =
+    Contract_repr.Implicit
+      (Implicit_hash.pkh_of_implicit_hash_when_pkh_backed address)
+  in
   let* () =
     let* key_opt = Internal_for_authenticator.find_key ctxt address in
     match key_opt with

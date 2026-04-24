@@ -7,9 +7,7 @@
 
 (* Abstracted type of implicit hash *)
 (* Used as an ID for a given user account *)
-type t =
-  | Public_key_hash of Signature.Public_key_hash.t
-  | Tzx_id of Tzx_hash.t
+type t = Public_key_hash of Signature.Public_key_hash.t | Tzx_id of Tzx_hash.t
 
 include Compare.S with type t := t
 

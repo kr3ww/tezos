@@ -5,17 +5,13 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type t =
-  | Public_key_hash of Signature.Public_key_hash.t
-  | Tzx_id of Tzx_hash.t
+type t = Public_key_hash of Signature.Public_key_hash.t | Tzx_id of Tzx_hash.t
 
 let pkh_may_equal_tzx_id pkh s =
   (* Base58 data is only a hash, the prefix only exists in the encoding. It's all a ruse.
      Since both hashes have the same length, tzx hash is compatible with the
      pkh. This allows aliasing of tz1-5 into tzx *)
-  Bytes.equal
-    (Signature.Public_key_hash.to_bytes pkh)
-    (Tzx_hash.to_bytes s)
+  Bytes.equal (Signature.Public_key_hash.to_bytes pkh) (Tzx_hash.to_bytes s)
 
 include Compare.Make (struct
   type nonrec t = t
@@ -86,12 +82,7 @@ let pkh_case ~proj ~inj =
 
 let tzx_id_case ~proj ~inj =
   let open Data_encoding in
-  case
-    (Tag 2)
-    (Fixed.add_padding Tzx_hash.encoding 1)
-    ~title:"Tzx_id"
-    proj
-    inj
+  case (Tag 2) (Fixed.add_padding Tzx_hash.encoding 1) ~title:"Tzx_id" proj inj
 
 let cases is_contract to_contract =
   [
