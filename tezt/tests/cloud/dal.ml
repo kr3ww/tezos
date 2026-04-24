@@ -1764,5 +1764,30 @@ let register (module Cli : Scenarios_cli.Dal) =
           endpoint ;
       let* t = init ~configuration etherlink_configuration cloud next_agent in
       Lwt.wakeup resolver_endpoint t.some_node_rpc_endpoint ;
+      (* Track C: if the tzel stack is up, emit the Temple info block
+         and (in a background task) drive the 6-op flow. We run the
+         flow asynchronously so the scenario's main metrics loop keeps
+         ticking — a long shield/unshield does not block baker
+         monitoring. *)
+      let* () =
+        match t.tzel with
+        | None -> Lwt.return_unit
+        | Some setup ->
+            let* () =
+              Tzel_helpers.emit_temple_info_block setup ~client:t.bootstrap.client
+            in
+            Lwt.async (fun () ->
+                Lwt.catch
+                  (fun () ->
+                    Tzel_helpers.run_bridge_flow
+                      setup
+                      ~client:t.bootstrap.client)
+                  (fun exn ->
+                    Log.error
+                      "[tzel flow] aborted with exception: %s"
+                      (Printexc.to_string exn) ;
+                    Lwt.return_unit)) ;
+            Lwt.return_unit
+      in
       toplog "Starting main loop" ;
       loop t (t.first_level + 1))
