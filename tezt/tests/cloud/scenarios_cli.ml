@@ -111,6 +111,8 @@ module type Dal = sig
 
   val tzel : bool
 
+  val tzel_rollup_address : string option
+
   val etherlink_sequencer : bool
 
   val etherlink_producers : int
@@ -505,6 +507,16 @@ module Dal () : Dal = struct
         "Enable the tzel stack (originate bridge ticketer + rollup, spawn \
          tzel-operator + tzel-proving-service + tzel-wallet-daemon)."
       false
+
+  let tzel_rollup_address =
+    Clap.optional_string
+      ~section
+      ~long:"tzel-rollup-address"
+      ~description:
+        "Reuse an existing smart-rollup address (sr1…) for the tzel stack. \
+         When set, skip fresh rollup origination and attach the rollup-node \
+         to this rollup instead."
+      ()
 
   let etherlink_sequencer =
     (* We want the sequencer to be active by default if etherlink is activated. *)

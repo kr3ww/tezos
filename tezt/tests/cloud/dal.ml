@@ -1513,7 +1513,7 @@ let register (module Cli : Scenarios_cli.Dal) =
           Tzel_helpers.
             {
               bridge_ticketer = None;
-              rollup_address = None;
+              rollup_address = tzel_rollup_address;
               dal_fee = 1;
               operator_bearer_token = None;
               source_alias = "operator";
