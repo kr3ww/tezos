@@ -6,6 +6,7 @@
 (*****************************************************************************)
 
 open Alpha_context
+include Authenticator_repr
 
 let get_for_validate ctxt address reveal_opt =
   let open Lwt_result_syntax in

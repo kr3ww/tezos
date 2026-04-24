@@ -7,6 +7,10 @@
 
 type t = Single_pk of Signature.Public_key.t (* | Custom of code * storage *)
 
+let pp fmt = function
+  | Single_pk pk ->
+      Format.fprintf fmt "[single public key: %a]" Signature.Public_key.pp pk
+
 let encoding =
   let open Data_encoding in
   union

@@ -480,7 +480,7 @@ let generate_reveal =
     | Bls sk -> Signature.Bls.of_bytes_opt (Signature.Bls.pop_prove sk)
     | _ -> None
   in
-  Reveal {public_key = pk; proof}
+  Reveal (Old_reveal {public_key = pk; proof})
 
 let generate_transaction =
   let open QCheck2.Gen in
