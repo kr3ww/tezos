@@ -258,10 +258,16 @@ pub mod gas {
     /// Returns `None` on overflow (only possible for Ethereum→Tezos when
     /// `gas > u64::MAX / 100`). Returns `Some(gas)` unchanged when
     /// `source == target`.
+    ///
+    /// Tezos→Ethereum uses **ceiling** division so that any non-zero
+    /// amount of milligas is billed at least 1 EVM gas. A plain
+    /// truncating division would let a callee reporting 1-99 milligas
+    /// escape billing entirely, which is exploitable when chained (the
+    /// attacker structures requests to land under 100 milligas each).
     pub fn convert(source: RuntimeId, target: RuntimeId, gas: u64) -> Option<u64> {
         match (source, target) {
             (RuntimeId::Ethereum, RuntimeId::Tezos) => gas.checked_mul(100),
-            (RuntimeId::Tezos, RuntimeId::Ethereum) => Some(gas / 100),
+            (RuntimeId::Tezos, RuntimeId::Ethereum) => Some(gas.div_ceil(100)),
             _ => Some(gas),
         }
     }
@@ -297,8 +303,14 @@ pub mod gas {
         }
 
         #[test]
-        fn tezos_to_ethereum_truncates() {
-            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 150), Some(1));
+        fn tezos_to_ethereum_rounds_up() {
+            // Ceiling division: any non-zero milligas must bill at least
+            // 1 EVM gas. See `convert` docstring.
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 1), Some(1));
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 99), Some(1));
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 100), Some(1));
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 101), Some(2));
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 150), Some(2));
         }
 
         #[test]
