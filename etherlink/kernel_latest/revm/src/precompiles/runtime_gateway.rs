@@ -154,7 +154,12 @@ fn classify_and_charge_crac_response(
         .and_then(|c| gas::convert(target_runtime, RuntimeId::Ethereum, c));
 
     if let Some(evm_consumed) = callee_gas {
-        charge(gas, evm_consumed)?;
+        // Any CRAC whose target runtime ran at all must cost the
+        // caller at least 1 EVM gas. A reported 0 milligas means the
+        // callee returned with no gas consumed (impossible in
+        // practice without a bug/attack), and `charge(gas, 0)` is a
+        // no-op that would let the request through free of charge.
+        charge(gas, evm_consumed.max(1))?;
     }
 
     if response.status().is_success() {
@@ -1427,5 +1432,74 @@ mod tests {
                 .unwrap(),
             "42"
         );
+    }
+
+    /// Build a minimal CRAC response with a given `X-Tezos-Gas-Consumed`
+    /// header value. Used by the classify tests below.
+    fn crac_response(status: u16, consumed: Option<&str>) -> http::Response<Vec<u8>> {
+        let mut builder = http::Response::builder().status(status);
+        if let Some(c) = consumed {
+            builder = builder.header(X_TEZOS_GAS_CONSUMED, c);
+        }
+        builder.body(Vec::new()).unwrap()
+    }
+
+    #[test]
+    fn classify_2xx_charges_callee_gas() {
+        // 500 milligas -> ceil(500/100) = 5 EVM gas billed.
+        let mut gas = Gas::new(1_000);
+        let result = classify_and_charge_crac_response(
+            crac_response(200, Some("500")),
+            RuntimeId::Tezos,
+            &mut gas,
+        );
+        assert!(result.is_ok(), "2xx with gas header must succeed");
+        assert_eq!(gas.spent(), 5, "callee reported 500 milligas -> 5 EVM gas");
+    }
+
+    #[test]
+    fn classify_2xx_zero_consumed_still_bills_one_evm_gas() {
+        // Regression: a 2xx response reporting 0 milligas used to charge
+        // 0 EVM gas (no-op `charge(gas, 0)`). An attacker crafting a
+        // trivial callback could chain such responses at zero cost.
+        // MIN_CALLEE_EVM_GAS = 1 guarantees a minimum billing when the
+        // target runtime ran at all.
+        let mut gas = Gas::new(1_000);
+        let result = classify_and_charge_crac_response(
+            crac_response(200, Some("0")),
+            RuntimeId::Tezos,
+            &mut gas,
+        );
+        assert!(result.is_ok());
+        assert_eq!(gas.spent(), 1, "0 milligas reported still bills 1 EVM gas");
+    }
+
+    #[test]
+    fn classify_2xx_dust_milligas_rounds_up_then_bills_min_one() {
+        // 1 milligas -> ceil(1/100) = 1 (already >= 1, no-op for .max(1)).
+        // Kept as a boundary check to pair with ceiling-div coverage.
+        let mut gas = Gas::new(1_000);
+        let result = classify_and_charge_crac_response(
+            crac_response(200, Some("1")),
+            RuntimeId::Tezos,
+            &mut gas,
+        );
+        assert!(result.is_ok());
+        assert_eq!(gas.spent(), 1);
+    }
+
+    #[test]
+    fn classify_2xx_missing_header_reverts() {
+        let mut gas = Gas::new(1_000);
+        let result = classify_and_charge_crac_response(
+            crac_response(200, None),
+            RuntimeId::Tezos,
+            &mut gas,
+        );
+        assert!(matches!(
+            result,
+            Err(CustomPrecompileError::Revert(msg, _))
+                if msg.contains("X-Tezos-Gas-Consumed")
+        ));
     }
 }
