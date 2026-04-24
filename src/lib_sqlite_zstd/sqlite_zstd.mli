@@ -90,8 +90,12 @@ type maintenance_result =
     and INSTEAD OF triggers). Call it once from your migration code, not
     on every connection.
 
-    After this call, new rows are inserted uncompressed; call
-    {!incremental_maintenance} periodically to compress them. *)
+    After the schema migration, the INSERT and UPDATE triggers are
+    replaced with versions that compress data inline using
+    [zstd_compress_col]. When a trained dictionary exists, it is used
+    automatically; otherwise data is stored uncompressed (same as the
+    default trigger). This eliminates the need for
+    {!incremental_maintenance} once dictionaries are trained. *)
 val enable_transparent :
   Sqlite.conn -> transparent_config -> unit tzresult Lwt.t
 
@@ -152,3 +156,12 @@ val incremental_maintenance :
   duration:maintenance_duration ->
   db_load:float ->
   maintenance_result tzresult Lwt.t
+
+(** [has_dict conn ~chooser_key] returns [true] if a trained dictionary
+    with the given [chooser_key] exists in [_zstd_dicts]. *)
+val has_dict : Sqlite.conn -> chooser_key:string -> bool tzresult Lwt.t
+
+(** [all_dicts_trained conn] returns [true] if all configured compressed columns
+    have their dictionaries trained and available. Columns with [No_dict]
+    (resp. [Custom_chooser]) are always (resp. never) considered ready. *)
+val all_dicts_trained : Sqlite.conn -> bool tzresult Lwt.t

@@ -448,6 +448,14 @@ compression_config_updated:
          byte sequences. */
       string || { "invalid_utf8_string": [ integer ∈ [0, 255] ... ] }
   
+compression_inline_active:
+  description: all dictionaries trained, inline compression active — worker not needed
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_inline_active version 0 */
+      "compression_inline_active.v0": any }
+
 compression_loop_done:
   description: compression loop completed in {elapsed}
   level: notice
@@ -568,6 +576,14 @@ compression_vacuum_start:
     { /* compression_vacuum_start version 0 */
       "compression_vacuum_start.v0": any }
   
+compression_worker_shutdown_dicts_trained:
+  description: all dictionaries trained, shutting down compression worker
+  level: notice
+  section: evm_node.dev.sqlite_compression
+  json format:
+    { /* compression_worker_shutdown_dicts_trained version 0 */
+      "compression_worker_shutdown_dicts_trained.v0": any }
+
 compression_worker_started:
   description: compression worker started (db_load={db_load})
   level: notice

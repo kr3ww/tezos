@@ -16117,6 +16117,97 @@ let test_sqlite_compression_migration () =
   let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_after in
   unit
 
+let test_sqlite_compression_inline () =
+  Test.register
+    ~__FILE__
+    ~title:"SQLite compression inline after dict training"
+    ~tags:["evm"; "sequencer"; "sqlite_compression"; "inline"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
+      [
+        Constant.octez_evm_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+  @@ fun () ->
+  let send_tx sequencer =
+    send_transaction_to_sequencer
+      (Eth_cli.transaction_send
+         ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+         ~to_public_key:"0xB7A97043983f24991398E5a82f63F4C58a417185"
+         ~value:(Wei.of_eth_int 10)
+         ~endpoint:(Evm_node.endpoint sequencer))
+      sequencer
+  in
+  (* Start with compression enabled and maintenance_interval=1 so dicts get
+     trained quickly. Send a tx to have data to compress. *)
+  Log.info "Starting sequencer with compression enabled" ;
+  let* sequencer =
+    init_sequencer_sandbox
+      ~patch_config:
+        (patch_config_sqlite_compression
+           (`O [("maintenance_interval", `Float 1.)]))
+      ()
+  in
+  (* Wait for the worker to shut down after dicts are trained *)
+  let worker_shutdown =
+    Evm_node.wait_for_event
+      sequencer
+      ~event:"compression_worker_shutdown_dicts_trained.v0"
+    @@ Fun.const (Some ())
+  in
+  let*@ _ = produce_block sequencer in
+  let* tx_hash = send_tx sequencer in
+  let* () = compression_check_rpcs sequencer ~tx_hash in
+  (* Produce blocks until the worker shuts down. The first maintenance
+     run trains the dictionaries, and the worker shuts itself down. *)
+  Log.info "Producing blocks until dictionaries are trained" ;
+  let rec produce_until_shutdown count =
+    match Lwt.state worker_shutdown with
+    | Lwt.Return () -> unit
+    | _ when count > 1000 ->
+        Test.fail
+          "Shouldn't need more than 1000 blocks for dictionary training to \
+           finish"
+    | _ ->
+        let*@ _ = produce_block sequencer in
+        produce_until_shutdown (count + 1)
+  in
+  let* () = produce_until_shutdown 0 in
+  let* () = worker_shutdown in
+  (* Send a transaction after the worker is shut down.
+     The inline-compressing trigger should handle compression.
+     No maintenance_done event should fire. *)
+  Log.info
+    "Sending transaction after worker shutdown — checking inline compression" ;
+  let maintenance_seen = ref false in
+  Evm_node.on_event sequencer (function
+    | Evm_node.{name = "compression_maintenance_done.v0"; _} ->
+        maintenance_seen := true
+    | _ -> ()) ;
+  let* tx_hash = send_tx sequencer in
+  (* Produce an extra block to give maintenance a chance to run
+     (it shouldn't, since the worker is shut down) *)
+  let*@ _ = produce_block sequencer in
+  Check.is_false
+    ~__LOC__
+    !maintenance_seen
+    ~error_msg:"Incremental maintenance should not run after worker shutdown" ;
+  let* () = compression_check_rpcs sequencer ~tx_hash in
+  (* Phase 3: Restart and verify inline_compression_active fires
+     (confirms dicts are trained and worker won't start) *)
+  Log.info "Restarting to verify inline_compression_active event" ;
+  let* () = Evm_node.terminate sequencer in
+  let inline_active =
+    Evm_node.wait_for_event sequencer ~event:"compression_inline_active.v0"
+    @@ Fun.const (Some ())
+  in
+  let* () = Evm_node.run sequencer in
+  let* () = inline_active in
+  unit
+
 let test_sqlite_compression_not_enabled_error () =
   Test.register
     ~__FILE__
@@ -16361,4 +16452,5 @@ let () =
   test_eip7702_stale_auth_is_skipped [Alpha] ;
   test_tezosx_single_tx_execution_input () ;
   test_sqlite_compression_migration () ;
+  test_sqlite_compression_inline () ;
   test_sqlite_compression_not_enabled_error ()
