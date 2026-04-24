@@ -97,6 +97,7 @@ COPY pre-built/tzel/tzel-operator        /usr/local/bin/tzel-operator
 COPY pre-built/tzel/tzel-wallet          /usr/local/bin/tzel-wallet
 COPY pre-built/tzel/reprove              /usr/local/bin/reprove
 COPY pre-built/tzel/executables/         /usr/local/share/tzel-executables/
+COPY pre-built/tzel/tez_bridge_ticketer.tz /usr/local/share/tzel-executables/tez_bridge_ticketer.tz
 
 # We run the ssh server but not as a daemon on the port 30000
 EXPOSE 30000

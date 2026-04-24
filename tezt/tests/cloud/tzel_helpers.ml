@@ -164,15 +164,25 @@ let fund_and_reveal_operator ~client ~fundraiser ~operator_alias ~operator_pkh
   let* () = Lwt_unix.sleep 5.0 in
   Lwt.return_unit
 
-(* Locate the tez_bridge_ticketer.tz Michelson script on the orchestrator
-   host. Track A did not stage it into the image, so we upload it via
-   [Agent.copy]. Looks up:
+(* Locate the tez_bridge_ticketer.tz Michelson script.
+
+   Preferred path: the agent-local path
+   [/usr/local/share/tzel-executables/tez_bridge_ticketer.tz], staged
+   into the cloud image by [tzel.Dockerfile] (Track D). We probe it
+   via [Agent.docker_run_command … test -f …] on [agent].
+
+   Fallback (for [--localhost] dev runs where the agent has no docker
+   image of our own): search the orchestrator host in this order:
      1. $TZEL_BRIDGE_TICKETER_TZ (explicit path)
      2. $TZEL_INFRA_ROOT/tezos/tez_bridge_ticketer.tz
      3. $HOME/git/tzel/tezos/tez_bridge_ticketer.tz (dev default)
 
-   WARNING: Track A gap — see report. *)
-let locate_ticketer_script () =
+   In [--localhost] mode the file is read by octez-client on the same
+   machine as the orchestrator, so a host path is fine. *)
+let image_ticketer_path =
+  "/usr/local/share/tzel-executables/tez_bridge_ticketer.tz"
+
+let locate_ticketer_script_host () =
   let candidates =
     [
       Sys.getenv_opt "TZEL_BRIDGE_TICKETER_TZ";
@@ -190,12 +200,38 @@ let locate_ticketer_script () =
       candidates
   in
   match found with
-  | Some (Some p) -> p
-  | _ ->
-      Test.fail
-        "tez_bridge_ticketer.tz not found. Set TZEL_BRIDGE_TICKETER_TZ or \
-         TZEL_INFRA_ROOT, or keep the tzel repo at ~/git/tzel. (Track A did \
-         not stage this file in tzel.Dockerfile — see Track C report.)"
+  | Some (Some p) -> Some p
+  | _ -> None
+
+(* [locate_ticketer_script ~agent] — try the agent-local path first
+   (works for cloud-image runs), fall back to host paths (works for
+   [--localhost] dev runs without the image). *)
+let locate_ticketer_script ~agent : string Lwt.t =
+  let process =
+    Agent.docker_run_command
+      ~name:"ticketer-probe"
+      agent
+      "sh"
+      ["-c"; Format.sprintf "test -f %s" image_ticketer_path]
+  in
+  let* status = Process.wait process in
+  match status with
+  | Unix.WEXITED 0 ->
+      toplog
+        "[tzel] bridge-ticketer script found at image-local %s"
+        image_ticketer_path ;
+      Lwt.return image_ticketer_path
+  | _ -> (
+      match locate_ticketer_script_host () with
+      | Some p ->
+          toplog "[tzel] bridge-ticketer script found at host %s" p ;
+          Lwt.return p
+      | None ->
+          Test.fail
+            "tez_bridge_ticketer.tz not found on agent (%s) nor on host. \
+             Set TZEL_BRIDGE_TICKETER_TZ or TZEL_INFRA_ROOT, or rebuild the \
+             image via scripts/build-tzel-for-cloud.sh."
+            image_ticketer_path)
 
 (* ─── init_tzel ──────────────────────────────────────────────────────── *)
 
@@ -287,7 +323,7 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
         toplog "[tzel] 3. using pre-originated bridge ticketer %s" kt1 ;
         Lwt.return kt1
     | None ->
-        let script = locate_ticketer_script () in
+        let* script = locate_ticketer_script ~agent:operator_agent in
         toplog
           "[tzel] 3. originating bridge ticketer from operator (script=%s)"
           script ;
