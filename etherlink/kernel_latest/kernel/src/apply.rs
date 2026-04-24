@@ -59,7 +59,7 @@ use tezosx_journal::{CracId, TezosXJournal};
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 use crate::bridge::{apply_tezosx_xtz_deposit, Deposit};
-use crate::chains::{EvmLimits, ETHERLINK_SAFE_STORAGE_ROOT_PATH};
+use crate::chains::{EvmLimits, TEZ_TEZLINK_ACCOUNTS_PATH};
 use crate::error::Error;
 use crate::fees::{self, tx_execution_gas_limit, FeeUpdates};
 use crate::transaction::{Transaction, TransactionContent};
@@ -1239,8 +1239,7 @@ where
         }
         TransactionContent::TezosDelayed(op) => {
             // TODO: If we need to use storage root of tezlink pass it as parameter.
-            let context =
-                TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+            let context = TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH)?;
             let skip_signature_check = false;
             let i128_timestamp: i128 = block_constants
                 .timestamp

@@ -16,6 +16,7 @@ use crate::{
     chains::{
         ChainConfigTrait, EvmChainConfig, TezlinkBlockConstants, TezosXBlockConstants,
         TezosXTransaction, TransactionTrait, ETHERLINK_SAFE_STORAGE_ROOT_PATH,
+        TEZ_TEZLINK_ACCOUNTS_PATH,
     },
     configuration::{fetch_configuration, fetch_pure_evm_config},
     error::{Error, StorageError},
@@ -177,7 +178,7 @@ where
         .collect();
     let michelson_runtime_block_constants = TezlinkBlockConstants {
         level: number.try_into()?,
-        context: TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?,
+        context: TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH)?,
         da_fee_per_byte_mutez,
         michelson_to_evm_gas_multiplier,
         safe_roots,

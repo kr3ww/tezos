@@ -604,7 +604,7 @@ impl ChainConfigTrait for EvmChainConfig {
         coinbase: H160,
     ) -> anyhow::Result<Self::BlockConstants> {
         let level: BlockNumber = block_in_progress.number.try_into()?;
-        let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+        let context = TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH)?;
         let da_fee_per_byte_mutez = mutez_from_wei(da_fee_per_byte)
             .map_err(|_| crate::Error::InvalidConversion)?;
         let michelson_to_evm_gas_multiplier =

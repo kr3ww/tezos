@@ -599,9 +599,9 @@ mod tests {
     use crate::chains::TezlinkOperation;
     use crate::chains::{
         EvmChainConfig, ExperimentalFeatures, MichelsonChainConfig,
-        TezlinkBlockConstants, TezosXBlockConstants, TezosXTransaction,
-        ETHERLINK_SAFE_STORAGE_ROOT_PATH, TEZ_BLOCKS_PATH, TEZ_SAFE_STORAGE_ROOT_PATH,
-        TEZ_TEZLINK_ACCOUNTS_PATH, TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
+        TezlinkBlockConstants, TezosXBlockConstants, TezosXTransaction, TEZ_BLOCKS_PATH,
+        TEZ_SAFE_STORAGE_ROOT_PATH, TEZ_TEZLINK_ACCOUNTS_PATH,
+        TEZ_TEZ_ACCOUNTS_SAFE_STORAGE_ROOT_PATH,
     };
     use crate::fees::MINIMUM_BASE_FEE_PER_GAS;
     use crate::fees::{DA_FEE_PER_BYTE, DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER};
@@ -1927,10 +1927,8 @@ mod tests {
             ),
             michelson_runtime_block_constants: TezlinkBlockConstants {
                 level: (0.into()),
-                context: TezosRuntimeContext::from_root(
-                    &ETHERLINK_SAFE_STORAGE_ROOT_PATH,
-                )
-                .unwrap(),
+                context: TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH)
+                    .unwrap(),
                 da_fee_per_byte_mutez: 0,
                 michelson_to_evm_gas_multiplier: DEFAULT_MICHELSON_TO_EVM_GAS_MULTIPLIER,
                 safe_roots: vec![],
