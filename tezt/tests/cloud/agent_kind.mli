@@ -34,6 +34,9 @@ type t =
   | Echo_rollup_operator of int  (** A rollup operator for the Echo rollup. *)
   | Echo_rollup_dal_observer of {operator : int; slot_index : int}
       (** A DAL observer node for the Echo rollup, indexed by operator and slot. *)
+  | Tzel_operator  (** The tzel rollup operator HTTP service. *)
+  | Tzel_proving_service  (** The tzel proving-service HTTP daemon. *)
+  | Tzel_wallet_daemon  (** The tzel wallet-daemon HTTP service. *)
   | Stresstest of int
 
 val rex_bootstrap : rex
@@ -61,6 +64,12 @@ val rex_etherlink_producer_index : rex
 val rex_echo_rollup_operator_index : rex
 
 val rex_echo_rollup_dal_observer_index : int -> rex
+
+val rex_tzel_operator : rex
+
+val rex_tzel_proving_service : rex
+
+val rex_tzel_wallet_daemon : rex
 
 val rex_stresstest_index : rex
 
@@ -90,6 +99,9 @@ type daemon =
   | Etherlink_sc_rollup_node of string
   | Etherlink_evm_node of string
   | Etherlink_producer_node of string
+  | Tzel_operator_daemon
+  | Tzel_proving_service_daemon
+  | Tzel_wallet_daemon_daemon
   | Stresstester of int
 
 (** [name_of_daemon] returns the standard name associated with a given [daemon].

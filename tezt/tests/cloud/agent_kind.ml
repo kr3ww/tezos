@@ -19,6 +19,9 @@ type t =
   | Etherlink_producer of int
   | Echo_rollup_operator of int
   | Echo_rollup_dal_observer of {operator : int; slot_index : int}
+  | Tzel_operator
+  | Tzel_proving_service
+  | Tzel_wallet_daemon
   | Stresstest of int
 
 let rex_bootstrap = rex "bootstrap"
@@ -47,6 +50,12 @@ let rex_echo_rollup_operator_index = rex "echo-rollup-operator-(\\d+)"
 
 let rex_echo_rollup_dal_observer_index operator =
   rex (Format.sprintf "echo-rollup-dal-node-operator-%d-slot-(\\d+)" operator)
+
+let rex_tzel_operator = rex "tzel-operator"
+
+let rex_tzel_proving_service = rex "tzel-proving-service"
+
+let rex_tzel_wallet_daemon = rex "tzel-wallet-daemon"
 
 let rex_stresstest_index = rex "stresstest-(\\d+)"
 
@@ -92,6 +101,9 @@ let name_of = function
   | Echo_rollup_operator i -> rex_replace_index rex_echo_rollup_operator_index i
   | Echo_rollup_dal_observer {operator; slot_index} ->
       rex_replace_index (rex_echo_rollup_dal_observer_index operator) slot_index
+  | Tzel_operator -> rex_constant rex_tzel_operator
+  | Tzel_proving_service -> rex_constant rex_tzel_proving_service
+  | Tzel_wallet_daemon -> rex_constant rex_tzel_wallet_daemon
   | Stresstest i -> rex_replace_index rex_stresstest_index i
 
 type daemon =
@@ -107,6 +119,9 @@ type daemon =
   | Etherlink_sc_rollup_node of string
   | Etherlink_evm_node of string
   | Etherlink_producer_node of string
+  | Tzel_operator_daemon
+  | Tzel_proving_service_daemon
+  | Tzel_wallet_daemon_daemon
   | Stresstester of int
 
 let name_of_daemon = function
@@ -123,6 +138,9 @@ let name_of_daemon = function
       Format.asprintf "etherlink-%s-rollup-node" name
   | Etherlink_evm_node name -> Format.asprintf "etherlink-%s-evm-node" name
   | Etherlink_producer_node name -> Format.asprintf "etherlink-%s-node" name
+  | Tzel_operator_daemon -> "tzel-operator"
+  | Tzel_proving_service_daemon -> "tzel-proving-service"
+  | Tzel_wallet_daemon_daemon -> "tzel-wallet-daemon"
   | Stresstester i -> Format.asprintf "stresstester-%d" i
 
 module Logs = struct

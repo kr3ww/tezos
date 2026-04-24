@@ -1633,6 +1633,8 @@ let register (module Cli : Scenarios_cli.Dal) =
         | Etherlink_operator -> default_vm_configuration ~name
         | Etherlink_producer _ -> default_vm_configuration ~name
         | Reverse_proxy -> default_vm_configuration ~name
+        | Tzel_operator | Tzel_proving_service | Tzel_wallet_daemon ->
+            default_vm_configuration ~name
         | Stresstest _ -> default_vm_configuration ~name)
       vms
     |> return
