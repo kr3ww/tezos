@@ -67,14 +67,21 @@ type tzel_setup = {
 let agent_host (agent : Agent.t) : string =
   match Agent.point agent with Some (h, _) -> h | None -> "127.0.0.1"
 
-(* Generate a random token string (hex-encoded, 32 bytes). *)
-let fresh_bearer_token () =
-  let buf = Bytes.create 32 in
-  for i = 0 to 31 do
-    Bytes.set_uint8 buf i (Random.int 256)
-  done ;
-  let `Hex s = Hex.of_string (Bytes.to_string buf) in
-  s
+(* Public bearer token for the tzel operator on shadownet.
+
+   Anti-spam, NOT anti-drain — see [tzel_operator.rs:510-578]
+   ([validate_fee_note_against_policy] / [enforce_dal_fee_policy]).
+   Each [/submit] call must already carry a DAL fee note encrypted to
+   the operator's specific PQ key; without one the operator rejects
+   before paying any DAL cost, so leaking the bearer cannot drain
+   funds. The bearer mostly stops bots from burning operator CPU.
+
+   Hard-coded so it stays stable across rollup re-originations: a user
+   pasted the bearer into their wallet profile yesterday should still
+   work after we re-originate today. Override with the
+   [operator_bearer_token] field of [tzel_configuration] if a per-run
+   token is needed (e.g. CI). *)
+let public_bearer_token = "shadownet-public-bearer-v1"
 
 (* Wait for an HTTP endpoint to return 2xx on [GET <url>] within
    [timeout] seconds. Polls every 1 s. Raises on timeout. *)
@@ -370,9 +377,9 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
           ~network
           ~operator_alias:operator_key.alias
           ~operator_pkh:operator_key.public_key_hash
-          ~amount_tez:20_000
-          (* 10 000 tez rollup stake + margin for ticketer origination,
-             reveal, and outbox-execute fees. *)
+          ~amount_tez:11_000
+          (* 10 000 tez rollup stake + small margin for ticketer
+             origination, reveal, and outbox-execute fees. *)
   in
 
   (* 2. Wallet bootstrap on wallet-daemon agent ────────────────────────── *)
@@ -693,7 +700,7 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
   let bearer_token =
     match cfg.operator_bearer_token with
     | Some t -> t
-    | None -> fresh_bearer_token ()
+    | None -> public_bearer_token
   in
   let bearer_file = operator_state_dir // "bearer.token" in
   let* _ =
@@ -752,8 +759,12 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
           operator_state_dir;
           "--octez-client-bin";
           "/usr/local/bin/octez-client";
+          (* Same gotcha as the wallet-daemon's --octez-client-dir
+             (see step 8): tzel-operator runs inside operator_agent and
+             spawns octez-client against this path, so it must be the
+             operator-agent-side client dir we set up at step 5. *)
           "--octez-client-dir";
-          Client.base_dir client;
+          Client.base_dir operator_client;
           "--octez-node-endpoint";
           l1_node_endpoint;
           "--dal-node-endpoint";
@@ -786,6 +797,27 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
   in
 
   (* 8. tzel-wallet profile init-shadownet ─────────────────────────────── *)
+  (* Provision a client on the wallet-daemon agent with the operator
+     sk imported. Its base_dir gets baked into wallet.json as
+     [octez_client_dir]; the daemon's subprocess runner then passes
+     [--base-dir <this>] to every [tzel-wallet deposit/shield/…] call. *)
+  toplog "[tzel] 8a. creating wallet-daemon-side client + importing key" ;
+  let* wd_client =
+    Client.Agent.create ~endpoint:(Client.Node node) wallet_daemon_agent
+  in
+  let wd_client_base_dir = Client.base_dir wd_client in
+  let* _ =
+    agent_sh
+      wallet_daemon_agent
+      ~name:"wd-client-mkdir"
+      (Format.sprintf "mkdir -p %s" wd_client_base_dir)
+  in
+  let* () =
+    Client.import_secret_key
+      wd_client
+      operator_key.secret_key
+      ~alias:operator_key.alias
+  in
   toplog "[tzel] 8. writing wallet profile (init-shadownet)" ;
   let init_profile_args =
     [
@@ -812,8 +844,16 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
       operator_key.alias;
       "--public-account";
       operator_key.public_key_hash;
+      (* CRITICAL: [--octez-client-dir] is read by the wallet-daemon at
+         deposit/shield/unshield/withdraw time to sign L1 ops via
+         octez-client. It must point at a directory that exists ON THE
+         WALLET-DAEMON AGENT with the operator sk imported — using the
+         orchestrator's [Client.base_dir client] gets baked into
+         wallet.json and then fails with "Specified --base-dir does not
+         exist" when the daemon tries to use it. We create a dedicated
+         client on [wallet_daemon_agent] below. *)
       "--octez-client-dir";
-      Client.base_dir client;
+      wd_client_base_dir;
       "--octez-node-endpoint";
       l1_node_endpoint;
       "--octez-client-bin";
@@ -853,6 +893,9 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
           ("TZEL_WALLET_REPROVE_BIN_PATH", "/usr/local/bin/reprove");
           ("TZEL_PROVING_SERVICE_URL", ps_endpoint);
           ("TZEL_ROLLUP_RPC_URL", rollup_endpoint);
+          (* Surface subprocess stderr on failure — see the matching
+             `warn!("cli subprocess failed", ...)` in runner.rs. *)
+          ("RUST_LOG", "info,tzel_wallet_daemon=debug");
         ]
       ~endpoint:wd_endpoint
   in
