@@ -304,6 +304,7 @@
         "Baking",
         "Validate_errors",
 	"Authenticator",
+	"Validator_contract",
         "Amendment",
         "Validate",
         "Mempool_validation",

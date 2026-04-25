@@ -354,31 +354,6 @@ let encode_sig_multiple_pks ~key_name si =
     separator
     (Signature.to_b58check si)
 
-(*TODO-PA: move this error to Validate_errors.Manager and register it
-  (it should disappear once Phase 2 routes Validator_contract through
-  the on-chain view hook). *)
-type error += Validator_contract_not_yet_routed of Contract_hash.t
-
-let () =
-  let open Data_encoding in
-  register_error_kind
-    `Permanent
-    ~id:"authenticator.validator_contract_not_yet_routed"
-    ~title:"Validator contract hook not wired"
-    ~description:
-      "An Update_authenticator referencing a validator contract has been \
-       accepted but the per-operation hook that runs its %validate_manager \
-       view is not wired yet (Phase 2 of the POC)."
-    ~pp:(fun ppf kt1 ->
-      Format.fprintf
-        ppf
-        "Authenticator.Validator_contract_not_yet_routed: %a"
-        Contract_hash.pp
-        kt1)
-    (obj1 (req "contract" Contract_hash.encoding))
-    (function Validator_contract_not_yet_routed kt1 -> Some kt1 | _ -> None)
-    (fun kt1 -> Validator_contract_not_yet_routed kt1)
-
 (* TODO: ensure that global constant gas_limit is not exceeded *)
 let check (type kind) auth (op : kind Kind.manager operation) =
   let open Result_syntax in
@@ -401,10 +376,12 @@ let check (type kind) auth (op : kind Kind.manager operation) =
     | Multiple_pks _, Signature_alone _ ->
         (*TODO-PA: or use "default" key?*)
         tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
-    | Validator_contract kt1, _ ->
-        (* Phase 2 will replace this with a call to Validator_contract.check
-           that invokes the %validate_manager on-chain view and maps
-           failures to normalized Validate_errors.Manager errors. *)
-        tzfail (Validator_contract_not_yet_routed kt1)
+    | Validator_contract _, _ ->
+        (* Should be unreachable: [Validate.Manager.check_manager_operation]
+           routes the [Validator_contract] cohort through
+           [Validator_contract.check] before ever calling this function.
+           Kept as a defensive [assert false] so a future refactor that
+           forgets to branch fails loud instead of silently accepting. *)
+        assert false
   in
   Operation.check_manager_op_signature pk op signature

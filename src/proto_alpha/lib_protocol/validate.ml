@@ -3467,17 +3467,50 @@ module Manager = struct
     let* batch_state, auth =
       check_sanity_and_find_authenticator vi contents_list
     in
+    let sig_check_pre_charge =
+      match auth with
+      | Validator_contract _ -> Validator_contract.global_gas_cap_cost
+      | Single_pk _ | Multiple_pks _ -> Authenticator.global_gas_limit
+    in
     let* gas_used =
       check_contents_list
         vi
         batch_state
         contents_list
-        ~consume_gas_for_sig_check:(Some Authenticator.global_gas_limit)
+        ~consume_gas_for_sig_check:(Some sig_check_pre_charge)
         remaining_block_gas
     in
-    let check_signature =
-      if check_signature then [(fun () -> Authenticator.check auth operation)]
-      else []
+    (* For the validator-contract cohort the signature check runs
+       inside an [Lwt.t] (it invokes the [%validate_manager] view via
+       the interpreter), so it cannot ride the sync [resolve_checks]
+       thunk list — we run it here and return an empty thunk list. *)
+    (* Extract [source] with a locally-abstract kind so the exhaustive
+       match on [contents_list] does not refine the surrounding
+       [operation]'s kind to [(_ * _) Kind.manager]. *)
+    let source_of_contents (type kind)
+        (contents : kind Kind.manager contents_list) =
+      match contents with
+      | Single (Manager_operation {source; _})
+      | Cons (Manager_operation {source; _}, _) ->
+          source
+    in
+    let* check_signature =
+      if check_signature then
+        match auth with
+        | Validator_contract validator ->
+            let source = source_of_contents contents_list in
+            let* () =
+              Validator_contract.check
+                vi.ctxt
+                ~chain_id:vi.chain_id
+                source
+                validator
+                operation
+            in
+            return []
+        | Single_pk _ | Multiple_pks _ ->
+            return [(fun () -> Authenticator.check auth operation)]
+      else return []
     in
     return (gas_used, check_signature)
 

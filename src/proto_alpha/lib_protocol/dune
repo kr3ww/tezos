@@ -306,6 +306,7 @@
   Baking
   Validate_errors
   Authenticator
+  Validator_contract
   Amendment
   Validate
   Mempool_validation
@@ -626,6 +627,7 @@
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
   authenticator.ml
+  validator_contract.ml validator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -947,6 +949,7 @@
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
   authenticator.ml
+  validator_contract.ml validator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -1252,6 +1255,7 @@
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
   authenticator.ml
+  validator_contract.ml validator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
