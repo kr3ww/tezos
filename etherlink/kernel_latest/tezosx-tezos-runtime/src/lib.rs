@@ -648,7 +648,10 @@ impl RuntimeInterface for TezosRuntime {
 
         // BLAKE2b-160 hash: 430 + (size/8 + size) milligas
         consume(477)?;
-        let kt1 = ContractKt1Hash::from(blake2b::digest_160(native_address.as_bytes()));
+        // Canonical derivation lives in tezosx-interfaces::alias to keep the
+        // journal-side resolution and the runtime gateway's view methods in
+        // lockstep with this code path.
+        let kt1 = tezosx_interfaces::alias::compute_kt1_alias_from_hex(native_address);
 
         // Context load + account lookup
         consume(2_100)?; // cold storage read

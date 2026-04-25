@@ -24,6 +24,36 @@
 
 ### Execution changes
 
+- Added two view methods to the runtime-gateway precompile (`0xff…07`):
+  - `deriveAliasBytes(address) returns (bytes22)` — returns the 22-byte
+    raw KT1 alias (`0x01 + blake2b_160(lowercase_hex(addr)) + 0x00`)
+    of an arbitrary EVM address, ready for `Michelson.address_(...)`
+    consumption.
+  - `deriveAliasString(address) returns (string)` — same alias as a
+    base58check `"KT1..."` string, for use as the `destination` of
+    `callMichelson(...)`.
+
+  Both views are pure (no journal mutation, no storage access),
+  STATICCALL-callable, non-payable, and follow the same EXTCODESIZE
+  pitfall as the existing gateway selectors (must be invoked via
+  low-level `address.staticcall` or `address.call`). The alias is
+  computed only — the forwarder contract on the Michelson runtime side
+  is still materialized lazily on the first inbound CRAC referencing the
+  alias.
+  See `solidity_examples/derive_alias.sol` for a worked example.
+
+  Tightens dispatch guards on the gateway:
+  DELEGATECALL/CALLCODE are now rejected for every gateway selector;
+  STATICCALL is rejected for the three mutating selectors
+  (`transfer`, `callMichelson`, `call`) and accepted for the two new
+  views. Previously a STATICCALL into a mutating selector would revert
+  later inside the journal — it now reverts at dispatch with a clearer
+  message, including the failing 4-byte selector.
+
+  No impact on storage layout, on existing transactions whose CALLs
+  succeed today, or on gas pricing of the existing selectors — the
+  change is purely additive plus the dispatch tightening above. (L2-1260)
+
 - Fixed v0 block headers missing `baseFeePerGas`, which caused failures
   when computing execution gas. The default 1 Gwei value is now set
   when decoding v0 blocks, matching the kernel behavior. v0 blocks only
