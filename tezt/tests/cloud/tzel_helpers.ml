@@ -343,7 +343,7 @@ let operator_wallet_sibling state_file = state_file ^ ".operator-wallet.json"
    panics without [TZEL_ROLLUP_CONFIG_ADMIN_ASK_HEX]. The kernel wasm
    shipped to the agent agrees with the dev key (admin pub seed + leaf
    constants are baked from the same ask). *)
-let _locate_kernel_message_bin () =
+let locate_kernel_message_bin () =
   let candidates =
     [
       Sys.getenv_opt "TZEL_KERNEL_MESSAGE_BIN";
@@ -371,7 +371,7 @@ let _locate_kernel_message_bin () =
    reasoning as locate_kernel_message_bin. We need its [metadata]
    subcommand to extract the four felts that go into the
    configure-verifier kernel message. *)
-let _locate_fixture_metadata_bin () =
+let locate_fixture_metadata_bin () =
   let candidates =
     [
       Sys.getenv_opt "TZEL_FIXTURE_METADATA_BIN";
@@ -395,7 +395,7 @@ let _locate_fixture_metadata_bin () =
         "[tzel] cannot find verified_bridge_fixture_message debug binary. \
          Set TZEL_FIXTURE_METADATA_BIN or TZEL_ROOT."
 
-let _locate_fixture_path () =
+let locate_fixture_path () =
   let candidates =
     [
       Sys.getenv_opt "TZEL_BRIDGE_FIXTURE";
@@ -421,6 +421,37 @@ let _locate_fixture_path () =
         "[tzel] cannot find verified_bridge_flow.json fixture. Set \
          TZEL_BRIDGE_FIXTURE or TZEL_ROOT."
 
+(* Locate the [configure-tzel-kernel.sh] standalone bash helper that
+   ports e2e-sandbox.sh's DAL chunking + dal-pointer pipeline. We
+   shell out instead of porting to OCaml because the helper depends on
+   python3 (for blake2s + JSON RPC), curl, octez-client — all already
+   installed where tezt-cloud runs. *)
+let locate_configure_kernel_script () =
+  let candidates =
+    [
+      Sys.getenv_opt "TZEL_CONFIGURE_KERNEL_SCRIPT";
+      Option.map
+        (fun r ->
+          r // "services/wallet/scripts/configure-tzel-kernel.sh")
+        (Sys.getenv_opt "TZEL_INFRA_ROOT");
+      Option.map
+        (fun h ->
+          h
+          // "git/tzel-infra/services/wallet/scripts/configure-tzel-kernel.sh")
+        (Sys.getenv_opt "HOME");
+    ]
+  in
+  match
+    List.find_map
+      (function Some p when Sys.file_exists p -> Some p | _ -> None)
+      candidates
+  with
+  | Some p -> p
+  | None ->
+      Test.fail
+        "[tzel] cannot find configure-tzel-kernel.sh. Set \
+         TZEL_CONFIGURE_KERNEL_SCRIPT or TZEL_INFRA_ROOT."
+
 (* [configure_kernel] sends the two admin-signed kernel inbox messages
    ConfigureBridge + ConfigureVerifier so that the kernel will accept
    incoming tickets (deposit) and proofs (shield/send/unshield). Without
@@ -429,20 +460,45 @@ let _locate_fixture_path () =
    durable state stays empty — which manifests as "deposit still
    unconfirmed" forever. Mirrors e2e-sandbox.sh:1681-1690.
 
-   STATUS — INCOMPLETE: the signed configure-* messages carry a WOTS
-   signature that puts each payload well above L1's 4 KB direct-inbox
-   ceiling, so [octez-client send smart rollup message hex:[...]]
-   fails with "Failed to encode a rollup management protocol inbox
-   message value". The proper fix is to port the DAL chunking +
-   dal-pointer pipeline from e2e-sandbox.sh's
-   [publish_payload_via_dal_and_inject_pointer] (~150 lines of bash).
-   For now we log a warning and skip; deposits will keep returning
-   "deposit still unconfirmed" until this lands. Tracked as TODO. *)
-let configure_kernel ~client:_ ~src:_ ~rollup_address:_ ~bridge_ticketer:_ =
+   The signed configure-* messages each carry a WOTS signature that
+   puts the payload at ~10 KB, well above L1's 4 KB direct-inbox
+   ceiling. So we can't [octez-client send smart rollup message
+   hex:[...]] them directly; we publish via DAL and send a small
+   dal-pointer in the inbox. Implementation lives in
+   [services/wallet/scripts/configure-tzel-kernel.sh] (see TODO #12 in
+   tzel-wallet-todo.md for the rationale). *)
+let configure_kernel ~client ~src ~rollup_address ~bridge_ticketer
+    ~node_endpoint ~dal_endpoint ~rollup_rpc_url ~protocol_hash =
+  ignore client ;
+  let script = locate_configure_kernel_script () in
+  let kmb = locate_kernel_message_bin () in
+  let fmb = locate_fixture_metadata_bin () in
+  let fixture = locate_fixture_path () in
+  let workdir = Temp.dir "configure-tzel-kernel" in
   toplog
-    "[tzel] 5b. SKIPPING configure-{bridge,verifier} — DAL pipeline not \
-     yet ported. Deposits will not confirm until this is fixed; see \
-     tzel_helpers.ml:configure_kernel comment for context." ;
+    "[tzel] 5b. running configure-tzel-kernel.sh (this takes ~30-90s \
+     for the DAL attestation polls)" ;
+  let p =
+    Process.spawn
+      ~name:"configure-tzel-kernel"
+      script
+      [
+        "--rollup-address"; rollup_address;
+        "--bridge-ticketer"; bridge_ticketer;
+        "--node-endpoint"; node_endpoint;
+        "--dal-endpoint"; dal_endpoint;
+        "--rollup-rpc-url"; rollup_rpc_url;
+        "--client-dir"; Client.base_dir client;
+        "--protocol-hash"; protocol_hash;
+        "--source-alias"; src;
+        "--kernel-message-bin"; kmb;
+        "--fixture-metadata-bin"; fmb;
+        "--fixture-path"; fixture;
+        "--workdir"; workdir;
+      ]
+  in
+  let* () = Process.check p in
+  toplog "[tzel] 5b. configure-{bridge,verifier} dispatched + ingested" ;
   Lwt.return_unit
 
 (* ─── init_tzel ──────────────────────────────────────────────────────── *)
@@ -822,12 +878,30 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
   (* 5b. Configure the kernel — without ConfigureBridge + ConfigureVerifier
      the kernel rejects every deposit + shield/send/unshield, durable state
      stays empty, and the daemon's deposit_confirmed heuristic loops forever. *)
+  let l1_node_endpoint_5b =
+    match Client.mode_to_endpoint (Client.get_mode client) with
+    | Some e -> Client.string_of_endpoint e
+    | None -> "http://127.0.0.1:8732"
+  in
+  let dal_node_endpoint_5b =
+    match dal_node with
+    | Some dn -> Dal_node.rpc_endpoint dn
+    | None ->
+        Test.fail
+          "[tzel] step 5b needs a DAL node; spawn the bootstrap DAL \
+           node before calling init_tzel."
+  in
+  let protocol_hash_5b = Protocol.hash (Network.default_protocol network) in
   let* () =
     configure_kernel
-      ~client
+      ~client:operator_client
       ~src:operator_key.alias
       ~rollup_address
       ~bridge_ticketer
+      ~node_endpoint:l1_node_endpoint_5b
+      ~dal_endpoint:dal_node_endpoint_5b
+      ~rollup_rpc_url:rollup_endpoint
+      ~protocol_hash:protocol_hash_5b
   in
   Cloud.service_register
     ~name:"tzel-rollup-node"
