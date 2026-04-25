@@ -10,11 +10,15 @@ open Alpha_context
 (* Hard cap on gas the view is allowed to consume. Expressed both as
    [Gas.cost] (for the pre-charge in [Validate.Manager.check_contents_list
    via [consume_gas_for_sig_check]]) and [Arith.fp] (for [Gas.set_limit]
-   when bounding the interpreter run). 10_000 milligas ~= one
-   [CHECK_SIGNATURE] on a bounded list of 10 keys, with headroom. *)
-let global_gas_cap_cost = Gas.atomic_step_cost (Saturation_repr.safe_int 10_000)
+   when bounding the interpreter run). 100_000 milligas covers one
+   [CHECK_SIGNATURE] on a bounded list of up to 10 keys plus the
+   synthetic-viewer-script decode + interpreter overhead, with headroom.
+   TODO-PA: derive from actual measurement once the reference contract
+   is benchmarked. *)
+let global_gas_cap_cost =
+  Gas.atomic_step_cost (Saturation_repr.safe_int 100_000)
 
-let global_gas_cap = Gas.fp_of_milligas_int 10_000
+let global_gas_cap = Gas.fp_of_milligas_int 100_000
 
 type error +=
   | Validator_contract_missing_script of {
@@ -326,10 +330,19 @@ let check ctxt ~chain_id source validator (op : 'kind Kind.manager operation) =
       level;
     }
   in
-  let viewer_ctxt = Gas.set_limit ctxt global_gas_cap in
+  (* TODO-PA: bound the interpreter to exactly [global_gas_cap] without
+     blowing the rest of the operation's accounting. [Gas.set_limit]
+     resets the remaining gas rather than capping it relative to the
+     currently-consumed amount, which would double-charge the
+     pre-charged cap. For v1 the view runs within the operation's
+     existing budget; the pre-charge in
+     [consume_gas_for_sig_check = global_gas_cap_cost] is the symbolic
+     debit, and the actual consumption is whatever the view costs.
+     Phase 6 hardening will introduce a true cap once the gas APIs
+     allow it. *)
   let*! execute_result =
     Script_interpreter.execute
-      viewer_ctxt
+      ctxt
       Script_ir_unparser.Readable
       step_constants
       ~cached_script:None
