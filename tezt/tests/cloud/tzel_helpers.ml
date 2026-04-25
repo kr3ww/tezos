@@ -322,6 +322,12 @@ let save_state_file path (s : persisted_state) : unit =
   output_string oc contents ;
   close_out oc
 
+(* Sibling path next to the state file holding the operator's PQ
+   wallet.json. Persists the master_sk + addresses + accumulated fee
+   notes between runs so we don't lose collected fees on a restart.
+   Naming: [<state_file>.operator-wallet.json]. *)
+let operator_wallet_sibling state_file = state_file ^ ".operator-wallet.json"
+
 (* ─── init_tzel ──────────────────────────────────────────────────────── *)
 
 let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
@@ -387,18 +393,43 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
   let wallet_file = wallet_dir // "wallet.json" in
   let dal_fee_address_file = wallet_dir // "dal-fee-address.json" in
   let view_material_file = wallet_dir // "view-material.json" in
-  toplog "[tzel] 2. bootstrapping wallet at %s" wallet_file ;
+  (* Restore a previously-persisted operator wallet.json if available
+     so accumulated fee notes survive across runs. The sibling lives at
+     [operator_wallet_sibling cfg.state_file]. *)
+  let restored_wallet =
+    match cfg.state_file with
+    | Some path when Sys.file_exists (operator_wallet_sibling path) ->
+        Some (operator_wallet_sibling path)
+    | _ -> None
+  in
+  toplog "[tzel] 2. bootstrapping wallet at %s%s" wallet_file
+    (match restored_wallet with
+    | Some p -> Format.sprintf " (restoring from %s)" p
+    | None -> "") ;
   let* _ =
     agent_sh
       wallet_daemon_agent
       ~name:"wallet-mkdir"
       (Format.sprintf "mkdir -p %s" wallet_dir)
   in
-  let* _ =
-    agent_sh
-      wallet_daemon_agent
-      ~name:"wallet-init"
-      (Format.sprintf "tzel-wallet --wallet %s init" wallet_file)
+  let* () =
+    match restored_wallet with
+    | Some local_path ->
+        let* _ =
+          Agent.copy
+            wallet_daemon_agent
+            ~source:local_path
+            ~destination:wallet_file
+        in
+        Lwt.return_unit
+    | None ->
+        let* _ =
+          agent_sh
+            wallet_daemon_agent
+            ~name:"wallet-init"
+            (Format.sprintf "tzel-wallet --wallet %s init" wallet_file)
+        in
+        Lwt.return_unit
   in
   let* _ =
     agent_sh
@@ -417,6 +448,24 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
          "tzel-wallet --wallet %s export-view --out %s"
          wallet_file
          view_material_file)
+  in
+  (* On a fresh init, snapshot the wallet.json back to the sibling
+     file next to state.json so subsequent runs reuse the same seed. *)
+  let* () =
+    match (cfg.state_file, restored_wallet) with
+    | Some path, None ->
+        let dst = operator_wallet_sibling path in
+        let* () =
+          Agent.scp
+            wallet_daemon_agent
+            ~is_directory:false
+            ~source:wallet_file
+            ~destination:dst
+            `FromRunner
+        in
+        toplog "[tzel] 2. persisted operator wallet to %s" dst ;
+        Lwt.return_unit
+    | _ -> Lwt.return_unit
   in
 
   (* The operator agent also needs the view-material file. Pull it from
