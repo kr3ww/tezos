@@ -538,6 +538,15 @@ let crac_collect_result =
     ~label:"crac_collect_result"
     ~contract:"CracCollectResult"
 
+let crac_incr_caller =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_incr_caller.sol")
+    ~extra_sources:
+      [("Michelson.sol", solidity_contracts_path ^ "/Michelson.sol")]
+    ~via_ir:true
+    ~label:"crac_incr_caller"
+    ~contract:"CracIncrCaller"
+
 let store_and_return =
   compile_contract
     ~source:(solidity_contracts_path ^ "/store_and_return.sol")
