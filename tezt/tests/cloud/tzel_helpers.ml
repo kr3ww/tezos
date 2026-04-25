@@ -329,6 +329,122 @@ let save_state_file path (s : persisted_state) : unit =
    Naming: [<state_file>.operator-wallet.json]. *)
 let operator_wallet_sibling state_file = state_file ^ ".operator-wallet.json"
 
+(* ─── Kernel configuration helpers ──────────────────────────────────── *)
+
+(* The [_] prefix on the three locate_* helpers below tells the OCaml
+   compiler to not warn about "unused value" — they are used only by
+   [configure_kernel], which is currently a no-op stub pending the DAL
+   pipeline port. Removing the [_] when we wire them back is a one-shot
+   rename. *)
+
+(* Locate the [octez_kernel_message] DEBUG binary on the host. We need
+   the DEBUG variant because it uses the dev-default admin ask key
+   ([hash(b"tzel-dev-rollup-config-admin")]); the release binary
+   panics without [TZEL_ROLLUP_CONFIG_ADMIN_ASK_HEX]. The kernel wasm
+   shipped to the agent agrees with the dev key (admin pub seed + leaf
+   constants are baked from the same ask). *)
+let _locate_kernel_message_bin () =
+  let candidates =
+    [
+      Sys.getenv_opt "TZEL_KERNEL_MESSAGE_BIN";
+      Option.map
+        (fun r -> r // "target/debug/octez_kernel_message")
+        (Sys.getenv_opt "TZEL_ROOT");
+      Option.map
+        (fun h -> h // "git/tzel/target/debug/octez_kernel_message")
+        (Sys.getenv_opt "HOME");
+    ]
+  in
+  match
+    List.find_map
+      (function Some p when Sys.file_exists p -> Some p | _ -> None)
+      candidates
+  with
+  | Some p -> p
+  | None ->
+      Test.fail
+        "[tzel] cannot find octez_kernel_message debug binary. Set \
+         TZEL_KERNEL_MESSAGE_BIN or TZEL_ROOT, or build with `cargo build \
+         -p tzel-rollup-kernel --bin octez_kernel_message`."
+
+(* Locate the verified_bridge_fixture_message debug binary — same
+   reasoning as locate_kernel_message_bin. We need its [metadata]
+   subcommand to extract the four felts that go into the
+   configure-verifier kernel message. *)
+let _locate_fixture_metadata_bin () =
+  let candidates =
+    [
+      Sys.getenv_opt "TZEL_FIXTURE_METADATA_BIN";
+      Option.map
+        (fun r -> r // "target/debug/verified_bridge_fixture_message")
+        (Sys.getenv_opt "TZEL_ROOT");
+      Option.map
+        (fun h ->
+          h // "git/tzel/target/debug/verified_bridge_fixture_message")
+        (Sys.getenv_opt "HOME");
+    ]
+  in
+  match
+    List.find_map
+      (function Some p when Sys.file_exists p -> Some p | _ -> None)
+      candidates
+  with
+  | Some p -> p
+  | None ->
+      Test.fail
+        "[tzel] cannot find verified_bridge_fixture_message debug binary. \
+         Set TZEL_FIXTURE_METADATA_BIN or TZEL_ROOT."
+
+let _locate_fixture_path () =
+  let candidates =
+    [
+      Sys.getenv_opt "TZEL_BRIDGE_FIXTURE";
+      Option.map
+        (fun r ->
+          r // "tezos/rollup-kernel/testdata/verified_bridge_flow.json")
+        (Sys.getenv_opt "TZEL_ROOT");
+      Option.map
+        (fun h ->
+          h
+          // "git/tzel/tezos/rollup-kernel/testdata/verified_bridge_flow.json")
+        (Sys.getenv_opt "HOME");
+    ]
+  in
+  match
+    List.find_map
+      (function Some p when Sys.file_exists p -> Some p | _ -> None)
+      candidates
+  with
+  | Some p -> p
+  | None ->
+      Test.fail
+        "[tzel] cannot find verified_bridge_flow.json fixture. Set \
+         TZEL_BRIDGE_FIXTURE or TZEL_ROOT."
+
+(* [configure_kernel] sends the two admin-signed kernel inbox messages
+   ConfigureBridge + ConfigureVerifier so that the kernel will accept
+   incoming tickets (deposit) and proofs (shield/send/unshield). Without
+   these, every deposit op succeeds at the L1 level (ticket transferred
+   to sr1) but the kernel rejects the inbox message and the rollup
+   durable state stays empty — which manifests as "deposit still
+   unconfirmed" forever. Mirrors e2e-sandbox.sh:1681-1690.
+
+   STATUS — INCOMPLETE: the signed configure-* messages carry a WOTS
+   signature that puts each payload well above L1's 4 KB direct-inbox
+   ceiling, so [octez-client send smart rollup message hex:[...]]
+   fails with "Failed to encode a rollup management protocol inbox
+   message value". The proper fix is to port the DAL chunking +
+   dal-pointer pipeline from e2e-sandbox.sh's
+   [publish_payload_via_dal_and_inject_pointer] (~150 lines of bash).
+   For now we log a warning and skip; deposits will keep returning
+   "deposit still unconfirmed" until this lands. Tracked as TODO. *)
+let configure_kernel ~client:_ ~src:_ ~rollup_address:_ ~bridge_ticketer:_ =
+  toplog
+    "[tzel] 5b. SKIPPING configure-{bridge,verifier} — DAL pipeline not \
+     yet ported. Deposits will not confirm until this is fixed; see \
+     tzel_helpers.ml:configure_kernel comment for context." ;
+  Lwt.return_unit
+
 (* ─── init_tzel ──────────────────────────────────────────────────────── *)
 
 let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
@@ -702,6 +818,17 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
   let* () = Sc_rollup_node.wait_for_ready rollup_node in
   let rollup_endpoint = Sc_rollup_node.endpoint rollup_node in
   toplog "[tzel] 5. rollup-node ready at %s" rollup_endpoint ;
+
+  (* 5b. Configure the kernel — without ConfigureBridge + ConfigureVerifier
+     the kernel rejects every deposit + shield/send/unshield, durable state
+     stays empty, and the daemon's deposit_confirmed heuristic loops forever. *)
+  let* () =
+    configure_kernel
+      ~client
+      ~src:operator_key.alias
+      ~rollup_address
+      ~bridge_ticketer
+  in
   Cloud.service_register
     ~name:"tzel-rollup-node"
     ~executable:"octez-smart-rollup-node"
