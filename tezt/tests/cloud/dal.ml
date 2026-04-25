@@ -1732,7 +1732,21 @@ let register (module Cli : Scenarios_cli.Dal) =
       @ Option.fold
           ~none:[]
           ~some:(fun x -> [x])
-          configuration.bootstrap_dal_node_identity_file)
+          configuration.bootstrap_dal_node_identity_file
+      @ (* Push the tzel state file (and the persisted operator PQ
+           wallet sibling) to the proxy orchestrator if they exist —
+           Cloud.register's proxy_files scps each path to the same
+           location on the proxy VM. init_tzel then loads from that
+           same path. The reverse direction (state.json generated on
+           the proxy → back to user's laptop) is a manual step today
+           via gcloud compute scp; see tzel-cloud-recipes.md §2. *)
+        (match Cli.tzel_state_file with
+        | None -> []
+        | Some path ->
+            (if Sys.file_exists path then [path] else [])
+            @
+            let sibling = path ^ ".operator-wallet.json" in
+            if Sys.file_exists sibling then [sibling] else []))
     ~proxy_args:
       (match configuration.fundraiser with
       | None -> []

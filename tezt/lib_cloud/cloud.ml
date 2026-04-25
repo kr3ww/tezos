@@ -47,6 +47,22 @@ type t = {
 let notifier t = t.notifier
 
 let shutdown ?exn t =
+  if Env.keep_running then (
+    (* --keep-running: detach. Skip every teardown — agent containers / VMs
+       and their daemons stay up. To stop them later: in localhost mode,
+       `docker kill teztcloud-<TEZT_CLOUD>-*`; in cloud / proxy mode,
+       destroy the GCP VMs via terraform or the GCP console.
+
+       Note: in localhost mode, the [Docker.run] foreground processes are
+       children of this orchestrator. They MUST have been spawned with
+       [~detach:true] so they survive our exit; see [Localhost.deploy]. *)
+    Log.info
+      "[--keep-running] orchestrator exiting without teardown; agents \
+       remain up." ;
+    match exn with
+    | None -> Lwt.return_unit
+    | Some exn -> Lwt.reraise exn)
+  else
   let* () =
     if Env.keep_alive then (
       Log.info "Please press <enter> to terminate the scenario." ;

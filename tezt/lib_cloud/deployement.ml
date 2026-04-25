@@ -799,6 +799,12 @@ module Localhost = struct
                  ~name:(container_name configuration)
                  ~network
                  ~publish_ports
+                 (* In --keep-running mode the orchestrator exits before
+                    teardown; foreground [docker run] would propagate
+                    SIGTERM into the container via the docker client and
+                    [--rm] would clean up. Detach so containers survive
+                    the orchestrator. *)
+                 ~detach:Env.keep_running
                  docker_image
                  ["-D"; "-p"; start; "-e"]
              in

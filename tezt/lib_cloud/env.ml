@@ -69,6 +69,8 @@ let monitoring = Cli.monitoring
 
 let keep_alive = Cli.keep_alive
 
+let keep_running = Cli.keep_running
+
 let vms = Cli.vms
 
 let netdata_proxy_base_port = 20001

@@ -26,6 +26,14 @@ val destroy : bool
   of VMs at the end of a scenario. *)
 val keep_alive : bool
 
+(** When [keep_running] is [true], the orchestrator exits without tearing
+    down agent containers / VMs. Use to deploy a long-lived stack and walk
+    away. Stop later via [docker kill] (localhost) or by destroying the GCP
+    VMs (cloud / proxy). Mutually exclusive with [keep_alive] in spirit:
+    [keep_running] short-circuits the entire shutdown chain;
+    [keep_alive] blocks on stdin first then runs normal teardown. *)
+val keep_running : bool
+
 (** [project_id] enables to specify a project id that should be used. This
     option should be set when the scenario should be run for a different
     project id than the default one. *)
