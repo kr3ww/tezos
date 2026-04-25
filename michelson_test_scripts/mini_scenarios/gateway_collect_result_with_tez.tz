@@ -1,0 +1,36 @@
+# Michelson contract whose %default entrypoint calls the TezosX
+# gateway's %collect_result with a fixed bytes payload AND 100
+# mutez attached.  The kernel's gateway has no value-handling for
+# %collect_result -- the deposited bytes surface as the precompile's
+# return value but the attached tez is silently retained by the
+# gateway and wiped at the end of the encompassing dispatch_crac_call.
+#
+# Used to verify that an EVM caller invoking this target through the
+# gateway sees a successful CRAC and receives the bytes, but does NOT
+# receive the 100 mutez the contract attached to its reply.
+#
+# Storage: pair (address %gateway) (bytes %payload).
+#   gateway = TezosX gateway KT1
+#   payload = bytes deposited via %collect_result
+# Origination must fund the contract with at least 100 mutez.
+parameter unit;
+storage (pair (address %gateway) (bytes %payload));
+code {
+       DUP;
+       CDR;
+       DUP;
+       CAR;
+       CONTRACT %collect_result bytes;
+       ASSERT_SOME;
+       PUSH mutez 100;
+       DIG 2;
+       CDR;
+       TRANSFER_TOKENS;
+       NIL operation;
+       SWAP;
+       CONS;
+       SWAP;
+       CDR;
+       SWAP;
+       PAIR
+     };

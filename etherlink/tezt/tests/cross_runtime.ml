@@ -8258,6 +8258,132 @@ let test_crac_collect_result_revert_discards_bytes =
   Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
   EvmCollectResult.check_result ~expected_hex:"" evm_reader
 
+(** Independent kernel-behaviour test (no adapter involved): an EVM
+    contract calls a Michelson target through the gateway's [%call]
+    precompile.  The target replies via [%collect_result] with a
+    bytes payload AND attaches 100 mutez to the call.  This test
+    pins down the current behaviour:
+      - the CRAC succeeds (no failure surfaced to the EVM caller),
+      - the deposited bytes reach the EVM caller as the precompile's
+        return value,
+      - the 100 mutez are NOT credited to the EVM caller — they get
+        wiped by the gateway balance reset at the end of
+        [dispatch_crac_call] (see [enshrined_contracts.rs]).
+
+    If the kernel later starts forwarding [%collect_result] amounts
+    to the EVM caller, this test will fail and force a deliberate
+    update. *)
+let test_collect_result_tez_silently_burned =
+  let with_runtimes = Tezosx_runtime.[Tezos] in
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag with_runtimes
+    @ ["crac"; "collect_result"; "tez_burned"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: tez attached to %collect_result is not credited to EVM caller"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes
+    ~enable_dal:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let {
+    Setup.sc_rollup_address;
+    sc_rollup_node;
+    client;
+    l1_contracts;
+    sequencer;
+    _;
+  } =
+    sequencer_setup
+  in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let prefix = "CRAC-burn" in
+  let counter_ref = ref 1 in
+  let next_counter () =
+    let v = !counter_ref in
+    incr counter_ref ;
+    v
+  in
+  let nonce_ref = ref 0 in
+  let next_nonce () =
+    let v = !nonce_ref in
+    incr nonce_ref ;
+    v
+  in
+  Log.debug
+    ~prefix
+    "Originate target funded with 1 tez and a payload to deposit" ;
+  let* _target_hex, target_kt1 =
+    TezContract.originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next_counter ())
+      ~script_name:["mini_scenarios"; "gateway_collect_result_with_tez"]
+      ~init_storage_data:(sf {|Pair "%s" 0xcafebabe|} gateway_address)
+      ~init_balance:1_000_000
+      protocol
+  in
+  Log.debug ~prefix "Deploy Solidity caller" ;
+  let* caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~contract:Solidity_contracts.crac_collect_result_tez
+      ()
+  in
+  Log.debug ~prefix "Initialize with target KT1" ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~value:Wei.zero
+      ~address:caller
+      ~abi_signature:"initialize(string)"
+      ~arguments:[target_kt1]
+      ()
+  in
+  Log.debug ~prefix "Call run() (CRAC must succeed)" ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~value:Wei.zero
+      ~address:caller
+      ~abi_signature:"run()"
+      ~arguments:[]
+      ()
+  in
+  Log.debug ~prefix "Assert retData = 0xcafebabe (deposit surfaced)" ;
+  let endpoint = Evm_node.endpoint sequencer in
+  let* ret_raw = Cast.call "retData()(bytes)" ~endpoint ~address:caller in
+  let ret_lower = String.lowercase_ascii (String.trim ret_raw) in
+  Check.(
+    (ret_lower = "0xcafebabe") string ~error_msg:"Expected retData=%R, got %L") ;
+  Log.debug
+    ~prefix
+    "Assert EVM caller balance is 0 wei (no tez forwarded by %%collect_result)" ;
+  let*@ caller_balance = Rpc.get_balance ~address:caller sequencer in
+  Check.(
+    (caller_balance = Wei.zero)
+      Wei.typ
+      ~error_msg:
+        "EVM caller should not be credited with tez sent by the target via \
+         %%collect_result; got %L wei") ;
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -8350,4 +8476,5 @@ let () =
   test_crac_gas_error_path_reporting [Alpha] ;
   test_crac_gas_oog_path_reporting [Alpha] ;
   test_crac_collect_result_surfaces_in_response_body [Alpha] ;
-  test_crac_collect_result_revert_discards_bytes [Alpha]
+  test_crac_collect_result_revert_discards_bytes [Alpha] ;
+  test_collect_result_tez_silently_burned [Alpha]

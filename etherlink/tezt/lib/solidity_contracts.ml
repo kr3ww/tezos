@@ -515,6 +515,12 @@ let crac_collect_result =
     ~label:"crac_collect_result"
     ~contract:"CracCollectResult"
 
+let crac_collect_result_tez =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_collect_result_tez.sol")
+    ~label:"crac_collect_result_tez"
+    ~contract:"CracCollectResultTez"
+
 let store_and_return =
   compile_contract
     ~source:(solidity_contracts_path ^ "/store_and_return.sol")
