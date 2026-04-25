@@ -53,6 +53,12 @@ type tzel_configuration = {
           subsequent run, if the file exists, load and reuse them
           instead of re-originating. Meant for shadownet where
           re-origination burns tez every run. *)
+  smoke_test : bool;
+      (** When [true], spawn the extra tzel-wallet-daemon agent and
+          drive the 6-op bridge flow (CI / smoke-test path). When
+          [false] (default), bring up only operator +
+          proving-service + rollup-node — users run their wallet
+          locally and connect to the cloud-side services. *)
 }
 
 (** Per-run runtime handles + keys + on-disk paths produced by
@@ -60,7 +66,9 @@ type tzel_configuration = {
 type tzel_setup = {
   operator : daemon_handle;
   proving_service : daemon_handle;
-  wallet_daemon : daemon_handle;
+  wallet_daemon : daemon_handle option;
+      (** Smoke-test only: the cloud-side wallet-daemon spawn. None in
+          default --tzel mode — the user runs their daemon locally. *)
   bridge_ticketer : string;  (** KT1 of the originated bridge ticketer. *)
   rollup_address : string;  (** sr1 of the originated (or attached) rollup. *)
   operator_key : Account.key;  (** Funded + revealed tz1 operator key. *)

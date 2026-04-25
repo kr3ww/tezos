@@ -43,12 +43,13 @@ type tzel_configuration = {
   operator_bearer_token : string option;
   source_alias : string;
   state_file : string option;
+  smoke_test : bool;
 }
 
 type tzel_setup = {
   operator : daemon_handle;
   proving_service : daemon_handle;
-  wallet_daemon : daemon_handle;
+  wallet_daemon : daemon_handle option;
   bridge_ticketer : string;
   rollup_address : string;
   operator_key : Account.key;
@@ -845,114 +846,127 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
         wait_for_http ~timeout:60 ~name:"operator /" (operator_endpoint ^ "/"))
   in
 
-  (* 8. tzel-wallet profile init-shadownet ─────────────────────────────── *)
-  (* Provision a client on the wallet-daemon agent with the operator
-     sk imported. Its base_dir gets baked into wallet.json as
-     [octez_client_dir]; the daemon's subprocess runner then passes
-     [--base-dir <this>] to every [tzel-wallet deposit/shield/…] call. *)
-  toplog "[tzel] 8a. creating wallet-daemon-side client + importing key" ;
-  let* wd_client =
-    Client.Agent.create ~endpoint:(Client.Node node) wallet_daemon_agent
-  in
-  let wd_client_base_dir = Client.base_dir wd_client in
-  let* _ =
-    agent_sh
-      wallet_daemon_agent
-      ~name:"wd-client-mkdir"
-      (Format.sprintf "mkdir -p %s" wd_client_base_dir)
-  in
-  let* () =
-    Client.import_secret_key
-      wd_client
-      operator_key.secret_key
-      ~alias:operator_key.alias
-  in
-  toplog "[tzel] 8. writing wallet profile (init-shadownet)" ;
-  let init_profile_args =
-    [
-      "tzel-wallet";
-      "--wallet";
-      wallet_file;
-      "profile";
-      "init-shadownet";
-      "--rollup-node-url";
-      rollup_endpoint;
-      "--rollup-address";
-      rollup_address;
-      "--bridge-ticketer";
-      bridge_ticketer;
-      "--dal-fee";
-      string_of_int cfg.dal_fee;
-      "--dal-fee-address";
-      dal_fee_address_file;
-      "--operator-url";
-      operator_endpoint;
-      "--operator-bearer-token";
-      bearer_token;
-      "--source-alias";
-      operator_key.alias;
-      "--public-account";
-      operator_key.public_key_hash;
-      (* CRITICAL: [--octez-client-dir] is read by the wallet-daemon at
-         deposit/shield/unshield/withdraw time to sign L1 ops via
-         octez-client. It must point at a directory that exists ON THE
-         WALLET-DAEMON AGENT with the operator sk imported — using the
-         orchestrator's [Client.base_dir client] gets baked into
-         wallet.json and then fails with "Specified --base-dir does not
-         exist" when the daemon tries to use it. We create a dedicated
-         client on [wallet_daemon_agent] below. *)
-      "--octez-client-dir";
-      wd_client_base_dir;
-      "--octez-node-endpoint";
-      l1_node_endpoint;
-      "--octez-client-bin";
-      "/usr/local/bin/octez-client";
-      "--octez-protocol";
-      octez_protocol_hash;
-      "--burn-cap";
-      "1";
-      "--force";
-    ]
-  in
-  let* _ =
-    agent_sh
-      wallet_daemon_agent
-      ~name:"wallet-profile-init"
-      (String.concat " " (List.map Filename.quote init_profile_args))
-  in
-
-  (* 9. Start wallet-daemon ───────────────────────────────────────────── *)
-  let wd_port = Agent.next_available_port wallet_daemon_agent in
-  let wd_endpoint =
-    Format.sprintf "http://%s:%d" (agent_host wallet_daemon_agent) wd_port
-  in
-  toplog "[tzel] 9. starting wallet-daemon on %s" wd_endpoint ;
+  (* Steps 8 + 9 (profile init-shadownet + wallet-daemon spawn) only
+     fire in smoke-test mode. In default --tzel deploy mode the user
+     runs their wallet locally via the curl-pipe-sh installer, so the
+     cloud-side daemon is redundant. *)
+  toplog "[tzel] 8/9. %s wallet-daemon (smoke_test=%b)"
+    (if cfg.smoke_test then "spawning" else "skipping")
+    cfg.smoke_test ;
   let* wallet_daemon =
-    spawn_daemon
-      ~cloud
-      ~agent:wallet_daemon_agent
-      ~name:"tzel-wallet-daemon"
-      ~bin:"/usr/local/bin/tzel-wallet-daemon"
-      ~args:[]
-      ~env:
+    if not cfg.smoke_test then Lwt.return_none
+    else begin
+      (* 8. tzel-wallet profile init-shadownet ─────────────────────── *)
+      (* Provision a client on the wallet-daemon agent with the operator
+         sk imported. Its base_dir gets baked into wallet.json as
+         [octez_client_dir]; the daemon's subprocess runner then passes
+         [--base-dir <this>] to every [tzel-wallet deposit/shield/…] call. *)
+      toplog "[tzel] 8a. creating wallet-daemon-side client + importing key" ;
+      let* wd_client =
+        Client.Agent.create ~endpoint:(Client.Node node) wallet_daemon_agent
+      in
+      let wd_client_base_dir = Client.base_dir wd_client in
+      let* _ =
+        agent_sh
+          wallet_daemon_agent
+          ~name:"wd-client-mkdir"
+          (Format.sprintf "mkdir -p %s" wd_client_base_dir)
+      in
+      let* () =
+        Client.import_secret_key
+          wd_client
+          operator_key.secret_key
+          ~alias:operator_key.alias
+      in
+      toplog "[tzel] 8. writing wallet profile (init-shadownet)" ;
+      let init_profile_args =
         [
-          ("TZEL_WALLET_BIND", Format.sprintf "0.0.0.0:%d" wd_port);
-          ("TZEL_WALLET_BIN", "/usr/local/bin/tzel-wallet");
-          ("TZEL_WALLET_PATH", wallet_file);
-          ("TZEL_WALLET_REPROVE_BIN_PATH", "/usr/local/bin/reprove");
-          ("TZEL_PROVING_SERVICE_URL", ps_endpoint);
-          ("TZEL_ROLLUP_RPC_URL", rollup_endpoint);
-          (* Surface subprocess stderr on failure — see the matching
-             `warn!("cli subprocess failed", ...)` in runner.rs. *)
-          ("RUST_LOG", "info,tzel_wallet_daemon=debug");
+          "tzel-wallet";
+          "--wallet";
+          wallet_file;
+          "profile";
+          "init-shadownet";
+          "--rollup-node-url";
+          rollup_endpoint;
+          "--rollup-address";
+          rollup_address;
+          "--bridge-ticketer";
+          bridge_ticketer;
+          "--dal-fee";
+          string_of_int cfg.dal_fee;
+          "--dal-fee-address";
+          dal_fee_address_file;
+          "--operator-url";
+          operator_endpoint;
+          "--operator-bearer-token";
+          bearer_token;
+          "--source-alias";
+          operator_key.alias;
+          "--public-account";
+          operator_key.public_key_hash;
+          (* CRITICAL: [--octez-client-dir] is read by the wallet-daemon at
+             deposit/shield/unshield/withdraw time to sign L1 ops via
+             octez-client. It must point at a directory that exists ON THE
+             WALLET-DAEMON AGENT with the operator sk imported — using the
+             orchestrator's [Client.base_dir client] gets baked into
+             wallet.json and then fails with "Specified --base-dir does not
+             exist" when the daemon tries to use it. We create a dedicated
+             client on [wallet_daemon_agent] above. *)
+          "--octez-client-dir";
+          wd_client_base_dir;
+          "--octez-node-endpoint";
+          l1_node_endpoint;
+          "--octez-client-bin";
+          "/usr/local/bin/octez-client";
+          "--octez-protocol";
+          octez_protocol_hash;
+          "--burn-cap";
+          "1";
+          "--force";
         ]
-      ~endpoint:wd_endpoint
-  in
-  let* () =
-    wait_for_http
-      ~timeout:60
-      ~name:"wallet-daemon /healthz"
-      (wd_endpoint ^ "/healthz")
+      in
+      let* _ =
+        agent_sh
+          wallet_daemon_agent
+          ~name:"wallet-profile-init"
+          (String.concat " " (List.map Filename.quote init_profile_args))
+      in
+
+      (* 9. Start wallet-daemon ───────────────────────────────────── *)
+      let wd_port = Agent.next_available_port wallet_daemon_agent in
+      let wd_endpoint =
+        Format.sprintf "http://%s:%d" (agent_host wallet_daemon_agent) wd_port
+      in
+      toplog "[tzel] 9. starting wallet-daemon on %s" wd_endpoint ;
+      let* wd =
+        spawn_daemon
+          ~cloud
+          ~agent:wallet_daemon_agent
+          ~name:"tzel-wallet-daemon"
+          ~bin:"/usr/local/bin/tzel-wallet-daemon"
+          ~args:[]
+          ~env:
+            [
+              ("TZEL_WALLET_BIND", Format.sprintf "0.0.0.0:%d" wd_port);
+              ("TZEL_WALLET_BIN", "/usr/local/bin/tzel-wallet");
+              ("TZEL_WALLET_PATH", wallet_file);
+              ("TZEL_WALLET_REPROVE_BIN_PATH", "/usr/local/bin/reprove");
+              ("TZEL_PROVING_SERVICE_URL", ps_endpoint);
+              ("TZEL_ROLLUP_RPC_URL", rollup_endpoint);
+              (* Surface subprocess stderr on failure — see the matching
+                 `warn!("cli subprocess failed", ...)` in runner.rs. *)
+              ("RUST_LOG", "info,tzel_wallet_daemon=debug");
+            ]
+          ~endpoint:wd_endpoint
+      in
+      let* () =
+        wait_for_http
+          ~timeout:60
+          ~name:"wallet-daemon /healthz"
+          (wd_endpoint ^ "/healthz")
+      in
+      Lwt.return_some wd
+    end
   in
 
   (* 10. shutdown callbacks — registered inside spawn_daemon. *)
@@ -995,12 +1009,22 @@ let init_tzel ~cloud ~operator_agent ~proving_service_agent ~wallet_daemon_agent
 
 (* ─── 6-op flow driver ───────────────────────────────────────────────── *)
 
+(* The flow driver only fires under [--tzel-smoke-test], where the
+   wallet_daemon field is guaranteed [Some]. We unwrap eagerly with a
+   clear error so callers don't have to thread the [option] around. *)
+let require_wallet_daemon (setup : tzel_setup) : daemon_handle =
+  match setup.wallet_daemon with
+  | Some wd -> wd
+  | None ->
+      Test.fail
+        "[tzel flow] no wallet-daemon spawned — run with --tzel-smoke-test"
+
 (* HTTP helpers against the wallet-daemon. We go through the
    wallet-daemon agent's docker to reach the daemon — curl is already
    installed there, and this works regardless of where the daemon is
    bound. Takes a raw JSON string body. *)
 let api_post_str (setup : tzel_setup) ~path ~body_str : JSON.t Lwt.t =
-  let url = daemon_endpoint setup.wallet_daemon ^ path in
+  let url = daemon_endpoint (require_wallet_daemon setup) ^ path in
   let cmd =
     Format.sprintf
       "curl -sSf -H 'Content-Type: application/json' -X POST --data %s %s"
@@ -1011,7 +1035,7 @@ let api_post_str (setup : tzel_setup) ~path ~body_str : JSON.t Lwt.t =
   Lwt.return (JSON.parse ~origin:path stdout)
 
 let api_get (setup : tzel_setup) ~path : JSON.t Lwt.t =
-  let url = daemon_endpoint setup.wallet_daemon ^ path in
+  let url = daemon_endpoint (require_wallet_daemon setup) ^ path in
   let cmd = Format.sprintf "curl -sSf %s" (Filename.quote url) in
   let* stdout = agent_sh setup.wallet_daemon_agent ~name:"api-get" cmd in
   Lwt.return (JSON.parse ~origin:path stdout)
@@ -1061,7 +1085,7 @@ let assert_job_succeeded ~step (j : JSON.t) =
 
 let run_bridge_flow (setup : tzel_setup) ~client : unit Lwt.t =
   ignore client ;
-  let endpoint = daemon_endpoint setup.wallet_daemon in
+  let endpoint = daemon_endpoint (require_wallet_daemon setup) in
   toplog "[tzel flow] driving 6-op flow against %s" endpoint ;
 
   (* Step 1: deposit prepare (autonomous mode — no Temple). Amount
@@ -1307,6 +1331,12 @@ let run_bridge_flow (setup : tzel_setup) ~client : unit Lwt.t =
 
 let emit_temple_info_block (setup : tzel_setup) ~client : unit Lwt.t =
   ignore client ;
+  let daemon_line =
+    match setup.wallet_daemon with
+    | Some wd -> Format.sprintf "  Daemon:        %s\n" (daemon_endpoint wd)
+    | None ->
+        "  Daemon:        (not spawned — run `curl … | sh` locally to install)\n"
+  in
   Log.info
     "======================================================\n\
      tzel-cloud is up. Temple setup block for manual testing:\n\
@@ -1315,7 +1345,7 @@ let emit_temple_info_block (setup : tzel_setup) ~client : unit Lwt.t =
     \  Bridge:        %s\n\
     \  Rollup:        %s\n\
     \  Operator:      %s\n\
-    \  Daemon:        %s\n\
+     %s\
     \  Proving:       %s\n\n\
      Temple setup:\n\
     \  RPC:    %s\n\
@@ -1327,7 +1357,7 @@ let emit_temple_info_block (setup : tzel_setup) ~client : unit Lwt.t =
     setup.bridge_ticketer
     setup.rollup_address
     setup.operator_key.public_key_hash
-    (daemon_endpoint setup.wallet_daemon)
+    daemon_line
     (daemon_endpoint setup.proving_service)
     setup.l1_node_endpoint
     setup.chain_id ;

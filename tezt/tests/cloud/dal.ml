@@ -1529,6 +1529,7 @@ let register (module Cli : Scenarios_cli.Dal) =
               operator_bearer_token = None;
               source_alias = "operator";
               state_file = tzel_state_file;
+              smoke_test = tzel_smoke_test;
             }
       else None
     in
@@ -1776,9 +1777,12 @@ let register (module Cli : Scenarios_cli.Dal) =
           endpoint ;
       let* t = init ~configuration etherlink_configuration cloud next_agent in
       Lwt.wakeup resolver_endpoint t.some_node_rpc_endpoint ;
-      (* Track C: if the tzel stack is up, emit the Temple info block
-         and (in a background task) drive the 6-op flow. We run the
-         flow asynchronously so the scenario's main metrics loop keeps
+      (* Track C: if the tzel stack is up, emit the info block
+         unconditionally (deploy mode: lists URLs + how to install the
+         daemon locally). Drive the 6-op flow only under
+         --tzel-smoke-test, which is what guarantees a cloud-side
+         wallet-daemon was actually spawned. The flow runs
+         asynchronously so the scenario's main metrics loop keeps
          ticking — a long shield/unshield does not block baker
          monitoring. *)
       let* () =
@@ -1788,17 +1792,20 @@ let register (module Cli : Scenarios_cli.Dal) =
             let* () =
               Tzel_helpers.emit_temple_info_block setup ~client:t.bootstrap.client
             in
-            Lwt.async (fun () ->
-                Lwt.catch
-                  (fun () ->
-                    Tzel_helpers.run_bridge_flow
-                      setup
-                      ~client:t.bootstrap.client)
-                  (fun exn ->
-                    Log.error
-                      "[tzel flow] aborted with exception: %s"
-                      (Printexc.to_string exn) ;
-                    Lwt.return_unit)) ;
+            (match setup.Tzel_helpers.wallet_daemon with
+            | None -> ()
+            | Some _ ->
+                Lwt.async (fun () ->
+                    Lwt.catch
+                      (fun () ->
+                        Tzel_helpers.run_bridge_flow
+                          setup
+                          ~client:t.bootstrap.client)
+                      (fun exn ->
+                        Log.error
+                          "[tzel flow] aborted with exception: %s"
+                          (Printexc.to_string exn) ;
+                        Lwt.return_unit))) ;
             Lwt.return_unit
       in
       toplog "Starting main loop" ;

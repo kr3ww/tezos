@@ -115,6 +115,8 @@ module type Dal = sig
 
   val tzel_state_file : string option
 
+  val tzel_smoke_test : bool
+
   val etherlink_sequencer : bool
 
   val etherlink_producers : int
@@ -534,6 +536,19 @@ module Dal () : Dal = struct
          origination path and write the resulting artefacts to this path \
          for future runs."
       ()
+
+  let tzel_smoke_test =
+    Clap.flag
+      ~section
+      ~set_long:"tzel-smoke-test"
+      ~description:
+        "Enable smoke-test mode for the tzel stack: spawn an extra \
+         tzel-wallet-daemon on a dedicated agent + drive the 6-op bridge \
+         flow (deposit → shield → send → unshield → withdraw → \
+         outbox-execute) against it. Default --tzel mode brings up the \
+         operator + proving-service + rollup-node only — the wallet runs \
+         locally on the user's machine via the curl-pipe-sh installer."
+      false
 
   let etherlink_sequencer =
     (* We want the sequencer to be active by default if etherlink is activated. *)
