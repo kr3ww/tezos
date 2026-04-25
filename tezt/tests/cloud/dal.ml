@@ -340,10 +340,16 @@ let init_public_network cloud (configuration : configuration)
                 ~disable_shard_validation
             in
             let* () =
-              Dal_node.init_config
-                ~expected_pow:26.
-                ~bootstrap_profile:true
-                dal_node
+              (* DAL profile choice: bootstrap and operator are mutually
+                 exclusive ("a bootstrap node cannot be an attester /
+                 operator / observer"). For --tzel we need operator slot 0
+                 so configure-tzel-kernel.sh can POST configure-bridge +
+                 configure-verifier; everywhere else we keep the original
+                 bootstrap profile. *)
+              if Option.is_some configuration.tzel then
+                Dal_node.init_config ~expected_pow:26. ~operator_profiles:[0] dal_node
+              else
+                Dal_node.init_config ~expected_pow:26. ~bootstrap_profile:true dal_node
             in
             let* () =
               Dal_node_helpers.may_copy_dal_node_identity_file
@@ -825,10 +831,10 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
     | None -> Lwt.return_unit
     | Some dal_bootstrap_node ->
         let* () =
-          Dal_node.init_config
-            ~expected_pow:0.
-            ~bootstrap_profile:true
-            dal_bootstrap_node
+          if Option.is_some configuration.tzel then
+            Dal_node.init_config ~expected_pow:0. ~operator_profiles:[0] dal_bootstrap_node
+          else
+            Dal_node.init_config ~expected_pow:0. ~bootstrap_profile:true dal_bootstrap_node
         in
         let otel = Cloud.open_telemetry_endpoint cloud in
         let* () =
