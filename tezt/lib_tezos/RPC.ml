@@ -1098,6 +1098,22 @@ let get_chain_block_context_contract_manager_key ?(chain = "main")
     ]
     Fun.id
 
+let get_chain_block_context_contract_authenticator ?(chain = "main")
+    ?(block = "head") ~id () =
+  make
+    GET
+    [
+      "chains";
+      chain;
+      "blocks";
+      block;
+      "context";
+      "contracts";
+      id;
+      "authenticator";
+    ]
+    Fun.id
+
 let get_chain_block_context_contract_script ?(chain = "main") ?(block = "head")
     ~id () =
   make

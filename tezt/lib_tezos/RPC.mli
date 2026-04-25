@@ -991,6 +991,16 @@ val get_chain_block_context_contract_entrypoints :
 val get_chain_block_context_contract_manager_key :
   ?chain:string -> ?block:string -> id:string -> unit -> JSON.t t
 
+(** RPC [GET /chains/<chain>/blocks/<block>/context/contracts/<id>/authenticator]
+
+    Returns the authenticator state for a user contract: a JSON object
+    tagged [single_pk], [multiple_pks], or [validator_contract]. Returns
+    [null] if the account exists but has no authenticator.
+
+    [chain] defaults to ["main"]. [block] defaults to ["head"]. *)
+val get_chain_block_context_contract_authenticator :
+  ?chain:string -> ?block:string -> id:string -> unit -> JSON.t t
+
 (** RPC [GET /chains/<chain>/blocks/<block>/context/contracts/<id>/script]
 
     [chain] defaults to ["main"].
