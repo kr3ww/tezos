@@ -343,15 +343,17 @@ let wrap_signature ?auth ?key_name signature =
         Option.value key_name ~default:Authenticator.default_key_name
       in
       For_auth (Authenticator.encode_sig_multiple_pks ~key_name signature)
-  | Some (Validator_contract _) ->
-      (* TODO-PA Phase 5: decide the wire format for validator-backed
-         accounts. Two reasonable choices: always For_auth (structured
-         per-view input) or Signature_alone when no key_name is given.
-         For now, fail loudly so users don't silently produce unsigned
-         batches. *)
-      Stdlib.failwith
-        "Phase 1: client-side signing for Validator_contract authenticators is \
-         not wired yet (TODO-PA Phase 5)."
+  | Some (Validator_contract _) -> (
+      (* For validator-contract-backed sources, the protocol parses
+         [op_signature] and hands the view a structured (name, sig) or
+         bare-signature pair. Wire format follows the same shape as
+         legacy: [Signature_alone] when no key name is supplied (the
+         view looks up the reserved "default" entry), else [For_auth]
+         carrying [multiple_keys.<name>.<b58sig>]. *)
+      match key_name with
+      | None -> Signature_alone signature
+      | Some key_name ->
+          For_auth (Authenticator.encode_sig_multiple_pks ~key_name signature))
 
 let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
     ?(verbose_signing = false) ?fee_parameter ?branch ?src_sk ?auth ?key_name
@@ -1778,16 +1780,23 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
         let* _pkh, pk, sk = Client_keys.get_key cctxt pkh in
         return (pk, sk)
     | Validator_contract _, _ ->
-        (* TODO-PA Phase 5: look up the signing key by key_name in the
-           client's wallet; the validator contract holds the canonical
-           key list but the client cannot read arbitrary script storage
-           here without more plumbing. *)
-        let*! () =
-          cctxt#error
-            "Source's authenticator is a validator contract; client-side \
-             signing for this case is not wired yet (TODO-PA Phase 5)."
+        (* The validator contract holds the canonical (name, pk) list
+           in its storage; reading it would require an RPC fetch +
+           Michelson decode. For the POC we treat the [--key-name] (or
+           the reserved "default" if omitted) as a wallet alias and
+           sign with whatever key the wallet has under that alias —
+           the contract's view enforces the actual policy. The user is
+           responsible for keeping wallet aliases aligned with the
+           validator's key names. TODO-PA: drop this convention once
+           the client gains an RPC helper that reads the validator's
+           storage and resolves [name -> pk] before the wallet
+           lookup. *)
+        let alias =
+          Option.value key_name ~default:Authenticator.default_key_name
         in
-        exit 1
+        let* alias_pkh = Client_keys.Public_key_hash.find cctxt alias in
+        let* _pkh, pk, sk = Client_keys.get_key cctxt alias_pkh in
+        return (pk, sk)
   in
   let signature_algo =
     match pk with

@@ -2778,6 +2778,53 @@ let commands_rw () =
     command
       ~group
       ~desc:
+        "Sets the authenticator of a user contract to a validator contract: \
+         signature authorization for manager operations from this account is \
+         delegated to the originated KT1, which must expose a \
+         %validate_manager view (see \
+         src/proto_alpha/lib_protocol/contracts/validator.tz)."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["use"; "validator"; "contract"]
+      @@ Originated_contract_alias.destination_param
+           ~name:"validator"
+           ~desc:"validator contract (KT1) to authorize manager ops"
+      @@ prefixes ["for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           validator
+           source
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        let* _res =
+          update_authenticator
+            cctxt
+            ~dry_run
+            ~verbose_signing
+            ~chain:cctxt#chain
+            ~block:cctxt#block
+            ?confirmations:cctxt#confirmations
+            ~source
+            ?key_name
+            ?fee
+            ~src_pk
+            ~src_sk
+            ~fee_parameter
+            (Validator_contract validator)
+        in
+        return_unit);
+    command
+      ~group
+      ~desc:
         "Adds a key to an account. The account must either already have a \
          multiple-keys authenticator, or a single-key authenticator, in which \
          case its authenticator will be set to multiple-keys with its current \
