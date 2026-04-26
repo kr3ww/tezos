@@ -32,7 +32,6 @@ use evm_types::{
     DatabasePrecompileStateChanges, Error, FaDepositWithProxy, SequencerKeyChange,
 };
 use michelson_types::Withdrawal;
-use tezos_crypto_rs::{blake2b, hash::ContractKt1Hash};
 use tezos_ethereum::block::BlockConstants;
 use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
 use tezos_smart_rollup_host::storage::StorageV1;
@@ -701,13 +700,13 @@ where
         // the cache if called from a state-mutating path), but skip
         // the storage writes.
         //
-        // The algorithm (BLAKE2b-160 of the lowercase hex form of the
-        // EVM address) is duplicated from the Tezos runtime's
-        // `generate_alias` — the canonical implementation — and must
-        // stay in sync with it. If that formula ever changes, this
-        // read-only path must change too.
+        // The canonical derivation lives in
+        // `tezosx_interfaces::alias::compute_kt1_alias_from_hex`; the
+        // mutating `generate_alias` path and the runtime gateway's
+        // `deriveAlias*` view methods all converge on the same helper
+        // so the three paths cannot diverge without touching one file.
         let source_hex = source.to_string().to_lowercase();
-        let kt1 = ContractKt1Hash::from(blake2b::digest_160(source_hex.as_bytes()));
+        let kt1 = tezosx_interfaces::alias::compute_kt1_alias_from_hex(&source_hex);
         Ok(kt1.to_base58_check())
     }
 

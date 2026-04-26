@@ -571,7 +571,7 @@ mod test {
         FEED_DEPOSIT_ADDR, RUNTIME_GATEWAY_PRECOMPILE_ADDRESS,
     };
     use crate::precompiles::runtime_gateway::RuntimeGateway::{
-        transferCall, RuntimeGatewayCalls,
+        deriveAliasBytesCall, deriveAliasStringCall, transferCall, RuntimeGatewayCalls,
     };
     use crate::storage::code::CodeStorage;
     use crate::test::utilities::CreateAndRevert::{
@@ -3258,5 +3258,262 @@ mod test {
                 panic!("Transaction halted: {reason:?}");
             }
         }
+    }
+
+    // -------------------------------------------------------------------
+    // Tests for the runtime-gateway alias derivation views
+    // (deriveAliasBytes / deriveAliasString)
+    //
+    // These complement Aurélien's tezt negative tests for DELEGATECALL
+    // (see !21715) and the kernel-side `tezosx_resolve_source_alias_readonly`
+    // unit tests. We add Rust integration tests focused on the new
+    // selectors' basic correctness, parity with the journal-side path,
+    // non-payable enforcement, idempotence, and EIP-55 normalization.
+    //
+    // STATICCALL/DELEGATECALL behavior (the dispatch tightening from
+    // !21715) is exercised end-to-end through Solidity in
+    // `tx-codec-fa2-wrapper`'s `test/GatewayGuards.t.sol` (see L2-1261).
+    // -------------------------------------------------------------------
+
+    fn invoke_gateway(
+        host: &mut MockKernelHost,
+        caller: Address,
+        calldata: Vec<u8>,
+        value: U256,
+    ) -> Result<Bytes, String> {
+        use revm::context::result::Output;
+        let mut block_constants = BlockConstants::test_block_with_no_fees();
+        block_constants.tezos_experimental_features = true;
+
+        let caller_info = AccountInfo {
+            balance: U256::MAX,
+            nonce: 0,
+            code_hash: Default::default(),
+            account_id: None,
+            code: None,
+        };
+        StorageAccount::from_address(&caller)
+            .unwrap()
+            .set_info_without_code(host, caller_info)
+            .unwrap();
+
+        let registry = Registry::new();
+        let mut journal = TezosXJournal::default();
+        let outcome = run_transaction(
+            host,
+            &registry,
+            &mut journal,
+            DEFAULT_SPEC_ID,
+            &block_constants,
+            None,
+            caller,
+            Some(RUNTIME_GATEWAY_PRECOMPILE_ADDRESS),
+            calldata.into(),
+            GasData::new(GAS_LIMIT, 0, GAS_LIMIT),
+            value,
+            None,
+            None,
+            false,
+            TransactionOrigin::UserInput {
+                access_list: AccessList::default(),
+            },
+        )
+        .map_err(|e| format!("transaction error: {e:?}"))?;
+
+        match outcome.result {
+            ExecutionResult::Success {
+                output: Output::Call(bytes),
+                ..
+            } => Ok(bytes),
+            ExecutionResult::Success { output, .. } => {
+                Err(format!("unexpected output type: {output:?}"))
+            }
+            ExecutionResult::Revert { output, .. } => {
+                Err(format!("reverted: {}", String::from_utf8_lossy(&output)))
+            }
+            ExecutionResult::Halt { reason, .. } => Err(format!("halted: {reason:?}")),
+        }
+    }
+
+    /// `deriveAliasBytes(addr)` returns the 22-byte raw form of the alias,
+    /// padded to 32 bytes (left-aligned, right-padded with zeros).
+    /// The 22 bytes themselves are `0x01 + blake2b_160(lowercase_hex(addr)) + 0x00`.
+    #[test]
+    fn test_derive_alias_bytes_basic() {
+        use tezos_crypto_rs::blake2b;
+        let mut host = MockKernelHost::default();
+
+        let target =
+            Address::from_hex("0xabababababababababababababababababababab").unwrap();
+        let caller = Address::from(&[1; 20]);
+        let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            evmAddress: target,
+        })
+        .abi_encode();
+
+        let output = invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+
+        assert_eq!(output.len(), 32, "bytes22 ABI-encodes as a 32-byte word");
+        for byte in &output[22..] {
+            assert_eq!(*byte, 0, "bytes22 must be zero-padded on the right");
+        }
+        assert_eq!(output[0], 0x01);
+        assert_eq!(output[21], 0x00);
+
+        let expected_digest =
+            blake2b::digest_160("0xabababababababababababababababababababab".as_bytes());
+        assert_eq!(&output[1..21], &expected_digest);
+    }
+
+    /// `deriveAliasString(addr)` returns a base58check-encoded "KT1..."
+    /// string (36 ASCII chars) wrapped in the standard dynamic-string
+    /// ABI layout.
+    #[test]
+    fn test_derive_alias_string_basic() {
+        use alloy_sol_types::SolValue;
+        let mut host = MockKernelHost::default();
+
+        let target = Address::from(&[0xCD; 20]);
+        let caller = Address::from(&[1; 20]);
+        let calldata = RuntimeGatewayCalls::deriveAliasString(deriveAliasStringCall {
+            evmAddress: target,
+        })
+        .abi_encode();
+
+        let output = invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+        let (s,) = <(String,)>::abi_decode_params(&output).expect("decode");
+        assert!(s.starts_with("KT1"), "expected KT1... got {s}");
+        assert_eq!(s.len(), 36, "KT1 base58check length should be 36");
+    }
+
+    /// The new view's bytes-form output must agree with what the kernel
+    /// already auto-resolves for `msg.sender` / `tx.origin` via the
+    /// journal-side mutating and read-only paths. After this MR they all
+    /// converge on `compute_kt1_alias_from_hex` so this test pins the
+    /// shared-helper invariant by construction.
+    #[test]
+    fn test_derive_alias_matches_journal_resolution() {
+        use alloy_sol_types::SolValue;
+        let mut host = MockKernelHost::default();
+
+        let target =
+            Address::from_hex("0xfeedfacecafebeef1234567890abcdef00112233").unwrap();
+        let caller = Address::from(&[1; 20]);
+
+        let calldata = RuntimeGatewayCalls::deriveAliasString(deriveAliasStringCall {
+            evmAddress: target,
+        })
+        .abi_encode();
+        let output = invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+        let (view_str,) = <(String,)>::abi_decode_params(&output).expect("decode");
+
+        let registry = Registry::new();
+        let mut journal = TezosXJournal::default();
+        let (journal_str, _gas) = registry
+            .generate_alias(
+                &mut host,
+                &mut journal,
+                &target.to_string().to_lowercase(),
+                None,
+                tezosx_interfaces::RuntimeId::Tezos,
+                test_alias_creation_context(),
+                10_000_000,
+            )
+            .expect("generate_alias");
+
+        assert_eq!(view_str, journal_str);
+    }
+
+    /// `deriveAliasBytes` is non-payable. A call with `msg.value > 0` must
+    /// revert (alloy's `sol!` does NOT generate runtime payable enforcement;
+    /// the dispatch checks `inputs.value.get().is_zero()` explicitly).
+    #[test]
+    fn test_derive_alias_bytes_non_payable_reverts() {
+        let mut host = MockKernelHost::default();
+
+        let target = Address::from(&[0x01; 20]);
+        let caller = Address::from(&[1; 20]);
+        let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            evmAddress: target,
+        })
+        .abi_encode();
+
+        let err = invoke_gateway(&mut host, caller, calldata, U256::from(1u64))
+            .expect_err("call with value > 0 must revert");
+        assert!(
+            err.contains("non-payable"),
+            "expected non-payable revert, got: {err}"
+        );
+    }
+
+    /// Symmetric for the string variant.
+    #[test]
+    fn test_derive_alias_string_non_payable_reverts() {
+        let mut host = MockKernelHost::default();
+
+        let target = Address::from(&[0x02; 20]);
+        let caller = Address::from(&[1; 20]);
+        let calldata = RuntimeGatewayCalls::deriveAliasString(deriveAliasStringCall {
+            evmAddress: target,
+        })
+        .abi_encode();
+
+        let err = invoke_gateway(&mut host, caller, calldata, U256::from(1u64))
+            .expect_err("call with value > 0 must revert");
+        assert!(
+            err.contains("non-payable"),
+            "expected non-payable revert, got: {err}"
+        );
+    }
+
+    /// Idempotence within a transaction.
+    #[test]
+    fn test_derive_alias_bytes_idempotent() {
+        let mut host = MockKernelHost::default();
+
+        let target = Address::from(&[0x42; 20]);
+        let caller = Address::from(&[1; 20]);
+        let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            evmAddress: target,
+        })
+        .abi_encode();
+
+        let first =
+            invoke_gateway(&mut host, caller, calldata.clone(), U256::ZERO).expect("ok");
+        let second = invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+        assert_eq!(first, second, "derive_alias must be idempotent");
+    }
+
+    /// EIP-55 normalization: dispatch lowercases the address before
+    /// hashing. Without `.to_lowercase()`, the BLAKE2b input differs
+    /// and the alias diverges silently.
+    #[test]
+    fn test_derive_alias_handles_checksummed_input() {
+        let mut host = MockKernelHost::default();
+        let caller = Address::from(&[1; 20]);
+
+        let target =
+            Address::from_hex("0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359").unwrap();
+
+        let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            evmAddress: target,
+        })
+        .abi_encode();
+        let output = invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+
+        use tezos_crypto_rs::blake2b;
+        let expected_digest =
+            blake2b::digest_160("0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359".as_bytes());
+        assert_eq!(output[0], 0x01);
+        assert_eq!(&output[1..21], &expected_digest);
+        assert_eq!(output[21], 0x00);
+
+        let mixed_case_digest = blake2b::digest_160(target.to_string().as_bytes());
+        assert_ne!(
+            &output[1..21],
+            &mixed_case_digest,
+            "dispatch must lowercase the hex before hashing — \
+             EIP-55 raw input would produce a different alias"
+        );
     }
 }

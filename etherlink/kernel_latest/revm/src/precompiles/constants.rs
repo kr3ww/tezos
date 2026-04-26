@@ -220,6 +220,22 @@ pub(crate) const VALUE_TRANSFER_SURCHARGE: u64 = 5_000;
 // Covers the string prefix check against forbidden X-Tezos-* headers.
 pub(crate) const HEADER_VALIDATION_PER_HEADER: u64 = 10;
 
+// Gas costs for the deriveAliasBytes / deriveAliasString views on the
+// runtime gateway precompile. These are pure derivations — no journal
+// access, no storage read, no CracSent event. The first-principles
+// breakdown is therefore far below RUNTIME_GATEWAY_BASE_COST=5000:
+//
+//   ABI decode of one 32-byte word .................. ~150 gas
+//   BLAKE2b-160 over 42 ASCII bytes (lowercase hex)
+//     477 milligas (kernel) / 100 (Tezos→EVM) ........  ~5 gas
+//   bytes22 ABI encode (constant pad to 32 bytes) ....  ~50 gas
+//   base58check (string variant only): 25 alphabet
+//     ops + 4-byte checksum, ~10 SHA-256 ............. ~800 gas
+//
+// Pinned upper bounds with comfortable headroom:
+pub(crate) const DERIVE_ALIAS_BYTES_COST: u64 = 600;
+pub(crate) const DERIVE_ALIAS_STRING_COST: u64 = 1_500;
+
 // Rationale regarding the cost:
 // Consumed gas is ~81000 for both queue execute_without_proxy entrypoints
 pub const FA_DEPOSIT_EXECUTION_COST: u64 = 100_000;
