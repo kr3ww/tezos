@@ -1188,6 +1188,97 @@ let parse_named_key cctxt input =
       return (key_name, pkh)
   | _ -> (* Cannot happen due to String.split's implementation. *) assert false
 
+(* Helpers for the validator-KT1 admin commands [set keys for],
+   [add key], [remove key]. Each issues a Transaction(amount=0) to
+   the source's auto-originated validator KT1 with one of the admin
+   entrypoints (%set_keys / %add_key / %remove_key); authorisation
+   is enforced by the same view-based hook every other manager-op
+   signature check goes through. *)
+
+let resolve_validator (cctxt : #Protocol_client_context.full) source =
+  let open Lwt_result_syntax in
+  let* kt1_opt =
+    Plugin.Alpha_services.Contract.validator_contract
+      cctxt
+      (cctxt#chain, cctxt#block)
+      source
+  in
+  match kt1_opt with
+  | Some kt1 -> return kt1
+  | None ->
+      let*! () =
+        cctxt#error
+          "Source %a has no validator contract mapped (account is not \
+           revealed?)."
+          Signature.Public_key_hash.pp
+          source
+      in
+      exit 1
+
+let escape_michelson_string s =
+  String.iter
+    (fun c ->
+      if Compare.Char.(c = '"') then
+        invalid_arg "validator-admin: key name contains a double quote")
+    s ;
+  s
+
+let render_keys_list keys =
+  let open Format in
+  let buf = Buffer.create 256 in
+  let ppf = formatter_of_buffer buf in
+  fprintf ppf "{ " ;
+  pp_print_list
+    ~pp_sep:(fun ppf () -> fprintf ppf " ; ")
+    (fun ppf (name, pk) ->
+      fprintf
+        ppf
+        {|Pair "%s" "%s"|}
+        (escape_michelson_string name)
+        (Signature.Public_key.to_b58check pk))
+    ppf
+    keys ;
+  fprintf ppf " }" ;
+  pp_print_flush ppf () ;
+  Buffer.contents buf
+
+let render_add_key_pair name pk =
+  Format.asprintf
+    {|Pair "%s" "%s"|}
+    (escape_michelson_string name)
+    (Signature.Public_key.to_b58check pk)
+
+let render_remove_key_string name =
+  Format.asprintf {|"%s"|} (escape_michelson_string name)
+
+let validator_admin_call (cctxt : #Protocol_client_context.full) ~chain ~block
+    ~source ~src_pk ~src_sk ?confirmations ?dry_run ?verbose_signing ?key_name
+    ?fee ~fee_parameter ~entrypoint ~arg () =
+  let open Lwt_result_syntax in
+  let* kt1 = resolve_validator cctxt source in
+  let* _ =
+    transfer
+      cctxt
+      ~chain
+      ~block
+      ?confirmations
+      ?dry_run
+      ?verbose_signing
+      ?branch:None
+      ~source
+      ?key_name
+      ~src_pk
+      ~src_sk
+      ~destination:(Contract.Originated kt1)
+      ~entrypoint:(Entrypoint.of_string_strict_exn entrypoint)
+      ~arg
+      ~amount:Tez.zero
+      ?fee
+      ~fee_parameter
+      ()
+  in
+  return_unit
+
 let named_key_param next =
   let name = "named_key" in
   let desc =
@@ -2675,6 +2766,158 @@ let commands_rw () =
             ()
         in
         return_unit);
+    (* Helpers for the validator-KT1 admin commands below. Each
+       command issues a Transaction(amount=0) to the source's
+       auto-originated validator KT1 with one of the admin entrypoints
+       (%set_keys / %add_key / %remove_key). Authorisation is enforced
+       by the same view-based hook every other manager-op signature
+       check goes through, so the user must sign with one of the keys
+       currently authorised on the validator. *)
+    command
+      ~group
+      ~desc:
+        "Replace the keys list of the source's validator contract by calling \
+         its %set_keys entrypoint. The submitted Transaction is itself \
+         authorised by the validator's view, so the caller must sign with one \
+         of the currently-authorised keys (use [--key-name] when not signing \
+         with the [default] entry)."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["set"; "keys"; "for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ prefixes ["to"]
+      @@ Tezos_clic.seq_of_param named_key_param)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           source
+           named_keys
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let*! () =
+          if List.is_empty named_keys then
+            cctxt#error
+              "Cannot set keys to an empty list: the validator's %%set_keys \
+               rejects it (would leave the account unusable)."
+          else Lwt.return_unit
+        in
+        let* keys =
+          List.map_es
+            (fun (key_name, pkh) ->
+              let* _, pk, _ = Client_keys.get_key cctxt pkh in
+              return (key_name, pk))
+            named_keys
+        in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"set_keys"
+          ~arg:(render_keys_list keys)
+          ());
+    command
+      ~group
+      ~desc:
+        "Append a key to the source's validator by calling its %add_key \
+         entrypoint. Fails if a key with the same name already exists. See \
+         [set keys for] for the authorisation model."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["add"; "key"]
+      @@ named_key_param @@ prefixes ["for"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           (new_key_name, new_pkh)
+           source
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let* _, new_pk, _ = Client_keys.get_key cctxt new_pkh in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"add_key"
+          ~arg:(render_add_key_pair new_key_name new_pk)
+          ());
+    command
+      ~group
+      ~desc:
+        "Remove a named key from the source's validator by calling its \
+         %remove_key entrypoint. Fails if no key with that name exists, or if \
+         the resulting key list would be empty."
+      (args5
+         fee_arg
+         dry_run_switch
+         verbose_signing_switch
+         fee_parameter_args
+         key_name_arg)
+      (prefixes ["remove"; "key"]
+      @@ Tezos_clic.string
+           ~name:"key_name"
+           ~desc:
+             "name of the key to remove (the [name] field of the (name, pk) \
+              pair stored in the validator)"
+      @@ prefixes ["from"]
+      @@ Client_keys.Public_key_hash.source_param
+           ~name:"src"
+           ~desc:"name of the source contract"
+      @@ stop)
+      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
+           key_name_to_remove
+           source
+           cctxt
+         ->
+        let open Lwt_result_syntax in
+        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
+        validator_admin_call
+          cctxt
+          ~chain:cctxt#chain
+          ~block:cctxt#block
+          ?confirmations:cctxt#confirmations
+          ~dry_run
+          ~verbose_signing
+          ~source
+          ?key_name
+          ~src_pk
+          ~src_sk
+          ?fee
+          ~fee_parameter
+          ~entrypoint:"remove_key"
+          ~arg:(render_remove_key_string key_name_to_remove)
+          ());
     command
       ~group
       ~desc:"Register the public key hash as a delegate."

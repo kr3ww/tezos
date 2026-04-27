@@ -104,6 +104,12 @@ val manager_key :
   public_key_hash ->
   public_key option shell_tzresult Lwt.t
 
+val validator_contract :
+  'a #RPC_context.simple ->
+  'a ->
+  public_key_hash ->
+  Contract_hash.t option shell_tzresult Lwt.t
+
 val delegate :
   'a #RPC_context.simple ->
   'a ->
@@ -356,6 +362,15 @@ module S : sig
       unit,
       unit,
       Signature.Public_key.t option )
+    RPC_service.service
+
+  val validator_contract :
+    ( [`GET],
+      RPC_context.t,
+      RPC_context.t * Contract.t,
+      unit,
+      unit,
+      Contract_hash.t option )
     RPC_service.service
 
   val delegate :
