@@ -542,6 +542,12 @@ let crac_call_tracer_static_runner =
     ~label:"crac_call_tracer_static_runner"
     ~contract:"StaticRunner"
 
+let crac_trace_revert_reverter =
+  compile_contract
+    ~source:(solidity_contracts_path ^ "/crac_trace_revert_runners.sol")
+    ~label:"crac_trace_revert_reverter"
+    ~contract:"CracReverter"
+
 let cross_runtime_run_tez =
   compile_contract
     ~source:(solidity_contracts_path ^ "/cross_runtime_run_tez.sol")

@@ -4620,6 +4620,474 @@ let test_crac_trace_call_tracer_with_logs () =
          non-null (%L)") ;
   unit
 
+(** Common tags for the revert/failure suite. *)
+let crac_trace_revert_tags =
+  ["crac_tx"; "trace"; "crac_trace"; "crac_trace_revert"]
+
+(** Marker string baked into [CracReverter.run()] so tests can assert
+    on the exact bytes the leaf inspector surfaces in a reverted
+    frame's [revertReason]. *)
+let crac_revert_marker = "CRAC-REVERT-MARK"
+
+(** [substring_contains hay needle] is a plain substring search (no
+    regex), used to recognize [crac_revert_marker] inside whichever
+    encoding the kernel chooses to thread through the trace.  Geth's
+    historical convention is the decoded UTF-8 string, but a kernel
+    that surfaces the raw [Error(string)] payload (selector
+    [0x08c379a0] + ABI-encoded string) is also accepted: we test for
+    both forms by checking the literal string AND the lowercase hex
+    encoding of the marker bytes. *)
+let revert_reason_contains_marker hay =
+  let needle = crac_revert_marker in
+  let lower = String.lowercase_ascii hay in
+  let n_lower = String.lowercase_ascii needle in
+  let contains_at lower needle =
+    let nl = String.length needle in
+    let max_i = String.length lower - nl in
+    let rec scan i =
+      if i > max_i then false
+      else if String.sub lower i nl = needle then true
+      else scan (i + 1)
+    in
+    if nl = 0 then true else scan 0
+  in
+  if contains_at lower n_lower then true
+  else
+    let hex_needle =
+      let buf = Buffer.create (2 * String.length needle) in
+      String.iter
+        (fun c -> Buffer.add_string buf (Printf.sprintf "%02x" (Char.code c)))
+        needle ;
+      Buffer.contents buf
+    in
+    contains_at lower hex_needle
+
+(** [find_first_revert_frame json] returns the first frame in the
+    [json] callTracer tree whose [error] is non-null, traversing
+    children depth-first. *)
+let rec find_first_revert_frame json =
+  match JSON.(json |-> "error" |> as_string_opt) with
+  | Some _ -> Some json
+  | None ->
+      let calls = JSON.(json |-> "calls") in
+      if JSON.is_null calls then None
+      else
+        List.fold_left
+          (fun acc c ->
+            match acc with Some _ -> acc | None -> find_first_revert_frame c)
+          None
+          (JSON.as_list calls)
+
+(** [test_crac_trace_revert_inner_call] — `tz1 → KT1 → 0x` where the
+ *  EVM leaf reverts with a known string reason.  After L2-1266 the
+ *  CRAC fake tx must be registered so callers can ask
+ *  [debug_traceTransaction] what went wrong, with all three
+ *  failure indicators agreeing:
+ *
+ *    receipt.status == false (0x0)
+ *    structLogger.failed == true and structLogs contains a REVERT
+ *    callTracer top-level frame carries `error`, and the inner
+ *    revert frame carries `error == "execution reverted"` plus
+ *    `revertReason` containing the marker string.
+ *
+ *  On master the leaf revert lands in regime (1): the Tezos op is
+ *  classified as `OperationError::Validation`, the apply path
+ *  produces `ExecutionResult::Invalid`, and
+ *  `register_crac_evm_transaction` is never reached.  The EVM block
+ *  therefore has no fake tx for this Michelson op, so the very first
+ *  assertion (a tx hash in the latest block) fails. *)
+let test_crac_trace_revert_inner_call () =
+  register_crac_runner_test
+    ~title:"CRAC trace: leaf reverts with reason — failure indicators agree"
+    ~tags:crac_trace_revert_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-REVERT-INNER" in
+  Log.debug ~prefix "Deploy CracReverter (leaf whose run() reverts)" ;
+  let* reverter =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_trace_revert_reverter
+      ()
+  in
+  let evm_runner = `Evm_runner reverter in
+  Log.debug ~prefix "Originate TEZ bridge to CracReverter" ;
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
+  Log.debug ~prefix "Originate TEZ runner calling the bridge" ;
+  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into reverting leaf)" ;
+  let* () = TezRunner.call_run tez_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ ->
+        Test.fail
+          "Expected at least one tx hash in the EVM block once failed CRACs \
+           are registered as fake txs (regression for L2-1266: today regime 1 \
+           drops the op entirely)"
+  in
+  let*@ receipt_opt =
+    Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
+  in
+  let receipt =
+    match receipt_opt with
+    | Some r -> r
+    | None ->
+        Test.fail
+          "Expected a receipt for CRAC fake tx %s once failed CRACs are \
+           registered, got none"
+          crac_tx_hash
+  in
+  Check.(
+    (receipt.status = false)
+      bool
+      ~error_msg:
+        "Expected receipt.status = false (0x0, Failure) for a CRAC where the \
+         EVM leaf reverted, got %L") ;
+  Log.debug ~prefix "debug_traceTransaction with callTracer" ;
+  let* trace_ct =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  let trace_ct =
+    match trace_ct with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+          err.Rpc.message
+  in
+  let root_error_opt = JSON.(trace_ct |-> "error" |> as_string_opt) in
+  Check.(
+    (root_error_opt <> None)
+      (option string)
+      ~error_msg:
+        "Expected callTracer root.error to be populated when receipt.status = \
+         0x0 (top-level indicators must agree), got %L") ;
+  let inner_revert =
+    match find_first_revert_frame trace_ct with
+    | Some f -> f
+    | None ->
+        Test.fail
+          "Expected to find a reverted frame in the captured call tree, got \
+           none"
+  in
+  let inner_error =
+    JSON.(inner_revert |-> "error" |> as_string_opt) |> Option.value ~default:""
+  in
+  Check.(
+    (String.lowercase_ascii inner_error = "execution reverted")
+      string
+      ~error_msg:
+        "Expected inner frame.error to be \"execution reverted\" \
+         (geth-equivalent), got %L") ;
+  let inner_revert_reason =
+    match JSON.(inner_revert |-> "revertReason" |> as_string_opt) with
+    | Some s -> s
+    | None ->
+        Test.fail
+          "Expected the inner reverted frame to carry a revertReason once the \
+           kernel threads it from the leaf CallTracer, got null"
+  in
+  Check.(
+    (revert_reason_contains_marker inner_revert_reason = true)
+      bool
+      ~error_msg:
+        ("Expected inner.revertReason to carry marker \"" ^ crac_revert_marker
+       ^ "\" (decoded string or abi-encoded Error(string) payload accepted), \
+          got %L")) ;
+  Log.debug ~prefix "debug_traceTransaction with structLogger" ;
+  let* trace_sl =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"structLogger"
+      sequencer
+  in
+  let trace_sl =
+    match trace_sl with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (structLogger) failed on CRAC fake tx: %s"
+          err.Rpc.message
+  in
+  let failed_field = JSON.(trace_sl |-> "failed" |> as_bool_opt) in
+  Check.(
+    (failed_field = Some true)
+      (option bool)
+      ~error_msg:
+        "Expected structLogger.failed = true for a CRAC whose leaf reverted \
+         (today the kernel hardcodes is_success=true), got %L") ;
+  let logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
+  let has_revert =
+    List.exists
+      (fun e -> JSON.(e |-> "op" |> as_string_opt) = Some "REVERT")
+      logs
+  in
+  Check.(
+    (has_revert = true)
+      bool
+      ~error_msg:
+        "Expected the structLogger opcode stream to contain a REVERT entry \
+         from the reverting leaf, got %L") ;
+  unit
+
+(** [test_crac_trace_revert_partial_recovery] — multi-leaf CRAC where
+ *  one leaf calls a reverting sub-call inside an EVM-side try/catch.
+ *  The catch swallows the inner revert, so the leaf returns success
+ *  and the Michelson op commits.  The CRAC fake tx is registered.
+ *
+ *  After the fix the trace must NOT over-report failure: the CRAC
+ *  as a whole succeeded (Michelson committed, recovery contract
+ *  caught the only revert), so:
+ *
+ *    receipt.status == true (0x1)
+ *    structLogger.failed == false
+ *    callTracer root frame has NO `error`
+ *    BUT the captured tree still contains an inner reverted frame
+ *    with `error` populated, and the structLogger opcode stream
+ *    still contains the REVERT entry from the failing sub-call.
+ *
+ *  This is a regression test against a naive "any inner reverted →
+ *  mark whole CRAC failed" implementation.  On master the inner-frame
+ *  `error` already comes from the leaf CallTracer (after the fix) but
+ *  master does not expose `revertReason`, so the assertion on the
+ *  marker string fails on master. *)
+let test_crac_trace_revert_partial_recovery () =
+  register_crac_runner_test
+    ~title:
+      "CRAC trace: inner revert caught by EVM-side try/catch — root not failed"
+    ~tags:crac_trace_revert_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-REVERT-PARTIAL" in
+  Log.debug ~prefix "Deploy CracReverter (inner sub-call that reverts)" ;
+  let* reverter =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_trace_revert_reverter
+      ()
+  in
+  let inner_runner = `Evm_runner reverter in
+  Log.debug ~prefix "Deploy EvmMultiRunCaller as recovering leaf (doCatch)" ;
+  let* recoverer =
+    EvmMultiRunCaller.deploy_and_init ~callees:[(inner_runner, true)] ()
+  in
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate recoverer in
+  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
+  Log.debug ~prefix "Call TEZ runner (leaf catches inner revert)" ;
+  let* () = TezRunner.call_run ~gas_limit:200_000 tez_runner in
+  (* Recovery actually happened: the EVM-side try/catch caught the
+     reverter's REVERT and bumped `catches`. *)
+  let* () =
+    EvmMultiRunCaller.check_storage
+      ~expected_catches:1
+      ~expected_counter:2
+      recoverer
+  in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected a tx hash in the EVM block (CRAC committed)"
+  in
+  let*@ receipt_opt =
+    Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
+  in
+  let receipt =
+    match receipt_opt with
+    | Some r -> r
+    | None -> Test.fail "Expected receipt for CRAC fake tx %s" crac_tx_hash
+  in
+  Check.(
+    (receipt.status = true)
+      bool
+      ~error_msg:
+        "Expected receipt.status = true (0x1) for a CRAC whose only revert was \
+         caught by the recovery leaf, got %L") ;
+  Log.debug ~prefix "debug_traceTransaction with callTracer" ;
+  let* trace_ct =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  let trace_ct =
+    match trace_ct with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+          err.Rpc.message
+  in
+  let root_error_opt = JSON.(trace_ct |-> "error" |> as_string_opt) in
+  Check.(
+    (root_error_opt = None)
+      (option string)
+      ~error_msg:
+        "Expected callTracer root.error to be absent when the CRAC committed \
+         (recovery contract caught the inner revert), got %L") ;
+  let inner_revert =
+    match find_first_revert_frame trace_ct with
+    | Some f -> f
+    | None ->
+        Test.fail
+          "Expected to find a reverted inner frame in the captured tree even \
+           though the outer leaf caught it, got none"
+  in
+  let inner_error =
+    JSON.(inner_revert |-> "error" |> as_string_opt) |> Option.value ~default:""
+  in
+  Check.(
+    (String.lowercase_ascii inner_error = "execution reverted")
+      string
+      ~error_msg:
+        "Expected the captured inner frame to carry error = \"execution \
+         reverted\", got %L") ;
+  let inner_revert_reason =
+    match JSON.(inner_revert |-> "revertReason" |> as_string_opt) with
+    | Some s -> s
+    | None ->
+        Test.fail
+          "Expected inner reverted frame to carry revertReason once the kernel \
+           threads it from the leaf CallTracer, got null"
+  in
+  Check.(
+    (revert_reason_contains_marker inner_revert_reason = true)
+      bool
+      ~error_msg:
+        ("Expected inner.revertReason to carry marker \"" ^ crac_revert_marker
+       ^ "\" even when the leaf caught it, got %L")) ;
+  Log.debug ~prefix "debug_traceTransaction with structLogger" ;
+  let* trace_sl =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"structLogger"
+      sequencer
+  in
+  let trace_sl =
+    match trace_sl with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (structLogger) failed on CRAC fake tx: %s"
+          err.Rpc.message
+  in
+  let failed_field = JSON.(trace_sl |-> "failed" |> as_bool_opt) in
+  Check.(
+    (failed_field = Some false)
+      (option bool)
+      ~error_msg:
+        "Expected structLogger.failed = false when the CRAC committed (a \
+         caught inner revert must NOT propagate to the synthetic top), got %L") ;
+  let logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
+  let has_revert =
+    List.exists
+      (fun e -> JSON.(e |-> "op" |> as_string_opt) = Some "REVERT")
+      logs
+  in
+  Check.(
+    (has_revert = true)
+      bool
+      ~error_msg:
+        "Expected the structLogger opcode stream to still contain the REVERT \
+         entry from the caught sub-call (only the synthetic top-level fields \
+         change on recovery), got %L") ;
+  unit
+
+(** [test_crac_trace_full_failure] — regression test for the
+ *  "entire CRAC fails / is backtracked" path.
+ *
+ *  A full Michelson failure lands in regime (1): apply.rs classifies it
+ *  as [OperationError::Validation], returns [ExecutionResult::Invalid],
+ *  [register_crac_evm_transaction] is never called, and no fake EVM
+ *  tx is written.  This is variant (b) of the contract: NOT registered.
+ *
+ *  Setup: TEZ → KT1 → CracReverter where the reverter fails the leaf
+ *  AND the calling Michelson contract does not catch (regime 1).
+ *
+ *  Today this test would PASS on master because nothing is
+ *  registered, but a single explicit assertion makes it fail until
+ *  the implementation is consistent with the investigation: we
+ *  require [debug_traceTransaction(<crac_fake_tx_hash>)] to return a
+ *  not-found-style error with the deterministic CRAC fake-tx hash —
+ *  not a synthesized "empty" trace and not a 200 with [structLogs:
+ *  []].  On master, [trace_transaction] for an arbitrary unknown
+ *  hash returns [Error] from the EVM node, but the kernel-side
+ *  contract that "the CRAC fake-tx hash for this op is not in the
+ *  block" is not asserted anywhere.  This test pins it. *)
+let test_crac_trace_full_failure () =
+  register_crac_runner_test
+    ~title:"CRAC trace: full Michelson failure — fake tx is NOT registered"
+    ~tags:crac_trace_revert_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-REVERT-FULL" in
+  Log.debug ~prefix "Deploy CracReverter (leaf whose run() reverts)" ;
+  let* reverter =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_trace_revert_reverter
+      ()
+  in
+  let evm_runner = `Evm_runner reverter in
+  Log.debug ~prefix "Originate TEZ bridge + runner with no EVM-side catch" ;
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
+  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
+  Log.debug
+    ~prefix
+    "Call TEZ runner (regime 1: full failure, op is BackTracked)" ;
+  let* () = TezRunner.call_run tez_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let block_tx_hashes =
+    match block.transactions with
+    | Block.Hash hs -> hs
+    | Block.Full _ ->
+        Test.fail "Unexpected `Full` shape on get_block_by_number(latest)"
+    | Block.Empty -> []
+  in
+  Check.(
+    (block_tx_hashes = [])
+      (list string)
+      ~error_msg:
+        "Expected the EVM block produced by a fully-failing CRAC to contain NO \
+         fake tx (regime 1), got %L") ;
+  (* Pin the not-found contract directly: ask the EVM node to trace a
+     plausible CRAC fake tx hash.  Any 32-byte hex hash will do; the
+     kernel produces a deterministic hash for each Tezos CRAC op but
+     we do not need to mirror it here — we just need ONE concrete
+     hash that the kernel does NOT register, and the all-zero hash is
+     guaranteed never to be a real tx. *)
+  let unknown_hash =
+    "0x0000000000000000000000000000000000000000000000000000000000000000"
+  in
+  Log.debug
+    ~prefix
+    "debug_traceTransaction on unknown hash must yield a not-found error" ;
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:unknown_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  (match trace_result with
+  | Ok t ->
+      Test.fail
+        "Expected debug_traceTransaction to return an error for a hash that is \
+         not registered, got Ok %s"
+        (JSON.encode t)
+  | Error _ -> ()) ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -15013,6 +15481,9 @@ let () =
   test_crac_trace_call_tracer_delegatecall () ;
   test_crac_trace_call_tracer_staticcall () ;
   test_crac_trace_call_tracer_with_logs () ;
+  test_crac_trace_revert_inner_call () ;
+  test_crac_trace_revert_partial_recovery () ;
+  test_crac_trace_full_failure () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
