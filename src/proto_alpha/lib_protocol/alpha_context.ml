@@ -345,6 +345,14 @@ module Internal_for_validator_contract = struct
 
   let originate ctxt address ~keys =
     Validator_origination.originate ctxt address ~keys
+
+  let register_existing ctxt address kt1 =
+    Validator_origination.register_existing ctxt address kt1
+
+  let remap ctxt address kt1 = Validator_origination.remap ctxt address kt1
+
+  let update_keys ctxt address ~keys =
+    Validator_origination.update_keys ctxt address ~keys
 end
 
 module Voting_period = struct

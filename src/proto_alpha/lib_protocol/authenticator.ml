@@ -297,6 +297,40 @@ let apply_update_authenticator ~ctxt ~ctxt_before_op address auth =
   let open Lwt_result_syntax in
   let*! ctxt = Internal_for_authenticator.remove_key ctxt address in
   let*! ctxt = Internal_for_authenticator.add_authenticator ctxt address auth in
+  (* Keep [Storage.Contract.Validator] (and the mapped KT1's Michelson
+     storage) consistent with the new authenticator state. The
+     transitions matter because the per-op signature hook reads the
+     validator KT1's storage as the source of truth after commit E.
+     This sync code goes away when [Update_authenticator] /
+     [Authenticator_repr.t] are dropped in later commits. *)
+  let* ctxt =
+    let* current = Internal_for_validator_contract.find ctxt address in
+    match (current, auth) with
+    | Some _, Single_pk pk ->
+        Internal_for_validator_contract.update_keys
+          ctxt
+          address
+          ~keys:[("default", pk)]
+    | Some _, Multiple_pks keys ->
+        Internal_for_validator_contract.update_keys ctxt address ~keys
+    | Some _, Validator_contract kt1 ->
+        Internal_for_validator_contract.remap ctxt address kt1
+    | None, Single_pk pk ->
+        let+ ctxt, _kt1 =
+          Internal_for_validator_contract.originate
+            ctxt
+            address
+            ~keys:[("default", pk)]
+        in
+        ctxt
+    | None, Multiple_pks keys ->
+        let+ ctxt, _kt1 =
+          Internal_for_validator_contract.originate ctxt address ~keys
+        in
+        ctxt
+    | None, Validator_contract kt1 ->
+        Internal_for_validator_contract.register_existing ctxt address kt1
+  in
   return
     ( ctxt,
       Apply_results.Update_authenticator_result

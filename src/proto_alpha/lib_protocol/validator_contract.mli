@@ -7,11 +7,13 @@
 
 (** Protocol hook for the smart-contract validator PoC.
 
-    When an implicit account's authenticator is
-    [Authenticator_repr.Validator_contract kt1], signature authorization
-    for that account's manager operations is delegated to the originated
-    contract [kt1] via its [%validate_manager] on-chain view. The view
-    receives the unsigned operation bytes (watermark-prepended, matching
+    Every implicit account has a per-account validator [KT1] mapped
+    in [Storage.Contract.Validator] (auto-originated at activation
+    via [Validator_migration] for existing accounts and at reveal
+    via [Authenticator.apply_reveal] for new ones). On every manager
+    operation, this hook looks up the source's mapped validator and
+    runs its [%validate_manager] on-chain view. The view receives
+    the unsigned operation bytes (watermark-prepended, matching
     {!Operation_repr.check_manager_op_signature}) and a structured
     signature case (either the bare signature, or a {e (name, signature)}
     pair after the protocol has already parsed the legacy [For_auth]
@@ -66,16 +68,21 @@ type error +=
       validator : Contract_hash.t;
     }
 
-(** [check ctxt ~chain_id source validator op] runs the
-    [%validate_manager] view of [validator] over the unsigned bytes of
-    [op] and its parsed signature material, returning [()] on accept
-    and a normalized protocol error otherwise. [chain_id] is threaded
-    in because it is not available from a bare [context] in the
-    protocol environment. *)
+(** Raised when the source has no validator mapped in
+    [Storage.Contract.Validator]. Should be unreachable post-migration
+    for any allocated account, but kept as a defensive signal for
+    bug-hunting. *)
+type error += Validator_not_mapped of Signature.Public_key_hash.t
+
+(** [check ctxt ~chain_id source op] looks up [source]'s validator KT1
+    in [Storage.Contract.Validator], runs its [%validate_manager] view
+    over the unsigned bytes of [op] and its parsed signature material,
+    and returns [()] on accept (a normalized protocol error otherwise).
+    [chain_id] is threaded in because it is not available from a bare
+    [context] in the protocol environment. *)
 val check :
   context ->
   chain_id:Chain_id.t ->
   Signature.Public_key_hash.t ->
-  Contract_hash.t ->
   'kind Kind.manager operation ->
   unit tzresult Lwt.t

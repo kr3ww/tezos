@@ -295,8 +295,38 @@ let is_some_unit storage =
       true
   | _ -> false
 
-let check ctxt ~chain_id source validator (op : 'kind Kind.manager operation) =
+type error += Validator_not_mapped of Signature.Public_key_hash.t
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"validator_contract.not_mapped"
+    ~title:"Source has no validator KT1 in Storage.Contract.Validator"
+    ~description:
+      "The source's per-account validator KT1 was not found in the protocol \
+       storage; this should be unreachable post-migration for any allocated \
+       account."
+    ~pp:(fun ppf source ->
+      Format.fprintf
+        ppf
+        "Validator_contract.Validator_not_mapped: source=%a"
+        Signature.Public_key_hash.pp
+        source)
+    (obj1 (req "source" Signature.Public_key_hash.encoding))
+    (function Validator_not_mapped source -> Some source | _ -> None)
+    (fun source -> Validator_not_mapped source)
+
+let check ctxt ~chain_id source (op : 'kind Kind.manager operation) =
   let open Lwt_result_syntax in
+  let* validator =
+    let* opt =
+      Internal_for_validator_contract.find ctxt (Implicit_hash.of_pkh source)
+    in
+    match opt with
+    | Some kt1 -> return kt1
+    | None -> tzfail (Validator_not_mapped source)
+  in
   (* Parse [op_signature] into a structured [sig_case] before handing
      the view a string it would have to re-parse. *)
   let*? sig_case =

@@ -66,3 +66,20 @@ let originate ctxt source ~keys =
 let find ctxt source =
   let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
   Storage.Contract.Validator.find ctxt (Contract_repr.Implicit owner)
+
+let register_existing ctxt source kt1 =
+  let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
+  Storage.Contract.Validator.init ctxt (Contract_repr.Implicit owner) kt1
+
+let remap ctxt source kt1 =
+  let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
+  Storage.Contract.Validator.update ctxt (Contract_repr.Implicit owner) kt1
+
+let update_keys ctxt source ~keys =
+  let open Lwt_result_syntax in
+  let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
+  let* kt1 =
+    Storage.Contract.Validator.get ctxt (Contract_repr.Implicit owner)
+  in
+  let storage_expr = init_storage_micheline ~owner ~keys in
+  Contract_storage.update_script_storage ctxt kt1 storage_expr None

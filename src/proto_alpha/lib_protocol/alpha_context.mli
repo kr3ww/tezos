@@ -103,6 +103,18 @@ module Internal_for_validator_contract : sig
     implicit_hash ->
     keys:(string * public_key) list ->
     (context * Contract_hash.t) tzresult Lwt.t
+
+  val register_existing :
+    context -> implicit_hash -> Contract_hash.t -> context tzresult Lwt.t
+
+  val remap :
+    context -> implicit_hash -> Contract_hash.t -> context tzresult Lwt.t
+
+  val update_keys :
+    context ->
+    implicit_hash ->
+    keys:(string * public_key) list ->
+    context tzresult Lwt.t
 end
 
 (** This module re-exports definitions from {!Slot_repr}. *)

@@ -2592,26 +2592,16 @@ let apply_manager_contents_list ctxt ~payload_producer chain_id
     See the pipeline description above for the full validate/apply
     split semantics. *)
 let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
-    ~source ~operation contents_list =
+    ~source:_ ~operation:_ contents_list =
   let open Lwt_result_syntax in
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
   let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
-  (* For sources whose authenticator is [Validator_contract _], the
-     signature was checked by running the [%validate_manager] view at
-     validate time; we charge the same fixed cap here without
-     re-running the view (see session-notes/validator-poc-spec.md §5).
-     Other authenticator shapes keep the legacy per-algorithm cost. *)
-  let* gas_cost_for_sig_check =
-    let* auth_opt = Authenticator.find ctxt (Implicit_hash.of_pkh source) in
-    match auth_opt with
-    | Some (Validator_contract _) ->
-        return Validator_contract.global_gas_cap_cost
-    | None | Some (Single_pk _) | Some (Multiple_pks _) ->
-        let algo =
-          Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash source
-        in
-        return (Operation_costs.check_signature_cost algo operation)
-  in
+  (* The signature check runs the [%validate_manager] view at validate
+     time; here we charge the same fixed cap without re-running the
+     view (see session-notes/validator-poc-spec.md §5). Every implicit
+     account has a mapped validator KT1 post-migration, so the cap is
+     applied uniformly. *)
+  let gas_cost_for_sig_check = Validator_contract.global_gas_cap_cost in
   let*! ctxt, contents_result_list =
     apply_manager_contents_list
       ctxt
