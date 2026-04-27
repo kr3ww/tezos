@@ -212,6 +212,7 @@
         "Liquidity_baking_migration",
         "Validator_template",
         "Validator_origination",
+        "Validator_migration",
 
         "Sc_rollup_errors",
         "Sc_rollup_inbox_storage",
