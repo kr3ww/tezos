@@ -66,6 +66,14 @@ module Q = struct
     (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table
     @@ {|SELECT COUNT(*) FROM compression_migration WHERE done_ = 0|}
 
+  (* Count of rows that already have progress recorded — either a
+     completed table or one with a non-zero cursor. Non-zero means the
+     current invocation is resuming a partially-finished migration from
+     a previous run, rather than starting fresh. *)
+  let count_in_progress =
+    (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table
+    @@ {|SELECT COUNT(*) FROM compression_migration WHERE done_ = 1 OR cursor > 0|}
+
   (* [MAX(rowid)] is O(log N) on SQLite's rowid B-tree (no full scan),
      which gives us a cheap denominator for a progress percentage even on
      tables with tens of millions of rows. [COALESCE] handles empty
@@ -353,7 +361,15 @@ let run_if_needed ~store ~path ~open_store
   in
   if pending = 0 then return store
   else
-    let*! () = Events.(emit migration_start) () in
+    let* in_progress =
+      Sqlite.use store @@ fun conn ->
+      with_connection conn @@ fun db_conn ->
+      Db.find db_conn Q.count_in_progress ()
+    in
+    let*! () =
+      if in_progress > 0 then Events.(emit migration_resume) ()
+      else Events.(emit migration_start) ()
+    in
     let started_at = Time.System.now () in
     let* () = compress_all_tables_if_pending store cfg in
     (* VACUUM only if the sentinel hasn't been marked done yet — this
