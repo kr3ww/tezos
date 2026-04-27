@@ -184,6 +184,15 @@ module Contract : sig
        and type t := Raw_context.t
        and type local_context := local_context
 
+  (** The auto-originated validator contract that authorizes manager
+      operations from this implicit account. See [Validator_template]. *)
+  module Validator :
+    Indexed_data_storage_with_local_context
+      with type key = Contract_repr.t
+       and type value = Contract_hash.t
+       and type t := Raw_context.t
+       and type local_context := local_context
+
   (** The active consensus key of a delegate *)
   module Consensus_key :
     Indexed_data_storage
