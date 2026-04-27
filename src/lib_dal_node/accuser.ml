@@ -61,27 +61,25 @@ let filter_injectable_traps attestations_map traps =
    delegate, other nodes' accusers will handle that. *)
 let check_self_accusation node_ctxt ~delegate ~slot_index ~attested_level =
   let open Lwt_result_syntax in
-  if not (Node_context.get_stop_on_self_accusation node_ctxt) then return_unit
-  else
-    let is_tracked =
-      match
-        Profile_manager.get_profiles (Node_context.get_profile_ctxt node_ctxt)
-      with
-      | Bootstrap -> false
-      | Controller c ->
-          Signature.Public_key_hash.Set.mem
-            delegate
-            (Controller_profiles.attesters c)
+  let is_tracked =
+    match
+      Profile_manager.get_profiles (Node_context.get_profile_ctxt node_ctxt)
+    with
+    | Bootstrap -> false
+    | Controller c ->
+        Signature.Public_key_hash.Set.mem
+          delegate
+          (Controller_profiles.attesters c)
+  in
+  if is_tracked then
+    let*! () =
+      Event.emit_tracked_attester_attested_trap
+        ~delegate
+        ~slot_index
+        ~attested_level
     in
-    if is_tracked then
-      let*! () =
-        Event.emit_tracked_attester_attested_trap
-          ~delegate
-          ~slot_index
-          ~attested_level
-      in
-      Lwt_exit.exit_and_raise Errors.Exit_codes.trapped_attester_code
-    else return_unit
+    Lwt_exit.exit_and_raise Errors.Exit_codes.trapped_attester_code
+  else return_unit
 
 (* [inject_entrapment_evidences] processes and injects trap evidence
    for each lag in attestation_lags. For each lag, it retrieves traps
