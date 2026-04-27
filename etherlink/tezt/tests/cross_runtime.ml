@@ -4678,32 +4678,41 @@ let rec find_first_revert_frame json =
           None
           (JSON.as_list calls)
 
-(** [test_crac_trace_revert_inner_call] — `tz1 → KT1 → 0x` where the
- *  EVM leaf reverts with a known string reason.  After L2-1266 the
- *  CRAC fake tx must be registered so callers can ask
- *  [debug_traceTransaction] what went wrong, with all three
- *  failure indicators agreeing:
+(** [test_crac_trace_revert_inner_call] — multi-hop CRAC
+ *  `TEZ → EVM_outer (try/catch) → EVM bridge → TEZ → EVM (CracReverter)`
+ *  where the deepest EVM hop reverts at top level but a downstream
+ *  EVM-side try/catch swallows the revert so the outer Tezos op
+ *  commits.  Two `execute_request` calls run, recording
+ *  `leaf_outcomes = [Success; Revert]`.
+ *
+ *  After the fix the synthesized CRAC fake tx must surface the
+ *  revert as a top-level failure with all three indicators
+ *  agreeing:
  *
  *    receipt.status == false (0x0)
  *    structLogger.failed == true and structLogs contains a REVERT
- *    callTracer top-level frame carries `error`, and the inner
- *    revert frame carries `error == "execution reverted"` plus
- *    `revertReason` containing the marker string.
+ *    callTracer root frame carries `error == "execution reverted"`
+ *    plus `revertReason` containing the marker string (the EVM
+ *    node's tracer_types decodes the kernel's "Reverted" sentinel
+ *    + the propagated leaf revert output).
  *
- *  On master the leaf revert lands in regime (1): the Tezos op is
- *  classified as `OperationError::Validation`, the apply path
- *  produces `ExecutionResult::Invalid`, and
- *  `register_crac_evm_transaction` is never reached.  The EVM block
- *  therefore has no fake tx for this Michelson op, so the very first
- *  assertion (a tx hash in the latest block) fails. *)
+ *  Single-hop full failures (no EVM-side catch downstream) stay in
+ *  regime (1) — the apply path returns `ExecutionResult::Invalid`,
+ *  `register_crac_evm_transaction` is never reached, and no fake
+ *  tx is registered.  That contract is pinned by
+ *  {!test_crac_trace_full_failure}; the multi-hop shape here is
+ *  the only way for `register_crac_evm_transaction` to observe a
+ *  failed leaf alongside a committed Michelson op. *)
 let test_crac_trace_revert_inner_call () =
   register_crac_runner_test
-    ~title:"CRAC trace: leaf reverts with reason — failure indicators agree"
+    ~title:
+      "CRAC trace: inner-leaf revert with EVM-side recovery — failure \
+       indicators agree"
     ~tags:crac_trace_revert_tags
   @@ fun (module Wrapper) ->
   let open Wrapper in
   let prefix = "TRACE-REVERT-INNER" in
-  Log.debug ~prefix "Deploy CracReverter (leaf whose run() reverts)" ;
+  Log.debug ~prefix "Deploy CracReverter (deepest EVM hop reverts on run())" ;
   let* reverter =
     EvmContract.deploy_solidity_contract
       ~sequencer
@@ -4712,22 +4721,48 @@ let test_crac_trace_revert_inner_call () =
       ~contract:Solidity_contracts.crac_trace_revert_reverter
       ()
   in
-  let evm_runner = `Evm_runner reverter in
-  Log.debug ~prefix "Originate TEZ bridge to CracReverter" ;
-  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
-  Log.debug ~prefix "Originate TEZ runner calling the bridge" ;
-  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
-  Log.debug ~prefix "Call TEZ runner (triggers CRAC into reverting leaf)" ;
-  let* () = TezRunner.call_run tez_runner in
+  let reverter_runner = `Evm_runner reverter in
+  Log.debug ~prefix "Originate KT_inner bridging back to CracReverter" ;
+  let* tez_inner_bridge = TezCrossRuntimeRunnerEvm.originate reverter_runner in
+  Log.debug ~prefix "Deploy EVM bridge invoking KT_inner via runtime gateway" ;
+  let* evm_inner_bridge =
+    EvmCrossRuntimeRunnerTez.deploy_and_init tez_inner_bridge
+  in
+  Log.debug
+    ~prefix
+    "Deploy EVM_outer (MultiRunCaller, doCatch=true) so the inner CRAC revert \
+     is swallowed and the outer Tezos op commits" ;
+  let* evm_outer =
+    EvmMultiRunCaller.deploy_and_init ~callees:[(evm_inner_bridge, true)] ()
+  in
+  Log.debug ~prefix "Originate KT_outer bridging to EVM_outer" ;
+  let* tez_outer_bridge = TezCrossRuntimeRunnerEvm.originate evm_outer in
+  Log.debug ~prefix "Originate TEZ runner calling KT_outer" ;
+  let* tez_runner =
+    TezMultiRunCaller.originate ~callees:[tez_outer_bridge] ()
+  in
+  Log.debug
+    ~prefix
+    "Call TEZ runner (triggers TEZ → EVM → TEZ → EVM revert, caught at \
+     EVM_outer)" ;
+  let* () = TezRunner.call_run ~gas_limit:500_000 tez_runner in
+  Log.debug
+    ~prefix
+    "Confirm EVM_outer's try/catch actually fired (catches=1, counter=2)" ;
+  let* () =
+    EvmMultiRunCaller.check_storage
+      ~expected_catches:1
+      ~expected_counter:2
+      evm_outer
+  in
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
   let crac_tx_hash =
     match block.transactions with
     | Block.Hash (h :: _) -> h
     | _ ->
         Test.fail
-          "Expected at least one tx hash in the EVM block once failed CRACs \
-           are registered as fake txs (regression for L2-1266: today regime 1 \
-           drops the op entirely)"
+          "Expected the EVM block to contain a CRAC fake tx (the outer Tezos \
+           op committed because EVM_outer caught the inner revert), got none"
   in
   let*@ receipt_opt =
     Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
@@ -4737,16 +4772,16 @@ let test_crac_trace_revert_inner_call () =
     | Some r -> r
     | None ->
         Test.fail
-          "Expected a receipt for CRAC fake tx %s once failed CRACs are \
-           registered, got none"
+          "Expected a receipt for CRAC fake tx %s, got none"
           crac_tx_hash
   in
   Check.(
     (receipt.status = false)
       bool
       ~error_msg:
-        "Expected receipt.status = false (0x0, Failure) for a CRAC where the \
-         EVM leaf reverted, got %L") ;
+        "Expected receipt.status = false (0x0, Failure) when an inner EVM leaf \
+         reverted, even though EVM_outer's try/catch let the outer Tezos op \
+         commit (top-level indicators must reflect leaf failures), got %L") ;
   Log.debug ~prefix "debug_traceTransaction with callTracer" ;
   let* trace_ct =
     Rpc.trace_transaction
@@ -4821,8 +4856,9 @@ let test_crac_trace_revert_inner_call () =
     (failed_field = Some true)
       (option bool)
       ~error_msg:
-        "Expected structLogger.failed = true for a CRAC whose leaf reverted \
-         (today the kernel hardcodes is_success=true), got %L") ;
+        "Expected structLogger.failed = true when an inner EVM leaf reverted \
+         (the kernel must thread the captured leaf outcome through to the \
+         top-level structLogger field), got %L") ;
   let logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
   let has_revert =
     List.exists
@@ -4834,7 +4870,7 @@ let test_crac_trace_revert_inner_call () =
       bool
       ~error_msg:
         "Expected the structLogger opcode stream to contain a REVERT entry \
-         from the reverting leaf, got %L") ;
+         from the reverting inner leaf, got %L") ;
   unit
 
 (** [test_crac_trace_revert_partial_recovery] — multi-leaf CRAC where

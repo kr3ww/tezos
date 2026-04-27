@@ -715,19 +715,23 @@ impl BlockInProgress {
         let logs_bloom = TransactionReceipt::logs_to_bloom(&logs);
         self.logs_bloom.accrue_bloom(&logs_bloom);
 
-        // CRAC-level success: a CRAC succeeds iff every observed leaf
-        // returned `ExecutionResult::Success`.  Used by the
-        // callTracer synthesis (root frame `error`) and the
-        // structLogger top-level write (`failed`) so the two
-        // synthetic indicators agree with the receipt status.
-        // Failed cross-runtime executions are not registered today
-        // (`apply::apply_transaction` returns `ExecutionResult::Invalid`
-        // in regime 1 before reaching this synthesis), so this
-        // expression evaluates to `true` for every committed CRAC; the
-        // conditional is correctness-preserving and future-proofs the
-        // synthesis against extending registration to failed CRACs or
-        // runtime semantics that allow leaf failure with Michelson
-        // recovery.
+        // CRAC-level success: a CRAC succeeds iff every observed EVM
+        // leaf returned `ExecutionResult::Success`.  Drives the receipt
+        // status, the callTracer synthesis (root-frame `error`) and the
+        // structLogger top-level `failed` so the three top-level
+        // failure indicators agree.
+        //
+        // A "leaf" is one call to
+        // `tezosx-ethereum-runtime::execute_request`.  Multi-hop CRACs
+        // (TEZ → EVM → TEZ → EVM …) record one outcome per EVM hop, so
+        // a top-level Revert in any inner hop is observable here even
+        // when an EVM-side try/catch downstream catches it and lets the
+        // outer Tezos op commit.  Single-hop CRACs whose only leaf
+        // reverts at top-level still fall in regime 1 (no Michelson
+        // catch) — `apply::apply_transaction` returns
+        // `ExecutionResult::Invalid` and never reaches this synthesis,
+        // matching the "failures are not registered" contract that
+        // `test_crac_trace_full_failure` pins.
         let crac_is_success = effect.leaf_outcomes.iter().all(|o| o.is_success);
 
         // If a tracer is active and targets this CRAC fake tx hash
@@ -886,7 +890,11 @@ impl BlockInProgress {
             logs_bloom,
             logs,
             type_: TransactionType::Legacy,
-            status: TransactionStatus::Success,
+            status: if crac_is_success {
+                TransactionStatus::Success
+            } else {
+                TransactionStatus::Failure
+            },
         };
 
         let tx_object = TransactionObject {
