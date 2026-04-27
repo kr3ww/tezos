@@ -175,10 +175,22 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
             Tzx_reveal_result
               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt} )
   in
-  (* Auto-originate the validator KT1 alongside the reveal bookkeeping. *)
+  (* Auto-originate the validator KT1 alongside the reveal bookkeeping.
+     This is a protocol-mandated side-effect of the reveal, not work
+     the user explicitly requested, so we run it with unlimited gas
+     (like the activation-time migration in [Validator_migration.init])
+     and restore the user-facing gas state on the way out so
+     [Gas.consumed] reports only what the reveal itself spent. *)
+  let saved_gas_level = Gas.level ctxt in
+  let ctxt_unlimited = Gas.set_unlimited ctxt in
   let keys = seed_keys_of_reveal reveal in
-  let* ctxt, _validator_kt1 =
-    Internal_for_validator_contract.originate ctxt address ~keys
+  let* ctxt_after_origination, _validator_kt1 =
+    Internal_for_validator_contract.originate ctxt_unlimited address ~keys
+  in
+  let ctxt =
+    match saved_gas_level with
+    | Gas.Unaccounted -> ctxt_after_origination
+    | Gas.Limited {remaining} -> Gas.set_limit ctxt_after_origination remaining
   in
   return (ctxt, result, [])
 

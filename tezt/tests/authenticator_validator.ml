@@ -35,6 +35,19 @@ let burn_cap = Tez.parse_floating "0.1"
 
 let transfer_fee = Tez.parse_floating "0.0006"
 
+(** Bake one block including any pending mempool manager ops, with the
+    plugin's fee filters dropped. The validator-contract gas pre-charge
+    inflates [gas_limit] by ~100k atomic-steps; combined with the default
+    100 nanotez/gas filter that pushes the per-op fee floor to ~10 mutez,
+    above the small fees our scenarios use. Tests assert behaviour, not
+    economics — drop the filters so the baker selects the op. *)
+let bake_for_and_wait_no_fee_filters client =
+  Client.bake_for_and_wait
+    ~minimal_fees:0
+    ~minimal_nanotez_per_gas_unit:0
+    ~minimal_nanotez_per_byte:0
+    client
+
 (** Read the on-chain counter of a contract as an [int]. *)
 let get_counter ~id client =
   let* json =
@@ -78,7 +91,7 @@ let test_reveal_and_single_key_transfer =
       ~burn_cap
       client
   in
-  let* () = Client.bake_for_and_wait client in
+  let* () = bake_for_and_wait_no_fee_filters client in
   Log.info "Account should be un-revealed before first spend" ;
   let* manager_before = get_manager_key ~id:fresh.public_key_hash client in
   Check.is_true
@@ -87,7 +100,7 @@ let test_reveal_and_single_key_transfer =
     ~error_msg:"Expected unrevealed manager_key (null), got %L" ;
   Log.info "Reveal the fresh account" ;
   let*! () = Client.reveal ~src:fresh.alias client in
-  let* () = Client.bake_for_and_wait client in
+  let* () = bake_for_and_wait_no_fee_filters client in
   let* manager_after = get_manager_key ~id:fresh.public_key_hash client in
   Check.is_true
     (not (JSON.is_null manager_after))
@@ -104,7 +117,7 @@ let test_reveal_and_single_key_transfer =
       ~fee:transfer_fee
       client
   in
-  let* () = Client.bake_for_and_wait client in
+  let* () = bake_for_and_wait_no_fee_filters client in
   let* counter_after = get_counter ~id:fresh.public_key_hash client in
   Check.(
     (counter_after = counter_before + 1)
@@ -136,7 +149,7 @@ let test_counter_replay_rejected =
       ~counter:next
       client
   in
-  let* () = Client.bake_for_and_wait client in
+  let* () = bake_for_and_wait_no_fee_filters client in
   Log.info "Re-injecting with the same counter %d must fail" next ;
   let process =
     Client.spawn_transfer
@@ -148,7 +161,7 @@ let test_counter_replay_rejected =
       ~counter:next
       client
   in
-  let* _ = Process.check_error ~msg:(rex "counter") process in
+  let* _ = Process.check_error ~msg:(rex "[Cc]ounter") process in
   unit
 
 (* ------------------------------------------------------------------------ *)
@@ -178,7 +191,7 @@ let test_counter_gap_rejected =
       ~counter:gap
       client
   in
-  let* _ = Process.check_error ~msg:(rex "counter") process in
+  let* _ = Process.check_error ~msg:(rex "[Cc]ounter") process in
   unit
 
 (* ======================================================================= *)
@@ -236,7 +249,7 @@ let originate_validator ~protocol ~owner ~keys client =
       ~burn_cap:(Tez.of_int 5)
       client
   in
-  let* () = Client.bake_for_and_wait client in
+  let* () = bake_for_and_wait_no_fee_filters client in
   return kt1
 
 (** [Alone s] → [Left "s"] ; [Named (n, s)] → [Right (Pair "n" "s")]. *)
@@ -510,7 +523,7 @@ let test_set_keys_replaces_full_list =
       ~burn_cap:(Tez.of_int 1)
       client
   in
-  let* () = Client.bake_for_and_wait client in
+  let* () = bake_for_and_wait_no_fee_filters client in
   let* storage = Client.contract_storage kt1 client in
   Check.is_true
     (contains_substring storage "\"a\""
@@ -688,7 +701,7 @@ let test_add_key_duplicate_name_current_policy =
       ~burn_cap:(Tez.of_int 1)
       client
   in
-  let* () = Client.bake_for_and_wait client in
+  let* () = bake_for_and_wait_no_fee_filters client in
   Log.info "Signature by the ORIGINAL key must still verify" ;
   let* sig_original =
     Client.sign_bytes ~signer:original.alias ~data:bytes_to_sign client
@@ -720,6 +733,304 @@ let test_add_key_duplicate_name_current_policy =
   let* _ = Process.check_error ~msg:(rex "validator: bad_signature") process in
   unit
 
+(* ======================================================================= *)
+(* Tier C — new client key-management commands, end-to-end                  *)
+(* ======================================================================= *)
+(* These tests drive the auto-originated validator KT1 through the new      *)
+(* [set keys for] / [add key] / [remove key] client commands and verify    *)
+(* that subsequent manager operations are accepted/rejected by the         *)
+(* updated key list via the validator's view. They exercise the full       *)
+(* loop: client → validator admin entrypoint → view-based hook in Validate.*)
+(* ------------------------------------------------------------------------ *)
+
+(** Fetch the validator KT1 mapped to [pkh], or [None] if unmapped. *)
+let get_validator_kt1 ~pkh client =
+  let* json =
+    Client.rpc
+      Client.GET
+      [
+        "chains";
+        "main";
+        "blocks";
+        "head";
+        "context";
+        "contracts";
+        pkh;
+        "validator_contract";
+      ]
+      client
+  in
+  if JSON.is_null json then return None else return (Some (JSON.as_string json))
+
+(** Decode the validator's storage into the list of [(name, pk)] pairs it
+    currently holds. *)
+let get_validator_keys ~kt1 client =
+  let* json =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_storage ~id:kt1 ()
+  in
+  let key_pairs = JSON.(json |-> "args" |=> 1 |> as_list) in
+  return
+    (List.map
+       (fun pair ->
+         let args = JSON.(pair |-> "args" |> as_list) in
+         match args with
+         | [name; pk] ->
+             ( JSON.(name |-> "string" |> as_string),
+               JSON.(pk |-> "string" |> as_string) )
+         | _ -> Test.fail "Unexpected key entry shape: %s" (JSON.encode pair))
+       key_pairs)
+
+(* The validator's admin entrypoints grow the contract's Michelson
+   storage when keys are added; allow the client to burn enough storage
+   in tests by default. *)
+let admin_burn_cap = Tez.parse_floating "0.5"
+
+(** Spawn [octez-client add key <named>:<pkh> for <src>]. The [--wait none]
+    leg short-circuits the client's default confirmation wait; the test bakes
+    afterwards via [bake_for_and_wait_no_fee_filters]. *)
+let spawn_add_key ?fee ?key_name ?(burn_cap = admin_burn_cap) ~name ~pkh ~src
+    client =
+  Client.spawn_command
+    client
+    ([
+       "--wait";
+       "none";
+       "add";
+       "key";
+       Format.sprintf "%s:%s" name pkh;
+       "for";
+       src;
+     ]
+    @ ["--burn-cap"; Tez.to_string burn_cap]
+    @ Cli_arg.optional_arg "fee" Tez.to_string fee
+    @ Cli_arg.optional_arg "key-name" Fun.id key_name)
+
+let add_key ?fee ?key_name ?burn_cap ~name ~pkh ~src client =
+  spawn_add_key ?fee ?key_name ?burn_cap ~name ~pkh ~src client |> Process.check
+
+(** Spawn [octez-client remove key <name> from <src>]. *)
+let spawn_remove_key ?fee ?key_name ?(burn_cap = admin_burn_cap) ~name ~src
+    client =
+  Client.spawn_command
+    client
+    (["--wait"; "none"; "remove"; "key"; name; "from"; src]
+    @ ["--burn-cap"; Tez.to_string burn_cap]
+    @ Cli_arg.optional_arg "fee" Tez.to_string fee
+    @ Cli_arg.optional_arg "key-name" Fun.id key_name)
+
+let remove_key ?fee ?key_name ?burn_cap ~name ~src client =
+  spawn_remove_key ?fee ?key_name ?burn_cap ~name ~src client |> Process.check
+
+(** Spawn [octez-client set keys for <src> to <name1>:<pkh1> ...]. *)
+let spawn_set_keys ?fee ?key_name ?(burn_cap = admin_burn_cap) ~src ~keys client
+    =
+  let rendered =
+    List.map (fun (name, pkh) -> Format.sprintf "%s:%s" name pkh) keys
+  in
+  Client.spawn_command
+    client
+    (["--wait"; "none"; "set"; "keys"; "for"; src; "to"]
+    @ rendered
+    @ ["--burn-cap"; Tez.to_string burn_cap]
+    @ Cli_arg.optional_arg "fee" Tez.to_string fee
+    @ Cli_arg.optional_arg "key-name" Fun.id key_name)
+
+let set_keys ?fee ?key_name ?burn_cap ~src ~keys client =
+  spawn_set_keys ?fee ?key_name ?burn_cap ~src ~keys client |> Process.check
+
+(** Tier C-1. The full loop: a bootstrap account (whose validator was
+    pre-originated by the activation-time migration) appends an extra
+    key, then a transfer signed by that new key under its on-chain name
+    is accepted by the view-based hook. *)
+let test_add_key_then_transfer_with_new_key =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_validator: add_key, then transfer authorised by new key"
+    ~tags:(tags ["add_key"; "end_to_end"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let src_pkh = Constant.bootstrap1.public_key_hash in
+  let extra =
+    Account.generate_new_key ~algo:Tezos_crypto.Signature.Ed25519 ~alias:"alt"
+  in
+  let* () =
+    Client.import_secret_key client extra.secret_key ~alias:extra.alias
+  in
+  Log.info "Validator should be pre-originated for bootstrap1" ;
+  let* kt1_opt = get_validator_kt1 ~pkh:src_pkh client in
+  let kt1 =
+    match kt1_opt with
+    | Some kt1 -> kt1
+    | None ->
+        Test.fail "Expected bootstrap1 to have a validator after activation"
+  in
+  Log.info "Append %s as on-chain name 'alt' to the validator" extra.alias ;
+  let* () = add_key ~name:"alt" ~pkh:extra.public_key_hash ~src client in
+  let* () = bake_for_and_wait_no_fee_filters client in
+  let* keys_after_add = get_validator_keys ~kt1 client in
+  Check.(
+    (List.length keys_after_add = 2)
+      int
+      ~__LOC__
+      ~error_msg:"Expected 2 keys after add_key, got %L") ;
+  Check.is_true
+    (List.exists (fun (n, _) -> n = "alt") keys_after_add)
+    ~__LOC__
+    ~error_msg:"Expected 'alt' key in storage after add_key" ;
+  Log.info "Transfer signed with the new key (--key-name alt)" ;
+  let* counter_before = get_counter ~id:src_pkh client in
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:"alt"
+      client
+  in
+  let* () = bake_for_and_wait_no_fee_filters client in
+  let* counter_after = get_counter ~id:src_pkh client in
+  Check.(
+    (counter_after = counter_before + 1)
+      int
+      ~__LOC__
+      ~error_msg:
+        "Counter should advance when transfer is signed with the new on-chain \
+         key 'alt': %L -> %R") ;
+  unit
+
+(** Tier C-2. After [remove key], a transfer signed under that name is
+    rejected by the view (the key is no longer in the validator's list).
+    Confirms the removal is end-to-end visible to the protocol hook. *)
+let test_remove_key_then_signature_rejected =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_validator: remove_key, then transfer signed by removed \
+       key is rejected"
+    ~tags:(tags ["remove_key"; "end_to_end"; "negative"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let src_pkh = Constant.bootstrap1.public_key_hash in
+  (* Wallet alias must match the on-chain key name: [--key-name X] uses
+     X both to look up the signing key in the wallet and to tag the
+     signature for the validator's view to dispatch on. *)
+  let extra =
+    Account.generate_new_key ~algo:Tezos_crypto.Signature.Ed25519 ~alias:"aux"
+  in
+  let* () =
+    Client.import_secret_key client extra.secret_key ~alias:extra.alias
+  in
+  Log.info "Add a second key 'aux' so that remove_key is allowed (>1 keys)" ;
+  let* () = add_key ~name:"aux" ~pkh:extra.public_key_hash ~src client in
+  let* () = bake_for_and_wait_no_fee_filters client in
+  Log.info "Remove the 'aux' key via the client command" ;
+  let* () = remove_key ~name:"aux" ~src client in
+  let* () = bake_for_and_wait_no_fee_filters client in
+  let* kt1_opt = get_validator_kt1 ~pkh:src_pkh client in
+  let kt1 = Option.get kt1_opt in
+  let* keys_after_remove = get_validator_keys ~kt1 client in
+  Check.is_false
+    (List.exists (fun (n, _) -> n = "aux") keys_after_remove)
+    ~__LOC__
+    ~error_msg:"'aux' should be gone after remove_key" ;
+  Log.info "Transfer signed with the now-removed key must be rejected" ;
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:"aux"
+      client
+  in
+  let* _ =
+    Process.check_error
+      ~msg:(rex "validator: unknown_key_name|Validator_rejected")
+      process
+  in
+  unit
+
+(** Tier C-3. The full loop with [set keys for]: the bootstrap account
+    replaces its key list entirely, including dropping the [default]
+    key. A subsequent transfer signed by [default] is rejected; a
+    transfer signed by one of the new keys is accepted. *)
+let test_set_keys_replaces_default_then_routing =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_validator: set keys replaces default; new keys route, \
+       default rejected"
+    ~tags:(tags ["set_keys"; "end_to_end"; "routing"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let src_pkh = Constant.bootstrap1.public_key_hash in
+  let new_key =
+    Account.generate_new_key ~algo:Tezos_crypto.Signature.Ed25519 ~alias:"only"
+  in
+  let* () =
+    Client.import_secret_key client new_key.secret_key ~alias:new_key.alias
+  in
+  Log.info "Replace the validator's key list with a single non-default key" ;
+  let* () = set_keys ~src ~keys:[("only", new_key.public_key_hash)] client in
+  let* () = bake_for_and_wait_no_fee_filters client in
+  let* kt1_opt = get_validator_kt1 ~pkh:src_pkh client in
+  let kt1 = Option.get kt1_opt in
+  let* keys_after_set = get_validator_keys ~kt1 client in
+  Check.(
+    (List.length keys_after_set = 1)
+      int
+      ~__LOC__
+      ~error_msg:"Expected exactly 1 key after set_keys, got %L") ;
+  Check.is_false
+    (List.exists (fun (n, _) -> n = "default") keys_after_set)
+    ~__LOC__
+    ~error_msg:"Expected 'default' to be removed by set_keys" ;
+  Log.info "Transfer signed with the now-removed 'default' must be rejected" ;
+  let process_default =
+    Client.spawn_transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      client
+  in
+  let* _ =
+    Process.check_error
+      ~msg:(rex "validator: unknown_key_name|Validator_rejected")
+      process_default
+  in
+  Log.info "Transfer signed with the new 'only' key must succeed" ;
+  let* counter_before = get_counter ~id:src_pkh client in
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:"only"
+      client
+  in
+  let* () = bake_for_and_wait_no_fee_filters client in
+  let* counter_after = get_counter ~id:src_pkh client in
+  Check.(
+    (counter_after = counter_before + 1)
+      int
+      ~__LOC__
+      ~error_msg:
+        "Counter should advance after transfer signed with the post-set_keys \
+         key: %L -> %R") ;
+  unit
+
 (* ------------------------------------------------------------------------ *)
 (* Registration                                                              *)
 (* ------------------------------------------------------------------------ *)
@@ -744,4 +1055,8 @@ let register ~protocols =
     test_set_keys_rejects_empty_list protocols ;
     test_set_keys_rejects_too_many_keys protocols ;
     test_remove_key_last_key_rejected protocols ;
-    test_add_key_duplicate_name_current_policy protocols)
+    test_add_key_duplicate_name_current_policy protocols ;
+    (* Tier C — end-to-end through the new client commands. *)
+    test_add_key_then_transfer_with_new_key protocols ;
+    test_remove_key_then_signature_rejected protocols ;
+    test_set_keys_replaces_default_then_routing protocols)

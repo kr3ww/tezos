@@ -10,15 +10,16 @@ open Alpha_context
 (* Hard cap on gas the view is allowed to consume. Expressed both as
    [Gas.cost] (for the pre-charge in [Validate.Manager.check_contents_list
    via [consume_gas_for_sig_check]]) and [Arith.fp] (for [Gas.set_limit]
-   when bounding the interpreter run). 100_000 milligas covers one
-   [CHECK_SIGNATURE] on a bounded list of up to 10 keys plus the
+   when bounding the interpreter run). 100_000_000 milligas (= 100_000
+   atomic-step units of gas) covers parsing the validator script, one
+   [CHECK_SIGNATURE] on a bounded list of up to 10 keys, plus the
    synthetic-viewer-script decode + interpreter overhead, with headroom.
    TODO-PA: derive from actual measurement once the reference contract
    is benchmarked. *)
 let global_gas_cap_cost =
-  Gas.atomic_step_cost (Saturation_repr.safe_int 100_000)
+  Gas.atomic_step_cost (Saturation_repr.safe_int 100_000_000)
 
-let global_gas_cap = Gas.fp_of_milligas_int 100_000
+let global_gas_cap = Gas.fp_of_milligas_int 100_000_000
 
 type error +=
   | Validator_contract_missing_script of {
@@ -317,16 +318,53 @@ let () =
     (function Validator_not_mapped source -> Some source | _ -> None)
     (fun source -> Validator_not_mapped source)
 
-let check ctxt ~chain_id source (op : 'kind Kind.manager operation) =
-  let open Lwt_result_syntax in
-  let* validator =
-    let* opt =
-      Internal_for_validator_contract.find ctxt (Implicit_hash.of_pkh source)
-    in
-    match opt with
-    | Some kt1 -> return kt1
-    | None -> tzfail (Validator_not_mapped source)
+(* Peek at the head [Reveal] of a manager-op contents list. Tezos
+   enforces that [Reveal] (when present) is the first op in a batch,
+   so the head is the only place to look. *)
+let peek_head_reveal (type kind)
+    (contents_list : kind Kind.manager contents_list) : reveal option =
+  let head_op : type k. k Kind.manager contents -> _ = function
+    | Manager_operation {operation = Reveal r; _} -> Some r
+    | Manager_operation _ -> None
   in
+  match contents_list with Single c -> head_op c | Cons (c, _) -> head_op c
+
+(* Bootstrap path for a source with no mapped validator (post-migration
+   this is only reachable for unallocated accounts whose first op is a
+   [Reveal]). The reveal payload itself carries the keys the source is
+   committing to: verify the operation signature directly against
+   them, mirroring the legacy [Operation.check_manager_op_signature]
+   path. The validator KT1 will be originated at apply time of the
+   reveal, so subsequent operations from this source go through the
+   regular view-based path. *)
+let check_first_reveal source (op : 'kind Kind.manager operation) =
+  let open Result_syntax in
+  match peek_head_reveal op.protocol_data.contents with
+  | None -> tzfail (Validator_not_mapped source)
+  | Some reveal -> (
+      match (op.protocol_data.signature, reveal) with
+      | None, _ -> tzfail Operation.Missing_signature
+      | Some (Signature_alone signature), Old_reveal {public_key; _} ->
+          Operation.check_manager_op_signature public_key op signature
+      | Some (For_auth s), Tzx_reveal {keys; _} ->
+          let* name, signature = Authenticator.decode_sig_multiple_pks s in
+          let* pk =
+            match List.assoc_opt ~equal:String.equal name keys with
+            | Some pk -> return pk
+            | None -> tzfail (Authenticator.No_key_with_name {key_name = name})
+          in
+          Operation.check_manager_op_signature pk op signature
+      | Some (Signature_alone _), Tzx_reveal _ | Some (For_auth _), Old_reveal _
+        ->
+          (* Mismatched signature shape and reveal kind. Fall back to
+             [Validator_not_mapped] rather than inventing a new error
+             code: the operation is structurally invalid for a source
+             with no validator. *)
+          tzfail (Validator_not_mapped source))
+
+let check_via_view ctxt ~chain_id source validator
+    (op : 'kind Kind.manager operation) =
+  let open Lwt_result_syntax in
   (* Parse [op_signature] into a structured [sig_case] before handing
      the view a string it would have to re-parse. *)
   let*? sig_case =
@@ -360,19 +398,19 @@ let check ctxt ~chain_id source (op : 'kind Kind.manager operation) =
       level;
     }
   in
-  (* TODO-PA: bound the interpreter to exactly [global_gas_cap] without
-     blowing the rest of the operation's accounting. [Gas.set_limit]
-     resets the remaining gas rather than capping it relative to the
-     currently-consumed amount, which would double-charge the
-     pre-charged cap. For v1 the view runs within the operation's
-     existing budget; the pre-charge in
-     [consume_gas_for_sig_check = global_gas_cap_cost] is the symbolic
-     debit, and the actual consumption is whatever the view costs.
-     Phase 6 hardening will introduce a true cap once the gas APIs
-     allow it. *)
+  (* The view runs in a sandboxed gas account: bound the interpreter
+     to exactly [global_gas_cap], which the operation already paid
+     for via the [consume_gas_for_sig_check = global_gas_cap_cost]
+     pre-charge in [Validate.Manager.check_contents_list]. We must
+     [set_limit] (not [set_unlimited]) because [Script_interpreter]
+     reads the int gas counter into a [local_gas_counter] that does
+     not carry the unlimited flag — an unlimited [vi.ctxt] with a
+     small [remaining_operation_gas] would still trip
+     [Operation_quota_exceeded] inside the interpreter. *)
+  let viewer_ctxt = Gas.set_limit ctxt global_gas_cap in
   let*! execute_result =
     Script_interpreter.execute
-      ctxt
+      viewer_ctxt
       Script_ir_unparser.Readable
       step_constants
       ~cached_script:None
@@ -399,3 +437,12 @@ let check ctxt ~chain_id source (op : 'kind Kind.manager operation) =
   | Ok ({Script_interpreter.storage; _}, _ctxt_after) ->
       if is_some_unit storage then return_unit
       else tzfail (Validator_contract_missing_view {source; validator})
+
+let check ctxt ~chain_id source (op : 'kind Kind.manager operation) =
+  let open Lwt_result_syntax in
+  let* validator_opt =
+    Internal_for_validator_contract.find ctxt (Implicit_hash.of_pkh source)
+  in
+  match validator_opt with
+  | Some validator -> check_via_view ctxt ~chain_id source validator op
+  | None -> Lwt.return (check_first_reveal source op)
