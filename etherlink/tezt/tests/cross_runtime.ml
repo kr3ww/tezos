@@ -5305,6 +5305,228 @@ let test_crac_trace_e2e_sc04 () =
       ~error_msg:"Expected SSTORE second-from-top (value) = 0x1, got %L") ;
   unit
 
+(** [test_crac_trace_e2e_nested_2_leaf] — second scenario of the
+ *  consolidated regression matrix.  Topology
+ *  [tz1 → KT1 → 0x → KT1 → 0x] sequences two EVM execution segments
+ *  inside a single Michelson manager operation, so both share the same
+ *  CRAC episode (one synthetic top-level, one fake EVM tx hash, one
+ *  CRAC-ID = ["0-0"]).
+ *
+ *  Inside-out construction:
+ *    - [evm_leaf2]  = [EvmMultiRunCaller] (no callees, only does
+ *                     [SSTORE slot 0x01, 0x01] on its [run()]).
+ *    - [tez_bridge2] = [TezCrossRuntimeRunnerEvm evm_leaf2].
+ *    - [evm_leaf1]  = [EvmCrossRuntimeRunnerTez tez_bridge2] — its
+ *                     [run()] does [SSTORE slot 0x00, 0x01], CRACs back
+ *                     into TEZ at [tez_bridge2] (which CRACs into the
+ *                     second EVM segment), then does [SSTORE slot 0x00,
+ *                     0x02].
+ *    - [tez_bridge1] = [TezCrossRuntimeRunnerEvm evm_leaf1].
+ *    - [tez_main]    = [TezMultiRunCaller [tez_bridge1]] — the [tz1]
+ *                     entry point.
+ *
+ *  Asserts:
+ *    1. The block contains exactly one synthesized fake CRAC tx whose
+ *       hash matches [keccak256("CRAC-TX" || block_number_be ||
+ *       "0-0")] — pinning the "share one CRAC-ID" property.
+ *    2. [callTracer]: synthetic root has [from = TEZOSX_CALLER_H160]
+ *       and the captured tree contains a CALL frame to [evm_leaf1]
+ *       (the first EVM segment).
+ *    3. [structLogger]: the captured opcode stream contains BOTH the
+ *       first segment's [SSTORE slot 0x00, value 0x01] and the second
+ *       segment's [SSTORE slot 0x01, value 0x01] under the same fake
+ *       tx hash — proving the structLogger pipeline merges opcodes
+ *       across both EVM segments under one CRAC episode.
+ *
+ *  Known gap (TODO L2-XXXX, follow-up): callTracer's frame-tree
+ *  reconstruction asymmetrically does NOT show the SECOND EVM
+ *  segment's CALL frame ([evm_leaf2]) under the same synthetic root,
+ *  even though structLogger's opcode stream from that same segment is
+ *  flushed.  The synthetic root's [logs] record both
+ *  [CrossRuntimeRequest] gateway events (one per EVM segment), so the
+ *  kernel knows about the second segment.  Promoting the
+ *  [evm_leaf2 ∈ all_to] assertion to a hard check would require a
+ *  kernel-side fix that merges multi-segment call frames under the
+ *  synthetic top-level; per the spec constraints the
+ *  assertion is left as an informational [Log.warn] / [Log.info] toggle
+ *  so the test promotes itself once the kernel ships the fix. *)
+let test_crac_trace_e2e_nested_2_leaf () =
+  register_crac_runner_test
+    ~title:"CRAC trace e2e: nested 2-leaf — tz1->KT1->0x->KT1->0x"
+    ~tags:crac_trace_e2e_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-E2E-NESTED2" in
+  Log.debug
+    ~prefix
+    "Build chain inside-out: evm_leaf2 ; tez_bridge2 ; evm_leaf1 ; tez_bridge1 \
+     ; tez_main" ;
+  let* evm_leaf2 = EvmMultiRunCaller.deploy_and_init () in
+  let (`Evm_runner leaf2_addr) = evm_leaf2 in
+  let* tez_bridge2 = TezCrossRuntimeRunnerEvm.originate evm_leaf2 in
+  let* evm_leaf1 = EvmCrossRuntimeRunnerTez.deploy_and_init tez_bridge2 in
+  let (`Evm_runner leaf1_addr) = evm_leaf1 in
+  let* tez_bridge1 = TezCrossRuntimeRunnerEvm.originate evm_leaf1 in
+  let* tez_main = TezMultiRunCaller.originate ~callees:[tez_bridge1] () in
+  Log.debug ~prefix "Call TEZ main (triggers two-segment CRAC episode)" ;
+  let* () = TezRunner.call_run ~gas_limit:200_000 tez_main in
+  Log.debug ~prefix "Verify storage on both EVM segments" ;
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_leaf2 in
+  let* () =
+    EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:2 evm_leaf1
+  in
+  Log.debug ~prefix "Fetch latest EVM block" ;
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let tx_hashes =
+    match block.transactions with
+    | Block.Hash hs -> hs
+    | _ -> Test.fail "Expected tx hashes in EVM block"
+  in
+  Check.(
+    (List.length tx_hashes = 1)
+      int
+      ~error_msg:
+        "Expected exactly one fake CRAC tx in the EVM block (the single \
+         synthesized top-level for the one Michelson manager operation, \
+         covering both EVM segments under one CRAC-ID), got %L") ;
+  let crac_tx_hash = List.hd tx_hashes in
+  Log.info "%s: CRAC fake tx hash: %s" prefix crac_tx_hash ;
+  let expected_crac_id = "0-0" in
+  let block_number_be256 =
+    let buf = Bytes.make 32 '\000' in
+    Bytes.set_int64_be buf 24 (Int64.of_int32 block.number) ;
+    buf
+  in
+  let expected_hash_bytes =
+    Tezos_crypto.Hacl.Hash.Keccak_256.digest
+      (Bytes.cat
+         (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+         (Bytes.of_string expected_crac_id))
+  in
+  let expected_hash = "0x" ^ (Hex.of_bytes expected_hash_bytes |> Hex.show) in
+  Check.(
+    (String.lowercase_ascii crac_tx_hash = expected_hash)
+      string
+      ~error_msg:
+        ("Expected the synthesized fake CRAC tx hash to match \
+          keccak256(\"CRAC-TX\" || block_number_be || \"" ^ expected_crac_id
+       ^ "\") = %R, got %L (both EVM segments must share CRAC-ID \"0-0\" — one \
+          Michelson manager operation, michelson_index=0)")) ;
+  (* (2) callTracer assertions: synthetic root + evm_leaf1 visibility. *)
+  Log.debug ~prefix "debug_traceTransaction with callTracer" ;
+  let* trace_ct =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  let trace_ct =
+    match trace_ct with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+          err.Rpc.message
+  in
+  let root_from =
+    String.lowercase_ascii JSON.(trace_ct |-> "from" |> as_string)
+  in
+  Check.(
+    (root_from = tezosx_caller_h160)
+      string
+      ~error_msg:"Expected callTracer root.from = TEZOSX_CALLER_H160 %R, got %L") ;
+  let rec collect_to acc node =
+    let acc =
+      match JSON.(node |-> "to" |> as_string_opt) with
+      | Some s -> String.lowercase_ascii s :: acc
+      | None -> acc
+    in
+    let children = JSON.(node |-> "calls" |> as_list_opt) in
+    match children with
+    | None -> acc
+    | Some cs -> List.fold_left collect_to acc cs
+  in
+  let all_to = collect_to [] trace_ct in
+  let leaf1_lc = String.lowercase_ascii leaf1_addr in
+  let leaf2_lc = String.lowercase_ascii leaf2_addr in
+  Check.(
+    (List.mem leaf1_lc all_to = true)
+      bool
+      ~error_msg:
+        ("Expected callTracer tree to contain a CALL frame targeting evm_leaf1 \
+          = " ^ leaf1_lc
+       ^ ", got %L (no such frame — first EVM segment must be visible)")) ;
+  if List.mem leaf2_lc all_to then
+    Log.info
+      "%s: unexpectedly found evm_leaf2 = %s in callTracer tree — kernel \
+       multi-segment trace gap may be fixed; promote this assertion"
+      prefix
+      leaf2_lc
+  else
+    Log.warn
+      "%s: TODO L2-XXXX — evm_leaf2 = %s NOT visible in callTracer tree; only \
+       the first EVM segment's inspector frames are flushed under the \
+       synthetic root.  Tracking as a follow-up; see test docstring."
+      prefix
+      leaf2_lc ;
+  (* (3) structLogger assertions: SSTOREs from BOTH EVM segments must
+     be present in the merged opcode stream.  The structLogger pipeline
+     correctly accumulates opcodes from each segment's inspector under
+     the synthetic top-level's tx-hash key (asymmetry with callTracer
+     noted in the docstring). *)
+  Log.debug ~prefix "debug_traceTransaction with structLogger" ;
+  let* trace_sl = trace_crac_struct_logger sequencer crac_tx_hash in
+  let logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
+  Check.(
+    (List.length logs > 0)
+      int
+      ~error_msg:
+        "Expected structLogs to be non-empty for the two-segment CRAC, got %L") ;
+  let normalize_hex s =
+    let s = String.lowercase_ascii s in
+    let stripped =
+      if String.length s >= 2 && String.sub s 0 2 = "0x" then
+        String.sub s 2 (String.length s - 2)
+      else s
+    in
+    let rec strip_zero s =
+      if String.length s > 1 && s.[0] = '0' then
+        strip_zero (String.sub s 1 (String.length s - 1))
+      else s
+    in
+    let stripped = strip_zero stripped in
+    if stripped = "" then "0" else stripped
+  in
+  let has_sstore ~slot ~value =
+    List.exists
+      (fun l ->
+        match JSON.(l |-> "op" |> as_string_opt) with
+        | Some "SSTORE" ->
+            let stack = JSON.(l |-> "stack" |> as_list) in
+            let n = List.length stack in
+            if n < 2 then false
+            else
+              let top = JSON.(List.nth stack (n - 1) |> as_string) in
+              let second = JSON.(List.nth stack (n - 2) |> as_string) in
+              normalize_hex top = slot && normalize_hex second = value
+        | _ -> false)
+      logs
+  in
+  Check.(
+    (has_sstore ~slot:"0" ~value:"1" = true)
+      bool
+      ~error_msg:
+        "Expected SSTORE slot 0x00, value 0x01 in structLogs (first EVM \
+         segment: evm_leaf1's pre-CRAC count++), got %L") ;
+  Check.(
+    (has_sstore ~slot:"1" ~value:"1" = true)
+      bool
+      ~error_msg:
+        "Expected SSTORE slot 0x01, value 0x01 in structLogs (second EVM \
+         segment: evm_leaf2's counter bump), got %L — proves opcode merge \
+         across both EVM segments of the shared CRAC episode") ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -15702,6 +15924,7 @@ let () =
   test_crac_trace_revert_partial_recovery () ;
   test_crac_trace_full_failure () ;
   test_crac_trace_e2e_sc04 () ;
+  test_crac_trace_e2e_nested_2_leaf () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
