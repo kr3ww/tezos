@@ -155,7 +155,24 @@
       "preconfirmation_stream_enabled"?:
         boolean
         /* Activate or not the preconfirmation stream. This includes the sequencer as well as
-           the observer. */ },
+           the observer. */,
+      "sqlite_compression"?:
+        /* Opt-in zstd compression of the EVM node's large BLOB columns
+           (transactions.receipt_fields, transactions.object_fields, blocks.block,
+           blueprints.payload). When set, new writes to these columns are compressed at INSERT
+           time and a background worker incrementally backfills pre-existing uncompressed
+           rows. Reads transparently handle both forms. Accepts the full config object, [true]
+           (enabled with defaults), or [false] (disabled). */
+        boolean
+        /* bool */
+        || { /* object */
+             "compression_level"?:
+               integer ∈ [1, 22]
+               /* zstd compression level applied at INSERT time (allowed range: 1..22). */,
+             "batch_size"?:
+               integer ∈ [1, 1000000.000000]
+               /* Maximum number of rows processed per migration batch UPDATE. Must be
+                  strictly positive. */ } },
   "gcp_kms"?:
     { "connection_pool_size"?:
         integer ∈ [1, 2^30]
