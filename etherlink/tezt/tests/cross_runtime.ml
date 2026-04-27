@@ -5770,6 +5770,317 @@ let test_crac_trace_e2e_reentrant () =
       prefix ;
   unit
 
+(** [test_crac_trace_e2e_multiple_independent_cracs] — fourth scenario of
+ *  the consolidated regression matrix.  Two independent
+ *  TEZ-originated CRAC episodes co-located in the same EVM block,
+ *  proving the kernel:
+ *    1. produces two distinct synthesized fake CRAC txs (one per
+ *       Tezos manager operation), each anchoring its own sub-tree.
+ *    2. assigns DIFFERENT CRAC-IDs to those episodes — the per-runtime
+ *       [michelson_index] is bumped per Tezos op, so the first injected
+ *       op gets [crac_id "0-0"] and the second gets ["0-1"], regardless
+ *       of how many cross-runtime calls each one makes internally.
+ *
+ *  Each independent CRAC chain is a fresh [setup_crac_pipeline]
+ *  ([tez_runner → tez_bridge → evm_runner], where [evm_runner] is an
+ *  [EvmMultiRunCaller] that does [SSTORE slot 0x01, value 0x01] on
+ *  [run()]).  Both [tez_runner.%run] calls are injected into the
+ *  Tezlink mempool back-to-back ([inject_crac_no_block]) without
+ *  baking, then a single [Rpc.produce_block] flushes them together
+ *  into one EVM block.  This is the only path that gets multiple
+ *  TEZ-originated CRACs into one EVM block: each
+ *  [send_op_to_delayed_inbox_and_wait] bakes after every op, so the
+ *  delayed-inbox path produces one block per op.
+ *
+ *  Hard assertions (the deterministic, isolation-property contract):
+ *    1. The EVM block contains exactly 2 transactions.
+ *    2. Both expected fake-CRAC tx hashes are present —
+ *       [keccak256("CRAC-TX" || block_number_be || "0-0")] AND
+ *       [keccak256("CRAC-TX" || block_number_be || "0-1")] (CRAC-IDs
+ *       differ; per-runtime [michelson_index] is bumped per Tezos op).
+ *    3. The two tx hashes are distinct (already implied by (2), but
+ *       asserted separately as a sanity guard against hash collision).
+ *    4. For EACH of the two fake CRAC txs the synthetic top-level
+ *       [callTracer] root is well-formed:
+ *       [from = TEZOSX_CALLER_H160] (kernel-side
+ *       [block_in_progress.rs:register_crac_evm_transaction]) and
+ *       [to] populated.
+ *
+ *  Best-effort signals (logged, not hard-asserted) for the per-tx
+ *  inspector merge:
+ *    a. [callTracer]: tree contains a CALL frame whose [to] is one
+ *       of [evm_leaf_1] / [evm_leaf_2].
+ *    b. [structLogger]: structLogs contain [SSTORE slot 0x01, value
+ *       0x01] (the [EvmMultiRunCaller] counter bump on the leaf).
+ *
+ *  Per-tx inspector gap (TODO L2-XXXX): the
+ *  [TezosXTransaction::Tezos] path in [chains.rs] (the Tezlink-RPC
+ *  injection path used here to bundle two TEZ ops into one block) does
+ *  NOT call [TezosXJournal::set_active_tracer] before delegating to
+ *  [apply_tezos_operation], unlike the [TezosXTransaction::Ethereum]
+ *  / [TezosDelayed] branch in [apply.rs:1304-1324].  So when
+ *  [debug_traceTransaction] re-executes a block whose CRACs were
+ *  injected via Tezlink RPC, the leaf inspector never attaches, the
+ *  synthetic top-level frame is written stand-alone (kernel docstring
+ *  on [register_crac_evm_transaction]: "produces a trace with an
+ *  empty [calls] array"), and per-tx callTracer / structLogger
+ *  surfaces are missing the leaf data even though storage shows the
+ *  leaves did execute.  Tracking via [Log.warn] / [Log.info] so the
+ *  test self-promotes once the kernel ships the missing
+ *  [set_active_tracer] call on the [TezosXTransaction::Tezos] path.
+ *  Hard assertions (1)-(4) above pin the cross-CRAC-ID isolation
+ *  property — independent episodes get distinct synthetic top-levels
+ *  with distinct hashes — which is the core contract for
+ *  this scenario; the per-tx inspector merge is a separate concern
+ *  shared with the [Operation.inject ~dont_wait:true] path. *)
+let test_crac_trace_e2e_multiple_independent_cracs () =
+  register_crac_runner_test
+    ~title:
+      "CRAC trace e2e: multiple independent CRACs — two TEZ-originated chains \
+       in one block"
+    ~tags:crac_trace_e2e_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-E2E-MULTI" in
+  Log.debug ~prefix "Setup CRAC pipeline #1" ;
+  let* evm_runner_1, tez_runner_1 = setup_crac_pipeline () in
+  let (`Evm_runner leaf1_addr) = evm_runner_1 in
+  Log.debug ~prefix "Setup CRAC pipeline #2" ;
+  let* evm_runner_2, tez_runner_2 = setup_crac_pipeline () in
+  let (`Evm_runner leaf2_addr) = evm_runner_2 in
+  Log.debug
+    ~prefix
+    "Inject both TEZ runners' run() calls back-to-back (no block produced \
+     yet); then materialize them in one EVM block via Rpc.produce_block" ;
+  let* () = inject_crac_no_block tez_runner_1 in
+  let* () = inject_crac_no_block tez_runner_2 in
+  let*@ _block_number = Rpc.produce_block sequencer in
+  Log.debug ~prefix "Verify both leaves bumped their counters" ;
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner_1 in
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner_2 in
+  Log.debug ~prefix "Fetch latest EVM block" ;
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let tx_hashes =
+    match block.transactions with
+    | Block.Hash hs -> List.map String.lowercase_ascii hs
+    | _ -> Test.fail "Expected tx hashes in EVM block"
+  in
+  Check.(
+    (List.length tx_hashes = 2)
+      int
+      ~error_msg:
+        "Expected exactly two fake CRAC txs in the EVM block (one synthetic \
+         top-level per independent Tezos manager op, each with its own \
+         CRAC-ID), got %L") ;
+  (* (2) Both expected fake tx hashes present (CRAC-IDs differ). *)
+  let block_number_be256 =
+    let buf = Bytes.make 32 '\000' in
+    Bytes.set_int64_be buf 24 (Int64.of_int32 block.number) ;
+    buf
+  in
+  let expected_hash_for_crac_id crac_id =
+    let bytes =
+      Tezos_crypto.Hacl.Hash.Keccak_256.digest
+        (Bytes.cat
+           (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+           (Bytes.of_string crac_id))
+    in
+    "0x" ^ (Hex.of_bytes bytes |> Hex.show)
+  in
+  let expected_hash_0_0 = expected_hash_for_crac_id "0-0" in
+  let expected_hash_0_1 = expected_hash_for_crac_id "0-1" in
+  Log.info
+    "%s: expected fake tx hashes — CRAC-ID 0-0 = %s ; CRAC-ID 0-1 = %s"
+    prefix
+    expected_hash_0_0
+    expected_hash_0_1 ;
+  Check.(
+    (List.mem expected_hash_0_0 tx_hashes = true)
+      bool
+      ~error_msg:
+        ("Expected fake CRAC tx hash for CRAC-ID 0-0 (= " ^ expected_hash_0_0
+       ^ ") in EVM block tx hashes, got %L (first injected Tezos op must have \
+          michelson_index = 0)")) ;
+  Check.(
+    (List.mem expected_hash_0_1 tx_hashes = true)
+      bool
+      ~error_msg:
+        ("Expected fake CRAC tx hash for CRAC-ID 0-1 (= " ^ expected_hash_0_1
+       ^ ") in EVM block tx hashes, got %L (second injected Tezos op must have \
+          michelson_index = 1; CRAC-IDs across independent episodes must \
+          differ)")) ;
+  (* (3) The two tx hashes are distinct. *)
+  Check.(
+    (expected_hash_0_0 <> expected_hash_0_1)
+      string
+      ~error_msg:
+        "Expected the two synthesized fake CRAC tx hashes to differ (CRAC-IDs \
+         0-0 vs 0-1 must hash to distinct values), got equal hashes %L = %R") ;
+  (* (4) Per-fake-tx callTracer + structLogger assertions.  We do NOT
+     assume which fake tx anchors which CRAC chain (mempool ordering is
+     deterministic by counter, so 0-0 SHOULD anchor pipeline #1 and 0-1
+     SHOULD anchor pipeline #2, but assert the weaker "set of observed
+     leaves = {leaf1; leaf2}" property to insulate against ordering
+     drift in the sequencer). *)
+  let leaf1_lc = String.lowercase_ascii leaf1_addr in
+  let leaf2_lc = String.lowercase_ascii leaf2_addr in
+  let normalize_hex s =
+    let s = String.lowercase_ascii s in
+    let stripped =
+      if String.length s >= 2 && String.sub s 0 2 = "0x" then
+        String.sub s 2 (String.length s - 2)
+      else s
+    in
+    let rec strip_zero s =
+      if String.length s > 1 && s.[0] = '0' then
+        strip_zero (String.sub s 1 (String.length s - 1))
+      else s
+    in
+    let stripped = strip_zero stripped in
+    if stripped = "" then "0" else stripped
+  in
+  let has_sstore logs ~slot ~value =
+    List.exists
+      (fun l ->
+        match JSON.(l |-> "op" |> as_string_opt) with
+        | Some "SSTORE" ->
+            let stack = JSON.(l |-> "stack" |> as_list) in
+            let n = List.length stack in
+            if n < 2 then false
+            else
+              let top = JSON.(List.nth stack (n - 1) |> as_string) in
+              let second = JSON.(List.nth stack (n - 2) |> as_string) in
+              normalize_hex top = slot && normalize_hex second = value
+        | _ -> false)
+      logs
+  in
+  let rec collect_to acc node =
+    let acc =
+      match JSON.(node |-> "to" |> as_string_opt) with
+      | Some s -> String.lowercase_ascii s :: acc
+      | None -> acc
+    in
+    let children = JSON.(node |-> "calls" |> as_list_opt) in
+    match children with
+    | None -> acc
+    | Some cs -> List.fold_left collect_to acc cs
+  in
+  let observed_leaves = ref [] in
+  let assert_one_fake_tx tx_hash =
+    Log.debug ~prefix "debug_traceTransaction (callTracer) on %s" tx_hash ;
+    let* trace_ct =
+      Rpc.trace_transaction
+        ~transaction_hash:tx_hash
+        ~tracer:"callTracer"
+        sequencer
+    in
+    let trace_ct =
+      match trace_ct with
+      | Ok t -> t
+      | Error err ->
+          Test.fail
+            "debug_traceTransaction (callTracer) failed on fake CRAC tx %s: %s"
+            tx_hash
+            err.Rpc.message
+    in
+    let root_from =
+      String.lowercase_ascii JSON.(trace_ct |-> "from" |> as_string)
+    in
+    Check.(
+      (root_from = tezosx_caller_h160)
+        string
+        ~error_msg:
+          ("Expected callTracer root.from = TEZOSX_CALLER_H160 %R on fake CRAC \
+            tx " ^ tx_hash ^ ", got %L")) ;
+    (* Synthetic root must populate `to` with the originator's
+       gateway-mapped EVM address (kernel-side
+       [register_crac_evm_transaction]: [to = Some(effect.source)]).
+       Hard-assert presence as an additional structural pin on the
+       synthetic top-level. *)
+    (match JSON.(trace_ct |-> "to" |> as_string_opt) with
+    | Some s when String.length s > 0 ->
+        Log.info "%s: fake tx %s root.to = %s" prefix tx_hash s
+    | _ ->
+        Test.fail
+          "Expected callTracer root.to to be populated on fake CRAC tx %s \
+           (synthetic top-level must carry effect.source as `to`)"
+          tx_hash) ;
+    let all_to = collect_to [] trace_ct in
+    let leaves_in_tree =
+      List.filter (fun a -> a = leaf1_lc || a = leaf2_lc) all_to
+    in
+    (match List.sort_uniq String.compare leaves_in_tree with
+    | [single] ->
+        observed_leaves := single :: !observed_leaves ;
+        Log.info
+          "%s: fake tx %s anchors leaf %s — per-tx inspector merge intact"
+          prefix
+          tx_hash
+          single
+    | [] ->
+        Log.warn
+          "%s: TODO L2-XXXX — fake tx %s has no leaf in callTracer tree \
+           (expected one of evm_leaf_1=%s, evm_leaf_2=%s).  Per-tx inspector \
+           merge gap on the [TezosXTransaction::Tezos] path: chains.rs:766 \
+           does not call [set_active_tracer] before [apply_tezos_operation], \
+           unlike the [TezosDelayed] branch in apply.rs:1304-1324.  Counter \
+           bumps in storage prove the leaf executed; storage assertions above \
+           pin that property, hash assertions pin the CRAC-ID isolation \
+           property."
+          prefix
+          tx_hash
+          leaf1_lc
+          leaf2_lc
+    | many ->
+        Test.fail
+          "Expected at most one of {evm_leaf_1=%s; evm_leaf_2=%s} in \
+           callTracer tree of fake CRAC tx %s (each fake tx must anchor only \
+           its own sub-tree — no cross-pollination), got %s"
+          leaf1_lc
+          leaf2_lc
+          tx_hash
+          (String.concat "," many)) ;
+    Log.debug ~prefix "debug_traceTransaction (structLogger) on %s" tx_hash ;
+    let* trace_sl = trace_crac_struct_logger sequencer tx_hash in
+    let logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
+    if has_sstore logs ~slot:"1" ~value:"1" then
+      Log.info
+        "%s: fake tx %s structLogs contain leaf SSTORE slot 0x01, value 0x01 — \
+         per-tx opcode merge intact"
+        prefix
+        tx_hash
+    else
+      Log.warn
+        "%s: TODO L2-XXXX — fake tx %s structLogs missing SSTORE slot 0x01, \
+         value 0x01 (the EvmMultiRunCaller leaf's counter bump).  Same per-tx \
+         inspector merge gap on [TezosXTransaction::Tezos] path as the \
+         callTracer warn above.  Counter bumps in storage prove the leaf \
+         executed."
+        prefix
+        tx_hash ;
+    unit
+  in
+  let* () = assert_one_fake_tx expected_hash_0_0 in
+  let* () = assert_one_fake_tx expected_hash_0_1 in
+  let observed_sorted = List.sort_uniq String.compare !observed_leaves in
+  let expected_sorted = List.sort_uniq String.compare [leaf1_lc; leaf2_lc] in
+  if observed_sorted = expected_sorted then
+    Log.info
+      "%s: union of leaves observed across both fake CRAC txs' callTracer \
+       trees = {evm_leaf_1; evm_leaf_2} — full per-tx inspector merge intact"
+      prefix
+  else
+    Log.warn
+      "%s: TODO L2-XXXX — observed leaves %s across both fake txs ≠ expected \
+       {evm_leaf_1=%s; evm_leaf_2=%s}.  Per-tx inspector merge gap on \
+       [TezosXTransaction::Tezos] path; cross-CRAC-ID isolation pinned by hash \
+       + storage assertions above."
+      prefix
+      (String.concat "," observed_sorted)
+      leaf1_lc
+      leaf2_lc ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -16169,6 +16480,7 @@ let () =
   test_crac_trace_e2e_sc04 () ;
   test_crac_trace_e2e_nested_2_leaf () ;
   test_crac_trace_e2e_reentrant () ;
+  test_crac_trace_e2e_multiple_independent_cracs () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
