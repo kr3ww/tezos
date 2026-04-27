@@ -67,14 +67,6 @@ let find ctxt source =
   let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
   Storage.Contract.Validator.find ctxt (Contract_repr.Implicit owner)
 
-let register_existing ctxt source kt1 =
-  let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
-  Storage.Contract.Validator.init ctxt (Contract_repr.Implicit owner) kt1
-
-let remap ctxt source kt1 =
-  let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
-  Storage.Contract.Validator.update ctxt (Contract_repr.Implicit owner) kt1
-
 let update_keys ctxt source ~keys =
   let open Lwt_result_syntax in
   let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in

@@ -179,15 +179,12 @@ let validate_reveal ctxt remaining_gas address reveal =
 (* Seed keys for the auto-originated validator KT1 attached to the
    account at reveal time. Single-pk-style reveals seed a one-entry
    list under the reserved "default" name; multi-pk-style reveals
-   seed the list directly. The opt-in [Validator_contract] case
-   short-circuits since the user has already pointed the account at
-   their own validator — that case will go away in a later commit. *)
+   seed the list directly. *)
 let seed_keys_of_reveal reveal =
   match reveal with
-  | Old_reveal {public_key; proof = _} -> Some [("default", public_key)]
-  | Tzx_reveal {auth = Single_pk pk; vanity = _} -> Some [("default", pk)]
-  | Tzx_reveal {auth = Multiple_pks keys; vanity = _} -> Some keys
-  | Tzx_reveal {auth = Validator_contract _; vanity = _} -> None
+  | Old_reveal {public_key; proof = _} -> [("default", public_key)]
+  | Tzx_reveal {auth = Single_pk pk; vanity = _} -> [("default", pk)]
+  | Tzx_reveal {auth = Multiple_pks keys; vanity = _} -> keys
 
 let apply_reveal ~ctxt ~ctxt_before_op address reveal =
   let open Lwt_result_syntax in
@@ -230,19 +227,10 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
             Tzx_reveal_result
               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt} )
   in
-  (* Auto-originate the validator KT1 alongside the legacy reveal
-     bookkeeping. Storage gets populated for every newly-revealed
-     implicit account; existing accounts will get theirs from the
-     activation-time migration walker (next commit). The hook still
-     reads the legacy state for now — the switchover lands later. *)
-  let* ctxt =
-    match seed_keys_of_reveal reveal with
-    | None -> return ctxt
-    | Some keys ->
-        let+ ctxt, _validator_kt1 =
-          Internal_for_validator_contract.originate ctxt address ~keys
-        in
-        ctxt
+  (* Auto-originate the validator KT1 alongside the reveal bookkeeping. *)
+  let keys = seed_keys_of_reveal reveal in
+  let* ctxt, _validator_kt1 =
+    Internal_for_validator_contract.originate ctxt address ~keys
   in
   return (ctxt, result, [])
 
@@ -251,29 +239,7 @@ let check_key_name_format (_key_name : string) =
   characters, is not too long, etc.*)
   Result.return_unit
 
-(*TODO-PA: move these errors to Validate_errors.Manager and register them*)
-type error += Validator_contract_not_originated of Contract_hash.t
-
-let () =
-  let open Data_encoding in
-  register_error_kind
-    `Permanent
-    ~id:"authenticator.validator_contract_not_originated"
-    ~title:"Validator contract does not exist"
-    ~description:
-      "The update_authenticator operation references a validator contract that \
-       is not originated on this chain."
-    ~pp:(fun ppf kt1 ->
-      Format.fprintf
-        ppf
-        "Authenticator.Validator_contract_not_originated: %a"
-        Contract_hash.pp
-        kt1)
-    (obj1 (req "contract" Contract_hash.encoding))
-    (function Validator_contract_not_originated kt1 -> Some kt1 | _ -> None)
-    (fun kt1 -> Validator_contract_not_originated kt1)
-
-let validate_update_authenticator ctxt auth =
+let validate_update_authenticator _ctxt auth =
   let open Lwt_result_syntax in
   match auth with
   | Single_pk _ -> return_unit
@@ -284,52 +250,24 @@ let validate_update_authenticator ctxt auth =
           keys
       in
       return_unit
-  | Validator_contract kt1 ->
-      (* Minimal sanity check for Phase 1: the referenced KT1 must exist.
-         Deep checks (that %validate_manager view exists and has the
-         right type) are TODO-PA and will be added with the hook in
-         Phase 2, where view-type machinery is already in scope. *)
-      let*! exists = Contract.exists ctxt (Contract.Originated kt1) in
-      if exists then return_unit
-      else tzfail (Validator_contract_not_originated kt1)
 
 let apply_update_authenticator ~ctxt ~ctxt_before_op address auth =
   let open Lwt_result_syntax in
   let*! ctxt = Internal_for_authenticator.remove_key ctxt address in
   let*! ctxt = Internal_for_authenticator.add_authenticator ctxt address auth in
-  (* Keep [Storage.Contract.Validator] (and the mapped KT1's Michelson
-     storage) consistent with the new authenticator state. The
-     transitions matter because the per-op signature hook reads the
-     validator KT1's storage as the source of truth after commit E.
-     This sync code goes away when [Update_authenticator] /
-     [Authenticator_repr.t] are dropped in later commits. *)
+  (* Keep the validator KT1's Michelson storage in sync with the new
+     authenticator state — the per-op signature hook reads the
+     validator's storage as the source of truth. Goes away when
+     Update_authenticator and Authenticator_repr.t are dropped. *)
   let* ctxt =
-    let* current = Internal_for_validator_contract.find ctxt address in
-    match (current, auth) with
-    | Some _, Single_pk pk ->
+    match auth with
+    | Single_pk pk ->
         Internal_for_validator_contract.update_keys
           ctxt
           address
           ~keys:[("default", pk)]
-    | Some _, Multiple_pks keys ->
+    | Multiple_pks keys ->
         Internal_for_validator_contract.update_keys ctxt address ~keys
-    | Some _, Validator_contract kt1 ->
-        Internal_for_validator_contract.remap ctxt address kt1
-    | None, Single_pk pk ->
-        let+ ctxt, _kt1 =
-          Internal_for_validator_contract.originate
-            ctxt
-            address
-            ~keys:[("default", pk)]
-        in
-        ctxt
-    | None, Multiple_pks keys ->
-        let+ ctxt, _kt1 =
-          Internal_for_validator_contract.originate ctxt address ~keys
-        in
-        ctxt
-    | None, Validator_contract kt1 ->
-        Internal_for_validator_contract.register_existing ctxt address kt1
   in
   return
     ( ctxt,
@@ -438,12 +376,5 @@ let check (type kind) auth (op : kind Kind.manager operation) =
     | Multiple_pks _, Signature_alone _ ->
         (*TODO-PA: or use "default" key?*)
         tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
-    | Validator_contract _, _ ->
-        (* Should be unreachable: [Validate.Manager.check_manager_operation]
-           routes the [Validator_contract] cohort through
-           [Validator_contract.check] before ever calling this function.
-           Kept as a defensive [assert false] so a future refactor that
-           forgets to branch fails loud instead of silently accepting. *)
-        assert false
   in
   Operation.check_manager_op_signature pk op signature

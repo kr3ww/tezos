@@ -952,30 +952,6 @@ val spawn_set_multiple_keys_for :
   named_keys:(string * string) list ->
   Process.t
 
-(** Run [octez-client use validator contract <validator> for <source>]. Sends
-    an [Update_authenticator (Validator_contract <validator>)] manager
-    operation so the source's signature authorization is delegated to the
-    validator KT1's [%validate_manager] view. *)
-val use_validator_contract_for :
-  ?wait:string ->
-  ?fee:Tez.t ->
-  ?key_name:string ->
-  t ->
-  source:string ->
-  validator:string ->
-  unit Lwt.t
-
-(** Same as [use_validator_contract_for], but do not wait for the process to
-    exit. *)
-val spawn_use_validator_contract_for :
-  ?wait:string ->
-  ?fee:Tez.t ->
-  ?key_name:string ->
-  t ->
-  source:string ->
-  validator:string ->
-  Process.t
-
 (** Run [octez-client call <destination> from <source>]. *)
 val call :
   ?hooks:Process.hooks ->

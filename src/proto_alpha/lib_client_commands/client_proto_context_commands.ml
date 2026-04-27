@@ -2778,53 +2778,6 @@ let commands_rw () =
     command
       ~group
       ~desc:
-        "Sets the authenticator of a user contract to a validator contract: \
-         signature authorization for manager operations from this account is \
-         delegated to the originated KT1, which must expose a \
-         %validate_manager view (see \
-         src/proto_alpha/lib_protocol/contracts/validator.tz)."
-      (args5
-         fee_arg
-         dry_run_switch
-         verbose_signing_switch
-         fee_parameter_args
-         key_name_arg)
-      (prefixes ["use"; "validator"; "contract"]
-      @@ Originated_contract_alias.destination_param
-           ~name:"validator"
-           ~desc:"validator contract (KT1) to authorize manager ops"
-      @@ prefixes ["for"]
-      @@ Client_keys.Public_key_hash.source_param
-           ~name:"src"
-           ~desc:"name of the source contract"
-      @@ stop)
-      (fun (fee, dry_run, verbose_signing, fee_parameter, key_name)
-           validator
-           source
-           cctxt
-         ->
-        let open Lwt_result_syntax in
-        let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
-        let* _res =
-          update_authenticator
-            cctxt
-            ~dry_run
-            ~verbose_signing
-            ~chain:cctxt#chain
-            ~block:cctxt#block
-            ?confirmations:cctxt#confirmations
-            ~source
-            ?key_name
-            ?fee
-            ~src_pk
-            ~src_sk
-            ~fee_parameter
-            (Validator_contract validator)
-        in
-        return_unit);
-    command
-      ~group
-      ~desc:
         "Adds a key to an account. The account must either already have a \
          multiple-keys authenticator, or a single-key authenticator, in which \
          case its authenticator will be set to multiple-keys with its current \
@@ -2866,10 +2819,6 @@ let commands_rw () =
           | Some (Single_pk pk) ->
               Lwt.return [(Authenticator.default_key_name, pk)]
           | Some (Multiple_pks keys) -> Lwt.return keys
-          | Some (Validator_contract _) ->
-              cctxt#error
-                "Cannot add a key: account is controlled by a validator \
-                 contract. Use the validator's %%add_key entrypoint instead."
         in
         let*! () =
           if List.mem_assoc ~equal:String.equal new_key_name current_keys then
@@ -2952,11 +2901,6 @@ let commands_rw () =
               cctxt#error
                 "Can only remove a key from a contract with a multiple-keys \
                  authenticator"
-          | Some (Validator_contract _) ->
-              cctxt#error
-                "Cannot remove a key: account is controlled by a validator \
-                 contract. Use the validator's %%remove_key entrypoint \
-                 instead."
         in
         let*! remaining_keys =
           if List.mem_assoc ~equal:String.equal key_name_to_remove current_keys

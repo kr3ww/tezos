@@ -73,7 +73,6 @@ val pkh_of_implicit_hash_when_pkh_backed : implicit_hash -> public_key_hash
 type authenticator = Authenticator_repr.t =
   | Single_pk of public_key
   | Multiple_pks of (string * public_key) list
-  | Validator_contract of Contract_hash.t
 
 module Internal_for_authenticator : sig
   val find_authenticator :
@@ -103,12 +102,6 @@ module Internal_for_validator_contract : sig
     implicit_hash ->
     keys:(string * public_key) list ->
     (context * Contract_hash.t) tzresult Lwt.t
-
-  val register_existing :
-    context -> implicit_hash -> Contract_hash.t -> context tzresult Lwt.t
-
-  val remap :
-    context -> implicit_hash -> Contract_hash.t -> context tzresult Lwt.t
 
   val update_keys :
     context ->

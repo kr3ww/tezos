@@ -44,39 +44,18 @@ val originate :
 val find :
   Raw_context.t -> Implicit_hash.t -> Contract_hash.t option tzresult Lwt.t
 
-(** [register_existing ctxt source kt1] writes the [source → kt1]
-    mapping into [Storage.Contract.Validator] without originating a
-    new contract. Used for accounts that already point at a
-    user-managed validator (legacy [Validator_contract] opt-in case)
-    to bring them into the new storage shape. Fails if the mapping
-    already exists. *)
-val register_existing :
-  Raw_context.t ->
-  Implicit_hash.t ->
-  Contract_hash.t ->
-  Raw_context.t tzresult Lwt.t
-
 (** [update_keys ctxt source ~keys] re-renders the storage of the
     validator KT1 mapped to [source] with [keys] as the new
     authorized list, and writes it via
     [Contract_storage.update_script_storage]. Used to keep the
-    validator's Michelson storage in sync with [Storage.Contract.Authenticator]
-    state changes during the transition period (this helper is removed
-    once [Update_authenticator] / the [Authenticator_repr.t] type
+    validator's Michelson storage in sync with
+    [Storage.Contract.Authenticator] state changes during the
+    transition period (this helper is removed once
+    [Update_authenticator] / the [Authenticator_repr.t] type
     disappear in later commits). Fails if [source] has no validator
     mapped. *)
 val update_keys :
   Raw_context.t ->
   Implicit_hash.t ->
   keys:(string * Signature.Public_key.t) list ->
-  Raw_context.t tzresult Lwt.t
-
-(** [remap ctxt source kt1] rewrites the [source → kt1] mapping in
-    [Storage.Contract.Validator] to point at a different KT1. Used
-    when an account [Update_authenticator]s itself onto a different
-    user-managed validator. Fails if [source] has no prior mapping. *)
-val remap :
-  Raw_context.t ->
-  Implicit_hash.t ->
-  Contract_hash.t ->
   Raw_context.t tzresult Lwt.t

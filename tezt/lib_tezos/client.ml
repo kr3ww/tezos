@@ -1331,29 +1331,6 @@ let set_multiple_keys_for ?(wait = "none") ?fee client ~source ~named_keys =
   spawn_set_multiple_keys_for ~wait ?fee client ~source ~named_keys
   |> Process.check
 
-let spawn_use_validator_contract_for ?(wait = "none") ?fee ?key_name client
-    ~source ~validator =
-  spawn_command
-    client
-    (["--wait"; wait]
-    @ ["use"; "validator"; "contract"; validator; "for"; source]
-    @ Option.fold ~none:[] ~some:(fun n -> ["--key-name"; n]) key_name
-    @ Option.fold
-        ~none:[]
-        ~some:(fun f -> ["--fee"; Tez.to_string f; "--force-low-fee"])
-        fee)
-
-let use_validator_contract_for ?(wait = "none") ?fee ?key_name client ~source
-    ~validator =
-  spawn_use_validator_contract_for
-    ~wait
-    ?fee
-    ?key_name
-    client
-    ~source
-    ~validator
-  |> Process.check
-
 let spawn_call ?hooks ?log_output ?endpoint ?(wait = "none") ?burn_cap
     ?safety_guard ?entrypoint ?arg ~destination ~source client =
   spawn_command ?log_output ?endpoint ?hooks client
