@@ -8,42 +8,6 @@
 open Alpha_context
 include Authenticator_repr
 
-(** Retrieves the authenticator of a user contract.
-
-    Returns [None] if the contract doesn't exist, or has no
-    authenticator because it has not been revealed.
-
-    Currently used in [authenticator] RPC. *)
-let find ctxt address =
-  let open Lwt_result_syntax in
-  let* auth_opt = Internal_for_authenticator.find_authenticator ctxt address in
-  match auth_opt with
-  | Some auth -> return_some auth
-  | None -> (
-      let* key_opt = Internal_for_authenticator.find_key ctxt address in
-      match key_opt with
-      | None | Some (Hash _) -> return_none
-      | Some (Public_key pk) -> return_some (Single_pk pk))
-
-let get_for_validate ctxt address reveal_opt =
-  let open Lwt_result_syntax in
-  match reveal_opt with
-  | Some (Old_reveal {public_key; proof = _}) -> return (Single_pk public_key)
-  | Some (Tzx_reveal {auth; vanity = _}) -> return auth
-  | None -> (
-      let* auth_opt =
-        Internal_for_authenticator.find_authenticator ctxt address
-      in
-      match auth_opt with
-      | Some auth -> return auth
-      | None ->
-          let* pk =
-            Contract.get_manager_key
-              ctxt
-              (pkh_of_implicit_hash_when_pkh_backed address)
-          in
-          return (Single_pk pk))
-
 let result_error = Result_syntax.tzfail
 
 let gas_cost_for_bls_proof bls_pk =
@@ -86,7 +50,6 @@ let check_bls_proof_for_manager_pk remaining_gas source
 (*TODO: move these errors to Validate_errors.Manager and register them*)
 type error +=
   | Previously_revealed_key of Contract_repr.t
-  | Already_has_an_authenticator of Implicit_hash.t
   | Inconsistent_storage of {
       address : Implicit_hash.t;
       storage_hash : Implicit_hash.t; (* should not be possible *)
@@ -101,7 +64,7 @@ type error +=
   | Inconsistent_tzx_reveal of {
       address : Implicit_hash.t;
       revealed_hash : Implicit_hash.t;
-      auth : authenticator;
+      keys : Authenticator_repr.keys;
       vanity : bytes;
     }
 
@@ -145,17 +108,6 @@ let validate_reveal ctxt remaining_gas address reveal =
         in
         return_unit
   in
-  let* () =
-    let* auth_opt =
-      Internal_for_authenticator.find_authenticator ctxt address
-    in
-    let*? () =
-      error_unless
-        (Option.is_none auth_opt)
-        (Already_has_an_authenticator address)
-    in
-    return_unit
-  in
   match (reveal, address) with
   | Old_reveal _, Tzx_id _ -> tzfail (Old_reveal_with_tzx address)
   | Tzx_reveal _, Public_key_hash _ -> tzfail (Tzx_reveal_with_pkh address)
@@ -165,14 +117,14 @@ let validate_reveal ctxt remaining_gas address reveal =
         check_bls_proof_for_manager_pk remaining_gas pkh public_key proof
       in
       return_unit
-  | Tzx_reveal {auth; vanity}, Tzx_id _ ->
+  | Tzx_reveal {keys; vanity}, Tzx_id _ ->
       let revealed_hash =
-        Implicit_hash.of_tzx_hash (Authenticator_repr.hash auth ~vanity)
+        Implicit_hash.of_tzx_hash (Authenticator_repr.hash_keys keys ~vanity)
       in
       let*? () =
         error_unless
           (Implicit_hash.equal address revealed_hash)
-          (Inconsistent_tzx_reveal {address; revealed_hash; auth; vanity})
+          (Inconsistent_tzx_reveal {address; revealed_hash; keys; vanity})
       in
       return_unit
 
@@ -183,8 +135,7 @@ let validate_reveal ctxt remaining_gas address reveal =
 let seed_keys_of_reveal reveal =
   match reveal with
   | Old_reveal {public_key; proof = _} -> [("default", public_key)]
-  | Tzx_reveal {auth = Single_pk pk; vanity = _} -> [("default", pk)]
-  | Tzx_reveal {auth = Multiple_pks keys; vanity = _} -> keys
+  | Tzx_reveal {keys; vanity = _} -> keys
 
 let apply_reveal ~ctxt ~ctxt_before_op address reveal =
   let open Lwt_result_syntax in
@@ -215,13 +166,10 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
           ( ctxt,
             Old_reveal_result
               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt} )
-    | Tzx_reveal {auth; vanity = _} ->
-        (* We use [init] rather than [add] to fail if the storage entry
-           already exists, because this should not be possible:
-           {!validate_reveal} should have failed. *)
-        let* ctxt =
-          Internal_for_authenticator.init_authenticator ctxt address auth
-        in
+    | Tzx_reveal _ ->
+        (* The validator KT1 originated below carries the reveal's
+           [keys] in its initial Michelson storage; nothing extra to
+           record here. *)
         return
           ( ctxt,
             Tzx_reveal_result
@@ -317,28 +265,3 @@ let encode_sig_multiple_pks ~key_name si =
     key_name
     separator
     (Signature.to_b58check si)
-
-(* TODO: ensure that global constant gas_limit is not exceeded *)
-let check (type kind) auth (op : kind Kind.manager operation) =
-  let open Result_syntax in
-  let open Operation_repr in
-  let* op_signature =
-    match op.protocol_data.signature with
-    | None -> tzfail Missing_signature
-    | Some op_signature -> return op_signature
-  in
-  let* pk, signature =
-    match (auth, op_signature) with
-    | Single_pk pk, Signature_alone signature -> return (pk, signature)
-    | Single_pk _, For_auth _ ->
-        tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
-    | Multiple_pks keys, For_auth s -> (
-        let* key_name, si = decode_sig_multiple_pks s in
-        match List.assoc ~equal:String.equal key_name keys with
-        | Some pk -> return (pk, si)
-        | None -> tzfail (No_key_with_name {key_name}))
-    | Multiple_pks _, Signature_alone _ ->
-        (*TODO-PA: or use "default" key?*)
-        tzfail (Unexpected_signature_format (Format.sprintf "%s" __LOC__))
-  in
-  Operation.check_manager_op_signature pk op signature

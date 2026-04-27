@@ -335,17 +335,17 @@ let print_for_verbose_signing ppf ~watermark ~bytes ~branch ~contents =
       Data_encoding.Json.pp ppf json) ;
   pp_close_box ppf ()
 
-let wrap_signature ?auth ?key_name signature =
-  match auth with
-  | None | Some (Single_pk _) -> Signature_alone signature
-  | Some (Multiple_pks _) ->
-      let key_name =
-        Option.value key_name ~default:Authenticator.default_key_name
-      in
+(* Wire format: [Signature_alone] when no [--key-name] is provided
+   (the validator's view falls back to its reserved [default] entry);
+   [For_auth] carrying [multiple_keys.<name>.<b58sig>] otherwise. *)
+let wrap_signature ?key_name signature =
+  match key_name with
+  | None -> Signature_alone signature
+  | Some key_name ->
       For_auth (Authenticator.encode_sig_multiple_pks ~key_name signature)
 
 let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
-    ?(verbose_signing = false) ?fee_parameter ?branch ?src_sk ?auth ?key_name
+    ?(verbose_signing = false) ?fee_parameter ?branch ?src_sk ?key_name
     (contents : t contents_list) =
   let open Lwt_result_syntax in
   let* _chain_id, branch = get_branch cctxt ~chain ~block branch in
@@ -384,11 +384,11 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
               exit 1
           | Single (Proposals _ | Ballot _ | Drain_delegate _) ->
               let* () =
-                if Option.is_some auth || Option.is_some key_name then
+                if Option.is_some key_name then
                   let* () =
                     cctxt#error
-                      "Internal client error at %s: unexpected authenticator \
-                       or key_name provided for non-manager operation."
+                      "Internal client error at %s: unexpected key_name \
+                       provided for non-manager operation."
                       __LOC__
                   in
                   exit 1
@@ -396,17 +396,6 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
               in
               return Signature.Generic_operation
           | Single (Manager_operation _) | Cons (Manager_operation _, _) ->
-              let* () =
-                if Option.is_none auth then
-                  let* () =
-                    cctxt#error
-                      "Internal client error at %s: missing authenticator for \
-                       manager operation."
-                      __LOC__
-                  in
-                  exit 1
-                else return_unit
-              in
               return Signature.Generic_operation
         in
         let*! () =
@@ -429,21 +418,15 @@ let preapply (type t) (cctxt : #Protocol_client_context.full) ~chain ~block
           let*! () =
             cctxt#message
               "------------- signed with %s -------------"
-              (match auth with
-              | None | Some (Single_pk _) ->
-                  Format.sprintf "single key %S" alias
-              | Some (Multiple_pks _) ->
-                  Format.sprintf
-                    "key named %S (client alias %S)"
-                    (Option.value
-                       key_name
-                       ~default:Authenticator.default_key_name)
-                    alias)
+              (match key_name with
+              | None -> Format.sprintf "wallet alias %S (default)" alias
+              | Some name ->
+                  Format.sprintf "key named %S (wallet alias %S)" name alias)
           in
           return_unit
         in
         let* signature = Client_keys.sign cctxt ~watermark src_sk bytes in
-        return_some (wrap_signature ?auth ?key_name signature)
+        return_some (wrap_signature ?key_name signature)
   in
   let*! () =
     (*TODO-PA tmp for testing*)
@@ -1235,7 +1218,7 @@ let tenderbake_adjust_confirmations (cctxt : #Client_context.full) =
 *)
 let inject_operation_internal (type kind) cctxt ~chain ~block ?confirmations
     ?(dry_run = false) ?(simulation = false) ?(force = false) ?successor_level
-    ?branch ?src_sk ?auth ?key_name ?verbose_signing ?fee_parameter
+    ?branch ?src_sk ?key_name ?verbose_signing ?fee_parameter
     (contents : kind contents_list) =
   let open Lwt_result_syntax in
   let* _oph, op, result =
@@ -1250,7 +1233,6 @@ let inject_operation_internal (type kind) cctxt ~chain ~block ?confirmations
         ?verbose_signing
         ?branch
         ?src_sk
-        ?auth
         ?key_name
         contents
   in
@@ -1689,8 +1671,8 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
         return counter
     | Some counter -> return counter
   in
-  let* current_auth_opt =
-    Plugin.Alpha_services.Contract.authenticator cctxt (chain, block) source
+  let* manager_key_opt =
+    Plugin.Alpha_services.Contract.manager_key cctxt (chain, block) source
   in
   (* Assumes that a Reveal operation only appears as the first of a batch *)
   let reveal_opt =
@@ -1700,64 +1682,35 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
         Some reveal
     | _ -> None
   in
-  let* reveal_status, auth =
-    match (current_auth_opt, reveal_opt) with
-    | Some current_auth, None -> return (`Already_revealed, current_auth)
+  let reveal_status =
+    match (manager_key_opt, reveal_opt) with
     | Some _, Some _ ->
-        failwith
-          "The batch includes a reveal but the authenticator has already been \
-           revealed."
-    | None, Some reveal ->
-        let revealed_auth =
-          match reveal with
-          | Old_reveal {public_key; proof = _} -> Single_pk public_key
-          | Tzx_reveal {auth; vanity = _} -> auth
-        in
-        return (`Reveal_included, revealed_auth)
-    | None, None ->
-        let* _pkh, pk, _sk = Client_keys.get_key cctxt source in
-        return (`Should_add_reveal, Single_pk pk)
+        (* The op claims to be revealing an already-revealed account.
+           The protocol will reject it; we let the simulator surface
+           the error rather than failing client-side. *)
+        `Already_revealed
+    | Some _, None -> `Already_revealed
+    | None, Some _ -> `Reveal_included
+    | None, None -> `Should_add_reveal
   in
+  (* Signing key: with the validator-contract design, the keys
+     authoritatively live in the source's auto-originated KT1 storage,
+     not in any protocol RPC. The wallet alias supplied via [key_name]
+     is used both as the lookup handle for the secret key (so the
+     client can sign) and as the [name] field of the [For_auth]
+     wire-format string the protocol forwards to the view; the view
+     looks up that name in its storage. When [--key-name] is omitted,
+     we sign with the source's own wallet entry and emit
+     [Signature_alone] (the view falls back to the reserved
+     [default] entry). *)
   let* pk, sk =
-    match (auth, key_name) with
-    | Single_pk pk, None ->
-        let pkh = Signature.Public_key.hash pk in
-        let* _pkh, pk, sk = Client_keys.get_key cctxt pkh in
+    match key_name with
+    | None ->
+        let* _pkh, pk, sk = Client_keys.get_key cctxt source in
         return (pk, sk)
-    | Single_pk _, Some key_name ->
-        let*! () =
-          cctxt#error
-            "Argument --key-name '%s' is not compatible with the source's \
-             single-key authenticator."
-            key_name
-        in
-        exit 1
-    | Multiple_pks keys, _ ->
-        let* pk =
-          match
-            List.assoc
-              ~equal:String.equal
-              (Option.value key_name ~default:Authenticator.default_key_name)
-              keys
-          with
-          | Some pk -> return pk
-          | None ->
-              let*! () =
-                match key_name with
-                | Some key_name ->
-                    cctxt#error
-                      "Source's authenticator has no key named '%s'."
-                      key_name
-                | None ->
-                    cctxt#error
-                      "No key name provided and source's authenticator has no \
-                       key named '%s'."
-                      Authenticator.default_key_name
-              in
-              exit 1
-        in
-        let pkh = Signature.Public_key.hash pk in
-        let* _pkh, pk, sk = Client_keys.get_key cctxt pkh in
+    | Some alias ->
+        let* alias_pkh = Client_keys.Public_key_hash.find cctxt alias in
+        let* _pkh, pk, sk = Client_keys.get_key cctxt alias_pkh in
         return (pk, sk)
   in
   let signature_algo =
@@ -1846,7 +1799,6 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
           ?successor_level
           ?branch
           ~src_sk:sk
-          ~auth
           ?key_name
           contents
       in
@@ -1904,7 +1856,6 @@ let inject_manager_operation (cctxt : #full) ~chain ~block ?successor_level
           ?successor_level
           ?branch
           ~src_sk:sk
-          ~auth
           ?key_name
           contents
       in

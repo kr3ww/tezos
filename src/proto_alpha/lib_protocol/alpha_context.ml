@@ -306,35 +306,9 @@ type implicit_hash = Implicit_hash.t
 let pkh_of_implicit_hash_when_pkh_backed =
   Implicit_hash.pkh_of_implicit_hash_when_pkh_backed
 
-type authenticator = Authenticator_repr.t =
-  | Single_pk of public_key
-  | Multiple_pks of (string * public_key) list
-
 module Internal_for_authenticator = struct
-  let find_authenticator ctxt address =
-    Storage.Contract.Authenticator.find
-      ctxt
-      (Contract_repr.Implicit (pkh_of_implicit_hash_when_pkh_backed address))
-
-  let init_authenticator ctxt address auth =
-    Storage.Contract.Authenticator.init
-      ctxt
-      (Contract_repr.Implicit (pkh_of_implicit_hash_when_pkh_backed address))
-      auth
-
-  let add_authenticator ctxt address auth =
-    Storage.Contract.Authenticator.add
-      ctxt
-      (Contract_repr.Implicit (pkh_of_implicit_hash_when_pkh_backed address))
-      auth
-
   let find_key ctxt address =
     Storage.Contract.Manager.find
-      ctxt
-      (Contract_repr.Implicit (pkh_of_implicit_hash_when_pkh_backed address))
-
-  let remove_key ctxt address =
-    Storage.Contract.Manager.remove
       ctxt
       (Contract_repr.Implicit (pkh_of_implicit_hash_when_pkh_backed address))
 end

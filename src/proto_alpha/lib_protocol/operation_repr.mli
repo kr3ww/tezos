@@ -259,7 +259,7 @@ type reveal =
   (* TODO: do we require a proof of possession here if the
      authenticator has BLS keys, or only at self-delegation time if
      the consensus key is BLS? *)
-  | Tzx_reveal of {auth : Authenticator_repr.t; vanity : bytes}
+  | Tzx_reveal of {keys : Authenticator_repr.keys; vanity : bytes}
 
 type op_signature = Signature_alone of Signature.t | For_auth of string
 

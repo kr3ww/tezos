@@ -214,17 +214,14 @@ let pp_manager_operation_content (type kind) source ppf
                 Signature.Bls.pp
                 proof)
         proof
-  | Reveal (Tzx_reveal {auth; vanity}) ->
+  | Reveal (Tzx_reveal {keys; vanity}) ->
       Format.fprintf
         ppf
-        "Revelation of authenticator:@,\
-         Contract: %a@,\
-         Authenticator: %a@,\
-         Vanity:%a"
+        "Revelation of authenticator keys:@,Contract: %a@,Keys: %a@,Vanity:%a"
         Contract.pp
         source
-        Authenticator.pp
-        auth
+        Authenticator_repr.pp_keys
+        keys
         Format.pp_print_bytes
         vanity
   | Delegation delegate_opt -> (

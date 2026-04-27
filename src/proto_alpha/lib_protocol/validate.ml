@@ -3063,7 +3063,7 @@ module Manager = struct
       so all operations in the batch are required to originate from the
       same manager. This may change in the future, in order to allow
       several managers to group-sign a sequence of operations. *)
-  let check_sanity_and_find_authenticator vi (type kind)
+  let check_sanity_of_manager_batch vi (type kind)
       (contents_list : kind Kind.manager contents_list) =
     let open Lwt_result_syntax in
     let*? (_ : consistency_state) = check_consistency contents_list in
@@ -3076,30 +3076,7 @@ module Manager = struct
     let*? () = check_tz5_account_enabled vi.ctxt (Implicit source) in
     let* balance = Contract.check_allocated_and_get_balance vi.ctxt source in
     let* () = Contract.check_counter_increment vi.ctxt source first_counter in
-    let reveal_opt =
-      match contents_list with
-      | Single (Manager_operation {operation = Reveal reveal; _})
-      | Cons (Manager_operation {operation = Reveal reveal; _}, _) ->
-          Some reveal
-      | _ -> None
-    in
-    let* auth =
-      (* Note that it is important to always retrieve the public
-         key. This includes the case where the key ends up not being
-         used because the signature check is skipped in
-         {!validate_manager_operation} called with
-         [~check_signature:false]. Indeed, the mempool may use
-         this argument when it has already checked the signature of
-         the operation in the past; but if there has been a branch
-         reorganization since then, the key might not be revealed in
-         the new branch anymore, in which case
-         {!Contract.get_manager_key} will return an error. *)
-      Authenticator.get_for_validate
-        vi.ctxt
-        (Implicit_hash.of_pkh source)
-        reveal_opt
-    in
-    let initial_batch_state =
+    return
       {
         balance;
         (* Initial contract allocation is ensured by the success of
@@ -3108,8 +3085,6 @@ module Manager = struct
         is_allocated = true;
         total_gas_used = Gas.Arith.zero;
       }
-    in
-    return (initial_batch_state, auth)
 
   let check_gas_limit info ~gas_limit =
     Gas.check_gas_limit
@@ -3461,9 +3436,7 @@ module Manager = struct
       (operation : _ Kind.manager operation) remaining_block_gas =
     let open Lwt_result_syntax in
     let contents_list = operation.protocol_data.contents in
-    let* batch_state, _auth =
-      check_sanity_and_find_authenticator vi contents_list
-    in
+    let* batch_state = check_sanity_of_manager_batch vi contents_list in
     let* gas_used =
       check_contents_list
         vi

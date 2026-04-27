@@ -70,24 +70,9 @@ type implicit_hash = Implicit_hash.t
 
 val pkh_of_implicit_hash_when_pkh_backed : implicit_hash -> public_key_hash
 
-type authenticator = Authenticator_repr.t =
-  | Single_pk of public_key
-  | Multiple_pks of (string * public_key) list
-
 module Internal_for_authenticator : sig
-  val find_authenticator :
-    context -> implicit_hash -> authenticator option tzresult Lwt.t
-
-  val init_authenticator :
-    context -> implicit_hash -> authenticator -> context tzresult Lwt.t
-
-  val add_authenticator :
-    context -> implicit_hash -> authenticator -> context Lwt.t
-
   val find_key :
     context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
-
-  val remove_key : context -> implicit_hash -> context Lwt.t
 end
 
 (** Thin Alpha_context-facing wrappers around {!Validator_origination}
@@ -5117,7 +5102,7 @@ type dal_content = {attestations : Dal.Attestations.t}
 
 type reveal =
   | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
-  | Tzx_reveal of {auth : authenticator; vanity : bytes}
+  | Tzx_reveal of {keys : Authenticator_repr.keys; vanity : bytes}
 
 type op_signature = Signature_alone of signature | For_auth of string
 

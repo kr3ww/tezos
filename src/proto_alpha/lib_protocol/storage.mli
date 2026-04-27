@@ -176,14 +176,6 @@ module Contract : sig
        and type t := Raw_context.t
        and type local_context := local_context
 
-  (** The authentication contract of a user contract *)
-  module Authenticator :
-    Indexed_data_storage_with_local_context
-      with type key = Contract_repr.t
-       and type value = Authenticator_repr.t
-       and type t := Raw_context.t
-       and type local_context := local_context
-
   (** The auto-originated validator contract that authorizes manager
       operations from this implicit account. See [Validator_template]. *)
   module Validator :

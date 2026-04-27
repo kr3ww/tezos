@@ -282,7 +282,7 @@ let consensus_to_public_key_kind kind : public_key_kind =
 
 type reveal =
   | Old_reveal of {public_key : Signature.Public_key.t; proof : Bls.t option}
-  | Tzx_reveal of {auth : Authenticator_repr.t; vanity : bytes}
+  | Tzx_reveal of {keys : Authenticator_repr.keys; vanity : bytes}
 
 type op_signature =
   | Signature_alone of Signature.t (* | With_key_name of string * Signature.t *)
@@ -731,14 +731,14 @@ module Encoding = struct
           name = "reveal_tzx";
           encoding =
             obj2
-              (req "authenticator" Authenticator_repr.encoding)
+              (req "keys" Authenticator_repr.keys_encoding)
               (req "vanity" (Data_encoding.bytes ~length_kind:`N Hex));
           select = (function Manager (Reveal _ as op) -> Some op | _ -> None);
           proj =
             (function
             | Reveal (Old_reveal _) -> assert false
-            | Reveal (Tzx_reveal {auth; vanity}) -> (auth, vanity));
-          inj = (fun (auth, vanity) -> Reveal (Tzx_reveal {auth; vanity}));
+            | Reveal (Tzx_reveal {keys; vanity}) -> (keys, vanity));
+          inj = (fun (keys, vanity) -> Reveal (Tzx_reveal {keys; vanity}));
         }
 
     let transaction_case =

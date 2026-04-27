@@ -5,17 +5,16 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-type keys = (string * Signature.Public_key.t) list
-(* Could use a map, but it may not be worth it to build the map each
-   time we load a [Multiple_pks] authenticator from the storage, when
-   often we will just retrieve one key from it. *)
+(** Wire-format and address-derivation helpers for the
+    [(name, pk)] keys list that seeds an account's auto-originated
+    validator KT1 storage. The legacy [Authenticator_repr.t] sum
+    type (Single_pk / Multiple_pks) was dropped once every implicit
+    account routes its manager-op signature check through the
+    validator hook; what remains are just the encoding,
+    pretty-printer, and tzx-address hash that
+    [Operation_repr.Tzx_reveal] still needs. *)
 
-(*TODO-PA: maybe Single_key and Multiple_keys would be more
-  appropriate names: in this type we store the pk, but the other parts
-  of the keys are relevant too (sk for signing, pkh for looking the
-  key up in the client's wallet). In doc we will probably talk of
-  single-key and multiple-key authenticators. *)
-type t = Single_pk of Signature.Public_key.t | Multiple_pks of keys
+type keys = (string * Signature.Public_key.t) list
 
 let pp_keys fmt keys =
   Format.pp_print_string fmt "[ " ;
@@ -27,12 +26,6 @@ let pp_keys fmt keys =
     keys ;
   Format.pp_print_string fmt " ]"
 
-let pp fmt = function
-  | Single_pk pk ->
-      Format.fprintf fmt "{single public key: %a}" Signature.Public_key.pp pk
-  | Multiple_pks keys ->
-      Format.fprintf fmt "{multiple public keys: %a}" pp_keys keys
-
 let keys_encoding =
   Data_encoding.(
     list
@@ -40,26 +33,13 @@ let keys_encoding =
          (req "name" (string ~length_kind:`N Plain))
          (req "public_key" Signature.Public_key.encoding)))
 
-let encoding =
-  let open Data_encoding in
-  union
-    [
-      case
-        (Tag 0)
-        ~title:"single_public_key"
-        Signature.Public_key.encoding
-        (function Single_pk pk -> Some pk | _ -> None)
-        (fun pk -> Single_pk pk);
-      case
-        (Tag 1)
-        ~title:"multiple_public_keys"
-        keys_encoding
-        (function Multiple_pks keys -> Some keys | _ -> None)
-        (fun keys -> Multiple_pks keys);
-    ]
+let bytes_of_keys keys = Data_encoding.Binary.to_bytes_exn keys_encoding keys
 
-let to_bytes t = Data_encoding.Binary.to_bytes_exn encoding t
-
-let hash t ~vanity = Tzx_hash.hash_bytes [to_bytes t; vanity]
+(** Hash the seed-keys list together with [vanity] to derive a tzx
+    account address. Must match what {!Operation_repr.Tzx_reveal}
+    carries on the wire so the consistency check in
+    [Authenticator.validate_reveal] reproduces the address the user
+    is revealing. *)
+let hash_keys keys ~vanity = Tzx_hash.hash_bytes [bytes_of_keys keys; vanity]
 
 let default_key_name = "default"

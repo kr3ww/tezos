@@ -5,22 +5,17 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Derive seed keys for [contract]'s validator KT1 from existing
-    authenticator state, falling back to the manager-key store for
-    accounts revealed via the legacy single-pk path. Returns [None]
-    when the account has no key material to seed with (unallocated,
-    or only a key hash without a revealed public key). *)
+(** Derive seed keys for [contract]'s validator KT1 from the
+    manager-key store: revealed accounts have their public key
+    there, which becomes the [("default", pk)] singleton seeding
+    the validator. Returns [None] when the account is unallocated
+    or only has a key hash without a revealed public key. *)
 let seed_keys_for_account ctxt contract =
   let open Lwt_result_syntax in
-  let* auth_opt = Storage.Contract.Authenticator.find ctxt contract in
-  match auth_opt with
-  | Some (Authenticator_repr.Single_pk pk) -> return_some [("default", pk)]
-  | Some (Authenticator_repr.Multiple_pks keys) -> return_some keys
-  | None -> (
-      let* mgr_opt = Storage.Contract.Manager.find ctxt contract in
-      match mgr_opt with
-      | Some (Manager_repr.Public_key pk) -> return_some [("default", pk)]
-      | Some (Manager_repr.Hash _) | None -> return_none)
+  let* mgr_opt = Storage.Contract.Manager.find ctxt contract in
+  match mgr_opt with
+  | Some (Manager_repr.Public_key pk) -> return_some [("default", pk)]
+  | Some (Manager_repr.Hash _) | None -> return_none
 
 let originate_for_implicit ctxt contract =
   let open Lwt_result_syntax in
