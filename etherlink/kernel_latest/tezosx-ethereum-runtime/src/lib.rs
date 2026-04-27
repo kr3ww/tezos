@@ -35,7 +35,7 @@ use tezosx_interfaces::{
     AliasInfo, AliasResolution, Classification, CrossRuntimeContext, Origin, Registry,
     RuntimeInterface, TezosXRuntimeError, ALIAS_LOOKUP_COST, X_TEZOS_GAS_CONSUMED,
 };
-use tezosx_journal::{JournalTracer, JournalTracerKind, TezosXJournal};
+use tezosx_journal::{CracLeafOutcome, JournalTracer, JournalTracerKind, TezosXJournal};
 
 alloy_sol_types::sol! {
     function init_tezosx_alias(string nativeAddress, bytes nativePublicKey) external payable;
@@ -681,7 +681,43 @@ where
     let outcome =
         outcome.map_err(|e| classify_evm_run_error("EVM static execution failed", e))?;
 
+    // Record the leaf outcome before handing back to `serve` /
+    // `build_response`.  The synthesis layer in
+    // `register_crac_evm_transaction` aggregates these to set the
+    // CRAC fake tx's status and the synthetic callTracer root frame's
+    // `error` field when any leaf reverted.
+    journal
+        .evm
+        .push_crac_leaf_outcome(make_crac_leaf_outcome(&outcome.result));
+
     Ok(outcome)
+}
+
+/// Map a leaf REVM `ExecutionResult` to a `CracLeafOutcome`.
+///
+/// `error_label` mirrors geth's callTracer convention so the EVM
+/// node's `tracer_types.ml` decoder routes the inner-frame revert
+/// payload into `revertReason` (the kernel uses "Reverted" on inner
+/// frames; the synthesis layer reports the user-facing
+/// "execution reverted" via this label).
+fn make_crac_leaf_outcome(result: &ExecutionResult<HaltReason>) -> CracLeafOutcome {
+    match result {
+        ExecutionResult::Success { .. } => CracLeafOutcome {
+            is_success: true,
+            revert_output: None,
+            error_label: None,
+        },
+        ExecutionResult::Revert { output, .. } => CracLeafOutcome {
+            is_success: false,
+            revert_output: Some(output.to_vec()),
+            error_label: Some("execution reverted".to_string()),
+        },
+        ExecutionResult::Halt { reason, .. } => CracLeafOutcome {
+            is_success: false,
+            revert_output: None,
+            error_label: Some(format!("{reason:?}")),
+        },
+    }
 }
 
 impl RuntimeInterface for EthereumRuntime {

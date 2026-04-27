@@ -772,7 +772,33 @@ impl BlockInProgress {
                     trace.add_to(alloy_to);
                     trace.add_gas(Some(gas_used_u64));
                     trace.add_gas_used(gas_used_u64);
-                    trace.add_output(Some(Vec::new()));
+                    // Mark the synthetic root failed when any leaf reverted —
+                    // this keeps the receipt status, structLogger.failed and
+                    // the callTracer top-level `error` consistent.
+                    //
+                    // The first failed leaf's revert output is propagated to
+                    // the root's `output`, so the EVM node's tracer_types.ml
+                    // decoder converts the kernel's "Reverted" sentinel into
+                    // the geth-equivalent `error = "execution reverted"` plus
+                    // a populated `revertReason` (see
+                    // `revert_reason_decoding` in tracer_types.ml).
+                    //
+                    // When no leaf reverted (or every reverted leaf was
+                    // caught by an EVM-side recovery contract such that the
+                    // leaf-level outcome was Success), the root carries no
+                    // error and the leaf inspector's per-frame error fields
+                    // remain the only signal of inner reverts.
+                    let first_failed_leaf =
+                        effect.leaf_outcomes.iter().find(|o| !o.is_success);
+                    match first_failed_leaf {
+                        Some(failed) => {
+                            trace.add_output(failed.revert_output.clone());
+                            trace.add_error(Some(b"Reverted".to_vec()));
+                        }
+                        None => {
+                            trace.add_output(Some(Vec::new()));
+                        }
+                    }
                     if input.config.with_logs {
                         trace.add_logs(Some(effect.logs.clone()));
                     }
@@ -1055,6 +1081,7 @@ mod tests {
             logs: Vec::new(),
             source: H160::zero(),
             gas_used: U256::from(gas_used),
+            leaf_outcomes: Vec::new(),
         }
     }
 

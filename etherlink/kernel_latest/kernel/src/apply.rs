@@ -55,7 +55,9 @@ use tezos_tezlink::operation_result::{
 };
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::{Registry, RuntimeId};
-use tezosx_journal::{CracId, JournalTracer, JournalTracerKind, TezosXJournal};
+use tezosx_journal::{
+    CracId, CracLeafOutcome, JournalTracer, JournalTracerKind, TezosXJournal,
+};
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 use crate::bridge::{apply_tezosx_xtz_deposit, Deposit};
@@ -390,6 +392,7 @@ pub fn extract_cross_runtime_effects(
                 )
                 .unwrap_or(0),
             ),
+            leaf_outcomes: journal.evm.take_crac_leaf_outcomes(),
         }));
     }
 
@@ -1140,6 +1143,10 @@ pub struct EvmCracEffect {
     pub source: H160,
     /// Cumulative gas used across all CRAC executions.
     pub gas_used: U256,
+    /// Per-leaf outcomes, in execution order.  Used by the synthesis
+    /// layer to populate the synthetic callTracer root frame's
+    /// `error` field and to set the receipt's `status` honestly.
+    pub leaf_outcomes: Vec<CracLeafOutcome>,
 }
 
 /// Enum distinguishing between Ethereum and Tezos execution info.

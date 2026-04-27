@@ -39,6 +39,24 @@ pub struct CracTransactionInfo {
     pub has_mutating: bool,
 }
 
+/// Outcome of a single CRAC leaf execution (one `serve()` call).
+///
+/// One outcome is recorded per leaf; the synthesis layer aggregates
+/// them to compute CRAC-level success and to populate the synthetic
+/// callTracer root frame's `error` field when any leaf reverted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CracLeafOutcome {
+    /// True iff the leaf returned `ExecutionResult::Success`.
+    pub is_success: bool,
+    /// Raw revert output bytes (for `ExecutionResult::Revert`).  None
+    /// for Success and Halt — the EVM node decodes this as the
+    /// callTracer `revertReason`.
+    pub revert_output: Option<Vec<u8>>,
+    /// Geth-equivalent error label (e.g. "execution reverted").  None
+    /// on Success.
+    pub error_label: Option<String>,
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct EvmJournal {
     pub layered_state: LayeredState,
@@ -72,6 +90,10 @@ pub struct EvmJournal {
     /// block-invariant, so the value set at the top is correct for every
     /// re-entrant frame (L2-1417).
     outer_block: BlockConstants,
+    /// Per-leaf outcomes, in execution order.  Pushed by the runtime's
+    /// `serve()` after each leaf completes; drained by
+    /// `extract_cross_runtime_effects` into the `EvmCracEffect`.
+    crac_leaf_outcomes: Vec<CracLeafOutcome>,
 }
 
 impl EvmJournal {
@@ -91,6 +113,7 @@ impl EvmJournal {
             cross_runtime_originator: None,
             outer_block,
             pending_alias_delegation: None,
+            crac_leaf_outcomes: Vec::new(),
         }
     }
 }
@@ -106,6 +129,7 @@ impl EvmJournal {
         self.revm_call_depth = None;
         self.cross_runtime_originator = None;
         self.pending_alias_delegation = None;
+        self.crac_leaf_outcomes.clear();
         // `outer_block` is intentionally NOT reset: it is
         // top-level-transaction context, set once at creation and
         // invariant for the whole operation. `clear()` runs on a
@@ -205,6 +229,20 @@ impl EvmJournal {
     /// Whether an incoming CRAC has been received.
     pub fn has_crac_data(&self) -> bool {
         self.crac_tx_info.is_some()
+    }
+
+    /// Record the outcome of a single CRAC leaf execution.  Called once
+    /// per `serve()` after the leaf's REVM run finishes, regardless of
+    /// success/revert/halt.
+    pub fn push_crac_leaf_outcome(&mut self, outcome: CracLeafOutcome) {
+        self.crac_leaf_outcomes.push(outcome);
+    }
+
+    /// Drain the per-leaf outcomes accumulated since the last call.
+    /// Consumed by `extract_cross_runtime_effects` to populate the
+    /// `EvmCracEffect`.
+    pub fn take_crac_leaf_outcomes(&mut self) -> Vec<CracLeafOutcome> {
+        std::mem::take(&mut self.crac_leaf_outcomes)
     }
 }
 

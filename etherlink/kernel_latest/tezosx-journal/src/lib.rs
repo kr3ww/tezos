@@ -11,7 +11,7 @@ mod tezosx_journal;
 mod tracer;
 
 pub use error::LayeredStateError;
-pub use evm_journal::{CracTransactionInfo, EvmJournal};
+pub use evm_journal::{CracLeafOutcome, CracTransactionInfo, EvmJournal};
 pub use layered_state::LayeredState;
 pub use michelson_journal::{DispatchSlotError, MichelsonJournal};
 pub use tezosx_journal::{CracId, HttpTrace, TezosXJournal};
