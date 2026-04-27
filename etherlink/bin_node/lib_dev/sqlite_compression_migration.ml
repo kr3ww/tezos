@@ -219,11 +219,11 @@ let percent_of ~cursor ~denom =
 let compress_table_loop store ~table ~batch_size ~initial_cursor =
   let open Lwt_result_syntax in
   let started_at = Time.System.now () in
+  Sqlite.use store @@ fun conn ->
   (* Snapshot the rowid upper bound once before the loop starts. The
      migration is a one-shot startup step so no concurrent writer can
      extend the table during the loop. *)
   let* max_rowid =
-    Sqlite.use store @@ fun conn ->
     with_connection conn @@ fun db_conn ->
     Db.find db_conn (max_rowid_query_for table) ()
   in
@@ -232,7 +232,6 @@ let compress_table_loop store ~table ~batch_size ~initial_cursor =
        crash between them cannot leave the cursor stale: either both land
        or neither. *)
     let* batch_result =
-      Sqlite.use store @@ fun conn ->
       Sqlite.with_transaction conn @@ fun conn ->
       with_connection conn @@ fun db_conn ->
       let* rowids = run_batch_for_table db_conn ~table ~cursor ~batch_size in
