@@ -4155,6 +4155,471 @@ let test_crac_trace_foundation_inspector_observes_evm () =
         err.Rpc.message) ;
   unit
 
+(** Common tags for the callTracer suite. *)
+let crac_call_tracer_tags =
+  ["crac_tx"; "trace"; "crac_trace"; "crac_trace_call_tracer"]
+
+(** TezosX internal caller address used as `from` of every synthetic CRAC
+    top-level CALL frame (see
+    `revm/src/precompiles/constants.rs::TEZOSX_CALLER_H160`). *)
+let tezosx_caller_h160 = "0x7e20580000000000000000000000000000000001"
+
+(** [call_tree_contains_type ~type_ json] returns true if [json] (a
+    callTracer frame) or any of its transitive [calls] children has
+    field [type] equal to [type_]. *)
+let rec call_tree_contains_type ~type_ json =
+  let frame_type = JSON.(json |-> "type" |> as_string_opt) in
+  let here = match frame_type with Some t -> t = type_ | None -> false in
+  if here then true
+  else
+    let calls = JSON.(json |-> "calls") in
+    if JSON.is_null calls then false
+    else List.exists (call_tree_contains_type ~type_) (JSON.as_list calls)
+
+(** Decode an Ethereum quantity using the node encoding, then convert it to an
+    OCaml [int]. *)
+let int_of_hex_quantity s =
+  let module Ethereum_types = Evm_node_lib_dev_encoding.Ethereum_types in
+  Data_encoding.Json.destruct Ethereum_types.quantity_encoding (`String s)
+  |> Ethereum_types.Qty.to_z |> Z.to_int
+
+(** [test_crac_trace_call_tracer_inner_call] — basic shape: a TEZ→EVM
+ *  CRAC, with the default EVM leaf ([EvmMultiRunCaller] with no callees).
+ *  After the fix the synthetic root CALL frame must carry the captured
+ *  REVM call tree as its [calls] children:
+ *
+ *    Root CALL frame (synthetic, self-addressed: from == to == effect.source,
+ *      value 0; L2-1408)
+ *    └── inner: REVM entry into leaf.run()  (CALL frame, to = leaf addr)
+ *
+ *  On master baseline the synthetic root has [calls: []] — so the
+ *  [calls.length >= 1] assertion makes the test FAIL on master and PASS
+ *  once the captured tree is nested under the synthetic root. *)
+let test_crac_trace_call_tracer_inner_call () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: inner CALL frame under synthetic root"
+    ~tags:crac_call_tracer_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-CT-CALL" in
+  Log.debug ~prefix "Setup CRAC pipeline (tz1 -> KT1 -> 0x with EVM leaf)" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  let (`Evm_runner leaf_addr) = evm_runner in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM leaf)" ;
+  let* () = TezRunner.call_run tez_runner in
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  let*@ receipt_opt =
+    Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
+  in
+  let receipt =
+    match receipt_opt with
+    | Some r -> r
+    | None -> Test.fail "No receipt for CRAC fake tx %s" crac_tx_hash
+  in
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  match trace_result with
+  | Error err ->
+      Test.fail
+        "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+        err.Rpc.message
+  | Ok t ->
+      (* Synthetic root frame assertions. *)
+      let type_ = JSON.(t |-> "type" |> as_string) in
+      Check.(
+        (type_ = "CALL")
+          string
+          ~error_msg:"Expected synthetic root type %R, got %L") ;
+      (* L2-1408: the synthetic root is a self-addressed neutral envelope
+         ([from == to == effect.source], value 0), NOT [TEZOSX_CALLER_H160].
+         The CRAC receipt's [from] is set to [effect.source] by the kernel,
+         so we pin the root's [from] to that exact originator alias. *)
+      let receipt_from = String.lowercase_ascii receipt.Transaction.from in
+      let from_ = String.lowercase_ascii JSON.(t |-> "from" |> as_string) in
+      Check.(
+        (from_ = receipt_from)
+          string
+          ~error_msg:
+            "Expected synthetic root.from to match receipt.from %R (= \
+             effect.source, self-addressed neutral envelope, L2-1408), got %L") ;
+      let to_ = String.lowercase_ascii JSON.(t |-> "to" |> as_string) in
+      let receipt_to =
+        match receipt.Transaction.to_ with
+        | Some s -> String.lowercase_ascii s
+        | None -> Test.fail "Expected receipt.to to be Some on CRAC fake tx"
+      in
+      Check.(
+        (to_ = receipt_to)
+          string
+          ~error_msg:
+            "Expected root.to to match receipt.to (effect.source) %R, got %L") ;
+      (* Captured tree must have at least one inner call: this fails on
+         master (placeholder is [calls: []]) and passes after the fix. *)
+      let calls = JSON.(t |-> "calls" |> as_list) in
+      Check.(
+        (List.length calls >= 1)
+          int
+          ~error_msg:
+            "Expected synthetic root.calls.length >= 1 (captured REVM tree \
+             must be nested under the synthetic root), got %L") ;
+      let inner = List.hd calls in
+      let inner_to =
+        String.lowercase_ascii JSON.(inner |-> "to" |> as_string)
+      in
+      Check.(
+        (inner_to = String.lowercase_ascii leaf_addr)
+          string
+          ~error_msg:"Expected inner.to = EVM leaf address %R, got %L") ;
+      let inner_input = JSON.(inner |-> "input" |> as_string) in
+      Check.(
+        (String.length inner_input >= 10)
+          int
+          ~error_msg:
+            "Expected inner.input to carry at least the run() selector (10 hex \
+             chars including 0x), got length %L") ;
+      let inner_gas_used =
+        int_of_hex_quantity JSON.(inner |-> "gasUsed" |> as_string)
+      in
+      Check.(
+        (inner_gas_used > 0) int ~error_msg:"Expected inner.gasUsed > 0, got %L") ;
+      let root_gas_used =
+        int_of_hex_quantity JSON.(t |-> "gasUsed" |> as_string)
+      in
+      let sum_inner_gas =
+        List.fold_left
+          (fun acc c ->
+            acc + int_of_hex_quantity JSON.(c |-> "gasUsed" |> as_string))
+          0
+          calls
+      in
+      Check.(
+        (sum_inner_gas <= root_gas_used)
+          int
+          ~error_msg:
+            "Expected sum(inner.gasUsed) <= root.gasUsed (gas accounting must \
+             stay consistent), got %L > %R") ;
+      Check.(
+        (Int64.of_int root_gas_used = receipt.gasUsed)
+          int64
+          ~error_msg:
+            "Expected root.gasUsed = receipt.gasUsed (synthetic top-level must \
+             match the receipt), got %L vs %R") ;
+      unit
+
+(** [test_crac_trace_call_tracer_delegatecall] — leaf chain that uses
+ *  DELEGATECALL.  The leaf is a [DelegateRunner] whose [run()] performs
+ *  a single DELEGATECALL into a [DelegateLib].  After the fix the
+ *  captured REVM tree (nested under the synthetic root) must contain a
+ *  frame with [type == "DELEGATECALL"], whose [from] is the runner
+ *  (caller of delegatecall) and [to] is the lib (code holder). *)
+let test_crac_trace_call_tracer_delegatecall () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: DELEGATECALL inner frame"
+    ~tags:crac_call_tracer_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-CT-DELEGATE" in
+  Log.debug ~prefix "Deploy DelegateLib + DelegateRunner" ;
+  let* delegate_lib =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_call_tracer_delegate_lib
+      ()
+  in
+  let* delegate_runner =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_call_tracer_delegate_runner
+      ()
+  in
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:delegate_runner
+      ~abi_signature:"initialize(address)"
+      ~arguments:[delegate_lib]
+      ()
+  in
+  Log.debug ~prefix "Wire CRAC pipeline with DelegateRunner as leaf" ;
+  let evm_runner = `Evm_runner delegate_runner in
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
+  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into DelegateRunner)" ;
+  let* () = TezRunner.call_run tez_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  match trace_result with
+  | Error err ->
+      Test.fail
+        "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+        err.Rpc.message
+  | Ok t ->
+      let calls = JSON.(t |-> "calls" |> as_list) in
+      Check.(
+        (List.length calls >= 1)
+          int
+          ~error_msg:
+            "Expected synthetic root.calls.length >= 1 once the captured tree \
+             is nested, got %L") ;
+      Check.(
+        (call_tree_contains_type ~type_:"DELEGATECALL" t = true)
+          bool
+          ~error_msg:
+            "Expected the captured call tree to contain a DELEGATECALL frame \
+             (the leaf chain delegates into DelegateLib), got %L") ;
+      (* Locate the DELEGATECALL frame and check from/to. *)
+      let rec find_frame ~type_ json =
+        let here = JSON.(json |-> "type" |> as_string_opt) in
+        if here = Some type_ then Some json
+        else
+          let cs = JSON.(json |-> "calls") in
+          if JSON.is_null cs then None
+          else
+            List.fold_left
+              (fun acc c ->
+                match acc with Some _ -> acc | None -> find_frame ~type_ c)
+              None
+              (JSON.as_list cs)
+      in
+      let dc =
+        match find_frame ~type_:"DELEGATECALL" t with
+        | Some f -> f
+        | None ->
+            Test.fail
+              "DELEGATECALL frame not found in trace tree (post-impl assertion)"
+      in
+      let dc_from = String.lowercase_ascii JSON.(dc |-> "from" |> as_string) in
+      let dc_to = String.lowercase_ascii JSON.(dc |-> "to" |> as_string) in
+      Check.(
+        (dc_from = String.lowercase_ascii delegate_runner)
+          string
+          ~error_msg:
+            "Expected DELEGATECALL.from = caller (DelegateRunner) %R, got %L") ;
+      Check.(
+        (dc_to = String.lowercase_ascii delegate_lib)
+          string
+          ~error_msg:
+            "Expected DELEGATECALL.to = code holder (DelegateLib) %R, got %L") ;
+      unit
+
+(** [test_crac_trace_call_tracer_staticcall] — leaf chain that uses
+ *  STATICCALL.  The leaf is a [StaticRunner] whose [run()] performs a
+ *  single STATICCALL into a [StaticView].  After the fix the captured
+ *  tree must contain a frame with [type == "STATICCALL"]; structLogger
+ *  must observe no SSTORE during the STATICCALL sub-frame (sanity
+ *  cross-check that REVM truly enforced the static read-only mode). *)
+let test_crac_trace_call_tracer_staticcall () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: STATICCALL inner frame"
+    ~tags:crac_call_tracer_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-CT-STATIC" in
+  Log.debug ~prefix "Deploy StaticView + StaticRunner" ;
+  let* static_view =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_call_tracer_static_view
+      ()
+  in
+  let* static_runner =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~contract:Solidity_contracts.crac_call_tracer_static_runner
+      ()
+  in
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(evm_nonce ())
+      ~value:Wei.zero
+      ~address:static_runner
+      ~abi_signature:"initialize(address)"
+      ~arguments:[static_view]
+      ()
+  in
+  Log.debug ~prefix "Wire CRAC pipeline with StaticRunner as leaf" ;
+  let evm_runner = `Evm_runner static_runner in
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
+  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into StaticRunner)" ;
+  let* () = TezRunner.call_run tez_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  let () =
+    match trace_result with
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+          err.Rpc.message
+    | Ok t ->
+        let calls = JSON.(t |-> "calls" |> as_list) in
+        Check.(
+          (List.length calls >= 1)
+            int
+            ~error_msg:
+              "Expected synthetic root.calls.length >= 1 once the captured \
+               tree is nested, got %L") ;
+        Check.(
+          (call_tree_contains_type ~type_:"STATICCALL" t = true)
+            bool
+            ~error_msg:
+              "Expected the captured call tree to contain a STATICCALL frame \
+               (the leaf chain reads via staticcall), got %L")
+  in
+  (* Sanity cross-check via structLogger: no SSTORE opcode should have
+     been recorded during the leaf execution (STATICCALL forbids state
+     changes, and the runner does not SSTORE outside it either). *)
+  let* struct_trace =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"structLogger"
+      sequencer
+  in
+  (match struct_trace with
+  | Error err ->
+      Test.fail
+        "debug_traceTransaction (structLogger) failed on CRAC fake tx: %s"
+        err.Rpc.message
+  | Ok t ->
+      let logs = JSON.(t |-> "structLogs" |> as_list) in
+      let has_sstore =
+        List.exists
+          (fun l -> JSON.(l |-> "op" |> as_string_opt) = Some "SSTORE")
+          logs
+      in
+      Check.(
+        (has_sstore = false)
+          bool
+          ~error_msg:
+            "Expected no SSTORE opcode in structLogs for the STATICCALL leaf \
+             chain (sanity), got %L")) ;
+  unit
+
+(** [test_crac_trace_call_tracer_with_logs] — same scenario as
+ *  [test_crac_trace_call_tracer_inner_call] run twice with
+ *  [tracerConfig.withLog: true] and then [false].  After the fix:
+ *
+ *  - With true: every inner frame carries a [logs] field (possibly
+ *    empty) reflecting the events emitted in that frame.
+ *  - With false: inner frames carry no [logs] field at all (i.e. the
+ *    JSON path resolves to null). *)
+let test_crac_trace_call_tracer_with_logs () =
+  register_crac_runner_test
+    ~title:"CRAC callTracer: per-frame logs honor withLog config"
+    ~tags:crac_call_tracer_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-CT-LOGS" in
+  Log.debug ~prefix "Setup CRAC pipeline" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  let* () = TezRunner.call_run tez_runner in
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  let trace_with ~with_log =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      ~tracer_config:[("withLog", `Bool with_log)]
+      sequencer
+  in
+  Log.debug ~prefix "Trace with withLog: true" ;
+  let* trace_true = trace_with ~with_log:true in
+  let trace_true =
+    match trace_true with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer, withLog=true) failed: %s"
+          err.Rpc.message
+  in
+  Log.debug ~prefix "Trace with withLog: false" ;
+  let* trace_false = trace_with ~with_log:false in
+  let trace_false =
+    match trace_false with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer, withLog=false) failed: %s"
+          err.Rpc.message
+  in
+  let calls_true = JSON.(trace_true |-> "calls" |> as_list) in
+  let calls_false = JSON.(trace_false |-> "calls" |> as_list) in
+  Check.(
+    (List.length calls_true >= 1)
+      int
+      ~error_msg:
+        "Expected captured tree to expose >=1 inner frame so the withLog \
+         per-frame test is meaningful, got %L") ;
+  Check.(
+    (List.length calls_false >= 1)
+      int
+      ~error_msg:
+        "Expected captured tree to expose >=1 inner frame so the withLog \
+         per-frame test is meaningful (false branch), got %L") ;
+  let inner_true = List.hd calls_true in
+  let inner_false = List.hd calls_false in
+  Check.(
+    (JSON.is_null JSON.(inner_true |-> "logs") = false)
+      bool
+      ~error_msg:
+        "Expected inner frame to carry a `logs` field when withLog=true, got \
+         null (%L)") ;
+  Check.(
+    (JSON.is_null JSON.(inner_false |-> "logs") = true)
+      bool
+      ~error_msg:
+        "Expected inner frame to carry NO `logs` field when withLog=false, got \
+         non-null (%L)") ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -14544,6 +15009,10 @@ let () =
   test_crac_debug_trace_block () ;
   test_crac_debug_trace_normal_tx_in_crac_block () ;
   test_crac_trace_foundation_inspector_observes_evm () ;
+  test_crac_trace_call_tracer_inner_call () ;
+  test_crac_trace_call_tracer_delegatecall () ;
+  test_crac_trace_call_tracer_staticcall () ;
+  test_crac_trace_call_tracer_with_logs () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
