@@ -715,6 +715,21 @@ impl BlockInProgress {
         let logs_bloom = TransactionReceipt::logs_to_bloom(&logs);
         self.logs_bloom.accrue_bloom(&logs_bloom);
 
+        // CRAC-level success: a CRAC succeeds iff every observed leaf
+        // returned `ExecutionResult::Success`.  Used by the
+        // callTracer synthesis (root frame `error`) and the
+        // structLogger top-level write (`failed`) so the two
+        // synthetic indicators agree with the receipt status.
+        // Failed cross-runtime executions are not registered today
+        // (`apply::apply_transaction` returns `ExecutionResult::Invalid`
+        // in regime 1 before reaching this synthesis), so this
+        // expression evaluates to `true` for every committed CRAC; the
+        // conditional is correctness-preserving and future-proofs the
+        // synthesis against extending registration to failed CRACs or
+        // runtime semantics that allow leaf failure with Michelson
+        // recovery.
+        let crac_is_success = effect.leaf_outcomes.iter().all(|o| o.is_success);
+
         // If a tracer is active and targets this CRAC fake tx hash
         // (or traces all txs in the block), write a synthetic top-level
         // CALL frame to durable storage so the EVM node's call-tree
@@ -833,12 +848,9 @@ impl BlockInProgress {
                         "store trace gas",
                         store_trace_gas(host, gas_used_u64, &trace_hash)
                     );
-                    // CRAC txs that reach this point are always
-                    // successful (failures are not registered).
-                    // Note: the parameter is `is_success`, not `failed`.
                     log_store_err!(
                         "store trace failed",
-                        store_trace_failed(host, true, &trace_hash)
+                        store_trace_failed(host, crac_is_success, &trace_hash)
                     );
                     log_store_err!(
                         "store return value",
