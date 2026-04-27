@@ -74,8 +74,6 @@ module Kind = struct
 
   type reveal = Reveal_kind
 
-  type update_authenticator = Update_authenticator_kind
-
   type transaction = Transaction_kind
 
   type origination = Origination_kind
@@ -125,7 +123,6 @@ module Kind = struct
 
   type 'a manager =
     | Reveal_manager_kind : reveal manager
-    | Update_authenticator_manager_kind : update_authenticator manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
     | Delegation_manager_kind : delegation manager
@@ -414,9 +411,6 @@ and _ contents =
 
 and _ manager_operation =
   | Reveal : reveal -> Kind.reveal manager_operation
-  | Update_authenticator :
-      Authenticator_repr.t
-      -> Kind.update_authenticator manager_operation
   | Transaction : {
       amount : Tez_repr.t;
       parameters : Script_repr.lazy_expr;
@@ -526,7 +520,6 @@ and _ manager_operation =
 let manager_kind : type kind. kind manager_operation -> kind Kind.manager =
   function
   | Reveal _ -> Kind.Reveal_manager_kind
-  | Update_authenticator _ -> Kind.Update_authenticator_manager_kind
   | Transaction _ -> Kind.Transaction_manager_kind
   | Origination _ -> Kind.Origination_manager_kind
   | Delegation _ -> Kind.Delegation_manager_kind
@@ -746,20 +739,6 @@ module Encoding = struct
             | Reveal (Old_reveal _) -> assert false
             | Reveal (Tzx_reveal {auth; vanity}) -> (auth, vanity));
           inj = (fun (auth, vanity) -> Reveal (Tzx_reveal {auth; vanity}));
-        }
-
-    let update_authenticator_case =
-      MCase
-        {
-          tag = 49;
-          name = "update_authenticator";
-          encoding = obj1 (req "authenticator" Authenticator_repr.encoding);
-          select =
-            (function
-            | Manager (Update_authenticator _ as op) -> Some op
-            | _ -> None);
-          proj = (function Update_authenticator auth -> auth);
-          inj = (fun auth -> Update_authenticator auth);
         }
 
     let transaction_case =
@@ -1685,9 +1664,6 @@ module Encoding = struct
 
   let tzx_reveal_case = make_manager_case 116 Manager_operations.tzx_reveal_case
 
-  let update_authenticator_case =
-    make_manager_case 117 Manager_operations.update_authenticator_case
-
   let transfer_ticket_case =
     make_manager_case
       transfer_ticket_tag
@@ -1769,7 +1745,6 @@ module Encoding = struct
       PCase ballot_case;
       PCase old_reveal_case;
       PCase tzx_reveal_case;
-      PCase update_authenticator_case;
       PCase transaction_case;
       PCase origination_case;
       PCase delegation_case;
@@ -2316,8 +2291,6 @@ let equal_manager_operation_kind : type a b.
   match (op1, op2) with
   | Reveal _, Reveal _ -> Some Eq
   | Reveal _, _ -> None
-  | Update_authenticator _, Update_authenticator _ -> Some Eq
-  | Update_authenticator _, _ -> None
   | Transaction _, Transaction _ -> Some Eq
   | Transaction _, _ -> None
   | Origination _, Origination _ -> Some Eq

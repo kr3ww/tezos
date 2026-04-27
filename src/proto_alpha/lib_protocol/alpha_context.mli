@@ -5010,8 +5010,6 @@ module Kind : sig
 
   type reveal = Reveal_kind
 
-  type update_authenticator = Update_authenticator_kind
-
   type transaction = Transaction_kind
 
   type origination = Origination_kind
@@ -5061,7 +5059,6 @@ module Kind : sig
 
   type 'a manager =
     | Reveal_manager_kind : reveal manager
-    | Update_authenticator_manager_kind : update_authenticator manager
     | Transaction_manager_kind : transaction manager
     | Origination_manager_kind : origination manager
     | Delegation_manager_kind : delegation manager
@@ -5228,9 +5225,6 @@ and _ contents =
 
 and _ manager_operation =
   | Reveal : reveal -> Kind.reveal manager_operation
-  | Update_authenticator :
-      Authenticator_repr.t
-      -> Kind.update_authenticator manager_operation
   | Transaction : {
       amount : Tez.t;
       parameters : Script.lazy_expr;
@@ -5488,8 +5482,6 @@ module Operation : sig
 
     val tzx_reveal_case : Kind.reveal Kind.manager case
 
-    val update_authenticator_case : Kind.update_authenticator Kind.manager case
-
     val transaction_case : Kind.transaction Kind.manager case
 
     val origination_case : Kind.origination Kind.manager case
@@ -5554,8 +5546,6 @@ module Operation : sig
       val old_reveal_case : Kind.reveal case
 
       val tzx_reveal_case : Kind.reveal case
-
-      val update_authenticator_case : Kind.update_authenticator case
 
       val transaction_case : Kind.transaction case
 

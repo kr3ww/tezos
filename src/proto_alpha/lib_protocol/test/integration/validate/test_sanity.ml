@@ -42,8 +42,7 @@ let ensure_kind infos kind =
   match contents with
   | Single (Manager_operation {operation; _}) -> (
       match (operation, kind) with
-      | Reveal (Tzx_reveal _), _ | Update_authenticator _, _ ->
-          assert false (*TODO*)
+      | Reveal (Tzx_reveal _), _ -> assert false (*TODO*)
       | Transaction _, K_Transaction
       | Reveal _, K_Reveal
       | Origination _, K_Origination

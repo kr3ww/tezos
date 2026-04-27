@@ -151,10 +151,6 @@ and _ successful_manager_operation_result =
       consumed_gas : Gas.Arith.fp;
     }
       -> Kind.reveal successful_manager_operation_result
-  | Update_authenticator_result : {
-      consumed_gas : Gas.Arith.fp;
-    }
-      -> Kind.update_authenticator successful_manager_operation_result
   | Transaction_result :
       successful_transaction_result
       -> Kind.transaction successful_manager_operation_result

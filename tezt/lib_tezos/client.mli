@@ -931,27 +931,6 @@ val spawn_transfer :
   t ->
   Process.t
 
-(** Run [octez-client set multiple keys for source to key_name:key ...].
-
-    Each element of [named_keys] is [(key_name, key)] where [key] is an alias or
-    other [source_param] accepted by the client (e.g. ["alias:bootstrap3"]). *)
-val set_multiple_keys_for :
-  ?wait:string ->
-  ?fee:Tez.t ->
-  t ->
-  source:string ->
-  named_keys:(string * string) list ->
-  unit Lwt.t
-
-(** Same as [set_multiple_keys_for], but do not wait for the process to exit. *)
-val spawn_set_multiple_keys_for :
-  ?wait:string ->
-  ?fee:Tez.t ->
-  t ->
-  source:string ->
-  named_keys:(string * string) list ->
-  Process.t
-
 (** Run [octez-client call <destination> from <source>]. *)
 val call :
   ?hooks:Process.hooks ->

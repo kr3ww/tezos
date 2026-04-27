@@ -116,7 +116,6 @@ let register_old_protocol_migration_tests () =
 let register_protocol_tests_that_use_supports_correctly () =
   let protocols = Protocol.all in
   Adaptive_issuance.register ~protocols ;
-  Authenticator.register ~protocols ;
   Authenticator_validator.register ~protocols ;
   Agnostic_baker_test.register ~protocols ;
   Bad_annot.register ~protocols ;

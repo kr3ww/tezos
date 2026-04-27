@@ -227,14 +227,6 @@ let pp_manager_operation_content (type kind) source ppf
         auth
         Format.pp_print_bytes
         vanity
-  | Update_authenticator auth ->
-      Format.fprintf
-        ppf
-        "Update authenticator:@,Contract: %a@,Authenticator: %a"
-        Contract.pp
-        source
-        Authenticator.pp
-        auth
   | Delegation delegate_opt -> (
       Format.fprintf ppf "Delegation:@,Contract: %a@,To: " Contract.pp source ;
       match delegate_opt with
@@ -884,7 +876,6 @@ let pp_manager_operation_contents_result ppf op_result =
     match result with
     | Old_reveal_result _ -> "revelation"
     | Tzx_reveal_result _ -> "tzx revelation"
-    | Update_authenticator_result _ -> "update authenticator"
     | Transaction_result _ -> "transaction"
     | Origination_result _ -> "origination"
     | Delegation_result _ -> "delegation"
@@ -917,8 +908,6 @@ let pp_manager_operation_contents_result ppf op_result =
     match result with
     | Old_reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
     | Tzx_reveal_result {consumed_gas} -> pp_consumed_gas ppf consumed_gas
-    | Update_authenticator_result {consumed_gas} ->
-        pp_consumed_gas ppf consumed_gas
     | Delegation_result {consumed_gas; balance_updates} ->
         pp_consumed_gas ppf consumed_gas ;
         pp_balance_updates ppf balance_updates

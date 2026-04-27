@@ -45,10 +45,6 @@ type _ successful_manager_operation_result =
       consumed_gas : Gas.Arith.fp;
     }
       -> Kind.reveal successful_manager_operation_result
-  | Update_authenticator_result : {
-      consumed_gas : Gas.Arith.fp;
-    }
-      -> Kind.update_authenticator successful_manager_operation_result
   | Transaction_result :
       successful_transaction_result
       -> Kind.transaction successful_manager_operation_result
@@ -297,21 +293,6 @@ module Manager_result = struct
         | Old_reveal_result _ -> assert false
         | Tzx_reveal_result {consumed_gas} -> consumed_gas)
       ~inj:(fun consumed_gas -> Tzx_reveal_result {consumed_gas})
-
-  let update_authenticator_case =
-    make
-      ~op_case:Operation.Encoding.Manager_operations.update_authenticator_case
-      ~encoding:
-        Data_encoding.(
-          obj1 (dft "consumed_milligas" Gas.Arith.n_fp_encoding Gas.Arith.zero))
-      ~select:(function
-        | Successful_manager_result (Update_authenticator_result _ as op) ->
-            Some op
-        | _ -> None)
-      ~kind:Kind.Update_authenticator_manager_kind
-      ~proj:(function
-        | Update_authenticator_result {consumed_gas} -> consumed_gas)
-      ~inj:(fun consumed_gas -> Update_authenticator_result {consumed_gas})
 
   let transaction_contract_variant_cases =
     let case = function
@@ -1014,10 +995,6 @@ let equal_manager_kind : type a b.
   match (ka, kb) with
   | Kind.Reveal_manager_kind, Kind.Reveal_manager_kind -> Some Eq
   | Kind.Reveal_manager_kind, _ -> None
-  | ( Kind.Update_authenticator_manager_kind,
-      Kind.Update_authenticator_manager_kind ) ->
-      Some Eq
-  | Kind.Update_authenticator_manager_kind, _ -> None
   | Kind.Transaction_manager_kind, Kind.Transaction_manager_kind -> Some Eq
   | Kind.Transaction_manager_kind, _ -> None
   | Kind.Origination_manager_kind, Kind.Origination_manager_kind -> Some Eq
@@ -1565,17 +1542,6 @@ module Encoding = struct
           Some (op, res)
       | _ -> None)
 
-  let update_authenticator_case =
-    make_manager_case
-      Operation.Encoding.update_authenticator_case
-      Manager_result.update_authenticator_case
-      (function
-      | Contents_and_result
-          ( (Manager_operation {operation = Update_authenticator _; _} as op),
-            res ) ->
-          Some (op, res)
-      | _ -> None)
-
   let transaction_case =
     make_manager_case
       Operation.Encoding.transaction_case
@@ -1819,7 +1785,6 @@ let common_cases =
     drain_delegate_case;
     old_reveal_case;
     tzx_reveal_case;
-    update_authenticator_case;
     transaction_case;
     origination_case;
     delegation_case;
@@ -2076,32 +2041,6 @@ let kind_equal : type kind kind2.
     ->
       Some Eq
   | Manager_operation {operation = Reveal (Tzx_reveal _); _}, _ -> None
-  | ( Manager_operation {operation = Update_authenticator _; _},
-      Manager_operation_result
-        {operation_result = Applied (Update_authenticator_result _); _} ) ->
-      Some Eq
-  | ( Manager_operation {operation = Update_authenticator _; _},
-      Manager_operation_result
-        {operation_result = Backtracked (Update_authenticator_result _, _); _} )
-    ->
-      Some Eq
-  | ( Manager_operation {operation = Update_authenticator _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Failed (Alpha_context.Kind.Update_authenticator_manager_kind, _);
-          _;
-        } ) ->
-      Some Eq
-  | ( Manager_operation {operation = Update_authenticator _; _},
-      Manager_operation_result
-        {
-          operation_result =
-            Skipped Alpha_context.Kind.Update_authenticator_manager_kind;
-          _;
-        } ) ->
-      Some Eq
-  | Manager_operation {operation = Update_authenticator _; _}, _ -> None
   | ( Manager_operation {operation = Transaction _; _},
       Manager_operation_result
         {operation_result = Applied (Transaction_result _); _} ) ->

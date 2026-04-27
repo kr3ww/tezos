@@ -239,42 +239,6 @@ let check_key_name_format (_key_name : string) =
   characters, is not too long, etc.*)
   Result.return_unit
 
-let validate_update_authenticator _ctxt auth =
-  let open Lwt_result_syntax in
-  match auth with
-  | Single_pk _ -> return_unit
-  | Multiple_pks keys ->
-      let*? () =
-        List.iter_e
-          (fun (key_name, (_pk : public_key)) -> check_key_name_format key_name)
-          keys
-      in
-      return_unit
-
-let apply_update_authenticator ~ctxt ~ctxt_before_op address auth =
-  let open Lwt_result_syntax in
-  let*! ctxt = Internal_for_authenticator.remove_key ctxt address in
-  let*! ctxt = Internal_for_authenticator.add_authenticator ctxt address auth in
-  (* Keep the validator KT1's Michelson storage in sync with the new
-     authenticator state — the per-op signature hook reads the
-     validator's storage as the source of truth. Goes away when
-     Update_authenticator and Authenticator_repr.t are dropped. *)
-  let* ctxt =
-    match auth with
-    | Single_pk pk ->
-        Internal_for_validator_contract.update_keys
-          ctxt
-          address
-          ~keys:[("default", pk)]
-    | Multiple_pks keys ->
-        Internal_for_validator_contract.update_keys ctxt address ~keys
-  in
-  return
-    ( ctxt,
-      Apply_results.Update_authenticator_result
-        {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
-      [] )
-
 (* type input = {chain_id : Chain_id.t; signature : signature} *)
 
 (* let gas_cost auth op = *)

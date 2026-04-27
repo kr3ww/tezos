@@ -1010,12 +1010,6 @@ let apply_manager_operation : type kind.
           : (_ * kind Apply_results.successful_manager_operation_result * _)
             tzresult
             Lwt.t)
-    | Update_authenticator auth ->
-        Authenticator.apply_update_authenticator
-          ~ctxt
-          ~ctxt_before_op
-          (Implicit_hash.of_pkh source)
-          auth
     | Transaction {amount; parameters; destination = Implicit pkh; entrypoint}
       ->
         let*? parameters, ctxt =
@@ -1793,8 +1787,7 @@ let burn_manager_storage_fees : type kind.
             ~payer
         in
         (ctxt, storage_limit, Origination_result origination_result)
-    | Old_reveal_result _ | Tzx_reveal_result _ | Update_authenticator_result _
-    | Delegation_result _ ->
+    | Old_reveal_result _ | Tzx_reveal_result _ | Delegation_result _ ->
         return (ctxt, storage_limit, smopr)
     | Register_global_constant_result payload ->
         let consumed = payload.size_of_constant in
