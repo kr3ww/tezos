@@ -6397,6 +6397,242 @@ let test_crac_trace_e2e_mixed_block () =
       prefix ;
   unit
 
+(** [test_crac_trace_e2e_5_crossing_chain] — sixth scenario of the
+ *  consolidated regression matrix.  Trace-side analogue of
+ *  [test_crac_evm_5_crossing_chain] (cross_runtime.ml:2117): an
+ *  EVM-originated 5-crossing chain
+ *
+ *    EVM[evm_a] ~CRAC~> TEZ[tez_b] ~CRAC~> EVM[evm_c] ~CRAC~> TEZ[tez_d]
+ *      ~CRAC~> EVM[evm_e] ~CRAC~> TEZ[tez_leaf]
+ *
+ *  threads three EVM execution segments (evm_a, evm_c, evm_e), each
+ *  doing a pre+post counter bump on slot 0x00 around its gateway call.
+ *  Per RFC principle 6 the entire episode shares one trace anchor: the
+ *  block contains exactly one (real) EVM tx and none of the inner
+ *  TEZ→EVM hops are promoted to their own synthesized fake CRAC tx —
+ *  the spec's "CRAC-ID consistent" property.
+ *
+ *  Hard assertions:
+ *    1. The EVM block contains exactly one tx — the real EVM origin tx.
+ *       No synthesized fake CRAC tx is added for the inner [TEZ → EVM]
+ *       hops; all 5 crossings share the origin's anchor.
+ *    2. [callTracer]: root [type] = "CALL", root [from] = sender EOA
+ *       (real EVM tx, not synthetic), root [to] = [evm_a].
+ *    3. [structLogger]: the origin segment's full pre+post SSTORE pair
+ *       ([slot 0x00, value 0x01] then [slot 0x00, value 0x02]) is
+ *       present.  The post-CRAC bump can only be emitted if the
+ *       gateway call returned, which requires the rest of the chain
+ *       (evm_c, evm_e, tez_leaf) to have completed under the same
+ *       anchor — strongest "execution did return and continue"
+ *       marker.
+ *
+ *  Best-effort signals (logged, not hard-asserted) for the
+ *  multi-segment trace-merge (same TODO L2-XXXX gap as
+ *  [test_crac_trace_e2e_nested_2_leaf] and
+ *  [test_crac_trace_e2e_reentrant]):
+ *    - The captured callTracer tree contains CALL frames targeting
+ *      [evm_c] and [evm_e] — the spec's "every crossing's EVM execution
+ *      appears as nested frames".
+ *    - The structLogs contain MULTIPLE SSTORE [slot 0x00, value 0x01]
+ *      occurrences (one per merged EVM segment, ideally 3).  Counter
+ *      values in storage prove all 3 EVM segments did execute; the
+ *      merge gap is in trace surfacing only. *)
+let test_crac_trace_e2e_5_crossing_chain () =
+  register_crac_runner_test
+    ~title:
+      "CRAC trace e2e: 5-crossing chain — EVM->TEZ->EVM->TEZ->EVM->TEZ \
+       EVM-originated"
+    ~tags:crac_trace_e2e_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-E2E-5CROSS" in
+  Log.debug ~prefix "Build 5-crossing CRAC chain (inside-out)" ;
+  let* tez_leaf = TezMultiRunCaller.originate () in
+  let* evm_e = EvmCrossRuntimeRunnerTez.deploy_and_init tez_leaf in
+  let (`Evm_runner evm_e_addr) = evm_e in
+  let* tez_d = TezCrossRuntimeRunnerEvm.originate evm_e in
+  let* evm_c = EvmCrossRuntimeRunnerTez.deploy_and_init tez_d in
+  let (`Evm_runner evm_c_addr) = evm_c in
+  let* tez_b = TezCrossRuntimeRunnerEvm.originate evm_c in
+  let* evm_a = EvmCrossRuntimeRunnerTez.deploy_and_init tez_b in
+  let (`Evm_runner evm_a_addr) = evm_a in
+  Log.debug ~prefix "Call evm_a (triggers full 5-crossing CRAC chain)" ;
+  let* _gas = EvmRunner.call_run evm_a in
+  Log.debug ~prefix "Verify counters on every chain segment" ;
+  let* () = TezMultiRunCaller.check_storage ~expected_counter:1 tez_leaf in
+  let* () = EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:2 evm_a in
+  let* () = TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:2 tez_b in
+  let* () = EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:2 evm_c in
+  let* () = TezCrossRuntimeRunnerEvm.check_storage ~expected_counter:2 tez_d in
+  let* () = EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:2 evm_e in
+  Log.debug ~prefix "Fetch latest EVM block" ;
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let tx_hashes =
+    match block.transactions with
+    | Block.Hash hs -> hs
+    | _ -> Test.fail "Expected tx hashes in EVM block"
+  in
+  Check.(
+    (List.length tx_hashes = 1)
+      int
+      ~error_msg:
+        "Expected exactly one tx in the EVM block — the real EVM origin tx; \
+         the four inner [TEZ → EVM] / [EVM → TEZ] hops must share the origin's \
+         anchor per RFC principle 6 (no separate synthesized fake CRAC tx for \
+         any inner hop), got %L") ;
+  let origin_tx_hash = List.hd tx_hashes in
+  Log.info "%s: EVM origin tx hash: %s" prefix origin_tx_hash ;
+  Log.debug ~prefix "debug_traceTransaction with callTracer" ;
+  let* trace_ct =
+    Rpc.trace_transaction
+      ~transaction_hash:origin_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  let trace_ct =
+    match trace_ct with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on EVM origin tx: %s"
+          err.Rpc.message
+  in
+  let root_type = JSON.(trace_ct |-> "type" |> as_string) in
+  Check.(
+    (root_type = "CALL")
+      string
+      ~error_msg:
+        "Expected callTracer root.type = CALL on the 5-crossing EVM origin tx, \
+         got %L") ;
+  let root_from =
+    String.lowercase_ascii JSON.(trace_ct |-> "from" |> as_string)
+  in
+  Check.(
+    (root_from = String.lowercase_ascii sender.address)
+      string
+      ~error_msg:
+        "Expected callTracer root.from = sender EOA %R, got %L (EVM-originated \
+         tx, not a synthesized fake CRAC tx so root.from must be the user's \
+         externally-owned account)") ;
+  let root_to = String.lowercase_ascii JSON.(trace_ct |-> "to" |> as_string) in
+  Check.(
+    (root_to = String.lowercase_ascii evm_a_addr)
+      string
+      ~error_msg:"Expected callTracer root.to = evm_a %R, got %L") ;
+  let rec collect_to acc node =
+    let acc =
+      match JSON.(node |-> "to" |> as_string_opt) with
+      | Some s -> String.lowercase_ascii s :: acc
+      | None -> acc
+    in
+    let children = JSON.(node |-> "calls" |> as_list_opt) in
+    match children with
+    | None -> acc
+    | Some cs -> List.fold_left collect_to acc cs
+  in
+  let all_to = collect_to [] trace_ct in
+  let evm_c_lc = String.lowercase_ascii evm_c_addr in
+  let evm_e_lc = String.lowercase_ascii evm_e_addr in
+  let report_segment ~name addr_lc =
+    if List.mem addr_lc all_to then
+      Log.info
+        "%s: callTracer tree contains downstream EVM segment %s = %s — \
+         multi-segment frame merge intact"
+        prefix
+        name
+        addr_lc
+    else
+      Log.warn
+        "%s: TODO L2-XXXX — downstream EVM segment %s = %s NOT visible in \
+         callTracer tree of the 5-crossing origin tx; multi-segment frame \
+         merge gap (same as test_crac_trace_e2e_nested_2_leaf and \
+         test_crac_trace_e2e_reentrant).  Counter is bumped in storage so the \
+         kernel did execute the segment."
+        prefix
+        name
+        addr_lc
+  in
+  report_segment ~name:"evm_c" evm_c_lc ;
+  report_segment ~name:"evm_e" evm_e_lc ;
+  Log.debug ~prefix "debug_traceTransaction with structLogger" ;
+  let* trace_sl = trace_crac_struct_logger sequencer origin_tx_hash in
+  let logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
+  Check.(
+    (List.length logs > 0)
+      int
+      ~error_msg:
+        "Expected structLogs to be non-empty for the 5-crossing EVM origin tx, \
+         got %L") ;
+  let normalize_hex s =
+    let s = String.lowercase_ascii s in
+    let stripped =
+      if String.length s >= 2 && String.sub s 0 2 = "0x" then
+        String.sub s 2 (String.length s - 2)
+      else s
+    in
+    let rec strip_zero s =
+      if String.length s > 1 && s.[0] = '0' then
+        strip_zero (String.sub s 1 (String.length s - 1))
+      else s
+    in
+    let stripped = strip_zero stripped in
+    if stripped = "" then "0" else stripped
+  in
+  let count_sstore ~slot ~value =
+    List.fold_left
+      (fun acc l ->
+        match JSON.(l |-> "op" |> as_string_opt) with
+        | Some "SSTORE" ->
+            let stack = JSON.(l |-> "stack" |> as_list) in
+            let n = List.length stack in
+            if n < 2 then acc
+            else
+              let top = JSON.(List.nth stack (n - 1) |> as_string) in
+              let second = JSON.(List.nth stack (n - 2) |> as_string) in
+              if normalize_hex top = slot && normalize_hex second = value then
+                acc + 1
+              else acc
+        | _ -> acc)
+      0
+      logs
+  in
+  let pre_count = count_sstore ~slot:"0" ~value:"1" in
+  let post_count = count_sstore ~slot:"0" ~value:"2" in
+  Check.(
+    (pre_count >= 1)
+      int
+      ~error_msg:
+        "Expected at least one SSTORE slot 0x00, value 0x01 in structLogs \
+         (origin segment evm_a's pre-CRAC counter bump), got %L") ;
+  Check.(
+    (post_count >= 1)
+      int
+      ~error_msg:
+        "Expected at least one SSTORE slot 0x00, value 0x02 in structLogs \
+         (origin segment evm_a's post-CRAC counter bump — proves execution \
+         returned from the gateway and continued, which requires the rest of \
+         the 5-crossing chain to have completed under the same tx anchor), got \
+         %L") ;
+  if pre_count >= 3 && post_count >= 3 then
+    Log.info
+      "%s: structLogs contain %d pre-CRAC and %d post-CRAC SSTOREs — full \
+       multi-segment opcode merge across all 3 EVM segments (evm_a, evm_c, \
+       evm_e)"
+      prefix
+      pre_count
+      post_count
+  else
+    Log.warn
+      "%s: TODO L2-XXXX — structLogs contain only %d pre-CRAC and %d post-CRAC \
+       SSTOREs (slot 0x00 -> 0x01 / 0x00 -> 0x02); ideal merge would surface 3 \
+       of each (one per EVM segment evm_a, evm_c, evm_e).  Multi-segment \
+       opcode merge gap on the EVM-originated path; counter bumps in storage \
+       prove all 3 segments did execute."
+      prefix
+      pre_count
+      post_count ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -16798,6 +17034,7 @@ let () =
   test_crac_trace_e2e_reentrant () ;
   test_crac_trace_e2e_multiple_independent_cracs () ;
   test_crac_trace_e2e_mixed_block () ;
+  test_crac_trace_e2e_5_crossing_chain () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
