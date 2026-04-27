@@ -23,7 +23,7 @@ chmod -R u+w "$OUT_DIR/ocaml-api" "$OUT_DIR/src" 2> /dev/null || true
 # linking with src/lib_bls12_381/libblst.a which provides the same library.
 # This also regenerates ocaml-api/mir_gen.{ml,mli} via build.rs.
 cargo build --release --locked --lib --no-default-features \
-  --features allow_lazy_storage_transfer --target-dir="$CARGO_TARGET_DIR"
+  --features allow_lazy_storage_transfer,ocaml-bindings --target-dir="$CARGO_TARGET_DIR"
 
 # Copy the static library.
 cp -f "$CARGO_TARGET_DIR/release/libmir.a" "$OUT_DIR/libmir.a"

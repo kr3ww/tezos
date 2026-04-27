@@ -8,6 +8,7 @@ fn main() {
         .process()
         .unwrap();
 
+    #[cfg(feature = "ocaml-bindings")]
     ocaml_build::Sigs::new("ocaml-api/mir_gen.ml")
         .generate()
         .unwrap();

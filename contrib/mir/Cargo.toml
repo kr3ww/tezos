@@ -8,10 +8,10 @@ crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 lalrpop = "0.22.0"
-ocaml-build = { version = "1.*", features = ["dune"] }
+ocaml-build = { version = "1.*", features = ["dune"], optional = true }
 
 [dependencies]
-ocaml = { version = "1.2.1" }
+ocaml = { version = "1.2.1", optional = true }
 lalrpop-util = "0.22.0"
 checked = "0.5"
 thiserror = "1.0"
@@ -40,9 +40,10 @@ nom = { version = "7.1", default-features = false }
 regex = "1.11.3"
 
 [features]
-default = ["bls", "allow_lazy_storage_transfer"]
+default = ["bls", "allow_lazy_storage_transfer", "ocaml-bindings"]
 bls = ["dep:blst", "tezos_crypto_rs/bls"]
 allow_lazy_storage_transfer = []
+ocaml-bindings = ["dep:ocaml", "dep:ocaml-build"]
 
 [dev-dependencies]
 proptest = "1.3.1"
