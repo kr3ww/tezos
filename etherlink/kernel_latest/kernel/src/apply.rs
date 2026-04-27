@@ -312,6 +312,44 @@ fn journal_tracer_for_crac(
     }
 }
 
+/// Route an active tracer toward a Tezos-originated CRAC's EVM leaf.
+///
+/// A Tezos operation's EVM leaf is keyed by the deterministic CRAC fake
+/// tx hash (see [`crate::block_in_progress::compute_crac_fake_tx_hash`]),
+/// not by the outer operation hash, so the standard outer-tx-hash filter
+/// would discard a tracer targeting the CRAC fake tx. This helper applies
+/// the CRAC-fake-tx-hash filter and, on a match (or a block-level tracer
+/// with no specific target), installs a primitive-only [`JournalTracer`]
+/// on the journal so the cross-runtime EVM leaf attaches the matching
+/// REVM inspector at depth >= 1, nesting under the synthetic depth-0 root
+/// written by [`crate::block_in_progress::register_crac_evm_transaction`].
+///
+/// Shared by both Tezos-side CRAC entry points: the delayed-inbox path
+/// ([`apply_transaction`]'s `TezosDelayed` branch) and the
+/// Michelson-submitted manager-op path
+/// ([`crate::chains::apply_tezos_operation`]).
+pub fn route_crac_tracer_to_journal(
+    journal: &mut TezosXJournal,
+    unfiltered_tracer_input: Option<TracerInput>,
+    block_number: U256,
+    crac_id: &CracId,
+) {
+    if let Some(unfiltered_input) = unfiltered_tracer_input {
+        let crac_fake_tx_hash = crate::block_in_progress::compute_crac_fake_tx_hash(
+            block_number,
+            &crac_id.to_string(),
+        );
+        if let Some(crac_tracer) = get_tracer_configuration(
+            B256::from(crac_fake_tx_hash),
+            Some(unfiltered_input),
+        )
+        .map(|input| journal_tracer_for_crac(input, crac_fake_tx_hash))
+        {
+            journal.set_active_tracer(crac_tracer);
+        }
+    }
+}
+
 /// Extract cross-runtime side effects accumulated in the journal
 /// during a Michelson transaction that may have CRACed into EVM.
 ///
@@ -631,6 +669,7 @@ where
             TracerInput::CallTracer(CallTracerInput {
                 transaction_hash,
                 config,
+                depth_offset,
             }) => revm_etherlink::inspectors::TracerInput::CallTracer(
                 revm_etherlink::inspectors::call_tracer::CallTracerInput {
                     config: revm_etherlink::inspectors::call_tracer::CallTracerConfig {
@@ -638,11 +677,13 @@ where
                         with_logs: config.with_logs,
                     },
                     transaction_hash: transaction_hash.map(|hash| B256::from(hash.0)),
+                    depth_offset,
                 },
             ),
             TracerInput::StructLogger(StructLoggerInput {
                 transaction_hash,
                 config,
+                depth_offset,
             }) => revm_etherlink::inspectors::TracerInput::StructLogger(
                 revm_etherlink::inspectors::struct_logger::StructLoggerInput {
                     config:
@@ -653,6 +694,7 @@ where
                             disable_storage: config.disable_storage,
                         },
                     transaction_hash: transaction_hash.map(|hash| B256::from(hash.0)),
+                    depth_offset,
                 },
             ),
         }),
@@ -1383,21 +1425,12 @@ where
             // there is at least *some* tracer to potentially route — most
             // operations don't have a tracer attached, and the hash is
             // pure overhead for them.
-            if let Some(unfiltered_input) = unfiltered_tracer_input {
-                let crac_fake_tx_hash =
-                    crate::block_in_progress::compute_crac_fake_tx_hash(
-                        block_constants.number,
-                        &crac_id.to_string(),
-                    );
-                if let Some(crac_tracer) = get_tracer_configuration(
-                    B256::from(crac_fake_tx_hash),
-                    Some(unfiltered_input),
-                )
-                .map(|input| journal_tracer_for_crac(input, crac_fake_tx_hash))
-                {
-                    tezosx_journal.set_active_tracer(crac_tracer);
-                }
-            }
+            route_crac_tracer_to_journal(
+                &mut tezosx_journal,
+                unfiltered_tracer_input,
+                block_constants.number,
+                &crac_id,
+            );
             let validation_result = tezos_execution::validate_and_apply_operation(
                 host,
                 registry,

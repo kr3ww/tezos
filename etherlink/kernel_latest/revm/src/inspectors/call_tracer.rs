@@ -46,6 +46,11 @@ pub struct CallTracerConfig {
 pub struct CallTracerInput {
     pub config: CallTracerConfig,
     pub transaction_hash: Option<B256>,
+    /// Added to every emitted [`CallTrace::depth`] before flush. The CRAC
+    /// path sets this to 1 so the kernel's synthetic depth-0 root in
+    /// `register_crac_evm_transaction` stays the unique top-level frame.
+    /// Wire-format-decoded inputs default to 0.
+    pub depth_offset: u16,
 }
 
 impl Decodable for CallTracerInput {
@@ -64,6 +69,7 @@ impl Decodable for CallTracerInput {
                 only_top_call,
                 with_logs,
             },
+            depth_offset: 0,
         })
     }
 }
@@ -215,6 +221,12 @@ pub struct CallTracer {
     pub transaction_hash: Option<B256>,
     initial_gas: u64,
     spec_id: SpecId,
+    /// Constant added to the depth of every emitted [`CallTrace`] so the
+    /// EVM node's call-tree reconstructor nests them under an outer
+    /// kernel-written root. The HashMap key (used to match `call`/`create`
+    /// entries with their `*_end` partners) keeps using the unshifted REVM
+    /// depth — only the `depth` field stored in [`CallTrace`] is shifted.
+    depth_offset: u16,
 }
 
 impl CallTracer {
@@ -223,6 +235,7 @@ impl CallTracer {
         precompiles: EtherlinkPrecompiles,
         spec_id: SpecId,
         transaction_hash: Option<B256>,
+        depth_offset: u16,
     ) -> Self {
         Self {
             config,
@@ -232,6 +245,7 @@ impl CallTracer {
             transaction_hash,
             initial_gas: 0,
             spec_id,
+            depth_offset,
         }
     }
 
@@ -252,6 +266,21 @@ impl CallTracer {
         self.initial_gas = initial_gas;
     }
 
+    /// Returns `true` when the inspector should emit no frame at all
+    /// for the current REVM depth-0 frame.
+    ///
+    /// When the kernel routes a CRAC tracer (`depth_offset > 0`) and the
+    /// user asked for `only_top_call`, the synthetic depth-0 root
+    /// written by `register_crac_evm_transaction` is the user-facing
+    /// top call — recording REVM's own top frame would yield two top
+    /// frames (one synthetic, one shifted to depth 1) instead of the
+    /// single one geth would produce. Skip that REVM top frame so the
+    /// synthetic root stands alone.
+    #[inline]
+    fn skip_for_crac_top_call(&self, depth: u16) -> bool {
+        self.config.only_top_call && self.depth_offset > 0 && depth == 0
+    }
+
     fn end_transaction_layer<'a, Host, R, CTX>(
         &mut self,
         context: &mut CTX,
@@ -269,19 +298,24 @@ impl CallTracer {
             return;
         }
 
-        if let Some(mut call_trace) = self.call_trace.remove(&depth) {
-            if self.config.with_logs {
-                call_trace.add_logs(Some(context.journal_mut().take_logs()));
-            }
-            call_trace.add_gas_used(gas_spent + self.initial_gas);
-            call_trace.add_output(Some(output.to_vec()));
-            call_trace.add_error_from_instruction_result(instruction_result);
+        if !self.skip_for_crac_top_call(depth) {
+            if let Some(mut call_trace) = self.call_trace.remove(&depth) {
+                if self.config.with_logs {
+                    call_trace.add_logs(Some(context.journal_mut().take_logs()));
+                }
+                call_trace.add_gas_used(gas_spent + self.initial_gas);
+                call_trace.add_output(Some(output.to_vec()));
+                call_trace.add_error_from_instruction_result(instruction_result);
 
-            self.pending_traces.push(call_trace);
+                self.pending_traces.push(call_trace);
+            }
         }
 
-        // At depth 0 (end of top-level transaction), flush all buffered
-        // traces to storage in a single batch operation.
+        // At REVM depth 0 (end of leaf transaction), flush all buffered
+        // traces to storage in a single batch operation. Under CRAC,
+        // REVM depth 0 is the *leaf* top-level call (the user-facing
+        // top is the synthetic depth-0 root written by
+        // `register_crac_evm_transaction`).
         if depth == 0 && !self.pending_traces.is_empty() {
             let traces = std::mem::take(&mut self.pending_traces);
             flush_call_traces(context.db_mut().host, &traces, &self.transaction_hash)
@@ -311,6 +345,12 @@ where
             return None;
         }
 
+        if self.skip_for_crac_top_call(depth) {
+            // CRAC: the synthetic depth-0 root already represents the
+            // user-facing top call. Don't shadow it with REVM's own.
+            return None;
+        }
+
         self.set_initial_gas(context.tx());
 
         let (type_, from) = match inputs.scheme {
@@ -327,7 +367,7 @@ where
             from,
             inputs.value.get(),
             call_data.to_vec(),
-            depth,
+            depth + self.depth_offset,
         );
 
         call_trace.add_to(Some(inputs.bytecode_address));
@@ -404,6 +444,12 @@ where
             return None;
         }
 
+        if self.skip_for_crac_top_call(depth) {
+            // See `call` above: skip REVM's own top frame under CRAC +
+            // `only_top_call` so the synthetic root stands alone.
+            return None;
+        }
+
         self.set_initial_gas(context.tx());
 
         let (type_, from) = match inputs.scheme() {
@@ -418,7 +464,7 @@ where
             from,
             inputs.value(),
             inputs.init_code().to_vec(),
-            depth,
+            depth + self.depth_offset,
         );
 
         call_trace.add_gas(Some(inputs.gas_limit() + self.initial_gas));

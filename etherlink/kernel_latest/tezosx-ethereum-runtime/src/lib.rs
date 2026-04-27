@@ -178,6 +178,13 @@ impl EthereumRuntime {
     }
 }
 
+/// Depth offset applied to every frame / opcode captured by the
+/// inspector during a CRAC leaf execution. The kernel's synthetic
+/// depth-0 root in `register_crac_evm_transaction` owns the user-facing
+/// top call, so inspector-emitted entries are shifted to depth >= 1 and
+/// the EVM node's call-tree reconstructor nests them under that root.
+pub(crate) const CRAC_DEPTH_OFFSET: u16 = 1;
+
 /// Convert a primitive-only [`JournalTracer`] handle (carried through the
 /// CRAC call chain via [`TezosXJournal`]) into the concrete REVM
 /// [`TracerInput`] expected by `revm::run_transaction`.
@@ -186,6 +193,13 @@ impl EthereumRuntime {
 /// hash. The inspector's depth-0 flush keys all captured frames /
 /// opcodes under that hash, so `debug_traceTransaction(<crac_tx_hash>)`
 /// can read them back.
+///
+/// `depth_offset` is set to [`CRAC_DEPTH_OFFSET`] so frames and opcodes
+/// captured by the inspector during the CRAC leaf execution are stored
+/// at depth >= 1. The synthetic top-level `CALL` frame written by
+/// `register_crac_evm_transaction` then sits at depth 0 as the unique
+/// root, and the EVM node's call-tree reconstructor nests the
+/// inspector's frames under it.
 ///
 /// Scope: block-level tracing (the user passes
 /// `TracerInput.transaction_hash = None`, asking the kernel to trace
@@ -209,6 +223,7 @@ fn tracer_input_from_journal(handle: JournalTracer) -> TracerInput {
                 with_logs,
             },
             transaction_hash,
+            depth_offset: CRAC_DEPTH_OFFSET,
         }),
         JournalTracerKind::StructLogger {
             enable_memory,
@@ -223,6 +238,7 @@ fn tracer_input_from_journal(handle: JournalTracer) -> TracerInput {
                 disable_storage,
             },
             transaction_hash,
+            depth_offset: CRAC_DEPTH_OFFSET,
         }),
     }
 }

@@ -348,6 +348,10 @@ where
                 Some(&block_constants.evm_runtime_block_constants),
                 &mut trace_journal,
                 enable_gas_refund,
+                // This pre-application/simulation entrypoint does not
+                // route a user-facing CRAC tracer; debug_trace* replays
+                // go through `block::produce` -> `apply_transaction`.
+                None,
             )
         }
         _ => evm_config.apply_transaction(

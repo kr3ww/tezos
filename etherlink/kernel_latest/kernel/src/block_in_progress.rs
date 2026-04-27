@@ -716,8 +716,26 @@ impl BlockInProgress {
         self.logs_bloom.accrue_bloom(&logs_bloom);
 
         // If a tracer is active and targets this CRAC fake tx hash
-        // (or traces all txs in the block), write a synthetic trace to
-        // durable storage.
+        // (or traces all txs in the block), write a synthetic top-level
+        // CALL frame to durable storage so the EVM node's call-tree
+        // reconstructor has a unique root keyed by the deterministic
+        // CRAC tx hash.
+        //
+        // The leaf REVM execution runs with the user's inspector attached
+        // (routed via the journal in `apply::apply_transaction`'s
+        // `TezosDelayed` branch and consumed by
+        // `tezosx-ethereum-runtime::execute_request`).  The inspector is
+        // built with `depth_offset = 1`, so frames it emits during the
+        // leaf nest at depth >= 1 under the synthetic root written here
+        // at depth 0.  StructLogger opcodes are similarly shifted, and
+        // gas/failed/return_value are owned by the inspector's
+        // `store_outcome` for the leaf — this function then overwrites
+        // those single-value paths with CRAC-level values so the trace's
+        // top-level fields match the receipt.
+        //
+        // The synthetic-frame branch also runs when no inspector ran
+        // (e.g.  failed cross-runtime path); it stands alone and produces
+        // a trace with an empty `calls` array.
         //
         // Returns Some(trace_hash) when tracing is needed (inner Option
         // is None for block-level tracing, Some(h) for per-tx tracing),
@@ -767,9 +785,12 @@ impl BlockInProgress {
                     }
                 }
                 Some(TracerInput::StructLogger(_)) => {
-                    // Write minimal StructLogger output (gas, failed,
-                    // return_value) with no opcode logs -- CRAC fake
-                    // txs have no EVM opcodes to trace.
+                    // Per-opcode `StructLog` entries are written by the
+                    // leaf inspector during execution
+                    // and accumulate at /evm/trace/<hash>/struct_logs.
+                    // Here we (re)write the single-value fields
+                    // gas/failed/return_value with CRAC-level values so
+                    // the trace's top-level matches the receipt.
                     macro_rules! log_store_err {
                         ($op:expr, $result:expr) => {
                             if let Err(e) = $result {

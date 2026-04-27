@@ -820,6 +820,7 @@ impl ChainConfigTrait for EvmChainConfig {
                     Some(&block_constants.evm_runtime_block_constants),
                     &mut journal,
                     self.experimental_features.is_michelson_gas_refund_enabled(),
+                    tracer_input,
                 );
                 // Persist HTTP traces regardless of [result] so that partial
                 // traces from an operation that failed mid-execution remain
@@ -1132,6 +1133,12 @@ pub fn apply_tezos_operation<Host>(
     evm_block_constants: Option<&tezos_ethereum::block::BlockConstants>,
     external_journal: &mut TezosXJournal,
     enable_gas_refund: bool,
+    // Unfiltered tracer routed toward this operation's CRAC EVM leaf.
+    // A Tezos-originated CRAC's leaf is keyed by the deterministic CRAC
+    // fake tx hash, not the outer operation hash, so the tracer is
+    // installed on the journal (rather than passed to the EVM apply
+    // sites) via [`crate::apply::route_crac_tracer_to_journal`] below.
+    tracer_input: Option<TracerInput>,
 ) -> Result<crate::apply::ExecutionResult<RuntimeExecutionInfo>, anyhow::Error>
 where
     Host: StorageV1,
@@ -1180,6 +1187,20 @@ where
             // Try to apply the operation with the tezos_execution crate, return a receipt
             // on whether it failed or not
             let journal = external_journal;
+            // If the user routed a tracer toward this operation's CRAC EVM
+            // leaf, install it on the journal so the cross-runtime leaf
+            // attaches the matching REVM inspector (frames/opcodes shifted
+            // to depth >= 1, nesting under the synthetic depth-0 root from
+            // `register_crac_evm_transaction`). The leaf is keyed by the
+            // deterministic CRAC fake tx hash, so this mirrors the
+            // `TezosDelayed` branch in `apply::apply_transaction`.
+            let journal_crac_id = *journal.crac_id();
+            crate::apply::route_crac_tracer_to_journal(
+                journal,
+                tracer_input,
+                block_in_progress.number,
+                &journal_crac_id,
+            );
             let processed_operations = match tezos_execution::validate_and_apply_operation(
                 host,
                 registry,
@@ -1491,6 +1512,9 @@ impl ChainConfigTrait for MichelsonChainConfig {
                     None,
                     &mut journal,
                     enable_gas_refund,
+                    // Standalone Tezlink has no EVM runtime, so no CRAC
+                    // leaf can run and there is nothing to trace here.
+                    None,
                 );
                 crate::storage::maybe_store_http_traces_for_tx(
                     host,

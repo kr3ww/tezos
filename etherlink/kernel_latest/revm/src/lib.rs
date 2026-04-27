@@ -236,16 +236,19 @@ where
         TracerInput::CallTracer(CallTracerInput {
             config,
             transaction_hash,
+            depth_offset,
         }) => Box::new(CallTracer::new(
             config,
             precompiles,
             spec_id,
             transaction_hash,
+            depth_offset,
         )) as Box<dyn EtherlinkInspector<'a, Host, R>>,
         TracerInput::StructLogger(StructLoggerInput {
             config,
             transaction_hash,
-        }) => Box::new(StructLogger::new(config, transaction_hash))
+            depth_offset,
+        }) => Box::new(StructLogger::new(config, transaction_hash, depth_offset))
             as Box<dyn EtherlinkInspector<'a, Host, R>>,
     }
 }

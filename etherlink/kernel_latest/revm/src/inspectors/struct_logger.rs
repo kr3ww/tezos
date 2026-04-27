@@ -41,6 +41,11 @@ const STRUCT_LOGGER_CONFIG_SIZE: usize = 5;
 pub struct StructLoggerInput {
     pub config: StructLoggerConfig,
     pub transaction_hash: Option<B256>,
+    /// Added to every emitted [`StructLog::depth`] before storage. The
+    /// CRAC path sets this to 1 so opcodes captured inside the leaf nest
+    /// under the kernel's synthetic depth-0 root.  Wire-format-decoded
+    /// inputs default to 0.
+    pub depth_offset: u16,
 }
 
 impl Decodable for StructLoggerInput {
@@ -63,6 +68,7 @@ impl Decodable for StructLoggerInput {
                 disable_stack,
                 disable_storage,
             },
+            depth_offset: 0,
         })
     }
 }
@@ -178,16 +184,25 @@ pub struct StructLogger {
     struct_log: Option<StructLog>,
     execution_address: Address,
     gas_inspector: GasInspector,
+    /// Constant added to the depth of every emitted [`StructLog`] so
+    /// CRAC-captured opcodes nest under the kernel's synthetic depth-0
+    /// root.  Defaults to 0 for non-CRAC executions.
+    depth_offset: u16,
 }
 
 impl StructLogger {
-    pub fn new(config: StructLoggerConfig, transaction_hash: Option<B256>) -> Self {
+    pub fn new(
+        config: StructLoggerConfig,
+        transaction_hash: Option<B256>,
+        depth_offset: u16,
+    ) -> Self {
         Self {
             config,
             transaction_hash,
             struct_log: None,
             execution_address: Address::ZERO,
             gas_inspector: GasInspector::new(),
+            depth_offset,
         }
     }
 
@@ -295,7 +310,7 @@ where
     }
 
     fn step_end(&mut self, interp: &mut Interpreter<INTR>, context: &mut CTX) {
-        let depth = context.journal_mut().depth() as u16;
+        let depth = context.journal_mut().depth() as u16 + self.depth_offset;
         if let Some(struct_log) = std::mem::take(&mut self.struct_log) {
             self.gas_inspector.step_end(&interp.gas);
             let error = interp
