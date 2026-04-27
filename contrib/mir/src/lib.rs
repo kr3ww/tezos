@@ -119,7 +119,8 @@
 //! // same arena everywhere.
 //! let packed_new_storage = new_storage
 //!     .into_micheline_optimized_legacy(&Arena::new())
-//!     .encode();
+//!     .encode()
+//!     .unwrap();
 //! assert_eq!(
 //!     packed_new_storage,
 //!     vec![0x00, 0x82, 0x81, 0x8d, 0xe6, 0xdf, 0x96, 0x8c, 0xad, 0xa5, 0xc5, 0xb4, 0xac, 0x02]
@@ -151,7 +152,7 @@ mod tests {
     use crate::ast::annotations::FieldAnnotation;
     use crate::ast::*;
     use crate::context::{Ctx, TypecheckingCtx};
-    use crate::gas::Gas;
+    use crate::gas::{self, Gas};
 
     use crate::interpreter;
     use crate::parser::test_helpers::{parse, parse_contract_script};
@@ -225,7 +226,7 @@ mod tests {
         ctx.gas = Gas::new(1);
         assert_eq!(
             ast.interpret(ctx, &temp, &mut istack),
-            Err(interpreter::InterpretError::OutOfGas),
+            Err(interpreter::InterpretError::OutOfGas(gas::OutOfGas)),
         );
     }
 
@@ -1211,8 +1212,32 @@ mod multisig_tests {
         Micheline::seq(arena(), xs)
     }
 
+    /// Run `f` on a thread with a 4 MiB stack.
+    ///
+    /// The interpreter's main loop (`interpret_one`) has a single very large
+    /// `match` over every Michelson instruction; with `Result`-returning paths
+    /// added throughout, monomorphization further inflates the per-frame size.
+    /// The multisig fixtures below recurse deeply enough that the default
+    /// 2 MiB test thread stack overflows even though the corresponding scripts
+    /// run fine in production (which uses larger stacks). Splitting and boxing
+    /// the per-instruction handlers to shrink the frame would be a large
+    /// refactor; this helper localises the workaround to the tests.
+    /// TODO: https://gitlab.com/tezos/tezos/-/issues/8136
+    fn with_big_stack<T>(f: impl FnOnce() -> T + Send + 'static) -> T
+    where
+        T: Send + 'static,
+    {
+        std::thread::Builder::new()
+            .stack_size(4 * 1024 * 1024)
+            .spawn(f)
+            .unwrap()
+            .join()
+            .unwrap()
+    }
+
     #[test]
     fn multisig_transfer() {
+        with_big_stack(|| {
         let temp = Arena::new();
         let mut ctx = make_ctx();
         let threshold = BigUint::from(1u32);
@@ -1285,10 +1310,12 @@ mod multisig_tests {
                 )
             ))
         );
+        })
     }
 
     #[test]
     fn multisig_set_delegate() {
+        with_big_stack(|| {
         let temp = Arena::new();
         let mut ctx = make_ctx();
         let threshold = BigUint::from(1u32);
@@ -1357,10 +1384,12 @@ mod multisig_tests {
                 )
             ))
         );
+        })
     }
 
     #[test]
     fn invalid_signature() {
+        with_big_stack(|| {
         let temp = Arena::new();
         let mut ctx = make_ctx();
         let threshold = 1;
@@ -1401,6 +1430,7 @@ mod multisig_tests {
                 InterpretError::FailedWith(T::Unit, TV::Unit)
             ))
         );
+        })
     }
 
     // The interpretation result contains an iterator of operations,

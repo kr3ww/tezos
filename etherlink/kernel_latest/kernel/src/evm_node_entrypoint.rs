@@ -484,7 +484,10 @@ fn encode_entrypoints_result(
             let name_bytes = name.to_string().into_bytes();
             // NB: into_micheline_optimized_legacy linearizes right-comb pairs,
             // producing multi-arg pairs (equivalent to L1 normalize_types=true).
-            let type_bytes = ty.into_micheline_optimized_legacy(&parser.arena).encode();
+            let type_bytes = ty
+                .into_micheline_optimized_legacy(&parser.arena)
+                .encode()
+                .expect("encoding well-formed type");
             s.begin_list(2);
             s.append(&name_bytes);
             s.append(&type_bytes);

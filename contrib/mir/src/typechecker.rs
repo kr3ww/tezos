@@ -31,7 +31,8 @@ use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
 use crate::context::TypecheckingCtx;
-use crate::gas::{self, tc_cost, Gas, OutOfGas};
+use crate::gas::OutOfGas;
+use crate::gas::{self, tc_cost, CompareError, Gas};
 use crate::irrefutable_match::irrefutable_match;
 use crate::lexer::Prim;
 use crate::stack::*;
@@ -179,6 +180,9 @@ pub enum TcError {
     /// Stack index was out of bounds when it shouldn't have been.
     #[error(transparent)]
     StackOob(#[from] StackOob),
+    /// Internal invariant violation.
+    #[error("internal typechecker error: {0}")]
+    InternalError(String),
 }
 
 impl From<TryFromBigIntError<()>> for TcError {
@@ -196,6 +200,17 @@ impl From<ByteReprError> for TcError {
 impl From<OutOfGas> for TcError {
     fn from(_: OutOfGas) -> Self {
         TcError::OutOfGas
+    }
+}
+
+impl From<CompareError> for TcError {
+    fn from(e: CompareError) -> Self {
+        match e {
+            CompareError::OutOfGas(err) => err.into(),
+            CompareError::Incomparable => {
+                TcError::InternalError("comparison of incomparable values".to_owned())
+            }
+        }
     }
 }
 
