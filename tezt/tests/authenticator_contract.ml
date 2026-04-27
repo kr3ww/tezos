@@ -36,19 +36,6 @@ let burn_cap = Tez.parse_floating "0.1"
 
 let transfer_fee = Tez.parse_floating "0.0006"
 
-(** Bake one block including any pending mempool manager ops, with the
-    plugin's fee filters dropped. The authenticator-contract gas pre-charge
-    inflates [gas_limit] by ~100k atomic-steps; combined with the default
-    100 nanotez/gas filter that pushes the per-op fee floor to ~10 mutez,
-    above the small fees our scenarios use. Tests assert behaviour, not
-    economics — drop the filters so the baker selects the op. *)
-let bake_for_and_wait_no_fee_filters client =
-  Client.bake_for_and_wait
-    ~minimal_fees:0
-    ~minimal_nanotez_per_gas_unit:0
-    ~minimal_nanotez_per_byte:0
-    client
-
 (** Read the on-chain counter of a contract as an [int]. *)
 let get_counter ~id client =
   let* json =
@@ -92,7 +79,7 @@ let test_reveal_and_single_key_transfer =
       ~burn_cap
       client
   in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   Log.info "Account should be un-revealed before first spend" ;
   let* manager_before = get_manager_key ~id:fresh.public_key_hash client in
   Check.is_true
@@ -101,7 +88,7 @@ let test_reveal_and_single_key_transfer =
     ~error_msg:"Expected unrevealed manager_key (null), got %L" ;
   Log.info "Reveal the fresh account" ;
   let*! () = Client.reveal ~src:fresh.alias client in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   let* manager_after = get_manager_key ~id:fresh.public_key_hash client in
   Check.is_true
     (not (JSON.is_null manager_after))
@@ -118,7 +105,7 @@ let test_reveal_and_single_key_transfer =
       ~fee:transfer_fee
       client
   in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   let* counter_after = get_counter ~id:fresh.public_key_hash client in
   Check.(
     (counter_after = counter_before + 1)
@@ -150,7 +137,7 @@ let test_counter_replay_rejected =
       ~counter:next
       client
   in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   Log.info "Re-injecting with the same counter %d must fail" next ;
   let process =
     Client.spawn_transfer
@@ -250,7 +237,7 @@ let originate_validator ~protocol ~owner ~keys client =
       ~burn_cap:(Tez.of_int 5)
       client
   in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   return kt1
 
 (** [Alone s] → [Left "s"] ; [Named (n, s)] → [Right (Pair "n" "s")]. *)
@@ -533,7 +520,7 @@ let test_set_keys_replaces_full_list =
       ~burn_cap:(Tez.of_int 1)
       client
   in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   let* storage = Client.contract_storage kt1 client in
   Check.is_true
     (contains_substring storage "\"a\""
@@ -714,7 +701,7 @@ let test_add_key_duplicate_name_current_policy =
       ~burn_cap:(Tez.of_int 1)
       client
   in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   Log.info "Signature by the ORIGINAL key must still verify" ;
   let* sig_original =
     Client.sign_bytes ~signer:original.alias ~data:bytes_to_sign client
@@ -803,7 +790,7 @@ let admin_burn_cap = Tez.parse_floating "0.5"
 
 (** Spawn [octez-client add key <named>:<pkh> for <src>]. The [--wait none]
     leg short-circuits the client's default confirmation wait; the test bakes
-    afterwards via [bake_for_and_wait_no_fee_filters]. *)
+    afterwards via [Client.bake_for_and_wait]. *)
 let spawn_add_key ?fee ?key_name ?(burn_cap = admin_burn_cap) ~name ~pkh ~src
     client =
   Client.spawn_command
@@ -885,7 +872,7 @@ let test_add_key_then_transfer_with_new_key =
   in
   Log.info "Append %s as on-chain name 'alt' to the authenticator" extra.alias ;
   let* () = add_key ~name:"alt" ~pkh:extra.public_key_hash ~src client in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   let* keys_after_add = get_validator_keys ~kt1 client in
   Check.(
     (List.length keys_after_add = 2)
@@ -908,7 +895,7 @@ let test_add_key_then_transfer_with_new_key =
       ~key_name:"alt"
       client
   in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   let* counter_after = get_counter ~id:src_pkh client in
   Check.(
     (counter_after = counter_before + 1)
@@ -944,10 +931,10 @@ let test_remove_key_then_signature_rejected =
   in
   Log.info "Add a second key 'aux' so that remove_key is allowed (>1 keys)" ;
   let* () = add_key ~name:"aux" ~pkh:extra.public_key_hash ~src client in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   Log.info "Remove the 'aux' key via the client command" ;
   let* () = remove_key ~name:"aux" ~src client in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   let* kt1_opt = get_validator_kt1 ~pkh:src_pkh client in
   let kt1 = Option.get kt1_opt in
   let* keys_after_remove = get_validator_keys ~kt1 client in
@@ -997,7 +984,7 @@ let test_set_keys_replaces_default_then_routing =
   in
   Log.info "Replace the authenticator's key list with a single non-default key" ;
   let* () = set_keys ~src ~keys:[("only", new_key.public_key_hash)] client in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   let* kt1_opt = get_validator_kt1 ~pkh:src_pkh client in
   let kt1 = Option.get kt1_opt in
   let* keys_after_set = get_validator_keys ~kt1 client in
@@ -1038,7 +1025,7 @@ let test_set_keys_replaces_default_then_routing =
       ~key_name:"only"
       client
   in
-  let* () = bake_for_and_wait_no_fee_filters client in
+  let* () = Client.bake_for_and_wait client in
   let* counter_after = get_counter ~id:src_pkh client in
   Check.(
     (counter_after = counter_before + 1)
