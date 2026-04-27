@@ -5124,6 +5124,187 @@ let test_crac_trace_full_failure () =
   | Error _ -> ()) ;
   unit
 
+(** Common tags for the end-to-end CRAC trace suite. *)
+let crac_trace_e2e_tags = ["crac_tx"; "trace"; "crac_trace"; "crac_trace_e2e"]
+
+(** [test_crac_trace_e2e_sc04] — end-to-end coverage of the user-reported
+ *  sc04 scenario: a single [tz1 → KT1 → 0x] CRAC where the EVM leaf
+ *  performs [SSTORE 0x1, 0x1] (the [EvmMultiRunCaller] counter bump on
+ *  its first invocation).  Highest-priority scenario of the
+ *  consolidated regression matrix.
+ *
+ *  Asserts the three top-level trace surfaces simultaneously:
+ *
+ *    1. [callTracer]: synthetic root carries
+ *       [from = TEZOSX_CALLER_H160], the captured tree contains exactly
+ *       one inner CALL with [to = leaf addr] and [input = run() selector
+ *       "0xc0406226"] (no args, single-leaf chain).
+ *    2. [structLogger]: the captured opcode stream contains the leaf's
+ *       [SSTORE] (top-of-stack key = 0x1, second = value = 0x1, matching
+ *       the [EvmMultiRunCaller] counter slot).
+ *    3. [check_fake_crac_tx_hash] confirms the synthesized fake tx hash
+ *       matches the deterministic
+ *       [keccak256("CRAC-TX" || block_number_be || "0-0")] — the only
+ *       Tezos-originated CRAC in the block, so its CRAC-ID is the
+ *       canonical [{origin_runtime=0}-{tx_index=0}]. *)
+let test_crac_trace_e2e_sc04 () =
+  register_crac_runner_test
+    ~title:"CRAC trace e2e: sc04 — tz1->KT1->0x with single SSTORE leaf"
+    ~tags:crac_trace_e2e_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-E2E-SC04" in
+  Log.debug ~prefix "Setup CRAC pipeline (tz1 -> KT1 -> 0x with SSTORE leaf)" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  let (`Evm_runner leaf_addr) = evm_runner in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM leaf)" ;
+  let* () = TezRunner.call_run tez_runner in
+  Log.debug ~prefix "Verify CRAC completed (counter bumped from 0 to 1)" ;
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  Log.debug ~prefix "Fetch latest EVM block" ;
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  Log.info "%s: CRAC fake tx hash: %s" prefix crac_tx_hash ;
+  (* (3) CRAC-ID assertion: the only Tezos-originated CRAC in this block
+     is the first Michelson-runtime tx, so its CRAC-ID is "0-0". The
+     kernel synthesizes the fake tx hash from
+     keccak256("CRAC-TX" || block_number_be256 || crac_id), so a hash
+     match here pins both the CRAC-ID and the deterministic synthesis.
+     (Inlined to keep this test next to the other trace tests; the same
+     check is encapsulated in [check_fake_crac_tx_hash] further down.) *)
+  let expected_crac_id = "0-0" in
+  let block_number_be256 =
+    let buf = Bytes.make 32 '\000' in
+    Bytes.set_int64_be buf 24 (Int64.of_int32 block.number) ;
+    buf
+  in
+  let expected_hash_bytes =
+    Tezos_crypto.Hacl.Hash.Keccak_256.digest
+      (Bytes.cat
+         (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+         (Bytes.of_string expected_crac_id))
+  in
+  let expected_hash = "0x" ^ (Hex.of_bytes expected_hash_bytes |> Hex.show) in
+  Log.info
+    "%s: expected fake tx hash for CRAC-ID %s = %s"
+    prefix
+    expected_crac_id
+    expected_hash ;
+  Check.(
+    (String.lowercase_ascii crac_tx_hash = expected_hash)
+      string
+      ~error_msg:
+        ("Expected the synthesized fake CRAC tx hash to match \
+          keccak256(\"CRAC-TX\" || block_number_be || \"" ^ expected_crac_id
+       ^ "\") = %R, got %L (CRAC-ID mismatch — origin runtime should be 0 \
+          (Michelson) and tx_index should be 0 for the only TEZ-originated \
+          CRAC in the block)")) ;
+  (* (1) callTracer assertions: synthetic root + exactly one inner CALL
+     into the leaf with the run() selector as input. *)
+  Log.debug ~prefix "debug_traceTransaction with callTracer" ;
+  let* trace_ct =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  let trace_ct =
+    match trace_ct with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+          err.Rpc.message
+  in
+  let root_from =
+    String.lowercase_ascii JSON.(trace_ct |-> "from" |> as_string)
+  in
+  Check.(
+    (root_from = tezosx_caller_h160)
+      string
+      ~error_msg:
+        "Expected callTracer root.from = TEZOSX_CALLER_H160 %R, got %L (must \
+         match the kernel-side synthesis in block_in_progress.rs)") ;
+  let calls = JSON.(trace_ct |-> "calls" |> as_list) in
+  Check.(
+    (List.length calls = 1)
+      int
+      ~error_msg:
+        "Expected exactly one inner CALL frame under the synthetic root for \
+         the single-leaf sc04 scenario, got %L") ;
+  let inner = List.hd calls in
+  let inner_to = String.lowercase_ascii JSON.(inner |-> "to" |> as_string) in
+  Check.(
+    (inner_to = String.lowercase_ascii leaf_addr)
+      string
+      ~error_msg:"Expected inner.to = EVM leaf address %R, got %L") ;
+  let inner_input =
+    String.lowercase_ascii JSON.(inner |-> "input" |> as_string)
+  in
+  Check.(
+    (inner_input = "0xc0406226")
+      string
+      ~error_msg:
+        "Expected inner.input = run() selector 0xc0406226 (single leaf, no \
+         args), got %L") ;
+  (* (2) structLogger assertions: SSTORE entry with key=0x1, value=0x1. *)
+  Log.debug ~prefix "debug_traceTransaction with structLogger" ;
+  let* trace_sl = trace_crac_struct_logger sequencer crac_tx_hash in
+  let logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
+  Check.(
+    (List.length logs > 0)
+      int
+      ~error_msg:
+        "Expected structLogs to be non-empty for the SSTORE leaf, got %L") ;
+  let sstore =
+    match
+      List.find_opt
+        (fun l -> JSON.(l |-> "op" |> as_string_opt) = Some "SSTORE")
+        logs
+    with
+    | Some e -> e
+    | None ->
+        Test.fail
+          "Expected an SSTORE opcode in structLogs (leaf bumps counter at slot \
+           0x01), got none"
+  in
+  let stack = JSON.(sstore |-> "stack" |> as_list) in
+  Check.(
+    (List.length stack >= 2)
+      int
+      ~error_msg:"Expected SSTORE.stack to have >=2 elements, got %L") ;
+  let normalize_hex s =
+    let s = String.lowercase_ascii s in
+    let stripped =
+      if String.length s >= 2 && String.sub s 0 2 = "0x" then
+        String.sub s 2 (String.length s - 2)
+      else s
+    in
+    let rec strip_zero s =
+      if String.length s > 1 && s.[0] = '0' then
+        strip_zero (String.sub s 1 (String.length s - 1))
+      else s
+    in
+    let stripped = strip_zero stripped in
+    if stripped = "" then "0" else stripped
+  in
+  let n = List.length stack in
+  let top = JSON.(List.nth stack (n - 1) |> as_string) in
+  let second = JSON.(List.nth stack (n - 2) |> as_string) in
+  Check.(
+    (normalize_hex top = "1")
+      string
+      ~error_msg:"Expected SSTORE top-of-stack (key) = slot 0x1, got %L") ;
+  Check.(
+    (normalize_hex second = "1")
+      string
+      ~error_msg:"Expected SSTORE second-from-top (value) = 0x1, got %L") ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -15520,6 +15701,7 @@ let () =
   test_crac_trace_revert_inner_call () ;
   test_crac_trace_revert_partial_recovery () ;
   test_crac_trace_full_failure () ;
+  test_crac_trace_e2e_sc04 () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
