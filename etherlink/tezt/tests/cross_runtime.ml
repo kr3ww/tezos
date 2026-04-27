@@ -4029,6 +4029,132 @@ let test_crac_debug_trace_normal_tx_in_crac_block () =
         err.Rpc.message) ;
   unit
 
+(** Foundation test.  Asserts that the active REVM Inspector
+ *  observes EVM frames and opcodes during CRAC-driven sub-execution.
+ *
+ *  Topology: tz1 -> KT1 -> 0x where the EVM leaf is an
+ *  [EvmMultiRunCaller] that performs an [SSTORE] when its [run()] is
+ *  invoked (it bumps an in-storage counter), as required by the contract
+ *  requirement "EVM leaf executes code that performs at least one
+ *  SSTORE".
+ *
+ *  Assertions:
+ *    1. [debug_traceTransaction(.., callTracer)] returns
+ *       [result.calls.length >= 1] (at least one inner call frame).
+ *    2. [debug_traceTransaction(.., structLogger)] returns
+ *       [structLogs.length > 0] (at least one opcode entry).
+ *    3. The CRAC fake-tx receipt has [gasUsed > 0] (sanity).
+ *
+ *  This test must FAIL on the post-stopgap baseline (the stopgap
+ *  synthesises empty placeholders) and PASS once the inspector is
+ *  threaded through the CRAC-driven REVM execution path. *)
+let test_crac_trace_foundation_inspector_observes_evm () =
+  register_crac_runner_test
+    ~title:
+      "CRAC: debug_traceTransaction observes EVM frames and opcodes \
+       (foundation)"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "crac_trace_foundation"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-FND" in
+  Log.debug ~prefix "Setup CRAC pipeline (tz1 -> KT1 -> 0x with SSTORE leaf)" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM leaf)" ;
+  let* () = TezRunner.call_run tez_runner in
+  Log.debug ~prefix "Verify CRAC completed (SSTORE bumped the counter)" ;
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  Log.debug ~prefix "Fetch latest EVM block to get the CRAC fake tx hash" ;
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  (* Pin the deterministic CRAC fake tx hash before using it as the
+     trace-lookup key, matching the convention of the surrounding CRAC
+     trace tezts. The kernel derives it from
+     [keccak256("CRAC-TX" || block_number_be256 || crac_id)]; this
+     pipeline produces a single Tezos-originated CRAC, so [crac_id] is
+     "0-0" (origin_runtime=0, tx_index=0). *)
+  let block_derived_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> String.lowercase_ascii h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  let expected_crac_tx_hash =
+    let block_number_be256 =
+      let buf = Bytes.make 32 '\000' in
+      Bytes.set_int64_be buf 24 (Int64.of_int32 block.number) ;
+      buf
+    in
+    let digest =
+      Tezos_crypto.Hacl.Hash.Keccak_256.digest
+        (Bytes.cat
+           (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+           (Bytes.of_string "0-0"))
+    in
+    "0x" ^ (Hex.of_bytes digest |> Hex.show)
+  in
+  Check.(
+    (block_derived_hash = expected_crac_tx_hash)
+      string
+      ~error_msg:
+        "Expected block-derived CRAC fake tx hash to match the deterministic \
+         keccak256(\"CRAC-TX\" || block_number_be256 || \"0-0\"): got %L, \
+         expected %R") ;
+  let crac_tx_hash = expected_crac_tx_hash in
+  Log.info "CRAC fake tx hash: %s" crac_tx_hash ;
+  (* Sanity: the CRAC fake-tx receipt has gasUsed > 0. *)
+  Log.debug ~prefix "Verify CRAC tx receipt has gasUsed > 0" ;
+  let*@ receipt_opt =
+    Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
+  in
+  (match receipt_opt with
+  | Some Transaction.{gasUsed; _} ->
+      Check.(
+        (gasUsed > 0L)
+          int64
+          ~error_msg:"Expected gasUsed > 0 for CRAC fake tx, got %L")
+  | None -> Test.fail "No receipt for CRAC fake tx %s" crac_tx_hash) ;
+  (* Assertion 1: callTracer reports at least one inner call frame. *)
+  Log.debug ~prefix "debug_traceTransaction with callTracer" ;
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  (match trace_result with
+  | Ok t ->
+      let calls = JSON.(t |-> "calls" |> as_list) in
+      Check.(
+        (List.length calls >= 1)
+          int
+          ~error_msg:
+            "Expected callTracer.calls to have >=1 inner call for CRAC fake \
+             tx, got %L")
+  | Error err ->
+      Test.fail
+        "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+        err.Rpc.message) ;
+  (* Assertion 2: structLogger reports at least one opcode entry. *)
+  Log.debug ~prefix "debug_traceTransaction with structLogger" ;
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"structLogger"
+      sequencer
+  in
+  (match trace_result with
+  | Ok t ->
+      let struct_logs = JSON.(t |-> "structLogs" |> as_list) in
+      Check.(
+        (List.length struct_logs > 0)
+          int
+          ~error_msg:
+            "Expected structLogger.structLogs to be non-empty for CRAC fake tx \
+             whose EVM leaf executes code, got %L")
+  | Error err ->
+      Test.fail
+        "debug_traceTransaction (structLogger) failed on CRAC fake tx: %s"
+        err.Rpc.message) ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -14417,6 +14543,7 @@ let () =
   test_crac_debug_trace_transaction () ;
   test_crac_debug_trace_block () ;
   test_crac_debug_trace_normal_tx_in_crac_block () ;
+  test_crac_trace_foundation_inspector_observes_evm () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
