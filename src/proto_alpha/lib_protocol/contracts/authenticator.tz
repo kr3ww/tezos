@@ -1,10 +1,10 @@
-# Reference Michelson validator contract for the validator-contract PoC.
-# See session-notes/validator-poc-spec.md for the specification.
+# Reference Michelson authenticator contract for the authenticator-contract PoC.
+# See session-notes/authenticator-contract-poc-spec.md for the specification.
 #
 # Storage:
 #   (pair owner keys)
 # where:
-#   owner : address   — the tz1 that controls this validator (the only
+#   owner : address   — the tz1 that controls this authenticator (the only
 #                       SENDER accepted by the admin entrypoints).
 #   keys  : list (pair string key) — authorized (name, pk) entries;
 #                                    single-pk accounts use a one-element
@@ -16,7 +16,7 @@
 #   %remove_key string
 #
 # View (protocol-invoked during manager-op validation):
-#   %validate_manager
+#   %authenticate_manager
 #     pair bytes (or signature (pair string signature))
 #     unit
 #
@@ -33,7 +33,7 @@ storage
   (pair (address %owner)
         (list %keys (pair string key))) ;
 
-view "validate_manager"
+view "authenticate_manager"
      (pair bytes (or signature (pair string signature)))
      unit
      { # Stack: (pair input storage)
@@ -68,12 +68,12 @@ view "validate_manager"
              { DROP }                   # (n, pk) dropped; acc unchanged
          } ;
        IF_NONE
-         { PUSH string "validator: unknown_key_name" ; FAILWITH }
+         { PUSH string "authenticator: unknown_key_name" ; FAILWITH }
          { } ;                          # pk ; name ; sig ; bytes
        DIP { DROP } ;                   # pk ; sig ; bytes
        CHECK_SIGNATURE ;
        IF { UNIT }
-          { PUSH string "validator: bad_signature" ; FAILWITH } ;
+          { PUSH string "authenticator: bad_signature" ; FAILWITH } ;
      } ;
 
 # Helper macro for admin entrypoints: assert SENDER = storage.owner.
@@ -92,16 +92,16 @@ code
         DIP 2 { DUP ; CAR } ;           # sender ; new_keys ; owner ; storage
         DIG 2 ;                         # owner ; sender ; new_keys ; storage
         COMPARE ; EQ ;
-        IF { } { PUSH string "validator: not_owner" ; FAILWITH } ;
+        IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
         # Stack: new_keys ; storage
         # -- non-empty --
         DUP ; SIZE ;                    # size ; new_keys ; storage
         PUSH nat 0 ; SWAP ; COMPARE ; GT ;
-        IF { } { PUSH string "validator: empty_key_list" ; FAILWITH } ;
+        IF { } { PUSH string "authenticator: empty_key_list" ; FAILWITH } ;
         # -- length ≤ MAX_KEYS = 10 --
         DUP ; SIZE ;                    # size ; new_keys ; storage
         PUSH nat 10 ; SWAP ; COMPARE ; LE ;
-        IF { } { PUSH string "validator: too_many_keys" ; FAILWITH } ;
+        IF { } { PUSH string "authenticator: too_many_keys" ; FAILWITH } ;
         # Replace keys in storage.
         SWAP ;                          # storage ; new_keys
         CAR ;                           # owner ; new_keys
@@ -115,12 +115,12 @@ code
             DIP 2 { DUP ; CAR } ;           # sender ; entry ; owner ; storage
             DIG 2 ;                         # owner ; sender ; entry ; storage
             COMPARE ; EQ ;
-            IF { } { PUSH string "validator: not_owner" ; FAILWITH } ;
+            IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
             # Stack: entry ; storage
             # -- length < MAX_KEYS --
             DIP { DUP ; CDR ; SIZE ;
                   PUSH nat 10 ; SWAP ; COMPARE ; LT ;
-                  IF { } { PUSH string "validator: too_many_keys" ; FAILWITH } } ;
+                  IF { } { PUSH string "authenticator: too_many_keys" ; FAILWITH } } ;
             # Stack: entry ; storage
             # Prepend entry to keys.
             DIP { DUP } ;                   # entry ; storage ; storage
@@ -136,7 +136,7 @@ code
             DIP 2 { DUP ; CAR } ;           # sender ; target ; owner ; storage
             DIG 2 ;                         # owner ; sender ; target ; storage
             COMPARE ; EQ ;
-            IF { } { PUSH string "validator: not_owner" ; FAILWITH } ;
+            IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
             # Stack: target ; storage
             # Filter keys: keep every (n, pk) where n != target.
             DIP { DUP ; CDR } ;             # target ; keys ; storage
@@ -154,7 +154,7 @@ code
             # Stack: new_keys ; target ; storage
             DUP ; SIZE ;
             PUSH nat 0 ; SWAP ; COMPARE ; GT ;
-            IF { } { PUSH string "validator: last_key" ; FAILWITH } ;
+            IF { } { PUSH string "authenticator: last_key" ; FAILWITH } ;
             # Stack: new_keys ; target ; storage
             DIP { DROP } ;                  # new_keys ; storage
             SWAP ;                          # storage ; new_keys

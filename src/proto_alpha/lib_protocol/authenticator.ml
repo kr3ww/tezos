@@ -128,7 +128,7 @@ let validate_reveal ctxt remaining_gas address reveal =
       in
       return_unit
 
-(* Seed keys for the auto-originated validator KT1 attached to the
+(* Seed keys for the auto-originated authenticator KT1 attached to the
    account at reveal time. Single-pk-style reveals seed a one-entry
    list under the reserved "default" name; multi-pk-style reveals
    seed the list directly. *)
@@ -167,7 +167,7 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
             Old_reveal_result
               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt} )
     | Tzx_reveal _ ->
-        (* The validator KT1 originated below carries the reveal's
+        (* The authenticator KT1 originated below carries the reveal's
            [keys] in its initial Michelson storage; nothing extra to
            record here. *)
         return
@@ -175,17 +175,17 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
             Tzx_reveal_result
               {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt} )
   in
-  (* Auto-originate the validator KT1 alongside the reveal bookkeeping.
+  (* Auto-originate the authenticator KT1 alongside the reveal bookkeeping.
      This is a protocol-mandated side-effect of the reveal, not work
      the user explicitly requested, so we run it with unlimited gas
-     (like the activation-time migration in [Validator_migration.init])
+     (like the activation-time migration in [Authenticator_migration.init])
      and restore the user-facing gas state on the way out so
      [Gas.consumed] reports only what the reveal itself spent. *)
   let saved_gas_level = Gas.level ctxt in
   let ctxt_unlimited = Gas.set_unlimited ctxt in
   let keys = seed_keys_of_reveal reveal in
   let* ctxt_after_origination, _validator_kt1 =
-    Internal_for_validator_contract.originate ctxt_unlimited address ~keys
+    Internal_for_authenticator_contract.originate ctxt_unlimited address ~keys
   in
   let ctxt =
     match saved_gas_level with

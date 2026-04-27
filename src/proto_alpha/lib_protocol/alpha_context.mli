@@ -75,11 +75,11 @@ module Internal_for_authenticator : sig
     context -> implicit_hash -> Manager_repr.manager_key option tzresult Lwt.t
 end
 
-(** Thin Alpha_context-facing wrappers around {!Validator_origination}
+(** Thin Alpha_context-facing wrappers around {!Authenticator_origination}
     so callers above Alpha_context (e.g. [apply.ml], [authenticator.ml])
     can speak to the validator KT1 storage in terms of [context]
     rather than the abstract-here [Raw_context.t]. *)
-module Internal_for_validator_contract : sig
+module Internal_for_authenticator_contract : sig
   val find : context -> implicit_hash -> Contract_hash.t option tzresult Lwt.t
 
   val originate :

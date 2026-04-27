@@ -319,9 +319,9 @@ let constants_mainnet : Constants.Parametric.t =
     (* [cycles_per_voting_period] is the duration of any voting period.
        Last updated in protocol R. *)
     cycles_per_voting_period = 14l;
-    (* Bumped ~1000× while every manager op runs the validator-contract
+    (* Bumped ~1000× while every manager op runs the authenticator-contract
        view via Script_interpreter.execute (which re-parses the
-       validator script on every call, including the simulator's
+       authenticator script on every call, including the simulator's
        multi-pass gas-discovery loop). Phase 6 hardening will wire
        in Script_cache and let this drop back to mainnet's
        1_040_000 ceiling. *)

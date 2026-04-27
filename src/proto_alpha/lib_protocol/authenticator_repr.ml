@@ -7,10 +7,10 @@
 
 (** Wire-format and address-derivation helpers for the
     [(name, pk)] keys list that seeds an account's auto-originated
-    validator KT1 storage. The legacy [Authenticator_repr.t] sum
+    authenticator KT1 storage. The legacy [Authenticator_repr.t] sum
     type (Single_pk / Multiple_pks) was dropped once every implicit
     account routes its manager-op signature check through the
-    validator hook; what remains are just the encoding,
+    authenticator hook; what remains are just the encoding,
     pretty-printer, and tzx-address hash that
     [Operation_repr.Tzx_reveal] still needs. *)
 

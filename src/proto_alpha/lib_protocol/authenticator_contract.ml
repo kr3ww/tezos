@@ -11,7 +11,7 @@ open Alpha_context
    [Gas.cost] (for the pre-charge in [Validate.Manager.check_contents_list
    via [consume_gas_for_sig_check]]) and [Arith.fp] (for [Gas.set_limit]
    when bounding the interpreter run). 100_000_000 milligas (= 100_000
-   atomic-step units of gas) covers parsing the validator script, one
+   atomic-step units of gas) covers parsing the authenticator script, one
    [CHECK_SIGNATURE] on a bounded list of up to 10 keys, plus the
    synthetic-viewer-script decode + interpreter overhead, with headroom.
    TODO-PA: derive from actual measurement once the reference contract
@@ -22,122 +22,126 @@ let global_gas_cap_cost =
 let global_gas_cap = Gas.fp_of_milligas_int 100_000_000
 
 type error +=
-  | Validator_contract_missing_script of {
+  | Authenticator_contract_missing_script of {
       source : Signature.Public_key_hash.t;
-      validator : Contract_hash.t;
+      authenticator : Contract_hash.t;
     }
-  | Validator_contract_missing_view of {
+  | Authenticator_contract_missing_view of {
       source : Signature.Public_key_hash.t;
-      validator : Contract_hash.t;
+      authenticator : Contract_hash.t;
     }
-  | Validator_contract_wrong_view_type of {
+  | Authenticator_contract_wrong_view_type of {
       source : Signature.Public_key_hash.t;
-      validator : Contract_hash.t;
+      authenticator : Contract_hash.t;
     }
-  | Validator_rejected of {
+  | Authenticator_contract_rejected of {
       source : Signature.Public_key_hash.t;
-      validator : Contract_hash.t;
+      authenticator : Contract_hash.t;
     }
-  | Validator_out_of_gas of {
+  | Authenticator_contract_out_of_gas of {
       source : Signature.Public_key_hash.t;
-      validator : Contract_hash.t;
+      authenticator : Contract_hash.t;
     }
-  | Validator_unexpected_failure of {
+  | Authenticator_contract_unexpected_failure of {
       source : Signature.Public_key_hash.t;
-      validator : Contract_hash.t;
+      authenticator : Contract_hash.t;
     }
 
 let register_variant ~id ~title ~description ~proj ~inj =
   let open Data_encoding in
   register_error_kind
     `Permanent
-    ~id:("validator_contract." ^ id)
+    ~id:("authenticator_contract." ^ id)
     ~title
     ~description
-    ~pp:(fun ppf (source, validator) ->
+    ~pp:(fun ppf (source, authenticator) ->
       Format.fprintf
         ppf
-        "Validator_contract.%s: source=%a, validator=%a"
+        "Authenticator_contract.%s: source=%a, authenticator=%a"
         id
         Signature.Public_key_hash.pp
         source
         Contract_hash.pp
-        validator)
+        authenticator)
     (obj2
        (req "source" Signature.Public_key_hash.encoding)
-       (req "validator" Contract_hash.encoding))
+       (req "authenticator" Contract_hash.encoding))
     proj
     inj
 
 let () =
   register_variant
     ~id:"missing_script"
-    ~title:"Validator contract has no script"
+    ~title:"Authenticator contract has no script"
     ~description:
-      "The account's mapped validator contract is not originated or has no \
+      "The account's mapped authenticator contract is not originated or has no \
        script."
     ~proj:(function
-      | Validator_contract_missing_script {source; validator} ->
-          Some (source, validator)
+      | Authenticator_contract_missing_script {source; authenticator} ->
+          Some (source, authenticator)
       | _ -> None)
-    ~inj:(fun (source, validator) ->
-      Validator_contract_missing_script {source; validator}) ;
+    ~inj:(fun (source, authenticator) ->
+      Authenticator_contract_missing_script {source; authenticator}) ;
   register_variant
     ~id:"missing_view"
-    ~title:"Validator contract is missing %validate_manager view"
+    ~title:"Authenticator contract is missing %authenticate_manager view"
     ~description:
-      "The mapped validator contract does not expose a %validate_manager \
-       on-chain view."
+      "The mapped authenticator contract does not expose a \
+       %authenticate_manager on-chain view."
     ~proj:(function
-      | Validator_contract_missing_view {source; validator} ->
-          Some (source, validator)
+      | Authenticator_contract_missing_view {source; authenticator} ->
+          Some (source, authenticator)
       | _ -> None)
-    ~inj:(fun (source, validator) ->
-      Validator_contract_missing_view {source; validator}) ;
+    ~inj:(fun (source, authenticator) ->
+      Authenticator_contract_missing_view {source; authenticator}) ;
   register_variant
     ~id:"wrong_view_type"
-    ~title:"Validator contract %validate_manager view has wrong type"
+    ~title:"Authenticator contract %authenticate_manager view has wrong type"
     ~description:
-      "The %validate_manager view does not match the expected parameter or \
+      "The %authenticate_manager view does not match the expected parameter or \
        return type."
     ~proj:(function
-      | Validator_contract_wrong_view_type {source; validator} ->
-          Some (source, validator)
+      | Authenticator_contract_wrong_view_type {source; authenticator} ->
+          Some (source, authenticator)
       | _ -> None)
-    ~inj:(fun (source, validator) ->
-      Validator_contract_wrong_view_type {source; validator}) ;
+    ~inj:(fun (source, authenticator) ->
+      Authenticator_contract_wrong_view_type {source; authenticator}) ;
   register_variant
     ~id:"rejected"
-    ~title:"Validator contract rejected the operation"
+    ~title:"Authenticator contract rejected the operation"
     ~description:
-      "The %validate_manager view executed FAILWITH — the operation is not \
-       authorized by the validator."
+      "The %authenticate_manager view executed FAILWITH — the operation is not \
+       authorized by the authenticator."
     ~proj:(function
-      | Validator_rejected {source; validator} -> Some (source, validator)
+      | Authenticator_contract_rejected {source; authenticator} ->
+          Some (source, authenticator)
       | _ -> None)
-    ~inj:(fun (source, validator) -> Validator_rejected {source; validator}) ;
+    ~inj:(fun (source, authenticator) ->
+      Authenticator_contract_rejected {source; authenticator}) ;
   register_variant
     ~id:"out_of_gas"
-    ~title:"Validator contract exceeded the gas cap"
+    ~title:"Authenticator contract exceeded the gas cap"
     ~description:
-      "The %validate_manager view exhausted the protocol-imposed gas cap \
+      "The %authenticate_manager view exhausted the protocol-imposed gas cap \
        during validation."
     ~proj:(function
-      | Validator_out_of_gas {source; validator} -> Some (source, validator)
+      | Authenticator_contract_out_of_gas {source; authenticator} ->
+          Some (source, authenticator)
       | _ -> None)
-    ~inj:(fun (source, validator) -> Validator_out_of_gas {source; validator}) ;
+    ~inj:(fun (source, authenticator) ->
+      Authenticator_contract_out_of_gas {source; authenticator}) ;
   register_variant
     ~id:"unexpected_failure"
-    ~title:"Validator contract raised an unexpected runtime error"
+    ~title:"Authenticator contract raised an unexpected runtime error"
     ~description:
-      "The %validate_manager view failed with a runtime error other than \
+      "The %authenticate_manager view failed with a runtime error other than \
        FAILWITH or out-of-gas."
     ~proj:(function
-      | Validator_unexpected_failure {source; validator} ->
-          Some (source, validator)
+      | Authenticator_contract_unexpected_failure {source; authenticator} ->
+          Some (source, authenticator)
       | _ -> None)
-    ~inj:(fun (source, validator) ->
-      Validator_unexpected_failure {source; validator})
+    ~inj:(fun (source, authenticator) ->
+      Authenticator_contract_unexpected_failure {source; authenticator})
 
 (* The [Generic_operation] watermark byte. Constant [0x03]; this is
    shell-level state that the protocol environment does not expose as
@@ -195,8 +199,8 @@ let build_view_input ~unsigned_bytes ~sig_case =
       [Bytes (loc, unsigned_bytes); sig_case_expr],
       [] )
 
-(* Build the synthetic viewer script that calls the [%validate_manager]
-   view on the target validator KT1. Pattern (identical in spirit to
+(* Build the synthetic viewer script that calls the [%authenticate_manager]
+   view on the target authenticator KT1. Pattern (identical in spirit to
    [View_helpers.make_michelson_viewer_script] in [lib_plugin/]):
 
    parameter unit ;
@@ -204,13 +208,13 @@ let build_view_input ~unsigned_bytes ~sig_case =
    code { DROP ;
           PUSH address "<kt1>" ;
           PUSH <input_ty> <input> ;
-          VIEW "validate_manager" unit ;
+          VIEW "authenticate_manager" unit ;
           NIL operation ; PAIR } *)
-let make_viewer_script validator view_input =
+let make_viewer_script authenticator view_input =
   let open Micheline in
   let loc = 0 in
   let address_expr =
-    String (loc, Contract.to_b58check (Contract.Originated validator))
+    String (loc, Contract.to_b58check (Contract.Originated authenticator))
   in
   let push ty value =
     Prim (loc, Michelson_v1_primitives.I_PUSH, [ty; value], [])
@@ -254,7 +258,7 @@ let make_viewer_script validator view_input =
           Prim
             ( loc,
               Michelson_v1_primitives.I_VIEW,
-              [String (loc, "validate_manager"); unit_ty],
+              [String (loc, "authenticate_manager"); unit_ty],
               [] );
           Prim
             ( loc,
@@ -284,7 +288,7 @@ let make_viewer_script validator view_input =
 
 (* Success state of the viewer: its storage is [Some Unit]. Anything else
    means the VIEW call returned [None] at the Michelson level — the
-   target script was missing, had no [%validate_manager] view, or the
+   target script was missing, had no [%authenticate_manager] view, or the
    view's type didn't match. *)
 let is_some_unit storage =
   match Micheline.root storage with
@@ -296,27 +300,30 @@ let is_some_unit storage =
       true
   | _ -> false
 
-type error += Validator_not_mapped of Signature.Public_key_hash.t
+type error += Authenticator_contract_not_mapped of Signature.Public_key_hash.t
 
 let () =
   let open Data_encoding in
   register_error_kind
     `Permanent
-    ~id:"validator_contract.not_mapped"
-    ~title:"Source has no validator KT1 in Storage.Contract.Validator"
+    ~id:"authenticator_contract.not_mapped"
+    ~title:
+      "Source has no authenticator KT1 in \
+       Storage.Contract.Authenticator_contract"
     ~description:
-      "The source's per-account validator KT1 was not found in the protocol \
-       storage; this should be unreachable post-migration for any allocated \
-       account."
+      "The source's per-account authenticator KT1 was not found in the \
+       protocol storage; this should be unreachable post-migration for any \
+       allocated account."
     ~pp:(fun ppf source ->
       Format.fprintf
         ppf
-        "Validator_contract.Validator_not_mapped: source=%a"
+        "Authenticator_contract.Authenticator_contract_not_mapped: source=%a"
         Signature.Public_key_hash.pp
         source)
     (obj1 (req "source" Signature.Public_key_hash.encoding))
-    (function Validator_not_mapped source -> Some source | _ -> None)
-    (fun source -> Validator_not_mapped source)
+    (function
+      | Authenticator_contract_not_mapped source -> Some source | _ -> None)
+    (fun source -> Authenticator_contract_not_mapped source)
 
 (* Peek at the head [Reveal] of a manager-op contents list. Tezos
    enforces that [Reveal] (when present) is the first op in a batch,
@@ -329,18 +336,18 @@ let peek_head_reveal (type kind)
   in
   match contents_list with Single c -> head_op c | Cons (c, _) -> head_op c
 
-(* Bootstrap path for a source with no mapped validator (post-migration
+(* Bootstrap path for a source with no mapped authenticator (post-migration
    this is only reachable for unallocated accounts whose first op is a
    [Reveal]). The reveal payload itself carries the keys the source is
    committing to: verify the operation signature directly against
    them, mirroring the legacy [Operation.check_manager_op_signature]
-   path. The validator KT1 will be originated at apply time of the
+   path. The authenticator KT1 will be originated at apply time of the
    reveal, so subsequent operations from this source go through the
    regular view-based path. *)
 let check_first_reveal source (op : 'kind Kind.manager operation) =
   let open Result_syntax in
   match peek_head_reveal op.protocol_data.contents with
-  | None -> tzfail (Validator_not_mapped source)
+  | None -> tzfail (Authenticator_contract_not_mapped source)
   | Some reveal -> (
       match (op.protocol_data.signature, reveal) with
       | None, _ -> tzfail Operation.Missing_signature
@@ -357,12 +364,12 @@ let check_first_reveal source (op : 'kind Kind.manager operation) =
       | Some (Signature_alone _), Tzx_reveal _ | Some (For_auth _), Old_reveal _
         ->
           (* Mismatched signature shape and reveal kind. Fall back to
-             [Validator_not_mapped] rather than inventing a new error
+             [Authenticator_contract_not_mapped] rather than inventing a new error
              code: the operation is structurally invalid for a source
-             with no validator. *)
-          tzfail (Validator_not_mapped source))
+             with no authenticator. *)
+          tzfail (Authenticator_contract_not_mapped source))
 
-let check_via_view ctxt ~chain_id source validator
+let check_via_view ctxt ~chain_id source authenticator
     (op : 'kind Kind.manager operation) =
   let open Lwt_result_syntax in
   (* Parse [op_signature] into a structured [sig_case] before handing
@@ -378,7 +385,7 @@ let check_via_view ctxt ~chain_id source validator
   in
   let unsigned_bytes = signed_bytes_of_manager_op op in
   let view_input = build_view_input ~unsigned_bytes ~sig_case in
-  let viewer_script = make_viewer_script validator view_input in
+  let viewer_script = make_viewer_script authenticator view_input in
   let now = Script_timestamp.now ctxt in
   let level =
     Script_int.abs
@@ -388,9 +395,9 @@ let check_via_view ctxt ~chain_id source validator
      viewer. The viewer never reads SELF/SENDER, so these are cosmetic. *)
   let step_constants : Script_typed_ir.step_constants =
     {
-      sender = Destination.Contract (Contract.Originated validator);
+      sender = Destination.Contract (Contract.Originated authenticator);
       payer = source;
-      self = validator;
+      self = authenticator;
       amount = Tez.zero;
       balance = Tez.zero;
       chain_id;
@@ -421,28 +428,28 @@ let check_via_view ctxt ~chain_id source validator
            (Micheline.Prim (0, Michelson_v1_primitives.D_Unit, [], [])))
       ~internal:true
   in
-  (* Any interpreter error is wrapped with [Validator_rejected] on top
+  (* Any interpreter error is wrapped with [Authenticator_contract_rejected] on top
      so wallets can match on a stable protocol error; the raw
      [Script_interpreter] trace (FAILWITH payload, out-of-gas, etc.)
      stays underneath as a diagnostic. TODO-PA: once the protocol
      environment exposes trace inspection, split into
-     [Validator_rejected] vs [Validator_out_of_gas] vs
-     [Validator_unexpected_failure]. *)
+     [Authenticator_contract_rejected] vs [Authenticator_contract_out_of_gas] vs
+     [Authenticator_contract_unexpected_failure]. *)
   match
     Error_monad.record_trace
-      (Validator_rejected {source; validator})
+      (Authenticator_contract_rejected {source; authenticator})
       execute_result
   with
   | Error _ as e -> Lwt.return e
   | Ok ({Script_interpreter.storage; _}, _ctxt_after) ->
       if is_some_unit storage then return_unit
-      else tzfail (Validator_contract_missing_view {source; validator})
+      else tzfail (Authenticator_contract_missing_view {source; authenticator})
 
 let check ctxt ~chain_id source (op : 'kind Kind.manager operation) =
   let open Lwt_result_syntax in
   let* validator_opt =
-    Internal_for_validator_contract.find ctxt (Implicit_hash.of_pkh source)
+    Internal_for_authenticator_contract.find ctxt (Implicit_hash.of_pkh source)
   in
   match validator_opt with
-  | Some validator -> check_via_view ctxt ~chain_id source validator op
+  | Some authenticator -> check_via_view ctxt ~chain_id source authenticator op
   | None -> Lwt.return (check_first_reveal source op)

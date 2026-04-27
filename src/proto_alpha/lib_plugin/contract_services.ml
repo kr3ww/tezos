@@ -202,17 +202,18 @@ module S = struct
       ~output:(option Signature.Public_key.encoding)
       RPC_path.(custom_root /: Contract.rpc_arg / "manager_key")
 
-  let validator_contract =
+  let authenticator_contract =
     RPC_service.get_service
       ~description:
-        "Access the validator KT1 mapped to a user contract. Returns null if \
-         the contract is a smart contract or has no validator (e.g. \
-         unallocated). Manager-operation signatures from this account are \
-         authorised by the validator's %validate_manager view; key updates go \
-         through Transaction calls to the validator's admin entrypoints."
+        "Access the authenticator KT1 mapped to a user contract. Returns null \
+         if the contract is a smart contract or has no authenticator contract \
+         (e.g. unallocated). Manager-operation signatures from this account \
+         are authorised by the authenticator's %authenticate_manager view; key \
+         updates go through Transaction calls to the authenticator's admin \
+         entrypoints."
       ~query:RPC_query.empty
       ~output:(option Contract_hash.encoding)
-      RPC_path.(custom_root /: Contract.rpc_arg / "validator_contract")
+      RPC_path.(custom_root /: Contract.rpc_arg / "authenticator_contract")
 
   let delegate =
     RPC_service.get_service
@@ -810,12 +811,17 @@ let register () =
           | true ->
               let+ key = Contract.get_manager_key ctxt mgr in
               Some (Some key))) ;
-  opt_register1 ~chunked:false S.validator_contract (fun ctxt contract () () ->
+  opt_register1
+    ~chunked:false
+    S.authenticator_contract
+    (fun ctxt contract () () ->
       match contract with
       | Originated _ -> return_none
       | Implicit pkh ->
           let+ kt1_opt =
-            Internal_for_validator_contract.find ctxt (Implicit_hash.of_pkh pkh)
+            Internal_for_authenticator_contract.find
+              ctxt
+              (Implicit_hash.of_pkh pkh)
           in
           Some kt1_opt) ;
   register_opt_field ~chunked:false S.delegate Contract.Delegate.find ;
@@ -1062,9 +1068,9 @@ let full_balance ctxt block contract =
 let manager_key ctxt block mgr =
   RPC_context.make_call1 S.manager_key ctxt block (Contract.Implicit mgr) () ()
 
-let validator_contract ctxt block mgr =
+let authenticator_contract ctxt block mgr =
   RPC_context.make_call1
-    S.validator_contract
+    S.authenticator_contract
     ctxt
     block
     (Contract.Implicit mgr)

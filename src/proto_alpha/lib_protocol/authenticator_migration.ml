@@ -5,10 +5,10 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Derive seed keys for [contract]'s validator KT1 from the
+(** Derive seed keys for [contract]'s authenticator KT1 from the
     manager-key store: revealed accounts have their public key
     there, which becomes the [("default", pk)] singleton seeding
-    the validator. Returns [None] when the account is unallocated
+    the authenticator. Returns [None] when the account is unallocated
     or only has a key hash without a revealed public key. *)
 let seed_keys_for_account ctxt contract =
   let open Lwt_result_syntax in
@@ -19,7 +19,7 @@ let seed_keys_for_account ctxt contract =
 
 let originate_for_implicit ctxt contract =
   let open Lwt_result_syntax in
-  let* existing = Storage.Contract.Validator.find ctxt contract in
+  let* existing = Storage.Contract.Authenticator_contract.find ctxt contract in
   match existing with
   | Some _ ->
       (* Already populated (e.g. by [apply_reveal] for an account
@@ -40,7 +40,7 @@ let originate_for_implicit ctxt contract =
           in
           let address = Implicit_hash.of_pkh pkh in
           let+ ctxt, _kt1 =
-            Validator_origination.originate ctxt address ~keys
+            Authenticator_origination.originate ctxt address ~keys
           in
           ctxt)
 

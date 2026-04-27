@@ -2589,12 +2589,12 @@ let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
   let open Lwt_result_syntax in
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
   let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
-  (* The signature check runs the [%validate_manager] view at validate
+  (* The signature check runs the [%authenticate_manager] view at validate
      time; here we charge the same fixed cap without re-running the
-     view (see session-notes/validator-poc-spec.md §5). Every implicit
-     account has a mapped validator KT1 post-migration, so the cap is
+     view (see session-notes/authenticator-contract-poc-spec.md §5). Every
+     implicit account has a mapped authenticator KT1 post-migration, so the cap is
      applied uniformly. *)
-  let gas_cost_for_sig_check = Validator_contract.global_gas_cap_cost in
+  let gas_cost_for_sig_check = Authenticator_contract.global_gas_cap_cost in
   let*! ctxt, contents_result_list =
     apply_manager_contents_list
       ctxt

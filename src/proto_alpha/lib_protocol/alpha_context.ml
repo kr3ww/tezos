@@ -313,14 +313,14 @@ module Internal_for_authenticator = struct
       (Contract_repr.Implicit (pkh_of_implicit_hash_when_pkh_backed address))
 end
 
-module Internal_for_validator_contract = struct
-  let find ctxt address = Validator_origination.find ctxt address
+module Internal_for_authenticator_contract = struct
+  let find ctxt address = Authenticator_origination.find ctxt address
 
   let originate ctxt address ~keys =
-    Validator_origination.originate ctxt address ~keys
+    Authenticator_origination.originate ctxt address ~keys
 
   let update_keys ctxt address ~keys =
-    Validator_origination.update_keys ctxt address ~keys
+    Authenticator_origination.update_keys ctxt address ~keys
 end
 
 module Voting_period = struct

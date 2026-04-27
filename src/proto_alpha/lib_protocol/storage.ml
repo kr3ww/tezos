@@ -333,15 +333,15 @@ module Contract = struct
       end)
       (Manager_repr)
 
-  (** The auto-originated validator contract that authorizes manager
+  (** The auto-originated authenticator contract that authorizes manager
       operations from this implicit account. See
-      [session-notes/validator-poc-spec.md] and
-      [Validator_template]. *)
-  module Validator =
+      [session-notes/authenticator-contract-poc-spec.md] and
+      [Authenticator_template]. *)
+  module Authenticator_contract =
     Indexed_context.Make_map
       (Registered)
       (struct
-        let name = ["validator_contract"]
+        let name = ["authenticator_contract"]
       end)
       (Contract_hash)
 

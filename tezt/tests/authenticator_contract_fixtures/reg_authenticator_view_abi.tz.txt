@@ -1,5 +1,5 @@
-; ABI pin for the %validate_manager on-chain view exposed by the reference
-; validator contract (src/proto_alpha/lib_protocol/contracts/validator.tz).
+; ABI pin for the %authenticate_manager on-chain view exposed by the reference
+; authenticator contract (src/proto_alpha/lib_protocol/contracts/authenticator.tz).
 ;
 ; Format: three required lines in the order below. The matching Tezt test
 ; parses this file, builds the corresponding Michelson declaration, and
@@ -8,8 +8,8 @@
 ;
 ; Changing any line below is an ABI break; it must be accompanied by a
 ; matching update to the protocol hook's parameter encoding (see
-; session-notes/validator-poc-spec.md §4).
+; session-notes/authenticator-contract-poc-spec.md §4).
 
-name:   validate_manager
+name:   authenticate_manager
 input:  (pair bytes (or signature (pair string signature)))
 output: unit

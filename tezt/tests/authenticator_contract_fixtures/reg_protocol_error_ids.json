@@ -1,0 +1,5 @@
+{
+  "_comment": "Placeholder. Populate with the full set of normalized protocol error ids the authenticator-contract hook can emit (see test-plan §3.4 and §13). Diff this file to detect unintended enum changes.",
+  "version": 0,
+  "error_ids": []
+}

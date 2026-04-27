@@ -5,7 +5,7 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(** Build the validator's initial storage as Michelson Micheline:
+(** Build the authenticator's initial storage as Michelson Micheline:
 
       Pair "<owner_b58>" { Pair "<name1>" "<pk1_b58>" ; ... }
 
@@ -41,7 +41,7 @@ let originate ctxt source ~keys =
   let storage_expr = init_storage_micheline ~owner ~keys in
   let script : Script_repr.t =
     {
-      code = Script_repr.lazy_expr Validator_template.script;
+      code = Script_repr.lazy_expr Authenticator_template.script;
       storage = Script_repr.lazy_expr storage_expr;
     }
   in
@@ -56,7 +56,7 @@ let originate ctxt source ~keys =
       ~script:(script, None)
   in
   let* ctxt =
-    Storage.Contract.Validator.init
+    Storage.Contract.Authenticator_contract.init
       ctxt
       (Contract_repr.Implicit owner)
       validator_hash
@@ -65,13 +65,17 @@ let originate ctxt source ~keys =
 
 let find ctxt source =
   let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
-  Storage.Contract.Validator.find ctxt (Contract_repr.Implicit owner)
+  Storage.Contract.Authenticator_contract.find
+    ctxt
+    (Contract_repr.Implicit owner)
 
 let update_keys ctxt source ~keys =
   let open Lwt_result_syntax in
   let owner = Implicit_hash.pkh_of_implicit_hash_when_pkh_backed source in
   let* kt1 =
-    Storage.Contract.Validator.get ctxt (Contract_repr.Implicit owner)
+    Storage.Contract.Authenticator_contract.get
+      ctxt
+      (Contract_repr.Implicit owner)
   in
   let storage_expr = init_storage_micheline ~owner ~keys in
   Contract_storage.update_script_storage ctxt kt1 storage_expr None

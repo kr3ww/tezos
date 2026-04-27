@@ -1,6 +1,0 @@
-{
-  "_comment": "Placeholder. Golden output of the migration run on the fixed fixture state (see test-plan §5 and §13). Populate once the migration code lands. Expected schema: account -> validator contract address + translated storage (named pk list).",
-  "version": 0,
-  "fixture_state": "TBD",
-  "accounts": []
-}

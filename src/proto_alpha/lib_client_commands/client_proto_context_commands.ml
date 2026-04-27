@@ -1188,9 +1188,9 @@ let parse_named_key cctxt input =
       return (key_name, pkh)
   | _ -> (* Cannot happen due to String.split's implementation. *) assert false
 
-(* Helpers for the validator-KT1 admin commands [set keys for],
+(* Helpers for the authenticator-KT1 admin commands [set keys for],
    [add key], [remove key]. Each issues a Transaction(amount=0) to
-   the source's auto-originated validator KT1 with one of the admin
+   the source's auto-originated authenticator KT1 with one of the admin
    entrypoints (%set_keys / %add_key / %remove_key); authorisation
    is enforced by the same view-based hook every other manager-op
    signature check goes through. *)
@@ -1198,7 +1198,7 @@ let parse_named_key cctxt input =
 let resolve_validator (cctxt : #Protocol_client_context.full) source =
   let open Lwt_result_syntax in
   let* kt1_opt =
-    Plugin.Alpha_services.Contract.validator_contract
+    Plugin.Alpha_services.Contract.authenticator_contract
       cctxt
       (cctxt#chain, cctxt#block)
       source
@@ -1208,7 +1208,7 @@ let resolve_validator (cctxt : #Protocol_client_context.full) source =
   | None ->
       let*! () =
         cctxt#error
-          "Source %a has no validator contract mapped (account is not \
+          "Source %a has no authenticator contract mapped (account is not \
            revealed?)."
           Signature.Public_key_hash.pp
           source
@@ -1219,7 +1219,7 @@ let escape_michelson_string s =
   String.iter
     (fun c ->
       if Compare.Char.(c = '"') then
-        invalid_arg "validator-admin: key name contains a double quote")
+        invalid_arg "authenticator-admin: key name contains a double quote")
     s ;
   s
 
@@ -2766,21 +2766,21 @@ let commands_rw () =
             ()
         in
         return_unit);
-    (* Helpers for the validator-KT1 admin commands below. Each
+    (* Helpers for the authenticator-KT1 admin commands below. Each
        command issues a Transaction(amount=0) to the source's
-       auto-originated validator KT1 with one of the admin entrypoints
+       auto-originated authenticator KT1 with one of the admin entrypoints
        (%set_keys / %add_key / %remove_key). Authorisation is enforced
        by the same view-based hook every other manager-op signature
        check goes through, so the user must sign with one of the keys
-       currently authorised on the validator. *)
+       currently authorised on the authenticator. *)
     command
       ~group
       ~desc:
-        "Replace the keys list of the source's validator contract by calling \
-         its %set_keys entrypoint. The submitted Transaction is itself \
-         authorised by the validator's view, so the caller must sign with one \
-         of the currently-authorised keys (use [--key-name] when not signing \
-         with the [default] entry)."
+        "Replace the keys list of the source's authenticator contract by \
+         calling its %set_keys entrypoint. The submitted Transaction is itself \
+         authorised by the authenticator's view, so the caller must sign with \
+         one of the currently-authorised keys (use [--key-name] when not \
+         signing with the [default] entry)."
       (args5
          fee_arg
          dry_run_switch
@@ -2802,8 +2802,8 @@ let commands_rw () =
         let*! () =
           if List.is_empty named_keys then
             cctxt#error
-              "Cannot set keys to an empty list: the validator's %%set_keys \
-               rejects it (would leave the account unusable)."
+              "Cannot set keys to an empty list: the authenticator's \
+               %%set_keys rejects it (would leave the account unusable)."
           else Lwt.return_unit
         in
         let* keys =
@@ -2833,7 +2833,7 @@ let commands_rw () =
     command
       ~group
       ~desc:
-        "Append a key to the source's validator by calling its %add_key \
+        "Append a key to the source authenticator by calling its %add_key \
          entrypoint. Fails if a key with the same name already exists. See \
          [set keys for] for the authorisation model."
       (args5
@@ -2875,7 +2875,7 @@ let commands_rw () =
     command
       ~group
       ~desc:
-        "Remove a named key from the source's validator by calling its \
+        "Remove a named key from the source authenticator by calling its \
          %remove_key entrypoint. Fails if no key with that name exists, or if \
          the resulting key list would be empty."
       (args5
@@ -2889,7 +2889,7 @@ let commands_rw () =
            ~name:"key_name"
            ~desc:
              "name of the key to remove (the [name] field of the (name, pk) \
-              pair stored in the validator)"
+              pair stored in the authenticator)"
       @@ prefixes ["from"]
       @@ Client_keys.Public_key_hash.source_param
            ~name:"src"

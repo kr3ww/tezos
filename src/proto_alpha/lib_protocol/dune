@@ -226,9 +226,9 @@
   Liquidity_baking_cpmm
   Liquidity_baking_lqt
   Liquidity_baking_migration
-  Validator_template
-  Validator_origination
-  Validator_migration
+  Authenticator_template
+  Authenticator_origination
+  Authenticator_migration
   Sc_rollup_errors
   Sc_rollup_inbox_storage
   Legacy_script_patches
@@ -309,7 +309,7 @@
   Baking
   Validate_errors
   Authenticator
-  Validator_contract
+  Authenticator_contract
   Amendment
   Validate
   Mempool_validation
@@ -550,9 +550,9 @@
   liquidity_baking_cpmm.ml
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
-  validator_template.ml
-  validator_origination.ml validator_origination.mli
-  validator_migration.ml validator_migration.mli
+  authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml
@@ -633,7 +633,7 @@
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
   authenticator.ml
-  validator_contract.ml validator_contract.mli
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -875,9 +875,9 @@
   liquidity_baking_cpmm.ml
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
-  validator_template.ml
-  validator_origination.ml validator_origination.mli
-  validator_migration.ml validator_migration.mli
+  authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml
@@ -958,7 +958,7 @@
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
   authenticator.ml
-  validator_contract.ml validator_contract.mli
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli
@@ -1184,9 +1184,9 @@
   liquidity_baking_cpmm.ml
   liquidity_baking_lqt.ml
   liquidity_baking_migration.ml liquidity_baking_migration.mli
-  validator_template.ml
-  validator_origination.ml validator_origination.mli
-  validator_migration.ml validator_migration.mli
+  authenticator_template.ml
+  authenticator_origination.ml authenticator_origination.mli
+  authenticator_migration.ml authenticator_migration.mli
   sc_rollup_errors.ml
   sc_rollup_inbox_storage.ml sc_rollup_inbox_storage.mli
   legacy_script_patches.ml
@@ -1267,7 +1267,7 @@
   baking.ml baking.mli
   validate_errors.ml validate_errors.mli
   authenticator.ml
-  validator_contract.ml validator_contract.mli
+  authenticator_contract.ml authenticator_contract.mli
   amendment.ml amendment.mli
   validate.ml validate.mli
   mempool_validation.ml mempool_validation.mli

@@ -239,13 +239,13 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
             ~start_position:(Level_storage.current ctxt).level_position
         in
         let* ctxt = Vote_storage.update_listings ctxt in
-        (* Auto-originate one validator KT1 per existing implicit
+        (* Auto-originate one authenticator KT1 per existing implicit
            account, seeded with that account's current authenticator
            or manager-key state. Must run before
            [Liquidity_baking_migration.init], which unsets the
            origination nonce. *)
-        let* ctxt, validator_origination_results =
-          Validator_migration.init ctxt
+        let* ctxt, authenticator_origination_results =
+          Authenticator_migration.init ctxt
         in
         (* Must be called after other originations since it unsets the origination nonce. *)
         let* ctxt, operation_results =
@@ -254,7 +254,7 @@ let prepare_first_block chain_id ctxt ~typecheck_smart_contract
             ~typecheck:typecheck_smart_contract
         in
         let operation_results =
-          validator_origination_results @ operation_results
+          authenticator_origination_results @ operation_results
         in
         let* ctxt =
           Storage.Pending_migration.Operation_results.init

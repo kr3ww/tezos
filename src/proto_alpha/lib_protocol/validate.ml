@@ -3442,10 +3442,11 @@ module Manager = struct
         vi
         batch_state
         contents_list
-        ~consume_gas_for_sig_check:(Some Validator_contract.global_gas_cap_cost)
+        ~consume_gas_for_sig_check:
+          (Some Authenticator_contract.global_gas_cap_cost)
         remaining_block_gas
     in
-    (* The signature check runs the [%validate_manager] view of the
+    (* The signature check runs the [%authenticate_manager] view of the
        source's mapped validator KT1; the view invocation requires
        [Lwt] (it goes through [Script_interpreter.execute]), so it
        cannot ride the sync [resolve_checks] thunk list — we run it
@@ -3465,7 +3466,7 @@ module Manager = struct
       if check_signature then
         let source = source_of_contents contents_list in
         let* () =
-          Validator_contract.check
+          Authenticator_contract.check
             vi.ctxt
             ~chain_id:vi.chain_id
             source
