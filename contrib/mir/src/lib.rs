@@ -137,6 +137,7 @@ pub mod gas;
 pub mod interpreter;
 mod irrefutable_match;
 pub mod lexer;
+#[cfg(feature = "ocaml-bindings")]
 mod ocaml_bindings;
 pub mod parser;
 pub mod serializer;
