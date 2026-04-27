@@ -301,11 +301,15 @@ impl<'a> IntoMicheline<'a> for &'_ Type {
 ///    known to have the same type. `TypedValue` itself does not carry its type,
 ///    so, for instance two empty lists with elements of different types will
 ///    compare equal.
-/// 2. The [Ord] instance can panic if values being compared are of different
-///    types and/or are incomparable. This is fine for the interpreter, as the
-///    typechecker has verified this invariant holds. However, be mindful of
-///    this when comparing `TypedValue` in client code. [PartialOrd] is safe to
-///    use, it'll just return [None] for incomparable values.
+/// 2. The [Ord] instance is only semantically meaningful (i.e. agrees with
+///    Michelson's notion of comparison) for values of the same comparable
+///    type. For incomparable values, it falls back to a deterministic but
+///    arbitrary order on enum variants — it will not panic, but the result
+///    is not meaningful in the Michelson sense. The typechecker ensures
+///    only Michelson-comparable values are used as keys in the interpreter,
+///    so this fallback is never reached in production. Use [PartialOrd] if
+///    you need to detect incomparable values explicitly: it returns [None]
+///    for them.
 #[derive(Debug, Clone, Eq, PartialEq)]
 #[allow(missing_docs)]
 pub enum TypedValue<'a> {
