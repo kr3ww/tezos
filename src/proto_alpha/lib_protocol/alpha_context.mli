@@ -91,6 +91,20 @@ module Internal_for_authenticator : sig
   val remove_key : context -> implicit_hash -> context Lwt.t
 end
 
+(** Thin Alpha_context-facing wrappers around {!Validator_origination}
+    so callers above Alpha_context (e.g. [apply.ml], [authenticator.ml])
+    can speak to the validator KT1 storage in terms of [context]
+    rather than the abstract-here [Raw_context.t]. *)
+module Internal_for_validator_contract : sig
+  val find : context -> implicit_hash -> Contract_hash.t option tzresult Lwt.t
+
+  val originate :
+    context ->
+    implicit_hash ->
+    keys:(string * public_key) list ->
+    (context * Contract_hash.t) tzresult Lwt.t
+end
+
 (** This module re-exports definitions from {!Slot_repr}. *)
 module Slot : sig
   type t

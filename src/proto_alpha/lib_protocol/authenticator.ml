@@ -176,47 +176,75 @@ let validate_reveal ctxt remaining_gas address reveal =
       in
       return_unit
 
+(* Seed keys for the auto-originated validator KT1 attached to the
+   account at reveal time. Single-pk-style reveals seed a one-entry
+   list under the reserved "default" name; multi-pk-style reveals
+   seed the list directly. The opt-in [Validator_contract] case
+   short-circuits since the user has already pointed the account at
+   their own validator — that case will go away in a later commit. *)
+let seed_keys_of_reveal reveal =
+  match reveal with
+  | Old_reveal {public_key; proof = _} -> Some [("default", public_key)]
+  | Tzx_reveal {auth = Single_pk pk; vanity = _} -> Some [("default", pk)]
+  | Tzx_reveal {auth = Multiple_pks keys; vanity = _} -> Some keys
+  | Tzx_reveal {auth = Validator_contract _; vanity = _} -> None
+
 let apply_reveal ~ctxt ~ctxt_before_op address reveal =
   let open Lwt_result_syntax in
   let open Apply_results in
-  match reveal with
-  | Old_reveal {public_key; proof = _} ->
-      (* Note: made some assumptions that need to be discussed:
-         - Contract.must_be_allocated is no longer needed since pipelining
-         - BLS proof is checked during validation and not application *)
+  let* ctxt, result =
+    match reveal with
+    | Old_reveal {public_key; proof = _} ->
+        (* Note: made some assumptions that need to be discussed:
+           - Contract.must_be_allocated is no longer needed since pipelining
+           - BLS proof is checked during validation and not application *)
 
-      (* Consume gas for BLS proof check (the check itself has been done in validate) *)
-      let* ctxt =
-        match public_key with
-        | Bls bls_pk ->
-            let*? ctxt = Gas.consume ctxt (gas_cost_for_bls_proof bls_pk) in
-            return ctxt
-        | _ -> return ctxt
-      in
-      let* ctxt =
-        Contract.reveal_manager_key
-          ~check_consistency:false
-          ctxt
-          (pkh_of_implicit_hash_when_pkh_backed address)
-          public_key
-      in
-      return
-        ( ctxt,
-          Old_reveal_result
-            {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
-          [] )
-  | Tzx_reveal {auth; vanity = _} ->
-      (* We use [init] rather than [add] to fail if the storage entry
-         already exists, because this should not be possible:
-         {!validate_reveal} should have failed. *)
-      let* ctxt =
-        Internal_for_authenticator.init_authenticator ctxt address auth
-      in
-      return
-        ( ctxt,
-          Tzx_reveal_result
-            {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt},
-          [] )
+        (* Consume gas for BLS proof check (the check itself has been done in validate) *)
+        let* ctxt =
+          match public_key with
+          | Bls bls_pk ->
+              let*? ctxt = Gas.consume ctxt (gas_cost_for_bls_proof bls_pk) in
+              return ctxt
+          | _ -> return ctxt
+        in
+        let* ctxt =
+          Contract.reveal_manager_key
+            ~check_consistency:false
+            ctxt
+            (pkh_of_implicit_hash_when_pkh_backed address)
+            public_key
+        in
+        return
+          ( ctxt,
+            Old_reveal_result
+              {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt} )
+    | Tzx_reveal {auth; vanity = _} ->
+        (* We use [init] rather than [add] to fail if the storage entry
+           already exists, because this should not be possible:
+           {!validate_reveal} should have failed. *)
+        let* ctxt =
+          Internal_for_authenticator.init_authenticator ctxt address auth
+        in
+        return
+          ( ctxt,
+            Tzx_reveal_result
+              {consumed_gas = Gas.consumed ~since:ctxt_before_op ~until:ctxt} )
+  in
+  (* Auto-originate the validator KT1 alongside the legacy reveal
+     bookkeeping. Storage gets populated for every newly-revealed
+     implicit account; existing accounts will get theirs from the
+     activation-time migration walker (next commit). The hook still
+     reads the legacy state for now — the switchover lands later. *)
+  let* ctxt =
+    match seed_keys_of_reveal reveal with
+    | None -> return ctxt
+    | Some keys ->
+        let+ ctxt, _validator_kt1 =
+          Internal_for_validator_contract.originate ctxt address ~keys
+        in
+        ctxt
+  in
+  return (ctxt, result, [])
 
 let check_key_name_format (_key_name : string) =
   (*TODO-PA: check that the name does not contain any forbidden
