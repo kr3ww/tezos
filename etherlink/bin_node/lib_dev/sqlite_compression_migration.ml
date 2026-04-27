@@ -1,0 +1,381 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Functori <contact@functori.com>              *)
+(*                                                                           *)
+(*****************************************************************************)
+
+module Events = Sqlite_compression_migration_events
+open Sqlite
+
+(* --- Target description --------------------------------------------------- *)
+
+(* Hardcoded list of tables to migrate. Must mirror the set of columns
+   wrapped in zstd_compress / zstd_decompress in Evm_store.Q. *)
+let target_tables = ["blueprints"; "blocks"; "transactions"]
+
+(* A special sentinel row kept in the cursor table to mark "the VACUUM +
+   rename step also completed". Once all target tables and this sentinel
+   have [done_ = 1], we have a persistent O(1) signal that compression
+   is fully finished and startup can skip the whole migration path —
+   no per-table linear scan, no redundant VACUUM. *)
+let vacuum_marker = "__vacuum__"
+
+let all_rows = vacuum_marker :: target_tables
+
+(* --- Prepared statements -------------------------------------------------- *)
+
+module Q = struct
+  open Sqlite.Request
+
+  let table = "compression_migration"
+
+  let create_table =
+    (Caqti_type.unit ->. Caqti_type.unit) ~name:__FUNCTION__ ~table
+    @@ {|CREATE TABLE IF NOT EXISTS compression_migration (
+           table_name TEXT PRIMARY KEY,
+           cursor INTEGER NOT NULL DEFAULT 0,
+           done_ INTEGER NOT NULL DEFAULT 0
+         )|}
+
+  let ensure_row =
+    (Caqti_type.string ->. Caqti_type.unit) ~name:__FUNCTION__ ~table
+    @@ {|INSERT OR IGNORE INTO compression_migration (table_name)
+         VALUES (?)|}
+
+  let get_state =
+    (Caqti_type.string ->! Caqti_type.(t2 int bool)) ~name:__FUNCTION__ ~table
+    @@ {|SELECT cursor, done_ FROM compression_migration
+          WHERE table_name = ?|}
+
+  let set_cursor =
+    (Caqti_type.(t2 int string) ->. Caqti_type.unit) ~name:__FUNCTION__ ~table
+    @@ {|UPDATE compression_migration SET cursor = ?
+          WHERE table_name = ?|}
+
+  let mark_done =
+    (Caqti_type.string ->. Caqti_type.unit) ~name:__FUNCTION__ ~table
+    @@ {|UPDATE compression_migration SET done_ = 1
+          WHERE table_name = ?|}
+
+  (* Count of rows in the cursor table that still have work pending —
+     either a target table that isn't fully compressed yet, or the vacuum
+     sentinel when the VACUUM + rename step hasn't finished. Used on
+     startup to decide in O(1) whether to skip the migration entirely. *)
+  let count_pending =
+    (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table
+    @@ {|SELECT COUNT(*) FROM compression_migration WHERE done_ = 0|}
+
+  (* [MAX(rowid)] is O(log N) on SQLite's rowid B-tree (no full scan),
+     which gives us a cheap denominator for a progress percentage even on
+     tables with tens of millions of rows. [COALESCE] handles empty
+     tables by reporting a max of 0. *)
+  let max_rowid_blueprints =
+    (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table:"blueprints"
+    @@ {|SELECT COALESCE(MAX(rowid), 0) FROM blueprints|}
+
+  let max_rowid_blocks =
+    (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table:"blocks"
+    @@ {|SELECT COALESCE(MAX(rowid), 0) FROM blocks|}
+
+  let max_rowid_transactions =
+    (Caqti_type.unit ->! Caqti_type.int)
+      ~name:__FUNCTION__
+      ~table:"transactions"
+    @@ {|SELECT COALESCE(MAX(rowid), 0) FROM transactions|}
+
+  (* Batch updates use the 1-arg form [zstd_compress(col)]; the level is
+     read from the per-connection user-data slot set at register time. *)
+
+  let update_blueprints =
+    (Caqti_type.(t2 int int) ->* Caqti_type.int)
+      ~name:__FUNCTION__
+      ~table:"blueprints"
+    @@ {|UPDATE blueprints
+          SET payload =
+            CASE
+              WHEN payload IS NULL
+                OR substr(payload, 1, 4) = X'28B52FFD'
+              THEN payload
+              ELSE zstd_compress(payload)
+            END
+          WHERE rowid IN (
+            SELECT rowid FROM blueprints
+             WHERE rowid > ?
+               AND payload IS NOT NULL
+               AND substr(payload, 1, 4) != X'28B52FFD'
+             ORDER BY rowid
+             LIMIT ?)
+          RETURNING rowid|}
+
+  let update_blocks =
+    (Caqti_type.(t2 int int) ->* Caqti_type.int)
+      ~name:__FUNCTION__
+      ~table:"blocks"
+    @@ {|UPDATE blocks
+          SET block =
+            CASE
+              WHEN block IS NULL
+                OR substr(block, 1, 4) = X'28B52FFD'
+              THEN block
+              ELSE zstd_compress(block)
+            END
+          WHERE rowid IN (
+            SELECT rowid FROM blocks
+             WHERE rowid > ?
+               AND block IS NOT NULL
+               AND substr(block, 1, 4) != X'28B52FFD'
+             ORDER BY rowid
+             LIMIT ?)
+          RETURNING rowid|}
+
+  let update_transactions =
+    (Caqti_type.(t2 int int) ->* Caqti_type.int)
+      ~name:__FUNCTION__
+      ~table:"transactions"
+    @@ {|UPDATE transactions
+          SET receipt_fields =
+                CASE
+                  WHEN receipt_fields IS NULL
+                    OR substr(receipt_fields, 1, 4) = X'28B52FFD'
+                  THEN receipt_fields
+                  ELSE zstd_compress(receipt_fields)
+                END,
+              object_fields =
+                CASE
+                  WHEN object_fields IS NULL
+                    OR substr(object_fields, 1, 4) = X'28B52FFD'
+                  THEN object_fields
+                  ELSE zstd_compress(object_fields)
+                END
+          WHERE rowid IN (
+            SELECT rowid FROM transactions
+             WHERE rowid > ?
+               AND ((receipt_fields IS NOT NULL
+                     AND substr(receipt_fields, 1, 4) != X'28B52FFD')
+                 OR (object_fields IS NOT NULL
+                     AND substr(object_fields, 1, 4) != X'28B52FFD'))
+             ORDER BY rowid
+             LIMIT ?)
+          RETURNING rowid|}
+end
+
+(* --- Helpers -------------------------------------------------------------- *)
+
+let run_batch_for_table db_conn ~table ~cursor ~batch_size =
+  match table with
+  | "blueprints" ->
+      Db.collect_list db_conn Q.update_blueprints (cursor, batch_size)
+  | "blocks" -> Db.collect_list db_conn Q.update_blocks (cursor, batch_size)
+  | "transactions" ->
+      Db.collect_list db_conn Q.update_transactions (cursor, batch_size)
+  | other -> failwith "unknown migration table %s" other
+
+let max_rowid_query_for = function
+  | "blueprints" -> Q.max_rowid_blueprints
+  | "blocks" -> Q.max_rowid_blocks
+  | "transactions" -> Q.max_rowid_transactions
+  | other ->
+      invalid_arg
+        (Printf.sprintf "sqlite_compression_migration: unknown table %s" other)
+
+let max_rowid_of_batch = function
+  | [] -> None
+  | hd :: tl -> Some (List.fold_left max hd tl)
+
+let percent_of ~cursor ~denom =
+  if denom <= 0 then 100.
+  else
+    let p = float_of_int cursor *. 100. /. float_of_int denom in
+    (* Cursor values can in principle exceed [denom] when the table grew
+       between the [MAX(rowid)] snapshot and the batch (migration is
+       startup-only, so this is mostly defensive). Cap the reported
+       percentage at 100 to avoid confusing log output. *)
+    Float.min 100. (Float.max 0. p)
+
+let compress_table_loop store ~table ~batch_size ~initial_cursor =
+  let open Lwt_result_syntax in
+  let started_at = Time.System.now () in
+  (* Snapshot the rowid upper bound once before the loop starts. The
+     migration is a one-shot startup step so no concurrent writer can
+     extend the table during the loop. *)
+  let* max_rowid =
+    Sqlite.use store @@ fun conn ->
+    with_connection conn @@ fun db_conn ->
+    Db.find db_conn (max_rowid_query_for table) ()
+  in
+  let rec loop ~rows_done ~cursor =
+    (* The batch UPDATE and the cursor/done write share a transaction so a
+       crash between them cannot leave the cursor stale: either both land
+       or neither. *)
+    let* batch_result =
+      Sqlite.use store @@ fun conn ->
+      Sqlite.with_transaction conn @@ fun conn ->
+      with_connection conn @@ fun db_conn ->
+      let* rowids = run_batch_for_table db_conn ~table ~cursor ~batch_size in
+      match max_rowid_of_batch rowids with
+      | None ->
+          let* () = Db.exec db_conn Q.mark_done table in
+          return `Done
+      | Some new_cursor ->
+          let* () = Db.exec db_conn Q.set_cursor (new_cursor, table) in
+          return (`More (new_cursor, List.length rowids))
+    in
+    match batch_result with
+    | `Done ->
+        let elapsed = Ptime.diff (Time.System.now ()) started_at in
+        let*! () = Events.(emit table_done) (table, elapsed) in
+        return_unit
+    | `More (new_cursor, batch_rows) ->
+        let rows_done = rows_done + batch_rows in
+        let percent = percent_of ~cursor:new_cursor ~denom:max_rowid in
+        let*! () = Events.(emit table_progress) (table, rows_done, percent) in
+        loop ~rows_done ~cursor:new_cursor
+  in
+  let*! () = Events.(emit table_start) table in
+  loop ~rows_done:0 ~cursor:initial_cursor
+
+let compress_all_tables_if_pending store
+    (cfg : Configuration.sqlite_compression_config) =
+  let open Lwt_result_syntax in
+  List.iter_es
+    (fun table ->
+      let* () =
+        Sqlite.use store @@ fun conn ->
+        with_connection conn @@ fun db_conn ->
+        Db.exec db_conn Q.ensure_row table
+      in
+      let* cursor, done_ =
+        Sqlite.use store @@ fun conn ->
+        with_connection conn @@ fun db_conn -> Db.find db_conn Q.get_state table
+      in
+      if done_ then return_unit
+      else
+        compress_table_loop
+          store
+          ~table
+          ~batch_size:cfg.batch_size
+          ~initial_cursor:cursor)
+    target_tables
+
+let file_size_bytes path =
+  try Some (Unix.LargeFile.stat path).st_size with Unix.Unix_error _ -> None
+
+(* Remove [path] if it exists. [ENOENT] is expected; anything else is
+   re-raised so we don't silently paper over permission or filesystem
+   errors. *)
+let unlink_if_present path =
+  try Unix.unlink path with Unix.Unix_error (Unix.ENOENT, _, _) -> ()
+
+let run_vacuum_into_and_rename store ~path =
+  let open Lwt_result_syntax in
+  let tmp_path = path ^ ".compact" in
+  (* Clean up a stale tmp from a previous aborted run before we start. *)
+  unlink_if_present tmp_path ;
+  let*! () = Events.(emit vacuum_start) () in
+  let started_at = Time.System.now () in
+  let size_before = Option.value (file_size_bytes path) ~default:0L in
+  let*! vacuum_res =
+    Sqlite.use store @@ fun conn -> Sqlite.vacuum ~conn ~output_db_file:tmp_path
+  in
+  let cleanup_tmp () =
+    unlink_if_present tmp_path ;
+    unlink_if_present (tmp_path ^ "-wal") ;
+    unlink_if_present (tmp_path ^ "-shm")
+  in
+  match vacuum_res with
+  | Error err ->
+      cleanup_tmp () ;
+      let*! () =
+        Events.(emit vacuum_failed) (Format.asprintf "%a" pp_print_trace err)
+      in
+      Lwt.return (Error err)
+  | Ok () -> (
+      let*! () = Sqlite.close store in
+      (* The freshly-vacuumed [tmp_path] is a clean SQLite file. Nuke
+         the pre-vacuum WAL/SHM sidecars so SQLite never re-attaches
+         them to the new inode after rename. *)
+      unlink_if_present (path ^ "-wal") ;
+      unlink_if_present (path ^ "-shm") ;
+      match Unix.rename tmp_path path with
+      | exception Unix.Unix_error (e, _, _) ->
+          let msg = Unix.error_message e in
+          cleanup_tmp () ;
+          let*! () = Events.(emit vacuum_failed) msg in
+          failwith "sqlite_compression_migration: rename failed (%s)" msg
+      | () ->
+          (* [Sqlite.vacuum] may have left WAL/SHM sidecars next to the
+             tmp file; they're not carried by [Unix.rename tmp_path path]
+             and would remain as orphans at the old basename. *)
+          unlink_if_present (tmp_path ^ "-wal") ;
+          unlink_if_present (tmp_path ^ "-shm") ;
+          let size_after = Option.value (file_size_bytes path) ~default:0L in
+          let elapsed = Ptime.diff (Time.System.now ()) started_at in
+          (* Positive reduction = the file shrank, negative = compression
+             paradoxically grew the DB (possible on tiny or incompressible
+             content). [size_before] of 0 is reported as 0% to avoid a
+             division by zero; the file size is logged anyway so operators
+             can see the raw numbers. *)
+          let reduction =
+            if Int64.compare size_before 0L <= 0 then 0.
+            else
+              let before = Int64.to_float size_before in
+              let after = Int64.to_float size_after in
+              (before -. after) *. 100. /. before
+          in
+          let*! () =
+            Events.(emit vacuum_done)
+              (elapsed, size_before, size_after, reduction)
+          in
+          return_unit)
+
+(* Ensure the cursor table exists and contains a row for each target
+   table plus the [__vacuum__] sentinel. Idempotent — safe to run on
+   every startup, costs a handful of cheap INSERT OR IGNOREs. *)
+let ensure_cursor_table_and_rows store =
+  let open Lwt_result_syntax in
+  Sqlite.use store @@ fun conn ->
+  Sqlite.with_transaction conn @@ fun conn ->
+  with_connection conn @@ fun db_conn ->
+  let* () = Db.exec db_conn Q.create_table () in
+  List.iter_es (fun row -> Db.exec db_conn Q.ensure_row row) all_rows
+
+let run_if_needed ~store ~path ~open_store
+    (cfg : Configuration.sqlite_compression_config) =
+  let open Lwt_result_syntax in
+  let* () = ensure_cursor_table_and_rows store in
+  (* Fast path: if every row is [done_ = 1], the previous run compressed
+     every target column AND the VACUUM + rename step succeeded. This is
+     an O(1) check and is what keeps steady-state startups cheap. *)
+  let* pending =
+    Sqlite.use store @@ fun conn ->
+    with_connection conn @@ fun db_conn -> Db.find db_conn Q.count_pending ()
+  in
+  if pending = 0 then return store
+  else
+    let*! () = Events.(emit migration_start) () in
+    let started_at = Time.System.now () in
+    let* () = compress_all_tables_if_pending store cfg in
+    (* VACUUM only if the sentinel hasn't been marked done yet — this
+       covers both a fresh run and the "crashed between compression and
+       vacuum" resume case. *)
+    let* _, vacuum_done =
+      Sqlite.use store @@ fun conn ->
+      with_connection conn @@ fun db_conn ->
+      Db.find db_conn Q.get_state vacuum_marker
+    in
+    let* final_store =
+      if vacuum_done then return store
+      else
+        let* () = run_vacuum_into_and_rename store ~path in
+        let* fresh_store = open_store () in
+        let* () =
+          Sqlite.use fresh_store @@ fun conn ->
+          with_connection conn @@ fun db_conn ->
+          Db.exec db_conn Q.mark_done vacuum_marker
+        in
+        return fresh_store
+    in
+    let elapsed = Ptime.diff (Time.System.now ()) started_at in
+    let*! () = Events.(emit migration_done) elapsed in
+    return final_store
