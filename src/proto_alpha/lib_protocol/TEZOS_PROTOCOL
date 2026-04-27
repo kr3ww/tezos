@@ -210,6 +210,7 @@
         "Liquidity_baking_cpmm",
         "Liquidity_baking_lqt",
         "Liquidity_baking_migration",
+        "Validator_template",
 
         "Sc_rollup_errors",
         "Sc_rollup_inbox_storage",
