@@ -122,6 +122,18 @@ type websockets_config = {
   rate_limit : websocket_rate_limit option;
 }
 
+(** Optional zstd compression of the four large BLOB columns
+    ({!val:Evm_store.Transactions.store}, {!val:Evm_store.Blocks.store},
+    {!val:Evm_store.Blueprints.store}). All fields have sensible defaults.
+    Because this sits under {!type:experimental_features} the shape is
+    allowed to evolve without a backward-compatibility promise. *)
+type sqlite_compression_config = {
+  compression_level : int;  (** zstd compression level used at INSERT time. *)
+  batch_size : int;
+      (** Maximum number of rows processed in a single migration batch
+          UPDATE. *)
+}
+
 (** Configuration settings for experimental features, with no backward
     compatibility guarantees. *)
 type experimental_features = {
@@ -134,7 +146,12 @@ type experimental_features = {
   l2_chains : l2_chain list option;
   periodic_snapshot_path : string option;
   preconfirmation_stream_enabled : bool;
+  sqlite_compression : sqlite_compression_config option;
 }
+
+(** Default zstd compression configuration (compression level 3,
+    10000-row batch size). *)
+val default_sqlite_compression_config : sqlite_compression_config
 
 type gcp_key = {
   project : string;
