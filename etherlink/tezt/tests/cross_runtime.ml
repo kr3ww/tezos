@@ -6081,6 +6081,322 @@ let test_crac_trace_e2e_multiple_independent_cracs () =
       leaf2_lc ;
   unit
 
+(** [test_crac_trace_e2e_mixed_block] — fifth scenario of the
+ *  consolidated regression matrix.  A normal EVM tx (a plain
+ *  self-transfer) and a TEZ-originated CRAC fake tx co-exist in the
+ *  same EVM block.  The spec contract: [debug_traceTransaction] on the
+ *  normal tx is unaffected by CRAC presence in the block, and BOTH txs
+ *  are returned by [debug_traceBlockByNumber].
+ *
+ *  Construction (mirrors [test_crac_debug_trace_block] but adds e2e
+ *  assertions on top):
+ *    - Queue a plain EVM self-transfer in the mempool via
+ *      [send_evm_transfer_no_block] (no block).
+ *    - Inject a [tz1 → KT1 → 0x] CRAC via the Tezlink RPC with
+ *      [inject_crac_no_block] (no block).
+ *    - Single [Rpc.produce_block] flushes both into one EVM block.
+ *
+ *  Hard assertions:
+ *    1. The EVM block contains exactly 2 txs.
+ *    2. The CRAC fake tx hash matches the deterministic
+ *       [keccak256("CRAC-TX" || block_number_be || "0-0")] — only one
+ *       Tezos-originated CRAC, [michelson_index = 0].  By elimination
+ *       the second tx hash is the normal EVM transfer.
+ *    3. [debug_traceTransaction] on the normal transfer succeeds and
+ *       returns a well-formed callTracer frame: [type = "CALL"],
+ *       [from = sender EOA], [to = recipient EOA] (this is a
+ *       self-transfer so [from = to]), and [calls = []] (a plain
+ *       transfer has no inner frames).  This is the core "CRAC
+ *       presence does not break tracing of the normal tx" property.
+ *    4. [debug_traceTransaction] on the CRAC fake tx succeeds and
+ *       returns the synthetic root with [from = TEZOSX_CALLER_H160]
+ *       and [to] populated.
+ *    5. [debug_traceBlockByNumber] returns exactly 2 entries whose
+ *       [txHash] set equals the block's tx-hash set, each with a
+ *       [result.type = "CALL"] callTracer payload.
+ *
+ *  Best-effort signal (logged, not hard-asserted) for the per-tx
+ *  inspector merge on the CRAC fake tx: structLogs contain
+ *  [SSTORE slot 0x01, value 0x01] (the [EvmMultiRunCaller] leaf's
+ *  counter bump).  Same per-tx inspector merge gap on the
+ *  [TezosXTransaction::Tezos] path as [test_crac_trace_e2e_multiple_\
+ *  independent_cracs] (TODO L2-XXXX): the Tezlink-RPC injection path
+ *  in [chains.rs] does not call [TezosXJournal::set_active_tracer]
+ *  before [apply_tezos_operation], so the leaf inspector never
+ *  attaches and per-tx leaf opcodes are missing.  The kernel did
+ *  execute the leaf (counter bump is visible in storage); the gap is
+ *  in trace surfacing only. *)
+let test_crac_trace_e2e_mixed_block () =
+  register_crac_runner_test
+    ~title:
+      "CRAC trace e2e: mixed block — normal EVM tx + TEZ-originated CRAC tx \
+       share a block"
+    ~tags:crac_trace_e2e_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-E2E-MIXED" in
+  Log.debug ~prefix "Setup CRAC pipeline (tz1 -> KT1 -> 0x with SSTORE leaf)" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  Log.debug ~prefix "Queue a plain EVM self-transfer (no block produced yet)" ;
+  let* normal_tx_hash =
+    send_evm_transfer_no_block ~address:sender.Eth_account.address ()
+  in
+  Log.debug ~prefix "Inject TEZ->EVM CRAC via Tezlink RPC (no block)" ;
+  let* () = inject_crac_no_block tez_runner in
+  Log.debug ~prefix "Produce one block containing both txs" ;
+  let*@ _block_number = Rpc.produce_block sequencer in
+  Log.debug ~prefix "Verify CRAC leaf executed (counter bumped from 0 to 1)" ;
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  Log.debug ~prefix "Fetch latest EVM block" ;
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let tx_hashes =
+    match block.transactions with
+    | Block.Hash hs -> List.map String.lowercase_ascii hs
+    | _ -> Test.fail "Expected tx hashes in EVM block"
+  in
+  Check.(
+    (List.length tx_hashes = 2)
+      int
+      ~error_msg:
+        "Expected exactly 2 txs in the mixed EVM block (1 normal transfer + 1 \
+         TEZ-originated CRAC fake tx), got %L") ;
+  (* (2) Identify the CRAC fake tx by deterministic CRAC-ID hash;
+     pin "the only Tezos-originated CRAC has michelson_index = 0".
+     The other tx is the normal transfer. *)
+  let block_number_be256 =
+    let buf = Bytes.make 32 '\000' in
+    Bytes.set_int64_be buf 24 (Int64.of_int32 block.number) ;
+    buf
+  in
+  let expected_crac_hash =
+    let bytes =
+      Tezos_crypto.Hacl.Hash.Keccak_256.digest
+        (Bytes.cat
+           (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+           (Bytes.of_string "0-0"))
+    in
+    "0x" ^ (Hex.of_bytes bytes |> Hex.show)
+  in
+  Log.info
+    "%s: expected CRAC fake tx hash for CRAC-ID 0-0 = %s"
+    prefix
+    expected_crac_hash ;
+  Check.(
+    (List.mem expected_crac_hash tx_hashes = true)
+      bool
+      ~error_msg:
+        ("Expected the deterministic CRAC fake tx hash (= " ^ expected_crac_hash
+       ^ ") in EVM block tx hashes, got %L (the only Tezos-originated CRAC \
+          must have michelson_index = 0)")) ;
+  let normal_tx_hash_lc = String.lowercase_ascii normal_tx_hash in
+  Check.(
+    (List.mem normal_tx_hash_lc tx_hashes = true)
+      bool
+      ~error_msg:
+        "Expected the normal EVM transfer hash in EVM block tx hashes, got %L") ;
+  Check.(
+    (normal_tx_hash_lc <> expected_crac_hash)
+      string
+      ~error_msg:
+        "Expected the normal EVM transfer hash %L to differ from the CRAC fake \
+         tx hash %R") ;
+  (* (3) debug_traceTransaction on the normal transfer must succeed and
+     return a well-formed callTracer frame.  This is the core "CRAC
+     presence does not break tracing of the normal tx" property. *)
+  Log.debug
+    ~prefix
+    "debug_traceTransaction (callTracer) on the normal transfer %s"
+    normal_tx_hash ;
+  let* trace_normal =
+    Rpc.trace_transaction
+      ~transaction_hash:normal_tx_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  let trace_normal =
+    match trace_normal with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on normal transfer in \
+           mixed CRAC block: %s (CRAC presence in the block must not break \
+           tracing of regular transactions)"
+          err.Rpc.message
+  in
+  let normal_type = JSON.(trace_normal |-> "type" |> as_string) in
+  Check.(
+    (normal_type = "CALL")
+      string
+      ~error_msg:
+        "Expected callTracer.type = CALL on the normal self-transfer, got %L") ;
+  let normal_from =
+    String.lowercase_ascii JSON.(trace_normal |-> "from" |> as_string)
+  in
+  Check.(
+    (normal_from = String.lowercase_ascii sender.address)
+      string
+      ~error_msg:
+        "Expected callTracer.from = sender EOA %R on the normal transfer, got \
+         %L") ;
+  let normal_to =
+    String.lowercase_ascii JSON.(trace_normal |-> "to" |> as_string)
+  in
+  Check.(
+    (normal_to = String.lowercase_ascii sender.address)
+      string
+      ~error_msg:
+        "Expected callTracer.to = sender EOA %R on the normal self-transfer, \
+         got %L") ;
+  let normal_calls = JSON.(trace_normal |-> "calls" |> as_list_opt) in
+  (match normal_calls with
+  | None | Some [] -> ()
+  | Some _ ->
+      Test.fail
+        "Expected the normal self-transfer's callTracer to have no inner calls \
+         (a plain transfer executes no contract code), got non-empty calls \
+         array") ;
+  Log.info
+    "%s: normal transfer callTracer well-formed — type=CALL, from=to=%s, no \
+     inner calls"
+    prefix
+    normal_from ;
+  (* (4) debug_traceTransaction on the CRAC fake tx: synthetic root with
+     from = TEZOSX_CALLER_H160 and `to` populated. *)
+  Log.debug
+    ~prefix
+    "debug_traceTransaction (callTracer) on the CRAC fake tx %s"
+    expected_crac_hash ;
+  let* trace_crac =
+    Rpc.trace_transaction
+      ~transaction_hash:expected_crac_hash
+      ~tracer:"callTracer"
+      sequencer
+  in
+  let trace_crac =
+    match trace_crac with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on CRAC fake tx %s in \
+           mixed block: %s"
+          expected_crac_hash
+          err.Rpc.message
+  in
+  let crac_root_from =
+    String.lowercase_ascii JSON.(trace_crac |-> "from" |> as_string)
+  in
+  Check.(
+    (crac_root_from = tezosx_caller_h160)
+      string
+      ~error_msg:
+        "Expected callTracer root.from = TEZOSX_CALLER_H160 %R on the CRAC \
+         fake tx, got %L (synthetic top-level must carry the gateway caller \
+         per kernel-side block_in_progress.rs:register_crac_evm_transaction)") ;
+  (match JSON.(trace_crac |-> "to" |> as_string_opt) with
+  | Some s when String.length s > 0 ->
+      Log.info "%s: CRAC fake tx root.to = %s" prefix s
+  | _ ->
+      Test.fail
+        "Expected callTracer root.to to be populated on CRAC fake tx %s \
+         (synthetic top-level must carry effect.source as `to`)"
+        expected_crac_hash) ;
+  (* (5) debug_traceBlockByNumber returns exactly 2 entries whose
+     txHash set equals the block's tx-hash set; each has a
+     callTracer payload. *)
+  Log.debug ~prefix "debug_traceBlockByNumber on the mixed block" ;
+  let*@ block_traces =
+    Rpc.trace_block ~block:(Number (Int32.to_int block.number)) sequencer
+  in
+  Check.(
+    (List.length block_traces = 2)
+      int
+      ~error_msg:
+        "Expected debug_traceBlockByNumber to return one entry per tx in the \
+         mixed block (= 2), got %L") ;
+  let block_trace_hashes =
+    List.map
+      (fun t -> String.lowercase_ascii JSON.(t |-> "txHash" |> as_string))
+      block_traces
+  in
+  let block_trace_hashes_sorted = List.sort String.compare block_trace_hashes in
+  let block_tx_hashes_sorted = List.sort String.compare tx_hashes in
+  Check.(
+    (block_trace_hashes_sorted = block_tx_hashes_sorted)
+      (list string)
+      ~error_msg:
+        "Expected debug_traceBlockByNumber txHash set %L to equal the block's \
+         tx-hash set %R") ;
+  List.iter
+    (fun t ->
+      let type_ = JSON.(t |-> "result" |-> "type" |> as_string) in
+      Check.(
+        (type_ = "CALL")
+          string
+          ~error_msg:
+            "Expected debug_traceBlockByNumber result.type = CALL on every \
+             entry of the mixed block, got %L"))
+    block_traces ;
+  Log.info
+    "%s: debug_traceBlockByNumber returned %d entries; txHash sets matched"
+    prefix
+    (List.length block_traces) ;
+  (* Best-effort: per-tx inspector merge for the CRAC fake tx
+     (leaf SSTORE in structLogs).  Same TODO L2-XXXX gap on the
+     [TezosXTransaction::Tezos] path as
+     [test_crac_trace_e2e_multiple_independent_cracs]. *)
+  Log.debug
+    ~prefix
+    "debug_traceTransaction (structLogger) on the CRAC fake tx %s"
+    expected_crac_hash ;
+  let* trace_sl = trace_crac_struct_logger sequencer expected_crac_hash in
+  let logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
+  let normalize_hex s =
+    let s = String.lowercase_ascii s in
+    let stripped =
+      if String.length s >= 2 && String.sub s 0 2 = "0x" then
+        String.sub s 2 (String.length s - 2)
+      else s
+    in
+    let rec strip_zero s =
+      if String.length s > 1 && s.[0] = '0' then
+        strip_zero (String.sub s 1 (String.length s - 1))
+      else s
+    in
+    let stripped = strip_zero stripped in
+    if stripped = "" then "0" else stripped
+  in
+  let has_sstore ~slot ~value =
+    List.exists
+      (fun l ->
+        match JSON.(l |-> "op" |> as_string_opt) with
+        | Some "SSTORE" ->
+            let stack = JSON.(l |-> "stack" |> as_list) in
+            let n = List.length stack in
+            if n < 2 then false
+            else
+              let top = JSON.(List.nth stack (n - 1) |> as_string) in
+              let second = JSON.(List.nth stack (n - 2) |> as_string) in
+              normalize_hex top = slot && normalize_hex second = value
+        | _ -> false)
+      logs
+  in
+  if has_sstore ~slot:"1" ~value:"1" then
+    Log.info
+      "%s: CRAC fake tx structLogs contain leaf SSTORE slot 0x01, value 0x01 — \
+       per-tx opcode merge intact in the mixed-block context"
+      prefix
+  else
+    Log.warn
+      "%s: TODO L2-XXXX — CRAC fake tx structLogs missing SSTORE slot 0x01, \
+       value 0x01 (the EvmMultiRunCaller leaf's counter bump).  Per-tx \
+       inspector merge gap on the [TezosXTransaction::Tezos] path: chains.rs \
+       does not call [set_active_tracer] before [apply_tezos_operation], \
+       unlike the [TezosDelayed] branch in apply.rs:1304-1324.  Counter bump \
+       in storage proves the leaf executed; mixed-block hard assertions above \
+       pin that the normal tx's tracing is unaffected by CRAC presence."
+      prefix ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -16481,6 +16797,7 @@ let () =
   test_crac_trace_e2e_nested_2_leaf () ;
   test_crac_trace_e2e_reentrant () ;
   test_crac_trace_e2e_multiple_independent_cracs () ;
+  test_crac_trace_e2e_mixed_block () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
