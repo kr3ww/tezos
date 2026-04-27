@@ -828,16 +828,17 @@ let start configuration ctxt =
   let rpc_addr = fst rpc_addr in
   let host = Ipaddr.V6.to_string rpc_addr in
   let node = `TCP (`Port rpc_port) in
-  (* FIXME https://gitlab.com/tezos/tezos/-/issues/5918
-
-     We should probably configure a better ACL policy.
-  *)
-  let acl = RPC_server.Acl.allow_all in
+  let acl = RPC_server.Acl.default rpc_addr in
   let server =
     RPC_server.init_server dir ~acl ~media_types:Media_type.all_media_types
   in
   Lwt.catch
     (fun () ->
+      let* () =
+        if Ipaddr.V6.scope rpc_addr <> Ipaddr.Interface then
+          Event.emit_rpc_addr_is_public ~rpc_addr:host
+        else Lwt.return_unit
+      in
       let* () =
         RPC_server.launch
           ~host
