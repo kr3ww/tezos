@@ -95,6 +95,21 @@ module Q = struct
   (* Batch updates use the 1-arg form [zstd_compress(col)]; the level is
      read from the per-connection user-data slot set at register time. *)
 
+  (* The WHERE filters skip rows whose target column is empty (zero
+     bytes). zstd-compressing an empty value produces a small zstd
+     header that decodes back to empty: same observable value, wasted
+     I/O. On rolling/snapshot stores where most retained rows have
+     been emptied, this is the difference between a near-instant
+     migration and grinding through millions of useless updates.
+
+     The byte-count check is written as [length(CAST(col AS BLOB)) > 0]
+     rather than [length(col) > 0] because legacy rows may have been
+     written with TEXT affinity even though the payload is binary, and
+     [length(X)] on a TEXT value with embedded 0x00 or 0xFF bytes is
+     explicitly undefined per the SQLite spec. The CAST forces BLOB
+     interpretation so [length] returns byte count regardless of how
+     the cell was originally stored. *)
+
   let update_blueprints =
     (Caqti_type.(t2 int int) ->* Caqti_type.int)
       ~name:__FUNCTION__
@@ -110,7 +125,7 @@ module Q = struct
           WHERE rowid IN (
             SELECT rowid FROM blueprints
              WHERE rowid > ?
-               AND payload IS NOT NULL
+               AND length(CAST(payload AS BLOB)) > 0
                AND substr(payload, 1, 4) != X'28B52FFD'
              ORDER BY rowid
              LIMIT ?)
@@ -131,7 +146,7 @@ module Q = struct
           WHERE rowid IN (
             SELECT rowid FROM blocks
              WHERE rowid > ?
-               AND block IS NOT NULL
+               AND length(CAST(block AS BLOB)) > 0
                AND substr(block, 1, 4) != X'28B52FFD'
              ORDER BY rowid
              LIMIT ?)
@@ -159,9 +174,9 @@ module Q = struct
           WHERE rowid IN (
             SELECT rowid FROM transactions
              WHERE rowid > ?
-               AND ((receipt_fields IS NOT NULL
+               AND ((length(CAST(receipt_fields AS BLOB)) > 0
                      AND substr(receipt_fields, 1, 4) != X'28B52FFD')
-                 OR (object_fields IS NOT NULL
+                 OR (length(CAST(object_fields AS BLOB)) > 0
                      AND substr(object_fields, 1, 4) != X'28B52FFD'))
              ORDER BY rowid
              LIMIT ?)
