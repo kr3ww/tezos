@@ -39,11 +39,23 @@ pub enum JournalTracerKind {
 }
 
 /// Active tracer routed through the journal toward a cross-runtime EVM
-/// leaf. The `transaction_hash` is the deterministic CRAC fake tx hash
-/// (`keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be || crac_id_bytes)`) that
-/// the receipt path will use as the lookup key for `debug_traceTransaction`.
+/// leaf.
+///
+/// `transaction_hash` selects where the leaf inspector flushes its frames
+/// and opcodes:
+/// - `Some(hash)` — per-transaction tracing (`debug_traceTransaction`):
+///   the leaf writes under `/base/trace/<hash>/…`, where `hash` is the
+///   deterministic CRAC fake tx hash
+///   (`keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be || crac_id_bytes)`),
+///   the same key the synthetic root is written under, so the EVM node
+///   reconstructs a single nested trace for that tx.
+/// - `None` — block-level tracing (`debug_traceBlockByNumber`, "trace
+///   every tx"): the leaf writes to the block-level aggregate
+///   `/base/trace/call_trace`, the same place the synthetic root and every
+///   other transaction's trace go, so the per-tx traces accumulate in
+///   block order and the inner frames nest under their synthetic root.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct JournalTracer {
-    pub transaction_hash: [u8; 32],
+    pub transaction_hash: Option<[u8; 32]>,
     pub kind: JournalTracerKind,
 }

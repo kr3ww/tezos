@@ -20,6 +20,22 @@ pub const ETHERLINK_SAFE_STORAGE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/evm/world_state");
 
 pub fn safe_path<T: Path>(path: &T) -> Result<OwnedPath, RuntimeError> {
+    // Debug-tracing output (`/base/trace`) is non-consensus data that must
+    // survive across the per-operation SafeStorage staging boundaries: a
+    // single `debug_traceBlockByNumber` replay applies several operations
+    // (e.g. multiple Michelson manager ops each CRACing into EVM), and the
+    // `/tmp` mirror is wiped/reset across those boundaries. Mirroring the
+    // trace under `/tmp` would therefore drop every operation's trace but
+    // the last, leaving the block-level tracer with fewer traces than
+    // transactions. We write the trace straight through to durable storage
+    // instead so the per-transaction traces accumulate across the whole
+    // block. This is safe because traces are never part of the world state
+    // and are only written when a tracer is active (a replay/simulation,
+    // never normal block production).
+    if path.as_bytes().starts_with(TRACE_PATH.as_bytes()) {
+        return OwnedPath::try_from(path.as_bytes().to_vec())
+            .map_err(|_| RuntimeError::PathNotFound);
+    }
     concat(&TMP_PATH, path).map_err(|_| RuntimeError::PathNotFound)
 }
 
@@ -147,6 +163,16 @@ impl<Host: StorageV1> SafeStorage<&mut Host> {
         // This is safe because start() is only called when no
         // BlockInProgress exists in storage.
         let _ = self.host.store_delete(&TMP_PATH);
+        // NB: tracing output under `/base/trace` is deliberately NOT cleared
+        // here. It lives outside the `/tmp` mirror (see [`safe_path`]) and
+        // must survive `start()` so a block-level trace accumulates one
+        // entry per transaction — `start()` is re-entered per cross-runtime
+        // EVM leaf, so clearing the trace here would wipe earlier
+        // operations' traces. Stale traces never leak in practice: traces
+        // are only written during a node-driven trace replay, which runs on
+        // a freshly forked state (no pre-existing `/base/trace`) that is
+        // discarded afterwards; normal block production sets no tracer and
+        // writes nothing here.
 
         for world_state in self.world_states.iter() {
             let tmp_path = safe_path(world_state)?;
@@ -163,13 +189,13 @@ impl<Host: StorageV1> SafeStorage<&mut Host> {
         Ok(())
     }
 
-    // Only used in tracing mode, so that the trace doesn't polute the world
-    // state but is still promoted at the end and accessible from the node.
+    // Traces are written straight through to durable `/base/trace` (see
+    // [`safe_path`]) so they survive across per-operation staging
+    // boundaries and a block-level trace accumulates one entry per
+    // transaction. They are therefore already at their final location and
+    // need no promotion. Kept as a no-op so the block-finalization call
+    // site is unchanged.
     pub fn promote_trace(&mut self) -> Result<(), RuntimeError> {
-        let tmp_path = safe_path(&TRACE_PATH)?;
-        if let Ok(Some(_)) = self.host.store_has(&tmp_path) {
-            self.host.store_move(&tmp_path, &TRACE_PATH)?
-        }
         Ok(())
     }
 
@@ -215,7 +241,8 @@ mod tests {
     use tezos_smart_rollup_host::storage::StorageV1;
 
     fn trace_call_trace_path() -> OwnedPath {
-        // /tmp/evm/trace/call_trace — where traces land through SafeStorage
+        // `/base/trace/call_trace` — traces are written straight through to
+        // durable storage (see [`safe_path`]), not mirrored under `/tmp`.
         safe_path(&concat(&TRACE_PATH, &RefPath::assert_from(b"/call_trace")).unwrap())
             .unwrap()
     }
@@ -229,8 +256,8 @@ mod tests {
         concat(&trace_call_trace_path(), &RefPath::assert_from(&suffix)).unwrap()
     }
 
-    /// Simulate writing trace entries into /tmp/evm/trace/call_trace/,
-    /// as the kernel's IndexableStorage would during block-level tracing.
+    /// Simulate writing trace entries into `/base/trace/call_trace/`, as
+    /// the kernel's IndexableStorage would during block-level tracing.
     fn write_fake_traces(host: &mut MockKernelHost, count: u32) {
         let length_path = trace_length_path();
         host.store_write_all(&length_path, &(count as u64).to_le_bytes())
@@ -242,7 +269,7 @@ mod tests {
     }
 
     #[test]
-    fn start_clears_stale_trace_data() {
+    fn traces_survive_start_for_block_level_accumulation() {
         let mut host = MockKernelHost::default();
 
         // Set up some initial world state
@@ -255,39 +282,46 @@ mod tests {
             world_states: vec![OwnedPath::from(ETHERLINK_SAFE_STORAGE_ROOT_PATH)],
         };
 
-        // First start: copy world state to /tmp
+        // First start: copy world state to /tmp.
         safe.start().unwrap();
 
-        // Simulate traces written during block production (through SafeStorage)
+        // Simulate traces written during block production (through
+        // SafeStorage); they land at durable /base/trace, NOT under /tmp.
         write_fake_traces(safe.host, 2);
-
-        // Verify the stale traces exist in /tmp
         assert!(safe.host.store_has(&trace_length_path()).unwrap().is_some());
         assert!(safe.host.store_has(&trace_entry_path(0)).unwrap().is_some());
         assert!(safe.host.store_has(&trace_entry_path(1)).unwrap().is_some());
 
-        // Simulate: kernel was interrupted, no BIP saved.
-        // On restart, start() is called again.
+        // start() is re-entered per cross-runtime EVM leaf during a
+        // block-level trace replay. It wipes /tmp but MUST leave the durable
+        // /base/trace aggregate intact, otherwise each operation's trace
+        // would clobber the previous one and `debug_traceBlockByNumber`
+        // would recover fewer traces than transactions.
         safe.start().unwrap();
 
-        // The fix: stale trace entries must be gone
-        assert_eq!(
-            safe.host.store_has(&trace_length_path()).unwrap(),
-            None,
-            "Stale trace length should be cleaned up by start()"
+        assert!(
+            safe.host.store_has(&trace_length_path()).unwrap().is_some(),
+            "Trace length must survive start() so block-level traces accumulate"
         );
-        assert_eq!(
-            safe.host.store_has(&trace_entry_path(0)).unwrap(),
-            None,
-            "Stale trace entry 0 should be cleaned up by start()"
+        assert!(
+            safe.host.store_has(&trace_entry_path(0)).unwrap().is_some(),
+            "Trace entry 0 must survive start()"
         );
-        assert_eq!(
-            safe.host.store_has(&trace_entry_path(1)).unwrap(),
-            None,
-            "Stale trace entry 1 should be cleaned up by start()"
+        assert!(
+            safe.host.store_has(&trace_entry_path(1)).unwrap().is_some(),
+            "Trace entry 1 must survive start()"
         );
 
-        // World state should still be correctly copied
+        // The traces live at /base/trace directly, never under the /tmp
+        // mirror (the SafeStorage passthrough for the trace namespace).
+        let tmp_mirrored = concat(&TMP_PATH, &trace_call_trace_path()).unwrap();
+        assert_eq!(
+            safe.host.store_has(&tmp_mirrored).unwrap(),
+            None,
+            "Traces must not be mirrored under /tmp"
+        );
+
+        // World state should still be correctly copied to /tmp.
         let tmp_accounts = safe_path(&world_state_data).unwrap();
         assert_eq!(
             safe.host.store_read_all(&tmp_accounts).unwrap(),

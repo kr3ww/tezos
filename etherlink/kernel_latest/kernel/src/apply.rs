@@ -274,11 +274,19 @@ pub enum RuntimeTransactionResult {
 }
 
 /// Build a primitive-only [`JournalTracer`] handle from the user's
-/// [`TracerInput`] using the deterministic CRAC fake tx hash as the
-/// trace key. The [`TracerInput`]'s own `transaction_hash` is ignored
-/// (the journal handle always carries the CRAC hash so the inspector's
-/// depth-0 flush keys captured frames / opcodes under the same path the
-/// receipt looks them up by).
+/// [`TracerInput`].
+///
+/// The handle's `transaction_hash` selects where the leaf inspector
+/// flushes, mirroring the synthetic-root write in
+/// [`crate::block_in_progress::register_crac_evm_transaction`]:
+/// - per-transaction tracing (`debug_traceTransaction`, the input targets
+///   a specific tx) → `Some(crac_fake_tx_hash)`: the leaf writes under
+///   `/base/trace/<crac_fake_tx_hash>/…`, the same key the receipt and the
+///   synthetic root use, so the node reconstructs one nested trace;
+/// - block-level tracing (`debug_traceBlockByNumber`, the input targets no
+///   specific tx) → `None`: the leaf writes to the block-level aggregate
+///   `/base/trace/call_trace`, so its frames accumulate in block order and
+///   nest under the synthetic root written there for the same CRAC tx.
 ///
 /// Scope: this foundation only supports single-hop TEZ → EVM CRACs.
 /// Multi-hop CRACs (TEZ → EVM → TEZ → EVM …) would call back into the
@@ -292,6 +300,10 @@ fn journal_tracer_for_crac(
     input: TracerInput,
     crac_fake_tx_hash: [u8; 32],
 ) -> JournalTracer {
+    // `None` for block-level "trace every tx" requests, so the leaf joins
+    // the block aggregate; `Some(crac_fake_tx_hash)` for a targeted
+    // `debug_traceTransaction`.
+    let transaction_hash = input.tx_hash().map(|_| crac_fake_tx_hash);
     let kind = match input {
         TracerInput::CallTracer(CallTracerInput { config, .. }) => {
             JournalTracerKind::CallTracer {
@@ -309,7 +321,7 @@ fn journal_tracer_for_crac(
         }
     };
     JournalTracer {
-        transaction_hash: crac_fake_tx_hash,
+        transaction_hash,
         kind,
     }
 }
