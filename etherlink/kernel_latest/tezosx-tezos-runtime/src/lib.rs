@@ -37,10 +37,10 @@ use tezos_tezlink::{
     operation::{ManagerOperation, ManagerOperationContent, Parameters, TransferContent},
     operation_result::{
         ApplyOperationError, ApplyOperationErrors, BacktrackedResult, ContentResult,
-        EventContent, EventSuccess, InternalContentWithMetadata, InternalOperationSum,
-        OperationBatchWithMetadata, OperationDataAndMetadata, OperationResult,
-        OperationResultSum, OperationWithMetadata, TransferError, TransferSuccess,
-        TransferTarget,
+        EventContent, EventSuccess, GatewayError, InternalContentWithMetadata,
+        InternalOperationSum, OperationBatchWithMetadata, OperationDataAndMetadata,
+        OperationResult, OperationResultSum, OperationWithMetadata, TransferError,
+        TransferSuccess, TransferTarget,
     },
 };
 use tezosx_interfaces::{
@@ -123,9 +123,19 @@ fn build_response(
         Err(TezosXRuntimeError::OutOfGas) => {
             (StatusCode::TOO_MANY_REQUESTS, b"OOG".to_vec())
         }
+        Err(TezosXRuntimeError::AliasGenerationOutOfGas) => (
+            StatusCode::TOO_MANY_REQUESTS,
+            b"OOG (alias generation)".to_vec(),
+        ),
+        Err(TezosXRuntimeError::EvmRevert(output)) => (StatusCode::BAD_REQUEST, output),
+        Err(TezosXRuntimeError::AddressParse(msg))
+        | Err(TezosXRuntimeError::KeyHashParse(msg))
+        | Err(TezosXRuntimeError::ConversionError(msg)) => {
+            (StatusCode::BAD_REQUEST, msg.into_bytes())
+        }
         Err(e) => (
             StatusCode::INTERNAL_SERVER_ERROR,
-            format!("{e:?}").into_bytes(),
+            e.to_string().into_bytes(),
         ),
     };
     // Safe to unwrap: status is a predefined constant, header names are
@@ -215,10 +225,8 @@ fn build_crac_receipt(
         internal_operation_results: all_internal,
     };
 
-    let signature =
-        UnknownSignature::try_from(ZERO_SIGNATURE.as_slice()).map_err(|e| {
-            TezosXRuntimeError::SignatureBuild(e.to_string())
-        })?;
+    let signature = UnknownSignature::try_from(ZERO_SIGNATURE.as_slice())
+        .map_err(|e| TezosXRuntimeError::SignatureBuild(e.to_string()))?;
 
     let op_data =
         OperationDataAndMetadata::OperationWithMetadata(OperationBatchWithMetadata {
@@ -246,9 +254,9 @@ fn build_crac_receipt(
         });
 
     let mut serialized = Vec::new();
-    op_data.bin_write(&mut serialized).map_err(|e| {
-        TezosXRuntimeError::OperationSerialize(e.to_string())
-    })?;
+    op_data
+        .bin_write(&mut serialized)
+        .map_err(|e| TezosXRuntimeError::OperationSerialize(e.to_string()))?;
     let hash = OperationHash::from(blake2b::digest_256(&serialized));
 
     Ok(AppliedOperation {
@@ -337,10 +345,8 @@ fn build_failed_crac_receipt(
         internal_operation_results: all_internal,
     };
 
-    let signature =
-        UnknownSignature::try_from(ZERO_SIGNATURE.as_slice()).map_err(|e| {
-            TezosXRuntimeError::SignatureBuild(e.to_string())
-        })?;
+    let signature = UnknownSignature::try_from(ZERO_SIGNATURE.as_slice())
+        .map_err(|e| TezosXRuntimeError::SignatureBuild(e.to_string()))?;
 
     let op_data =
         OperationDataAndMetadata::OperationWithMetadata(OperationBatchWithMetadata {
@@ -363,9 +369,9 @@ fn build_failed_crac_receipt(
         });
 
     let mut serialized = Vec::new();
-    op_data.bin_write(&mut serialized).map_err(|e| {
-        TezosXRuntimeError::OperationSerialize(e.to_string())
-    })?;
+    op_data
+        .bin_write(&mut serialized)
+        .map_err(|e| TezosXRuntimeError::OperationSerialize(e.to_string()))?;
     let hash = OperationHash::from(blake2b::digest_256(&serialized));
 
     Ok(AppliedOperation {
@@ -462,9 +468,9 @@ where
 
     let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
 
-    let sender_account = context.originated_from_kt1(&hdrs.sender).map_err(|e| {
-        TezosXRuntimeError::AccountFetch(format!("{e:?}"))
-    })?;
+    let sender_account = context
+        .originated_from_kt1(&hdrs.sender)
+        .map_err(|e| TezosXRuntimeError::AccountFetch(format!("{e:?}")))?;
 
     // Verify the incoming CRAC ID matches the journal's (set by the
     // block builder).  This ensures consistency across runtime boundaries.
@@ -492,10 +498,9 @@ where
     let source_pkh = PublicKeyHash::from_b58check(NULL_PKH).map_err(|e| {
         TezosXRuntimeError::ConversionError(format!("Failed to parse null address: {e}"))
     })?;
-    let source_account =
-        context
-            .implicit_from_public_key_hash(&source_pkh)
-            .map_err(|e| TezosXRuntimeError::AccountFetch(format!("{e:?}")))?;
+    let source_account = context
+        .implicit_from_public_key_hash(&source_pkh)
+        .map_err(|e| TezosXRuntimeError::AccountFetch(format!("{e:?}")))?;
 
     let mut gas = TezlinkOperationGas::start_milligas(hdrs.gas_limit)
         .map_err(|e| TezosXRuntimeError::GasInit(format!("{e:?}")))?;
@@ -577,8 +582,17 @@ where
                     | TransferError::MirAmountToNarithError(_)
                     | TransferError::MirNarithToAmountError(_)
                     | TransferError::FailedToExecuteInternalOperation(_)
-                    | TransferError::DepositError(_)
-                    | TransferError::Gateway(_) => {
+                    | TransferError::DepositError(_) => {
+                        TezosXRuntimeError::BadRequest(e.to_string())
+                    }
+                    // Store failure is an infra error, not a user error: 500
+                    TransferError::Gateway(GatewayError::CollectResultStoreFailed(
+                        msg,
+                    )) => TezosXRuntimeError::Custom(format!(
+                        "collect_result store failed: {msg}"
+                    )),
+                    // All other Gateway errors: 400 (user-facing)
+                    TransferError::Gateway(_) => {
                         TezosXRuntimeError::BadRequest(e.to_string())
                     }
                     // Infrastructure errors: 500 (block abort)
@@ -1511,6 +1525,65 @@ mod tests {
             panic!("expected Transfer");
         };
         assert!(transfer.result.is_failed(), "transfer must be failed");
+    }
+
+    #[test]
+    fn build_response_alias_oog_returns_429() {
+        let err = TezosXRuntimeError::AliasGenerationOutOfGas;
+        let resp = build_response(Err(err), 0, None);
+        assert_eq!(resp.status(), StatusCode::TOO_MANY_REQUESTS);
+        assert_eq!(resp.body(), b"OOG (alias generation)");
+    }
+
+    #[test]
+    fn build_response_address_parse_returns_400() {
+        let err = TezosXRuntimeError::AddressParse("bad addr".into());
+        let resp = build_response(Err(err), 0, None);
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert!(String::from_utf8_lossy(resp.body()).contains("bad addr"));
+    }
+
+    #[test]
+    fn build_response_key_hash_parse_returns_400() {
+        let err = TezosXRuntimeError::KeyHashParse("bad key hash".into());
+        let resp = build_response(Err(err), 0, None);
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert!(String::from_utf8_lossy(resp.body()).contains("bad key hash"));
+    }
+
+    #[test]
+    fn build_response_conversion_error_returns_400() {
+        let err = TezosXRuntimeError::ConversionError("bad conversion".into());
+        let resp = build_response(Err(err), 0, None);
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert!(String::from_utf8_lossy(resp.body()).contains("bad conversion"));
+    }
+
+    #[test]
+    fn build_response_evm_revert_returns_400_with_raw_output() {
+        let output = b"\x08\xc3\x79\xa0some revert data".to_vec();
+        let err = TezosXRuntimeError::EvmRevert(output.clone());
+        let resp = build_response(Err(err), 0, None);
+        assert_eq!(resp.status(), StatusCode::BAD_REQUEST);
+        assert_eq!(resp.body(), &output);
+    }
+
+    #[test]
+    fn build_response_unknown_error_uses_display() {
+        // Custom uses Display (not Debug) for the 500 body.
+        let err = TezosXRuntimeError::Custom("an infra failure".into());
+        let resp = build_response(Err(err), 0, None);
+        assert_eq!(resp.status(), StatusCode::INTERNAL_SERVER_ERROR);
+        // Display format is "Custom error: <msg>", not the Debug repr.
+        let body = String::from_utf8_lossy(resp.body());
+        assert!(
+            body.contains("an infra failure"),
+            "expected Display body, got: {body}"
+        );
+        assert!(
+            !body.contains("Custom("),
+            "body must use Display not Debug: {body}"
+        );
     }
 
     // `serve` must peek `frame_result` before REVM unwinds, but
