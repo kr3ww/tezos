@@ -94,6 +94,10 @@ DAL node
   remains accepted as a synonym for ``archive``, and the configuration file is
   migrated to version 3. (MR :gl:`!21939`)
 
+- Added ``--rpc-allow-rollup-dal`` and the ``rpc-allow-rollup-dal`` DAL node
+  configuration field to expose the extra DAL RPCs needed by smart rollup nodes
+  when the DAL node RPC server is bound publicly.
+
 - Added a ``--ignore-l1-history-check`` flag to the ``run`` command, which
   downgrades the startup check that the L1 node retains enough block history
   from an error to a warning. This is intended for test networks where the

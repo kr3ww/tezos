@@ -83,6 +83,11 @@ module Dal = struct
 
   let disable_amplification = switch_to_clic disable_amplification_switch
 
+  let rpc_allow_rollup_dal = switch_to_clic rpc_allow_rollup_dal_switch
+
+  let rpc_options =
+    Tezos_clic.aggregate (Tezos_clic.args2 rpc_addr rpc_allow_rollup_dal)
+
   let verbose = switch_to_clic verbose_switch
 
   let ignore_topics = arg_to_clic ignore_topics_arg
@@ -305,7 +310,7 @@ module Dal = struct
         Tezos_clic.args27
           data_dir
           config_file
-          rpc_addr
+          rpc_options
           expected_pow
           net_addr
           public_addr
@@ -338,7 +343,7 @@ module Dal = struct
         (prefixes ["dal"; "run"] @@ stop)
         (fun ( data_dir,
                config_file,
-               rpc_addr,
+               (rpc_addr, rpc_allow_rollup_dal),
                expected_pow,
                net_addr,
                public_addr,
@@ -389,6 +394,7 @@ module Dal = struct
             ~verbose
             ~ignore_l1_config_peers
             ~disable_amplification
+            ~rpc_allow_rollup_dal
             ?ignore_topics
             ?banned_addrs
             ?batching_configuration
@@ -401,7 +407,7 @@ module Dal = struct
         Tezos_clic.args24
           data_dir
           config_file
-          rpc_addr
+          rpc_options
           expected_pow
           net_addr
           public_addr
@@ -431,7 +437,7 @@ module Dal = struct
         (prefixes ["dal"; "config"; p] @@ stop)
         (fun ( data_dir,
                config_file,
-               rpc_addr,
+               (rpc_addr, rpc_allow_rollup_dal),
                expected_pow,
                net_addr,
                public_addr,
@@ -478,6 +484,7 @@ module Dal = struct
             ?verbose:(Some verbose)
             ?ignore_l1_config_peers:(Some ignore_l1_config_peers)
             ?disable_amplification:(Some disable_amplification)
+            ?rpc_allow_rollup_dal:(Some rpc_allow_rollup_dal)
             ?banned_addrs
             ?batching_configuration
             ())

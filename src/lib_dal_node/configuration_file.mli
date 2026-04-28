@@ -92,6 +92,9 @@ type t = {
   ignore_l1_config_peers : bool;
       (** Ignore the boot(strap) peers provided by L1. *)
   disable_amplification : bool;  (** Disable amplification. *)
+  rpc_allow_rollup_dal : bool;
+      (** Allow smart rollup nodes to use DAL RPCs when the DAL node RPC server
+          is bound publicly. *)
   banned_addrs : P2p_addr.t list;
       (** List of IP addresses to ban at startup. Connections from/to these
           addresses will be rejected by the P2P layer. *)
