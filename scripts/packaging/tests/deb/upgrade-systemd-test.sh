@@ -47,10 +47,20 @@ sudo debconf-get-selections | grep octez
 # [install octez]
 apt-get install -y octez-baker
 
+# Use the agnostic baker so that octez-agnostic-accuser is started by the
+# octez-baker umbrella service. Wire the baker to the DAL node via
+# --dal-node; the umbrella will then start octez-dal-node automatically.
+echo 'AGNOSTIC_BAKER="true"' | sudo tee -a /etc/default/octez-baker
+echo 'RUNTIME_OPTS="--dal-node http://127.0.0.1:10732"' | sudo tee -a /etc/default/octez-baker
+
 sudo su tezos -c "octez-node config init --rpc-addr 127.0.0.1:8732"
 sudo systemctl start octez-node
-sudo systemctl start octez-dal-node
 sudo systemctl start octez-baker
+
+systemctl is-active octez-node
+systemctl is-active octez-baker
+systemctl is-active octez-dal-node
+systemctl is-active octez-agnostic-accuser
 
 sudo systemctl status octez-node
 version_before_upgrade=$(get_node_version)
@@ -83,12 +93,12 @@ sudo rm -f /usr/sbin/policy-rc.d
 apt-get upgrade -o Dpkg::Options::="--force-confdef" -o Dpkg::Options::="--force-confold" -y octez-node octez-dal-node octez-baker
 
 sudo systemctl start octez-node
-sudo systemctl start octez-dal-node
 sudo systemctl start octez-baker
 
 systemctl is-active octez-node
 systemctl is-active octez-baker
 systemctl is-active octez-dal-node
+systemctl is-active octez-agnostic-accuser
 
 sudo systemctl status octez-node
 version_after_upgrade=$(get_node_version)
