@@ -52,6 +52,7 @@ type t = {
   mutable l1_crawler_status : L1_crawler_status.t;
   l1_crawler_status_input : L1_crawler_status.t Lwt_watcher.input;
   disable_shard_validation : bool;
+  stop_on_self_accusation : bool;
   ignore_pkhs : Signature.Public_key_hash.Set.t;
   mutable last_migration_level : int32;
   mutable attestable_slots_watcher_table : Attestable_slots_watcher_table.t;
@@ -60,7 +61,8 @@ type t = {
 
 let init config ~identity ~network_name profile_ctxt proto_cryptoboxes
     proto_plugins store gs_worker transport_layer cctxt ~last_finalized_level
-    ~l1_current_level ?(disable_shard_validation = false) ~ignore_pkhs () =
+    ~l1_current_level ?(disable_shard_validation = false)
+    ?(stop_on_self_accusation = false) ~ignore_pkhs () =
   {
     config;
     identity;
@@ -84,6 +86,7 @@ let init config ~identity ~network_name profile_ctxt proto_cryptoboxes
     l1_crawler_status = Unknown;
     l1_crawler_status_input = Lwt_watcher.create_input ();
     disable_shard_validation;
+    stop_on_self_accusation;
     ignore_pkhs;
     last_migration_level = 0l;
     attestable_slots_watcher_table =
@@ -334,6 +337,8 @@ let warn_if_attesters_not_delegates ctxt controller_profiles =
       pkh_set
 
 let get_disable_shard_validation ctxt = ctxt.disable_shard_validation
+
+let get_stop_on_self_accusation ctxt = ctxt.stop_on_self_accusation
 
 let get_last_migration_level ctxt = ctxt.last_migration_level
 

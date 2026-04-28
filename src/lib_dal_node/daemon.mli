@@ -37,6 +37,7 @@
 *)
 val run :
   ?disable_shard_validation:bool ->
+  ?stop_on_self_accusation:bool ->
   ignore_pkhs:Signature.public_key_hash list ->
   data_dir:string ->
   config_file:string ->

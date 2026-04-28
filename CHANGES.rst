@@ -258,5 +258,9 @@ DAL node
 - Added a ``--ban-addr`` option to ban an IP address when launching the DAL node.
   (MR :gl:`!21358`)
 
+- Added a ``--stop-on-self-accusation`` option. When enabled, the DAL node
+  stops if it detects that a tracked attester attested a slot containing traps,
+  preventing further reward loss. (MR :gl:`!21544`)
+
 Miscellaneous
 -------------

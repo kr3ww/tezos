@@ -103,6 +103,9 @@ module Term : sig
   (** Should the crypto shard verification against commitment hashes be bypassed. *)
   val disable_shard_validation_switch : switch
 
+  (** Stop the node when a tracked attester attests a trapped slot. *)
+  val stop_on_self_accusation_switch : switch
+
   (** Disable amplification. Default value is false. *)
   val disable_amplification_switch : switch
 
@@ -150,6 +153,7 @@ module Action : sig
     ?telemetry_env:string ->
     ?fetch_trusted_setup:bool ->
     ?disable_shard_validation:bool ->
+    ?stop_on_self_accusation:bool ->
     ?verbose:bool ->
     ?ignore_l1_config_peers:bool ->
     ?disable_amplification:bool ->

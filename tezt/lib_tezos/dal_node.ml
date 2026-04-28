@@ -40,6 +40,7 @@ module Parameters = struct
     metrics_addr : string;
     l1_node_endpoint : Endpoint.t;
     disable_shard_validation : bool;
+    stop_on_self_accusation : bool;
     disable_amplification : bool;
     publish_slots_regularly : publish_slots_regularly option;
     ignore_pkhs : string list option;
@@ -374,8 +375,8 @@ let handle_event dal_node {name; value = _; timestamp = _} =
 let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?(rpc_host = Constant.default_host) ?rpc_port ?listen_addr ?public_addr
     ?metrics_addr ?(disable_shard_validation = false)
-    ?(disable_amplification = false) ?ignore_pkhs ?publish_slots_regularly
-    ~l1_node_endpoint () =
+    ?(stop_on_self_accusation = false) ?(disable_amplification = false)
+    ?ignore_pkhs ?publish_slots_regularly ~l1_node_endpoint () =
   let name = match name with None -> fresh_name () | Some name -> name in
   let data_dir =
     match data_dir with None -> Temp.dir name | Some dir -> dir
@@ -417,6 +418,7 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
         metrics_addr;
         pending_ready = [];
         disable_shard_validation;
+        stop_on_self_accusation;
         disable_amplification;
         ignore_pkhs;
         l1_node_endpoint;
@@ -430,8 +432,8 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
 (* TODO: have rpc_addr here, like for others. *)
 let create ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?(rpc_host = Constant.default_host) ?rpc_port ?listen_addr ?public_addr
-    ?metrics_addr ?disable_shard_validation ?disable_amplification ?ignore_pkhs
-    ?publish_slots_regularly ~node () =
+    ?metrics_addr ?disable_shard_validation ?stop_on_self_accusation
+    ?disable_amplification ?ignore_pkhs ?publish_slots_regularly ~node () =
   let l1_node_endpoint =
     Node.as_rpc_endpoint ~local:(Node.runner node = runner) node
   in
@@ -448,6 +450,7 @@ let create ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?public_addr
     ?metrics_addr
     ?disable_shard_validation
+    ?stop_on_self_accusation
     ?disable_amplification
     ?ignore_pkhs
     ?publish_slots_regularly
@@ -475,6 +478,9 @@ let make_arguments node =
     | Some addr -> ["--public-addr"; addr])
   @ (if node.persistent_state.disable_shard_validation then
        ["--disable-shard-validation"]
+     else [])
+  @ (if node.persistent_state.stop_on_self_accusation then
+       ["--stop-on-self-accusation"]
      else [])
   @ (if node.persistent_state.disable_amplification then
        ["--disable-amplification"]

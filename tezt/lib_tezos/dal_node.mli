@@ -60,6 +60,7 @@ val create :
   ?public_addr:string ->
   ?metrics_addr:string ->
   ?disable_shard_validation:bool ->
+  ?stop_on_self_accusation:bool ->
   ?disable_amplification:bool ->
   ?ignore_pkhs:string list ->
   ?publish_slots_regularly:publish_slots_regularly ->
@@ -80,6 +81,7 @@ val create_from_endpoint :
   ?public_addr:string ->
   ?metrics_addr:string ->
   ?disable_shard_validation:bool ->
+  ?stop_on_self_accusation:bool ->
   ?disable_amplification:bool ->
   ?ignore_pkhs:string list ->
   ?publish_slots_regularly:publish_slots_regularly ->
