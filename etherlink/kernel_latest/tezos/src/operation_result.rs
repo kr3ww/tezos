@@ -119,6 +119,63 @@ pub struct BalanceTooLow {
 }
 
 #[derive(Error, Clone, Debug, PartialEq, Eq, BinWriter, NomReader)]
+#[error("{entrypoint}: {message}")]
+pub struct EntrypointParameterShapeError {
+    pub entrypoint: String,
+    pub message: String,
+}
+
+#[derive(Error, Clone, Debug, PartialEq, Eq, BinWriter, NomReader)]
+pub enum GatewayError {
+    #[error("Unknown entrypoint: {0}")]
+    UnknownEntrypoint(String),
+    #[error(transparent)]
+    EntrypointParameterShape(EntrypointParameterShapeError),
+    #[error("Invalid parameters: {0}")]
+    EntrypointTypecheck(String),
+
+    #[error("user-supplied X-Tezos-* headers are forbidden: {0}")]
+    ForbiddenUserHeader(String),
+    #[error("invalid header value: {0}")]
+    InvalidHeaderValue(String),
+
+    #[error("Failed to build HTTP request: {0}")]
+    HttpRequestBuild(String),
+    #[error("http_call: unknown or missing target runtime in URL host")]
+    UnknownTargetRuntime,
+
+    #[error("Negative amount")]
+    NegativeAmount,
+    #[error("Block number out of range")]
+    BlockNumberOverflow,
+    #[error("Timestamp out of range")]
+    TimestampOutOfRange,
+    #[error("Negative timestamp")]
+    NegativeTimestamp,
+    #[error("Failed to convert to U256")]
+    BigIntToU256Overflow,
+
+    #[error("EVM address exceeds 20 bytes")]
+    EvmAddressTooLong,
+    #[error("Token amount must be non-negative")]
+    TokenAmountNegative,
+    #[error("Token amount exceeds uint256")]
+    TokenAmountOverflow,
+
+    #[error("collect_result: amount must be 0")]
+    CollectResultNonZeroAmount,
+    #[error("collect_result: {0}")]
+    CollectResultStoreFailed(String),
+
+    #[error("http_call: Tezos gas limit overflows target runtime units")]
+    GasLimitOverflow,
+
+    /// Escape hatch — reach for a structured variant first.
+    #[error("{0}")]
+    Generic(String),
+}
+
+#[derive(Error, Clone, Debug, PartialEq, Eq, BinWriter, NomReader)]
 pub enum TransferError {
     #[error(transparent)]
     BalanceTooLow(BalanceTooLow),
@@ -169,10 +226,8 @@ pub enum TransferError {
     OutOfGas,
     #[error("Unexpected deposit error: {0}")]
     DepositError(String),
-    // TODO: L2-971
-    // this should reference tezosx-interfaces::TezosXRuntimeError if possible
     #[error("Gateway problem: {0}")]
-    GatewayError(String),
+    Gateway(GatewayError),
 }
 
 #[derive(Error, Debug, PartialEq, Eq, NomReader)]
