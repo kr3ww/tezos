@@ -94,6 +94,9 @@ let dal_secure =
           mk Services.P2P.Gossipsub.get_scores;
           mk Services.P2P.Gossipsub.get_backoffs;
           mk Services.P2P.Gossipsub.get_message_cache;
+          (* Plugin endpoints are mounted dynamically under /plugin and are
+             read-only (skip-list cell lookups); allow any GET below /plugin. *)
+          RPC_server.Acl.parse "GET /plugin/**";
         ];
     }
 
