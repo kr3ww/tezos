@@ -2841,6 +2841,45 @@ let test_no_redundant_dal_attestations protocol parameters _cryptobox node
   let* () = check_level (first_level + 1) in
   unit
 
+let test_rpc_acl _protocol _parameters _cryptobox node _client _key =
+  let profile = Dal_RPC.Attester Constant.bootstrap1.public_key_hash in
+  let local_endpoint dal_node =
+    Endpoint.make
+      ~scheme:"http"
+      ~host:Constant.default_host
+      ~port:(Dal_node.rpc_port dal_node)
+      ()
+  in
+  let setup_node ~rpc_host =
+    let dal_node = Dal_node.create ~rpc_host ~node () in
+    let* () = Dal_node.init_config dal_node in
+    let* () = Dal_node.run dal_node ~wait_ready:true in
+    return dal_node
+  in
+  (* Public bind uses dal_secure ACL: GET /profiles is allowed, but
+     PATCH /profiles and POST /slots are blocked with 403. *)
+  Log.info "Testing ACL for public bind (0.0.0.0)" ;
+  let* dal_public = setup_node ~rpc_host:"0.0.0.0" in
+  let ep_public = local_endpoint dal_public in
+  let* resp = Dal.RPC.Remote.call_raw ep_public @@ Dal_RPC.get_profiles () in
+  RPC_core.check_string_response ~code:200 resp ;
+  let* resp =
+    Dal.RPC.Remote.call_raw ep_public @@ Dal_RPC.patch_profiles [profile]
+  in
+  RPC_core.check_string_response ~code:403 resp ;
+  let* () = Dal_node.terminate dal_public in
+  (* Loopback bind uses allow_all ACL: all endpoints are reachable. *)
+  Log.info "Testing ACL for loopback bind (127.0.0.1)" ;
+  let* dal_local = setup_node ~rpc_host:Constant.default_host in
+  let ep_local = local_endpoint dal_local in
+  let* resp = Dal.RPC.Remote.call_raw ep_local @@ Dal_RPC.get_profiles () in
+  RPC_core.check_string_response ~code:200 resp ;
+  let* resp =
+    Dal.RPC.Remote.call_raw ep_local @@ Dal_RPC.patch_profiles [profile]
+  in
+  RPC_core.check_string_response ~code:200 resp ;
+  unit
+
 let register ~__FILE__ ~protocols =
   test_dal_node_startup ~__FILE__ protocols ;
   test_dal_node_invalid_config ~__FILE__ () ;
@@ -3148,4 +3187,10 @@ let register ~__FILE__ ~protocols =
       ]
     "DAL node ignore topics wrong env"
     test_ignore_topics_wrong_env
+    protocols ;
+  scenario_with_layer1_node
+    ~__FILE__
+    ~uses:(fun _ -> [Constant.octez_dal_node])
+    "DAL node RPC ACL: public bind blocks mutations, loopback allows all"
+    test_rpc_acl
     protocols
