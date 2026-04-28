@@ -1,6 +1,62 @@
 {
-  "_comment": "Placeholder. Golden output of the migration run on the fixed fixture state (see test-plan §5 and §13). Populate once the migration code lands. Expected schema: account -> authenticator contract address + translated storage (named pk list).",
-  "version": 0,
-  "fixture_state": "TBD",
-  "accounts": []
+  "_comment": "Golden snapshot of the activation-time migration's output on the canonical 5-bootstrap test fixture (Constant.bootstrap1..bootstrap5 in tezt). Each entry pins, for one bootstrap pkh: the originated authenticator KT1, the storage's owner field, and the seeded keys list ([(name, pk)]). Pinning the KT1 hashes catches accidental drift in the migration's origination-nonce sequence, the seed-keys policy, or the storage-Micheline shape. Sorted by pkh for stable diffing. See test_migration_output_pin in tezt/tests/authenticator_contract.ml.",
+  "version": 1,
+  "fixture_state": "Constants_test, 5 bootstrap accounts at activation",
+  "accounts": [
+    {
+      "pkh": "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
+      "kt1": "KT1Um7ieBEytZtumecLqGeL56iY6BuWoBgio",
+      "owner": "tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx",
+      "keys": [
+        {
+          "name": "default",
+          "public_key": "edpkuBknW28nW72KG6RoHtYW7p12T6GKc7nAbwYX5m8Wd9sDVC9yav"
+        }
+      ]
+    },
+    {
+      "pkh": "tz1b7tUupMgCNw2cCLpKTkSD1NZzB5TkP2sv",
+      "kt1": "KT1WPEis2WhAc2FciM2tZVn8qe6pCBe9HkDp",
+      "owner": "tz1b7tUupMgCNw2cCLpKTkSD1NZzB5TkP2sv",
+      "keys": [
+        {
+          "name": "default",
+          "public_key": "edpkuFrRoDSEbJYgxRtLx2ps82UdaYc1WwfS9sE11yhauZt5DgCHbU"
+        }
+      ]
+    },
+    {
+      "pkh": "tz1ddb9NMYHZi5UzPdzTZMYQQZoMub195zgv",
+      "kt1": "KT1SLWhfqPtQq7f4zLomh8BNgDeprF9B6d2M",
+      "owner": "tz1ddb9NMYHZi5UzPdzTZMYQQZoMub195zgv",
+      "keys": [
+        {
+          "name": "default",
+          "public_key": "edpkv8EUUH68jmo3f7Um5PezmfGrRF24gnfLpH3sVNwJnV5bVCxL2n"
+        }
+      ]
+    },
+    {
+      "pkh": "tz1faswCTDciRzE4oJ9jn2Vm2dvjeyA9fUzU",
+      "kt1": "KT1CSKPf2jeLpMmrgKquN2bCjBTkAcAdRVDy",
+      "owner": "tz1faswCTDciRzE4oJ9jn2Vm2dvjeyA9fUzU",
+      "keys": [
+        {
+          "name": "default",
+          "public_key": "edpkuTXkJDGcFd5nh6VvMz8phXxU3Bi7h6hqgywNFi1vZTfQNnS1RV"
+        }
+      ]
+    },
+    {
+      "pkh": "tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN",
+      "kt1": "KT1QuofAgnsWffHzLA7D78rxytJruGHDe7XG",
+      "owner": "tz1gjaF81ZRRvdzjobyfVNsAeSC6PScjfQwN",
+      "keys": [
+        {
+          "name": "default",
+          "public_key": "edpktzNbDAUjUk697W7gYg2CRuBQjyPxbEg8dLccYYwKSKvkPvjtV9"
+        }
+      ]
+    }
+  ]
 }

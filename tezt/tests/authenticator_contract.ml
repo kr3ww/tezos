@@ -200,6 +200,12 @@ let validator_tz_path protocol =
 let abi_pin_path =
   "./tezt/tests/authenticator_contract_fixtures/reg_authenticator_view_abi.tz.txt"
 
+let error_ids_pin_path =
+  "./tezt/tests/authenticator_contract_fixtures/reg_protocol_error_ids.json"
+
+let migration_output_pin_path =
+  "./tezt/tests/authenticator_contract_fixtures/reg_migration_output.json"
+
 (** Render the initial [(owner, keys)] storage as Michelson concrete syntax. *)
 let render_init_storage ~owner_pkh keys =
   let keys_lit =
@@ -1119,6 +1125,182 @@ let test_remove_key_rejects_invalid_name =
   in
   unit
 
+(* ======================================================================= *)
+(* Tier C — regression goldens                                              *)
+(* ======================================================================= *)
+(* These pins detect drift in protocol-level surfaces that wallets and     *)
+(* indexers depend on: the stable set of protocol error ids the           *)
+(* authenticator-contract subsystem can emit, and the per-account state    *)
+(* the activation-time migration produces. Updating either pin must be    *)
+(* an explicit MR change.                                                  *)
+(* ------------------------------------------------------------------------ *)
+
+(** Enumerate the source-level [~id:"..."] strings that the
+    authenticator and authenticator-contract modules pass to
+    [register_error_kind]. Static text grep — runs offline, no node
+    required. The two registration shapes are:
+
+    1. [register_error_kind ~id:"authenticator.invalid_key_name" ...] —
+       full id is the literal.
+    2. [register_variant ~id:"missing_script" ...] (in
+       [authenticator_contract.ml]) where the helper prepends
+       ["authenticator_contract."]. Full id =
+       ["authenticator_contract." ^ literal].
+
+    The suffix-only literals appear inside calls to [register_variant],
+    so we identify them by proximity rather than parsing OCaml. *)
+let authenticator_id_set_from_source () =
+  let read path =
+    let ic = open_in path in
+    let n = in_channel_length ic in
+    let buf = Bytes.create n in
+    really_input ic buf 0 n ;
+    close_in ic ;
+    Bytes.unsafe_to_string buf
+  in
+  (* [Re] regexp lib: capture string-literals after [~id:]. *)
+  let re_id = Re.Pcre.re {|~id:"([^"]*)"|} |> Re.compile in
+  let ids_in_file path ~prefix_for_helper =
+    let src = read path in
+    Re.all re_id src
+    |> List.map (fun m -> Re.Group.get m 1)
+    |> List.map (fun lit ->
+           if String.contains lit '.' then lit
+           else (* helper-shortened form *)
+             prefix_for_helper ^ "." ^ lit)
+  in
+  ids_in_file
+    "./src/proto_alpha/lib_protocol/authenticator.ml"
+    ~prefix_for_helper:"authenticator"
+  @ ids_in_file
+      "./src/proto_alpha/lib_protocol/authenticator_contract.ml"
+      ~prefix_for_helper:"authenticator_contract"
+  |> List.sort_uniq String.compare
+
+(** Read [error_ids] from the fixture as a sorted-unique list of
+    strings. *)
+let read_pinned_error_ids () =
+  let json = JSON.parse_file error_ids_pin_path in
+  JSON.(json |-> "error_ids" |> as_list)
+  |> List.map JSON.as_string
+  |> List.sort_uniq String.compare
+
+let test_protocol_error_ids_pin =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: protocol error ids match golden fixture"
+    ~tags:(tags ["error_ids"; "regression"])
+    ~uses_node:false
+  @@ fun _protocol ->
+  let actual = authenticator_id_set_from_source () in
+  let pinned = read_pinned_error_ids () in
+  Check.(
+    (actual = pinned)
+      (list string)
+      ~__LOC__
+      ~error_msg:
+        "Authenticator-namespace error ids drifted from the golden fixture. \
+         Update reg_protocol_error_ids.json in the same MR if the change is \
+         intentional. actual=%L pinned=%R") ;
+  unit
+
+(** Read [accounts] from the migration fixture: a list of
+    [(pkh, kt1, owner, keys)] quads. Sorted by pkh for stable diffing. *)
+type migrated_account = {
+  pkh : string;
+  kt1 : string;
+  owner : string;
+  keys : (string * string) list;
+}
+
+let migrated_account_compare a b = String.compare a.pkh b.pkh
+
+let parse_migrated_account j =
+  let pkh = JSON.(j |-> "pkh" |> as_string) in
+  let kt1 = JSON.(j |-> "kt1" |> as_string) in
+  let owner = JSON.(j |-> "owner" |> as_string) in
+  let keys =
+    JSON.(j |-> "keys" |> as_list)
+    |> List.map (fun k ->
+           JSON.(k |-> "name" |> as_string, k |-> "public_key" |> as_string))
+  in
+  {pkh; kt1; owner; keys}
+
+let read_pinned_migration () =
+  let json = JSON.parse_file migration_output_pin_path in
+  JSON.(json |-> "accounts" |> as_list)
+  |> List.map parse_migrated_account
+  |> List.sort migrated_account_compare
+
+(** For [pkh], read the authenticator KT1 and decode its
+    [(owner, keys)] storage. *)
+let migrated_account_of_pkh ~pkh client =
+  let* kt1_opt = get_validator_kt1 ~pkh client in
+  let kt1 =
+    match kt1_opt with
+    | Some kt1 -> kt1
+    | None ->
+        Test.fail
+          "Bootstrap account %s has no authenticator after activation"
+          pkh
+  in
+  let* storage_json =
+    Client.RPC.call client
+    @@ RPC.get_chain_block_context_contract_storage ~id:kt1 ()
+  in
+  let owner = JSON.(storage_json |-> "args" |=> 0 |-> "string" |> as_string) in
+  let keys =
+    JSON.(storage_json |-> "args" |=> 1 |> as_list)
+    |> List.map (fun pair ->
+           let args = JSON.(pair |-> "args" |> as_list) in
+           match args with
+           | [name; pk] ->
+               ( JSON.(name |-> "string" |> as_string),
+                 JSON.(pk |-> "string" |> as_string) )
+           | _ -> Test.fail "Unexpected key entry shape: %s" (JSON.encode pair))
+  in
+  return {pkh; kt1; owner; keys}
+
+let test_migration_output_pin =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: migration output matches golden fixture"
+    ~tags:(tags ["migration"; "regression"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let bootstraps =
+    [
+      Constant.bootstrap1.public_key_hash;
+      Constant.bootstrap2.public_key_hash;
+      Constant.bootstrap3.public_key_hash;
+      Constant.bootstrap4.public_key_hash;
+      Constant.bootstrap5.public_key_hash;
+    ]
+  in
+  let* actual =
+    Lwt_list.map_s (fun pkh -> migrated_account_of_pkh ~pkh client) bootstraps
+  in
+  let actual = List.sort migrated_account_compare actual in
+  let pinned = read_pinned_migration () in
+  let same a b =
+    String.equal a.pkh b.pkh && String.equal a.kt1 b.kt1
+    && String.equal a.owner b.owner
+    && List.length a.keys = List.length b.keys
+    && List.for_all2
+         (fun (n1, p1) (n2, p2) -> String.equal n1 n2 && String.equal p1 p2)
+         a.keys
+         b.keys
+  in
+  Check.is_true
+    (List.length actual = List.length pinned && List.for_all2 same actual pinned)
+    ~__LOC__
+    ~error_msg:
+      (Format.asprintf
+         "Activation-time migration output drifted from the golden fixture.\n\
+          Update %s in the same MR if the change is intentional."
+         migration_output_pin_path) ;
+  unit
+
 (* ------------------------------------------------------------------------ *)
 (* Registration                                                              *)
 (* ------------------------------------------------------------------------ *)
@@ -1150,4 +1332,7 @@ let register ~protocols =
     test_set_keys_replaces_default_then_routing protocols ;
     test_add_key_rejects_name_with_dot protocols ;
     test_add_key_rejects_overlong_name protocols ;
-    test_remove_key_rejects_invalid_name protocols)
+    test_remove_key_rejects_invalid_name protocols ;
+    (* Regression goldens. *)
+    test_protocol_error_ids_pin protocols ;
+    test_migration_output_pin protocols)
