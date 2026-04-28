@@ -1,6 +1,6 @@
 {
-  "_comment": "Stable, sorted set of source-level protocol error ids registered by the authenticator and authenticator-contract subsystems. Pinned so that adding/removing/renaming any error becomes a deliberate two-line MR change. The shell prefixes these with 'proto.alpha.' on the wire. See test_protocol_error_ids_pin in tezt/tests/authenticator_contract.ml.",
-  "version": 1,
+  "_comment": "Stable, sorted set of source-level protocol error ids the authenticator subsystem can emit. Includes (a) ids registered in authenticator.ml and authenticator_contract.ml, and (b) cross-cutting ids registered in validate_errors.ml (reveal-validation errors moved there) and contract_manager_storage.ml (previously_revealed_key). Pinned so that adding/removing/renaming any error becomes a deliberate two-line MR change. The shell prefixes these with 'proto.alpha.' on the wire. See test_protocol_error_ids_pin in tezt/tests/authenticator_contract.ml.",
+  "version": 2,
   "error_ids": [
     "authenticator.invalid_key_name",
     "authenticator.unexpected_signature_format",
@@ -10,6 +10,11 @@
     "authenticator_contract.out_of_gas",
     "authenticator_contract.rejected",
     "authenticator_contract.unexpected_failure",
-    "authenticator_contract.wrong_view_type"
+    "authenticator_contract.wrong_view_type",
+    "contract.previously_revealed_key",
+    "validate.operation.inconsistent_authenticator_storage",
+    "validate.operation.inconsistent_tzx_reveal",
+    "validate.operation.old_reveal_with_tzx",
+    "validate.operation.tzx_reveal_with_pkh"
   ]
 }

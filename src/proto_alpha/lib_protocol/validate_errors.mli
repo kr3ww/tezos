@@ -304,6 +304,18 @@ module Manager : sig
         conflict_inbox_level : Raw_level.t;
         commitment_period_in_blocks : int;
       }
+    | Inconsistent_authenticator_storage of {
+        address : Implicit_hash.t;
+        storage_hash : Implicit_hash.t;
+      }
+    | Old_reveal_with_tzx of Implicit_hash.t
+    | Tzx_reveal_with_pkh of Implicit_hash.t
+    | Inconsistent_tzx_reveal of {
+        address : Implicit_hash.t;
+        revealed_hash : Implicit_hash.t;
+        keys : Authenticator_repr.keys;
+        vanity : bytes;
+      }
 end
 
 type error += Failing_noop_error

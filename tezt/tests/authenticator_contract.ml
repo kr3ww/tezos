@@ -1148,7 +1148,14 @@ let test_remove_key_rejects_invalid_name =
        ["authenticator_contract." ^ literal].
 
     The suffix-only literals appear inside calls to [register_variant],
-    so we identify them by proximity rather than parsing OCaml. *)
+    so we identify them by proximity rather than parsing OCaml.
+
+    A handful of error ids the authenticator subsystem emits are
+    registered in cross-cutting modules ([validate_errors.ml] for the
+    reveal-validation errors, [contract_manager_storage.ml] for
+    [contract.previously_revealed_key]). We pin those by exact id;
+    the test verifies each is registered in the named source file so
+    that a removal or rename in those files breaks the diff. *)
 let authenticator_id_set_from_source () =
   let read path =
     let ic = open_in path in
@@ -1169,12 +1176,37 @@ let authenticator_id_set_from_source () =
            else (* helper-shortened form *)
              prefix_for_helper ^ "." ^ lit)
   in
-  ids_in_file
-    "./src/proto_alpha/lib_protocol/authenticator.ml"
-    ~prefix_for_helper:"authenticator"
-  @ ids_in_file
-      "./src/proto_alpha/lib_protocol/authenticator_contract.ml"
-      ~prefix_for_helper:"authenticator_contract"
+  let from_authenticator_namespace =
+    ids_in_file
+      "./src/proto_alpha/lib_protocol/authenticator.ml"
+      ~prefix_for_helper:"authenticator"
+    @ ids_in_file
+        "./src/proto_alpha/lib_protocol/authenticator_contract.ml"
+        ~prefix_for_helper:"authenticator_contract"
+  in
+  let cross_cutting_ids =
+    [
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.inconsistent_authenticator_storage" );
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.old_reveal_with_tzx" );
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.tzx_reveal_with_pkh" );
+      ( "./src/proto_alpha/lib_protocol/validate_errors.ml",
+        "validate.operation.inconsistent_tzx_reveal" );
+      ( "./src/proto_alpha/lib_protocol/contract_manager_storage.ml",
+        "contract.previously_revealed_key" );
+    ]
+  in
+  let from_cross_cutting =
+    List.filter_map
+      (fun (path, id) ->
+        let src = read path in
+        let needle = Printf.sprintf {|~id:"%s"|} id in
+        if contains_substring src needle then Some id else None)
+      cross_cutting_ids
+  in
+  from_authenticator_namespace @ from_cross_cutting
   |> List.sort_uniq String.compare
 
 (** Read [error_ids] from the fixture as a sorted-unique list of

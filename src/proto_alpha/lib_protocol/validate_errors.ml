@@ -1804,6 +1804,18 @@ module Manager = struct
         conflict_inbox_level : Raw_level.t;
         commitment_period_in_blocks : int;
       }
+    | Inconsistent_authenticator_storage of {
+        address : Implicit_hash.t;
+        storage_hash : Implicit_hash.t;
+      }
+    | Old_reveal_with_tzx of Implicit_hash.t
+    | Tzx_reveal_with_pkh of Implicit_hash.t
+    | Inconsistent_tzx_reveal of {
+        address : Implicit_hash.t;
+        revealed_hash : Implicit_hash.t;
+        keys : Authenticator_repr.keys;
+        vanity : bytes;
+      }
 
   let () =
     register_error_kind
@@ -2138,7 +2150,95 @@ module Manager = struct
             earliest_start_level;
             conflict_inbox_level;
             commitment_period_in_blocks;
-          })
+          }) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.inconsistent_authenticator_storage"
+      ~title:"Inconsistent authenticator storage at reveal"
+      ~description:
+        "The address being revealed does not match the implicit-hash recorded \
+         in [Storage.Contract.Manager] for the same account. Should not be \
+         reachable post-migration."
+      ~pp:(fun ppf (address, storage_hash) ->
+        Format.fprintf
+          ppf
+          "Inconsistent authenticator storage: address %a but storage points \
+           to %a."
+          Implicit_hash.pp
+          address
+          Implicit_hash.pp
+          storage_hash)
+      Data_encoding.(
+        obj2
+          (req "address" Implicit_hash.encoding)
+          (req "storage_hash" Implicit_hash.encoding))
+      (function
+        | Inconsistent_authenticator_storage {address; storage_hash} ->
+            Some (address, storage_hash)
+        | _ -> None)
+      (fun (address, storage_hash) ->
+        Inconsistent_authenticator_storage {address; storage_hash}) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.old_reveal_with_tzx"
+      ~title:"Old-style reveal aimed at a tzx address"
+      ~description:
+        "An [Old_reveal] (single-pk) operation cannot target a [Tzx_id] \
+         account: tzx addresses derive from a [(name, pk)] list and require a \
+         [Tzx_reveal]."
+      ~pp:(fun ppf address ->
+        Format.fprintf
+          ppf
+          "Old_reveal cannot target tzx address %a."
+          Implicit_hash.pp
+          address)
+      Data_encoding.(obj1 (req "address" Implicit_hash.encoding))
+      (function Old_reveal_with_tzx address -> Some address | _ -> None)
+      (fun address -> Old_reveal_with_tzx address) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.tzx_reveal_with_pkh"
+      ~title:"Tzx-style reveal aimed at a pkh-backed address"
+      ~description:
+        "A [Tzx_reveal] operation cannot target a [Public_key_hash] account: \
+         tz1/2/3/4 addresses are revealed via [Old_reveal]."
+      ~pp:(fun ppf address ->
+        Format.fprintf
+          ppf
+          "Tzx_reveal cannot target pkh-backed address %a."
+          Implicit_hash.pp
+          address)
+      Data_encoding.(obj1 (req "address" Implicit_hash.encoding))
+      (function Tzx_reveal_with_pkh address -> Some address | _ -> None)
+      (fun address -> Tzx_reveal_with_pkh address) ;
+    register_error_kind
+      `Permanent
+      ~id:"validate.operation.inconsistent_tzx_reveal"
+      ~title:"Tzx_reveal payload does not hash to the source address"
+      ~description:
+        "The [(keys, vanity)] payload of a [Tzx_reveal] does not hash to the \
+         operation's source address. The source must equal \
+         [Tzx_hash.hash_bytes [bytes_of_keys keys; vanity]]."
+      ~pp:(fun ppf (address, revealed_hash, _keys, _vanity) ->
+        Format.fprintf
+          ppf
+          "Tzx_reveal payload hashes to %a, not the operation source %a."
+          Implicit_hash.pp
+          revealed_hash
+          Implicit_hash.pp
+          address)
+      Data_encoding.(
+        obj4
+          (req "address" Implicit_hash.encoding)
+          (req "revealed_hash" Implicit_hash.encoding)
+          (req "keys" Authenticator_repr.keys_encoding)
+          (req "vanity" (bytes Hex)))
+      (function
+        | Inconsistent_tzx_reveal {address; revealed_hash; keys; vanity} ->
+            Some (address, revealed_hash, keys, vanity)
+        | _ -> None)
+      (fun (address, revealed_hash, keys, vanity) ->
+        Inconsistent_tzx_reveal {address; revealed_hash; keys; vanity})
 end
 
 type error += Failing_noop_error

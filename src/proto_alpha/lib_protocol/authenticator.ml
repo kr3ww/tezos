@@ -47,26 +47,12 @@ let check_bls_proof_for_manager_pk remaining_gas source
            {kind = Manager_pk; source; public_key})
   | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), None -> return_unit
 
-(*TODO: move these errors to Validate_errors.Manager and register them*)
-type error +=
-  | Previously_revealed_key of Contract_repr.t
-  | Inconsistent_storage of {
-      address : Implicit_hash.t;
-      storage_hash : Implicit_hash.t; (* should not be possible *)
-    }
-  | Old_reveal_with_tzx of Implicit_hash.t
-  | Tzx_reveal_with_pkh of Implicit_hash.t
-  | Inconsistent_old_reveal of {
-      public_key : Signature.Public_key.t;
-      expected_hash : Signature.Public_key_hash.t;
-      provided_hash : Signature.Public_key_hash.t;
-    }
-  | Inconsistent_tzx_reveal of {
-      address : Implicit_hash.t;
-      revealed_hash : Implicit_hash.t;
-      keys : Authenticator_repr.keys;
-      vanity : bytes;
-    }
+(* Reveal-validation error variants live in [Validate_errors.Manager]
+   (registered with stable [validate.operation.*] ids) and the
+   "manager-key already revealed" case reuses
+   [Contract_manager_storage.Previously_revealed_key] (registered as
+   [contract.previously_revealed_key]). The local module declares no
+   error types of its own. *)
 
 (* Maximum byte length of a key name in the authenticator's storage.
    Keeps storage growth bounded and matches the upper bound the client
@@ -187,18 +173,22 @@ let validate_reveal ctxt remaining_gas address reveal =
               (* Unrevealed tz1: no manager-key entry yet, nothing to
                  cross-check. *)
               return_unit
-          | Some (Public_key _) -> tzfail (Previously_revealed_key contract)
+          | Some (Public_key _) ->
+              tzfail (Contract_manager_storage.Previously_revealed_key contract)
           | Some (Hash hash) ->
               let storage_hash = Implicit_hash.of_pkh hash in
               error_unless
                 (Implicit_hash.equal storage_hash address)
-                (Inconsistent_storage {address; storage_hash})
+                (Validate_errors.Manager.Inconsistent_authenticator_storage
+                   {address; storage_hash})
         in
         return_unit
   in
   match (reveal, address) with
-  | Old_reveal _, Tzx_id _ -> tzfail (Old_reveal_with_tzx address)
-  | Tzx_reveal _, Public_key_hash _ -> tzfail (Tzx_reveal_with_pkh address)
+  | Old_reveal _, Tzx_id _ ->
+      tzfail (Validate_errors.Manager.Old_reveal_with_tzx address)
+  | Tzx_reveal _, Public_key_hash _ ->
+      tzfail (Validate_errors.Manager.Tzx_reveal_with_pkh address)
   | Old_reveal {public_key; proof}, Public_key_hash pkh ->
       let*? () = Contract_manager_storage.check_public_key public_key pkh in
       let*? () =
@@ -213,7 +203,8 @@ let validate_reveal ctxt remaining_gas address reveal =
       let*? () =
         error_unless
           (Implicit_hash.equal address revealed_hash)
-          (Inconsistent_tzx_reveal {address; revealed_hash; keys; vanity})
+          (Validate_errors.Manager.Inconsistent_tzx_reveal
+             {address; revealed_hash; keys; vanity})
       in
       return_unit
 
