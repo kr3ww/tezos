@@ -217,7 +217,7 @@ fn build_crac_receipt(
 
     let signature =
         UnknownSignature::try_from(ZERO_SIGNATURE.as_slice()).map_err(|e| {
-            TezosXRuntimeError::Custom(format!("Failed to build zero signature: {e}"))
+            TezosXRuntimeError::SignatureBuild(e.to_string())
         })?;
 
     let op_data =
@@ -247,7 +247,7 @@ fn build_crac_receipt(
 
     let mut serialized = Vec::new();
     op_data.bin_write(&mut serialized).map_err(|e| {
-        TezosXRuntimeError::Custom(format!("Failed to serialize op: {e}"))
+        TezosXRuntimeError::OperationSerialize(e.to_string())
     })?;
     let hash = OperationHash::from(blake2b::digest_256(&serialized));
 
@@ -339,7 +339,7 @@ fn build_failed_crac_receipt(
 
     let signature =
         UnknownSignature::try_from(ZERO_SIGNATURE.as_slice()).map_err(|e| {
-            TezosXRuntimeError::Custom(format!("Failed to build zero signature: {e}"))
+            TezosXRuntimeError::SignatureBuild(e.to_string())
         })?;
 
     let op_data =
@@ -364,7 +364,7 @@ fn build_failed_crac_receipt(
 
     let mut serialized = Vec::new();
     op_data.bin_write(&mut serialized).map_err(|e| {
-        TezosXRuntimeError::Custom(format!("Failed to serialize op: {e}"))
+        TezosXRuntimeError::OperationSerialize(e.to_string())
     })?;
     let hash = OperationHash::from(blake2b::digest_256(&serialized));
 
@@ -463,7 +463,7 @@ where
     let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
 
     let sender_account = context.originated_from_kt1(&hdrs.sender).map_err(|e| {
-        TezosXRuntimeError::Custom(format!("Failed to fetch sender account: {e:?}"))
+        TezosXRuntimeError::AccountFetch(format!("{e:?}"))
     })?;
 
     // Verify the incoming CRAC ID matches the journal's (set by the
@@ -471,7 +471,7 @@ where
     if let Some(ref crac_id) = hdrs.crac_id {
         journal
             .verify_crac_id(crac_id)
-            .map_err(|e| TezosXRuntimeError::Custom(format!("CRAC-ID mismatch: {e}")))?;
+            .map_err(|e| TezosXRuntimeError::Journal(format!("CRAC-ID mismatch: {e}")))?;
     }
 
     // SOURCE is always the null implicit account.  Michelson requires
@@ -495,14 +495,10 @@ where
     let source_account =
         context
             .implicit_from_public_key_hash(&source_pkh)
-            .map_err(|e| {
-                TezosXRuntimeError::Custom(format!(
-                    "Failed to fetch source account: {e:?}"
-                ))
-            })?;
+            .map_err(|e| TezosXRuntimeError::AccountFetch(format!("{e:?}")))?;
 
     let mut gas = TezlinkOperationGas::start_milligas(hdrs.gas_limit)
-        .map_err(|e| TezosXRuntimeError::Custom(format!("Failed to start gas: {e:?}")))?;
+        .map_err(|e| TezosXRuntimeError::GasInit(format!("{e:?}")))?;
     let mut next_temp_id = BigMapId {
         value: Zarith(0.into()),
     };
@@ -652,11 +648,7 @@ where
         let source_contract = Contract::Originated(
             hdrs.crac_origin_contract
                 .as_ref()
-                .ok_or_else(|| {
-                    TezosXRuntimeError::Custom(
-                        "is_crac set but crac_origin_contract is None".into(),
-                    )
-                })?
+                .ok_or(TezosXRuntimeError::MissingCracOrigin)?
                 .clone(),
         );
         let receipt = build_crac_receipt(
@@ -695,11 +687,9 @@ impl RuntimeInterface for TezosRuntime {
         // Gas costs in milligas, charged incrementally so we fail early.
         let mut remaining = gas_remaining;
         let mut consume = |cost: u64| -> Result<(), TezosXRuntimeError> {
-            remaining = remaining.checked_sub(cost).ok_or_else(|| {
-                TezosXRuntimeError::Custom(
-                    "Out of gas during alias generation".to_string(),
-                )
-            })?;
+            remaining = remaining
+                .checked_sub(cost)
+                .ok_or(TezosXRuntimeError::AliasGenerationOutOfGas)?;
             Ok(())
         };
 
@@ -713,26 +703,21 @@ impl RuntimeInterface for TezosRuntime {
         let account = context.originated_from_kt1(&kt1)?;
 
         // Decode forwarder code
-        let code = alias_forwarder::forwarder_code().map_err(|e| {
-            TezosXRuntimeError::Custom(format!(
-                "Failed to decode forwarder code from hex: {e}"
-            ))
-        })?;
+        let code = alias_forwarder::forwarder_code()
+            .map_err(|e| TezosXRuntimeError::AliasInitFailed(e.to_string()))?;
         let storage = alias_forwarder::forwarder_storage(native_address);
 
         // Contract init: code + storage writes
         consume(100_000)?; // manager_operation overhead + origination
-        account.init(host, &code, &storage).map_err(|e| {
-            TezosXRuntimeError::Custom(format!(
-                "Failed to initialize alias forwarder contract: {e}"
-            ))
-        })?;
+        account
+            .init(host, &code, &storage)
+            .map_err(|e| TezosXRuntimeError::AliasInitFailed(e.to_string()))?;
 
         // Balance write
         consume(2_560)?; // storage write
-        account.set_balance(host, &0u64.into()).map_err(|e| {
-            TezosXRuntimeError::Custom(format!("Failed to set alias balance: {e}"))
-        })?;
+        account
+            .set_balance(host, &0u64.into())
+            .map_err(|e| TezosXRuntimeError::AliasInitFailed(e.to_string()))?;
 
         Ok((kt1.to_base58_check(), remaining))
     }
@@ -821,7 +806,7 @@ impl TezosRuntime {
         info.balance = info
             .balance
             .checked_add(amount)
-            .ok_or(TezosXRuntimeError::Custom("Balance overflow".to_string()))?;
+            .ok_or(TezosXRuntimeError::BalanceOverflow)?;
         set_tezos_account_info(host, pub_key_hash, info)
     }
 
