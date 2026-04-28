@@ -973,6 +973,13 @@ let octez_lean_multisig =
     ~synopsis:"Idiomatic OCaml wrapper around the leanMultisig FFI"
     ~deps:[octez_rust_lean_multisig]
 
+let _octez_lean_multisig_tests =
+  tezt
+    ["test_lean_multisig"]
+    ~path:"src/lib_lean_multisig/test"
+    ~opam:"octez-libs"
+    ~deps:[octez_lean_multisig |> open_; alcotezt]
+
 let octez_crypto =
   octez_lib
     "crypto"
