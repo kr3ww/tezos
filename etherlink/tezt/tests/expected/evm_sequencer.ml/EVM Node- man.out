@@ -1210,3 +1210,12 @@ Debug commands:
       Defaults to `latest`.
     --depth <nb>: Depth of the tree to display.
       Defaults to `2`.
+
+Derivation commands:
+
+  experimental derive adapter from <target> [--endpoint <url>] [--output <path>]
+    Generate a Michelson CRAC adapter contract from a target contract. The target can be a .tz
+    file path or a KT1 address (requires --endpoint).
+    <target>: A .tz file path or a KT1 address.
+    --endpoint <url>: Endpoint of an octez-node. Required when the target is a KT1 address.
+    --output <path>: Output file path. Prints to stdout if omitted.
