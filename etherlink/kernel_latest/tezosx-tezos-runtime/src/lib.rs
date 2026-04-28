@@ -49,7 +49,14 @@ use tezosx_interfaces::{
 };
 use tezosx_journal::TezosXJournal;
 
-use tezos_evm_runtime::safe_storage::ETHERLINK_SAFE_STORAGE_ROOT_PATH;
+use tezos_smart_rollup_host::path::RefPath;
+
+/// Storage root for Michelson originated KT1 contracts and big_maps in
+/// TezosX mode. Mirrors the kernel's `chains::TEZ_TEZLINK_ACCOUNTS_PATH`
+/// (the kernel and the TezosX runtime live in separate crates so the
+/// constant is duplicated to avoid a circular dependency).
+pub(crate) const TEZ_TEZLINK_ACCOUNTS_PATH: RefPath =
+    RefPath::assert_from(b"/tez/tez_accounts/tezlink");
 
 /// PKH used for the `SOURCE` field in all cross-runtime requests — both
 /// entrypoint calls and view calls. Michelson requires SOURCE to be an
@@ -460,7 +467,7 @@ where
         value,
     };
 
-    let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+    let context = TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH)?;
 
     let sender_account = context.originated_from_kt1(&hdrs.sender).map_err(|e| {
         TezosXRuntimeError::Custom(format!("Failed to fetch sender account: {e:?}"))
@@ -709,7 +716,7 @@ impl RuntimeInterface for TezosRuntime {
 
         // Context load + account lookup
         consume(2_100)?; // cold storage read
-        let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+        let context = TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH)?;
         let account = context.originated_from_kt1(&kt1)?;
 
         // Decode forwarder code
@@ -830,7 +837,7 @@ impl TezosRuntime {
         host: &impl StorageV1,
         kt1: &ContractKt1Hash,
     ) -> Result<U256, TezosXRuntimeError> {
-        let context = TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH)?;
+        let context = TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH)?;
         let originated_account = context.originated_from_kt1(kt1)?;
         let balance = originated_account.balance(host)?;
         narith_to_u256(&balance)
@@ -1091,8 +1098,7 @@ mod tests {
             .expect("generate_alias should succeed");
 
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
-        let context =
-            TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH).unwrap();
+        let context = TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH).unwrap();
         let account = context.originated_from_kt1(&kt1).unwrap();
 
         let code = account.code(&host).unwrap();
@@ -1128,8 +1134,7 @@ mod tests {
             .expect("generate_alias should succeed");
 
         let kt1 = ContractKt1Hash::from(blake2b::digest_160(evm_address.as_bytes()));
-        let context =
-            TezosRuntimeContext::from_root(&ETHERLINK_SAFE_STORAGE_ROOT_PATH).unwrap();
+        let context = TezosRuntimeContext::from_root(&TEZ_TEZLINK_ACCOUNTS_PATH).unwrap();
         let account = context.originated_from_kt1(&kt1).unwrap();
 
         let storage = account.storage(&host).unwrap();
