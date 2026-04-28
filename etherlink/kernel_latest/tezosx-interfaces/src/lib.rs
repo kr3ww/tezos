@@ -2,6 +2,7 @@
 //
 // SPDX-License-Identifier: MIT
 
+pub mod alias;
 pub mod headers;
 
 use primitive_types::U256;
