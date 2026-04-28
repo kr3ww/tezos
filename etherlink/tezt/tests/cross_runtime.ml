@@ -6633,6 +6633,68 @@ let test_crac_trace_e2e_5_crossing_chain () =
       post_count ;
   unit
 
+(** [test_crac_trace_e2e_static_crac] — seventh and final scenario of the
+ *  consolidated regression matrix.  spec intent: a state-read-only
+ *  CRAC chain (the cross-runtime analogue of an EVM STATICCALL or a
+ *  Michelson view) should produce traces with full call/opcode visibility
+ *  ([SLOAD], [RETURN]) but no [SSTORE]s and no state mutation.
+ *
+ *  Skipped: at the time of writing, neither side of the CRAC bridge
+ *  exposes a read-only / view-equivalent entry point.
+ *
+ *    - Michelson side: the enshrined gateway
+ *      [KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw] only supports
+ *      [default = transfer], [%call_evm], [%call] and [%collect_result]
+ *      (see [tezos_execution/src/enshrined_contracts.rs:160-220]).  All
+ *      mutate the journal via [dispatch_crac_call].
+ *    - EVM side: the runtime gateway precompile
+ *      ([revm/src/precompiles/runtime_gateway.rs:267-285]) decodes
+ *      [transfer | callMichelson | call] only, with an in-tree
+ *      [TODO: Do we need protection for STATICCALL, DELEGATECALL,
+ *      CALLCODE?] (line 277) acknowledging the absence of a static
+ *      mode.
+ *
+ *  Until a view-equivalent CRAC entry point is shipped, this test
+ *  registers as a no-op skip that logs the gap.  When the kernel
+ *  introduces such an entry point (TODO L2-XXXX — Linear issue should be
+ *  filed to track the read-only CRAC entry point and replace this
+ *  skip with a real scenario), the body should be replaced by a chain
+ *  whose leaf does only [SLOAD]s and the assertions below promoted
+ *  from [Log.warn] / log-only to hard checks:
+ *
+ *    1. The fake CRAC tx hash matches
+ *       [keccak256("CRAC-TX" || block_number_be || "0-0")].
+ *    2. callTracer captures the inner CALL frame into the read-only
+ *       leaf.
+ *    3. structLogs contain at least one [SLOAD] from the leaf and
+ *       contain NO [SSTORE] across the entire trace.
+ *    4. Storage of every contract on the chain is unchanged (no state
+ *       mutation). *)
+let test_crac_trace_e2e_static_crac () =
+  register_crac_runner_test
+    ~title:
+      "CRAC trace e2e: static CRAC — read-only chain (skipped, no \
+       view-equivalent CRAC entry point)"
+    ~tags:crac_trace_e2e_tags
+  @@ fun (module Wrapper : CracRunnerWrapper.S) ->
+  let _ = (module Wrapper : CracRunnerWrapper.S) in
+  let prefix = "TRACE-E2E-STATIC" in
+  Log.warn
+    "%s: TODO L2-XXXX — neither the Michelson gateway (%%call_evm/%%call) nor \
+     the EVM runtime gateway precompile (transfer/callMichelson/call) exposes \
+     a read-only / view-equivalent entry point.  See \
+     tezos_execution/src/enshrined_contracts.rs:160-220 and \
+     revm/src/precompiles/runtime_gateway.rs:267-285 (in-tree TODO at line \
+     277).  This test is registered as a no-op skip and should be replaced by \
+     a real read-only-chain scenario once a static-CRAC entry point lands.  A \
+     follow-up issue should be filed before this MR opens to track this gap."
+    prefix ;
+  Log.info
+    "%s: skip — view-equivalent CRAC entry point not yet implemented in the \
+     kernel; nothing to assert.  Returning success."
+    prefix ;
+  unit
+
 (** Helper for the [http_trace*] tests: CRAC exchanges surface as POST
     requests to either [http://tezos/<kt1>/<entrypoint>] (EVM→TEZ) or
     [http://ethereum/<address>] (TEZ→EVM). Assert the trace matches one
@@ -17035,6 +17097,7 @@ let () =
   test_crac_trace_e2e_multiple_independent_cracs () ;
   test_crac_trace_e2e_mixed_block () ;
   test_crac_trace_e2e_5_crossing_chain () ;
+  test_crac_trace_e2e_static_crac () ;
   test_http_trace_nested_crac () ;
   test_http_trace_multiple_independent_cracs () ;
   test_http_trace_mixed_block () ;
