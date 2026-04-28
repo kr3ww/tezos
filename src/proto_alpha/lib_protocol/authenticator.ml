@@ -274,36 +274,6 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
     | Gas.Limited {remaining} -> Gas.set_limit ctxt_after_origination remaining
   in
   return (ctxt, result, [])
-(* type input = {chain_id : Chain_id.t; signature : signature} *)
-
-(* let gas_cost auth op = *)
-(*   match auth with *)
-(*   | Single_pk pk -> *)
-(*       Operation_costs.check_signature_cost *)
-(*         (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key pk) *)
-(*         op *)
-
-(* TODO: make it a protocol constant with an appropriate value *)
-let global_gas_limit =
-  (* let module S = Saturation_repr in *)
-  (* let open S.Syntax in *)
-  (* let size = Constants_repr.max_operation_data_length in *)
-  (* let serialization_cost = Operation_costs.serialization_cost size in *)
-  (* let check_signature_cost = *)
-  (*   let open Michelson_v1_gas.Cost_of.Interpreter in *)
-  (*   S.max *)
-  (*     (check_signature_on_algo Ed25519 size) *)
-  (*     (S.max *)
-  (*        (check_signature_on_algo Secp256k1 size) *)
-  (*        (S.max *)
-  (*           (check_signature_on_algo P256 size) *)
-  (*           (S.max *)
-  (*              (check_signature_on_algo Bls size) *)
-  (*              (check_signature_on_algo Mldsa44 size)))) *)
-  (* in *)
-  (* Gas.atomic_step_cost (serialization_cost + check_signature_cost) *)
-  Gas.atomic_step_cost (Saturation_repr.safe_int 100)
-(* TODO: tmp for testing *)
 
 (*TODO-PA: move these errors to Validate_errors.Manager and register them*)
 type error +=
@@ -323,9 +293,13 @@ let () =
     (function Unexpected_signature_format msg -> Some msg | _ -> None)
     (fun msg -> Unexpected_signature_format msg)
 
-(*TODO-PA: choose a separator that will not be usable in key names,
-  cannot appear in signature b58check, and does not cause issues with
-  any parsing e.g. JSON, comments...*)
+(* The [For_auth] envelope is [<multiple_pks_prefix>.<key_name>.<sig_b58>].
+   [.] is safe as a delimiter because:
+   - [check_key_name_format] rejects [.] in [key_name];
+   - the b58check alphabet does not contain [.], so the signature
+     suffix never collides with a delimiter;
+   - [String.split_on_char '.'] is strict: extra delimiters land in a
+     four-or-more-element list and the decoder fails closed. *)
 let separator = '.'
 
 let multiple_pks_prefix = "multiple_keys"
