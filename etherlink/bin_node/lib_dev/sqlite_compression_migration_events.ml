@@ -116,3 +116,16 @@ let migration_done =
     ~level:Notice
     ~pp1:Time.System.Span.pp_hum
     ("elapsed", Time.System.Span.encoding)
+
+let wal_checkpoint =
+  declare_4
+    ~section
+    ~name:"sqlite_compression_migration_wal_checkpoint"
+    ~msg:
+      "wal_checkpoint(TRUNCATE) after {table} batch: busy={busy} log={log} \
+       checkpointed={checkpointed}"
+    ~level:Info
+    ("table", Data_encoding.string)
+    ("busy", Data_encoding.int31)
+    ("log", Data_encoding.int31)
+    ("checkpointed", Data_encoding.int31)

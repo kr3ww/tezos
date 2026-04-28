@@ -92,6 +92,17 @@ module Q = struct
       ~table:"transactions"
     @@ {|SELECT COALESCE(MAX(rowid), 0) FROM transactions|}
 
+  (* TRUNCATE checkpoint: copies all checkpointable WAL frames into the
+     main DB and shrinks the [-wal] file to zero bytes. Run from the
+     writer connection between batches (outside any transaction) to
+     keep the WAL file bounded even when something else in the process
+     would otherwise pin a stale read mark. Returns one row with
+     [(busy, log, checkpointed)] — [busy = 1] means another connection
+     is holding the WAL exclusive lock and the file was not truncated. *)
+  let wal_checkpoint_truncate =
+    (Caqti_type.unit ->! Caqti_type.(t3 int int int)) ~name:__FUNCTION__
+    @@ {|PRAGMA wal_checkpoint(TRUNCATE)|}
+
   (* Batch updates use the 1-arg form [zstd_compress(col)]; the level is
      read from the per-connection user-data slot set at register time. *)
 
@@ -254,6 +265,13 @@ let compress_table_loop store ~table ~batch_size ~initial_cursor =
         let rows_done = rows_done + batch_rows in
         let percent = percent_of ~cursor:new_cursor ~denom:max_rowid in
         let*! () = Events.(emit table_progress) (table, rows_done, percent) in
+        let* busy, log, checkpointed =
+          with_connection conn @@ fun db_conn ->
+          Db.find db_conn Q.wal_checkpoint_truncate ()
+        in
+        let*! () =
+          Events.(emit wal_checkpoint) (table, busy, log, checkpointed)
+        in
         loop ~rows_done ~cursor:new_cursor
   in
   let*! () = Events.(emit table_start) table in
