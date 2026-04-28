@@ -1,0 +1,9 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_lean_multisig)
+ (public_name octez-lean-multisig)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  octez-rust-lean-multisig))

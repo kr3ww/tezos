@@ -966,6 +966,13 @@ let octez_ml_dsa =
     ~synopsis:"ML-DSA-44 signature scheme"
     ~deps:[octez_libcrux_ml_dsa]
 
+let octez_lean_multisig =
+  public_lib
+    "octez-lean-multisig"
+    ~path:"src/lib_lean_multisig"
+    ~synopsis:"Idiomatic OCaml wrapper around the leanMultisig FFI"
+    ~deps:[octez_rust_lean_multisig]
+
 let octez_crypto =
   octez_lib
     "crypto"
@@ -980,6 +987,7 @@ let octez_crypto =
         lwt;
         octez_hacl;
         octez_ml_dsa;
+        octez_lean_multisig;
         secp256k1_internal;
         octez_error_monad |> open_ |> open_ ~m:"TzLwtreslib";
         octez_rpc;

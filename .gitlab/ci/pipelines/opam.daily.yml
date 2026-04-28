@@ -796,6 +796,7 @@ opam:all_7:
       - octez-lwt-domain
       - octez-libcrux-ml-dsa
       - octez-lib-upnp-args
+      - octez-lean-multisig
       - octez-internal-libs
       - octez-igd-next
       - octez-distributed-internal

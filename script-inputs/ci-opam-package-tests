@@ -18,6 +18,7 @@ octez-igd-next	all	7
 octez-injector	all	2
 octez-internal-libs	all	7
 octez-l2-libs	all	6
+octez-lean-multisig	all	7
 octez-lib-upnp	all	6
 octez-lib-upnp-args	all	7
 octez-libcrux-ml-dsa	all	7
@@ -65,6 +66,7 @@ octez-riscv-pvm	all	6
 octez-rollup-node-rust-deps	all	7
 octez-rpc-process	all	3
 octez-rust-deps	all	7
+octez-rust-lean-multisig	all	7
 octez-rust-tezos-context	all	7
 octez-rustzcash-deps	all	7
 octez-shell-libs	all	5
