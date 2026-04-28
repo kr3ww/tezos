@@ -1177,13 +1177,17 @@ let get_pop_material (cctxt : Protocol_client_context.full) pop
 
 let parse_named_key cctxt input =
   let open Lwt_result_syntax in
-  (*TODO-PA: should maybe choose some other separator than ':' to
-    avoid confusion with {!Client_keys.Public_key_hash.source_param}'s
-    disambiguation (alias:..., file:..., text:...). Though it does
-    work like this. *)
+  (* The CLI separator ':' is one of the characters
+     [Authenticator.check_key_name_format] forbids in [key_name], so the
+     [String.split ~limit:1 ':'] split is unambiguous: any [:] in the
+     input is the first one and belongs to the [<key_name>:<key>]
+     boundary, not to [key_name]. *)
   match String.split ~limit:1 ':' input with
   | [_] -> failwith "keys must have a name"
   | [key_name; key] ->
+      let*? () =
+        Environment.wrap_tzresult (Authenticator.check_key_name_format key_name)
+      in
       let* pkh = Client_keys.Public_key_hash.parse_source_string cctxt key in
       return (key_name, pkh)
   | _ -> (* Cannot happen due to String.split's implementation. *) assert false
@@ -2901,6 +2905,13 @@ let commands_rw () =
            cctxt
          ->
         let open Lwt_result_syntax in
+        (* Bounce locally if the supplied name could never be in storage
+           anyway (so the on-chain ITER would no-op): cheaper feedback
+           than a successful no-op transaction. *)
+        let*? () =
+          Environment.wrap_tzresult
+            (Authenticator.check_key_name_format key_name_to_remove)
+        in
         let* _, src_pk, src_sk = Client_keys.get_key cctxt source in
         validator_admin_call
           cctxt

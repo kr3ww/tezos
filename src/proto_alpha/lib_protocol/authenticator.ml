@@ -68,6 +68,86 @@ type error +=
       vanity : bytes;
     }
 
+(* Maximum byte length of a key name in the authenticator's storage.
+   Keeps storage growth bounded and matches the upper bound the client
+   enforces locally. *)
+let max_key_name_bytes = 31
+
+(* Allowed characters in key names: ASCII alphanumeric plus [_-].
+   Rejects:
+   - the [For_auth] wire-format separator [.] (decoder splits on it);
+   - the client's [<name>:<key>] CLI separator [:];
+   - control bytes and non-ASCII (truncates inconsistently in tooling).
+   Keeps "default" and other reasonable identifiers valid. *)
+let is_valid_key_name_char c =
+  let open Compare.Int in
+  let code = Char.code c in
+  (Char.code 'a' <= code && code <= Char.code 'z')
+  || (Char.code 'A' <= code && code <= Char.code 'Z')
+  || (Char.code '0' <= code && code <= Char.code '9')
+  || Char.equal c '_' || Char.equal c '-'
+
+type error += Invalid_key_name of {key_name : string; reason : string}
+
+let () =
+  let open Data_encoding in
+  register_error_kind
+    `Permanent
+    ~id:"authenticator.invalid_key_name"
+    ~title:"Invalid key name in authenticator-contract keys list"
+    ~description:
+      "The proposed key name is empty, too long, or contains characters that \
+       conflict with the For_auth wire format or the client's <name>:<key> CLI \
+       separator."
+    ~pp:(fun ppf (key_name, reason) ->
+      Format.fprintf
+        ppf
+        "Authenticator.Invalid_key_name: key_name=%S reason=%s"
+        key_name
+        reason)
+    (obj2 (req "key_name" (string Plain)) (req "reason" (string Plain)))
+    (function
+      | Invalid_key_name {key_name; reason} -> Some (key_name, reason)
+      | _ -> None)
+    (fun (key_name, reason) -> Invalid_key_name {key_name; reason})
+
+(* The protocol environment v17 [String] module exposes [iter] but not
+   [exists]; roll our own to spot the first invalid byte. *)
+let string_for_all p s =
+  let exception Mismatch in
+  try
+    String.iter (fun c -> if not (p c) then raise Mismatch) s ;
+    true
+  with Mismatch -> false
+
+let check_key_name_format key_name =
+  let open Result_syntax in
+  let open Compare.Int in
+  let len = String.length key_name in
+  if len = 0 then tzfail (Invalid_key_name {key_name; reason = "empty"})
+  else if len > max_key_name_bytes then
+    tzfail
+      (Invalid_key_name
+         {
+           key_name;
+           reason =
+             Format.sprintf
+               "longer than %d bytes (got %d)"
+               max_key_name_bytes
+               len;
+         })
+  else if not (string_for_all is_valid_key_name_char key_name) then
+    tzfail
+      (Invalid_key_name
+         {
+           key_name;
+           reason = "contains characters outside the allowed set [a-zA-Z0-9_-]";
+         })
+  else return_unit
+
+let check_keys_format (keys : Authenticator_repr.keys) =
+  List.iter_e (fun (name, _pk) -> check_key_name_format name) keys
+
 (* Validation of a Reveal operation.
 
    It's important to check that the storage doesn't have an
@@ -118,6 +198,7 @@ let validate_reveal ctxt remaining_gas address reveal =
       in
       return_unit
   | Tzx_reveal {keys; vanity}, Tzx_id _ ->
+      let*? () = check_keys_format keys in
       let revealed_hash =
         Implicit_hash.of_tzx_hash (Authenticator_repr.hash_keys keys ~vanity)
       in
@@ -193,12 +274,6 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
     | Gas.Limited {remaining} -> Gas.set_limit ctxt_after_origination remaining
   in
   return (ctxt, result, [])
-
-let check_key_name_format (_key_name : string) =
-  (*TODO-PA: check that the name does not contain any forbidden
-  characters, is not too long, etc.*)
-  Result.return_unit
-
 (* type input = {chain_id : Chain_id.t; signature : signature} *)
 
 (* let gas_cost auth op = *)

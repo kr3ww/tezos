@@ -1036,6 +1036,89 @@ let test_set_keys_replaces_default_then_routing =
          key: %L -> %R") ;
   unit
 
+(** Tier C-4. The client validates [<name>:<key>] pairs locally before
+    submitting any operation: a name containing the For_auth wire-format
+    separator [.] is rejected at parse time. The error must surface as
+    [authenticator.invalid_key_name] (the protocol-registered id), so
+    wallets and indexers can match on it. *)
+let test_add_key_rejects_name_with_dot =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: add_key with '.' in name is rejected"
+    ~tags:(tags ["add_key"; "negative"; "key_name_format"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let extra =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Ed25519
+      ~alias:"someone"
+  in
+  let* () =
+    Client.import_secret_key client extra.secret_key ~alias:extra.alias
+  in
+  let process =
+    spawn_add_key
+      ~name:"bad.name"
+      ~pkh:extra.public_key_hash
+      ~src:Constant.bootstrap1.alias
+      client
+  in
+  let* _ =
+    Process.check_error
+      ~msg:(rex "[Ii]nvalid_key_name|outside the allowed set")
+      process
+  in
+  unit
+
+(** Tier C-5. Length cap: a name of 32+ bytes is rejected. *)
+let test_add_key_rejects_overlong_name =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: add_key with over-long name is rejected"
+    ~tags:(tags ["add_key"; "negative"; "key_name_format"; "limits"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let extra =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Ed25519
+      ~alias:"longname"
+  in
+  let* () =
+    Client.import_secret_key client extra.secret_key ~alias:extra.alias
+  in
+  (* 32 bytes — exceeds [max_key_name_bytes = 31]. *)
+  let too_long = String.make 32 'a' in
+  let process =
+    spawn_add_key
+      ~name:too_long
+      ~pkh:extra.public_key_hash
+      ~src:Constant.bootstrap1.alias
+      client
+  in
+  let* _ =
+    Process.check_error ~msg:(rex "[Ii]nvalid_key_name|longer than") process
+  in
+  unit
+
+(** Tier C-6. [remove key] also bounces invalid names locally without
+    submitting a no-op transaction. *)
+let test_remove_key_rejects_invalid_name =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: remove_key with invalid name is rejected"
+    ~tags:(tags ["remove_key"; "negative"; "key_name_format"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let process =
+    spawn_remove_key ~name:"bad:name" ~src:Constant.bootstrap1.alias client
+  in
+  let* _ =
+    Process.check_error
+      ~msg:(rex "[Ii]nvalid_key_name|outside the allowed set")
+      process
+  in
+  unit
+
 (* ------------------------------------------------------------------------ *)
 (* Registration                                                              *)
 (* ------------------------------------------------------------------------ *)
@@ -1064,4 +1147,7 @@ let register ~protocols =
     (* Tier C — end-to-end through the new client commands. *)
     test_add_key_then_transfer_with_new_key protocols ;
     test_remove_key_then_signature_rejected protocols ;
-    test_set_keys_replaces_default_then_routing protocols)
+    test_set_keys_replaces_default_then_routing protocols ;
+    test_add_key_rejects_name_with_dot protocols ;
+    test_add_key_rejects_overlong_name protocols ;
+    test_remove_key_rejects_invalid_name protocols)
