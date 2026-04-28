@@ -3835,11 +3835,142 @@ let test_crac_tez_to_evm_block_observables_visible () =
          (%R)") ;
   unit
 
+(** TezosX internal caller address used as `from` of every synthetic
+    CRAC top-level CALL frame (see
+    [revm/src/precompiles/constants.rs::TEZOSX_CALLER_H160]).  Inlined
+    here because [tezosx_caller_h160] is defined after
+    the stopgap tests; defined here once so all three trace tests below
+    can share it. *)
+let tezosx_caller_h160_mr21566 = "0x7e20580000000000000000000000000000000001"
+
+(** The all-zero EVM address.  The synthetic CRAC root must never collapse
+    to this. *)
+let zero_h160 = "0x0000000000000000000000000000000000000000"
+
+(** Assert the self-addressed-neutral-envelope invariant of the synthetic
+    CRAC fake-tx root frame (L2-1408).
+
+    The kernel's [register_crac_evm_transaction]
+    (block_in_progress.rs) builds the synthetic top-level CALL frame as a
+    neutral envelope: [from == to == effect.source] (the CRAC originator's
+    EVM alias), value [0x0].  The per-crossing sender/target/amount live in
+    the [CrossRuntimeCallReceived] logs, NOT in the root frame's from/to.
+
+    This deliberately differs from the stack's original expectation that the
+    root carried [TEZOSX_CALLER_H160]; master's L2-1408 self-addressed-root
+    behaviour is authoritative.
+
+    [root] is the callTracer root frame JSON.  When [expected_from] is given
+    (e.g. derived from the CRAC receipt's [from], which the kernel sets to
+    [effect.source]), the root [from] is pinned to that exact alias; in all
+    cases the structural invariant [from == to], [from <> TEZOSX_CALLER_H160],
+    [from <> 0x0] and [value == 0x0] is asserted. *)
+let check_crac_synthetic_root_self_addressed ?expected_from ?(ctx = "") root =
+  let lc = String.lowercase_ascii in
+  let suffix = if ctx = "" then "" else " (" ^ ctx ^ ")" in
+  let root_from = lc JSON.(root |-> "from" |> as_string) in
+  let root_to =
+    match JSON.(root |-> "to" |> as_string_opt) with
+    | Some s -> lc s
+    | None ->
+        Test.fail
+          "Expected CRAC synthetic root.to to be populated (self-addressed \
+           envelope, L2-1408)%s"
+          suffix
+  in
+  (* Self-addressed: from == to. *)
+  Check.(
+    (root_from = root_to)
+      string
+      ~error_msg:
+        ("Expected CRAC synthetic root.from == root.to (self-addressed neutral \
+          envelope, L2-1408): from=%L, to=%R" ^ suffix)) ;
+  (* Not the gateway caller (the L2-1408 change, vs the stack's original
+     TEZOSX_CALLER_H160 expectation). *)
+  Check.(
+    (root_from <> lc tezosx_caller_h160_mr21566)
+      string
+      ~error_msg:
+        ("Expected CRAC synthetic root.from to NOT equal TEZOSX_CALLER_H160 \
+          %R: the root is the originator's self-addressed alias, not the \
+          gateway caller (L2-1408), got %L" ^ suffix)) ;
+  (* Not the zero address. *)
+  Check.(
+    (root_from <> zero_h160)
+      string
+      ~error_msg:
+        ("Expected CRAC synthetic root.from to NOT be the zero address %R \
+          (must be the originator's alias), got %L" ^ suffix)) ;
+  (* Neutral envelope: zero value. *)
+  (match JSON.(root |-> "value" |> as_string_opt) with
+  | Some v ->
+      let normalize_value s =
+        let s = lc s in
+        let s =
+          if String.length s >= 2 && String.sub s 0 2 = "0x" then
+            String.sub s 2 (String.length s - 2)
+          else s
+        in
+        let rec strip s =
+          if String.length s > 1 && s.[0] = '0' then
+            strip (String.sub s 1 (String.length s - 1))
+          else s
+        in
+        let s = strip s in
+        if s = "" then "0" else s
+      in
+      Check.(
+        (normalize_value v = "0")
+          string
+          ~error_msg:
+            ("Expected CRAC synthetic root.value = 0x0 (neutral envelope, no \
+              spurious transfer edge, L2-1408), got %L" ^ suffix))
+  | None -> ()) ;
+  (* When the exact originator alias is available (e.g. from the receipt),
+     pin it. *)
+  match expected_from with
+  | Some expected ->
+      let expected = lc expected in
+      Check.(
+        (root_from = expected)
+          string
+          ~error_msg:
+            ("Expected CRAC synthetic root.from = originator alias %R \
+              (effect.source, L2-1408), got %L" ^ suffix))
+  | None -> ()
+
+(** Compute the deterministic fake CRAC tx hash for [crac_id] in the
+    given [block_number]: [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be256 ||
+    crac_id)] — matches the kernel-side synthesis in
+    [block_in_progress.rs:register_crac_evm_transaction].  Inlined for
+    the same reason as [tezosx_caller_h160_mr21566]. *)
+let expected_crac_tx_hash_mr21566 ~block_number ~crac_id =
+  let block_number_be256 =
+    let buf = Bytes.make 32 '\000' in
+    Bytes.set_int64_be buf 24 (Int64.of_int32 block_number) ;
+    buf
+  in
+  let bytes =
+    Tezos_crypto.Hacl.Hash.Keccak_256.digest
+      (Bytes.cat
+         (Bytes.cat
+            (Bytes.of_string "CROSS-RUNTIME-CALL-TX")
+            block_number_be256)
+         (Bytes.of_string crac_id))
+  in
+  "0x" ^ (Hex.of_bytes bytes |> Hex.show)
+
 (** debug_traceTransaction on a CRAC fake transaction (TEZ→EVM).
  *
  *  Sets up a TEZ→EVM CRAC, fetches the fake tx hash from the EVM block,
  *  and calls debug_traceTransaction with both callTracer and structLogger.
- *  Verifies that the kernel produces a valid trace during Blueprint replay.
+ *  Strengthened from shape-only assertions to real
+ *  CRAC-ID/frame/opcode checks: the synthesized fake tx hash matches
+ *  [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be || "0-0")]; the callTracer
+ *  root is a self-addressed neutral envelope ([from == to == effect.source],
+ *  value 0, NOT [TEZOSX_CALLER_H160]; L2-1408) with exactly one inner CALL
+ *  into the leaf at the [run()] selector; the structLogger captures the
+ *  EvmMultiRunCaller counter SSTORE (slot 0x01, value 0x01).
  *)
 let test_crac_debug_trace_transaction () =
   register_crac_runner_test
@@ -3850,6 +3981,7 @@ let test_crac_debug_trace_transaction () =
   let prefix = "TRACE-CRAC" in
   Log.debug ~prefix "Setup CRAC pipeline" ;
   let* evm_runner, tez_runner = setup_crac_pipeline () in
+  let (`Evm_runner leaf_addr) = evm_runner in
   Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM)" ;
   let* () = TezRunner.call_run tez_runner in
   Log.debug ~prefix "Verify CRAC completed" ;
@@ -3862,7 +3994,23 @@ let test_crac_debug_trace_transaction () =
     | _ -> Test.fail "Expected at least one tx hash in EVM block"
   in
   Log.info "CRAC fake tx hash: %s" crac_tx_hash ;
-  (* Test 1: callTracer *)
+  (* CRAC-ID assertion: the only Tezos-originated CRAC in this block is
+     the first Michelson-runtime tx, so its CRAC-ID is "0-0".  A hash
+     match pins both the CRAC-ID and the deterministic synthesis. *)
+  let expected_hash =
+    expected_crac_tx_hash_mr21566 ~block_number:block.number ~crac_id:"0-0"
+  in
+  Check.(
+    (String.lowercase_ascii crac_tx_hash = expected_hash)
+      string
+      ~error_msg:
+        "Expected the synthesized fake CRAC tx hash to match \
+         keccak256(\"CROSS-RUNTIME-CALL-TX\" || block_number_be || \"0-0\") = \
+         %R, got %L (the only TEZ-originated CRAC in the block must have \
+         origin runtime = 0 (Michelson) and tx_index = 0)") ;
+  (* Test 1: callTracer — self-addressed synthetic root (from == to ==
+     effect.source, L2-1408) + exactly one inner CALL into the leaf with
+     the run() selector. *)
   Log.debug ~prefix "debug_traceTransaction with callTracer" ;
   let* trace_result =
     Rpc.trace_transaction
@@ -3870,19 +4018,51 @@ let test_crac_debug_trace_transaction () =
       ~tracer:"callTracer"
       sequencer
   in
-  (match trace_result with
-  | Ok t ->
-      (* The trace should have a "type" field (top-level call type) *)
-      let type_ = JSON.(t |-> "type" |> as_string) in
-      Check.(
-        (type_ = "CALL")
-          string
-          ~error_msg:"Expected CALL type for CRAC trace, got %L")
-  | Error err ->
-      Test.fail
-        "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
-        err.Rpc.message) ;
-  (* Test 2: structLogger (default tracer) *)
+  let trace_ct =
+    match trace_result with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
+          err.Rpc.message
+  in
+  let type_ = JSON.(trace_ct |-> "type" |> as_string) in
+  Check.(
+    (type_ = "CALL")
+      string
+      ~error_msg:"Expected callTracer.type = CALL for CRAC trace, got %L") ;
+  (* L2-1408: the synthetic root is a self-addressed neutral envelope
+     ([from == to == effect.source], value 0), NOT [TEZOSX_CALLER_H160].
+     This test does not fetch the CRAC receipt, so we assert the structural
+     invariant rather than the exact alias. *)
+  check_crac_synthetic_root_self_addressed
+    ~ctx:"debug_traceTransaction"
+    trace_ct ;
+  let calls = JSON.(trace_ct |-> "calls" |> as_list) in
+  Check.(
+    (List.length calls = 1)
+      int
+      ~error_msg:
+        "Expected exactly one inner CALL frame under the synthetic root for \
+         the single-leaf TEZ->EVM CRAC, got %L") ;
+  let inner = List.hd calls in
+  let inner_to = String.lowercase_ascii JSON.(inner |-> "to" |> as_string) in
+  Check.(
+    (inner_to = String.lowercase_ascii leaf_addr)
+      string
+      ~error_msg:"Expected inner.to = EVM leaf address %R, got %L") ;
+  let inner_input =
+    String.lowercase_ascii JSON.(inner |-> "input" |> as_string)
+  in
+  Check.(
+    (inner_input = "0xc0406226")
+      string
+      ~error_msg:
+        "Expected inner.input = run() selector 0xc0406226 (single leaf, no \
+         args), got %L") ;
+  (* Test 2: structLogger — failed/gas/returnValue shape + the actual
+     SSTORE entry (slot 0x01, value 0x01) from the EvmMultiRunCaller
+     counter bump. *)
   Log.debug ~prefix "debug_traceTransaction with structLogger" ;
   let* trace_result =
     Rpc.trace_transaction
@@ -3890,28 +4070,76 @@ let test_crac_debug_trace_transaction () =
       ~tracer:"structLogger"
       sequencer
   in
-  (match trace_result with
-  | Ok t ->
-      (* structLogger output should have a structLogs array *)
-      let struct_logs = JSON.(t |-> "structLogs" |> as_list) in
-      Log.info "structLogger produced %d opcode logs" (List.length struct_logs) ;
-      (* Verify structLogger fields for CRAC fake tx *)
-      let failed = JSON.(t |-> "failed" |> as_bool) in
-      Check.(
-        (failed = false)
-          bool
-          ~error_msg:"Expected failed=false for successful CRAC tx, got %L") ;
-      let gas = JSON.(t |-> "gas" |> as_int) in
-      Check.((gas > 0) int ~error_msg:"Expected positive gas value, got %L") ;
-      let return_value = JSON.(t |-> "returnValue" |> as_string) in
-      Check.(
-        (return_value = "0x")
-          string
-          ~error_msg:"Expected empty returnValue (0x) for CRAC fake tx, got %L")
-  | Error err ->
-      Test.fail
-        "debug_traceTransaction (structLogger) failed on CRAC fake tx: %s"
-        err.Rpc.message) ;
+  let trace_sl =
+    match trace_result with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction (structLogger) failed on CRAC fake tx: %s"
+          err.Rpc.message
+  in
+  let struct_logs = JSON.(trace_sl |-> "structLogs" |> as_list) in
+  Log.info "structLogger produced %d opcode logs" (List.length struct_logs) ;
+  let failed = JSON.(trace_sl |-> "failed" |> as_bool) in
+  Check.(
+    (failed = false)
+      bool
+      ~error_msg:"Expected failed=false for successful CRAC tx, got %L") ;
+  let gas = JSON.(trace_sl |-> "gas" |> as_int) in
+  Check.((gas > 0) int ~error_msg:"Expected positive gas value, got %L") ;
+  let return_value = JSON.(trace_sl |-> "returnValue" |> as_string) in
+  Check.(
+    (return_value = "0x")
+      string
+      ~error_msg:"Expected empty returnValue (0x) for CRAC fake tx, got %L") ;
+  Check.(
+    (List.length struct_logs > 0)
+      int
+      ~error_msg:
+        "Expected structLogs to be non-empty for the SSTORE leaf, got %L") ;
+  let sstore =
+    match
+      List.find_opt
+        (fun l -> JSON.(l |-> "op" |> as_string_opt) = Some "SSTORE")
+        struct_logs
+    with
+    | Some e -> e
+    | None ->
+        Test.fail
+          "Expected an SSTORE opcode in structLogs (leaf bumps counter at slot \
+           0x01), got none"
+  in
+  let stack = JSON.(sstore |-> "stack" |> as_list) in
+  Check.(
+    (List.length stack >= 2)
+      int
+      ~error_msg:"Expected SSTORE.stack to have >=2 elements, got %L") ;
+  let normalize_hex s =
+    let s = String.lowercase_ascii s in
+    let stripped =
+      if String.length s >= 2 && String.sub s 0 2 = "0x" then
+        String.sub s 2 (String.length s - 2)
+      else s
+    in
+    let rec strip_zero s =
+      if String.length s > 1 && s.[0] = '0' then
+        strip_zero (String.sub s 1 (String.length s - 1))
+      else s
+    in
+    let stripped = strip_zero stripped in
+    if stripped = "" then "0" else stripped
+  in
+  let n = List.length stack in
+  let top = JSON.(List.nth stack (n - 1) |> as_string) in
+  let second = JSON.(List.nth stack (n - 2) |> as_string) in
+  Check.(
+    (normalize_hex top = "1")
+      string
+      ~error_msg:"Expected SSTORE top-of-stack (key) = slot 0x1, got %L") ;
+  Check.(
+    (normalize_hex second = "1")
+      string
+      ~error_msg:"Expected SSTORE second-from-top (value) = 0x1, got %L") ;
   unit
 
 (** debug_traceBlockByNumber on a mixed block containing BOTH a normal
@@ -3932,7 +4160,7 @@ let test_crac_debug_trace_block () =
   let* evm_runner, tez_runner = setup_crac_pipeline () in
   (* Step 1: Send a dummy EVM self-transfer to the mempool (no block). *)
   Log.debug ~prefix "Send dummy EVM tx to mempool" ;
-  let* _dummy_hash =
+  let* normal_tx_hash =
     send_evm_transfer_no_block ~address:sender.Eth_account.address ()
   in
   (* Step 2: Inject TEZ→EVM CRAC via Tezlink RPC (no block). *)
@@ -3947,7 +4175,7 @@ let test_crac_debug_trace_block () =
   let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
   let tx_hashes =
     match block.transactions with
-    | Block.Hash hashes -> hashes
+    | Block.Hash hashes -> List.map String.lowercase_ascii hashes
     | _ -> Test.fail "Expected tx hashes in EVM block"
   in
   let tx_count = List.length tx_hashes in
@@ -3956,6 +4184,35 @@ let test_crac_debug_trace_block () =
     (tx_count = 2)
       int
       ~error_msg:"Expected 2 transactions (1 normal + 1 CRAC) but got %L") ;
+  (* Identify the CRAC fake tx by deterministic CRAC-ID hash; the only
+     Tezos-originated CRAC has michelson_index = 0, so its CRAC-ID is
+     "0-0".  The other tx (by elimination) is the normal transfer. *)
+  let expected_crac_hash =
+    expected_crac_tx_hash_mr21566 ~block_number:block.number ~crac_id:"0-0"
+  in
+  Log.info
+    "%s: expected CRAC fake tx hash for CRAC-ID 0-0 = %s"
+    prefix
+    expected_crac_hash ;
+  Check.(
+    (List.mem expected_crac_hash tx_hashes = true)
+      bool
+      ~error_msg:
+        ("Expected the deterministic CRAC fake tx hash (= " ^ expected_crac_hash
+       ^ ") in EVM block tx hashes, got %L (the only Tezos-originated CRAC \
+          must have michelson_index = 0)")) ;
+  let normal_tx_hash_lc = String.lowercase_ascii normal_tx_hash in
+  Check.(
+    (List.mem normal_tx_hash_lc tx_hashes = true)
+      bool
+      ~error_msg:
+        "Expected the normal EVM transfer hash in EVM block tx hashes, got %L") ;
+  Check.(
+    (normal_tx_hash_lc <> expected_crac_hash)
+      string
+      ~error_msg:
+        "Expected the normal EVM transfer hash %L to differ from the CRAC fake \
+         tx hash %R") ;
   Log.debug ~prefix "debug_traceBlockByNumber with callTracer" ;
   let*@ trace_results =
     Rpc.trace_block ~block:(Number (Int32.to_int block.number)) sequencer
@@ -3964,22 +4221,62 @@ let test_crac_debug_trace_block () =
     (List.length trace_results = tx_count)
       int
       ~error_msg:"Expected %R traces but got %L") ;
-  (* Verify each trace has a txHash and a CALL result *)
+  (* The set of txHash values returned by debug_traceBlockByNumber must
+     equal the block's tx-hash set (lowercase, sorted). *)
+  let trace_hashes =
+    List.map
+      (fun t -> String.lowercase_ascii JSON.(t |-> "txHash" |> as_string))
+      trace_results
+  in
+  let trace_hashes_sorted = List.sort String.compare trace_hashes in
+  let block_tx_hashes_sorted = List.sort String.compare tx_hashes in
+  Check.(
+    (trace_hashes_sorted = block_tx_hashes_sorted)
+      (list string)
+      ~error_msg:
+        "Expected debug_traceBlockByNumber txHash set %L to equal the block's \
+         tx-hash set %R") ;
+  (* Per-tx assertions — distinguish CRAC vs normal by hash, then
+     check the synthetic-vs-EOA root for each. *)
+  let sender_addr_lc = String.lowercase_ascii sender.Eth_account.address in
   List.iter
     (fun t ->
-      let tx_hash = JSON.(t |-> "txHash" |> as_string) in
-      Check.(
-        (String.length tx_hash = 66)
-          int
-          ~error_msg:"Expected a 66-char tx hash but got length %L") ;
-      let type_ = JSON.(t |-> "result" |-> "type" |> as_string) in
+      let tx_hash = String.lowercase_ascii JSON.(t |-> "txHash" |> as_string) in
+      let result = JSON.(t |-> "result") in
+      let type_ = JSON.(result |-> "type" |> as_string) in
       Check.(
         (type_ = "CALL")
           string
-          ~error_msg:"Expected CALL type in trace result, got %L"))
+          ~error_msg:"Expected CALL type in trace result, got %L") ;
+      let root_from =
+        String.lowercase_ascii JSON.(result |-> "from" |> as_string)
+      in
+      if tx_hash = expected_crac_hash then
+        Check.(
+          (root_from = tezosx_caller_h160_mr21566)
+            string
+            ~error_msg:
+              "Expected CRAC fake tx callTracer root.from = TEZOSX_CALLER_H160 \
+               %R, got %L (synthetic top-level must carry the gateway caller)")
+      else if tx_hash = normal_tx_hash_lc then (
+        Check.(
+          (root_from = sender_addr_lc)
+            string
+            ~error_msg:
+              "Expected normal-transfer callTracer root.from = sender EOA %R, \
+               got %L") ;
+        Check.(
+          (root_from <> tezosx_caller_h160_mr21566)
+            string
+            ~error_msg:
+              "Expected normal-transfer callTracer root.from to differ from \
+               TEZOSX_CALLER_H160 %R (CRAC presence in the block must not \
+               override the normal tx's root)"))
+      else Test.fail "Unexpected trace txHash %s in mixed block" tx_hash)
     trace_results ;
   Log.info
-    "Block trace returned %d traces matching %d transactions"
+    "Block trace returned %d traces matching %d transactions; CRAC vs \
+     normal-tx roots distinguished by txHash"
     (List.length trace_results)
     tx_count ;
   unit
@@ -4008,6 +4305,34 @@ let test_crac_debug_trace_normal_tx_in_crac_block () =
   Log.debug ~prefix "Produce mixed block" ;
   let*@ _block_number = Rpc.produce_block sequencer in
   let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  (* Confirm BOTH txs are in the block, by deterministic CRAC-ID hash
+     for the CRAC fake tx and the known [normal_tx_hash] from
+     [send_evm_transfer_no_block]. *)
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let tx_hashes =
+    match block.transactions with
+    | Block.Hash hashes -> List.map String.lowercase_ascii hashes
+    | _ -> Test.fail "Expected tx hashes in EVM block"
+  in
+  Check.(
+    (List.length tx_hashes = 2)
+      int
+      ~error_msg:"Expected 2 txs (1 normal + 1 CRAC) in the mixed block, got %L") ;
+  let expected_crac_hash =
+    expected_crac_tx_hash_mr21566 ~block_number:block.number ~crac_id:"0-0"
+  in
+  Check.(
+    (List.mem expected_crac_hash tx_hashes = true)
+      bool
+      ~error_msg:
+        ("Expected deterministic CRAC fake tx hash (= " ^ expected_crac_hash
+       ^ ", CRAC-ID 0-0) in EVM block tx hashes, got %L")) ;
+  let normal_tx_hash_lc = String.lowercase_ascii normal_tx_hash in
+  Check.(
+    (List.mem normal_tx_hash_lc tx_hashes = true)
+      bool
+      ~error_msg:
+        "Expected the normal EVM transfer hash in EVM block tx hashes, got %L") ;
   Log.debug ~prefix "debug_traceTransaction on the normal tx" ;
   let* trace_result =
     Rpc.trace_transaction
@@ -4015,18 +4340,59 @@ let test_crac_debug_trace_normal_tx_in_crac_block () =
       ~tracer:"callTracer"
       sequencer
   in
-  (match trace_result with
-  | Ok t ->
-      let type_ = JSON.(t |-> "type" |> as_string) in
-      Check.(
-        (type_ = "CALL")
-          string
-          ~error_msg:"Expected CALL type for normal tx trace, got %L") ;
-      Log.info "Normal tx trace OK in mixed CRAC block"
-  | Error err ->
+  let trace_normal =
+    match trace_result with
+    | Ok t -> t
+    | Error err ->
+        Test.fail
+          "debug_traceTransaction failed on normal tx in CRAC block: %s (CRAC \
+           presence in the block must not break tracing of regular \
+           transactions)"
+          err.Rpc.message
+  in
+  let type_ = JSON.(trace_normal |-> "type" |> as_string) in
+  Check.(
+    (type_ = "CALL")
+      string
+      ~error_msg:"Expected CALL type for normal tx trace, got %L") ;
+  let sender_addr_lc = String.lowercase_ascii sender.Eth_account.address in
+  let address_lc = String.lowercase_ascii address in
+  let normal_from =
+    String.lowercase_ascii JSON.(trace_normal |-> "from" |> as_string)
+  in
+  Check.(
+    (normal_from = sender_addr_lc)
+      string
+      ~error_msg:
+        "Expected normal-transfer callTracer root.from = sender EOA %R, got %L") ;
+  Check.(
+    (normal_from <> tezosx_caller_h160_mr21566)
+      string
+      ~error_msg:
+        "Expected normal-transfer callTracer root.from to differ from \
+         TEZOSX_CALLER_H160 %R (CRAC presence in the block must not override \
+         the normal tx's root)") ;
+  let normal_to =
+    String.lowercase_ascii JSON.(trace_normal |-> "to" |> as_string)
+  in
+  Check.(
+    (normal_to = address_lc)
+      string
+      ~error_msg:
+        "Expected normal-transfer callTracer root.to = transfer destination \
+         %R, got %L") ;
+  let normal_calls = JSON.(trace_normal |-> "calls" |> as_list_opt) in
+  (match normal_calls with
+  | None | Some [] -> ()
+  | Some _ ->
       Test.fail
-        "debug_traceTransaction failed on normal tx in CRAC block: %s"
-        err.Rpc.message) ;
+        "Expected the normal Wei.one transfer to have no inner calls (a plain \
+         transfer executes no contract code), got non-empty calls array") ;
+  Log.info
+    "Normal tx trace OK in mixed CRAC block — type=CALL, from=%s, to=%s, no \
+     inner calls"
+    normal_from
+    normal_to ;
   unit
 
 (** Foundation test.  Asserts that the active REVM Inspector
@@ -4068,7 +4434,7 @@ let test_crac_trace_foundation_inspector_observes_evm () =
   (* Pin the deterministic CRAC fake tx hash before using it as the
      trace-lookup key, matching the convention of the surrounding CRAC
      trace tezts. The kernel derives it from
-     [keccak256("CRAC-TX" || block_number_be256 || crac_id)]; this
+     [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be256 || crac_id)]; this
      pipeline produces a single Tezos-originated CRAC, so [crac_id] is
      "0-0" (origin_runtime=0, tx_index=0). *)
   let block_derived_hash =
@@ -4085,7 +4451,9 @@ let test_crac_trace_foundation_inspector_observes_evm () =
     let digest =
       Tezos_crypto.Hacl.Hash.Keccak_256.digest
         (Bytes.cat
-           (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+           (Bytes.cat
+              (Bytes.of_string "CROSS-RUNTIME-CALL-TX")
+              block_number_be256)
            (Bytes.of_string "0-0"))
     in
     "0x" ^ (Hex.of_bytes digest |> Hex.show)
@@ -4095,8 +4463,8 @@ let test_crac_trace_foundation_inspector_observes_evm () =
       string
       ~error_msg:
         "Expected block-derived CRAC fake tx hash to match the deterministic \
-         keccak256(\"CRAC-TX\" || block_number_be256 || \"0-0\"): got %L, \
-         expected %R") ;
+         keccak256(\"CROSS-RUNTIME-CALL-TX\" || block_number_be256 || \
+         \"0-0\"): got %L, expected %R") ;
   let crac_tx_hash = expected_crac_tx_hash in
   Log.info "CRAC fake tx hash: %s" crac_tx_hash ;
   (* Sanity: the CRAC fake-tx receipt has gasUsed > 0. *)
@@ -5135,16 +5503,17 @@ let crac_trace_e2e_tags = ["crac_tx"; "trace"; "crac_trace"; "crac_trace_e2e"]
  *
  *  Asserts the three top-level trace surfaces simultaneously:
  *
- *    1. [callTracer]: synthetic root carries
- *       [from = TEZOSX_CALLER_H160], the captured tree contains exactly
- *       one inner CALL with [to = leaf addr] and [input = run() selector
- *       "0xc0406226"] (no args, single-leaf chain).
+ *    1. [callTracer]: synthetic root is a self-addressed neutral envelope
+ *       ([from == to == effect.source], value 0, NOT [TEZOSX_CALLER_H160];
+ *       L2-1408, pinned to the receipt's [from]), the captured tree contains
+ *       exactly one inner CALL with [to = leaf addr] and [input = run()
+ *       selector "0xc0406226"] (no args, single-leaf chain).
  *    2. [structLogger]: the captured opcode stream contains the leaf's
  *       [SSTORE] (top-of-stack key = 0x1, second = value = 0x1, matching
  *       the [EvmMultiRunCaller] counter slot).
  *    3. [check_fake_crac_tx_hash] confirms the synthesized fake tx hash
  *       matches the deterministic
- *       [keccak256("CRAC-TX" || block_number_be || "0-0")] — the only
+ *       [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be || "0-0")] — the only
  *       Tezos-originated CRAC in the block, so its CRAC-ID is the
  *       canonical [{origin_runtime=0}-{tx_index=0}]. *)
 let test_crac_trace_e2e_sc04 () =
@@ -5172,7 +5541,7 @@ let test_crac_trace_e2e_sc04 () =
   (* (3) CRAC-ID assertion: the only Tezos-originated CRAC in this block
      is the first Michelson-runtime tx, so its CRAC-ID is "0-0". The
      kernel synthesizes the fake tx hash from
-     keccak256("CRAC-TX" || block_number_be256 || crac_id), so a hash
+     keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be256 || crac_id), so a hash
      match here pins both the CRAC-ID and the deterministic synthesis.
      (Inlined to keep this test next to the other trace tests; the same
      check is encapsulated in [check_fake_crac_tx_hash] further down.) *)
@@ -5185,7 +5554,9 @@ let test_crac_trace_e2e_sc04 () =
   let expected_hash_bytes =
     Tezos_crypto.Hacl.Hash.Keccak_256.digest
       (Bytes.cat
-         (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+         (Bytes.cat
+            (Bytes.of_string "CROSS-RUNTIME-CALL-TX")
+            block_number_be256)
          (Bytes.of_string expected_crac_id))
   in
   let expected_hash = "0x" ^ (Hex.of_bytes expected_hash_bytes |> Hex.show) in
@@ -5199,7 +5570,8 @@ let test_crac_trace_e2e_sc04 () =
       string
       ~error_msg:
         ("Expected the synthesized fake CRAC tx hash to match \
-          keccak256(\"CRAC-TX\" || block_number_be || \"" ^ expected_crac_id
+          keccak256(\"CROSS-RUNTIME-CALL-TX\" || block_number_be || \""
+       ^ expected_crac_id
        ^ "\") = %R, got %L (CRAC-ID mismatch — origin runtime should be 0 \
           (Michelson) and tx_index should be 0 for the only TEZ-originated \
           CRAC in the block)")) ;
@@ -5220,15 +5592,22 @@ let test_crac_trace_e2e_sc04 () =
           "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
           err.Rpc.message
   in
-  let root_from =
-    String.lowercase_ascii JSON.(trace_ct |-> "from" |> as_string)
+  (* L2-1408: the synthetic root is a self-addressed neutral envelope
+     ([from == to == effect.source], value 0), NOT [TEZOSX_CALLER_H160].
+     The CRAC receipt's [from] is set to [effect.source] by the kernel, so
+     pin the root's [from] to that exact originator alias. *)
+  let*@ receipt_opt =
+    Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
   in
-  Check.(
-    (root_from = tezosx_caller_h160)
-      string
-      ~error_msg:
-        "Expected callTracer root.from = TEZOSX_CALLER_H160 %R, got %L (must \
-         match the kernel-side synthesis in block_in_progress.rs)") ;
+  let receipt_from =
+    match receipt_opt with
+    | Some r -> String.lowercase_ascii r.Transaction.from
+    | None -> Test.fail "No receipt for CRAC fake tx %s" crac_tx_hash
+  in
+  check_crac_synthetic_root_self_addressed
+    ~expected_from:receipt_from
+    ~ctx:"sc04 callTracer"
+    trace_ct ;
   let calls = JSON.(trace_ct |-> "calls" |> as_list) in
   Check.(
     (List.length calls = 1)
@@ -5327,11 +5706,12 @@ let test_crac_trace_e2e_sc04 () =
  *
  *  Asserts:
  *    1. The block contains exactly one synthesized fake CRAC tx whose
- *       hash matches [keccak256("CRAC-TX" || block_number_be ||
+ *       hash matches [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be ||
  *       "0-0")] — pinning the "share one CRAC-ID" property.
- *    2. [callTracer]: synthetic root has [from = TEZOSX_CALLER_H160]
- *       and the captured tree contains a CALL frame to [evm_leaf1]
- *       (the first EVM segment).
+ *    2. [callTracer]: synthetic root is a self-addressed neutral envelope
+ *       ([from == to == effect.source], value 0, NOT [TEZOSX_CALLER_H160];
+ *       L2-1408, pinned to the receipt's [from]) and the captured tree
+ *       contains a CALL frame to [evm_leaf1] (the first EVM segment).
  *    3. [structLogger]: the captured opcode stream contains BOTH the
  *       first segment's [SSTORE slot 0x00, value 0x01] and the second
  *       segment's [SSTORE slot 0x01, value 0x01] under the same fake
@@ -5400,7 +5780,9 @@ let test_crac_trace_e2e_nested_2_leaf () =
   let expected_hash_bytes =
     Tezos_crypto.Hacl.Hash.Keccak_256.digest
       (Bytes.cat
-         (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+         (Bytes.cat
+            (Bytes.of_string "CROSS-RUNTIME-CALL-TX")
+            block_number_be256)
          (Bytes.of_string expected_crac_id))
   in
   let expected_hash = "0x" ^ (Hex.of_bytes expected_hash_bytes |> Hex.show) in
@@ -5409,7 +5791,8 @@ let test_crac_trace_e2e_nested_2_leaf () =
       string
       ~error_msg:
         ("Expected the synthesized fake CRAC tx hash to match \
-          keccak256(\"CRAC-TX\" || block_number_be || \"" ^ expected_crac_id
+          keccak256(\"CROSS-RUNTIME-CALL-TX\" || block_number_be || \""
+       ^ expected_crac_id
        ^ "\") = %R, got %L (both EVM segments must share CRAC-ID \"0-0\" — one \
           Michelson manager operation, michelson_index=0)")) ;
   (* (2) callTracer assertions: synthetic root + evm_leaf1 visibility. *)
@@ -5428,13 +5811,21 @@ let test_crac_trace_e2e_nested_2_leaf () =
           "debug_traceTransaction (callTracer) failed on CRAC fake tx: %s"
           err.Rpc.message
   in
-  let root_from =
-    String.lowercase_ascii JSON.(trace_ct |-> "from" |> as_string)
+  (* L2-1408: the synthetic root is a self-addressed neutral envelope
+     ([from == to == effect.source], value 0), NOT [TEZOSX_CALLER_H160].
+     Pin the root's [from] to the receipt's [from] (= effect.source). *)
+  let*@ receipt_opt =
+    Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
   in
-  Check.(
-    (root_from = tezosx_caller_h160)
-      string
-      ~error_msg:"Expected callTracer root.from = TEZOSX_CALLER_H160 %R, got %L") ;
+  let receipt_from =
+    match receipt_opt with
+    | Some r -> String.lowercase_ascii r.Transaction.from
+    | None -> Test.fail "No receipt for CRAC fake tx %s" crac_tx_hash
+  in
+  check_crac_synthetic_root_self_addressed
+    ~expected_from:receipt_from
+    ~ctx:"nested_2_leaf callTracer"
+    trace_ct ;
   let rec collect_to acc node =
     let acc =
       match JSON.(node |-> "to" |> as_string_opt) with
@@ -5795,8 +6186,8 @@ let test_crac_trace_e2e_reentrant () =
  *  Hard assertions (the deterministic, isolation-property contract):
  *    1. The EVM block contains exactly 2 transactions.
  *    2. Both expected fake-CRAC tx hashes are present —
- *       [keccak256("CRAC-TX" || block_number_be || "0-0")] AND
- *       [keccak256("CRAC-TX" || block_number_be || "0-1")] (CRAC-IDs
+ *       [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be || "0-0")] AND
+ *       [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be || "0-1")] (CRAC-IDs
  *       differ; per-runtime [michelson_index] is bumped per Tezos op).
  *    3. The two tx hashes are distinct (already implied by (2), but
  *       asserted separately as a sanity guard against hash collision).
@@ -5882,7 +6273,9 @@ let test_crac_trace_e2e_multiple_independent_cracs () =
     let bytes =
       Tezos_crypto.Hacl.Hash.Keccak_256.digest
         (Bytes.cat
-           (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+           (Bytes.cat
+              (Bytes.of_string "CROSS-RUNTIME-CALL-TX")
+              block_number_be256)
            (Bytes.of_string crac_id))
     in
     "0x" ^ (Hex.of_bytes bytes |> Hex.show)
@@ -5986,12 +6379,30 @@ let test_crac_trace_e2e_multiple_independent_cracs () =
     let root_from =
       String.lowercase_ascii JSON.(trace_ct |-> "from" |> as_string)
     in
+    let root_to =
+      match JSON.(trace_ct |-> "to" |> as_string_opt) with
+      | Some s -> String.lowercase_ascii s
+      | None ->
+          Test.fail
+            "Expected CRAC synthetic root.to to be populated (self-addressed \
+             envelope, L2-1408)"
+    in
+    (* L2-1408: the synthetic root is a self-addressed neutral envelope
+       ([from == to == effect.source]), NOT [TEZOSX_CALLER_H160]. *)
     Check.(
-      (root_from = tezosx_caller_h160)
+      (root_from = root_to)
         string
         ~error_msg:
-          ("Expected callTracer root.from = TEZOSX_CALLER_H160 %R on fake CRAC \
-            tx " ^ tx_hash ^ ", got %L")) ;
+          ("Expected callTracer root.from == root.to (self-addressed neutral \
+            envelope, L2-1408) on fake CRAC tx " ^ tx_hash ^ ": from=%L, to=%R"
+          )) ;
+    Check.(
+      (root_from <> tezosx_caller_h160)
+        string
+        ~error_msg:
+          ("Expected callTracer root.from to NOT equal TEZOSX_CALLER_H160 %R \
+            (originator alias, not gateway caller; L2-1408) on fake CRAC tx "
+         ^ tx_hash ^ ", got %L")) ;
     (* Synthetic root must populate `to` with the originator's
        gateway-mapped EVM address (kernel-side
        [register_crac_evm_transaction]: [to = Some(effect.source)]).
@@ -6099,7 +6510,7 @@ let test_crac_trace_e2e_multiple_independent_cracs () =
  *  Hard assertions:
  *    1. The EVM block contains exactly 2 txs.
  *    2. The CRAC fake tx hash matches the deterministic
- *       [keccak256("CRAC-TX" || block_number_be || "0-0")] — only one
+ *       [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be || "0-0")] — only one
  *       Tezos-originated CRAC, [michelson_index = 0].  By elimination
  *       the second tx hash is the normal EVM transfer.
  *    3. [debug_traceTransaction] on the normal transfer succeeds and
@@ -6172,7 +6583,9 @@ let test_crac_trace_e2e_mixed_block () =
     let bytes =
       Tezos_crypto.Hacl.Hash.Keccak_256.digest
         (Bytes.cat
-           (Bytes.cat (Bytes.of_string "CRAC-TX") block_number_be256)
+           (Bytes.cat
+              (Bytes.of_string "CROSS-RUNTIME-CALL-TX")
+              block_number_be256)
            (Bytes.of_string "0-0"))
     in
     "0x" ^ (Hex.of_bytes bytes |> Hex.show)
@@ -6285,13 +6698,35 @@ let test_crac_trace_e2e_mixed_block () =
   let crac_root_from =
     String.lowercase_ascii JSON.(trace_crac |-> "from" |> as_string)
   in
+  let crac_root_to =
+    match JSON.(trace_crac |-> "to" |> as_string_opt) with
+    | Some s -> String.lowercase_ascii s
+    | None ->
+        Test.fail
+          "Expected CRAC synthetic root.to to be populated (self-addressed \
+           envelope, L2-1408)"
+  in
+  (* L2-1408: the synthetic root is a self-addressed neutral envelope
+     ([from == to == effect.source]), NOT [TEZOSX_CALLER_H160]. *)
   Check.(
-    (crac_root_from = tezosx_caller_h160)
+    (crac_root_from = crac_root_to)
       string
       ~error_msg:
-        "Expected callTracer root.from = TEZOSX_CALLER_H160 %R on the CRAC \
-         fake tx, got %L (synthetic top-level must carry the gateway caller \
-         per kernel-side block_in_progress.rs:register_crac_evm_transaction)") ;
+        "Expected CRAC fake tx callTracer root.from == root.to (self-addressed \
+         neutral envelope, L2-1408): from=%L, to=%R") ;
+  Check.(
+    (crac_root_from <> tezosx_caller_h160)
+      string
+      ~error_msg:
+        "Expected CRAC fake tx callTracer root.from to NOT equal \
+         TEZOSX_CALLER_H160 %R (originator alias, not gateway caller; \
+         L2-1408), got %L") ;
+  Check.(
+    (crac_root_from <> zero_h160)
+      string
+      ~error_msg:
+        "Expected CRAC fake tx callTracer root.from to NOT be the zero address \
+         %R (must be the originator's alias), got %L") ;
   (match JSON.(trace_crac |-> "to" |> as_string_opt) with
   | Some s when String.length s > 0 ->
       Log.info "%s: CRAC fake tx root.to = %s" prefix s
@@ -6663,7 +7098,7 @@ let test_crac_trace_e2e_5_crossing_chain () =
  *  from [Log.warn] / log-only to hard checks:
  *
  *    1. The fake CRAC tx hash matches
- *       [keccak256("CRAC-TX" || block_number_be || "0-0")].
+ *       [keccak256("CROSS-RUNTIME-CALL-TX" || block_number_be || "0-0")].
  *    2. callTracer captures the inner CALL frame into the read-only
  *       leaf.
  *    3. structLogs contain at least one [SLOAD] from the leaf and
