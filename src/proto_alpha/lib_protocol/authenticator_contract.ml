@@ -47,6 +47,37 @@ let global_gas_cap_cost =
 
 let global_gas_cap = Gas.fp_of_milligas_int 5_000_000
 
+(* Status of the variants below, as of this commit:
+
+   - [Authenticator_contract_missing_script] / [_missing_view] /
+     [_wrong_view_type]: live. Emitted by [check_via_view] when the
+     view's [option unit] return is something other than [Some Unit]
+     after a successful execute (i.e. the [VIEW] instruction returned
+     [None], which the protocol can't tell apart between "no script",
+     "no view of that name", and "view existed but typechecker rejected
+     the input or output type"). All three currently collapse onto
+     [Authenticator_contract_missing_view] as a conservative default;
+     the other two are reserved for a future refinement that
+     distinguishes them.
+
+   - [Authenticator_contract_rejected]: live umbrella. Wraps every
+     interpreter error from the view's [Script_interpreter.execute]
+     — FAILWITH (e.g. ["authenticator: bad_signature"]), out-of-gas
+     against [global_gas_cap], unexpected runtime errors. The raw
+     trace stays underneath via [Error_monad.record_trace] so the
+     printed error preserves the diagnostic detail; only the
+     wallet-visible top-level id is the umbrella.
+
+   - [Authenticator_contract_out_of_gas] / [_unexpected_failure]:
+     reserved but UNREACHABLE today. They have stable error ids so
+     wallets and indexers can pin them in advance, but no code path
+     emits them. The decision to split the umbrella into these two
+     plus [_rejected] is gated on the protocol environment exposing a
+     way to inspect the trace from [Script_interpreter.execute] (in
+     v17 [type 'err trace] is abstract — see [check_via_view] below
+     for the rationale). Until that's available, treating these as
+     live emissions would mean string-grepping the trace's printed
+     form, which is not a stable contract. *)
 type error +=
   | Authenticator_contract_missing_script of {
       source : Signature.Public_key_hash.t;
@@ -454,13 +485,33 @@ let check_via_view ctxt ~chain_id source authenticator
            (Micheline.Prim (0, Michelson_v1_primitives.D_Unit, [], [])))
       ~internal:true
   in
-  (* Any interpreter error is wrapped with [Authenticator_contract_rejected] on top
-     so wallets can match on a stable protocol error; the raw
-     [Script_interpreter] trace (FAILWITH payload, out-of-gas, etc.)
-     stays underneath as a diagnostic. TODO-PA: once the protocol
-     environment exposes trace inspection, split into
-     [Authenticator_contract_rejected] vs [Authenticator_contract_out_of_gas] vs
-     [Authenticator_contract_unexpected_failure]. *)
+  (* Any interpreter error is wrapped with
+     [Authenticator_contract_rejected] on top so wallets can match on
+     a stable protocol error; the raw [Script_interpreter] trace
+     (FAILWITH payload, out-of-gas, etc.) stays underneath as a
+     diagnostic.
+
+     Open design question (worth discussing rather than just doing):
+     IF a future protocol environment version were to expose trace
+     inspection — concretely, a way to ask "does this [error trace]
+     contain a [Reject _]? a [Gas.Operation_quota_exceeded]? something
+     else?" — then this site could split the umbrella into the three
+     reserved sub-errors declared above ([_rejected] for FAILWITH,
+     [_out_of_gas] for the cap, [_unexpected_failure] for everything
+     else). The unblock is at the env level: [v17/error_monad.mli]
+     declares [type 'err trace] as abstract and exposes only the
+     constructors ([record_trace], [tzfail], …) and a pretty-printer.
+     Adding an introspection primitive (e.g. [find : (err -> bool) ->
+     err trace -> err option]) would require an env-version bump and
+     coordination with Tezos core; it is not something this PoC can
+     unblock on its own.
+
+     Workarounds considered and rejected: (a) string-grepping
+     [pp_trace]'s output couples the wallet contract to a
+     non-versioned printing format; (b) reading [Gas.consumed] before
+     and after fails because [Script_interpreter.execute] returns no
+     context on [Error _]; (c) hooking the [~logger] argument tracks
+     instruction stepping, not error classification. *)
   match
     Error_monad.record_trace
       (Authenticator_contract_rejected {source; authenticator})
