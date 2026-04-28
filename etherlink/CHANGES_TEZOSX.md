@@ -48,6 +48,20 @@
   `/entrypoints` RPC output is deterministic across runs and across
   native vs WASM kernel executions (`HashMap` iteration order depends
   on a per-process random seed). (!21715)
+- Consolidate all Tezos account state under a single new SafeStorage
+  keyspace `/tez/tez_accounts/`: Michelson contracts and big_map move
+  from `/tezlink/context/` and originated KT1s in TezosX mode also
+  unify under `/tez/tez_accounts/tezlink/`, while TezosX projected
+  accounts, aliases and cross-runtime alias resolution move from
+  `/evm/world_state/eth_accounts/tezos/` to `/tez/tez_accounts/tezosx/`.
+  `/tezlink` is removed and standalone-Tezlink block storage is unified
+  with TezosX-mode at `/tez/world_state/tez_blocks/`. The Michelson
+  `TezBlock` gains a `state_root` field
+  (`keccak256(h(/tez/tez_accounts) || blueprint_hash)`, RLP bumped to
+  V2 with a 9-element list) so two blueprints at the same level with
+  divergent Michelson ops produce distinct Michelson block hashes,
+  upholding the ADR `adr_tzx_state_hash.md` invariant on both
+  runtimes. (!21716)
 
 ## Version 0.1 (162a573)
 
@@ -71,19 +85,6 @@ Its storage version is 54.
 
 ### Internal
 
-- Consolidate Tezos account state under `/tez/tez_accounts/`. Moves
-  Michelson contracts and big_map (ex `/tezlink/context/`) to
-  `/tez/tez_accounts/tezlink/` and TezosX projected accounts, aliases
-  and cross-runtime alias resolution (ex `/evm/world_state/eth_accounts/tezos/`)
-  to `/tez/tez_accounts/tezosx/`. Adds `/tez/tez_accounts` as a new
-  SafeStorage root and removes `/tezlink`; standalone-Tezlink block
-  storage is unified with TezosX-mode at `/tez/world_state/tez_blocks/`. (!21716)
-- Add a `state_root` field to the Michelson `TezBlock` computed as
-  `keccak256(h(/tez/tez_accounts) || blueprint_hash)`. `TezBlock` RLP
-  bumps to V2 with a 9-element list. Two blueprints at the same level
-  with divergent Michelson ops now produce distinct Michelson block
-  hashes, so the ADR `adr_tzx_state_hash.md` invariant holds on both
-  runtimes. (!21716)
 - Add support for `DalAttestedSlots` internal inbox message introduced in
   protocol U. The kernel now processes DAL slot attestations directly from the
   Layer 1 protocol, and does not need to rely on external import signals.  Only
