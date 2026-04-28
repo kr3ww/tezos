@@ -903,6 +903,62 @@ let octez_libcrux_ml_dsa =
           ];
         ]
 
+let _octez_rust_lean_multisig =
+  public_lib
+    "octez-rust-lean-multisig"
+    ~internal_name:"octez_rust_lean_multisig"
+    ~path:"src/rust_lean_multisig/src"
+    ~opam:"octez-rust-lean-multisig"
+    ~synopsis:
+      "Rust foreign archive for leanMultisig (XMSS + recursive aggregation)"
+    ~foreign_archives:["octez_rust_lean_multisig"]
+    ~flags:(Flags.standard ~disable_warnings:[9; 27; 66] ())
+    ~dune:
+      Dune.
+        [
+          [
+            S "rule";
+            [
+              S "targets";
+              S "liboctez_rust_lean_multisig.a";
+              S "dlloctez_rust_lean_multisig.so";
+            ];
+            [
+              S "deps";
+              [S "glob_files"; S "*.rs"];
+              [S "file"; S "../Cargo.toml"];
+              [S "file"; S "../Cargo.lock"];
+              [S "file"; S "../../../rust-toolchain"];
+              [S "source_tree"; S "../.cargo"];
+              [S "source_tree"; S "../encoding"];
+              [S "source_tree"; S "../../../vendors/leanMultisig"];
+            ];
+            [
+              S "action";
+              [
+                S "progn";
+                [S "run"; S "sh"; S "-c"; S "cargo build --release"];
+                [
+                  S "run";
+                  S "sh";
+                  S "-c";
+                  S
+                    "mv ../target/release/liboctez_rust_lean_multisig.so \
+                     ./dlloctez_rust_lean_multisig.so 2> /dev/null || mv \
+                     ../target/release/liboctez_rust_lean_multisig.dylib \
+                     ./dlloctez_rust_lean_multisig.so";
+                ];
+                [
+                  S "run";
+                  S "mv";
+                  S "../target/release/liboctez_rust_lean_multisig.a";
+                  S "liboctez_rust_lean_multisig.a";
+                ];
+              ];
+            ];
+          ];
+        ]
+
 let octez_ml_dsa =
   public_lib
     "octez-ml-dsa"

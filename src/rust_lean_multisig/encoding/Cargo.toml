@@ -1,0 +1,8 @@
+[package]
+name = "octez-rust-lean-multisig-encoding"
+version = "0.0.0"
+edition = "2024"
+
+[dependencies]
+xmss = { path = "../../../vendors/leanMultisig/crates/xmss" }
+backend = { path = "../../../vendors/leanMultisig/crates/backend" }

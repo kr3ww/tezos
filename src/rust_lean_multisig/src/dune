@@ -1,0 +1,33 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name octez_rust_lean_multisig)
+ (public_name octez-rust-lean-multisig)
+ (instrumentation (backend bisect_ppx))
+ (flags
+  (:standard)
+  -w -9-27-66)
+ (foreign_archives octez_rust_lean_multisig))
+
+(rule
+ (targets liboctez_rust_lean_multisig.a dlloctez_rust_lean_multisig.so)
+ (deps
+  (glob_files *.rs)
+  (file ../Cargo.toml)
+  (file ../Cargo.lock)
+  (file ../../../rust-toolchain)
+  (source_tree ../.cargo)
+  (source_tree ../encoding)
+  (source_tree ../../../vendors/leanMultisig))
+ (action
+  (progn
+   (run sh -c "cargo build --release")
+   (run
+    sh
+    -c
+    "mv ../target/release/liboctez_rust_lean_multisig.so ./dlloctez_rust_lean_multisig.so 2> /dev/null || mv ../target/release/liboctez_rust_lean_multisig.dylib ./dlloctez_rust_lean_multisig.so")
+   (run
+    mv
+    ../target/release/liboctez_rust_lean_multisig.a
+    liboctez_rust_lean_multisig.a))))
