@@ -167,24 +167,32 @@ let check_keys_format (keys : Authenticator_repr.keys) =
    issues with unexpected corner cases. *)
 let validate_reveal ctxt remaining_gas address reveal =
   let open Lwt_result_syntax in
-  let contract =
-    Contract_repr.Implicit
-      (Implicit_hash.pkh_of_implicit_hash_when_pkh_backed address)
-  in
   let* () =
-    let* key_opt = Internal_for_authenticator.find_key ctxt address in
-    match key_opt with
-    | None ->
-        (* TODO: check that key is tzx? because for an unrevealed tzN
-           there should be a storage entry *)
+    match address with
+    | Implicit_hash.Tzx_id _ ->
+        (* Tzx accounts have no [Storage.Contract.Manager] entry by
+           design — the authenticator KT1 originated at apply time of
+           [Tzx_reveal] is the only state they own. Skip the
+           legacy-manager-key consistency check; calling
+           [Internal_for_authenticator.find_key] here would crash via
+           [pkh_of_implicit_hash_when_pkh_backed]. *)
         return_unit
-    | Some (Public_key _) -> tzfail (Previously_revealed_key contract)
-    | Some (Hash hash) ->
-        let storage_hash = Implicit_hash.of_pkh hash in
+    | Public_key_hash pkh ->
+        let contract = Contract_repr.Implicit pkh in
+        let* key_opt = Internal_for_authenticator.find_key ctxt address in
         let*? () =
-          error_unless
-            (Implicit_hash.equal storage_hash address)
-            (Inconsistent_storage {address; storage_hash})
+          let open Result_syntax in
+          match key_opt with
+          | None ->
+              (* Unrevealed tz1: no manager-key entry yet, nothing to
+                 cross-check. *)
+              return_unit
+          | Some (Public_key _) -> tzfail (Previously_revealed_key contract)
+          | Some (Hash hash) ->
+              let storage_hash = Implicit_hash.of_pkh hash in
+              error_unless
+                (Implicit_hash.equal storage_hash address)
+                (Inconsistent_storage {address; storage_hash})
         in
         return_unit
   in
