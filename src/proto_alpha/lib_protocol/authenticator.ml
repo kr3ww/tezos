@@ -232,11 +232,21 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
   let* ctxt, result =
     match reveal with
     | Old_reveal {public_key; proof = _} ->
-        (* Note: made some assumptions that need to be discussed:
-           - Contract.must_be_allocated is no longer needed since pipelining
-           - BLS proof is checked during validation and not application *)
+        (* Two-phase pattern, matching the rest of the protocol:
 
-        (* Consume gas for BLS proof check (the check itself has been done in validate) *)
+           - The BLS proof was already verified at validate time (in
+             [check_bls_proof_for_manager_pk]); apply only consumes the
+             gas equivalent of that check, it does not re-run the
+             cryptographic verification.
+
+           - [Contract.must_be_allocated] is not called here: the
+             allocation check is part of validate-time pipelining
+             (operation source must be allocated to pay fees), so apply
+             trusts that invariant rather than re-checking it.
+
+           [~check_consistency:false] on [reveal_manager_key] follows
+           the same logic: validate has already cross-checked the pkh
+           against the address. *)
         let* ctxt =
           match public_key with
           | Bls bls_pk ->
