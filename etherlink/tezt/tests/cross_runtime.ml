@@ -4281,6 +4281,384 @@ let test_crac_debug_trace_block () =
     tx_count ;
   unit
 
+(** debug_traceBlockByNumber per-tx entries must deep-equal the
+ *  corresponding debug_traceTransaction result for every CRAC fake tx
+ *  in a pure-CRAC block (no normal EVM txs).
+ *
+ *  Builds a block containing N=2 independent Tezos-originated CRACs by
+ *  injecting two manager ops via [inject_crac_no_block] back-to-back
+ *  before producing the block.  Each Tezos op runs once through the
+ *  Michelson runtime, so the deterministic CRAC-IDs are "0-0" and
+ *  "0-1" (cf. [chains.rs:741] — Tezos-originated CRACs use
+ *  [(origin_runtime=0, tx_index=block_in_progress.michelson_index)] and
+ *  [block_in_progress.rs:475] increments [michelson_index] after each
+ *  Tezos op).
+ *
+ *  The spec's deep-equals contract: for each block-level entry [t], the
+ *  JSON value [t.result] must equal the result of
+ *  [debug_traceTransaction(t.txHash, callTracer)] verbatim.  The
+ *  block-level path passes [target_hash = None] per
+ *  [block_in_progress.rs:706-707], so it should benefit automatically
+ *  from the per-tx fixes once the underlying inspector threads through
+ *  CRAC-driven REVM execution. *)
+let test_crac_trace_block_consistency_pure_crac () =
+  register_crac_runner_test
+    ~title:"CRAC: traceBlock deep-equals traceTransaction (pure-CRAC block)"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "crac_trace_block"; "pure"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-BLK-PURE" in
+  Log.debug ~prefix "Setup CRAC pipeline" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  (* Inject TWO independent CRACs (no block in between) so the produced
+     block contains exactly N=2 CRAC fake txs and zero normal EVM txs. *)
+  Log.debug ~prefix "Inject CRAC #1 via Tezlink RPC (no block)" ;
+  let* () = inject_crac_no_block tez_runner in
+  Log.debug ~prefix "Inject CRAC #2 via Tezlink RPC (no block)" ;
+  let* () = inject_crac_no_block tez_runner in
+  Log.debug ~prefix "Produce block containing both CRACs" ;
+  let*@ _block_number = Rpc.produce_block sequencer in
+  Log.debug ~prefix "Verify both CRACs completed (counter bumped twice)" ;
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:2 evm_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let tx_hashes =
+    match block.transactions with
+    | Block.Hash hashes -> List.map String.lowercase_ascii hashes
+    | _ -> Test.fail "Expected tx hashes in EVM block"
+  in
+  let tx_count = List.length tx_hashes in
+  Check.(
+    (tx_count = 2)
+      int
+      ~error_msg:"Expected 2 CRAC fake txs in pure-CRAC block, got %L") ;
+  (* The two Tezos ops produce CRAC-IDs "0-0" and "0-1" (single
+     michelson_index per op, incremented after apply). *)
+  let expected_crac_hash_0 =
+    expected_crac_tx_hash_mr21566 ~block_number:block.number ~crac_id:"0-0"
+  in
+  let expected_crac_hash_1 =
+    expected_crac_tx_hash_mr21566 ~block_number:block.number ~crac_id:"0-1"
+  in
+  Check.(
+    (List.mem expected_crac_hash_0 tx_hashes = true)
+      bool
+      ~error_msg:
+        ("Expected CRAC fake tx hash for CRAC-ID 0-0 (= " ^ expected_crac_hash_0
+       ^ ") in pure-CRAC block, got %L")) ;
+  Check.(
+    (List.mem expected_crac_hash_1 tx_hashes = true)
+      bool
+      ~error_msg:
+        ("Expected CRAC fake tx hash for CRAC-ID 0-1 (= " ^ expected_crac_hash_1
+       ^ ") in pure-CRAC block, got %L")) ;
+  Log.debug ~prefix "debug_traceBlockByNumber with callTracer" ;
+  let*@ trace_results =
+    Rpc.trace_block ~block:(Number (Int32.to_int block.number)) sequencer
+  in
+  Check.(
+    (List.length trace_results = tx_count)
+      int
+      ~error_msg:
+        "Expected %R block-level trace entries (one per tx), got %L (CRAC fake \
+         txs must be traced like regular txs at the block level)") ;
+  (* Deep-equals contract: for every block-level entry, [result] field
+     must match the per-tx [debug_traceTransaction] result verbatim. *)
+  let* () =
+    Lwt_list.iter_s
+      (fun t ->
+        let tx_hash =
+          String.lowercase_ascii JSON.(t |-> "txHash" |> as_string)
+        in
+        let block_level_result = JSON.(t |-> "result") in
+        let* per_tx_result =
+          Rpc.trace_transaction
+            ~transaction_hash:tx_hash
+            ~tracer:"callTracer"
+            sequencer
+        in
+        let per_tx_trace =
+          match per_tx_result with
+          | Ok t -> t
+          | Error err ->
+              Test.fail
+                "debug_traceTransaction failed on CRAC fake tx %s in pure-CRAC \
+                 block: %s"
+                tx_hash
+                err.Rpc.message
+        in
+        let block_level_str = JSON.encode block_level_result |> String.trim in
+        let per_tx_str = JSON.encode per_tx_trace |> String.trim in
+        Check.(
+          (block_level_str = per_tx_str)
+            string
+            ~error_msg:
+              ("debug_traceBlockByNumber entry for CRAC fake tx " ^ tx_hash
+             ^ " must deep-equal debug_traceTransaction result; got %L vs %R")) ;
+        unit)
+      trace_results
+  in
+  Log.info
+    "Pure-CRAC block: %d CRAC fake txs, all block-level traces deep-equal \
+     per-tx traces"
+    tx_count ;
+  unit
+
+(** debug_traceBlockByNumber per-tx entries must deep-equal the
+ *  corresponding debug_traceTransaction result for every transaction in
+ *  a mixed block (normal EVM txs + CRAC fake txs).
+ *
+ *  Builds a block with N=1 normal EVM transfer + M=2 Tezos-originated
+ *  CRACs (CRAC-IDs "0-0", "0-1") and asserts:
+ *    - block-level returns N+M entries in block order;
+ *    - each entry deep-equals its [debug_traceTransaction] result;
+ *    - the normal-tx trace is unaffected by CRAC presence (regression
+ *      assertion: [from = sender EOA], not the synthetic gateway). *)
+let test_crac_trace_block_consistency_mixed () =
+  register_crac_runner_test
+    ~title:"CRAC: traceBlock deep-equals traceTransaction (mixed block)"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "crac_trace_block"; "mixed"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-BLK-MIX" in
+  Log.debug ~prefix "Setup CRAC pipeline" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  Log.debug ~prefix "Send normal EVM transfer to mempool (no block)" ;
+  let* normal_tx_hash =
+    send_evm_transfer_no_block ~address:sender.Eth_account.address ()
+  in
+  Log.debug ~prefix "Inject CRAC #1 via Tezlink RPC (no block)" ;
+  let* () = inject_crac_no_block tez_runner in
+  Log.debug ~prefix "Inject CRAC #2 via Tezlink RPC (no block)" ;
+  let* () = inject_crac_no_block tez_runner in
+  Log.debug ~prefix "Produce mixed block (1 normal + 2 CRACs)" ;
+  let*@ _block_number = Rpc.produce_block sequencer in
+  Log.debug ~prefix "Verify both CRACs completed" ;
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:2 evm_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let tx_hashes =
+    match block.transactions with
+    | Block.Hash hashes -> List.map String.lowercase_ascii hashes
+    | _ -> Test.fail "Expected tx hashes in EVM block"
+  in
+  let tx_count = List.length tx_hashes in
+  Check.(
+    (tx_count = 3)
+      int
+      ~error_msg:"Expected 3 txs (1 normal + 2 CRACs) in mixed block, got %L") ;
+  let expected_crac_hash_0 =
+    expected_crac_tx_hash_mr21566 ~block_number:block.number ~crac_id:"0-0"
+  in
+  let expected_crac_hash_1 =
+    expected_crac_tx_hash_mr21566 ~block_number:block.number ~crac_id:"0-1"
+  in
+  let normal_tx_hash_lc = String.lowercase_ascii normal_tx_hash in
+  List.iter
+    (fun (label, h) ->
+      Check.(
+        (List.mem h tx_hashes = true)
+          bool
+          ~error_msg:
+            (Printf.sprintf
+               "Expected %s tx hash %s in mixed block, got %%L"
+               label
+               h)))
+    [
+      ("normal", normal_tx_hash_lc);
+      ("CRAC 0-0", expected_crac_hash_0);
+      ("CRAC 0-1", expected_crac_hash_1);
+    ] ;
+  Log.debug ~prefix "debug_traceBlockByNumber with callTracer" ;
+  let*@ trace_results =
+    Rpc.trace_block ~block:(Number (Int32.to_int block.number)) sequencer
+  in
+  Check.(
+    (List.length trace_results = tx_count)
+      int
+      ~error_msg:
+        "Expected %R block-level trace entries (one per tx) in mixed block, \
+         got %L") ;
+  (* Block order: the txHash sequence in [trace_results] must match the
+     block's [transactions] sequence position-by-position (the spec's
+     "in block order" requirement). *)
+  let trace_hashes_in_order =
+    List.map
+      (fun t -> String.lowercase_ascii JSON.(t |-> "txHash" |> as_string))
+      trace_results
+  in
+  Check.(
+    (trace_hashes_in_order = tx_hashes)
+      (list string)
+      ~error_msg:
+        "Expected block-level trace entries in block tx order %R, got %L \
+         (debug_traceBlockByNumber must preserve block ordering across normal \
+         + CRAC fake txs)") ;
+  (* Deep-equals: each block-level [result] equals
+     [debug_traceTransaction(txHash, callTracer)]. *)
+  let* () =
+    Lwt_list.iter_s
+      (fun t ->
+        let tx_hash =
+          String.lowercase_ascii JSON.(t |-> "txHash" |> as_string)
+        in
+        let block_level_result = JSON.(t |-> "result") in
+        let* per_tx_result =
+          Rpc.trace_transaction
+            ~transaction_hash:tx_hash
+            ~tracer:"callTracer"
+            sequencer
+        in
+        let per_tx_trace =
+          match per_tx_result with
+          | Ok t -> t
+          | Error err ->
+              Test.fail
+                "debug_traceTransaction failed on tx %s in mixed block: %s"
+                tx_hash
+                err.Rpc.message
+        in
+        let block_level_str = JSON.encode block_level_result |> String.trim in
+        let per_tx_str = JSON.encode per_tx_trace |> String.trim in
+        Check.(
+          (block_level_str = per_tx_str)
+            string
+            ~error_msg:
+              ("debug_traceBlockByNumber entry for tx " ^ tx_hash
+             ^ " must deep-equal debug_traceTransaction; got %L vs %R")) ;
+        unit)
+      trace_results
+  in
+  (* Regression: the normal-tx block-level trace must carry the sender
+     EOA at root (not the synthetic CRAC gateway).  CRAC presence in the
+     same block must not bleed into the normal tx's trace. *)
+  let normal_entry =
+    List.find
+      (fun t ->
+        String.lowercase_ascii JSON.(t |-> "txHash" |> as_string)
+        = normal_tx_hash_lc)
+      trace_results
+  in
+  let normal_root_from =
+    String.lowercase_ascii
+      JSON.(normal_entry |-> "result" |-> "from" |> as_string)
+  in
+  let sender_addr_lc = String.lowercase_ascii sender.Eth_account.address in
+  Check.(
+    (normal_root_from = sender_addr_lc)
+      string
+      ~error_msg:
+        "Expected normal-tx block-level trace root.from = sender EOA %R, got \
+         %L (CRAC presence must not override the normal tx's root)") ;
+  Check.(
+    (normal_root_from <> tezosx_caller_h160_mr21566)
+      string
+      ~error_msg:
+        "Expected normal-tx root.from to differ from TEZOSX_CALLER_H160 %R \
+         (regression: CRAC fake-tx synthetic root must not leak into normal tx \
+         traces)") ;
+  Log.info
+    "Mixed block (1 normal + 2 CRACs): all %d block-level traces deep-equal \
+     per-tx traces; normal tx root unaffected"
+    tx_count ;
+  unit
+
+(** deterministic tezt fixture for the tomato block-8677
+ *  scenario.  The public-RPC repro reported [debug_traceBlockByNumber]
+ *  returning ["Trace not available"] for a block containing CRAC fake
+ *  txs alongside a normal EVM tx.
+ *
+ *  This fixture builds the closest-equivalent deterministic shape — a
+ *  block with several CRAC fake txs and a normal EVM tx — and asserts
+ *  that [debug_traceBlockByNumber] does NOT return ["Trace not
+ *  available"] (neither as an RPC error nor as a per-entry payload).
+ *  If this passes after the fix alone, the issue is a duplicate; if it
+ *  still fails after the foundation + callTracer fixes, a separate
+ *  EVM-node-side fix. *)
+let test_crac_trace_block_l2_1212_repro () =
+  register_crac_runner_test
+    ~title:"CRAC: debug_traceBlockByNumber not 'Trace not available'"
+    ~tags:["crac_tx"; "trace"; "crac_trace"; "crac_trace_block"; "l2_1212"]
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-BLK-1212" in
+  Log.debug ~prefix "Setup CRAC pipeline" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  (* Tomato block-8677 contained a CRAC pattern alongside a regular tx;
+     reproduce the same SHAPE deterministically: 1 normal EVM tx + 2
+     Tezos-originated CRACs in the same block. *)
+  Log.debug ~prefix "Send normal EVM transfer (no block)" ;
+  let* _normal_tx_hash =
+    send_evm_transfer_no_block ~address:sender.Eth_account.address ()
+  in
+  Log.debug ~prefix "Inject CRAC #1 (no block)" ;
+  let* () = inject_crac_no_block tez_runner in
+  Log.debug ~prefix "Inject CRAC #2 (no block)" ;
+  let* () = inject_crac_no_block tez_runner in
+  Log.debug ~prefix "Produce tomato block-8677-shape block" ;
+  let*@ _block_number = Rpc.produce_block sequencer in
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:2 evm_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  Log.debug ~prefix "debug_traceBlockByNumber on tomato block-8677-shape block" ;
+  let* trace_response =
+    Rpc.trace_block ~block:(Number (Int32.to_int block.number)) sequencer
+  in
+  let trace_results =
+    match trace_response with
+    | Ok results -> results
+    | Error err ->
+        let msg = err.Rpc.message in
+        let is_trace_not_available =
+          let needle = "Trace not available" in
+          let nlen = String.length needle in
+          let mlen = String.length msg in
+          let rec loop i =
+            if i + nlen > mlen then false
+            else if String.sub msg i nlen = needle then true
+            else loop (i + 1)
+          in
+          loop 0
+        in
+        if is_trace_not_available then
+          Test.fail
+            "tomato block-8677 reproduced: debug_traceBlockByNumber returned \
+             \"Trace not available\" on a CRAC-shape block (full RPC error: \
+             %s).  The foundation + callTracer fixes did NOT resolve the \
+             tomato block-8677 bug; a separate EVM-node-side fix is needed."
+            msg
+        else
+          Test.fail
+            "debug_traceBlockByNumber failed on tomato block-8677-shape block \
+             with an unexpected error: %s"
+            msg
+  in
+  (* Per-entry guard: even when the call succeeds, no entry payload may
+     carry "Trace not available" (the EVM node may surface that string
+     as a per-tx [error] field rather than as an RPC error). *)
+  List.iter
+    (fun t ->
+      let entry_str = JSON.encode t in
+      let needle = "Trace not available" in
+      let nlen = String.length needle in
+      let elen = String.length entry_str in
+      let contains =
+        let rec loop i =
+          if i + nlen > elen then false
+          else if String.sub entry_str i nlen = needle then true
+          else loop (i + 1)
+        in
+        loop 0
+      in
+      if contains then
+        Test.fail
+          "tomato block-8677 reproduced: a debug_traceBlockByNumber entry \
+           contains \"Trace not available\" payload (entry: %s)"
+          entry_str)
+    trace_results ;
+  Log.info
+    "tomato block-8677-shape block: debug_traceBlockByNumber returned %d \
+     entries, none carrying \"Trace not available\""
+    (List.length trace_results) ;
+  unit
+
 (** debug_traceTransaction on a normal EVM tx in a block that also
  *  contains a CRAC fake tx.  Ensures that CRAC presence does not break
  *  tracing of regular transactions in the same block.
@@ -17517,6 +17895,9 @@ let () =
   test_crac_http_call_tez_to_tez_collect_result () ;
   test_crac_debug_trace_transaction () ;
   test_crac_debug_trace_block () ;
+  test_crac_trace_block_consistency_pure_crac () ;
+  test_crac_trace_block_consistency_mixed () ;
+  test_crac_trace_block_l2_1212_repro () ;
   test_crac_debug_trace_normal_tx_in_crac_block () ;
   test_crac_trace_foundation_inspector_observes_evm () ;
   test_crac_trace_call_tracer_inner_call () ;
