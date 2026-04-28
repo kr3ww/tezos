@@ -904,7 +904,9 @@ let register_plugin node_ctxt =
 
 let start configuration ctxt =
   let open Lwt_syntax in
-  let Configuration_file.{rpc_addr; rpc_acl_policy; _} = configuration in
+  let Configuration_file.{rpc_addr; rpc_acl_policy; rpc_allow_rollup_dal; _} =
+    configuration
+  in
   let dir = register ctxt (register_plugin ctxt) in
   let dir =
     Tezos_rpc.Directory.register_describe_directory_service
@@ -922,7 +924,6 @@ let start configuration ctxt =
     | Some custom -> custom
     | None -> if is_public then dal_secure else RPC_server.Acl.allow_all
   in
-  let rpc_allow_rollup_dal = false in
   let acl = if rpc_allow_rollup_dal then with_rollup_dal_acl acl else acl in
   let server =
     RPC_server.init_server dir ~acl ~media_types:Media_type.all_media_types

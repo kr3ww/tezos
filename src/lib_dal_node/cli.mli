@@ -106,6 +106,10 @@ module Term : sig
   (** Disable amplification. Default value is false. *)
   val disable_amplification_switch : switch
 
+  (** Allow smart rollup nodes to use DAL RPCs when the DAL node RPC server is
+      bound publicly. *)
+  val rpc_allow_rollup_dal_switch : switch
+
   (** A list of IP addresses to ban at startup. *)
   val banned_addrs_arg : P2p_addr.t list arg
 
@@ -153,6 +157,7 @@ module Action : sig
     ?verbose:bool ->
     ?ignore_l1_config_peers:bool ->
     ?disable_amplification:bool ->
+    ?rpc_allow_rollup_dal:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?ignore_topics:Signature.public_key_hash list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
@@ -184,6 +189,7 @@ module Action : sig
     ?verbose:bool ->
     ?ignore_l1_config_peers:bool ->
     ?disable_amplification:bool ->
+    ?rpc_allow_rollup_dal:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
     unit ->
@@ -212,6 +218,7 @@ module Action : sig
     ?verbose:bool ->
     ?ignore_l1_config_peers:bool ->
     ?disable_amplification:bool ->
+    ?rpc_allow_rollup_dal:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
     unit ->
@@ -240,6 +247,7 @@ module Action : sig
     ?verbose:bool ->
     ?ignore_l1_config_peers:bool ->
     ?disable_amplification:bool ->
+    ?rpc_allow_rollup_dal:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
     unit ->
