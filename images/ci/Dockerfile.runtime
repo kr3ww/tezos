@@ -62,6 +62,8 @@ RUN apk update \
     libffi \
     sudo \
     sqlite-libs \
+    zstd-libs \
+    zstd-dev \
     # Used by teztale
     openssl-libs-static \
     sqlite-dev \

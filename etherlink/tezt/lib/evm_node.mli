@@ -518,6 +518,10 @@ val spawn_run : ?extra_arguments:string list -> t -> Process.t
     Default [timeout] is 30 seconds, after which SIGKILL is sent. *)
 val terminate : ?timeout:float -> t -> unit Lwt.t
 
+(** Send SIGKILL and wait for the process to exit. Useful to simulate a
+    crash. *)
+val kill : t -> unit Lwt.t
+
 val resolve_or_timeout :
   ?timeout:float -> t -> name:string -> 'a Lwt.t -> 'a Lwt.t
 

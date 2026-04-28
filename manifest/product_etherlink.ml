@@ -381,6 +381,7 @@ let evm_node_lib_dev =
         lwt_domain;
         octez_layer2_shell;
         evm_node_sqlite_receipt_bloom;
+        octez_sqlite_zstd_ext;
       ]
 
 let floodgate_lib =
@@ -401,6 +402,42 @@ let floodgate_lib =
         evm_node_config |> open_;
         octez_workers;
         octez_telemetry;
+      ]
+
+let _bench_sqlite_compression =
+  private_exe
+    "bench"
+    ~path:"etherlink/bin_node/lib_dev/bench_sqlite_compression"
+    ~opam:"octez-evm-node-libs"
+    ~bisect_ppx:No
+    ~with_macos_security_framework:true
+    ~deps:
+      [
+        bls12_381_archive;
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_sqlite;
+        octez_sqlite_zstd_ext;
+        evm_node_config;
+        evm_node_lib_dev_encoding;
+        evm_node_lib_dev;
+      ]
+
+let _wal_compression_test =
+  private_exe
+    "wal_test"
+    ~path:"etherlink/bin_node/lib_dev/wal_compression_test"
+    ~opam:"octez-evm-node-libs"
+    ~bisect_ppx:No
+    ~with_macos_security_framework:true
+    ~deps:
+      [
+        bls12_381_archive;
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_sqlite;
+        octez_sqlite_zstd_ext;
+        evm_node_config;
+        evm_node_lib_dev_encoding;
+        evm_node_lib_dev;
       ]
 
 let _octez_evm_node_tests =

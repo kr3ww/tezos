@@ -16021,6 +16021,277 @@ let test_fa_withdrawal_eip7702_eoa =
     ~error_msg:"After both withdrawals we expect %L ticket balance, got %R" ;
   unit
 
+let patch_config_sqlite_compression value =
+  JSON.update
+    "experimental_features"
+    (JSON.put
+       ("sqlite_compression", JSON.annotate ~origin:"sqlite_compression" value))
+
+let compression_check_rpcs sequencer ~tx_hash =
+  let*@! receipt = Rpc.get_transaction_receipt ~tx_hash sequencer in
+  Check.((receipt.transactionHash = tx_hash) string)
+    ~error_msg:"eth_getTransactionReceipt hash mismatch: %L vs %R" ;
+  let*@ block_obj =
+    Rpc.get_block_by_number
+      ~block:(Int32.to_string receipt.blockNumber)
+      ~full_tx_objects:true
+      sequencer
+  in
+  Check.((block_obj.number = receipt.blockNumber) int32)
+    ~error_msg:"eth_getBlockByNumber: expected %R, got %L" ;
+  let* block_receipts =
+    Evm_node.(
+      jsonrpc
+        sequencer
+        {
+          method_ = "eth_getBlockReceipts";
+          parameters = `A [`String (Format.sprintf "%#lx" block_obj.number)];
+        })
+  in
+  Check.is_true
+    ~__LOC__
+    (JSON.(block_receipts |-> "result" |> as_list) <> [])
+    ~error_msg:"eth_getBlockReceipts should return non-empty receipts" ;
+  unit
+
+let send_compression_test_tx sequencer =
+  send_transaction_to_sequencer
+    (Eth_cli.transaction_send
+       ~source_private_key:Eth_account.bootstrap_accounts.(0).private_key
+       ~to_public_key:"0xB7A97043983f24991398E5a82f63F4C58a417185"
+       ~value:(Wei.of_eth_int 10)
+       ~endpoint:(Evm_node.endpoint sequencer))
+    sequencer
+
+(* Read the first [n] bytes of [column] for the row at [rowid] in
+   [table], returned as an upper-case hex string (no [0x] prefix). Used
+   to peek at storage-class-and-compression metadata of EVM-store rows
+   without going through the node's RPCs. *)
+let read_first_bytes_hex ~data_dir ~table ~column ~rowid ~n =
+  let db = Filename.concat data_dir "store.sqlite" in
+  let sql =
+    Format.sprintf
+      "SELECT hex(substr(%s, 1, %d)) FROM %s WHERE rowid = %d"
+      column
+      n
+      table
+      rowid
+  in
+  let* output = Process.run_and_read_stdout "sqlite3" [db; sql] in
+  Lwt.return (String.trim output)
+
+let test_sqlite_compression_migration () =
+  Test.register
+    ~__FILE__
+    ~title:"SQLite compression migration end-to-end"
+    ~tags:["evm"; "sequencer"; "sqlite_compression"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
+      [
+        Constant.octez_evm_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+  @@ fun () ->
+  Log.info "Starting sequencer without compression" ;
+  let* sequencer = init_sequencer_sandbox () in
+  let*@ _ = produce_block sequencer in
+  Log.info "Sending transaction on uncompressed database" ;
+  let* tx_hash_before = send_compression_test_tx sequencer in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_before in
+
+  Log.info "Stop, enable compression, restart and wait for migration" ;
+  let* () = Evm_node.terminate sequencer in
+  let* () =
+    Evm_node.Config_file.update
+      sequencer
+      (patch_config_sqlite_compression (`Bool true))
+  in
+  let migration_done =
+    Evm_node.wait_for_event
+      sequencer
+      ~event:"sqlite_compression_migration_done.v0"
+    @@ Fun.const (Some ())
+  in
+  let* () = Evm_node.run sequencer in
+  let* () = migration_done in
+
+  Log.info "Pre-migration data still readable after the wrap" ;
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_before in
+  Log.info "New transaction is written through zstd_compress" ;
+  let* tx_hash_after = send_compression_test_tx sequencer in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_after in
+
+  Log.info "Restart again — fully-migrated DB should skip the migration" ;
+  let* () = Evm_node.terminate sequencer in
+  let migration_started = ref false in
+  let migration_resumed = ref false in
+  Evm_node.on_event sequencer (fun {name; _} ->
+      if name = "sqlite_compression_migration_start.v0" then
+        migration_started := true
+      else if name = "sqlite_compression_migration_resume.v0" then
+        migration_resumed := true) ;
+  let* () = Evm_node.run sequencer in
+  (* The migration runs synchronously before [is_ready], so observing
+     [is_ready] is enough to know whether [migration_start] / [resume]
+     would have fired. A small grace period keeps the assertion robust
+     against event-pipe latency. *)
+  let* () = Lwt_unix.sleep 1. in
+  Check.is_false
+    ~__LOC__
+    !migration_started
+    ~error_msg:"migration_start should not fire on a fully-migrated DB" ;
+  Check.is_false
+    ~__LOC__
+    !migration_resumed
+    ~error_msg:"migration_resume should not fire on a fully-migrated DB" ;
+
+  Log.info "Both pre- and post-migration rows survive a clean restart" ;
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_before in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_after in
+  unit
+
+let test_sqlite_compression_migration_resume () =
+  Test.register
+    ~__FILE__
+    ~title:"SQLite compression migration resumes after crash"
+    ~tags:["evm"; "sequencer"; "sqlite_compression"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
+      [
+        Constant.octez_evm_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+  @@ fun () ->
+  Log.info "Pre-populate uncompressed DB with several blocks/txs" ;
+  let* sequencer = init_sequencer_sandbox () in
+  let* first_tx_hash = send_compression_test_tx sequencer in
+  let* () =
+    Lwt_list.iter_s
+      (fun _ ->
+        let* _ = send_compression_test_tx sequencer in
+        unit)
+      (List.init 5 Fun.id)
+  in
+  let* () = Evm_node.terminate sequencer in
+
+  Log.info "Enable compression with batch_size=1 to maximise progress events" ;
+  let* () =
+    Evm_node.Config_file.update
+      sequencer
+      (patch_config_sqlite_compression (`O [("batch_size", `Float 1.)]))
+  in
+
+  Log.info "Start, kill after the first table is fully migrated" ;
+  let kill_p, kill_r = Lwt.task () in
+  Evm_node.on_event sequencer (fun {name; _} ->
+      if
+        name = "sqlite_compression_migration_table_done.v0"
+        && Lwt.state kill_p = Lwt.Sleep
+      then Lwt.wakeup_later kill_r ()) ;
+  let* () = Evm_node.run ~wait:false sequencer in
+  let* () = kill_p in
+  let* () = Evm_node.kill sequencer in
+
+  Log.info "Restart: expect migration_resume followed by migration_done" ;
+  let resumed =
+    Evm_node.wait_for_event
+      sequencer
+      ~event:"sqlite_compression_migration_resume.v0"
+    @@ Fun.const (Some ())
+  in
+  let done_ =
+    Evm_node.wait_for_event
+      sequencer
+      ~event:"sqlite_compression_migration_done.v0"
+    @@ Fun.const (Some ())
+  in
+  let* () = Evm_node.run sequencer in
+  let* () = resumed in
+  let* () = done_ in
+
+  Log.info "Verify a pre-crash transaction is still readable" ;
+  let* () = compression_check_rpcs sequencer ~tx_hash:first_tx_hash in
+  unit
+
+let test_sqlite_compression_disable_on_partial_db () =
+  Test.register
+    ~__FILE__
+    ~title:"SQLite compression disabled on a partially-compressed DB"
+    ~tags:["evm"; "sequencer"; "sqlite_compression"]
+    ~uses_admin_client:false
+    ~uses_client:false
+    ~uses_node:false
+    ~uses:
+      [
+        Constant.octez_evm_node;
+        Constant.WASM.evm_kernel;
+        Constant.smart_rollup_installer;
+      ]
+  @@ fun () ->
+  Log.info "Start with compression enabled" ;
+  let* sequencer =
+    init_sequencer_sandbox
+      ~patch_config:(patch_config_sqlite_compression (`Bool true))
+      ()
+  in
+  (* The startup migration runs before [is_ready], so by the time
+     [init_sequencer_sandbox] returns there is nothing more to wait for. *)
+  let* tx_hash_compressed = send_compression_test_tx sequencer in
+
+  Log.info "Stop, disable compression, restart" ;
+  let* () = Evm_node.terminate sequencer in
+  let* () =
+    Evm_node.Config_file.update
+      sequencer
+      (patch_config_sqlite_compression (`Bool false))
+  in
+  let* () = Evm_node.run sequencer in
+  (* Produce one empty block first: this settles the post-restart chain
+     state and lets the tx pool catch up before we submit a transaction
+     through eth-cli (which would otherwise race the produceBlock call). *)
+  let*@ _ = produce_block sequencer in
+  let* tx_hash_uncompressed = send_compression_test_tx sequencer in
+
+  Log.info "Inspect on-disk receipt_fields for both rows" ;
+  let* () = Evm_node.terminate sequencer in
+  let data_dir = Evm_node.data_dir sequencer in
+  let zstd_magic = "28B52FFD" in
+  let* prefix_compressed =
+    read_first_bytes_hex
+      ~data_dir
+      ~table:"transactions"
+      ~column:"receipt_fields"
+      ~rowid:1
+      ~n:4
+  in
+  Check.((prefix_compressed = zstd_magic) string)
+    ~error_msg:
+      "row 1 (compressed write) should start with the zstd magic %R, got %L" ;
+  let* prefix_uncompressed =
+    read_first_bytes_hex
+      ~data_dir
+      ~table:"transactions"
+      ~column:"receipt_fields"
+      ~rowid:2
+      ~n:4
+  in
+  Check.((prefix_uncompressed <> zstd_magic) string)
+    ~error_msg:
+      "row 2 (compression disabled) should not start with the zstd magic, got \
+       %L" ;
+
+  Log.info "Restart still disabled — both rows must read fine" ;
+  let* () = Evm_node.run sequencer in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_compressed in
+  let* () = compression_check_rpcs sequencer ~tx_hash:tx_hash_uncompressed in
+  unit
+
 let protocols = Protocol.all
 
 let () =
@@ -16220,4 +16491,7 @@ let () =
   test_locked_tx_queue_timestamp () ;
   test_next_block_info_ic_reset () ;
   test_eip7702_stale_auth_is_skipped [Alpha] ;
-  test_tezosx_single_tx_execution_input ()
+  test_tezosx_single_tx_execution_input () ;
+  test_sqlite_compression_migration () ;
+  test_sqlite_compression_migration_resume () ;
+  test_sqlite_compression_disable_on_partial_db ()

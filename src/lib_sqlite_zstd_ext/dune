@@ -1,0 +1,14 @@
+; This file was automatically generated, do not edit.
+; Edit file manifest/main.ml instead.
+
+(library
+ (name sqlite_zstd_ext)
+ (public_name octez-l2-libs.sqlite_zstd_ext)
+ (instrumentation (backend bisect_ppx))
+ (libraries
+  sqlite3)
+ (foreign_stubs
+  (language c)
+  (flags (-Wall -Wextra :standard))
+  (names zstd_ext zstd_ext_stub))
+ (c_library_flags (-lzstd)))

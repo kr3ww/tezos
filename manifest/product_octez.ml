@@ -5655,6 +5655,36 @@ let octez_sqlite =
     ~linkall:true
     ~conflicts:[Conflicts.checkseum]
 
+let octez_sqlite_zstd_ext =
+  octez_l2_lib
+    "sqlite_zstd_ext"
+    ~path:"src/lib_sqlite_zstd_ext"
+    ~synopsis:
+      "SQLite static extension exposing zstd_compress / zstd_decompress scalar \
+       functions"
+    ~deps:[sqlite3]
+    ~c_library_flags:["-lzstd"]
+    ~foreign_stubs:
+      {
+        language = C;
+        flags = [S "-Wall"; S "-Wextra"; S ":standard"];
+        include_dirs = [];
+        names = ["zstd_ext"; "zstd_ext_stub"];
+      }
+
+let _octez_sqlite_zstd_ext_tests =
+  tezt
+    ~path:"src/lib_sqlite_zstd_ext/test"
+    ~opam:"octez-l2-libs"
+    ~with_macos_security_framework:true
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        tezt_lib |> open_ |> open_ ~m:"Base";
+        octez_sqlite_zstd_ext;
+      ]
+    ["test_sqlite_zstd_ext"]
+
 let _gen_migrations =
   public_exe
     "gen-migrations"
