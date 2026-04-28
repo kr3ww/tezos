@@ -2857,7 +2857,8 @@ let test_rpc_acl _protocol _parameters _cryptobox node _client _key =
     return dal_node
   in
   (* Public bind uses dal_secure ACL: GET /profiles is allowed, but
-     PATCH /profiles and POST /slots are blocked with 403. *)
+     PATCH /profiles and POST /slots are blocked. Resto returns 401 for
+     ACL-denied requests (see [resto/src/server.ml]). *)
   Log.info "Testing ACL for public bind (0.0.0.0)" ;
   let* dal_public = setup_node ~rpc_host:"0.0.0.0" in
   let ep_public = local_endpoint dal_public in
@@ -2866,7 +2867,7 @@ let test_rpc_acl _protocol _parameters _cryptobox node _client _key =
   let* resp =
     Dal.RPC.Remote.call_raw ep_public @@ Dal_RPC.patch_profiles [profile]
   in
-  RPC_core.check_string_response ~code:403 resp ;
+  RPC_core.check_string_response ~code:401 resp ;
   let* () = Dal_node.terminate dal_public in
   (* Loopback bind uses allow_all ACL: all endpoints are reachable. *)
   Log.info "Testing ACL for loopback bind (127.0.0.1)" ;
