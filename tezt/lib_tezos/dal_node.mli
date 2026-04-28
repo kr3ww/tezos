@@ -65,6 +65,7 @@ val create :
   ?metrics_addr:string ->
   ?disable_shard_validation:bool ->
   ?disable_amplification:bool ->
+  ?rpc_allow_rollup_dal:bool ->
   ?ignore_pkhs:string list ->
   ?publish_slots_regularly:publish_slots_regularly ->
   node:Node.t ->
@@ -85,6 +86,7 @@ val create_from_endpoint :
   ?metrics_addr:string ->
   ?disable_shard_validation:bool ->
   ?disable_amplification:bool ->
+  ?rpc_allow_rollup_dal:bool ->
   ?ignore_pkhs:string list ->
   ?publish_slots_regularly:publish_slots_regularly ->
   l1_node_endpoint:Endpoint.t ->
@@ -196,6 +198,7 @@ val spawn_config_init :
   ?history_mode:history_mode ->
   ?slots_backup_uris:string list ->
   ?trust_slots_backup_uris:bool ->
+  ?rpc_allow_rollup_dal:bool ->
   ?batching_time_interval:string ->
   t ->
   Process.t
@@ -214,6 +217,7 @@ val init_config :
   ?history_mode:history_mode ->
   ?slots_backup_uris:string list ->
   ?trust_slots_backup_uris:bool ->
+  ?rpc_allow_rollup_dal:bool ->
   ?batching_time_interval:string ->
   t ->
   unit Lwt.t
@@ -228,6 +232,7 @@ val spawn_config_reset :
   ?history_mode:history_mode ->
   ?slots_backup_uris:string list ->
   ?trust_slots_backup_uris:bool ->
+  ?rpc_allow_rollup_dal:bool ->
   ?batching_time_interval:string ->
   t ->
   Process.t
@@ -246,6 +251,7 @@ val reset_config :
   ?history_mode:history_mode ->
   ?slots_backup_uris:string list ->
   ?trust_slots_backup_uris:bool ->
+  ?rpc_allow_rollup_dal:bool ->
   ?batching_time_interval:string ->
   t ->
   unit Lwt.t
@@ -260,6 +266,7 @@ val spawn_config_update :
   ?history_mode:history_mode ->
   ?slots_backup_uris:string list ->
   ?trust_slots_backup_uris:bool ->
+  ?rpc_allow_rollup_dal:bool ->
   ?batching_time_interval:string ->
   t ->
   Process.t
@@ -274,6 +281,7 @@ val update_config :
   ?history_mode:history_mode ->
   ?slots_backup_uris:string list ->
   ?trust_slots_backup_uris:bool ->
+  ?rpc_allow_rollup_dal:bool ->
   ?batching_time_interval:string ->
   t ->
   unit Lwt.t

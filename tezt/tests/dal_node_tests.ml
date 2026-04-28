@@ -3246,18 +3246,55 @@ let test_no_redundant_dal_attestations protocol parameters _cryptobox node
   let* () = check_level (first_level + 1) in
   unit
 
-let test_rpc_acl protocol _parameters _cryptobox node client _key =
+let test_rpc_acl protocol parameters _cryptobox node client _key =
   let profile = Dal_RPC.Attester Constant.bootstrap1.public_key_hash in
+  let slot_size = parameters.Dal.Parameters.cryptobox.slot_size in
+  let slot = Helpers.make_slot ~slot_size (generate_dummy_slot slot_size) in
+  let proto_hash = Protocol.hash protocol in
+
   let endpoint ~host dal_node =
     Endpoint.make ~scheme:"http" ~host ~port:(Dal_node.rpc_port dal_node) ()
+  in
+  let post_slot endpoint =
+    Dal.RPC.Remote.call_raw endpoint @@ Dal_RPC.post_slot ~slot_index:0 slot
+  in
+  let get_plugin_commitments_history_hash endpoint =
+    Dal.RPC.Remote.call_raw endpoint
+    @@ Dal_RPC.get_plugin_commitments_history_hash
+         ~proto_hash
+         ~hash:"not-a-skip-list-cell-hash"
+         ()
+  in
+  let patch_p2p_peer endpoint =
+    Dal.RPC.Remote.call_raw endpoint
+    @@ Dal_RPC.patch_p2p_peers_by_id ~peer_id:"not-a-peer-id" ~acl:"ban" ()
+  in
+  let check_not_acl_denied ~__LOC__ response =
+    if response.RPC_core.code = 403 then
+      Test.fail
+        ~__LOC__
+        "Expected RPC not to be ACL-denied, got 403 with body: %s"
+        response.body
   in
   (* In sandbox, the dal_node only resolves its protocol plugin upon arrival
      of a new block, so we bake concurrently with [dal_plugin_resolved.v0]
      (cf. [test_dal_node_startup]). [rpc_addr_is_public.v0] is set up
      beforehand so we can later assert whether it fired. *)
-  let setup_node ~rpc_host =
-    let dal_node = Dal_node.create ~rpc_host ~node () in
-    let* () = Dal_node.init_config dal_node in
+  let setup_node ?(operator_profiles = []) ?(rpc_allow_rollup_dal_cli = false)
+      ?(rpc_allow_rollup_dal_config = false) ~rpc_host () =
+    let dal_node =
+      Dal_node.create
+        ~rpc_host
+        ~rpc_allow_rollup_dal:rpc_allow_rollup_dal_cli
+        ~node
+        ()
+    in
+    let* () =
+      Dal_node.init_config
+        ~operator_profiles
+        ~rpc_allow_rollup_dal:rpc_allow_rollup_dal_config
+        dal_node
+    in
     let public_event_promise =
       Dal_node.wait_for dal_node "dal_rpc_addr_is_public.v0" (fun _ -> Some ())
     in
@@ -3279,11 +3316,11 @@ let test_rpc_acl protocol _parameters _cryptobox node client _key =
   in
   (* Public bind uses dal_secure ACL: GET /profiles and other allowlisted read
      endpoints reach the handler, while mutations (PATCH /profiles, POST
-     /slots) are blocked. Resto returns 401 for ACL-denied requests (see
-     [resto/src/server.ml]). The Warning event [rpc_addr_is_public] also
-     fires so operators are notified. *)
+     /slots and P2P management) are blocked. Resto returns 401 for ACL-denied
+     requests (see [resto/src/server.ml]). The Warning event
+     [rpc_addr_is_public] also fires so operators are notified. *)
   Log.info "Testing ACL for public bind (0.0.0.0)" ;
-  let* dal_public, public_event_promise = setup_node ~rpc_host:"0.0.0.0" in
+  let* dal_public, public_event_promise = setup_node ~rpc_host:"0.0.0.0" () in
   let* () =
     Lwt.pick
       [
@@ -3323,7 +3360,64 @@ let test_rpc_acl protocol _parameters _cryptobox node client _key =
          ["plugin"; Protocol.hash protocol; "commitments_history"; "hash"; "0"]
   in
   assert_not_unauthorized ~__LOC__ resp ;
+  let* resp = post_slot ep_public in
+  RPC_core.check_string_response ~code:403 resp ;
+  let* resp = patch_p2p_peer ep_public in
+  RPC_core.check_string_response ~code:403 resp ;
+  let* resp = get_plugin_commitments_history_hash ep_public in
+  RPC_core.check_string_response ~code:403 resp ;
+
   let* () = Dal_node.terminate dal_public in
+
+  (* The rollup-DAL ACL extension allows the RPCs needed by smart rollup
+     nodes, including POST /slots, but it still keeps unrelated mutations such
+     as PATCH /profiles and P2P management blocked. *)
+  let local_endpoint dal_node =
+    Endpoint.make
+      ~scheme:"http"
+      ~host:Constant.default_host
+      ~port:(Dal_node.rpc_port dal_node)
+      ()
+  in
+
+  Log.info "Testing ACL for public bind with --rpc-allow-rollup-dal" ;
+  let* dal_public_rollup_cli =
+    setup_node
+      ~operator_profiles:[0]
+      ~rpc_allow_rollup_dal_cli:true
+      ~rpc_host:"0.0.0.0"
+      ()
+  in
+  let ep_public_rollup_cli = local_endpoint dal_public_rollup_cli in
+  let* resp = post_slot ep_public_rollup_cli in
+  RPC_core.check_string_response ~code:200 resp ;
+  let* resp = get_plugin_commitments_history_hash ep_public_rollup_cli in
+  check_not_acl_denied ~__LOC__ resp ;
+  let* resp =
+    Dal.RPC.Remote.call_raw ep_public_rollup_cli
+    @@ Dal_RPC.patch_profiles [profile]
+  in
+  RPC_core.check_string_response ~code:403 resp ;
+  let* resp = patch_p2p_peer ep_public_rollup_cli in
+  RPC_core.check_string_response ~code:403 resp ;
+  let* () = Dal_node.terminate dal_public_rollup_cli in
+  Log.info "Testing ACL for public bind with rpc-allow-rollup-dal in config" ;
+  let* dal_public_rollup_config =
+    setup_node
+      ~operator_profiles:[0]
+      ~rpc_allow_rollup_dal_config:true
+      ~rpc_host:"0.0.0.0"
+      ()
+  in
+  let ep_public_rollup_config = local_endpoint dal_public_rollup_config in
+  let* resp = post_slot ep_public_rollup_config in
+  RPC_core.check_string_response ~code:200 resp ;
+  let* resp = get_plugin_commitments_history_hash ep_public_rollup_config in
+  check_not_acl_denied ~__LOC__ resp ;
+  let* resp = patch_p2p_peer ep_public_rollup_config in
+  RPC_core.check_string_response ~code:403 resp ;
+  let* () = Dal_node.terminate dal_public_rollup_config in
+
   (* Loopback bind uses allow_all ACL: all endpoints are reachable, and
      [rpc_addr_is_public] must not fire. Exercised on two addresses to
      confirm the entire 127.0.0.0/8 block is treated as loopback
@@ -3331,7 +3425,7 @@ let test_rpc_acl protocol _parameters _cryptobox node client _key =
      mapped to V6, not just 127.0.0.1). *)
   let test_loopback host =
     Log.info "Testing ACL for loopback bind (%s)" host ;
-    let* dal_local, local_event_promise = setup_node ~rpc_host:host in
+    let* dal_local, local_event_promise = setup_node ~rpc_host:host () in
     let ep_local = endpoint ~host dal_local in
     let* resp = Dal.RPC.Remote.call_raw ep_local @@ Dal_RPC.get_profiles () in
     RPC_core.check_string_response ~code:200 resp ;

@@ -41,6 +41,7 @@ module Parameters = struct
     l1_node_endpoint : Endpoint.t;
     disable_shard_validation : bool;
     disable_amplification : bool;
+    rpc_allow_rollup_dal : bool;
     publish_slots_regularly : publish_slots_regularly option;
     ignore_pkhs : string list option;
     mutable pending_ready : unit option Lwt.u list;
@@ -133,11 +134,14 @@ let mk_backup_uris_args sources =
 let mk_trust_slots_backup_uris flag =
   if flag then ["--trust-slots-backup-uris"] else []
 
+let mk_rpc_allow_rollup_dal flag =
+  if flag then ["--rpc-allow-rollup-dal"] else []
+
 let spawn_config_init_or_reset ~subcommand ?(expected_pow = 0.) ?(peers = [])
     ?(attester_profiles = []) ?(operator_profiles = [])
     ?(observer_profiles = []) ?(bootstrap_profile = false) ?history_mode
     ?(slots_backup_uris = []) ?(trust_slots_backup_uris = false)
-    ?batching_time_interval dal_node =
+    ?(rpc_allow_rollup_dal = false) ?batching_time_interval dal_node =
   spawn_command dal_node
   @@ (if use_baker_to_start_dal_node then ["dal"; "config"] else ["config"])
   @ [
@@ -178,6 +182,7 @@ let spawn_config_init_or_reset ~subcommand ?(expected_pow = 0.) ?(peers = [])
       batching_time_interval
   @ mk_backup_uris_args slots_backup_uris
   @ mk_trust_slots_backup_uris trust_slots_backup_uris
+  @ mk_rpc_allow_rollup_dal rpc_allow_rollup_dal
   @
   match history_mode with
   | None -> []
@@ -194,7 +199,7 @@ let spawn_config_update ?(expected_pow = 0.) ?(peers = [])
     ?(attester_profiles = []) ?(operator_profiles = [])
     ?(observer_profiles = []) ?(bootstrap_profile = false) ?history_mode
     ?(slots_backup_uris = []) ?(trust_slots_backup_uris = false)
-    ?batching_time_interval dal_node =
+    ?(rpc_allow_rollup_dal = false) ?batching_time_interval dal_node =
   spawn_command dal_node
   @@ (if use_baker_to_start_dal_node then ["dal"; "config"; "update"]
       else ["config"; "update"])
@@ -226,6 +231,7 @@ let spawn_config_update ?(expected_pow = 0.) ?(peers = [])
       batching_time_interval
   @ mk_backup_uris_args slots_backup_uris
   @ mk_trust_slots_backup_uris trust_slots_backup_uris
+  @ mk_rpc_allow_rollup_dal rpc_allow_rollup_dal
   @
   match history_mode with
   | None -> []
@@ -246,7 +252,8 @@ end
 
 let init_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
     ?observer_profiles ?bootstrap_profile ?history_mode ?slots_backup_uris
-    ?trust_slots_backup_uris ?batching_time_interval dal_node =
+    ?trust_slots_backup_uris ?rpc_allow_rollup_dal ?batching_time_interval
+    dal_node =
   let process =
     spawn_config_init
       ?expected_pow
@@ -258,6 +265,7 @@ let init_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
       ?history_mode
       ?slots_backup_uris
       ?trust_slots_backup_uris
+      ?rpc_allow_rollup_dal
       ?batching_time_interval
       dal_node
   in
@@ -265,7 +273,8 @@ let init_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
 
 let reset_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
     ?observer_profiles ?bootstrap_profile ?history_mode ?slots_backup_uris
-    ?trust_slots_backup_uris ?batching_time_interval dal_node =
+    ?trust_slots_backup_uris ?rpc_allow_rollup_dal ?batching_time_interval
+    dal_node =
   let process =
     spawn_config_reset
       ?expected_pow
@@ -277,6 +286,7 @@ let reset_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
       ?history_mode
       ?slots_backup_uris
       ?trust_slots_backup_uris
+      ?rpc_allow_rollup_dal
       ?batching_time_interval
       dal_node
   in
@@ -284,7 +294,8 @@ let reset_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
 
 let update_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
     ?observer_profiles ?bootstrap_profile ?history_mode ?slots_backup_uris
-    ?trust_slots_backup_uris ?batching_time_interval dal_node =
+    ?trust_slots_backup_uris ?rpc_allow_rollup_dal ?batching_time_interval
+    dal_node =
   let process =
     spawn_config_update
       ?expected_pow
@@ -296,6 +307,7 @@ let update_config ?expected_pow ?peers ?attester_profiles ?operator_profiles
       ?history_mode
       ?slots_backup_uris
       ?trust_slots_backup_uris
+      ?rpc_allow_rollup_dal
       ?batching_time_interval
       dal_node
   in
@@ -376,8 +388,8 @@ let handle_event dal_node {name; value = _; timestamp = _} =
 let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?(rpc_host = Constant.default_host) ?rpc_port ?listen_addr ?public_addr
     ?metrics_addr ?(disable_shard_validation = false)
-    ?(disable_amplification = false) ?ignore_pkhs ?publish_slots_regularly
-    ~l1_node_endpoint () =
+    ?(disable_amplification = false) ?(rpc_allow_rollup_dal = false)
+    ?ignore_pkhs ?publish_slots_regularly ~l1_node_endpoint () =
   let name = match name with None -> fresh_name () | Some name -> name in
   let data_dir =
     match data_dir with None -> Temp.dir name | Some dir -> dir
@@ -420,6 +432,7 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
         pending_ready = [];
         disable_shard_validation;
         disable_amplification;
+        rpc_allow_rollup_dal;
         ignore_pkhs;
         l1_node_endpoint;
         runner;
@@ -432,8 +445,8 @@ let create_from_endpoint ?runner ?path ?name ?color ?data_dir ?event_pipe
 (* TODO: have rpc_addr here, like for others. *)
 let create ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?(rpc_host = Constant.default_host) ?rpc_port ?listen_addr ?public_addr
-    ?metrics_addr ?disable_shard_validation ?disable_amplification ?ignore_pkhs
-    ?publish_slots_regularly ~node () =
+    ?metrics_addr ?disable_shard_validation ?disable_amplification
+    ?rpc_allow_rollup_dal ?ignore_pkhs ?publish_slots_regularly ~node () =
   let l1_node_endpoint =
     Node.as_rpc_endpoint ~local:(Node.runner node = runner) node
   in
@@ -451,6 +464,7 @@ let create ?runner ?path ?name ?color ?data_dir ?event_pipe
     ?metrics_addr
     ?disable_shard_validation
     ?disable_amplification
+    ?rpc_allow_rollup_dal
     ?ignore_pkhs
     ?publish_slots_regularly
     ~l1_node_endpoint
@@ -481,6 +495,7 @@ let make_arguments node =
   @ (if node.persistent_state.disable_amplification then
        ["--disable-amplification"]
      else [])
+  @ mk_rpc_allow_rollup_dal node.persistent_state.rpc_allow_rollup_dal
   @ Option.fold
       ~none:[]
       ~some:(fun pkhs -> "--ignore-topics" :: [String.concat "," pkhs])
