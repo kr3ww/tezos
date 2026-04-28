@@ -903,7 +903,7 @@ let octez_libcrux_ml_dsa =
           ];
         ]
 
-let _octez_rust_lean_multisig =
+let octez_rust_lean_multisig =
   public_lib
     "octez-rust-lean-multisig"
     ~internal_name:"octez_rust_lean_multisig"
@@ -5615,6 +5615,20 @@ let _octez_libcrux_ml_dsa_tests =
         octez_stdlib_unix |> open_;
         alcotezt;
         octez_ml_dsa;
+      ]
+
+let _octez_rust_lean_multisig_tests =
+  tezt
+    ["test_main"; "test_bindings"]
+    ~path:"src/rust_lean_multisig/test"
+    ~opam:"octez-rust-lean-multisig-test"
+    ~synopsis:"Tests for the leanMultisig FFI bindings"
+    ~deps:
+      [
+        octez_base |> open_ ~m:"TzPervasives";
+        octez_stdlib_unix |> open_;
+        alcotezt;
+        octez_rust_lean_multisig;
       ]
 
 let octez_layer2_store =
