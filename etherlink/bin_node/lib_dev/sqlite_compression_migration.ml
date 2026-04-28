@@ -74,17 +74,35 @@ module Q = struct
     (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table
     @@ {|SELECT COUNT(*) FROM compression_migration WHERE done_ = 1 OR cursor > 0|}
 
-  (* [MAX(rowid)] is O(log N) on SQLite's rowid B-tree (no full scan),
-     which gives us a cheap denominator for a progress percentage even on
-     tables with tens of millions of rows. [COALESCE] handles empty
-     tables by reporting a max of 0. *)
+  (* [MIN(rowid)] / [MAX(rowid)] are both O(log N) on SQLite's rowid
+     B-tree (no full scan), so we can cheaply bracket the live rowid
+     range even on tables with tens of millions of rows. We need both
+     because rolling/snapshot stores prune old rows but keep their
+     rowids reserved — without [MIN(rowid)], the cursor enters the
+     loop already at ~99% of [MAX(rowid)] and the displayed
+     percentage is useless. [COALESCE] handles empty tables by
+     reporting 0 for both bounds. *)
+  let min_rowid_blueprints =
+    (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table:"blueprints"
+    @@ {|SELECT COALESCE(MIN(rowid), 0) FROM blueprints|}
+
   let max_rowid_blueprints =
     (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table:"blueprints"
     @@ {|SELECT COALESCE(MAX(rowid), 0) FROM blueprints|}
 
+  let min_rowid_blocks =
+    (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table:"blocks"
+    @@ {|SELECT COALESCE(MIN(rowid), 0) FROM blocks|}
+
   let max_rowid_blocks =
     (Caqti_type.unit ->! Caqti_type.int) ~name:__FUNCTION__ ~table:"blocks"
     @@ {|SELECT COALESCE(MAX(rowid), 0) FROM blocks|}
+
+  let min_rowid_transactions =
+    (Caqti_type.unit ->! Caqti_type.int)
+      ~name:__FUNCTION__
+      ~table:"transactions"
+    @@ {|SELECT COALESCE(MIN(rowid), 0) FROM transactions|}
 
   let max_rowid_transactions =
     (Caqti_type.unit ->! Caqti_type.int)
@@ -207,6 +225,14 @@ let run_batch_for_table db_conn ~table ~cursor ~batch_size =
       Db.collect_list db_conn Q.update_transactions (cursor, batch_size)
   | other -> failwith "unknown migration table %s" other
 
+let min_rowid_query_for = function
+  | "blueprints" -> Q.min_rowid_blueprints
+  | "blocks" -> Q.min_rowid_blocks
+  | "transactions" -> Q.min_rowid_transactions
+  | other ->
+      invalid_arg
+        (Printf.sprintf "sqlite_compression_migration: unknown table %s" other)
+
 let max_rowid_query_for = function
   | "blueprints" -> Q.max_rowid_blueprints
   | "blocks" -> Q.max_rowid_blocks
@@ -219,23 +245,34 @@ let max_rowid_of_batch = function
   | [] -> None
   | hd :: tl -> Some (List.fold_left max hd tl)
 
-let percent_of ~cursor ~denom =
+(* Reports cursor advancement within the live rowid range
+   [[min_rowid, max_rowid]]. Anchoring on [min_rowid] (rather than 0)
+   matters on rolling/snapshot stores: pruned rows leave large gaps
+   below the live range, so [cursor / max_rowid] would jump to ~99%
+   on the very first batch. The clamp to [[0, 100]] is defensive — a
+   resumed migration can have [cursor < min_rowid] briefly if the
+   table was further pruned between runs, and writes during the loop
+   could in principle push [cursor] past [max_rowid]. *)
+let percent_of ~cursor ~min_rowid ~max_rowid =
+  let denom = max_rowid - min_rowid in
   if denom <= 0 then 100.
   else
-    let p = float_of_int cursor *. 100. /. float_of_int denom in
-    (* Cursor values can in principle exceed [denom] when the table grew
-       between the [MAX(rowid)] snapshot and the batch (migration is
-       startup-only, so this is mostly defensive). Cap the reported
-       percentage at 100 to avoid confusing log output. *)
+    let p = float_of_int (cursor - min_rowid) *. 100. /. float_of_int denom in
     Float.min 100. (Float.max 0. p)
 
 let compress_table_loop store ~table ~batch_size ~initial_cursor =
   let open Lwt_result_syntax in
   let started_at = Time.System.now () in
   Sqlite.use store @@ fun conn ->
-  (* Snapshot the rowid upper bound once before the loop starts. The
+  (* Snapshot the live rowid range once before the loop starts. The
      migration is a one-shot startup step so no concurrent writer can
-     extend the table during the loop. *)
+     extend the table during the loop. Both bounds are needed for an
+     accurate progress percentage on rolling stores where pruned rows
+     leave gaps below the live range. *)
+  let* min_rowid =
+    with_connection conn @@ fun db_conn ->
+    Db.find db_conn (min_rowid_query_for table) ()
+  in
   let* max_rowid =
     with_connection conn @@ fun db_conn ->
     Db.find db_conn (max_rowid_query_for table) ()
@@ -263,7 +300,7 @@ let compress_table_loop store ~table ~batch_size ~initial_cursor =
         return_unit
     | `More (new_cursor, batch_rows) ->
         let rows_done = rows_done + batch_rows in
-        let percent = percent_of ~cursor:new_cursor ~denom:max_rowid in
+        let percent = percent_of ~cursor:new_cursor ~min_rowid ~max_rowid in
         let*! () = Events.(emit table_progress) (table, rows_done, percent) in
         let* busy, log, checkpointed =
           with_connection conn @@ fun db_conn ->
