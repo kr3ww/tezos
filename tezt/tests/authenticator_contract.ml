@@ -34,7 +34,13 @@ let setup protocol =
 
 let burn_cap = Tez.parse_floating "0.1"
 
-let transfer_fee = Tez.parse_floating "0.0006"
+(* Test fee large enough to clear the default mempool filter for the
+   inflated [gas_limit] this PoC produces. The authenticator-contract
+   gas pre-charge of ~5_000 atomic-step gas adds ~5_000 to every
+   manager op's [gas_limit]; combined with the actual transfer cost
+   (~2_100) and the default 100 nanotez/gas filter, the fee floor sits
+   around 800 mutez. 1_000 mutez gives a ~200 mutez margin. *)
+let transfer_fee = Tez.parse_floating "0.001"
 
 (** Read the on-chain counter of a contract as an [int]. *)
 let get_counter ~id client =
@@ -1482,6 +1488,64 @@ let test_migration_output_pin =
          migration_output_pin_path) ;
   unit
 
+(* ======================================================================= *)
+(* Tier C — view-gas benchmark                                              *)
+(* ======================================================================= *)
+(* Drives the worst-case scenario for [Authenticator_contract.check_via_view]
+   so the [Authenticator_contract.global_gas_cap] in proto-alpha can be
+   tightened from "1k fails, 2k passes" to a measurement-backed value.
+   Grows bootstrap1's authenticator to MAX_KEYS = 10 by submitting nine
+   [%add_key] manager ops in sequence (each one triggers the view check
+   on a list of size 1, 2, …, 9 — observed via the temporary
+   [bench] log line emitted from [check_via_view]), then submits a final
+   transfer signed with [--key-name k9] which forces the view's [ITER]
+   to scan the full 10-entry list before finding the match. A successful
+   run means every observed view consumption fits under the configured
+   cap; a failure (with [Operation_quota_exceeded] from the interpreter)
+   means the cap is too tight for the real worst case. Read the gas
+   numbers from the [bench] notice lines in the node log when
+   adjusting the cap. *)
+let test_bench_view_gas =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_contract: view gas under MAX_KEYS-list, last-of-list \
+       lookup"
+    ~tags:(tags ["benchmark"; "gas"; "node"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let aliases = List.init 9 (fun i -> Format.sprintf "bench_k%d" (i + 1)) in
+  let* () =
+    Lwt_list.iter_s
+      (fun alias ->
+        let extra =
+          Account.generate_new_key ~algo:Tezos_crypto.Signature.Ed25519 ~alias
+        in
+        let* () = Client.import_secret_key client extra.secret_key ~alias in
+        Log.info
+          "bench: add key %s (n_keys before view check = %d)"
+          alias
+          (List.length
+             (List.filter (fun a -> String.compare a alias < 0) aliases)
+          + 1) ;
+        let* () = add_key ~name:alias ~pkh:extra.public_key_hash ~src client in
+        Client.bake_for_and_wait client)
+      aliases
+  in
+  Log.info "bench: transfer signed with last-of-list key bench_k9 (n_keys = 10)" ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:"bench_k9"
+      client
+  in
+  Client.bake_for_and_wait client
+
 (* ------------------------------------------------------------------------ *)
 (* Registration                                                              *)
 (* ------------------------------------------------------------------------ *)
@@ -1521,4 +1585,6 @@ let register ~protocols =
     test_both_paths_reject_same_bad_names protocols ;
     (* Regression goldens. *)
     test_protocol_error_ids_pin protocols ;
-    test_migration_output_pin protocols)
+    test_migration_output_pin protocols ;
+    (* View-gas bench (worst case under MAX_KEYS). *)
+    test_bench_view_gas protocols)

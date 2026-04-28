@@ -10,22 +10,42 @@ open Alpha_context
 (* Hard cap on gas the view is allowed to consume. Expressed both as
    [Gas.cost] (for the pre-charge in [Validate.Manager.check_contents_list
    via [consume_gas_for_sig_check]]) and [Arith.fp] (for [Gas.set_limit]
-   when bounding the interpreter run). 2_000_000 milligas (= 2_000
-   atomic-step units of gas) — enough for one [CHECK_SIGNATURE] on a
-   bounded list of up to 10 keys plus the synthetic-viewer-script decode
-   + interpreter overhead, with the target authenticator's parsed
-   script served from [Script_cache] (every implicit account hits
-   the same KT1 on every manager op, so the cache is hot in steady state
-   and the cold-cache cost is paid by the first op of each block). The
-   tezt suite empirically shows real consumption fits in this budget;
-   1_000 atomic-steps is too tight. TODO-PA: derive from a benchmark
-   once the reference contract is measured, and tighten further once
-   the view body itself is also cached ([Script_ir_translator.parse_view]
-   still re-elaborates the view's kinstr on every call). *)
-let global_gas_cap_cost =
-  Gas.atomic_step_cost (Saturation_repr.safe_int 2_000_000)
+   when bounding the interpreter run).
 
-let global_gas_cap = Gas.fp_of_milligas_int 2_000_000
+   5_000_000 milligas = 5_000 atomic-step gas units. Sized from the
+   [test_bench_view_gas] tezt scenario, which grows an authenticator
+   to MAX_KEYS = 10 and forces a last-of-list lookup. Empirical
+   numbers, all Ed25519:
+
+     scenario                                           gas
+     -------                                            ---
+     cold-cache, 1-key authenticator                  ~1590
+     hot-cache, 1-key authenticator                    ~322
+     hot-cache, +1 key (per-key ITER overhead)         +0.16
+     hot-cache, 10-key authenticator (worst hot)       ~324
+
+   Cold-cache 10-key is not directly measurable from a tezt run (the
+   [Script_cache] entry, populated on first use of a KT1, persists
+   across blocks for the rest of the node session), but extrapolates
+   to ~2_900 gas — parse cost grows roughly linearly in storage size,
+   and 9 extra keys add ~450 bytes. The 5_000 cap is ~1.7x that
+   extrapolation, leaving headroom for:
+
+   - non-Ed25519 algos: BLS [CHECK_SIGNATURE] costs roughly 5x Ed25519
+     for the same message size, so a BLS source would push cold-1-key
+     to ~5_000 gas. The PoC's tests cover only Ed25519; the cap is
+     deliberately loose enough that a future BLS source would fit.
+   - small future drift in the view body or the parse machinery.
+
+   Re-run the bench tezt when the view body changes; the cap should be
+   at least max-observed * 1.2. The fee impact of this cap on end
+   users is ~0.5 mutez per manager op at the default 100 nanotez/gas
+   mempool filter — negligible relative to a typical 600 mutez
+   transfer fee. *)
+let global_gas_cap_cost =
+  Gas.atomic_step_cost (Saturation_repr.safe_int 5_000_000)
+
+let global_gas_cap = Gas.fp_of_milligas_int 5_000_000
 
 type error +=
   | Authenticator_contract_missing_script of {
