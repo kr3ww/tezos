@@ -95,6 +95,7 @@
 (package (name octez-rpc-process))
 (package (name octez-rust-deps))
 (package (name octez-rust-lean-multisig))
+(package (name octez-rust-lean-multisig-test)(allow_empty))
 (package (name octez-rust-tezos-context))
 (package (name octez-rustzcash-deps))
 (package (name octez-shell-libs))
