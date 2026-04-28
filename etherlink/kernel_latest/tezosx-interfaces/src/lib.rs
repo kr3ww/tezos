@@ -54,6 +54,36 @@ pub enum TezosXRuntimeError {
     Storage(#[from] tezos_storage::error::Error),
     #[error("Path error: {0}")]
     Path(#[from] tezos_smart_rollup_host::path::PathError),
+    #[error("EVM execution failed: {0}")]
+    EvmExecution(String),
+    #[error("EVM call reverted")]
+    EvmRevert(Vec<u8>),
+    #[error("EVM call halted: {0}")]
+    EvmHalt(String),
+    #[error("Journal error: {0}")]
+    Journal(String),
+    #[error("Failed to start gas: {0}")]
+    GasInit(String),
+    #[error("Out of gas during alias generation")]
+    AliasGenerationOutOfGas,
+    #[error("Alias init failed: {0}")]
+    AliasInitFailed(String),
+    #[error("Operation serialization failed: {0}")]
+    OperationSerialize(String),
+    #[error("Signature build failed: {0}")]
+    SignatureBuild(String),
+    #[error("Balance overflow")]
+    BalanceOverflow,
+    #[error("Internal invariant: CRAC origin contract missing")]
+    MissingCracOrigin,
+    #[error("Failed to fetch source/sender account: {0}")]
+    AccountFetch(String),
+    #[error("Address parse failed: {0}")]
+    AddressParse(String),
+    #[error("Key hash parse failed: {0}")]
+    KeyHashParse(String),
+    /// Generic catch-all. Reach for a structured variant first; use this only
+    /// for one-off or genuinely opaque causes.
     #[error("Custom error: {0}")]
     Custom(String),
     /// The request is malformed (invalid URL, missing/invalid headers, bad
@@ -323,12 +353,12 @@ impl From<evm_types::Error> for TezosXRuntimeError {
         match value {
             evm_types::Error::Runtime(err) => TezosXRuntimeError::Runtime(err),
             evm_types::Error::Custom(msg) => TezosXRuntimeError::Custom(msg),
-            evm_types::Error::FeesToGasOverflow => TezosXRuntimeError::Custom(
-                "Gas for fees overflowed u64::max in conversion".to_string(),
-            ),
-            evm_types::Error::GasToFeesUnderflow => TezosXRuntimeError::Custom(
-                "Insufficient gas to cover the non-execution fees".to_string(),
-            ),
+            evm_types::Error::FeesToGasOverflow => {
+                TezosXRuntimeError::EvmExecution("fees to gas overflow".into())
+            }
+            evm_types::Error::GasToFeesUnderflow => {
+                TezosXRuntimeError::EvmExecution("gas to fees underflow".into())
+            }
         }
     }
 }

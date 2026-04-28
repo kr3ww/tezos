@@ -45,8 +45,8 @@ use tezos_tezlink::{
     operation::{OperationContent, Parameters, RevealContent, TransferContent},
     operation_result::{
         produce_operation_result, Balance, BalanceTooLow, BalanceUpdate, EventContent,
-        EventSuccess, OperationError, OperationResultSum, OriginationError, RevealError,
-        RevealSuccess, TransferError, TransferSuccess, UpdateOrigin,
+        EventSuccess, GatewayError, OperationError, OperationResultSum, OriginationError,
+        RevealError, RevealSuccess, TransferError, TransferSuccess, UpdateOrigin,
     },
 };
 use tezosx_interfaces::Registry;
@@ -779,7 +779,7 @@ where
 }
 
 fn gw<E: ToString>(e: E) -> TransferError {
-    TransferError::GatewayError(e.to_string())
+    TransferError::Gateway(GatewayError::Generic(e.to_string()))
 }
 
 /// Result of a cross-runtime transfer, carrying both the transfer

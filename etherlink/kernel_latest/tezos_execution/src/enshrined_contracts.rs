@@ -20,12 +20,14 @@ use std::collections::HashMap;
 use std::rc::Rc;
 use tezos_crypto_rs::hash::ContractKt1Hash;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_tezlink::operation_result::{InternalOperationSum, TransferError};
+use tezos_tezlink::operation_result::{
+    EntrypointParameterShapeError, GatewayError, InternalOperationSum, TransferError,
+};
 use tezosx_interfaces::{
     gas::convert as convert_gas, headers::format_tez_from_mutez, CrossRuntimeContext,
-    Registry, RuntimeId, ERR_FORBIDDEN_TEZOS_HEADER, X_TEZOS_AMOUNT,
-    X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID, X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT,
-    X_TEZOS_SENDER, X_TEZOS_SOURCE, X_TEZOS_TIMESTAMP,
+    Registry, RuntimeId, X_TEZOS_AMOUNT, X_TEZOS_BLOCK_NUMBER, X_TEZOS_CRAC_ID,
+    X_TEZOS_GAS_CONSUMED, X_TEZOS_GAS_LIMIT, X_TEZOS_SENDER, X_TEZOS_SOURCE,
+    X_TEZOS_TIMESTAMP,
 };
 use tezosx_journal::TezosXJournal;
 
@@ -133,13 +135,16 @@ fn typecheck_entrypoint_value<'a>(
     ctx: &mut impl CtxTrait<'a>,
 ) -> Result<TypedValue<'a>, TransferError> {
     let entrypoints = get_enshrined_contract_entrypoint(contract).ok_or_else(|| {
-        TransferError::GatewayError("Failed to build entrypoint map".into())
+        TransferError::Gateway(GatewayError::Generic(
+            "Failed to build entrypoint map".into(),
+        ))
     })?;
     let ty = entrypoints.get(entrypoint).ok_or_else(|| {
-        TransferError::GatewayError(format!("Unknown entrypoint: {entrypoint}"))
+        TransferError::Gateway(GatewayError::UnknownEntrypoint(entrypoint.to_string()))
     })?;
-    typecheck_value(value, ctx, ty)
-        .map_err(|e| TransferError::GatewayError(format!("Invalid parameters: {e}")))
+    typecheck_value(value, ctx, ty).map_err(|e| {
+        TransferError::Gateway(GatewayError::EntrypointTypecheck(e.to_string()))
+    })
 }
 
 pub(crate) fn execute_enshrined_contract<'a, Host>(
@@ -163,8 +168,13 @@ where
             if entrypoint.is_default() {
                 charge_gateway_base_cost(ctx)?;
                 let TypedValue::String(dest) = typed else {
-                    return Err(TransferError::GatewayError(
-                        "Expected string for default entrypoint".into(),
+                    return Err(TransferError::Gateway(
+                        GatewayError::EntrypointParameterShape(
+                            EntrypointParameterShapeError {
+                                entrypoint: "default".into(),
+                                message: "expected string".into(),
+                            },
+                        ),
                     )
                     .into());
                 };
@@ -206,8 +216,13 @@ where
                 // trigger an HTTP round-trip, so `charge_gateway_base_cost`
                 // does not apply.
                 let TypedValue::Bytes(payload) = typed else {
-                    return Err(TransferError::GatewayError(
-                        "Expected bytes for collect_result entrypoint".into(),
+                    return Err(TransferError::Gateway(
+                        GatewayError::EntrypointParameterShape(
+                            EntrypointParameterShapeError {
+                                entrypoint: "collect_result".into(),
+                                message: "expected bytes".into(),
+                            },
+                        ),
                     )
                     .into());
                 };
@@ -219,12 +234,14 @@ where
                     .cast_and_consume_milligas(collect_result_size_cost(payload.len()))
                     .map_err(|_| TransferError::OutOfGas)?;
                 journal.michelson.set_frame_result(payload).map_err(|e| {
-                    TransferError::GatewayError(format!("collect_result: {e}"))
+                    TransferError::Gateway(GatewayError::CollectResultStoreFailed(
+                        e.to_string(),
+                    ))
                 })?;
                 Ok(vec![])
             } else {
-                Err(TransferError::GatewayError(format!(
-                    "Unknown entrypoint: {entrypoint}"
+                Err(TransferError::Gateway(GatewayError::UnknownEntrypoint(
+                    entrypoint.to_string(),
                 ))
                 .into())
             }
@@ -235,8 +252,8 @@ where
                 "transfer" => "transfer(address,uint256)",
                 "approve" => "approve(address,uint256)",
                 _ => {
-                    return Err(TransferError::GatewayError(format!(
-                        "Unknown ERC-20 wrapper entrypoint: {entrypoint}"
+                    return Err(TransferError::Gateway(GatewayError::UnknownEntrypoint(
+                        entrypoint.to_string(),
                     ))
                     .into())
                 }
@@ -350,16 +367,24 @@ fn extract_callback(
     match typed {
         TypedValue::Option(Some(rc)) => {
             let TypedValue::Contract(addr) = unwrap_rc(rc) else {
-                return Err(TransferError::GatewayError(format!(
-                    "{entrypoint_name}: expected contract in callback option"
-                )));
+                return Err(TransferError::Gateway(
+                    GatewayError::EntrypointParameterShape(
+                        EntrypointParameterShapeError {
+                            entrypoint: entrypoint_name.into(),
+                            message: "expected contract in callback option".into(),
+                        },
+                    ),
+                ));
             };
             Ok(Some(addr))
         }
         TypedValue::Option(None) => Ok(None),
-        _ => Err(TransferError::GatewayError(format!(
-            "{entrypoint_name}: expected option for callback"
-        ))),
+        _ => Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: entrypoint_name.into(),
+                message: "expected option for callback".into(),
+            }),
+        )),
     }
 }
 
@@ -405,34 +430,53 @@ fn extract_call_params(
     typed: TypedValue<'_>,
 ) -> Result<(String, String, Vec<u8>, Option<Address>), TransferError> {
     let TypedValue::Pair(dest_rc, inner_rc) = typed else {
-        return Err(TransferError::GatewayError(
-            "call: expected pair (destination, (method_sig, (abi_params, callback)))"
-                .into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call_evm".into(),
+                message:
+                    "expected pair (destination, (method_sig, (abi_params, callback)))"
+                        .into(),
+            }),
         ));
     };
     let TypedValue::String(dest) = unwrap_rc(dest_rc) else {
-        return Err(TransferError::GatewayError(
-            "call: expected string for destination".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call_evm".into(),
+                message: "expected string for destination".into(),
+            }),
         ));
     };
     let TypedValue::Pair(sig_rc, inner2_rc) = unwrap_rc(inner_rc) else {
-        return Err(TransferError::GatewayError(
-            "call: expected pair (method_sig, (abi_params, callback))".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call_evm".into(),
+                message: "expected pair (method_sig, (abi_params, callback))".into(),
+            }),
         ));
     };
     let TypedValue::String(method_sig) = unwrap_rc(sig_rc) else {
-        return Err(TransferError::GatewayError(
-            "call: expected string for method signature".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call_evm".into(),
+                message: "expected string for method signature".into(),
+            }),
         ));
     };
     let TypedValue::Pair(params_rc, callback_rc) = unwrap_rc(inner2_rc) else {
-        return Err(TransferError::GatewayError(
-            "call: expected pair (abi_params, callback)".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call_evm".into(),
+                message: "expected pair (abi_params, callback)".into(),
+            }),
         ));
     };
     let TypedValue::Bytes(abi_params) = unwrap_rc(params_rc) else {
-        return Err(TransferError::GatewayError(
-            "call: expected bytes for ABI parameters".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call_evm".into(),
+                message: "expected bytes for ABI parameters".into(),
+            }),
         ));
     };
     let callback = extract_callback(unwrap_rc(callback_rc), "call_evm")?;
@@ -447,65 +491,104 @@ fn extract_http_call_request(
     typed: TypedValue<'_>,
 ) -> Result<(http::Request<Vec<u8>>, Option<Address>), TransferError> {
     let TypedValue::Pair(url_rc, inner_rc) = typed else {
-        return Err(TransferError::GatewayError(
-            "http_call: expected pair (url, (headers, (body, (method, callback))))"
-                .into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call".into(),
+                message: "expected pair (url, (headers, (body, (method, callback))))"
+                    .into(),
+            }),
         ));
     };
     let TypedValue::String(url) = unwrap_rc(url_rc) else {
-        return Err(TransferError::GatewayError(
-            "http_call: expected string for URL".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call".into(),
+                message: "expected string for URL".into(),
+            }),
         ));
     };
     let TypedValue::Pair(headers_rc, body_method_rc) = unwrap_rc(inner_rc) else {
-        return Err(TransferError::GatewayError(
-            "http_call: expected pair (headers, (body, (method, callback)))".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call".into(),
+                message: "expected pair (headers, (body, (method, callback)))".into(),
+            }),
         ));
     };
     let TypedValue::List(headers_list) = unwrap_rc(headers_rc) else {
-        return Err(TransferError::GatewayError(
-            "http_call: expected list for headers".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call".into(),
+                message: "expected list for headers".into(),
+            }),
         ));
     };
     let headers: Vec<(String, String)> = headers_list
         .into_iter()
         .map(|item| {
             let TypedValue::Pair(name_rc, val_rc) = unwrap_rc(item) else {
-                return Err(TransferError::GatewayError(
-                    "http_call: expected pair (name, value) in headers list".into(),
+                return Err(TransferError::Gateway(
+                    GatewayError::EntrypointParameterShape(
+                        EntrypointParameterShapeError {
+                            entrypoint: "call".into(),
+                            message: "expected pair (name, value) in headers list".into(),
+                        },
+                    ),
                 ));
             };
             let TypedValue::String(name) = unwrap_rc(name_rc) else {
-                return Err(TransferError::GatewayError(
-                    "http_call: expected string for header name".into(),
+                return Err(TransferError::Gateway(
+                    GatewayError::EntrypointParameterShape(
+                        EntrypointParameterShapeError {
+                            entrypoint: "call".into(),
+                            message: "expected string for header name".into(),
+                        },
+                    ),
                 ));
             };
             let TypedValue::String(val) = unwrap_rc(val_rc) else {
-                return Err(TransferError::GatewayError(
-                    "http_call: expected string for header value".into(),
+                return Err(TransferError::Gateway(
+                    GatewayError::EntrypointParameterShape(
+                        EntrypointParameterShapeError {
+                            entrypoint: "call".into(),
+                            message: "expected string for header value".into(),
+                        },
+                    ),
                 ));
             };
             Ok((name, val))
         })
         .collect::<Result<_, _>>()?;
     let TypedValue::Pair(body_rc, method_callback_rc) = unwrap_rc(body_method_rc) else {
-        return Err(TransferError::GatewayError(
-            "http_call: expected pair (body, (method, callback))".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call".into(),
+                message: "expected pair (body, (method, callback))".into(),
+            }),
         ));
     };
     let TypedValue::Bytes(body) = unwrap_rc(body_rc) else {
-        return Err(TransferError::GatewayError(
-            "http_call: expected bytes for body".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call".into(),
+                message: "expected bytes for body".into(),
+            }),
         ));
     };
     let TypedValue::Pair(method_rc, callback_rc) = unwrap_rc(method_callback_rc) else {
-        return Err(TransferError::GatewayError(
-            "http_call: expected pair (method, callback)".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call".into(),
+                message: "expected pair (method, callback)".into(),
+            }),
         ));
     };
     let TypedValue::Nat(method) = unwrap_rc(method_rc) else {
-        return Err(TransferError::GatewayError(
-            "http_call: expected nat for method".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "call".into(),
+                message: "expected nat for method".into(),
+            }),
         ));
     };
     let callback = extract_callback(unwrap_rc(callback_rc), "call")?;
@@ -529,17 +612,15 @@ fn build_http_request(
     let mut builder = http::Request::builder().method(http_method).uri(url);
     for (name, value) in headers {
         if name.to_ascii_lowercase().starts_with("x-tezos-") {
-            return Err(TransferError::GatewayError(format!(
-                "{ERR_FORBIDDEN_TEZOS_HEADER}: {name}"
+            return Err(TransferError::Gateway(GatewayError::ForbiddenUserHeader(
+                name.clone(),
             )));
         }
         builder = builder.header(name.as_str(), value.as_str());
     }
 
     builder.body(body.to_vec()).map_err(|e| {
-        TransferError::GatewayError(format!(
-            "http_call: failed to build HTTP request: {e}"
-        ))
+        TransferError::Gateway(GatewayError::HttpRequestBuild(e.to_string()))
     })
 }
 
@@ -561,8 +642,8 @@ fn inject_context_headers_raw(
     crac_id: &str,
 ) -> Result<(), TransferError> {
     let parse_value = |v: &str| -> Result<http::HeaderValue, TransferError> {
-        v.parse().map_err(|e| {
-            TransferError::GatewayError(format!("invalid header value: {e}"))
+        v.parse().map_err(|e: http::header::InvalidHeaderValue| {
+            TransferError::Gateway(GatewayError::InvalidHeaderValue(e.to_string()))
         })
     };
     headers.insert(X_TEZOS_SENDER, parse_value(sender_alias)?);
@@ -599,29 +680,25 @@ where
     let target_runtime = target_host
         .as_deref()
         .and_then(RuntimeId::from_host)
-        .ok_or_else(|| {
-            TransferError::GatewayError(
-                "http_call: unknown or missing target runtime in URL host".into(),
-            )
-        })?;
+        .ok_or(TransferError::Gateway(GatewayError::UnknownTargetRuntime))?;
     let source_public_key = ctx.source_public_key().to_vec();
     let sender = ctx.sender();
     let source = AddressHash::from(ctx.source());
     let amount_mutez: u64 = ctx
         .amount()
         .try_into()
-        .map_err(|_| TransferError::GatewayError("Negative amount".into()))?;
+        .map_err(|_| TransferError::Gateway(GatewayError::NegativeAmount))?;
     let block_number = ctx.level();
     let timestamp = ctx.now();
     let block_number_u32 = block_number
         .to_u32()
-        .ok_or_else(|| TransferError::GatewayError("Block number out of range".into()))?;
+        .ok_or(TransferError::Gateway(GatewayError::BlockNumberOverflow))?;
     let timestamp_u64 = timestamp
         .to_i64()
-        .ok_or_else(|| TransferError::GatewayError("Timestamp out of range".into()))
+        .ok_or(TransferError::Gateway(GatewayError::TimestampOutOfRange))
         .and_then(|t| {
             u64::try_from(t)
-                .map_err(|_| TransferError::GatewayError("Negative timestamp".into()))
+                .map_err(|_| TransferError::Gateway(GatewayError::NegativeTimestamp))
         })?;
     let context = cross_runtime_ctx_from_ctx(ctx)?;
 
@@ -700,11 +777,7 @@ where
         ctx.gas().milligas().ok_or(TransferError::OutOfGas)? as u64;
     let gas_limit =
         convert_gas(RuntimeId::Tezos, target_runtime, remaining_after_aliases)
-            .ok_or_else(|| {
-                TransferError::GatewayError(
-                    "http_call: Tezos gas limit overflows target runtime units".into(),
-                )
-            })?;
+            .ok_or(TransferError::Gateway(GatewayError::GasLimitOverflow))?;
     inject_context_headers_raw(
         request.headers_mut(),
         &sender_alias,
@@ -724,28 +797,43 @@ fn extract_erc20_address_uint256_params(
     typed: TypedValue<'_>,
 ) -> Result<(String, Vec<u8>, BigInt), TransferError> {
     let TypedValue::Pair(contract_rc, inner_rc) = typed else {
-        return Err(TransferError::GatewayError(
-            "ERC-20: expected pair (contract, (address, amount))".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "ERC-20".into(),
+                message: "expected pair (contract, (address, amount))".into(),
+            }),
         ));
     };
     let TypedValue::String(evm_contract) = unwrap_rc(contract_rc) else {
-        return Err(TransferError::GatewayError(
-            "ERC-20: expected string for EVM contract address".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "ERC-20".into(),
+                message: "expected string for EVM contract address".into(),
+            }),
         ));
     };
     let TypedValue::Pair(addr_rc, amount_rc) = unwrap_rc(inner_rc) else {
-        return Err(TransferError::GatewayError(
-            "ERC-20: expected pair (address, amount)".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "ERC-20".into(),
+                message: "expected pair (address, amount)".into(),
+            }),
         ));
     };
     let TypedValue::Bytes(addr_bytes) = unwrap_rc(addr_rc) else {
-        return Err(TransferError::GatewayError(
-            "ERC-20: expected bytes for EVM address".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "ERC-20".into(),
+                message: "expected bytes for EVM address".into(),
+            }),
         ));
     };
     let TypedValue::Int(amount) = unwrap_rc(amount_rc) else {
-        return Err(TransferError::GatewayError(
-            "ERC-20: expected int for token amount".into(),
+        return Err(TransferError::Gateway(
+            GatewayError::EntrypointParameterShape(EntrypointParameterShapeError {
+                entrypoint: "ERC-20".into(),
+                message: "expected int for token amount".into(),
+            }),
         ));
     };
     Ok((evm_contract, addr_bytes, amount))
@@ -760,20 +848,14 @@ fn abi_encode_address_uint256(
     value: &BigInt,
 ) -> Result<Vec<u8>, TransferError> {
     if address_bytes.len() > 20 {
-        return Err(TransferError::GatewayError(
-            "EVM address exceeds 20 bytes".into(),
-        ));
+        return Err(TransferError::Gateway(GatewayError::EvmAddressTooLong));
     }
     let (sign, value_bytes) = value.to_bytes_be();
     if sign == num_bigint::Sign::Minus {
-        return Err(TransferError::GatewayError(
-            "Token amount must be non-negative".into(),
-        ));
+        return Err(TransferError::Gateway(GatewayError::TokenAmountNegative));
     }
     if value_bytes.len() > 32 {
-        return Err(TransferError::GatewayError(
-            "Token amount exceeds uint256".into(),
-        ));
+        return Err(TransferError::Gateway(GatewayError::TokenAmountOverflow));
     }
     let selector = compute_selector(method_sig);
     let mut calldata = Vec::with_capacity(4 + 64);
@@ -829,7 +911,7 @@ where
             context,
             gas_remaining,
         )
-        .map_err(|e| TransferError::GatewayError(e.to_string()))?;
+        .map_err(|e| TransferError::Gateway(GatewayError::Generic(e.to_string())))?;
     let consumed = gas_remaining - gas_remaining_after;
     store_alias(host, address, target_runtime, &alias_str)?;
     Ok((alias_str, consumed))
@@ -865,7 +947,7 @@ fn build_ethereum_request(
         .uri(&url)
         .body(data.to_vec())
         .map_err(|e| {
-            TransferError::GatewayError(format!("Failed to build HTTP request: {e}"))
+            TransferError::Gateway(GatewayError::HttpRequestBuild(e.to_string()))
         })
 }
 
@@ -885,7 +967,7 @@ where
     Host: StorageV1,
 {
     if ctx.amount() < 0 {
-        return Err(TransferError::GatewayError("Negative amount".into()).into());
+        return Err(TransferError::Gateway(GatewayError::NegativeAmount).into());
     }
 
     if ctx.amount() > 0 {
@@ -917,9 +999,7 @@ where
 fn bigint_to_u256(value: &num_bigint::BigInt) -> Result<U256, TransferError> {
     let (_, bytes) = value.to_bytes_le();
     if bytes.len() > 32 {
-        return Err(TransferError::GatewayError(
-            "Failed to convert to U256".into(),
-        ));
+        return Err(TransferError::Gateway(GatewayError::BigIntToU256Overflow));
     }
     Ok(U256::from_little_endian(&bytes))
 }
@@ -927,9 +1007,7 @@ fn bigint_to_u256(value: &num_bigint::BigInt) -> Result<U256, TransferError> {
 fn biguint_to_u256(value: num_bigint::BigUint) -> Result<U256, TransferError> {
     let bytes = value.to_bytes_le();
     if bytes.len() > 32 {
-        return Err(TransferError::GatewayError(
-            "Failed to convert to U256".into(),
-        ));
+        return Err(TransferError::Gateway(GatewayError::BigIntToU256Overflow));
     }
     Ok(U256::from_little_endian(&bytes))
 }
@@ -954,19 +1032,21 @@ fn classify_and_charge_crac_response(
 
     if response.status().is_success() {
         if callee_gas.is_none() {
-            return Err(TransferError::GatewayError(
+            return Err(TransferError::Gateway(GatewayError::Generic(
                 "http_call: missing or invalid X-Tezos-Gas-Consumed header in response"
                     .into(),
-            )
+            ))
             .into());
         }
         Ok(response.into_body())
     } else if response.status().is_client_error() {
-        Err(CracError::Operation(TransferError::GatewayError(format!(
-            "Cross-runtime call failed with status {}: {}",
-            response.status(),
-            String::from_utf8_lossy(response.body())
-        ))))
+        Err(CracError::Operation(TransferError::Gateway(
+            GatewayError::Generic(format!(
+                "Cross-runtime call failed with status {}: {}",
+                response.status(),
+                String::from_utf8_lossy(response.body())
+            )),
+        )))
     } else {
         Err(CracError::BlockAbort(format!(
             "Cross-runtime call returned status {}: {}",
@@ -982,27 +1062,25 @@ fn extract_gas_consumed(
     response: &http::Response<Vec<u8>>,
     target_host: Option<&str>,
 ) -> Result<u64, TransferError> {
-    let target_runtime = target_host.and_then(RuntimeId::from_host).ok_or_else(|| {
-        TransferError::GatewayError(
-            "http_call: unknown or missing target runtime in URL host".into(),
-        )
-    })?;
+    let target_runtime = target_host
+        .and_then(RuntimeId::from_host)
+        .ok_or(TransferError::Gateway(GatewayError::UnknownTargetRuntime))?;
     let consumed_in_target_units = response
         .headers()
         .get(X_TEZOS_GAS_CONSUMED)
         .and_then(|v| v.to_str().ok())
         .and_then(|s| s.parse::<u64>().ok())
         .ok_or_else(|| {
-            TransferError::GatewayError(
+            TransferError::Gateway(GatewayError::Generic(
                 "http_call: missing or invalid X-Tezos-Gas-Consumed header in response"
                     .into(),
-            )
+            ))
         })?;
     convert_gas(target_runtime, RuntimeId::Tezos, consumed_in_target_units).ok_or_else(
         || {
-            TransferError::GatewayError(
+            TransferError::Gateway(GatewayError::Generic(
                 "http_call: gas consumed overflows Tezos milligas".into(),
-            )
+            ))
         },
     )
 }

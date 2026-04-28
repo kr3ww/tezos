@@ -198,7 +198,7 @@ where
     if let Some(crac_id) = hdrs.crac_id {
         journal
             .verify_crac_id(&crac_id)
-            .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
+            .map_err(|e| TezosXRuntimeError::Journal(e.to_string()))?;
     }
     // Save transaction info for building the fake EVM transaction.
     // set_crac_tx_info is only called once subsequent calls in the same CRAC execution will
@@ -212,7 +212,7 @@ where
                 gas_limit: revm::primitives::U256::from(hdrs.gas_limit),
                 amount: revm::primitives::U256::from_limbs(hdrs.amount.into_limbs()),
             })
-            .map_err(|e| TezosXRuntimeError::Custom(e.to_string()))?;
+            .map_err(|e| TezosXRuntimeError::Journal(e.to_string()))?;
     }
 
     let context = CrossRuntimeContext {
@@ -258,7 +258,7 @@ where
             credit: Some((hdrs.sender, hdrs.amount)),
         },
     )
-    .map_err(|e| TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}")))?;
+    .map_err(|e| TezosXRuntimeError::EvmExecution(format!("{e:?}")))?;
 
     Ok(outcome)
 }
@@ -365,21 +365,19 @@ impl RuntimeInterface for EthereumRuntime {
             false,           // not a simulation
             TransactionOrigin::CrossRuntime { credit: None },
         )
-        .map_err(|e| {
-            TezosXRuntimeError::Custom(format!("EVM execution failed: {e:?}"))
-        })?;
+        .map_err(|e| TezosXRuntimeError::EvmExecution(format!("{e:?}")))?;
 
         // Check that the call succeeded; return remaining EVM gas.
         let gas_used = outcome.result.gas_used();
         let remaining_after = gas_remaining.saturating_sub(gas_used);
         match outcome.result {
             ExecutionResult::Success { .. } => Ok((alias.to_string(), remaining_after)),
-            ExecutionResult::Revert { output, .. } => Err(TezosXRuntimeError::Custom(
-                format!("init_tezosx_alias reverted: {output:?}"),
-            )),
-            ExecutionResult::Halt { reason, .. } => Err(TezosXRuntimeError::Custom(
-                format!("init_tezosx_alias halted: {reason:?}"),
-            )),
+            ExecutionResult::Revert { output, .. } => {
+                Err(TezosXRuntimeError::EvmRevert(output.to_vec()))
+            }
+            ExecutionResult::Halt { reason, .. } => {
+                Err(TezosXRuntimeError::EvmHalt(format!("{reason:?}")))
+            }
         }
     }
 
@@ -404,9 +402,8 @@ impl RuntimeInterface for EthereumRuntime {
         &self,
         address_str: &str,
     ) -> Result<Vec<u8>, TezosXRuntimeError> {
-        let address = Address::from_hex(address_str).map_err(|e| {
-            TezosXRuntimeError::Custom(format!("Invalid address string: {e}"))
-        })?;
+        let address = Address::from_hex(address_str)
+            .map_err(|e| TezosXRuntimeError::AddressParse(e.to_string()))?;
         Ok(address.0.to_vec())
     }
 

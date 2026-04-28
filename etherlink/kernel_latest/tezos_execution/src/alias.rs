@@ -5,7 +5,7 @@
 use mir::ast::{AddressHash, ByteReprTrait};
 use tezos_smart_rollup_host::path::{concat, OwnedPath, RefPath};
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_tezlink::operation_result::TransferError;
+use tezos_tezlink::operation_result::{GatewayError, TransferError};
 use tezosx_interfaces::RuntimeId;
 
 // Path where aliases are stored for tezos execution context
@@ -24,9 +24,9 @@ fn alias_path(
         hex::encode(&address_bytes),
         <RuntimeId as Into<u8>>::into(runtime)
     ))
-    .map_err(|e| TransferError::GatewayError(e.to_string()))?;
+    .map_err(|e| TransferError::Gateway(GatewayError::Generic(e.to_string())))?;
     concat(&TEZLINK_ALIASES_PATH, &suffix)
-        .map_err(|e| TransferError::GatewayError(e.to_string()))
+        .map_err(|e| TransferError::Gateway(GatewayError::Generic(e.to_string())))
 }
 
 pub fn store_alias(
@@ -38,7 +38,7 @@ pub fn store_alias(
     let path = alias_path(source, runtime)?;
 
     host.store_write_all(&path, alias.as_bytes())
-        .map_err(|e| TransferError::GatewayError(e.to_string()))?;
+        .map_err(|e| TransferError::Gateway(GatewayError::Generic(e.to_string())))?;
 
     Ok(())
 }
@@ -51,11 +51,10 @@ pub fn get_alias(
     let path = alias_path(source, runtime)?;
 
     match host.store_read_all(&path) {
-        Ok(bytes) => Ok(Some(
-            String::from_utf8(bytes)
-                .map_err(|e| TransferError::GatewayError(e.to_string()))?,
-        )),
+        Ok(bytes) => Ok(Some(String::from_utf8(bytes).map_err(|e| {
+            TransferError::Gateway(GatewayError::Generic(e.to_string()))
+        })?)),
         Err(tezos_smart_rollup_host::runtime::RuntimeError::PathNotFound) => Ok(None),
-        Err(e) => Err(TransferError::GatewayError(e.to_string())),
+        Err(e) => Err(TransferError::Gateway(GatewayError::Generic(e.to_string()))),
     }
 }
