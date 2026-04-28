@@ -83,6 +83,27 @@ let dal_secure =
         ];
     }
 
+(* Extra endpoints exposed when the rollup DAL RPCs are explicitly allowed (see
+   [with_rollup_dal_acl]). As for [dal_secure], entries are derived from
+   [Services] so paths/methods stay in sync with the route declarations. *)
+let rollup_dal_allowlist =
+  let mk = matcher_of_service in
+  [
+    mk Services.post_slot;
+    mk Services.get_slot_pages;
+    mk Services.get_slot_page_proof;
+    (* [commitments_history] is a plugin endpoint mounted dynamically under
+       /plugin (it is not part of [Services]), so it is matched literally. *)
+    RPC_server.Acl.parse "GET /plugin/*/commitments_history/hash/*";
+  ]
+
+(* Extend a [Deny_all] ACL with the rollup DAL endpoints. An [Allow_all] ACL
+   already exposes everything and is left untouched. *)
+let with_rollup_dal_acl = function
+  | RPC_server.Acl.Deny_all {except} ->
+      RPC_server.Acl.Deny_all {except = except @ rollup_dal_allowlist}
+  | RPC_server.Acl.Allow_all _ as acl -> acl
+
 let call_handler1 handler = handler () |> Errors.to_option_tzresult
 
 type error +=
@@ -901,6 +922,8 @@ let start configuration ctxt =
     | Some custom -> custom
     | None -> if is_public then dal_secure else RPC_server.Acl.allow_all
   in
+  let rpc_allow_rollup_dal = false in
+  let acl = if rpc_allow_rollup_dal then with_rollup_dal_acl acl else acl in
   let server =
     RPC_server.init_server dir ~acl ~media_types:Media_type.all_media_types
   in
