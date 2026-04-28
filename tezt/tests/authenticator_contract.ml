@@ -1125,6 +1125,155 @@ let test_remove_key_rejects_invalid_name =
   in
   unit
 
+(* ------------------------------------------------------------------------ *)
+(* On-chain validator: same allowlist enforced inside authenticator.tz so   *)
+(* a hand-crafted Transaction that bypasses the client also gets rejected.  *)
+(* ------------------------------------------------------------------------ *)
+
+(** Bypassing the client's [parse_named_key] check, send the contract a
+    [%add_key] payload directly with a name in the input. The on-chain
+    validator must FAILWITH ["authenticator: invalid_key_name"]. *)
+let test_onchain_add_key_rejects_invalid_name name_input title_suffix =
+  Protocol.register_test
+    ~__FILE__
+    ~title:("authenticator_contract: on-chain %add_key rejects " ^ title_suffix)
+    ~tags:(tags ["contract"; "admin"; "add_key"; "negative"; "key_name_format"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", owner.public_key)]
+      client
+  in
+  let arg =
+    Format.asprintf {|Pair "%s" "%s"|} name_input Constant.bootstrap2.public_key
+  in
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.zero
+      ~giver:owner.alias
+      ~receiver:kt1
+      ~entrypoint:"add_key"
+      ~arg
+      ~burn_cap:(Tez.of_int 1)
+      client
+  in
+  let* _ =
+    Process.check_error ~msg:(rex "authenticator: invalid_key_name") process
+  in
+  unit
+
+let test_onchain_add_key_rejects_name_with_dot =
+  test_onchain_add_key_rejects_invalid_name "bad.name" "name with '.'"
+
+let test_onchain_add_key_rejects_overlong_name =
+  test_onchain_add_key_rejects_invalid_name
+    (String.make 32 'a')
+    "over-long name"
+
+let test_onchain_add_key_rejects_empty_name =
+  test_onchain_add_key_rejects_invalid_name "" "empty name"
+
+(** Cross-check: the same set of bad names is rejected by both the
+    client (OCaml [Authenticator.check_key_name_format]) and the
+    contract (Michelson allowlist in [%add_key]). Drives the canonical
+    "both paths agree" property called out in the design doc; if either
+    side ever drifts (e.g. someone relaxes the OCaml allowlist or
+    forgets to update the Michelson loop), one of the two assertions
+    will start passing while the other still fails. *)
+let test_both_paths_reject_same_bad_names =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_contract: client and on-chain validators agree on bad \
+       names"
+    ~tags:
+      (tags
+         [
+           "contract";
+           "admin";
+           "key_name_format";
+           "negative";
+           "regression";
+           "both_paths";
+         ])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let owner = Constant.bootstrap1 in
+  let* kt1 =
+    originate_validator
+      ~protocol
+      ~owner
+      ~keys:[("default", owner.public_key)]
+      client
+  in
+  (* [':'] is excluded here because the client's [<name>:<key>] argument
+     parser splits on the first colon before the OCaml allowlist runs;
+     the CLI rejection message is "no public key hash alias" rather
+     than "invalid_key_name", and the colon case is already covered by
+     [test_remove_key_rejects_invalid_name]. *)
+  let bad_names =
+    [
+      ("dot", "bad.name");
+      ("space", "bad name");
+      ("slash", "bad/name");
+      ("non_ascii_dollar", "$abc");
+      ("over_long", String.make 32 'a');
+    ]
+  in
+  let extra =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Ed25519
+      ~alias:"agree_alt"
+  in
+  let* () =
+    Client.import_secret_key client extra.secret_key ~alias:extra.alias
+  in
+  Lwt_list.iter_s
+    (fun (label, bad_name) ->
+      Log.info
+        "Both-paths agreement: %s = %S must be rejected by both validators"
+        label
+        bad_name ;
+      (* (a) Client-side path: parse_named_key bounces locally with the
+         protocol's [authenticator.invalid_key_name] error id. *)
+      let client_proc =
+        spawn_add_key
+          ~name:bad_name
+          ~pkh:extra.public_key_hash
+          ~src:Constant.bootstrap1.alias
+          client
+      in
+      let* _ =
+        Process.check_error
+          ~msg:(rex "[Ii]nvalid_key_name|outside the allowed set")
+          client_proc
+      in
+      (* (b) On-chain path: a hand-crafted Transaction targeting %add_key
+         with the same name is rejected by the contract's Michelson
+         allowlist. *)
+      let arg = Format.asprintf {|Pair "%s" "%s"|} bad_name extra.public_key in
+      let onchain_proc =
+        Client.spawn_transfer
+          ~amount:Tez.zero
+          ~giver:owner.alias
+          ~receiver:kt1
+          ~entrypoint:"add_key"
+          ~arg
+          ~burn_cap:(Tez.of_int 1)
+          client
+      in
+      let* _ =
+        Process.check_error
+          ~msg:(rex "authenticator: invalid_key_name")
+          onchain_proc
+      in
+      unit)
+    bad_names
+
 (* ======================================================================= *)
 (* Tier C — regression goldens                                              *)
 (* ======================================================================= *)
@@ -1365,6 +1514,11 @@ let register ~protocols =
     test_add_key_rejects_name_with_dot protocols ;
     test_add_key_rejects_overlong_name protocols ;
     test_remove_key_rejects_invalid_name protocols ;
+    (* Tier C — on-chain validator agreement. *)
+    test_onchain_add_key_rejects_name_with_dot protocols ;
+    test_onchain_add_key_rejects_overlong_name protocols ;
+    test_onchain_add_key_rejects_empty_name protocols ;
+    test_both_paths_reject_same_bad_names protocols ;
     (* Regression goldens. *)
     test_protocol_error_ids_pin protocols ;
     test_migration_output_pin protocols)

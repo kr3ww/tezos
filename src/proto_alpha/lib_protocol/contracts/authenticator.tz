@@ -21,8 +21,11 @@
 #     unit
 #
 # Bounds (enforced by the admin entrypoints):
-#   MAX_KEYS = 10  (name length is not enforced on-chain in this PoC;
-#                   the client caps it at MAX_KEY_NAME_BYTES = 31.)
+#   MAX_KEYS = 10
+#   Name format: 1..31 ASCII bytes from the allowlist [a-zA-Z0-9_-].
+#                Mirrors Authenticator.check_key_name_format in OCaml so
+#                a name accepted via the Tzx_reveal protocol path is also
+#                accepted via the on-chain admin path, and vice versa.
 
 parameter
   (or (list %set_keys (pair string key))
@@ -83,83 +86,175 @@ view "authenticate_manager"
 # Michelson has no macros here, so the pattern is inlined in each branch.
 
 code
-  { UNPAIR ;                            # param ; storage
+  { # The name-format validator is built once as a [lambda string unit]
+    # and DUP'd at each call site (set_keys/add_key/remove_key).
+    # FAILWITHs with "authenticator: invalid_key_name" if the name is
+    # empty, longer than 31 bytes, or contains any byte outside
+    # [a-zA-Z0-9_-]. Allowlist mirrors
+    # Authenticator.check_key_name_format in OCaml so the protocol's
+    # Tzx_reveal path and the contract's admin path agree.
+    # NB: the validator lambda is written without intra-block comments
+    # because [octez-client typecheck script]'s strict micheline parser
+    # rejects multi-line block arguments whose contents are at columns
+    # that drift from the opening brace once line-comments are mixed in
+    # ("misaligned expression"). The companion OCaml documentation lives
+    # near Authenticator.check_key_name_format. The loop special-cases
+    # the final byte ([size = 1]) because Michelson's SLICE rejects
+    # [offset = size] (returns None even for length 0), so the standard
+    # "slice tail = SLICE 1 (size-1)" pattern would FAILWITH on every
+    # 1-byte string instead of recognising the trailing char as the
+    # end of the iteration.
+    LAMBDA string unit
+           { DUP ; SIZE ;
+             PUSH nat 0 ; SWAP ; COMPARE ; GT ;
+             IF { } { PUSH string "authenticator: invalid_key_name" ; FAILWITH } ;
+             DUP ; SIZE ;
+             PUSH nat 31 ; SWAP ; COMPARE ; LE ;
+             IF { } { PUSH string "authenticator: invalid_key_name" ; FAILWITH } ;
+             LEFT unit ;
+             LOOP_LEFT
+               { DUP ; SIZE ;
+                 PUSH nat 0 ; SWAP ; COMPARE ; EQ ;
+                 IF { DROP ; UNIT ; RIGHT string }
+                    { DUP ;
+                      PUSH nat 1 ; PUSH nat 0 ; SLICE ;
+                      IF_NONE { PUSH string "authenticator: invalid_key_name" ; FAILWITH } { } ;
+                      DUP ; PUSH string "0" ; SWAP ; COMPARE ; GE ;
+                      DIP { DUP ; PUSH string "9" ; SWAP ; COMPARE ; LE } ;
+                      AND ;
+                      DIP { DUP ; PUSH string "A" ; SWAP ; COMPARE ; GE ;
+                            DIP { DUP ; PUSH string "Z" ; SWAP ; COMPARE ; LE } ;
+                            AND } ;
+                      OR ;
+                      DIP { DUP ; PUSH string "a" ; SWAP ; COMPARE ; GE ;
+                            DIP { DUP ; PUSH string "z" ; SWAP ; COMPARE ; LE } ;
+                            AND } ;
+                      OR ;
+                      DIP { DUP ; PUSH string "_" ; SWAP ; COMPARE ; EQ } ;
+                      OR ;
+                      DIP { PUSH string "-" ; SWAP ; COMPARE ; EQ } ;
+                      OR ;
+                      IF { } { PUSH string "authenticator: invalid_key_name" ; FAILWITH } ;
+                      DUP ; SIZE ;
+                      PUSH nat 1 ; SWAP ; COMPARE ; GT ;
+                      IF { DUP ; SIZE ;
+                           PUSH nat 1 ; SWAP ; SUB ;
+                           ISNAT ;
+                           IF_NONE { PUSH string "authenticator: invalid_key_name" ; FAILWITH } { } ;
+                           PUSH nat 1 ; SLICE ;
+                           IF_NONE { PUSH string "authenticator: invalid_key_name" ; FAILWITH } { } ;
+                           LEFT unit }
+                         { DROP ; UNIT ; RIGHT string } } } } ;
+    # @top: lambda ; (param, storage)
+    SWAP ;                              # (param, storage) ; lambda
+    UNPAIR ;                            # param ; storage ; lambda
     IF_LEFT
       { # %set_keys : list (pair string key)
-        # Stack: new_keys ; storage
+        # Stack: new_keys ; storage ; lambda
         # -- owner check --
-        SENDER ;                        # sender ; new_keys ; storage
-        DIP 2 { DUP ; CAR } ;           # sender ; new_keys ; owner ; storage
-        DIG 2 ;                         # owner ; sender ; new_keys ; storage
+        SENDER ;                        # sender ; new_keys ; storage ; lambda
+        DIP 2 { DUP ; CAR } ;           # sender ; new_keys ; owner ; storage ; lambda
+        DIG 2 ;                         # owner ; sender ; new_keys ; storage ; lambda
         COMPARE ; EQ ;
         IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
-        # Stack: new_keys ; storage
+        # Stack: new_keys ; storage ; lambda
         # -- non-empty --
-        DUP ; SIZE ;                    # size ; new_keys ; storage
+        DUP ; SIZE ;
         PUSH nat 0 ; SWAP ; COMPARE ; GT ;
         IF { } { PUSH string "authenticator: empty_key_list" ; FAILWITH } ;
         # -- length ≤ MAX_KEYS = 10 --
-        DUP ; SIZE ;                    # size ; new_keys ; storage
+        DUP ; SIZE ;
         PUSH nat 10 ; SWAP ; COMPARE ; LE ;
         IF { } { PUSH string "authenticator: too_many_keys" ; FAILWITH } ;
+        # -- per-name allowlist --
+        # Iterate the list to validate each name; the lambda lives at
+        # the bottom (depth 3 from the start of this branch).
+        DUP ;                           # copy of new_keys to consume in ITER
+        ITER
+          { # (n, pk) ; new_keys ; storage ; lambda
+            CAR ;                       # n:string ; new_keys ; storage ; lambda
+            DUP 4 ;                     # lambda copy ; n ; new_keys ; storage ; lambda
+            SWAP ;                      # n ; lambda copy ; new_keys ; storage ; lambda
+            EXEC ;                      # unit ; new_keys ; storage ; lambda
+            DROP                        # new_keys ; storage ; lambda
+          } ;
+        # Stack: new_keys ; storage ; lambda
         # Replace keys in storage.
-        SWAP ;                          # storage ; new_keys
-        CAR ;                           # owner ; new_keys
-        PAIR ;                          # (owner, new_keys)
+        SWAP ;                          # storage ; new_keys ; lambda
+        CAR ;                           # owner ; new_keys ; lambda
+        PAIR ;                          # (owner, new_keys) ; lambda
+        DIP { DROP } ;                  # consume the lambda — done with it
         NIL operation ; PAIR }
       { IF_LEFT
           { # %add_key : pair string key
-            # Stack: (name, pk) ; storage
+            # Stack: (name, pk) ; storage ; lambda
             # -- owner check --
-            SENDER ;                        # sender ; entry ; storage
-            DIP 2 { DUP ; CAR } ;           # sender ; entry ; owner ; storage
-            DIG 2 ;                         # owner ; sender ; entry ; storage
+            SENDER ;                        # sender ; entry ; storage ; lambda
+            DIP 2 { DUP ; CAR } ;           # sender ; entry ; owner ; storage ; lambda
+            DIG 2 ;                         # owner ; sender ; entry ; storage ; lambda
             COMPARE ; EQ ;
             IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
-            # Stack: entry ; storage
+            # Stack: entry ; storage ; lambda
             # -- length < MAX_KEYS --
             DIP { DUP ; CDR ; SIZE ;
                   PUSH nat 10 ; SWAP ; COMPARE ; LT ;
                   IF { } { PUSH string "authenticator: too_many_keys" ; FAILWITH } } ;
-            # Stack: entry ; storage
+            # Stack: entry ; storage ; lambda
+            # -- name allowlist --
+            DUP ;                           # entry ; entry ; storage ; lambda
+            CAR ;                           # name ; entry ; storage ; lambda
+            DUP 4 ;                         # lambda copy ; name ; entry ; storage ; lambda
+            SWAP ;                          # name ; lambda copy ; entry ; storage ; lambda
+            EXEC ;                          # unit ; entry ; storage ; lambda
+            DROP ;                          # entry ; storage ; lambda
             # Prepend entry to keys.
-            DIP { DUP } ;                   # entry ; storage ; storage
-            DIP { CDR } ;                   # entry ; keys ; storage
-            CONS ;                          # new_keys ; storage
-            SWAP ; CAR ;                    # owner ; new_keys
-            PAIR ;                          # (owner, new_keys)
+            DIP { DUP } ;                   # entry ; storage ; storage ; lambda
+            DIP { CDR } ;                   # entry ; keys ; storage ; lambda
+            CONS ;                          # new_keys ; storage ; lambda
+            SWAP ; CAR ;                    # owner ; new_keys ; lambda
+            PAIR ;                          # (owner, new_keys) ; lambda
+            DIP { DROP } ;                  # consume the lambda
             NIL operation ; PAIR }
           { # %remove_key : string
-            # Stack: target ; storage
+            # Stack: target ; storage ; lambda
             # -- owner check --
-            SENDER ;                        # sender ; target ; storage
-            DIP 2 { DUP ; CAR } ;           # sender ; target ; owner ; storage
-            DIG 2 ;                         # owner ; sender ; target ; storage
+            SENDER ;                        # sender ; target ; storage ; lambda
+            DIP 2 { DUP ; CAR } ;           # sender ; target ; owner ; storage ; lambda
+            DIG 2 ;                         # owner ; sender ; target ; storage ; lambda
             COMPARE ; EQ ;
             IF { } { PUSH string "authenticator: not_owner" ; FAILWITH } ;
-            # Stack: target ; storage
+            # Stack: target ; storage ; lambda
+            # -- name allowlist on the target (caller must spell it the
+            #    same way the entry was inserted; an invalid name could
+            #    never be in storage anyway, so this just bounces typos
+            #    earlier than the now-no-op ITER below would). --
+            DUP ;                           # target ; target ; storage ; lambda
+            DUP 4 ;                         # lambda copy ; target ; target ; storage ; lambda
+            SWAP ;                          # target ; lambda copy ; target ; storage ; lambda
+            EXEC ;                          # unit ; target ; storage ; lambda
+            DROP ;                          # target ; storage ; lambda
             # Filter keys: keep every (n, pk) where n != target.
-            DIP { DUP ; CDR } ;             # target ; keys ; storage
-            NIL (pair string key) ;         # acc ; target ; keys ; storage
-            DIG 2 ;                         # keys ; acc ; target ; storage
+            DIP { DUP ; CDR } ;             # target ; keys ; storage ; lambda
+            NIL (pair string key) ;         # acc ; target ; keys ; storage ; lambda
+            DIG 2 ;                         # keys ; acc ; target ; storage ; lambda
             ITER
-              { # (n, pk) ; acc ; target ; storage
+              { # (n, pk) ; acc ; target ; storage ; lambda
                 DUP ;
-                CAR ;                       # n ; (n, pk) ; acc ; target ; storage
-                DUP 4 ;                     # target' ; n ; (n, pk) ; acc ; target ; storage
+                CAR ;                       # n ; (n, pk) ; acc ; target ; storage ; lambda
+                DUP 4 ;                     # target' ; n ; (n, pk) ; acc ; target ; storage ; lambda
                 COMPARE ; EQ ;
                 IF { DROP }                 # drop (n, pk); acc unchanged
                    { CONS }                 # prepend (n, pk) to acc
               } ;
-            # Stack: new_keys ; target ; storage
+            # Stack: new_keys ; target ; storage ; lambda
             DUP ; SIZE ;
             PUSH nat 0 ; SWAP ; COMPARE ; GT ;
             IF { } { PUSH string "authenticator: last_key" ; FAILWITH } ;
-            # Stack: new_keys ; target ; storage
-            DIP { DROP } ;                  # new_keys ; storage
-            SWAP ;                          # storage ; new_keys
-            CAR ;                           # owner ; new_keys
-            PAIR ;                          # (owner, new_keys)
+            DIP { DROP } ;                  # new_keys ; storage ; lambda
+            SWAP ;                          # storage ; new_keys ; lambda
+            CAR ;                           # owner ; new_keys ; lambda
+            PAIR ;                          # (owner, new_keys) ; lambda
+            DIP { DROP } ;                  # consume the lambda
             NIL operation ; PAIR }
       }
   } ;
