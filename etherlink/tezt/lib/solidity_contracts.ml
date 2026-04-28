@@ -21,8 +21,17 @@ let solidity_contracts_path = "etherlink/kernel_latest/solidity_examples"
 
 module JSON = Tezt.JSON
 
-let generate_json_string ~label ~contract ~path ~evm_version =
+let generate_json_string ~label ~contract ~path ~evm_version ~extra_sources
+    ~via_ir =
   let contents = Tezt.Base.read_file path in
+  let extra_json =
+    extra_sources
+    |> List.map (fun (name, file_path) ->
+           let c = Tezt.Base.read_file file_path in
+           Printf.sprintf {|,"%s": { "content": %S }|} name c)
+    |> String.concat ""
+  in
+  let via_ir_setting = if via_ir then {|"viaIR": true,|} else "" in
   Printf.sprintf
     {|
 {
@@ -30,10 +39,11 @@ let generate_json_string ~label ~contract ~path ~evm_version =
   "sources": {
     "%s": {
       "content": %S
-    }
+    }%s
   },
   "settings": {
     "evmVersion": "%s",
+    %s
     "optimizer": {
       "enabled": true,
       "runs": 200
@@ -52,14 +62,27 @@ let generate_json_string ~label ~contract ~path ~evm_version =
     |}
     label
     contents
+    extra_json
     evm_version
+    via_ir_setting
     contract
 
-let compile_contract ~source ~label ~contract evm_version =
+(* [via_ir] enables solc's IR pipeline.  Required for contracts that
+   import [Michelson.sol]: its assembly blocks blow the legacy
+   compiler's stack-too-deep limit, so consumers of that library must
+   pass [~via_ir:true]. *)
+let compile_contract ?(extra_sources = []) ?(via_ir = false) ~source ~label
+    ~contract evm_version =
   (* Construct the JSON input for solc *)
   let evm_version = Evm_version.to_solidity_evm_version evm_version in
   let input_json =
-    generate_json_string ~label ~contract ~path:source ~evm_version
+    generate_json_string
+      ~label
+      ~contract
+      ~path:source
+      ~evm_version
+      ~extra_sources
+      ~via_ir
   in
   let command, args =
     if Option.is_some (Sys.getenv_opt "TEZT_NO_NPX") then
