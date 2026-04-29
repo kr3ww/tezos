@@ -1546,6 +1546,155 @@ let test_bench_view_gas =
   in
   Client.bake_for_and_wait client
 
+(* ======================================================================= *)
+(* §11 adversarial canaries — pin the hook surfaces engineered rejections *)
+(* ======================================================================= *)
+(* These tests engineer failures that go through the protocol hook end-     *)
+(* to-end and assert the canonical contract's [FAILWITH] text reaches the   *)
+(* client. The hook wraps every Script_interpreter error under              *)
+(* [Authenticator_contract_rejected] (see authenticator_contract.ml:50-80   *)
+(* for the rationale: env-v17 'err trace is abstract, so out_of_gas /       *)
+(* unexpected_failure / wrong_view_type cannot be distinguished today). The *)
+(* existence of the umbrella id is separately pinned by the error-ids       *)
+(* golden ([test_protocol_error_ids_pin]); these tests pin that an actual   *)
+(* engineered failure reaches the user and that the canonical contract's   *)
+(* two reachable rejection branches (unknown_key_name, bad_signature) both  *)
+(* fire as expected.                                                        *)
+
+(** Phase-7 canary. The wallet has an alias "ghost" but the source's
+    authenticator never registered it; the view's lookup falls through
+    to [FAILWITH "authenticator: unknown_key_name"]. *)
+let test_hook_emits_rejected_on_unknown_key_name =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: hook umbrella rejected (unknown name)"
+    ~tags:(tags ["hook"; "rejected_umbrella"; "negative"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let ghost =
+    Account.generate_new_key ~algo:Tezos_crypto.Signature.Ed25519 ~alias:"ghost"
+  in
+  let* () =
+    Client.import_secret_key client ghost.secret_key ~alias:ghost.alias
+  in
+  Log.info
+    "Wallet has alias %S; source's authenticator does NOT register it"
+    ghost.alias ;
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:ghost.alias
+      client
+  in
+  let* _ =
+    Process.check_error ~msg:(rex "authenticator: unknown_key_name") process
+  in
+  unit
+
+(** Phase-7 canary. Engineered signature mismatch: the on-chain
+    authenticator registers ("wrong_sig", kA.pk), but the wallet alias
+    "wrong_sig" is force-overwritten to point at kB's secret key. A
+    transfer signed under [--key-name wrong_sig] therefore signs with
+    kB but dispatches the view to kA.pk, failing [CHECK_SIGNATURE]
+    inside the contract. *)
+let test_hook_emits_rejected_on_wrong_signature =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: hook umbrella rejected (signature mismatch)"
+    ~tags:
+      (tags
+         [
+           "hook"; "rejected_umbrella"; "negative"; "signature"; "node"; "client";
+         ])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let kA =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Ed25519
+      ~alias:"k_a_ref"
+  in
+  let kB =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Ed25519
+      ~alias:"k_b_ref"
+  in
+  let* () = Client.import_secret_key client kA.secret_key ~alias:kA.alias in
+  let* () = Client.import_secret_key client kB.secret_key ~alias:kB.alias in
+  Log.info
+    "Register on-chain key 'wrong_sig' = kA.pk on bootstrap1's authenticator" ;
+  let* () = add_key ~name:"wrong_sig" ~pkh:kA.public_key_hash ~src client in
+  let* () = Client.bake_for_and_wait client in
+  Log.info
+    "Force-overwrite wallet alias 'wrong_sig' to point at kB's secret key" ;
+  let* () =
+    Client.import_secret_key client ~force:true kB.secret_key ~alias:"wrong_sig"
+  in
+  Log.info
+    "Transfer with --key-name wrong_sig signs by kB; view checks against kA.pk \
+     → fails" ;
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:"wrong_sig"
+      client
+  in
+  let* _ =
+    Process.check_error ~msg:(rex "authenticator: bad_signature") process
+  in
+  unit
+
+(** Phase-7 canary. The hook's view runs Michelson [CHECK_SIGNATURE],
+    which is algo-agnostic. This test pins acceptance of a Secp256k1
+    signature through the hook (the rest of the suite implicitly covers
+    Ed25519 via bootstrap accounts). Catches a future regression that
+    accidentally hard-codes Ed25519 in the signing pipeline.
+
+    Note: full malleability testing (canonical-form rejection of
+    re-encoded signatures) belongs at the lib_crypto unit-test layer.
+    The Tezos signature wire format is canonical and [octez-client sign
+    bytes] does not produce non-canonical variants, so a Tezt scenario
+    would have to byte-tweak the hex outside the supported API. *)
+let test_hook_signature_algo_canary =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: hook accepts a Secp256k1 signature"
+    ~tags:
+      (tags ["hook"; "signature"; "algo_canary"; "secp256k1"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let secp =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Secp256k1
+      ~alias:"secp_alt"
+  in
+  let* () = Client.import_secret_key client secp.secret_key ~alias:secp.alias in
+  Log.info "Add Secp256k1 key %S to bootstrap1's authenticator" secp.alias ;
+  let* () = add_key ~name:secp.alias ~pkh:secp.public_key_hash ~src client in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Transfer signed with the Secp256k1 key" ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:secp.alias
+      client
+  in
+  Client.bake_for_and_wait client
+
 (* ------------------------------------------------------------------------ *)
 (* Registration                                                              *)
 (* ------------------------------------------------------------------------ *)
@@ -1583,6 +1732,10 @@ let register ~protocols =
     test_onchain_add_key_rejects_overlong_name protocols ;
     test_onchain_add_key_rejects_empty_name protocols ;
     test_both_paths_reject_same_bad_names protocols ;
+    (* §11 adversarial canaries (rejected-umbrella + algo canary). *)
+    test_hook_emits_rejected_on_unknown_key_name protocols ;
+    test_hook_emits_rejected_on_wrong_signature protocols ;
+    test_hook_signature_algo_canary protocols ;
     (* Regression goldens. *)
     test_protocol_error_ids_pin protocols ;
     test_migration_output_pin protocols ;

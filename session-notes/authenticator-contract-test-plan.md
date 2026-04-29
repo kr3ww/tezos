@@ -259,23 +259,56 @@ mechanism — no separate cases remain. A CI grep for `TODO-PA` in
 
 ## 11. Adversarial / security
 
-The hook, gas cap and error enum are all real, so each canary now maps
-to a specific stable id from `reg_protocol_error_ids.json`:
+**Design constraint** (`authenticator_contract.ml:50-80`): the v17
+protocol environment exposes `'err trace` as abstract, so the hook
+cannot inspect what kind of interpreter error fired. Every interpreter
+failure (FAILWITH, OOG, runtime) is wrapped under the umbrella
+`authenticator_contract.rejected`; the finer-grained ids
+(`out_of_gas`, `unexpected_failure`, `missing_script`,
+`wrong_view_type`) are reserved but unreachable until the env exposes
+trace-find. And since `fe7230075ff` dropped the opt-in path, every
+account's KT1 is auto-originated from the canonical template — there
+is no engineerable way to install an adversarial KT1 in a Tezt sandbox.
 
-- `test_view_with_infinite_loop` →
-  `authenticator_contract.out_of_gas`. **gap**
-- `test_view_with_transfer_tokens_rejected` — typecheck-time fail or
-  `authenticator_contract.unexpected_failure` at runtime. **gap**
-- `test_view_with_wrong_return_type` →
-  `authenticator_contract.wrong_view_type`. **gap**
-- `test_view_missing` → `authenticator_contract.missing_view`. **gap**
-- `test_malformed_view_input` — fuzz the structured input; node never
-  panics, always a stable id. **gap**
+What this leaves writable today — engineer rejections that go through
+the hook end-to-end and pin the canonical contract's `FAILWITH` text
+reaches the user. The umbrella id's *existence* is separately pinned
+by `test_protocol_error_ids_pin`; client-side error rendering tends to
+surface only the leaf FAILWITH at simulation time, so these tests
+match the FAILWITH literal:
+
+- `test_hook_emits_rejected_on_unknown_key_name` — wallet alias not
+  registered on chain; the view's `FAILWITH "authenticator:
+  unknown_key_name"` is asserted in the client's error output.
+  **landed**
+- `test_hook_emits_rejected_on_wrong_signature` — engineered sig
+  mismatch via force-overwriting a wallet alias's secret key after the
+  on-chain entry has fixed the public key; view's `FAILWITH
+  "authenticator: bad_signature"` is asserted. **landed**
+- `test_hook_signature_algo_canary` — multi-algo smoke pinning that
+  the view's `CHECK_SIGNATURE` accepts a Secp256k1 signature through
+  the hook (Ed25519 covered implicitly by bootstrap accounts). True
+  signature-malleability belongs at the lib_crypto unit layer; the
+  Tezos wire format is canonical and `octez-client sign bytes` does
+  not produce non-canonical variants. **landed**
 - `test_replay_protection_unchanged` — counter replay rejected.
   **landed** (`test_counter_replay_rejected` and
   `test_counter_gap_rejected`).
-- `test_signature_malleability` — Ed25519 / Secp256k1 / BLS canaries.
-  **gap**
+
+Blocked on an env-version bump exposing trace inspection:
+
+- `test_view_with_infinite_loop` → `out_of_gas`. **blocked**
+- `test_view_with_transfer_tokens_rejected` →
+  `unexpected_failure`. **blocked**
+- `test_view_with_wrong_return_type` → `wrong_view_type`. **blocked**
+
+Blocked on a re-introduced opt-in path for installing a non-template
+authenticator KT1:
+
+- `test_view_missing` → `missing_view`. **blocked**
+- `test_malformed_view_input` — moot: the view input is forged by the
+  protocol from already-parsed material; users cannot supply a
+  malformed Michelson value. **n/a**
 
 ---
 
@@ -321,7 +354,9 @@ fixtures README.
 | Gas cap | landed | 5_000 atomic-step (`e84f9364d0b`), `test_bench_view_gas` |
 | Authenticator RPC | landed | `get_chain_block_context_contract_authenticator` |
 | Hook invocation-site assertions (§3.1) | gap | — |
-| Adversarial canaries (§11, view OOG / cross-call / wrong-type / missing) | gap | each has a pre-pinned error id |
+| Adversarial: rejected-umbrella canaries (§11) | landed | unknown name, wrong sig, Secp256k1 algo canary |
+| Adversarial: per-id canaries (§11 `out_of_gas` / `unexpected_failure` / `wrong_view_type`) | blocked | env-v17 trace abstract; needs env bump |
+| Adversarial: `view_missing` / `malformed_view_input` | blocked or n/a | needs opt-in path; user cannot supply forged view input |
 | Mempool/application consistency (§8) | gap | — |
 | Same-block ordering (§3.5) | gap | needs spec decision |
 | Encoding round-trip (§12 `prop_encoding_roundtrip`) | gap | structure fixed; ~30 lines |
