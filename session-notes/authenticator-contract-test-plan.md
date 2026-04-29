@@ -1,10 +1,18 @@
-# Authenticator validator-contract PoC — test plan
+# Authenticator-contract PoC — test plan
 
-Companion to `authenticator-poc-and-contract-migration-handoff.md` (§2) and
-`authenticator-smart-contract-replacement-analysis.md`. Describes the tests
-needed to assert the **smart-contract PoC** — a protocol hook that invokes a
-Michelson **validator contract** to decide manager-operation validity —
-behaves correctly and stays at parity with the built-in authenticator.
+Companion to:
+
+- `authenticator-contract-poc-spec.md` — current spec
+- `authenticator-poc-and-contract-migration-handoff.md` — background
+- `authenticator-smart-contract-replacement-analysis.md` — rationale
+
+Tracks the test coverage strategy for the protocol-level authenticator-contract
+PoC: a per-account on-chain authenticator KT1 with an `%authenticate_manager`
+view that the protocol invokes during manager-op validation. The "built-in"
+authenticator path (`Single_pk` / `Multiple_pks` stored directly in protocol
+state) was removed in commits `2fc00067c39` and `6980b7f7c3f`; every account
+now routes through an authenticator KT1, auto-originated on first reveal
+(`cb2bf944781`) or by the activation-time walker (`a0858f5d385`).
 
 ---
 
@@ -12,20 +20,26 @@ behaves correctly and stays at parity with the built-in authenticator.
 
 **Target under test**
 
-- Protocol hook in `proto_alpha`: `tz1 → validator contract` resolution, view
-  invocation at validation/prevalidation, fixed gas cap, error normalization.
-- Reference Michelson validator contract reproducing the PoC's
-  `Single_pk` / `Multiple_pks` rules (including BLS proof handling).
-- Migration from built-in-authenticator state to validator-contract state at
-  protocol activation.
-- Client/RPC and tooling paths that touch the new interface.
+- The hook in `src/proto_alpha/lib_protocol/authenticator_contract.ml` that
+  resolves an implicit account to its authenticator KT1 and invokes
+  `%authenticate_manager` during validation, with a fixed gas cap and
+  normalized errors.
+- The reference Michelson contract at
+  `src/proto_alpha/lib_protocol/contracts/authenticator.tz`. ABI pinned in
+  `tezt/tests/authenticator_contract_fixtures/reg_authenticator_view_abi.tz.txt`.
+- Activation-time migration walker (`authenticator_migration.ml`) that
+  pre-originates an authenticator KT1 per implicit account.
+- Auto-origination on first reveal for accounts created post-activation.
+- Client/RPC paths: the `octez-client` key-management commands that submit
+  `%set_keys` / `%add_key` / `%remove_key` calls, and the
+  `get_chain_block_context_contract_authenticator` RPC.
 
 **Explicitly out of scope**
 
-- Performance benchmarking (run `octez-snoop` separately once the gas model is
-  frozen).
-- Non-Alpha protocols (PoC is Alpha-only; frozen snapshots must not change).
-- Long-running DA / rollup end-to-end networks.
+- Performance benchmarking beyond the `test_bench_view_gas` baseline. The
+  gas cap is fixed at 5_000 atomic-step gas (`e84f9364d0b`).
+- Non-Alpha protocols.
+- Long-running rollup E2E.
 
 ---
 
@@ -35,296 +49,287 @@ behaves correctly and stays at parity with the built-in authenticator.
 |---|---|---|
 | Unit — hook, gas, encodings | Alcotezt / QCheck | `src/proto_alpha/lib_protocol/test/unit/` |
 | Unit — client encoding, signing helpers | Alcotezt | `src/lib_client/test/` |
-| Integration — node + client end-to-end | Tezt | `tezt/tests/authenticator_validator.ml` |
+| Integration — node + client end-to-end | Tezt | `tezt/tests/authenticator_contract.ml` |
 | Property — ABI and migration invariants | QCheck | co-located with units |
-| Regression — golden files | Tezt | `tezt/tests/authenticator_validator_golden.ml` |
+| Regression — golden files | Tezt | inside `authenticator_contract.ml` |
 
-All new Tezt tests register under the Alpha tag set:
-`["alpha"; "authenticator"; "validator_contract"]`, plus one of
-`["unit"; "integration"; "property"; "regression"]`.
+All Tezt tests register under the Alpha tag set:
+`["alpha"; "authenticator"; "authenticator_contract"]`, plus topical tags
+(e.g. `"contract"`, `"view"`, `"admin"`, `"end_to_end"`, `"regression"`).
 
 ---
 
 ## 2. Scenario coverage (integration suite)
 
-The integration suite in `authenticator_validator.ml` exercises the
-validator-contract path across the scenario groups below. Each scenario
-pins the expected verdict, the final RPC snapshot (balances, counters,
-reveal state, validator storage), and the normalized error id on reject.
+The integration suite in `tezt/tests/authenticator_contract.ml` exercises the
+unified authenticator-contract path. Each scenario pins the expected verdict,
+the final RPC snapshot (balances, counters, reveal state, authenticator
+storage), and the normalized error id on reject.
 
-Scenario groups (one Tezt file per group):
+Scenario groups:
 
-- Single key: `Reveal`, transfer, `Update_authenticator`.
-- Multi-key: `set_multiple_keys_for`, `add_key`, `remove_key`, transfer
-  with `--key-name`.
-- BLS keys: reveal with proof, sign and validate.
-- Edge cases: counter mismatch, insufficient balance, self-transfer,
-  reveal-then-update in the same batch.
+- **Single key:** `Reveal` (auto-originates the authenticator KT1), transfer.
+- **Multi-key:** `add_key` / `remove_key` / `set_keys` via client commands
+  that submit calls to the authenticator KT1; transfers with `--key-name`.
+- **Edge cases:** counter mismatch, replay, self-transfer, removed-key
+  signature rejection.
 
 ---
 
-## 3. Protocol hook — unit and integration
+## 3. Protocol hook
 
 ### 3.1 Invocation site
 
-- `test_hook_invoked_in_precheck` — instrument the view runner with a test
-  counter; craft a manager op and assert the counter increments during
-  `validate_operation`, not later.
-- `test_hook_not_invoked_at_application` — the v1 design charges a fixed cap
-  at application; assert the view is not re-run.
-- `test_hook_invoked_per_source_in_batch` — batched ops with distinct sources
-  invoke the hook once per source, in order.
-- `test_no_hook_for_non_manager_ops` — consensus, voting, and DAL ops do
-  not touch the hook.
+- `test_hook_invoked_in_precheck` — assert the view runs during
+  `validate_operation`. **gap**
+- `test_hook_not_invoked_at_application` — fixed cap is charged at
+  application; view not re-run. **gap**
+- `test_hook_invoked_per_source_in_batch` — batched ops with distinct
+  sources invoke the hook once per source, in order. **gap**
+- `test_no_hook_for_non_manager_ops` — consensus, voting, DAL ops skip
+  the hook. **gap**
 
-### 3.2 Contract resolution
+### 3.2 Authenticator-KT1 resolution
 
-- `test_default_validator_for_unrevealed_tz1` — an unrevealed tz1 resolves to
-  a default validator that accepts one pk matching the tz1 hash (emulates
-  current reveal-single-key semantics).
-- `test_user_validator_after_set_keys` — `set_keys` via manager call updates
-  the mapping; subsequent ops go through the user-installed contract.
-- `test_missing_validator_is_hard_error` — forge a state where a tz1 maps to
-  an address with no code: stable error id, not a panic.
-- `test_validator_address_is_stable_per_account` — installing and reinstalling
-  the same validator yields the same address (important for RPC stability).
+- Default authenticator is auto-originated on first reveal
+  (`cb2bf944781`). **landed** — exercised end-to-end by
+  `test_add_key_then_transfer_with_new_key` and friends.
+- `test_missing_authenticator_is_hard_error` — corrupt the mapping,
+  expect a stable error id. **gap** — error id exists
+  (`authenticator_contract.not_mapped`) but has no dedicated negative test.
 
 ### 3.3 Gas cap
 
-- `test_fixed_cap_charged_at_validation` — cap is charged regardless of actual
-  view consumption; fee computation is stable across view costs under the cap.
+- Fixed cap (5_000 atomic-step gas) charged at validation. **landed** —
+  bench-driven baseline in `test_bench_view_gas`.
 - `test_view_exceeds_cap_rejects_op` — view consuming > cap fails with
-  `Authenticator_gas_exhausted`, not raw `Gas_limit_too_high`.
-- `test_cap_independent_of_remaining_block_gas` — a nearly-full block still
-  reserves the cap for the hook.
-- `test_cap_not_charged_twice` — reveal-as-validator-call does not pay the cap
-  twice (once for envelope, once for the call).
+  `authenticator_contract.out_of_gas`. **gap**
+- `test_cap_independent_of_remaining_block_gas` — cap reserved even on a
+  near-full block. **gap**
 
-### 3.4 Error normalization (stable enum)
+### 3.4 Error normalization
 
-- `test_failwith_in_view_maps_to_auth_rejected` — any `FAILWITH` in the view
-  maps to a single stable id (e.g. `Authenticator_rejected`); the payload is
-  exposed as diagnostic only.
-- `test_view_type_mismatch_is_protocol_violation` — wrong view return type →
-  distinct id (`Authenticator_protocol_violation`).
-- `test_view_missing_is_protocol_violation` — contract lacks
-  `%validate_manager` view → distinct stable id.
-- `test_runtime_error_in_view_maps_cleanly` — division by zero, malformed
-  inputs etc.: normalized id, no node panic.
+The full set of normalized ids is pinned in `reg_protocol_error_ids.json`
+and asserted by `test_protocol_error_ids_pin`. **landed** for the enum
+itself; per-id behavioural canaries below are gaps:
 
-**Golden file:** `tezt/tests/authenticator_validator_errors.json` — every id
-the hook can emit. Any change to the enum requires an MR that diffs this
-file.
+- `test_failwith_in_view_maps_to_rejected` →
+  `authenticator_contract.rejected`. **gap**
+- `test_view_type_mismatch_is_protocol_violation` →
+  `authenticator_contract.wrong_view_type`. **gap**
+- `test_view_missing_is_protocol_violation` →
+  `authenticator_contract.missing_view`. **gap**
+- `test_runtime_error_in_view_maps_cleanly` →
+  `authenticator_contract.unexpected_failure`. **gap**
 
 ### 3.5 Determinism and storage mutability
 
-- `test_view_is_readonly` — view attempting `TRANSFER_TOKENS` or
-  `SET_DELEGATE` fails at typecheck or at invocation; op is rejected.
-- `test_same_block_ordering_does_not_invalidate` — block `[op_A from S;
-  op_B updates S's validator]`: pin the chosen rule (v1 mutation-order) and
-  test both orderings explicitly.
-- `test_cross_source_mutations_are_independent` — `op_A from S1` is not
-  influenced by `op_B from S2` updating S1's validator in the same block.
+- `test_view_is_readonly` — view attempting `TRANSFER_TOKENS` /
+  `SET_DELEGATE` fails. **gap** (the contract's view does not perform
+  side-effects today, but no negative test pins the rule).
+- `test_same_block_ordering_does_not_invalidate` — `[op_A from S; op_B
+  updates S's authenticator]` in one block — pin v1 mutation rule. **gap**
+- `test_cross_source_mutations_are_independent` — `op_A from S1` not
+  influenced by `op_B from S2` updating S1's authenticator KT1 in the
+  same block. **gap**
 
 ---
 
-## 4. Validator contract ABI
+## 4. Authenticator contract ABI
 
 ### 4.1 Interface shape
 
-- `test_view_signature_abi` — golden Michelson type string for the
-  `%validate_manager` view.
-- `test_structured_signature_input` — protocol passes parsed `op_signature`
-  (tagged: `Signature_alone` vs `For_auth` with named key), not
-  ambiguous bytes-as-string. QCheck round-trip: any well-formed
-  `op_signature` → Michelson representation → OCaml is identity.
-- `test_unsigned_bytes_input` — protocol forges unsigned op bytes once and
-  hands the same bytes to the view; bit-exact round-trip.
+- `test_view_signature_abi_pin` — golden Michelson type for
+  `%authenticate_manager`, diffed against
+  `reg_authenticator_view_abi.tz.txt`. **landed**
+- `test_structured_signature_input` — the protocol passes parsed
+  `op_signature` (tagged: `Signature_alone` vs `For_auth(name, sig)`),
+  not bytes-as-string. QCheck round-trip property. **gap**
+- `test_unsigned_bytes_input` — bit-exact round-trip of the bytes the
+  protocol forges into the view. **gap**
 
-### 4.2 Reference Michelson validator
+### 4.2 Reference Michelson contract
 
-- `test_ref_contract_typechecks` — `.tz` file typechecks under the Alpha
-  typechecker.
-- `test_ref_contract_single_pk_accept` / `..._reject_wrong_sig`.
-- `test_ref_contract_multi_pk_by_name_accept` / `..._unknown_name_reject`.
-- `test_ref_contract_bls_requires_proof` — BLS key without proof → reject.
-- `test_ref_contract_encoding_is_unambiguous` — multi-key material is a
-  structured pair, not the `multiple_keys.<name>.<sig>` string; property
-  test shows no input string collides with the legacy "b58check else
-  For_auth" rule.
+- `test_ref_contract_typechecks` — `.tz` typechecks under Alpha. **landed**
+- `test_ref_contract_single_pk_accept` /
+  `test_ref_contract_single_pk_reject_wrong_sig`. **landed**
+- `test_ref_contract_multi_pk_by_name_accept` /
+  `test_ref_contract_multi_pk_unknown_name_reject`. **landed**
+- `test_ref_contract_bls_requires_proof` — BLS without proof rejected.
+  **gap** — defer until BLS scope decided (see §6).
+- Encoding unambiguity — guaranteed by view input type
+  `(or signature (pair string signature))`; no string overload possible.
+  Pinned by `test_view_signature_abi_pin`. **landed**
 
 ### 4.3 Entrypoints (`%set_keys`, `%add_key`, `%remove_key`)
 
-Run each twice: (a) as a direct manager call through the node, (b) as a
-Michelson call in a simulator. Final storage must match.
+- `test_set_keys_replaces_full_list`. **landed**
+- `test_set_keys_requires_owner` — non-owner rejected at the view's
+  `SENDER` check. **landed**
+- `test_set_keys_rejects_empty_list`. **landed**
+- `test_set_keys_rejects_too_many_keys` — caps at MAX_KEYS = 10. **landed**
+- `test_remove_key_last_key_rejected` — pins last-key removal policy.
+  **landed**
+- `test_add_key_duplicate_name_current_policy` — pins current behaviour:
+  duplicate adds succeed but the original key wins on lookup. **landed**
 
-- `test_set_keys_replaces_full_list`.
-- `test_add_key_duplicate_name_rejected`.
-- `test_remove_key_last_key_policy` — pins the PoC's chosen rule (reject
-  removing the last key, or accept-and-freeze).
-- `test_set_keys_requires_current_authorization` — an unauthorized call fails
-  inside the validator, not at the protocol envelope.
+Phase 4 added a key-name allowlist (`[a-zA-Z0-9_]`, length-bounded)
+enforced on both client and on-chain sides. **landed** — covered by:
+
+- `test_add_key_rejects_name_with_dot` /
+  `test_add_key_rejects_overlong_name` /
+  `test_remove_key_rejects_invalid_name` (client-side).
+- `test_onchain_add_key_rejects_name_with_dot` /
+  `test_onchain_add_key_rejects_overlong_name` /
+  `test_onchain_add_key_rejects_empty_name` (on-chain).
+- `test_both_paths_reject_same_bad_names` (parity).
 
 ---
 
-## 5. Migration at protocol activation
+## 5. Migration
 
-- `test_migration_single_pk_preserved` — legacy `Single_pk` accounts keep
-  spending semantics; an op crafted pre-activation validates post-activation.
-- `test_migration_multi_pk_preserved` — `Multiple_pks` state translates to
-  the default validator's storage with identical `(name, pk)` list and
-  metadata.
-- `test_migration_idempotence` — migrating twice yields byte-identical
-  storage (property test across random starting states).
-- `test_migration_invariants` — post-activation, count of validator contracts
-  = count of accounts with non-default authenticator state; no orphaned
-  contracts; no address collisions.
-- `test_migration_gas_cost_bound` — migration cost is O(n) with a pinned
-  constant; regressions beyond a threshold fail the test.
+Activation-time walker (`a0858f5d385`) pre-originates an authenticator KT1
+per implicit account.
+
+- Migration golden — `test_migration_output_pin` diffs the walker's output
+  for a fixed fixture state against `reg_migration_output.json`. **landed**
+- `test_migration_idempotence` — migrate twice, byte-identical storage.
+  **gap**
+- `test_migration_invariants` — count of authenticator KT1s after activation
+  = count of accounts with non-default state; no orphans, no collisions.
+  **gap**
+- `test_migration_gas_cost_bound` — O(n) with a pinned constant. **gap**
 
 ---
 
 ## 6. Multi-key and BLS
 
-- `test_multi_key_named_signature_roundtrip` — each key name round-trips
-  through structured encoding; ops signed with an absent name rejected.
-- `test_multi_key_concurrent_updates` — two updates in the same block:
-  last-writer semantics documented and tested.
-- `test_bls_proof_on_reveal` — BLS reveal without proof → stable reject id.
-- `test_bls_aggregate_unsupported_in_v1` — aggregate signatures explicitly
-  rejected until spec'd (pins the scope of v1).
+- `test_multi_key_named_signature_roundtrip` — covered indirectly by
+  `test_add_key_then_transfer_with_new_key` and the §4.2 view tests.
+  **landed**
+- `test_bls_proof_on_reveal` and `test_bls_aggregate_unsupported_in_v1` —
+  **scope decision pending**: confirm whether the PoC accepts BLS
+  authenticator keys at all today; if yes, decide aggregate policy.
 
 ---
 
 ## 7. Consensus-key edge case
 
-Pins the open question from handoff §4 ("initial consensus key on delegate
-registration").
+**Scope decision pending**: confirm whether delegate-registration
+semantics were touched by this PoC. If unchanged, drop. If changed, pin
+one of:
 
-- `test_register_delegate_requires_explicit_consensus_key` — registration
-  without naming a consensus key fails with a dedicated error.
-- `test_register_delegate_with_reserved_default_name` — if the design
-  reserves a `default` name in authenticator state, registration succeeds
-  iff that name is present.
-- `test_consensus_key_rotation_via_validator` — rotation goes through a
-  validator entrypoint; checks mainnet-like flow.
-
-Both variants of the first two tests are written so the wrong rule fails
-visibly once the design is frozen.
+- `test_register_delegate_requires_explicit_consensus_key`
+- `test_register_delegate_with_reserved_default_name`
+- `test_consensus_key_rotation_via_authenticator`
 
 ---
 
 ## 8. Mempool / prevalidation / application consistency
 
-- `test_mempool_accepts_iff_application_accepts` — QCheck 1000 randomized
-  ops: if the mempool accepts, application accepts (same error id on
-  reject).
-- `test_prevalidation_filters_before_gossip` — invalid auth ops are filtered
-  before gossip (two-node tezt setup).
-- `test_reorg_does_not_change_auth_state_midflight` — small reorg across a
-  block containing `set_keys`; final state matches the winning chain.
+- `test_mempool_accepts_iff_application_accepts` — randomized ops; if the
+  mempool accepts, application accepts (same error id on reject). **gap**
+- `test_prevalidation_filters_before_gossip` — two-node tezt setup,
+  invalid auth ops filtered before gossip. **gap**
+- `test_reorg_does_not_change_auth_state_midflight` — small reorg across
+  a block containing a `%set_keys`. **gap**
 
 ---
 
 ## 9. Client / RPC / tooling
 
-- `test_rpc_get_validator_address` —
-  `GET /chains/.../contracts/<tz1>/validator` returns the mapped KT1 or the
-  default sentinel.
-- `test_rpc_get_validator_storage_view` — standard contract storage RPCs
-  return the expected `(name, pk)` list.
-- `test_client_set_keys_cli` — `octez-client set keys for tz1... name=k1=pk1
-  name=k2=pk2` builds and signs a manager call to the validator.
-- `test_client_transfer_key_name` — `--key-name k2` selects the right
-  structured signature; default rule without `--key-name` is pinned.
-- `test_client_reveal_legacy_still_works_in_migration_window` — legacy
-  reveal is accepted and routed through the default validator.
+- `get_chain_block_context_contract_authenticator` RPC. **landed** —
+  exercised by the routing tests via the `assert_authenticator_is_validator`
+  helper.
+- Client commands `add key` / `remove key` / `set keys for` rebuilt as
+  authenticator-KT1 calls (`b7b1d8c915b`). **landed** — exercised by the
+  end-to-end tests and the §4.3 name-allowlist tests.
 
 ---
 
-## 10. Injector / mockup / rollup (remove `TODO-PA`)
+## 10. (Removed) Injector / mockup / sc rollup TODO-PA cleanup
 
-The handoff notes `TODO-PA` / `assert false` in these paths for
-non-`Single_pk` sources. These tests lock behaviour and are the exit
-criterion for removing the markers.
-
-- `test_injector_multi_key_source` — operation injector signs with a named
-  key through the new path; no `assert false`.
-- `test_mockup_validator_stub` — mockup uses an in-memory validator
-  equivalent to the Michelson reference; equivalence test drives both and
-  compares.
-- `test_sc_rollup_node_manager_multi_key` — rollup node's manager-op signing
-  works with `Multiple_pks` sources.
-
-CI grep assertion once exit criterion reached:
-`! grep -rn "TODO-PA\|assert false" src/proto_alpha src/lib_client`.
+Originally tracked the completion of `TODO-PA` markers for non-`Single_pk`
+sources. After `2fc00067c39` (drop `Authenticator_repr.t`) and
+`7de795dc8aa` (unify the hook), every account routes through the same
+mechanism — no separate cases remain. A CI grep for `TODO-PA` in
+`src/proto_alpha` and `src/lib_client` is the residual sanity check.
 
 ---
 
 ## 11. Adversarial / security
 
-- `test_validator_with_infinite_loop` — gas cap terminates it; op rejected;
-  node stays responsive.
-- `test_validator_tries_to_call_another_contract` — call opcodes typecheck-
-  fail or runtime-fail cleanly.
-- `test_validator_reads_unrelated_big_map` — behaviour per spec (allowed or
-  not — pin it).
-- `test_malformed_signature_envelope` — fuzzed `op_signature` bytes never
-  panic the node; always produce a stable error id.
-- `test_replay_protection_unchanged` — counter replay rejected after
-  validator swap.
-- `test_signature_malleability` — BLS / Ed25519 / Secp256k1 malleability
-  canaries.
+The hook, gas cap and error enum are all real, so each canary now maps
+to a specific stable id from `reg_protocol_error_ids.json`:
+
+- `test_view_with_infinite_loop` →
+  `authenticator_contract.out_of_gas`. **gap**
+- `test_view_with_transfer_tokens_rejected` — typecheck-time fail or
+  `authenticator_contract.unexpected_failure` at runtime. **gap**
+- `test_view_with_wrong_return_type` →
+  `authenticator_contract.wrong_view_type`. **gap**
+- `test_view_missing` → `authenticator_contract.missing_view`. **gap**
+- `test_malformed_view_input` — fuzz the structured input; node never
+  panics, always a stable id. **gap**
+- `test_replay_protection_unchanged` — counter replay rejected.
+  **landed** (`test_counter_replay_rejected` and
+  `test_counter_gap_rejected`).
+- `test_signature_malleability` — Ed25519 / Secp256k1 / BLS canaries.
+  **gap**
 
 ---
 
 ## 12. Property tests (QCheck)
 
-- `prop_encoding_roundtrip` — `op_signature` OCaml ↔ Michelson input.
-- `prop_migration_fixed_point` — migrate, then migrate again; storage
-  unchanged.
-- `prop_gas_cap_invariant` — random validator programs: `consumed ≤ cap +
-  ε` where ε is the normalization overhead.
+- `prop_encoding_roundtrip` — `op_signature` OCaml ↔ Michelson input;
+  trivial now that the structured shape is fixed. **gap**
+- `prop_migration_fixed_point` — migrate twice, storage unchanged. **gap**
+- `prop_gas_cap_invariant` — random validator programs:
+  `consumed ≤ cap + ε`. **gap**
 
 ---
 
 ## 13. Regression (golden files)
 
-- `reg_protocol_error_ids.json` — every id the hook emits.
-- `reg_validator_view_abi.tz.txt` — Michelson view type.
-- `reg_migration_output.json` — migration output for a fixed fixture state.
+In `tezt/tests/authenticator_contract_fixtures/`:
 
-Diff fails CI; updating a golden requires an MR that references this file.
+- `reg_authenticator_view_abi.tz.txt` — Michelson view type. **live**,
+  asserted by `test_view_signature_abi_pin`.
+- `reg_protocol_error_ids.json` — 14 normalized error ids spanning
+  `authenticator.*`, `authenticator_contract.*`, `validate.operation.*`,
+  and `contract.previously_revealed_key`. **live**, asserted by
+  `test_protocol_error_ids_pin`.
+- `reg_migration_output.json` — walker output on the fixture state.
+  **live**, asserted by `test_migration_output_pin`.
+
+Diff fails CI; updating a golden requires an MR that references the
+fixtures README.
 
 ---
 
-## 14. Readiness tiers — what can be written when
+## 14. Current status
 
-Tests in this plan have different dependencies on the PoC itself. Grouping
-them by what they need unblocks parallel test-writing work before the hook
-lands.
-
-| Tier | Blocker | Sections |
+| Area | Status | Where |
 |---|---|---|
-| **A. Writable + runnable today** | nothing — builds on the existing built-in authenticator PoC | Scenario harness and scenario groups (§2); multi-key / BLS behavioural tests (§6); existing client CLI tests (§9 `test_client_set_keys_cli`, `test_client_transfer_key_name`); the three §11 cases that touch the current decoder (`test_malformed_signature_envelope`, `test_replay_protection_unchanged`, `test_signature_malleability`); regression golden-file *scaffolding* with placeholder fixtures (§13) |
-| **B. Writable once the Michelson ABI is pinned** | a decision on view shape and structured inputs — no OCaml work | Reference `.tz` contract and typecheck test (§4.2); simulator-driven entrypoint tests (§4.3); golden view-type file (§4.1 `test_view_signature_abi`, §13 `reg_validator_view_abi.tz.txt`); encoding round-trip property (§4.1 `test_structured_signature_input`, §12 `prop_encoding_roundtrip`) |
-| **C. Writable once the error enum is pinned** | naming decision | Error-enum golden file (§3.4, §13 `reg_protocol_error_ids.json`); error-mapping test *skeletons* asserting named ids (running requires the hook) |
-| **D. Writable with thin OCaml stubs** | empty modules in `proto_alpha` (e.g. `let resolve _ = assert false`, test-only hook counter) so `dune build` passes; tests land as xfail / `Test.skip` | Hook invocation-site (§3.1); `tz1→validator` resolution (§3.2); gas cap (§3.3); determinism / readonly-view (§3.5); parameterized consensus-key tests with both branches (§7) |
-| **E. Waits on real implementation** | hook wired in, migration code landed, RPCs added, injector/mockup/rollup retargeted | Migration tests and `prop_migration_fixed_point` (§5, §12); mempool/application consistency retargeted (§8); new validator RPCs (§9 `test_rpc_get_validator_*`, `test_client_reveal_legacy_*`); injector/mockup/rollup exit-criterion tests (§10); adversarial hook canaries — infinite-loop, cross-contract call, big-map read (§11) |
+| Reference contract ABI | landed | `authenticator.tz`, `reg_authenticator_view_abi.tz.txt`, `test_view_signature_abi_pin` |
+| Contract typecheck + view accept/reject | landed | §4.2 (12 tests) |
+| Admin entrypoints + name allowlist | landed | §4.3 (9 tests + 7 name-validation tests) |
+| Hook wired into validation | landed | `7de795dc8aa`, exercised E2E by §9 routing tests |
+| Auto-origination on reveal | landed | `cb2bf944781` |
+| Activation-time migration walker | landed | `a0858f5d385`, `test_migration_output_pin` |
+| Error enum frozen + diff-tested | landed | 14 ids, `test_protocol_error_ids_pin` |
+| Gas cap | landed | 5_000 atomic-step (`e84f9364d0b`), `test_bench_view_gas` |
+| Authenticator RPC | landed | `get_chain_block_context_contract_authenticator` |
+| Hook invocation-site assertions (§3.1) | gap | — |
+| Adversarial canaries (§11, view OOG / cross-call / wrong-type / missing) | gap | each has a pre-pinned error id |
+| Mempool/application consistency (§8) | gap | — |
+| Same-block ordering (§3.5) | gap | needs spec decision |
+| Encoding round-trip (§12 `prop_encoding_roundtrip`) | gap | structure fixed; ~30 lines |
+| Migration idempotence + invariants (§5) | gap | walker landed, properties not yet |
+| BLS scope (§6) | scope decision | confirm whether PoC accepts BLS keys |
+| Consensus-key edge case (§7) | scope decision | check delegate-registration semantics |
 
-Recommended ordering:
-
-1. Land Tier A now — the harness has the longest lead time and is reusable
-   regardless of later design choices.
-2. Freeze the Michelson ABI and error enum next; that unblocks Tiers B and
-   C with zero protocol changes.
-3. Merge OCaml stubs for the hook module early so Tier D compiles and
-   appears in CI as xfails — making the remaining work visible.
-4. Tier E tracks the PoC itself and converts xfails to green.
-
-A useful side-effect: after Tier B lands, the reference Michelson contract
-exists standalone, so the hook implementation (Tier E) has a runnable
-oracle to develop against.
+Test count today in `authenticator_contract.ml`: 28 registered.
 
 ---
 
@@ -334,35 +339,31 @@ oracle to develop against.
 # Unit tests (fastest)
 make test-unit-alpha
 
-# All validator-contract Tezt tests
-dune exec tezt/tests/main.exe -- authenticator validator_contract
+# All authenticator-contract Tezt tests
+dune exec tezt/tests/main.exe -- authenticator authenticator_contract
 
 # Single file
-dune exec tezt/tests/main.exe -- -f authenticator_validator.ml
+dune exec tezt/tests/main.exe -- --file authenticator_contract.ml
 ```
-
-Test file headers follow the repo convention (Component / Invocation /
-Dependencies / Subject).
 
 ---
 
 ## 16. Entry and exit criteria
 
-**Entry — start testing when:**
-
-- PoC branch builds with `make octez-layer1`.
-- Hook is wired into the validation path.
-- Default validator compiles and typechecks.
-- `%set_keys` / `%add_key` / `%remove_key` entrypoints exist.
-- Migration stub runs on an empty sandbox.
+**Entry — start testing when:** the PoC branch builds with
+`make octez-layer1`, the hook is wired into the validation path, the
+reference contract typechecks, and the migration walker runs on a fresh
+sandbox. All of these are true today.
 
 **Exit — "PoC works correctly" when:**
 
 - Error-enum golden file stable across one MR review cycle.
-- No `TODO-PA` or `assert false` in touched paths (CI grep).
-- Migration property tests pass on random states of ≥ 10 000 accounts.
-- Gas-cap adversarial tests do not panic the node.
-- Each open question in handoff §4 is pinned by ≥ 1 test (see §17).
+- §11 adversarial canaries (view OOG, missing view, wrong return type,
+  unexpected_failure path) green.
+- Migration property tests (idempotence + invariants) pass on random
+  states ≥ 10 000 accounts.
+- Encoding round-trip property (§12) green.
+- BLS and consensus-key scope decisions pinned (§6, §7).
 
 ---
 
@@ -370,10 +371,9 @@ Dependencies / Subject).
 
 | Question (handoff §4) | Pinning test(s) |
 |---|---|
-| Initial consensus key for delegate registration | §7 `register_delegate_*` |
-| Multi-key separator / encoding ambiguity | §4.1 `structured_signature_input`, §4.2 `ref_contract_encoding_is_unambiguous`, §12 `prop_encoding_roundtrip` |
-| injector / mockup / sc rollup for non-`Single_pk` | §10 |
-| Same-block ordering of validator-state mutations | §3.5 `same_block_ordering_does_not_invalidate`, `cross_source_mutations_are_independent` |
-| Migration automatic vs per-account script | §5 `migration_invariants`, `migration_idempotence` |
-| Gas-cap semantics (fixed charge, v1 not re-run at application) | §3.3, §3.1 `hook_not_invoked_at_application` |
-| Error normalization surface | §3.4 + golden file |
+| Initial consensus key for delegate registration | §7 (scope decision pending) |
+| Multi-key separator / encoding ambiguity | §4.1 `test_view_signature_abi_pin` (landed); §4.1 `test_structured_signature_input`, §12 `prop_encoding_roundtrip` (gaps) |
+| Same-block ordering of authenticator-state mutations | §3.5 (gap) |
+| Migration automatic vs per-account script | §5 `test_migration_output_pin` (landed); idempotence + invariants (gaps) |
+| Gas-cap semantics (fixed charge, not re-run at application) | §3.3 `test_bench_view_gas` (landed); §3.1 `test_hook_not_invoked_at_application` (gap) |
+| Error normalization surface | §3.4 / §13 `test_protocol_error_ids_pin` (landed); per-id canaries §11 (gaps) |
