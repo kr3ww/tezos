@@ -453,6 +453,64 @@ let gas_cap_kind_for_op : type kind. kind Kind.manager operation -> gas_cap_kind
 
 let gas_cap_cost_for_op op = gas_cap_cost_of_kind (gas_cap_kind_for_op op)
 
+(* Same dispatch as {!gas_cap_kind_for_op}, but takes signature and
+   manager contents-list separately so callers (notably [Apply]) can
+   reach it after a [Manager_operation] pattern match without needing
+   the operation to be re-typed as [_ Kind.manager operation]. *)
+let gas_cap_kind_for_manager_contents : type kind.
+    signature:op_signature option ->
+    kind Kind.manager contents_list ->
+    gas_cap_kind =
+ fun ~signature contents ->
+  let head_reveal = peek_head_reveal contents in
+  let source =
+    match contents with
+    | Single (Manager_operation {source; _})
+    | Cons (Manager_operation {source; _}, _) ->
+        source
+  in
+  match (signature, head_reveal) with
+  | _, Some (Old_reveal {public_key; _}) -> gas_cap_kind_of_pk public_key
+  | Some (Signature_alone _), None -> gas_cap_kind_of_pkh source
+  | _ -> Multi_key_cap
+
+let gas_cap_cost_for_manager_contents ~signature contents =
+  gas_cap_cost_of_kind (gas_cap_kind_for_manager_contents ~signature contents)
+
+(* Same dispatch as {!gas_cap_kind_for_op}, exposed on the
+   kind-erased {!packed_operation} type for callers that don't (and
+   can't) refine the kind statically — e.g. the protocol-test
+   {!Op} helpers. Treats [signature = None] like
+   [Signature_alone _]: protocol-test helpers build an unsigned
+   dummy first to size the gas_limit and only sign afterwards, so
+   matching the post-signing default-key path here keeps the
+   helper's gas_limit aligned with the cap the protocol will charge
+   on the actual signed op. *)
+let gas_cap_kind_for_packed_op (packed : packed_operation) : gas_cap_kind =
+  let dispatch : type k. op_signature option -> k contents_list -> gas_cap_kind
+      =
+   fun signature contents ->
+    let head_kind : type m. op_signature option -> m Kind.manager contents -> _
+        =
+     fun signature -> function
+       | Manager_operation {source; operation; _} -> (
+           match (operation, signature) with
+           | Reveal (Old_reveal {public_key; _}), _ ->
+               gas_cap_kind_of_pk public_key
+           | _, Some (For_auth _) -> Multi_key_cap
+           | _, (Some (Signature_alone _) | None) -> gas_cap_kind_of_pkh source)
+    in
+    match contents with
+    | Single (Manager_operation _ as c) -> head_kind signature c
+    | Cons ((Manager_operation _ as c), _) -> head_kind signature c
+    | Single _ | Cons _ -> Multi_key_cap
+  in
+  let (Operation_data {contents; signature}) = packed.protocol_data in
+  dispatch signature contents
+
+let gas_cap_cost_for_packed_op packed =
+  gas_cap_cost_of_kind (gas_cap_kind_for_packed_op packed)
+
 (* Bootstrap path for a source with no mapped authenticator (post-migration
    this is only reachable for unallocated accounts whose first op is a
    [Reveal]). The reveal payload itself carries the keys the source is
@@ -461,30 +519,48 @@ let gas_cap_cost_for_op op = gas_cap_cost_of_kind (gas_cap_kind_for_op op)
    path. The authenticator KT1 will be originated at apply time of the
    reveal, so subsequent operations from this source go through the
    regular view-based path. *)
-let check_first_reveal source (op : 'kind Kind.manager operation) =
-  let open Result_syntax in
+let check_first_reveal ctxt source (op : 'kind Kind.manager operation) =
+  let open Lwt_result_syntax in
   match peek_head_reveal op.protocol_data.contents with
-  | None -> tzfail (Authenticator_contract_not_mapped source)
-  | Some reveal -> (
-      match (op.protocol_data.signature, reveal) with
-      | None, _ -> tzfail Operation.Missing_signature
-      | Some (Signature_alone signature), Old_reveal {public_key; _} ->
-          Operation.check_manager_op_signature public_key op signature
-      | Some (For_auth s), Tzx_reveal {keys; _} ->
-          let* name, signature = Authenticator.decode_sig_multiple_pks s in
-          let* pk =
-            match List.assoc_opt ~equal:String.equal name keys with
-            | Some pk -> return pk
-            | None -> tzfail (Authenticator.No_key_with_name {key_name = name})
-          in
-          Operation.check_manager_op_signature pk op signature
-      | Some (Signature_alone _), Tzx_reveal _ | Some (For_auth _), Old_reveal _
-        ->
-          (* Mismatched signature shape and reveal kind. Fall back to
-             [Authenticator_contract_not_mapped] rather than inventing a new error
-             code: the operation is structurally invalid for a source
-             with no authenticator. *)
-          tzfail (Authenticator_contract_not_mapped source))
+  | None ->
+      (* No [Reveal] in this batch and no authenticator mapped for
+         the source — semantically the source is "unrevealed". Defer
+         to the legacy manager-key storage to surface the canonical
+         [Unrevealed_manager_key] / [Missing_manager_contract] error
+         that pre-existing tests (e.g.
+         [test_manager_operation_validation.ml::test_unrevealed_key])
+         pin. If [get_manager_key] unexpectedly returns [Public_key _]
+         (impossible post-migration: a revealed source always has an
+         authenticator), fall back to
+         [Authenticator_contract_not_mapped] as a defensive signal. *)
+      let* (_pk : Signature.Public_key.t) =
+        Contract.get_manager_key ctxt source
+      in
+      tzfail (Authenticator_contract_not_mapped source)
+  | Some reveal ->
+      Lwt.return
+        (let open Result_syntax in
+         match (op.protocol_data.signature, reveal) with
+         | None, _ -> tzfail Operation.Missing_signature
+         | Some (Signature_alone signature), Old_reveal {public_key; _} ->
+             Operation.check_manager_op_signature public_key op signature
+         | Some (For_auth s), Tzx_reveal {keys; _} ->
+             let* name, signature = Authenticator.decode_sig_multiple_pks s in
+             let* pk =
+               match List.assoc_opt ~equal:String.equal name keys with
+               | Some pk -> return pk
+               | None ->
+                   tzfail (Authenticator.No_key_with_name {key_name = name})
+             in
+             Operation.check_manager_op_signature pk op signature
+         | Some (Signature_alone _), Tzx_reveal _
+         | Some (For_auth _), Old_reveal _ ->
+             (* Mismatched signature shape and reveal kind. Fall back
+                to [Authenticator_contract_not_mapped] rather than
+                inventing a new error code: the operation is
+                structurally invalid for a source with no
+                authenticator. *)
+             tzfail (Authenticator_contract_not_mapped source))
 
 let check_via_view ctxt ~chain_id source authenticator
     (op : 'kind Kind.manager operation) =
@@ -593,4 +669,4 @@ let check ctxt ~chain_id source (op : 'kind Kind.manager operation) =
   in
   match validator_opt with
   | Some authenticator -> check_via_view ctxt ~chain_id source authenticator op
-  | None -> Lwt.return (check_first_reveal source op)
+  | None -> check_first_reveal ctxt source op

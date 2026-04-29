@@ -2585,16 +2585,10 @@ let apply_manager_contents_list ctxt ~payload_producer chain_id
     See the pipeline description above for the full validate/apply
     split semantics. *)
 let apply_manager_operations ctxt ~payload_producer chain_id ~mempool_mode
-    ~source:_ ~operation:_ contents_list =
+    ~source:_ ~operation:_ ~gas_cost_for_sig_check contents_list =
   let open Lwt_result_syntax in
   let ctxt = if mempool_mode then Gas.reset_block_gas ctxt else ctxt in
   let* ctxt, fees_updated_contents_list = take_fees ctxt contents_list in
-  (* The signature check runs the [%authenticate_manager] view at validate
-     time; here we charge the same fixed cap without re-running the
-     view (see session-notes/authenticator-contract-poc-spec.md §5). Every
-     implicit account has a mapped authenticator KT1 post-migration, so the cap is
-     applied uniformly. *)
-  let gas_cost_for_sig_check = Authenticator_contract.global_gas_cap_cost in
   let*! ctxt, contents_result_list =
     apply_manager_contents_list
       ctxt
@@ -2678,7 +2672,7 @@ let punish_double_baking ctxt ~operation_hash (bh1 : Block_header.t)
   return (ctxt, Single_result (Double_baking_evidence_result contents_result))
 
 let apply_contents_list (type kind) ctxt chain_id (mode : mode)
-    ~payload_producer ~operation ~operation_hash
+    ~payload_producer ~(operation : kind operation) ~operation_hash
     (contents_list : kind contents_list) :
     (context * kind contents_result_list) tzresult Lwt.t =
   let open Lwt_result_syntax in
@@ -2805,6 +2799,15 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
          rejected by {!Validate.validate_operation}. *)
       tzfail Validate_errors.Failing_noop_error
   | Single (Manager_operation {source; _}) ->
+      (* Per-algo dispatch must agree with [Validate.check_manager_operation]
+         so the [gas_limit] sized for validate's pre-charge is enough at
+         apply. See session-notes/per-algo-gas-cap-tradeoff.md. *)
+      let signature = operation.protocol_data.signature in
+      let gas_cost_for_sig_check =
+        Authenticator_contract.gas_cap_cost_for_manager_contents
+          ~signature
+          contents_list
+      in
       apply_manager_operations
         ctxt
         ~payload_producer
@@ -2812,13 +2815,21 @@ let apply_contents_list (type kind) ctxt chain_id (mode : mode)
         ~mempool_mode
         ~source
         ~operation
+        ~gas_cost_for_sig_check
         contents_list
   | Cons (Manager_operation {source; _}, _) ->
+      let signature = operation.protocol_data.signature in
+      let gas_cost_for_sig_check =
+        Authenticator_contract.gas_cap_cost_for_manager_contents
+          ~signature
+          contents_list
+      in
       apply_manager_operations
         ctxt
         ~payload_producer
         chain_id
         ~mempool_mode
+        ~gas_cost_for_sig_check
         ~source
         ~operation
         contents_list

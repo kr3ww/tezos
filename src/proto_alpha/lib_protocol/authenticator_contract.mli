@@ -56,10 +56,28 @@ val gas_cap_kind_for_op : 'kind Kind.manager operation -> gas_cap_kind
     {!gas_cap_kind_for_op}. *)
 val gas_cap_cost_for_op : 'kind Kind.manager operation -> Gas.cost
 
-(** Worst-case cap (= {!Multi_key_cap} cost) for callers that don't
-    have an op in hand (e.g., the protocol-test
-    [Op.default_low_gas_limit] helper, which is materialised once at
-    helper-load time and must work for every algo). *)
+(** Same dispatch as {!gas_cap_kind_for_op}, with signature and the
+    manager contents-list passed separately so that a caller (notably
+    [Apply]) can reach it after a [Manager_operation] pattern match
+    on a kind-erased operation. *)
+val gas_cap_kind_for_manager_contents :
+  signature:op_signature option ->
+  'kind Kind.manager contents_list ->
+  gas_cap_kind
+
+val gas_cap_cost_for_manager_contents :
+  signature:op_signature option -> 'kind Kind.manager contents_list -> Gas.cost
+
+(** Same dispatch as {!gas_cap_kind_for_op}, exposed on the
+    kind-erased {!packed_operation} type for callers that don't (and
+    can't) refine the kind statically — protocol-test [Op] helpers
+    sit above the GADT layer and need this entry point. *)
+val gas_cap_kind_for_packed_op : packed_operation -> gas_cap_kind
+
+val gas_cap_cost_for_packed_op : packed_operation -> Gas.cost
+
+(** Worst-case cap (= {!Multi_key_cap} cost). Kept for callers that
+    don't have an op in hand even in packed form. *)
 val global_gas_cap_cost : Gas.cost
 
 (** Normalized protocol errors produced by {!check}. Each carries the
