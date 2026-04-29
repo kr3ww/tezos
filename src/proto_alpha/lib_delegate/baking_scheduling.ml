@@ -380,8 +380,8 @@ let run cctxt ~extra_nodes ?dal_node_rpc_ctxt ?canceler
           let*! _ = Lwt_canceler.cancel revelation_worker_canceler in
           Lwt.return_unit))
     canceler ;
-  let on_error err =
-    let*! () = Events.(emit error_while_baking err) in
+  let on_error node_id err =
+    let*! () = Events.(emit error_while_baking (node_id, err)) in
     (* TODO: https://gitlab.com/tezos/tezos/-/issues/7393
        retry a bounded number of time *)
     (* let retries = config.Baking_configuration.retries_on_failure in *)
@@ -401,7 +401,7 @@ let run cctxt ~extra_nodes ?dal_node_rpc_ctxt ?canceler
     automaton_loop
       ~stop_on_event
       ~config
-      ~on_error
+      ~on_error:(on_error initial_state.automaton_state.log_id)
       loop_state
       initial_state
       initial_event

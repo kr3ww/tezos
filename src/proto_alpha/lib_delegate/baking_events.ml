@@ -117,387 +117,454 @@ module State_transitions = struct
   let section = section @ ["transitions"]
 
   let new_valid_proposal =
-    declare_3
+    declare_4
       ~section
       ~name:"new_valid_proposal"
       ~level:Notice
-      ~msg:"received new proposal {block} at level {level}, round {round}"
-      ~pp1:Block_hash.pp
+      ~msg:
+        "{automaton_id}received new proposal {block} at level {level}, round \
+         {round}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block", Block_hash.encoding)
-      ~pp2:pp_int32
+      ~pp3:pp_int32
       ("level", Data_encoding.int32)
-      ~pp3:Round.pp
+      ~pp4:Round.pp
       ("round", Round.encoding)
 
   let new_head =
-    declare_3
+    declare_4
       ~section
       ~name:"new_head"
       ~level:Notice
-      ~msg:"received new head {block} at level {level}, round {round}"
-      ~pp1:Block_hash.pp
+      ~msg:
+        "{automaton_id}received new head {block} at level {level}, round \
+         {round}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block", Block_hash.encoding)
-      ~pp2:pp_int32
+      ~pp3:pp_int32
       ("level", Data_encoding.int32)
-      ~pp3:Round.pp
+      ~pp4:Round.pp
       ("round", Round.encoding)
 
   let new_head_with_increasing_level =
-    declare_0
+    declare_1
       ~section
       ~name:"new_head_with_increasing_level"
       ~level:Info
-      ~msg:"received new head with level increasing"
-      ()
+      ~msg:"{automaton_id}received new head with level increasing"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let new_forge_event =
-    declare_1
+    declare_2
       ~section
       ~name:"new_forge_event"
       ~level:Info
-      ~msg:"received new forge event: {event}"
-      ~pp1:pp_forge_event
+      ~msg:"{automaton_id}received new forge event: {event}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_forge_event
       ("event", forge_event_encoding_for_logging__cannot_decode)
 
   let no_proposal_slot =
-    declare_3
+    declare_4
       ~section
       ~name:"no_proposal_slot"
       ~level:Info
       ~msg:
-        "end of round {current_round}; no proposal slot at level {level}, \
-         round {next_round}"
-      ~pp1:Round.pp
+        "{automaton_id}end of round {current_round}; no proposal slot at level \
+         {level}, round {next_round}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Round.pp
       ("current_round", Round.encoding)
-      ~pp2:pp_int32
+      ~pp3:pp_int32
       ("level", Data_encoding.int32)
-      ~pp3:Round.pp
+      ~pp4:Round.pp
       ("next_round", Round.encoding)
 
   let proposal_slot =
-    declare_4
+    declare_5
       ~section
       ~name:"proposal_slot"
       ~level:Info
       ~msg:
-        "end of round {current_round}; proposal slot at level {level}, round \
-         {next_round} for {delegate}"
-      ~pp1:Round.pp
+        "{automaton_id}end of round {current_round}; proposal slot at level \
+         {level}, round {next_round} for {delegate}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Round.pp
       ("current_round", Round.encoding)
-      ~pp2:pp_int32
+      ~pp3:pp_int32
       ("level", Data_encoding.int32)
-      ~pp3:Round.pp
+      ~pp4:Round.pp
       ("next_round", Round.encoding)
-      ~pp4:Delegate.pp_without_companion_key
+      ~pp5:Delegate.pp_without_companion_key
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
 
   let new_head_while_waiting_for_qc =
-    declare_0
+    declare_1
       ~section
       ~name:"new_head_while_waiting_for_qc"
       ~level:Info
-      ~msg:"received new head while waiting for a quorum"
-      ()
+      ~msg:"{automaton_id}received new head while waiting for a quorum"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let applied_expected_proposal_received =
-    declare_1
+    declare_2
       ~section
       ~name:"applied_expected_proposal_received"
       ~level:Info
-      ~msg:"received the expected application notice for {proposal}"
-      ~pp1:Block_hash.pp
+      ~msg:
+        "{automaton_id}received the expected application notice for {proposal}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("proposal", Block_hash.encoding)
 
   let unexpected_new_head_while_waiting_for_application =
-    declare_0
+    declare_1
       ~section
       ~name:"unexpected_new_head_while_waiting_for_application"
       ~level:Info
-      ~msg:"received new head while waiting for another proposal's application"
-      ()
+      ~msg:
+        "{automaton_id}received new head while waiting for another proposal's \
+         application"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let new_valid_proposal_while_waiting_for_qc =
-    declare_0
+    declare_1
       ~section
       ~name:"new_valid_proposal_while_waiting_for_qc"
       ~level:Info
-      ~msg:"received new valid proposal while waiting for a quorum"
-      ()
+      ~msg:
+        "{automaton_id}received new valid proposal while waiting for a quorum"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let valid_proposal_received_after_application =
-    declare_0
+    declare_1
       ~section
       ~name:"valid_proposal_received_after_application"
       ~level:Info
-      ~msg:"received valid proposal for a block already applied"
-      ()
+      ~msg:"{automaton_id}received valid proposal for a block already applied"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let unexpected_proposal_round =
-    declare_2
+    declare_3
       ~section
       ~name:"unexpected_proposal_round"
       ~level:Info
       ~msg:
-        "unexpected proposal round, expected: {expected_round}, got: \
-         {proposal_round}"
-      ~pp1:Round.pp
-      ("expected_round", Round.encoding)
+        "{automaton_id}unexpected proposal round, expected: {expected_round}, \
+         got: {proposal_round}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ~pp2:Round.pp
+      ("expected_round", Round.encoding)
+      ~pp3:Round.pp
       ("proposal_round", Round.encoding)
 
   let proposal_for_round_already_seen =
-    declare_3
+    declare_4
       ~section
       ~name:"proposal_for_round_already_seen"
       ~level:Warning
       ~msg:
-        "proposal {new_proposal} for current round ({current_round}) has \
-         already been seen {previous_proposal}"
-      ~pp1:Block_hash.pp
+        "{automaton_id}proposal {new_proposal} for current round \
+         ({current_round}) has already been seen {previous_proposal}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("new_proposal", Block_hash.encoding)
-      ~pp2:Round.pp
+      ~pp3:Round.pp
       ("current_round", Round.encoding)
-      ~pp3:Block_hash.pp
+      ~pp4:Block_hash.pp
       ("previous_proposal", Block_hash.encoding)
 
   let updating_latest_proposal =
-    declare_1
+    declare_2
       ~section
       ~name:"updating_latest_proposal"
-      ~msg:"updating latest proposal to {block_hash}"
+      ~msg:"{automaton_id}updating latest proposal to {block_hash}"
       ~level:Info
-      ~pp1:Block_hash.pp
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block_hash", Block_hash.encoding)
 
   let baker_is_ahead_of_node =
-    declare_2
+    declare_3
       ~section
       ~name:"baker_is_ahead"
       ~level:Info
       ~msg:
-        "baker (level: {baker_level}) is ahead of the node (level: \
-         {node_level})"
-      ~pp1:pp_int32
-      ("baker_level", Data_encoding.int32)
+        "{automaton_id}baker (level: {baker_level}) is ahead of the node \
+         (level: {node_level})"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ~pp2:pp_int32
+      ("baker_level", Data_encoding.int32)
+      ~pp3:pp_int32
       ("node_level", Data_encoding.int32)
 
   let new_proposal_is_on_another_branch =
-    declare_2
+    declare_3
       ~section
       ~name:"new_proposal_is_on_another_branch"
       ~level:Info
       ~msg:
-        "received a proposal on another branch - current: current \
-         pred{current_branch}, new pred {new_branch}"
-      ~pp1:Block_hash.pp
-      ("current_branch", Block_hash.encoding)
+        "{automaton_id}received a proposal on another branch - current: \
+         current pred{current_branch}, new pred {new_branch}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ~pp2:Block_hash.pp
+      ("current_branch", Block_hash.encoding)
+      ~pp3:Block_hash.pp
       ("new_branch", Block_hash.encoding)
 
   let switching_branch =
-    declare_0
+    declare_1
       ~section
       ~name:"switching_branch"
       ~level:Info
-      ~msg:"switching branch"
-      ()
+      ~msg:"{automaton_id}switching branch"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let branch_proposal_has_better_fitness =
-    declare_0
+    declare_1
       ~section
       ~name:"branch_proposal_has_better_fitness"
       ~level:Info
-      ~msg:"different branch proposal has a better fitness than us"
-      ()
+      ~msg:
+        "{automaton_id}different branch proposal has a better fitness than us"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let branch_proposal_has_no_prequorum =
-    declare_0
+    declare_1
       ~section
       ~name:"branch_proposal_has_no_prequorum"
       ~level:Info
-      ~msg:"different branch proposal has no prequorum but we do"
-      ()
+      ~msg:"{automaton_id}different branch proposal has no prequorum but we do"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let branch_proposal_has_lower_prequorum =
-    declare_0
+    declare_1
       ~section
       ~name:"branch_proposal_has_lower_prequorum"
       ~level:Info
-      ~msg:"different branch proposal has a lower prequorum than us"
-      ()
+      ~msg:
+        "{automaton_id}different branch proposal has a lower prequorum than us"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let branch_proposal_has_better_prequorum =
-    declare_0
+    declare_1
       ~section
       ~name:"branch_proposal_has_better_prequorum"
       ~level:Info
-      ~msg:"different branch proposal has a better prequorum"
-      ()
+      ~msg:"{automaton_id}different branch proposal has a better prequorum"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let branch_proposal_has_same_prequorum =
-    declare_0
+    declare_1
       ~section
       ~name:"branch_proposal_has_same_prequorum"
       ~level:Error
-      ~msg:"different branch proposal has the same prequorum"
-      ()
+      ~msg:"{automaton_id}different branch proposal has the same prequorum"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let attempting_preattest_proposal =
-    declare_1
+    declare_2
       ~section
       ~name:"attempting_preattest_proposal"
       ~level:Info
-      ~msg:"attempting to preattest proposal {block_hash}"
-      ~pp1:Block_hash.pp
+      ~msg:"{automaton_id}attempting to preattest proposal {block_hash}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block_hash", Block_hash.encoding)
 
   let attempting_vote_proposal =
-    declare_1
+    declare_2
       ~section
       ~name:"attempting_vote_proposal"
       ~level:Info
-      ~msg:"attempting to vote for proposal {block_hash}"
-      ~pp1:Block_hash.pp
+      ~msg:"{automaton_id}attempting to vote for proposal {block_hash}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block_hash", Block_hash.encoding)
 
   let skipping_invalid_proposal =
-    declare_0
+    declare_1
       ~section
       ~name:"skipping_invalid_proposal"
       ~level:Info
-      ~msg:"invalid proposal, skipping"
-      ()
+      ~msg:"{automaton_id}invalid proposal, skipping"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let outdated_proposal =
-    declare_1
+    declare_2
       ~section
       ~name:"outdated_proposal"
       ~level:Debug
-      ~msg:"outdated proposal {block_hash}"
-      ~pp1:Block_hash.pp
+      ~msg:"{automaton_id}outdated proposal {block_hash}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block_hash", Block_hash.encoding)
 
   let preparing_fresh_block =
-    declare_2
+    declare_3
       ~section
       ~name:"preparing_fresh_block"
       ~level:Info
-      ~msg:"preparing fresh block at round {round}{delegate}"
-      ~pp1:(fun fmt ->
+      ~msg:"{automaton_id}preparing fresh block at round {round}{delegate}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:(fun fmt ->
         Format.fprintf
           fmt
           "@ for@ delegate@ %a"
           Delegate.pp_without_companion_key)
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
-      ~pp2:Round.pp
+      ~pp3:Round.pp
       ("round", Round.encoding)
 
   let no_attestable_payload_fresh_block =
-    declare_0
+    declare_1
       ~section
       ~name:"no_attestable_payload_fresh_block"
       ~level:Info
-      ~msg:"no attestable payload, proposing fresh block"
-      ()
+      ~msg:"{automaton_id}no attestable payload, proposing fresh block"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let repropose_block =
-    declare_1
+    declare_2
       ~section
       ~name:"repropose_block"
       ~level:Info
-      ~msg:"repropose block with payload {payload}"
-      ~pp1:Block_payload_hash.pp
+      ~msg:"{automaton_id}repropose block with payload {payload}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_payload_hash.pp
       ("payload", Block_payload_hash.encoding)
 
   let unexpected_prequorum_received =
-    declare_2
+    declare_3
       ~section
       ~name:"unexpected_prequorum_received"
       ~level:Info
       ~msg:
-        "unexpected prequorum received for {received_hash} instead of \
-         {expected_hash}"
-      ~pp1:Block_hash.pp
-      ("received_hash", Block_hash.encoding)
+        "{automaton_id}unexpected prequorum received for {received_hash} \
+         instead of {expected_hash}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ~pp2:Block_hash.pp
+      ("received_hash", Block_hash.encoding)
+      ~pp3:Block_hash.pp
       ("expected_hash", Block_hash.encoding)
 
   let unexpected_quorum_received =
-    declare_2
+    declare_3
       ~section
       ~name:"unexpected_quorum_received"
       ~level:Info
       ~msg:
-        "unexpected quorum received for {received_hash} instead of \
-         {expected_hash}"
-      ~pp1:Block_hash.pp
-      ("received_hash", Block_hash.encoding)
+        "{automaton_id}unexpected quorum received for {received_hash} instead \
+         of {expected_hash}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ~pp2:Block_hash.pp
+      ("received_hash", Block_hash.encoding)
+      ~pp3:Block_hash.pp
       ("expected_hash", Block_hash.encoding)
 
   let step_current_phase =
-    declare_2
+    declare_3
       ~section
       ~name:"step_current_phase"
       ~level:Debug
-      ~msg:"automaton step: current phase {phase}, event {event}"
-      ~pp1:pp_phase
+      ~msg:"{automaton_id}automaton step: current phase {phase}, event {event}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_phase
       ("phase", phase_encoding)
-      ~pp2:pp_event
+      ~pp3:pp_event
       ("event", event_encoding_for_logging__cannot_decode)
 
   let discarding_attestation =
-    declare_1
+    declare_2
       ~section
       ~name:"discarding_attestation"
       ~level:Info
-      ~msg:"discarding outdated {operation_information}"
-      ~pp1:pp_signed_consensus_vote
+      ~msg:"{automaton_id}discarding outdated {operation_information}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_signed_consensus_vote
       ( "operation_information",
         signed_consensus_vote_encoding_for_logging__cannot_decode )
 
   let discarding_unexpected_preattestation_with_different_payload =
-    declare_3
+    declare_4
       ~section
       ~name:"discarding_unexpected_preattestation_with_different_payload"
       ~level:Warning
       ~msg:
-        "discarding {operation_information} with payload {operation_payload} \
-         where the prequorum was locked on a different payload \
-         {state_payload}."
-      ~pp1:pp_signed_consensus_vote
+        "{automaton_id}discarding {operation_information} with payload \
+         {operation_payload} where the prequorum was locked on a different \
+         payload {state_payload}."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_signed_consensus_vote
       ( "operation_information",
         signed_consensus_vote_encoding_for_logging__cannot_decode )
-      ~pp2:Block_payload_hash.pp
-      ("operation_payload", Block_payload_hash.encoding)
       ~pp3:Block_payload_hash.pp
+      ("operation_payload", Block_payload_hash.encoding)
+      ~pp4:Block_payload_hash.pp
       ("state_payload", Block_payload_hash.encoding)
 
   let emit_discarding_unexpected_preattestation_with_different_payload
-      signed_preattestation ~state_payload =
+      ~automaton_log_id signed_preattestation ~state_payload =
     let op_payload =
       signed_preattestation.unsigned_consensus_vote.vote_consensus_content
         .block_payload_hash
     in
     emit
       discarding_unexpected_preattestation_with_different_payload
-      (signed_preattestation, op_payload, state_payload)
+      (automaton_log_id, signed_preattestation, op_payload, state_payload)
 
   let discarding_unexpected_attestation_not_matching_prequorum =
-    declare_3
+    declare_4
       ~section
       ~name:"discarding_unexpected_attestation_not_matching_prequorum"
       ~level:Warning
       ~msg:
-        "discarding {operation_information} with payload {operation_payload} \
-         where {prequorum_payload_if_any}."
-      ~pp1:pp_signed_consensus_vote
+        "{automaton_id}discarding {operation_information} with payload \
+         {operation_payload} where {prequorum_payload_if_any}."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_signed_consensus_vote
       ( "operation_information",
         signed_consensus_vote_encoding_for_logging__cannot_decode )
-      ~pp2:Block_payload_hash.pp
+      ~pp3:Block_payload_hash.pp
       ("operation_payload", Block_payload_hash.encoding)
-      ~pp3:(fun fmt -> function
+      ~pp4:(fun fmt -> function
         | None -> Format.fprintf fmt "no prequorum was reached"
         | Some prequorum_payload ->
             Format.fprintf
@@ -509,39 +576,46 @@ module State_transitions = struct
         Data_encoding.option Block_payload_hash.encoding )
 
   let emit_discarding_unexpected_attestation_not_matching_prequorum
-      signed_attestation ~attestable_payload_hash_opt =
+      ~automaton_log_id signed_attestation ~attestable_payload_hash_opt =
     let attestation_payload =
       signed_attestation.unsigned_consensus_vote.vote_consensus_content
         .block_payload_hash
     in
     emit
       discarding_unexpected_attestation_not_matching_prequorum
-      (signed_attestation, attestation_payload, attestable_payload_hash_opt)
+      ( automaton_log_id,
+        signed_attestation,
+        attestation_payload,
+        attestable_payload_hash_opt )
 
   let discarding_unexpected_prequorum_reached =
-    declare_2
+    declare_3
       ~section
       ~name:"discarding_unexpected_prequorum_reached"
       ~level:Info
       ~msg:
-        "discarding unexpected prequorum reached for {candidate} while in \
-         {phase} phase."
-      ~pp1:Block_hash.pp
+        "{automaton_id}discarding unexpected prequorum reached for {candidate} \
+         while in {phase} phase."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("candidate", Block_hash.encoding)
-      ~pp2:pp_phase
+      ~pp3:pp_phase
       ("phase", phase_encoding)
 
   let discarding_unexpected_quorum_reached =
-    declare_2
+    declare_3
       ~section
       ~name:"discarding_unexpected_quorum_reached"
       ~level:Info
       ~msg:
-        "discarding unexpected quorum reached for {candidate} while in {phase} \
-         phase."
-      ~pp1:Block_hash.pp
+        "{automaton_id}discarding unexpected quorum reached for {candidate} \
+         while in {phase} phase."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("candidate", Block_hash.encoding)
-      ~pp2:pp_phase
+      ~pp3:pp_phase
       ("phase", phase_encoding)
 end
 
@@ -568,51 +642,59 @@ module Scheduling = struct
   let section = section @ ["scheduling"]
 
   let error_while_baking =
-    declare_1
+    declare_2
       ~section
       ~name:"error_while_baking"
       ~level:Warning
-      ~msg:"error while baking {trace}"
-      ~pp1:Error_monad.pp_print_trace
+      ~msg:"{automaton_id}error while baking {trace}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
 
   let waiting_for_new_head =
-    declare_0
+    declare_1
       ~section
       ~alternative_color:waiting_color
       ~name:"waiting_for_new_head"
       ~level:Info
-      ~msg:"no possible timeout, waiting for a new head to arrive..."
-      ()
+      ~msg:
+        "{automaton_id}no possible timeout, waiting for a new head to arrive..."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let compute_next_timeout_elected_block =
-    declare_2
+    declare_3
       ~section
       ~name:"compute_next_timeout_elected_block"
       ~level:Debug
       ~msg:
-        "found an elected block at level {level}, round {round}... checking \
-         baking rights"
-      ~pp1:pp_int32
+        "{automaton_id}found an elected block at level {level}, round \
+         {round}... checking baking rights"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int32
       ("level", Data_encoding.int32)
-      ~pp2:Round.pp
+      ~pp3:Round.pp
       ("round", Round.encoding)
 
   let next_potential_slot =
-    declare_4
+    declare_5
       ~section
       ~name:"next_potential_slot"
       ~level:Info
       ~msg:
-        "next potential slot for level {level} is at round \
+        "{automaton_id}next potential slot for level {level} is at round \
          {round}{timestamp}{delegate}"
-      ~pp1:pp_int32
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int32
       ("level", Data_encoding.int32)
-      ~pp2:Round.pp
+      ~pp3:Round.pp
       ("round", Round.encoding)
-      ~pp3:(fun fmt -> Format.fprintf fmt "@ at %a" Timestamp.pp)
+      ~pp4:(fun fmt -> Format.fprintf fmt "@ at %a" Timestamp.pp)
       ("timestamp", Timestamp.encoding)
-      ~pp4:(fun fmt ->
+      ~pp5:(fun fmt ->
         Format.fprintf
           fmt
           "@ for@ delegate@ %a"
@@ -620,56 +702,67 @@ module Scheduling = struct
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
 
   let waiting_end_of_round =
-    declare_3
+    declare_4
       ~section
       ~alternative_color:waiting_color
       ~name:"waiting_end_of_round"
       ~level:Info
-      ~msg:"waiting {timespan} until end of round {round} at {timestamp}"
-      ~pp1:Ptime.Span.pp
+      ~msg:
+        "{automaton_id}waiting {timespan} until end of round {round} at \
+         {timestamp}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Ptime.Span.pp
       ("timespan", Time.System.Span.encoding)
-      ~pp2:pp_int32
+      ~pp3:pp_int32
       ("round", Data_encoding.int32)
-      ~pp3:Timestamp.pp
+      ~pp4:Timestamp.pp
       ("timestamp", Timestamp.encoding)
 
   let waiting_delayed_end_of_round =
-    declare_4
+    declare_5
       ~section
       ~alternative_color:waiting_color
       ~name:"waiting_delayed_end_of_round"
       ~level:Info
       ~msg:
-        "waiting {timespan} until {timestamp} (end of round {round} plus \
-         {delay}s delay)"
-      ~pp1:Ptime.Span.pp
+        "{automaton_id}waiting {timespan} until {timestamp} (end of round \
+         {round} plus {delay}s delay)"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Ptime.Span.pp
       ("timespan", Time.System.Span.encoding)
-      ~pp2:pp_int32
+      ~pp3:pp_int32
       ("round", Data_encoding.int32)
-      ~pp3:Timestamp.pp
+      ~pp4:Timestamp.pp
       ("timestamp", Timestamp.encoding)
-      ~pp4:pp_int64
+      ~pp5:pp_int64
       ("delay", Data_encoding.int64)
 
   let waiting_time_to_bake =
-    declare_2
+    declare_3
       ~section
       ~alternative_color:waiting_color
       ~name:"waiting_time_to_bake"
       ~level:Info
-      ~msg:"waiting {timespan} until it's time to bake at {timestamp}"
-      ~pp1:Ptime.Span.pp
+      ~msg:
+        "{automaton_id}waiting {timespan} until it's time to bake at \
+         {timestamp}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Ptime.Span.pp
       ("timespan", Time.System.Span.encoding)
-      ~pp2:Timestamp.pp
+      ~pp3:Timestamp.pp
       ("timestamp", Timestamp.encoding)
 
   let no_need_to_wait_for_proposal =
-    declare_0
+    declare_1
       ~section
       ~name:"no_need_to_wait_for_proposal"
       ~level:Info
-      ~msg:"no need to wait to propose a block"
-      ()
+      ~msg:"{automaton_id}no need to wait to propose a block"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let state_synchronized_to_round =
     declare_1
@@ -681,62 +774,76 @@ module Scheduling = struct
       ("round", Round.encoding)
 
   let proposal_in_the_future =
-    declare_1
+    declare_2
       ~section
       ~name:"proposal_in_the_future"
       ~level:Debug
-      ~msg:"received proposal in the future {block_hash}"
-      ~pp1:Block_hash.pp
+      ~msg:"{automaton_id}received proposal in the future {block_hash}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block_hash", Block_hash.encoding)
 
   let process_proposal_in_the_future =
-    declare_1
+    declare_2
       ~section
       ~name:"process_proposal_in_the_future"
       ~level:Debug
-      ~msg:"process proposal received in the future with hash {block_hash}"
-      ~pp1:Block_hash.pp
+      ~msg:
+        "{automaton_id}process proposal received in the future with hash \
+         {block_hash}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block_hash", Block_hash.encoding)
 
   let waiting_to_forge_block =
-    declare_2
+    declare_3
       ~section
       ~alternative_color:waiting_color
       ~name:"waiting_to_forge_block"
       ~level:Info
-      ~msg:"waiting {timespan} until it's time to forge block at {timestamp}"
-      ~pp1:Ptime.Span.pp
+      ~msg:
+        "{automaton_id}waiting {timespan} until it's time to forge block at \
+         {timestamp}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Ptime.Span.pp
       ("timespan", Time.System.Span.encoding)
-      ~pp2:Timestamp.pp
+      ~pp3:Timestamp.pp
       ("timestamp", Timestamp.encoding)
 
   let no_need_to_wait_to_forge_block =
-    declare_0
+    declare_1
       ~section
       ~name:"no_need_to_wait_to_forge_block"
       ~level:Info
-      ~msg:"no need to wait to forge a block"
-      ()
+      ~msg:"{automaton_id}no need to wait to forge a block"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let first_baker_of_next_level =
-    declare_0
+    declare_1
       ~section
       ~name:"first_baker_of_next_level"
       ~level:Info
       ~msg:
-        "first baker of next level found among delegates. pre-emptively \
-         forging block."
-      ()
+        "{automaton_id}first baker of next level found among delegates. \
+         pre-emptively forging block."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let dal_node_no_attester_profile =
-    declare_0
+    declare_1
       ~section
       ~name:"dal_node_no_attester_profile"
       ~level:Warning
       ~msg:
-        "The DAL node has no registered attester profile. It is recommended to \
-         start the DAL node with '--attester-profiles <manager_key>'."
-      ()
+        "{automaton_id}The DAL node has no registered attester profile. It is \
+         recommended to start the DAL node with '--attester-profiles \
+         <manager_key>'."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let supervisor_starting_automaton =
     declare_1
@@ -811,224 +918,273 @@ module Actions = struct
   let section = section @ ["actions"]
 
   let skipping_consensus_vote =
-    declare_2
+    declare_3
       ~section
       ~name:"skipping_consensus_vote"
       ~level:Error
-      ~msg:"unable to sign {operation_information} -- {trace}"
-      ~pp1:pp_unsigned_consensus_vote
+      ~msg:"{automaton_id}unable to sign {operation_information} -- {trace}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_unsigned_consensus_vote
       ( "operation_information",
         unsigned_consensus_vote_encoding_for_logging__cannot_decode )
-      ~pp2:Error_monad.pp_print_trace
+      ~pp3:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
 
   let failed_to_inject_consensus_vote =
-    declare_2
+    declare_3
       ~section
       ~name:"failed_to_inject_consensus_vote"
       ~level:Error
-      ~msg:"failed to inject {operation_information} -- {trace}"
-      ~pp1:pp_signed_consensus_vote
+      ~msg:"{automaton_id}failed to inject {operation_information} -- {trace}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_signed_consensus_vote
       ( "operation_information",
         signed_consensus_vote_encoding_for_logging__cannot_decode )
-      ~pp2:Error_monad.pp_print_trace
+      ~pp3:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
 
   let failed_to_prepare_block =
-    declare_2
+    declare_3
       ~section
       ~name:"failed_to_prepare_block"
       ~level:Error
-      ~msg:"failed to prepare block for {delegate} -- {trace}"
-      ~pp1:Delegate.pp
+      ~msg:"{automaton_id}failed to prepare block for {delegate} -- {trace}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Delegate.pp
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
-      ~pp2:Error_monad.pp_print_trace
+      ~pp3:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
 
   let failed_to_sign_block =
-    declare_2
+    declare_3
       ~section
       ~name:"failed_to_sign_block"
       ~level:Error
-      ~msg:"failed to sign block for {delegate} -- {trace}"
-      ~pp1:Delegate.pp
+      ~msg:"{automaton_id}failed to sign block for {delegate} -- {trace}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Delegate.pp
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
-      ~pp2:Error_monad.pp_print_trace
+      ~pp3:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
 
   let potential_double_baking =
-    declare_2
+    declare_3
       ~section
       ~name:"potential_double_baking"
       ~level:Warning
-      ~msg:"potential double baking detected at level {level}, round {round}"
-      ~pp1:pp_int32
-      ~pp2:Round.pp
+      ~msg:
+        "{automaton_id}potential double baking detected at level {level}, \
+         round {round}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int32
       ("level", Data_encoding.int32)
+      ~pp3:Round.pp
       ("round", Round.encoding)
 
   let skipping_outdated_consensus_vote =
-    declare_1
+    declare_2
       ~section
       ~name:"skipping_outdated_consensus_vote"
       ~level:Info
-      ~msg:"skipping outdated consensus vote for {operation_information}"
-      ~pp1:pp_unsigned_consensus_vote
+      ~msg:
+        "{automaton_id}skipping outdated consensus vote for \
+         {operation_information}"
+      ~pp1:Format.pp_print_string
+      ~pp2:pp_unsigned_consensus_vote
+      ("automaton_id", Data_encoding.string)
       ( "operation_information",
         unsigned_consensus_vote_encoding_for_logging__cannot_decode )
 
   let skipping_outdated_block_forge_request =
-    declare_2
+    declare_3
       ~section
       ~name:"skipping_outdated_block_forge_request"
       ~level:Info
-      ~msg:"skipping outdated block forge request for (l{level}, r{round})"
-      ~pp1:pp_int32
-      ~pp2:Round.pp
+      ~msg:
+        "{automaton_id}skipping outdated block forge request for (l{level}, \
+         r{round})"
+      ~pp1:Format.pp_print_string
+      ~pp2:pp_int32
+      ~pp3:Round.pp
+      ("automaton_id", Data_encoding.string)
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
 
   let consensus_op_injected =
-    declare_2
+    declare_3
       ~section
       ~name:"consensus_operation_injected"
       ~level:Notice
-      ~msg:"injected {operation_information}{operation_hash}"
-      ~pp1:pp_signed_consensus_vote
+      ~msg:"{automaton_id}injected {operation_information}{operation_hash}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_signed_consensus_vote
       ( "operation_information",
         signed_consensus_vote_encoding_for_logging__cannot_decode )
-      ~pp2:(fun fmt oph ->
+      ~pp3:(fun fmt oph ->
         Format.fprintf fmt "@ (operation hash: %a)" Operation_hash.pp oph)
       ("operation_hash", Operation_hash.encoding)
 
   let attach_dal_attestation =
-    declare_5
+    declare_6
       ~section
       ~name:"attach_dal_attestation"
       ~level:Info
       ~msg:
-        "ready to attach DAL attestation for level {attestation_level}, round \
-         {round}, with bitset {bitset} for {delegate} to attest slots \
-         published at levels {published_levels}"
+        "{automaton_id}ready to attach DAL attestation for level \
+         {attestation_level}, round {round}, with bitset {bitset} for \
+         {delegate} to attest slots published at levels {published_levels}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("delegate", Delegate_id.encoding)
-      ~pp2:pp_dal_content
+      ~pp3:pp_dal_content
       ("bitset", dal_content_encoding)
       ("published_levels", Data_encoding.(list int32))
       ("attestation_level", Data_encoding.int32)
       ("round", Round.encoding)
 
   let not_in_dal_committee =
-    declare_2
+    declare_3
       ~section
       ~name:"not_in_dal_committee"
       ~level:Notice
-      ~msg:"{delegate} has no assigned DAL shards at level {attestation_level}"
+      ~msg:
+        "{automaton_id}{delegate} has no assigned DAL shards at level \
+         {attestation_level}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("delegate", Delegate_id.encoding)
       ("attestation_level", Data_encoding.int32)
 
   let missing_companion_key_for_dal_with_bls =
-    declare_2
+    declare_3
       ~section
       ~name:"missing_companion_key_for_dal_with_bls"
       ~level:Warning
       ~msg:
-        "Cannot issue an attestation with DAL because the BLS consensus key \
-         has no corresponding companion key. Crafting the attestation without \
-         DAL at level {attestation_level} for {delegate}"
+        "{automaton_id}Cannot issue an attestation with DAL because the BLS \
+         consensus key has no corresponding companion key. Crafting the \
+         attestation without DAL at level {attestation_level} for {delegate}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("delegate", Delegate_id.encoding)
       ("attestation_level", Data_encoding.int32)
 
   let synchronizing_round =
-    declare_1
+    declare_2
       ~section
       ~name:"synchronizing_round"
       ~level:Info
-      ~msg:"synchronizing round after block {block}"
-      ~pp1:Block_hash.pp
+      ~msg:"{automaton_id}synchronizing round after block {block}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block", Block_hash.encoding)
 
   let prepare_forging_block =
-    declare_3
+    declare_4
       ~section
       ~name:"prepare_forging_block"
       ~level:Debug
       ~msg:
-        "prepare forging block at level {level}, round {round} for {delegate}"
-      ~pp1:pp_int32
-      ~pp2:Round.pp
-      ~pp3:Delegate.pp
+        "{automaton_id}prepare forging block at level {level}, round {round} \
+         for {delegate}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int32
       ("level", Data_encoding.int32)
+      ~pp3:Round.pp
       ("round", Round.encoding)
+      ~pp4:Delegate.pp
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
 
   let forging_block =
-    declare_4
+    declare_5
       ~section
       ~name:"forging_block"
       ~level:Info
       ~msg:
-        "forging block at level {level}, round {round}{delegate}(force apply: \
-         {force_apply})"
-      ~pp1:pp_int32
-      ~pp2:Round.pp
-      ~pp3:(fun fmt ->
+        "{automaton_id}forging block at level {level}, round \
+         {round}{delegate}(force apply: {force_apply})"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int32
+      ("level", Data_encoding.int32)
+      ~pp3:Round.pp
+      ("round", Round.encoding)
+      ~pp4:(fun fmt ->
         Format.fprintf
           fmt
           "@ for@ delegate@ %a@ "
           Delegate.pp_without_companion_key)
-      ("level", Data_encoding.int32)
-      ("round", Round.encoding)
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
       ("force_apply", Data_encoding.bool)
 
   let delayed_block_injection =
-    declare_4
+    declare_5
       ~section
       ~name:"delayed_block_injection"
       ~level:Debug
       ~msg:
-        "waiting {delay} before injecting block at level {level}, round \
-         {round} for {delegate}"
+        "{automaton_id}waiting {delay} before injecting block at level \
+         {level}, round {round} for {delegate}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Time.System.Span.pp_hum
       ("delay", Time.System.Span.encoding)
-      ~pp1:Time.System.Span.pp_hum
+      ~pp3:pp_int32
       ("level", Data_encoding.int32)
-      ~pp2:pp_int32
+      ~pp4:Round.pp
       ("round", Round.encoding)
-      ~pp3:Round.pp
+      ~pp5:Delegate.pp
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
-      ~pp4:Delegate.pp
 
   let injecting_block =
-    declare_3
+    declare_4
       ~section
       ~name:"injecting_block"
       ~level:Debug
-      ~msg:"injecting block at level {level}, round {round} for {delegate}"
-      ~pp1:pp_int32
-      ~pp2:Round.pp
-      ~pp3:Delegate.pp
+      ~msg:
+        "{automaton_id}injecting block at level {level}, round {round} for \
+         {delegate}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int32
       ("level", Data_encoding.int32)
+      ~pp3:Round.pp
       ("round", Round.encoding)
+      ~pp4:Delegate.pp
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
 
   let block_injected =
-    declare_5
+    declare_6
       ~alternative_color:Internal_event.Blue
       ~section
       ~name:"block_injected"
       ~level:Notice
       ~msg:
-        "block {block} at level {level}, round {round} \
+        "{automaton_id}block {block} at level {level}, round {round} \
          injected{delegate}{manager_operations_infos}"
-      ~pp1:Block_hash.pp
-      ~pp2:pp_int32
-      ~pp3:Round.pp
-      ~pp4:(fun fmt ->
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
+      ("block", Block_hash.encoding)
+      ~pp3:pp_int32
+      ("level", Data_encoding.int32)
+      ~pp4:Round.pp
+      ("round", Round.encoding)
+      ~pp5:(fun fmt ->
         Format.fprintf
           fmt
           "@ for@ delegate@ %a"
           Delegate.pp_without_companion_key)
-      ~pp5:
+      ("delegate", Delegate.encoding_for_logging__cannot_decode)
+      ~pp6:
         (Format.pp_print_option
            (fun fmt {manager_operation_number; total_fees} ->
              Format.fprintf
@@ -1037,45 +1193,49 @@ module Actions = struct
                manager_operation_number
                pp_int64
                total_fees))
-      ("block", Block_hash.encoding)
-      ("level", Data_encoding.int32)
-      ("round", Round.encoding)
-      ("delegate", Delegate.encoding_for_logging__cannot_decode)
       ( "manager_operations_infos",
         Data_encoding.option manager_operations_infos_encoding )
 
   let block_injection_failed =
-    declare_2
+    declare_3
       ~section
       ~name:"block_injection_failed"
       ~level:Error
-      ~msg:"failed to inject block {block_hash} -- {trace}"
+      ~msg:"{automaton_id}failed to inject block {block_hash} -- {trace}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Block_hash.pp
       ("block_hash", Block_hash.encoding)
-      ~pp1:Block_hash.pp
+      ~pp3:Error_monad.pp_print_trace
       ("trace", Error_monad.trace_encoding)
-      ~pp2:Error_monad.pp_print_trace
 
   let signing_consensus_op =
-    declare_1
+    declare_2
       ~section
       ~name:"signing_consensus_operation"
       ~level:Info
-      ~msg:"signing {operation_information}"
-      ~pp1:pp_unsigned_consensus_vote
+      ~msg:"{automaton_id}signing {operation_information}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_unsigned_consensus_vote
       ( "operation_information",
         unsigned_consensus_vote_encoding_for_logging__cannot_decode )
 
   let signing_block =
-    declare_3
+    declare_4
       ~section
       ~name:"signing_block"
       ~level:Info
-      ~msg:"signing block at level {level}, round {round} for {delegate}"
-      ~pp1:pp_int32
-      ~pp2:Round.pp
-      ~pp3:Delegate.pp
+      ~msg:
+        "{automaton_id}signing block at level {level}, round {round} for \
+         {delegate}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int32
       ("level", Data_encoding.int32)
+      ~pp3:Round.pp
       ("round", Round.encoding)
+      ~pp4:Delegate.pp
       ("delegate", Delegate.encoding_for_logging__cannot_decode)
 
   let invalid_json_file =
@@ -1103,42 +1263,50 @@ module Actions = struct
       ("errs", Error_monad.(TzTrace.encoding error_encoding))
 
   let vote_for_liquidity_baking_toggle =
-    declare_1
+    declare_2
       ~section
       ~name:"vote_for_liquidity_baking_toggle"
       ~level:Notice
-      ~msg:"Voting {value} for liquidity baking toggle vote"
+      ~msg:"{automaton_id}Voting {value} for liquidity baking toggle vote"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ( "value",
         Protocol.Alpha_context.Per_block_votes.liquidity_baking_vote_encoding )
 
   let signature_timeout =
-    declare_1
+    declare_2
       ~section
       ~name:"signature_timeout"
       ~level:Error
-      ~msg:"Signature call reached a timeout of {timeout}"
+      ~msg:"{automaton_id}Signature call reached a timeout of {timeout}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("timeout", Data_encoding.float)
 
   let signature_error =
-    declare_1
+    declare_2
       ~section
       ~name:"signature_error"
       ~level:Error
-      ~msg:"Signature call failed with {errors}"
-      ~pp1:pp_print_top_error_of_trace
+      ~msg:"{automaton_id}Signature call failed with {errors}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_print_top_error_of_trace
       ("errors", Error_monad.(TzTrace.encoding error_encoding))
 
   let delegates_without_slots =
-    declare_2
+    declare_3
       ~section
       ~name:"delegates_without_slots"
       ~level:Notice
       ~msg:
-        "The following delegates have no attesting rights at level {level}: \
-         {delegates}"
-      ~pp1:(Format.pp_print_list Key.pp)
+        "{automaton_id}The following delegates have no attesting rights at \
+         level {level}: {delegates}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:(Format.pp_print_list Key.pp)
       ("delegates", Data_encoding.list Key.encoding_for_logging__cannot_decode)
-      ~pp2:pp_int32
+      ~pp3:pp_int32
       ("level", Data_encoding.int32)
 
   let no_dal_node_provided = Commands.no_dal_node_provided
@@ -1148,42 +1316,48 @@ module Actions = struct
   let unreachable_dal_node = Commands.unreachable_dal_node
 
   let stalling_signature =
-    declare_4
+    declare_5
       ~section
       ~name:"stalling_signature"
       ~level:Warning
       ~msg:
-        "Signature call of {kind} for level {level} at round {round} has not \
-         resolved in the last {seconds} seconds"
+        "{automaton_id}Signature call of {kind} for level {level} at round \
+         {round} has not resolved in the last {seconds} seconds"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("kind", Baking_errors.signing_request_encoding)
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
       ("seconds", Data_encoding.float)
 
   let stalling_forge_block =
-    declare_3
+    declare_4
       ~section
       ~name:"stalling_forge_block"
       ~level:Warning
       ~msg:
-        "Forge block for level {level} at round {round} has not resolved in \
-         the last {seconds} seconds"
+        "{automaton_id}Forge block for level {level} at round {round} has not \
+         resolved in the last {seconds} seconds"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("level", Data_encoding.int32)
       ("round", Round.encoding)
       ("seconds", Data_encoding.float)
 
   let dal_attestation_deduplication_error =
-    declare_3
+    declare_4
       ~section
       ~name:"dal_attestation_deduplication_error"
       ~level:Warning
       ~msg:
-        "DAL attestation deduplication failed for {delegate_id} at published \
-         level {published_level}, with error: {trace}"
+        "{automaton_id}DAL attestation deduplication failed for {delegate_id} \
+         at published level {published_level}, with error: {trace}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("delegate_id", Delegate_id.encoding)
       ("published_level", Data_encoding.int32)
       ("trace", Error_monad.trace_encoding)
-      ~pp3:Error_monad.pp_print_trace
+      ~pp4:Error_monad.pp_print_trace
 
   let no_attestable_dal_slots_for_levels =
     declare_4
@@ -1191,11 +1365,11 @@ module Actions = struct
       ~name:"no_attestable_dal_slots_for_levels"
       ~level:Warning
       ~msg:
-        "[{automaton_name}] No DAL attestation data received for {delegate_id} \
-         at attested level {attested_level} for published levels \
+        "{automaton_id}No DAL attestation data received for {delegate_id} at \
+         attested level {attested_level} for published levels \
          [{published_levels}]"
       ~pp1:Format.pp_print_string
-      ("automaton_name", Data_encoding.string)
+      ("automaton_id", Data_encoding.string)
       ("delegate_id", Delegate_id.encoding)
       ~pp3:pp_int32
       ("attested_level", Data_encoding.int32)
@@ -1203,16 +1377,18 @@ module Actions = struct
       ("published_levels", Data_encoding.string)
 
   let dal_slots_not_attested_due_to_traps =
-    declare_2
+    declare_3
       ~section
       ~name:"dal_slots_not_attested_due_to_traps"
       ~level:Notice
       ~msg:
-        "{delegate_id} did not DAL attest slots due to traps at published \
-         levels: {trap_details}"
+        "{automaton_id}{delegate_id} did not DAL attest slots due to traps at \
+         published levels: {trap_details}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("delegate_id", Delegate_id.encoding)
       ("trap_details", Data_encoding.string)
-      ~pp2:Format.pp_print_string
+      ~pp3:Format.pp_print_string
 end
 
 module VDF = struct
@@ -1298,7 +1474,7 @@ module Nonces = struct
       ~level:Notice
       ~msg:
         "revealing nonce of level {level} (chain {chain} with operation \
-         {ophash} injected to {node})"
+         {ophash} injected to {automaton_id})"
       ~pp1:pp_int32
       ("level", Data_encoding.int32)
       ~pp2:Format.pp_print_string
@@ -1306,7 +1482,7 @@ module Nonces = struct
       ~pp3:Operation_hash.pp
       ("ophash", Operation_hash.encoding)
       ~pp4:Format.pp_print_string
-      ("node", Data_encoding.string)
+      ("automaton_id", Data_encoding.string)
 
   let cannot_fetch_chain_head_level =
     declare_0
@@ -1554,12 +1730,13 @@ module Forge_worker = struct
       ~pp1:pp_print_top_error_of_trace
 
   let forge_worker_unavailable =
-    declare_0
+    declare_1
       ~section
       ~name:"forge_worker_unavailable"
       ~level:Error
-      ~msg:"forge worker unavailable (queue closed or crashed)"
-      ()
+      ~msg:"{automaton_id}forge worker unavailable (queue closed or crashed)"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 end
 
 module Client_daemon = struct

@@ -227,7 +227,10 @@ let handle_forge_block (state : Types.state) automaton_state
       in
       match result with
       | Error err ->
-          Events.(emit failed_to_prepare_block (block_to_bake.delegate, err))
+          Events.(
+            emit
+              failed_to_prepare_block
+              (automaton_state.log_id, block_to_bake.delegate, err))
       | Ok (unsigned_block, seed_nonce, injection_level, liquidity_baking_vote)
         ->
           let task () =
@@ -259,13 +262,17 @@ let handle_forge_block (state : Types.state) automaton_state
                 let round = block_to_bake.round in
                 let*! () =
                   Events.(
-                    emit skipping_outdated_block_forge_request (level, round))
+                    emit
+                      skipping_outdated_block_forge_request
+                      (automaton_state.log_id, level, round))
                 in
                 Lwt.return_unit
               else
                 let*! () =
                   Events.(
-                    emit failed_to_sign_block (block_to_bake.delegate, err))
+                    emit
+                      failed_to_sign_block
+                      (automaton_state.log_id, block_to_bake.delegate, err))
                 in
                 Lwt.return_unit)
             task
@@ -293,7 +300,10 @@ let handle_forge_consensus_votes (state : Types.state) automaton_state
     match signed_consensus_vote_r with
     | Error err ->
         let*! () =
-          Events.(emit skipping_consensus_vote (unsigned_consensus_vote, err))
+          Events.(
+            emit
+              skipping_consensus_vote
+              (automaton_state.log_id, unsigned_consensus_vote, err))
         in
         fail err
     | Ok signed_consensus_vote -> (
@@ -431,7 +441,7 @@ let push_request (worker : worker) {automaton_state; request} =
   in
   if accepted then return_unit
   else
-    let*! () = Events.(emit forge_worker_unavailable) () in
+    let*! () = Events.(emit forge_worker_unavailable automaton_state.log_id) in
     tzfail Baking_errors.Forge_worker_unavailable
 
 module Internal_for_tests = struct
