@@ -2572,6 +2572,7 @@ dependencies = [
  "tezosx-ethereum-runtime",
  "tezosx-interfaces",
  "tezosx-journal",
+ "tezosx-tezos-runtime",
  "thiserror 1.0.69",
  "tracing",
 ]
@@ -3558,7 +3559,6 @@ dependencies = [
  "tezos-evm-runtime-latest",
  "tezos-smart-rollup-host",
  "tezos-storage-latest",
- "tezos_crypto_rs",
  "tezosx-journal",
  "thiserror 1.0.69",
 ]

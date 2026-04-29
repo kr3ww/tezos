@@ -2,6 +2,8 @@
 //
 // SPDX-License-Identifier: MIT
 
+mod alias;
+
 use http::StatusCode;
 use mir::ast::big_map::BigMapId;
 use primitive_types::U256;
@@ -705,11 +707,14 @@ impl RuntimeInterface for TezosRuntime {
 
         // BLAKE2b-160 hash: 430 + (size/8 + size) milligas
         consume(477)?;
-        // Canonical derivation lives in tezosx-interfaces::alias to keep
-        // this mutating path, the journal-side read-only path, and the
-        // runtime gateway's deriveAlias* views in lockstep with one source
-        // of truth.
-        let kt1 = tezosx_interfaces::alias::compute_kt1_alias_from_hex(native_address);
+        // The derivation lives in this crate's private `alias` module —
+        // the mutating path (here), the journal-side read-only fallback,
+        // and `RuntimeInterface::derive_alias_{bytes,string}` all converge
+        // on the same helpers. `native_address` is already the lowercase
+        // hex form (caller normalizes via `Address::to_string().to_lowercase()`),
+        // so we use the inner string-keyed entry point to avoid a useless
+        // re-encode round-trip.
+        let kt1 = alias::compute_kt1_alias_from_hex(native_address);
 
         // Context load + account lookup
         consume(2_100)?; // cold storage read
@@ -792,6 +797,20 @@ impl RuntimeInterface for TezosRuntime {
                 "Failed to encode address to bytes: {e}"
             ))
         })
+    }
+
+    fn derive_alias_bytes(
+        &self,
+        evm_address: &[u8; 20],
+    ) -> Result<Vec<u8>, TezosXRuntimeError> {
+        Ok(alias::alias_bytes(evm_address))
+    }
+
+    fn derive_alias_string(
+        &self,
+        evm_address: &[u8; 20],
+    ) -> Result<String, TezosXRuntimeError> {
+        Ok(alias::alias_string(evm_address))
     }
 
     // Need to implement this only for IDE. Not needed in compilation or tests.
@@ -1018,6 +1037,22 @@ mod tests {
             _address_str: &str,
             runtime_id: RuntimeId,
         ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
+        }
+
+        fn derive_alias_bytes(
+            &self,
+            runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
+        }
+
+        fn derive_alias_string(
+            &self,
+            runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<String, TezosXRuntimeError> {
             Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
         }
 

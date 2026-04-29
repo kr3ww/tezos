@@ -28,9 +28,7 @@ use crate::{
         runtime_gateway::RuntimeGateway::RuntimeGatewayCalls,
     },
 };
-use revm::primitives::FixedBytes;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezosx_interfaces::alias::compute_kt1_alias_from_hex;
 use tezosx_interfaces::Registry;
 
 sol! {
@@ -58,14 +56,26 @@ sol! {
             uint8 method,
         ) external returns (bytes memory response);
 
-        /// Compute the deterministic KT1 alias of an EVM address as the
-        /// 22-byte raw form (`0x01` + 20-byte BLAKE2b-160 digest + `0x00`),
-        /// ready to use as a Michelson `address` parameter inside a CRAC
-        /// payload.
+        /// Derive the alias of `evmAddress` in the runtime identified by
+        /// `runtimeId`, as the runtime's native raw bytes — for the
+        /// Michelson runtime (`runtimeId = 0`) that is the 22-byte
+        /// `0x01 ++ blake2b_160(lowercase_hex(addr)) ++ 0x00` Micheline
+        /// `address` form, ready to drop into a CRAC payload.
+        ///
+        /// `runtimeId` is the same `uint8` enum used elsewhere in the
+        /// gateway (`0 = Tezos/Michelson`, `1 = Ethereum`). Unknown ids
+        /// revert with `INVALID_RUNTIME_ID`. Runtimes that do not
+        /// implement alias derivation (currently the Ethereum runtime)
+        /// revert with `MethodNotAllowed` — a follow-up will implement
+        /// the symmetric Michelson→EVM direction.
         ///
         /// Pure: no storage access, no journal mutation. STATICCALL-safe
         /// (the gateway-wide DELEGATECALL/CALLCODE guard above still
         /// applies). Non-payable: reverts on `msg.value > 0`.
+        ///
+        /// The alias-byte length is per-runtime (22 for Michelson). The
+        /// return type is the dynamic `bytes` rather than a fixed-size
+        /// alias to keep the ABI honest about that asymmetry.
         ///
         /// ⚠ The precompile has zero EVM bytecode. High-level Solidity
         /// interface calls (`IRuntimeGateway(GW).deriveAliasBytes(...)`)
@@ -76,17 +86,25 @@ sol! {
         /// contract on the Michelson runtime side is created lazily on
         /// the first inbound CRAC referencing the alias.
         function deriveAliasBytes(
+            uint8 runtimeId,
             address evmAddress,
-        ) external view returns (bytes22);
+        ) external view returns (bytes memory);
 
-        /// Same as `deriveAliasBytes` but returns the base58check-encoded
-        /// `"KT1..."` string (36 ASCII chars), suitable for use as the
+        /// Same as `deriveAliasBytes` but returns the runtime's native
+        /// string form — for the Michelson runtime that is the 36-ASCII
+        /// base58check `"KT1..."` string, suitable for use as the
         /// `destination` parameter of `callMichelson(...)`.
+        ///
+        /// The encoding is performed entirely on the target-runtime side
+        /// (the EVM gateway does no base58check / hex / etc.), so each
+        /// runtime can pick its native representation without forcing a
+        /// shared format on the precompile.
         ///
         /// Same constraints (pure, STATICCALL-safe, non-payable,
         /// EXTCODESIZE pitfall, computed-not-materialized) as
         /// `deriveAliasBytes`.
         function deriveAliasString(
+            uint8 runtimeId,
             address evmAddress,
         ) external view returns (string memory);
     }
@@ -756,34 +774,27 @@ where
             }
             charge(&mut gas, DERIVE_ALIAS_BYTES_COST)?;
 
-            // Address::to_string() produces EIP-55 checksum form (mixed
-            // case). The alias spec hashes the *lowercase* hex
-            // representation — dropping `.to_lowercase()` would silently
-            // produce a different alias for every non-all-lowercase address.
-            // All real call sites (this view, the journal-side mutating
-            // and read-only paths, and `generate_alias`) normalize the
-            // same way; the canonical helper assumes that normalization
-            // has already been done by the caller.
-            let hex = call.evmAddress.to_string().to_lowercase();
-            let kt1 = compute_kt1_alias_from_hex(&hex);
-            let digest: [u8; 20] = kt1.into();
+            let runtime_id = RuntimeId::try_from(call.runtimeId).map_err(|_| {
+                CustomPrecompileError::Revert(
+                    format!("INVALID_RUNTIME_ID: {}", call.runtimeId),
+                    gas,
+                )
+            })?;
+            let bytes = context
+                .db()
+                .registry
+                .derive_alias_bytes(runtime_id, &call.evmAddress.0 .0)
+                .map_err(|e| {
+                    CustomPrecompileError::Revert(format!("deriveAliasBytes: {e}"), gas)
+                })?;
 
-            // 22-byte raw form: 0x01 + digest + 0x00 (Micheline `address`
-            // tag for KT1 followed by the suffix byte).
-            let mut raw = [0u8; 22];
-            raw[0] = 0x01;
-            raw[1..21].copy_from_slice(&digest);
-            raw[21] = 0x00;
-
-            // `bytes22` is fixed-size: alloy's SolValue impl on
-            // FixedBytes<22> emits the function's full return encoding
-            // directly — a 32-byte word, left-aligned with the 22 data
-            // bytes and right-padded with zeros.
-            let raw22: FixedBytes<22> = raw.into();
+            // Dynamic-length `bytes`: wrap in a 1-tuple and emit via
+            // `abi_encode_params` so the on-the-wire layout matches the
+            // function's `returns (bytes memory)` declaration.
             return Ok(InterpreterResult {
                 result: InstructionResult::Return,
                 gas,
-                output: raw22.abi_encode().into(),
+                output: (bytes,).abi_encode_params().into(),
             });
         }
         RuntimeGatewayCalls::deriveAliasString(call) => {
@@ -795,11 +806,19 @@ where
             }
             charge(&mut gas, DERIVE_ALIAS_STRING_COST)?;
 
-            // See deriveAliasBytes above: lowercase normalization is
-            // load-bearing — Address::to_string() is EIP-55 checksum form.
-            let hex = call.evmAddress.to_string().to_lowercase();
-            let kt1 = compute_kt1_alias_from_hex(&hex);
-            let kt1_str = kt1.to_base58_check();
+            let runtime_id = RuntimeId::try_from(call.runtimeId).map_err(|_| {
+                CustomPrecompileError::Revert(
+                    format!("INVALID_RUNTIME_ID: {}", call.runtimeId),
+                    gas,
+                )
+            })?;
+            let s = context
+                .db()
+                .registry
+                .derive_alias_string(runtime_id, &call.evmAddress.0 .0)
+                .map_err(|e| {
+                    CustomPrecompileError::Revert(format!("deriveAliasString: {e}"), gas)
+                })?;
 
             // For a function `returns (string memory)`, the ABI return is
             // `[offset 0x20][length][padded data]`. Wrapping the value in a
@@ -808,7 +827,7 @@ where
             return Ok(InterpreterResult {
                 result: InstructionResult::Return,
                 gas,
-                output: (kt1_str,).abi_encode_params().into(),
+                output: (s,).abi_encode_params().into(),
             });
         }
     }

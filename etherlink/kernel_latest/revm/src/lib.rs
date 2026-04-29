@@ -705,6 +705,28 @@ mod test {
                 }
             }
 
+            fn derive_alias_bytes(
+                &self,
+                runtime_id: RuntimeId,
+                evm_address: &[u8; 20],
+            ) -> Result<Vec<u8>, TezosXRuntimeError> {
+                match runtime_id {
+                    RuntimeId::Tezos => self.mock_tezos.derive_alias_bytes(evm_address),
+                    RuntimeId::Ethereum => self.ethereum.derive_alias_bytes(evm_address),
+                }
+            }
+
+            fn derive_alias_string(
+                &self,
+                runtime_id: RuntimeId,
+                evm_address: &[u8; 20],
+            ) -> Result<String, TezosXRuntimeError> {
+                match runtime_id {
+                    RuntimeId::Tezos => self.mock_tezos.derive_alias_string(evm_address),
+                    RuntimeId::Ethereum => self.ethereum.derive_alias_string(evm_address),
+                }
+            }
+
             fn serve<Host>(
                 &self,
                 host: &mut Host,
@@ -840,6 +862,53 @@ mod test {
                 contract
                     .to_bytes()
                     .map_err(|e| TezosXRuntimeError::ConversionError(format!("{e}")))
+            }
+
+            fn derive_alias_bytes(
+                &self,
+                evm_address: &[u8; 20],
+            ) -> Result<Vec<u8>, TezosXRuntimeError> {
+                // Mirrors the canonical Michelson derivation from
+                // `tezosx_tezos_runtime::alias` (`KT1_alias = blake2b_160(
+                // lowercase_hex(addr))`, returned as the 22-byte raw form
+                // `0x01 ++ digest ++ 0x00`). Duplicated on purpose so
+                // `revm-etherlink`'s production build does not pull
+                // `tezosx-tezos-runtime` in. The drift risk between this
+                // mock and the canonical helper is covered by
+                // `test_derive_alias_matches_real_tezos_runtime` (uses the
+                // real `TezosRuntime` via the `[dev-dependencies]` entry on
+                // `tezosx-tezos-runtime`); if you change the Michelson alias
+                // spec, that test fails until both copies are realigned.
+                use tezos_crypto_rs::{blake2b, hash::ContractKt1Hash};
+                let mut hex = String::with_capacity(42);
+                hex.push_str("0x");
+                for b in evm_address {
+                    hex.push_str(&format!("{b:02x}"));
+                }
+                let kt1 = ContractKt1Hash::from(blake2b::digest_160(hex.as_bytes()));
+                let digest: [u8; 20] = kt1.into();
+                let mut raw = vec![0u8; 22];
+                raw[0] = 0x01;
+                raw[1..21].copy_from_slice(&digest);
+                raw[21] = 0x00;
+                Ok(raw)
+            }
+
+            fn derive_alias_string(
+                &self,
+                evm_address: &[u8; 20],
+            ) -> Result<String, TezosXRuntimeError> {
+                // Same intentional duplication as `derive_alias_bytes` above
+                // (see the rationale there). Cross-check is in
+                // `test_derive_alias_matches_real_tezos_runtime`.
+                use tezos_crypto_rs::{blake2b, hash::ContractKt1Hash};
+                let mut hex = String::with_capacity(42);
+                hex.push_str("0x");
+                for b in evm_address {
+                    hex.push_str(&format!("{b:02x}"));
+                }
+                let kt1 = ContractKt1Hash::from(blake2b::digest_160(hex.as_bytes()));
+                Ok(kt1.to_base58_check())
             }
 
             fn string_from_address(
@@ -3335,11 +3404,17 @@ mod test {
         }
     }
 
-    /// `deriveAliasBytes(addr)` returns the 22-byte raw form of the alias,
-    /// padded to 32 bytes (left-aligned, right-padded with zeros).
-    /// The 22 bytes themselves are `0x01 + blake2b_160(lowercase_hex(addr)) + 0x00`.
+    /// `RuntimeId::Tezos` as the `uint8` ABI value used by `deriveAlias*`.
+    const TEZOS_RUNTIME_ID: u8 = tezosx_interfaces::RuntimeId::Tezos as u8;
+    const ETHEREUM_RUNTIME_ID: u8 = tezosx_interfaces::RuntimeId::Ethereum as u8;
+
+    /// `deriveAliasBytes(0, addr)` returns the 22-byte raw form of the
+    /// Michelson alias, ABI-encoded as a dynamic `bytes` value.
+    /// The 22 bytes themselves are
+    /// `0x01 + blake2b_160(lowercase_hex(addr)) + 0x00`.
     #[test]
     fn test_derive_alias_bytes_basic() {
+        use alloy_sol_types::SolValue;
         use tezos_crypto_rs::blake2b;
         let mut host = MockKernelHost::default();
 
@@ -3347,27 +3422,27 @@ mod test {
             Address::from_hex("0xabababababababababababababababababababab").unwrap();
         let caller = Address::from(&[1; 20]);
         let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            runtimeId: TEZOS_RUNTIME_ID,
             evmAddress: target,
         })
         .abi_encode();
 
         let output = invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+        let (raw_bytes,) = <(Bytes,)>::abi_decode_params(&output).expect("decode");
+        let raw: Vec<u8> = raw_bytes.to_vec();
 
-        assert_eq!(output.len(), 32, "bytes22 ABI-encodes as a 32-byte word");
-        for byte in &output[22..] {
-            assert_eq!(*byte, 0, "bytes22 must be zero-padded on the right");
-        }
-        assert_eq!(output[0], 0x01);
-        assert_eq!(output[21], 0x00);
+        assert_eq!(raw.len(), 22, "Michelson alias is the 22-byte raw form");
+        assert_eq!(raw[0], 0x01);
+        assert_eq!(raw[21], 0x00);
 
         let expected_digest =
             blake2b::digest_160("0xabababababababababababababababababababab".as_bytes());
-        assert_eq!(&output[1..21], &expected_digest);
+        assert_eq!(&raw[1..21], &expected_digest);
     }
 
-    /// `deriveAliasString(addr)` returns a base58check-encoded "KT1..."
-    /// string (36 ASCII chars) wrapped in the standard dynamic-string
-    /// ABI layout.
+    /// `deriveAliasString(0, addr)` returns the base58check-encoded
+    /// "KT1..." string (36 ASCII chars) wrapped in the standard dynamic
+    /// `string` ABI layout.
     #[test]
     fn test_derive_alias_string_basic() {
         use alloy_sol_types::SolValue;
@@ -3376,6 +3451,7 @@ mod test {
         let target = Address::from(&[0xCD; 20]);
         let caller = Address::from(&[1; 20]);
         let calldata = RuntimeGatewayCalls::deriveAliasString(deriveAliasStringCall {
+            runtimeId: TEZOS_RUNTIME_ID,
             evmAddress: target,
         })
         .abi_encode();
@@ -3386,13 +3462,17 @@ mod test {
         assert_eq!(s.len(), 36, "KT1 base58check length should be 36");
     }
 
-    /// The new view's bytes-form output must agree with what the kernel
-    /// already auto-resolves for `msg.sender` / `tx.origin` via the
-    /// journal-side mutating and read-only paths. After this MR they all
-    /// converge on `compute_kt1_alias_from_hex` so this test pins the
-    /// shared-helper invariant by construction.
+    /// Cross-check that the precompile path agrees with the kernel's
+    /// own `Registry::generate_alias` mutating path on the *same* mock.
+    /// Both calls go through `MockTezosRuntime`, so this test pins the
+    /// internal consistency between the precompile dispatch (decode →
+    /// `derive_alias_string`) and the journal-side mutating path
+    /// (`generate_alias`). It does **not** prove that the mock matches
+    /// the canonical Michelson derivation — that cross-check is the
+    /// dedicated `test_derive_alias_matches_real_tezos_runtime` below,
+    /// which instantiates the real `TezosRuntime`.
     #[test]
-    fn test_derive_alias_matches_journal_resolution() {
+    fn test_derive_alias_matches_generate_alias_under_mock() {
         use alloy_sol_types::SolValue;
         let mut host = MockKernelHost::default();
 
@@ -3401,6 +3481,7 @@ mod test {
         let caller = Address::from(&[1; 20]);
 
         let calldata = RuntimeGatewayCalls::deriveAliasString(deriveAliasStringCall {
+            runtimeId: TEZOS_RUNTIME_ID,
             evmAddress: target,
         })
         .abi_encode();
@@ -3424,6 +3505,84 @@ mod test {
         assert_eq!(view_str, journal_str);
     }
 
+    /// Real cross-check between the precompile path (which goes through
+    /// `MockTezosRuntime`) and the canonical `TezosRuntime` from
+    /// `tezosx-tezos-runtime`. If the mock in this file ever drifts from
+    /// the real Michelson alias derivation, this test fails.
+    ///
+    /// Implemented via the test-only `tezosx-tezos-runtime` `[dev-
+    /// dependencies]` entry on `revm-etherlink` — production layering is
+    /// untouched, since dev-deps are excluded from release builds.
+    #[test]
+    fn test_derive_alias_matches_real_tezos_runtime() {
+        use alloy_sol_types::SolValue;
+        use tezos_crypto_rs::hash::ChainId;
+        use tezosx_interfaces::RuntimeInterface as _;
+        use tezosx_tezos_runtime::TezosRuntime;
+
+        let mut host = MockKernelHost::default();
+        let caller = Address::from(&[1; 20]);
+
+        // A handful of addresses spanning the corner cases — kept short
+        // because the per-case cost is one full precompile invocation.
+        let targets: &[Address] = &[
+            Address::from_hex("0x0000000000000000000000000000000000000000").unwrap(),
+            Address::from_hex("0xffffffffffffffffffffffffffffffffffffffff").unwrap(),
+            Address::from_hex("0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48").unwrap(), // USDC
+            Address::from_hex("0xdeadbeefdeadbeefdeadbeefdeadbeefdeadbeef").unwrap(),
+        ];
+
+        let real_runtime = TezosRuntime::new(ChainId::default());
+
+        for target in targets {
+            // Precompile path (string variant) — goes through MockTezosRuntime.
+            let calldata =
+                RuntimeGatewayCalls::deriveAliasString(deriveAliasStringCall {
+                    runtimeId: TEZOS_RUNTIME_ID,
+                    evmAddress: *target,
+                })
+                .abi_encode();
+            let output =
+                invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+            let (precompile_str,) =
+                <(String,)>::abi_decode_params(&output).expect("decode");
+
+            // Real TezosRuntime path — the canonical Michelson derivation.
+            let real_str = real_runtime
+                .derive_alias_string(&target.0 .0)
+                .expect("real derive_alias_string");
+
+            assert_eq!(
+                precompile_str, real_str,
+                "precompile output via MockTezosRuntime diverges from real \
+                 TezosRuntime for {target:?} — the mock in this file has \
+                 drifted from `tezosx_tezos_runtime::alias`"
+            );
+
+            // Symmetric check for the bytes variant.
+            let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+                runtimeId: TEZOS_RUNTIME_ID,
+                evmAddress: *target,
+            })
+            .abi_encode();
+            let output =
+                invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+            let (precompile_bytes,) =
+                <(Bytes,)>::abi_decode_params(&output).expect("decode");
+
+            let real_bytes = real_runtime
+                .derive_alias_bytes(&target.0 .0)
+                .expect("real derive_alias_bytes");
+
+            assert_eq!(
+                precompile_bytes.as_ref(),
+                real_bytes.as_slice(),
+                "precompile bytes via MockTezosRuntime diverge from real \
+                 TezosRuntime for {target:?}"
+            );
+        }
+    }
+
     /// `deriveAliasBytes` is non-payable. A call with `msg.value > 0` must
     /// revert (alloy's `sol!` does NOT generate runtime payable enforcement;
     /// the dispatch checks `inputs.value.get().is_zero()` explicitly).
@@ -3434,6 +3593,7 @@ mod test {
         let target = Address::from(&[0x01; 20]);
         let caller = Address::from(&[1; 20]);
         let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            runtimeId: TEZOS_RUNTIME_ID,
             evmAddress: target,
         })
         .abi_encode();
@@ -3454,6 +3614,7 @@ mod test {
         let target = Address::from(&[0x02; 20]);
         let caller = Address::from(&[1; 20]);
         let calldata = RuntimeGatewayCalls::deriveAliasString(deriveAliasStringCall {
+            runtimeId: TEZOS_RUNTIME_ID,
             evmAddress: target,
         })
         .abi_encode();
@@ -3474,6 +3635,7 @@ mod test {
         let target = Address::from(&[0x42; 20]);
         let caller = Address::from(&[1; 20]);
         let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            runtimeId: TEZOS_RUNTIME_ID,
             evmAddress: target,
         })
         .abi_encode();
@@ -3484,11 +3646,12 @@ mod test {
         assert_eq!(first, second, "derive_alias must be idempotent");
     }
 
-    /// EIP-55 normalization: dispatch lowercases the address before
-    /// hashing. Without `.to_lowercase()`, the BLAKE2b input differs
-    /// and the alias diverges silently.
+    /// EIP-55 normalization: the Michelson runtime's `derive_alias_*`
+    /// impl lowercases the hex before hashing. Without that step, the
+    /// BLAKE2b input differs and the alias diverges silently.
     #[test]
     fn test_derive_alias_handles_checksummed_input() {
+        use alloy_sol_types::SolValue;
         let mut host = MockKernelHost::default();
         let caller = Address::from(&[1; 20]);
 
@@ -3496,24 +3659,77 @@ mod test {
             Address::from_hex("0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359").unwrap();
 
         let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            runtimeId: TEZOS_RUNTIME_ID,
             evmAddress: target,
         })
         .abi_encode();
         let output = invoke_gateway(&mut host, caller, calldata, U256::ZERO).expect("ok");
+        let (raw_bytes,) = <(Bytes,)>::abi_decode_params(&output).expect("decode");
+        let raw: Vec<u8> = raw_bytes.to_vec();
 
         use tezos_crypto_rs::blake2b;
         let expected_digest =
             blake2b::digest_160("0xfb6916095ca1df60bb79ce92ce3ea74c37c5d359".as_bytes());
-        assert_eq!(output[0], 0x01);
-        assert_eq!(&output[1..21], &expected_digest);
-        assert_eq!(output[21], 0x00);
+        assert_eq!(raw.len(), 22);
+        assert_eq!(raw[0], 0x01);
+        assert_eq!(&raw[1..21], &expected_digest);
+        assert_eq!(raw[21], 0x00);
 
         let mixed_case_digest = blake2b::digest_160(target.to_string().as_bytes());
         assert_ne!(
-            &output[1..21],
+            &raw[1..21],
             &mixed_case_digest,
-            "dispatch must lowercase the hex before hashing — \
+            "the runtime impl must lowercase the hex before hashing — \
              EIP-55 raw input would produce a different alias"
+        );
+    }
+
+    /// An unknown `runtimeId` reverts before any per-runtime dispatch,
+    /// surfacing `INVALID_RUNTIME_ID` so callers can distinguish a
+    /// programming error from a runtime that does not implement alias
+    /// derivation.
+    #[test]
+    fn test_derive_alias_unknown_runtime_id_reverts() {
+        let mut host = MockKernelHost::default();
+
+        let target = Address::from(&[0x01; 20]);
+        let caller = Address::from(&[1; 20]);
+        let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            runtimeId: 99,
+            evmAddress: target,
+        })
+        .abi_encode();
+
+        let err = invoke_gateway(&mut host, caller, calldata, U256::ZERO)
+            .expect_err("unknown runtimeId must revert");
+        assert!(
+            err.contains("INVALID_RUNTIME_ID"),
+            "expected INVALID_RUNTIME_ID revert, got: {err}"
+        );
+    }
+
+    /// The Ethereum runtime does not implement alias derivation. Asking
+    /// for it must surface `MethodNotAllowed` rather than silently
+    /// returning a default value or claiming the runtime is missing.
+    /// (Reverse direction — Michelson source → EVM-side alias — is a
+    /// planned follow-up.)
+    #[test]
+    fn test_derive_alias_ethereum_runtime_returns_method_not_allowed() {
+        let mut host = MockKernelHost::default();
+
+        let target = Address::from(&[0x01; 20]);
+        let caller = Address::from(&[1; 20]);
+        let calldata = RuntimeGatewayCalls::deriveAliasBytes(deriveAliasBytesCall {
+            runtimeId: ETHEREUM_RUNTIME_ID,
+            evmAddress: target,
+        })
+        .abi_encode();
+
+        let err = invoke_gateway(&mut host, caller, calldata, U256::ZERO)
+            .expect_err("Ethereum runtime must report MethodNotAllowed");
+        assert!(
+            err.contains("Method not allowed"),
+            "expected MethodNotAllowed revert, got: {err}"
         );
     }
 }

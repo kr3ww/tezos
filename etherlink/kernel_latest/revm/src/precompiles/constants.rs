@@ -228,7 +228,8 @@ pub(crate) const HEADER_VALIDATION_PER_HEADER: u64 = 10;
 //   ABI decode of one 32-byte word .................. ~150 gas
 //   BLAKE2b-160 over 42 ASCII bytes (lowercase hex)
 //     477 milligas (kernel) / 100 (Tezos→EVM) ........  ~5 gas
-//   bytes22 ABI encode (constant pad to 32 bytes) ....  ~50 gas
+//   dynamic bytes ABI encode (offset+length+padded
+//     22-byte payload, ~96 bytes total) ..............  ~50 gas
 //   base58check (string variant only): 25 alphabet
 //     ops + 4-byte checksum (2 SHA-256 over
 //     version+payload) .............................. ~800 gas

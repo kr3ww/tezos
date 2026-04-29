@@ -77,6 +77,36 @@ impl Registry for RegistryImpl {
         }
     }
 
+    fn derive_alias_bytes(
+        &self,
+        runtime_id: tezosx_interfaces::RuntimeId,
+        evm_address: &[u8; 20],
+    ) -> Result<Vec<u8>, tezosx_interfaces::TezosXRuntimeError> {
+        match runtime_id {
+            tezosx_interfaces::RuntimeId::Tezos => {
+                self.tezos.derive_alias_bytes(evm_address)
+            }
+            tezosx_interfaces::RuntimeId::Ethereum => {
+                self.ethereum.derive_alias_bytes(evm_address)
+            }
+        }
+    }
+
+    fn derive_alias_string(
+        &self,
+        runtime_id: tezosx_interfaces::RuntimeId,
+        evm_address: &[u8; 20],
+    ) -> Result<String, tezosx_interfaces::TezosXRuntimeError> {
+        match runtime_id {
+            tezosx_interfaces::RuntimeId::Tezos => {
+                self.tezos.derive_alias_string(evm_address)
+            }
+            tezosx_interfaces::RuntimeId::Ethereum => {
+                self.ethereum.derive_alias_string(evm_address)
+            }
+        }
+    }
+
     fn serve<Host>(
         &self,
         host: &mut Host,

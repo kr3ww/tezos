@@ -25,13 +25,25 @@
 ### Execution changes
 
 - Added two view methods to the runtime-gateway precompile (`0xff…07`):
-  - `deriveAliasBytes(address) returns (bytes22)` — returns the 22-byte
-    raw KT1 alias (`0x01 + blake2b_160(lowercase_hex(addr)) + 0x00`)
-    of an arbitrary EVM address, ready for `Michelson.address_(...)`
-    consumption.
-  - `deriveAliasString(address) returns (string)` — same alias as a
-    base58check `"KT1..."` string, for use as the `destination` of
-    `callMichelson(...)` and `callMichelsonView(...)`.
+  - `deriveAliasBytes(uint8 runtimeId, address) returns (bytes)` —
+    returns the target runtime's native raw alias bytes for the given
+    EVM address. For the Michelson runtime (`runtimeId = 0`), that is
+    the 22-byte `0x01 + blake2b_160(lowercase_hex(addr)) + 0x00`
+    Micheline `address` form, ready for `Michelson.address_(...)`
+    consumption. Length is per-runtime, hence the dynamic `bytes`
+    return type.
+  - `deriveAliasString(uint8 runtimeId, address) returns (string)` —
+    same alias as the target runtime's native string form. For
+    Michelson that is the base58check `"KT1..."` string, suitable as
+    the `destination` of `callMichelson(...)` and
+    `callMichelsonView(...)`. The string formatting lives entirely on
+    the target-runtime side; the EVM gateway never base58check or
+    hex-encodes anything.
+
+  Unknown `runtimeId` values revert with `INVALID_RUNTIME_ID`.
+  Runtimes that do not implement alias derivation (currently the
+  Ethereum runtime) revert with `MethodNotAllowed`; the symmetric
+  Michelson → EVM-side alias direction is a planned follow-up.
 
   Both views are pure (no journal mutation, no storage access),
   STATICCALL-safe (the gateway-wide DELEGATECALL/CALLCODE guard
@@ -43,11 +55,14 @@
   referencing the alias. See `solidity_examples/derive_alias.sol` for
   a worked example.
 
-  The canonical derivation lives in
-  `tezosx-interfaces::alias::compute_kt1_alias_from_hex` and is
-  shared by all three call sites: `generate_alias` (mutating path),
-  `tezosx_resolve_source_alias_readonly` (read-only path used by
-  `callMichelsonView`), and these two new view methods. (L2-1260)
+  Internally, alias derivation is dispatched through the existing
+  `Registry` / `RuntimeInterface` traits (new methods
+  `derive_alias_bytes` / `derive_alias_string`); the Michelson-specific
+  helper lives in `tezosx-tezos-runtime::alias` (private to that
+  crate). The same dispatch is reused by `generate_alias` (mutating
+  path) and by `tezosx_resolve_source_alias_readonly` (read-only path
+  used by `callMichelsonView`), so all three call sites share a
+  single source of truth. (L2-1260)
 
 - Fixed v0 block headers missing `baseFeePerGas`, which caused failures
   when computing execution gas. The default 1 Gwei value is now set

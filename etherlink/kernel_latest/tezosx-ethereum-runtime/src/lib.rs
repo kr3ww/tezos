@@ -410,6 +410,29 @@ impl RuntimeInterface for EthereumRuntime {
         Ok(address.0.to_vec())
     }
 
+    fn derive_alias_bytes(
+        &self,
+        _evm_address: &[u8; 20],
+    ) -> Result<Vec<u8>, TezosXRuntimeError> {
+        // The Ethereum runtime does not (yet) define an alias scheme for
+        // an EVM address — the symmetric direction (Michelson source →
+        // EVM-side alias) is a planned follow-up. For now, surface the
+        // `MethodNotAllowed` variant so callers can distinguish "this
+        // runtime cannot do that" from "unknown runtime id".
+        Err(TezosXRuntimeError::MethodNotAllowed(
+            "ethereum runtime does not implement derive_alias_bytes".to_string(),
+        ))
+    }
+
+    fn derive_alias_string(
+        &self,
+        _evm_address: &[u8; 20],
+    ) -> Result<String, TezosXRuntimeError> {
+        Err(TezosXRuntimeError::MethodNotAllowed(
+            "ethereum runtime does not implement derive_alias_string".to_string(),
+        ))
+    }
+
     // Need to implement this only for IDE. Not needed in compilation or tests.
     #[cfg(feature = "testing")]
     fn get_balance(
@@ -472,6 +495,22 @@ mod tests {
             _address_str: &str,
             _runtime_id: RuntimeId,
         ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            unimplemented!("not needed for this test")
+        }
+
+        fn derive_alias_bytes(
+            &self,
+            _runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            unimplemented!("not needed for this test")
+        }
+
+        fn derive_alias_string(
+            &self,
+            _runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<String, TezosXRuntimeError> {
             unimplemented!("not needed for this test")
         }
 

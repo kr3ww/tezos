@@ -19,7 +19,6 @@ thiserror.workspace = true
 http.workspace = true
 tezosx-journal.workspace = true
 evm-types.workspace = true
-tezos_crypto_rs.workspace = true
 
 [dev-dependencies]
 

@@ -710,17 +710,23 @@ where
         }
         // Deterministic fallback: reproduce the KT1 that
         // `TezosRuntime::generate_alias` would compute (and persist in
-        // the cache if called from a state-mutating path), but skip
-        // the storage writes.
+        // the cache if called from a state-mutating path), but skip the
+        // storage writes.
         //
-        // The canonical derivation lives in
-        // `tezosx_interfaces::alias::compute_kt1_alias_from_hex`; the
-        // mutating `generate_alias` path and the runtime gateway's
-        // `deriveAlias*` view methods all converge on the same helper
-        // so the three paths cannot diverge without touching one file.
-        let source_hex = source.to_string().to_lowercase();
-        let kt1 = tezosx_interfaces::alias::compute_kt1_alias_from_hex(&source_hex);
-        Ok(kt1.to_base58_check())
+        // Both the mutating `generate_alias` path and the runtime
+        // gateway's `deriveAlias*` views resolve to the same per-runtime
+        // computation through `Registry::derive_alias_string`; routing
+        // here through the same trait method keeps all three call sites
+        // converged on the runtime-owned spec.
+        self.database
+            .registry
+            .derive_alias_string(RuntimeId::Tezos, &source.0 .0)
+            .map_err(|e| {
+                CustomPrecompileError::Revert(
+                    format!("Failed to derive readonly source alias: {e:?}"),
+                    remaining,
+                )
+            })
     }
 
     fn tezosx_call_http(

@@ -1750,6 +1750,26 @@ pub(crate) mod test_utils {
             Ok(address_str.as_bytes().to_vec())
         }
 
+        fn derive_alias_bytes(
+            &self,
+            _runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::MethodNotAllowed(
+                "MockRegistry: derive_alias_bytes not implemented".to_string(),
+            ))
+        }
+
+        fn derive_alias_string(
+            &self,
+            _runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<String, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::MethodNotAllowed(
+                "MockRegistry: derive_alias_string not implemented".to_string(),
+            ))
+        }
+
         fn serve<Host>(
             &self,
             _host: &mut Host,
@@ -1816,6 +1836,26 @@ pub(crate) mod test_utils {
             _runtime_id: RuntimeId,
         ) -> Result<Vec<u8>, TezosXRuntimeError> {
             Ok(address_str.as_bytes().to_vec())
+        }
+
+        fn derive_alias_bytes(
+            &self,
+            _runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::MethodNotAllowed(
+                "MockRegistryWithStatus: derive_alias_bytes not implemented".to_string(),
+            ))
+        }
+
+        fn derive_alias_string(
+            &self,
+            _runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<String, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::MethodNotAllowed(
+                "MockRegistryWithStatus: derive_alias_string not implemented".to_string(),
+            ))
         }
 
         fn serve<Host>(
@@ -1923,6 +1963,22 @@ mod tests {
             _address_str: &str,
             runtime_id: RuntimeId,
         ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
+        }
+
+        fn derive_alias_bytes(
+            &self,
+            runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<Vec<u8>, TezosXRuntimeError> {
+            Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
+        }
+
+        fn derive_alias_string(
+            &self,
+            runtime_id: RuntimeId,
+            _evm_address: &[u8; 20],
+        ) -> Result<String, TezosXRuntimeError> {
             Err(TezosXRuntimeError::RuntimeNotFound(runtime_id))
         }
 
@@ -6845,6 +6901,26 @@ mod tests {
                 _runtime_id: RuntimeId,
             ) -> Result<Vec<u8>, TezosXRuntimeError> {
                 Ok(address_str.as_bytes().to_vec())
+            }
+
+            fn derive_alias_bytes(
+                &self,
+                _runtime_id: RuntimeId,
+                _evm_address: &[u8; 20],
+            ) -> Result<Vec<u8>, TezosXRuntimeError> {
+                Err(TezosXRuntimeError::MethodNotAllowed(
+                    "RevertRegistry: derive_alias_bytes not implemented".to_string(),
+                ))
+            }
+
+            fn derive_alias_string(
+                &self,
+                _runtime_id: RuntimeId,
+                _evm_address: &[u8; 20],
+            ) -> Result<String, TezosXRuntimeError> {
+                Err(TezosXRuntimeError::MethodNotAllowed(
+                    "RevertRegistry: derive_alias_string not implemented".to_string(),
+                ))
             }
 
             fn serve<Host>(

@@ -2,7 +2,6 @@
 //
 // SPDX-License-Identifier: MIT
 
-pub mod alias;
 pub mod headers;
 
 use primitive_types::U256;
@@ -106,6 +105,31 @@ pub trait Registry {
         runtime_id: RuntimeId,
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
 
+    /// Pure, read-only derivation of `evm_address`'s alias in the runtime
+    /// identified by `runtime_id`, returned as the runtime's native raw
+    /// bytes (length is per-runtime). STATICCALL-safe: no host access, no
+    /// journal mutation, no gas accounting — the precompile charges its
+    /// pinned cost before dispatching here.
+    ///
+    /// Runtimes that do not implement alias derivation must return
+    /// [`TezosXRuntimeError::MethodNotAllowed`] — `RuntimeNotFound` is
+    /// reserved for unknown runtime ids.
+    fn derive_alias_bytes(
+        &self,
+        runtime_id: RuntimeId,
+        evm_address: &[u8; 20],
+    ) -> Result<Vec<u8>, TezosXRuntimeError>;
+
+    /// Same as [`Self::derive_alias_bytes`] but returns the runtime's
+    /// native string representation (e.g. base58check `"KT1..."` for
+    /// Michelson). The encoding is the responsibility of the target
+    /// runtime — callers must not assume any particular format.
+    fn derive_alias_string(
+        &self,
+        runtime_id: RuntimeId,
+        evm_address: &[u8; 20],
+    ) -> Result<String, TezosXRuntimeError>;
+
     /// Route an HTTP request to the appropriate runtime based on the URL host.
     fn serve<Host>(
         &self,
@@ -165,6 +189,24 @@ pub trait RuntimeInterface {
         &self,
         address_str: &str,
     ) -> Result<Vec<u8>, TezosXRuntimeError>;
+
+    /// Pure, read-only derivation of `evm_address`'s alias in this
+    /// runtime, returned as the runtime's native raw bytes. Runtimes
+    /// that do not implement alias derivation must return
+    /// [`TezosXRuntimeError::MethodNotAllowed`].
+    fn derive_alias_bytes(
+        &self,
+        evm_address: &[u8; 20],
+    ) -> Result<Vec<u8>, TezosXRuntimeError>;
+
+    /// Same as [`Self::derive_alias_bytes`] but returns the runtime's
+    /// native string representation (e.g. base58check `"KT1..."` for
+    /// Michelson). The encoding lives entirely on the target runtime
+    /// side — EVM-side callers must not interpret it.
+    fn derive_alias_string(
+        &self,
+        evm_address: &[u8; 20],
+    ) -> Result<String, TezosXRuntimeError>;
 
     #[cfg(feature = "testing")]
     fn string_from_address(&self, address: &[u8]) -> Result<String, TezosXRuntimeError>;

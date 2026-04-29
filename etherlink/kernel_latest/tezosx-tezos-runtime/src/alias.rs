@@ -14,41 +14,74 @@
 //! 2. The journal-side read-only path (`tezosx_resolve_source_alias_readonly`),
 //!    introduced for STATICCALL-compatible callers (the
 //!    `callMichelsonView` precompile).
-//! 3. The runtime gateway view methods `deriveAliasBytes` /
-//!    `deriveAliasString`, which expose the derivation directly to
-//!    Solidity contracts.
+//! 3. The runtime-gateway alias-derivation views, dispatched from the EVM
+//!    precompile through `Registry::derive_alias_{bytes,string}` into this
+//!    crate's `RuntimeInterface` impl.
 //!
-//! Keeping the derivation in one place turns the encoding-mismatch risk
-//! from "test-defended" into "compiler-defended": none of these call
-//! sites can diverge without modifying this file.
+//! Lives inside `tezosx-tezos-runtime` (not the runtime-agnostic
+//! `tezosx-interfaces`) because the spec is Michelson-specific: another
+//! runtime would derive its own alias scheme, served through the same
+//! `RuntimeInterface::derive_alias_*` trait surface.
 
 use tezos_crypto_rs::{blake2b, hash::ContractKt1Hash};
 
-/// Compute the canonical KT1 alias of an EVM address from its lowercase
-/// hex string form.
+/// Compute the canonical KT1 alias of an EVM address.
 ///
-/// **Spec.** The input MUST be the 0x-prefixed, lowercase hex representation
-/// of the 20-byte EVM address — exactly 42 ASCII bytes
-/// (e.g. `"0x1234abcd..."`). Callers obtain this form by chaining
-/// `Address::to_string().to_lowercase()` (the unmodified `to_string`
-/// produces EIP-55 mixed case, which would hash to a *different* alias).
+/// **Spec.** `KT1_alias = blake2b_160(lowercase_hex(evm_addr).as_bytes())`,
+/// where `lowercase_hex(addr)` is the 42-byte ASCII string `"0x"` + lowercase
+/// hex of the 20 address bytes. The lowercase normalization is part of the
+/// spec — EIP-55 mixed-case input would hash to a different alias.
 ///
-/// **Invariant.** For any two callers passing the same `hex` string,
-/// the returned `ContractKt1Hash` is bit-identical. The function is
-/// pure: no I/O, no allocator side effects beyond the return value.
-///
-/// **Failure modes.** None — the function is total. *However*, passing
-/// a malformed input (uppercase, missing `0x` prefix, wrong length) does
-/// **not** fail; it produces a well-typed `ContractKt1Hash` that does not
-/// match the alias spec. Input normalization is the caller's
-/// responsibility. All real call sites normalize via
-/// `Address::to_string().to_lowercase()`.
+/// **Invariant.** Pure: no I/O, no allocator side effects beyond the return
+/// value. Deterministic across callers.
 ///
 /// **Cost.** One BLAKE2b-160 over 42 ASCII bytes (~477 milligas in the
 /// kernel's gas model; ~5 EVM gas after the Tezos→EVM conversion).
 #[inline]
-pub fn compute_kt1_alias_from_hex(hex: &str) -> ContractKt1Hash {
+pub(crate) fn compute_kt1_alias(evm_address: &[u8; 20]) -> ContractKt1Hash {
+    let hex = lowercase_hex_with_0x_prefix(evm_address);
+    compute_kt1_alias_from_hex(&hex)
+}
+
+/// Lowercase-hex encoding of a 20-byte address, prefixed with `"0x"`.
+/// Produces exactly 42 ASCII bytes.
+fn lowercase_hex_with_0x_prefix(addr: &[u8; 20]) -> String {
+    let mut s = String::with_capacity(42);
+    s.push_str("0x");
+    for b in addr {
+        s.push_str(&format!("{b:02x}"));
+    }
+    s
+}
+
+/// Lowercase-hex entry point: compute the alias from an already-encoded
+/// lowercase hex string. Used by `RuntimeInterface::generate_alias`,
+/// which receives the EVM address as the lowercase hex string the caller
+/// already normalized — re-encoding via the byte-keyed entry point would
+/// be wasteful.
+///
+/// The pinned-vector unit tests target this function directly so the
+/// BLAKE2b boundary is exercised without an intermediate re-encoding step.
+#[inline]
+pub(crate) fn compute_kt1_alias_from_hex(hex: &str) -> ContractKt1Hash {
     ContractKt1Hash::from(blake2b::digest_160(hex.as_bytes()))
+}
+
+/// 22-byte raw Micheline form of the alias: `0x01 ++ digest ++ 0x00`,
+/// ready to use as an `address` parameter in a CRAC payload.
+pub(crate) fn alias_bytes(evm_address: &[u8; 20]) -> Vec<u8> {
+    let kt1 = compute_kt1_alias(evm_address);
+    let digest: [u8; 20] = kt1.into();
+    let mut raw = vec![0u8; 22];
+    raw[0] = 0x01;
+    raw[1..21].copy_from_slice(&digest);
+    raw[21] = 0x00;
+    raw
+}
+
+/// Base58check-encoded `"KT1..."` string of the alias (36 ASCII chars).
+pub(crate) fn alias_string(evm_address: &[u8; 20]) -> String {
+    compute_kt1_alias(evm_address).to_base58_check()
 }
 
 #[cfg(test)]
@@ -187,5 +220,48 @@ mod tests {
                 "alias for {addr} mismatched the oracle"
             );
         }
+    }
+
+    /// `compute_kt1_alias(addr_bytes)` and
+    /// `compute_kt1_alias_from_hex(lowercase_hex)` must agree — the wrapper
+    /// only differs from the inner helper by performing the lowercase-hex
+    /// encoding, so identical input addresses must produce identical KT1s.
+    #[test]
+    fn compute_kt1_alias_wrapper_matches_inner_helper() {
+        let addr_bytes: [u8; 20] = [
+            0xab, 0xab, 0xab, 0xab, 0xab, 0xab, 0xab, 0xab, 0xab, 0xab, 0xab, 0xab, 0xab,
+            0xab, 0xab, 0xab, 0xab, 0xab, 0xab, 0xab,
+        ];
+        let from_bytes = compute_kt1_alias(&addr_bytes);
+        let from_hex =
+            compute_kt1_alias_from_hex("0xabababababababababababababababababababab");
+        assert_eq!(from_bytes, from_hex);
+    }
+
+    /// `alias_bytes(addr)` must produce the 22-byte `0x01 ++ digest ++ 0x00`
+    /// Micheline form.
+    #[test]
+    fn alias_bytes_layout() {
+        let addr_bytes: [u8; 20] = [0xab; 20];
+        let raw = alias_bytes(&addr_bytes);
+        assert_eq!(raw.len(), 22);
+        assert_eq!(raw[0], 0x01);
+        assert_eq!(raw[21], 0x00);
+
+        let kt1 = compute_kt1_alias(&addr_bytes);
+        let digest: [u8; 20] = kt1.into();
+        assert_eq!(&raw[1..21], &digest);
+    }
+
+    /// `alias_string(addr)` must produce the same base58check string the
+    /// `ContractKt1Hash::to_base58_check()` produces directly.
+    #[test]
+    fn alias_string_matches_base58_check() {
+        let addr_bytes: [u8; 20] = [0xab; 20];
+        let s = alias_string(&addr_bytes);
+        let expected = compute_kt1_alias(&addr_bytes).to_base58_check();
+        assert_eq!(s, expected);
+        assert!(s.starts_with("KT1"));
+        assert_eq!(s.len(), 36);
     }
 }

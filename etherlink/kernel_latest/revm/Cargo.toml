@@ -48,6 +48,13 @@ tracing = { workspace = true, optional = true }
 tezos_ethereum = { workspace = true, features = ["testing"] }
 tezosx-interfaces = { workspace = true, features = ["testing"] }
 tezosx-ethereum-runtime = { workspace = true, features = ["testing"] }
+# Test-only: lets the integration tests cross-check the precompile path
+# (which goes through `MockTezosRuntime`) against the real
+# `TezosRuntime::derive_alias_*` implementation, so any drift between the
+# mock and the canonical alias derivation in `tezosx-tezos-runtime::alias`
+# fails CI. Production layering (revm-etherlink stays runtime-agnostic)
+# is unaffected — `[dev-dependencies]` are excluded from release builds.
+tezosx-tezos-runtime = { workspace = true, features = ["testing"] }
 http.workspace = true
 
 [features]
