@@ -1695,6 +1695,43 @@ let test_hook_signature_algo_canary =
   in
   Client.bake_for_and_wait client
 
+(** Phase-7 canary, BLS counterpart. Same shape as the Secp256k1 canary
+    above. The BLS proof-of-possession requirement (see
+    [Authenticator.check_bls_proof_for_manager_pk]) only fires when a
+    BLS key is being revealed as the source's *manager* key; an
+    authenticator sub-key added via [add_key] is consumed only by the
+    canonical view's [CHECK_SIGNATURE], which does not require a proof.
+    This test pins exactly that path: an Ed25519 source (bootstrap1)
+    grants a BLS sub-key, then a transfer signed by the BLS sub-key
+    routes through the hook end to end. *)
+let test_hook_signature_algo_canary_bls =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: hook accepts a BLS signature"
+    ~tags:(tags ["hook"; "signature"; "algo_canary"; "bls"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let bls =
+    Account.generate_new_key ~algo:Tezos_crypto.Signature.Bls ~alias:"bls_alt"
+  in
+  let* () = Client.import_secret_key client bls.secret_key ~alias:bls.alias in
+  Log.info "Add BLS key %S to bootstrap1's authenticator" bls.alias ;
+  let* () = add_key ~name:bls.alias ~pkh:bls.public_key_hash ~src client in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Transfer signed with the BLS key" ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:bls.alias
+      client
+  in
+  Client.bake_for_and_wait client
+
 (* ------------------------------------------------------------------------ *)
 (* Registration                                                              *)
 (* ------------------------------------------------------------------------ *)
@@ -1736,6 +1773,7 @@ let register ~protocols =
     test_hook_emits_rejected_on_unknown_key_name protocols ;
     test_hook_emits_rejected_on_wrong_signature protocols ;
     test_hook_signature_algo_canary protocols ;
+    test_hook_signature_algo_canary_bls protocols ;
     (* Regression goldens. *)
     test_protocol_error_ids_pin protocols ;
     test_migration_output_pin protocols ;

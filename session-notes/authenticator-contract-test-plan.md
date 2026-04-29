@@ -155,8 +155,11 @@ itself; per-id behavioural canaries below are gaps:
   `test_ref_contract_single_pk_reject_wrong_sig`. **landed**
 - `test_ref_contract_multi_pk_by_name_accept` /
   `test_ref_contract_multi_pk_unknown_name_reject`. **landed**
-- `test_ref_contract_bls_requires_proof` — BLS without proof rejected.
-  **gap** — defer until BLS scope decided (see §6).
+- `test_ref_contract_bls_requires_proof` — **dropped.** The canonical
+  contract's view runs `CHECK_SIGNATURE` on the stored `key`, which is
+  algo-agnostic and does not require a PoP. The PoP requirement only
+  applies to manager-key reveal (existing protocol behaviour, not
+  authenticator-specific). See §6 for the settled scope.
 - Encoding unambiguity — guaranteed by view input type
   `(or signature (pair string signature))`; no string overload possible.
   Pinned by `test_view_signature_abi_pin`. **landed**
@@ -204,12 +207,34 @@ per implicit account.
 
 ## 6. Multi-key and BLS
 
+**BLS scope decision (settled):**
+
+- BLS is an in-scope algorithm for authenticator sub-keys.
+- A BLS sub-key added via `add_key` is consumed only by the canonical
+  view's `CHECK_SIGNATURE`, which is algo-agnostic and does **not**
+  require a proof of possession.
+- The PoP requirement (`Authenticator.check_bls_proof_for_manager_pk`,
+  `apply_bls_proof_for_manager_pk`) fires at *manager-key reveal*
+  time — i.e., when revealing a `tz4` source. That is existing
+  protocol behaviour, not authenticator-specific, and is covered by
+  the surrounding reveal-validation tests.
+- Aggregate signatures are **not** supported by the wire format: the
+  view's input type is `(or signature (pair string signature))` —
+  single signature only. No aggregate path exists.
+
+**Tests:**
+
 - `test_multi_key_named_signature_roundtrip` — covered indirectly by
   `test_add_key_then_transfer_with_new_key` and the §4.2 view tests.
   **landed**
-- `test_bls_proof_on_reveal` and `test_bls_aggregate_unsupported_in_v1` —
-  **scope decision pending**: confirm whether the PoC accepts BLS
-  authenticator keys at all today; if yes, decide aggregate policy.
+- `test_hook_signature_algo_canary_bls` — Ed25519 source, BLS
+  authenticator sub-key, transfer signed by the BLS sub-key accepted
+  by the hook end-to-end. Pins the no-proof path. **landed**
+- §4.1 `prop_encoding_roundtrip` exercises BLS in its signature pool;
+  the For_auth wire format is BLS-clean. **landed**
+- BLS aggregate signatures: rejected by construction (wire format
+  permits only one `signature` per `For_auth`). No dedicated test
+  needed; the type system is the proof.
 
 ---
 
@@ -367,10 +392,10 @@ fixtures README.
 | Same-block ordering (§3.5) | gap | needs spec decision |
 | Encoding round-trip (§12 `prop_encoding_roundtrip`) | landed | `test_authenticator_encoding.ml` in `proto_alpha/lib_protocol/test/pbt/` |
 | Migration idempotence + invariants (§5) | gap | walker landed, properties not yet |
-| BLS scope (§6) | scope decision | confirm whether PoC accepts BLS keys |
+| BLS scope (§6) | settled | sub-keys supported via `CHECK_SIGNATURE` (no PoP); aggregates rejected by wire format; canary `test_hook_signature_algo_canary_bls` |
 | Consensus-key edge case (§7) | scope decision | check delegate-registration semantics |
 
-Test count today: 31 in `authenticator_contract.ml` (Tezt) + 1 pbt
+Test count today: 32 in `authenticator_contract.ml` (Tezt) + 1 pbt
 binary (`test_authenticator_encoding`, two QCheck properties).
 
 ---
@@ -404,7 +429,7 @@ sandbox. All of these are true today.
   are green (the rejected-umbrella canaries — landed).
 - Migration property tests (idempotence + invariants) pass on random
   states ≥ 10 000 accounts.
-- BLS and consensus-key scope decisions pinned (§6, §7).
+- Consensus-key scope decision pinned (§7). (BLS scope settled; see §6.)
 
 ---
 
