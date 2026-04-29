@@ -57,3 +57,9 @@ repos:
         language: script
         pass_filenames: false
         always_run: true
+      - id: cargo-fmt
+        name: Format Rust crates
+        entry: scripts/check-format-rust.sh --fix
+        language: script
+        pass_filenames: false
+        files: '\.rs$'
