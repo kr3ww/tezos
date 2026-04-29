@@ -34,9 +34,13 @@ let transfer_and_check_balances ?(with_burn = false) ~loc b ?(fee = Tez.zero)
   let* bal_src = Context.Contract.balance (I b) src in
   let* bal_dst = Context.Contract.balance (I b) dst in
   let* op =
+    (* Bumped from 3_000 alongside the PoC's gas cap: the first op of
+       a batch now pays [manager_operation +@
+       Authenticator_contract.global_gas_cap_cost] (~5_100 gas) at
+       validate, leaving the remainder for the apply-time work. *)
     Op.transaction
       ~force_reveal:true
-      ~gas_limit:(Custom_gas (Alpha_context.Gas.Arith.integral_of_int_exn 3000))
+      ~gas_limit:(Custom_gas (Alpha_context.Gas.Arith.integral_of_int_exn 8000))
       (I b)
       ~fee
       src

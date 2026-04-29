@@ -55,7 +55,12 @@ open Error_helpers
 
 let ten_tez = Tez_helpers.of_int 10
 
-let gas_limit = Op.Custom_gas (Alpha_context.Gas.Arith.integral_of_int_exn 3000)
+(* Must be large enough to cover [Validate]'s [fixed_gas_cost] for the
+   first operation of a batch (=
+   [manager_operation +@ Authenticator_contract.global_gas_cap_cost],
+   currently ~5_100 gas) plus the apply-time cost of the wrapped op.
+   Bumped from 3_000 alongside the PoC's gas cap. *)
+let gas_limit = Op.Custom_gas (Alpha_context.Gas.Arith.integral_of_int_exn 8000)
 
 (** Groups ten transactions between the same parties. *)
 let test_multiple_transfers () =
