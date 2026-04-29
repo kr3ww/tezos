@@ -558,16 +558,16 @@ let batch_operations ?(recompute_counters = false) ~source ctxt
 
 type gas_limit = Max | High | Low | Zero | Custom_gas of Gas.Arith.integral
 
-let default_low_gas_limit op pkh =
-  let {shell; protocol_data = Operation_data protocol_data} = op in
-  let op : _ operation = {shell; protocol_data} in
-  let check_sig_gas =
-    Operation_costs.check_signature_cost
-      (Michelson_v1_gas.Cost_of.Interpreter.algo_of_public_key_hash pkh)
-      op
-  in
+let default_low_gas_limit _op _pkh =
+  (* Mirrors the [fixed_gas_cost] consumed by [Validate] for the
+     first operation of a manager batch: [manager_operation] plus the
+     authenticator-view gas cap reserved for the signature check.
+     The [op]/[pkh] arguments are kept for API stability with callers
+     that do not yet branch on the new constant. *)
   let total_cost =
-    Gas.(Michelson_v1_gas.Cost_of.manager_operation +@ check_sig_gas)
+    Gas.(
+      Michelson_v1_gas.Cost_of.manager_operation
+      +@ Authenticator_contract.global_gas_cap_cost)
   in
   (* Some tests need milligas precision to distinguish failures in
      validation from failures in application but limits in the

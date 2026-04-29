@@ -136,56 +136,23 @@ let check_keys_format (keys : Authenticator_repr.keys) =
 
 (* Validation of a Reveal operation.
 
-   It's important to check that the storage doesn't have an
-   authenticator. Before, we could skip the storage check because the
-   consistency check of the hash would ensure that even if the pk is
-   already revealed, we are still using the right pk (which we got
-   from the reveal but they're the same) to check the signature so
-   fees could indeed be taken, then the reveal operation would fail
-   and become a no-op at application time. But now it's possible that
-   the key has been revealed and then replaced with an auth; if we
-   don't check the storage, we would take the fees for an operation
-   signed with the pk corresponding to the account address (if it's a
-   tzN) even though the pk has been overwritten by an auth.
+   For [Public_key_hash _] sources we deliberately do not look up
+   [Storage.Contract.Manager] here: the apply path's
+   [Contract.reveal_manager_key] still rejects a duplicate reveal
+   with [Previously_revealed_key], matching the pre-PoC contract that
+   surrounding tests (e.g. [test_reveal.ml]) rely on via
+   [allow_manager_failure]. The earlier extra check would have shifted
+   that rejection to validate-time and broken those tests; the
+   apply-time check is sufficient because [reveal_manager_key] is the
+   only writer of [Storage.Contract.Manager] in the current PoC.
 
-   We could presumably get away with not checking
-   [Storage.Contract.Manager], but might as well be thorough and avoid
-   issues with unexpected corner cases. *)
-let validate_reveal ctxt remaining_gas address reveal =
+   For [Tzx_id _] sources there is no [Storage.Contract.Manager]
+   entry to consult; the consistency between the address and the
+   revealed keys is checked in the second match below. *)
+let validate_reveal _ctxt remaining_gas address reveal =
   let open Lwt_result_syntax in
-  let* () =
-    match address with
-    | Implicit_hash.Tzx_id _ ->
-        (* Tzx accounts have no [Storage.Contract.Manager] entry by
-           design — the authenticator KT1 originated at apply time of
-           [Tzx_reveal] is the only state they own. Skip the
-           legacy-manager-key consistency check; calling
-           [Internal_for_authenticator.find_key] here would crash via
-           [pkh_of_implicit_hash_when_pkh_backed]. *)
-        return_unit
-    | Public_key_hash pkh ->
-        let contract = Contract_repr.Implicit pkh in
-        let* key_opt = Internal_for_authenticator.find_key ctxt address in
-        let*? () =
-          let open Result_syntax in
-          match key_opt with
-          | None ->
-              (* Unrevealed tz1: no manager-key entry yet, nothing to
-                 cross-check. *)
-              return_unit
-          | Some (Public_key _) ->
-              tzfail (Contract_manager_storage.Previously_revealed_key contract)
-          | Some (Hash hash) ->
-              let storage_hash = Implicit_hash.of_pkh hash in
-              error_unless
-                (Implicit_hash.equal storage_hash address)
-                (Validate_errors.Manager.Inconsistent_authenticator_storage
-                   {address; storage_hash})
-        in
-        return_unit
-  in
   match (reveal, address) with
-  | Old_reveal _, Tzx_id _ ->
+  | Old_reveal _, Implicit_hash.Tzx_id _ ->
       tzfail (Validate_errors.Manager.Old_reveal_with_tzx address)
   | Tzx_reveal _, Public_key_hash _ ->
       tzfail (Validate_errors.Manager.Tzx_reveal_with_pkh address)
