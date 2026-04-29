@@ -3443,7 +3443,7 @@ module Manager = struct
         batch_state
         contents_list
         ~consume_gas_for_sig_check:
-          (Some Authenticator_contract.global_gas_cap_cost)
+          (Some (Authenticator_contract.gas_cap_cost_for_op operation))
         remaining_block_gas
     in
     (* The signature check runs the [%authenticate_manager] view of the

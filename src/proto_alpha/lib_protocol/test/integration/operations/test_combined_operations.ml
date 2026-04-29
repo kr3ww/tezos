@@ -56,11 +56,13 @@ open Error_helpers
 let ten_tez = Tez_helpers.of_int 10
 
 (* Must be large enough to cover [Validate]'s [fixed_gas_cost] for the
-   first operation of a batch (=
-   [manager_operation +@ Authenticator_contract.global_gas_cap_cost],
-   currently ~5_100 gas) plus the apply-time cost of the wrapped op.
-   Bumped from 3_000 alongside the PoC's gas cap. *)
-let gas_limit = Op.Custom_gas (Alpha_context.Gas.Arith.integral_of_int_exn 8000)
+   first operation of a batch (= [manager_operation +@
+   Authenticator_contract.gas_cap_cost_for_op op]) plus the apply-time
+   cost of the wrapped op. The largest possible cap is {!Multi_key_cap}
+   (= BLS) at ~14_000 gas; 18_000 leaves ~4_000 headroom for apply.
+   Bumped from 3_000 alongside the PoC's per-algo gas cap. *)
+let gas_limit =
+  Op.Custom_gas (Alpha_context.Gas.Arith.integral_of_int_exn 18000)
 
 (** Groups ten transactions between the same parties. *)
 let test_multiple_transfers () =

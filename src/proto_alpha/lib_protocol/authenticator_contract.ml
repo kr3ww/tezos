@@ -7,45 +7,64 @@
 
 open Alpha_context
 
-(* Hard cap on gas the view is allowed to consume. Expressed both as
-   [Gas.cost] (for the pre-charge in [Validate.Manager.check_contents_list
-   via [consume_gas_for_sig_check]]) and [Arith.fp] (for [Gas.set_limit]
-   when bounding the interpreter run).
+(* Hard cap on gas the view is allowed to consume during one
+   manager-operation check. The cap depends on the algorithm of the
+   key the view will run [CHECK_SIGNATURE] against, so cheaper algos
+   pay tighter pre-charges than expensive ones (mainly BLS).
 
-   5_000_000 milligas = 5_000 atomic-step gas units. Sized from the
-   [test_bench_view_gas] tezt scenario, which grows an authenticator
-   to MAX_KEYS = 10 and forces a last-of-list lookup. Empirical
-   numbers, all Ed25519:
+   The cap is sized for the worst observed workload — a max-message
+   [sc_rollup_add_messages] op with the view processing the entire
+   unsigned bytes — so it covers small hot-cache transfers as well as
+   pathological cold-cache + huge-op cases. Empirical measurement:
+   P256 cold-cache view on a max-size op consumed ~9_740 atomic-step
+   gas; the per-algo caps below carry ~20% headroom on top of that
+   measurement plus the per-algo [CHECK_SIGNATURE] cost differential.
 
-     scenario                                           gas
-     -------                                            ---
-     cold-cache, 1-key authenticator                  ~1590
-     hot-cache, 1-key authenticator                    ~322
-     hot-cache, +1 key (per-key ITER overhead)         +0.16
-     hot-cache, 10-key authenticator (worst hot)       ~324
+   The [For_auth] (multi-key authenticator) case pays the
+   [Multi_key_cap] (= BLS cap) because resolving the precise key's
+   algo at validate would require decoding the [For_auth] envelope
+   and looking up the named key in the authenticator's storage — i.e.
+   replicating part of the view's own work. The PoC accepts a small
+   over-charge for [For_auth] flows in exchange for keeping validate
+   cheap; see {!session-notes/per-algo-gas-cap-tradeoff.md}. *)
+type gas_cap_kind =
+  | Ed25519_cap
+  | Secp256k1_cap
+  | P256_cap
+  | Bls_cap
+  | Mldsa44_cap
+  | Multi_key_cap
 
-   Cold-cache 10-key is not directly measurable from a tezt run (the
-   [Script_cache] entry, populated on first use of a KT1, persists
-   across blocks for the rest of the node session), but extrapolates
-   to ~2_900 gas — parse cost grows roughly linearly in storage size,
-   and 9 extra keys add ~450 bytes. The 5_000 cap is ~1.7x that
-   extrapolation, leaving headroom for:
+let gas_cap_milligas_of_kind = function
+  | Ed25519_cap | Secp256k1_cap | Mldsa44_cap -> 12_000_000
+  | P256_cap -> 12_000_000
+  | Bls_cap -> 14_000_000
+  | Multi_key_cap -> 14_000_000
 
-   - non-Ed25519 algos: BLS [CHECK_SIGNATURE] costs roughly 5x Ed25519
-     for the same message size, so a BLS source would push cold-1-key
-     to ~5_000 gas. The PoC's tests cover only Ed25519; the cap is
-     deliberately loose enough that a future BLS source would fit.
-   - small future drift in the view body or the parse machinery.
+let gas_cap_cost_of_kind kind =
+  Gas.atomic_step_cost
+    (Saturation_repr.safe_int (gas_cap_milligas_of_kind kind))
 
-   Re-run the bench tezt when the view body changes; the cap should be
-   at least max-observed * 1.2. The fee impact of this cap on end
-   users is ~0.5 mutez per manager op at the default 100 nanotez/gas
-   mempool filter — negligible relative to a typical 600 mutez
-   transfer fee. *)
-let global_gas_cap_cost =
-  Gas.atomic_step_cost (Saturation_repr.safe_int 5_000_000)
+let gas_cap_of_kind kind =
+  Gas.fp_of_milligas_int (gas_cap_milligas_of_kind kind)
 
-let global_gas_cap = Gas.fp_of_milligas_int 5_000_000
+let gas_cap_kind_of_pk : Signature.public_key -> gas_cap_kind = function
+  | Ed25519 _ -> Ed25519_cap
+  | Secp256k1 _ -> Secp256k1_cap
+  | P256 _ -> P256_cap
+  | Bls _ -> Bls_cap
+  | Mldsa44 _ -> Mldsa44_cap
+
+let gas_cap_kind_of_pkh : Signature.public_key_hash -> gas_cap_kind = function
+  | Ed25519 _ -> Ed25519_cap
+  | Secp256k1 _ -> Secp256k1_cap
+  | P256 _ -> P256_cap
+  | Bls _ -> Bls_cap
+  | Mldsa44 _ -> Mldsa44_cap
+
+(* Worst-case cap for callers that don't have an op in hand (e.g., the
+   protocol-test [Op.default_low_gas_limit] helper). *)
+let global_gas_cap_cost = gas_cap_cost_of_kind Multi_key_cap
 
 (* Status of the variants below, as of this commit:
 
@@ -393,6 +412,47 @@ let peek_head_reveal (type kind)
   in
   match contents_list with Single c -> head_op c | Cons (c, _) -> head_op c
 
+(* Source pkh of a manager batch (counter sanity ensures all entries
+   share the same source). *)
+let source_of_op : type kind.
+    kind Kind.manager operation -> Signature.public_key_hash =
+ fun op ->
+  match op.protocol_data.contents with
+  | Single (Manager_operation {source; _})
+  | Cons (Manager_operation {source; _}, _) ->
+      source
+
+(* Cap-kind dispatch for an op whose signature material we have on
+   the wire. We only resolve the cap precisely in two cases:
+
+   - the head content is an [Old_reveal]: the public key it carries
+     is the algo we will check against;
+   - no [Reveal] in the batch and the signature is [Signature_alone _]:
+     the source's mapped authenticator's [default] key matches the
+     source pkh by the seeding contract in [Authenticator.apply_reveal]
+     (single-key authenticators are PKH-shaped), so the source's algo
+     is the algo.
+
+   For every other case (including [For_auth _] and [Tzx_reveal _])
+   we fall back to {!Multi_key_cap}. Resolving the precise algo for
+   [For_auth _] would require decoding the envelope and reading the
+   authenticator's parsed keys list at validate, replicating the
+   view's own lookup. The PoC accepts the slight over-charge in
+   exchange for keeping validate cheap and oblivious to the keys
+   list — see [session-notes/per-algo-gas-cap-tradeoff.md]. *)
+let gas_cap_kind_for_op : type kind. kind Kind.manager operation -> gas_cap_kind
+    =
+ fun op ->
+  let source = source_of_op op in
+  match
+    (op.protocol_data.signature, peek_head_reveal op.protocol_data.contents)
+  with
+  | _, Some (Old_reveal {public_key; _}) -> gas_cap_kind_of_pk public_key
+  | Some (Signature_alone _), None -> gas_cap_kind_of_pkh source
+  | _ -> Multi_key_cap
+
+let gas_cap_cost_for_op op = gas_cap_cost_of_kind (gas_cap_kind_for_op op)
+
 (* Bootstrap path for a source with no mapped authenticator (post-migration
    this is only reachable for unallocated accounts whose first op is a
    [Reveal]). The reveal payload itself carries the keys the source is
@@ -463,15 +523,19 @@ let check_via_view ctxt ~chain_id source authenticator
     }
   in
   (* The view runs in a sandboxed gas account: bound the interpreter
-     to exactly [global_gas_cap], which the operation already paid
-     for via the [consume_gas_for_sig_check = global_gas_cap_cost]
-     pre-charge in [Validate.Manager.check_contents_list]. We must
+     to exactly the cap chosen for [op]'s algo, which the operation
+     already paid for via [consume_gas_for_sig_check =
+     gas_cap_cost_for_op op] in [Validate.Manager.check_contents_list].
+     The kind is computed identically here and at validate so the
+     pre-charge and the runtime limit always agree.  We must
      [set_limit] (not [set_unlimited]) because [Script_interpreter]
      reads the int gas counter into a [local_gas_counter] that does
      not carry the unlimited flag — an unlimited [vi.ctxt] with a
      small [remaining_operation_gas] would still trip
      [Operation_quota_exceeded] inside the interpreter. *)
-  let viewer_ctxt = Gas.set_limit ctxt global_gas_cap in
+  let viewer_ctxt =
+    Gas.set_limit ctxt (gas_cap_of_kind (gas_cap_kind_for_op op))
+  in
   let*! execute_result =
     Script_interpreter.execute
       viewer_ctxt

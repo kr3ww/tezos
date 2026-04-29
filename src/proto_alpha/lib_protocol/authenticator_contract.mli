@@ -23,18 +23,44 @@
 
 open Alpha_context
 
-(** Maximum gas (in milligas) the view may consume during one
-    manager-operation check. Exposed in two shapes for the two gas
-    APIs the protocol uses: {!global_gas_cap_cost} as a [Gas.cost]
-    (for pre-charging via [consume_gas_for_sig_check] in [Validate])
-    and {!global_gas_cap} as an [Arith.fp] (for [Gas.set_limit] when
-    bounding the interpreter). Views that exceed this budget are
-    rejected with {!Authenticator_contract_out_of_gas}. Picked as a static constant
-    for v1; tunable via TODO-PA once the reference contract is
-    measured. *)
-val global_gas_cap_cost : Gas.cost
+(** Per-algorithm gas cap for the view's [CHECK_SIGNATURE]. The cap
+    depends on the algorithm of the key the view will run against, so
+    cheaper algos pay tighter pre-charges. Multi-key authenticators
+    signing via [For_auth _] envelopes pay the worst-case
+    {!Multi_key_cap} to avoid forcing validate to crack the envelope
+    and look up the named key — see
+    [session-notes/per-algo-gas-cap-tradeoff.md]. *)
+type gas_cap_kind =
+  | Ed25519_cap
+  | Secp256k1_cap
+  | P256_cap
+  | Bls_cap
+  | Mldsa44_cap
+  | Multi_key_cap
 
-val global_gas_cap : Gas.Arith.fp
+(** Cap as a [Gas.cost] (used by [Validate] to pre-charge via
+    [consume_gas_for_sig_check]). *)
+val gas_cap_cost_of_kind : gas_cap_kind -> Gas.cost
+
+(** Cap as a [Gas.Arith.fp] (used to bound the interpreter via
+    [Gas.set_limit] in {!check}). *)
+val gas_cap_of_kind : gas_cap_kind -> Gas.Arith.fp
+
+(** [gas_cap_kind_for_op op] picks the cap kind for [op] from its
+    on-the-wire signature shape. Returns {!Multi_key_cap} for any
+    flow that would otherwise require an authenticator-storage
+    lookup at validate time. *)
+val gas_cap_kind_for_op : 'kind Kind.manager operation -> gas_cap_kind
+
+(** Convenience wrapper around {!gas_cap_cost_of_kind} +
+    {!gas_cap_kind_for_op}. *)
+val gas_cap_cost_for_op : 'kind Kind.manager operation -> Gas.cost
+
+(** Worst-case cap (= {!Multi_key_cap} cost) for callers that don't
+    have an op in hand (e.g., the protocol-test
+    [Op.default_low_gas_limit] helper, which is materialised once at
+    helper-load time and must work for every algo). *)
+val global_gas_cap_cost : Gas.cost
 
 (** Normalized protocol errors produced by {!check}. Each carries the
     [source authenticator] contract hash

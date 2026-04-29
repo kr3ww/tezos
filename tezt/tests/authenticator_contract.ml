@@ -1546,6 +1546,71 @@ let test_bench_view_gas =
   in
   Client.bake_for_and_wait client
 
+(* Per-algorithm cap canary: reveal a fresh account of the given algo
+   (which seeds its authenticator with a single ["default"] key
+   matching the source pkh's algo) and submit a transfer signed via
+   the [Signature_alone] envelope. Pins the per-algo dispatch in
+   [Authenticator_contract.gas_cap_kind_for_op]: a regression that
+   tightened a per-algo cap below the actual view consumption would
+   surface here as [Authenticator_contract.rejected] /
+   [Operation_quota_exceeded].
+
+   BLS is excluded: the [Old_reveal] proof-of-possession requirement
+   from {!Authenticator.check_bls_proof_for_manager_pk} adds a
+   different concern that the existing
+   [test_hook_signature_algo_canary_bls] already covers. *)
+let bench_view_gas_per_algo ~algo ~tag =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      (Format.sprintf
+         "authenticator_contract: per-algo view gas (%s, single-key)"
+         tag)
+    ~tags:(tags ["benchmark"; "gas"; "per_algo"; tag; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let alias = "fresh_" ^ tag in
+  let fresh = Account.generate_new_key ~algo ~alias in
+  let* () = Client.import_secret_key client fresh.secret_key ~alias in
+  Log.info
+    "Fund fresh %s account (pkh=%s) with 10 tez from bootstrap1"
+    tag
+    fresh.public_key_hash ;
+  let* () =
+    Client.transfer
+      ~amount:(Tez.of_int 10)
+      ~giver:Constant.bootstrap1.alias
+      ~receiver:alias
+      ~burn_cap
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Reveal the %s account" tag ;
+  let*! () = Client.reveal ~src:alias client in
+  let* () = Client.bake_for_and_wait client in
+  Log.info
+    "Transfer signed via Signature_alone (default key path); exercises the %s \
+     per-algo cap"
+    tag ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:alias
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      client
+  in
+  Client.bake_for_and_wait client
+
+let test_bench_view_gas_per_algo_secp256k1 =
+  bench_view_gas_per_algo
+    ~algo:Tezos_crypto.Signature.Secp256k1
+    ~tag:"secp256k1"
+
+let test_bench_view_gas_per_algo_p256 =
+  bench_view_gas_per_algo ~algo:Tezos_crypto.Signature.P256 ~tag:"p256"
+
 (* ======================================================================= *)
 (* §11 adversarial canaries — pin the hook surfaces engineered rejections *)
 (* ======================================================================= *)
@@ -1777,5 +1842,8 @@ let register ~protocols =
     (* Regression goldens. *)
     test_protocol_error_ids_pin protocols ;
     test_migration_output_pin protocols ;
-    (* View-gas bench (worst case under MAX_KEYS). *)
-    test_bench_view_gas protocols)
+    (* View-gas bench (worst case under MAX_KEYS, Multi_key_cap path). *)
+    test_bench_view_gas protocols ;
+    (* Per-algo cap canaries (Signature_alone path, one cap each). *)
+    test_bench_view_gas_per_algo_secp256k1 protocols ;
+    test_bench_view_gas_per_algo_p256 protocols)
