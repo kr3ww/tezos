@@ -8,6 +8,7 @@ mod evm_journal;
 mod layered_state;
 mod michelson_journal;
 mod tezosx_journal;
+mod tracer;
 
 pub use error::LayeredStateError;
 pub use evm_journal::{CracTransactionInfo, EvmJournal};
@@ -21,3 +22,4 @@ pub use tezosx_types::OriginalSource;
 // `RuntimeId`: callers building a journal can name the origin runtime without
 // taking a separate dependency on `tezosx-types`.
 pub use tezosx_types::RuntimeId;
+pub use tracer::{JournalTracer, JournalTracerKind};
