@@ -16,6 +16,14 @@ let gas_cost_for_bls_proof bls_pk =
   Operation_costs.serialization_cost size
   + Michelson_v1_gas.Cost_of.Interpreter.check_signature_on_algo Bls size
 
+(* Validate-time half of the BLS-proof check: reject [Missing] and
+   [Unused] proofs (permanent, validate-time errors so the operation
+   never enters the mempool) and reserve the gas budget the apply-time
+   [pop_verify] will consume. The cryptographic verification itself is
+   deferred to {!apply_bls_proof_for_manager_pk}, matching the
+   pre-PoC validate/apply split: an op carrying an invalid proof
+   passes validation, may be included in a block, fails at apply, and
+   leaves the baker the fees — the block remains valid. *)
 let check_bls_proof_for_manager_pk remaining_gas source
     (public_key : Signature.Public_key.t) proof =
   let open Result_syntax in
@@ -24,9 +32,7 @@ let check_bls_proof_for_manager_pk remaining_gas source
       tzfail
         (Validate_errors.Manager.Missing_bls_proof
            {kind = Manager_pk; source; public_key})
-  | Bls bls_public_key, Some proof ->
-      (* Compute the gas cost to encode the manager public key and
-           check the proof. *)
+  | Bls bls_public_key, Some _proof ->
       let* (_ : Gas.Arith.fp) =
         record_trace
           Validate_errors.Manager.Insufficient_gas_for_manager
@@ -34,18 +40,32 @@ let check_bls_proof_for_manager_pk remaining_gas source
              (Gas.Arith.fp remaining_gas)
              (gas_cost_for_bls_proof bls_public_key))
       in
-      let* () =
-        error_unless
-          (Signature.pop_verify bls_public_key (Bls.to_bytes proof))
-          (Validate_errors.Manager.Incorrect_bls_proof
-             {kind = Manager_pk; public_key; proof})
-      in
       return_unit
   | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), Some _proof ->
       result_error
         (Validate_errors.Manager.Unused_bls_proof
            {kind = Manager_pk; source; public_key})
   | (Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _), None -> return_unit
+
+(* Apply-time half of the BLS-proof check: consume the gas reserved
+   at validate and run [pop_verify] for real. A bad proof becomes
+   [Incorrect_bls_proof], which fails the operation under
+   [allow_manager_failure] semantics — fees are kept, the block is
+   valid. *)
+let apply_bls_proof_for_manager_pk ctxt (public_key : Signature.Public_key.t)
+    proof =
+  let open Lwt_result_syntax in
+  match (public_key, proof) with
+  | Bls bls_public_key, Some proof ->
+      let*? ctxt = Gas.consume ctxt (gas_cost_for_bls_proof bls_public_key) in
+      let* () =
+        fail_unless
+          (Signature.pop_verify bls_public_key (Bls.to_bytes proof))
+          (Validate_errors.Manager.Incorrect_bls_proof
+             {kind = Manager_pk; public_key; proof})
+      in
+      return ctxt
+  | _, _ -> return ctxt
 
 (* Reveal-validation error variants live in [Validate_errors.Manager]
    (registered with stable [validate.operation.*] ids) and the
@@ -189,34 +209,26 @@ let apply_reveal ~ctxt ~ctxt_before_op address reveal =
   let open Apply_results in
   let* ctxt, result =
     match reveal with
-    | Old_reveal {public_key; proof = _} ->
-        (* Two-phase pattern, matching the rest of the protocol:
-
-           - The BLS proof was already verified at validate time (in
-             [check_bls_proof_for_manager_pk]); apply only consumes the
-             gas equivalent of that check, it does not re-run the
-             cryptographic verification.
-
-           - [Contract.must_be_allocated] is not called here: the
-             allocation check is part of validate-time pipelining
-             (operation source must be allocated to pay fees), so apply
-             trusts that invariant rather than re-checking it.
-
-           [~check_consistency:false] on [reveal_manager_key] follows
-           the same logic: validate has already cross-checked the pkh
-           against the address. *)
-        let* ctxt =
-          match public_key with
-          | Bls bls_pk ->
-              let*? ctxt = Gas.consume ctxt (gas_cost_for_bls_proof bls_pk) in
-              return ctxt
-          | _ -> return ctxt
-        in
+    | Old_reveal {public_key; proof} ->
+        let pkh = pkh_of_implicit_hash_when_pkh_backed address in
+        let source_contract = Contract.Implicit pkh in
+        (* Re-check allocation: fees may have emptied the source
+           between validate and apply, in which case the op must fail
+           with [Empty_implicit_contract] (matching the pre-PoC
+           contract that [test_reveal.ml]'s [test_empty_account_on_reveal]
+           relies on). *)
+        let* () = Contract.must_be_allocated ctxt source_contract in
+        (* Cryptographic BLS proof verification (gas was reserved at
+           validate); a bad proof yields [Incorrect_bls_proof] under
+           [allow_manager_failure] semantics. *)
+        let* ctxt = apply_bls_proof_for_manager_pk ctxt public_key proof in
+        (* [~check_consistency:false] is sound because validate has
+           already cross-checked the pkh against the address. *)
         let* ctxt =
           Contract.reveal_manager_key
             ~check_consistency:false
             ctxt
-            (pkh_of_implicit_hash_when_pkh_backed address)
+            pkh
             public_key
         in
         return
