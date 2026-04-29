@@ -832,10 +832,64 @@ impl BlockInProgress {
                 Some(TracerInput::StructLogger(_)) => {
                     // Per-opcode `StructLog` entries are written by the
                     // leaf inspector during execution
-                    // and accumulate at /evm/trace/<hash>/struct_logs.
-                    // Here we (re)write the single-value fields
-                    // gas/failed/return_value with CRAC-level values so
-                    // the trace's top-level matches the receipt.
+                    // and accumulate at /evm/trace/<hash>/struct_logs.  The
+                    // leaf inspector honors the user-supplied
+                    // `disableStorage` / `disableMemory` / `disableStack` /
+                    // `enableMemory` / `enableReturnData` flags per opcode
+                    // (see `revm::inspectors::struct_logger::StructLogger`).
+                    //
+                    // Multi-leaf opcode-stream ordering: when a CRAC invokes
+                    // several EVM leaves (one `execute_request` call per
+                    // outbound HTTP request from the foreign runtime), each
+                    // leaf gets its own freshly-built `StructLogger`
+                    // inspector but they all push to the same indexable
+                    // storage at /evm/trace/<crac_hash>/struct_logs via
+                    // `IndexableStorage::push_value` (append-only).  The
+                    // resulting stream is therefore depth-first per leaf
+                    // (REVM's natural opcode dispatch order), with leaves
+                    // concatenated in the order the foreign runtime issued
+                    // their HTTP requests.  This matches geth's structLogger
+                    // semantics: an outer call's structLogs include the
+                    // sub-call's opcodes inline, depth-first.  Alternative
+                    // orderings (e.g.  per-leaf grouping with a marker
+                    // opcode, or BFS) were rejected because (a) geth's
+                    // depth-first ordering is the de-facto contract that
+                    // existing tooling expects, and (b) the synthetic CRAC
+                    // root has no real EVM opcodes to interleave with the
+                    // leaves' streams, so plain concatenation is the
+                    // simplest faithful representation.
+                    //
+                    // Here we (re)write the single-value top-level fields
+                    // gas/failed/return_value with CRAC-level values so the
+                    // synthetic tx's top-level trace matches the receipt:
+                    //
+                    // - `gas` = `effect.gas_used`, the cumulative gas used
+                    //   across every nested REVM leaf in the CRAC.  This
+                    //   overwrites any per-leaf value stored by the leaf
+                    //   inspector's `store_outcome` so the structLogger
+                    //   trace's top-level `gas` equals `receipt.gasUsed`.
+                    //
+                    // - `failed = !crac_is_success` (i.e. `true` when any
+                    //   observed EVM leaf reverted at top-level):
+                    //   mirrors the callTracer root frame's `error` and
+                    //   the receipt status so the three top-level
+                    //   failure indicators agree.  Multi-hop CRACs
+                    //   reach this synthesis with a mixed
+                    //   `leaf_outcomes` vector when an inner EVM hop
+                    //   reverted but a downstream EVM-side try/catch
+                    //   let the outer Tezos op commit; single-hop
+                    //   regime-1 failures never reach here because
+                    //   `apply::apply_transaction` returned
+                    //   `ExecutionResult::Invalid` upstream.
+                    //
+                    // - `return_value = []`: a CRAC-as-a-whole has no
+                    //   canonical single return value — it may invoke
+                    //   several EVM leaves, each with its own return data,
+                    //   and there is no well-defined "the" return value to
+                    //   report at the synthetic-tx level.  Per-opcode
+                    //   `returnData` is still surfaced inside `structLogs`
+                    //   when `enableReturnData` is set, via the leaf
+                    //   inspector.
                     macro_rules! log_store_err {
                         ($op:expr, $result:expr) => {
                             if let Err(e) = $result {
