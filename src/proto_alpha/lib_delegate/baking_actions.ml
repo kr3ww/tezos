@@ -748,7 +748,7 @@ let may_get_dal_content state consensus_vote =
       let dal_content = {attestations = dal_attestations} in
       let* () =
         emit_dal_attestation_logs
-          ~automaton_name:state.automaton_state.name
+          ~automaton_log_id:state.automaton_state.log_id
           ~delegate_id
           ~attested_level
           ~no_dal_attestations_levels

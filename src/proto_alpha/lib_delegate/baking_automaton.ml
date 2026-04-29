@@ -739,7 +739,7 @@ let try_resolve_consensus_keys cctxt key =
       try_find_delegate_key levels_to_inspect
 
 let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
-    delegates =
+    ~automaton_log_id delegates =
   let open Lwt_result_syntax in
   let*! delegates = List.map_s (try_resolve_consensus_keys cctxt) delegates in
   let register dal_ctxt =
@@ -771,12 +771,8 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
     (* Emit event after successful registration and subscription *)
     let*! () =
       let dal_endpoint = dal_ctxt#base |> Uri.to_string in
-      let automaton_name =
-        Dal_attestable_slots_worker.get_automaton_name
-          dal_attestable_slots_worker
-      in
       Dal_attestable_slots_worker.emit_dal_worker_started
-        automaton_name
+        automaton_log_id
         dal_endpoint
     in
     return_unit
@@ -797,11 +793,19 @@ let register_dal_profiles cctxt dal_node_rpc_ctxt dal_attestable_slots_worker
 let create_automaton_state ?canceler ?monitor_node_operations ~global_state
     cctxt =
   let open Lwt_result_syntax in
-  let name = Uri.to_string cctxt#base in
+  let log_id =
+    if global_state.config.multi_node then
+      let host = Option.value ~default:"" (Uri.host cctxt#base) in
+      let port =
+        Option.fold ~none:"" ~some:(Printf.sprintf ":%d") (Uri.port cctxt#base)
+      in
+      Printf.sprintf "[%s%s] " host port
+    else ""
+  in
   (* Create DAL worker for this automaton *)
   let dal_attestable_slots_worker =
     Dal_attestable_slots_worker.create
-      ~automaton_name:name
+      ~automaton_log_id:log_id
       ~attestation_lag:global_state.constants.parametric.dal.attestation_lag
       ~attestation_lags:global_state.constants.parametric.dal.attestation_lags
       ~number_of_slots:global_state.constants.parametric.dal.number_of_slots
@@ -812,11 +816,13 @@ let create_automaton_state ?canceler ?monitor_node_operations ~global_state
       cctxt
       global_state.dal_node_rpc_ctxt
       dal_attestable_slots_worker
+      ~automaton_log_id:log_id
       global_state.delegates
   in
   let*! operation_worker =
     Operation_worker.run
       ?monitor_node_operations
+      ~automaton_log_id:log_id
       ~multi_node:global_state.config.multi_node
       ~round_durations:global_state.round_durations
       cctxt
@@ -846,7 +852,7 @@ let create_automaton_state ?canceler ?monitor_node_operations ~global_state
   in
   return
     ({
-       name;
+       log_id;
        cctxt;
        validation_mode;
        operation_worker;
