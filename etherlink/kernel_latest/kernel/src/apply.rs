@@ -55,7 +55,7 @@ use tezos_tezlink::operation_result::{
 };
 use tezos_tracing::trace_kernel;
 use tezosx_interfaces::{Registry, RuntimeId};
-use tezosx_journal::{CracId, TezosXJournal};
+use tezosx_journal::{CracId, JournalTracer, JournalTracerKind, TezosXJournal};
 use tezosx_tezos_runtime::context::TezosRuntimeContext;
 
 use crate::bridge::{apply_tezosx_xtz_deposit, Deposit};
@@ -269,6 +269,47 @@ pub enum RuntimeTransactionResult {
         /// Total milligas consumed by the batch (from gas tracker).
         consumed_milligas: u64,
     },
+}
+
+/// Build a primitive-only [`JournalTracer`] handle from the user's
+/// [`TracerInput`] using the deterministic CRAC fake tx hash as the
+/// trace key. The [`TracerInput`]'s own `transaction_hash` is ignored
+/// (the journal handle always carries the CRAC hash so the inspector's
+/// depth-0 flush keys captured frames / opcodes under the same path the
+/// receipt looks them up by).
+///
+/// Scope: this foundation only supports single-hop TEZ → EVM CRACs.
+/// Multi-hop CRACs (TEZ → EVM → TEZ → EVM …) would call back into the
+/// kernel's apply path, find the same `active_tracer` still set on the
+/// journal, and re-attach the inspector on each EVM leaf — appending a
+/// duplicate frame tree under the same CRAC fake tx hash. A follow-up
+/// MR will introduce a take-on-read API for the active tracer (or
+/// equivalent single-shot semantics) so each CRAC hop only attaches
+/// once.
+fn journal_tracer_for_crac(
+    input: TracerInput,
+    crac_fake_tx_hash: [u8; 32],
+) -> JournalTracer {
+    let kind = match input {
+        TracerInput::CallTracer(CallTracerInput { config, .. }) => {
+            JournalTracerKind::CallTracer {
+                only_top_call: config.only_top_call,
+                with_logs: config.with_logs,
+            }
+        }
+        TracerInput::StructLogger(StructLoggerInput { config, .. }) => {
+            JournalTracerKind::StructLogger {
+                enable_memory: config.enable_memory,
+                enable_return_data: config.enable_return_data,
+                disable_stack: config.disable_stack,
+                disable_storage: config.disable_storage,
+            }
+        }
+    };
+    JournalTracer {
+        transaction_hash: crac_fake_tx_hash,
+        kind,
+    }
 }
 
 /// Extract cross-runtime side effects accumulated in the journal
@@ -1222,6 +1263,11 @@ pub fn apply_transaction<Host>(
 where
     Host: StorageV1,
 {
+    // Save the unfiltered tracer input for the Tezos branch — its leaf
+    // EVM execution is keyed by the deterministic CRAC fake tx hash, not
+    // the outer Tezos op hash, so the standard outer-tx-hash filter would
+    // discard tracers targeting the CRAC fake tx.
+    let unfiltered_tracer_input = tracer_input;
     let tracer_input = get_tracer_configuration(
         revm::primitives::B256::from_slice(&transaction.tx_hash),
         tracer_input,
@@ -1316,6 +1362,42 @@ where
             // live block observables instead of zero (see chains.rs).
             let mut tezosx_journal =
                 TezosXJournal::new(crac_id, synthetic_op_hash, block_constants.clone());
+            // Tracer routing is wired only inside this `TezosDelayed`
+            // branch because that is currently the sole
+            // [`TransactionContent`] variant that originates a Tezos-side
+            // CRAC into EVM. If a future variant grows the same
+            // capability (e.g. a non-delayed Tezos manager op that
+            // triggers a CRAC), it will need to thread the unfiltered
+            // tracer through the same way.
+            //
+            // If the user's tracer targets this Tezos op's CRAC fake tx
+            // (or traces every tx in the block), route a primitive-only
+            // handle through the journal so the cross-runtime EVM leaf
+            // can attach the matching REVM inspector. The handle's hash
+            // is the same deterministic CRAC fake tx hash that
+            // `register_crac_evm_transaction` will use as the receipt's
+            // identity, so the inspector's depth-0 flush lands under the
+            // path `debug_traceTransaction(<crac_tx_hash>)` reads from.
+            //
+            // Defer the keccak of the CRAC fake tx hash until we know
+            // there is at least *some* tracer to potentially route — most
+            // operations don't have a tracer attached, and the hash is
+            // pure overhead for them.
+            if let Some(unfiltered_input) = unfiltered_tracer_input {
+                let crac_fake_tx_hash =
+                    crate::block_in_progress::compute_crac_fake_tx_hash(
+                        block_constants.number,
+                        &crac_id.to_string(),
+                    );
+                if let Some(crac_tracer) = get_tracer_configuration(
+                    B256::from(crac_fake_tx_hash),
+                    Some(unfiltered_input),
+                )
+                .map(|input| journal_tracer_for_crac(input, crac_fake_tx_hash))
+                {
+                    tezosx_journal.set_active_tracer(crac_tracer);
+                }
+            }
             let validation_result = tezos_execution::validate_and_apply_operation(
                 host,
                 registry,

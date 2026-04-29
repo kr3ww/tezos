@@ -11,7 +11,10 @@ use alloy_sol_types::{sol, SolCall};
 use http::StatusCode;
 use primitive_types::U256;
 use revm::context::result::{EVMError, ExecutionResult, HaltReason, Output};
-use revm::primitives::KECCAK_EMPTY;
+use revm::primitives::{B256, KECCAK_EMPTY};
+use revm_etherlink::inspectors::call_tracer::{CallTracerConfig, CallTracerInput};
+use revm_etherlink::inspectors::struct_logger::{StructLoggerConfig, StructLoggerInput};
+use revm_etherlink::inspectors::TracerInput;
 use revm_etherlink::precompiles::constants::RUNTIME_GATEWAY_PRECOMPILE_ADDRESS;
 use revm_etherlink::{
     precompiles::constants::{
@@ -32,7 +35,7 @@ use tezosx_interfaces::{
     AliasInfo, AliasResolution, Classification, CrossRuntimeContext, Origin, Registry,
     RuntimeInterface, TezosXRuntimeError, ALIAS_LOOKUP_COST, X_TEZOS_GAS_CONSUMED,
 };
-use tezosx_journal::TezosXJournal;
+use tezosx_journal::{JournalTracer, JournalTracerKind, TezosXJournal};
 
 alloy_sol_types::sol! {
     function init_tezosx_alias(string nativeAddress, bytes nativePublicKey) external payable;
@@ -172,6 +175,55 @@ impl EthereumRuntime {
                 format!("init_tezosx_alias halted: {reason:?}"),
             )),
         }
+    }
+}
+
+/// Convert a primitive-only [`JournalTracer`] handle (carried through the
+/// CRAC call chain via [`TezosXJournal`]) into the concrete REVM
+/// [`TracerInput`] expected by `revm::run_transaction`.
+///
+/// The handle's `transaction_hash` is the deterministic CRAC fake tx
+/// hash. The inspector's depth-0 flush keys all captured frames /
+/// opcodes under that hash, so `debug_traceTransaction(<crac_tx_hash>)`
+/// can read them back.
+///
+/// Scope: block-level tracing (the user passes
+/// `TracerInput.transaction_hash = None`, asking the kernel to trace
+/// every tx in the block) is not yet supported for CRAC paths in this
+/// foundation MR. The CRAC fake-tx hash is always used as the leaf
+/// storage key, so the inspector's flushed frames would land under that
+/// key while the synthetic depth-0 root written by
+/// `register_crac_evm_transaction` lives at a different storage path,
+/// breaking the call-tree reconstruction. A follow-up MR will reconcile
+/// the two storage paths so `debug_traceBlockByNumber` can include CRAC
+/// fake txs.
+fn tracer_input_from_journal(handle: JournalTracer) -> TracerInput {
+    let transaction_hash = Some(B256::from(handle.transaction_hash));
+    match handle.kind {
+        JournalTracerKind::CallTracer {
+            only_top_call,
+            with_logs,
+        } => TracerInput::CallTracer(CallTracerInput {
+            config: CallTracerConfig {
+                only_top_call,
+                with_logs,
+            },
+            transaction_hash,
+        }),
+        JournalTracerKind::StructLogger {
+            enable_memory,
+            enable_return_data,
+            disable_stack,
+            disable_storage,
+        } => TracerInput::StructLogger(StructLoggerInput {
+            config: StructLoggerConfig {
+                enable_memory,
+                enable_return_data,
+                disable_stack,
+                disable_storage,
+            },
+            transaction_hash,
+        }),
     }
 }
 
@@ -466,6 +518,13 @@ where
     // `TxEnv.caller`, observably flipping `tx.origin` mid-frame.
     let saved_cross_runtime_originator = journal.evm.cross_runtime_originator();
     journal.evm.set_cross_runtime_originator(hdrs.source);
+
+    // If the kernel routed an active tracer toward this CRAC leaf via the
+    // journal, materialize it into a `TracerInput`. The handle's
+    // `transaction_hash` is the CRAC fake tx hash, so REVM's depth-0
+    // inspector flush will land under the same key the receipt uses.
+    let tracer_input = journal.active_tracer().map(tracer_input_from_journal);
+
     let outcome = run_transaction(
         host,
         registry,
@@ -479,7 +538,7 @@ where
         gas_data,
         hdrs.amount,
         None,
-        None,
+        tracer_input,
         // Disable EIP-3607 (via `is_simulation = true`): an inbound CRAC
         // caller is not a user-signed EVM transaction but a trusted,
         // gateway-supplied address. A same-runtime EVM-to-EVM round-trip

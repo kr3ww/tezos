@@ -4,7 +4,7 @@
 
 use std::fmt;
 
-use crate::{EvmJournal, MichelsonJournal};
+use crate::{EvmJournal, JournalTracer, MichelsonJournal};
 use rlp::{Decodable, DecoderError, Encodable, Rlp, RlpStream};
 use tezos_ethereum::block::BlockConstants;
 use tezos_smart_rollup_host::runtime::RuntimeError;
@@ -203,6 +203,12 @@ pub struct TezosXJournal {
     /// first outgoing gateway call and shared by both runtimes. See
     /// [`OriginalSource`].
     original_source: Option<OriginalSource>,
+    /// Active REVM tracer routed toward CRAC-driven EVM execution.
+    /// Set by the kernel when a `debug_traceTransaction` request targets
+    /// the deterministic CRAC fake tx hash (or traces every tx in the
+    /// block). Read by the cross-runtime EthereumRuntime to attach an
+    /// inspector to the leaf REVM call.
+    active_tracer: Option<JournalTracer>,
 }
 
 impl TezosXJournal {
@@ -235,6 +241,7 @@ impl TezosXJournal {
             pending_http_traces: Vec::new(),
             crac_id,
             original_source: None,
+            active_tracer: None,
         }
     }
 
@@ -383,6 +390,19 @@ impl TezosXJournal {
     /// failed operation's originator does not leak into the next one.
     pub fn reset_original_source(&mut self) {
         self.original_source = None;
+    }
+
+    /// Set the active REVM tracer to be picked up by the next CRAC-driven
+    /// EVM execution. The hash inside the handle is the deterministic
+    /// CRAC fake tx hash that `debug_traceTransaction` reads under.
+    pub fn set_active_tracer(&mut self, tracer: JournalTracer) {
+        self.active_tracer = Some(tracer);
+    }
+
+    /// Read the active REVM tracer (if any) routed toward the next
+    /// cross-runtime EVM leaf.
+    pub fn active_tracer(&self) -> Option<JournalTracer> {
+        self.active_tracer
     }
 
     /// Verify that a received CRAC-ID (from `X-Tezos-CRAC-ID` header)
