@@ -2843,12 +2843,8 @@ let test_no_redundant_dal_attestations protocol parameters _cryptobox node
 
 let test_rpc_acl _protocol _parameters _cryptobox node _client _key =
   let profile = Dal_RPC.Attester Constant.bootstrap1.public_key_hash in
-  let local_endpoint dal_node =
-    Endpoint.make
-      ~scheme:"http"
-      ~host:Constant.default_host
-      ~port:(Dal_node.rpc_port dal_node)
-      ()
+  let endpoint ~host dal_node =
+    Endpoint.make ~scheme:"http" ~host ~port:(Dal_node.rpc_port dal_node) ()
   in
   let setup_node ~rpc_host =
     let dal_node = Dal_node.create ~rpc_host ~node () in
@@ -2861,7 +2857,7 @@ let test_rpc_acl _protocol _parameters _cryptobox node _client _key =
      ACL-denied requests (see [resto/src/server.ml]). *)
   Log.info "Testing ACL for public bind (0.0.0.0)" ;
   let* dal_public = setup_node ~rpc_host:"0.0.0.0" in
-  let ep_public = local_endpoint dal_public in
+  let ep_public = endpoint ~host:Constant.default_host dal_public in
   let* resp = Dal.RPC.Remote.call_raw ep_public @@ Dal_RPC.get_profiles () in
   RPC_core.check_string_response ~code:200 resp ;
   let* resp =
@@ -2869,16 +2865,24 @@ let test_rpc_acl _protocol _parameters _cryptobox node _client _key =
   in
   RPC_core.check_string_response ~code:401 resp ;
   let* () = Dal_node.terminate dal_public in
-  (* Loopback bind uses allow_all ACL: all endpoints are reachable. *)
-  Log.info "Testing ACL for loopback bind (127.0.0.1)" ;
-  let* dal_local = setup_node ~rpc_host:Constant.default_host in
-  let ep_local = local_endpoint dal_local in
-  let* resp = Dal.RPC.Remote.call_raw ep_local @@ Dal_RPC.get_profiles () in
-  RPC_core.check_string_response ~code:200 resp ;
-  let* resp =
-    Dal.RPC.Remote.call_raw ep_local @@ Dal_RPC.patch_profiles [profile]
+  (* Loopback bind uses allow_all ACL: all endpoints are reachable.
+     Exercised on two addresses to confirm the entire 127.0.0.0/8 block is
+     treated as loopback (Ipaddr.V6.scope returns Interface for any V4
+     address in 127/8 once mapped to V6, not just 127.0.0.1). *)
+  let test_loopback host =
+    Log.info "Testing ACL for loopback bind (%s)" host ;
+    let* dal_local = setup_node ~rpc_host:host in
+    let ep_local = endpoint ~host dal_local in
+    let* resp = Dal.RPC.Remote.call_raw ep_local @@ Dal_RPC.get_profiles () in
+    RPC_core.check_string_response ~code:200 resp ;
+    let* resp =
+      Dal.RPC.Remote.call_raw ep_local @@ Dal_RPC.patch_profiles [profile]
+    in
+    RPC_core.check_string_response ~code:200 resp ;
+    Dal_node.terminate dal_local
   in
-  RPC_core.check_string_response ~code:200 resp ;
+  let* () = test_loopback Constant.default_host in
+  let* () = test_loopback "127.0.0.2" in
   unit
 
 let register ~__FILE__ ~protocols =
