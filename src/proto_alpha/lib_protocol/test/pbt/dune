@@ -62,7 +62,8 @@
   test_compare_operations
   test_operation_encoding
   test_balance_updates_encoding
-  test_bytes_conversion))
+  test_bytes_conversion
+  test_authenticator_encoding))
 
 (executable
  (name main)

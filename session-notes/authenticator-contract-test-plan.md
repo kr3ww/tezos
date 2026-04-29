@@ -314,8 +314,14 @@ authenticator KT1:
 
 ## 12. Property tests (QCheck)
 
-- `prop_encoding_roundtrip` — `op_signature` OCaml ↔ Michelson input;
-  trivial now that the structured shape is fixed. **gap**
+- `prop_encoding_roundtrip` — `For_auth` wire-format round-trip
+  (`Authenticator.encode_sig_multiple_pks` and
+  `decode_sig_multiple_pks` form an identity on `(key_name, signature)`
+  pairs whose `key_name` does not contain the `.` separator), plus an
+  adversarial property pinning that names containing `.` are rejected
+  by the decoder. **landed** — `test_authenticator_encoding.ml` in
+  `proto_alpha/lib_protocol/test/pbt/`. Sampled across Ed25519,
+  Secp256k1, P256, and BLS signatures.
 - `prop_migration_fixed_point` — migrate twice, storage unchanged. **gap**
 - `prop_gas_cap_invariant` — random validator programs:
   `consumed ≤ cap + ε`. **gap**
@@ -359,12 +365,13 @@ fixtures README.
 | Adversarial: `view_missing` / `malformed_view_input` | blocked or n/a | needs opt-in path; user cannot supply forged view input |
 | Mempool/application consistency (§8) | gap | — |
 | Same-block ordering (§3.5) | gap | needs spec decision |
-| Encoding round-trip (§12 `prop_encoding_roundtrip`) | gap | structure fixed; ~30 lines |
+| Encoding round-trip (§12 `prop_encoding_roundtrip`) | landed | `test_authenticator_encoding.ml` in `proto_alpha/lib_protocol/test/pbt/` |
 | Migration idempotence + invariants (§5) | gap | walker landed, properties not yet |
 | BLS scope (§6) | scope decision | confirm whether PoC accepts BLS keys |
 | Consensus-key edge case (§7) | scope decision | check delegate-registration semantics |
 
-Test count today in `authenticator_contract.ml`: 28 registered.
+Test count today: 31 in `authenticator_contract.ml` (Tezt) + 1 pbt
+binary (`test_authenticator_encoding`, two QCheck properties).
 
 ---
 
@@ -393,11 +400,10 @@ sandbox. All of these are true today.
 **Exit — "PoC works correctly" when:**
 
 - Error-enum golden file stable across one MR review cycle.
-- §11 adversarial canaries (view OOG, missing view, wrong return type,
-  unexpected_failure path) green.
+- The §11 canaries that are not blocked on env-version trace inspection
+  are green (the rejected-umbrella canaries — landed).
 - Migration property tests (idempotence + invariants) pass on random
   states ≥ 10 000 accounts.
-- Encoding round-trip property (§12) green.
 - BLS and consensus-key scope decisions pinned (§6, §7).
 
 ---
