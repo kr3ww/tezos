@@ -318,9 +318,6 @@ module Internal_for_authenticator_contract = struct
 
   let originate ctxt address ~keys =
     Authenticator_origination.originate ctxt address ~keys
-
-  let update_keys ctxt address ~keys =
-    Authenticator_origination.update_keys ctxt address ~keys
 end
 
 module Voting_period = struct

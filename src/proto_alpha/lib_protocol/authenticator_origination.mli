@@ -43,19 +43,3 @@ val originate :
     or [None] if [source authenticator (e.g. unrevealed). *)
 val find :
   Raw_context.t -> Implicit_hash.t -> Contract_hash.t option tzresult Lwt.t
-
-(** [update_keys ctxt source ~keys] re-renders the storage of the
-    authenticator KT1 mapped to [source] with [keys] as the new
-    authorized list, and writes it via
-    [Contract_storage.update_script_storage]. Used to keep the
-    authenticator's Michelson storage in sync with
-    [Storage.Contract.Authenticator] state changes during the
-    transition period (this helper is removed once
-    [Update_authenticator] / the [Authenticator_repr.t] type
-    disappear in later commits). Fails if [source authenticator
-    mapped. *)
-val update_keys :
-  Raw_context.t ->
-  Implicit_hash.t ->
-  keys:(string * Signature.Public_key.t) list ->
-  Raw_context.t tzresult Lwt.t

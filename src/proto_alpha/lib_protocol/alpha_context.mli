@@ -87,12 +87,6 @@ module Internal_for_authenticator_contract : sig
     implicit_hash ->
     keys:(string * public_key) list ->
     (context * Contract_hash.t) tzresult Lwt.t
-
-  val update_keys :
-    context ->
-    implicit_hash ->
-    keys:(string * public_key) list ->
-    context tzresult Lwt.t
 end
 
 (** This module re-exports definitions from {!Slot_repr}. *)
