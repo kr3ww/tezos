@@ -38,169 +38,194 @@ module Events = struct
   let pp_int_64 fmt = Format.fprintf fmt "%Ld"
 
   let node_unreachable_crash =
-    declare_0
+    declare_1
       ~section
       ~name:"node_unreachable_crash"
       ~level:Error
       ~msg:
-        "Node unreachable via the monitor_operations RPC. Unable to monitor \
-         quorum. Shutting down baker..."
-      ()
+        "{automaton_id}Node unreachable via the monitor_operations RPC. Unable \
+         to monitor quorum. Shutting down baker..."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let monitor_operations_retry =
-    declare_1
+    declare_2
       ~section
       ~name:"monitor_operations_retry"
       ~level:Warning
-      ~msg:"{msg}"
+      ~msg:"{automaton_id}{msg}"
       ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Format.pp_print_string
       ("msg", Data_encoding.string)
 
   let monitor_operations_stream_timeout =
-    declare_1
+    declare_2
       ~section
       ~name:"monitor_operations_stream_timeout"
       ~level:Warning
       ~msg:
-        "No data received from monitor_operations RPC for {timeout} seconds. \
-         Assuming the stream is stalled and refreshing it."
-      ~pp1:Format.pp_print_float
+        "{automaton_id}No data received from monitor_operations RPC for \
+         {timeout} seconds. Assuming the stream is stalled and refreshing it."
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:Format.pp_print_float
       ("timeout", Data_encoding.float)
 
   let ended =
-    declare_1
+    declare_2
       ~section
       ~name:"ended"
       ~level:Error
-      ~msg:"ended with error {stacktrace}"
+      ~msg:"{automaton_id}ended with error {stacktrace}"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ("stacktrace", Data_encoding.string)
 
   let pqc_reached =
-    declare_2
+    declare_3
       ~section
       ~name:"pqc_reached"
       ~level:Info
       ~msg:
-        "prequorum reached (voting power: {voting_power}, {preattestations} \
-         preattestations)"
-      ~pp1:pp_int_64
+        "{automaton_id}prequorum reached (voting power: {voting_power}, \
+         {preattestations} preattestations)"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int_64
       ("voting_power", Data_encoding.int64)
-      ~pp2:pp_int
+      ~pp3:pp_int
       ("preattestations", Data_encoding.int31)
 
   let non_relevant_operation_received =
-    declare_0
+    declare_1
       ~section
       ~name:"non_relevant_operation_received"
       ~level:Debug
-      ~msg:"received a non relevant operation"
-      ()
+      ~msg:"{automaton_id}received a non relevant operation"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let preattestations_received =
-    declare_4
+    declare_5
       ~section
       ~name:"preattestations_received"
       ~level:Debug
       ~msg:
-        "received {count} preattestations (power: {delta_power}) (total voting \
-         power: {voting_power}, {preattestations} preattestations)"
-      ~pp1:pp_int
+        "{automaton_id}received {count} preattestations (power: {delta_power}) \
+         (total voting power: {voting_power}, {preattestations} \
+         preattestations)"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int
       ("count", Data_encoding.int31)
-      ~pp2:pp_int_64
-      ("delta_power", Data_encoding.int64)
       ~pp3:pp_int_64
+      ("delta_power", Data_encoding.int64)
+      ~pp4:pp_int_64
       ("voting_power", Data_encoding.int64)
-      ~pp4:pp_int
+      ~pp5:pp_int
       ("preattestations", Data_encoding.int31)
 
   let pqc_progression =
-    declare_2
+    declare_3
       ~section
       ~name:"pqc_progression"
       ~level:Info
       ~msg:
-        "preattesting voting power at {quorum_progression}% of the stake with \
-         {preattestations} preattestations"
-      ~pp1:pp_int
-      ("quorum_progression", Data_encoding.int31)
+        "{automaton_id}preattesting voting power at {quorum_progression}% of \
+         the stake with {preattestations} preattestations"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ~pp2:pp_int
+      ("quorum_progression", Data_encoding.int31)
+      ~pp3:pp_int
       ("preattestations", Data_encoding.int31)
 
   let qc_reached =
-    declare_2
+    declare_3
       ~section
       ~name:"qc_reached"
       ~level:Info
       ~msg:
-        "quorum reached (voting power: {voting_power}, {attestations} \
-         attestations)"
-      ~pp1:pp_int_64
+        "{automaton_id}quorum reached (voting power: {voting_power}, \
+         {attestations} attestations)"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int_64
       ("voting_power", Data_encoding.int64)
-      ~pp2:pp_int
+      ~pp3:pp_int
       ("attestations", Data_encoding.int31)
 
   let attestations_received =
-    declare_4
+    declare_5
       ~section
       ~name:"attestations_received"
       ~level:Debug
       ~msg:
-        "received {count} attestations (power: {delta_power}) (total voting \
-         power: {voting_power}, {attestations} attestations)"
-      ~pp1:pp_int
+        "{automaton_id}received {count} attestations (power: {delta_power}) \
+         (total voting power: {voting_power}, {attestations} attestations)"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
+      ~pp2:pp_int
       ("count", Data_encoding.int31)
-      ~pp2:pp_int_64
-      ("delta_power", Data_encoding.int64)
       ~pp3:pp_int_64
+      ("delta_power", Data_encoding.int64)
+      ~pp4:pp_int_64
       ("voting_power", Data_encoding.int64)
-      ~pp4:pp_int
+      ~pp5:pp_int
       ("attestations", Data_encoding.int31)
 
   let qc_progression =
-    declare_2
+    declare_3
       ~section
       ~name:"qc_progression"
       ~level:Info
       ~msg:
-        "attesting voting power at {quorum_progression}% of the stake with \
-         {attestations} attestations"
-      ~pp1:pp_int
-      ("quorum_progression", Data_encoding.int31)
+        "{automaton_id}attesting voting power at {quorum_progression}% of the \
+         stake with {attestations} attestations"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
       ~pp2:pp_int
+      ("quorum_progression", Data_encoding.int31)
+      ~pp3:pp_int
       ("attestations", Data_encoding.int31)
 
   let starting_new_monitoring =
-    declare_0
+    declare_1
       ~section
       ~name:"starting_new_monitoring"
       ~level:Debug
-      ~msg:"starting new monitoring"
-      ()
+      ~msg:"{automaton_id}starting new monitoring"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let resetting_monitoring =
-    declare_0
+    declare_1
       ~section
       ~name:"resetting_monitoring"
       ~level:Debug
-      ~msg:"resetting monitoring after a mempool flush"
-      ()
+      ~msg:"{automaton_id}resetting monitoring after a mempool flush"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   let end_of_stream =
-    declare_0
+    declare_1
       ~section
       ~name:"end_of_stream"
       ~level:Debug
-      ~msg:"end of stream"
-      ()
+      ~msg:"{automaton_id}end of stream"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 
   (* info messages *)
   let shutting_down =
-    declare_0
+    declare_1
       ~section
       ~name:"shutting_down"
       ~level:Info
-      ~msg:"shutting down operation worker"
-      ()
+      ~msg:"{automaton_id}shutting down operation worker"
+      ~pp1:Format.pp_print_string
+      ("automaton_id", Data_encoding.string)
 end
 
 type candidate = {
@@ -326,6 +351,7 @@ type quorum_event_stream = {
 }
 
 type t = {
+  automaton_log_id : string;
   mutable operation_pool : Operation_pool.pool;
   mutable canceler : Lwt_canceler.t;
   mutable proposal_watched : watch_kind option;
@@ -365,7 +391,8 @@ let monitor_operations (cctxt : #Protocol_client_context.full) =
   in
   return ((shell_header.level, round), operation_stream, stream_stopper)
 
-let make_initial_state ?(monitor_node_operations = true) () =
+let make_initial_state ?(monitor_node_operations = true)
+    ?(automaton_log_id = "") () =
   let qc_event_stream =
     let stream, push = Lwt_stream.create () in
     {stream; push}
@@ -374,6 +401,7 @@ let make_initial_state ?(monitor_node_operations = true) () =
   let operation_pool = Operation_pool.empty in
   let lock = Lwt_mutex.create () in
   {
+    automaton_log_id;
     operation_pool;
     canceler;
     proposal_watched = None;
@@ -407,7 +435,7 @@ let cancel_monitoring state = state.proposal_watched <- None
 let reset_monitoring state =
   let open Lwt_syntax in
   Lwt_mutex.with_lock state.lock @@ fun () ->
-  let* () = Events.(emit resetting_monitoring ()) in
+  let* () = Events.(emit resetting_monitoring state.automaton_log_id) in
   match state.proposal_watched with
   | None -> return_unit
   | Some (Pqc_watch pqc_watched) ->
@@ -554,7 +582,8 @@ let update_monitoring ?(should_lock = true) state ops =
           Events.(
             emit
               pqc_reached
-              ( pqc_watched.current_voting_power,
+              ( state.automaton_log_id,
+                pqc_watched.current_voting_power,
                 pqc_watched.preattestations_count ))
         in
         state.qc_event_stream.push
@@ -586,16 +615,19 @@ let update_monitoring ?(should_lock = true) state ops =
             Events.(
               emit
                 pqc_progression
-                (current_ratio, pqc_watched.preattestations_count)))
+                ( state.automaton_log_id,
+                  current_ratio,
+                  pqc_watched.preattestations_count )))
           else return_unit
         in
         if additional_preattestations_count = 0 then
-          Events.(emit non_relevant_operation_received ())
+          Events.(emit non_relevant_operation_received state.automaton_log_id)
         else
           Events.(
             emit
               preattestations_received
-              ( additional_preattestations_count,
+              ( state.automaton_log_id,
+                additional_preattestations_count,
                 additional_voting_power,
                 pqc_watched.current_voting_power,
                 pqc_watched.preattestations_count ))
@@ -608,7 +640,9 @@ let update_monitoring ?(should_lock = true) state ops =
           Events.(
             emit
               qc_reached
-              (qc_watched.current_voting_power, qc_watched.attestations_count))
+              ( state.automaton_log_id,
+                qc_watched.current_voting_power,
+                qc_watched.attestations_count ))
         in
         state.qc_event_stream.push
           (Some
@@ -636,16 +670,21 @@ let update_monitoring ?(should_lock = true) state ops =
           then (
             qc_watched.previous_quorum_progression <- current_ratio ;
             Events.(
-              emit qc_progression (current_ratio, qc_watched.attestations_count)))
+              emit
+                qc_progression
+                ( state.automaton_log_id,
+                  current_ratio,
+                  qc_watched.attestations_count )))
           else return_unit
         in
         if additional_attestations_count = 0 then
-          Events.(emit non_relevant_operation_received ())
+          Events.(emit non_relevant_operation_received state.automaton_log_id)
         else
           Events.(
             emit
               attestations_received
-              ( additional_attestations_count,
+              ( state.automaton_log_id,
+                additional_attestations_count,
                 additional_voting_power,
                 qc_watched.current_voting_power,
                 qc_watched.attestations_count ))
@@ -699,7 +738,7 @@ let monitor_attestation_quorum state ~consensus_threshold ~consensus_committee
 
 let shutdown_worker state =
   let open Lwt_result_syntax in
-  let*! () = Events.(emit shutting_down ()) in
+  let*! () = Events.(emit shutting_down state.automaton_log_id) in
   Lwt_canceler.cancel state.canceler
 
 (* Each time a new head is received, the operation_pool field of the state is
@@ -749,12 +788,13 @@ let flush_operation_pool state (head_level, head_round) =
   let operation_pool = {Operation_pool.empty with consensus = attestations} in
   state.operation_pool <- operation_pool
 
-let run ?(monitor_node_operations = true) ~multi_node ~round_durations
-    (cctxt : #Protocol_client_context.full) =
+let run ?(monitor_node_operations = true) ~automaton_log_id ~multi_node
+    ~round_durations (cctxt : #Protocol_client_context.full) =
   let open Lwt_syntax in
   let state =
     (make_initial_state
        ~monitor_node_operations
+       ~automaton_log_id
        () [@profiler.record_f {verbosity = Notice} "make initial state"])
   in
   let rec worker_loop () =
@@ -762,7 +802,8 @@ let run ?(monitor_node_operations = true) ~multi_node ~round_durations
       (* If the call to [monitor_operations] RPC fails, retry 5 times during 25
          seconds before crashing the worker . *)
       Utils.retry
-        ~emit:Events.(emit monitor_operations_retry)
+        ~emit:(fun msg ->
+          Events.(emit monitor_operations_retry (state.automaton_log_id, msg)))
         ~max_delay:10.
         ~delay:1.
         ~factor:2.
@@ -786,7 +827,7 @@ let run ?(monitor_node_operations = true) ~multi_node ~round_durations
            will handle this failure by restarting this automaton while other
            nodes continue operating. In single-node setups, we exit the entire
            baker process immediately. *)
-        let* () = Events.(emit node_unreachable_crash ()) in
+        let* () = Events.(emit node_unreachable_crash state.automaton_log_id) in
         if multi_node then (
           (* Multi-node: close stream to signal automaton, cancel worker *)
           state.qc_event_stream.push (Some Shutdown) ;
@@ -804,7 +845,9 @@ let run ?(monitor_node_operations = true) ~multi_node ~round_durations
                "level : %ld, round : %s"
                (fst head)
                (Int32.to_string @@ Round.to_int32 @@ snd head))] ;
-        let* () = Events.(emit starting_new_monitoring ()) in
+        let* () =
+          Events.(emit starting_new_monitoring state.automaton_log_id)
+        in
         state.canceler <- Lwt_canceler.create () ;
         Lwt_canceler.on_cancel state.canceler (fun () ->
             op_stream_stopper
@@ -840,7 +883,10 @@ let run ?(monitor_node_operations = true) ~multi_node ~round_durations
                  inexpensive and can prevent the baker from hanging
                  indefinitely. *)
               let* () =
-                Events.(emit monitor_operations_stream_timeout stream_timeout)
+                Events.(
+                  emit
+                    monitor_operations_stream_timeout
+                    (state.automaton_log_id, stream_timeout))
               in
               op_stream_stopper () ;
               let* () = reset_monitoring state in
@@ -848,7 +894,7 @@ let run ?(monitor_node_operations = true) ~multi_node ~round_durations
           | `Stream None ->
               (* When the stream closes, it means a new head has been set,
                  we reset the monitoring and flush current operations *)
-              let* () = Events.(emit end_of_stream ()) in
+              let* () = Events.(emit end_of_stream state.automaton_log_id) in
               op_stream_stopper
                 () [@profiler.record_f {verbosity = Info} "stream stopped"] ;
               let* () =
@@ -879,7 +925,10 @@ let run ?(monitor_node_operations = true) ~multi_node ~round_durations
     Lwt.dont_wait
       (fun () -> worker_loop ())
       (fun exn ->
-        Events.(emit__dont_wait__use_with_care ended (Printexc.to_string exn))) ;
+        Events.(
+          emit__dont_wait__use_with_care
+            ended
+            (state.automaton_log_id, Printexc.to_string exn))) ;
   return state
 
 let retrieve_pending_operations cctxt state =

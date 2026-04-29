@@ -56,17 +56,20 @@ type event =
 
 (** {1 Constructors}*)
 
-(** [run ?monitor_node_operations ~multi_node ~round_durations cctxt]
+(** [run ?monitor_node_operations ~automaton_log_id ~multi_node ~round_durations cctxt]
     spawns an operation worker.
 
     @param monitor_node_operations monitor operations on the node (defaults:
    [true]).  Set [monitor_node_operations] to [false] to only consider
    externally provided (non-node) operations.
+    @param automaton_log_id pre-formatted log prefix for this automaton. Empty
+   string in single-node mode (no prefix); "[host:port] " in multi-node mode.
     @param multi_node if [true], the worker will gracefully shutdown on
    fatal errors, allowing the supervisor to restart. If [false], the worker
    will exit the entire process on fatal errors. *)
 val run :
   ?monitor_node_operations:bool ->
+  automaton_log_id:string ->
   multi_node:bool ->
   round_durations:Protocol.Alpha_context.Round.round_durations ->
   #Protocol_client_context.full ->
@@ -129,5 +132,6 @@ val shutdown_worker : t -> (unit, exn list) result Lwt.t
 module Internal_for_tests : sig
   (** {2 State creation} *)
 
-  val make_initial_state : ?monitor_node_operations:bool -> unit -> t
+  val make_initial_state :
+    ?monitor_node_operations:bool -> ?automaton_log_id:string -> unit -> t
 end
