@@ -486,11 +486,10 @@ let make_mir_benchmark :
     let purpose = Benchmark.Other_purpose "Benchmark MIR"
 
     (* Build a fresh MIR stack from OCaml-side typed values. *)
-    let build_mir_stack mir_parser ctxt stack_type stack =
+    let build_mir_stack ctxt stack_type stack =
       let mir_stack = Octez_mir.Mir_gen.mir_stack_empty () in
       (match
-         Lwt_main.run
-           (Mir_bridge.push_stack ctxt mir_parser mir_stack stack_type stack)
+         Lwt_main.run (Mir_bridge.push_stack ctxt mir_stack stack_type stack)
        with
       | Ok () -> ()
       | Error errs ->
@@ -519,14 +518,15 @@ let make_mir_benchmark :
         Mir_bridge.node_to_string @@ Micheline.root
         @@ Micheline.strip_locations instr_node
       in
-      (* Build a stack first so the parser knows the types for overload
-         resolution, then parse the instruction. *)
-      let typing_mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
+      (* Build the stack once; [mir_parse_instruction] only reads its types
+         (it clones them internally), and the interpretation path clones the
+         stack on every iteration via [mir_clone_and_interpret]. *)
+      let master_stack = build_mir_stack ctxt stack_type stack in
       let mir_instr =
         match
           Octez_mir.Mir_gen.mir_parse_instruction
             mir_parser
-            typing_mir_stack
+            master_stack
             string_instr
         with
         | Ok r -> r
@@ -548,17 +548,16 @@ let make_mir_benchmark :
                  "MIR interpreter failed with error message %S"
                  msg)
       in
+      let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
       let closure =
         match amplification with
         | None ->
-            let mir_stack = build_mir_stack mir_parser ctxt stack_type stack in
-            let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
-            fun () -> mir_clone_and_interpret mir_ctxt mir_instr mir_stack
+            fun () -> mir_clone_and_interpret mir_ctxt mir_instr master_stack
         | Some amplification_factor ->
             assert (amplification_factor > 0) ;
             let mir_stacks_and_ctxs =
               Array.init amplification_factor (fun _ ->
-                  let s = build_mir_stack mir_parser ctxt stack_type stack in
+                  let s = Octez_mir.Mir_gen.mir_stack_clone master_stack in
                   let c = Octez_mir.Mir_gen.mir_ctx_default () in
                   (s, c))
             in

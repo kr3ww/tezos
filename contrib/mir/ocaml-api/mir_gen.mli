@@ -24,6 +24,10 @@ external mir_stack_push_value :
   stack_handle -> parser_handle -> string -> string -> (unit, string) result
   = "mir_stack_push_value"
 
+external mir_stack_push_value_bin :
+  stack_handle -> bytes -> bytes -> (unit, string) result
+  = "mir_stack_push_value_bin"
+
 external mir_parse_instruction :
   parser_handle -> stack_handle -> string -> (instruction_handle, string) result
   = "mir_parse_instruction"

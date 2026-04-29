@@ -141,6 +141,36 @@ pub fn mir_stack_push_value(
     Ok(())
 }
 
+/// Push a single typed value onto a stack handle, taking the Michelson type
+/// and value as canonical Micheline binary (matching OCaml's
+/// `Script.expr_encoding`). Avoids the text round-trip through the parser.
+#[ocaml::func]
+#[ocaml::sig("stack_handle -> bytes -> bytes -> (unit, string) result")]
+pub fn mir_stack_push_value_bin(
+    mut stack: Pointer<StackHandle>,
+    type_bytes: &[u8],
+    value_bytes: &[u8],
+) -> Result<(), String> {
+    let arena: &'static Arena<Micheline<'static>> = stack.as_ref().arena;
+
+    let type_micheline =
+        Micheline::decode_raw(arena, type_bytes).map_err(|e| e.to_string())?;
+    let value_micheline =
+        Micheline::decode_raw(arena, value_bytes).map_err(|e| e.to_string())?;
+
+    let mut gas = Gas::default();
+    let ty = parse_ty(&mut gas, &type_micheline).map_err(|e| e.to_string())?;
+
+    let mut ctx = Ctx::default();
+    let typed_value =
+        typecheck_value(&value_micheline, &mut ctx, &ty).map_err(|e| e.to_string())?;
+
+    let stack = stack.as_mut();
+    stack.stack.push(Rc::new(typed_value));
+    stack.types.push(ty);
+    Ok(())
+}
+
 // ---------------------------------------------------------------------------
 // Parsing & typechecking
 // ---------------------------------------------------------------------------
