@@ -5565,6 +5565,384 @@ let test_crac_trace_call_tracer_with_logs () =
          non-null (%L)") ;
   unit
 
+(** Common tags for the structLogger suite. *)
+let crac_struct_logger_tags =
+  ["crac_tx"; "trace"; "crac_trace"; "crac_trace_struct_logger"]
+
+(** [trace_crac_struct_logger ~tracer_config sequencer crac_tx_hash]
+    runs [debug_traceTransaction] with the structLogger tracer on the
+    CRAC fake tx [crac_tx_hash], passing through [tracer_config], and
+    returns the parsed JSON trace. Fails the test on RPC error. *)
+let trace_crac_struct_logger ?(tracer_config = []) sequencer crac_tx_hash =
+  let* trace_result =
+    Rpc.trace_transaction
+      ~transaction_hash:crac_tx_hash
+      ~tracer:"structLogger"
+      ~tracer_config
+      sequencer
+  in
+  match trace_result with
+  | Ok t -> Lwt.return t
+  | Error err ->
+      Test.fail
+        "debug_traceTransaction (structLogger) failed on CRAC fake tx: %s"
+        err.Rpc.message
+
+(** [test_crac_trace_struct_logger_sstore] — leaf executes [SSTORE 0x1, 0x1]
+ *  via the [EvmMultiRunCaller] counter bump on the first invocation.  The
+ *  captured opcode stream must include an SSTORE entry whose stack
+ *  operands and storage map agree with the EVM SSTORE semantics
+ *  (top-of-stack = key, second = value), and basic per-entry fields
+ *  ([pc], [gasCost]) must be populated on every entry.
+ *
+ *  On the master baseline (post-stopgap) the structLogger placeholder
+ *  returns [structLogs: []], so [structLogs.length > 0] and the SSTORE
+ *  search both fail.  After the fix the inspector-captured opcodes are
+ *  flushed under the synthetic root and these assertions hold. *)
+let test_crac_trace_struct_logger_sstore () =
+  register_crac_runner_test
+    ~title:"CRAC structLogger: SSTORE entry has correct stack and storage"
+    ~tags:crac_struct_logger_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-SL-SSTORE" in
+  Log.debug ~prefix "Setup CRAC pipeline (tz1 -> KT1 -> 0x with SSTORE leaf)" ;
+  let* evm_runner, tez_runner = setup_crac_pipeline () in
+  Log.debug ~prefix "Call TEZ runner (triggers CRAC into EVM leaf)" ;
+  let* () = TezRunner.call_run tez_runner in
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  Log.debug ~prefix "debug_traceTransaction with structLogger" ;
+  let* trace = trace_crac_struct_logger sequencer crac_tx_hash in
+  let logs = JSON.(trace |-> "structLogs" |> as_list) in
+  Check.(
+    (List.length logs > 0)
+      int
+      ~error_msg:"Expected structLogs.length > 0 for CRAC fake tx, got %L") ;
+  (* Every entry must carry pc and gasCost. *)
+  List.iter
+    (fun entry ->
+      (match JSON.(entry |-> "pc" |> as_int_opt) with
+      | Some _ -> ()
+      | None ->
+          Test.fail
+            "Expected every structLogs entry to carry a `pc` field, got %s"
+            (JSON.encode entry)) ;
+      match JSON.(entry |-> "gasCost" |> as_int_opt) with
+      | Some _ -> ()
+      | None ->
+          Test.fail
+            "Expected every structLogs entry to carry a `gasCost` field, got %s"
+            (JSON.encode entry))
+    logs ;
+  (* Locate the SSTORE entry (counter slot 0x01 going from 0 to 1). *)
+  let sstore_entry =
+    List.find_opt
+      (fun l -> JSON.(l |-> "op" |> as_string_opt) = Some "SSTORE")
+      logs
+  in
+  let sstore =
+    match sstore_entry with
+    | Some e -> e
+    | None ->
+        Test.fail
+          "Expected an SSTORE opcode in structLogs (leaf bumps counter at slot \
+           0x01), got none"
+  in
+  (* Top-of-stack = slot key (0x1), second-from-top = value (0x1).
+     `to_structured_stack` puts top-of-stack at the END of the list. *)
+  let stack = JSON.(sstore |-> "stack" |> as_list) in
+  Check.(
+    (List.length stack >= 2)
+      int
+      ~error_msg:"Expected SSTORE.stack to have >=2 elements, got %L") ;
+  let n = List.length stack in
+  let top = JSON.(List.nth stack (n - 1) |> as_string) in
+  let second = JSON.(List.nth stack (n - 2) |> as_string) in
+  let normalize_hex s =
+    let s = String.lowercase_ascii s in
+    let stripped =
+      if String.length s >= 2 && String.sub s 0 2 = "0x" then
+        String.sub s 2 (String.length s - 2)
+      else s
+    in
+    let stripped =
+      let rec strip_zero s =
+        if String.length s > 1 && s.[0] = '0' then
+          strip_zero (String.sub s 1 (String.length s - 1))
+        else s
+      in
+      strip_zero stripped
+    in
+    if stripped = "" then "0" else stripped
+  in
+  Check.(
+    (normalize_hex top = "1")
+      string
+      ~error_msg:
+        "Expected SSTORE top-of-stack (key) = slot 0x1, got %L (full stack \
+         top: %L)") ;
+  Check.(
+    (normalize_hex second = "1")
+      string
+      ~error_msg:"Expected SSTORE second-from-top (value) = 0x1, got %L") ;
+  (* With disableStorage=false (default), storage must reflect the SSTORE. *)
+  let storage = JSON.(sstore |-> "storage") in
+  if JSON.is_null storage then
+    Test.fail
+      "Expected SSTORE.storage to be present when disableStorage=false (got \
+       null)" ;
+  let storage_pairs = JSON.as_list storage in
+  let has_slot_1 =
+    List.exists
+      (fun pair ->
+        let elems = JSON.as_list pair in
+        match elems with
+        | [k; v] ->
+            normalize_hex (JSON.as_string k) = "1"
+            && normalize_hex (JSON.as_string v) = "1"
+        | _ -> false)
+      storage_pairs
+  in
+  Check.(
+    (has_slot_1 = true)
+      bool
+      ~error_msg:
+        "Expected SSTORE.storage to contain (slot=0x1 -> value=0x1), got %L") ;
+  unit
+
+(** [test_crac_trace_struct_logger_memory_ops] — leaf executes both
+ *  MSTORE (Solidity's free-memory-pointer init) and MLOAD (used in the
+ *  CALL setup to read the in-memory call-data pointer).  We use a runner
+ *  with one inner callee so that the runner's bytecode emits a CALL
+ *  opcode, which guarantees MLOAD is exercised.
+ *
+ *  Verify both opcodes appear in the captured stream in PC progression
+ *  order, and that with [enableMemory: true] the [memory] field is
+ *  populated on at least one entry.
+ *
+ *  On master baseline structLogs is [[]], so this test fails on
+ *  [List.length logs > 0]. *)
+let test_crac_trace_struct_logger_memory_ops () =
+  register_crac_runner_test
+    ~title:"CRAC structLogger: MSTORE/MLOAD ordering with enableMemory"
+    ~tags:crac_struct_logger_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-SL-MEM" in
+  Log.debug ~prefix "Setup CRAC pipeline (runner -> CALL inner so MLOAD fires)" ;
+  let* evm_inner = EvmMultiRunCaller.deploy_and_init () in
+  let* evm_runner =
+    EvmMultiRunCaller.deploy_and_init ~callees:[(evm_inner, false)] ()
+  in
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
+  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
+  let* () = TezRunner.call_run ~gas_limit:200_000 tez_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  Log.debug ~prefix "debug_traceTransaction with enableMemory: true" ;
+  let* trace =
+    trace_crac_struct_logger
+      ~tracer_config:[("enableMemory", `Bool true)]
+      sequencer
+      crac_tx_hash
+  in
+  let logs = JSON.(trace |-> "structLogs" |> as_list) in
+  Check.(
+    (List.length logs > 0)
+      int
+      ~error_msg:"Expected structLogs.length > 0 for CRAC fake tx, got %L") ;
+  (* Find the first MSTORE entry and the first MLOAD entry that comes
+     after it (MSTORE must precede MLOAD in the dispatch sequence). *)
+  let indexed = List.mapi (fun i e -> (i, e)) logs in
+  let find_first_op op =
+    List.find_opt
+      (fun (_, e) -> JSON.(e |-> "op" |> as_string_opt) = Some op)
+      indexed
+  in
+  let first_mstore = find_first_op "MSTORE" in
+  let first_mload = find_first_op "MLOAD" in
+  let mstore_idx =
+    match first_mstore with
+    | Some (i, _) -> i
+    | None -> Test.fail "Expected at least one MSTORE in structLogs, got none"
+  in
+  let mload_idx =
+    match first_mload with
+    | Some (i, _) -> i
+    | None -> Test.fail "Expected at least one MLOAD in structLogs, got none"
+  in
+  Check.(
+    (mstore_idx < mload_idx)
+      int
+      ~error_msg:
+        "Expected first MSTORE (idx %L) to precede first MLOAD (idx %R) in PC \
+         progression order") ;
+  (* enableMemory: true -> at least one entry has non-null `memory`. *)
+  let some_memory =
+    List.exists (fun e -> not (JSON.is_null JSON.(e |-> "memory"))) logs
+  in
+  Check.(
+    (some_memory = true)
+      bool
+      ~error_msg:
+        "Expected at least one structLogs entry to carry a non-null `memory` \
+         field when enableMemory=true, got %L") ;
+  unit
+
+(** [test_crac_trace_struct_logger_config_flags] — same scenario, three
+ *  separate traces with different config flags.  Asserts that every
+ *  entry honors the requested visibility:
+ *
+ *  - [disableStack: true]  → `stack` field is absent (null) on every entry.
+ *  - [disableStorage: true] → `storage` field is absent (null) on every entry.
+ *  - [enableMemory: true]   → at least one entry has a non-null `memory` field.
+ *
+ *  On master baseline structLogs is [[]], so the [List.length > 0]
+ *  precondition fails. *)
+let test_crac_trace_struct_logger_config_flags () =
+  register_crac_runner_test
+    ~title:"CRAC structLogger: config flags honored on captured opcodes"
+    ~tags:crac_struct_logger_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-SL-CFG" in
+  Log.debug ~prefix "Setup CRAC pipeline" ;
+  let* _evm_runner, tez_runner = setup_crac_pipeline () in
+  let* () = TezRunner.call_run tez_runner in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  let logs_with cfg =
+    let* trace =
+      trace_crac_struct_logger ~tracer_config:cfg sequencer crac_tx_hash
+    in
+    let logs = JSON.(trace |-> "structLogs" |> as_list) in
+    Check.(
+      (List.length logs > 0)
+        int
+        ~error_msg:
+          "Expected structLogs.length > 0 for CRAC fake tx (config flags \
+           subtest), got %L") ;
+    Lwt.return logs
+  in
+  Log.debug ~prefix "Trace with disableStack: true" ;
+  let* logs_no_stack = logs_with [("disableStack", `Bool true)] in
+  let all_stack_null =
+    List.for_all (fun e -> JSON.is_null JSON.(e |-> "stack")) logs_no_stack
+  in
+  Check.(
+    (all_stack_null = true)
+      bool
+      ~error_msg:
+        "Expected every structLogs entry to have a null `stack` field when \
+         disableStack=true, got %L") ;
+  Log.debug ~prefix "Trace with disableStorage: true" ;
+  let* logs_no_storage = logs_with [("disableStorage", `Bool true)] in
+  let all_storage_null =
+    List.for_all (fun e -> JSON.is_null JSON.(e |-> "storage")) logs_no_storage
+  in
+  Check.(
+    (all_storage_null = true)
+      bool
+      ~error_msg:
+        "Expected every structLogs entry to have a null `storage` field when \
+         disableStorage=true, got %L") ;
+  Log.debug ~prefix "Trace with enableMemory: true" ;
+  let* logs_with_memory = logs_with [("enableMemory", `Bool true)] in
+  let some_memory =
+    List.exists
+      (fun e -> not (JSON.is_null JSON.(e |-> "memory")))
+      logs_with_memory
+  in
+  Check.(
+    (some_memory = true)
+      bool
+      ~error_msg:
+        "Expected at least one structLogs entry to carry a non-null `memory` \
+         field when enableMemory=true, got %L") ;
+  unit
+
+(** [test_crac_trace_struct_logger_gas_aggregation] — a multi-leaf CRAC
+ *  where the EVM runner internally calls two sub-leaves.  The
+ *  structLogger's top-level [gas] field must equal the receipt's
+ *  [gasUsed] for the CRAC fake tx, so the trace's CRAC-level gas
+ *  accounting agrees with the receipt across all nested REVM frames.
+ *
+ *  Topology:
+ *    TEZ[tez_runner] ~CRAC~> EVM[evm_runner]
+ *                                 |-> CALL EVM[evm_leaf_a]
+ *                                 |-> CALL EVM[evm_leaf_b]
+ *
+ *  On master baseline this fails on [List.length logs > 0] before the
+ *  gas comparison.  Also fails if the structLogger placeholder writes
+ *  per-leaf gas (overwritten as leaves run) instead of the CRAC-level
+ *  total. *)
+let test_crac_trace_struct_logger_gas_aggregation () =
+  register_crac_runner_test
+    ~title:"CRAC structLogger: top-level gas matches receipt across leaves"
+    ~tags:crac_struct_logger_tags
+  @@ fun (module Wrapper) ->
+  let open Wrapper in
+  let prefix = "TRACE-SL-GAS" in
+  Log.debug ~prefix "Deploy two sub-leaves and one runner that calls both" ;
+  let* evm_leaf_a = EvmMultiRunCaller.deploy_and_init () in
+  let* evm_leaf_b = EvmMultiRunCaller.deploy_and_init () in
+  let* evm_runner =
+    EvmMultiRunCaller.deploy_and_init
+      ~callees:[(evm_leaf_a, false); (evm_leaf_b, false)]
+      ()
+  in
+  let* tez_bridge = TezCrossRuntimeRunnerEvm.originate evm_runner in
+  let* tez_runner = TezMultiRunCaller.originate ~callees:[tez_bridge] () in
+  Log.debug ~prefix "Call TEZ runner (triggers multi-leaf CRAC)" ;
+  let* () = TezRunner.call_run ~gas_limit:200_000 tez_runner in
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_leaf_a in
+  let* () = EvmMultiRunCaller.check_storage ~expected_counter:1 evm_leaf_b in
+  let*@ block = Rpc.get_block_by_number ~block:"latest" sequencer in
+  let crac_tx_hash =
+    match block.transactions with
+    | Block.Hash (h :: _) -> h
+    | _ -> Test.fail "Expected at least one tx hash in EVM block"
+  in
+  let*@ receipt_opt =
+    Rpc.get_transaction_receipt ~tx_hash:crac_tx_hash sequencer
+  in
+  let receipt =
+    match receipt_opt with
+    | Some r -> r
+    | None -> Test.fail "No receipt for CRAC fake tx %s" crac_tx_hash
+  in
+  Log.debug ~prefix "debug_traceTransaction with structLogger" ;
+  let* trace = trace_crac_struct_logger sequencer crac_tx_hash in
+  let logs = JSON.(trace |-> "structLogs" |> as_list) in
+  Check.(
+    (List.length logs > 0)
+      int
+      ~error_msg:
+        "Expected structLogs.length > 0 for multi-leaf CRAC fake tx, got %L") ;
+  let trace_gas = Int64.of_int JSON.(trace |-> "gas" |> as_int) in
+  Check.(
+    (trace_gas = receipt.gasUsed)
+      int64
+      ~error_msg:
+        "Expected structLogger top-level gas (%L) to equal receipt.gasUsed \
+         (%R) for multi-leaf CRAC (CRAC-level aggregation must match the \
+         synthetic-tx receipt)") ;
+  unit
+
 (** Common tags for the revert/failure suite. *)
 let crac_trace_revert_tags =
   ["crac_tx"; "trace"; "crac_trace"; "crac_trace_revert"]
@@ -18103,6 +18481,10 @@ let () =
   test_crac_trace_call_tracer_delegatecall () ;
   test_crac_trace_call_tracer_staticcall () ;
   test_crac_trace_call_tracer_with_logs () ;
+  test_crac_trace_struct_logger_sstore () ;
+  test_crac_trace_struct_logger_memory_ops () ;
+  test_crac_trace_struct_logger_config_flags () ;
+  test_crac_trace_struct_logger_gas_aggregation () ;
   test_crac_trace_revert_inner_call () ;
   test_crac_trace_revert_partial_recovery () ;
   test_crac_trace_full_failure () ;
