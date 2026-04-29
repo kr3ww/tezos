@@ -7,7 +7,6 @@ Conflicts=octez-agnostic-accuser.service
 
 
 [Service]
-EnvironmentFile=-/etc/default/octez-baker
 EnvironmentFile=-/etc/default/octez-accuser
 User=tezos
 WorkingDirectory=~
