@@ -127,11 +127,31 @@ itself; per-id behavioural canaries below are gaps:
 - `test_view_is_readonly` — view attempting `TRANSFER_TOKENS` /
   `SET_DELEGATE` fails. **gap** (the contract's view does not perform
   side-effects today, but no negative test pins the rule).
-- `test_same_block_ordering_does_not_invalidate` — `[op_A from S; op_B
-  updates S's authenticator]` in one block — pin v1 mutation rule. **gap**
-- `test_cross_source_mutations_are_independent` — `op_A from S1` not
-  influenced by `op_B from S2` updating S1's authenticator KT1 in the
-  same block. **gap**
+- **Same-block ordering — snapshot rule, settled by code.**
+  `validate.ml:400` declares `vi.ctxt` as "the context at the beginning
+  of the block or mempool", so the authenticator-contract hook always
+  reads the pre-block authenticator storage. An op signed with key K
+  validated in the same block as a `remove_key K` from the same source
+  still succeeds: validate runs against pre-block, apply runs in
+  counter order, and `Operation.check_signature` is not re-run at
+  apply.
+
+  No Tezt discriminator today. A truly discriminating test (two
+  separate same-source manager ops in one block, one signed with a
+  sub-key K via `For_auth`, the other removing K) hits two Tezt
+  limits: (a) `Client.transfer`'s CLI pre-flight rejects same-source
+  injection-2 as a counter gap (the private mempool view is not
+  visible to the simulator); (b) `Operation_core.Manager.inject` uses
+  the private injection RPC and skips that check, but produces only
+  `Signature_alone` and has no `For_auth(name, sig)` signing path —
+  so it cannot exercise sub-key validation. Adding `For_auth` to
+  `Operation_core` is real machinery and is deferred until either
+  that lands or someone hand-rolls the JSON forge in this test file.
+- Cross-source mutations are pinned by contract design, not a Tezt
+  test: the canonical `%set_keys` / `%add_key` / `%remove_key` all
+  enforce `SENDER = owner`, so an op from S2 cannot mutate S1's
+  authenticator at all (covered by §4.3
+  `test_set_keys_requires_owner`). No dedicated test needed.
 
 ---
 
@@ -389,7 +409,7 @@ fixtures README.
 | Adversarial: per-id canaries (§11 `out_of_gas` / `unexpected_failure` / `wrong_view_type`) | blocked | env-v17 trace abstract; needs env bump |
 | Adversarial: `view_missing` / `malformed_view_input` | blocked or n/a | needs opt-in path; user cannot supply forged view input |
 | Mempool/application consistency (§8) | gap | — |
-| Same-block ordering (§3.5) | gap | needs spec decision |
+| Same-block ordering (§3.5) | settled by code | snapshot rule documented at `validate.ml:400` (`vi.ctxt` = pre-block snapshot); discriminating Tezt test deferred — needs `For_auth` signing in `Operation_core` (see §3.5) |
 | Encoding round-trip (§12 `prop_encoding_roundtrip`) | landed | `test_authenticator_encoding.ml` in `proto_alpha/lib_protocol/test/pbt/` |
 | Migration idempotence + invariants (§5) | gap | walker landed, properties not yet |
 | BLS scope (§6) | settled | sub-keys supported via `CHECK_SIGNATURE` (no PoP); aggregates rejected by wire format; canary `test_hook_signature_algo_canary_bls` |
@@ -439,7 +459,7 @@ sandbox. All of these are true today.
 |---|---|
 | Initial consensus key for delegate registration | §7 (scope decision pending) |
 | Multi-key separator / encoding ambiguity | §4.1 `test_view_signature_abi_pin` (landed); §4.1 `test_structured_signature_input`, §12 `prop_encoding_roundtrip` (gaps) |
-| Same-block ordering of authenticator-state mutations | §3.5 (gap) |
+| Same-block ordering of authenticator-state mutations | §3.5 settled by `validate.ml:400` (snapshot rule); cross-source case settled by `SENDER = owner`; Tezt discriminator deferred |
 | Migration automatic vs per-account script | §5 `test_migration_output_pin` (landed); idempotence + invariants (gaps) |
 | Gas-cap semantics (fixed charge, not re-run at application) | §3.3 `test_bench_view_gas` (landed); §3.1 `test_hook_not_invoked_at_application` (gap) |
 | Error normalization surface | §3.4 / §13 `test_protocol_error_ids_pin` (landed); per-id canaries §11 (gaps) |
