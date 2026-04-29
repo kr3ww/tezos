@@ -5666,6 +5666,53 @@ let _gen_migrations =
     ~deps:[re]
     ~bisect_ppx:No
 
+let octez_sqlite_zstd =
+  octez_l2_lib
+    "sqlite_zstd"
+    ~internal_name:"sqlite_zstd"
+    ~path:"src/lib_sqlite_zstd"
+    ~synopsis:"SQLite zstd transparent compression extension (static)"
+    ~deps:[sqlite3]
+    ~foreign_stubs:
+      {
+        language = C;
+        flags = [S "-Wall"; S "-Wextra"; S ":standard"];
+        include_dirs = [];
+        names = ["sqlite_zstd_stub"];
+      }
+    ~foreign_archives:["octez_sqlite_zstd"]
+    ~dune:
+      Dune.
+        [
+          [S "dirs"; S ":standard"; S ".cargo"; [S "not"; S "target"]];
+          [
+            S "rule";
+            [
+              S "targets";
+              S "liboctez_sqlite_zstd.a";
+              S "dlloctez_sqlite_zstd.so";
+            ];
+            [
+              S "deps";
+              [S "file"; S "rust/build.sh"];
+              [S "file"; S "rust/Cargo.toml"];
+              [S "file"; S "rust/Cargo.lock"];
+              [S "file"; S "../../rust-toolchain"];
+              [S "source_tree"; S "rust/.cargo"];
+              [S "source_tree"; S "rust/src"];
+              [S "source_tree"; S "vendor"];
+            ];
+            [S "action"; [S "no-infer"; [S "system"; S "./rust/build.sh"]]];
+          ];
+        ]
+
+let _octez_sqlite_zstd_test =
+  tezt
+    ["test_sqlite_zstd"]
+    ~path:"src/lib_sqlite_zstd/test/"
+    ~opam:"octez-l2-libs"
+    ~deps:[octez_sqlite_zstd; sqlite3; alcotezt]
+
 let _octez_layer2_indexed_store_test =
   tezt
     ["test_indexed_store"]
