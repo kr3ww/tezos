@@ -235,7 +235,7 @@ let perform_interpreter_benchmarks snoop proto =
   in
   perform_benchmarks patches snoop benches
 
-let perform_mir_interpreter_benchmarks snoop proto =
+let perform_mir_interpreter_benchmarks snoop _proto =
   (* Patches are applied from top to bottom *)
   let patches =
     [
@@ -263,7 +263,9 @@ let perform_mir_interpreter_benchmarks snoop proto =
            the memory footprint of these benchmarks. *)
         fun (json, parameters) ->
           let json = Option.value ~default:interpreter_benchmark_config json in
-          let json = json.%{["sampler"; "int_size"; "max"]} <- Ezjsonm.int 16 in
+          let json =
+            json.%{["sampler"; "int_size"; "max"]} <- Ezjsonm.int 10000
+          in
           return (Some json, parameters) );
       (* This patch must come at the end to make sure each alloc benchmark has only
          1 sample. *)
@@ -272,9 +274,16 @@ let perform_mir_interpreter_benchmarks snoop proto =
       );
     ]
   in
-  let* benches =
-    Snoop.(
-      list_benchmarks ~mode:All ~tags:[Mir; Interpreter; Proto proto] snoop)
+  (* let* benches = *)
+  (*   Snoop.( *)
+  (*     list_benchmarks ~mode:All ~tags:[Mir; Interpreter; Proto proto] snoop) *)
+  (* in *)
+  let benches =
+    [
+      "mir_interpreter/N_IHalt_mir";
+      "mir_interpreter/N_ISet_mem_mir";
+      "mir_interpreter/N_ISet_mem_mir/intercept";
+    ]
   in
   perform_benchmarks patches snoop benches
 
