@@ -262,13 +262,25 @@ per implicit account.
 
 ## 7. Consensus-key edge case
 
-**Scope decision pending**: confirm whether delegate-registration
-semantics were touched by this PoC. If unchanged, drop. If changed, pin
-one of:
+**Settled — non-issue.** The handoff (§4) flagged "initial consensus
+key when registering as delegate no longer equals a single 'manager
+key'". The worry didn't materialize: the PoC kept
+`Storage.Contract.Manager` alongside the new
+`Storage.Contract.Authenticator_contract`, so an account still has a
+single canonical "manager pk" separate from the authenticator KT1's
+`(name, pk)` list. `register_as_delegate` (`delegate_storage.ml:152-153`)
+still reads from `Contract_manager_storage.get_manager_key` and uses
+that to initialize the consensus key, exactly as pre-PoC. The
+activation walker seeds the authenticator KT1 with `[("default",
+manager_pk)]`, so on day one the `"default"` entry mirrors the
+Manager storage; subsequent `%set_keys` calls can rotate
+`"default"` to a different pk in the authenticator, but
+`Storage.Contract.Manager` is unaffected — the protocol-level consensus
+key (and any later `Update_consensus_key` op) lives in its own world.
 
-- `test_register_delegate_requires_explicit_consensus_key`
-- `test_register_delegate_with_reserved_default_name`
-- `test_consensus_key_rotation_via_authenticator`
+No new test needed; existing pre-PoC delegate-registration coverage
+(e.g. `test_baking.ml`, `test_consensus_key.ml`) already exercises
+this path.
 
 ---
 
@@ -415,7 +427,7 @@ fixtures README.
 | Encoding round-trip (§12 `prop_encoding_roundtrip`) | landed | `test_authenticator_encoding.ml` in `proto_alpha/lib_protocol/test/pbt/` |
 | Migration idempotence + invariants (§5) | gap | walker landed, properties not yet |
 | BLS scope (§6) | settled | sub-keys supported via `CHECK_SIGNATURE` (no PoP); aggregates rejected by wire format; canary `test_hook_signature_algo_canary_bls` |
-| Consensus-key edge case (§7) | scope decision | check delegate-registration semantics |
+| Consensus-key edge case (§7) | settled — non-issue | PoC kept `Storage.Contract.Manager`; `register_as_delegate` unchanged |
 
 Test count today: 32 in `authenticator_contract.ml` (Tezt) + 1 pbt
 binary (`test_authenticator_encoding`, two QCheck properties) + 1
@@ -453,7 +465,7 @@ sandbox. All of these are true today.
   are green (the rejected-umbrella canaries — landed).
 - Migration property tests (idempotence + invariants) pass on random
   states ≥ 10 000 accounts.
-- Consensus-key scope decision pinned (§7). (BLS scope settled; see §6.)
+(All scope decisions settled: §6 BLS, §7 consensus-key.)
 
 ---
 
@@ -461,7 +473,7 @@ sandbox. All of these are true today.
 
 | Question (handoff §4) | Pinning test(s) |
 |---|---|
-| Initial consensus key for delegate registration | §7 (scope decision pending) |
+| Initial consensus key for delegate registration | §7 settled — `Storage.Contract.Manager` unchanged by PoC; `register_as_delegate` flow is pre-PoC |
 | Multi-key separator / encoding ambiguity | §4.1 `test_view_signature_abi_pin` (landed); §4.1 `test_structured_signature_input`, §12 `prop_encoding_roundtrip` (gaps) |
 | Same-block ordering of authenticator-state mutations | §3.5 `test_intra_batch_remove_key_does_not_invalidate` (landed; the two-separate-ops variant is forbidden by `validate.ml:3078`); cross-source case settled by `SENDER = owner` |
 | Migration automatic vs per-account script | §5 `test_migration_output_pin` (landed); idempotence + invariants (gaps) |
