@@ -369,6 +369,47 @@ authenticator KT1:
   protocol from already-parsed material; users cannot supply a
   malformed Michelson value. **n/a**
 
+### 11.1 Confirmed: sub-key takeover via per-op shape dispatch
+
+`test_subkey_takeover_via_set_keys_then_legacy_signing` (in
+`src/proto_alpha/lib_protocol/test/integration/operations/test_authenticator_subkey_takeover.ml`)
+**confirms** the hypothesis "the PoC dispatches on signature shape
+per-op, so an attacker who briefly adds a key, signs a legacy
+envelope, then removes the key could roll the account's auth back to
+single-key." **landed**
+
+Mechanics:
+- The canonical authenticator contract maps `Signature_alone` (the
+  legacy envelope) to a lookup on the reserved name `"default"`, and
+  `For_auth(n, _)` to a lookup on `n`. Per-op dispatch.
+- Admin entrypoints (`%set_keys` / `%add_key` / `%remove_key`) gate
+  on `SENDER = owner`, where `SENDER` inside an entrypoint call is
+  the source of the manager op. So a sub-key holder who can sign a
+  manager op from the source also passes the `SENDER` check inside
+  admin entrypoints.
+
+Confirmed scenario: Bob holds a sub-key registered as `"evil"` in
+Alice's authenticator. Bob signs a manager op from Alice's source
+under `For_auth ("evil", _)` whose content calls `%set_keys` with
+`[("default", bob_pk)]`. The hook validates Bob's signature against
+the pre-batch storage where `"evil" -> bob_pk` is registered; the
+call applies; Alice's authenticator becomes `[("default", bob_pk)]`.
+From the next block on, Bob can sign manager ops from Alice's source
+via `Signature_alone` because that envelope dispatches to `"default"`,
+which is now Bob's pk.
+
+Implication: under the current PoC, **sub-key access is fully
+owner-equivalent for admin operations**. There is no spend/admin
+permission tier on sub-keys. Granting a sub-key to a less-trusted
+party hands them the ability to permanently take over the account,
+even after the original owner "removes" the temporary key — by the
+time removal is attempted, the attacker has already replaced the
+whole key list. Whether this is the intended security model is a
+spec question; this test pins the observed behaviour so any future
+defensive change (reserved-`"default"` slot, sub-key permission
+tiers, admin-only key flags, …) flips its outcome and surfaces the
+break.
+
 ---
 
 ## 12. Property tests (QCheck)
@@ -428,11 +469,13 @@ fixtures README.
 | Migration idempotence + invariants (§5) | gap | walker landed, properties not yet |
 | BLS scope (§6) | settled | sub-keys supported via `CHECK_SIGNATURE` (no PoP); aggregates rejected by wire format; canary `test_hook_signature_algo_canary_bls` |
 | Consensus-key edge case (§7) | settled — non-issue | PoC kept `Storage.Contract.Manager`; `register_as_delegate` unchanged |
+| Sub-key takeover (§11.1) | confirmed | sub-keys are fully owner-equivalent for admin entrypoints; `test_subkey_takeover_via_set_keys_then_legacy_signing` |
 
 Test count today: 32 in `authenticator_contract.ml` (Tezt) + 1 pbt
-binary (`test_authenticator_encoding`, two QCheck properties) + 1
-protocol integration test
-(`test_authenticator_same_block`, intra-batch ordering pin).
+binary (`test_authenticator_encoding`, two QCheck properties) + 2
+protocol integration tests
+(`test_authenticator_same_block`, intra-batch ordering pin;
+`test_authenticator_subkey_takeover`, sub-key takeover confirmation).
 
 ---
 
