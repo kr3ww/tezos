@@ -32,6 +32,8 @@ type error += Derive_no_parameter_section
 type error +=
   | Derive_callback_name_collision of {entrypoint : string; name : string}
 
+type error += Derive_non_packable_type of {entrypoint : string; ty : string}
+
 type error += Derive_http_error of {uri : string; status : int}
 
 type error += Derive_http_failure of {uri : string; reason : string}
@@ -109,7 +111,20 @@ let () =
           Some (entrypoint, name)
       | _ -> None)
     (fun (entrypoint, name) ->
-      Derive_callback_name_collision {entrypoint; name})
+      Derive_callback_name_collision {entrypoint; name}) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.derive_adapter.non_packable_type"
+    ~title:"Non-packable type"
+    ~description:
+      "An entrypoint parameter type contains a non-packable Michelson type \
+       (e.g., ticket, big_map, operation, sapling_state). The adapter cannot \
+       PACK/UNPACK such values."
+    Data_encoding.(obj2 (req "entrypoint" string) (req "type" string))
+    (function
+      | Derive_non_packable_type {entrypoint; ty} -> Some (entrypoint, ty)
+      | _ -> None)
+    (fun (entrypoint, ty) -> Derive_non_packable_type {entrypoint; ty})
 
 (* -- Micheline helpers ---------------------------------------------------- *)
 
@@ -712,9 +727,49 @@ let generate_contract eps =
     (render_node storage)
     (render_node code)
 
+(* Michelson primitives that cannot be packed/unpacked.  Any
+   occurrence in an entrypoint parameter type prevents adapter
+   generation. *)
+let non_packable_prims =
+  ["ticket"; "big_map"; "operation"; "sapling_state"; "sapling_transaction"]
+
+(* [lambda] bodies are opaque to [gen_reconstruct] — we have no way to
+   rewrite an unpacked [address] back into a [contract T] inside a
+   captured lambda.  Rather than emit an adapter that fails to
+   typecheck at origination, treat any [lambda] containing a
+   [contract] as non-packable. *)
+let rec contains_contract = function
+  | Micheline.Prim (_, "contract", _, _) -> true
+  | Micheline.Prim (_, _, args, _) -> List.exists contains_contract args
+  | Micheline.Seq (_, items) -> List.exists contains_contract items
+  | _ -> false
+
+let rec find_non_packable = function
+  | Micheline.Prim (_, name, _, _)
+    when List.mem ~equal:String.equal name non_packable_prims ->
+      Some name
+  | Micheline.Prim (_, "lambda", args, _)
+    when List.exists contains_contract args ->
+      Some "lambda"
+  (* Stop at [contract T] boundaries: only the address slot is packed,
+     so the inner type is irrelevant for PACK/UNPACK round-tripping. *)
+  | Micheline.Prim (_, "contract", _, _) -> None
+  | Micheline.Prim (_, _, args, _) -> List.find_map find_non_packable args
+  | Micheline.Seq (_, items) -> List.find_map find_non_packable items
+  | _ -> None
+
+let validate_entrypoint ep =
+  let open Lwt_result_syntax in
+  match find_non_packable ep.ty with
+  | Some prim_name ->
+      tzfail (Derive_non_packable_type {entrypoint = ep.name; ty = prim_name})
+  | None -> return_unit
+
 let generate ~endpoint ~target () =
   let open Lwt_result_syntax in
   let* entrypoints = get_entrypoints ~endpoint ~target in
   let*? eps = entrypoints_of_list entrypoints in
   if eps = [] then tzfail Derive_no_entrypoints
-  else return (generate_contract eps)
+  else
+    let* () = List.iter_es validate_entrypoint eps in
+    return (generate_contract eps)
