@@ -32,6 +32,8 @@ type error += Derive_no_parameter_section
 type error +=
   | Derive_callback_name_collision of {entrypoint : string; name : string}
 
+type error += Derive_non_packable_type of {entrypoint : string; ty : string}
+
 type error += Derive_http_error of {uri : string; status : int}
 
 type error += Derive_http_failure of {uri : string; reason : string}
@@ -109,11 +111,29 @@ let () =
           Some (entrypoint, name)
       | _ -> None)
     (fun (entrypoint, name) ->
-      Derive_callback_name_collision {entrypoint; name})
+      Derive_callback_name_collision {entrypoint; name}) ;
+  register_error_kind
+    `Permanent
+    ~id:"evm_node.derive_adapter.non_packable_type"
+    ~title:"Non-packable type"
+    ~description:
+      "An entrypoint parameter type contains a non-packable Michelson type \
+       (e.g., ticket, big_map, operation, sapling_state). The adapter cannot \
+       PACK/UNPACK such values."
+    Data_encoding.(obj2 (req "entrypoint" string) (req "type" string))
+    (function
+      | Derive_non_packable_type {entrypoint; ty} -> Some (entrypoint, ty)
+      | _ -> None)
+    (fun (entrypoint, ty) -> Derive_non_packable_type {entrypoint; ty})
 
 (* -- Micheline helpers ---------------------------------------------------- *)
 
 let no_loc = 0
+
+let render_node (node : micheline_node) : string =
+  let canon = Micheline.strip_locations node in
+  let printable = Micheline_printer.printable Fun.id canon in
+  Format.asprintf "%a" Micheline_printer.print_expr_unwrapped printable
 
 let get_field_annot annots =
   List.find_map
@@ -352,8 +372,404 @@ let get_entrypoints ~endpoint ~target =
     | None -> tzfail Derive_no_parameter_section
     | Some param_ty -> return (unfold_or_tree param_ty)
 
+(* -- Michelson code generation -------------------------------------------- *)
+
+(* Build the adapter's parameter and storage layout.
+
+   For each target entrypoint `%foo`, the adapter exposes:
+   - `%foo : bytes`, which UNPACKs the EVM caller's params and
+     forwards the call to the target contract;
+   - one `%foo_<cb> : T` entrypoint per `contract T` callback
+     carried by the target entrypoint.  The target dispatches its
+     result to this entrypoint, which PACKs it and deposits the
+     bytes via the TezosX gateway's `%collect_result` so that the
+     EVM caller observes them as the return value of its
+     precompile call.
+
+   The adapter is stateless beyond the target address: the
+   storage is simply the target's KT1 (annotated `%target`). *)
+
+let prim ?(annots = []) name args = Micheline.Prim (no_loc, name, args, annots)
+
+let seq instrs = Micheline.Seq (no_loc, instrs)
+
+let int_node n = Micheline.Int (no_loc, Z.of_int n)
+
+let string_node s = Micheline.String (no_loc, s)
+
+(* Replace `contract X` with `address` so the type is packable. *)
+let rec make_packable_type ty =
+  match ty with
+  | Micheline.Prim (_, "contract", _, annots) -> prim ~annots "address" []
+  | Micheline.Prim (loc, name, args, annots) ->
+      Micheline.Prim (loc, name, List.map make_packable_type args, annots)
+  | other -> other
+
+let storage_type = prim "address" []
+
+let adapter_entrypoint_type ep = prim ~annots:["%" ^ ep.name] "bytes" []
+
+let callback_entrypoint_type cb =
+  (* Michelson types are always Prim — invariant enforced by the parser
+     and the RPC codec.  Surface a clear error rather than [assert false]
+     if it is ever violated. *)
+  match cb.cb_type with
+  | Micheline.Prim (loc, name, args, _annots) ->
+      Micheline.Prim (loc, name, args, ["%" ^ cb.cb_name])
+  | other ->
+      Format.kasprintf
+        invalid_arg
+        "callback type must be a Prim, got %s"
+        (render_node other)
+
+let build_parameter_type eps =
+  let rec build_or = function
+    | [] -> assert false
+    | [single] -> single
+    | first :: rest -> prim "or" [first; build_or rest]
+  in
+  let all_types =
+    List.concat_map
+      (fun ep ->
+        adapter_entrypoint_type ep
+        :: List.map callback_entrypoint_type ep.callbacks)
+      eps
+  in
+  build_or all_types
+
+(* Generate the Michelson body of one forwarding entrypoint.
+
+   On entry the stack is
+       bytes : storage
+   where `storage` is the target's address.  The body UNPACKs the
+   params, reconstructs any `contract T` handles that were
+   flattened to `address` at PACK time, and TRANSFER_TOKENS to the
+   target on the caller's behalf:
+
+       UNPACK packable_ty ; IF_NONE { ... FAILWITH } {} ;
+       <reconstruct contract handles> ;
+       DIP { DUP } ;                      (* expose target address *)
+       SWAP ;
+       CONTRACT %name ty_of_target ;
+       IF_NONE { ... FAILWITH } {} ;
+       PUSH mutez 0 ; DIG 2 ; TRANSFER_TOKENS ;
+       NIL operation ; SWAP ; CONS ; PAIR
+
+   The adapter has no pending state to manage: the EVM caller
+   observes the call's result synchronously via the gateway's
+   `%collect_result` mechanism (see [generate_callback_code]).
+
+   [gen_reconstruct] rebuilds `contract T` handles inside
+   composite types (pair / or / list / map / option) from the
+   `address` placeholders used to make the parameter packable. *)
+
+(* [fail_with msg] emits [PUSH string msg ; FAILWITH].
+   Stack: S -> halts. *)
+let fail_with msg =
+  [prim "PUSH" [prim "string" []; string_node msg]; prim "FAILWITH" []]
+
+(* Strip all annotations from a type tree. *)
+let rec strip_annots ty =
+  match ty with
+  | Micheline.Prim (loc, name, args, _annots) ->
+      Micheline.Prim (loc, name, List.map strip_annots args, [])
+  | other -> other
+
+let rec has_contract_type = function
+  | Micheline.Prim (_, "contract", _, _) -> true
+  | Micheline.Prim (_, _, args, _) -> List.exists has_contract_type args
+  | Micheline.Seq (_, items) -> List.exists has_contract_type items
+  | _ -> false
+
+(* [gen_reconstruct ty] produces instructions that, given a value of the
+   packable type [make_packable_type ty] on top of the stack, leave a
+   value of the original [ty] on top of the stack (same depth — one
+   item in / one item out).  No-op when [ty] contains no [contract]. *)
+let rec gen_reconstruct ty =
+  match ty with
+  | Micheline.Prim (_, "contract", [inner_ty], _annots) ->
+      (* Stack: address : S -> contract inner_ty : S *)
+      [
+        prim "CONTRACT" [inner_ty];
+        prim "IF_NONE" [seq (fail_with "Invalid contract address"); seq []];
+      ]
+  | Micheline.Prim (_, "pair", first :: (_ :: _ :: _ as rest), _annots) ->
+      (* N-ary right-combed pair (>= 3 args): treat as pair first (pair rest...) *)
+      gen_reconstruct_pair first (prim "pair" rest)
+  | Micheline.Prim (_, "pair", [left; right], _annots) ->
+      gen_reconstruct_pair left right
+  | Micheline.Prim (_, "or", [left; right], _)
+    when has_contract_type left || has_contract_type right ->
+      (* Stack: or packable_left packable_right : S -> or left right : S *)
+      [
+        prim
+          "IF_LEFT"
+          [
+            seq (gen_reconstruct left @ [prim "LEFT" [strip_annots right]]);
+            seq (gen_reconstruct right @ [prim "RIGHT" [strip_annots left]]);
+          ];
+      ]
+  | Micheline.Prim (_, "list", [elem_ty], _) when has_contract_type elem_ty ->
+      (* Stack: list packable_elem : S -> list elem : S *)
+      [prim "MAP" [seq (gen_reconstruct elem_ty)]]
+  | Micheline.Prim (_, "map", [_key_ty; value_ty], _)
+    when has_contract_type value_ty ->
+      (* Stack: map K packable_V : S -> map K V : S
+         MAP body sees (k, v) as a pair: CDR drops the key (re-paired
+         automatically by MAP) and reconstruct rewrites the value. *)
+      [prim "MAP" [seq ([prim "CDR" []] @ gen_reconstruct value_ty)]]
+  | Micheline.Prim (_, "option", [inner_ty], _) when has_contract_type inner_ty
+    ->
+      (* Stack: option packable_inner : S -> option inner : S *)
+      [
+        prim
+          "IF_NONE"
+          [
+            seq [prim "NONE" [inner_ty]];
+            seq (gen_reconstruct inner_ty @ [prim "SOME" []]);
+          ];
+      ]
+  | _ -> []
+
+(* [gen_reconstruct_pair left right] reconstructs a pair value.
+   Stack: pair packable_left packable_right : S -> pair left right : S
+   No-op when neither side contains a [contract]. *)
+and gen_reconstruct_pair left right =
+  let l = has_contract_type left in
+  let r = has_contract_type right in
+  if (not l) && not r then []
+  else if l && not r then
+    (* Stack: pair packable_l r : S
+                -> packable_l : r : S      (UNPAIR)
+                -> l : r : S               (gen_reconstruct left)
+                -> pair l r : S            (PAIR) *)
+    [prim "UNPAIR" []] @ gen_reconstruct left @ [prim "PAIR" []]
+  else if (not l) && r then
+    (* Stack: pair l packable_r : S
+                -> l : packable_r : S      (UNPAIR)
+                -> packable_r : l : S      (SWAP)
+                -> r : l : S               (gen_reconstruct right)
+                -> l : r : S               (SWAP)
+                -> pair l r : S            (PAIR) *)
+    [prim "UNPAIR" []; prim "SWAP" []]
+    @ gen_reconstruct right
+    @ [prim "SWAP" []; prim "PAIR" []]
+  else
+    (* Stack: pair packable_l packable_r : S
+                -> packable_l : packable_r : S  (UNPAIR)
+                -> l : packable_r : S            (gen_reconstruct left)
+                -> packable_r : l : S            (SWAP)
+                -> r : l : S                     (gen_reconstruct right)
+                -> l : r : S                     (SWAP)
+                -> pair l r : S                  (PAIR) *)
+    [prim "UNPAIR" []]
+    @ gen_reconstruct left
+    @ [prim "SWAP" []]
+    @ gen_reconstruct right
+    @ [prim "SWAP" []; prim "PAIR" []]
+
+let generate_forwarding_code ep =
+  let packable_ty = strip_annots (make_packable_type ep.ty) in
+  let reconstruct = gen_reconstruct ep.ty in
+  seq
+    ([
+       (* Stack: bytes : storage *)
+       prim "UNPACK" [packable_ty];
+       (* Stack: option packable_ty : storage *)
+       prim
+         "IF_NONE"
+         [seq (fail_with ("Failed to unpack params for " ^ ep.name)); seq []];
+       (* Stack: packable_ty : storage *)
+     ]
+    @ reconstruct
+    @ [
+        (* Stack: ep.ty : storage *)
+        prim "DIP" [seq [prim "DUP" []]];
+        (* Stack: ep.ty : storage : storage *)
+        prim "SWAP" [];
+        (* Stack: storage : ep.ty : storage *)
+        prim ~annots:["%" ^ ep.name] "CONTRACT" [strip_annots ep.ty];
+        (* Stack: option (contract ep.ty) : ep.ty : storage *)
+        prim "IF_NONE" [seq (fail_with "Target entrypoint not found"); seq []];
+        (* Stack: contract ep.ty : ep.ty : storage *)
+        (* Pass through the tez the gateway credited to the adapter
+           (matches what gateway %call_evm/%call do for Michelson →
+           EVM transfers).  Without this, any tez sent along with the
+           EVM call would be stranded on the adapter. *)
+        prim "AMOUNT" [];
+        (* Stack: mutez : contract ep.ty : ep.ty : storage *)
+        prim "DIG" [int_node 2];
+        (* Stack: ep.ty : mutez : contract ep.ty : storage *)
+        prim "TRANSFER_TOKENS" [];
+        (* Stack: operation : storage *)
+        prim "NIL" [prim "operation" []];
+        (* Stack: list operation : operation : storage *)
+        prim "SWAP" [];
+        (* Stack: operation : list operation : storage *)
+        prim "CONS" [];
+        (* Stack: list operation : storage *)
+        prim "PAIR" [];
+        (* Stack: pair (list operation) storage *)
+      ])
+
+let gateway_address = "KT18oDJJKXMKhfE1bSuAPGp92pYcwVDiqsPw"
+
+(* Generate the Michelson body of one callback entrypoint.
+
+   A callback entrypoint is invoked by the target contract to
+   deliver its result back to the EVM caller that initiated the
+   cross-runtime call.  On entry the stack is
+       callback_result : storage
+   where `storage` is the target's address and `callback_result`
+   has the shape expected by the target's original `contract T`
+   parameter.
+
+   The generated body:
+
+   1. Verifies SENDER equals the stored target address.  Any other
+      caller (including an unrelated Michelson contract trying to
+      forge a callback) is rejected with `FAILWITH`.
+
+   2. PACKs `callback_result` into its canonical Michelson bytes.
+
+   3. TRANSFER_TOKENS the bytes to the TezosX gateway's
+      `%collect_result : bytes` entrypoint.  The kernel stores
+      those bytes in the current CRAC frame's result slot and
+      surfaces them as the HTTP response body observed by the EVM
+      caller — no adapter-side ABI encoding or `%call_evm` round
+      trip is required.
+
+   The EVM caller decodes the bytes using `Michelson.sol`
+   helpers. *)
+
+let generate_callback_code _cb =
+  seq
+    [
+      (* Stack: callback_result : storage *)
+      (* Reject any tez attached by the target — callbacks are
+         signal-only (gateway's %collect_result does not forward
+         value).  Without this guard a misbehaving target could
+         strand tez on the adapter. *)
+      prim "AMOUNT" [];
+      (* Stack: mutez : callback_result : storage *)
+      prim "PUSH" [prim "mutez" []; int_node 0];
+      (* Stack: 0mutez : mutez : callback_result : storage *)
+      prim "COMPARE" [];
+      (* Stack: int : callback_result : storage *)
+      prim "NEQ" [];
+      (* Stack: bool : callback_result : storage *)
+      prim "IF" [seq (fail_with "Callback must not carry tez"); seq []];
+      (* Stack: callback_result : storage *)
+      prim "SWAP" [];
+      (* Stack: storage : callback_result *)
+      prim "DUP" [];
+      (* Stack: storage : storage : callback_result *)
+      prim "SENDER" [];
+      (* Stack: address : storage : storage : callback_result *)
+      prim "COMPARE" [];
+      (* Stack: int : storage : callback_result *)
+      prim "NEQ" [];
+      (* Stack: bool : storage : callback_result *)
+      prim "IF" [seq (fail_with "Unauthorized callback sender"); seq []];
+      (* Stack: storage : callback_result *)
+      prim "SWAP" [];
+      (* Stack: callback_result : storage *)
+      prim "PACK" [];
+      (* Stack: packed_bytes : storage *)
+      prim "PUSH" [prim "address" []; string_node gateway_address];
+      (* Stack: address : packed_bytes : storage *)
+      prim ~annots:["%collect_result"] "CONTRACT" [prim "bytes" []];
+      (* Stack: option (contract bytes) : packed_bytes : storage *)
+      prim "IF_NONE" [seq (fail_with "Gateway not found"); seq []];
+      (* Stack: gateway_contract : packed_bytes : storage *)
+      prim "PUSH" [prim "mutez" []; int_node 0];
+      (* Stack: 0mutez : gateway_contract : packed_bytes : storage *)
+      prim "DIG" [int_node 2];
+      (* Stack: packed_bytes : 0mutez : gateway_contract : storage *)
+      prim "TRANSFER_TOKENS" [];
+      (* Stack: operation : storage *)
+      prim "NIL" [prim "operation" []];
+      (* Stack: list operation : operation : storage *)
+      prim "SWAP" [];
+      (* Stack: operation : list operation : storage *)
+      prim "CONS" [];
+      (* Stack: list operation : storage *)
+      prim "PAIR" [];
+      (* Stack: pair (list operation) storage *)
+    ]
+
+(* Stack on entry: pair param storage
+   After UNPAIR: param : storage
+   IF_LEFT chain selects the matching block (each leaves
+   pair (list operation) storage on the stack). *)
+let build_code_section eps =
+  let all_blocks =
+    List.concat_map
+      (fun ep ->
+        generate_forwarding_code ep
+        :: List.map generate_callback_code ep.callbacks)
+      eps
+  in
+  let rec build_dispatch = function
+    | [] -> assert false
+    | [block] -> block
+    | block :: rest -> prim "IF_LEFT" [block; seq [build_dispatch rest]]
+  in
+  seq [prim "UNPAIR" []; build_dispatch all_blocks]
+
+let generate_contract eps =
+  let parameter = prim "parameter" [build_parameter_type eps] in
+  let storage = prim "storage" [storage_type] in
+  let code = prim "code" [build_code_section eps] in
+  Format.asprintf
+    "%s ;\n%s ;\n%s\n"
+    (render_node parameter)
+    (render_node storage)
+    (render_node code)
+
+(* Michelson primitives that cannot be packed/unpacked.  Any
+   occurrence in an entrypoint parameter type prevents adapter
+   generation. *)
+let non_packable_prims =
+  ["ticket"; "big_map"; "operation"; "sapling_state"; "sapling_transaction"]
+
+(* [lambda] bodies are opaque to [gen_reconstruct] — we have no way to
+   rewrite an unpacked [address] back into a [contract T] inside a
+   captured lambda.  Rather than emit an adapter that fails to
+   typecheck at origination, treat any [lambda] containing a
+   [contract] as non-packable. *)
+let rec contains_contract = function
+  | Micheline.Prim (_, "contract", _, _) -> true
+  | Micheline.Prim (_, _, args, _) -> List.exists contains_contract args
+  | Micheline.Seq (_, items) -> List.exists contains_contract items
+  | _ -> false
+
+let rec find_non_packable = function
+  | Micheline.Prim (_, name, _, _)
+    when List.mem ~equal:String.equal name non_packable_prims ->
+      Some name
+  | Micheline.Prim (_, "lambda", args, _)
+    when List.exists contains_contract args ->
+      Some "lambda"
+  (* Stop at [contract T] boundaries: only the address slot is packed,
+     so the inner type is irrelevant for PACK/UNPACK round-tripping. *)
+  | Micheline.Prim (_, "contract", _, _) -> None
+  | Micheline.Prim (_, _, args, _) -> List.find_map find_non_packable args
+  | Micheline.Seq (_, items) -> List.find_map find_non_packable items
+  | _ -> None
+
+let validate_entrypoint ep =
+  let open Lwt_result_syntax in
+  match find_non_packable ep.ty with
+  | Some prim_name ->
+      tzfail (Derive_non_packable_type {entrypoint = ep.name; ty = prim_name})
+  | None -> return_unit
+
 let generate ~endpoint ~target () =
   let open Lwt_result_syntax in
   let* entrypoints = get_entrypoints ~endpoint ~target in
   let*? eps = entrypoints_of_list entrypoints in
-  if eps = [] then tzfail Derive_no_entrypoints else return eps
+  if eps = [] then tzfail Derive_no_entrypoints
+  else
+    let* () = List.iter_es validate_entrypoint eps in
+    return (generate_contract eps)
