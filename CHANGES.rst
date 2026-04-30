@@ -84,7 +84,7 @@ DAL node
   bound to a non-loopback address, a warning is emitted and a restrictive ACL is
   applied (only safe/read-only endpoints are accessible). The ACL can be
   overridden per-bind-address via the new ``acl`` field in ``config.json``,
-  using the same policy syntax as the L1 node's ``rpc.acl``.
+  using the same policy syntax as the L1 node's ``rpc.acl``. (MR :gl:`!21743`)
 
 - Decoupled the storage lifetimes of slot payloads and shards. Shards are now
   always retained for a single, profile-independent period (about 150 levels);
@@ -94,9 +94,16 @@ DAL node
   remains accepted as a synonym for ``archive``, and the configuration file is
   migrated to version 3. (MR :gl:`!21939`)
 
-- Added ``--rpc-allow-rollup-dal`` and the ``rpc-allow-rollup-dal`` DAL node
-  configuration field to expose the extra DAL RPCs needed by smart rollup nodes
-  when the DAL node RPC server is bound publicly.
+- Added ``--rpc-allow-rollup-dal`` CLI option and the ``rpc-allow-rollup-dal``
+  configuration field. When the DAL node RPC server is bound to a public
+  (non-loopback) address, this option extends the restrictive ACL to also allow
+  the endpoints required by smart rollup nodes: ``POST /slots``,
+  ``GET /levels/*/slots/*/pages``,
+  ``GET /levels/*/slots/*/pages/*/proof``, and
+  ``GET /plugin/*/commitments_history/hash/*``. Use this when the rollup node
+  runs on a different host than the DAL node. The option is available on both
+  ``octez-dal-node run`` and the baker's embedded ``dal run`` subcommand.
+  (MR :gl:`!21766`)
 
 - Added a ``--ignore-l1-history-check`` flag to the ``run`` command, which
   downgrades the startup check that the L1 node retains enough block history

@@ -202,6 +202,8 @@ The DAL node tracks the L1 chain, in particular it monitors the heads of the L1 
 - *not selected*: The commitment was included in an L1 block but was not selected for that slot index. This can happen if there is another commitment in the same block for the same slot index that was placed before the commitment in question (in operation order) by the baker.
 - *unseen or not finalized*: The commitment was not seen in a final L1 block. For instance, this could happen if the RPC ``PATCH /commitments/<commitment>`` was called but the corresponding commitment was never included into a block; or the commitment was included in a non-final block. This means that the publish operation was not sent (yet) to L1, or sent but not included (yet) in a block, or included in a not (yet) final block.
 
+.. _dal_node_rpc_server:
+
 RPC server
 ^^^^^^^^^^
 
@@ -226,6 +228,10 @@ The default ACL can be overridden through the ``acl`` field in the configuration
   }
 
 A ``blacklist: []`` allows every endpoint (equivalent to the previous ``allow_all`` behavior). To tighten the default further, supply an explicit ``whitelist`` listing only the methods and paths to permit. When no ``acl`` entry matches the bind address, the default ``dal_secure`` policy described above applies.
+
+If the DAL node is accessed by a **smart rollup node** running on a different host, pass ``--rpc-allow-rollup-dal`` (or set ``rpc-allow-rollup-dal: true`` in the configuration file) in addition to ``--rpc-addr 0.0.0.0:10732``.
+This option extends the public ACL to include the endpoints required by rollup nodes: slot-page fetching (``GET /levels/*/slots/*/pages``), page proofs (``GET /levels/*/slots/*/pages/*/proof``), commitment-history queries (``GET /plugin/*/commitments_history/hash/*``), and slot posting (``POST /slots``).
+All other mutating endpoints remain blocked.
 
 Look at  :ref:`openapi description<dal-node-openapi>` for the list of available RPC.
 
