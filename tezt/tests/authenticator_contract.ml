@@ -1812,6 +1812,194 @@ let test_hook_signature_algo_canary_bls =
   in
   Client.bake_for_and_wait client
 
+(** AT2.1 / AT2.M1 (acceptance leg): per-algo canary for Mldsa44 (tz5)
+    sub-keys. Mirrors the Secp256k1 / BLS canaries above. The
+    authenticator's view runs CHECK_SIGNATURE under [Mldsa44_cap]
+    (= 12_000 atomic-step gas), sized for one Mldsa44 verification on
+    a typical manager op; this canary pins that the per-algo cap leg
+    accepts a real tz5 signature end to end through the wallet
+    [--key-name] flow. *)
+let test_hook_signature_algo_canary_mldsa44 =
+  Protocol.register_test
+    ~__FILE__
+    ~title:"authenticator_contract: hook accepts a Mldsa44 signature"
+    ~tags:
+      (tags
+         [
+           "hook"; "signature"; "algo_canary"; "mldsa44"; "tz5"; "node"; "client";
+         ])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let tz5 =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Mldsa44
+      ~alias:"tz5_alt"
+  in
+  let* () = Client.import_secret_key client tz5.secret_key ~alias:tz5.alias in
+  Log.info "Add Mldsa44 key %S to bootstrap1's authenticator" tz5.alias ;
+  let* () = add_key ~name:tz5.alias ~pkh:tz5.public_key_hash ~src client in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Transfer signed with the Mldsa44 key" ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:tz5.alias
+      client
+  in
+  Client.bake_for_and_wait client
+
+(** AT2.2: a tz5 sub-key can authorise the removal of the tz1 default
+    entry — the wallet's "promote tz5, retire tz1" flow. After
+    [add_key tz5sub] (signed with the tz1 default) and
+    [remove_key "default"] (signed with tz5sub via [--key-name]), the
+    ring carries only the tz5 entry. Subsequent transfers signed with
+    the tz5 sub-key continue to apply, and a default-routed transfer
+    (no [--key-name], i.e. [Signature_alone] dispatched to "default")
+    is rejected because "default" no longer exists in the
+    authenticator's keys list. *)
+let test_retire_default_signed_by_tz5 =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_contract: tz5 sub-key removes the tz1 default; tz5 \
+       continues to sign, default is rejected"
+    ~tags:
+      (tags
+         ["mldsa44"; "tz5"; "retire_default"; "end_to_end"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let src_pkh = Constant.bootstrap1.public_key_hash in
+  let tz5 =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Mldsa44
+      ~alias:"tz5sub"
+  in
+  let* () = Client.import_secret_key client tz5.secret_key ~alias:tz5.alias in
+  Log.info
+    "Add Mldsa44 key %S as a sub-key on bootstrap1's authenticator"
+    tz5.alias ;
+  let* () = add_key ~name:tz5.alias ~pkh:tz5.public_key_hash ~src client in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "remove_key \"default\" signed with the tz5 sub-key" ;
+  (* Tz5 signatures are large enough that the client's default fee
+     estimation falls below the baker's minimal-fee floor; pass an
+     explicit fee with a margin over the floor to clear the
+     [octez-client]-side check before injection. *)
+  let* () =
+    remove_key
+      ~fee:(Tez.parse_floating "0.01")
+      ~name:"default"
+      ~key_name:tz5.alias
+      ~src
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  let* kt1_opt = get_validator_kt1 ~pkh:src_pkh client in
+  let kt1 = Option.get kt1_opt in
+  let* keys_after_remove = get_validator_keys ~kt1 client in
+  Check.(
+    (List.length keys_after_remove = 1)
+      int
+      ~__LOC__
+      ~error_msg:"Expected exactly 1 key after removing default, got %L") ;
+  Check.is_false
+    (List.exists (fun (n, _) -> n = "default") keys_after_remove)
+    ~__LOC__
+    ~error_msg:"Expected 'default' to be gone after remove_key" ;
+  Log.info
+    "Transfer signed with the tz5 key under its on-chain name continues to work" ;
+  let* () =
+    Client.transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:tz5.alias
+      client
+  in
+  let* () = Client.bake_for_and_wait client in
+  Log.info
+    "A default-routed transfer (no --key-name, Signature_alone -> \"default\") \
+     must be rejected" ;
+  let process_default =
+    Client.spawn_transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      client
+  in
+  let* _ =
+    Process.check_error
+      ~msg:
+        (rex "authenticator: unknown_key_name|Authenticator_contract_rejected")
+      process_default
+  in
+  unit
+
+(** Tz5 counterpart of [test_remove_key_then_signature_rejected]: after
+    [remove_key] of a tz5 sub-key, a transfer signed under that name is
+    rejected by the view (the key is no longer in the authenticator's
+    list). *)
+let test_remove_tz5_subkey_then_signature_rejected =
+  Protocol.register_test
+    ~__FILE__
+    ~title:
+      "authenticator_contract: remove a tz5 sub-key, then transfer signed by \
+       the removed tz5 key is rejected"
+    ~tags:(tags ["mldsa44"; "tz5"; "remove_key"; "negative"; "node"; "client"])
+  @@ fun protocol ->
+  let* _node, client = setup protocol in
+  let src = Constant.bootstrap1.alias in
+  let src_pkh = Constant.bootstrap1.public_key_hash in
+  let tz5 =
+    Account.generate_new_key
+      ~algo:Tezos_crypto.Signature.Mldsa44
+      ~alias:"tz5aux"
+  in
+  let* () = Client.import_secret_key client tz5.secret_key ~alias:tz5.alias in
+  Log.info
+    "Add a Mldsa44 sub-key %S so remove_key is allowed (>1 keys)"
+    tz5.alias ;
+  let* () = add_key ~name:tz5.alias ~pkh:tz5.public_key_hash ~src client in
+  let* () = Client.bake_for_and_wait client in
+  Log.info "Remove the %S key via the client command" tz5.alias ;
+  let* () = remove_key ~name:tz5.alias ~src client in
+  let* () = Client.bake_for_and_wait client in
+  let* kt1_opt = get_validator_kt1 ~pkh:src_pkh client in
+  let kt1 = Option.get kt1_opt in
+  let* keys_after_remove = get_validator_keys ~kt1 client in
+  Check.is_false
+    (List.exists (fun (n, _) -> n = tz5.alias) keys_after_remove)
+    ~__LOC__
+    ~error_msg:"%R should be gone after remove_key" ;
+  Log.info "Transfer signed with the now-removed tz5 sub-key must be rejected" ;
+  let process =
+    Client.spawn_transfer
+      ~amount:Tez.one
+      ~giver:src
+      ~receiver:Constant.bootstrap2.alias
+      ~burn_cap
+      ~fee:transfer_fee
+      ~key_name:tz5.alias
+      client
+  in
+  let* _ =
+    Process.check_error
+      ~msg:
+        (rex "authenticator: unknown_key_name|Authenticator_contract_rejected")
+      process
+  in
+  unit
+
 (* ------------------------------------------------------------------------ *)
 (* Registration                                                              *)
 (* ------------------------------------------------------------------------ *)
@@ -1854,6 +2042,10 @@ let register ~protocols =
     test_hook_emits_rejected_on_wrong_signature protocols ;
     test_hook_signature_algo_canary protocols ;
     test_hook_signature_algo_canary_bls protocols ;
+    test_hook_signature_algo_canary_mldsa44 protocols ;
+    (* tz5 (Mldsa44) acceptance + retirement scenarios. *)
+    test_retire_default_signed_by_tz5 protocols ;
+    test_remove_tz5_subkey_then_signature_rejected protocols ;
     (* Regression goldens. *)
     test_protocol_error_ids_pin protocols ;
     test_migration_output_pin protocols ;

@@ -39,7 +39,8 @@
   test_voting
   test_zk_rollup
   test_transfer_ticket
-  test_authenticator_same_block))
+  test_authenticator_same_block
+  test_authenticator_mldsa44_source))
 
 (executable
  (name main)

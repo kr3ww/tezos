@@ -6720,6 +6720,8 @@ end = struct
             ("test_transfer_ticket", N.(number >= 016));
             ( "test_authenticator_same_block",
               String.equal (Name.short_hash name) "alpha" );
+            ( "test_authenticator_mldsa44_source",
+              String.equal (Name.short_hash name) "alpha" );
           ]
           |> conditional_list
         in
