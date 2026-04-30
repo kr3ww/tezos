@@ -1094,13 +1094,35 @@ module V3 = Make (struct
   let generate_key = generate_key ?algo:None
 
   module Adapter = struct
-    let identity x = Ok x
+    let public_key_hash :
+        Tezos_crypto.Signature.Public_key_hash.t -> Public_key_hash.t tzresult =
+      let open Result_syntax in
+      function
+      | Ed25519 k -> return (Ed25519 k : Public_key_hash.t)
+      | Secp256k1 k -> return (Secp256k1 k : Public_key_hash.t)
+      | P256 k -> return (P256 k : Public_key_hash.t)
+      | Bls k -> return (Bls k : Public_key_hash.t)
+      | Mldsa44 k -> return (Mldsa44 k : Public_key_hash.t)
 
-    let public_key_hash = identity
+    let public_key :
+        Tezos_crypto.Signature.Public_key.t -> Public_key.t tzresult =
+      let open Result_syntax in
+      function
+      | Ed25519 k -> return (Ed25519 k : Public_key.t)
+      | Secp256k1 k -> return (Secp256k1 k : Public_key.t)
+      | P256 k -> return (P256 k : Public_key.t)
+      | Bls k -> return (Bls k : Public_key.t)
+      | Mldsa44 k -> return (Mldsa44 k : Public_key.t)
 
-    let public_key = identity
-
-    let signature = identity
+    let signature : Tezos_crypto.Signature.t -> t tzresult =
+      let open Result_syntax in
+      function
+      | Ed25519 k -> return (Ed25519 k : t)
+      | Secp256k1 k -> return (Secp256k1 k : t)
+      | P256 k -> return (P256 k : t)
+      | Bls k -> return (Bls k : t)
+      | Unknown k -> return (Unknown k : t)
+      | Mldsa44 k -> return (Mldsa44 k : t)
   end
 end)
 
@@ -1120,6 +1142,7 @@ module V_latest = Make (struct
   end
 end)
 
+module V4 = V_latest
 include V_latest
 
 module Mnemonic = struct
