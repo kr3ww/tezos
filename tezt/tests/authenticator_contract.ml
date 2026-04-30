@@ -34,13 +34,28 @@ let setup protocol =
 
 let burn_cap = Tez.parse_floating "0.1"
 
-(* Test fee large enough to clear the default mempool filter for the
-   inflated [gas_limit] this PoC produces. The authenticator-contract
-   gas pre-charge of ~5_000 atomic-step gas adds ~5_000 to every
-   manager op's [gas_limit]; combined with the actual transfer cost
-   (~2_100) and the default 100 nanotez/gas filter, the fee floor sits
-   around 800 mutez. 1_000 mutez gives a ~200 mutez margin. *)
-let transfer_fee = Tez.parse_floating "0.001"
+(* Test fee large enough to clear the baker's prefilter for the
+   inflated [gas_limit] this PoC produces. The
+   [Plugin.Mempool.pre_filter_manager] floor is
+   [minimal_fees + gas_limit * minimal_nanotez_per_gas_unit + size *
+    minimal_nanotez_per_byte] (defaults: 100 mutez, 100 nanotez/gas,
+   1_000 nanotez/byte = 1 mutez/byte). The PoC's per-algo
+   authenticator-view cap pre-charges up to {!Multi_key_cap}
+   (= BLS / For_auth, 14_000 atomic-step gas) on the first op of each
+   batch at validate, so manager-op [gas_limit] sits around
+   ~14_100 + apply work for one-op batches. With Mldsa44 (tz5)
+   signatures (2_420 bytes on the wire) plus the transfer payload
+   the size component alone reaches ~2_500 mutez; combined with the
+   ~1_410 mutez gas component the floor sits around 4_000 mutez for
+   tz5-signed ops and around 1_700 mutez for Ed25519/Secp256k1.
+   5_000 mutez clears all algos with margin and matches the value
+   the client surfaces in its "fee that baker expect by default"
+   safety check (see [src/proto_alpha/lib_client/injection.ml]).
+   Below this floor the client's --force-low-fee lets the op into
+   the mempool, but the baker's prefilter then silently drops it
+   from block construction — the chain state is unchanged and any
+   downstream counter or storage assertion looks like a race. *)
+let transfer_fee = Tez.parse_floating "0.005"
 
 (** Read the on-chain counter of a contract as an [int]. *)
 let get_counter ~id client =
