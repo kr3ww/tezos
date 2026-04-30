@@ -1,0 +1,24 @@
+# Simple counter callback target used to exercise the CRAC adapter
+# deriver end-to-end.  The %incr entrypoint takes a (value, callback)
+# pair, sends (value + 1) back through the callback, and leaves
+# storage untouched.
+#
+# Storage: unit
+# Parameter: (pair %incr (nat %value) (contract %callback nat))
+parameter (pair %incr (nat %value) (contract %callback nat));
+storage unit;
+code {
+       CAR;
+       UNPAIR;
+       PUSH nat 1;
+       ADD;
+       PUSH mutez 0;
+       SWAP;
+       TRANSFER_TOKENS;
+       NIL operation;
+       SWAP;
+       CONS;
+       UNIT;
+       SWAP;
+       PAIR
+     };

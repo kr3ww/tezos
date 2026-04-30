@@ -8100,6 +8100,276 @@ let test_crac_collect_result_revert_discards_bytes =
   Log.debug ~prefix "Verify no bytes leaked into the result slot" ;
   EvmCollectResult.check_result ~expected_hex:"" evm_reader
 
+(** CRAC adapter deriver — full EVM→Michelson round-trip.
+ *
+ *  Exercises the deriver-generated adapter end-to-end:
+ *    - Michelson target [incr_callback.tz]:
+ *        parameter (pair %incr (nat %value) (contract %callback nat))
+ *      which calls back with [value + 1].
+ *    - Derived adapter [incr_callback_adapter.tz] (committed as a
+ *      fixture; regenerate via
+ *      [octez-evm-node experimental derive adapter from
+ *       michelson_test_scripts/mini_scenarios/incr_callback.tz]).
+ *    - Solidity caller [crac_incr_caller.sol] uses [Michelson.sol]
+ *      to PACK (pair nat address) on-chain, invokes the gateway
+ *      precompile's [callMichelson] handler, decodes the bytes
+ *      surfaced by [%collect_result], and unpacks them back to a
+ *      [uint256].
+ *
+ *  Verifies the adapter [%incr_callback] body's PACK →
+ *  [%collect_result] deposit path surfaces the incremented value
+ *  as the precompile's synchronous return, restoring normal EVM
+ *  control flow. *)
+let test_crac_derive_adapter_incr_round_trip =
+  let with_runtimes = Tezosx_runtime.[Tezos] in
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag with_runtimes
+    @ ["crac"; "derive_adapter"; "collect_result"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: derive adapter round-trips %incr target as input + 1"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes
+    ~enable_dal:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let {
+    Setup.sc_rollup_address;
+    sc_rollup_node;
+    client;
+    l1_contracts;
+    sequencer;
+    _;
+  } =
+    sequencer_setup
+  in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let prefix = "CRAC-derive" in
+  let counter_ref = ref 1 in
+  let next_counter () =
+    let v = !counter_ref in
+    incr counter_ref ;
+    v
+  in
+  let nonce_ref = ref 0 in
+  let next_nonce () =
+    let v = !nonce_ref in
+    incr nonce_ref ;
+    v
+  in
+  Log.debug ~prefix "Originate the Michelson target (incr_callback.tz)" ;
+  let* _target_hex, target_kt1 =
+    TezContract.originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next_counter ())
+      ~script_name:["mini_scenarios"; "incr_callback"]
+      ~init_storage_data:"Unit"
+      protocol
+  in
+  Log.debug ~prefix "Originate the derived adapter with target KT1" ;
+  let* adapter_hex, adapter_kt1 =
+    TezContract.originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next_counter ())
+      ~script_name:["mini_scenarios"; "incr_callback_adapter"]
+      ~init_storage_data:(sf {|"%s"|} target_kt1)
+      protocol
+  in
+  Log.debug ~prefix "Deploy the Solidity CracIncrCaller" ;
+  let* caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~contract:Solidity_contracts.crac_incr_caller
+      ()
+  in
+  Log.debug ~prefix "Initialize with adapter KT1 and raw 22-byte form" ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~value:Wei.zero
+      ~address:caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; "0x" ^ adapter_hex]
+      ()
+  in
+  let input = 42 in
+  Log.debug ~prefix "Call run(%d)" input ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~value:Wei.zero
+      ~address:caller
+      ~abi_signature:"run(uint256)"
+      ~arguments:[string_of_int input]
+      ()
+  in
+  Log.debug ~prefix "Read back result() and assert = input + 1" ;
+  let endpoint = Evm_node.endpoint sequencer in
+  let* result_raw = Cast.call "result()(uint256)" ~endpoint ~address:caller in
+  let got = int_of_string (String.trim result_raw) in
+  Check.((got = input + 1) int ~error_msg:"Expected result %R, got %L") ;
+  unit
+
+(** Variant of the round-trip test that also sends tez along with the
+    EVM call, verifying the adapter forwards [AMOUNT] through to the
+    target.  Asserts both the synchronous result and the target's
+    post-call mutez balance via tezlink RPC. *)
+let test_crac_derive_adapter_incr_tez_transfer =
+  let with_runtimes = Tezosx_runtime.[Tezos] in
+  let tags =
+    ["tezosx"]
+    @ List.map Tezosx_runtime.tag with_runtimes
+    @ ["crac"; "derive_adapter"; "collect_result"; "tez_transfer"]
+  in
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:"CRAC: derive adapter forwards tez to %incr target"
+    ~time_between_blocks:Nothing
+    ~tags
+    ~kernel:Latest
+    ~with_runtimes
+    ~enable_dal:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@ fun sequencer_setup protocol ->
+  let {
+    Setup.sc_rollup_address;
+    sc_rollup_node;
+    client;
+    l1_contracts;
+    sequencer;
+    _;
+  } =
+    sequencer_setup
+  in
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let prefix = "CRAC-derive-tez" in
+  let counter_ref = ref 1 in
+  let next_counter () =
+    let v = !counter_ref in
+    incr counter_ref ;
+    v
+  in
+  let nonce_ref = ref 0 in
+  let next_nonce () =
+    let v = !nonce_ref in
+    incr nonce_ref ;
+    v
+  in
+  Log.debug ~prefix "Originate the Michelson target (incr_callback.tz)" ;
+  let* _target_hex, target_kt1 =
+    TezContract.originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next_counter ())
+      ~script_name:["mini_scenarios"; "incr_callback"]
+      ~init_storage_data:"Unit"
+      protocol
+  in
+  Log.debug ~prefix "Originate the derived adapter with target KT1" ;
+  let* adapter_hex, adapter_kt1 =
+    TezContract.originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:(next_counter ())
+      ~script_name:["mini_scenarios"; "incr_callback_adapter"]
+      ~init_storage_data:(sf {|"%s"|} target_kt1)
+      protocol
+  in
+  Log.debug ~prefix "Deploy the Solidity CracIncrCaller" ;
+  let* caller =
+    EvmContract.deploy_solidity_contract
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~contract:Solidity_contracts.crac_incr_caller
+      ()
+  in
+  Log.debug ~prefix "Initialize with adapter KT1 and raw 22-byte form" ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~value:Wei.zero
+      ~address:caller
+      ~abi_signature:"initialize(string,bytes)"
+      ~arguments:[adapter_kt1; "0x" ^ adapter_hex]
+      ()
+  in
+  let input = 42 in
+  (* 0.0001 ETH = 10^14 wei = 100 mutez after the kernel's
+     wei -> mutez truncation. *)
+  let value_wei = Wei.of_eth_string "0.0001" in
+  let expected_mutez = Wei.truncate_to_mutez value_wei in
+  Log.debug ~prefix "Call run(%d) with %d mutez attached" input expected_mutez ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:(next_nonce ())
+      ~value:value_wei
+      ~address:caller
+      ~abi_signature:"run(uint256)"
+      ~arguments:[string_of_int input]
+      ()
+  in
+  Log.debug ~prefix "Assert result() = input + 1" ;
+  let endpoint = Evm_node.endpoint sequencer in
+  let* result_raw = Cast.call "result()(uint256)" ~endpoint ~address:caller in
+  let got = int_of_string (String.trim result_raw) in
+  Check.((got = input + 1) int ~error_msg:"Expected result %R, got %L") ;
+  Log.debug ~prefix "Assert target's tezlink balance = %d mutez" expected_mutez ;
+  let* balance_body =
+    Curl.get_raw
+      ~name:"target_balance"
+      (Evm_node.endpoint sequencer
+      ^ sf
+          "/tezlink/chains/main/blocks/head/context/contracts/%s/balance"
+          target_kt1)
+    |> Runnable.run
+  in
+  let balance_str =
+    JSON.parse ~origin:"tezlink_balance" balance_body |> JSON.as_string
+  in
+  let target_balance = int_of_string balance_str in
+  Check.(
+    (target_balance = expected_mutez)
+      int
+      ~error_msg:"Expected target balance %R mutez, got %L") ;
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -8191,4 +8461,6 @@ let () =
   test_crac_gas_error_path_reporting [Alpha] ;
   test_crac_gas_oog_path_reporting [Alpha] ;
   test_crac_collect_result_surfaces_in_response_body [Alpha] ;
-  test_crac_collect_result_revert_discards_bytes [Alpha]
+  test_crac_collect_result_revert_discards_bytes [Alpha] ;
+  test_crac_derive_adapter_incr_round_trip [Alpha] ;
+  test_crac_derive_adapter_incr_tez_transfer [Alpha]
