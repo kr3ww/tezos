@@ -10,7 +10,7 @@ open Alpha_context
 (* Hard cap on gas the view is allowed to consume during one
    manager-operation check. The cap depends on the algorithm of the
    key the view will run [CHECK_SIGNATURE] against, so cheaper algos
-   pay tighter pre-charges than expensive ones (mainly BLS).
+   pay tighter pre-charges than expensive ones (BLS is the outlier).
 
    The cap is sized for the worst observed workload — a max-message
    [sc_rollup_add_messages] op with the view processing the entire
@@ -19,6 +19,18 @@ open Alpha_context
    P256 cold-cache view on a max-size op consumed ~9_740 atomic-step
    gas; the per-algo caps below carry ~20% headroom on top of that
    measurement plus the per-algo [CHECK_SIGNATURE] cost differential.
+
+   Mldsa44 (post-quantum, tz5) shares the classical bucket because
+   its bench-derived [CHECK_SIGNATURE] cost curve matches Ed25519's
+   (65_800 + 1.125 * size milligas, see
+   [michelson_v1_gas_costs_generated.cost_N_ICheck_signature_mldsa44]):
+   ML-DSA verification is fast despite the larger key/signature
+   material, so Mldsa44 fits inside the same 12_000-gas envelope as
+   Ed25519/Secp256k1/P256. {!Bls_cap} stays separate because BLS's
+   pairing-based verification adds ~1_500 atomic gas per CHECK
+   over the classical baseline. The Signature_alone tz5 path is
+   pinned by [test_bench_view_gas_per_algo_mldsa44] in
+   [tezt/tests/authenticator_contract.ml].
 
    The [For_auth] (multi-key authenticator) case pays the
    [Multi_key_cap] (= BLS cap) because resolving the precise key's
@@ -36,10 +48,8 @@ type gas_cap_kind =
   | Multi_key_cap
 
 let gas_cap_milligas_of_kind = function
-  | Ed25519_cap | Secp256k1_cap | Mldsa44_cap -> 12_000_000
-  | P256_cap -> 12_000_000
-  | Bls_cap -> 14_000_000
-  | Multi_key_cap -> 14_000_000
+  | Ed25519_cap | Secp256k1_cap | P256_cap | Mldsa44_cap -> 12_000_000
+  | Bls_cap | Multi_key_cap -> 14_000_000
 
 let gas_cap_cost_of_kind kind =
   Gas.atomic_step_cost

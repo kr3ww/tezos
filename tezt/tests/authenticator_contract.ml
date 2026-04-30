@@ -1626,6 +1626,14 @@ let test_bench_view_gas_per_algo_secp256k1 =
 let test_bench_view_gas_per_algo_p256 =
   bench_view_gas_per_algo ~algo:Tezos_crypto.Signature.P256 ~tag:"p256"
 
+(* Mldsa44 (post-quantum, tz5) sits in the same 12_000-gas classical
+   bucket as Ed25519/Secp256k1/P256 because its bench-derived
+   [CHECK_SIGNATURE] cost curve matches Ed25519's. This canary pins
+   the Signature_alone tz5 path against future [Mldsa44_cap] or
+   cost-model regressions. *)
+let test_bench_view_gas_per_algo_mldsa44 =
+  bench_view_gas_per_algo ~algo:Tezos_crypto.Signature.Mldsa44 ~tag:"mldsa44"
+
 (* ======================================================================= *)
 (* §11 adversarial canaries — pin the hook surfaces engineered rejections *)
 (* ======================================================================= *)
@@ -2053,4 +2061,5 @@ let register ~protocols =
     test_bench_view_gas protocols ;
     (* Per-algo cap canaries (Signature_alone path, one cap each). *)
     test_bench_view_gas_per_algo_secp256k1 protocols ;
-    test_bench_view_gas_per_algo_p256 protocols)
+    test_bench_view_gas_per_algo_p256 protocols ;
+    test_bench_view_gas_per_algo_mldsa44 protocols)
