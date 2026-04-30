@@ -231,8 +231,8 @@ per implicit account.
 
 **BLS scope decision (settled):**
 
-- BLS is an in-scope algorithm for authenticator sub-keys.
-- A BLS sub-key added via `add_key` is consumed only by the canonical
+- BLS is an in-scope algorithm for non-default authenticator entries.
+- A BLS entry added via `add_key` is consumed only by the canonical
   view's `CHECK_SIGNATURE`, which is algo-agnostic and does **not**
   require a proof of possession.
 - The PoP requirement (`Authenticator.check_bls_proof_for_manager_pk`,
@@ -250,8 +250,8 @@ per implicit account.
   `test_add_key_then_transfer_with_new_key` and the §4.2 view tests.
   **landed**
 - `test_hook_signature_algo_canary_bls` — Ed25519 source, BLS
-  authenticator sub-key, transfer signed by the BLS sub-key accepted
-  by the hook end-to-end. Pins the no-proof path. **landed**
+  non-default authenticator entry, transfer signed by the BLS key
+  accepted by the hook end-to-end. Pins the no-proof path. **landed**
 - §4.1 `prop_encoding_roundtrip` exercises BLS in its signature pool;
   the For_auth wire format is BLS-clean. **landed**
 - BLS aggregate signatures: rejected by construction (wire format
@@ -369,7 +369,7 @@ authenticator KT1:
   protocol from already-parsed material; users cannot supply a
   malformed Michelson value. **n/a**
 
-### 11.1 Confirmed: sub-key takeover via per-op shape dispatch
+### 11.1 Confirmed: non-default-key takeover via per-op shape dispatch
 
 `test_subkey_takeover_via_set_keys_then_legacy_signing` (in
 `src/proto_alpha/lib_protocol/test/integration/operations/test_authenticator_subkey_takeover.ml`)
@@ -384,31 +384,42 @@ Mechanics:
   `For_auth(n, _)` to a lookup on `n`. Per-op dispatch.
 - Admin entrypoints (`%set_keys` / `%add_key` / `%remove_key`) gate
   on `SENDER = owner`, where `SENDER` inside an entrypoint call is
-  the source of the manager op. So a sub-key holder who can sign a
-  manager op from the source also passes the `SENDER` check inside
-  admin entrypoints.
+  the source of the manager op. So whoever can sign a manager op
+  from the source also passes the `SENDER` check inside admin
+  entrypoints — the contract makes no distinction between the
+  "default" entry and any other named entry.
 
-Confirmed scenario: Bob holds a sub-key registered as `"evil"` in
-Alice's authenticator. Bob signs a manager op from Alice's source
-under `For_auth ("evil", _)` whose content calls `%set_keys` with
+Threat model. Bob generates his own keypair locally and keeps
+`bob_sk` private. Bob sends only `bob_pk` to Alice for some
+legitimate purpose (co-signing, delegated action). Alice calls
+`%add_key` on her authenticator KT1 to register `("evil", bob_pk)` —
+Alice never sees `bob_sk`. From this point on, Bob can sign manager
+operations from Alice's source via `For_auth ("evil", _)` using
+`bob_sk`; that's the arrangement Alice intended.
+
+Attack. Bob signs a manager op from Alice's source under
+`For_auth ("evil", _)` whose content calls `%set_keys` with
 `[("default", bob_pk)]`. The hook validates Bob's signature against
 the pre-batch storage where `"evil" -> bob_pk` is registered; the
-call applies; Alice's authenticator becomes `[("default", bob_pk)]`.
-From the next block on, Bob can sign manager ops from Alice's source
-via `Signature_alone` because that envelope dispatches to `"default"`,
-which is now Bob's pk.
+call applies; Alice's authenticator becomes `[("default", bob_pk)]`
+— Alice's original pk is gone, and the `"evil"` entry is gone with
+it (set_keys replaces the whole list). From the next block on, Bob
+signs manager ops from Alice's source via `Signature_alone` using
+`bob_sk`; the hook dispatches the legacy envelope to `"default"`,
+which is Bob's pk now; `CHECK_SIGNATURE` passes.
 
-Implication: under the current PoC, **sub-key access is fully
-owner-equivalent for admin operations**. There is no spend/admin
-permission tier on sub-keys. Granting a sub-key to a less-trusted
-party hands them the ability to permanently take over the account,
-even after the original owner "removes" the temporary key — by the
-time removal is attempted, the attacker has already replaced the
-whole key list. Whether this is the intended security model is a
-spec question; this test pins the observed behaviour so any future
-defensive change (reserved-`"default"` slot, sub-key permission
-tiers, admin-only key flags, …) flips its outcome and surfaces the
-break.
+Implication: under the current PoC, **every non-default named key
+is fully owner-equivalent for admin operations**. There is no
+spend/admin permission tier on entries. Granting a non-default key
+to a less-trusted party hands them the ability to permanently take
+over the account, even after the original owner "removes" the
+temporary key — by the time removal is attempted, the whole key
+list has already been replaced. Whether this is the intended
+security model is a spec question; this test pins the observed
+behaviour so any future defensive change (reserved-`"default"`
+slot, admin / spend permission tiers, coupling `Signature_alone` to
+`Storage.Contract.Manager` rather than the mutable `"default"`
+entry) flips its outcome and surfaces the break.
 
 ---
 
@@ -467,15 +478,17 @@ fixtures README.
 | Same-block / intra-batch ordering (§3.5) | landed | `test_intra_batch_remove_key_does_not_invalidate` (protocol integration test); validate.ml:3078 forbids the two-separate-ops variant by design |
 | Encoding round-trip (§12 `prop_encoding_roundtrip`) | landed | `test_authenticator_encoding.ml` in `proto_alpha/lib_protocol/test/pbt/` |
 | Migration idempotence + invariants (§5) | gap | walker landed, properties not yet |
-| BLS scope (§6) | settled | sub-keys supported via `CHECK_SIGNATURE` (no PoP); aggregates rejected by wire format; canary `test_hook_signature_algo_canary_bls` |
+| BLS scope (§6) | settled | non-default BLS entries supported via `CHECK_SIGNATURE` (no PoP); aggregates rejected by wire format; canary `test_hook_signature_algo_canary_bls` |
 | Consensus-key edge case (§7) | settled — non-issue | PoC kept `Storage.Contract.Manager`; `register_as_delegate` unchanged |
-| Sub-key takeover (§11.1) | confirmed | sub-keys are fully owner-equivalent for admin entrypoints; `test_subkey_takeover_via_set_keys_then_legacy_signing` |
+| Non-default-key takeover (§11.1) | confirmed | every non-default named key is fully owner-equivalent for admin entrypoints; `test_subkey_takeover_via_set_keys_then_legacy_signing` |
 
 Test count today: 32 in `authenticator_contract.ml` (Tezt) + 1 pbt
 binary (`test_authenticator_encoding`, two QCheck properties) + 2
 protocol integration tests
 (`test_authenticator_same_block`, intra-batch ordering pin;
-`test_authenticator_subkey_takeover`, sub-key takeover confirmation).
+`test_authenticator_subkey_takeover`, non-default-key takeover
+confirmation; the file name kept as `subkey_takeover` since the test
+already shipped under that name).
 
 ---
 

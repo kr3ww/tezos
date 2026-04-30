@@ -7,7 +7,7 @@
 
 (** Testing
     -------
-    Component:    Authenticator-contract PoC — sub-key takeover scenario
+    Component:    Authenticator-contract PoC — non-default-key takeover
     Invocation:   dune exec src/proto_alpha/lib_protocol/test/integration/operations/main.exe \
                   -- --file test_authenticator_subkey_takeover.ml
     Subject:      Confirm or infirm the hypothesis: "the PoC dispatches
@@ -23,38 +23,51 @@
                   [SENDER = owner], where the owner is the source [tz1]
                   of the original account and [SENDER] is the immediate
                   caller of the entrypoint, i.e. the source of the
-                  manager op. So a sub-key holder who can sign a
-                  manager op from the source can also pass the SENDER
-                  check inside admin entrypoints — sub-keys are
-                  effectively owner-equivalent for admin operations.
+                  manager op. So whoever can sign a manager op from
+                  the source can also pass the SENDER check inside
+                  admin entrypoints — every named key in the
+                  authenticator's storage is owner-equivalent for
+                  admin operations, regardless of its name.
 
-                  This test exercises the worst plausible variant:
-                  Bob holds a sub-key registered under name ["evil"]
-                  in Alice's authenticator. Bob signs a manager op
-                  from Alice's source, [For_auth ("evil", _)], whose
-                  content calls [%set_keys] with [[("default",
-                  bob_pk)]]. The hook validates the For_auth
-                  signature against Alice's pre-batch storage (where
-                  "evil" -> bob_pk is registered), the call applies,
-                  and Alice's authenticator is now [[("default",
-                  bob_pk)]] — Alice's original pk is gone. From the
-                  next block on, Bob can sign manager ops from
-                  Alice's source via [Signature_alone] (the legacy
-                  envelope), because that envelope dispatches to the
-                  new "default" entry, which is Bob's pk.
+                  Threat model. Bob generates his own keypair locally
+                  and keeps [bob_sk] private. Bob sends only [bob_pk]
+                  to Alice for some legitimate purpose (co-signing,
+                  delegated action). Alice calls [%add_key] on her
+                  authenticator KT1 to register [("evil", bob_pk)] —
+                  Alice never sees [bob_sk]. From this point on Bob
+                  can sign manager operations from Alice's source via
+                  [For_auth ("evil", _)] using [bob_sk]; that's the
+                  arrangement Alice intended.
 
-                  If this scenario succeeds, sub-key access is *fully*
-                  owner-equivalent under the current PoC: a sub-key
-                  holder can permanently take over the account, even
-                  after Alice "removes" the key — because the
-                  authenticator's whole key list has already been
-                  replaced. The test is named to reflect the confirmed
-                  attack so any future defensive change (e.g. a
-                  reserved [default] slot, or a permission tier on
-                  sub-keys) flips the outcome and the test fails
-                  loudly.
+                  Attack. Bob signs a manager op from Alice's source
+                  under [For_auth ("evil", _)] whose content calls
+                  [%set_keys] with [[("default", bob_pk)]]. The hook
+                  validates the For_auth signature against Alice's
+                  pre-batch storage (where "evil" -> bob_pk is
+                  registered); the call applies; Alice's authenticator
+                  is now [[("default", bob_pk)]] — Alice's original pk
+                  is gone, and the previously-registered "evil" entry
+                  is gone with it (set_keys replaces the whole list).
+                  From the next block on, Bob signs manager ops from
+                  Alice's source via [Signature_alone] using [bob_sk];
+                  the hook dispatches the legacy envelope to "default",
+                  which is Bob's pk now; CHECK_SIGNATURE passes.
 
-                  Settles plan §11 sub-key-takeover observation in
+                  If this scenario succeeds, every non-default named
+                  key in an authenticator is fully owner-equivalent
+                  under the current PoC: the holder can permanently
+                  take over the account, even after Alice "removes"
+                  the key, because the authenticator's whole key list
+                  has already been replaced. The test is named to
+                  reflect the confirmed attack so any future defensive
+                  change (e.g. a reserved [default] slot, an admin /
+                  spend permission tier on entries, or coupling
+                  [Signature_alone] to [Storage.Contract.Manager]
+                  rather than the mutable [default] entry) flips the
+                  outcome and the test fails loudly.
+
+                  Settles plan §11.1 non-default-key takeover
+                  observation in
                   session-notes/authenticator-contract-test-plan.md.
 *)
 
@@ -102,9 +115,11 @@ let test_subkey_takeover_via_set_keys_then_legacy_signing () =
           "expected the bootstrap account to have an auto-originated KT1"
   in
   let kt1_contract = Contract.Originated kt1 in
-  (* Step 1 — Alice (the source) adds Bob's sub-key under name "evil".
-     This is the legitimate setup that gives Bob temporary sub-key
-     access to Alice's account. *)
+  (* Step 1 — Bob has generated his keypair locally; only [bob_pk] was
+     shared with Alice. Alice (the source) calls [%add_key] to
+     register [("evil", bob_pk)] in her authenticator. This is the
+     legitimate setup that grants Bob the ability to sign manager
+     ops from Alice's source under [For_auth ("evil", _)]. *)
   let attacker = Account.new_account ~algo:Signature.Ed25519 () in
   let attacker_pk_b58 = Signature.Public_key.to_b58check attacker.pk in
   let add_param =
@@ -121,12 +136,12 @@ let test_subkey_takeover_via_set_keys_then_legacy_signing () =
       Tez.zero
   in
   let* blk = Block.bake ~operation:op_add blk in
-  (* Step 2 — Bob, holding the sub-key "evil", builds a manager op
-     from Alice's source whose content rotates the authenticator's
-     [%set_keys] to [[("default", bob_pk)]]. The op is signed with
-     bob_sk and wrapped as [For_auth ("evil", _)] so the auth hook
-     dispatches the check to the "evil" entry, which holds bob's
-     public key. *)
+  (* Step 2 — Bob, holding [bob_sk], builds a manager op from Alice's
+     source whose content calls [%set_keys] with [[("default",
+     bob_pk)]]. He signs the op with [bob_sk] and wraps it as
+     [For_auth ("evil", _)] so the auth hook dispatches the
+     signature check to the "evil" entry of Alice's authenticator,
+     which holds [bob_pk]. *)
   let* counter_now = Context.Contract.counter (B blk) src_contract in
   let new_keys_param =
     Expr.from_string
@@ -241,7 +256,7 @@ let test_subkey_takeover_via_set_keys_then_legacy_signing () =
 let tests =
   [
     Tztest.tztest
-      "sub-key takeover: %set_keys rotates default to attacker, then \
+      "non-default-key takeover: %set_keys rotates default to attacker, then \
        Signature_alone validates"
       `Quick
       test_subkey_takeover_via_set_keys_then_legacy_signing;
@@ -251,5 +266,5 @@ let () =
   Alcotest_lwt.run
     ~__FILE__
     Protocol.name
-    [("authenticator-contract sub-key takeover", tests)]
+    [("authenticator-contract non-default-key takeover", tests)]
   |> Lwt_main.run
