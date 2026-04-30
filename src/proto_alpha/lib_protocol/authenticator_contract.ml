@@ -38,7 +38,28 @@ open Alpha_context
    and looking up the named key in the authenticator's storage — i.e.
    replicating part of the view's own work. The PoC accepts a small
    over-charge for [For_auth] flows in exchange for keeping validate
-   cheap; see {!session-notes/per-algo-gas-cap-tradeoff.md}. *)
+   cheap; see {!session-notes/per-algo-gas-cap-tradeoff.md}.
+
+   {b Op-size dimension — considered and deferred.} A natural follow-up
+   is to make the cap depend on op-size as well as algo, so typical
+   small ops (~200 bytes) pay a tighter pre-charge than the
+   max-message [sc_rollup_add_messages] worst case. The bench-derived
+   per-byte costs the view actually pays, however, are too small to
+   move the cap meaningfully: [cost_DECODING_MICHELINE_bytes]
+   (= 20 milligas/byte, [script_repr_costs_generated.ml]) plus
+   [cost_N_ICheck_signature_*] (= 1.125 milligas/byte for classical,
+   3 milligas/byte for BLS, [michelson_v1_gas_costs_generated.ml])
+   sum to ~0.02 atomic gas/byte. Across the realistic 0..5_000-byte
+   range that is ~100 atomic gas of variation — within the ~20%
+   headroom already baked into the flat caps. A linear formula
+   [base + per_byte * size] calibrated against the 9_740 max-message
+   measurement would collapse to effectively the same flat cap.
+   Refining the cap further would require new benches that measure
+   view consumption at small/medium/large op sizes (the existing
+   [test_bench_view_gas*] tests are acceptance canaries, not
+   measurement harnesses). Revisit when such bench data exists; see
+   {!session-notes/per-algo-gas-cap-tradeoff.md} §"Op-size
+   refinement". *)
 type gas_cap_kind =
   | Ed25519_cap
   | Secp256k1_cap

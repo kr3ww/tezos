@@ -115,3 +115,84 @@ dedicated test (no Mldsa44 manager keys in active code paths).
 
 If any of these happen, re-run the bench tezt and `test_sc_rollup`
 max-messages scenario to recalibrate.
+
+## Op-size refinement (considered, deferred)
+
+A natural extension of the per-algo dispatch is to also index the cap
+on op-size: today the flat per-algo cap is sized for the max-message
+`sc_rollup_add_messages` worst case, so a typical 200-byte transfer
+pays the same pre-charge as a 5_000-byte rollup-messages op. The
+fee-floor impact looks attractive on paper — the gas component of
+`Plugin.Mempool.pre_filter_manager` floor scales linearly with
+`gas_limit`, so shrinking the cap would tighten the floor for typical
+ops.
+
+This was investigated and deferred. The bench-derived per-byte costs
+that the view actually pays are too small to move the cap by a
+meaningful amount:
+
+| Component                                    | Per-byte cost (milligas) | Source                                                                  |
+|----------------------------------------------|-------------------------:|-------------------------------------------------------------------------|
+| `cost_DECODING_MICHELINE_bytes` (script load)|                       20 | `script_repr_costs_generated.ml:23`                                     |
+| `cost_N_ICheck_signature_<classical>`        |                    1.125 | `michelson_v1_gas_costs_generated.ml:925` (Ed25519, also Mldsa44, P256) |
+| `cost_N_ICheck_signature_secp256k1`          |                    1.125 | `michelson_v1_gas_costs_generated.ml:979`                               |
+| `cost_N_ICheck_signature_bls`                |                        3 | `michelson_v1_gas_costs_generated.ml:907`                               |
+
+For the classical-bucket algos the size-dependent component the view
+pays is ~21 milligas/byte = **0.021 atomic gas/byte**. Across the
+0..5_000-byte range that is **~100 atomic gas of variation** — well
+within the ~20% headroom already baked into the flat caps (12_000 vs.
+the 9_740 max-message empirical measurement). A linear formula
+`cap(size) = base + per_byte × size` calibrated against the 9_740
+data point would have `base ≈ 11_900`, `per_byte ≈ 0.02`, i.e.
+effectively the same flat cap.
+
+`Operation_costs.serialization_cost` is 32 milligas/byte and would
+dominate, but it is only paid by the legacy operation-level signature
+check (`Operation_costs.check_signature_cost`); the view-based path
+in this PoC does not invoke it. The dominant view cost is
+fixed-overhead: cold-cache script load, view dispatch,
+`parse_data` on the input value, the storage-keys `ITER` lookup —
+none of which scale strongly with op-size in the existing model.
+
+The session note hint "Sized for worst-case op size; ~0.16 mutez over
+a typical 1.6 K bench measurement" in the cap table above (the
+`Ed25519_cap` row) was not reproducible from current code — the
+existing `test_bench_view_gas*` tests are acceptance canaries that
+check ops succeed, not measurement harnesses that assert specific
+`consumed_gas` values. The "1.6 K" figure could not be cross-checked
+against any bench output.
+
+**To revisit this:** add a small Tezt measurement harness that reads
+`consumed_gas` from operation receipts at varying op sizes (e.g.
+200 B / 1 KB / 5 KB) per algo, fit linear curves
+`cap(algo, size) = a(algo) + b(algo) × size`, and replace the flat
+`gas_cap_milligas_of_kind` with `gas_cap_milligas_of_kind_and_size`.
+The plumbing-side scope is bounded:
+
+- Add `gas_cap_cost_of_kind_and_size : gas_cap_kind -> size:int -> Gas.cost`
+  alongside the flat variant.
+- Update `gas_cap_cost_for_op` / `gas_cap_cost_for_packed_op` /
+  `gas_cap_cost_for_manager_contents` to compute size from the op
+  using `Operation.unsigned_operation_length` (already exposed in
+  v17 via `Data_encoding.Binary.length`, fast — no allocation).
+- `check_via_view` already has the op in hand; passes the size
+  through to `Gas.set_limit (gas_cap_of_kind_and_size kind size)`.
+- `Validate.check_manager_operation` and
+  `Apply.apply_manager_operations` already have the op; the existing
+  `~consume_gas_for_sig_check` plumbing carries the `Gas.cost`
+  through unchanged.
+- `Op.default_low_gas_limit` (test helper) computes size from the
+  packed op via the same accessor.
+- Drop `global_gas_cap_cost` (currently exposed in
+  `authenticator_contract.mli` but no live caller; was the
+  worst-case fallback for callers without an op in hand, all of
+  which now have an op).
+
+The risk in implementing without bench data is that calibrating the
+formula against the single 9_740 data point (or a guessed coefficient)
+could tighten the cap below what some op actually consumes, rejecting
+valid manager operations under
+`Authenticator_contract_rejected`/`Operation_quota_exceeded`. The
+blast radius is "every manager op for every user", which justifies
+waiting for measurement-driven coefficients before doing the work.
