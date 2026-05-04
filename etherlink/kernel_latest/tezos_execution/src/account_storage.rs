@@ -296,12 +296,12 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         &self,
         host: &mut impl StorageV1,
         data: &[u8],
-    ) -> Result<u64, tezos_storage::error::Error> {
+    ) -> Result<(), tezos_storage::error::Error> {
         let path = context::code::code_path(self)?;
         host.store_write_all(&path, data)?;
         let code_size = data.len() as u64;
         self.set_code_size(host, &code_size.into())?;
-        Ok(code_size)
+        Ok(())
     }
 
     fn storage(
@@ -358,15 +358,15 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
 
     /// Persists `data` as the contract's main storage, refreshes the
     /// `storage_size` and `used_bytes` counters, and bumps `paid_bytes`
-    /// monotonically. Returns `(storage_size, allocated_bytes)`. No-op on
+    /// monotonically. Returns `(used_bytes, allocated_bytes)`. No-op on
     /// enshrined contracts.
     fn set_storage(
         &self,
         host: &mut impl StorageV1,
         data: &[u8],
-    ) -> Result<(u64, Zarith), tezos_storage::error::Error> {
+    ) -> Result<(Zarith, Zarith), tezos_storage::error::Error> {
         if enshrined_contracts::is_enshrined(self.kt1()) {
-            return Ok((0, Zarith::from(0u64)));
+            return Ok((Zarith::from(0u64), Zarith::from(0u64)));
         }
         let path = context::code::storage_path(self)?;
         host.store_write_all(&path, data)?;
@@ -387,7 +387,7 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         } else {
             Zarith::from(0u64)
         };
-        Ok((storage_size, allocated_bytes))
+        Ok((used_bytes, allocated_bytes))
     }
 
     fn set_paid_bytes(
@@ -413,23 +413,26 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         host: &mut impl StorageV1,
         code: &[u8],
         storage: &[u8],
-    ) -> Result<(Narith, Zarith), tezos_storage::error::Error> {
+    ) -> Result<(Zarith, Zarith), tezos_storage::error::Error> {
         // Set the smart contract code and its size
-        let code_size = self.set_code(host, code)?;
+        self.set_code(host, code)?;
 
         // Set the smart contract storage and its size; this also
-        // refreshes `used_bytes` to `code_size + storage_size`, bumps
-        // `paid_bytes` to that value (since `paid_bytes` starts at 0 on
-        // a fresh contract), and returns the resulting `allocated_bytes` delta.
-        let (storage_size, allocated_bytes) = self.set_storage(host, storage)?;
+        // refreshes `used_bytes` and bumps `paid_bytes` to that
+        // value. The returned `allocated_bytes` is the newly-allocated
+        // bytes.
+        let (used_bytes, allocated_bytes) = self.set_storage(host, storage)?;
 
+        // total_size = used_bytes + lazy_storage_size, matching L1's
+        // `raw_originate`. Kept as Zarith to mirror L1's `Z.t`-everywhere
+        // model; non-negativity is an invariant checked at the use site
+        // that needs an unsigned value (see `originate_contract`).
         // TODO(L2-1281): include lazy_storage_size from initial big-maps;
         // until then `allocated_bytes` covers `code_size + storage_size` only.
         let lazy_storage_size = 0u64;
+        let total_size = Zarith(used_bytes.0.clone() + lazy_storage_size);
 
-        let total_size = code_size + storage_size + lazy_storage_size;
-
-        Ok((total_size.into(), allocated_bytes))
+        Ok((total_size, allocated_bytes))
     }
 }
 
@@ -861,7 +864,7 @@ mod test {
 
         let (storage_size, allocated_bytes) =
             account.set_storage(&mut host, &[0xef_u8; 15]).unwrap();
-        assert_eq!(storage_size, 0u64);
+        assert_eq!(storage_size, Zarith::from(0u64));
         assert_eq!(allocated_bytes, Zarith::from(0u64));
 
         let storage_path = context::code::storage_path(&account).unwrap();

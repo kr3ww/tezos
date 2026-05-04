@@ -19,6 +19,7 @@ use num_bigint::{BigInt, BigUint};
 use num_traits::ops::checked::CheckedMul;
 use num_traits::ops::checked::CheckedSub;
 use num_traits::ToPrimitive;
+use num_traits::Zero;
 use primitive_types::U256;
 use std::collections::{BTreeMap, HashMap};
 use std::vec::IntoIter;
@@ -1023,9 +1024,10 @@ where
     // There's this line in the origination `assert (Compare.Z.(total_size >= Z.zero)) ;`
     // This error is unreachable because of the simulation, but as we don't have simulation
     // yet it's possible.
-    if total_size.eq(&0u64.into()) {
-        return Err(OriginationError::CantOriginateEmptyContract);
-    }
+    let total_size_unsigned: BigUint = match BigUint::try_from(total_size.0.clone()) {
+        Ok(b) if !b.is_zero() => b,
+        _ => return Err(OriginationError::CantOriginateEmptyContract),
+    };
 
     // Compute the initial_balance setup of the smart contract as a balance update for the origination.
     let mut balance_updates =
@@ -1034,7 +1036,7 @@ where
 
     // Balance updates for the impacts of origination on storage space.
     // storage_fees = total_size * COST_PER_BYTES
-    let storage_fees = BigUint::from(total_size.clone())
+    let storage_fees = total_size_unsigned
         .checked_mul(&BigUint::from(COST_PER_BYTES))
         .ok_or(OriginationError::FailedToComputeBalanceUpdate)?;
     let storage_fees_balance_updates =
@@ -1073,8 +1075,8 @@ where
         // These are probably not the right values for storage_size and
         // paid_storage_size_diff, but having something different than 0
         // participates in having the TzKT front-end not crash when originating.
-        storage_size: total_size.clone().into(),
-        paid_storage_size_diff: total_size.into(),
+        storage_size: total_size.clone(),
+        paid_storage_size_diff: total_size,
         lazy_storage_diff,
     };
     Ok(dummy_origination_sucess)
