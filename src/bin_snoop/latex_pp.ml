@@ -38,34 +38,40 @@ let rec pp : Format.formatter -> Latex_syntax.t -> unit =
 and pp_preamble fmtr title =
   Format.fprintf
     fmtr
-    "\\documentclass[10pt]{article}\n\n\
-     \\usepackage[a4paper,top=2cm,bottom=2cm,outer=3cm,inner=3cm]{geometry}\n\n\
-     \\usepackage{times}\n\
-     \\usepackage{listings}\n\
-     \\usepackage{url,xspace}\n\
-     \\usepackage{graphicx}\n\
-     \\usepackage{amsmath}\n\
-     \\usepackage{amsfonts}\n\
-     \\usepackage{amssymb}\n\
-     \\usepackage{color}\n\
-     \\usepackage{rotating}\n\
-     \\usepackage[absolute]{textpos}\n\
-     \\usepackage{helvet}\n\
-     \\usepackage{wrapfig}\n\
-     \\usepackage{array}\n\
-     \\usepackage{hyperref}\n\
-     \\usepackage[all]{xy}\n\
-     \\usepackage{mathrsfs}\n\
-     \\usepackage{longtable}\n\
-     \\usepackage{pbox}\n\
-     \\usepackage{float}\n\
-     \\usepackage[export]{adjustbox}\n\
-     \\usepackage{libertine}\n\n\
-     \\graphicspath{ {inference_results/} {../inference_results/} \
-     {_snoop/inference_results/} }\n\n\
-     \\title{%s}\n\n\
-     \\begin{document}\n\n\
-     \\maketitle"
+    {|\documentclass[10pt]{article}
+
+\usepackage[a4paper,top=2cm,bottom=2cm,outer=3cm,inner=3cm]{geometry}
+
+\usepackage{times}
+\usepackage{listings}
+\usepackage{url,xspace}
+\usepackage{graphicx}
+\usepackage{amsmath}
+\usepackage{amsfonts}
+\usepackage{amssymb}
+\usepackage{color}
+\usepackage{rotating}
+\usepackage[absolute]{textpos}
+\usepackage{helvet}
+\usepackage{wrapfig}
+\usepackage{array}
+\usepackage{hyperref}
+\usepackage[all]{xy}
+\usepackage{mathrsfs}
+\usepackage{longtable}
+\usepackage{pbox}
+\usepackage{float}
+\usepackage[export]{adjustbox}
+\usepackage{libertine}
+
+\graphicspath{ {inference_results/} {../inference_results/} {_snoop/inference_results/} }
+
+
+\title{%s}
+
+\begin{document}
+
+\maketitle|}
     title
 
 and pp_conclusion fmtr =
