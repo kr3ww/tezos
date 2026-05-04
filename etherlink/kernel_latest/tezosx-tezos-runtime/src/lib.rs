@@ -736,7 +736,10 @@ impl RuntimeInterface for TezosRuntime {
                     DURABLE_WRITE_PER_BYTE_MILLIGAS.saturating_mul(payload_bytes),
                 ),
         )?;
-        account.init(host, &code, &storage).map_err(|e| {
+        // TODO(L2-1294): charge alias-forwarder origination at the CRAC
+        // boundary; for now `consumed` is dropped — the alias-forwarder
+        // origination is silently free.
+        let _ = account.init(host, &code, &storage).map_err(|e| {
             TezosXRuntimeError::Custom(format!(
                 "Failed to initialize alias forwarder contract: {e}"
             ))

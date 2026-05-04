@@ -356,18 +356,17 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         Ok(value.unwrap_or(Zarith::from(0u64)))
     }
 
-    /// Persists `data` as the contract's main storage and refreshes the
-    /// `storage_size` and `used_bytes` counters in durable storage. For
-    /// enshrined contracts, returns `Ok(0)` without writing anything.
-    ///
-    /// Returns the new storage size in bytes.
+    /// Persists `data` as the contract's main storage, refreshes the
+    /// `storage_size` and `used_bytes` counters, and bumps `paid_bytes`
+    /// monotonically. Returns `(storage_size, allocated_bytes)`. No-op on
+    /// enshrined contracts.
     fn set_storage(
         &self,
         host: &mut impl StorageV1,
         data: &[u8],
-    ) -> Result<u64, tezos_storage::error::Error> {
+    ) -> Result<(u64, Zarith), tezos_storage::error::Error> {
         if enshrined_contracts::is_enshrined(self.kt1()) {
-            return Ok(0);
+            return Ok((0, Zarith::from(0u64)));
         }
         let path = context::code::storage_path(self)?;
         host.store_write_all(&path, data)?;
@@ -378,9 +377,17 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         // this may extend this expression here or recompute at the big-map
         // flush site.
         let code_size = self.code_size(host)?;
-        let used = Zarith(code_size.0 + storage_size);
-        self.set_used_bytes(host, &used)?;
-        Ok(storage_size)
+        let used_bytes = Zarith(code_size.0 + storage_size);
+        self.set_used_bytes(host, &used_bytes)?;
+
+        let already_paid = self.paid_bytes(host)?;
+        let allocated_bytes = if used_bytes.0 > already_paid.0 {
+            self.set_paid_bytes(host, &used_bytes)?;
+            Zarith(&used_bytes.0 - &already_paid.0)
+        } else {
+            Zarith::from(0u64)
+        };
+        Ok((storage_size, allocated_bytes))
     }
 
     fn set_paid_bytes(
@@ -406,25 +413,23 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         host: &mut impl StorageV1,
         code: &[u8],
         storage: &[u8],
-    ) -> Result<Narith, tezos_storage::error::Error> {
+    ) -> Result<(Narith, Zarith), tezos_storage::error::Error> {
         // Set the smart contract code and its size
         let code_size = self.set_code(host, code)?;
 
         // Set the smart contract storage and its size; this also
-        // refreshes `used_bytes` to `code_size + storage_size`,
-        // matching L1's `raw_originate` post-state for a non-bootstrap
-        // contract. `paid_bytes` is left at its default (absent in
-        // durable storage; readers default to zero); the storage-payment
-        // pass bumps it after the operation succeeds.
-        let storage_size = self.set_storage(host, storage)?;
+        // refreshes `used_bytes` to `code_size + storage_size`, bumps
+        // `paid_bytes` to that value (since `paid_bytes` starts at 0 on
+        // a fresh contract), and returns the resulting `allocated_bytes` delta.
+        let (storage_size, allocated_bytes) = self.set_storage(host, storage)?;
 
-        // TODO(L2-1281): fold in `total_bytes` of big-maps referenced
-        // in the initial storage.
+        // TODO(L2-1281): include lazy_storage_size from initial big-maps;
+        // until then `allocated_bytes` covers `code_size + storage_size` only.
         let lazy_storage_size = 0u64;
 
         let total_size = code_size + storage_size + lazy_storage_size;
 
-        Ok(total_size.into())
+        Ok((total_size.into(), allocated_bytes))
     }
 }
 
@@ -773,12 +778,10 @@ mod test {
         );
     }
 
-    /// Verifies what happens when a contract's storage is modified to a
-    /// larger value; in this case, we expect `used_bytes` to be updated
-    /// to `code_size + new_storage_size`. Also pins down the baseline:
-    /// `init` itself leaves `used_bytes = code_size + storage_size`.
+    /// Writing a bigger value grows the watermark and the delta;
+    /// `used_bytes` is the live size.
     #[test]
-    fn test_set_storage_overwrite_updates_used_bytes() {
+    fn test_set_storage_grow() {
         let mut host = MockKernelHost::default();
         let context = context::TezlinkContext::init_context();
         let contract = Contract::from_b58check(KT1).unwrap();
@@ -788,24 +791,36 @@ mod test {
         let storage = vec![0xcd_u8; 20];
         let larger_storage = vec![0x12_u8; 50];
 
-        account.init(&mut host, &code, &storage).unwrap();
+        let (_, allocated_bytes) = account.init(&mut host, &code, &storage).unwrap();
+        let initial_size = (code.len() + storage.len()) as u64;
+        assert_eq!(allocated_bytes, Zarith::from(initial_size));
         assert_eq!(
             account.used_bytes(&host).unwrap(),
-            Zarith::from((code.len() + storage.len()) as u64),
+            Zarith::from(initial_size)
+        );
+        assert_eq!(
+            account.paid_bytes(&host).unwrap(),
+            Zarith::from(initial_size)
         );
 
-        account.set_storage(&mut host, &larger_storage).unwrap();
+        let (_, allocated_bytes) =
+            account.set_storage(&mut host, &larger_storage).unwrap();
+        let larger_size = (code.len() + larger_storage.len()) as u64;
+        assert_eq!(allocated_bytes, Zarith::from(larger_size - initial_size));
         assert_eq!(
             account.used_bytes(&host).unwrap(),
-            Zarith::from((code.len() + larger_storage.len()) as u64),
+            Zarith::from(larger_size)
+        );
+        assert_eq!(
+            account.paid_bytes(&host).unwrap(),
+            Zarith::from(larger_size)
         );
     }
 
-    /// Verifies what happens when a contract's storage is modified to a
-    /// smaller value; in this case, we expect `used_bytes` to decrease
-    /// accordingly (it is the live size, not a monotonic watermark).
+    /// Writing a smaller value leaves the watermark unchanged and
+    /// returns no delta; `used_bytes` is the live size.
     #[test]
-    fn test_set_storage_shrink_decreases_used_bytes() {
+    fn test_set_storage_shrink_keeps_watermark() {
         let mut host = MockKernelHost::default();
         let context = context::TezlinkContext::init_context();
         let contract = Contract::from_b58check(KT1).unwrap();
@@ -816,23 +831,25 @@ mod test {
         let smaller_storage = vec![0x34_u8; 5];
 
         account.init(&mut host, &code, &storage).unwrap();
-        assert_eq!(
-            account.used_bytes(&host).unwrap(),
-            Zarith::from((code.len() + storage.len()) as u64),
-        );
+        let initial_size = (code.len() + storage.len()) as u64;
 
-        account.set_storage(&mut host, &smaller_storage).unwrap();
+        let (_, allocated_bytes) =
+            account.set_storage(&mut host, &smaller_storage).unwrap();
+        assert_eq!(allocated_bytes, Zarith::from(0u64));
         assert_eq!(
             account.used_bytes(&host).unwrap(),
             Zarith::from((code.len() + smaller_storage.len()) as u64),
         );
+        assert_eq!(
+            account.paid_bytes(&host).unwrap(),
+            Zarith::from(initial_size)
+        );
     }
 
-    /// Verifies what happens when `set_storage` is called on an enshrined
-    /// contract; in this case, we expect no durable-storage write at all
-    /// (the function is a no-op).
+    /// `set_storage` early-returns `(0, 0)` on enshrined contracts and
+    /// does not write to durable storage.
     #[test]
-    fn test_set_storage_is_noop_for_enshrined() {
+    fn test_set_storage_returns_zero_for_enshrined() {
         let mut host = MockKernelHost::default();
         let context = context::TezlinkContext::init_context();
 
@@ -842,7 +859,10 @@ mod test {
         let contract = Contract::from_b58check(GATEWAY_KT1).unwrap();
         let account = context.originated_from_contract(&contract).unwrap();
 
-        account.set_storage(&mut host, &[0xef_u8; 15]).unwrap();
+        let (storage_size, allocated_bytes) =
+            account.set_storage(&mut host, &[0xef_u8; 15]).unwrap();
+        assert_eq!(storage_size, 0u64);
+        assert_eq!(allocated_bytes, Zarith::from(0u64));
 
         let storage_path = context::code::storage_path(&account).unwrap();
         let storage_size_path = context::code::storage_size_path(&account).unwrap();
