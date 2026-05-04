@@ -85,6 +85,15 @@ pub trait Registry {
     /// budget is exceeded.
     ///
     /// Returns `(alias, gas_remaining_after)`.
+    ///
+    /// **Invariant**: the returned `gas_remaining_after` MUST satisfy
+    /// `gas_remaining_after <= gas_remaining`. Callers compute
+    /// `consumed = gas_remaining - gas_remaining_after` and charge the
+    /// user for it; a violation of this invariant would wrap around u64
+    /// (in release builds) and bill the user an astronomical amount.
+    /// Implementations that decrement gas via `checked_sub` or
+    /// `saturating_sub` automatically satisfy this invariant. Callers
+    /// should still defensively use `checked_sub`.
     #[allow(clippy::too_many_arguments)]
     fn generate_alias<Host>(
         &self,
@@ -253,15 +262,34 @@ mod from_host_tests {
 pub mod gas {
     use crate::RuntimeId;
 
+    /// Compute the gas consumed by a `Registry::generate_alias` call
+    /// from the budget forwarded to the implementation and the
+    /// remaining gas it returned.
+    ///
+    /// Returns `None` if `remaining_after > budget`, which violates the
+    /// trait invariant (see `Registry::generate_alias` doc). Callers
+    /// should map `None` to a clear error — a plain `budget -
+    /// remaining_after` would wrap around u64 and bill the caller
+    /// astronomical gas.
+    pub fn alias_generation_consumed(budget: u64, remaining_after: u64) -> Option<u64> {
+        budget.checked_sub(remaining_after)
+    }
+
     /// Convert `gas` from `source` runtime units to `target` runtime units.
     ///
     /// Returns `None` on overflow (only possible for Ethereum→Tezos when
     /// `gas > u64::MAX / 100`). Returns `Some(gas)` unchanged when
     /// `source == target`.
+    ///
+    /// Tezos→Ethereum uses **ceiling** division so that any non-zero
+    /// amount of milligas is billed at least 1 EVM gas. A plain
+    /// truncating division would let a callee reporting 1-99 milligas
+    /// escape billing entirely, which is exploitable when chained (the
+    /// attacker structures requests to land under 100 milligas each).
     pub fn convert(source: RuntimeId, target: RuntimeId, gas: u64) -> Option<u64> {
         match (source, target) {
             (RuntimeId::Ethereum, RuntimeId::Tezos) => gas.checked_mul(100),
-            (RuntimeId::Tezos, RuntimeId::Ethereum) => Some(gas / 100),
+            (RuntimeId::Tezos, RuntimeId::Ethereum) => Some(gas.div_ceil(100)),
             _ => Some(gas),
         }
     }
@@ -297,8 +325,14 @@ pub mod gas {
         }
 
         #[test]
-        fn tezos_to_ethereum_truncates() {
-            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 150), Some(1));
+        fn tezos_to_ethereum_rounds_up() {
+            // Ceiling division: any non-zero milligas must bill at least
+            // 1 EVM gas. See `convert` docstring.
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 1), Some(1));
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 99), Some(1));
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 100), Some(1));
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 101), Some(2));
+            assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 150), Some(2));
         }
 
         #[test]
@@ -314,6 +348,24 @@ pub mod gas {
         fn zero() {
             assert_eq!(convert(RuntimeId::Ethereum, RuntimeId::Tezos, 0), Some(0));
             assert_eq!(convert(RuntimeId::Tezos, RuntimeId::Ethereum, 0), Some(0));
+        }
+
+        #[test]
+        fn alias_generation_consumed_nominal() {
+            assert_eq!(alias_generation_consumed(100, 30), Some(70));
+            assert_eq!(alias_generation_consumed(100, 100), Some(0));
+            assert_eq!(alias_generation_consumed(100, 0), Some(100));
+        }
+
+        #[test]
+        fn alias_generation_consumed_invariant_violation() {
+            // Regression: if a `Registry::generate_alias` impl ever
+            // returns `remaining_after > budget`, a naive `budget -
+            // remaining_after` would wrap around u64 in release mode
+            // and bill the caller an astronomical amount. The helper
+            // returns None so callers can surface a clean error.
+            assert_eq!(alias_generation_consumed(30, 100), None);
+            assert_eq!(alias_generation_consumed(0, 1), None);
         }
     }
 }

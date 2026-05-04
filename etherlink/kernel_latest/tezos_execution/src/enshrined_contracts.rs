@@ -931,7 +931,17 @@ where
             gas_remaining,
         )
         .map_err(|e| TransferError::GatewayError(e.to_string()))?;
-    let consumed = gas_remaining - gas_remaining_after;
+    let consumed = tezosx_interfaces::gas::alias_generation_consumed(
+        gas_remaining,
+        gas_remaining_after,
+    )
+    .ok_or_else(|| {
+        TransferError::GatewayError(
+            "Registry::generate_alias invariant violated: \
+                     remaining gas exceeded budget"
+                .into(),
+        )
+    })?;
     store_alias(host, address, target_runtime, &alias_str)?;
     Ok((alias_str, consumed))
 }

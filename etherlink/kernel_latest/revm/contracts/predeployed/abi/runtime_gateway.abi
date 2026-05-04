@@ -1,0 +1,63 @@
+[
+	{
+		"type": "function",
+		"name": "transfer",
+		"stateMutability": "payable",
+		"inputs": [
+			{ "name": "implicitAddress", "type": "string", "internalType": "string" }
+		],
+		"outputs": []
+	},
+	{
+		"type": "function",
+		"name": "callMichelson",
+		"stateMutability": "payable",
+		"inputs": [
+			{ "name": "destination", "type": "string", "internalType": "string" },
+			{ "name": "entrypoint", "type": "string", "internalType": "string" },
+			{ "name": "parameters", "type": "bytes", "internalType": "bytes" }
+		],
+		"outputs": []
+	},
+	{
+		"type": "function",
+		"name": "call",
+		"stateMutability": "payable",
+		"inputs": [
+			{ "name": "url", "type": "string", "internalType": "string" },
+			{
+				"name": "headers",
+				"type": "tuple[]",
+				"internalType": "struct RuntimeGateway.Header[]",
+				"components": [
+					{ "name": "name", "type": "string", "internalType": "string" },
+					{ "name": "value", "type": "string", "internalType": "string" }
+				]
+			},
+			{ "name": "body", "type": "bytes", "internalType": "bytes" },
+			{ "name": "method", "type": "uint8", "internalType": "uint8" }
+		],
+		"outputs": [
+			{ "name": "response", "type": "bytes", "internalType": "bytes" }
+		]
+	},
+	{
+		"type": "event",
+		"name": "CracSent",
+		"anonymous": false,
+		"inputs": [
+			{ "indexed": false, "name": "cracId", "type": "string", "internalType": "string" },
+			{ "indexed": false, "name": "targetRuntime", "type": "string", "internalType": "string" },
+			{ "indexed": false, "name": "targetAddress", "type": "string", "internalType": "string" },
+			{ "indexed": false, "name": "amount", "type": "uint256", "internalType": "uint256" }
+		]
+	},
+	{
+		"type": "event",
+		"name": "CracIdEvent",
+		"anonymous": false,
+		"inputs": [
+			{ "indexed": false, "name": "cracId", "type": "string", "internalType": "string" }
+		]
+	}
+]

@@ -395,15 +395,36 @@ fn force_top_level_applied(receipt: &mut AppliedOperation) {
     }
 }
 
+/// Error returned by [`renumber_nonces`] when a block contains more
+/// than `u16::MAX + 1` internal operations. The Tezos wire format
+/// encodes internal operation nonces as u16, so we cannot assign a
+/// unique nonce past that boundary. Fail cleanly instead of silently
+/// saturating and emitting duplicate nonces, which would break
+/// indexers that key receipts on `(block, op, nonce)`.
+#[derive(Debug, thiserror::Error)]
+#[error(
+    "internal operation nonce overflow: block has more than {max} internal \
+     operations (u16 nonces are shared across the block)",
+    max = u16::MAX as u32 + 1
+)]
+pub struct NonceOverflow;
+
 /// Assign block-sequential nonces to all internal operations across
 /// all applied operations, matching Tezos L1 semantics where nonces
 /// are shared across all operations in a block and never reset.
 ///
 /// Called once at block finalization so that individual operations can
 /// use 0-based local nonces during execution.
-pub fn renumber_nonces(operations: &mut [AppliedOperation]) {
+///
+/// Returns [`NonceOverflow`] if the block carries more than
+/// `u16::MAX + 1` internal operations. The caller should abort block
+/// finalization in that case.
+pub fn renumber_nonces(operations: &mut [AppliedOperation]) -> Result<(), NonceOverflow> {
     use tezos_tezlink::operation_result::{OperationDataAndMetadata, OperationResultSum};
-    let mut counter: u16 = 0;
+    // We use `Option<u16>` to encode "next nonce to assign". Starting
+    // at `Some(0)`, we transition to `None` the moment we have just
+    // handed out `u16::MAX` — any further assignment is an overflow.
+    let mut next: Option<u16> = Some(0);
     for op in operations.iter_mut() {
         let OperationDataAndMetadata::OperationWithMetadata(ref mut batch) =
             op.op_and_receipt;
@@ -418,11 +439,13 @@ pub fn renumber_nonces(operations: &mut [AppliedOperation]) {
                 OperationResultSum::Reveal(_) => continue,
             };
             for iop in internals.iter_mut() {
-                iop.set_nonce(counter);
-                counter = counter.saturating_add(1);
+                let nonce = next.ok_or(NonceOverflow)?;
+                iop.set_nonce(nonce);
+                next = nonce.checked_add(1);
             }
         }
     }
+    Ok(())
 }
 
 /// Merge `other`'s internal operations into `target`.
@@ -2084,5 +2107,63 @@ mod tests {
             ),
             "first internal op must be the CRAC event"
         );
+    }
+
+    /// `renumber_nonces` assigns block-sequential u16 nonces. A block
+    /// with up to `u16::MAX + 1 = 65_536` internal operations is
+    /// legal and gets nonces `0..=65_535`. One more internal op is an
+    /// overflow and must be rejected — the legacy `saturating_add`
+    /// implementation silently repeated the value `u16::MAX` on every
+    /// extra op, producing duplicate nonces and breaking indexers
+    /// that key receipts on `(block, op, nonce)`.
+    #[test]
+    fn test_renumber_nonces_boundary_at_u16_max_plus_one() {
+        // Build two AppliedOperations carrying `u16::MAX + 1` internal
+        // transfers in total. Nonces start unset (0) and the pass
+        // renumbers them block-globally.
+        let total = u16::MAX as usize + 1; // 65_536
+        let first_half: Vec<_> = (0..total / 2).map(|_| make_transfer(0, 0)).collect();
+        let second_half: Vec<_> = (0..(total - total / 2))
+            .map(|_| make_transfer(0, 0))
+            .collect();
+        let mut ops = vec![
+            dummy_crac_receipt(first_half),
+            dummy_crac_receipt(second_half),
+        ];
+        super::renumber_nonces(&mut ops).expect("u16::MAX + 1 internals must fit");
+        let all_nonces: Vec<u16> = [&ops[0], &ops[1]]
+            .iter()
+            .flat_map(|op| extract_nonces(op))
+            .collect();
+        assert_eq!(all_nonces.first(), Some(&0));
+        assert_eq!(all_nonces.last(), Some(&u16::MAX));
+        assert_eq!(all_nonces.len(), total);
+    }
+
+    #[test]
+    fn test_renumber_nonces_overflow_rejected() {
+        // One internal op past the u16 boundary → NonceOverflow error.
+        // Before this fix, `saturating_add` silently capped the counter
+        // at u16::MAX and the extra op got nonce u16::MAX again
+        // (duplicate).
+        let total = u16::MAX as usize + 2; // 65_537
+        let internals: Vec<_> = (0..total).map(|_| make_transfer(0, 0)).collect();
+        let mut ops = vec![dummy_crac_receipt(internals)];
+        let result = super::renumber_nonces(&mut ops);
+        assert!(
+            matches!(result, Err(super::NonceOverflow)),
+            "u16::MAX + 2 internals must overflow, got {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_renumber_nonces_sequential_small_block() {
+        let mut ops = vec![dummy_crac_receipt(vec![
+            make_crac_event(0),
+            make_transfer(0, 100),
+            make_transfer(0, 200),
+        ])];
+        super::renumber_nonces(&mut ops).expect("small block must succeed");
+        assert_eq!(extract_nonces(&ops[0]), vec![0, 1, 2]);
     }
 }

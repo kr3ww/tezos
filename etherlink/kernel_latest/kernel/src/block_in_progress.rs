@@ -546,7 +546,7 @@ impl BlockInProgress {
                 Err(_) => TARGET_TEZOS_PROTOCOL,
             };
             let mut tezos_ops = self.cumulative_tezos_operation_receipts.list;
-            crate::apply::renumber_nonces(&mut tezos_ops);
+            crate::apply::renumber_nonces(&mut tezos_ops)?;
             let tez_block = TezBlock::new(
                 protocol,
                 TARGET_TEZOS_PROTOCOL,

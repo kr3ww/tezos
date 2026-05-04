@@ -18,6 +18,15 @@ contract AliasForwarder {
     /// @notice Precompile address for Tezos signature verification
     address constant VERIFY_TEZOS_SIG = 0xfF0000000000000000000000000000000000000a;
 
+    /// @notice Minimum wei that can cross the runtime boundary without
+    ///         being silently truncated to 0 on the Michelson side.
+    /// @dev The Michelson runtime uses 6 decimals of precision (1 mutez
+    ///      = 1e12 wei), so any amount below 1e12 wei rounds down to 0
+    ///      mutez per ADR L2-1004. Forwarding such dust to the gateway
+    ///      would burn the wei (the precompile zeroes its balance after
+    ///      the CRAC) while crediting 0 mutez to the destination.
+    uint256 constant MIN_FORWARDABLE_WEI = 1e12;
+
     /// @notice The native Tezos address this alias forwards to (stored at slot 0)
     string public nativeAddress;
 
@@ -104,8 +113,13 @@ contract AliasForwarder {
 
     /// @notice Internal function to forward balance to the native address
     /// @param amount The amount to forward
+    /// @dev Dust below MIN_FORWARDABLE_WEI is left on the alias rather
+    ///      than forwarded: the gateway would truncate it to 0 mutez
+    ///      and burn the wei in its post-CRAC balance reset. Leaving
+    ///      the dust in place keeps the value recoverable if the alias
+    ///      accumulates enough over time to cross the threshold.
     function _forwardBalance(uint256 amount) internal {
-        if (amount == 0) {
+        if (amount < MIN_FORWARDABLE_WEI) {
             return;
         }
 
