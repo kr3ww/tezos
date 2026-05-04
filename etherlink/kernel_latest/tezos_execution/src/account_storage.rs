@@ -388,16 +388,17 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         // Set the smart contract code and its size
         let code_size = self.set_code(host, code)?;
 
-        // Set the smart contract storage and its size
+        // Set the smart contract storage and its size; this also
+        // refreshes `used_bytes` to `code_size + storage_size`,
+        // matching L1's `raw_originate` post-state for a non-bootstrap
+        // contract. `paid_bytes` is left at its default (absent in
+        // durable storage; readers default to zero); the storage-payment
+        // pass bumps it after the operation succeeds.
         let storage_size = self.set_storage(host, storage)?;
 
-        // TODO: Set the lazy_storage
+        // TODO(L2-1281): fold in `total_bytes` of big-maps referenced
+        // in the initial storage.
         let lazy_storage_size = 0u64;
-
-        // TODO(L2-1280): Set real values at origination (code_size +
-        // storage_size + lazy_storage_size for both counters).
-        self.set_paid_bytes(host, &0u64.into())?;
-        self.set_used_bytes(host, &0u64.into())?;
 
         let total_size = code_size + storage_size + lazy_storage_size;
 
@@ -767,7 +768,8 @@ mod test {
 
     /// Verifies what happens when a contract's storage is modified to a
     /// larger value; in this case, we expect `used_bytes` to be updated
-    /// to `code_size + new_storage_size`.
+    /// to `code_size + new_storage_size`. Also pins down the baseline:
+    /// `init` itself leaves `used_bytes = code_size + storage_size`.
     #[test]
     fn test_set_storage_overwrite_updates_used_bytes() {
         let mut host = MockKernelHost::default();
@@ -780,9 +782,6 @@ mod test {
         let larger_storage = vec![0x12_u8; 50];
 
         account.init(&mut host, &code, &storage).unwrap();
-        // Establish baseline: refresh used_bytes once after init
-        // (TODO(L2-1280): drop once init writes the real initial value).
-        account.set_storage(&mut host, &storage).unwrap();
         assert_eq!(
             read_used_bytes(&host, &account),
             Zarith::from((code.len() + storage.len()) as u64),
@@ -810,9 +809,6 @@ mod test {
         let smaller_storage = vec![0x34_u8; 5];
 
         account.init(&mut host, &code, &storage).unwrap();
-        // Establish baseline: refresh used_bytes once after init
-        // (TODO(L2-1280): drop once init writes the real initial value).
-        account.set_storage(&mut host, &storage).unwrap();
         assert_eq!(
             read_used_bytes(&host, &account),
             Zarith::from((code.len() + storage.len()) as u64),
