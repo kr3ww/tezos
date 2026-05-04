@@ -66,6 +66,8 @@ and pp_preamble fmtr title =
 
 \graphicspath{ {inference_results/} {../inference_results/} {_snoop/inference_results/} }
 
+\newcommand{\includeifnotempty}[2][]{%%
+  \ifnum 0\pdffilesize{#2}>0 \includegraphics[#1]{#2}\else \textit{(plot unavailable)}\fi}
 
 \title{%s}
 
@@ -103,7 +105,7 @@ and pp_section_content :
       Format.fprintf fmtr "\\begin{figure}[H]@." ;
       Format.fprintf
         fmtr
-        "\\includegraphics%a{%s}@."
+        "\\includeifnotempty%a{%s}@."
         pp_image_size
         size
         filename ;
