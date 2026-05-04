@@ -25,6 +25,14 @@
   `inner.logs` while revm's standard accumulation is still intact,
   restoring parity between the two ways into the EVM for indexers
   (subgraphs, on-chain analytics, ERC-1155 wallet trackers).
+- Receipts of Michelson manager operations now surface non-zero
+  `storage_size` and `paid_storage_size_diff`. After each successful
+  operation the kernel bumps the contract's `paid_bytes` watermark to
+  `used_bytes` and writes the absolute post-op `used_bytes` and the
+  newly-allocated delta into the receipt; origination seeds the same
+  counters at the L1-aligned post-`raw_originate` state. Indexers and
+  wallets reading these fields will observe the actual storage
+  footprint instead of zeros. (!21798)
 
 ### Internals
 
