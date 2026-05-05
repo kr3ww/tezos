@@ -444,6 +444,7 @@ let _octez_evm_node_tests =
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_etherlink |> open_;
         octez_layer2_irmin_context |> open_;
+        octez_layer2_store;
         Protocol.(main alpha);
         octez_client_base;
         octez_client_base_unix;

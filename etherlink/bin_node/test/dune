@@ -26,6 +26,7 @@
   tezt-tezos
   tezt_etherlink
   octez-l2-libs.irmin_context
+  octez-l2-libs.layer2_store
   tezos-protocol-alpha.protocol
   octez-shell-libs.client-base
   octez-shell-libs.client-base-unix)

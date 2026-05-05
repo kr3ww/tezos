@@ -64,6 +64,11 @@ module Context_hashes : sig
   val find :
     conn -> Ethereum_types.quantity -> Pvm.Context.hash option tzresult Lwt.t
 
+  (** [find_by_hash conn hash] returns the level at which [hash] was
+      stored, or [None] if no row maps to that hash. *)
+  val find_by_hash :
+    conn -> Pvm.Context.hash -> Ethereum_types.quantity option tzresult Lwt.t
+
   val find_latest :
     conn -> (Ethereum_types.quantity * Pvm.Context.hash) option tzresult Lwt.t
 

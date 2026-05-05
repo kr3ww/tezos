@@ -72,33 +72,86 @@ type ('a, 'cap) path =
       (Ethereum_types.legacy_transaction_object L2_types.block, ro) path
   | Current_receipts : (Transaction_receipt.t, ro) path
 
+(** {2 SQLite store wiring}
+
+    [storage_version] resolves via the SQLite store
+    ([Context_hashes.find_by_hash] then
+    [Kernel_upgrades.find_storage_version_at]) when {!attach_db} has been
+    called and the caller passes the [Pvm.Context.hash] that the state
+    was checked out from. Without either, it falls back to a durable-
+    storage probe. *)
+
+(** [attach_db store] wires the SQLite store into [Durable_storage] so
+    that subsequent calls to {!storage_version} (and the typed-API
+    functions that resolve a [Versioned] path) can answer in constant
+    time when a [?context_hash] argument is supplied. Must be called
+    once at [Evm_context.start]. Calls before [attach_db] — or without a
+    [?context_hash] — fall back to a durable-storage probe (the legacy
+    behaviour). *)
+val attach_db : Sqlite.t -> unit
+
 (** {2 Typed operations} *)
 
-(** [storage_version state] reads the kernel storage-version integer from
-    [state], or [0] if no version marker is present. *)
-val storage_version : Pvm.State.t -> int tzresult Lwt.t
+(** [storage_version ?context_hash state] returns the kernel storage-
+    version integer associated with [state]. When [context_hash] is
+    provided and the SQLite store has a row binding it to a level covered
+    by an applied kernel upgrade, the value comes from
+    [Kernel_upgrades.find_storage_version_at] (constant-time, no WASM
+    probe). Otherwise it is read from the durable WASM storage (post-V41
+    [/__cache/storage_version], then legacy
+    [/__cache/legacy_storage_version], then [0]). *)
+val storage_version :
+  ?context_hash:Pvm.Context.hash -> Pvm.State.t -> int tzresult Lwt.t
 
-(** [read p state] decodes the value at path [p] from [state] and fails if
-    no value is present. *)
-val read : ('a, [> `Read]) path -> Pvm.State.t -> 'a tzresult Lwt.t
+(** [read ?context_hash p state] decodes the value at path [p] from
+    [state] and fails if no value is present. [?context_hash] is the hash
+    [state] was checked out from; passing it lets {!storage_version}
+    answer via the SQLite store when [p] resolves to a [Versioned] path. *)
+val read :
+  ?context_hash:Pvm.Context.hash ->
+  ('a, [> `Read]) path ->
+  Pvm.State.t ->
+  'a tzresult Lwt.t
 
-(** [read_opt p state] is [Some v] when a value is present at [p], and [None]
-    otherwise. *)
-val read_opt : ('a, [> `Read]) path -> Pvm.State.t -> 'a option tzresult Lwt.t
+(** [read_opt ?context_hash p state] is [Some v] when a value is present
+    at [p], and [None] otherwise. See {!read} for [?context_hash]. *)
+val read_opt :
+  ?context_hash:Pvm.Context.hash ->
+  ('a, [> `Read]) path ->
+  Pvm.State.t ->
+  'a option tzresult Lwt.t
 
-(** [write p value state] encodes [value] and stores it at [p]. *)
-val write : ('a, rw) path -> 'a -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t
+(** [write ?context_hash p value state] encodes [value] and stores it at
+    [p]. See {!read} for [?context_hash]. *)
+val write :
+  ?context_hash:Pvm.Context.hash ->
+  ('a, rw) path ->
+  'a ->
+  Pvm.State.t ->
+  Pvm.State.t tzresult Lwt.t
 
-(** [delete p state] removes the value stored at [p]. *)
-val delete : ('a, [> `Delete]) path -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t
+(** [delete ?context_hash p state] removes the value stored at [p]. *)
+val delete :
+  ?context_hash:Pvm.Context.hash ->
+  ('a, [> `Delete]) path ->
+  Pvm.State.t ->
+  Pvm.State.t tzresult Lwt.t
 
-(** [exists p state] is [true] iff a value is stored at the exact leaf
-    path [p]. For directory checks, use {!exists_dir} on a {!dir}. *)
-val exists : ('a, 'cap) path -> Pvm.State.t -> bool tzresult Lwt.t
+(** [exists ?context_hash p state] is [true] iff a value is stored at the
+    exact leaf path [p]. For directory checks, use {!exists_dir} on a
+    {!dir}. *)
+val exists :
+  ?context_hash:Pvm.Context.hash ->
+  ('a, 'cap) path ->
+  Pvm.State.t ->
+  bool tzresult Lwt.t
 
-(** [list_runtimes state] enumerates the TezosX runtimes whose feature
-    flag is set in [state]. *)
-val list_runtimes : Pvm.State.t -> Tezosx.runtime list tzresult Lwt.t
+(** [list_runtimes ?context_hash state] enumerates the TezosX runtimes
+    whose feature flag is set in [state]. *)
+val list_runtimes :
+  ?context_hash:Pvm.Context.hash ->
+  Pvm.State.t ->
+  Tezosx.runtime list tzresult Lwt.t
 
 (** Directory paths in the durable storage. Unlike {!path}, a [dir] does
     not carry a decoded value type — directory operations work on the

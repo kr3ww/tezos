@@ -331,6 +331,179 @@ let test_idempotent_apply () =
       ~error_msg:"Expected Some 42 after idempotent re-apply, got %L") ;
   return_unit
 
+(* {1 [Context_hashes.find_by_hash]}
+
+   The DB-backed [Durable_storage.storage_version] resolver looks up a
+   committed [Pvm.Context.hash] via this function to recover the level it
+   was inserted at. *)
+
+(* Construct a distinct [Pvm.Context.hash] per [tag] via
+   [Smart_rollup_context_hash.hash_string] (Blake2b output keyed by the
+   tag). [Pvm.Context.hash] is an alias for [Smart_rollup_context_hash.t]. *)
+let dummy_hash ~tag =
+  Tezos_layer2_store.Smart_rollup_context_hash.hash_string
+    [Printf.sprintf "tag-%d" tag]
+
+let qty_opt_typ =
+  Check.option (Check.equalable Ethereum_types.pp_quantity ( = ))
+
+(* Round-trip: store [(level, hash)], find_by_hash returns the level. *)
+let test_context_hashes_find_by_hash_round_trip () =
+  register
+    ~title:"Context_hashes.find_by_hash returns the level for a stored hash"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let hash = dummy_hash ~tag:1 in
+  let level = qty 7 in
+  let* () = Evm_store.Context_hashes.store conn level hash in
+  let* found = Evm_store.Context_hashes.find_by_hash conn hash in
+  Check.(
+    (found = Some level)
+      qty_opt_typ
+      ~error_msg:"Expected find_by_hash to return Some L=7, got %L") ;
+  return_unit
+
+(* Empty table: find_by_hash returns None. *)
+let test_context_hashes_find_by_hash_empty () =
+  register ~title:"Context_hashes.find_by_hash returns None on empty table"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let* found = Evm_store.Context_hashes.find_by_hash conn (dummy_hash ~tag:1) in
+  Check.(
+    (found = None) qty_opt_typ ~error_msg:"Expected None on empty table, got %L") ;
+  return_unit
+
+(* Different hash: find_by_hash returns None even with stored rows. *)
+let test_context_hashes_find_by_hash_mismatch () =
+  register
+    ~title:
+      "Context_hashes.find_by_hash returns None for a hash absent from the \
+       table"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let* () = Evm_store.Context_hashes.store conn (qty 7) (dummy_hash ~tag:1) in
+  let* found = Evm_store.Context_hashes.find_by_hash conn (dummy_hash ~tag:2) in
+  Check.(
+    (found = None)
+      qty_opt_typ
+      ~error_msg:"Expected None for unrecorded hash, got %L") ;
+  return_unit
+
+(* {1 [Durable_storage.storage_version] integration with the SQLite store}
+
+   These tests exercise the full DB-backed lookup chain
+   ([attach_db] -> [Context_hashes.find_by_hash] ->
+   [Kernel_upgrades.find_storage_version_at]) against an empty
+   [Pvm.State.t]. The empty state has no storage-version marker, so the
+   durable-probe fallback returns [0]; the DB-backed answer (when a row
+   covers the supplied hash) overrides that with the recorded
+   [applied_storage_version]. *)
+
+let empty_state () = Pvm.State.empty (module Pvm.Irmin_context) ()
+
+(* [run_with_attached_store ~setup ~check] initialises a store, runs
+   [setup conn] inside an [Evm_store.use] to populate rows, releases the
+   connection, then calls [Durable_storage.attach_db] and runs [check
+   store] OUTSIDE the [use] block. This avoids re-entering the
+   [Read_write] pool from within [Durable_storage.storage_version]
+   (which would deadlock — pool size = 1). *)
+let run_with_attached_store ~setup ~check =
+  let data_dir = Tezt.Temp.dir "durable_storage_attached" in
+  let* result =
+    Evm_store.init
+      ~chain_family:L2_types.EVM
+      ~data_dir
+      ~perm:Evm_store.Read_write
+      ()
+  in
+  let store = unwrap_or_fail "Could not initialise the EVM store" result in
+  let* setup_result = Evm_store.use store setup in
+  let () = unwrap_or_fail "Setup failed" setup_result in
+  Durable_storage.attach_db store ;
+  let* check_result = check store in
+  let* () = Evm_store.close store in
+  let () = unwrap_or_fail "Check failed" check_result in
+  unit
+
+(* DB has a [(level, hash)] row and a kernel-upgrade applied at that
+   level with [applied_storage_version=42]. [storage_version ~context_hash]
+   must return [42] (DB-backed) instead of [0] (durable-probe fallback
+   on the empty state). *)
+let test_storage_version_db_hit () =
+  register
+    ~title:
+      "Durable_storage.storage_version returns the DB-backed value when the \
+       hash and kernel-upgrade rows are present"
+  @@ fun () ->
+  let hash = dummy_hash ~tag:1 in
+  let level = qty 7 in
+  run_with_attached_store
+    ~setup:(fun conn ->
+      let open Lwt_result_syntax in
+      let* () = Evm_store.Context_hashes.store conn level hash in
+      insert_and_apply
+        conn
+        ~tag:1
+        ~injected_before:5
+        ~applied_before:7
+        ~applied_storage_version:42
+        ())
+    ~check:(fun _store ->
+      let open Lwt_result_syntax in
+      let state = empty_state () in
+      let* sv = Durable_storage.storage_version ~context_hash:hash state in
+      Check.((sv = 42) int ~error_msg:"Expected DB-backed sv=42, got %L") ;
+      return_unit)
+
+(* DB has no row for [hash]: fall back to the durable-storage probe.
+   The empty [Pvm.State.t] has no [storage_version] marker, so the
+   probe returns [0]. *)
+let test_storage_version_unknown_hash_fallback () =
+  register
+    ~title:
+      "Durable_storage.storage_version falls back to the durable probe when \
+       the hash is unknown to Context_hashes"
+  @@ fun () ->
+  run_with_attached_store
+    ~setup:(fun _conn -> Lwt_result_syntax.return_unit)
+    ~check:(fun _store ->
+      let open Lwt_result_syntax in
+      let state = empty_state () in
+      let* sv =
+        Durable_storage.storage_version ~context_hash:(dummy_hash ~tag:99) state
+      in
+      Check.(
+        (sv = 0) int ~error_msg:"Expected fallback sv=0 on empty state, got %L") ;
+      return_unit)
+
+(* DB has the [(level, hash)] row but no kernel-upgrade row covering
+   that level. [storage_version] must fall back to the durable probe. *)
+let test_storage_version_no_upgrade_fallback () =
+  register
+    ~title:
+      "Durable_storage.storage_version falls back to the durable probe when \
+       the hash maps to a level uncovered by Kernel_upgrades"
+  @@ fun () ->
+  let hash = dummy_hash ~tag:1 in
+  run_with_attached_store
+    ~setup:(fun conn ->
+      (* No insert_and_apply: kernel_upgrades is empty. *)
+      Evm_store.Context_hashes.store conn (qty 3) hash)
+    ~check:(fun _store ->
+      let open Lwt_result_syntax in
+      let state = empty_state () in
+      let* sv = Durable_storage.storage_version ~context_hash:hash state in
+      Check.(
+        (sv = 0)
+          int
+          ~error_msg:
+            "Expected fallback sv=0 when kernel_upgrades has no row \
+             at-or-before L=3, got %L") ;
+      return_unit)
+
 let () =
   test_record_apply_with_storage_version () ;
   test_find_storage_version_empty () ;
@@ -338,6 +511,12 @@ let () =
   test_find_upper_bound () ;
   test_null_skipping () ;
   test_clear_after () ;
-  test_idempotent_apply ()
+  test_idempotent_apply () ;
+  test_context_hashes_find_by_hash_round_trip () ;
+  test_context_hashes_find_by_hash_empty () ;
+  test_context_hashes_find_by_hash_mismatch () ;
+  test_storage_version_db_hit () ;
+  test_storage_version_unknown_hash_fallback () ;
+  test_storage_version_no_upgrade_fallback ()
 
 let () = Test.run ()

@@ -479,6 +479,10 @@ module Q = struct
       (level ->? context_hash) ~name:__FUNCTION__ ~table
       @@ {eos|SELECT (context_hash) FROM context_hashes WHERE id = ?|eos}
 
+    let select_by_hash =
+      (context_hash ->? level) ~name:__FUNCTION__ ~table
+      @@ {eos|SELECT id FROM context_hashes WHERE context_hash = ? LIMIT 1|eos}
+
     let get_latest =
       (unit ->? t2 level context_hash) ~name:__FUNCTION__ ~table
       @@ {eos|SELECT id, context_hash FROM context_hashes ORDER BY id DESC LIMIT 1|eos}
@@ -1130,6 +1134,10 @@ module Context_hashes = struct
   let find store number =
     with_connection store @@ fun conn ->
     Db.find_opt conn Q.Context_hashes.select number
+
+  let find_by_hash store hash =
+    with_connection store @@ fun conn ->
+    Db.find_opt conn Q.Context_hashes.select_by_hash hash
 
   let find_latest store =
     with_connection store @@ fun conn ->

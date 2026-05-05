@@ -2198,6 +2198,11 @@ module State = struct
         ~store_perm
         index
     in
+    (* Wire the SQLite store into [Durable_storage] so that hot-path
+       callers passing [?context_hash] can resolve [storage_version] in
+       constant time via [Context_hashes] + [Kernel_upgrades] instead of
+       re-probing the durable WASM tree. *)
+    Durable_storage.attach_db store ;
     Evm_store.use store @@ fun conn ->
     let* () =
       let* is_empty = Evm_store.Pending_confirmations.is_empty conn in
