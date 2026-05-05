@@ -1390,20 +1390,6 @@ module Images_external = struct
       ~image_path:
         "nixos/nix:2.34.6@sha256:e2fe74e96e965653c7b8f16ac64d1e56581c63c84d7fa07fb0692fd055cd06b0"
 
-  (* Match GitLab executors version and directly use the Docker socket
-     The Docker daemon is already configured, experimental features are enabled
-     The following environment variables are already set:
-     - [BUILDKIT_PROGRESS]
-     - [DOCKER_DRIVER]
-     - [DOCKER_VERSION]
-     For more info, see {{:https://docs.gitlab.com/ee/ci/docker/using_docker_build.html#use-docker-socket-binding}} here.
-
-     This image is defined in {{:https://gitlab.com/tezos/docker-images/ci-docker}tezos/docker-images/ci-docker}. *)
-  let docker =
-    Image.mk_external
-      ~image_path:
-        "${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0"
-
   (* Image used in initial pipeline job that sends to Datadog useful
      info for CI visibility.
 
@@ -1456,6 +1442,20 @@ module Images_external = struct
     Image.mk_external
       ~image_path:
         "aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c"
+
+  (* Upstream Docker image from Docker Hub, used as a base image
+     for building the alpine-docker-ci base image and for
+     Docker-in-Docker CI jobs.
+
+     https://hub.docker.com/layers/library/docker/28.5.1/images/sha256-ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd *)
+  let upstream_docker_version = "28.5.1"
+
+  let upstream_docker =
+    Image.mk_external
+      ~image_path:
+        (sf
+           "docker:%s@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd"
+           upstream_docker_version)
 end
 
 (* Register base images.
@@ -1518,6 +1518,13 @@ module Base_images = struct
   let rust_toolchain_trixie =
     make_img "debian-rust:trixie" rust_toolchain_version
 
+  (* Alias for clarity: ensures the docker-ci base image version
+     stays in sync with the upstream Docker image version. *)
+  let docker_version = Images_external.upstream_docker_version
+
+  let docker_ci =
+    make_img (sf "alpine-docker-ci:%s" docker_version) common_version
+
   let _ci_release_version = common_version
 
   let ci_release =
@@ -1548,7 +1555,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?(dependencies = Staged []) ?image_dependencies ?arch ?storage ?tag
     ?allow_failure ?parallel ?timeout ?retry ?description ?dev_infra ~__POS__
     ~stage ~name script : tezos_job =
-  let docker_version = "24.0.7" in
+  let docker_version = Base_images.docker_version in
   job
     ?rules
     ~dependencies
@@ -1564,7 +1571,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?description
     ?dev_infra
     ~__POS__
-    ~image:Images_external.docker
+    ~image:Base_images.docker_ci
     ~variables:
       ([("DOCKER_VERSION", docker_version)]
       @ opt_var "CI_DOCKER_HUB" Bool.to_string ci_docker_hub

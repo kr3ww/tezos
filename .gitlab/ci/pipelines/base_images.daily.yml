@@ -28,7 +28,7 @@ datadog_pipeline_trace:
   - . ./scripts/ci/datadog_send_job_cache_info.sh 'after'
 
 images.debian:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -50,7 +50,7 @@ images.debian:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian
     IMAGE_PATH: debian:$RELEASE
     PLATFORM: linux/amd64,linux/arm64
@@ -61,7 +61,7 @@ images.debian:
       - trixie
 
 images.ubuntu:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -83,7 +83,7 @@ images.ubuntu:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: ubuntu
     IMAGE_PATH: ubuntu:$RELEASE
     PLATFORM: linux/amd64,linux/arm64
@@ -95,7 +95,7 @@ images.ubuntu:
       - "26.04"
 
 images.debian-rust:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - $TAGS
@@ -119,7 +119,7 @@ images.debian-rust:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian-rust
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: ""
@@ -132,7 +132,7 @@ images.debian-rust:
       - gcp_arm64
 
 images.debian-rust.merge:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp
@@ -156,12 +156,12 @@ images.debian-rust.merge:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     RELEASE: trixie
     IMAGE_NAME: ${GCP_REGISTRY}/tezos/tezos/debian-rust
 
 images.debian-homebrew:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -185,7 +185,7 @@ images.debian-homebrew:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian-homebrew
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: linux/amd64
@@ -195,7 +195,7 @@ images.debian-homebrew:
       - trixie
 
 images.alpine-docker-ci:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: docker:28.5.1@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -231,7 +231,7 @@ images.alpine-docker-ci:
     CI_DOCKER_HUB: "false"
 
 images.debian-build:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - $TAGS
@@ -255,7 +255,7 @@ images.debian-build:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian-build
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: ""
@@ -269,7 +269,7 @@ images.debian-build:
       - gcp_arm64
 
 images.debian-build.merge:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp
@@ -293,7 +293,7 @@ images.debian-build.merge:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     IMAGE_NAME: ${GCP_REGISTRY}/tezos/tezos/debian-build
   parallel:
     matrix:
@@ -302,7 +302,7 @@ images.debian-build.merge:
       - trixie
 
 images.ubuntu-build:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - $TAGS
@@ -326,7 +326,7 @@ images.ubuntu-build:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: ubuntu-build
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/ubuntu:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: ""
@@ -341,7 +341,7 @@ images.ubuntu-build:
       - gcp_arm64
 
 images.ubuntu-build.merge:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp
@@ -365,7 +365,7 @@ images.ubuntu-build.merge:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     IMAGE_NAME: ${GCP_REGISTRY}/tezos/tezos/ubuntu-build
   parallel:
     matrix:
@@ -375,7 +375,7 @@ images.ubuntu-build.merge:
       - "26.04"
 
 images.debian-systemd:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -399,7 +399,7 @@ images.debian-systemd:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian-systemd
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: linux/amd64
@@ -410,7 +410,7 @@ images.debian-systemd:
       - trixie
 
 images.ubuntu-systemd:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -434,7 +434,7 @@ images.ubuntu-systemd:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: ubuntu-systemd
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/ubuntu:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: linux/amd64
@@ -446,7 +446,7 @@ images.ubuntu-systemd:
       - "26.04"
 
 images.debian-jsonnet:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -470,7 +470,7 @@ images.debian-jsonnet:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: debian-jsonnet
     IMAGE_PATH: ${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian:${RELEASE}-${CI_COMMIT_REF_SLUG}
     PLATFORM: linux/amd64
@@ -480,7 +480,7 @@ images.debian-jsonnet:
       - trixie
 
 images.ci-release:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -502,7 +502,7 @@ images.ci-release:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DISTRIBUTION: ci-release
     IMAGE_PATH: debian:$RELEASE
     PLATFORM: linux/amd64

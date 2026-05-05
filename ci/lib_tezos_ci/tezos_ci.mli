@@ -542,25 +542,28 @@ end
 module Images_external : sig
   val nix : Image.t
 
-  val docker : Image.t
-
   val datadog_ci : Image.t
 
   val hadolint : Image.t
 
   val semgrep_agent : Image.t
+
+  (** Upstream Docker image from Docker Hub, used for Docker-in-Docker
+      CI jobs and as the base for the [docker_ci] base image
+      (e.g. ["docker:28.5.1"]). Pinned by SHA digest. *)
+  val upstream_docker : Image.t
 end
 
 module Images : sig
   val nix : Image.t
 
-  val docker : Image.t
-
   val datadog_ci : Image.t
 
   val hadolint : Image.t
 
   val semgrep_agent : Image.t
+
+  val upstream_docker : Image.t
 
   val macosx_15 : Image.t
 
@@ -607,6 +610,8 @@ module Images : sig
 
     val rust_toolchain_version : string
 
+    val docker_version : string
+
     val debian_bookworm : Image.t
 
     val debian_trixie : Image.t
@@ -635,6 +640,10 @@ module Images : sig
     val homebrew : Image.t
 
     val rust_toolchain_trixie : Image.t
+
+    (** Base image providing Docker-in-Docker for CI jobs that need
+        to build or push Docker images. *)
+    val docker_ci : Image.t
 
     val ci_release : Image.t
   end

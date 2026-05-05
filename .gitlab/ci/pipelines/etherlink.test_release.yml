@@ -8,7 +8,7 @@ stages:
 - publish
 
 oc.docker:ci:amd64:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: images
   tags:
   - gcp
@@ -26,7 +26,7 @@ oc.docker:ci:amd64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     ARCH: amd64
     GCLOUD_VERSION: 543.0.0
@@ -35,7 +35,7 @@ oc.docker:ci:amd64:
       dotenv: ci_image_tag.env
 
 oc.docker:ci:arm64:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: images
   tags:
   - gcp_arm64
@@ -53,7 +53,7 @@ oc.docker:ci:arm64:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     ARCH: arm64
     GCLOUD_VERSION: 543.0.0
@@ -211,7 +211,7 @@ etherlink.gitlab:octez-evm-node-release:
   retry: 0
 
 etherlink.docker:arm64:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_arm64
@@ -235,13 +235,13 @@ etherlink.docker:arm64:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_BUILD_TARGET: without-evm-artifacts
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     IMAGE_ARCH_PREFIX: arm64_
     EXECUTABLE_FILES: script-inputs/octez-evm-node-executable
 
 etherlink.docker:amd64:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: build
   tags:
   - gcp_very_high_cpu
@@ -265,13 +265,13 @@ etherlink.docker:amd64:
   - docker:${DOCKER_VERSION}-dind
   variables:
     DOCKER_BUILD_TARGET: without-evm-artifacts
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
     IMAGE_ARCH_PREFIX: amd64_
     EXECUTABLE_FILES: script-inputs/octez-evm-node-executable
 
 etherlink.docker:merge_manifests:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -294,12 +294,12 @@ etherlink.docker:merge_manifests:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
   retry: 0
 
 etherlink.docker:promote_to_latest:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: publish
   tags:
   - gcp_not_interruptible
@@ -321,6 +321,6 @@ etherlink.docker:promote_to_latest:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     CI_DOCKER_HUB: "false"
   retry: 0

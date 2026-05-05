@@ -28,12 +28,12 @@ let job_docker_build =
     ~image_dependencies:[Images.CI.runtime]
     ~__POS__
     ~stage:Build
-    ~image:Images_external.docker
+    ~image:Images.Base_images.docker_ci
     ~arch
     ?storage:(if arch = Arm64 then Some Ramfs else None)
     ~variables:
       [
-        ("DOCKER_VERSION", "24.0.7");
+        ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `test -> "false" | `real -> "true");
         ("DOCKER_BUILD_TARGET", "without-evm-artifacts");
         ("IMAGE_ARCH_PREFIX", arch_string ^ "_");
@@ -84,7 +84,7 @@ let job_docker_merge_manifests =
     "docker:merge_manifests"
     ~__POS__
     ~stage:Publish
-    ~image:Images_external.docker
+    ~image:Images.Base_images.docker_ci
       (* This job merges the images produced in the jobs
          [docker:{amd64,arm64}] into a single multi-architecture image, and
          so must be run after these jobs. *)
@@ -92,7 +92,7 @@ let job_docker_merge_manifests =
       [(Job, job_docker_build Amd64 test); (Job, job_docker_build Arm64 test)]
     ~variables:
       [
-        ("DOCKER_VERSION", "24.0.7");
+        ("DOCKER_VERSION", Images.Base_images.docker_version);
         ("CI_DOCKER_HUB", match test with `real -> "true" | `test -> "false");
       ]
     ~retry:Gitlab_ci.Types.{max = 0; when_ = []}

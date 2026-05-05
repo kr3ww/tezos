@@ -411,16 +411,13 @@ let jobs ?start_job ?(changeset = false) () =
       ~changes:(Changeset.make (Files.debian_homebrew @ Files.debian_base))
       "images/base-images/Dockerfile.debian-homebrew"
   in
-  (* this base image is different from the others as we initialize the
-     docker-ci image starting from scratch. It is the only job using
-     Images_external.docker . All other jobs will user
-     Images.Base_images.docker as default.
+  (* This base image differs from the others in its build process: it is
+     bootstrapped directly from the upstream [docker:<version>] image
+     (declared in {!Images_external.upstream_docker}) rather than from another
+     internal base image (e.g. [debian:<release>]).
      The changeset is also different to ensure this image is always up-to-date *)
   let job_docker_ci_based_images =
-    (* use docker/docker image to bootstrap docker-ci base images. This is
-       the upstream image for this image *)
-    (* See also the comment on [let version] in [docker.ml]. *)
-    let docker_version = "28.5.1" in
+    let docker_version = Images.Base_images.docker_version in
     let variables =
       [
         ("RELEASE", docker_version);
@@ -442,11 +439,12 @@ let jobs ?start_job ?(changeset = false) () =
                ~changes:Changeset.(encode (make Files.alpine_docker_ci))
                ~when_:On_success
                ();
+             job_rule ~if_:Rules.force_rebuild ~when_:On_success ();
            ]
          else [job_rule ~when_:Always ()])
       ~tag:Gcp_very_high_cpu
       ~__POS__
-      ~image:Images_external.docker
+      ~image:Images.upstream_docker
       ~variables
       ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
       ~stage:Stages.build
