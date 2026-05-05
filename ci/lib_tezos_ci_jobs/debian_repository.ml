@@ -272,7 +272,7 @@ let job_install_bin_debian_bookworm =
 let make_systemd_test_job ~script ~distribution ~release =
   CI.job
     ~stage:Test_publication
-    ~image:Images_external.docker
+    ~image:Images.Base_images.docker_ci
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
     ~variables:
       ([("DOCKER_VERSION", Docker.version)]

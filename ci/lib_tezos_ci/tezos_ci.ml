@@ -1390,20 +1390,6 @@ module Images_external = struct
       ~image_path:
         "nixos/nix:2.34.6@sha256:e2fe74e96e965653c7b8f16ac64d1e56581c63c84d7fa07fb0692fd055cd06b0"
 
-  (* Match GitLab executors version and directly use the Docker socket
-     The Docker daemon is already configured, experimental features are enabled
-     The following environment variables are already set:
-     - [BUILDKIT_PROGRESS]
-     - [DOCKER_DRIVER]
-     - [DOCKER_VERSION]
-     For more info, see {{:https://docs.gitlab.com/ee/ci/docker/using_docker_build.html#use-docker-socket-binding}} here.
-
-     This image is defined in {{:https://gitlab.com/tezos/docker-images/ci-docker}tezos/docker-images/ci-docker}. *)
-  let docker =
-    Image.mk_external
-      ~image_path:
-        "${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0"
-
   (* Image used in initial pipeline job that sends to Datadog useful
      info for CI visibility.
 
@@ -1456,6 +1442,97 @@ module Images_external = struct
     Image.mk_external
       ~image_path:
         "aquasec/trivy:0.69.3@sha256:bcc376de8d77cfe086a917230e818dc9f8528e3c852f7b1aff648949b6258d1c"
+
+  (* Upstream Docker image from Docker Hub, used as a base image
+     for building the alpine-docker-ci base image and for
+     Docker-in-Docker CI jobs.
+
+     https://hub.docker.com/layers/library/docker/28.5.1/images/sha256-ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd *)
+  let upstream_docker_version = "28.5.1"
+
+  let upstream_docker =
+    Image.mk_external
+      ~image_path:
+        (sf
+           "docker:%s@sha256:ea9d20492ca1caaaba78e68453433895d256173c79281756e88b745647fcbcfd"
+           upstream_docker_version)
+end
+
+(* Register base images.
+
+   Use this module to register images that are built in the base
+   image pipelines of [tezos/tezos] and pushed to the protected
+   registry. *)
+module Base_images = struct
+  let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
+
+  let make_img distro version =
+    Image.mk_external ~image_path:(sf "%s/%s-%s" path_prefix distro version)
+
+  (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2420224301
+     May have been refreshed. Cf. latest base_image.daily pipeline of the commit:
+     https://gitlab.com/tezos/tezos/-/commit/be43e621/pipelines
+
+     NB: some images may use a different commit hash. Do check for
+     each image specifically to be certain. *)
+  let common_version = "master-be43e621"
+
+  (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2491675993
+     May have been refreshed. Cf. latest base_image.daily pipeline of the commit:
+     https://gitlab.com/tezos/tezos/-/commit/05e36a5c/pipelines *)
+  let debian_version = "master-05e36a5c"
+
+  let debian_bookworm = make_img "debian:bookworm" debian_version
+
+  let debian_trixie = make_img "debian:trixie" debian_version
+
+  (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2439598666
+     after https://gitlab.com/tezos/tezos/-/merge_requests/21554 was merged *)
+  let debian_jsonnet_trixie = make_img "debian-jsonnet:trixie" "master-d70f7d37"
+
+  let ubuntu_22_04 = make_img "ubuntu:22.04" debian_version
+
+  let ubuntu_24_04 = make_img "ubuntu:24.04" debian_version
+
+  let rpm_version = common_version
+
+  let rockylinux_9 = make_img "rockylinux:9" rpm_version
+
+  let rockylinux_10 = make_img "rockylinux:10" rpm_version
+
+  let fedora_39 = make_img "fedora:39" rpm_version
+
+  let fedora_42 = make_img "fedora:42" rpm_version
+
+  let homebrew_version = common_version
+
+  let homebrew = make_img "debian-homebrew:trixie" homebrew_version
+
+  (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2481391601
+     which contains libclang for building rocksdb in CI.
+
+     When the common_version is updated to a more recent commit this value can
+     be reverted to [common_version] and this comment removed. *)
+  let rust_toolchain_version = "master-8afd610a"
+
+  let rust_toolchain_trixie =
+    make_img "debian-rust:trixie" rust_toolchain_version
+
+  (* Alias for clarity: ensures the docker-ci base image version
+     stays in sync with the upstream Docker image version. *)
+  let docker_version = Images_external.upstream_docker_version
+
+  let docker_ci =
+    make_img (sf "alpine-docker-ci:%s" docker_version) common_version
+
+  let _ci_release_version = common_version
+
+  let ci_release =
+    Image.mk_external
+      ~image_path:
+        "${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-release:v1.8.0"
+
+  let pp = Image.pp
 end
 
 let opt_var name f = function Some value -> [(name, f value)] | None -> []
@@ -1478,7 +1555,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?(dependencies = Staged []) ?image_dependencies ?arch ?storage ?tag
     ?allow_failure ?parallel ?timeout ?retry ?description ?dev_infra ~__POS__
     ~stage ~name script : tezos_job =
-  let docker_version = "24.0.7" in
+  let docker_version = Base_images.docker_version in
   job
     ?rules
     ~dependencies
@@ -1494,7 +1571,7 @@ let job_docker_authenticated ?(skip_docker_initialization = false)
     ?description
     ?dev_infra
     ~__POS__
-    ~image:Images_external.docker
+    ~image:Base_images.docker_ci
     ~variables:
       ([("DOCKER_VERSION", docker_version)]
       @ opt_var "CI_DOCKER_HUB" Bool.to_string ci_docker_hub
@@ -1601,72 +1678,7 @@ end
 module Images = struct
   (* Include external images here for convenience. *)
   include Images_external
-
-  module Base_images = struct
-    let path_prefix = "${GCP_PROTECTED_REGISTRY}/tezos/tezos"
-
-    let make_img distro version =
-      Image.mk_external ~image_path:(sf "%s/%s-%s" path_prefix distro version)
-
-    (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2420224301
-       May have been refreshed. Cf. latest base_image.daily pipeline of the commit:
-       https://gitlab.com/tezos/tezos/-/commit/be43e621/pipelines
-
-       NB: some images may use a different commit hash. Do check for
-       each image specifically to be certain. *)
-    let common_version = "master-be43e621"
-
-    (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2491675993
-       May have been refreshed. Cf. latest base_image.daily pipeline of the commit:
-       https://gitlab.com/tezos/tezos/-/commit/05e36a5c/pipelines *)
-    let debian_version = "master-05e36a5c"
-
-    let debian_bookworm = make_img "debian:bookworm" debian_version
-
-    let debian_trixie = make_img "debian:trixie" debian_version
-
-    (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2439598666
-       after https://gitlab.com/tezos/tezos/-/merge_requests/21554 was merged *)
-    let debian_jsonnet_trixie =
-      make_img "debian-jsonnet:trixie" "master-d70f7d37"
-
-    let ubuntu_22_04 = make_img "ubuntu:22.04" debian_version
-
-    let ubuntu_24_04 = make_img "ubuntu:24.04" debian_version
-
-    let rpm_version = common_version
-
-    let rockylinux_9 = make_img "rockylinux:9" rpm_version
-
-    let rockylinux_10 = make_img "rockylinux:10" rpm_version
-
-    let fedora_39 = make_img "fedora:39" rpm_version
-
-    let fedora_42 = make_img "fedora:42" rpm_version
-
-    let homebrew_version = common_version
-
-    let homebrew = make_img "debian-homebrew:trixie" homebrew_version
-
-    (* Version created by https://gitlab.com/tezos/tezos/-/pipelines/2481391601
-       which contains libclang for building rocksdb in CI.
-
-       When the common_version is updated to a more recent commit this value can
-       be reverted to [common_version] and this comment removed. *)
-    let rust_toolchain_version = "master-8afd610a"
-
-    let rust_toolchain_trixie =
-      make_img "debian-rust:trixie" rust_toolchain_version
-
-    let _ci_release_version = common_version
-
-    let ci_release =
-      Image.mk_external
-        ~image_path:
-          "${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-release:v1.8.0"
-
-    let pp = Image.pp
-  end
+  module Base_images = Base_images
 
   (* Internal images are built in the stage {!Stages.images}. *)
   let stage = Stages.images

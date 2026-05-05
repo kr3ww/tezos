@@ -41,7 +41,7 @@ let job_docker_container_scanning =
       "Scan released Docker images for vulnerabilities using GCP Artifact \
        Registry scanning"
     ~stage:Publish
-    ~image:Images_external.docker
+    ~image:Images.Base_images.docker_ci
     ~needs:[(Job, job_docker_merge_manifests mode)]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
@@ -73,7 +73,7 @@ let job_docker_promote_to_latest =
     "docker:promote_to_latest"
     ~__POS__
     ~description:"Add the latest tag to the new Docker images."
-    ~image:Images_external.docker
+    ~image:Images.Base_images.docker_ci
     ~stage:Publish
     ~needs:
       (match mode with
@@ -398,7 +398,7 @@ let job_docker_promote_to_version =
     ~description:
       "Promote the Docker image from the packaging revision tag to the \
        canonical version tag (e.g., octez-v1.2 from octez-v1.2-1)"
-    ~image:Images_external.docker
+    ~image:Images.Base_images.docker_ci
     ~stage:Publish
     ~allow_failure:No
     ~needs:[(Job, job_docker_merge_manifests mode)]

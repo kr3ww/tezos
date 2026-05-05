@@ -131,7 +131,7 @@ apt_repo_debian:
   retry: 0
 
 oc.upgrade_bin_debian_bookworm-systemd:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: publishing_tests
   tags:
   - gcp
@@ -154,14 +154,14 @@ oc.upgrade_bin_debian_bookworm-systemd:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DEP_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-systemd:bookworm-master-05e36a5c
     PREFIX: ""
     DISTRIBUTION: debian
     RELEASE: bookworm
 
 oc.install_bin_debian_bookworm_systemd:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: publishing_tests
   tags:
   - gcp
@@ -184,7 +184,7 @@ oc.install_bin_debian_bookworm_systemd:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DEP_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/debian-systemd:bookworm-master-05e36a5c
     PREFIX: ""
     DISTRIBUTION: debian
@@ -288,7 +288,7 @@ apt_repo_ubuntu:
   retry: 0
 
 oc.upgrade_bin_ubuntu_24_04_systemd:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: publishing_tests
   tags:
   - gcp
@@ -311,14 +311,14 @@ oc.upgrade_bin_ubuntu_24_04_systemd:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DEP_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu-systemd:24.04-master-05e36a5c
     PREFIX: ""
     DISTRIBUTION: ubuntu
     RELEASE: "24.04"
 
 oc.upgrade_bin_ubuntu_22_04_systemd:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: publishing_tests
   tags:
   - gcp
@@ -341,14 +341,14 @@ oc.upgrade_bin_ubuntu_22_04_systemd:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DEP_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu-systemd:22.04-master-05e36a5c
     PREFIX: ""
     DISTRIBUTION: ubuntu
     RELEASE: "22.04"
 
 oc.install_bin_ubuntu_24_04_systemd:
-  image: ${GCP_RELEASE_REGISTRY}/tezos/docker-images/ci-docker:v1.13.0
+  image: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/alpine-docker-ci:28.5.1-master-be43e621
   stage: publishing_tests
   tags:
   - gcp
@@ -371,7 +371,7 @@ oc.install_bin_ubuntu_24_04_systemd:
   services:
   - docker:${DOCKER_VERSION}-dind
   variables:
-    DOCKER_VERSION: 24.0.7
+    DOCKER_VERSION: 28.5.1
     DEP_IMAGE: ${GCP_PROTECTED_REGISTRY}/tezos/tezos/ubuntu-systemd:24.04-master-05e36a5c
     PREFIX: ""
     DISTRIBUTION: ubuntu
