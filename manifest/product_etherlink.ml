@@ -413,6 +413,7 @@ let _octez_evm_node_tests =
       "test_blueprint_roundtrip";
       "test_bitset_nonce";
       "test_compact_receipt_encoding";
+      "test_evm_store_storage_version";
     ]
     ~path:"etherlink/bin_node/test"
     ~opam:"octez-evm-node-tests"

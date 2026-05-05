@@ -1,0 +1,311 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Testing
+    -------
+    Component:    Bin_evm_node
+    Invocation:   dune exec etherlink/bin_node/test/test_evm_store_storage_version.exe
+    Subject:      Tests for the [applied_storage_version] column added to
+                  the [kernel_upgrades] table by migration 025, and the
+                  [Evm_store.Kernel_upgrades.find_storage_version_at]
+                  upper-bound lookup that consumes it.
+*)
+
+open Evm_node_lib_dev
+open Evm_node_lib_dev_encoding
+
+let register ?(tags = []) =
+  Test.register
+    ~uses_node:false
+    ~uses_client:false
+    ~uses_admin_client:false
+    ~__FILE__
+    ~tags:("evm_store" :: "storage_version" :: tags)
+
+let qty n = Ethereum_types.Qty (Z.of_int n)
+
+let dummy_upgrade ~tag =
+  (* A unique upgrade per row: the [hash] is just used to make rows
+     distinguishable; the test never inspects it. *)
+  Evm_events.Upgrade.
+    {
+      hash = Ethereum_types.Hash (Hex (Printf.sprintf "%064d" tag));
+      timestamp = Time.Protocol.epoch;
+    }
+
+let unwrap_or_fail msg = function
+  | Ok v -> v
+  | Error err -> Test.fail "%s: %a" msg Error_monad.pp_print_trace err
+
+let int_opt_typ = Check.(option int)
+
+(* Run [k] against a freshly-initialised on-disk EVM store under a Tezt
+   temporary directory. Surfaces store errors as Tezt failures so that
+   individual tests can stay in [Lwt_result_syntax]. *)
+let run_in_store k =
+  let data_dir = Tezt.Temp.dir "evm_store_storage_version" in
+  let* result =
+    Evm_store.init
+      ~chain_family:L2_types.EVM
+      ~data_dir
+      ~perm:Evm_store.Read_write
+      ()
+  in
+  let store = unwrap_or_fail "Could not initialise the EVM store" result in
+  let* result = Evm_store.use store k in
+  let* () = Evm_store.close store in
+  let () = unwrap_or_fail "Test body failed" result in
+  unit
+
+(* Insert an unapplied row at level [injected_before], then apply it at
+   [applied_before], optionally with [applied_storage_version]. *)
+let insert_and_apply conn ~tag ~injected_before ~applied_before
+    ?applied_storage_version () =
+  let open Lwt_result_syntax in
+  let upgrade = dummy_upgrade ~tag in
+  let* () =
+    Evm_store.Kernel_upgrades.store conn (qty injected_before) upgrade
+  in
+  Evm_store.Kernel_upgrades.record_apply
+    conn
+    ?applied_storage_version
+    (qty applied_before)
+
+let test_record_apply_with_storage_version () =
+  register
+    ~title:
+      "Kernel_upgrades.record_apply with storage_version persists the column"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:1
+      ~injected_before:5
+      ~applied_before:10
+      ~applied_storage_version:42
+      ()
+  in
+  let* found =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 10)
+  in
+  Check.(
+    (found = Some 42)
+      int_opt_typ
+      ~error_msg:"Expected storage_version 42 at L=10, got %L") ;
+  return_unit
+
+let test_find_storage_version_empty () =
+  register ~title:"find_storage_version_at returns None on empty table"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let* found =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 100)
+  in
+  Check.(
+    (found = None) int_opt_typ ~error_msg:"Expected None on empty table, got %L") ;
+  return_unit
+
+let test_find_exact_level_match () =
+  register
+    ~title:"find_storage_version_at returns the row applied at the exact level"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:1
+      ~injected_before:5
+      ~applied_before:10
+      ~applied_storage_version:42
+      ()
+  in
+  let* found =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 10)
+  in
+  Check.(
+    (found = Some 42)
+      int_opt_typ
+      ~error_msg:"Expected Some 42 at exact L=10, got %L") ;
+  return_unit
+
+let test_find_upper_bound () =
+  register
+    ~title:
+      "find_storage_version_at performs an upper-bound search across multiple \
+       rows"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:1
+      ~injected_before:5
+      ~applied_before:10
+      ~applied_storage_version:42
+      ()
+  in
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:2
+      ~injected_before:15
+      ~applied_before:20
+      ~applied_storage_version:43
+      ()
+  in
+  let* at_15 =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 15)
+  in
+  Check.(
+    (at_15 = Some 42)
+      int_opt_typ
+      ~error_msg:"Expected Some 42 at L=15 (between rows), got %L") ;
+  let* at_25 =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 25)
+  in
+  Check.(
+    (at_25 = Some 43)
+      int_opt_typ
+      ~error_msg:"Expected Some 43 at L=25 (after both rows), got %L") ;
+  let* at_5 = Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 5) in
+  Check.(
+    (at_5 = None)
+      int_opt_typ
+      ~error_msg:"Expected None at L=5 (before any applied row), got %L") ;
+  return_unit
+
+let test_null_skipping () =
+  register
+    ~title:
+      "find_storage_version_at skips rows with NULL applied_storage_version"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  (* Earlier row, with a recorded storage_version. *)
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:1
+      ~injected_before:5
+      ~applied_before:10
+      ~applied_storage_version:42
+      ()
+  in
+  (* Later row, applied via the legacy code path (no storage_version). *)
+  let* () =
+    insert_and_apply conn ~tag:2 ~injected_before:12 ~applied_before:15 ()
+  in
+  let* found =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 15)
+  in
+  (* The NULL row at L=15 must be skipped, and the next-most-recent
+     non-NULL row (L=10, sv=42) must be returned. *)
+  Check.(
+    (found = Some 42)
+      int_opt_typ
+      ~error_msg:
+        "Expected NULL at L=15 to be skipped, falling back to Some 42, got %L") ;
+  return_unit
+
+let test_clear_after () =
+  register
+    ~title:
+      "clear_after nullifies applied_storage_version for rows past the cut-off"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:1
+      ~injected_before:5
+      ~applied_before:10
+      ~applied_storage_version:42
+      ()
+  in
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:2
+      ~injected_before:15
+      ~applied_before:20
+      ~applied_storage_version:43
+      ()
+  in
+  (* Roll back everything applied strictly after L=12: this both deletes
+     rows whose [injected_before > 12] (i.e. tag=2's row was injected at
+     15 — gone) and nullifies [applied_before] for any remaining row whose
+     [applied_before > 12]. The first row stays. *)
+  let* () = Evm_store.Kernel_upgrades.clear_after conn (qty 12) in
+  let* still_at_10 =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 10)
+  in
+  Check.(
+    (still_at_10 = Some 42)
+      int_opt_typ
+      ~error_msg:"Expected Some 42 to survive clear_after, got %L") ;
+  let* fallback_at_25 =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 25)
+  in
+  Check.(
+    (fallback_at_25 = Some 42)
+      int_opt_typ
+      ~error_msg:
+        "After clear_after, lookup at L=25 should fall back to Some 42, got %L") ;
+  return_unit
+
+let test_idempotent_apply () =
+  register
+    ~title:
+      "record_apply twice with same level and storage_version is a no-op the \
+       second time"
+  @@ fun () ->
+  run_in_store @@ fun conn ->
+  let open Lwt_result_syntax in
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:1
+      ~injected_before:5
+      ~applied_before:10
+      ~applied_storage_version:42
+      ()
+  in
+  (* Second call: there is no longer a row with [applied_before IS NULL]
+     (the WHERE clause in [record_apply]), so this UPDATE matches zero
+     rows and is a no-op. The function must therefore succeed without
+     duplicating or corrupting state. *)
+  let* () =
+    Evm_store.Kernel_upgrades.record_apply
+      conn
+      ~applied_storage_version:42
+      (qty 10)
+  in
+  let* found =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 10)
+  in
+  Check.(
+    (found = Some 42)
+      int_opt_typ
+      ~error_msg:"Expected Some 42 after idempotent re-apply, got %L") ;
+  return_unit
+
+let () =
+  test_record_apply_with_storage_version () ;
+  test_find_storage_version_empty () ;
+  test_find_exact_level_match () ;
+  test_find_upper_bound () ;
+  test_null_skipping () ;
+  test_clear_after () ;
+  test_idempotent_apply ()
+
+let () = Test.run ()

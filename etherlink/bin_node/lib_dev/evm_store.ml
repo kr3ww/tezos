@@ -538,13 +538,29 @@ module Q = struct
       UPDATE kernel_upgrades SET applied_before = ? WHERE applied_before IS NULL
     |}
 
+    let record_apply_with_storage_version =
+      (t2 level int ->. unit) ~name:__FUNCTION__ ~table
+      @@ {|
+      UPDATE kernel_upgrades
+         SET applied_before = ?, applied_storage_version = ?
+       WHERE applied_before IS NULL
+    |}
+
+    let find_storage_version_at =
+      (level ->? int) ~name:__FUNCTION__ ~table
+      @@ {|SELECT applied_storage_version FROM kernel_upgrades
+           WHERE applied_before <= ? AND applied_storage_version IS NOT NULL
+           ORDER BY applied_before DESC LIMIT 1|}
+
     let clear_after =
       (level ->. unit) ~name:__FUNCTION__ ~table
       @@ {|DELETE FROM kernel_upgrades WHERE injected_before > ?|}
 
     let nullify_after =
       (level ->. unit) ~name:__FUNCTION__ ~table
-      @@ {|UPDATE kernel_upgrades SET applied_before = NULL WHERE applied_before > ?|}
+      @@ {|UPDATE kernel_upgrades
+              SET applied_before = NULL, applied_storage_version = NULL
+            WHERE applied_before > ?|}
 
     let clear_before =
       (level ->. unit) ~name:__FUNCTION__ ~table
@@ -1045,7 +1061,7 @@ end
 module Evm_migration = Sqlite.Migration.Make (struct
   let table_name = "migrations"
 
-  let version = 24
+  let version = 25
 
   let all_migrations = Evm_node_migrations.all
 end)
@@ -1180,9 +1196,19 @@ module Kernel_upgrades = struct
     with_connection store @@ fun conn ->
     Db.find_opt conn Q.Kernel_upgrades.find_latest_injected_after level
 
-  let record_apply store level =
+  let record_apply store ?applied_storage_version level =
     with_connection store @@ fun conn ->
-    Db.exec conn Q.Kernel_upgrades.record_apply level
+    match applied_storage_version with
+    | None -> Db.exec conn Q.Kernel_upgrades.record_apply level
+    | Some storage_version ->
+        Db.exec
+          conn
+          Q.Kernel_upgrades.record_apply_with_storage_version
+          (level, storage_version)
+
+  let find_storage_version_at store level =
+    with_connection store @@ fun conn ->
+    Db.find_opt conn Q.Kernel_upgrades.find_storage_version_at level
 
   let clear_after store l2_level =
     let open Lwt_result_syntax in

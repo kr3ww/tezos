@@ -103,7 +103,26 @@ module Kernel_upgrades : sig
 
   val find_latest_pending : conn -> pending_kernel_upgrade option tzresult Lwt.t
 
-  val record_apply : conn -> Ethereum_types.quantity -> unit tzresult Lwt.t
+  (** [record_apply conn ?applied_storage_version level] marks the latest
+      pending kernel upgrade as applied at [level]. If
+      [applied_storage_version] is provided, it is recorded alongside the
+      level — used by callers that have already read the new
+      [/__cache/storage_version] entry from the durable storage. Legacy
+      callers that do not pass it leave the column [NULL], which is then
+      treated as "unknown" by {!find_storage_version_at}. *)
+  val record_apply :
+    conn ->
+    ?applied_storage_version:int ->
+    Ethereum_types.quantity ->
+    unit tzresult Lwt.t
+
+  (** [find_storage_version_at conn level] returns the most recent
+      [applied_storage_version] recorded by a kernel upgrade applied at or
+      before [level]. Rows whose [applied_storage_version] is [NULL]
+      (legacy or pending) are skipped. Returns [None] if no such row
+      exists. *)
+  val find_storage_version_at :
+    conn -> Ethereum_types.quantity -> int option tzresult Lwt.t
 
   val clear_after : conn -> Ethereum_types.quantity -> unit tzresult Lwt.t
 
