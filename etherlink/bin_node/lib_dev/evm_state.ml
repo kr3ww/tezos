@@ -328,13 +328,13 @@ let encode_inner ~inner_tag hash raw =
   let bytes = String.to_bytes raw in
   Rlp.(List [Value hash; List [Value (Rlp.encode_int inner_tag); Value bytes]])
 
-let execute_single_transaction ~storage_version ~data_dir ~pool
-    ~native_execution ~config evm_state block_in_progress (Hash hash)
-    (tx : Broadcast.transaction) =
+let execute_single_transaction ~data_dir ~pool ~native_execution ~config
+    evm_state block_in_progress (Hash hash) (tx : Broadcast.transaction) =
   let open Lwt_result_syntax in
   Octez_telemetry.Trace.add_attrs (fun () ->
       Telemetry.Attributes.
         [Transaction.hash (Hash hash); Block.number block_in_progress.number]) ;
+  let* storage_version = Durable_storage.storage_version evm_state in
   let tezosx = Storage_version.tezosx_single_tx ~storage_version in
   let tx, read_receipt =
     match tx with

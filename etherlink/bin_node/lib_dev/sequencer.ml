@@ -167,7 +167,7 @@ let loop_sequencer multichain ?sandbox_config ~rpc_timeout
           in
           loop Misc.(now ()))
 
-let activate_tezlink ~storage_version chain_id =
+let activate_tezlink chain_id =
   let open Lwt_result_syntax in
   let* () =
     Evm_context.patch_state
@@ -183,6 +183,8 @@ let activate_tezlink ~storage_version chain_id =
           encode_u256_le (Qty Z.(of_int chain_id)) |> String.of_bytes)
       ()
   in
+  let*! head = Evm_context.head_info () in
+  let* storage_version = Durable_storage.storage_version head.evm_state in
   let* () =
     Evm_context.patch_state
       ~key:
@@ -339,10 +341,11 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
               let value =
                 Events.string_from_kernel_log_level kernel_verbosity
               in
+              let* storage_version =
+                Durable_storage.storage_version head.evm_state
+              in
               Evm_context.patch_state
-                ~key:
-                  (Durable_storage_path.kernel_verbosity
-                     ~storage_version:head.storage_version)
+                ~key:(Durable_storage_path.kernel_verbosity ~storage_version)
                 ~value
                 ())
             kernel_verbosity
@@ -358,11 +361,7 @@ let main ~cctxt ?(genesis_timestamp = Misc.now ())
         let* () =
           Option.iter_es
             (fun (tezlink : tezlink_sandbox) ->
-              let* () =
-                activate_tezlink
-                  ~storage_version:head.storage_version
-                  tezlink.chain_id
-              in
+              let* () = activate_tezlink tezlink.chain_id in
               let bootstrap_balances =
                 Data_encoding.Binary.to_string_exn
                   Tezos_types.Tez.encoding
