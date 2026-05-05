@@ -180,7 +180,7 @@ let test_find_upper_bound () =
   Check.(
     (at_5 = None)
       int_opt_typ
-      ~error_msg:"Expected None at L=5 (before any applied row), got %L") ;
+      ~error_msg:"Expected None at L=5 (no row matches the upper-bound), got %L") ;
   return_unit
 
 let test_null_skipping () =
@@ -223,6 +223,9 @@ let test_clear_after () =
   @@ fun () ->
   run_in_store @@ fun conn ->
   let open Lwt_result_syntax in
+  (* Row A: injected=5, applied=10. Both <= cutoff (15), so it survives
+     [clear_after]'s DELETE branch and is not touched by the
+     [nullify_after] UPDATE branch either. *)
   let* () =
     insert_and_apply
       conn
@@ -232,20 +235,33 @@ let test_clear_after () =
       ~applied_storage_version:42
       ()
   in
+  (* Row B: injected=8 <= cutoff < 20 = applied. This is the row that
+     exercises the SQL change to [nullify_after]: the DELETE branch does
+     not match (injected_before <= cutoff), but the UPDATE branch does
+     (applied_before > cutoff), so the row stays in the table with
+     [applied_before] AND [applied_storage_version] both set to NULL. *)
   let* () =
     insert_and_apply
       conn
       ~tag:2
-      ~injected_before:15
+      ~injected_before:8
       ~applied_before:20
       ~applied_storage_version:43
       ()
   in
-  (* Roll back everything applied strictly after L=12: this both deletes
-     rows whose [injected_before > 12] (i.e. tag=2's row was injected at
-     15 — gone) and nullifies [applied_before] for any remaining row whose
-     [applied_before > 12]. The first row stays. *)
-  let* () = Evm_store.Kernel_upgrades.clear_after conn (qty 12) in
+  (* Row C: injected=18 > cutoff. Deleted outright by [clear_after]. *)
+  let* () =
+    insert_and_apply
+      conn
+      ~tag:3
+      ~injected_before:18
+      ~applied_before:25
+      ~applied_storage_version:44
+      ()
+  in
+  let* () = Evm_store.Kernel_upgrades.clear_after conn (qty 15) in
+  (* Row A is unaffected: lookup at its applied level still returns its
+     storage_version. *)
   let* still_at_10 =
     Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 10)
   in
@@ -253,6 +269,22 @@ let test_clear_after () =
     (still_at_10 = Some 42)
       int_opt_typ
       ~error_msg:"Expected Some 42 to survive clear_after, got %L") ;
+  (* KEY ASSERTION for [nullify_after]'s sv-clearing: Row B's
+     [applied_storage_version] must now be NULL, so a lookup at L=20
+     skips it (find_storage_version_at filters NULLs) and falls back to
+     Row A's storage_version 42. If [nullify_after] failed to clear the
+     column, this assertion would observe Some 43. *)
+  let* fallback_at_20 =
+    Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 20)
+  in
+  Check.(
+    (fallback_at_20 = Some 42)
+      int_opt_typ
+      ~error_msg:
+        "After clear_after, Row B's applied_storage_version should be NULL and \
+         lookup at L=20 should fall back to Some 42, got %L") ;
+  (* Row C was deleted; lookup at its applied level also falls back to
+     Row A. *)
   let* fallback_at_25 =
     Evm_store.Kernel_upgrades.find_storage_version_at conn (qty 25)
   in
