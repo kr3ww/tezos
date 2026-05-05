@@ -8,16 +8,31 @@
 (** Testing
     -------
     Component:    Lib_bees task workers
-    Invocation:   dune exec src/lib_bees/test/main.exe \
-                  -- --file test_bees_task_worker.ml
+    Invocation:   dune exec test/test_bees_task_worker.exe
     Subject:      Unit tests for [Lib_bees] (task worker)
 *)
 
-(** Because our tests might be ran in the same process as other tests,
-    we need to run our tests in a child process or next tests ran
-    will fail if using [Unix.fork].
-*)
-let tztest label fn = Alcotezt_process.test_case_lwt label `Quick fn
+open Mocked_worker
+module Task_Worker =
+  Tezos_bees.Task_worker.Make
+    (Mocked_worker.Encoding)
+    (Stderr_event.Make (Mocked_worker.Encoding))
+
+(** Run a test function of type [unit -> unit tzresult Lwt.t].
+    The test body uses Eio internally (via Task_worker) and ends with
+    [Lwt.return_ok ()].  We are already inside [Eio_main.run], so Eio
+    operations complete synchronously; we then check the resolved Lwt state. *)
+let tztest label fn =
+  Alcotest.test_case label `Quick (fun () ->
+      match fn () |> Lwt.state with
+      | Lwt.Return (Ok ()) -> ()
+      | Lwt.Return (Error errs) ->
+          let msg = String.concat "; " (List.map Printexc.to_string errs) in
+          Alcotest.failf "test error: %s" msg
+      | Lwt.Fail exn -> raise exn
+      | Lwt.Sleep ->
+          (* Should not happen: all Eio work is done synchronously *)
+          Alcotest.fail "test returned a pending Lwt promise")
 
 let tests_fibonacci =
   let test_fibonacci domains =
@@ -25,9 +40,7 @@ let tests_fibonacci =
       let rec fib n = if n <= 1 then n else fib (n - 1) + fib (n - 2) in
       let input = Stdlib.List.init 5 (fun i -> i + 10) in
       let expected = List.map fib input in
-      let output =
-        Tezos_bees.Task_worker.launch_tasks_and_wait "fib" fib input
-      in
+      let output = Task_Worker.launch_tasks_and_wait "fib" fib input in
       let output = List.filter_map Result.to_option output in
       Assert.equal_list expected output ;
       Lwt.return_ok ()
@@ -44,13 +57,13 @@ let tests_reuse =
     let int_input = 0 in
     let int_expected = succ int_input in
     let int_output =
-      Tezos_bees.Task_worker.launch_task_and_wait "succ(int)" succ int_input
+      Task_Worker.launch_task_and_wait "succ(int)" succ int_input
     in
     let str_input = "0" in
     let succ s = int_of_string s |> succ |> string_of_int in
     let str_expected = succ str_input in
     let str_output =
-      Tezos_bees.Task_worker.launch_task_and_wait "succ(str)" succ str_input
+      Task_Worker.launch_task_and_wait "succ(str)" succ str_input
     in
     let int_output = Eio.Promise.await int_output in
     let str_output = Eio.Promise.await str_output in
@@ -65,12 +78,12 @@ let tests_on_completion_callback =
     tztest "on_completion_handler" @@ fun () ->
     let r = ref 0 in
     let noop () = () in
-    let _ = Tezos_bees.Task_worker.launch_task_and_wait "callback" noop () in
+    let _ = Task_Worker.launch_task_and_wait "callback" noop () in
     Assert.equal !r 0 ;
     let on_completion () = incr r in
     let tasks = 2 in
     let _ =
-      Tezos_bees.Task_worker.launch_tasks_and_wait
+      Task_Worker.launch_tasks_and_wait
         ~on_completion
         "callback"
         noop
@@ -82,7 +95,10 @@ let tests_on_completion_callback =
   ("Run on_completion callback", [test])
 
 let () =
-  Alcotezt_process.run
-    ~__FILE__
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+  Eio.Switch.run @@ fun sw ->
+  Tezos_bees.Hive.set_default (Tezos_bees.Hive.create ~env ~switch:sw) ;
+  Alcotest.run
     "Task worker"
     [tests_fibonacci; tests_reuse; tests_on_completion_callback]

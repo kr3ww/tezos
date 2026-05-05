@@ -51,6 +51,7 @@ depends: [
   "dream" { >= "1.0.0~alpha8-octez" }
   "dune-configurator"
   "eio"
+  "eio_main"
   "eio_posix"
   "eqaf"
   "ezgzip"

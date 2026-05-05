@@ -6,19 +6,33 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Worker_tools
+open Worker_types
+
+(** This module provides an easy-to-use generic worker in order to run
+    computations in parallel. It uses a dedicated pool of domains that is shared
+    amongst all components of the same process.
+    Important: the worker inherits the main event loop switch that is available
+    when it is created. If this switch is terminated, it will result in an
+    inoperative worker.
+ *)
+
+(** Exposes the number of domains that is currently used to execute parallel
+   computations. *)
+
 (** Implementation of workers, with an interface compatible with
-    {!Octez_workers}. To parallelize efficiently, the handlers must use
+    [Octez_workers]. To parallelize efficiently, the handlers must use
     exclusively [Eio] for their IOs and any asynchronous operation. As such, the
     worker can be started either with Lwt-compatible handlers or Eio handlers,
     and [push_requests] requests are duplicated to either return an Lwt promise
     or an Eio promise. *)
 
 module type T = sig
-  module Name : Worker_intf.NAME
+  module Name : Worker_tools.NAME
 
-  module Request : Worker_intf.REQUEST
+  module Request : Worker_tools.REQUEST
 
-  module Types : Worker_intf.TYPES
+  module Types : Worker_tools.TYPES
 
   (** A handle to a specific worker, parameterized by the type of
       internal message buffer. *)
@@ -27,7 +41,7 @@ module type T = sig
   (** A handle to a table of workers. *)
   type 'kind table
 
-  (** Internal buffer kinds used as parameters to {!t}. *)
+  (** Internal buffer kinds used as parameters to [t]. *)
   type 'a queue
 
   and bounded
@@ -46,7 +60,7 @@ module type T = sig
       [Request_error err] is returned if the request failed with an error. [Any
       exn] is returned if the request failed with an exception. *)
   type 'a message_error =
-    | Closed of error list option
+    | Closed of Worker_tools.error list option
     | Request_error of 'a
     | Any of exn
 
@@ -67,8 +81,8 @@ module type T = sig
 
   (** The callback handlers specific to each worker instance. *)
   module type HANDLERS = sig
-    (** Placeholder replaced with {!t} with the right parameters
-        provided by the type of buffer chosen at {!launch}.*)
+    (** Placeholder replaced with [t] with the right parameters
+        provided by the type of buffer chosen at [launch].*)
     type self
 
     (** The type of errors happening when launching an instance of a worker.  *)
@@ -76,7 +90,7 @@ module type T = sig
 
     (** Builds the initial internal state of a worker at launch.
         It is possible to initialize the message queue.
-        Of course calling {!state} will fail at that point. *)
+        Of course calling [state] will fail at that point. *)
     val on_launch :
       self ->
       Name.t ->
@@ -90,7 +104,7 @@ module type T = sig
       ('a, 'request_error) result Lwt.t
 
     (** Called when no request has been made before the timeout, if
-        the parameter has been passed to {!launch}. *)
+        the parameter has been passed to [launch]. *)
     val on_no_request : self -> unit Lwt.t
 
     (** A function called when terminating a worker. *)
@@ -102,10 +116,10 @@ module type T = sig
         can be propagated through a [tzresult], making the worker crash. *)
     val on_error :
       self ->
-      Worker_types.request_status ->
+      request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
-      unit tzresult Lwt.t
+      unit Worker_tools.tzresult Lwt.t
 
     (** A function called at the end of the worker loop in case of a
         successful treatment of the current request. *)
@@ -113,13 +127,13 @@ module type T = sig
       self ->
       ('a, 'request_error) Request.t ->
       'a ->
-      Worker_types.request_status ->
+      request_status ->
       unit Lwt.t
   end
 
   (** [launch table name parameters handlers] creates an instance of the
       worker, of the given queue kind.
-      Requires callers to run inside {!Tezos_base_unix.Event_loop.main_run}
+      Requires callers to run inside [Tezos_base_unix.Event_loop.main_run]
       (or after the Event_loop main switch has been initialised), otherwise the
       worker initialisation will block while waiting for the main-domain
       scheduler. *)
@@ -197,6 +211,7 @@ module type T = sig
     val pending_requests_length : 'a t -> int
   end
 
+  (** [BOX]es and [QUEUE]s are the two supported kinds of internal buffers. *)
   module Dropbox : sig
     include BOX with type t := dropbox t
   end
@@ -239,7 +254,7 @@ module type T = sig
   val pending_requests : _ queue t -> (Time.System.t * Request.view) list
 
   (** Get the running status of a worker. *)
-  val status : _ t -> Worker_types.worker_status
+  val status : _ t -> worker_status
 
   (** Get the request being treated by a worker.
       Gives the time the request was pushed, and the time its
@@ -247,7 +262,7 @@ module type T = sig
   val current_request :
     _ t -> (Time.System.t * Time.System.t * Request.view) option
 
-  val information : _ t -> Worker_types.worker_information
+  val information : _ t -> worker_information
 
   (** Lists the running workers in this group. *)
   val list : 'a table -> (Name.t * 'a t) list
@@ -256,45 +271,55 @@ module type T = sig
       has name [n]. *)
   val find_opt : 'a table -> Name.t -> 'a t option
 
-  (** [EIO_HANDLERS] is {!HANDLERS} within the Eio event loop. *)
+  (** [EIO_HANDLERS] is [HANDLERS] within the Eio event loop. *)
   module type EIO_HANDLERS = sig
     type self
 
     type launch_error
 
+    (** Builds the initial internal state of a worker at launch.
+        It is possible to initialize the message queue.
+        Of course calling [state] will fail at that point. *)
     val on_launch :
       self -> Name.t -> Types.parameters -> (Types.state, launch_error) result
 
+    (** The main request processor, i.e. the body of the event loop. *)
     val on_request :
       self -> ('a, 'request_error) Request.t -> ('a, 'request_error) result
 
+    (** Called when no request has been made before the timeout, if
+        the parameter has been passed to [launch]. *)
     val on_no_request : self -> unit
 
+    (** A function called when terminating a worker. *)
     val on_close : self -> unit
 
+    (** A function called at the end of the worker loop in case of an error. One
+        can first log the incoming error. Then, the error can be filtered out by
+        returning [return_unit] and the worker execution continues, or the error
+        can be propagated through a [tzresult], making the worker crash. *)
     val on_error :
       self ->
-      Worker_types.request_status ->
+      request_status ->
       ('a, 'request_error) Request.t ->
       'request_error ->
       unit tzresult
 
+    (** A function called at the end of the worker loop in case of a
+        successful treatment of the current request. *)
     val on_completion :
-      self ->
-      ('a, 'request_error) Request.t ->
-      'a ->
-      Worker_types.request_status ->
-      unit
+      self -> ('a, 'request_error) Request.t -> 'a -> request_status -> unit
   end
 
+  (** [MakeEIO] is a functor that transforms Eio handlers into Lwt handlers. *)
   module MakeEIO (H : HANDLERS) :
     EIO_HANDLERS with type self = H.self and type launch_error = H.launch_error
 
   (** [launch table name parameters handlers] creates a swarm of bees
       (workers), each running on a separate domain. By default only a single
       domain (then worker) is used to handle the requests.
-      As with {!launch}, callers must ensure the Event_loop main switch has been
-      started (typically via {!Tezos_base_unix.Event_loop.main_run}) so that the
+      As with [launch], callers must ensure the Event_loop main switch has been
+      started (typically via [Tezos_base_unix.Event_loop.main_run]) so that the
       worker initialisation scheduled on the main domain can complete. *)
   val launch_eio :
     'kind table ->
@@ -308,8 +333,12 @@ module type T = sig
     ('kind t, 'launch_error) result
 end
 
-module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) : sig
-  module MakeWorker (Types : Worker_intf.TYPES) :
+module MakeGroup
+    (Name : NAME)
+    (Request : REQUEST)
+    (Encoding : ENCODING)
+    (Event : EVENT with type 'a encoding = 'a Encoding.t) : sig
+  module MakeWorker (Types : TYPES) :
     T
       with module Name = Name
        and module Request = Request
@@ -317,9 +346,11 @@ module MakeGroup (Name : Worker_intf.NAME) (Request : Worker_intf.REQUEST) : sig
 end
 
 module MakeSingle
-    (Name : Worker_intf.NAME)
-    (Request : Worker_intf.REQUEST)
-    (Types : Worker_intf.TYPES) :
+    (Name : NAME)
+    (Request : REQUEST)
+    (Types : TYPES)
+    (Encoding : ENCODING)
+    (Event : EVENT with type 'a encoding = 'a Encoding.t) :
   T
     with module Name = Name
      and module Request = Request

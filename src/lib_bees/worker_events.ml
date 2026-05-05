@@ -23,82 +23,91 @@
 (*                                                                           *)
 (*****************************************************************************)
 
+open Worker_tools
+
+(** The type for representing the status of a request. *)
+
 module type S = sig
   type view
 
+  type 'a event
+
   type critical_error
 
-  val request_error :
-    (view * Worker_types.request_status * critical_error)
-    Internal_event.Simple.t
+  type request_status
 
-  val request_no_errors :
-    (view * Worker_types.request_status) Internal_event.Simple.t
+  val request_error : (view * request_status * critical_error) event
 
-  val terminated : unit Internal_event.Simple.t
+  val request_no_errors : (view * request_status) event
 
-  val triggering_shutdown : unit Internal_event.Simple.t
+  val terminated : unit event
 
-  val crashed : critical_error Internal_event.Simple.t
+  val triggering_shutdown : unit event
 
-  val started : unit Internal_event.Simple.t
+  val crashed : critical_error event
 
-  val started_for : string Internal_event.Simple.t
+  val started : unit event
 
-  val emit : 'a Internal_event.Simple.t -> 'a -> unit Lwt.t
+  val started_for : string event
 
-  val emit__dont_wait__use_with_care : 'a Internal_event.Simple.t -> 'a -> unit
+  val emit : 'a event -> 'a -> unit Lwt.t
+
+  val emit__dont_wait__use_with_care : 'a event -> 'a -> unit
 end
 
 module type CRITICAL_ERROR = sig
   type t
 
-  val encoding : t Data_encoding.t
-
   val pp : Format.formatter -> t -> unit
 end
 
 module Make
-    (N : Worker_intf.NAME)
-    (R : Worker_intf.REQUEST)
-    (C : CRITICAL_ERROR) =
+    (Name : NAME)
+    (Request : REQUEST)
+    (Critical_error : CRITICAL_ERROR)
+    (Request_status : REQUEST_STATUS)
+    (ENC : ENCODING)
+    (Event : EVENT with type 'a encoding = 'a ENC.t) =
 struct
-  include Internal_event.Simple
+  type 'a event = 'a Event.t
 
-  type view = R.view
+  let emit = Event.emit
 
-  type critical_error = C.t
+  let emit__dont_wait__use_with_care = Event.emit__dont_wait__use_with_care
 
-  let base_name = String.concat "-" N.base
+  type view = Request.view
 
-  let section = N.base
+  type critical_error = Critical_error.t
+
+  type request_status = Request_status.t
+
+  let base_name = String.concat "-" Name.base
+
+  let section = Name.base
+
+  let encoding ~pp = ENC.of_pp pp
 
   let request_error =
-    declare_3
+    Event.declare_3
       ~section
       ~name:("bees_request_" ^ base_name)
       ~msg:"{view} {request_status} {errors}"
       ~level:Debug
-      ~pp1:R.pp
-      ~pp2:Worker_types.pp_status
-      ~pp3:C.pp
-      ("view", Data_encoding.dynamic_size R.encoding)
-      ("request_status", Worker_types.request_status_encoding)
-      ("errors", C.encoding)
+      ("view", encoding ~pp:Request.pp)
+      ("request_status", encoding ~pp:Request_status.pp)
+      ("errors", encoding ~pp:Critical_error.pp)
 
   let request_no_errors =
-    declare_2
+    Event.declare_2
       ~section
       ~name:("bees_request_no_errors_" ^ base_name)
       ~msg:"{view} {request_status}"
       ~level:Debug
-      ~pp1:R.pp
-      ~pp2:Worker_types.pp_status
-      ("view", R.encoding)
-      ("request_status", Worker_types.request_status_encoding)
+      ("view", encoding ~pp:Request.pp)
+      ("request_status", encoding ~pp:Request_status.pp)
 
   let terminated =
-    declare_0
+    Event.declare_0
       ~section
       ~name:("bees_terminate_" ^ base_name)
       ~msg:(Format.asprintf "worker terminated [%s]" base_name)
@@ -106,7 +115,7 @@ struct
       ()
 
   let triggering_shutdown =
-    declare_0
+    Event.declare_0
       ~section
       ~name:("bees_triggering_" ^ base_name)
       ~msg:"triggering shutting down"
@@ -114,16 +123,15 @@ struct
       ()
 
   let crashed =
-    declare_1
+    Event.declare_1
       ~section
       ~name:("bees_crashed_" ^ base_name)
       ~msg:(Format.asprintf "worker crashed [%s]: {error}" base_name)
       ~level:Error
-      ~pp1:C.pp
-      ("error", C.encoding)
+      ("error", encoding ~pp:Critical_error.pp)
 
   let started =
-    declare_0
+    Event.declare_0
       ~section
       ~name:("bees_started_" ^ base_name)
       ~msg:"worker bee started"
@@ -131,10 +139,10 @@ struct
       ()
 
   let started_for =
-    declare_1
+    Event.declare_1
       ~section
       ~name:("bees_started_for_" ^ base_name)
       ~msg:"worker bee started for {name}"
       ~level:Info
-      ("name", Data_encoding.string)
+      ("name", ENC.string)
 end

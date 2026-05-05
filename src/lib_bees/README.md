@@ -10,7 +10,7 @@ to actors.
 -->
 
 The API documentation is available online:
-<https://tezos.gitlab.io/api/odoc/_html/octez-libs/Tezos_bees/index.html>
+<https://tezos-bees-7f2c04.gitlab.io/docs/api/odoc/_html/octez-libs/Tezos_bees/>
 
 
 ## Overview

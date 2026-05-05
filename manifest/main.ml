@@ -83,6 +83,12 @@ let exclude filename =
   | "src" :: "dune" :: _ -> true
   (* [manifest/dune] serves for ocaml-lsp to handle the manifest. *)
   | "manifest" :: "dune" :: _ -> true
+  (* [src/lib_bees/bin/dune] is a standalone demo executable, not part of the
+     release. *)
+  | ["src"; "lib_bees"; "bin"; "dune"] -> true
+  (* [opam/tezos_bees.opam] is a leftover from when lib_bees was a standalone
+     project; bees is now part of octez-libs. *)
+  | ["opam"; "tezos_bees.opam"] -> true
   | _ -> false
 
 let () =

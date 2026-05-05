@@ -6,15 +6,11 @@
  (public_name octez-libs.tezos-bees)
  (instrumentation (backend bisect_ppx))
  (libraries
-  octez-libs.base
-  octez-libs.stdlib-unix
-  octez-libs.octez-profiler.backends
-  octez-libs.octez-profiler.complex_backends
-  saturn)
- (preprocess (pps octez-libs.ppx_profiler))
- (preprocessor_deps (env_var TEZOS_PPX_PROFILER))
- (flags
-  (:standard)
-  -open Tezos_base.TzPervasives
-  -open Tezos_base
-  -open Tezos_stdlib_unix))
+  eio
+  eio.unix
+  lwt
+  lwt_eio
+  lwt-canceler
+  saturn
+  unix
+  repr))

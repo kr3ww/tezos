@@ -131,6 +131,10 @@ let eio = external_lib "eio" V.True
 
 let eio_posix = external_lib "eio_posix" V.True
 
+let eio_main = external_lib "eio_main" V.True
+
+let eio_unix = external_sublib eio "eio.unix"
+
 let lwt_eio = external_lib "lwt_eio" V.True
 
 let eqaf = external_lib "eqaf" V.True

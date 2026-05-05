@@ -1,0 +1,36 @@
+opam-version: "2.0"
+synopsis: "An event-driven task management abstraction akin to actors"
+description:
+  "The bees library provides local event loops so that different components of the Octez software can be somewhat isolated. Each worker maintains its own queue of tasks, which allows for more control over scheduling than with the global Lwt scheduler."
+maintainer: ["Nomadic Labs <contact@nomadic-labs.com>"]
+authors: ["Nomadic Labs <contact@nomadic-labs.com>"]
+license: "MIT"
+homepage: "https://tezos.gitlab.io/"
+bug-reports: "https://gitlab.com/tezos/tezos/-/issues"
+depends: [
+  "ocaml" {>= "4.14"}
+  "dune" {>= "3.0"}
+  "saturn"
+  "eio"
+  "eio_main"
+  "lwt"
+  "lwt_eio"
+  "lwt-canceler"
+  "repr"
+  "alcotest" {with-test}
+  "qcheck-alcotest" {with-test}
+  "qcheck-core" {with-test}
+]
+build: [
+  [
+    "dune"
+    "build"
+    "-p"
+    name
+    "-j"
+    jobs
+    "@install"
+    "@runtest" {with-test}
+  ]
+]
+dev-repo: "git+https://gitlab.com/tezos/tezos.git"

@@ -1959,7 +1959,7 @@ let octez_base_unix =
 (* Alcotezt process isolation library - defined here after octez_base/octez_base_unix
    to avoid dependency cycles. Tests that need process isolation with tzresult support
    should depend on this library. *)
-let alcotezt_process =
+let _alcotezt_process =
   octez_lib
     "alcotezt-process"
     ~path:"tezt/lib_alcotezt_process"
@@ -2710,45 +2710,129 @@ let _octez_workers_tests =
       ]
 
 let octez_bees =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   octez_lib
     "tezos-bees"
     ~path:"src/lib_bees"
     ~synopsis:"Parallel worker library"
-    ~preprocess
-    ~preprocessor_deps
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_stdlib_unix |> open_;
-        octez_profiler_backends;
-        octez_profiler_complex_backends;
-        saturn;
-      ]
+    ~deps:[eio; eio_unix; lwt; lwt_eio; lwt_canceler; saturn; unix; repr]
 
-let _octez_bees_tests =
-  tezt
-    [
-      "mocked_worker";
-      "test_bees_unit";
-      "test_bees_unit_eio";
-      "test_bees_task_worker";
-      "test_bees_lwt_async";
-    ]
+let _octez_bees_test_helpers =
+  private_lib
+    "bees_test_helpers"
     ~path:"src/lib_bees/test"
-    ~opam:"octez-libs"
+    ~opam:""
+    ~bisect_ppx:No
+    ~wrapped:false
+    ~modules:["mocked_worker"; "stderr_event"]
     ~deps:
       [
-        octez_stdlib |> open_;
-        octez_stdlib_unix |> open_;
-        octez_base |> open_ |> open_ ~m:"TzPervasives"
-        |> open_ ~m:"Worker_types";
-        octez_bees |> open_;
-        octez_test_helpers |> open_;
-        octez_base_test_helpers |> open_;
-        alcotezt;
-        alcotezt_process;
+        octez_bees;
+        alcotest;
+        qcheck_alcotest;
+        qcheck_core;
+        lwt_unix;
+        eio_main;
+        lwt_eio;
       ]
+    ~dune:
+      Dune.
+        [
+          [
+            V
+              [
+                S "test";
+                [S "name"; S "test_bees_unit"];
+                [
+                  V
+                    (S "libraries"
+                    :: [
+                         S "tezos_bees";
+                         S "bees_test_helpers";
+                         S "alcotest";
+                         S "qcheck-alcotest";
+                         S "qcheck-core";
+                         S "lwt.unix";
+                         S "eio_main";
+                         S "lwt_eio";
+                       ]);
+                ];
+                [S "modules"; S "test_bees_unit"];
+              ];
+          ];
+          [
+            V
+              [
+                S "test";
+                [S "name"; S "test_bees_unit_eio"];
+                [
+                  V
+                    (S "libraries"
+                    :: [
+                         S "tezos_bees";
+                         S "bees_test_helpers";
+                         S "alcotest";
+                         S "qcheck-alcotest";
+                         S "qcheck-core";
+                         S "eio_main";
+                         S "lwt_eio";
+                       ]);
+                ];
+                [S "modules"; S "test_bees_unit_eio"];
+              ];
+          ];
+          [
+            V
+              [
+                S "test";
+                [S "name"; S "test_bees_task_worker"];
+                [
+                  V
+                    (S "libraries"
+                    :: [
+                         S "tezos_bees";
+                         S "bees_test_helpers";
+                         S "alcotest";
+                         S "lwt.unix";
+                         S "eio_main";
+                         S "lwt_eio";
+                       ]);
+                ];
+                [S "modules"; S "test_bees_task_worker"];
+              ];
+          ];
+          [
+            V
+              [
+                S "test";
+                [S "name"; S "test_bees_lwt_async"];
+                [
+                  V
+                    (S "libraries"
+                    :: [
+                         S "tezos_bees";
+                         S "bees_test_helpers";
+                         S "alcotest";
+                         S "eio_main";
+                         S "lwt_eio";
+                       ]);
+                ];
+                [S "modules"; S "test_bees_lwt_async"];
+              ];
+          ];
+          [
+            V
+              [
+                S "env";
+                [
+                  V
+                    [
+                      S "_";
+                      [S "flags"; [S ":standard"; S "-alert"; S "-deprecated"]];
+                    ];
+                ];
+              ];
+          ];
+        ]
 
 let octez_merkle_proof_encoding =
   octez_lib

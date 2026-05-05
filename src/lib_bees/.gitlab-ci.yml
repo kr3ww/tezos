@@ -1,0 +1,21 @@
+image: ocaml/opam:ubuntu-lts-ocaml-5.2
+
+stages:
+  - deploy
+
+pages:
+  stage: deploy
+  before_script:
+    - sudo apt-get update -qq && sudo apt-get install -y -qq libev-dev pkg-config
+    - opam pin add tezos_bees . --kind=path --no-action --yes
+    - opam install --yes --deps-only --with-doc tezos_bees
+  script:
+    - opam exec -- dune build @doc
+    - mkdir -p public/docs/api/odoc/_html/octez-libs
+    - cp -r _build/default/_doc/_html/tezos_bees/Tezos_bees public/docs/api/odoc/_html/octez-libs/
+    - cp -r _build/default/_doc/_html/odoc.support public/docs/api/odoc/_html/
+  artifacts:
+    paths:
+      - public
+  only:
+    - main

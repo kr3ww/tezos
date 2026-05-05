@@ -8,12 +8,10 @@
 (** Testing
     -------
     Component:    Lib_bees workers
-    Invocation:   dune exec src/lib_bees/test/main.exe \
-                  -- --file test_bees_unit.ml
+    Invocation:   dune exec test/test_bees_unit.exe
     Subject:      Unit tests for [Lib_bees]
 *)
 
-module Assert = Assert
 open Mocked_worker
 
 exception RaisedExn
@@ -27,7 +25,7 @@ let create_handlers (type a) ?on_completion ?on_close ?(slow = false) () =
     let on_request : type r request_error.
         self -> (r, request_error) Request.t -> (r, request_error) result Lwt.t
         =
-     fun _w request ->
+        fun _w request ->
       let open Lwt_result_syntax in
       let*! () = if slow then Lwt_unix.sleep 0.2 else Lwt.return_unit in
       let*! () = emit_event (Request.view request) in
@@ -51,7 +49,8 @@ let create_handlers (type a) ?on_completion ?on_close ?(slow = false) () =
       match r with
       | Request.RqA _ -> return_unit
       | Request.RqB -> return_unit
-      | Request.RqErr _ -> (
+      | Request.RqErr _ ->
+         (
           match errs with
           | `CrashError -> Lwt.return_error [TzCrashError]
           | `SimpleError ->
@@ -82,10 +81,6 @@ let create_handlers (type a) ?on_completion ?on_close ?(slow = false) () =
      and type launch_error = error trace)
 
 let create table handlers ?(timeout : float option) name =
-  let timeout =
-    Option.bind timeout (fun timeout ->
-        Ptime.(of_float_s timeout |> Option.map Ptime.to_span))
-  in
   Worker.launch ?timeout table name 0 handlers
 
 let create_queue ?timeout ?on_completion ?on_close =
@@ -145,8 +140,6 @@ let assert_status w expected_status =
     (Format.asprintf "Worker should be of status %s" expected_status)
     (status_str = expected_status)
 
-open Qcheck2_helpers
-
 module Generators = struct
   open QCheck2
 
@@ -176,7 +169,7 @@ let push_multiple_requests w l =
   let* () =
     Lwt.catch
       (fun () ->
-        List.iter_s
+        Lwt_list.iter_s
           (fun (Box r) ->
             let open Lwt_syntax in
             let* _ = Worker.Queue.push_request_and_wait w r in
@@ -194,7 +187,7 @@ let test_random_requests create_queue =
   Test.make ~name:"Non-failing requests" Generators.request_series
   @@ fun series ->
   let actual_t =
-    List.map_s
+    Lwt_list.map_s
       (fun l ->
         let open Lwt_syntax in
         let* w = create_queue "random_worker" in
@@ -204,9 +197,10 @@ let test_random_requests create_queue =
             let* () = Worker.shutdown w in
             return r
         | Error _ -> Lwt.return_nil)
+      (* [Box (RqB) :: Box (RqA 1) :: Box (RqErr Crash) :: Box (RqErr RaiseExn) :: []] *)
       series
   in
-  let actual = Lwt_main.run actual_t in
+  let actual = Lwt_eio.run_lwt (fun () -> actual_t) in
   let expected = List.map build_expected_history series in
   let pp fmt l =
     Format.fprintf fmt "%s" (print_list @@ List.map print_list l)
@@ -320,21 +314,25 @@ let test_async_dropbox () =
   assert_history actual expected ;
   return_unit
 
-let wrap_qcheck test () =
-  let _ = QCheck_alcotest.to_alcotest test in
-  Lwt_result_syntax.return_unit
-
-let tztest label fn = Alcotezt_process.test_case_lwt label `Quick fn
+let tztest label fn =
+  Alcotest.test_case label `Quick (fun () ->
+      Lwt_eio.run_lwt (fun () ->
+          let open Lwt.Infix in
+          fn () >>= function
+          | Ok () -> Lwt.return_unit
+          | Error errs ->
+              let msg = String.concat "; " (List.map Printexc.to_string errs) in
+              Alcotest.failf "test error: %s" msg))
 
 let tests_history =
   ( "Queue history",
     [
-      tztest
-        "Random normal requests"
-        (wrap_qcheck (test_random_requests create_queue));
-      tztest
-        "Random normal requests on Bounded"
-        (wrap_qcheck (test_random_requests create_bounded));
+      tztest "Random normal requests" (fun () ->
+          QCheck2.Test.check_exn (test_random_requests create_queue) ;
+          Lwt_result_syntax.return_unit);
+      tztest "Random normal requests on Bounded" (fun () ->
+          QCheck2.Test.check_exn (test_random_requests create_bounded) ;
+          Lwt_result_syntax.return_unit);
     ] )
 
 let tests_status =
@@ -348,7 +346,8 @@ let tests_buffer =
   ("Buffer handling", [tztest "Dropbox/Async" test_async_dropbox])
 
 let () =
-  Alcotezt_process.run
-    ~__FILE__
-    "Bees_workers"
-    [tests_history; tests_status; tests_buffer]
+  Eio_main.run @@ fun env ->
+  Lwt_eio.with_event_loop ~clock:env#clock @@ fun _ ->
+  Eio.Switch.run @@ fun sw ->
+  Tezos_bees.Hive.set_default (Tezos_bees.Hive.create ~env ~switch:sw) ;
+  Alcotest.run "Bees_workers" [tests_history; tests_status; tests_buffer]
