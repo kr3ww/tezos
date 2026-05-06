@@ -209,9 +209,12 @@ let debian_rust_trixie =
       "${GCP_REGISTRY}/$CI_PROJECT_NAMESPACE/tezos/debian-rust:trixie-${CI_COMMIT_REF_SLUG}"
 ```
 
-Then run `make -C ci` and commit the regenerated YAML. Mark the
-commit as temporary (e.g. `temp:` prefix) and **drop it before merging
-MR 1**. Real-world example:
+Then run `make -C ci` and commit the regenerated YAML. Prefix that
+commit with `temp:` (or another marker the merge bot rejects) — **not**
+a normal `CI: ...` / `ci: ...` subject. The merge bot is configured to
+refuse merging an MR whose history still contains a `temp:` commit, so
+the prefix acts as a safety net if you forget to drop the commit
+before merging. Drop it once your branch is ready. Real-world example:
 [`4e31556b4b` *temp: use dev branch [distro-build] images*](https://gitlab.com/tezos/tezos/-/commit/4e31556b4b4b5f5c4f0c9f8022a33b8324bea1a0).
 
 You can also exercise downstream daily/scheduled pipelines on your
