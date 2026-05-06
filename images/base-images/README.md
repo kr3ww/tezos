@@ -29,17 +29,17 @@ job that builds it is named `images.<name>` (with an additional
 `images.<name>.merge` job when the image is built natively on multiple
 architectures and a manifest needs to be merged).
 
-| Dockerfile                       | Image (`<name>`)     | Built by job(s)                                  |
-|----------------------------------|----------------------|--------------------------------------------------|
-| `Dockerfile.debian`              | `debian`, `ubuntu`   | `images.debian`, `images.ubuntu`                 |
-| `Dockerfile.debian-build`        | `debian-build`, `ubuntu-build` | `images.debian-build[.merge]`, `images.ubuntu-build[.merge]` |
-| `Dockerfile.debian-systemd`      | `debian-systemd`, `ubuntu-systemd` | `images.debian-systemd`, `images.ubuntu-systemd` |
-| `Dockerfile.debian-homebrew`     | `debian-homebrew`    | `images.debian-homebrew`                         |
-| `Dockerfile.debian-jsonnet`      | `debian-jsonnet`     | `images.debian-jsonnet`                          |
-| `Dockerfile.debian-release`      | `ci-release`         | `images.ci-release`                              |
-| `Dockerfile.rust`                | `debian-rust`        | `images.debian-rust[.merge]`                     |
-| `Dockerfile.rpm`                 | `fedora`, `rockylinux` | `images.fedora`, `images.rockylinux` (currently disabled) |
-| `Dockerfile.alpine-docker-ci`    | `alpine-docker-ci`   | `images.alpine-docker-ci`                        |
+| Dockerfile                       | Image (`<name>`)     | Purpose                                          | Built by job(s)                                  |
+|----------------------------------|----------------------|--------------------------------------------------|--------------------------------------------------|
+| `Dockerfile.debian`              | `debian`, `ubuntu`   | DEB-family base with system deps for tests/tools | `images.debian`, `images.ubuntu`                 |
+| `Dockerfile.debian-build`        | `debian-build`, `ubuntu-build` | DEB-family with toolchains for building Octez packages | `images.debian-build[.merge]`, `images.ubuntu-build[.merge]` |
+| `Dockerfile.debian-systemd`      | `debian-systemd`, `ubuntu-systemd` | DEB-family with `systemd` for package install/service tests | `images.debian-systemd`, `images.ubuntu-systemd` |
+| `Dockerfile.debian-homebrew`     | `debian-homebrew`    | DEB-family pre-loaded with Homebrew (formula tests) | `images.debian-homebrew`                         |
+| `Dockerfile.debian-jsonnet`      | `debian-jsonnet`     | DEB-family with `jsonnet` (Grafazos dashboards)  | `images.debian-jsonnet`                          |
+| `Dockerfile.debian-release`      | `ci-release`         | DEB-family with tooling used by release jobs     | `images.ci-release`                              |
+| `Dockerfile.rust`                | `debian-rust`        | DEB-family with the Rust toolchain (kernels, rollup deps) | `images.debian-rust[.merge]`                     |
+| `Dockerfile.rpm`                 | `fedora`, `rockylinux` | RPM-family base with system deps (currently not built) | `images.fedora`, `images.rockylinux` (currently disabled) |
+| `Dockerfile.alpine-docker-ci`    | `alpine-docker-ci`   | Alpine + Docker CLI for jobs that drive Docker   | `images.alpine-docker-ci`                        |
 
 The OCaml definitions of these jobs live in
 [`ci/lib_tezos_ci_jobs/base_images.ml`](../../ci/lib_tezos_ci_jobs/base_images.ml).
