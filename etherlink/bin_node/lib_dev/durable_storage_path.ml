@@ -116,7 +116,10 @@ let root_of_chain_family (type f) (chain_family : f L2_types.chain_family) =
      and [BlockInProgress::finalize_and_store]. *)
   | L2_types.Michelson -> tezosx_tezos_blocks_root
 
-let chain_id = EVM.make "/chain_id"
+let chain_id ~storage_version =
+  if Storage_version.evm_config_moved_to_world_state ~storage_version then
+    World_state.make "/chain_id"
+  else EVM.make "/chain_id"
 
 let michelson_runtime_chain_id = TEZ.World_state.make "/chain_id"
 
@@ -165,7 +168,10 @@ let delayed_inbox ~storage_version =
     BASE.make "/delayed-inbox"
   else EVM.make "/delayed-inbox"
 
-let sequencer_pool_address = EVM.make "/sequencer_pool_address"
+let sequencer_pool_address ~storage_version =
+  if Storage_version.evm_config_moved_to_world_state ~storage_version then
+    World_state.make "/sequencer_pool_address"
+  else EVM.make "/sequencer_pool_address"
 
 let sequencer_key_legacy = EVM.make "/sequencer"
 
@@ -178,7 +184,24 @@ let sequencer_key ~storage_version =
   then sequencer_key_world_state
   else sequencer_key_legacy
 
-let maximum_gas_per_transaction = EVM.make "/maximum_gas_per_transaction"
+let maximum_gas_per_transaction ~storage_version =
+  if Storage_version.evm_config_moved_to_world_state ~storage_version then
+    World_state.make "/maximum_gas_per_transaction"
+  else EVM.make "/maximum_gas_per_transaction"
+
+(* Path components for the kernel's [simulation_result] and
+   [simulation_http_traces] insight slots, expressed as a [string list]
+   for [Simulation.Encodings.Durable_storage_key]. Phase 6 (V57) moved
+   both under [/evm/world_state/]. *)
+let simulation_result_key ~storage_version =
+  if Storage_version.evm_config_moved_to_world_state ~storage_version then
+    ["evm"; "world_state"; "simulation_result"]
+  else ["evm"; "simulation_result"]
+
+let simulation_http_traces_key ~storage_version =
+  if Storage_version.evm_config_moved_to_world_state ~storage_version then
+    ["evm"; "world_state"; "simulation_http_traces"]
+  else ["evm"; "simulation_http_traces"]
 
 let michelson_runtime_sunrise_level =
   EVM.make "/michelson_runtime/sunrise_level"
@@ -323,18 +346,34 @@ module BlockHeader = struct
 end
 
 module Indexes = struct
-  let indexes ~root = root ^ "/indexes"
+  (* Phase 6 (V57) reorganized the EVM block-index path from
+     [<world_state>/indexes/blocks/{N}] to
+     [<world_state>/blocks/indexes/{N}]. The Michelson side
+     [/tez/world_state/tez_blocks/] keeps the legacy layout (no
+     migration was performed there: TezosX block data is not in
+     production), so the version gate only affects the EVM root. We
+     gate on the [root] argument: if it points at the EVM
+     world-state, the version-aware layout applies; for any other
+     root (Michelson [tez_blocks], legacy paths) we keep the legacy
+     [/indexes/blocks/{N}] shape. *)
 
-  let blocks = "/blocks"
+  let legacy_blocks ~root = root ^ "/indexes/blocks"
 
-  let blocks ~root = indexes ~root ^ blocks
+  let new_blocks ~root = root ^ "/blocks/indexes"
+
+  let blocks ~storage_version ~root =
+    if
+      Storage_version.evm_config_moved_to_world_state ~storage_version
+      && root = etherlink_root
+    then new_blocks ~root
+    else legacy_blocks ~root
 
   let number_to_string = function
     | Block.Current -> "current"
     | Nth i -> Z.to_string i
 
-  let block_by_number ~root number =
-    blocks ~root ^ "/" ^ number_to_string number
+  let block_by_number ~storage_version ~root number =
+    blocks ~storage_version ~root ^ "/" ^ number_to_string number
 end
 
 module Transaction_receipt = struct
@@ -395,40 +434,44 @@ module Http_trace = struct
 end
 
 module Trace = struct
-  let root = EVM.make "/trace"
+  let root ~storage_version =
+    if Storage_version.evm_config_moved_to_world_state ~storage_version then
+      World_state.make "/trace"
+    else EVM.make "/trace"
 
-  let root_indexed_by_hash ~transaction_hash =
+  let root_indexed_by_hash ~storage_version ~transaction_hash =
     match transaction_hash with
-    | Some transaction_hash -> root ^ "/" ^ transaction_hash
-    | None -> root
+    | Some transaction_hash -> root ~storage_version ^ "/" ^ transaction_hash
+    | None -> root ~storage_version
 
-  let input = root ^ "/input"
+  let input ~storage_version = root ~storage_version ^ "/input"
 
-  let output_gas ~transaction_hash =
-    root_indexed_by_hash ~transaction_hash ^ "/gas"
+  let output_gas ~storage_version ~transaction_hash =
+    root_indexed_by_hash ~storage_version ~transaction_hash ^ "/gas"
 
-  let output_failed ~transaction_hash =
-    root_indexed_by_hash ~transaction_hash ^ "/failed"
+  let output_failed ~storage_version ~transaction_hash =
+    root_indexed_by_hash ~storage_version ~transaction_hash ^ "/failed"
 
-  let output_return_value ~transaction_hash =
-    root_indexed_by_hash ~transaction_hash ^ "/return_value"
+  let output_return_value ~storage_version ~transaction_hash =
+    root_indexed_by_hash ~storage_version ~transaction_hash ^ "/return_value"
 
-  let opcodes_root ~transaction_hash =
-    root_indexed_by_hash ~transaction_hash ^ "/struct_logs"
+  let opcodes_root ~storage_version ~transaction_hash =
+    root_indexed_by_hash ~storage_version ~transaction_hash ^ "/struct_logs"
 
-  let logs_length ~transaction_hash = opcodes_root ~transaction_hash ^ "/length"
+  let logs_length ~storage_version ~transaction_hash =
+    opcodes_root ~storage_version ~transaction_hash ^ "/length"
 
-  let opcode ~transaction_hash i =
-    opcodes_root ~transaction_hash ^ "/" ^ string_of_int i
+  let opcode ~storage_version ~transaction_hash i =
+    opcodes_root ~storage_version ~transaction_hash ^ "/" ^ string_of_int i
 
-  let call_trace_root ~transaction_hash =
-    root_indexed_by_hash ~transaction_hash ^ "/call_trace"
+  let call_trace_root ~storage_version ~transaction_hash =
+    root_indexed_by_hash ~storage_version ~transaction_hash ^ "/call_trace"
 
-  let call_trace_length ~transaction_hash =
-    call_trace_root ~transaction_hash ^ "/length"
+  let call_trace_length ~storage_version ~transaction_hash =
+    call_trace_root ~storage_version ~transaction_hash ^ "/length"
 
-  let call_trace ~transaction_hash i =
-    call_trace_root ~transaction_hash ^ "/" ^ string_of_int i
+  let call_trace ~storage_version ~transaction_hash i =
+    call_trace_root ~storage_version ~transaction_hash ^ "/" ^ string_of_int i
 end
 
 module Chain_configuration = struct

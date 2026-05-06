@@ -41,6 +41,8 @@ type ('a, 'cap) path =
   | Current_block_number :
       _ L2_types.chain_family
       -> (Ethereum_types.quantity, rw) path
+  | Sequencer_pool_address : (Ethereum_types.address, rw) path
+  | Maximum_gas_per_transaction : (Ethereum_types.quantity, rw) path
 
 (** {2 Typed operations} *)
 

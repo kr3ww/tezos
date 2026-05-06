@@ -71,6 +71,8 @@ type ('a, 'cap) path =
   | Current_block_number :
       _ L2_types.chain_family
       -> (Ethereum_types.quantity, rw) path
+  | Sequencer_pool_address : (Ethereum_types.address, rw) path
+  | Maximum_gas_per_transaction : (Ethereum_types.quantity, rw) path
 
 (** How a typed path is resolved to a concrete storage access. Every
     current path resolves to a [Read_write]; new variants will be
@@ -118,13 +120,14 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
              encode = Bytes.to_string;
            })
   | Chain_id ->
-      Static
-        (Read_write
-           {
-             path = Durable_storage_path.chain_id;
-             decode = infallible_decode L2_types.Chain_id.decode_le;
-             encode = L2_types.Chain_id.encode_le;
-           })
+      Versioned
+        (fun ~storage_version ->
+          Read_write
+            {
+              path = Durable_storage_path.chain_id ~storage_version;
+              decode = infallible_decode L2_types.Chain_id.decode_le;
+              encode = L2_types.Chain_id.encode_le;
+            })
   | Michelson_runtime_chain_id ->
       Static
         (Read_write
@@ -192,6 +195,28 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
       let root = Durable_storage_path.root_of_chain_family chain_family in
       Static
         (qty_le_codec ~path:(Durable_storage_path.Block.current_number ~root))
+  | Sequencer_pool_address ->
+      Versioned
+        (fun ~storage_version ->
+          Read_write
+            {
+              path = Durable_storage_path.sequencer_pool_address ~storage_version;
+              decode =
+                infallible_decode (fun bytes ->
+                    Ethereum_types.Address
+                      (Hex.of_bytes bytes |> Hex.show
+                     |> Ethereum_types.hex_of_string));
+              encode =
+                (fun (Ethereum_types.Address hex) ->
+                  Ethereum_types.hex_to_string hex);
+            })
+  | Maximum_gas_per_transaction ->
+      Versioned
+        (fun ~storage_version ->
+          qty_le_codec
+            ~path:
+              (Durable_storage_path.maximum_gas_per_transaction
+                 ~storage_version))
 
 let storage_version state =
   let open Lwt_result_syntax in

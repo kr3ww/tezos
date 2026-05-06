@@ -186,6 +186,7 @@ let transaction_receipt state ?block_hash tx_hash =
               inspect_durable_and_decode
                 state
                 (Durable_storage_path.Indexes.block_by_number
+                   ~storage_version
                    ~root
                    (Nth (un_qty temp_receipt.blockNumber)))
                 decode_block_hash
@@ -261,6 +262,7 @@ let transaction_object state tx_hash =
           inspect_durable_and_decode
             state
             (Durable_storage_path.Indexes.block_by_number
+               ~storage_version
                ~root
                (Nth (un_qty blockNumber)))
             decode_block_hash
@@ -395,7 +397,10 @@ let blocks_by_number state ~full_transaction_object ~number =
     let* block_hash_opt =
       inspect_durable_and_decode_opt
         state
-        (Durable_storage_path.Indexes.block_by_number ~root (Nth level))
+        (Durable_storage_path.Indexes.block_by_number
+           ~storage_version
+           ~root
+           (Nth level))
         decode_block_hash
     in
     match block_hash_opt with
@@ -515,22 +520,19 @@ let storage_at state address (Qty pos) =
   | None -> Ethereum_types.Hex (pad32left0 "0")
 
 let coinbase state =
-  inspect_durable_and_decode_default
+  let open Lwt_result_syntax in
+  let+ value = Durable_storage.read_opt Sequencer_pool_address state in
+  Option.value
+    value
     ~default:
       (Address
          (Ethereum_types.hex_of_string
             "0x0000000000000000000000000000000000000000"))
-    state
-    Durable_storage_path.sequencer_pool_address
-    (fun bytes ->
-      Address (Hex.of_bytes bytes |> Hex.show |> Ethereum_types.hex_of_string))
 
 let maximum_gas_per_transaction state =
-  inspect_durable_and_decode_default
-    ~default:(Qty (Z.of_string "30_000_000"))
-    state
-    Durable_storage_path.maximum_gas_per_transaction
-    decode_number_le
+  let open Lwt_result_syntax in
+  let+ value = Durable_storage.read_opt Maximum_gas_per_transaction state in
+  Option.value value ~default:(Qty (Z.of_string "30_000_000"))
 
 let da_fee_per_byte state =
   inspect_durable_and_decode
