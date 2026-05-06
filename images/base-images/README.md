@@ -29,17 +29,39 @@ job that builds it is named `images.<name>` (with an additional
 `images.<name>.merge` job when the image is built natively on multiple
 architectures and a manifest needs to be merged).
 
-| Dockerfile                       | Image (`<name>`)     | Purpose                                          | Built by job(s)                                  |
-|----------------------------------|----------------------|--------------------------------------------------|--------------------------------------------------|
-| `Dockerfile.debian`              | `debian`, `ubuntu`   | DEB-family base with system deps for tests/tools | `images.debian`, `images.ubuntu`                 |
-| `Dockerfile.debian-build`        | `debian-build`, `ubuntu-build` | DEB-family with toolchains for building Octez packages | `images.debian-build[.merge]`, `images.ubuntu-build[.merge]` |
-| `Dockerfile.debian-systemd`      | `debian-systemd`, `ubuntu-systemd` | DEB-family with `systemd` for package install/service tests | `images.debian-systemd`, `images.ubuntu-systemd` |
-| `Dockerfile.debian-homebrew`     | `debian-homebrew`    | DEB-family pre-loaded with Homebrew (formula tests) | `images.debian-homebrew`                         |
-| `Dockerfile.debian-jsonnet`      | `debian-jsonnet`     | DEB-family with `jsonnet` (Grafazos dashboards)  | `images.debian-jsonnet`                          |
-| `Dockerfile.debian-release`      | `ci-release`         | DEB-family with tooling used by release jobs     | `images.ci-release`                              |
-| `Dockerfile.rust`                | `debian-rust`        | DEB-family with the Rust toolchain (kernels, rollup deps) | `images.debian-rust[.merge]`                     |
-| `Dockerfile.rpm`                 | `fedora`, `rockylinux` | RPM-family base with system deps (currently not built) | `images.fedora`, `images.rockylinux` (currently disabled) |
-| `Dockerfile.alpine-docker-ci`    | `alpine-docker-ci`   | Alpine + Docker CLI for jobs that drive Docker   | `images.alpine-docker-ci`                        |
+The build job for a given image is always `images.<name>` (with an
+`images.<name>.merge` companion when the image is built natively on
+multiple architectures). The grouping below shows what each image is
+*used for*, by looking at the consumer jobs in `ci/lib_tezos_ci_jobs/`.
+
+#### DEB family (Debian/Ubuntu, shared)
+
+| Dockerfile                       | Image (`<name>`)                   | Used by                                                                                          |
+|----------------------------------|------------------------------------|--------------------------------------------------------------------------------------------------|
+| `Dockerfile.debian`              | `debian`, `ubuntu`                 | install/repository tests (`debian_repository.ml`); container security scans (`security_scans.ml`); install tests (`installation.ml`) |
+| `Dockerfile.debian-build`        | `debian-build`, `ubuntu-build`     | DEB package build jobs in `debian_repository.ml`; build/install tests (`installation.ml`)        |
+| `Dockerfile.debian-systemd`      | `debian-systemd`, `ubuntu-systemd` | install/service tests that need a running `systemd` (`debian_repository.ml`, `installation.ml`)  |
+
+#### DEB special-purpose (one image per consumer)
+
+| Dockerfile                       | Image (`<name>`)     | Used by                                                                       |
+|----------------------------------|----------------------|-------------------------------------------------------------------------------|
+| `Dockerfile.debian-homebrew`     | `debian-homebrew`    | Homebrew bottle tests (`homebrew.ml`)                                         |
+| `Dockerfile.debian-jsonnet`      | `debian-jsonnet`     | Grafazos jsonnet checks (`sanity.ml`)                                         |
+| `Dockerfile.debian-release`      | `ci-release`         | Release jobs (`release_tag.ml`)                                               |
+| `Dockerfile.rust`                | `debian-rust`        | Rust toolchain consumers: kernels (`kernels.ml`), `sanity.ml`, `misc.ml`      |
+
+#### RPM family (currently disabled in regular pipelines)
+
+| Dockerfile        | Image (`<name>`)         | Used by                                                              |
+|-------------------|--------------------------|----------------------------------------------------------------------|
+| `Dockerfile.rpm`  | `fedora`, `rockylinux`   | RPM packaging tests (`rpm_repository.ml`); security scans (`security_scans.ml`) |
+
+#### Bootstrap
+
+| Dockerfile                       | Image (`<name>`)     | Used by                                                                                       |
+|----------------------------------|----------------------|-----------------------------------------------------------------------------------------------|
+| `Dockerfile.alpine-docker-ci`    | `alpine-docker-ci`   | Bootstrap of the higher-level `docker-ci` image (`images/ci/`); not consumed directly by tests |
 
 The OCaml definitions of these jobs live in
 [`ci/lib_tezos_ci_jobs/base_images.ml`](../../ci/lib_tezos_ci_jobs/base_images.ml).
