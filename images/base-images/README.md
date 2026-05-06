@@ -188,6 +188,15 @@ your branch* by replacing the registry and tag in
 - registry: `${GCP_PROTECTED_REGISTRY}` → `${GCP_REGISTRY}`
 - tag: `<release>-master-<short-sha>` → `<release>-<branch-slug>`
 
+> **Note — registry retention.** Images in the unprotected registry
+> (`${GCP_REGISTRY}`, the one branch builds push to) are
+> garbage-collected **7 days** after their last push. Images in the
+> protected registry (`${GCP_PROTECTED_REGISTRY}`, populated by
+> `master` and `vX-release` builds) are kept for **30 days**. For an
+> MR that lingers more than a week, the branch image referenced
+> above may have been deleted; pushing a fresh commit to the branch
+> rebuilds it.
+
 For instance, in
 [`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml):
 
