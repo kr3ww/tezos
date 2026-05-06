@@ -26,6 +26,25 @@
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
 #include <caml/signals.h>
+#include <omp.h>
+#include <stdlib.h>
+
+/* Default cap on the number of OpenMP threads spawned by the parallel
+   stubs in this file. Values past ~8 give diminishing returns on this
+   codepath (the parallel fraction of prove_shards is ~77%, so the
+   asymptote is hit quickly), and an uncapped default oversubscribes
+   dense-core machines (e.g. 48 logical cores on a producer EPYC).
+   An explicit OMP_NUM_THREADS still wins. */
+#define BLS12_381_POLYNOMIAL_DEFAULT_THREAD_CAP 16
+
+static int compute_num_threads(int loop_size) {
+  int nt = omp_get_max_threads();
+  if (getenv("OMP_NUM_THREADS") == NULL &&
+      nt > BLS12_381_POLYNOMIAL_DEFAULT_THREAD_CAP) {
+    nt = BLS12_381_POLYNOMIAL_DEFAULT_THREAD_CAP;
+  }
+  return nt < loop_size ? nt : loop_size;
+}
 
 CAMLprim value caml_bls12_381_polynomial_carray_g1_add_inplace_stubs(
     value carray_g1_1, value carray_g1_2, value size) {
@@ -74,8 +93,9 @@ caml_bls12_381_polynomial_evaluations_mul_arrays_g1_stubs(
     ress[j] = (blst_p1 *)Caml_ba_data_val(Field(res, j));
   }
 
+  const int nt = compute_num_threads(size_arrays_c);
   caml_enter_blocking_section();
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) num_threads(nt)
   for (int j = 0; j < size_arrays_c; j++) {
     blst_scalar scalar;
     byte le_scalar[32];
@@ -112,8 +132,9 @@ caml_bls12_381_polynomial_evaluations_mul_arrays_g2_stubs(
     ress[j] = (blst_p2 *)Caml_ba_data_val(Field(res, j));
   }
 
+  const int nt = compute_num_threads(size_arrays_c);
   caml_enter_blocking_section();
-#pragma omp parallel for schedule(static)
+#pragma omp parallel for schedule(static) num_threads(nt)
   for (int j = 0; j < size_arrays_c; j++) {
     blst_scalar scalar;
     byte le_scalar[32];
