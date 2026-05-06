@@ -23,6 +23,28 @@ let tests =
         ( "Reject non-canonical encoding",
           `Quick,
           Test_bindings.test_non_canonical_encoding );
+        ("Aggregate round-trip", `Slow, Test_bindings.test_aggregate_round_trip);
+        ( "Aggregate recursive disjoint",
+          `Slow,
+          Test_bindings.test_aggregate_recursive_disjoint );
+        ( "Aggregate recursive mixed",
+          `Slow,
+          Test_bindings.test_aggregate_recursive_mixed );
+        ( "Aggregate recursive overlapping",
+          `Slow,
+          Test_bindings.test_aggregate_recursive_overlapping );
+        ( "Verify aggregate wrong message",
+          `Slow,
+          Test_bindings.test_verify_aggregate_wrong_message );
+        ( "Verify aggregate wrong slot",
+          `Slow,
+          Test_bindings.test_verify_aggregate_wrong_slot );
+        ( "Verify aggregate wrong pubkeys",
+          `Slow,
+          Test_bindings.test_verify_aggregate_wrong_pubkeys );
+        ( "Aggregated proof tampered bytes",
+          `Slow,
+          Test_bindings.test_aggregated_proof_tampered_bytes );
       ] );
   ]
 

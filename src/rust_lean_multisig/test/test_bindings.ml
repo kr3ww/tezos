@@ -448,3 +448,311 @@ let test_non_canonical_encoding () =
 
   Lwt.return_unit
 
+(* === XMSS Aggregate Signature Scheme === *)
+
+(* Build a fresh XMSS keypair valid for slots [slot, slot+1]. The slot
+   range matches the upstream benchmark layout (one slot past `slot`), to
+   keep the Merkle tree small and tests fast. *)
+let make_signer ~slot =
+  let seed = generate_random_bytes seed_size in
+  match Bindings.octez_lean_multisig_key_gen seed slot (Int32.add slot 1l) with
+  | Ok pair -> pair
+  | Error err -> Alcotest.failf "Key generation failed: %s" err
+
+(* Sign `message` at `slot` with `sk`. *)
+let sign_msg ~slot sk message =
+  match Bindings.octez_lean_multisig_sign sk message slot with
+  | Ok sg -> sg
+  | Error err -> Alcotest.failf "Signing failed: %s" err
+
+(* Build a fresh (pk, sig) pair signing `message` at `slot`, suitable for
+   feeding into the aggregator as a `raw` entry. *)
+let make_raw_xmss ~slot ~message =
+  let sk, pk = make_signer ~slot in
+  (pk, sign_msg ~slot sk message)
+
+(* Aggregate `raw` (with no children) at `slot` and `message`, returning
+   the combined-keys list (sorted, deduplicated by upstream) and the
+   aggregated proof. The list shape is what the FFI expects when
+   re-feeding this result as a child of another aggregation. *)
+let aggregate_batch ~slot ~message ~log_inv_rate raw =
+  match
+    Bindings.octez_lean_multisig_aggregate [] raw message slot log_inv_rate
+  with
+  | Ok (pks, agg) -> (Array.to_list pks, agg)
+  | Error err -> Alcotest.failf "aggregate failed: %s" err
+
+(* Round-trip: setup the prover, aggregate three fresh signatures on the
+   same message and slot with no children, verify the aggregate, round-
+   trip through bytes, and verify again. *)
+let test_aggregate_round_trip () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let slot = 5l in
+  let log_inv_rate = 2 in
+  let message = generate_random_bytes message_size in
+  let raw =
+    [
+      make_raw_xmss ~slot ~message;
+      make_raw_xmss ~slot ~message;
+      make_raw_xmss ~slot ~message;
+    ]
+  in
+  let pks, agg =
+    match
+      Bindings.octez_lean_multisig_aggregate [] raw message slot log_inv_rate
+    with
+    | Ok r -> r
+    | Error err -> Alcotest.failf "aggregate failed: %s" err
+  in
+  Alcotest.(check int)
+    "aggregate returns three combined pks"
+    3
+    (Array.length pks) ;
+  let pks_list = Array.to_list pks in
+  Alcotest.(check bool)
+    "verify_aggregate_b accepts valid aggregate"
+    true
+    (Bindings.octez_lean_multisig_verify_aggregate_b pks_list agg message slot) ;
+  (match
+     Bindings.octez_lean_multisig_verify_aggregate pks_list agg message slot
+   with
+  | Ok () -> ()
+  | Error err -> Alcotest.failf "verify_aggregate failed: %s" err) ;
+  let agg_bytes = Bindings.octez_lean_multisig_aggregated_proof_to_bytes agg in
+  Alcotest.(check bool)
+    "aggregated proof bytes are non-empty"
+    true
+    (Bytes.length agg_bytes > 0) ;
+  let agg' =
+    match Bindings.octez_lean_multisig_aggregated_proof_of_bytes agg_bytes with
+    | Ok agg' -> agg'
+    | Error err -> Alcotest.failf "aggregated_proof_of_bytes failed: %s" err
+  in
+  (match
+     Bindings.octez_lean_multisig_verify_aggregate pks_list agg' message slot
+   with
+  | Ok () -> ()
+  | Error err ->
+      Alcotest.failf "verify_aggregate after deserialise failed: %s" err) ;
+  Lwt.return_unit
+
+(* Recursive aggregation, disjoint children: aggregate two non-overlapping
+   batches into separate leaf proofs, then combine them as `children` of a
+   new aggregation with no fresh `raw` entries. Exercises the
+   `n_recursions > 0` code path and the bytecode-claim sumcheck reduction. *)
+let test_aggregate_recursive_disjoint () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let slot = 5l in
+  let log_inv_rate = 2 in
+  let message = generate_random_bytes message_size in
+  let raw_a = [make_raw_xmss ~slot ~message; make_raw_xmss ~slot ~message] in
+  let raw_b = [make_raw_xmss ~slot ~message] in
+  let pks_a, agg_a = aggregate_batch ~slot ~message ~log_inv_rate raw_a in
+  let pks_b, agg_b = aggregate_batch ~slot ~message ~log_inv_rate raw_b in
+  let children = [(pks_a, agg_a); (pks_b, agg_b)] in
+  let pks_combined, agg_combined =
+    match
+      Bindings.octez_lean_multisig_aggregate
+        children
+        []
+        message
+        slot
+        log_inv_rate
+    with
+    | Ok r -> r
+    | Error err ->
+        Alcotest.failf "recursive aggregate (disjoint) failed: %s" err
+  in
+  Alcotest.(check int)
+    "disjoint recursive: combined pubkey count is sum of children"
+    3
+    (Array.length pks_combined) ;
+  let pks_combined_list = Array.to_list pks_combined in
+  (match
+     Bindings.octez_lean_multisig_verify_aggregate
+       pks_combined_list
+       agg_combined
+       message
+       slot
+   with
+  | Ok () -> ()
+  | Error err -> Alcotest.failf "verify recursive (disjoint) failed: %s" err) ;
+  Lwt.return_unit
+
+(* Recursive aggregation with a child + fresh raw signatures merged in
+   the final round. Production aggregation trees typically have this
+   shape. *)
+let test_aggregate_recursive_mixed () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let slot = 5l in
+  let log_inv_rate = 2 in
+  let message = generate_random_bytes message_size in
+  let raw_child =
+    [make_raw_xmss ~slot ~message; make_raw_xmss ~slot ~message]
+  in
+  let pks_child, agg_child =
+    aggregate_batch ~slot ~message ~log_inv_rate raw_child
+  in
+  let raw_extra = [make_raw_xmss ~slot ~message] in
+  let pks_combined, agg_combined =
+    match
+      Bindings.octez_lean_multisig_aggregate
+        [(pks_child, agg_child)]
+        raw_extra
+        message
+        slot
+        log_inv_rate
+    with
+    | Ok r -> r
+    | Error err -> Alcotest.failf "recursive aggregate (mixed) failed: %s" err
+  in
+  Alcotest.(check int)
+    "mixed recursive: combined pubkey count is child + raw"
+    3
+    (Array.length pks_combined) ;
+  let pks_combined_list = Array.to_list pks_combined in
+  (match
+     Bindings.octez_lean_multisig_verify_aggregate
+       pks_combined_list
+       agg_combined
+       message
+       slot
+   with
+  | Ok () -> ()
+  | Error err -> Alcotest.failf "verify recursive (mixed) failed: %s" err) ;
+  Lwt.return_unit
+
+(* Recursive aggregation, overlapping children: two children share a
+   public key, reusing the same XMSS signature in both batches. XMSS is
+   stateful, so signing twice with the same (secret key, slot) would be
+   insecure; reusing one signature is both safe and the realistic shape
+   of overlapping aggregation inputs. Exercises the `dup_pub_keys`
+   deduplication path in upstream aggregation. *)
+let test_aggregate_recursive_overlapping () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let slot = 5l in
+  let log_inv_rate = 2 in
+  let message = generate_random_bytes message_size in
+  let sk_a, pk_a = make_signer ~slot in
+  let sk_b, pk_b = make_signer ~slot in
+  let sk_c, pk_c = make_signer ~slot in
+  let sig_a = sign_msg ~slot sk_a message in
+  let raw_left = [(pk_a, sig_a); (pk_b, sign_msg ~slot sk_b message)] in
+  let raw_right = [(pk_a, sig_a); (pk_c, sign_msg ~slot sk_c message)] in
+  let pks_left, agg_left =
+    aggregate_batch ~slot ~message ~log_inv_rate raw_left
+  in
+  let pks_right, agg_right =
+    aggregate_batch ~slot ~message ~log_inv_rate raw_right
+  in
+  let children = [(pks_left, agg_left); (pks_right, agg_right)] in
+  let pks_combined, agg_combined =
+    match
+      Bindings.octez_lean_multisig_aggregate
+        children
+        []
+        message
+        slot
+        log_inv_rate
+    with
+    | Ok r -> r
+    | Error err ->
+        Alcotest.failf "recursive aggregate (overlapping) failed: %s" err
+  in
+  Alcotest.(check int)
+    "overlapping recursive: combined pubkeys deduped to 3"
+    3
+    (Array.length pks_combined) ;
+  let pks_combined_list = Array.to_list pks_combined in
+  (match
+     Bindings.octez_lean_multisig_verify_aggregate
+       pks_combined_list
+       agg_combined
+       message
+       slot
+   with
+  | Ok () -> ()
+  | Error err -> Alcotest.failf "verify recursive (overlapping) failed: %s" err) ;
+  Lwt.return_unit
+
+(* Soundness: a valid aggregate over `message` must not verify against a
+   different message. *)
+let test_verify_aggregate_wrong_message () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let slot = 5l in
+  let log_inv_rate = 2 in
+  let message = generate_random_bytes message_size in
+  let raw = [make_raw_xmss ~slot ~message; make_raw_xmss ~slot ~message] in
+  let pks, agg = aggregate_batch ~slot ~message ~log_inv_rate raw in
+  let wrong_message = generate_random_bytes message_size in
+  if Bytes.equal wrong_message message then
+    Alcotest.failf "wrong_message accidentally equals message" ;
+  if Bindings.octez_lean_multisig_verify_aggregate_b pks agg wrong_message slot
+  then Alcotest.failf "verify_aggregate_b accepted a wrong message" ;
+  (match
+     Bindings.octez_lean_multisig_verify_aggregate pks agg wrong_message slot
+   with
+  | Ok () -> Alcotest.failf "verify_aggregate accepted a wrong message"
+  | Error _ -> ()) ;
+  Lwt.return_unit
+
+(* Soundness: a valid aggregate at `slot` must not verify at a different
+   slot, even one inside the original signers' key range. *)
+let test_verify_aggregate_wrong_slot () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let slot = 5l in
+  let other_slot = 6l in
+  let log_inv_rate = 2 in
+  let message = generate_random_bytes message_size in
+  let raw = [make_raw_xmss ~slot ~message; make_raw_xmss ~slot ~message] in
+  let pks, agg = aggregate_batch ~slot ~message ~log_inv_rate raw in
+  if Bindings.octez_lean_multisig_verify_aggregate_b pks agg message other_slot
+  then Alcotest.failf "verify_aggregate_b accepted a wrong slot" ;
+  (match
+     Bindings.octez_lean_multisig_verify_aggregate pks agg message other_slot
+   with
+  | Ok () -> Alcotest.failf "verify_aggregate accepted a wrong slot"
+  | Error _ -> ()) ;
+  Lwt.return_unit
+
+(* Soundness: a valid aggregate over one set of signers must not verify
+   against an unrelated set of pubkeys. We aggregate two disjoint
+   batches and cross-verify (proof from batch A, pubkeys from batch B). *)
+let test_verify_aggregate_wrong_pubkeys () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let slot = 5l in
+  let log_inv_rate = 2 in
+  let message = generate_random_bytes message_size in
+  let raw_a = [make_raw_xmss ~slot ~message; make_raw_xmss ~slot ~message] in
+  let raw_b = [make_raw_xmss ~slot ~message; make_raw_xmss ~slot ~message] in
+  let _pks_a, agg_a = aggregate_batch ~slot ~message ~log_inv_rate raw_a in
+  let pks_b, _agg_b = aggregate_batch ~slot ~message ~log_inv_rate raw_b in
+  if Bindings.octez_lean_multisig_verify_aggregate_b pks_b agg_a message slot
+  then Alcotest.failf "verify_aggregate_b accepted an unrelated pubkey set" ;
+  (match
+     Bindings.octez_lean_multisig_verify_aggregate pks_b agg_a message slot
+   with
+  | Ok () -> Alcotest.failf "verify_aggregate accepted an unrelated pubkey set"
+  | Error _ -> ()) ;
+  Lwt.return_unit
+
+(* Soundness: tampering with a serialised aggregate by flipping a byte
+   must lead to rejection — either at deserialisation (postcard/lz4
+   detects corruption) or at the subsequent `verify_aggregate`. *)
+let test_aggregated_proof_tampered_bytes () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let slot = 5l in
+  let log_inv_rate = 2 in
+  let message = generate_random_bytes message_size in
+  let raw = [make_raw_xmss ~slot ~message; make_raw_xmss ~slot ~message] in
+  let pks, agg = aggregate_batch ~slot ~message ~log_inv_rate raw in
+  let bytes = Bindings.octez_lean_multisig_aggregated_proof_to_bytes agg in
+  let tampered = Bytes.copy bytes in
+  let mid = Bytes.length tampered / 2 in
+  Bytes.set_uint8 tampered mid (Bytes.get_uint8 tampered mid lxor 0xff) ;
+  (match Bindings.octez_lean_multisig_aggregated_proof_of_bytes tampered with
+  | Error _ -> ()
+  | Ok agg' ->
+      if Bindings.octez_lean_multisig_verify_aggregate_b pks agg' message slot
+      then Alcotest.failf "tampered proof verified successfully") ;
+  Lwt.return_unit
