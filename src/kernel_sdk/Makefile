@@ -84,6 +84,19 @@ installer-template:
 	    installer-client/installer.wasm
 	@wasm-strip installer-client/installer.wasm
 
+# Test kernel exercising every reachable error path of the StorageV1
+# trait. Consumed by `cargo test -p storage-v1-regression` (native side,
+# against MockHost) and by `tezt/tests/kernel_sdk_regressions.ml`
+# (WASM PVM side, originated on a real Sc_rollup_node).
+.PHONY: storage-v1-regression-kernel
+storage-v1-regression-kernel:
+	@cargo build -p storage-v1-regression \
+	       --target wasm32-unknown-unknown \
+	       --release \
+	       --no-default-features \
+	       --features entrypoint
+	@wasm-strip target/wasm32-unknown-unknown/release/storage_v1_regression.wasm
+
 .PHONY: test
 test:
 	@cargo test --all-features

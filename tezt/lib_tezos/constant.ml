@@ -250,6 +250,12 @@ module WASM = struct
 
   let tx_kernel_dal =
     Uses.make ~tag:"tx_kernel_dal" ~path:"tx_kernel_dal.wasm" ()
+
+  let storage_v1_regression =
+    Uses.make
+      ~tag:"storage_v1_regression"
+      ~path:"storage_v1_regression.wasm"
+      ()
 end
 
 let octez_p2p_node =

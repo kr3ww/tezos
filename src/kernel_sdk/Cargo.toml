@@ -25,6 +25,8 @@ members = [
 	"installer-kernel",
 	"installer-client",
 	"installer-config",
+	# Test kernels
+	"test_kernels/storage_v1_regression",
 ]
 
 [workspace.dependencies.tezos_crypto_rs]

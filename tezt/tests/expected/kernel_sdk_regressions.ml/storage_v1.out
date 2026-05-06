@@ -1,0 +1,94 @@
+--- setup
+[001] store_delete(/test (wipe)) -> Err(PathNotFound)
+[002] store_write_all(/test/value/a, len=5) -> Ok
+[003] store_write_all(/test/value/b, len=6) -> Ok
+[004] store_write_all(/test/value/empty, len=0) -> Ok
+[005] store_write_all(/test/value/exact, len=MAX_FILE_CHUNK_SIZE) -> Ok
+[006] store_write_all(/test/value/big, len=2.5*MAX_FILE_CHUNK_SIZE) -> Ok
+[007] store_write_all(/test/value/existing_target, len=5) -> Ok
+[008] store_write_all(/test/vws, len=6) -> Ok
+[009] store_write_all(/test/vws/child, len=3) -> Ok
+[010] store_write_all(/test/sub/a, len=1) -> Ok
+[011] store_write_all(/test/sub/b, len=1) -> Ok
+[012] store_write_all(/test/sub/c, len=1) -> Ok
+--- store_has
+[013] store_has(/test/missing) -> Ok(None)
+[014] store_has(/test/value/a) -> Ok(Value)
+[015] store_has(/test/sub) -> Ok(Subtree)
+[016] store_has(/test/vws) -> Ok(ValueWithSubtree)
+--- store_value_size
+[017] store_value_size(/test/value/a) -> Ok(5)
+[018] store_value_size(/test/value/empty) -> Ok(0)
+[019] store_value_size(/test/missing) -> Err(PathNotFound)
+[020] store_value_size(/test/sub (subtree-only)) -> Err(PathNotFound)
+[021] store_value_size(/test/vws (value+subtree)) -> Ok(6)
+--- store_count_subkeys
+[022] store_count_subkeys(/test/sub) -> Ok(3)
+[023] store_count_subkeys(/test/value/a (leaf value)) -> Ok(1)
+[024] store_count_subkeys(/test/missing) -> Err(HostErr(-10 StoreNotANode))
+--- store_read
+[025] store_read(/test/value/a, off=0, max=16) -> Ok(read=5, fnv64=a430d84680aabd0b)
+[026] store_read(/test/value/a, off=0, max=0) -> Ok(read=0, fnv64=cbf29ce484222325)
+[027] store_read(/test/value/a, off=2, max=16) -> Ok(read=3, fnv64=125b6b191db94e1e)
+[028] store_read(/test/value/a, off=5(=len), max=16) -> Err(HostErr(-4 StoreInvalidAccess))
+[029] store_read(/test/value/a, off=99, max=16) -> Err(HostErr(-4 StoreInvalidAccess))
+[030] store_read(/test/missing, off=0, max=16) -> Err(PathNotFound)
+[031] store_read(/test/value/empty, off=0, max=16) -> Err(HostErr(-4 StoreInvalidAccess))
+--- store_read_slice
+[032] store_read_slice(/test/value/a, off=0, buf=16) -> Ok(read=5, fnv64=a430d84680aabd0b)
+[033] store_read_slice(/test/value/a, off=0, buf=3) -> Ok(read=3, fnv64=334a30192fe3892e)
+[034] store_read_slice(/test/value/a, off=0, buf=0) -> Ok(read=0, fnv64=cbf29ce484222325)
+[035] store_read_slice(/test/missing, off=0, buf=0) -> Err(HostErr(-3 StoreNotAValue))
+[036] store_read_slice(/test/value/big, off=0, buf=2.5*chunk) -> Ok(read=5120, fnv64=dfe1827aebdd2325)
+[037] store_read_slice(/test/value/a, off=5(=len), buf=4) -> Err(HostErr(-4 StoreInvalidAccess))
+--- store_read_all
+[038] store_read_all(/test/value/a) -> Ok(read=5, fnv64=a430d84680aabd0b)
+[039] store_read_all(/test/value/empty) -> Ok(read=0, fnv64=cbf29ce484222325)
+[040] store_read_all(/test/value/exact (=chunk)) -> Ok(read=2048, fnv64=4cc381fde53c0b25)
+[041] store_read_all(/test/value/big (2.5 chunks)) -> Ok(read=5120, fnv64=dfe1827aebdd2325)
+[042] store_read_all(/test/missing) -> Err(PathNotFound)
+--- store_write
+[043] store_write(/test/value/a, off=5(=len), bytes=2) -> Ok
+[044] store_read_all(/test/value/a (after append)) -> Ok(read=7, fnv64=8b0305b77b68c1cd)
+[045] store_write(/test/value/a, off=0, bytes=2) -> Ok
+[046] store_write(/test/value/a, off=100, bytes=1) -> Err(HostErr(-4 StoreInvalidAccess))
+[047] store_write(/test/value/fresh_target, off=0, bytes=2*chunk) -> Ok
+--- store_write_all
+[048] store_write_all(/test/value/a, len=1) -> Ok
+[049] store_value_size(/test/value/a (after shorter overwrite)) -> Ok(1)
+[050] store_write_all(/test/value/a, len=13) -> Ok
+[051] store_value_size(/test/value/a (after longer overwrite)) -> Ok(13)
+[052] store_write_all(/test/value/fresh_wa, len=3) -> Ok
+--- store_delete_value
+[053] store_delete_value(/test/value/b) -> Ok
+[054] store_has(/test/value/b (after delete_value)) -> Ok(None)
+[055] store_delete_value(/test/vws) -> Ok
+[056] store_has(/test/vws (after delete_value)) -> Ok(Subtree)
+[057] store_delete_value(/test/sub (subtree-only)) -> Ok
+[058] store_delete_value(/test/missing) -> Ok
+--- store_delete
+[059] store_delete(/test/value/empty) -> Ok
+[060] store_has(/test/value/empty (after delete)) -> Ok(None)
+[061] store_delete(/test/sub) -> Ok
+[062] store_has(/test/sub (after delete)) -> Ok(None)
+[063] store_delete(/test/missing) -> Err(PathNotFound)
+[064] store_delete(/test/missing/child) -> Err(PathNotFound)
+--- store_move
+[065] store_move(src1 -> dst_fresh) -> Ok
+[066] store_has(src1 (after move)) -> Ok(None)
+[067] store_has(dst_fresh (after move)) -> Ok(Value)
+[068] store_move(src2 -> dst_exist) -> Ok
+[069] store_read_all(dst_exist (after overwrite)) -> Ok(read=4, fnv64=7958a218febabd81)
+[070] store_move(/test/missing -> dst_fresh) -> Err(PathNotFound)
+--- store_copy
+[071] store_copy(src -> dst_fresh) -> Ok
+[072] store_has(src (after copy)) -> Ok(Value)
+[073] store_read_all(dst_fresh (after copy)) -> Ok(read=8, fnv64=f54770f41f2a48d7)
+[074] store_copy(src -> dst_exist) -> Ok
+[075] store_read_all(dst_exist (after copy overwrite)) -> Ok(read=8, fnv64=f54770f41f2a48d7)
+[076] store_copy(/test/missing -> dst_fresh) -> Err(PathNotFound)
+--- store_get_hash
+[077] store_get_hash(/test/value/a) -> Ok(32 bytes)
+[078] store_get_hash(/test/missing) -> Ok(32 bytes)
+[079] store_get_hash(/test/copy (subtree)) -> Ok(32 bytes)
+--- end
