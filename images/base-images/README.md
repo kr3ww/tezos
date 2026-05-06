@@ -231,8 +231,13 @@ exported in your environment.
 
 ## Triggering a `base_images.daily` pipeline manually
 
-The scheduled `base_images.daily` pipeline can also be launched
-on-demand:
+There are two ways to launch this pipeline on-demand. The easiest is
+the **GitLab UI**: open *Build → Pipelines → Run pipeline*, select
+the target ref (typically `master` or the merge commit of MR 1) and
+the `base_images.daily` schedule entry, and start it. No token is
+needed — it runs with the permissions of your GitLab account.
+
+The equivalent CLI invocation is:
 
 ```sh
 ci/run_pipeline/base_images.daily.sh
@@ -240,9 +245,8 @@ ci/run_pipeline/base_images.daily.sh
 
 This runs against the currently checked-out commit. Targeting a
 specific commit (typically the merge commit of MR 1 on `master`) is
-done by checking that commit out before invoking the script.
-
-You need a `GITLAB_PRIVATE_TOKEN` and the right permissions to push
+done by checking that commit out before invoking the script. The CLI
+path needs a `GITLAB_PRIVATE_TOKEN` and the right permissions to push
 to the protected registry — ask a maintainer if your token is not
 sufficient.
 
