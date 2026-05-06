@@ -1101,31 +1101,67 @@ fn interpret_one<'a>(
         }
         I::Iter(overload, nested) => {
             ctx.gas().consume(interpret_cost::ITER)?;
+            let collection = pop_rc!();
             match overload {
-                overloads::Iter::List => {
-                    let lst = pop!(V::List);
-                    for i in lst {
-                        ctx.gas().consume(interpret_cost::PUSH)?;
-                        stack.push(i);
-                        interpret(nested, ctx, arena, stack)?;
+                // For each Iter overload, take the collection by value via
+                // Rc::try_unwrap when the popped Rc is unique (no allocation,
+                // no clone), and fall back to iterating by reference and
+                // bumping each element's refcount when the Rc is shared
+                // (avoids deep-cloning the entire collection).
+                overloads::Iter::List => match Rc::try_unwrap(collection) {
+                    Ok(V::List(lst)) => {
+                        for i in lst {
+                            ctx.gas().consume(interpret_cost::PUSH)?;
+                            stack.push(i);
+                            interpret(nested, ctx, arena, stack)?;
+                        }
                     }
-                }
-                overloads::Iter::Set => {
-                    let set = pop!(V::Set);
-                    for v in set {
-                        ctx.gas().consume(interpret_cost::PUSH)?;
-                        stack.push(v);
-                        interpret(nested, ctx, arena, stack)?;
+                    Ok(_) => unreachable_state(),
+                    Err(rc) => {
+                        let lst = irrefutable_match!(&*rc; V::List);
+                        for i in lst {
+                            ctx.gas().consume(interpret_cost::PUSH)?;
+                            stack.push(i.clone());
+                            interpret(nested, ctx, arena, stack)?;
+                        }
                     }
-                }
-                overloads::Iter::Map => {
-                    let map = pop!(V::Map);
-                    for (k, v) in map {
-                        ctx.gas().consume(interpret_cost::PUSH)?;
-                        stack.push(V::Pair(k, v));
-                        interpret(nested, ctx, arena, stack)?;
+                },
+                overloads::Iter::Set => match Rc::try_unwrap(collection) {
+                    Ok(V::Set(set)) => {
+                        for v in set {
+                            ctx.gas().consume(interpret_cost::PUSH)?;
+                            stack.push(v);
+                            interpret(nested, ctx, arena, stack)?;
+                        }
                     }
-                }
+                    Ok(_) => unreachable_state(),
+                    Err(rc) => {
+                        let set = irrefutable_match!(&*rc; V::Set);
+                        for v in set {
+                            ctx.gas().consume(interpret_cost::PUSH)?;
+                            stack.push(v.clone());
+                            interpret(nested, ctx, arena, stack)?;
+                        }
+                    }
+                },
+                overloads::Iter::Map => match Rc::try_unwrap(collection) {
+                    Ok(V::Map(map)) => {
+                        for (k, v) in map {
+                            ctx.gas().consume(interpret_cost::PUSH)?;
+                            stack.push(V::new_pair_rc(k, v));
+                            interpret(nested, ctx, arena, stack)?;
+                        }
+                    }
+                    Ok(_) => unreachable_state(),
+                    Err(rc) => {
+                        let map = irrefutable_match!(&*rc; V::Map);
+                        for (k, v) in map {
+                            ctx.gas().consume(interpret_cost::PUSH)?;
+                            stack.push(V::new_pair_rc(k.clone(), v.clone()));
+                            interpret(nested, ctx, arena, stack)?;
+                        }
+                    }
+                },
             }
         }
         I::Map(overload, nested) => match overload {
