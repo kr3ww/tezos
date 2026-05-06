@@ -250,10 +250,12 @@ exported in your environment.
 ## Triggering a `base_images.daily` pipeline manually
 
 There are two ways to launch this pipeline on-demand. The easiest is
-the **GitLab UI**: open *Build → Pipelines → Run pipeline*, select
-the target ref (typically `master` or the merge commit of MR 1) and
-the `base_images.daily` schedule entry, and start it. No token is
-needed — it runs with the permissions of your GitLab account.
+the **GitLab UI**: open *Build → Pipeline schedules*, locate the
+schedule whose `TZ_SCHEDULE_KIND` variable is set to
+`base_images.daily` (the same selector used in `.gitlab-ci.yml` to
+include `.gitlab/ci/pipelines/base_images.daily.yml`), and click the
+play button. No token is needed — it runs with the permissions of
+your GitLab account, against the ref configured on the schedule.
 
 The equivalent CLI invocation is:
 
@@ -261,12 +263,14 @@ The equivalent CLI invocation is:
 ci/run_pipeline/base_images.daily.sh
 ```
 
-This runs against the currently checked-out commit. Targeting a
-specific commit (typically the merge commit of MR 1 on `master`) is
-done by checking that commit out before invoking the script. The CLI
-path needs a `GITLAB_PRIVATE_TOKEN` and the right permissions to push
-to the protected registry — ask a maintainer if your token is not
-sufficient.
+This wraps `ci/run_pipeline/scheduled.sh`, which calls the GitLab
+pipeline API with `TZ_SCHEDULE_KIND=base_images.daily` and
+`CI_PIPELINE_SOURCE=schedule` set as variables. It runs against the
+currently checked-out commit; to target a specific commit (typically
+the merge commit of MR 1 on `master`), check that commit out first.
+The CLI path needs a `GITLAB_PRIVATE_TOKEN` with the right
+permissions to push to the protected registry — ask a maintainer if
+your token is not sufficient.
 
 ## Adding a new base image
 
