@@ -341,9 +341,10 @@ Open the failing pipeline in GitLab and look at the failed
 ### The new `master-<short-sha>` tag does not appear
 
 Verify on the
-[pipelines page](https://gitlab.com/tezos/tezos/-/pipelines) that a
-`base_images.daily` actually ran *after* MR 1's merge commit. If the
-schedule has not fired yet, trigger the pipeline manually (see
+[scheduled pipelines](https://gitlab.com/tezos/tezos/-/pipelines?page=1&scope=all&source=schedule)
+list that a `base_images.daily` actually ran *after* MR 1's merge
+commit. If the schedule has not fired yet, trigger the pipeline
+manually (see
 [Triggering a `base_images.daily` pipeline manually](#triggering-a-base_imagesdaily-pipeline-manually)).
 If the pipeline ran and succeeded but no new tag is visible, check
 the `images.<name>` job log: the line *"Pushing
@@ -361,12 +362,15 @@ will diverge from your branch build. Inspect the merge commit and
 make sure every file referenced by the Dockerfile is committed and
 listed in the `Files.<name>` changeset.
 
-### I forgot to drop the `temp:` commit before merging
+### I forgot to drop the `TMP:` commit before merging
 
-The merge bot rejects MRs whose history contains a `temp:` commit,
-so this should be caught at merge time. If it still slipped through:
-open a follow-up MR that reverts the temporary registry/tag change
-in
+If you used the recommended `TMP:` prefix, the `commit_titles` job
+fails the merge-train pipeline (see
+[`scripts/ci/forbidden_commit_messages.txt`](../../scripts/ci/forbidden_commit_messages.txt))
+and the MR cannot land while the temporary commit is in its
+history. If you used a non-blocked prefix (e.g. lowercase `temp:`)
+and the commit slipped through to `master`: open a follow-up MR
+that reverts the temporary registry/tag change in
 [`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml),
 re-run `make -C ci`, and merge it. Until it lands, downstream jobs
 will be pulling the branch-tagged image from `${GCP_REGISTRY}`,
