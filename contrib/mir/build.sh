@@ -18,6 +18,15 @@ export CARGO_TARGET_DIR
 # so make them writable first.
 chmod -R u+w "$OUT_DIR/ocaml-api" "$OUT_DIR/src" 2> /dev/null || true
 
+# On macOS, the cdylib references OCaml runtime symbols (caml_alloc, etc.)
+# that are only provided when the lib is loaded by an OCaml process. Tell
+# the linker to defer their resolution to runtime. No-op on Linux.
+case "$(uname)" in
+  Darwin)
+    export RUSTFLAGS="${RUSTFLAGS:-} -C link-arg=-Wl,-undefined,dynamic_lookup"
+    ;;
+esac
+
 # Build only the library (not binaries like tzt_runner/typecheck_script).
 # Disable the default "bls" feature to avoid duplicate blst symbols when
 # linking with src/lib_bls12_381/libblst.a which provides the same library.
