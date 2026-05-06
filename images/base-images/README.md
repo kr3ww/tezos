@@ -277,7 +277,16 @@ sufficient.
 
 If you need a fresh rebuild for the same source commit — typically to
 pick up newer upstream package versions for security reasons —
-without bumping the version, use:
+without bumping the version, run the `base_images.daily` pipeline
+with `DOCKER_FORCE_BUILD=true`.
+
+From the **GitLab UI**: launch the manual `base_images.daily`
+pipeline as in the previous section, but add `DOCKER_FORCE_BUILD` =
+`true` in the *Variables* form before clicking *Run pipeline*. No
+local token is needed.
+
+From a local checkout (requires `GITLAB_PRIVATE_TOKEN` with push
+rights to the protected registry):
 
 ```sh
 DOCKER_FORCE_BUILD=true ci/run_pipeline/base_images.daily.sh
