@@ -11,6 +11,8 @@ type public_key = Octez_rust_lean_multisig.public_key
 
 type signature = Octez_rust_lean_multisig.signature
 
+type aggregated_proof = Octez_rust_lean_multisig.aggregated_proof
+
 open Octez_rust_lean_multisig
 
 let seed_size = 20
@@ -63,3 +65,30 @@ let signature_from_bytes bytes = octez_lean_multisig_signature_of_bytes bytes
 
 let signature_from_bytes_opt bytes =
   octez_lean_multisig_signature_of_bytes_opt bytes
+
+(* === XMSS Aggregate Signature Scheme === *)
+
+let setup_prover () = octez_lean_multisig_setup_prover ()
+
+let setup_verifier () = octez_lean_multisig_setup_verifier ()
+
+let aggregate_opt ~children ~raw ~message ~slot ~log_inv_rate =
+  octez_lean_multisig_aggregate_opt children raw message slot log_inv_rate
+
+let aggregate ~children ~raw ~message ~slot ~log_inv_rate =
+  octez_lean_multisig_aggregate children raw message slot log_inv_rate
+
+let verify_aggregate_b ~slot pubkeys ~message aggregated_proof =
+  octez_lean_multisig_verify_aggregate_b pubkeys aggregated_proof message slot
+
+let verify_aggregate ~slot pubkeys ~message aggregated_proof =
+  octez_lean_multisig_verify_aggregate pubkeys aggregated_proof message slot
+
+let aggregated_proof_to_bytes agg =
+  octez_lean_multisig_aggregated_proof_to_bytes agg
+
+let aggregated_proof_from_bytes bytes =
+  octez_lean_multisig_aggregated_proof_of_bytes bytes
+
+let aggregated_proof_from_bytes_opt bytes =
+  octez_lean_multisig_aggregated_proof_of_bytes_opt bytes
