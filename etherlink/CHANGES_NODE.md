@@ -16,6 +16,17 @@
 
 ### Storage changes
 
+- Read `chain_id`, `sequencer_pool_address`,
+  `maximum_gas_per_transaction` and the trace subtree from
+  `/evm/world_state/`, with version-gated fallback to `/evm/` for
+  pre-V57 kernels. The block-by-number index is read from
+  `<world_state>/blocks/indexes/` for V57+ kernels and
+  `<world_state>/indexes/blocks/` for older kernels. The installer
+  writes `chain_id`, `evm_version`, `sequencer_governance`,
+  `sequencer_pool_address` and `maximum_gas_per_transaction` under
+  `/evm/world_state/` when targeting kernels newer than
+  `farfadet-r2`. (!21833)
+
 ### Documentation changes
 
 ### Experimental features changes
