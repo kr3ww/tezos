@@ -538,7 +538,12 @@ let make_mir_benchmark :
          so when amplification is requested we pre-build one (stack,
          ctx) pair per iteration.  Only the interpretation loop (and
          the cloning of the stack) is timed. *)
+      (* Reset the gas budget before each interpretation so that gas
+         consumption does not accumulate across samples (which otherwise
+         exhausts the default budget on heavy ops like Mul_nat at large
+         int_size). *)
       let mir_clone_and_interpret mir_ctxt mir_instr mir_stack =
+        Octez_mir.Mir_gen.mir_ctx_reset_gas mir_ctxt ;
         let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
         match Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s with
         | Ok () -> ()

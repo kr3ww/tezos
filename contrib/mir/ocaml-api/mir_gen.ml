@@ -16,6 +16,8 @@ external mir_parser_new : unit -> parser_handle = "mir_parser_new"
 
 external mir_ctx_default : unit -> ctx_handle = "mir_ctx_default"
 
+external mir_ctx_reset_gas : ctx_handle -> unit = "mir_ctx_reset_gas"
+
 external mir_stack_empty : unit -> stack_handle = "mir_stack_empty"
 
 external mir_stack_clone : stack_handle -> stack_handle = "mir_stack_clone"

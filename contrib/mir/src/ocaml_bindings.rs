@@ -84,6 +84,15 @@ pub fn mir_ctx_default() -> Pointer<CtxHandle> {
     Pointer::alloc_custom(CtxHandle(Ctx::default()))
 }
 
+/// Reset the gas counter of an existing context to its default value.
+/// Used by benchmarks to give every sample a fresh gas budget without
+/// allocating a new context on every iteration.
+#[ocaml::func]
+#[ocaml::sig("ctx_handle -> unit")]
+pub fn mir_ctx_reset_gas(mut ctx: Pointer<CtxHandle>) {
+    ctx.as_mut().0.gas = Gas::default();
+}
+
 #[ocaml::func]
 #[ocaml::sig("unit -> stack_handle")]
 pub fn mir_stack_empty() -> Pointer<StackHandle> {
