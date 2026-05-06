@@ -138,6 +138,14 @@ the version for the affected image(s) in
 [`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml) so
 that consumer jobs start using it.
 
+To find the new `master-<short-sha>` tag, open the
+[pipelines page](https://gitlab.com/tezos/tezos/-/pipelines) and look
+for the most recent `base_images.daily` pipeline that ran after MR 1
+was merged (it appears in the *scheduled* / *manual* pipeline list).
+The short SHA in the tag is the merge commit's abbreviated hash;
+you can also read it from the matching `images.<name>` job log,
+which prints the full image reference it pushed.
+
 For a shared-family image, bump `debian_version` or `rpm_version` to
 the new `master-<short-sha>`:
 
