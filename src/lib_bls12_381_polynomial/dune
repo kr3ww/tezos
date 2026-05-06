@@ -12,6 +12,7 @@
  (preprocess (pps ppx_repr))
  (foreign_stubs
   (language c)
+  (flags (-fopenmp))
   (names
    caml_bls12_381_polynomial_polynomial_stubs
    caml_bls12_381_polynomial_srs_stubs
@@ -19,4 +20,4 @@
    caml_bls12_381_polynomial_fft_stubs
    bls12_381_polynomial_polynomial
    bls12_381_polynomial_fft))
- (c_library_flags (-Wall -Wextra :standard)))
+ (c_library_flags (-Wall -Wextra :standard -fopenmp)))

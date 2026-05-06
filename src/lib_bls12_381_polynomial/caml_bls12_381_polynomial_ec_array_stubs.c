@@ -25,6 +25,7 @@
 #include <caml/fail.h>
 #include <caml/memory.h>
 #include <caml/mlvalues.h>
+#include <caml/signals.h>
 
 CAMLprim value caml_bls12_381_polynomial_carray_g1_add_inplace_stubs(
     value carray_g1_1, value carray_g1_2, value size) {
@@ -61,20 +62,37 @@ caml_bls12_381_polynomial_evaluations_mul_arrays_g1_stubs(
   int size_arrays_c = Int_val(Field(array_dimensions, 0));
   int size_array_c = Int_val(Field(array_dimensions, 1));
 
-  blst_scalar scalar;
-  byte le_scalar[32];
-
+  /* Pre-resolve bigarray data pointers while still holding the OCaml
+     runtime lock. Bigarray data pointers are stable for the bigarray's
+     lifetime, so they remain valid after the lock is released. */
+  blst_fr **evals = caml_stat_alloc(size_arrays_c * sizeof(*evals));
+  blst_p1 **g1s = caml_stat_alloc(size_arrays_c * sizeof(*g1s));
+  blst_p1 **ress = caml_stat_alloc(size_arrays_c * sizeof(*ress));
   for (int j = 0; j < size_arrays_c; j++) {
-    blst_fr *eval = (blst_fr *)Caml_ba_data_val(Field(evaluations, j));
-    blst_p1 *g1_array = (blst_p1 *)Caml_ba_data_val(Field(g1_arrays, j));
-    blst_p1 *resj = (blst_p1 *)Caml_ba_data_val(Field(res, j));
+    evals[j] = (blst_fr *)Caml_ba_data_val(Field(evaluations, j));
+    g1s[j] = (blst_p1 *)Caml_ba_data_val(Field(g1_arrays, j));
+    ress[j] = (blst_p1 *)Caml_ba_data_val(Field(res, j));
+  }
+
+  caml_enter_blocking_section();
+#pragma omp parallel for schedule(static)
+  for (int j = 0; j < size_arrays_c; j++) {
+    blst_scalar scalar;
+    byte le_scalar[32];
+    blst_fr *eval = evals[j];
+    blst_p1 *g1_array = g1s[j];
+    blst_p1 *resj = ress[j];
     for (int i = 0; i < size_array_c; i++) {
       blst_scalar_from_fr(&scalar, eval + i);
       blst_lendian_from_scalar(le_scalar, &scalar);
       blst_p1_mult(resj + i, g1_array + i, le_scalar, 256);
     }
   }
+  caml_leave_blocking_section();
 
+  caml_stat_free(evals);
+  caml_stat_free(g1s);
+  caml_stat_free(ress);
   CAMLreturn(Val_unit);
 }
 
@@ -85,19 +103,33 @@ caml_bls12_381_polynomial_evaluations_mul_arrays_g2_stubs(
   int size_arrays_c = Int_val(Field(array_dimensions, 0));
   int size_array_c = Int_val(Field(array_dimensions, 1));
 
-  blst_scalar scalar;
-  byte le_scalar[32];
-
+  blst_fr **evals = caml_stat_alloc(size_arrays_c * sizeof(*evals));
+  blst_p2 **g2s = caml_stat_alloc(size_arrays_c * sizeof(*g2s));
+  blst_p2 **ress = caml_stat_alloc(size_arrays_c * sizeof(*ress));
   for (int j = 0; j < size_arrays_c; j++) {
-    blst_fr *eval = (blst_fr *)Caml_ba_data_val(Field(evaluations, j));
-    blst_p2 *g2_array = (blst_p2 *)Caml_ba_data_val(Field(g2_arrays, j));
-    blst_p2 *resj = (blst_p2 *)Caml_ba_data_val(Field(res, j));
+    evals[j] = (blst_fr *)Caml_ba_data_val(Field(evaluations, j));
+    g2s[j] = (blst_p2 *)Caml_ba_data_val(Field(g2_arrays, j));
+    ress[j] = (blst_p2 *)Caml_ba_data_val(Field(res, j));
+  }
+
+  caml_enter_blocking_section();
+#pragma omp parallel for schedule(static)
+  for (int j = 0; j < size_arrays_c; j++) {
+    blst_scalar scalar;
+    byte le_scalar[32];
+    blst_fr *eval = evals[j];
+    blst_p2 *g2_array = g2s[j];
+    blst_p2 *resj = ress[j];
     for (int i = 0; i < size_array_c; i++) {
       blst_scalar_from_fr(&scalar, eval + i);
       blst_lendian_from_scalar(le_scalar, &scalar);
       blst_p2_mult(resj + i, g2_array + i, le_scalar, 256);
     }
   }
+  caml_leave_blocking_section();
 
+  caml_stat_free(evals);
+  caml_stat_free(g2s);
+  caml_stat_free(ress);
   CAMLreturn(Val_unit);
 }
