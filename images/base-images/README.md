@@ -219,12 +219,21 @@ let debian_rust_trixie =
 ```
 
 Then run `make -C ci` and commit the regenerated YAML. Prefix that
-commit with `temp:` (or another marker the merge bot rejects) — **not**
-a normal `CI: ...` / `ci: ...` subject. The merge bot is configured to
-refuse merging an MR whose history still contains a `temp:` commit, so
-the prefix acts as a safety net if you forget to drop the commit
-before merging. Drop it once your branch is ready. Real-world example:
-[`4e31556b4b` *temp: use dev branch [distro-build] images*](https://gitlab.com/tezos/tezos/-/commit/4e31556b4b4b5f5c4f0c9f8022a33b8324bea1a0).
+commit with `TMP:` (uppercase) — **not** a normal `CI: ...` / `ci:
+...` subject, and **not** lowercase `temp:`. The `commit_titles` CI
+job (defined in
+[`ci/lib_tezos_ci_jobs/sanity.ml`](../../ci/lib_tezos_ci_jobs/sanity.ml))
+runs
+[`scripts/ci/check_commit_messages.sh`](../../scripts/ci/check_commit_messages.sh),
+which fails the merge-train pipeline whenever a commit subject
+matches one of the patterns in
+[`scripts/ci/forbidden_commit_messages.txt`](../../scripts/ci/forbidden_commit_messages.txt)
+(currently `TMP`, `WIP`, `[Ff]ixup`, `DONOTMERGE`, `[Dd]raft`, ...).
+Using `TMP:` is therefore a safety net that blocks merging if you
+forget to drop the commit; lowercase `temp:` would slip through.
+Drop it once your branch is ready. Real-world example:
+[`4e31556b4b` *temp: use dev branch [distro-build] images*](https://gitlab.com/tezos/tezos/-/commit/4e31556b4b4b5f5c4f0c9f8022a33b8324bea1a0)
+(historical, predates the recommendation to use `TMP:`).
 
 You can also exercise downstream daily/scheduled pipelines on your
 branch by running the helper scripts in
