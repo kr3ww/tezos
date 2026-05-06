@@ -87,10 +87,10 @@ val signature_from_bytes : bytes -> (signature, string) result
 (** The size, in bytes, of the [seed] argument to {!generate_key_pair}. *)
 val seed_size : int
 
-(** The size, in bytes, of the [message] argument to {!sign} and {!verify}.
-    The 32 bytes are interpreted as a single little-endian 256-bit integer
-    and decomposed into 9 KoalaBear field elements (base-{i P}
-    decomposition). *)
+(** The size, in bytes, of the [message] argument to {!sign}, {!verify},
+    {!aggregate}, and {!verify_aggregate}. The 32 bytes are interpreted as
+    a single little-endian 256-bit integer and decomposed into 9 KoalaBear
+    field elements (base-{i P} decomposition). *)
 val message_size : int
 
 (** [generate_key_pair_opt ~seed ~slot_start ~slot_end] generates a new XMSS
@@ -150,3 +150,92 @@ val verify_b : slot:int32 -> public_key -> bytes -> signature -> bool
     verify. *)
 val verify :
   slot:int32 -> public_key -> bytes -> signature -> (unit, string) result
+
+(** {1 XMSS Aggregate Signature Scheme} *)
+
+(** Type of an aggregated XMSS proof: a recursive zkVM proof attesting
+    that every key in an associated public-key set produced a valid XMSS
+    signature on the same message at the same slot. *)
+type aggregated_proof
+
+(** [aggregated_proof_to_bytes aggregated_proof] serialises the aggregated
+    proof into bytes representation. *)
+val aggregated_proof_to_bytes : aggregated_proof -> bytes
+
+(** [aggregated_proof_from_bytes_opt bytes] attempts to deserialize
+    [bytes] into an aggregated proof.
+
+    @return [None] if the [bytes] is not a valid encoded aggregated
+    proof. *)
+val aggregated_proof_from_bytes_opt : bytes -> aggregated_proof option
+
+(** [aggregated_proof_from_bytes bytes] attempts to deserialize [bytes]
+    into an aggregated proof.
+
+    @return an error string "Invalid aggregated proof bytes" if the
+    [bytes] is not a valid encoded aggregated proof. *)
+val aggregated_proof_from_bytes : bytes -> (aggregated_proof, string) result
+
+(** Compile the recursive-aggregation bytecode and precompute the prover's
+    DFT twiddle factors. Safe to call multiple times — only the first call
+    in a process does the work. Must be called once before {!aggregate}. *)
+val setup_prover : unit -> unit
+
+(** Compile the recursive-aggregation bytecode. Safe to call multiple times
+    — only the first call in a process does the work. Must be called once
+    before {!verify_aggregate}, unless {!setup_prover} has already been
+    called. *)
+val setup_verifier : unit -> unit
+
+(** [aggregate_opt ~children ~raw ~message ~slot ~log_inv_rate] folds
+    previously-aggregated proofs ([children]) and fresh single XMSS
+    signatures ([raw]) into one aggregated proof. [log_inv_rate] selects
+    the WHIR rate (smaller = larger proof, faster verification).
+
+    @return [None] if the [message] is not [message_size] long, [slot] or
+    [log_inv_rate] is negative, or aggregation fails. *)
+val aggregate_opt :
+  children:(public_key list * aggregated_proof) list ->
+  raw:(public_key * signature) list ->
+  message:bytes ->
+  slot:int32 ->
+  log_inv_rate:int ->
+  (public_key array * aggregated_proof) option
+
+(** [aggregate ~children ~raw ~message ~slot ~log_inv_rate] folds
+    previously-aggregated proofs ([children]) and fresh single XMSS
+    signatures ([raw]) into one aggregated proof. [log_inv_rate] selects
+    the WHIR rate (smaller = larger proof, faster verification).
+
+    @return an error string "Invalid message size: expected .., got ..",
+    "Invalid slot: .. must be non-negative", or "Invalid log_inv_rate: ..
+    must be non-negative" on bad inputs. *)
+val aggregate :
+  children:(public_key list * aggregated_proof) list ->
+  raw:(public_key * signature) list ->
+  message:bytes ->
+  slot:int32 ->
+  log_inv_rate:int ->
+  (public_key array * aggregated_proof, string) result
+
+(** [verify_aggregate_b ~slot pubkeys ~message aggregated_proof] checks
+    that [aggregated_proof] proves every key in [pubkeys] produced a
+    valid XMSS signature on [message] at [slot].
+
+    @return [false] if the verification fails for any reason. *)
+val verify_aggregate_b :
+  slot:int32 -> public_key list -> message:bytes -> aggregated_proof -> bool
+
+(** [verify_aggregate ~slot pubkeys ~message aggregated_proof] checks
+    that [aggregated_proof] proves every key in [pubkeys] produced a
+    valid XMSS signature on [message] at [slot].
+
+    @return an error string "Invalid message size: expected .., got ..",
+    "Invalid slot: .. must be non-negative" on bad inputs or "Aggregated
+    verification failed: .." if the proof does not verify. *)
+val verify_aggregate :
+  slot:int32 ->
+  public_key list ->
+  message:bytes ->
+  aggregated_proof ->
+  (unit, string) result
