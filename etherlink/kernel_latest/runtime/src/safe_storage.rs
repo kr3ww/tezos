@@ -14,7 +14,7 @@ use tezos_smart_rollup_host::{
 };
 
 pub const TMP_PATH: RefPath = RefPath::assert_from(b"/tmp");
-pub const TRACE_PATH: RefPath = RefPath::assert_from(b"/evm/trace");
+pub const TRACE_PATH: RefPath = RefPath::assert_from(b"/evm/world_state/trace");
 pub const ETHERLINK_SAFE_STORAGE_ROOT_PATH: RefPath =
     RefPath::assert_from(b"/evm/world_state");
 
@@ -162,16 +162,6 @@ impl<Host: StorageV1> SafeStorage<&mut Host> {
         Ok(())
     }
 
-    // Only used in tracing mode, so that the trace doesn't polute the world
-    // state but is still promoted at the end and accessible from the node.
-    pub fn promote_trace(&mut self) -> Result<(), RuntimeError> {
-        let tmp_path = safe_path(&TRACE_PATH)?;
-        if let Ok(Some(_)) = self.host.store_has(&tmp_path) {
-            self.host.store_move(&tmp_path, &TRACE_PATH)?
-        }
-        Ok(())
-    }
-
     pub fn revert(&mut self) -> Result<(), RuntimeError> {
         self.host.store_delete(&TMP_PATH)
     }
@@ -200,7 +190,10 @@ mod tests {
     use tezos_smart_rollup_host::storage::StorageV1;
 
     fn trace_call_trace_path() -> OwnedPath {
-        // /tmp/evm/trace/call_trace — where traces land through SafeStorage
+        // /tmp/evm/world_state/trace/call_trace — where traces land through
+        // SafeStorage. The trace subtree now lives inside the mirrored
+        // world-state root, so the regular promote() handles it; the
+        // dedicated promote_trace() helper is gone (Phase 6, V57).
         safe_path(&concat(&TRACE_PATH, &RefPath::assert_from(b"/call_trace")).unwrap())
             .unwrap()
     }
@@ -214,7 +207,7 @@ mod tests {
         concat(&trace_call_trace_path(), &RefPath::assert_from(&suffix)).unwrap()
     }
 
-    /// Simulate writing trace entries into /tmp/evm/trace/call_trace/,
+    /// Simulate writing trace entries into /tmp/evm/world_state/trace/call_trace/,
     /// as the kernel's IndexableStorage would during block-level tracing.
     fn write_fake_traces(host: &mut MockKernelHost, count: u32) {
         let length_path = trace_length_path();

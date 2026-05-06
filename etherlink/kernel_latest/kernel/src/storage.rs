@@ -93,6 +93,7 @@ pub enum StorageVersion {
     V54,
     V55,
     V56,
+    V57,
 }
 
 impl From<StorageVersion> for u64 {
@@ -107,7 +108,7 @@ impl StorageVersion {
     }
 }
 
-pub const STORAGE_VERSION: StorageVersion = StorageVersion::V56;
+pub const STORAGE_VERSION: StorageVersion = StorageVersion::V57;
 
 pub const PRIVATE_FLAG_PATH: RefPath = RefPath::assert_from(b"/base/remove_whitelist");
 
@@ -119,7 +120,7 @@ const KERNEL_VERSION_PATH: RefPath = RefPath::assert_from(b"/base/kernel_version
 
 pub const ADMIN: RefPath = RefPath::assert_from(b"/base/admin");
 pub const SEQUENCER_GOVERNANCE: RefPath =
-    RefPath::assert_from(b"/evm/sequencer_governance");
+    RefPath::assert_from(b"/evm/world_state/sequencer_governance");
 pub const KERNEL_GOVERNANCE: RefPath = RefPath::assert_from(b"/base/kernel_governance");
 pub const KERNEL_SECURITY_GOVERNANCE: RefPath =
     RefPath::assert_from(b"/base/kernel_security_governance");
@@ -129,7 +130,7 @@ pub const MAXIMUM_ALLOWED_TICKS: RefPath =
     RefPath::assert_from(b"/base/maximum_allowed_ticks");
 
 pub const MAXIMUM_GAS_PER_TRANSACTION: RefPath =
-    RefPath::assert_from(b"/evm/maximum_gas_per_transaction");
+    RefPath::assert_from(b"/evm/world_state/maximum_gas_per_transaction");
 
 // Path to the block in progress, used between reboots
 const EVM_BLOCK_IN_PROGRESS: RefPath =
@@ -143,7 +144,7 @@ pub const EVM_TRANSACTIONS_RECEIPTS: RefPath =
 pub const EVM_TRANSACTIONS_OBJECTS: RefPath =
     RefPath::assert_from(b"/evm/world_state/transactions_objects");
 
-const EVM_CHAIN_ID: RefPath = RefPath::assert_from(b"/evm/chain_id");
+const EVM_CHAIN_ID: RefPath = RefPath::assert_from(b"/evm/world_state/chain_id");
 
 const MICHELSON_RUNTIME_CHAIN_ID: RefPath =
     RefPath::assert_from(b"/tez/world_state/chain_id");
@@ -189,7 +190,7 @@ const BACKLOG_TIMESTAMP_PATH: RefPath =
 /// This may be updated by the governance mechanism over time. If it is not set, the data-availability
 /// fees are instead burned.
 pub const SEQUENCER_POOL_PATH: RefPath =
-    RefPath::assert_from(b"/evm/sequencer_pool_address");
+    RefPath::assert_from(b"/evm/world_state/sequencer_pool_address");
 
 /// Path to the last L1 level seen.
 const EVM_L1_LEVEL: RefPath = RefPath::assert_from(b"/base/l1_level");
@@ -200,9 +201,10 @@ const EVM_BURNED_FEES: RefPath = RefPath::assert_from(b"/evm/world_state/fees/bu
 const EVM_INFO_PER_LEVEL_TIMESTAMP: RefPath =
     RefPath::assert_from(b"/base/info_per_level/timestamp");
 
-pub const SIMULATION_RESULT: RefPath = RefPath::assert_from(b"/evm/simulation_result");
+pub const SIMULATION_RESULT: RefPath =
+    RefPath::assert_from(b"/evm/world_state/simulation_result");
 pub const SIMULATION_HTTP_TRACES: RefPath =
-    RefPath::assert_from(b"/evm/simulation_http_traces");
+    RefPath::assert_from(b"/evm/world_state/simulation_http_traces");
 
 /// Flag path enabling per-transaction HTTP trace capture during block
 /// replay. The `__` prefix follows the existing convention for node-driven
@@ -264,7 +266,7 @@ pub const DAL_PUBLISHERS_WHITELIST: RefPath =
     RefPath::assert_from(b"/base/dal_publishers_whitelist");
 
 // Path where the input for the tracer is stored by the sequencer.
-const TRACER_INPUT: RefPath = RefPath::assert_from(b"/evm/trace/input");
+const TRACER_INPUT: RefPath = RefPath::assert_from(b"/evm/world_state/trace/input");
 
 // If this path contains a value, the fa bridge is enabled in the kernel.
 pub const ENABLE_FA_BRIDGE: RefPath =

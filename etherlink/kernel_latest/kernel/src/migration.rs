@@ -1076,6 +1076,61 @@ where
                 Ok(MigrationStatus::None)
             }
         }
+        StorageVersion::V57 => {
+            // Phase 6 of the durable storage reorganization: move the
+            // remaining EVM config scalars and the trace subtree under
+            // /evm/world_state/, and reorganize the block-index path so
+            // /evm/world_state/indexes/ disappears.
+            //
+            // /evm/sequencer_key_change is already at /evm/world_state/
+            // and /evm/simulation_http_traces is TezosX-only (no
+            // production data) — both are skipped here, the kernel-side
+            // constant for simulation_http_traces is renamed in lockstep
+            // so new writes go to the new location.
+            let moves: &[(&[u8], &[u8])] = &[
+                (b"/evm/chain_id", b"/evm/world_state/chain_id"),
+                (b"/evm/evm_version", b"/evm/world_state/evm_version"),
+                (
+                    b"/evm/simulation_result",
+                    b"/evm/world_state/simulation_result",
+                ),
+                (
+                    b"/evm/sequencer_governance",
+                    b"/evm/world_state/sequencer_governance",
+                ),
+                (
+                    b"/evm/sequencer_pool_address",
+                    b"/evm/world_state/sequencer_pool_address",
+                ),
+                (
+                    b"/evm/maximum_gas_per_transaction",
+                    b"/evm/world_state/maximum_gas_per_transaction",
+                ),
+                // Subtree.
+                (b"/evm/trace", b"/evm/world_state/trace"),
+                // Internal reorg: move the contents of indexes/blocks/
+                // under blocks/indexes/. We move /evm/world_state/indexes/blocks
+                // (not /evm/world_state/indexes) to avoid an extra blocks/
+                // nesting at the destination.
+                (
+                    b"/evm/world_state/indexes/blocks",
+                    b"/evm/world_state/blocks/indexes",
+                ),
+            ];
+            for (old, new) in moves {
+                allow_path_not_found(
+                    host.store_move(
+                        &RefPath::assert_from(old),
+                        &RefPath::assert_from(new),
+                    ),
+                )?;
+            }
+            // Drop the now-empty /evm/world_state/indexes parent.
+            allow_path_not_found(
+                host.store_delete(&RefPath::assert_from(b"/evm/world_state/indexes")),
+            )?;
+            Ok(MigrationStatus::Done)
+        }
     }
 }
 
@@ -1224,5 +1279,129 @@ mod tests {
         // by `StorageAccount::delete_info`, and the legacy `/balance`
         // delete is wrapped in `allow_path_not_found`.
         assert!(account.info_without_migration(&host).unwrap().is_none());
+    }
+
+    /// Phase 6 (V57): every legacy `/evm/X` config scalar is moved
+    /// under `/evm/world_state/X`, the `/evm/trace` subtree is moved
+    /// under `/evm/world_state/trace`, and the block-index subtree is
+    /// reorganized from `/evm/world_state/indexes/blocks/{N}` to
+    /// `/evm/world_state/blocks/indexes/{N}` (with the now-empty
+    /// parent `/evm/world_state/indexes` removed).
+    #[test]
+    fn v57_migration_moves_evm_config_paths() {
+        let mut host = MockKernelHost::default();
+        let scalars: &[(&[u8], &[u8])] = &[
+            (b"/evm/chain_id", b"chain-id-bytes"),
+            (b"/evm/evm_version", b"evm-version-bytes"),
+            (b"/evm/simulation_result", b"simulation-result-bytes"),
+            (b"/evm/sequencer_governance", b"sequencer-governance-bytes"),
+            (b"/evm/sequencer_pool_address", b"pool-address-bytes"),
+            (b"/evm/maximum_gas_per_transaction", b"max-gas-bytes"),
+        ];
+        for (path, value) in scalars {
+            host.store_write_all(&RefPath::assert_from(path), value)
+                .unwrap();
+        }
+
+        // Trace subtree: a representative entry under /evm/trace.
+        let legacy_trace_entry =
+            RefPath::assert_from(b"/evm/trace/deadbeef/struct_logs/length");
+        host.store_write_all(&legacy_trace_entry, b"trace-bytes")
+            .unwrap();
+
+        // Block-index subtree: seed three entries at the legacy location.
+        let legacy_index_paths: &[&[u8]] = &[
+            b"/evm/world_state/indexes/blocks/0",
+            b"/evm/world_state/indexes/blocks/42",
+            b"/evm/world_state/indexes/blocks/255",
+        ];
+        for path in legacy_index_paths {
+            host.store_write_all(&RefPath::assert_from(path), b"hash")
+                .unwrap();
+        }
+
+        let status = migrate_to(&mut host, StorageVersion::V57).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+
+        // Scalars: old paths gone, new paths carry the original bytes.
+        for (old, value) in scalars {
+            let mut new_path: Vec<u8> = b"/evm/world_state".to_vec();
+            new_path.extend_from_slice(&old[b"/evm".len()..]);
+            assert!(
+                host.store_has(&RefPath::assert_from(old))
+                    .unwrap()
+                    .is_none(),
+                "legacy path {} should be empty after V57",
+                core::str::from_utf8(old).unwrap()
+            );
+            assert_eq!(
+                host.store_read_all(&RefPath::assert_from(&new_path))
+                    .unwrap(),
+                *value
+            );
+        }
+
+        // Trace: old subtree gone, new subtree has the entry.
+        assert!(host.store_has(&legacy_trace_entry).unwrap().is_none());
+        let new_trace_entry =
+            RefPath::assert_from(b"/evm/world_state/trace/deadbeef/struct_logs/length");
+        assert_eq!(
+            host.store_read_all(&new_trace_entry).unwrap(),
+            b"trace-bytes"
+        );
+
+        // Block indexes: old subtree gone, new subtree has the entries,
+        // and the parent /evm/world_state/indexes is also gone.
+        for old in legacy_index_paths {
+            assert!(
+                host.store_has(&RefPath::assert_from(old))
+                    .unwrap()
+                    .is_none(),
+                "legacy index path {} should be empty after V57",
+                core::str::from_utf8(old).unwrap()
+            );
+        }
+        assert!(host
+            .store_has(&RefPath::assert_from(b"/evm/world_state/indexes"))
+            .unwrap()
+            .is_none());
+        for tail in [b"/0".as_slice(), b"/42".as_slice(), b"/255".as_slice()] {
+            let mut new_path: Vec<u8> = b"/evm/world_state/blocks/indexes".to_vec();
+            new_path.extend_from_slice(tail);
+            assert_eq!(
+                host.store_read_all(&RefPath::assert_from(&new_path))
+                    .unwrap(),
+                b"hash"
+            );
+        }
+    }
+
+    /// Phase 6 (V57) migration is idempotent on a host that has no
+    /// legacy data: every `store_move` is wrapped in
+    /// `allow_path_not_found`, so the step succeeds and the new paths
+    /// stay absent.
+    #[test]
+    fn v57_migration_is_safe_on_empty_host() {
+        let mut host = MockKernelHost::default();
+
+        let status = migrate_to(&mut host, StorageVersion::V57).unwrap();
+        assert!(matches!(status, MigrationStatus::Done));
+
+        for path in [
+            "/evm/world_state/chain_id",
+            "/evm/world_state/evm_version",
+            "/evm/world_state/simulation_result",
+            "/evm/world_state/sequencer_governance",
+            "/evm/world_state/sequencer_pool_address",
+            "/evm/world_state/maximum_gas_per_transaction",
+            "/evm/world_state/trace",
+            "/evm/world_state/blocks/indexes",
+            "/evm/world_state/indexes",
+        ] {
+            assert!(host
+                .store_has(&RefPath::assert_from(path.as_bytes()))
+                .unwrap()
+                .is_none());
+        }
     }
 }
