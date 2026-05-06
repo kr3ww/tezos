@@ -9,7 +9,8 @@
   test_wasm_runtime
   test_blueprint_roundtrip
   test_bitset_nonce
-  test_compact_receipt_encoding)
+  test_compact_receipt_encoding
+  test_evm_store_storage_version)
  (libraries
   octez-evm-node-libs.evm_node_rust_deps
   bls12-381.archive
@@ -25,6 +26,7 @@
   tezt-tezos
   tezt_etherlink
   octez-l2-libs.irmin_context
+  octez-l2-libs.layer2_store
   tezos-protocol-alpha.protocol
   octez-shell-libs.client-base
   octez-shell-libs.client-base-unix)
@@ -109,3 +111,12 @@
   invalidRLPTest.json
   ../../kernel_latest/kernel/tests/resources/mainnet_kernel.wasm)
  (action (run %{dep:./test_compact_receipt_encoding.exe})))
+
+(rule
+ (alias runtest)
+ (package octez-evm-node-tests)
+ (deps
+  rlptest.json
+  invalidRLPTest.json
+  ../../kernel_latest/kernel/tests/resources/mainnet_kernel.wasm)
+ (action (run %{dep:./test_evm_store_storage_version.exe})))

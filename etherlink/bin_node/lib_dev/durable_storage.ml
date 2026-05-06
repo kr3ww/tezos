@@ -1,9 +1,18 @@
 (*****************************************************************************)
 (*                                                                           *)
 (* SPDX-License-Identifier: MIT                                              *)
-(* Copyright (c) 2023 Nomadic Labs <contact@nomadic-labs.com>                *)
+(* Copyright (c) 2023-2026 Nomadic Labs <contact@nomadic-labs.com>           *)
 (*                                                                           *)
 (*****************************************************************************)
+
+(* Module-private SQLite store. When [Some], [storage_version] is resolved
+   via [Context_hashes.find_by_hash] + [Kernel_upgrades.find_storage_version_at]
+   instead of probing WASM durable storage. Set once at [Evm_context.start]
+   via [attach_db]. When [None] (e.g. in alcotests with no store), reads
+   fall back to [uncached_storage_version]. *)
+let store_ref : Sqlite.t option ref = ref None
+
+let attach_db store = store_ref := Some store
 
 (* Low-level durable storage primitives *)
 
@@ -364,7 +373,10 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
                     Ethereum_types.(Block_hash (Hex (String.make 64 '0'))));
            })
 
-let storage_version state =
+(* Legacy two-probe reader: tries the post-V41 [/__cache/storage_version]
+   entry first, then the legacy [/__cache/legacy_storage_version] entry.
+   Returns 0 when neither is present. *)
+let uncached_storage_version state =
   let open Lwt_result_syntax in
   let decode bytes = Helpers.decode_z_le bytes |> Z.to_int in
   let*! bytes =
@@ -378,14 +390,56 @@ let storage_version state =
       in
       match bytes with Some bytes -> return (decode bytes) | None -> return 0)
 
+(* {1 Storage-version resolution}
+
+   [storage_version ?context_hash state] returns the kernel storage-
+   version integer associated with [state]. When {!attach_db} has been
+   called and [context_hash] is provided and the SQLite store has a row
+   binding [context_hash] to a level covered by an applied kernel
+   upgrade, the value is read from
+   [Kernel_upgrades.find_storage_version_at] (constant-time, no WASM
+   probe). Otherwise it falls back to [uncached_storage_version] (the
+   legacy two-probe durable read). *)
+let storage_version ?context_hash state =
+  let open Lwt_result_syntax in
+  let fallback () = uncached_storage_version state in
+  match (!store_ref, context_hash) with
+  | None, _ | _, None ->
+      (* No DB attached (alcotest) or no hash provided. *)
+      fallback ()
+  | Some store, Some hash -> (
+      let* level_opt =
+        Sqlite.use store @@ fun conn ->
+        Evm_store.Context_hashes.find_by_hash conn hash
+      in
+      match level_opt with
+      | None ->
+          (* Hash not yet in the store: fresh genesis state, or a
+             post-write transient state whose hash is not committed. *)
+          fallback ()
+      | Some level -> (
+          let* sv_opt =
+            Sqlite.use store @@ fun conn ->
+            Evm_store.Kernel_upgrades.find_storage_version_at conn level
+          in
+          match sv_opt with
+          | Some sv -> return sv
+          | None ->
+              (* No kernel-upgrade row at-or-before this level: pre-first-
+                 upgrade era, or migration window where the column is NULL. *)
+              fallback ()))
+
 let resolve_with_state : type a cap.
-    (a, cap) path -> Pvm.State.t -> (a, cap) resolved tzresult Lwt.t =
- fun p state ->
+    ?context_hash:Pvm.Context.hash ->
+    (a, cap) path ->
+    Pvm.State.t ->
+    (a, cap) resolved tzresult Lwt.t =
+ fun ?context_hash p state ->
   let open Lwt_result_syntax in
   match resolve p with
   | Static r -> return r
   | Versioned f ->
-      let* sv = storage_version state in
+      let* sv = storage_version ?context_hash state in
       return (f ~storage_version:sv)
 
 let path_and_decode : type a cap.
@@ -398,10 +452,10 @@ let path_and_decode : type a cap.
          capability is incompatible with [`Delete]. *)
       assert false
 
-let read (type a cap) (p : (a, cap) path) (state : Pvm.State.t) :
+let read (type a cap) ?context_hash (p : (a, cap) path) (state : Pvm.State.t) :
     a tzresult Lwt.t =
   let open Lwt_result_syntax in
-  let* r = resolve_with_state p state in
+  let* r = resolve_with_state ?context_hash p state in
   let path, decode = path_and_decode r in
   let*! bytes_opt = inspect_durable state path in
   match bytes_opt with
@@ -410,10 +464,10 @@ let read (type a cap) (p : (a, cap) path) (state : Pvm.State.t) :
       return v
   | None -> failwith "No value found under %s" path
 
-let read_opt (type a cap) (p : (a, cap) path) (state : Pvm.State.t) :
-    a option tzresult Lwt.t =
+let read_opt (type a cap) ?context_hash (p : (a, cap) path)
+    (state : Pvm.State.t) : a option tzresult Lwt.t =
   let open Lwt_result_syntax in
-  let* r = resolve_with_state p state in
+  let* r = resolve_with_state ?context_hash p state in
   let path, decode = path_and_decode r in
   let*! bytes_opt = inspect_durable state path in
   match bytes_opt with
@@ -423,33 +477,43 @@ let read_opt (type a cap) (p : (a, cap) path) (state : Pvm.State.t) :
   | None -> return_none
 
 let write : type a.
-    (a, rw) path -> a -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t =
- fun p value state ->
+    ?context_hash:Pvm.Context.hash ->
+    (a, rw) path ->
+    a ->
+    Pvm.State.t ->
+    Pvm.State.t tzresult Lwt.t =
+ fun ?context_hash p value state ->
   let open Lwt_result_syntax in
-  let* (Read_write {path; encode; _}) = resolve_with_state p state in
+  let* (Read_write {path; encode; _}) =
+    resolve_with_state ?context_hash p state
+  in
   let*! state = modify_durable ~key:path ~value:(encode value) state in
   return state
 
-let delete (type a) (p : (a, [> `Delete]) path) (state : Pvm.State.t) :
-    Pvm.State.t tzresult Lwt.t =
+let delete (type a) ?context_hash (p : (a, [> `Delete]) path)
+    (state : Pvm.State.t) : Pvm.State.t tzresult Lwt.t =
   let open Lwt_result_syntax in
-  let* r = resolve_with_state p state in
+  let* r = resolve_with_state ?context_hash p state in
   let*! state =
     delete_durable ~kind:Tezos_scoru_wasm.Durable.Value state (path_of r)
   in
   return state
 
-let exists : type a cap. (a, cap) path -> Pvm.State.t -> bool tzresult Lwt.t =
- fun p state ->
+let exists : type a cap.
+    ?context_hash:Pvm.Context.hash ->
+    (a, cap) path ->
+    Pvm.State.t ->
+    bool tzresult Lwt.t =
+ fun ?context_hash p state ->
   let open Lwt_result_syntax in
-  let* r = resolve_with_state p state in
+  let* r = resolve_with_state ?context_hash p state in
   let*! b = exists_durable state (path_of r) in
   return b
 
-let list_runtimes state =
+let list_runtimes ?context_hash state =
   let open Lwt_result_syntax in
   let check_runtime r =
-    let* enabled = read_opt (Tezosx_feature_flag r) state in
+    let* enabled = read_opt ?context_hash (Tezosx_feature_flag r) state in
     if Option.is_some enabled then return @@ Some r else return None
   in
   List.filter_map_ep check_runtime Tezosx.known_runtimes
@@ -458,8 +522,8 @@ exception Invalid_block_structure of string
 
 let inspect_durable_and_decode_opt state path decode =
   let open Lwt_result_syntax in
-  let* bytes = read_opt (Raw_path path) state in
-  match bytes with
+  let*! bytes_opt = inspect_durable state path in
+  match bytes_opt with
   | Some bytes -> return_some (decode bytes)
   | None -> return_none
 

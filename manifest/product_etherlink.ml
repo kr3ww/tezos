@@ -413,6 +413,7 @@ let _octez_evm_node_tests =
       "test_blueprint_roundtrip";
       "test_bitset_nonce";
       "test_compact_receipt_encoding";
+      "test_evm_store_storage_version";
     ]
     ~path:"etherlink/bin_node/test"
     ~opam:"octez-evm-node-tests"
@@ -443,6 +444,7 @@ let _octez_evm_node_tests =
         tezt_tezos |> open_ |> open_ ~m:"Runnable.Syntax";
         tezt_etherlink |> open_;
         octez_layer2_irmin_context |> open_;
+        octez_layer2_store;
         Protocol.(main alpha);
         octez_client_base;
         octez_client_base_unix;

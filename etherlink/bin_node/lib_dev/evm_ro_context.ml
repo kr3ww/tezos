@@ -33,42 +33,66 @@ let with_latest_state ctxt f =
   let* evm_state = get_evm_state ctxt hash in
   f evm_state
 
+(* [with_latest_state_versioned] is the variant that threads the
+   committed [hash] into [f] so that any [Versioned] path read by [f]
+   can resolve [storage_version] via the SQLite store instead of
+   probing the durable tree. Use it when [f] calls a [Durable_storage]
+   typed-API function that supports [?context_hash]. *)
+let with_latest_state_versioned ctxt f =
+  let open Lwt_result_syntax in
+  let* _, hash = Evm_store.(use ctxt.store Context_hashes.get_latest) in
+  let* evm_state = get_evm_state ctxt hash in
+  f ~context_hash:hash evm_state
+
 let read_chain_family ctxt chain_id =
-  with_latest_state ctxt (fun state ->
-      Durable_storage.read (Chain_config_family chain_id) state)
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.read ~context_hash (Chain_config_family chain_id) state)
 
 let read_enable_multichain_flag ctxt =
-  with_latest_state ctxt (Durable_storage.exists Multichain_flag)
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.exists ~context_hash Multichain_flag state)
 
-let chain_id ctxt = with_latest_state ctxt (Durable_storage.read Chain_id)
+let chain_id ctxt =
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.read ~context_hash Chain_id state)
 
 let michelson_runtime_chain_id ctxt =
-  with_latest_state ctxt (Durable_storage.read Michelson_runtime_chain_id)
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.read ~context_hash Michelson_runtime_chain_id state)
 
 let michelson_activation_level ctxt =
   let open Lwt_result_syntax in
   let* qty_opt =
-    with_latest_state
-      ctxt
-      (Durable_storage.read_opt Michelson_runtime_sunrise_level)
+    with_latest_state_versioned ctxt (fun ~context_hash state ->
+        Durable_storage.read_opt
+          ~context_hash
+          Michelson_runtime_sunrise_level
+          state)
   in
   return (Option.map (fun (Ethereum_types.Qty z) -> Z.to_int64 z) qty_opt)
 
 let current_block_number_durable ctxt ~chain_family =
-  with_latest_state
-    ctxt
-    (Durable_storage.read (Current_block_number chain_family))
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.read
+        ~context_hash
+        (Current_block_number chain_family)
+        state)
 
 let storage_version ctxt =
-  with_latest_state ctxt Durable_storage.storage_version
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.storage_version ~context_hash state)
 
 let kernel_version ctxt =
-  with_latest_state ctxt (Durable_storage.read Kernel_version)
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.read ~context_hash Kernel_version state)
 
 let kernel_root_hash ctxt =
-  with_latest_state ctxt (Durable_storage.read_opt Kernel_root_hash)
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.read_opt ~context_hash Kernel_root_hash state)
 
-let list_runtimes ctxt = with_latest_state ctxt Durable_storage.list_runtimes
+let list_runtimes ctxt =
+  with_latest_state_versioned ctxt (fun ~context_hash state ->
+      Durable_storage.list_runtimes ~context_hash state)
 
 let list_l1_l2_levels ctxt ~from_l1_level =
   let open Lwt_result_syntax in
@@ -531,7 +555,6 @@ let apply_blueprint ?log_file ?profile ctxt blueprint evm_state =
 
 let assemble_blueprint ?log_file ?profile ctxt blueprint evm_state =
   let open Lwt_result_syntax in
-  let* storage_version = storage_version ctxt in
   let*? txns =
     Blueprint_decoder.transactions blueprint.Blueprint_types.blueprint.payload
   in
@@ -561,7 +584,6 @@ let assemble_blueprint ?log_file ?profile ctxt blueprint evm_state =
         (fun (evm_state, idx) (hash, txn) ->
           let* _, evm_state =
             Evm_state.execute_single_transaction
-              ~storage_version
               ~data_dir:ctxt.data_dir
               ~pool:ctxt.execution_pool
               ~native_execution:(ctxt.native_execution_policy = Always)

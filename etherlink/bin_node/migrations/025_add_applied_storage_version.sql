@@ -1,0 +1,1 @@
+ALTER TABLE kernel_upgrades ADD COLUMN applied_storage_version INTEGER

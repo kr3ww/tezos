@@ -10,7 +10,7 @@ CREATE TABLE kernel_upgrades (
   root_hash TEXT NOT NULL,
   activation_timestamp INT NOT NULL,
   applied_before INT
-);
+, applied_storage_version INTEGER);
 
 CREATE TABLE blueprints (
   id SERIAL PRIMARY KEY,
