@@ -3548,9 +3548,14 @@ let test_michelson_gas_backlog_on_failed_op =
         let*@ _ = Rpc.produce_block ~timestamp:(next_timestamp ()) sequencer in
         unit)
   in
-  (* Fee must cover execution gas costs. 15 tez is enough for gas_limit = 10,000. *)
-  let fee = Tez.of_mutez_int 15_000_000 in
-  let fee_cap = Tez.of_mutez_int 20_000_000 in
+  (* Fee must cover execution gas costs. With michelson_to_evm_gas_multiplier
+     = 1_000_000, the required fee is sensitive to small changes in
+     consumed gas: any increase in per-operation gas (e.g. from finer-
+     grained gas envelopes around storage writes) pushes the basefee up
+     and rejects fees that were previously borderline. 30 tez gives
+     comfortable headroom; fee_cap matches. *)
+  let fee = Tez.of_mutez_int 30_000_000 in
+  let fee_cap = Tez.of_mutez_int 40_000_000 in
   (* Both operations below are guaranteed to fail:
      - fail_on_false.tz + False = immediate FAILWITH
      - loop.tz + 1,500,000 iterations with gas_limit=10,000 = gas exhaustion
