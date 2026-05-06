@@ -296,3 +296,66 @@ DOCKER_FORCE_BUILD=true ci/run_pipeline/base_images.daily.sh
 pass `--no-cache` to `docker buildx build`, so all layers are
 rebuilt. The resulting images are pushed under the same
 `master-<short-sha>` tag as before, so no MR 2 is required.
+
+## Troubleshooting
+
+### The `base_images.daily` pipeline failed
+
+Open the failing pipeline in GitLab and look at the failed
+`images.<name>` job. Common causes:
+
+- An upstream apt/dnf package was removed or moved — check the
+  `apt-get install` / `dnf install` step.
+- A registry push was rejected — usually a permissions issue with
+  the runner's credentials; re-run the job, and if it persists
+  contact a maintainer.
+- The Dockerfile changed in MR 1 but a helper script under
+  `images/scripts/` it depends on was missed in the corresponding
+  `Files.<name>` changeset in
+  [`ci/lib_tezos_ci_jobs/base_images.ml`](../../ci/lib_tezos_ci_jobs/base_images.ml);
+  the build then runs against a stale context. Add the missing
+  file(s) and re-trigger the pipeline.
+
+### The new `master-<short-sha>` tag does not appear
+
+Verify on the
+[pipelines page](https://gitlab.com/tezos/tezos/-/pipelines) that a
+`base_images.daily` actually ran *after* MR 1's merge commit. If the
+schedule has not fired yet, trigger the pipeline manually (see
+[Triggering a `base_images.daily` pipeline manually](#triggering-a-base_imagesdaily-pipeline-manually)).
+If the pipeline ran and succeeded but no new tag is visible, check
+the `images.<name>` job log: the line *"Pushing
+`<image>:<release>-master-<short-sha>`"* tells you the exact tag the
+job produced.
+
+### My branch image works, but the master rebuild does not
+
+The MR 1 pipeline pushes to `${GCP_REGISTRY}` with the branch slug,
+which uses your branch's `Dockerfile.<name>` and helpers as-is. The
+post-merge `base_images.daily` rebuilds from the merge commit on
+`master` — if you forgot to include a script or marked a file as
+"untracked", the merge commit will be missing it and the rebuild
+will diverge from your branch build. Inspect the merge commit and
+make sure every file referenced by the Dockerfile is committed and
+listed in the `Files.<name>` changeset.
+
+### I forgot to drop the `temp:` commit before merging
+
+The merge bot rejects MRs whose history contains a `temp:` commit,
+so this should be caught at merge time. If it still slipped through:
+open a follow-up MR that reverts the temporary registry/tag change
+in
+[`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml),
+re-run `make -C ci`, and merge it. Until it lands, downstream jobs
+will be pulling the branch-tagged image from `${GCP_REGISTRY}`,
+which may be missing or out of date on `master`.
+
+### The branch image I was using disappeared
+
+Branch images in `${GCP_REGISTRY}` are garbage-collected after 7
+days (see [Testing changes from your
+branch](#testing-changes-from-your-branch)). Push a fresh commit to
+the MR — the next pipeline will rebuild the image and re-push it
+under the same branch slug, and the temporary wiring in
+[`ci/lib_tezos_ci/tezos_ci.ml`](../../ci/lib_tezos_ci/tezos_ci.ml)
+will pick it up unchanged.
