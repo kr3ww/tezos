@@ -1,2 +1,11 @@
+[target.'cfg(all())']
+# The upstream lean_multisig prover relies on SIMD-width-dependent buffer
+# layouts and panics with an out-of-range slice index when compiled for a
+# non-native baseline CPU. Cargo discovers `.cargo/config.toml` by walking
+# up from the build directory and stops at the first match, so the
+# vendored library's own `target-cpu=native` flag is not picked up when
+# dune builds this FFI crate. Re-declare it here.
+rustflags = ["-C", "target-cpu=native"]
+
 [target.'cfg(target_os = "macos")']
-rustflags = ["-C", "link-args=-Wl,-undefined,dynamic_lookup"]
+rustflags = ["-C", "link-args=-Wl,-undefined,dynamic_lookup", "-C", "target-cpu=native"]

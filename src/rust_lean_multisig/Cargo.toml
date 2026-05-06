@@ -10,7 +10,10 @@ crate-type = ["staticlib", "cdylib"]
 rand = "0.10.0"
 
 octez-rust-lean-multisig-encoding = { path = "./encoding" }
-lean-multisig = { path = "../../vendors/leanMultisig" }
+# Enable the WHIR proximity-gaps conjecture (CapacityBound) for aggregation
+# soundness: smaller proofs and faster proving at the cost of resting on
+# the list-decoding-capacity conjecture instead of the proven Johnson bound.
+lean-multisig = { path = "../../vendors/leanMultisig", features = ["prox-gaps-conjecture"] }
 
 [dependencies.ocaml]
 version = "1.2.1"

@@ -7,6 +7,7 @@ open! Bigarray
 type secret_key
 type public_key
 type signature
+type aggregated_proof
 external octez_lean_multisig_key_gen: bytes -> int32 -> int32 -> (secret_key * public_key, string) result = "octez_lean_multisig_key_gen"
 external octez_lean_multisig_key_gen_opt: bytes -> int32 -> int32 -> (secret_key * public_key) option = "octez_lean_multisig_key_gen_opt"
 external octez_lean_multisig_sign: secret_key -> bytes -> int32 -> (signature, string) result = "octez_lean_multisig_sign"
@@ -22,3 +23,12 @@ external octez_lean_multisig_public_key_of_bytes_opt: bytes -> public_key option
 external octez_lean_multisig_signature_to_bytes: signature -> bytes = "octez_lean_multisig_signature_to_bytes"
 external octez_lean_multisig_signature_of_bytes: bytes -> (signature, string) result = "octez_lean_multisig_signature_of_bytes"
 external octez_lean_multisig_signature_of_bytes_opt: bytes -> signature option = "octez_lean_multisig_signature_of_bytes_opt"
+external octez_lean_multisig_setup_prover: unit -> unit = "octez_lean_multisig_setup_prover"
+external octez_lean_multisig_setup_verifier: unit -> unit = "octez_lean_multisig_setup_verifier"
+external octez_lean_multisig_aggregate: (public_key list * aggregated_proof) list -> (public_key * signature) list -> bytes -> int32 -> int -> (public_key array * aggregated_proof, string) result = "octez_lean_multisig_aggregate"
+external octez_lean_multisig_aggregate_opt: (public_key list * aggregated_proof) list -> (public_key * signature) list -> bytes -> int32 -> int -> (public_key array * aggregated_proof) option = "octez_lean_multisig_aggregate_opt"
+external octez_lean_multisig_verify_aggregate: public_key list -> aggregated_proof -> bytes -> int32 -> (unit, string) result = "octez_lean_multisig_verify_aggregate"
+external octez_lean_multisig_verify_aggregate_b: public_key list -> aggregated_proof -> bytes -> int32 -> bool = "octez_lean_multisig_verify_aggregate_b"
+external octez_lean_multisig_aggregated_proof_to_bytes: aggregated_proof -> bytes = "octez_lean_multisig_aggregated_proof_to_bytes"
+external octez_lean_multisig_aggregated_proof_of_bytes: bytes -> (aggregated_proof, string) result = "octez_lean_multisig_aggregated_proof_of_bytes"
+external octez_lean_multisig_aggregated_proof_of_bytes_opt: bytes -> aggregated_proof option = "octez_lean_multisig_aggregated_proof_of_bytes_opt"
