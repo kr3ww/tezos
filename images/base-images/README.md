@@ -67,6 +67,23 @@ images) is pinned independently:
   `debian_rust_trixie` inline their version directly at the
   `make_img` call site.
 
+Each image (or image family) is pinned to its own `master-<short-sha>`
+tag rather than a single repo-wide version. The reasons are:
+
+- **Independent cadence**: changes to the Rust toolchain (which
+  `debian-rust` depends on) should not invalidate `debian-jsonnet`
+  or the `ci-release` image; pinning each image separately means a
+  bump only touches the consumers that actually changed.
+- **Smaller blast radius**: keeping versions per family limits the
+  set of jobs whose cache and CI behaviour shift on each bump, which
+  makes regressions easier to attribute and revert.
+- **Cheaper to land**: an MR that updates a single image only has to
+  prove that image works; bundling all images into one version would
+  force every bump to rebuild and re-validate the full set.
+
+So when modifying an image, look up which constant pins it (see the
+list above) and bump only that one.
+
 For background on this design, see the ADR *Static versioning for new
 CI images / base images*.
 
