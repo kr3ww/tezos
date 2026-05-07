@@ -53,6 +53,7 @@ module Signature = struct
   module P256 = P256
   module Secp256k1 = Secp256k1
   module Mldsa44 = Mldsa44
+  module Xmss = Xmss
   include Signature
 end
 
