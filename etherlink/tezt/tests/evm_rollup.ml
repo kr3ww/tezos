@@ -4369,10 +4369,445 @@ let test_kernel_root_hash_after_upgrade =
     ~error_msg:"Found incorrect kernel root hash (expected %L, got %R)" ;
   unit
 
+(* Exhaustive E2E coverage of the Phase 6 (V57) migration: every path
+   moved by [migrate_to StorageVersion::V57] in
+   [etherlink/kernel_latest/kernel/src/migration.rs] is asserted to
+   live at the legacy location before the upgrade and at the new
+   location after it.
+
+   The source kernel is [previewnet_kernel.wasm], built from a
+   pre-V57 fork (see [Constant.WASM.previewnet_commit]). Its installer
+   layout — gated by [Kernel.name_of Previewnet = "farfadet-r2"] —
+   places EVM config scalars at [/evm/X] and block indexes at
+   [/evm/world_state/indexes/blocks/{N}], i.e. exactly the
+   pre-migration shape that V57 reorganizes. *)
+let test_v57_paths_migration =
+  Protocol.register_test
+    ~__FILE__
+    ~tags:["evm"; "migration"; "upgrade"; "previewnet"; "v57"]
+    ~uses:(fun _protocol ->
+      [
+        Constant.octez_smart_rollup_node;
+        Constant.octez_evm_node;
+        Constant.smart_rollup_installer;
+        Constant.WASM.previewnet_kernel;
+        Constant.WASM.evm_kernel;
+      ])
+    ~title:
+      "Phase 6 (V57) moves /evm config + /evm/trace under /evm/world_state/, \
+       and /evm/world_state/indexes/blocks/ to \
+       /evm/world_state/blocks/indexes/ (previewnet -> latest)"
+  @@ fun protocol ->
+  let admin = Constant.bootstrap5 in
+  (* [/evm/sequencer_governance] is only written when [sequencer_admin]
+     is passed (see [setup_l1_contracts]). [/evm/maximum_gas_per_transaction]
+     is only written when its value is set. We force both on so the V57
+     migration has actual data to move at those paths. *)
+  let sequencer_admin = Constant.bootstrap4 in
+  let maximum_gas_per_transaction = 30_000_000L in
+  (* The previewnet kernel's [STORAGE_VERSION] is V56, and
+     [init_storage_versioning] writes that value verbatim on a fresh
+     install when no [storage_version] path exists — so V50–V56
+     migrations would never run, leaving e.g. [/evm/sequencer]
+     stranded at the legacy path while the kernel reads from
+     [/evm/world_state/sequencer]. We pre-seed the legacy
+     [/evm/storage_version] path with V49 (little-endian u64, hex
+     encoded as expected by the installer) so the previewnet kernel
+     runs its full V50→V56 internal migration ladder on first boot,
+     landing in the exact state the V57 upgrade expects: legacy EVM
+     config scalars at [/evm/X], V50/V53/V54 paths already in their
+     post-migration locations. *)
+  let storage_version_v49_le_u64_hex = "3100000000000000" in
+  let additional_config =
+    Sc_rollup_helpers.Installer_kernel_config.
+      [
+        Set
+          {value = storage_version_v49_le_u64_hex; to_ = "/evm/storage_version"};
+      ]
+  in
+  let* common_setup, mode =
+    setup_evm_kernel
+      ~kernel:Previewnet
+      ~additional_config
+      ~da_fee_per_byte:Wei.zero
+      ~minimum_base_fee_per_gas:(Wei.of_string "21000")
+      ~maximum_gas_per_transaction
+      ~sequencer_admin
+      ~setup_mode:
+        (Setup_sequencer
+           {
+             return_sequencer = true;
+             time_between_blocks = Some Nothing;
+             sequencer = admin;
+             max_blueprints_ahead = None;
+             genesis_timestamp =
+               Some (At (Option.get @@ Ptime.of_date (2018, 7, 1)));
+           })
+      ~admin:(Some admin)
+      protocol
+  in
+  let evm_setup =
+    match mode with
+    | Sequencer {evm_node} ->
+        let {
+          node;
+          client;
+          sc_rollup_node;
+          sc_rollup_address;
+          originator_key;
+          rollup_operator_key;
+          produce_block;
+          l1_contracts;
+          kernel;
+          evm_version;
+          kernel_root_hash;
+        } : common_setup =
+          common_setup
+        in
+        {
+          node;
+          client;
+          sc_rollup_node;
+          sc_rollup_address;
+          originator_key;
+          rollup_operator_key;
+          evm_node;
+          produce_block;
+          endpoint = Evm_node.endpoint evm_node;
+          l1_contracts;
+          kernel;
+          evm_version;
+          kernel_root_hash;
+        }
+    | _ -> Test.fail "Setup_sequencer is required for the V57 migration test"
+  in
+  (* Drive the kernel through a few blocks (transfers + a contract
+     deploy) so [/evm/world_state/indexes/blocks/{N}] gets populated
+     across the migration boundary. *)
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let receiver = Eth_account.bootstrap_accounts.(1) in
+  let deployer = Eth_account.bootstrap_accounts.(2) in
+  let* simple_storage_resolved =
+    simple_storage @@ Kernel.select_evm_version Kernel.Previewnet
+  in
+  let* (_ : transfer_result) =
+    make_transfer
+      ~value:Wei.(default_bootstrap_account_balance - one_eth)
+      ~sender
+      ~receiver
+      evm_setup
+  in
+  let* simple_storage_address, _ =
+    deploy ~contract:simple_storage_resolved ~sender:deployer evm_setup
+  in
+  let* () =
+    set_and_get_simple_storage_check
+      simple_storage_resolved
+      ~sender:deployer
+      ~number:42
+      ~address:simple_storage_address
+      ~error_prefix:"Prior migration"
+      evm_setup
+  in
+  let* () =
+    bake_until_sync
+      ~sc_rollup_node:evm_setup.sc_rollup_node
+      ~client:evm_setup.client
+      ~sequencer:evm_setup.evm_node
+      ()
+  in
+  (* Reading durable state through the rollup node bypasses the EVM
+     node's path translation, so the bytes returned reflect the raw
+     kernel layout — exactly what the V57 migration manipulates. *)
+  let read_value path =
+    Sc_rollup_node.RPC.call evm_setup.sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind
+         ~operation:Sc_rollup_rpc.Value
+         ~key:path
+         ()
+  in
+  let read_subkeys path =
+    Sc_rollup_node.RPC.call evm_setup.sc_rollup_node
+    @@ Sc_rollup_rpc.get_global_block_durable_state_value
+         ~pvm_kind
+         ~operation:Sc_rollup_rpc.Subkeys
+         ~key:path
+         ()
+  in
+  (* Every path moved by [migrate_to StorageVersion::V57] in
+     [kernel/src/migration.rs]. Order matches the [moves] table there
+     so a future change is easy to mirror here. *)
+  let scalar_moves =
+    [
+      ("/evm/chain_id", "/evm/world_state/chain_id");
+      ("/evm/evm_version", "/evm/world_state/evm_version");
+      (* simulation_result is a kernel insight slot only written
+         during simulation requests; left untested here as a value
+         since the rollup state will not contain one in steady-state
+         sequencing — the migration must still succeed (no-op via
+         allow_path_not_found). *)
+      ("/evm/sequencer_governance", "/evm/world_state/sequencer_governance");
+      (* sequencer_pool_address: not configured by [setup_evm_kernel]
+         in this test, same allow_path_not_found contract. *)
+      ( "/evm/maximum_gas_per_transaction",
+        "/evm/world_state/maximum_gas_per_transaction" );
+    ]
+  in
+  let always_absent_after =
+    [
+      "/evm/simulation_result";
+      "/evm/sequencer_pool_address";
+      "/evm/trace";
+      "/evm/world_state/indexes";
+    ]
+  in
+  (* ---- Pre-upgrade ---------------------------------------------- *)
+  let* legacy_values =
+    Lwt_list.map_s
+      (fun (legacy, _new_) ->
+        let* v = read_value legacy in
+        Check.(
+          (v <> None)
+            (option string)
+            ~error_msg:
+              (Printf.sprintf
+                 "Pre-upgrade: expected non-empty value at legacy path %s, got \
+                  %%L"
+                 legacy)) ;
+        return (legacy, v))
+      scalar_moves
+  in
+  (* The pre-V57 layout puts block indexes under
+     [/evm/world_state/indexes/blocks/]. We capture the full subtree
+     so the post-upgrade comparison is exact. *)
+  let* legacy_block_index_keys =
+    read_subkeys "/evm/world_state/indexes/blocks"
+  in
+  Check.(
+    (List.length legacy_block_index_keys > 0)
+      int
+      ~error_msg:
+        "Pre-upgrade: expected at least one block index under \
+         /evm/world_state/indexes/blocks/, got %L") ;
+  let* legacy_block_index_values =
+    Lwt_list.map_s
+      (fun key ->
+        let* v = read_value (sf "/evm/world_state/indexes/blocks/%s" key) in
+        return (key, v))
+      legacy_block_index_keys
+  in
+  (* The pre-V57 [/evm/world_state] subkeys: indexes/blocks visible,
+     no chain_id/evm_version etc. directly under world_state. *)
+  let* world_state_subkeys_before = read_subkeys "/evm/world_state" in
+  Check.(
+    (List.mem "indexes" world_state_subkeys_before = true)
+      bool
+      ~error_msg:
+        "Pre-upgrade: expected /evm/world_state to contain [indexes], got %L") ;
+  List.iter
+    (fun key ->
+      Check.(
+        (List.mem key world_state_subkeys_before = false)
+          bool
+          ~error_msg:
+            (Printf.sprintf
+               "Pre-upgrade: /evm/world_state should NOT contain %s yet, got \
+                %%L"
+               key)))
+    [
+      "chain_id";
+      "evm_version";
+      "sequencer_governance";
+      "maximum_gas_per_transaction";
+      "simulation_result";
+      "sequencer_pool_address";
+      "trace";
+    ] ;
+
+  (* ---- Trigger the upgrade -------------------------------------- *)
+  let _, to_use = Kernel.to_uses_and_tags Latest in
+  let* _ =
+    gen_test_kernel_upgrade
+      ~evm_setup:(common_setup, mode)
+      ~installee:to_use
+      ~admin
+      protocol
+  in
+  let* _l1_level =
+    Rollup.next_rollup_node_level
+      ~sc_rollup_node:evm_setup.sc_rollup_node
+      ~client:evm_setup.client
+  in
+  let*@ _ = produce_block evm_setup.evm_node in
+  let* () =
+    bake_until_sync
+      ~sc_rollup_node:evm_setup.sc_rollup_node
+      ~client:evm_setup.client
+      ~sequencer:evm_setup.evm_node
+      ()
+  in
+
+  (* ---- Post-upgrade --------------------------------------------- *)
+  (* Each scalar must (a) have moved to the new path with byte-for-byte
+     identical content, and (b) be absent at its legacy location. *)
+  let* () =
+    Lwt_list.iter_s
+      (fun (legacy, new_) ->
+        let pre_value = List.assoc legacy legacy_values in
+        let* post_legacy = read_value legacy in
+        let* post_new = read_value new_ in
+        Check.(
+          (post_legacy = None)
+            (option string)
+            ~error_msg:
+              (Printf.sprintf
+                 "Post-upgrade: legacy path %s must be empty after V57, got %%L"
+                 legacy)) ;
+        Check.(
+          (post_new = pre_value)
+            (option string)
+            ~error_msg:
+              (Printf.sprintf
+                 "Post-upgrade: new path %s should carry the original bytes; \
+                  expected %%R, got %%L"
+                 new_)) ;
+        unit)
+      scalar_moves
+  in
+  (* Paths the migration must remove (or leave empty) regardless of
+     whether they had data: simulation_result and sequencer_pool_address
+     because they were not seeded; trace because we did no tracing;
+     /evm/world_state/indexes because the migration explicitly deletes
+     the now-empty parent. *)
+  let* () =
+    Lwt_list.iter_s
+      (fun path ->
+        let* v = read_value path in
+        Check.(
+          (v = None)
+            (option string)
+            ~error_msg:
+              (Printf.sprintf "Post-upgrade: %s must be absent, got %%L" path)) ;
+        unit)
+      always_absent_after
+  in
+  (* Block indexes: every entry that lived at
+     /evm/world_state/indexes/blocks/{N} pre-upgrade must now live at
+     /evm/world_state/blocks/indexes/{N} with the same hash; the
+     legacy subtree must be gone. The post-upgrade index subtree is a
+     superset — the upgrade itself drives a few extra blocks through
+     the rollup, each adding a fresh index entry — so we only assert
+     that all pre-upgrade keys carried over with their bytes intact,
+     not that the two subkey sets are equal. *)
+  let* post_index_subkeys = read_subkeys "/evm/world_state/blocks/indexes" in
+  List.iter
+    (fun key ->
+      Check.(
+        (List.mem key post_index_subkeys = true)
+          bool
+          ~error_msg:
+            (Printf.sprintf
+               "Post-upgrade: /evm/world_state/blocks/indexes/ should still \
+                contain pre-upgrade key %s (full set was %%L)"
+               key)))
+    legacy_block_index_keys ;
+  let* () =
+    Lwt_list.iter_s
+      (fun (key, pre_value) ->
+        let* legacy_after =
+          read_value (sf "/evm/world_state/indexes/blocks/%s" key)
+        in
+        Check.(
+          (legacy_after = None)
+            (option string)
+            ~error_msg:
+              (Printf.sprintf
+                 "Post-upgrade: legacy block index %s must be empty after V57, \
+                  got %%L"
+                 key)) ;
+        let* new_value =
+          read_value (sf "/evm/world_state/blocks/indexes/%s" key)
+        in
+        Check.(
+          (new_value = pre_value)
+            (option string)
+            ~error_msg:
+              (Printf.sprintf
+                 "Post-upgrade: block index %s should carry the original hash; \
+                  expected %%R, got %%L"
+                 key)) ;
+        unit)
+      legacy_block_index_values
+  in
+  (* The /evm/world_state subtree itself: post-V57 it must contain the
+     moved scalars and the [blocks] subtree (now holding both [current]
+     and [indexes]), and must NOT contain a top-level [indexes] key. *)
+  let* world_state_subkeys_after = read_subkeys "/evm/world_state" in
+  Check.(
+    (List.mem "indexes" world_state_subkeys_after = false)
+      bool
+      ~error_msg:
+        "Post-upgrade: /evm/world_state must no longer contain [indexes], got \
+         %L") ;
+  List.iter
+    (fun key ->
+      Check.(
+        (List.mem key world_state_subkeys_after = true)
+          bool
+          ~error_msg:
+            (Printf.sprintf
+               "Post-upgrade: /evm/world_state must contain %s, got %%L"
+               key)))
+    [
+      "blocks";
+      "chain_id";
+      "evm_version";
+      "sequencer_governance";
+      "maximum_gas_per_transaction";
+    ] ;
+  let* blocks_subkeys = read_subkeys "/evm/world_state/blocks" in
+  Check.(
+    (List.sort String.compare blocks_subkeys = ["current"; "indexes"])
+      (list string)
+      ~error_msg:
+        "Post-upgrade: /evm/world_state/blocks subkeys must be [current; \
+         indexes], got %L") ;
+  (* Sanity: the kernel still runs end-to-end after the migration —
+     transfers, a fresh deploy, and storage reads against a contract
+     that survived the migration must all succeed. The first deploy
+     also confirms /evm/world_state/eth_codes/* survives untouched. *)
+  let* () =
+    set_and_get_simple_storage_check
+      simple_storage_resolved
+      ~sender:deployer
+      ~number:24
+      ~address:simple_storage_address
+      ~error_prefix:"After migration"
+      evm_setup
+  in
+  let* second_simple_storage_address, _ =
+    deploy ~contract:simple_storage_resolved ~sender:deployer evm_setup
+  in
+  let* () =
+    set_and_get_simple_storage_check
+      simple_storage_resolved
+      ~sender:deployer
+      ~number:7
+      ~address:second_simple_storage_address
+      ~error_prefix:"After migration (fresh deploy)"
+      evm_setup
+  in
+  let* (_ : transfer_result) =
+    make_transfer ~value:Wei.one ~sender ~receiver evm_setup
+  in
+  unit
+
 let register_evm_migration ~protocols =
   test_latest_kernel_migration protocols ;
   test_mainnet_latest_kernel_migration protocols ;
   test_v50_migration_without_sequencer_key protocols ;
+  test_v57_paths_migration protocols ;
   test_latest_fa_bridge_non_regression_migration protocols ;
   test_deposit_before_and_after_migration protocols
 
