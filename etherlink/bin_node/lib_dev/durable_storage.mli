@@ -13,6 +13,22 @@
     modeled in the GADT. New code should add typed constructors
     instead of using [Raw_path]. *)
 
+(** Decoded form of the [/evm/world_state/accounts/<addr>/info] record:
+    balance, nonce, and code hash for an EVM account. *)
+module AccountInfo : sig
+  type t = {
+    balance : Ethereum_types.quantity;
+    nonce : Ethereum_types.quantity;
+    code_hash : Ethereum_types.hash;
+  }
+
+  val encode : t -> bytes
+
+  val decode_opt : bytes -> t option
+
+  val decode_exn : bytes -> t
+end
+
 (** {2 Typed path GADT}
 
     A path carries two phantom parameters: the decoded value type ['a]
@@ -77,6 +93,32 @@ type ('a, 'cap) path =
   | Maximum_gas_per_transaction : (Ethereum_types.quantity, ro) path
   | Michelson_to_evm_gas_multiplier : (int64, ro) path
   | Sequencer_pool_address : (Ethereum_types.address, ro) path
+  | Block_hash_by_number :
+      _ L2_types.chain_family * Durable_storage_path.Block.number
+      -> (Ethereum_types.block_hash, ro) path
+  | Account_balance :
+      Ethereum_types.address
+      -> (Ethereum_types.quantity, ro) path
+  | Account_nonce : Ethereum_types.address -> (Ethereum_types.quantity, ro) path
+  | Account_code : Ethereum_types.address -> (Ethereum_types.hex, ro) path
+  | Account_code_hash : Ethereum_types.address -> (Ethereum_types.hash, ro) path
+  | Code_by_hash : Ethereum_types.hash -> (Ethereum_types.hex, ro) path
+  | Account_storage :
+      Ethereum_types.address * string
+      -> (Ethereum_types.hex, ro) path
+  | Transaction_receipt_by_hash :
+      Ethereum_types.hash * Ethereum_types.block_hash
+      -> (Transaction_receipt.t, ro) path
+  | Transaction_object_by_hash :
+      Ethereum_types.hash * Ethereum_types.block_hash option
+      -> (Ethereum_types.legacy_transaction_object, ro) path
+  | Current_block_receipts :
+      Ethereum_types.block_hash
+      -> (Transaction_receipt.t list, ro) path
+  | Current_block_transactions_objects :
+      Ethereum_types.block_hash
+      -> (Ethereum_types.legacy_transaction_object list, ro) path
+  | Account_info : Ethereum_types.address -> (AccountInfo.t, ro) path
 
 (** {2 Typed operations} *)
 
@@ -91,6 +133,12 @@ val read : ('a, [> `Read]) path -> Pvm.State.t -> 'a tzresult Lwt.t
 (** [read_opt p state] is [Some v] when a value is present at [p], and [None]
     otherwise. *)
 val read_opt : ('a, [> `Read]) path -> Pvm.State.t -> 'a option tzresult Lwt.t
+
+(** [read_or_default ~default p state] is the value at [p], or [default] if
+    none is present. Equivalent to [Option.value ~default] composed with
+    [read_opt]. *)
+val read_or_default :
+  default:'a -> ('a, [> `Read]) path -> Pvm.State.t -> 'a tzresult Lwt.t
 
 (** [write p value state] encodes [value] and stores it at [p]. *)
 val write : ('a, rw) path -> 'a -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t
