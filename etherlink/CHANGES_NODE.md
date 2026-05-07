@@ -4,6 +4,12 @@
 
 ### Breaking changes
 
+- The node now refuses to start, and aborts kernel-upgrade application,
+  when the kernel exposes a `storage_version` higher than what this
+  binary has been validated against (currently 56). Operators must
+  upgrade the EVM node before applying a kernel that bumps
+  `STORAGE_VERSION` past this bound.
+
 ### Configuration changes
 
 ### RPCs changes

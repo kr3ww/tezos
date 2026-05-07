@@ -1307,6 +1307,11 @@ module State = struct
     in
     let* () =
       when_ applied_kernel_upgrade @@ fun () ->
+      let* storage_version = Durable_storage.storage_version evm_state in
+      Storage_version.check ~storage_version
+    in
+    let* () =
+      when_ applied_kernel_upgrade @@ fun () ->
       Evm_store.Kernel_upgrades.record_apply
         conn
         ctxt.session.next_blueprint_number
@@ -2281,6 +2286,8 @@ module State = struct
             "Cannot compute the initial EVM state without the path to the \
              initial kernel"
     in
+
+    let* () = Storage_version.check ~storage_version in
 
     let* tezosx_runtimes = Durable_storage.list_runtimes evm_state in
 
