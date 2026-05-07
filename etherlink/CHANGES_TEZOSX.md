@@ -49,6 +49,15 @@
   `ApplyOperationError::CannotPayStorageFee` error trace,
   `SafeStorage` rolls back the batch, and `Applied` internals are
   cascade-demoted so the manager-operation tree stays L1-coherent. (!21840)
+- Enforce the per-operation `storage_limit` declared by a Michelson
+  manager operation: the burn pass now decrements a shared budget
+  on every byte it would charge, and an operation whose total
+  allocation exceeds the declared cap is marked `Backtracked` with
+  the new `ApplyOperationError::OperationQuotaExceeded` error
+  trace, distinct from `CannotPayStorageFee`. The budget is
+  shared across the operation tree (top-level + internals) and
+  independent across manager operations within a batch, matching
+  L1.
 
 ### Native atomic composability
 
