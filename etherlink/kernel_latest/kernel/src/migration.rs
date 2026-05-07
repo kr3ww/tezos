@@ -1076,6 +1076,70 @@ where
                 Ok(MigrationStatus::None)
             }
         }
+        StorageVersion::V57 => {
+            // Fix-up for the broken V56 migration on previewnet.
+            //
+            // V56 assumed Michelson contract / big_map state lived at
+            // `/tezlink/context/...` and TezosX projected-account state at
+            // `/evm/world_state/eth_accounts/tezos`. Both source paths
+            // were wrong: the OCaml installer (pre-commit `114e5fb185b`)
+            // had written everything under `/evm/world_state/...`:
+            //
+            //   /evm/world_state/contracts/index/<hex>/...        (bootstrap KT1s)
+            //   /evm/world_state/big_map/<id>/<key_hex>           (big_map values)
+            //   /evm/world_state/eth_accounts/tezos/<pkh>/info    (TezosX implicit info)
+            //   /evm/world_state/eth_accounts/tezosx/native/ethereum/0x<alias>
+            //                                                     (alias map)
+            //
+            // (V56's third move was additionally broken by an embedded
+            // newline in the byte-string literal, so it silently
+            // no-op'd via `allow_path_not_found` even on networks where
+            // it was the right path.)
+            //
+            // This migration moves the data from where it actually
+            // lives to the post-Phase-5 layout under `/tez/tez_accounts/`.
+            // Idempotent via `allow_path_not_found` so it stays a no-op
+            // on any network that never wrote at the legacy locations
+            // (e.g. Mainnet, which doesn't run the Michelson runtime).
+            if crate::storage::enable_tezos_runtime(host) {
+                // Bootstrap KT1 contract state.
+                allow_path_not_found(host.store_move(
+                    &RefPath::assert_from(b"/evm/world_state/contracts"),
+                    &RefPath::assert_from(b"/tez/tez_accounts/contracts"),
+                ))?;
+
+                // Big_map values.
+                allow_path_not_found(host.store_move(
+                    &RefPath::assert_from(b"/evm/world_state/big_map"),
+                    &RefPath::assert_from(b"/tez/tez_accounts/big_map"),
+                ))?;
+
+                // TezosX implicit-account `info` keyed by PKH.
+                allow_path_not_found(host.store_move(
+                    &RefPath::assert_from(b"/evm/world_state/eth_accounts/tezos"),
+                    &RefPath::assert_from(b"/tez/tez_accounts/tezosx"),
+                ))?;
+
+                // Alias map. After the previous move, /tez/tez_accounts/tezosx
+                // already holds the per-PKH entries, so move only the
+                // `native` subtree to merge cleanly into it.
+                allow_path_not_found(host.store_move(
+                    &RefPath::assert_from(b"/evm/world_state/eth_accounts/tezosx/native"),
+                    &RefPath::assert_from(b"/tez/tez_accounts/tezosx/native"),
+                ))?;
+
+                // Drop the now-empty residual /evm/world_state/eth_accounts/tezosx
+                // parent (the installer only ever wrote `native/ethereum/*`
+                // under it).
+                allow_path_not_found(host.store_delete(&RefPath::assert_from(
+                    b"/evm/world_state/eth_accounts/tezosx",
+                )))?;
+
+                Ok(MigrationStatus::Done)
+            } else {
+                Ok(MigrationStatus::None)
+            }
+        }
     }
 }
 
