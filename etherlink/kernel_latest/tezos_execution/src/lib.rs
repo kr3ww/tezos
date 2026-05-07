@@ -1405,7 +1405,6 @@ where
     log!(Debug, "Batch is valid!");
 
     safe_host.promote()?;
-    safe_host.promote_trace()?;
     safe_host.start()?;
 
     // Each operation uses 0-based nonces; block-sequential nonces are
@@ -1432,7 +1431,6 @@ where
             "Committing the changes because the batch was successfully applied."
         );
         safe_host.promote()?;
-        safe_host.promote_trace()?;
     } else {
         log!(
             Debug,

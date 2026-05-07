@@ -47,8 +47,12 @@ module Etherlink = struct
       ~input_encoder ~input simulation_state =
     let open Lwt_result_syntax in
     let*? messages = input_encoder input in
+    let* storage_version = Durable_storage.storage_version simulation_state in
     let insight_requests =
-      [Simulation.Encodings.Durable_storage_key ["evm"; "simulation_result"]]
+      [
+        Simulation.Encodings.Durable_storage_key
+          (Durable_storage_path.simulation_result_key ~storage_version);
+      ]
     in
     simulate_and_read
       ctxt
@@ -511,6 +515,7 @@ module Http_trace = struct
     in
     let timestamp = Misc.now () in
     let* simulation_version = Etherlink.simulation_version simulation_state in
+    let* storage_version = Durable_storage.storage_version simulation_state in
     let*? messages =
       Simulation.encode
         (Etherlink.simulation_input
@@ -521,9 +526,10 @@ module Http_trace = struct
     in
     let insight_requests =
       [
-        Simulation.Encodings.Durable_storage_key ["evm"; "simulation_result"];
         Simulation.Encodings.Durable_storage_key
-          ["evm"; "simulation_http_traces"];
+          (Durable_storage_path.simulation_result_key ~storage_version);
+        Simulation.Encodings.Durable_storage_key
+          (Durable_storage_path.simulation_http_traces_key ~storage_version);
       ]
     in
     let* raw_insights =
@@ -562,6 +568,7 @@ module Http_trace = struct
   let trace_michelson_call ctxt ~skip_signature ~operation ~block =
     let open Lwt_result_syntax in
     let* state = Evm_ro_context.get_state ctxt ~block () in
+    let* storage_version = Durable_storage.storage_version state in
     let skip_sig_bytes =
       if skip_signature then Bytes.make 1 '\001' else Bytes.make 1 '\000'
     in
@@ -575,7 +582,7 @@ module Http_trace = struct
     let insight_requests =
       [
         Simulation.Encodings.Durable_storage_key
-          ["evm"; "simulation_http_traces"];
+          (Durable_storage_path.simulation_http_traces_key ~storage_version);
       ]
     in
     let* raw_insights =

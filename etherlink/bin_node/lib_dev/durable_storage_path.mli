@@ -46,7 +46,7 @@ end
 
 val evm_node_flag : storage_version:int -> path
 
-val chain_id : path
+val chain_id : storage_version:int -> path
 
 val michelson_runtime_chain_id : path
 
@@ -74,7 +74,7 @@ val sequencer_upgrade : storage_version:int -> path
 
 val delayed_inbox : storage_version:int -> path
 
-val sequencer_pool_address : path
+val sequencer_pool_address : storage_version:int -> path
 
 val sequencer_key_legacy : path
 
@@ -82,7 +82,16 @@ val sequencer_key_world_state : path
 
 val sequencer_key : storage_version:int -> path
 
-val maximum_gas_per_transaction : path
+val maximum_gas_per_transaction : storage_version:int -> path
+
+(** Path components addressing the kernel's [simulation_result] insight
+    slot, suitable for [Simulation.Encodings.Durable_storage_key]. Phase 6
+    (V57) moved this slot under [/evm/world_state/]. *)
+val simulation_result_key : storage_version:int -> string list
+
+(** Path components for the kernel's [simulation_http_traces] insight
+    slot. Same Phase 6 move as [simulation_result_key]. *)
+val simulation_http_traces_key : storage_version:int -> string list
 
 val michelson_runtime_sunrise_level : path
 
@@ -192,8 +201,14 @@ end
 
 (** Can't be used if storage version >= 41 *)
 module Indexes : sig
-  (** Make the path to the indexed block hash. *)
-  val block_by_number : root:path -> Block.number -> path
+  (** Make the path to the indexed block hash.
+
+      Phase 6 (V57) reorganized the EVM block-index path from
+      [<root>/indexes/blocks/{N}] to [<root>/blocks/indexes/{N}].
+      Only the EVM world-state root is affected; for the Michelson
+      block root [/tez/world_state/tez_blocks] we keep the legacy
+      layout. *)
+  val block_by_number : storage_version:int -> root:path -> Block.number -> path
 end
 
 (** Can't be used if storage version >= 41 *)
@@ -251,29 +266,35 @@ module Trace : sig
   (** Path under which all traces are stored when the
       given [hash] parameter is provided, otherwise it
       will just provide the path to the root. *)
-  val root_indexed_by_hash : transaction_hash:path option -> path
+  val root_indexed_by_hash :
+    storage_version:int -> transaction_hash:path option -> path
 
   (** Path where is stored the input of the tracer. *)
-  val input : path
+  val input : storage_version:int -> path
 
   (** Path where is stored the gas consumed by the call. *)
-  val output_gas : transaction_hash:path option -> path
+  val output_gas : storage_version:int -> transaction_hash:path option -> path
 
   (** Path where the result of the traced transaction is stored. *)
-  val output_failed : transaction_hash:path option -> path
+  val output_failed :
+    storage_version:int -> transaction_hash:path option -> path
 
   (** Path where is stored the value returned by the transaction's execution. *)
-  val output_return_value : transaction_hash:path option -> path
+  val output_return_value :
+    storage_version:int -> transaction_hash:path option -> path
 
-  val logs_length : transaction_hash:path option -> path
+  val logs_length : storage_version:int -> transaction_hash:path option -> path
 
-  val opcode : transaction_hash:path option -> int -> path
+  val opcode :
+    storage_version:int -> transaction_hash:path option -> int -> path
 
   (** Path where is stored the number of call trace items *)
-  val call_trace_length : transaction_hash:path option -> path
+  val call_trace_length :
+    storage_version:int -> transaction_hash:path option -> path
 
   (** Path where is stored the [i]eth trace *)
-  val call_trace : transaction_hash:path option -> int -> path
+  val call_trace :
+    storage_version:int -> transaction_hash:path option -> int -> path
 end
 
 module Chain_configuration : sig

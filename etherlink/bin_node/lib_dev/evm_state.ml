@@ -682,6 +682,7 @@ let clear_block_storage chain_family block evm_state =
       if number >= to_keep then
         let index_path =
           Durable_storage_path.Indexes.block_by_number
+            ~storage_version
             ~root
             (Nth (Z.sub number to_keep))
         in

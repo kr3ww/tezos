@@ -10,6 +10,17 @@
 
 ### Internals
 
+- Move the remaining EVM config scalars (`chain_id`, `evm_version`,
+  `simulation_result`, `sequencer_governance`,
+  `sequencer_pool_address`, `maximum_gas_per_transaction`) and the
+  `/evm/trace/` subtree under `/evm/world_state/`, and reorganize the
+  block-index path from `/evm/world_state/indexes/blocks/{N}` to
+  `/evm/world_state/blocks/indexes/{N}`. After this migration `/evm/`
+  contains only `world_state/`. The dedicated `promote_trace`
+  SafeStorage helper is removed: traces now live inside the
+  world-state mirror set so the regular `promote()` covers them.
+  Storage version bumped to V57. (!21833)
+
 ## Version 0.3 (d2a6743ebef523c88c986c21311307a4251e67e4)
 
 ### Native atomic composability
