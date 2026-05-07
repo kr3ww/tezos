@@ -119,6 +119,26 @@ type ('a, 'cap) path =
       Ethereum_types.block_hash
       -> (Ethereum_types.legacy_transaction_object list, ro) path
   | Account_info : Ethereum_types.address -> (AccountInfo.t, ro) path
+  | Tezos_account_info :
+      Tezosx.Tezos_runtime.address
+      -> (Tezosx.Tezos_runtime.account_info, ro) path
+  | Tezlink_block_by_hash :
+      Ethereum_types.block_hash
+      -> (L2_types.Tezos_block.t, ro) path
+  | Tezlink_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
+  | Tezlink_manager : Tezos_types.Contract.t -> (Tezos_types.Manager.t, ro) path
+  | Tezlink_counter : Tezos_types.Contract.t -> (Z.t, ro) path
+  | Tezlink_big_map_value :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      * Tezlink_imports.Imported_protocol.Script_expr_hash.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_big_map_key_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_big_map_value_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Kt1_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
 
 (** {2 Typed operations} *)
 

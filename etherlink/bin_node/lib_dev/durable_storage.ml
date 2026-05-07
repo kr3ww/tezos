@@ -170,6 +170,26 @@ type ('a, 'cap) path =
       Ethereum_types.block_hash
       -> (Ethereum_types.legacy_transaction_object list, ro) path
   | Account_info : Ethereum_types.address -> (AccountInfo.t, ro) path
+  | Tezos_account_info :
+      Tezosx.Tezos_runtime.address
+      -> (Tezosx.Tezos_runtime.account_info, ro) path
+  | Tezlink_block_by_hash :
+      Ethereum_types.block_hash
+      -> (L2_types.Tezos_block.t, ro) path
+  | Tezlink_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
+  | Tezlink_manager : Tezos_types.Contract.t -> (Tezos_types.Manager.t, ro) path
+  | Tezlink_counter : Tezos_types.Contract.t -> (Z.t, ro) path
+  | Tezlink_big_map_value :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      * Tezlink_imports.Imported_protocol.Script_expr_hash.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_big_map_key_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_big_map_value_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Kt1_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
 
 (** Read-capable resolution variants. [Delete_only] is intentionally absent
     here — it lives directly in {!resolved}, so [path_and_decode] can
@@ -614,6 +634,93 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
            {
              path = Durable_storage_path.Accounts.info address;
              decode = infallible_decode AccountInfo.decode_exn;
+           })
+  | Tezos_account_info pkh ->
+      static_read
+        (Read_only
+           {
+             path = Tezosx.Durable_storage_path.Accounts.Tezos.info pkh;
+             decode = Tezosx.Tezos_runtime.decode_account_info;
+           })
+  | Tezlink_block_by_hash block_hash ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.Block.by_hash
+                 ~root:Durable_storage_path.tezosx_tezos_blocks_root
+                 block_hash;
+             decode = infallible_decode L2_types.Tezos_block.block_from_kernel;
+           })
+  | Tezlink_balance contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.balance contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_exn Tezos_types.Tez.encoding);
+           })
+  | Tezlink_manager contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.manager contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_exn
+                    Tezos_types.Manager.encoding);
+           })
+  | Tezlink_counter contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.counter contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_exn Data_encoding.n);
+           })
+  | Tezlink_big_map_value (id, key_hash) ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.big_map_value id key_hash;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Tezlink_big_map_key_type id ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.big_map_key_type id;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Tezlink_big_map_value_type id ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.big_map_value_type id;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Kt1_balance contract ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.michelson_contracts_index ^ "/"
+               ^ Durable_storage_path.Tezlink.contract_hex contract
+               ^ "balance";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_exn Tezos_types.Tez.encoding);
            })
 
 let storage_version state =

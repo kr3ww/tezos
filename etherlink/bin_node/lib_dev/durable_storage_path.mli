@@ -36,6 +36,38 @@ val tez_world_state_safe_root : path
     ([/tez/world_state/tez_blocks]). *)
 val tezosx_tezos_blocks_root : path
 
+(** Per-contract path helpers used by the Tezlink read-side typed
+    constructors. The paths are anchored at [michelson_contracts_index]
+    ([/tez/tez_accounts/contracts/index]) and at
+    [/tez/tez_accounts/big_map] for big_map subtrees. *)
+module Tezlink : sig
+  (** [/tez/tez_accounts/big_map] — root of the Tezlink big_map
+      keyspace. *)
+  val big_map_root : path
+
+  (** Hex-encoded binary form of a contract — the path segment used
+      under [michelson_contracts_index] and (with a quirk) by
+      [Kt1_balance]. *)
+  val contract_hex : Tezos_types.Contract.t -> string
+
+  val balance : Tezos_types.Contract.t -> path
+
+  val manager : Tezos_types.Contract.t -> path
+
+  val counter : Tezos_types.Contract.t -> path
+
+  val big_map_id : Tezlink_imports.Imported_context.Big_map.Id.t -> path
+
+  val big_map_value :
+    Tezlink_imports.Imported_context.Big_map.Id.t ->
+    Tezlink_imports.Imported_protocol.Script_expr_hash.t ->
+    path
+
+  val big_map_key_type : Tezlink_imports.Imported_context.Big_map.Id.t -> path
+
+  val big_map_value_type : Tezlink_imports.Imported_context.Big_map.Id.t -> path
+end
+
 val root_of_chain_family : _ L2_types.chain_family -> path
 
 val reboot_counter : string
