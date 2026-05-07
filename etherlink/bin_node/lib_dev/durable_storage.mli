@@ -139,6 +139,31 @@ type ('a, 'cap) path =
       Tezlink_imports.Imported_context.Big_map.Id.t
       -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
   | Kt1_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
+  | Michelson_contract_storage :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Michelson_contract_code :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_value :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      * Tezlink_imports.Imported_protocol.Script_expr_hash.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_key_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_value_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Blueprint_current_generation : (Ethereum_types.quantity, ro) path
+  | Tezlink_contract_storage :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_contract_code :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Kernel_boot_wasm : (bytes, rw) path
+  | Kernel_verbosity : (string, rw) path
 
 (** {2 Typed operations} *)
 

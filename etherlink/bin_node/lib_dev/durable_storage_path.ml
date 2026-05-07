@@ -99,6 +99,8 @@ let michelson_contracts_index = "/tez/tez_accounts/contracts/index"
 
 let michelson_ledger_root = "/tez/tez_accounts/tezosx"
 
+let evm_big_map_root = etherlink_root ^ "/big_map"
+
 let tez_world_state_root = TEZ.World_state.root
 
 let tez_world_state_safe_root = "/tmp" ^ TEZ.World_state.root
@@ -123,6 +125,10 @@ module Tezlink = struct
   let manager contract = account contract ^ "/manager"
 
   let counter contract = account contract ^ "/counter"
+
+  let storage contract = account contract ^ "/data/storage"
+
+  let code contract = account contract ^ "/data/code"
 
   let big_map_id id =
     big_map_root ^ "/"
@@ -167,6 +173,8 @@ let kernel_version ~storage_version =
   if Storage_version.governance_config_moved_to_base ~storage_version then
     BASE.make "/kernel_version"
   else EVM.make "/kernel_version"
+
+let kernel_boot_wasm = "/kernel/boot.wasm"
 
 let kernel_verbosity ~storage_version =
   if Storage_version.governance_config_moved_to_base ~storage_version then

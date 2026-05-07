@@ -27,18 +27,15 @@ type implicit_account_data_model =
 module Path = struct
   (** Per-contract path helpers; see [Durable_storage_path.Tezlink] for
       the canonical definitions used by the typed-path resolver. The
-      [account]/[big_map]/[storage]/[code] helpers are kept local until
-      the corresponding typed constructors are introduced. *)
+      [account]/[big_map] helpers stay local because external callers
+      ([sequencer.ml], [kernel_config.ml], ...) use them but the typed
+      resolver does not. *)
   include Durable_storage_path.Tezlink
 
   let account contract =
     Durable_storage_path.michelson_contracts_index ^ "/" ^ contract_hex contract
 
   let big_map = big_map_root
-
-  let storage contract = account contract ^ "/data/storage"
-
-  let code contract = account contract ^ "/data/code"
 end
 
 let contract_of_path = Contract.of_hex

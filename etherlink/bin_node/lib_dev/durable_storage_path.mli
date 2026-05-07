@@ -25,6 +25,10 @@ val michelson_contracts_index : path
     and cross-runtime alias subtree. *)
 val michelson_ledger_root : path
 
+(** [/evm/world_state/big_map] — root of the Etherlink-side big_map
+    subtree (used by the Tezosx hybrid contracts). *)
+val evm_big_map_root : path
+
 (** Root of the Michelson world-state keyspace ([/tez/world_state]). *)
 val tez_world_state_root : path
 
@@ -55,6 +59,10 @@ module Tezlink : sig
   val manager : Tezos_types.Contract.t -> path
 
   val counter : Tezos_types.Contract.t -> path
+
+  val storage : Tezos_types.Contract.t -> path
+
+  val code : Tezos_types.Contract.t -> path
 
   val big_map_id : Tezlink_imports.Imported_context.Big_map.Id.t -> path
 
@@ -91,6 +99,9 @@ val da_fee_per_byte : path
 val michelson_to_evm_gas_multiplier : path
 
 val kernel_version : storage_version:int -> path
+
+(** [/kernel/boot.wasm] — the kernel binary slot. *)
+val kernel_boot_wasm : path
 
 val kernel_verbosity : storage_version:int -> path
 

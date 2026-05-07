@@ -190,6 +190,31 @@ type ('a, 'cap) path =
       Tezlink_imports.Imported_context.Big_map.Id.t
       -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
   | Kt1_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
+  | Michelson_contract_storage :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Michelson_contract_code :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_value :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      * Tezlink_imports.Imported_protocol.Script_expr_hash.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_key_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_value_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Blueprint_current_generation : (Ethereum_types.quantity, ro) path
+  | Tezlink_contract_storage :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_contract_code :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Kernel_boot_wasm : (bytes, rw) path
+  | Kernel_verbosity : (string, rw) path
 
 (** Read-capable resolution variants. [Delete_only] is intentionally absent
     here — it lives directly in {!resolved}, so [path_and_decode] can
@@ -722,6 +747,123 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
                infallible_decode
                  (Data_encoding.Binary.of_bytes_exn Tezos_types.Tez.encoding);
            })
+  | Michelson_contract_storage contract ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.michelson_contracts_index ^ "/"
+               ^ Durable_storage_path.Tezlink.contract_hex contract
+               ^ "/data/storage";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Michelson_contract_code contract ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.michelson_contracts_index ^ "/"
+               ^ Durable_storage_path.Tezlink.contract_hex contract
+               ^ "/data/code";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Evm_big_map_value (id, key_hash) ->
+      let raw_hash =
+        Tezlink_imports.Imported_protocol.Script_expr_hash.to_bytes key_hash
+      in
+      let (`Hex key_hex) = Hex.of_bytes raw_hash in
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.evm_big_map_root ^ "/"
+               ^ Z.to_string
+                   (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
+               ^ "/" ^ key_hex;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Evm_big_map_key_type id ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.evm_big_map_root ^ "/"
+               ^ Z.to_string
+                   (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
+               ^ "/key_type";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Evm_big_map_value_type id ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.evm_big_map_root ^ "/"
+               ^ Z.to_string
+                   (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
+               ^ "/value_type";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Blueprint_current_generation ->
+      versioned_read (fun ~storage_version ->
+          Read_only
+            {
+              path =
+                Durable_storage_path.Blueprint.current_generation
+                  ~storage_version;
+              decode = infallible_decode Ethereum_types.decode_number_le;
+            })
+  | Tezlink_contract_storage contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.storage contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Tezlink_contract_code contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.code contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Kernel_boot_wasm ->
+      static_read
+        (Read_write
+           {
+             path = Durable_storage_path.kernel_boot_wasm;
+             decode = infallible_decode Fun.id;
+             encode = Bytes.to_string;
+           })
+  | Kernel_verbosity ->
+      versioned_read (fun ~storage_version ->
+          Read_write
+            {
+              path = Durable_storage_path.kernel_verbosity ~storage_version;
+              decode = infallible_decode Bytes.to_string;
+              encode = Fun.id;
+            })
 
 let storage_version state =
   let open Lwt_result_syntax in
