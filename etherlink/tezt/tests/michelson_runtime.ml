@@ -2406,8 +2406,21 @@ let test_event =
       ~annots:(if annots then ["%str"] else [])
   in
 
-  let expected_event_gas_cost =
+  let manager_operation_base =
     (* See Michelson_v1_gas.manager_operation_int *) 100_000
+  in
+  (* L2-437: Emit charges Micheline encoding of [ty] and [payload].
+     [interpret_cost::micheline_encoding = 100 * nodes + 25 * zarith_bytes
+      + 10 * string_bytes (incl. prim annots)]. *)
+  let event1_encode_cost =
+    (* ty = or nat string (3 nodes, no annots) = 300;
+       payload = Right "right" (2 nodes + 5 string bytes) = 250. *)
+    300 + 250
+  in
+  let event2_encode_cost =
+    (* ty = or (nat %int) (string %str) (3 nodes + 8 annot bytes) = 380;
+       payload = Left 2 (2 nodes + 1 zarith byte) = 225. *)
+    380 + 225
   in
   assert_type ~annots:false event ;
   let data = event |-> "payload" in
@@ -2418,7 +2431,7 @@ let test_event =
   assert (event |-> "result" |-> "status" |> as_string = "applied") ;
   assert (
     event |-> "result" |-> "consumed_milligas" |> as_int
-    = expected_event_gas_cost) ;
+    = manager_operation_base + event1_encode_cost) ;
 
   let event = events |=> 1 in
   assert_type ~annots:true event ;
@@ -2430,7 +2443,7 @@ let test_event =
   assert (event |-> "result" |-> "status" |> as_string = "applied") ;
   assert (
     event |-> "result" |-> "consumed_milligas" |> as_int
-    = expected_event_gas_cost) ;
+    = manager_operation_base + event2_encode_cost) ;
   unit
 
 let test_forge_operations =
