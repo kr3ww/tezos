@@ -1010,6 +1010,50 @@ const ORIGINATION_SIZE: u64 = 257;
 const COST_PER_BYTES: u64 = 250;
 const ORIGINATION_COST: u64 = ORIGINATION_SIZE * COST_PER_BYTES;
 
+/// Per-write fixed overhead for a single durable-store write
+/// (independent of payload size): path resolution, PVM host call
+/// boundary, journal bookkeeping.
+///
+/// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
+pub(crate) const STORAGE_WRITE_BASE_MILLIGAS: u64 = 2_000;
+
+/// Per-byte cost for a durable-store write, applied to the payload
+/// size of each write.
+///
+/// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
+pub(crate) const STORAGE_WRITE_PER_BYTE_MILLIGAS: u64 = 400;
+
+/// Approximate size in bytes of a serialized `Narith` balance value
+/// (`u64` value plus encoding overhead).
+pub(crate) const BALANCE_NARITH_BYTES: u64 = 8;
+
+/// Total bookkeeping bytes written by `account.init` outside the main
+/// payload: encoded `code_size`, `storage_size`, `paid_bytes`, and
+/// `used_bytes` (each ~5-9 bytes after Narith/Zarith encoding). A
+/// conservative upper bound is fine here — see the per-byte cost
+/// constant.
+const INIT_BOOKKEEPING_BYTES: u64 = 32;
+
+/// Charge gas for a sequence of `count` durable-store writes whose
+/// combined payload is `payload_bytes`.
+///
+/// `originate_contract` and any caller that performs durable writes
+/// outside MIR's instrumented code paths must call this so the
+/// operation gas counter (and therefore `consumed_milligas` in the
+/// receipt) reflects the actual cost of the writes. Without this,
+/// every storage write goes through `host` directly and silently
+/// bypasses the gas counter.
+pub(crate) fn consume_storage_write_milligas(
+    operation_gas: &mut TezlinkOperationGas,
+    count: u64,
+    payload_bytes: u64,
+) -> Result<(), mir::gas::OutOfGas> {
+    let cost = STORAGE_WRITE_BASE_MILLIGAS
+        .saturating_mul(count)
+        .saturating_add(STORAGE_WRITE_PER_BYTE_MILLIGAS.saturating_mul(payload_bytes));
+    operation_gas.cast_and_consume_milligas(cost)
+}
+
 /// Originate a contract deployed by the public key hash given in parameter. For now
 /// the origination is not correctly implemented.
 fn originate_contract<'a, Host, C: Context>(
@@ -1035,6 +1079,21 @@ where
         .context
         .originated_from_kt1(&contract)
         .map_err(|_| OriginationError::FailedToFetchOriginated)?;
+
+    // Charge gas for the seven durable writes performed by `account.init`:
+    // - `set_code` writes the code blob and the `code_size` counter (2)
+    // - `set_storage` writes the storage blob, `storage_size`, and
+    //   `used_bytes` (3)
+    // - `set_paid_bytes` and the explicit `set_used_bytes` reset (2)
+    //
+    // The two large writes carry the `script_code` and `new_storage`
+    // payloads; the other five carry small Narith/Zarith counters
+    // bounded by `INIT_BOOKKEEPING_BYTES`.
+    let init_payload_bytes = (script_code.len() as u64)
+        .saturating_add(new_storage.len() as u64)
+        .saturating_add(INIT_BOOKKEEPING_BYTES);
+    consume_storage_write_milligas(ctx.operation_gas, 7, init_payload_bytes)
+        .map_err(|_| OriginationError::OutOfGas)?;
 
     let total_size = smart_contract
         .init(ctx.host, script_code, &new_storage)
@@ -1070,6 +1129,15 @@ where
     .map_err(|_| OriginationError::FailedToComputeBalanceUpdate)?;
     balance_updates.extend(origination_fees_balance_updates);
 
+    // `apply_balance_changes` writes the giver and receiver balances
+    // (two writes, each carrying a Narith-encoded mutez amount).
+    consume_storage_write_milligas(
+        ctx.operation_gas,
+        2,
+        BALANCE_NARITH_BYTES.saturating_mul(2),
+    )
+    .map_err(|_| OriginationError::OutOfGas)?;
+
     // Apply the balance change, accordingly to the balance updates computed
     apply_balance_changes(
         ctx.host,
@@ -1078,6 +1146,10 @@ where
         &initial_balance.0,
     )
     .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
+
+    // `burn_tez` writes the source account's balance.
+    consume_storage_write_milligas(ctx.operation_gas, 1, BALANCE_NARITH_BYTES)
+        .map_err(|_| OriginationError::OutOfGas)?;
 
     let _ = burn_tez(ctx.host, source_account, &(ORIGINATION_COST + storage_fees))
         .map_err(|_| OriginationError::FailedToApplyBalanceUpdate)?;
@@ -4163,7 +4235,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_kt1.clone(),
                     }],
-                    consumed_milligas: 171777u64.into(),
+                    consumed_milligas: 229377u64.into(),
                     storage_size: 38u64.into(),
                     paid_storage_size_diff: 38u64.into(),
                     lazy_storage_diff: None,
@@ -4802,7 +4874,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address.clone(),
                     }],
-                    consumed_milligas: 100000_u64.into(),
+                    consumed_milligas: 154400_u64.into(),
                     storage_size: 30_u64.into(),
                     paid_storage_size_diff: 30_u64.into(),
                     lazy_storage_diff: None,
@@ -4996,7 +5068,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address_3,
                     },],
-                    consumed_milligas: 100000_u64.into(),
+                    consumed_milligas: 155600_u64.into(),
                     storage_size: 33_u64.into(),
                     paid_storage_size_diff: 33_u64.into(),
                     lazy_storage_diff: None,
@@ -5049,7 +5121,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address_2,
                     }],
-                    consumed_milligas: 100000_u64.into(),
+                    consumed_milligas: 154400_u64.into(),
                     storage_size: 30_u64.into(),
                     paid_storage_size_diff: 30_u64.into(),
                     lazy_storage_diff: None,
@@ -5242,7 +5314,7 @@ mod tests {
                             originated_contracts: vec![Originated {
                                 contract: expected_kt1_1.clone(),
                             }],
-                            consumed_milligas: 102400_u64.into(),
+                            consumed_milligas: 156800_u64.into(),
                             storage_size: 30.into(),
                             paid_storage_size_diff: 30.into(),
                             lazy_storage_diff: None,
@@ -5310,7 +5382,7 @@ mod tests {
                             originated_contracts: vec![Originated {
                                 contract: expected_kt1_2.clone(),
                             }],
-                            consumed_milligas: 102400u64.into(),
+                            consumed_milligas: 156800_u64.into(),
                             storage_size: 30.into(),
                             paid_storage_size_diff: 30.into(),
                             lazy_storage_diff: None,
