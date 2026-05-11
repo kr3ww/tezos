@@ -457,7 +457,7 @@ fn handle_query_entrypoints_to<Host, R>(
             }
         };
     let entrypoints =
-        tezos_execution::get_contract_entrypoint(&*host, &context, &address);
+        tezos_execution::get_contract_entrypoint(&*host, &context, &address, None);
     let result = encode_entrypoints_result(entrypoints);
     if let Err(err) = host.store_write_all(result_path, &result) {
         log!(Error, "Error writing tezos entrypoints result: {:?}", err);
