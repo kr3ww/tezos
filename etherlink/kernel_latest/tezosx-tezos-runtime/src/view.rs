@@ -325,7 +325,6 @@ where
         result_mich.encode().map_err(|e| {
             TezosXRuntimeError::Custom(format!("failed to encode view result: {e}"))
         })
-
     })();
 
     // Always report consumed gas, regardless of MIR success/failure:
