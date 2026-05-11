@@ -8,7 +8,6 @@
 use chrono::prelude::DateTime;
 use num_bigint::{BigInt, BigUint, TryFromBigIntError};
 use num_traits::{Signed, Zero};
-use regex::Regex;
 use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::rc::Rc;
@@ -31,8 +30,8 @@ use crate::ast::*;
 #[cfg(feature = "bls")]
 use crate::bls;
 use crate::context::TypecheckingCtx;
-use crate::gas::{self, tc_cost, Gas, OutOfGas};
-use crate::irrefutable_match::irrefutable_match;
+use crate::gas::OutOfGas;
+use crate::gas::{self, tc_cost, CompareError, Gas};
 use crate::lexer::Prim;
 use crate::stack::*;
 
@@ -43,8 +42,8 @@ pub enum TcError {
     #[error("type stacks not equal: {0:?} != {1:?}")]
     StacksNotEqual(TypeStack, TypeStack, StacksNotEqualReason),
     /// Ran out of gas during typechecking.
-    #[error("Gas_exhaustion")]
-    OutOfGas,
+    #[error(transparent)]
+    OutOfGas(#[from] OutOfGas),
     /// The type didn't satisfy a given [TypeProperty].
     #[error("type is not {0}: {1:?}")]
     InvalidTypeProperty(TypeProperty, Type),
@@ -176,9 +175,9 @@ pub enum TcError {
     /// See https://octez.tezos.com/docs/active/views.html
     #[error("{0} is forbidden in view context")]
     ForbiddenInView(Prim),
-    /// Stack index was out of bounds when it shouldn't have been.
-    #[error(transparent)]
-    StackOob(#[from] StackOob),
+    /// Internal invariant violation. This should be unreachable for valid Micheline.
+    #[error("internal typechecker error: {0}")]
+    InternalError(String),
 }
 
 impl From<TryFromBigIntError<()>> for TcError {
@@ -193,9 +192,20 @@ impl From<ByteReprError> for TcError {
     }
 }
 
-impl From<OutOfGas> for TcError {
-    fn from(_: OutOfGas) -> Self {
-        TcError::OutOfGas
+impl From<StackOob> for TcError {
+    fn from(_: StackOob) -> Self {
+        TcError::InternalError("stack index out of bounds".to_owned())
+    }
+}
+
+impl From<CompareError> for TcError {
+    fn from(e: CompareError) -> Self {
+        match e {
+            CompareError::OutOfGas(err) => err.into(),
+            CompareError::Incomparable => {
+                TcError::InternalError("comparison of incomparable values".to_owned())
+            }
+        }
     }
 }
 
@@ -271,8 +281,19 @@ pub struct TypesNotEqual(Type, Type);
 
 /// Check that name is a valid view name
 pub fn check_view_name(name: &str) -> Result<(), TcError> {
-    let re = Regex::new(r"^[a-zA-Z0-9_.%@]*$").expect("view name regex should be valid");
-    if name.len() > 31 || !re.is_match(name) {
+    let is_valid = name.bytes().all(|b| {
+        matches!(
+            b,
+            b'a'..=b'z'
+                | b'A'..=b'Z'
+                | b'0'..=b'9'
+                | b'_'
+                | b'.'
+                | b'%'
+                | b'@'
+        )
+    });
+    if name.len() > 31 || !is_valid {
         return Err(TcError::InvalidViewName(name.to_owned()));
     };
     Ok(())
@@ -667,8 +688,12 @@ fn parse_ty_with_entrypoints<'a>(
     };
 
     if let Option::Some(eps) = entrypoints {
-        // we just ensured it's an application of some type primitive
-        irrefutable_match!(ty; App, _prim, _args, anns);
+        // We just ensured it's an application of some type primitive.
+        let Micheline::App(_, _, anns) = ty else {
+            return Err(TcError::InternalError(format!(
+                "expected Micheline::App, got {ty:?}"
+            )));
+        };
         if let Option::Some(field_ann) = anns.get_single_field_ann()? {
             // NB: field annotations may be longer than entrypoints; however
             // it's not an error to have an overly-long field annotation, it
@@ -784,12 +809,57 @@ pub(crate) fn typecheck_instruction<'a>(
     // `pop!(T::Bar, x, y, z)` is roughly equivalent to `let T::Bar(x, y, z) =
     // pop!() else {panic!()}` but with a clear error message.
     macro_rules! pop {
-        ($($args:tt)*) => {
-            irrefutable_match!(
-                stack.pop().expect("pop from empty stack!");
-                $($args)*
-                )
-        };
+        () => {{
+            stack.pop().ok_or_else(|| {
+                TcError::InternalError("attempted to pop from an empty type stack".to_owned())
+            })?
+        }};
+        ($p:path) => {{
+            let v = pop!();
+            match v {
+                #[allow(unused_parens)]
+                $p(i) => i,
+                other => {
+                    return Err(TcError::InternalError(format!(
+                        "type mismatch: expected {}, got {other:?}",
+                        stringify!($p(_))
+                    )))
+                }
+            }
+        }};
+        ($p:path, $( $a:ident ),+) => {{
+            let v = pop!();
+            #[allow(unused_parens)]
+            let ($($a),*) = match v {
+                $p($($a),*) => ($($a),*),
+                other => {
+                    return Err(TcError::InternalError(format!(
+                        "type mismatch: expected {}, got {other:?}",
+                        stringify!($p($($a),*))
+                    )))
+                }
+            };
+        }};
+    }
+
+    macro_rules! stack_get {
+        ($idx:expr) => {{
+            let idx = $idx;
+            stack.get(idx).map_err(|_| {
+                TcError::InternalError(format!(
+                    "type stack too short: attempted to access index {idx}, len {}",
+                    stack.len()
+                ))
+            })?
+        }};
+    }
+
+    macro_rules! stack_top_mut {
+        () => {{
+            stack.get_mut(0).map_err(|_| {
+                TcError::InternalError("type stack unexpectedly empty".to_owned())
+            })?
+        }};
     }
 
     // Error handling when stack isn't matched for an instruction. Two forms:
@@ -894,7 +964,7 @@ pub(crate) fn typecheck_instruction<'a>(
         }
         (App(ADD, [], _), [.., T::Nat, T::Int]) => {
             pop!();
-            *stack.get_mut(0)? = T::Int;
+            *stack_top_mut!() = T::Int;
             I::Add(overloads::Add::IntNat)
         }
         (App(ADD, [], _), [.., T::Int, T::Nat]) => {
@@ -926,7 +996,7 @@ pub(crate) fn typecheck_instruction<'a>(
         }
         (App(ADD, [], _), [.., T::Int, T::Timestamp]) => {
             pop!();
-            *stack.get_mut(0)? = T::Timestamp;
+            *stack_top_mut!() = T::Timestamp;
             I::Add(overloads::Add::TimestampInt)
         }
         (App(ADD, [], _), [.., _, _]) => no_overload!(ADD),
@@ -1004,32 +1074,32 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(EDIV, [], _), [.., T::Nat, T::Nat]) => {
             pop!();
-            *stack.get_mut(0)? = T::new_option(T::new_pair(T::Nat, T::Nat));
+            *stack_top_mut!() = T::new_option(T::new_pair(T::Nat, T::Nat));
             I::EDiv(overloads::EDiv::NatNat)
         }
         (App(EDIV, [], _), [.., T::Int, T::Nat]) => {
             pop!();
-            *stack.get_mut(0)? = T::new_option(T::new_pair(T::Int, T::Nat));
+            *stack_top_mut!() = T::new_option(T::new_pair(T::Int, T::Nat));
             I::EDiv(overloads::EDiv::NatInt)
         }
         (App(EDIV, [], _), [.., T::Nat, T::Int]) => {
             pop!();
-            *stack.get_mut(0)? = T::new_option(T::new_pair(T::Int, T::Nat));
+            *stack_top_mut!() = T::new_option(T::new_pair(T::Int, T::Nat));
             I::EDiv(overloads::EDiv::IntNat)
         }
         (App(EDIV, [], _), [.., T::Int, T::Int]) => {
             pop!();
-            *stack.get_mut(0)? = T::new_option(T::new_pair(T::Int, T::Nat));
+            *stack_top_mut!() = T::new_option(T::new_pair(T::Int, T::Nat));
             I::EDiv(overloads::EDiv::IntInt)
         }
         (App(EDIV, [], _), [.., T::Nat, T::Mutez]) => {
             pop!();
-            *stack.get_mut(0)? = T::new_option(T::new_pair(T::Mutez, T::Mutez));
+            *stack_top_mut!() = T::new_option(T::new_pair(T::Mutez, T::Mutez));
             I::EDiv(overloads::EDiv::MutezNat)
         }
         (App(EDIV, [], _), [.., T::Mutez, T::Mutez]) => {
             pop!();
-            *stack.get_mut(0)? = T::new_option(T::new_pair(T::Nat, T::Mutez));
+            *stack_top_mut!() = T::new_option(T::new_pair(T::Nat, T::Mutez));
             I::EDiv(overloads::EDiv::MutezMutez)
         }
         (App(EDIV, [], _), [.., _, _]) => no_overload!(EDIV),
@@ -1037,7 +1107,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(EDIV, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(NEG, [], _), [.., T::Nat]) => {
-            *stack.get_mut(0)? = T::Int;
+            *stack_top_mut!() = T::Int;
             I::Neg(overloads::Neg::Nat)
         }
         // NB: stack type doesn't change in these NEG overloads
@@ -1054,7 +1124,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(SUB, [], _), [.., T::Nat, T::Nat]) => {
             pop!();
-            *stack.get_mut(0)? = T::Int;
+            *stack_top_mut!() = T::Int;
             I::Sub(overloads::Sub::NatNat)
         }
         (App(SUB, [], _), [.., T::Int, T::Nat]) => {
@@ -1063,7 +1133,7 @@ pub(crate) fn typecheck_instruction<'a>(
         }
         (App(SUB, [], _), [.., T::Nat, T::Int]) => {
             pop!();
-            *stack.get_mut(0)? = T::Int;
+            *stack_top_mut!() = T::Int;
             I::Sub(overloads::Sub::IntNat)
         }
         (App(SUB, [], _), [.., T::Int, T::Int]) => {
@@ -1072,12 +1142,12 @@ pub(crate) fn typecheck_instruction<'a>(
         }
         (App(SUB, [], _), [.., T::Int, T::Timestamp]) => {
             pop!();
-            *stack.get_mut(0)? = T::Timestamp;
+            *stack_top_mut!() = T::Timestamp;
             I::Sub(overloads::Sub::TimestampInt)
         }
         (App(SUB, [], _), [.., T::Timestamp, T::Timestamp]) => {
             pop!();
-            *stack.get_mut(0)? = T::Int;
+            *stack_top_mut!() = T::Int;
             I::Sub(overloads::Sub::TimestampTimestamp)
         }
         (App(SUB, [], _), [.., _, _]) => no_overload!(SUB),
@@ -1086,7 +1156,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(SUB_MUTEZ, [], _), [.., T::Mutez, T::Mutez]) => {
             pop!();
-            *stack.get_mut(0)? = Type::new_option(T::Mutez);
+            *stack_top_mut!() = Type::new_option(T::Mutez);
             I::SubMutez
         }
         (App(SUB_MUTEZ, [], _), [.., _, _]) => no_overload!(SUB_MUTEZ),
@@ -1143,7 +1213,7 @@ pub(crate) fn typecheck_instruction<'a>(
         }
         (App(LSL, [], _), [.., T::Nat, T::Bytes]) => {
             pop!();
-            *stack.get_mut(0)? = T::Bytes;
+            *stack_top_mut!() = T::Bytes;
             I::Lsl(overloads::Lsl::Bytes)
         }
         (App(LSL, [], _), [.., _, _]) => no_overload!(LSL),
@@ -1156,7 +1226,7 @@ pub(crate) fn typecheck_instruction<'a>(
         }
         (App(LSR, [], _), [.., T::Nat, T::Bytes]) => {
             pop!();
-            *stack.get_mut(0)? = T::Bytes;
+            *stack_top_mut!() = T::Bytes;
             I::Lsr(overloads::Lsr::Bytes)
         }
         (App(LSR, [], _), [.., _, _]) => no_overload!(LSR),
@@ -1166,7 +1236,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(NOT, [], _), [.., T::Bool]) => I::Not(overloads::Not::Bool),
         (App(NOT, [], _), [.., T::Int]) => I::Not(overloads::Not::Int),
         (App(NOT, [], _), [.., T::Nat]) => {
-            *stack.get_mut(0)? = T::Int;
+            *stack_top_mut!() = T::Int;
             I::Not(overloads::Not::Nat)
         }
         (App(NOT, [], _), [.., T::Bytes]) => I::Not(overloads::Not::Bytes),
@@ -1218,7 +1288,7 @@ pub(crate) fn typecheck_instruction<'a>(
             };
             let dup_height: usize = opt_height.unwrap_or(1) as usize;
             ensure_stack_len(Prim::DUP, stack, dup_height)?;
-            let ty = stack.get(dup_height - 1)?;
+            let ty = stack_get!(dup_height - 1);
             ty.ensure_prop(gas, TypeProperty::Duplicable)?;
             stack.push(ty.clone());
             I::Dup(opt_height)
@@ -1251,7 +1321,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(DUG, expect_args!(1), _), _) => unexpected_micheline!(),
 
         (App(GT, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = T::Bool;
+            *stack_top_mut!() = T::Bool;
             I::Gt
         }
         (App(GT, [], _), [.., t]) => no_overload!(GT, TypesNotEqual(T::Int, (*t).clone())),
@@ -1259,7 +1329,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(GT, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(GE, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = T::Bool;
+            *stack_top_mut!() = T::Bool;
             I::Ge
         }
         (App(GE, [], _), [.., t]) => no_overload!(GE, TypesNotEqual(T::Int, (*t).clone())),
@@ -1267,7 +1337,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(GE, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(EQ, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = T::Bool;
+            *stack_top_mut!() = T::Bool;
             I::Eq
         }
         (App(EQ, [], _), [.., t]) => no_overload!(EQ, TypesNotEqual(T::Int, (*t).clone())),
@@ -1275,7 +1345,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(EQ, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(NEQ, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = T::Bool;
+            *stack_top_mut!() = T::Bool;
             I::Neq
         }
         (App(NEQ, [], _), [.., t]) => no_overload!(NEQ, TypesNotEqual(T::Int, (*t).clone())),
@@ -1283,7 +1353,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(NEQ, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(LE, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = T::Bool;
+            *stack_top_mut!() = T::Bool;
             I::Le
         }
         (App(LE, [], _), [.., t]) => no_overload!(LE, TypesNotEqual(T::Int, (*t).clone())),
@@ -1291,7 +1361,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(LE, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(LT, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = T::Bool;
+            *stack_top_mut!() = T::Bool;
             I::Lt
         }
         (App(LT, [], _), [.., t]) => no_overload!(LT, TypesNotEqual(T::Int, (*t).clone())),
@@ -1394,16 +1464,16 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(IF_LEFT, expect_args!(2 seq), _), _) => unexpected_micheline!(),
 
         (App(INT, [], _), [.., T::Nat]) => {
-            *stack.get_mut(0)? = Type::Int;
+            *stack_top_mut!() = Type::Int;
             I::Int(overloads::Int::Nat)
         }
         #[cfg(feature = "bls")]
         (App(INT, [], _), [.., T::Bls12381Fr]) => {
-            *stack.get_mut(0)? = Type::Int;
+            *stack_top_mut!() = Type::Int;
             I::Int(overloads::Int::Bls12381Fr)
         }
         (App(INT, [], _), [.., T::Bytes]) => {
-            *stack.get_mut(0)? = Type::Int;
+            *stack_top_mut!() = Type::Int;
             I::Int(overloads::Int::Bytes)
         }
         (App(INT, [], _), [.., _]) => no_overload!(INT),
@@ -1411,7 +1481,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(INT, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(NAT, [], _), [.., T::Bytes]) => {
-            *stack.get_mut(0)? = Type::Nat;
+            *stack_top_mut!() = Type::Nat;
             I::Nat
         }
         (App(NAT, [], _), [.., _]) => no_overload!(NAT),
@@ -1419,11 +1489,11 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(NAT, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(BYTES, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = Type::Bytes;
+            *stack_top_mut!() = Type::Bytes;
             I::Bytes(overloads::Bytes::Int)
         }
         (App(BYTES, [], _), [.., T::Nat]) => {
-            *stack.get_mut(0)? = Type::Bytes;
+            *stack_top_mut!() = Type::Bytes;
             I::Bytes(overloads::Bytes::Nat)
         }
         (App(BYTES, [], _), [.., _]) => no_overload!(BYTES),
@@ -1431,7 +1501,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(BYTES, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(ABS, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = Type::Nat;
+            *stack_top_mut!() = Type::Nat;
             I::Abs
         }
         (App(ABS, [], _), [.., t]) => no_overload!(ABS, TypesNotEqual(T::Int, (*t).clone())),
@@ -1439,7 +1509,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(ABS, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(ISNAT, [], _), [.., T::Int]) => {
-            *stack.get_mut(0)? = Type::new_option(Type::Nat);
+            *stack_top_mut!() = Type::new_option(Type::Nat);
             I::IsNat
         }
         (App(ISNAT, [], _), [.., t]) => no_overload!(ISNAT, TypesNotEqual(T::Int, (*t).clone())),
@@ -1652,12 +1722,15 @@ pub(crate) fn typecheck_instruction<'a>(
                 no_overload!(PAIR, len n as usize);
             }
             gas.consume(tc_cost::pair_n(n as usize)?)?;
-            // unwrap is fine, n is non-zero.
             let res = stack
                 .drain_top(n as usize)
                 .rev()
                 .reduce(|acc, e| Type::new_pair(e, acc))
-                .unwrap();
+                .ok_or_else(|| {
+                    TcError::InternalError(format!(
+                        "PAIR {n} unexpectedly produced no elements during typechecking"
+                    ))
+                })?;
             stack.push(res);
             I::PairN(n)
         }
@@ -1726,7 +1799,7 @@ pub(crate) fn typecheck_instruction<'a>(
             })?;
             t.ensure_prop(gas, TypeProperty::Comparable)?;
             pop!();
-            *stack.get_mut(0)? = T::Int;
+            *stack_top_mut!() = T::Int;
             I::Compare
         }
         (App(COMPARE, [], _), [] | [_]) => no_overload!(COMPARE, len 2),
@@ -1769,7 +1842,7 @@ pub(crate) fn typecheck_instruction<'a>(
                 T::Bytes => overloads::Concat::ListOfBytes,
                 _ => no_overload!(CONCAT),
             };
-            *stack.get_mut(0)? = ty.clone(); // cheap clone, `ty` is either `String` or `Bytes`
+            *stack_top_mut!() = ty.clone(); // cheap clone, `ty` is either `String` or `Bytes`
             I::Concat(overload)
         }
         (App(CONCAT, [], _), [.., _]) => no_overload!(CONCAT),
@@ -1848,7 +1921,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(GET, [Micheline::Int(n)], _), [.., _]) => {
             // NB: it's important to NOT pop from the stack here, otherwise
             // no_overload! below won't report the type on the top of the stack.
-            let ty = stack.get_mut(0)?;
+            let ty = stack_top_mut!();
             let n = validate_u10(n)?;
             gas.consume(tc_cost::get_n(n as usize)?)?;
             let res = match get_nth_field_ref(n, ty) {
@@ -1856,7 +1929,8 @@ pub(crate) fn typecheck_instruction<'a>(
                 Err(ty) => no_overload!(GET, NMOR::ExpectedPair(ty)),
             };
             // this is a bit hacky, but borrow rules leave few other options
-            *stack.get_mut(0)? = std::mem::replace(res, T::Unit);
+            let extracted = std::mem::replace(res, T::Unit);
+            *ty = extracted;
             I::GetN(n)
         }
         (App(GET, [Micheline::Int(_)], _), []) => no_overload!(GET, len 1),
@@ -1888,7 +1962,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(UPDATE, [Micheline::Int(n)], _), [.., _, _]) => {
             let n = validate_u10(n)?;
             let new_val = pop!();
-            let old_val = match get_nth_field_ref(n, stack.get_mut(0)?) {
+            let old_val = match get_nth_field_ref(n, stack_top_mut!()) {
                 Ok(res) => res,
                 Err(ty) => {
                     // restores the initial stack
@@ -1922,23 +1996,23 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(GET_AND_UPDATE, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(SIZE, [], _), [.., T::String]) => {
-            *stack.get_mut(0)? = T::Nat;
+            *stack_top_mut!() = T::Nat;
             I::Size(overloads::Size::String)
         }
         (App(SIZE, [], _), [.., T::Bytes]) => {
-            *stack.get_mut(0)? = T::Nat;
+            *stack_top_mut!() = T::Nat;
             I::Size(overloads::Size::Bytes)
         }
         (App(SIZE, [], _), [.., T::List(_)]) => {
-            *stack.get_mut(0)? = T::Nat;
+            *stack_top_mut!() = T::Nat;
             I::Size(overloads::Size::List)
         }
         (App(SIZE, [], _), [.., T::Set(_)]) => {
-            *stack.get_mut(0)? = T::Nat;
+            *stack_top_mut!() = T::Nat;
             I::Size(overloads::Size::Set)
         }
         (App(SIZE, [], _), [.., T::Map(..)]) => {
-            *stack.get_mut(0)? = T::Nat;
+            *stack_top_mut!() = T::Nat;
             I::Size(overloads::Size::Map)
         }
         (App(SIZE, [], _), [.., _]) => no_overload!(SIZE),
@@ -1994,7 +2068,7 @@ pub(crate) fn typecheck_instruction<'a>(
             // constraint is seemingly "pushable", as "pushable" is just
             // "packable" without `contract _`
             ty.ensure_prop(gas, TypeProperty::Pushable)?;
-            *stack.get_mut(0)? = T::new_option(ty.clone());
+            *stack_top_mut!() = T::new_option(ty.clone());
             I::Unpack(ty)
         }
         (App(UNPACK, [_], _), [.., ty]) => {
@@ -2030,7 +2104,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(CHECK_SIGNATURE, [], _), [.., T::Bytes, T::Signature, T::Key]) => {
             stack.drop_top(2);
-            *stack.get_mut(0)? = T::Bool;
+            *stack_top_mut!() = T::Bool;
             I::CheckSignature
         }
         (App(CHECK_SIGNATURE, [], _), [.., _, _, _]) => no_overload!(CHECK_SIGNATURE),
@@ -2039,12 +2113,12 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(SLICE, [], _), [.., T::String, T::Nat, T::Nat]) => {
             stack.drop_top(2);
-            *stack.get_mut(0)? = T::new_option(T::String);
+            *stack_top_mut!() = T::new_option(T::String);
             I::Slice(overloads::Slice::String)
         }
         (App(SLICE, [], _), [.., T::Bytes, T::Nat, T::Nat]) => {
             stack.drop_top(2);
-            *stack.get_mut(0)? = T::new_option(T::Bytes);
+            *stack_top_mut!() = T::new_option(T::Bytes);
             I::Slice(overloads::Slice::Bytes)
         }
         (App(SLICE, [], _), [.., _, _, _]) => no_overload!(SLICE),
@@ -2090,7 +2164,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(EXEC, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(HASH_KEY, [], _), [.., T::Key]) => {
-            *stack.get_mut(0)? = T::KeyHash;
+            *stack_top_mut!() = T::KeyHash;
             I::HashKey
         }
         (App(HASH_KEY, [], _), [.., t]) => {
@@ -2122,7 +2196,7 @@ pub(crate) fn typecheck_instruction<'a>(
 
         (App(TICKET, [], _), [.., T::Nat, _]) => {
             let content_ty = pop!();
-            *stack.get_mut(0)? = T::new_option(T::new_ticket(content_ty.clone()));
+            *stack_top_mut!() = T::new_option(T::new_ticket(content_ty.clone()));
             I::Ticket(content_ty)
         }
         (App(TICKET, [], _), [.., _, _]) => no_overload!(TICKET),
@@ -2144,7 +2218,7 @@ pub(crate) fn typecheck_instruction<'a>(
             if matches!(n.as_ref(), (T::Nat, T::Nat)) =>
         {
             let typ = pop!();
-            *stack.get_mut(0)? = Type::new_option(Type::new_pair(typ.clone(), typ));
+            *stack_top_mut!() = Type::new_option(Type::new_pair(typ.clone(), typ));
             I::SplitTicket
         }
         (App(SPLIT_TICKET, [], _), [.., _, _]) => no_overload!(SPLIT_TICKET),
@@ -2154,11 +2228,21 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(JOIN_TICKETS, [], _), [.., T::Pair(tickets)])
             if matches!(tickets.as_ref(), (Type::Ticket(_), Type::Ticket(_))) =>
         {
-            let lt = irrefutable_match!(&tickets.0; Type::Ticket);
-            let rt = irrefutable_match!(&tickets.1; Type::Ticket);
+            let Type::Ticket(lt) = &tickets.0 else {
+                return Err(TcError::InternalError(format!(
+                    "expected ticket type on the left, got {:?}",
+                    tickets.0
+                )));
+            };
+            let Type::Ticket(rt) = &tickets.1 else {
+                return Err(TcError::InternalError(format!(
+                    "expected ticket type on the right, got {:?}",
+                    tickets.1
+                )));
+            };
 
             ensure_ty_eq(gas, lt, rt)?;
-            *stack.get_mut(0)? = Type::new_option(tickets.0.clone());
+            *stack_top_mut!() = Type::new_option(tickets.0.clone());
             I::JoinTickets
         }
         (App(JOIN_TICKETS, [], _), [.., _]) => no_overload!(JOIN_TICKETS),
@@ -2249,7 +2333,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(NOW, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(IMPLICIT_ACCOUNT, [], _), [.., T::KeyHash]) => {
-            *stack.get_mut(0)? = T::new_contract(T::Unit);
+            *stack_top_mut!() = T::new_contract(T::Unit);
             I::ImplicitAccount
         }
         (App(IMPLICIT_ACCOUNT, [], _), [.., _]) => no_overload!(IMPLICIT_ACCOUNT),
@@ -2257,7 +2341,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(IMPLICIT_ACCOUNT, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(IS_IMPLICIT_ACCOUNT, [], _), [.., T::Address]) => {
-            *stack.get_mut(0)? = T::new_option(T::KeyHash);
+            *stack_top_mut!() = T::new_option(T::KeyHash);
             I::IsImplicitAccount
         }
         (App(IS_IMPLICIT_ACCOUNT, [], _), [.., _]) => no_overload!(IS_IMPLICIT_ACCOUNT),
@@ -2271,7 +2355,7 @@ pub(crate) fn typecheck_instruction<'a>(
         (App(TOTAL_VOTING_POWER, expect_args!(0), _), _) => unexpected_micheline!(),
 
         (App(VOTING_POWER, [], _), [.., T::KeyHash]) => {
-            *stack.get_mut(0)? = T::Nat;
+            *stack_top_mut!() = T::Nat;
             I::VotingPower
         }
         (App(VOTING_POWER, [], _), [.., _]) => no_overload!(VOTING_POWER),
@@ -2324,7 +2408,7 @@ pub(crate) fn typecheck_instruction<'a>(
                 _ => false,
             } =>
         {
-            *stack.get_mut(0)? = T::Bool;
+            *stack_top_mut!() = T::Bool;
             I::PairingCheck
         }
         #[cfg(feature = "bls")]
@@ -2530,7 +2614,11 @@ pub fn typecheck_value<'a>(
             let typed_val = match prim {
                 Prim::Left => crate::ast::Or::Left(typecheck_value(val, ctx, tl)?),
                 Prim::Right => crate::ast::Or::Right(typecheck_value(val, ctx, tr)?),
-                _ => unreachable!(),
+                other => {
+                    return Err(TcError::InternalError(format!(
+                        "unexpected prim in Left/Right typed value: {other:?}"
+                    )))
+                }
             };
             TV::new_or(typed_val)
         }
@@ -2610,7 +2698,14 @@ pub fn typecheck_value<'a>(
             TV::Address(Address::from_bytes(bs).map_err(|e| TcError::ByteReprError(T::Address, e))?)
         }
         (T::Contract(ty), addr) => {
-            let t_addr = irrefutable_match!(typecheck_value(addr, ctx, &T::Address)?; TV::Address);
+            let t_addr = match typecheck_value(addr, ctx, &T::Address)? {
+                TV::Address(addr) => addr,
+                other => {
+                    return Err(TcError::InternalError(format!(
+                        "typecheck_value(Address) returned {other:?}"
+                    )))
+                }
+            };
             typecheck_contract_address(ctx, t_addr, Entrypoint::default(), ty)
                 .map(TypedValue::Contract)?
         }
@@ -2709,10 +2804,24 @@ pub fn typecheck_value<'a>(
             let content_type_bis = parse_ty(ctx.gas(), content_type_bis)?;
             ensure_ty_eq(ctx.gas(), content_type, &content_type_bis)?;
             let ticketer = typecheck_value(ticketer, ctx, &T::Address)?;
-            let ticketer = irrefutable_match!(ticketer; TV::Address);
+            let ticketer = match ticketer {
+                TV::Address(addr) => addr,
+                other => {
+                    return Err(TcError::InternalError(format!(
+                        "typecheck_value(Address) returned {other:?}"
+                    )))
+                }
+            };
             let content = typecheck_value(content, ctx, content_type)?;
             let amount = typecheck_value(amount, ctx, &T::Nat)?;
-            let amount = irrefutable_match!(amount; TV::Nat);
+            let amount = match amount {
+                TV::Nat(amount) => amount,
+                other => {
+                    return Err(TcError::InternalError(format!(
+                        "typecheck_value(Nat) returned {other:?}"
+                    )))
+                }
+            };
             TV::new_ticket(Ticket {
                 ticketer: ticketer.hash,
                 content_type: content_type.as_ref().clone(),
@@ -2731,13 +2840,34 @@ pub fn typecheck_value<'a>(
                 ),
             ) {
                 Ok(TV::Pair(left, right)) => {
-                    let address = irrefutable_match!(TypedValue::unwrap_rc(left); TV::Address);
-                    irrefutable_match!(TypedValue::unwrap_rc(right); TV::Pair, content, amount);
+                    let address = match TypedValue::unwrap_rc(left) {
+                        TV::Address(addr) => addr,
+                        other => {
+                            return Err(TcError::InternalError(format!(
+                                "typecheck_value(Address, ...) returned {other:?}"
+                            )))
+                        }
+                    };
+                    let (content, amount) = match TypedValue::unwrap_rc(right) {
+                        TV::Pair(content, amount) => (content, amount),
+                        other => {
+                            return Err(TcError::InternalError(format!(
+                                "typecheck_value(Address, ...) returned {other:?}"
+                            )))
+                        }
+                    };
                     TV::new_ticket(Ticket {
                         ticketer: address.hash,
                         content_type: content_type.clone(),
                         content: TypedValue::unwrap_rc(content),
-                        amount: irrefutable_match!(TypedValue::unwrap_rc(amount); TV::Nat),
+                        amount: match TypedValue::unwrap_rc(amount) {
+                            TV::Nat(amount) => amount,
+                            other => {
+                                return Err(TcError::InternalError(format!(
+                                    "typecheck_value(Nat) returned {other:?}"
+                                )))
+                            }
+                        },
                     })
                 }
                 _ => return Err(invalid_value_for_type!()),
@@ -6106,7 +6236,7 @@ mod typecheck_tests {
                 gas,
                 &mut tc_stk![Type::Unit, Type::Unit]
             ),
-            Err(TcError::OutOfGas)
+            Err(TcError::OutOfGas(OutOfGas))
         );
     }
 
