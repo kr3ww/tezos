@@ -769,19 +769,29 @@ fn get_originated_contract_entrypoint(
     code: Vec<u8>,
     operation_gas: Option<&mut crate::gas::TezlinkOperationGas>,
 ) -> Option<HashMap<Entrypoint, mir::ast::Type>> {
-    if let Some(gas) = operation_gas {
-        // Meter the upcoming `Micheline::decode_raw` before it allocates
-        // in the parser arena. Without this, an attacker-supplied
-        // contract code of arbitrary size could exhaust kernel
-        // resources during typechecking of an Address parameter.
-        consume_micheline_deserialization_milligas(gas, code.len()).ok()?;
-    }
+    // Fallback counter for the unmetered admin path (`operation_gas =
+    // None`, called from kernel-side query handlers). On-chain paths
+    // pass `Some(op_gas)` so both the decode and the typecheck are
+    // billed against the operation's budget.
+    let mut fallback_gas = Gas::default();
+    let typecheck_gas: &mut Gas = match operation_gas {
+        Some(op_gas) => {
+            // Meter the upcoming `Micheline::decode_raw` before it
+            // allocates in the parser arena. Without this, an
+            // attacker-supplied contract code of arbitrary size could
+            // exhaust kernel resources during typechecking of an
+            // Address parameter.
+            consume_micheline_deserialization_milligas(op_gas, code.len()).ok()?;
+            &mut op_gas.remaining
+        }
+        None => &mut fallback_gas,
+    };
     let parser = Parser::new();
     let micheline = Micheline::decode_raw(&parser.arena, &code).ok()?;
     let typechecked = micheline
         .split_script()
         .ok()?
-        .typecheck_script(&mut Gas::default(), true, false)
+        .typecheck_script(typecheck_gas, true, false)
         .ok()?;
     let entrypoints_annotations = typechecked.annotations;
     // Cast  the entry_points_annotations to the expected type
