@@ -2,12 +2,13 @@
 //
 // SPDX-License-Identifier: MIT
 
-// Gas management for Tezlink operations.
-/// This module defines a structure to manage gas consumption for Tezlink operations.
-/// It provides functionality to initialize gas limits, track current gas usage,
-/// and calculate gas consumed by operations.
-///
-/// Every Gas Related Function or Constant should be defined here.
+//! Gas management for Tezlink operations.
+//!
+//! `TezlinkOperationGas.remaining` and `mir::gas::Gas` share the same
+//! underlying counter (via `Ctx::gas()`). MIR debits it for every
+//! Michelson instruction and typecheck step; the kernel debits it for
+//! every Micheline encode/decode at storage / RPC boundaries via
+//! `consume_micheline_{de,}serialization_milligas` below.
 use mir::ast::Micheline;
 use mir::gas;
 use tezos_crypto_rs::CryptoError;

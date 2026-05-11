@@ -195,6 +195,7 @@ where
 
     let body = request.into_body();
     let input_mich = if body.is_empty() {
+        // Empty body = `unit` view input; no decode runs, no gas charged.
         Micheline::from(())
     } else {
         consume_micheline_deserialization_milligas(tc_ctx.operation_gas, body.len())
