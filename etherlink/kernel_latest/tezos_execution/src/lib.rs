@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: MIT
 
 use crate::gas::{
-    consume_micheline_deserialization_milligas, consume_micheline_serialization_milligas,
+    consume_micheline_deserialization_milligas, encode_micheline_with_gas,
+    encode_with_gas,
 };
 use account_storage::Code;
 use account_storage::Manager;
@@ -379,12 +380,10 @@ where
                     },
                 )?);
                 let dest_contract = contract_from_address(destination_address.hash)?;
-                let value = param.into_micheline_optimized_legacy(&parser.arena);
-                consume_micheline_serialization_milligas(tc_ctx.operation_gas, &value)
-                    .map_err(|_| {
-                        ApplyOperationError::Transfer(TransferError::OutOfGas)
-                    })?;
-                let encoded_value = value.encode();
+                let (value, encoded_value) =
+                    encode_with_gas(param, &parser.arena, tc_ctx.operation_gas).map_err(
+                        |_| ApplyOperationError::Transfer(TransferError::OutOfGas),
+                    )?;
                 let content = TransferContent {
                     amount,
                     destination: dest_contract,
@@ -459,26 +458,19 @@ where
                 address,
             }) => {
                 let amount = Narith(amount.try_into().unwrap_or(BigUint::ZERO));
-                consume_micheline_serialization_milligas(
-                    tc_ctx.operation_gas,
-                    micheline_code,
-                )
-                .map_err(|_| {
-                    ApplyOperationError::Origination(OriginationError::OutOfGas)
-                })?;
-                let storage_micheline = storage
-                    .clone()
-                    .into_micheline_optimized_legacy(&parser.arena);
-                consume_micheline_serialization_milligas(
-                    tc_ctx.operation_gas,
-                    &storage_micheline,
-                )
-                .map_err(|_| {
-                    ApplyOperationError::Origination(OriginationError::OutOfGas)
-                })?;
+                let encoded_code =
+                    encode_micheline_with_gas(micheline_code, tc_ctx.operation_gas)
+                        .map_err(|_| {
+                            ApplyOperationError::Origination(OriginationError::OutOfGas)
+                        })?;
+                let (_, encoded_storage) =
+                    encode_with_gas(storage.clone(), &parser.arena, tc_ctx.operation_gas)
+                        .map_err(|_| {
+                            ApplyOperationError::Origination(OriginationError::OutOfGas)
+                        })?;
                 let script = Script {
-                    code: micheline_code.encode(),
-                    storage: storage_micheline.encode(),
+                    code: encoded_code,
+                    storage: encoded_storage,
                 };
                 if failed.is_some() {
                     InternalOperationSum::Origination(InternalContentWithMetadata {
@@ -538,26 +530,19 @@ where
                         })
                     })
                     .transpose()?;
-                let value_micheline =
-                    value.into_micheline_optimized_legacy(&parser.arena);
-                consume_micheline_serialization_milligas(
-                    tc_ctx.operation_gas,
-                    &value_micheline,
-                )
-                .map_err(|_| ApplyOperationError::OutOfGas)?;
-                let payload = Some(value_micheline.encode().into());
+                let (_, encoded_value) =
+                    encode_with_gas(value, &parser.arena, tc_ctx.operation_gas)
+                        .map_err(|_| ApplyOperationError::OutOfGas)?;
+                let payload = Some(encoded_value.into());
                 let ty_micheline = match arg_ty {
                     mir::ast::Or::Left(typ) => {
                         typ.into_micheline_optimized_legacy(&parser.arena)
                     }
                     mir::ast::Or::Right(mic) => mic,
                 };
-                consume_micheline_serialization_milligas(
-                    tc_ctx.operation_gas,
-                    &ty_micheline,
-                )
-                .map_err(|_| ApplyOperationError::OutOfGas)?;
-                let ty = ty_micheline.encode().into();
+                let ty = encode_micheline_with_gas(&ty_micheline, tc_ctx.operation_gas)
+                    .map_err(|_| ApplyOperationError::OutOfGas)?
+                    .into();
                 let result = if failed.is_some() {
                     ContentResult::Skipped
                 } else {
@@ -1061,10 +1046,8 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
     // Dump big_map allocation, starting with empty big_maps
     mir::ast::big_map::dump_big_map_updates(ctx, &[], &mut big_maps, false)
         .map_err(|err| OriginationError::MirBigMapAllocation(err.to_string()))?;
-    let storage_micheline = storage.into_micheline_optimized_legacy(&parser.arena);
-    consume_micheline_serialization_milligas(ctx.operation_gas, &storage_micheline)
+    let (_, storage) = encode_with_gas(storage, &parser.arena, ctx.operation_gas)
         .map_err(|_| OriginationError::OutOfGas)?;
-    let storage = storage_micheline.encode();
     let lazy_storage_diff = convert_big_map_diff(std::mem::take(&mut ctx.big_map_diff));
     Ok((storage, lazy_storage_diff))
 }
@@ -1298,11 +1281,9 @@ fn execute_smart_contract_originated<'a>(
     )?;
 
     // Encode the new storage
-    let new_storage_micheline =
-        new_storage.into_micheline_optimized_legacy(&parser.arena);
-    consume_micheline_serialization_milligas(ctx.operation_gas(), &new_storage_micheline)
-        .map_err(|_| TransferError::OutOfGas)?;
-    let new_storage = new_storage_micheline.encode();
+    let (_, new_storage) =
+        encode_with_gas(new_storage, &parser.arena, ctx.operation_gas())
+            .map_err(|_| TransferError::OutOfGas)?;
 
     Ok((internal_operations, new_storage))
 }

@@ -9,12 +9,13 @@
 //! Michelson instruction and typecheck step; the kernel debits it for
 //! every Micheline encode/decode at storage / RPC boundaries via
 //! `consume_micheline_{de,}serialization_milligas` below.
-use mir::ast::Micheline;
+use mir::ast::{BinWriter, IntoMicheline, Micheline};
 use mir::gas;
 use tezos_crypto_rs::CryptoError;
 use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::PublicKey;
 use thiserror::Error;
+use typed_arena::Arena;
 
 /// Charge gas for *decoding* `bytes_len` bytes into a Micheline value.
 ///
@@ -42,6 +43,32 @@ pub fn consume_micheline_serialization_milligas(
 ) -> Result<(), gas::OutOfGas> {
     let cost = gas::interpret_cost::micheline_encoding(micheline)?;
     operation_gas.remaining.consume(cost)
+}
+
+/// Materialize `value` as `Micheline`, charge serialization gas, then
+/// encode to bytes. Returns both the `Micheline` (for callers that
+/// reuse it) and its encoded bytes. Bundles the
+/// "into-micheline → charge → encode" idiom into a single call so
+/// callers cannot forget the charge.
+pub fn encode_with_gas<'a, V: IntoMicheline<'a>>(
+    value: V,
+    arena: &'a Arena<Micheline<'a>>,
+    operation_gas: &mut TezlinkOperationGas,
+) -> Result<(Micheline<'a>, Vec<u8>), gas::OutOfGas> {
+    let micheline = value.into_micheline_optimized_legacy(arena);
+    let bytes = encode_micheline_with_gas(&micheline, operation_gas)?;
+    Ok((micheline, bytes))
+}
+
+/// Charge serialization gas for `micheline`, then encode to bytes.
+/// For callers that already hold a `Micheline` (e.g. an `Or` branch
+/// that didn't go through `into_micheline_optimized_legacy`).
+pub fn encode_micheline_with_gas(
+    micheline: &Micheline<'_>,
+    operation_gas: &mut TezlinkOperationGas,
+) -> Result<Vec<u8>, gas::OutOfGas> {
+    consume_micheline_serialization_milligas(operation_gas, micheline)?;
+    Ok(micheline.encode())
 }
 
 /// Tracks gas consumption during the execution of a single manager

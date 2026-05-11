@@ -12,6 +12,7 @@ use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::gas::{
     consume_micheline_deserialization_milligas, consume_micheline_serialization_milligas,
+    encode_with_gas,
 };
 use crate::get_contract_entrypoint;
 use mir::parser::Parser;
@@ -702,12 +703,7 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
             }
             Some(v) => {
                 let arena = Arena::new();
-                let value_micheline = v.into_micheline_optimized_legacy(&arena);
-                consume_micheline_serialization_milligas(
-                    self.operation_gas,
-                    &value_micheline,
-                )?;
-                let encoded = value_micheline.encode();
+                let (_, encoded) = encode_with_gas(v, &arena, self.operation_gas)?;
                 if self.host.store_has(&value_path)?.is_none() {
                     // We should write the key in the list only if it's an add in the big_map not an update
                     BigMapKeys::add_key(self.host, self.context, id, &key_hashed)?;
@@ -737,18 +733,10 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         let id = self.generate_id(temporary)?;
         let key_type_path = key_type_path(self.context, &id)?;
         let value_type_path = value_type_path(self.context, &id)?;
-        let key_type_micheline = key_type.into_micheline_optimized_legacy(&arena);
-        consume_micheline_serialization_milligas(
-            self.operation_gas,
-            &key_type_micheline,
-        )?;
-        let key_type_encoded = key_type_micheline.encode();
-        let value_type_micheline = value_type.into_micheline_optimized_legacy(&arena);
-        consume_micheline_serialization_milligas(
-            self.operation_gas,
-            &value_type_micheline,
-        )?;
-        let value_type_encoded = value_type_micheline.encode();
+        let (_, key_type_encoded) =
+            encode_with_gas(key_type, &arena, self.operation_gas)?;
+        let (_, value_type_encoded) =
+            encode_with_gas(value_type, &arena, self.operation_gas)?;
         self.host
             .store_write_all(&value_type_path, &value_type_encoded)?;
         self.host
