@@ -135,10 +135,15 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
     }
 
     fn lookup_entrypoints(
-        &self,
+        &mut self,
         address: &AddressHash,
     ) -> Option<std::collections::HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
-        get_contract_entrypoint(self.host, self.context, address)
+        get_contract_entrypoint(
+            self.host,
+            self.context,
+            address,
+            Some(self.operation_gas),
+        )
     }
 
     fn big_map_get_type(
@@ -184,7 +189,7 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for Ctx<'_, '_, Host, 
     }
 
     fn lookup_entrypoints(
-        &self,
+        &mut self,
         address: &AddressHash,
     ) -> Option<std::collections::HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
         self.tc_ctx.lookup_entrypoints(address)
@@ -1379,7 +1384,7 @@ pub(crate) mod mock {
         }
 
         fn lookup_entrypoints(
-            &self,
+            &mut self,
             _address: &AddressHash,
         ) -> Option<HashMap<Entrypoint, Type>> {
             None
