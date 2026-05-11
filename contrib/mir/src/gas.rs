@@ -807,6 +807,15 @@ pub mod interpret_cost {
         micheline_encoding_by_size(size)
     }
 
+    /// Bytes-based upper bound for decoding `bytes_len` bytes into a
+    /// Micheline value. Mirrors L1's `cost_DECODING_MICHELINE_bytes`
+    /// = `max(10, 20 * size)`. Use this when only the encoded byte
+    /// length is known and the decoder is about to allocate.
+    pub fn micheline_decoding_bytes(bytes_len: usize) -> Result<u32, OutOfGas> {
+        let cost = (bytes_len as u64).saturating_mul(20).max(10);
+        u32::try_from(cost).map_err(|_| OutOfGas)
+    }
+
     fn micheline_encoding_by_size(size: MichelineSize) -> Result<u32, OutOfGas> {
         (size.nodes_num * 100 + size.zariths * 25 + size.str_byte * 10).as_gas_cost()
     }

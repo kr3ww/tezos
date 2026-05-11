@@ -1907,6 +1907,15 @@ fn interpret_one<'a>(
 
             let storage_ty = view_storage_ty.parse_ty(ctx.gas())?;
 
+            // Meter the upcoming `Micheline::decode_raw` of the target
+            // contract's storage before it allocates in the parser
+            // arena. The storage size is attacker-controllable (set
+            // when the target contract was originated), so without
+            // metering a VIEW call could trigger unbounded parser
+            // allocation for free.
+            ctx.gas().consume(interpret_cost::micheline_decoding_bytes(
+                view_storage.len(),
+            )?)?;
             let storage = Micheline::decode_raw(arena, &view_storage)?
                 .typecheck_value(ctx, &storage_ty.into_micheline_optimized_legacy(arena))?;
 
