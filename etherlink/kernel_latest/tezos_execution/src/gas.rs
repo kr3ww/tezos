@@ -8,11 +8,59 @@
 /// and calculate gas consumed by operations.
 ///
 /// Every Gas Related Function or Constant should be defined here.
+use mir::ast::Micheline;
 use mir::gas;
 use tezos_crypto_rs::CryptoError;
 use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::PublicKey;
 use thiserror::Error;
+
+/// Per-byte cost charged when *decoding* bytes back into a Micheline value.
+///
+/// Mirrors L1 `cost_DECODING_MICHELINE_bytes` and is the linear bound used
+/// by L1 `Script_repr.deserialization_cost_estimated_from_bytes`.
+///
+/// TODO(L2-437): replace with a dedicated `octez-snoop` benchmark.
+pub const DECODE_MICHELINE_PER_BYTE_MILLIGAS: u64 = 20;
+
+/// Floor charged for any Micheline encode/decode, even on a zero-byte
+/// input. Mirrors the `S.max (S.safe_int 10) ...` applied in every
+/// cost function of
+/// `src/proto_alpha/lib_protocol/script_repr_costs_generated.ml`
+/// (`cost_DECODING_MICHELINE`, `cost_DECODING_MICHELINE_bytes`,
+/// `cost_ENCODING_MICHELINE`, `cost_ENCODING_MICHELINE_bytes`).
+pub const MICHELINE_SERDE_MIN_MILLIGAS: u64 = 10;
+
+/// Charge gas for *decoding* `bytes_len` bytes into a Micheline value.
+///
+/// Use this *before* calling `Micheline::decode_raw(...)` so an attacker
+/// cannot allocate the parser arena before being charged.
+///
+/// Counterpart of L1 `Script_repr.deserialization_cost_estimated_from_bytes`.
+pub fn consume_micheline_deserialization_milligas(
+    operation_gas: &mut TezlinkOperationGas,
+    bytes_len: usize,
+) -> Result<(), gas::OutOfGas> {
+    let cost = MICHELINE_SERDE_MIN_MILLIGAS
+        .max(DECODE_MICHELINE_PER_BYTE_MILLIGAS.saturating_mul(bytes_len as u64));
+    operation_gas.cast_and_consume_milligas(cost)
+}
+
+/// Charge gas for *serializing* an in-memory Micheline value, using the
+/// size-based formula (more accurate than the bytes-based estimate).
+///
+/// Reuses [`mir::gas::interpret_cost::micheline_encoding`], which already
+/// implements the same `100 * nodes + 25 * zariths + 10 * str_bytes`
+/// formula as L1 `cost_ENCODING_MICHELINE`.
+///
+/// Counterpart of L1 `Script_repr.micheline_serialization_cost`.
+pub fn consume_micheline_serialization_milligas(
+    operation_gas: &mut TezlinkOperationGas,
+    micheline: &Micheline<'_>,
+) -> Result<(), gas::OutOfGas> {
+    let cost = gas::interpret_cost::micheline_encoding(micheline)?;
+    operation_gas.remaining.consume(cost)
+}
 
 /// Tracks gas consumption during the execution of a single manager
 /// operation, including all its internal sub-operations.
