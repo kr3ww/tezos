@@ -104,7 +104,7 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
     ///
     /// Returns [`None`] if the contract or the view does not exist.
     fn lookup_view_storage_balance(
-        &self,
+        &mut self,
         contract: &ContractKt1Hash,
         name: &str,
         arena: &'a Arena<Micheline<'a>>,
@@ -351,7 +351,7 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
     }
 
     fn lookup_view_storage_balance(
-        &self,
+        &mut self,
         contract: &ContractKt1Hash,
         view_name: &str,
         arena: &'a Arena<Micheline<'a>>,

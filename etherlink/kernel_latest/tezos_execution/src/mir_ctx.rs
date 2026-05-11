@@ -264,7 +264,7 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
     }
 
     fn lookup_view_storage_balance(
-        &self,
+        &mut self,
         contract: &ContractKt1Hash,
         view_name: &str,
         arena: &'a Arena<Micheline<'a>>,
@@ -278,6 +278,15 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
         let serialized_script = account.code(self.tc_ctx.host).ok()?;
         match serialized_script {
             Code::Code(serialized_script) => {
+                // Meter the upcoming `Micheline::decode_raw` before it
+                // allocates in the parser arena. Without this, an
+                // attacker-supplied script of arbitrary size could
+                // exhaust kernel resources during a view RPC call.
+                consume_micheline_deserialization_milligas(
+                    self.tc_ctx.operation_gas,
+                    serialized_script.len(),
+                )
+                .ok()?;
                 let MichelineContractScript {
                     code: _,
                     parameter_ty: _,
@@ -1318,7 +1327,7 @@ pub(crate) mod mock {
         }
 
         fn lookup_view_storage_balance(
-            &self,
+            &mut self,
             _contract: &ContractKt1Hash,
             _name: &str,
             _arena: &'a Arena<Micheline<'a>>,
