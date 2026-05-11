@@ -57,11 +57,21 @@ pub enum LookupViewError {
     /// The contract's balance does not fit in `i64`.
     #[error("contract balance overflows i64")]
     BalanceOverflow,
+    /// Gas exhaustion while metering Micheline serde or other host-side
+    /// work performed by an implementation.
+    #[error("out of gas during view lookup")]
+    OutOfGas,
 }
 
 impl From<tezos_data_encoding::enc::BinError> for LookupViewError {
     fn from(err: tezos_data_encoding::enc::BinError) -> Self {
         LookupViewError::Encode(std::rc::Rc::new(err))
+    }
+}
+
+impl From<crate::gas::OutOfGas> for LookupViewError {
+    fn from(_: crate::gas::OutOfGas) -> Self {
+        LookupViewError::OutOfGas
     }
 }
 
@@ -158,7 +168,7 @@ pub trait CtxTrait<'a>: TypecheckingCtx<'a> {
     /// into [`Ok(None)`], as that would silently impersonate a
     /// missing view.
     fn lookup_view_storage_balance(
-        &self,
+        &mut self,
         contract: &ContractKt1Hash,
         name: &str,
         arena: &'a Arena<Micheline<'a>>,
@@ -408,7 +418,7 @@ impl<'a> CtxTrait<'a> for Ctx<'a> {
     }
 
     fn lookup_view_storage_balance(
-        &self,
+        &mut self,
         contract: &ContractKt1Hash,
         view_name: &str,
         arena: &'a Arena<Micheline<'a>>,
