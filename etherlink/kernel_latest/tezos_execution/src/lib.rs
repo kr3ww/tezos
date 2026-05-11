@@ -162,7 +162,7 @@ pub mod account_storage;
 mod address;
 pub mod context;
 pub mod enshrined_contracts;
-mod gas;
+pub mod gas;
 pub mod mir_ctx;
 mod validate;
 

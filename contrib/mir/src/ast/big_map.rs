@@ -258,6 +258,16 @@ pub enum LazyStorageError {
     /// The requested big_map id was not found in the lazy storage.
     #[error("big map with ID {0} not found in the lazy storage")]
     BigMapNotFound(BigMapId),
+    /// Gas exhaustion while charging Micheline serde or other lazy-storage
+    /// metering on the host side.
+    #[error("Out of gas")]
+    OutOfGas,
+}
+
+impl From<crate::gas::OutOfGas> for LazyStorageError {
+    fn from(_: crate::gas::OutOfGas) -> Self {
+        LazyStorageError::OutOfGas
+    }
 }
 
 impl From<tezos_data_encoding::enc::BinError> for LazyStorageError {
