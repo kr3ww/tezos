@@ -10,6 +10,9 @@ use crate::account_storage::{
 };
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
+use crate::gas::{
+    consume_micheline_deserialization_milligas, consume_micheline_serialization_milligas,
+};
 use crate::get_contract_entrypoint;
 use mir::parser::Parser;
 use mir::typechecker::{MichelineContractScript, MichelineView};
@@ -152,6 +155,10 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
             Err(err) => Err(err),
         }?;
 
+        consume_micheline_deserialization_milligas(
+            self.operation_gas,
+            encoded_key_type.len(),
+        )?;
         let key_type =
             Micheline::decode_raw(&arena, &encoded_key_type)?.parse_ty(self.gas())?;
 
@@ -160,6 +167,10 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
             Err(RuntimeError::PathNotFound) => return Ok(None),
             Err(err) => Err(err),
         }?;
+        consume_micheline_deserialization_milligas(
+            self.operation_gas,
+            encoded_value_type.len(),
+        )?;
         let value_type =
             Micheline::decode_raw(&arena, &encoded_value_type)?.parse_ty(self.gas())?;
 
@@ -625,9 +636,17 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
 
         let value_type_path = value_type_path(self.context, id)?;
         let encoded_value_type = self.host.store_read_all(&value_type_path)?;
+        consume_micheline_deserialization_milligas(
+            self.operation_gas,
+            encoded_value_type.len(),
+        )?;
         let value_type = Micheline::decode_raw(arena, &encoded_value_type)?;
 
         let encoded_value = self.host.store_read_all(&value_path)?;
+        consume_micheline_deserialization_milligas(
+            self.operation_gas,
+            encoded_value.len(),
+        )?;
         let value = Micheline::decode_raw(arena, &encoded_value)?;
         Ok(Some(value.typecheck_value(self, &value_type)?))
     }
@@ -649,6 +668,7 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
     ) -> Result<(), LazyStorageError> {
         let parser = Parser::new();
         let micheline_expr = key.into_micheline_optimized_legacy(&parser.arena);
+        consume_micheline_serialization_milligas(self.operation_gas, &micheline_expr)?;
         // key_encoded: raw Micheline encoding (no 0x05 prefix), used in big_map_diff receipts
         let key_encoded = micheline_expr.encode();
         // key_hashed: hash of packed encoding (with 0x05 prefix), used for storage path
@@ -668,7 +688,12 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
             }
             Some(v) => {
                 let arena = Arena::new();
-                let encoded = v.into_micheline_optimized_legacy(&arena).encode();
+                let value_micheline = v.into_micheline_optimized_legacy(&arena);
+                consume_micheline_serialization_milligas(
+                    self.operation_gas,
+                    &value_micheline,
+                )?;
+                let encoded = value_micheline.encode();
                 if self.host.store_has(&value_path)?.is_none() {
                     // We should write the key in the list only if it's an add in the big_map not an update
                     BigMapKeys::add_key(self.host, self.context, id, &key_hashed)?;
@@ -698,9 +723,18 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         let id = self.generate_id(temporary)?;
         let key_type_path = key_type_path(self.context, &id)?;
         let value_type_path = value_type_path(self.context, &id)?;
-        let key_type_encoded = key_type.into_micheline_optimized_legacy(&arena).encode();
-        let value_type_encoded =
-            value_type.into_micheline_optimized_legacy(&arena).encode();
+        let key_type_micheline = key_type.into_micheline_optimized_legacy(&arena);
+        consume_micheline_serialization_milligas(
+            self.operation_gas,
+            &key_type_micheline,
+        )?;
+        let key_type_encoded = key_type_micheline.encode();
+        let value_type_micheline = value_type.into_micheline_optimized_legacy(&arena);
+        consume_micheline_serialization_milligas(
+            self.operation_gas,
+            &value_type_micheline,
+        )?;
+        let value_type_encoded = value_type_micheline.encode();
         self.host
             .store_write_all(&value_type_path, &value_type_encoded)?;
         self.host
