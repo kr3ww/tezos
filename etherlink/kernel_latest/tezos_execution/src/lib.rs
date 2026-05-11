@@ -6,6 +6,7 @@ use account_storage::Manager;
 use account_storage::TezlinkAccount;
 use enshrined_contracts::get_enshrined_contract_entrypoint;
 use enshrined_contracts::CracError;
+use crate::gas::consume_micheline_deserialization_milligas;
 use mir::ast::BinWriter;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
 use mir::context::TypecheckingCtx;
@@ -811,6 +812,11 @@ where
         operation_ctx.source.contract()
     );
     let entrypoint = &parameters.entrypoint;
+    consume_micheline_deserialization_milligas(
+        tc_ctx.operation_gas,
+        parameters.value.len(),
+    )
+    .map_err(|_| CracError::Operation(TransferError::OutOfGas))?;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value)
         .map_err(|e| CracError::Operation(TransferError::from(e)))?;
 
@@ -892,6 +898,11 @@ where
     Host: StorageV1,
 {
     let entrypoint = &parameters.entrypoint;
+    consume_micheline_deserialization_milligas(
+        tc_ctx.operation_gas,
+        parameters.value.len(),
+    )
+    .map_err(|_| CracTransferError::from(TransferError::OutOfGas))?;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value)
         .map_err(|e| CracTransferError::from(TransferError::from(e)))?;
 
@@ -981,6 +992,8 @@ fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
     parser: &'a Parser<'a>,
     script: &Script,
 ) -> Result<TypedValue<'a>, OriginationError> {
+    consume_micheline_deserialization_milligas(ctx.operation_gas, script.code.len())
+        .map_err(|_| OriginationError::OutOfGas)?;
     let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
     let allow_lazy_storage_in_storage = true;
@@ -991,6 +1004,8 @@ fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
         })?
         .typecheck_script(ctx.gas(), allow_lazy_storage_in_storage, true)
         .map_err(|e| OriginationError::MirTypecheckingError(format!("Script : {e}")))?;
+    consume_micheline_deserialization_milligas(ctx.operation_gas, script.storage.len())
+        .map_err(|_| OriginationError::OutOfGas)?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
     contract_typechecked
@@ -1222,14 +1237,18 @@ fn execute_smart_contract_originated<'a>(
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
-    ctx: &mut impl CtxTrait<'a>,
+    ctx: &mut (impl CtxTrait<'a> + HasOperationGas),
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
+    consume_micheline_deserialization_milligas(ctx.operation_gas(), code.len())
+        .map_err(|_| TransferError::OutOfGas)?;
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
     let contract_typechecked =
         contract_micheline
             .split_script()?
             .typecheck_script(ctx.gas(), true, false)?;
+    consume_micheline_deserialization_milligas(ctx.operation_gas(), storage.len())
+        .map_err(|_| TransferError::OutOfGas)?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
