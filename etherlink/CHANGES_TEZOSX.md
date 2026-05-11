@@ -6,6 +6,13 @@
 
 ### Michelson Runtime
 
+- Charge gas for every Micheline encode/decode crossing a kernel
+  boundary (external decode of operation parameters and contract
+  scripts, internal encode of operation outputs, big_map I/O, view RPC
+  handler). Mirrors L1 `Script_repr.{de,}serialization_cost`. Surfaces
+  as higher `consumed_milligas` on operations touching Michelson serde
+  (closes L2-437).
+
 ### Native atomic composability
 
 ### Internals

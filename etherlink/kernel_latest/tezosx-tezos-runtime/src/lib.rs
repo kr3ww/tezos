@@ -189,10 +189,10 @@ fn build_crac_receipt(
             ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
         };
         // Synthetic, RFC-mandated event payload: a fixed `string` type
-        // primitive and a kernel-controlled CRAC id. Built after the
-        // operation gas has been finalized upstream — this is receipt
-        // assembly, not user-attributable execution, so no Micheline
-        // serde gas is charged here.
+        // primitive and a kernel-controlled CRAC id (`<runtime>-<index>`,
+        // ≤ ~14 bytes — see `CracId::Display`). Built after the operation
+        // gas has been finalized upstream, so no Micheline serde gas is
+        // charged here.
         let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode();
         let payload = Micheline::from(id.to_string()).encode();
         let event_nonce = next_nonce;
@@ -310,10 +310,10 @@ fn build_failed_crac_receipt(
             ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
         };
         // Synthetic, RFC-mandated event payload: a fixed `string` type
-        // primitive and a kernel-controlled CRAC id. Built after the
-        // operation gas has been finalized upstream — this is receipt
-        // assembly, not user-attributable execution, so no Micheline
-        // serde gas is charged here.
+        // primitive and a kernel-controlled CRAC id (`<runtime>-<index>`,
+        // ≤ ~14 bytes — see `CracId::Display`). Built after the operation
+        // gas has been finalized upstream, so no Micheline serde gas is
+        // charged here.
         let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS).encode();
         let payload = Micheline::from(id.to_string()).encode();
         let event_nonce = next_nonce;
