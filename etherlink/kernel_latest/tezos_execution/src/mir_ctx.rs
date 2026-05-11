@@ -560,14 +560,24 @@ fn storage_error_to_lazy(e: tezos_storage::error::Error) -> LazyStorageError {
     ))
 }
 
-/// Computes the hash of a big_map key (TypedValue), used for storage path
+/// Computes the hash of a big_map key (TypedValue), used for storage path.
 /// See [hash_micheline_expr] for details on the hashing format.
+///
+/// Charges Micheline serialization gas mirroring L1
+/// `Script_ir_translator.hash_comparable_data`, which charges
+/// `account_for_future_serialization_cost` for the underlying
+/// `unparse_comparable_data`. The blake2b hashing cost is not charged
+/// here (out of scope for L2-437; covered by MIR's existing
+/// `interpret_cost::map_{get,mem,update}` which charges
+/// `compare_cost(k, k) * log2(map_size+1)` upstream).
 fn hash_key(
     key: TypedValue<'_>,
-) -> Result<ScriptExprHash, tezos_data_encoding::enc::BinError> {
+    operation_gas: &mut crate::gas::TezlinkOperationGas,
+) -> Result<ScriptExprHash, LazyStorageError> {
     let parser = Parser::new();
     let key_micheline = key.into_micheline_optimized_legacy(&parser.arena);
-    hash_micheline_expr(&key_micheline)
+    consume_micheline_serialization_milligas(operation_gas, &key_micheline)?;
+    Ok(hash_micheline_expr(&key_micheline)?)
 }
 
 /// Function to convert a BtreeMap that represent the lazy_storage_diff
@@ -696,7 +706,8 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         id: &BigMapId,
         key: &TypedValue,
     ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
-        let value_path = value_path(self.context, id, &hash_key(key.clone())?)?;
+        let key_hash = hash_key(key.clone(), self.operation_gas)?;
+        let value_path = value_path(self.context, id, &key_hash)?;
         if self.host.store_has(&value_path)?.is_none() {
             return Ok(None);
         }
@@ -723,7 +734,8 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         id: &BigMapId,
         key: &TypedValue,
     ) -> Result<bool, LazyStorageError> {
-        let path = value_path(self.context, id, &hash_key(key.clone())?)?;
+        let key_hash = hash_key(key.clone(), self.operation_gas)?;
+        let path = value_path(self.context, id, &key_hash)?;
         Ok(self.host.store_has(&path)?.is_some())
     }
 
@@ -1116,8 +1128,9 @@ pub mod tests {
         storage.big_map_remove(&map_id).unwrap();
 
         // Ensure that the big_map has been removed
+        let mut gas = crate::gas::TezlinkOperationGas::default();
         let removed_keys = BigMapKeys {
-            keys: vec![hash_key(key).unwrap()],
+            keys: vec![hash_key(key, &mut gas).unwrap()],
         };
         assert_big_map_removed(&storage, &map_id, &removed_keys);
 
