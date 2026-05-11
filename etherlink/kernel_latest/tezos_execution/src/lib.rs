@@ -1,11 +1,15 @@
 // SPDX-FileCopyrightText: 2025-2026 Functori <contact@functori.com>
 // SPDX-License-Identifier: MIT
 
+use crate::gas::{
+    consume_micheline_deserialization_milligas, consume_micheline_serialization_milligas,
+};
 use account_storage::Code;
 use account_storage::Manager;
 use account_storage::TezlinkAccount;
 use enshrined_contracts::get_enshrined_contract_entrypoint;
 use enshrined_contracts::CracError;
+
 use mir::ast::BinWriter;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
 use mir::context::TypecheckingCtx;
@@ -158,7 +162,7 @@ pub mod account_storage;
 mod address;
 pub mod context;
 pub mod enshrined_contracts;
-mod gas;
+pub mod gas;
 pub mod mir_ctx;
 mod validate;
 
@@ -376,6 +380,10 @@ where
                 )?);
                 let dest_contract = contract_from_address(destination_address.hash)?;
                 let value = param.into_micheline_optimized_legacy(&parser.arena);
+                consume_micheline_serialization_milligas(tc_ctx.operation_gas, &value)
+                    .map_err(|_| {
+                        ApplyOperationError::Transfer(TransferError::OutOfGas)
+                    })?;
                 let encoded_value = value.encode();
                 let content = TransferContent {
                     amount,
@@ -451,12 +459,26 @@ where
                 address,
             }) => {
                 let amount = Narith(amount.try_into().unwrap_or(BigUint::ZERO));
+                consume_micheline_serialization_milligas(
+                    tc_ctx.operation_gas,
+                    micheline_code,
+                )
+                .map_err(|_| {
+                    ApplyOperationError::Origination(OriginationError::OutOfGas)
+                })?;
+                let storage_micheline = storage
+                    .clone()
+                    .into_micheline_optimized_legacy(&parser.arena);
+                consume_micheline_serialization_milligas(
+                    tc_ctx.operation_gas,
+                    &storage_micheline,
+                )
+                .map_err(|_| {
+                    ApplyOperationError::Origination(OriginationError::OutOfGas)
+                })?;
                 let script = Script {
                     code: micheline_code.encode(),
-                    storage: storage
-                        .clone()
-                        .into_micheline_optimized_legacy(&parser.arena)
-                        .encode(),
+                    storage: storage_micheline.encode(),
                 };
                 if failed.is_some() {
                     InternalOperationSum::Origination(InternalContentWithMetadata {
@@ -516,19 +538,26 @@ where
                         })
                     })
                     .transpose()?;
-                let payload = Some(
-                    value
-                        .into_micheline_optimized_legacy(&parser.arena)
-                        .encode()
-                        .into(),
-                );
-                let ty = match arg_ty {
+                let value_micheline =
+                    value.into_micheline_optimized_legacy(&parser.arena);
+                consume_micheline_serialization_milligas(
+                    tc_ctx.operation_gas,
+                    &value_micheline,
+                )
+                .map_err(|_| ApplyOperationError::OutOfGas)?;
+                let payload = Some(value_micheline.encode().into());
+                let ty_micheline = match arg_ty {
                     mir::ast::Or::Left(typ) => {
-                        typ.into_micheline_optimized_legacy(&parser.arena).encode()
+                        typ.into_micheline_optimized_legacy(&parser.arena)
                     }
-                    mir::ast::Or::Right(mic) => mic.encode(),
-                }
-                .into();
+                    mir::ast::Or::Right(mic) => mic,
+                };
+                consume_micheline_serialization_milligas(
+                    tc_ctx.operation_gas,
+                    &ty_micheline,
+                )
+                .map_err(|_| ApplyOperationError::OutOfGas)?;
+                let ty = ty_micheline.encode().into();
                 let result = if failed.is_some() {
                     ContentResult::Skipped
                 } else {
@@ -811,6 +840,11 @@ where
         operation_ctx.source.contract()
     );
     let entrypoint = &parameters.entrypoint;
+    consume_micheline_deserialization_milligas(
+        tc_ctx.operation_gas,
+        parameters.value.len(),
+    )
+    .map_err(|_| CracError::Operation(TransferError::OutOfGas))?;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value)
         .map_err(|e| CracError::Operation(TransferError::from(e)))?;
 
@@ -892,6 +926,11 @@ where
     Host: StorageV1,
 {
     let entrypoint = &parameters.entrypoint;
+    consume_micheline_deserialization_milligas(
+        tc_ctx.operation_gas,
+        parameters.value.len(),
+    )
+    .map_err(|_| CracTransferError::from(TransferError::OutOfGas))?;
     let value = Micheline::decode_raw(&parser.arena, &parameters.value)
         .map_err(|e| CracTransferError::from(TransferError::from(e)))?;
 
@@ -981,6 +1020,8 @@ fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
     parser: &'a Parser<'a>,
     script: &Script,
 ) -> Result<TypedValue<'a>, OriginationError> {
+    consume_micheline_deserialization_milligas(ctx.operation_gas, script.code.len())
+        .map_err(|_| OriginationError::OutOfGas)?;
     let contract_micheline = Micheline::decode_raw(&parser.arena, &script.code)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
     let allow_lazy_storage_in_storage = true;
@@ -991,6 +1032,8 @@ fn typecheck_code_and_storage<'a, Host: StorageV1, C: Context>(
         })?
         .typecheck_script(ctx.gas(), allow_lazy_storage_in_storage, true)
         .map_err(|e| OriginationError::MirTypecheckingError(format!("Script : {e}")))?;
+    consume_micheline_deserialization_milligas(ctx.operation_gas, script.storage.len())
+        .map_err(|_| OriginationError::OutOfGas)?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &script.storage)
         .map_err(|e| OriginationError::MichelineDecodeError(e.to_string()))?;
     contract_typechecked
@@ -1010,9 +1053,10 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
     // Dump big_map allocation, starting with empty big_maps
     mir::ast::big_map::dump_big_map_updates(ctx, &[], &mut big_maps, false)
         .map_err(|err| OriginationError::MirBigMapAllocation(err.to_string()))?;
-    let storage = storage
-        .into_micheline_optimized_legacy(&parser.arena)
-        .encode();
+    let storage_micheline = storage.into_micheline_optimized_legacy(&parser.arena);
+    consume_micheline_serialization_milligas(ctx.operation_gas, &storage_micheline)
+        .map_err(|_| OriginationError::OutOfGas)?;
+    let storage = storage_micheline.encode();
     let lazy_storage_diff = convert_big_map_diff(std::mem::take(&mut ctx.big_map_diff));
     Ok((storage, lazy_storage_diff))
 }
@@ -1222,14 +1266,18 @@ fn execute_smart_contract_originated<'a>(
     entrypoint: &Entrypoint,
     value: Micheline<'a>,
     parser: &'a Parser<'a>,
-    ctx: &mut impl CtxTrait<'a>,
+    ctx: &mut (impl CtxTrait<'a> + HasOperationGas),
 ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, Vec<u8>), TransferError> {
     // Parse and typecheck the contract
+    consume_micheline_deserialization_milligas(ctx.operation_gas(), code.len())
+        .map_err(|_| TransferError::OutOfGas)?;
     let contract_micheline = Micheline::decode_raw(&parser.arena, &code)?;
     let contract_typechecked =
         contract_micheline
             .split_script()?
             .typecheck_script(ctx.gas(), true, false)?;
+    consume_micheline_deserialization_milligas(ctx.operation_gas(), storage.len())
+        .map_err(|_| TransferError::OutOfGas)?;
     let storage_micheline = Micheline::decode_raw(&parser.arena, &storage)?;
 
     // Execute the contract
@@ -1242,9 +1290,11 @@ fn execute_smart_contract_originated<'a>(
     )?;
 
     // Encode the new storage
-    let new_storage = new_storage
-        .into_micheline_optimized_legacy(&parser.arena)
-        .encode();
+    let new_storage_micheline =
+        new_storage.into_micheline_optimized_legacy(&parser.arena);
+    consume_micheline_serialization_milligas(ctx.operation_gas(), &new_storage_micheline)
+        .map_err(|_| TransferError::OutOfGas)?;
+    let new_storage = new_storage_micheline.encode();
 
     Ok((internal_operations, new_storage))
 }
@@ -2908,7 +2958,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 2168615_u64.into(),
+                        consumed_milligas: 2168655_u64.into(),
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: false,
@@ -3007,7 +3057,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 2168615_u64.into(),
+                        consumed_milligas: 2168655_u64.into(),
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: false,
@@ -3122,7 +3172,7 @@ mod tests {
                             balance_updates: vec![],
                             ticket_receipt: vec![],
                             originated_contracts: vec![],
-                            consumed_milligas: 176061_u64.into(),
+                            consumed_milligas: 177601_u64.into(),
                             storage_size: 69_u64.into(), // code (67) + unit (2)
                             paid_storage_size_diff: 0_u64.into(), // unit unchanged
                             allocated_destination_contract: false,
@@ -3163,7 +3213,7 @@ mod tests {
                                     ],
                                     ticket_receipt: vec![],
                                     originated_contracts: vec![],
-                                    consumed_milligas: 2_100_000_u64.into(),
+                                    consumed_milligas: 2_100_100_u64.into(),
                                     storage_size: 0_u64.into(),
                                     paid_storage_size_diff: 0_u64.into(),
                                     allocated_destination_contract: false,
@@ -3370,7 +3420,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 171923_u64.into(),
+                        consumed_milligas: 173253_u64.into(),
                         storage_size: 44_u64.into(), // code (33) + "Hello world" (11)
                         paid_storage_size_diff: 4_u64.into(), // "Hello world" (11) − "initial" (7)
                         allocated_destination_contract: false,
@@ -3824,7 +3874,7 @@ mod tests {
                             ],
                             ticket_receipt: vec![],
                             originated_contracts: vec![],
-                            consumed_milligas: 2100000_u64.into(),
+                            consumed_milligas: 2100040_u64.into(),
                             storage_size: 0_u64.into(),
                             paid_storage_size_diff: 0_u64.into(),
                             allocated_destination_contract: false,
@@ -3870,7 +3920,7 @@ mod tests {
                             ],
                             ticket_receipt: vec![],
                             originated_contracts: vec![],
-                            consumed_milligas: 2100000_u64.into(),
+                            consumed_milligas: 2100040_u64.into(),
                             storage_size: 0_u64.into(),
                             paid_storage_size_diff: 0_u64.into(),
                             allocated_destination_contract: false,
@@ -4238,7 +4288,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_kt1.clone(),
                     }],
-                    consumed_milligas: 171777u64.into(),
+                    consumed_milligas: 172687u64.into(),
                     storage_size: 38u64.into(),
                     paid_storage_size_diff: 38u64.into(),
                     lazy_storage_diff: None,
@@ -4877,7 +4927,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address.clone(),
                     }],
-                    consumed_milligas: 100000_u64.into(),
+                    consumed_milligas: 101300_u64.into(),
                     storage_size: 30_u64.into(),
                     paid_storage_size_diff: 30_u64.into(),
                     lazy_storage_diff: None,
@@ -5071,7 +5121,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address_3,
                     },],
-                    consumed_milligas: 100000_u64.into(),
+                    consumed_milligas: 101300_u64.into(),
                     storage_size: 33_u64.into(),
                     paid_storage_size_diff: 33_u64.into(),
                     lazy_storage_diff: None,
@@ -5124,7 +5174,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address_2,
                     }],
-                    consumed_milligas: 100000_u64.into(),
+                    consumed_milligas: 101350_u64.into(),
                     storage_size: 30_u64.into(),
                     paid_storage_size_diff: 30_u64.into(),
                     lazy_storage_diff: None,
@@ -5317,7 +5367,7 @@ mod tests {
                             originated_contracts: vec![Originated {
                                 contract: expected_kt1_1.clone(),
                             }],
-                            consumed_milligas: 102400_u64.into(),
+                            consumed_milligas: 103100_u64.into(),
                             storage_size: 30.into(),
                             paid_storage_size_diff: 30.into(),
                             lazy_storage_diff: None,
@@ -5385,7 +5435,7 @@ mod tests {
                             originated_contracts: vec![Originated {
                                 contract: expected_kt1_2.clone(),
                             }],
-                            consumed_milligas: 102400u64.into(),
+                            consumed_milligas: 103100u64.into(),
                             storage_size: 30.into(),
                             paid_storage_size_diff: 30.into(),
                             lazy_storage_diff: None,

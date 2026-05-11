@@ -31,6 +31,9 @@ use tezos_execution::account_storage::{
     TezlinkAccount, TezlinkOriginatedAccount, TezosOriginatedAccount,
 };
 use tezos_execution::context::Context;
+use tezos_execution::gas::{
+    consume_micheline_deserialization_milligas, consume_micheline_serialization_milligas,
+};
 use tezos_execution::mir_ctx::{Ctx, ExecCtx, OperationCtx, TcCtx};
 use tezos_execution::{OriginationNonce, TezlinkOperationGas};
 use tezos_smart_rollup::types::PublicKeyHash;
@@ -194,6 +197,8 @@ where
     let input_mich = if body.is_empty() {
         Micheline::from(())
     } else {
+        consume_micheline_deserialization_milligas(tc_ctx.operation_gas, body.len())
+            .map_err(|_| TezosXRuntimeError::OutOfGas)?;
         Micheline::decode_raw(&parser.arena, &body).map_err(|e| {
             TezosXRuntimeError::BadRequest(format!(
                 "failed to decode view input as Micheline: {e:?}"
@@ -255,6 +260,11 @@ where
         // Use the module-level `typecheck_value` that takes a `&Type` so
         // that MIR doesn't re-parse `storage_ty` from a Micheline roundtrip
         // on every view call (saves 3 `parse_ty` over the hot path).
+        consume_micheline_deserialization_milligas(
+            mir_ctx.tc_ctx.operation_gas,
+            storage_bytes.len(),
+        )
+        .map_err(|_| TezosXRuntimeError::OutOfGas)?;
         let storage_mich =
             Micheline::decode_raw(&parser.arena, &storage_bytes).map_err(|e| {
                 TezosXRuntimeError::Custom(format!("failed to decode storage: {e:?}"))
@@ -301,9 +311,13 @@ where
         })?;
         let result = Rc::try_unwrap(result_rc).unwrap_or_else(|rc| (*rc).clone());
 
-        Ok(result
-            .into_micheline_optimized_legacy(&parser.arena)
-            .encode())
+        let result_mich = result.into_micheline_optimized_legacy(&parser.arena);
+        consume_micheline_serialization_milligas(
+            mir_ctx.tc_ctx.operation_gas,
+            &result_mich,
+        )
+        .map_err(|_| TezosXRuntimeError::OutOfGas)?;
+        Ok(result_mich.encode())
     })();
 
     // Always report consumed gas, regardless of MIR success/failure:
