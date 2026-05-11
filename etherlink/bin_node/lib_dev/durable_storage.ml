@@ -50,6 +50,43 @@ let subkeys_durable evm_state key =
   let durable = Tezos_scoru_wasm.Durable.of_storage_exn durable in
   Tezos_scoru_wasm.Durable.list durable key
 
+(** Decoded form of the [/evm/world_state/accounts/<addr>/info] record:
+    balance, nonce, and code hash for an EVM account. *)
+module AccountInfo = struct
+  type t = {
+    balance : Ethereum_types.quantity;
+    nonce : Ethereum_types.quantity;
+    code_hash : Ethereum_types.hash;
+  }
+
+  let encode {balance; nonce; code_hash} =
+    let open Rlp in
+    Rlp.encode
+      (List
+         [
+           Value (Ethereum_types.encode_u256_le balance);
+           Value (Ethereum_types.encode_u64_le nonce);
+           Value (Ethereum_types.encode_hash code_hash);
+         ])
+
+  let decode_opt b =
+    match Rlp.decode b with
+    | Ok (List [Value balance; Value nonce; Value code_hash]) ->
+        let balance = Ethereum_types.decode_number_le balance in
+        let nonce = Ethereum_types.decode_number_le nonce in
+        let code_hash = Ethereum_types.decode_hash code_hash in
+        Some {balance; nonce; code_hash}
+    | _ -> None
+
+  let decode_exn b =
+    match decode_opt b with
+    | Some x -> x
+    | None ->
+        Stdlib.failwith
+        @@ Format.asprintf "Invalid account info format: %s"
+        @@ Bytes.to_string b
+end
+
 (* Typed path GADT — see [.mli] for the capability semantics. *)
 
 (** Phantom capability markers for [path]: [rw] is read+write+delete, [ro] is
@@ -101,6 +138,83 @@ type ('a, 'cap) path =
   | Tezosx_tezos_current_block :
       (Ethereum_types.legacy_transaction_object L2_types.block, ro) path
   | Current_receipts : (Transaction_receipt.t, ro) path
+  | Backlog : (int64, ro) path
+  | Minimum_base_fee_per_gas : (Z.t, ro) path
+  | Da_fee_per_byte : (Ethereum_types.quantity, ro) path
+  | Maximum_gas_per_transaction : (Ethereum_types.quantity, ro) path
+  | Michelson_to_evm_gas_multiplier : (int64, ro) path
+  | Sequencer_pool_address : (Ethereum_types.address, ro) path
+  | Block_hash_by_number :
+      _ L2_types.chain_family * Durable_storage_path.Block.number
+      -> (Ethereum_types.block_hash, ro) path
+  | Account_balance :
+      Ethereum_types.address
+      -> (Ethereum_types.quantity, ro) path
+  | Account_nonce : Ethereum_types.address -> (Ethereum_types.quantity, ro) path
+  | Account_code : Ethereum_types.address -> (Ethereum_types.hex, ro) path
+  | Account_code_hash : Ethereum_types.address -> (Ethereum_types.hash, ro) path
+  | Code_by_hash : Ethereum_types.hash -> (Ethereum_types.hex, ro) path
+  | Account_storage :
+      Ethereum_types.address * string
+      -> (Ethereum_types.hex, ro) path
+  | Transaction_receipt_by_hash :
+      Ethereum_types.hash * Ethereum_types.block_hash
+      -> (Transaction_receipt.t, ro) path
+  | Transaction_object_by_hash :
+      Ethereum_types.hash * Ethereum_types.block_hash option
+      -> (Ethereum_types.legacy_transaction_object, ro) path
+  | Current_block_receipts :
+      Ethereum_types.block_hash
+      -> (Transaction_receipt.t list, ro) path
+  | Current_block_transactions_objects :
+      Ethereum_types.block_hash
+      -> (Ethereum_types.legacy_transaction_object list, ro) path
+  | Account_info : Ethereum_types.address -> (AccountInfo.t, ro) path
+  | Tezos_account_info :
+      Tezosx.Tezos_runtime.address
+      -> (Tezosx.Tezos_runtime.account_info, ro) path
+  | Tezlink_block_by_hash :
+      Ethereum_types.block_hash
+      -> (L2_types.Tezos_block.t, ro) path
+  | Tezlink_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
+  | Tezlink_manager : Tezos_types.Contract.t -> (Tezos_types.Manager.t, ro) path
+  | Tezlink_counter : Tezos_types.Contract.t -> (Z.t, ro) path
+  | Tezlink_big_map_value :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      * Tezlink_imports.Imported_protocol.Script_expr_hash.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_big_map_key_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_big_map_value_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Kt1_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
+  | Michelson_contract_storage :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Michelson_contract_code :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_value :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      * Tezlink_imports.Imported_protocol.Script_expr_hash.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_key_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_value_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Blueprint_current_generation : (Ethereum_types.quantity, ro) path
+  | Tezlink_contract_storage :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_contract_code :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Kernel_boot_wasm : (bytes, rw) path
+  | Kernel_verbosity : (string, rw) path
 
 (** Read-capable resolution variants. [Delete_only] is intentionally absent
     here — it lives directly in {!resolved}, so [path_and_decode] can
@@ -147,6 +261,18 @@ let infallible_decode decode bytes = Ok (decode bytes)
 let unit_flag_codec ~path : (unit, rw) read_resolved =
   Read_write {path; decode = (fun _bytes -> Ok ()); encode = (fun () -> "")}
 
+(** Little-endian [int64]-backed kernel-owned scalars stored via
+    [Data_encoding.Little_endian.int64]. Read-only — the EVM node never
+    writes these. *)
+let int64_le_ro_codec ~path : (int64, ro) read_resolved =
+  Read_only
+    {
+      path;
+      decode =
+        infallible_decode
+          Data_encoding.(Binary.of_bytes_exn Little_endian.int64);
+    }
+
 (** Little-endian [Z.t]-backed quantities stored via [Z.{to,of}_bits]. *)
 let qty_le_codec ~path : (Ethereum_types.quantity, rw) read_resolved =
   Read_write
@@ -156,6 +282,17 @@ let qty_le_codec ~path : (Ethereum_types.quantity, rw) read_resolved =
         infallible_decode (fun bytes ->
             Ethereum_types.Qty (Bytes.to_string bytes |> Z.of_bits));
       encode = (fun (Ethereum_types.Qty z) -> Z.to_bits z);
+    }
+
+(** Read-only sibling of {!qty_le_codec} for kernel-owned quantity scalars
+    that the EVM node never writes. *)
+let qty_le_ro_codec ~path : (Ethereum_types.quantity, ro) read_resolved =
+  Read_only
+    {
+      path;
+      decode =
+        infallible_decode (fun bytes ->
+            Ethereum_types.Qty (Bytes.to_string bytes |> Z.of_bits));
     }
 
 (** RLP-encoded values stored as bytes. *)
@@ -369,6 +506,364 @@ let resolve : type a cap. (a, cap) path -> (a, cap) resolution = function
                  (Transaction_receipt.decode_last_from_list
                     Ethereum_types.(Block_hash (Hex (String.make 64 '0'))));
            })
+  | Backlog ->
+      static_read (int64_le_ro_codec ~path:Durable_storage_path.backlog)
+  | Minimum_base_fee_per_gas ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.minimum_base_fee_per_gas;
+             decode = infallible_decode Helpers.decode_z_le;
+           })
+  | Da_fee_per_byte ->
+      static_read (qty_le_ro_codec ~path:Durable_storage_path.da_fee_per_byte)
+  | Maximum_gas_per_transaction ->
+      static_read
+        (qty_le_ro_codec ~path:Durable_storage_path.maximum_gas_per_transaction)
+  | Michelson_to_evm_gas_multiplier ->
+      static_read
+        (int64_le_ro_codec
+           ~path:Durable_storage_path.michelson_to_evm_gas_multiplier)
+  | Sequencer_pool_address ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.sequencer_pool_address;
+             decode = infallible_decode Ethereum_types.decode_address;
+           })
+  | Block_hash_by_number (chain_family, number) ->
+      let root = Durable_storage_path.root_of_chain_family chain_family in
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Indexes.block_by_number ~root number;
+             decode = infallible_decode Ethereum_types.decode_block_hash;
+           })
+  | Account_balance address ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Accounts.balance address;
+             decode = infallible_decode Ethereum_types.decode_number_le;
+           })
+  | Account_nonce address ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Accounts.nonce address;
+             decode = infallible_decode Ethereum_types.decode_number_le;
+           })
+  | Account_code address ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Accounts.code address;
+             decode =
+               infallible_decode (fun bytes ->
+                   Hex.of_bytes bytes |> Hex.show
+                   |> Ethereum_types.hex_of_string);
+           })
+  | Account_code_hash address ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Accounts.code_hash address;
+             decode =
+               infallible_decode (fun bytes ->
+                   Hex.of_bytes bytes |> Hex.show
+                   |> Ethereum_types.hash_of_string);
+           })
+  | Code_by_hash hash ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Code.code hash;
+             decode =
+               infallible_decode (fun bytes ->
+                   Hex.of_bytes bytes |> Hex.show
+                   |> Ethereum_types.hex_of_string);
+           })
+  | Account_storage (address, index) ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Accounts.storage address index;
+             decode =
+               infallible_decode (fun bytes ->
+                   Bytes.to_string bytes |> Hex.of_string |> Hex.show
+                   |> Ethereum_types.hex_of_string);
+           })
+  | Transaction_receipt_by_hash (tx_hash, block_hash) ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Transaction_receipt.receipt tx_hash;
+             decode =
+               infallible_decode (Transaction_receipt.of_rlp_bytes block_hash);
+           })
+  | Transaction_object_by_hash (tx_hash, block_hash) ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Transaction_object.object_ tx_hash;
+             decode =
+               infallible_decode
+                 (Ethereum_types.legacy_transaction_object_from_rlp block_hash);
+           })
+  | Current_block_receipts block_hash ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.Block.current_receipts
+                 ~root:Durable_storage_path.etherlink_root;
+             decode =
+               infallible_decode (fun bytes ->
+                   match Rlp.decode bytes with
+                   | Ok (Rlp.List receipts_rlp) ->
+                       List.map
+                         (fun rlp ->
+                           Transaction_receipt.of_rlp_item block_hash rlp)
+                         receipts_rlp
+                   | _ ->
+                       raise
+                         (Invalid_argument
+                            "Transaction receipts should be a list"));
+           })
+  | Current_block_transactions_objects block_hash ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.Block.current_transactions_objects
+                 ~root:Durable_storage_path.etherlink_root;
+             decode =
+               infallible_decode (fun bytes ->
+                   match Rlp.decode bytes with
+                   | Ok (Rlp.List objects_rlp) ->
+                       List.map
+                         (fun rlp ->
+                           Ethereum_types
+                           .legacy_transaction_object_from_rlp_item
+                             (Some block_hash)
+                             rlp)
+                         objects_rlp
+                   | _ ->
+                       raise
+                         (Invalid_argument
+                            "Transaction objects should be a list"));
+           })
+  | Account_info address ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Accounts.info address;
+             decode = infallible_decode AccountInfo.decode_exn;
+           })
+  | Tezos_account_info pkh ->
+      static_read
+        (Read_only
+           {
+             path = Tezosx.Durable_storage_path.Accounts.Tezos.info pkh;
+             decode = Tezosx.Tezos_runtime.decode_account_info;
+           })
+  | Tezlink_block_by_hash block_hash ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.Block.by_hash
+                 ~root:Durable_storage_path.tezosx_tezos_blocks_root
+                 block_hash;
+             decode = infallible_decode L2_types.Tezos_block.block_from_kernel;
+           })
+  | Tezlink_balance contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.balance contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_exn Tezos_types.Tez.encoding);
+           })
+  | Tezlink_manager contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.manager contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_exn
+                    Tezos_types.Manager.encoding);
+           })
+  | Tezlink_counter contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.counter contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_exn Data_encoding.n);
+           })
+  | Tezlink_big_map_value (id, key_hash) ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.big_map_value id key_hash;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Tezlink_big_map_key_type id ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.big_map_key_type id;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Tezlink_big_map_value_type id ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.big_map_value_type id;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Kt1_balance contract ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.michelson_contracts_index ^ "/"
+               ^ Durable_storage_path.Tezlink.contract_hex contract
+               ^ "balance";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_exn Tezos_types.Tez.encoding);
+           })
+  | Michelson_contract_storage contract ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.michelson_contracts_index ^ "/"
+               ^ Durable_storage_path.Tezlink.contract_hex contract
+               ^ "/data/storage";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Michelson_contract_code contract ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.michelson_contracts_index ^ "/"
+               ^ Durable_storage_path.Tezlink.contract_hex contract
+               ^ "/data/code";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Evm_big_map_value (id, key_hash) ->
+      let raw_hash =
+        Tezlink_imports.Imported_protocol.Script_expr_hash.to_bytes key_hash
+      in
+      let (`Hex key_hex) = Hex.of_bytes raw_hash in
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.evm_big_map_root ^ "/"
+               ^ Z.to_string
+                   (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
+               ^ "/" ^ key_hex;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Evm_big_map_key_type id ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.evm_big_map_root ^ "/"
+               ^ Z.to_string
+                   (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
+               ^ "/key_type";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Evm_big_map_value_type id ->
+      static_read
+        (Read_only
+           {
+             path =
+               Durable_storage_path.evm_big_map_root ^ "/"
+               ^ Z.to_string
+                   (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
+               ^ "/value_type";
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Blueprint_current_generation ->
+      versioned_read (fun ~storage_version ->
+          Read_only
+            {
+              path =
+                Durable_storage_path.Blueprint.current_generation
+                  ~storage_version;
+              decode = infallible_decode Ethereum_types.decode_number_le;
+            })
+  | Tezlink_contract_storage contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.storage contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Tezlink_contract_code contract ->
+      static_read
+        (Read_only
+           {
+             path = Durable_storage_path.Tezlink.code contract;
+             decode =
+               infallible_decode
+                 (Data_encoding.Binary.of_bytes_opt
+                    Tezlink_imports.Imported_context.Script.expr_encoding);
+           })
+  | Kernel_boot_wasm ->
+      static_read
+        (Read_write
+           {
+             path = Durable_storage_path.kernel_boot_wasm;
+             decode = infallible_decode Fun.id;
+             encode = Bytes.to_string;
+           })
+  | Kernel_verbosity ->
+      versioned_read (fun ~storage_version ->
+          Read_write
+            {
+              path = Durable_storage_path.kernel_verbosity ~storage_version;
+              decode = infallible_decode Bytes.to_string;
+              encode = Fun.id;
+            })
 
 let storage_version state =
   let open Lwt_result_syntax in
@@ -432,6 +927,12 @@ let read_opt (type a) (p : (a, [> `Read]) path) (state : Pvm.State.t) :
       let*? v = decode bytes in
       return_some v
   | None -> return_none
+
+let read_or_default (type a) ~(default : a) (p : (a, [> `Read]) path)
+    (state : Pvm.State.t) : a tzresult Lwt.t =
+  let open Lwt_result_syntax in
+  let+ v_opt = read_opt p state in
+  Option.value v_opt ~default
 
 let write : type a.
     (a, [> `Write]) path -> a -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t =

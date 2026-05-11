@@ -25,6 +25,10 @@ val michelson_contracts_index : path
     and cross-runtime alias subtree. *)
 val michelson_ledger_root : path
 
+(** [/evm/world_state/big_map] — root of the Etherlink-side big_map
+    subtree (used by the Tezosx hybrid contracts). *)
+val evm_big_map_root : path
+
 (** Root of the Michelson world-state keyspace ([/tez/world_state]). *)
 val tez_world_state_root : path
 
@@ -35,6 +39,42 @@ val tez_world_state_safe_root : path
 (** TezosX: root for Tezos blocks stored under the Michelson world state
     ([/tez/world_state/tez_blocks]). *)
 val tezosx_tezos_blocks_root : path
+
+(** Per-contract path helpers used by the Tezlink read-side typed
+    constructors. The paths are anchored at [michelson_contracts_index]
+    ([/tez/tez_accounts/contracts/index]) and at
+    [/tez/tez_accounts/big_map] for big_map subtrees. *)
+module Tezlink : sig
+  (** [/tez/tez_accounts/big_map] — root of the Tezlink big_map
+      keyspace. *)
+  val big_map_root : path
+
+  (** Hex-encoded binary form of a contract — the path segment used
+      under [michelson_contracts_index] and (with a quirk) by
+      [Kt1_balance]. *)
+  val contract_hex : Tezos_types.Contract.t -> string
+
+  val balance : Tezos_types.Contract.t -> path
+
+  val manager : Tezos_types.Contract.t -> path
+
+  val counter : Tezos_types.Contract.t -> path
+
+  val storage : Tezos_types.Contract.t -> path
+
+  val code : Tezos_types.Contract.t -> path
+
+  val big_map_id : Tezlink_imports.Imported_context.Big_map.Id.t -> path
+
+  val big_map_value :
+    Tezlink_imports.Imported_context.Big_map.Id.t ->
+    Tezlink_imports.Imported_protocol.Script_expr_hash.t ->
+    path
+
+  val big_map_key_type : Tezlink_imports.Imported_context.Big_map.Id.t -> path
+
+  val big_map_value_type : Tezlink_imports.Imported_context.Big_map.Id.t -> path
+end
 
 val root_of_chain_family : _ L2_types.chain_family -> path
 
@@ -59,6 +99,9 @@ val da_fee_per_byte : path
 val michelson_to_evm_gas_multiplier : path
 
 val kernel_version : storage_version:int -> path
+
+(** [/kernel/boot.wasm] — the kernel binary slot. *)
+val kernel_boot_wasm : path
 
 val kernel_verbosity : storage_version:int -> path
 

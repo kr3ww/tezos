@@ -99,12 +99,52 @@ let michelson_contracts_index = "/tez/tez_accounts/contracts/index"
 
 let michelson_ledger_root = "/tez/tez_accounts/tezosx"
 
+let evm_big_map_root = etherlink_root ^ "/big_map"
+
 let tez_world_state_root = TEZ.World_state.root
 
 let tez_world_state_safe_root = "/tmp" ^ TEZ.World_state.root
 
 (** TezosX: Tezos blocks live in the Michelson world-state keyspace. *)
 let tezosx_tezos_blocks_root = TEZ.World_state.make "/tez_blocks"
+
+module Tezlink = struct
+  let big_map_root = "/tez/tez_accounts/big_map"
+
+  let to_path encoding value =
+    let raw_key = Data_encoding.Binary.to_bytes_exn encoding value in
+    let (`Hex s) = Hex.of_bytes raw_key in
+    s
+
+  let contract_hex contract = to_path Tezos_types.Contract.encoding contract
+
+  let account contract = michelson_contracts_index ^ "/" ^ contract_hex contract
+
+  let balance contract = account contract ^ "/balance"
+
+  let manager contract = account contract ^ "/manager"
+
+  let counter contract = account contract ^ "/counter"
+
+  let storage contract = account contract ^ "/data/storage"
+
+  let code contract = account contract ^ "/data/code"
+
+  let big_map_id id =
+    big_map_root ^ "/"
+    ^ Z.to_string (Tezlink_imports.Imported_context.Big_map.Id.unparse_to_z id)
+
+  let big_map_value id key_hash =
+    let raw_hash =
+      Tezlink_imports.Imported_protocol.Script_expr_hash.to_bytes key_hash
+    in
+    let (`Hex key_hex) = Hex.of_bytes raw_hash in
+    big_map_id id ^ "/" ^ key_hex
+
+  let big_map_key_type id = big_map_id id ^ "/key_type"
+
+  let big_map_value_type id = big_map_id id ^ "/value_type"
+end
 
 let root_of_chain_family (type f) (chain_family : f L2_types.chain_family) =
   match chain_family with
@@ -133,6 +173,8 @@ let kernel_version ~storage_version =
   if Storage_version.governance_config_moved_to_base ~storage_version then
     BASE.make "/kernel_version"
   else EVM.make "/kernel_version"
+
+let kernel_boot_wasm = "/kernel/boot.wasm"
 
 let kernel_verbosity ~storage_version =
   if Storage_version.governance_config_moved_to_base ~storage_version then

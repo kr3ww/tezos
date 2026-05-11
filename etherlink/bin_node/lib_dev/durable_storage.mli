@@ -13,6 +13,22 @@
     modeled in the GADT. New code should add typed constructors
     instead of using [Raw_path]. *)
 
+(** Decoded form of the [/evm/world_state/accounts/<addr>/info] record:
+    balance, nonce, and code hash for an EVM account. *)
+module AccountInfo : sig
+  type t = {
+    balance : Ethereum_types.quantity;
+    nonce : Ethereum_types.quantity;
+    code_hash : Ethereum_types.hash;
+  }
+
+  val encode : t -> bytes
+
+  val decode_opt : bytes -> t option
+
+  val decode_exn : bytes -> t
+end
+
 (** {2 Typed path GADT}
 
     A path carries two phantom parameters: the decoded value type ['a]
@@ -71,6 +87,83 @@ type ('a, 'cap) path =
   | Tezosx_tezos_current_block :
       (Ethereum_types.legacy_transaction_object L2_types.block, ro) path
   | Current_receipts : (Transaction_receipt.t, ro) path
+  | Backlog : (int64, ro) path
+  | Minimum_base_fee_per_gas : (Z.t, ro) path
+  | Da_fee_per_byte : (Ethereum_types.quantity, ro) path
+  | Maximum_gas_per_transaction : (Ethereum_types.quantity, ro) path
+  | Michelson_to_evm_gas_multiplier : (int64, ro) path
+  | Sequencer_pool_address : (Ethereum_types.address, ro) path
+  | Block_hash_by_number :
+      _ L2_types.chain_family * Durable_storage_path.Block.number
+      -> (Ethereum_types.block_hash, ro) path
+  | Account_balance :
+      Ethereum_types.address
+      -> (Ethereum_types.quantity, ro) path
+  | Account_nonce : Ethereum_types.address -> (Ethereum_types.quantity, ro) path
+  | Account_code : Ethereum_types.address -> (Ethereum_types.hex, ro) path
+  | Account_code_hash : Ethereum_types.address -> (Ethereum_types.hash, ro) path
+  | Code_by_hash : Ethereum_types.hash -> (Ethereum_types.hex, ro) path
+  | Account_storage :
+      Ethereum_types.address * string
+      -> (Ethereum_types.hex, ro) path
+  | Transaction_receipt_by_hash :
+      Ethereum_types.hash * Ethereum_types.block_hash
+      -> (Transaction_receipt.t, ro) path
+  | Transaction_object_by_hash :
+      Ethereum_types.hash * Ethereum_types.block_hash option
+      -> (Ethereum_types.legacy_transaction_object, ro) path
+  | Current_block_receipts :
+      Ethereum_types.block_hash
+      -> (Transaction_receipt.t list, ro) path
+  | Current_block_transactions_objects :
+      Ethereum_types.block_hash
+      -> (Ethereum_types.legacy_transaction_object list, ro) path
+  | Account_info : Ethereum_types.address -> (AccountInfo.t, ro) path
+  | Tezos_account_info :
+      Tezosx.Tezos_runtime.address
+      -> (Tezosx.Tezos_runtime.account_info, ro) path
+  | Tezlink_block_by_hash :
+      Ethereum_types.block_hash
+      -> (L2_types.Tezos_block.t, ro) path
+  | Tezlink_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
+  | Tezlink_manager : Tezos_types.Contract.t -> (Tezos_types.Manager.t, ro) path
+  | Tezlink_counter : Tezos_types.Contract.t -> (Z.t, ro) path
+  | Tezlink_big_map_value :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      * Tezlink_imports.Imported_protocol.Script_expr_hash.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_big_map_key_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_big_map_value_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Kt1_balance : Tezos_types.Contract.t -> (Tezos_types.Tez.t, ro) path
+  | Michelson_contract_storage :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Michelson_contract_code :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_value :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      * Tezlink_imports.Imported_protocol.Script_expr_hash.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_key_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Evm_big_map_value_type :
+      Tezlink_imports.Imported_context.Big_map.Id.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Blueprint_current_generation : (Ethereum_types.quantity, ro) path
+  | Tezlink_contract_storage :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Tezlink_contract_code :
+      Tezos_types.Contract.t
+      -> (Tezlink_imports.Imported_context.Script.expr option, ro) path
+  | Kernel_boot_wasm : (bytes, rw) path
+  | Kernel_verbosity : (string, rw) path
 
 (** {2 Typed operations} *)
 
@@ -85,6 +178,12 @@ val read : ('a, [> `Read]) path -> Pvm.State.t -> 'a tzresult Lwt.t
 (** [read_opt p state] is [Some v] when a value is present at [p], and [None]
     otherwise. *)
 val read_opt : ('a, [> `Read]) path -> Pvm.State.t -> 'a option tzresult Lwt.t
+
+(** [read_or_default ~default p state] is the value at [p], or [default] if
+    none is present. Equivalent to [Option.value ~default] composed with
+    [read_opt]. *)
+val read_or_default :
+  default:'a -> ('a, [> `Read]) path -> Pvm.State.t -> 'a tzresult Lwt.t
 
 (** [write p value state] encodes [value] and stores it at [p]. *)
 val write : ('a, rw) path -> 'a -> Pvm.State.t -> Pvm.State.t tzresult Lwt.t
