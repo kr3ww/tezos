@@ -162,7 +162,7 @@ pub mod account_storage;
 mod address;
 pub mod context;
 pub mod enshrined_contracts;
-mod gas;
+pub mod gas;
 pub mod mir_ctx;
 mod validate;
 
@@ -792,10 +792,17 @@ where
 
 fn get_originated_contract_entrypoint(
     code: Vec<u8>,
+    operation_gas: Option<&mut crate::gas::TezlinkOperationGas>,
 ) -> Option<HashMap<Entrypoint, mir::ast::Type>> {
+    if let Some(gas) = operation_gas {
+        // Meter the upcoming `Micheline::decode_raw` before it allocates
+        // in the parser arena. Without this, an attacker-supplied
+        // contract code of arbitrary size could exhaust kernel
+        // resources during typechecking of an Address parameter.
+        consume_micheline_deserialization_milligas(gas, code.len()).ok()?;
+    }
     let parser = Parser::new();
     let micheline = Micheline::decode_raw(&parser.arena, &code).ok()?;
-    // TODO (Linear issue L2-383): handle gas consumption here.
     let typechecked = micheline
         .split_script()
         .ok()?
@@ -818,12 +825,13 @@ pub fn get_contract_entrypoint<C: Context>(
     host: &impl StorageV1,
     context: &C,
     address: &AddressHash,
+    operation_gas: Option<&mut crate::gas::TezlinkOperationGas>,
 ) -> Option<HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
     let contract = contract_from_address(address.clone()).ok()?;
     let contract_account = context.originated_from_contract(&contract).ok()?;
     let code = contract_account.code(host).ok()?;
     match code {
-        Code::Code(code) => get_originated_contract_entrypoint(code),
+        Code::Code(code) => get_originated_contract_entrypoint(code, operation_gas),
         Code::Enshrined(contract) => get_enshrined_contract_entrypoint(contract),
     }
 }

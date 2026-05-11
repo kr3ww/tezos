@@ -10,6 +10,9 @@ use crate::account_storage::{
 };
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
+use crate::gas::{
+    consume_micheline_deserialization_milligas, consume_micheline_serialization_milligas,
+};
 use crate::get_contract_entrypoint;
 use mir::parser::Parser;
 use mir::typechecker::{MichelineContractScript, MichelineView};
@@ -132,10 +135,15 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
     }
 
     fn lookup_entrypoints(
-        &self,
+        &mut self,
         address: &AddressHash,
     ) -> Option<std::collections::HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
-        get_contract_entrypoint(self.host, self.context, address)
+        get_contract_entrypoint(
+            self.host,
+            self.context,
+            address,
+            Some(self.operation_gas),
+        )
     }
 
     fn big_map_get_type(
@@ -152,6 +160,10 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
             Err(err) => Err(err),
         }?;
 
+        consume_micheline_deserialization_milligas(
+            self.operation_gas,
+            encoded_key_type.len(),
+        )?;
         let key_type =
             Micheline::decode_raw(&arena, &encoded_key_type)?.parse_ty(self.gas())?;
 
@@ -160,6 +172,10 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
             Err(RuntimeError::PathNotFound) => return Ok(None),
             Err(err) => Err(err),
         }?;
+        consume_micheline_deserialization_milligas(
+            self.operation_gas,
+            encoded_value_type.len(),
+        )?;
         let value_type =
             Micheline::decode_raw(&arena, &encoded_value_type)?.parse_ty(self.gas())?;
 
@@ -173,7 +189,7 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for Ctx<'_, '_, Host, 
     }
 
     fn lookup_entrypoints(
-        &self,
+        &mut self,
         address: &AddressHash,
     ) -> Option<std::collections::HashMap<mir::ast::Entrypoint, mir::ast::Type>> {
         self.tc_ctx.lookup_entrypoints(address)
@@ -253,7 +269,7 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
     }
 
     fn lookup_view_storage_balance(
-        &self,
+        &mut self,
         contract: &ContractKt1Hash,
         view_name: &str,
         arena: &'a Arena<Micheline<'a>>,
@@ -300,6 +316,14 @@ impl<'a, Host: StorageV1, C: Context> CtxTrait<'a> for Ctx<'_, 'a, Host, C> {
             .map_err(|e| LookupViewError::HostError(e.to_string()))?;
         match serialized_script {
             Code::Code(serialized_script) => {
+                // Meter the upcoming `Micheline::decode_raw` before it
+                // allocates in the parser arena. Without this, an
+                // attacker-supplied script of arbitrary size could
+                // exhaust kernel resources during a view RPC call.
+                consume_micheline_deserialization_milligas(
+                    self.tc_ctx.operation_gas,
+                    serialized_script.len(),
+                )?;
                 let decoded = Micheline::decode_raw(arena, &serialized_script)?;
                 let MichelineContractScript {
                     code: _,
@@ -536,14 +560,24 @@ fn storage_error_to_lazy(e: tezos_storage::error::Error) -> LazyStorageError {
     ))
 }
 
-/// Computes the hash of a big_map key (TypedValue), used for storage path
+/// Computes the hash of a big_map key (TypedValue), used for storage path.
 /// See [hash_micheline_expr] for details on the hashing format.
+///
+/// Charges Micheline serialization gas mirroring L1
+/// `Script_ir_translator.hash_comparable_data`, which charges
+/// `account_for_future_serialization_cost` for the underlying
+/// `unparse_comparable_data`. The blake2b hashing cost is not charged
+/// here (out of scope for L2-437; covered by MIR's existing
+/// `interpret_cost::map_{get,mem,update}` which charges
+/// `compare_cost(k, k) * log2(map_size+1)` upstream).
 fn hash_key(
     key: TypedValue<'_>,
-) -> Result<ScriptExprHash, tezos_data_encoding::enc::BinError> {
+    operation_gas: &mut crate::gas::TezlinkOperationGas,
+) -> Result<ScriptExprHash, LazyStorageError> {
     let parser = Parser::new();
     let key_micheline = key.into_micheline_optimized_legacy(&parser.arena);
-    hash_micheline_expr(&key_micheline)
+    consume_micheline_serialization_milligas(operation_gas, &key_micheline)?;
+    Ok(hash_micheline_expr(&key_micheline)?)
 }
 
 /// Function to convert a BtreeMap that represent the lazy_storage_diff
@@ -672,16 +706,25 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         id: &BigMapId,
         key: &TypedValue,
     ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
-        let value_path = value_path(self.context, id, &hash_key(key.clone())?)?;
+        let key_hash = hash_key(key.clone(), self.operation_gas)?;
+        let value_path = value_path(self.context, id, &key_hash)?;
         if self.host.store_has(&value_path)?.is_none() {
             return Ok(None);
         }
 
         let value_type_path = value_type_path(self.context, id)?;
         let encoded_value_type = self.host.store_read_all(&value_type_path)?;
+        consume_micheline_deserialization_milligas(
+            self.operation_gas,
+            encoded_value_type.len(),
+        )?;
         let value_type = Micheline::decode_raw(arena, &encoded_value_type)?;
 
         let encoded_value = self.host.store_read_all(&value_path)?;
+        consume_micheline_deserialization_milligas(
+            self.operation_gas,
+            encoded_value.len(),
+        )?;
         let value = Micheline::decode_raw(arena, &encoded_value)?;
         Ok(Some(value.typecheck_value(self, &value_type)?))
     }
@@ -691,7 +734,8 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         id: &BigMapId,
         key: &TypedValue,
     ) -> Result<bool, LazyStorageError> {
-        let path = value_path(self.context, id, &hash_key(key.clone())?)?;
+        let key_hash = hash_key(key.clone(), self.operation_gas)?;
+        let path = value_path(self.context, id, &key_hash)?;
         Ok(self.host.store_has(&path)?.is_some())
     }
 
@@ -703,6 +747,7 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
     ) -> Result<(), LazyStorageError> {
         let parser = Parser::new();
         let micheline_expr = key.into_micheline_optimized_legacy(&parser.arena);
+        consume_micheline_serialization_milligas(self.operation_gas, &micheline_expr)?;
         // key_encoded: raw Micheline encoding (no 0x05 prefix), used in big_map_diff receipts
         let key_encoded = micheline_expr.encode()?;
         // key_hashed: hash of packed encoding (with 0x05 prefix), used for storage path
@@ -722,7 +767,12 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
             }
             Some(v) => {
                 let arena = Arena::new();
-                let encoded = v.into_micheline_optimized_legacy(&arena).encode()?;
+                let value_micheline = v.into_micheline_optimized_legacy(&arena);
+                consume_micheline_serialization_milligas(
+                    self.operation_gas,
+                    &value_micheline,
+                )?;
+                let encoded = value_micheline.encode()?;
                 if self.host.store_has(&value_path)?.is_none() {
                     // We should write the key in the list only if it's an add in the big_map not an update
                     BigMapKeys::add_key(self.host, self.context, id, &key_hashed)?;
@@ -752,11 +802,18 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         let id = self.generate_id(temporary)?;
         let key_type_path = key_type_path(self.context, &id)?;
         let value_type_path = value_type_path(self.context, &id)?;
-        let key_type_encoded =
-            key_type.into_micheline_optimized_legacy(&arena).encode()?;
-        let value_type_encoded = value_type
-            .into_micheline_optimized_legacy(&arena)
-            .encode()?;
+        let key_type_micheline = key_type.into_micheline_optimized_legacy(&arena);
+        consume_micheline_serialization_milligas(
+            self.operation_gas,
+            &key_type_micheline,
+        )?;
+        let key_type_encoded = key_type_micheline.encode()?;
+        let value_type_micheline = value_type.into_micheline_optimized_legacy(&arena);
+        consume_micheline_serialization_milligas(
+            self.operation_gas,
+            &value_type_micheline,
+        )?;
+        let value_type_encoded = value_type_micheline.encode()?;
         self.host
             .store_write_all(&value_type_path, &value_type_encoded)?;
         self.host
@@ -1071,8 +1128,9 @@ pub mod tests {
         storage.big_map_remove(&map_id).unwrap();
 
         // Ensure that the big_map has been removed
+        let mut gas = crate::gas::TezlinkOperationGas::default();
         let removed_keys = BigMapKeys {
-            keys: vec![hash_key(key).unwrap()],
+            keys: vec![hash_key(key, &mut gas).unwrap()],
         };
         assert_big_map_removed(&storage, &map_id, &removed_keys);
 
@@ -1234,7 +1292,7 @@ pub mod tests {
             },
         };
 
-        let ctx = Ctx {
+        let mut ctx = Ctx {
             tc_ctx: &mut tc_ctx,
             exec_ctx,
             operation_ctx: &mut operation_ctx,
@@ -1339,7 +1397,7 @@ pub(crate) mod mock {
         }
 
         fn lookup_entrypoints(
-            &self,
+            &mut self,
             _address: &AddressHash,
         ) -> Option<HashMap<Entrypoint, Type>> {
             None
@@ -1421,7 +1479,7 @@ pub(crate) mod mock {
         }
 
         fn lookup_view_storage_balance(
-            &self,
+            &mut self,
             _contract: &ContractKt1Hash,
             _name: &str,
             _arena: &'a Arena<Micheline<'a>>,

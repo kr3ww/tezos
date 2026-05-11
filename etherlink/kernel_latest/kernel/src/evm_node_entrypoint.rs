@@ -457,7 +457,7 @@ fn handle_query_entrypoints_to<Host, R>(
             }
         };
     let entrypoints =
-        tezos_execution::get_contract_entrypoint(&*host, &context, &address);
+        tezos_execution::get_contract_entrypoint(&*host, &context, &address, None);
     let result = match encode_entrypoints_result(entrypoints) {
         Ok(bytes) => bytes,
         Err(err) => {

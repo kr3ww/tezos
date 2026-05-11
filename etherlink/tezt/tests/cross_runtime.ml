@@ -10011,7 +10011,11 @@ let test_crac_collect_result_size_sweep_matches_model =
         return (n, e))
       sizes
   in
-  let expected_mgas n = 100_000 + 100 + 460 + (3 * n / 2) in
+  (* L2-437: the result encoding also pays for the Micheline serde of
+     the bytes leaf — [interpret_cost::micheline_encoding] charges 100
+     mgas per node (the single bytes leaf) plus 10 mgas per payload
+     byte. *)
+  let expected_mgas n = 100_000 + 100 + 460 + (3 * n / 2) + 100 + (10 * n) in
   Log.debug ~prefix "Warmup each reader (alias + storage)" ;
   let* () =
     Lwt_list.iter_s
