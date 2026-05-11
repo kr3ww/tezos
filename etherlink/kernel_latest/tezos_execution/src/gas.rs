@@ -47,9 +47,14 @@ pub fn consume_micheline_serialization_milligas(
 
 /// Materialize `value` as `Micheline`, charge serialization gas, then
 /// encode to bytes. Returns both the `Micheline` (for callers that
-/// reuse it) and its encoded bytes. Bundles the
-/// "into-micheline → charge → encode" idiom into a single call so
-/// callers cannot forget the charge.
+/// reuse it) and its encoded bytes.
+///
+/// **Precondition**: `value`'s in-memory footprint must already be
+/// bounded by upstream metering. In practice `V` is a `TypedValue`
+/// produced by the interpreter (bounded by MIR gas) or a `Type` that
+/// was typechecked (bounded by typecheck gas). `into_micheline_optimized_legacy`
+/// allocates in the arena *before* the size charge below; this is
+/// safe only because the upstream gas already capped the size.
 pub fn encode_with_gas<'a, V: IntoMicheline<'a>>(
     value: V,
     arena: &'a Arena<Micheline<'a>>,

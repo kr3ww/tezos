@@ -510,6 +510,14 @@ fn hash_micheline_expr(expr: &Micheline<'_>) -> ScriptExprHash {
 
 /// Computes the hash of a big_map key (TypedValue), used for storage path
 /// See [hash_micheline_expr] for details on the hashing format.
+///
+/// L1 (`Script_ir_translator.hash_comparable_data`) charges Micheline
+/// serialization (via `account_for_future_serialization_cost`) and the
+/// blake2b hash explicitly. We don't: callers of `big_map_*` go through
+/// MIR's `interpret_cost::map_{get,mem,update}` which already charges
+/// `compare_cost(k, k) * log2(map_size+1)` upstream, bounding the key
+/// complexity. Not a DoS, but a metering gap vs L1 — to be addressed
+/// upstream in `contrib/mir` when `Lazy_expr` semantics land.
 fn hash_key(key: TypedValue<'_>) -> ScriptExprHash {
     let parser = Parser::new();
     let key_micheline = key.into_micheline_optimized_legacy(&parser.arena);
