@@ -1,12 +1,15 @@
 // SPDX-FileCopyrightText: 2025-2026 Functori <contact@functori.com>
 // SPDX-License-Identifier: MIT
 
+use crate::gas::{
+    consume_micheline_deserialization_milligas, consume_micheline_serialization_milligas,
+};
 use account_storage::Code;
 use account_storage::Manager;
 use account_storage::TezlinkAccount;
 use enshrined_contracts::get_enshrined_contract_entrypoint;
 use enshrined_contracts::CracError;
-use crate::gas::consume_micheline_deserialization_milligas;
+
 use mir::ast::BinWriter;
 use mir::ast::{AddressHash, Entrypoint, OperationInfo, TransferTokens, TypedValue};
 use mir::context::TypecheckingCtx;
@@ -377,6 +380,10 @@ where
                 )?);
                 let dest_contract = contract_from_address(destination_address.hash)?;
                 let value = param.into_micheline_optimized_legacy(&parser.arena);
+                consume_micheline_serialization_milligas(tc_ctx.operation_gas, &value)
+                    .map_err(|_| {
+                        ApplyOperationError::Transfer(TransferError::OutOfGas)
+                    })?;
                 let encoded_value = value.encode().map_err(|e| {
                     TransferError::MichelineSerializationError(e.to_string())
                 })?;
@@ -459,13 +466,26 @@ where
                         OriginationError::MichelineSerializationError(e.to_string()),
                     )
                 };
+                consume_micheline_serialization_milligas(
+                    tc_ctx.operation_gas,
+                    micheline_code,
+                )
+                .map_err(|_| {
+                    ApplyOperationError::Origination(OriginationError::OutOfGas)
+                })?;
+                let storage_micheline = storage
+                    .clone()
+                    .into_micheline_optimized_legacy(&parser.arena);
+                consume_micheline_serialization_milligas(
+                    tc_ctx.operation_gas,
+                    &storage_micheline,
+                )
+                .map_err(|_| {
+                    ApplyOperationError::Origination(OriginationError::OutOfGas)
+                })?;
                 let script = Script {
                     code: micheline_code.encode().map_err(encode_err)?,
-                    storage: storage
-                        .clone()
-                        .into_micheline_optimized_legacy(&parser.arena)
-                        .encode()
-                        .map_err(encode_err)?,
+                    storage: storage_micheline.encode().map_err(encode_err)?,
                 };
                 if failed.is_some() {
                     InternalOperationSum::Origination(InternalContentWithMetadata {
@@ -528,21 +548,26 @@ where
                 let emit_err = |e: tezos_data_encoding::enc::BinError| {
                     ApplyOperationError::EmitMichelineSerializationError(e.to_string())
                 };
-                let payload = Some(
-                    value
-                        .into_micheline_optimized_legacy(&parser.arena)
-                        .encode()
-                        .map_err(emit_err)?
-                        .into(),
-                );
-                let ty = match arg_ty {
-                    mir::ast::Or::Left(typ) => typ
-                        .into_micheline_optimized_legacy(&parser.arena)
-                        .encode()
-                        .map_err(emit_err)?,
-                    mir::ast::Or::Right(mic) => mic.encode().map_err(emit_err)?,
-                }
-                .into();
+                let value_micheline =
+                    value.into_micheline_optimized_legacy(&parser.arena);
+                consume_micheline_serialization_milligas(
+                    tc_ctx.operation_gas,
+                    &value_micheline,
+                )
+                .map_err(|_| ApplyOperationError::OutOfGas)?;
+                let payload = Some(value_micheline.encode().map_err(emit_err)?.into());
+                let ty_micheline = match arg_ty {
+                    mir::ast::Or::Left(typ) => {
+                        typ.into_micheline_optimized_legacy(&parser.arena)
+                    }
+                    mir::ast::Or::Right(mic) => mic,
+                };
+                consume_micheline_serialization_milligas(
+                    tc_ctx.operation_gas,
+                    &ty_micheline,
+                )
+                .map_err(|_| ApplyOperationError::OutOfGas)?;
+                let ty = ty_micheline.encode().map_err(emit_err)?.into();
                 let result = if failed.is_some() {
                     ContentResult::Skipped
                 } else {
@@ -1038,12 +1063,14 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
     // Dump big_map allocation, starting with empty big_maps
     mir::ast::big_map::dump_big_map_updates(ctx, &[], &mut big_maps, false)
         .map_err(|err| OriginationError::MirBigMapAllocation(err.to_string()))?;
+    let storage_micheline = storage.into_micheline_optimized_legacy(&parser.arena);
+    consume_micheline_serialization_milligas(ctx.operation_gas, &storage_micheline)
+        .map_err(|_| OriginationError::OutOfGas)?;
     // Drain the diff before the fallible encode below: otherwise an
     // encode failure leaves `ctx.big_map_diff` half-populated and the
     // next operation in the same batch inherits stale entries.
     let lazy_storage_diff = convert_big_map_diff(std::mem::take(&mut ctx.big_map_diff));
-    let storage = storage
-        .into_micheline_optimized_legacy(&parser.arena)
+    let storage = storage_micheline
         .encode()
         .map_err(|e| OriginationError::MichelineSerializationError(e.to_string()))?;
     Ok((storage, lazy_storage_diff))
@@ -1278,8 +1305,11 @@ fn execute_smart_contract_originated<'a>(
     )?;
 
     // Encode the new storage
-    let new_storage = new_storage
-        .into_micheline_optimized_legacy(&parser.arena)
+    let new_storage_micheline =
+        new_storage.into_micheline_optimized_legacy(&parser.arena);
+    consume_micheline_serialization_milligas(ctx.operation_gas(), &new_storage_micheline)
+        .map_err(|_| TransferError::OutOfGas)?;
+    let new_storage = new_storage_micheline
         .encode()
         .map_err(|e| TransferError::MichelineSerializationError(e.to_string()))?;
 
