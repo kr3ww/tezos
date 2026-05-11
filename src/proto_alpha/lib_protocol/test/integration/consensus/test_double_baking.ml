@@ -643,7 +643,9 @@ let test_forbidden_payload_producer_is_rejected () =
   let* b_with_evidence =
     Block.bake ~policy:(By_account baker2) ~operation:db_evidence b1
   in
-  let* is_forbidden = Context.Delegate.is_forbidden (B b_with_evidence) baker1 in
+  let* is_forbidden =
+    Context.Delegate.is_forbidden (B b_with_evidence) baker1
+  in
   let* () = Assert.equal_bool ~loc:__LOC__ true is_forbidden in
   (* baker1 is forbidden but still has pre-computed baking rights at round 0.
      baker2 attempts to bake a block with payload_round pointing to baker1's
