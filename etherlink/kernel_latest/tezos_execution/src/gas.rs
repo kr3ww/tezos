@@ -2,12 +2,13 @@
 //
 // SPDX-License-Identifier: MIT
 
-// Gas management for Tezlink operations.
-/// This module defines a structure to manage gas consumption for Tezlink operations.
-/// It provides functionality to initialize gas limits, track current gas usage,
-/// and calculate gas consumed by operations.
-///
-/// Every Gas Related Function or Constant should be defined here.
+//! Gas management for Tezlink operations.
+//!
+//! `TezlinkOperationGas.remaining` and `mir::gas::Gas` share the same
+//! underlying counter (via `Ctx::gas()`). MIR debits it for every
+//! Michelson instruction and typecheck step; the kernel debits it for
+//! every Micheline encode/decode at storage / RPC boundaries via
+//! `consume_micheline_{de,}serialization_milligas` below.
 use mir::ast::Micheline;
 use mir::gas;
 use tezos_crypto_rs::CryptoError;
@@ -15,45 +16,26 @@ use tezos_data_encoding::types::Narith;
 use tezos_smart_rollup::types::PublicKey;
 use thiserror::Error;
 
-/// Per-byte cost charged when *decoding* bytes back into a Micheline value.
-///
-/// Mirrors L1 `cost_DECODING_MICHELINE_bytes` and is the linear bound used
-/// by L1 `Script_repr.deserialization_cost_estimated_from_bytes`.
-///
-/// TODO(L2-437): replace with a dedicated `octez-snoop` benchmark.
-pub const DECODE_MICHELINE_PER_BYTE_MILLIGAS: u64 = 20;
-
-/// Floor charged for any Micheline encode/decode, even on a zero-byte
-/// input. Mirrors the `S.max (S.safe_int 10) ...` applied in every
-/// cost function of
-/// `src/proto_alpha/lib_protocol/script_repr_costs_generated.ml`
-/// (`cost_DECODING_MICHELINE`, `cost_DECODING_MICHELINE_bytes`,
-/// `cost_ENCODING_MICHELINE`, `cost_ENCODING_MICHELINE_bytes`).
-pub const MICHELINE_SERDE_MIN_MILLIGAS: u64 = 10;
-
 /// Charge gas for *decoding* `bytes_len` bytes into a Micheline value.
 ///
 /// Use this *before* calling `Micheline::decode_raw(...)` so an attacker
 /// cannot allocate the parser arena before being charged.
 ///
-/// Counterpart of L1 `Script_repr.deserialization_cost_estimated_from_bytes`.
+/// Delegates the formula to [`mir::gas::interpret_cost::micheline_decoding_bytes`],
+/// the canonical L1 mirror of `cost_DECODING_MICHELINE_bytes` = `max(10, 20 * size)`.
 pub fn consume_micheline_deserialization_milligas(
     operation_gas: &mut TezlinkOperationGas,
     bytes_len: usize,
 ) -> Result<(), gas::OutOfGas> {
-    let cost = MICHELINE_SERDE_MIN_MILLIGAS
-        .max(DECODE_MICHELINE_PER_BYTE_MILLIGAS.saturating_mul(bytes_len as u64));
-    operation_gas.cast_and_consume_milligas(cost)
+    let cost = gas::interpret_cost::micheline_decoding_bytes(bytes_len)?;
+    operation_gas.remaining.consume(cost)
 }
 
-/// Charge gas for *serializing* an in-memory Micheline value, using the
-/// size-based formula (more accurate than the bytes-based estimate).
+/// Charge gas for *serializing* an in-memory Micheline value.
 ///
-/// Reuses [`mir::gas::interpret_cost::micheline_encoding`], which already
-/// implements the same `100 * nodes + 25 * zariths + 10 * str_bytes`
-/// formula as L1 `cost_ENCODING_MICHELINE`.
-///
-/// Counterpart of L1 `Script_repr.micheline_serialization_cost`.
+/// Delegates the formula to [`mir::gas::interpret_cost::micheline_encoding`],
+/// the canonical L1 mirror of `cost_ENCODING_MICHELINE` =
+/// `100 * nodes + 25 * zariths + 10 * str_bytes`.
 pub fn consume_micheline_serialization_milligas(
     operation_gas: &mut TezlinkOperationGas,
     micheline: &Micheline<'_>,
@@ -291,26 +273,26 @@ mod tests {
     use super::*;
     use mir::ast::Micheline;
 
-    /// Decoding `n` bytes consumes `max(10, 20 * n)` milligas.
+    /// Decoding `n` bytes consumes the cost computed by MIR's
+    /// `micheline_decoding_bytes` helper (= `max(10, 20 * n)`).
     #[test]
     fn deserialization_milligas_scales_linearly_in_bytes() {
         let mut gas = TezlinkOperationGas::default();
         let before = gas.total_milligas_consumed();
         consume_micheline_deserialization_milligas(&mut gas, 1024).unwrap();
         let consumed = gas.total_milligas_consumed() - before;
-        assert_eq!(consumed, (DECODE_MICHELINE_PER_BYTE_MILLIGAS * 1024) as u32);
+        let expected = mir::gas::interpret_cost::micheline_decoding_bytes(1024).unwrap();
+        assert_eq!(consumed, expected);
     }
 
-    /// The floor of [`MICHELINE_SERDE_MIN_MILLIGAS`] applies even at zero
-    /// bytes, so an empty payload still costs gas.
+    /// The decode floor applies even at zero bytes, so an empty payload
+    /// still costs gas.
     #[test]
     fn deserialization_milligas_has_floor() {
         let mut gas = TezlinkOperationGas::default();
         consume_micheline_deserialization_milligas(&mut gas, 0).unwrap();
-        assert_eq!(
-            gas.total_milligas_consumed(),
-            MICHELINE_SERDE_MIN_MILLIGAS as u32,
-        );
+        let expected = mir::gas::interpret_cost::micheline_decoding_bytes(0).unwrap();
+        assert_eq!(gas.total_milligas_consumed(), expected);
     }
 
     /// Size-based serialization charges per node, with the per-node
