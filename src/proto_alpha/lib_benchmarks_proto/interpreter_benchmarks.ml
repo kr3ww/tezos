@@ -1316,7 +1316,11 @@ module Registration_section = struct
       let workload_to_vector n =
         Sparse_vec.String.of_list [("iterations", float_of_int n)]
 
-      let models = [("interpreter", Interpreter_model.amplification_loop_model)]
+      (* Bound as ["*"] so the workload is picked up by every local model
+         that consumes [amplification_loop_iteration] (currently [interpreter]
+         and [mir_interpreter]). The coefficient is the same per-iteration
+         cost regardless of the consumer. *)
+      let models = [("*", Interpreter_model.amplification_loop_model)]
 
       let benchmark rng_state config () =
         let workload = Random.State.int rng_state config.max_iterations in
