@@ -698,7 +698,7 @@ let benchmark ?(benchmark_type = Time) ?amplification ?intercept ?more_tags
   let () = Registration_helpers.register ~benchmark_type bench in
   let () =
     match benchmark_type with
-    | Time when mir_supported name ->
+    | Time ->
         let mir_bench =
           make_mir_benchmark
             ?amplification
@@ -760,7 +760,7 @@ let benchmark_with_stack_sampler ?(benchmark_type = Time) ?amplification
   let () = Registration_helpers.register ~benchmark_type bench in
   let () =
     match benchmark_type with
-    | Time when mir_supported name ->
+    | Time ->
         let mir_bench =
           make_mir_benchmark
             ?amplification
@@ -896,7 +896,7 @@ let simple_benchmark ?(benchmark_type = Time) ?amplification ?intercept_stack
   let () = Registration_helpers.register ~benchmark_type bench in
   let () =
     match benchmark_type with
-    | Time when mir_supported name ->
+    | Time ->
         let kinstr_and_stack_sampler config rng_state =
           let _, (module Samplers) =
             make_default_samplers config.Default_config.sampler
