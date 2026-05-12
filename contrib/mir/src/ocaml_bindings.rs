@@ -5,21 +5,28 @@
 //! Each Rust type surfaced to OCaml is a `Pointer<_>`-friendly custom block,
 //! in the same style as `src/rust_deps/rust_tezos_context`.
 //!
-//! # Lifetime strategy: leak to `'static`
+//! # Lifetime strategy: leak parsers, refcount arenas
 //!
 //! MIR's `Parser<'a>` is *invariant* in `'a` (it contains `Arena<Micheline<'a>>`,
 //! and `typed_arena::Arena<T>` is invariant in `T`). That invariance rules out
 //! the usual `self_cell` / `ouroboros` patterns, which rely on shrinking a
-//! stored `'static` down to a self-borrow lifetime. Without reworking MIR's
-//! public types, the only workable approach is to leak every parser, source
-//! string, and interpretation arena to `'static`, so every exposed type
-//! carries the single concrete lifetime `'static` and `interpret_one`'s
-//! generic `'a` trivially unifies.
+//! stored `'static` down to a self-borrow lifetime.
 //!
-//! The cost is memory growth proportional to parsed Michelson and stacks
-//! created. Fine for short-lived or test processes; for long-lived OCaml apps
-//! this needs a follow-up (either `unsafe` self-referential storage, or
-//! making MIR's `Parser` covariant).
+//! The interpretation arena attached to a `StackHandle` is the hot allocation
+//! site: every `mir_stack_clone` call would allocate one, and benchmarks clone
+//! the stack on every measurement iteration (millions of times). We therefore
+//! own that arena via `Rc<Arena<Micheline<'static>>>` and share it across
+//! clones: the clone gets its own `IStack` / `TypeStack` (so push/pop don't
+//! alias) while reusing the source's arena. The `'static` lifetime claimed on
+//! arena references is a lie repaired by `unsafe` lifetime extension at each
+//! use site; the `Rc` ensures the arena outlives any reference handed out
+//! during the current OCaml->Rust call (the OCaml GC cannot run during it).
+//!
+//! Parsers are still leaked to `'static` (one per `mir_parser_new`, infrequent
+//! and bounded). Source strings handed to `mir_stack_push_value` and
+//! `mir_parse_instruction` are also still leaked; fixing those would require
+//! storing them in the resulting handles to keep them alive, which is left for
+//! a follow-up.
 
 #![allow(missing_docs)]
 
@@ -55,17 +62,40 @@ ocaml::custom!(CtxHandle);
 pub struct InstructionHandle(Instruction<'static>);
 ocaml::custom!(InstructionHandle);
 
-/// A runtime stack together with the leaked arena the interpreter uses to
-/// allocate new Micheline nodes (e.g. for `DIP`-style continuations).
-/// Also tracks a parallel `TypeStack` so that `mir_parse_instruction` can
-/// resolve overloaded instructions against the current stack types.
+/// A runtime stack together with the arena the interpreter uses to allocate
+/// new Micheline nodes (e.g. for `DIP`-style continuations). Also tracks a
+/// parallel `TypeStack` so that `mir_parse_instruction` can resolve
+/// overloaded instructions against the current stack types.
+///
+/// The arena is heap-owned via `Rc` so that it is freed when no live handle
+/// references it (in particular, when OCaml's GC finalizes the custom block).
+/// `mir_stack_clone` shares the arena with the source rather than allocating
+/// a fresh one, which keeps cloning O(1) and avoids the per-clone leak that
+/// previously OOM-killed benchmark runs.
 #[ocaml::sig]
 pub struct StackHandle {
-    arena: &'static Arena<Micheline<'static>>,
+    arena: Rc<Arena<Micheline<'static>>>,
     stack: IStack<'static>,
     types: TypeStack,
 }
 ocaml::custom!(StackHandle);
+
+impl StackHandle {
+    /// Borrow the arena with a lifetime extended to `'static`. The MIR
+    /// `interpret` / `Micheline::decode_raw` APIs require an `&'a Arena<...>`
+    /// matching the surrounding `'a`, which is fixed at `'static` for every
+    /// type crossing the OCaml boundary.
+    ///
+    /// SAFETY: the returned reference must not be used after `self` is
+    /// dropped. In practice this is upheld because every caller is a single
+    /// `#[ocaml::func]` invocation: the `Pointer<StackHandle>` argument keeps
+    /// `self` alive for the duration of the call (the OCaml GC cannot run
+    /// during it), and the reference is not stored anywhere outliving the
+    /// call.
+    unsafe fn arena_static(&self) -> &'static Arena<Micheline<'static>> {
+        std::mem::transmute::<&Arena<_>, &'static Arena<_>>(&*self.arena)
+    }
+}
 
 // ---------------------------------------------------------------------------
 // Constructors
@@ -87,24 +117,25 @@ pub fn mir_ctx_default() -> Pointer<CtxHandle> {
 #[ocaml::func]
 #[ocaml::sig("unit -> stack_handle")]
 pub fn mir_stack_empty() -> Pointer<StackHandle> {
-    let arena: &'static Arena<Micheline<'static>> = Box::leak(Box::new(Arena::new()));
     Pointer::alloc_custom(StackHandle {
-        arena,
+        arena: Rc::new(Arena::new()),
         stack: Stack::new(),
         types: Stack::new(),
     })
 }
 
-/// Create a deep copy of a stack handle. The clone gets its own arena and
-/// independent copies of all values and types, so mutating one stack does
-/// not affect the other.
+/// Create a clone of a stack handle. The clone gets its own `IStack` and
+/// `TypeStack` (so push/pop on one does not affect the other) but shares the
+/// source's arena via `Rc`. Sharing is safe because `typed_arena::Arena`
+/// allocates through shared references (it uses interior mutability) and
+/// existing references into the arena keep pointing at stable addresses as
+/// new entries are added.
 #[ocaml::func]
 #[ocaml::sig("stack_handle -> stack_handle")]
 pub fn mir_stack_clone(src: Pointer<StackHandle>) -> Pointer<StackHandle> {
     let src = src.as_ref();
-    let arena: &'static Arena<Micheline<'static>> = Box::leak(Box::new(Arena::new()));
     Pointer::alloc_custom(StackHandle {
-        arena,
+        arena: Rc::clone(&src.arena),
         stack: src.stack.clone(),
         types: src.types.clone(),
     })
@@ -151,7 +182,8 @@ pub fn mir_stack_push_value_bin(
     type_bytes: &[u8],
     value_bytes: &[u8],
 ) -> Result<(), String> {
-    let arena: &'static Arena<Micheline<'static>> = stack.as_ref().arena;
+    // SAFETY: see `StackHandle::arena_static`.
+    let arena: &'static Arena<Micheline<'static>> = unsafe { stack.as_ref().arena_static() };
 
     let type_micheline =
         Micheline::decode_raw(arena, type_bytes).map_err(|e| e.to_string())?;
@@ -205,9 +237,11 @@ pub fn mir_interpret_one(
     mut stack: Pointer<StackHandle>,
 ) -> Result<(), String> {
     let stack = stack.as_mut();
+    // SAFETY: see `StackHandle::arena_static`.
+    let arena: &'static Arena<Micheline<'static>> = unsafe { stack.arena_static() };
     instr
         .as_ref()
         .0
-        .interpret(&mut ctx.as_mut().0, stack.arena, &mut stack.stack)
+        .interpret(&mut ctx.as_mut().0, arena, &mut stack.stack)
         .map_err(|e| e.to_string())
 }
