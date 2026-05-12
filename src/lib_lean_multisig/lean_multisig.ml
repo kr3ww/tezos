@@ -72,17 +72,17 @@ let setup_prover () = octez_lean_multisig_setup_prover ()
 
 let setup_verifier () = octez_lean_multisig_setup_verifier ()
 
-let aggregate_opt ~children ~raw ~message ~log_inv_rate =
-  octez_lean_multisig_aggregate_opt children raw message log_inv_rate
+let aggregate_opt ~children ~raw ~log_inv_rate =
+  octez_lean_multisig_aggregate_opt children raw log_inv_rate
 
-let aggregate ~children ~raw ~message ~log_inv_rate =
-  octez_lean_multisig_aggregate children raw message log_inv_rate
+let aggregate ~children ~raw ~log_inv_rate =
+  octez_lean_multisig_aggregate children raw log_inv_rate
 
-let verify_aggregate_b pubkeys ~message aggregated_proof =
-  octez_lean_multisig_verify_aggregate_b pubkeys aggregated_proof message
+let verify_aggregate_b pairs aggregated_proof =
+  octez_lean_multisig_verify_aggregate_b pairs aggregated_proof
 
-let verify_aggregate pubkeys ~message aggregated_proof =
-  octez_lean_multisig_verify_aggregate pubkeys aggregated_proof message
+let verify_aggregate pairs aggregated_proof =
+  octez_lean_multisig_verify_aggregate pairs aggregated_proof
 
 let aggregated_proof_to_bytes agg =
   octez_lean_multisig_aggregated_proof_to_bytes agg
