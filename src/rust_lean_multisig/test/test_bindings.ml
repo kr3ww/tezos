@@ -161,7 +161,9 @@ let test_verify () =
         "verify_b"
         true
         (Bindings.octez_lean_multisig_verify_b public_key message signature) ;
-      match Bindings.octez_lean_multisig_verify public_key message signature with
+      match
+        Bindings.octez_lean_multisig_verify public_key message signature
+      with
       | Ok () -> Lwt.return_unit
       | Error err -> Alcotest.failf "Verification failed: %s" err)
 
@@ -415,56 +417,51 @@ let sign_msg ~slot sk message =
   | Ok sg -> sg
   | Error err -> Alcotest.failf "Signing failed: %s" err
 
-(* Build a fresh (pk, sig) pair signing `message` at `slot`, suitable for
-   feeding into the aggregator as a `raw` entry. *)
+(* Build a fresh (pk, msg, sig) triple signing `message` at `slot`,
+   suitable for feeding into the aggregator as a `raw` entry. The
+   message rides with each entry now that the aggregator supports
+   per-signer messages. *)
 let make_raw_xmss ~slot ~message =
   let sk, pk = make_signer ~slot in
-  (pk, sign_msg ~slot sk message)
+  (pk, message, sign_msg ~slot sk message)
 
-(* Aggregate `raw` (with no children) on `message`, returning the
-   combined-keys list (sorted, deduplicated by upstream) and the
-   aggregated proof. Each signature in `raw` carries its own slot, so
-   signers may be at different slots. The list shape is what the FFI
-   expects when re-feeding this result as a child of another aggregation. *)
-let aggregate_batch ~message ~log_inv_rate raw =
-  match Bindings.octez_lean_multisig_aggregate [] raw message log_inv_rate with
-  | Ok (pks, agg) -> (Array.to_list pks, agg)
+(* Aggregate `raw` (with no children), returning the combined
+   (pubkey, message) pairs list (sorted, deduplicated by upstream) and
+   the aggregated proof. The pair list shape is what the FFI expects
+   when re-feeding this result as a child of another aggregation. *)
+let aggregate_batch ~log_inv_rate raw =
+  match Bindings.octez_lean_multisig_aggregate [] raw log_inv_rate with
+  | Ok (pairs, agg) -> (Array.to_list pairs, agg)
   | Error err -> Alcotest.failf "aggregate failed: %s" err
 
 (* Round-trip: setup the prover, aggregate three fresh signatures (each
-   at its own slot) on the same message with no children, verify the
-   aggregate, round-trip through bytes, and verify again. The signers
-   span three different slots to exercise the per-signature-slot path. *)
+   at its own slot, each signing a distinct message) with no children,
+   verify the aggregate, round-trip through bytes, and verify again. *)
 let test_aggregate_round_trip () =
   Bindings.octez_lean_multisig_setup_prover () ;
   let log_inv_rate = 2 in
-  let message = generate_random_bytes message_size in
   let raw =
     [
-      make_raw_xmss ~slot:3l ~message;
-      make_raw_xmss ~slot:5l ~message;
-      make_raw_xmss ~slot:7l ~message;
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:5l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:7l ~message:(generate_random_bytes message_size);
     ]
   in
-  let pks, agg =
-    match
-      Bindings.octez_lean_multisig_aggregate [] raw message log_inv_rate
-    with
+  let pairs, agg =
+    match Bindings.octez_lean_multisig_aggregate [] raw log_inv_rate with
     | Ok r -> r
     | Error err -> Alcotest.failf "aggregate failed: %s" err
   in
   Alcotest.(check int)
-    "aggregate returns three combined pks"
+    "aggregate returns three combined pairs"
     3
-    (Array.length pks) ;
-  let pks_list = Array.to_list pks in
+    (Array.length pairs) ;
+  let pairs_list = Array.to_list pairs in
   Alcotest.(check bool)
     "verify_aggregate_b accepts valid aggregate"
     true
-    (Bindings.octez_lean_multisig_verify_aggregate_b pks_list agg message) ;
-  (match
-     Bindings.octez_lean_multisig_verify_aggregate pks_list agg message
-   with
+    (Bindings.octez_lean_multisig_verify_aggregate_b pairs_list agg) ;
+  (match Bindings.octez_lean_multisig_verify_aggregate pairs_list agg with
   | Ok () -> ()
   | Error err -> Alcotest.failf "verify_aggregate failed: %s" err) ;
   let agg_bytes = Bindings.octez_lean_multisig_aggregated_proof_to_bytes agg in
@@ -477,9 +474,7 @@ let test_aggregate_round_trip () =
     | Ok agg' -> agg'
     | Error err -> Alcotest.failf "aggregated_proof_of_bytes failed: %s" err
   in
-  (match
-     Bindings.octez_lean_multisig_verify_aggregate pks_list agg' message
-   with
+  (match Bindings.octez_lean_multisig_verify_aggregate pairs_list agg' with
   | Ok () -> ()
   | Error err ->
       Alcotest.failf "verify_aggregate after deserialise failed: %s" err) ;
@@ -492,32 +487,33 @@ let test_aggregate_round_trip () =
 let test_aggregate_recursive_disjoint () =
   Bindings.octez_lean_multisig_setup_prover () ;
   let log_inv_rate = 2 in
-  let message = generate_random_bytes message_size in
   let raw_a =
-    [make_raw_xmss ~slot:3l ~message; make_raw_xmss ~slot:5l ~message]
+    [
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:5l ~message:(generate_random_bytes message_size);
+    ]
   in
-  let raw_b = [make_raw_xmss ~slot:9l ~message] in
-  let pks_a, agg_a = aggregate_batch ~message ~log_inv_rate raw_a in
-  let pks_b, agg_b = aggregate_batch ~message ~log_inv_rate raw_b in
-  let children = [(pks_a, agg_a); (pks_b, agg_b)] in
-  let pks_combined, agg_combined =
-    match
-      Bindings.octez_lean_multisig_aggregate children [] message log_inv_rate
-    with
+  let raw_b =
+    [make_raw_xmss ~slot:9l ~message:(generate_random_bytes message_size)]
+  in
+  let pairs_a, agg_a = aggregate_batch ~log_inv_rate raw_a in
+  let pairs_b, agg_b = aggregate_batch ~log_inv_rate raw_b in
+  let children = [(pairs_a, agg_a); (pairs_b, agg_b)] in
+  let pairs_combined, agg_combined =
+    match Bindings.octez_lean_multisig_aggregate children [] log_inv_rate with
     | Ok r -> r
     | Error err ->
         Alcotest.failf "recursive aggregate (disjoint) failed: %s" err
   in
   Alcotest.(check int)
-    "disjoint recursive: combined pubkey count is sum of children"
+    "disjoint recursive: combined pair count is sum of children"
     3
-    (Array.length pks_combined) ;
-  let pks_combined_list = Array.to_list pks_combined in
+    (Array.length pairs_combined) ;
+  let pairs_combined_list = Array.to_list pairs_combined in
   (match
      Bindings.octez_lean_multisig_verify_aggregate
-       pks_combined_list
+       pairs_combined_list
        agg_combined
-       message
    with
   | Ok () -> ()
   | Error err -> Alcotest.failf "verify recursive (disjoint) failed: %s" err) ;
@@ -529,35 +525,35 @@ let test_aggregate_recursive_disjoint () =
 let test_aggregate_recursive_mixed () =
   Bindings.octez_lean_multisig_setup_prover () ;
   let log_inv_rate = 2 in
-  let message = generate_random_bytes message_size in
   let raw_child =
-    [make_raw_xmss ~slot:2l ~message; make_raw_xmss ~slot:5l ~message]
+    [
+      make_raw_xmss ~slot:2l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:5l ~message:(generate_random_bytes message_size);
+    ]
   in
-  let pks_child, agg_child =
-    aggregate_batch ~message ~log_inv_rate raw_child
+  let pairs_child, agg_child = aggregate_batch ~log_inv_rate raw_child in
+  let raw_extra =
+    [make_raw_xmss ~slot:11l ~message:(generate_random_bytes message_size)]
   in
-  let raw_extra = [make_raw_xmss ~slot:11l ~message] in
-  let pks_combined, agg_combined =
+  let pairs_combined, agg_combined =
     match
       Bindings.octez_lean_multisig_aggregate
-        [(pks_child, agg_child)]
+        [(pairs_child, agg_child)]
         raw_extra
-        message
         log_inv_rate
     with
     | Ok r -> r
     | Error err -> Alcotest.failf "recursive aggregate (mixed) failed: %s" err
   in
   Alcotest.(check int)
-    "mixed recursive: combined pubkey count is child + raw"
+    "mixed recursive: combined pair count is child + raw"
     3
-    (Array.length pks_combined) ;
-  let pks_combined_list = Array.to_list pks_combined in
+    (Array.length pairs_combined) ;
+  let pairs_combined_list = Array.to_list pairs_combined in
   (match
      Bindings.octez_lean_multisig_verify_aggregate
-       pks_combined_list
+       pairs_combined_list
        agg_combined
-       message
    with
   | Ok () -> ()
   | Error err -> Alcotest.failf "verify recursive (mixed) failed: %s" err) ;
@@ -572,80 +568,106 @@ let test_aggregate_recursive_mixed () =
 let test_aggregate_recursive_overlapping () =
   Bindings.octez_lean_multisig_setup_prover () ;
   let log_inv_rate = 2 in
-  let message = generate_random_bytes message_size in
+  (* All three signers share the same `message_a`; pk_a appears in both
+     children with that message, so the (pubkey, message) dedup
+     collapses the duplicate. The other two signers sign distinct
+     messages of their own. *)
+  let message_a = generate_random_bytes message_size in
+  let message_b = generate_random_bytes message_size in
+  let message_c = generate_random_bytes message_size in
   let sk_a, pk_a = make_signer ~slot:5l in
   let sk_b, pk_b = make_signer ~slot:7l in
   let sk_c, pk_c = make_signer ~slot:9l in
-  let sig_a = sign_msg ~slot:5l sk_a message in
-  let raw_left = [(pk_a, sig_a); (pk_b, sign_msg ~slot:7l sk_b message)] in
-  let raw_right = [(pk_a, sig_a); (pk_c, sign_msg ~slot:9l sk_c message)] in
-  let pks_left, agg_left = aggregate_batch ~message ~log_inv_rate raw_left in
-  let pks_right, agg_right = aggregate_batch ~message ~log_inv_rate raw_right in
-  let children = [(pks_left, agg_left); (pks_right, agg_right)] in
-  let pks_combined, agg_combined =
-    match
-      Bindings.octez_lean_multisig_aggregate children [] message log_inv_rate
-    with
+  let sig_a = sign_msg ~slot:5l sk_a message_a in
+  let raw_left =
+    [
+      (pk_a, message_a, sig_a);
+      (pk_b, message_b, sign_msg ~slot:7l sk_b message_b);
+    ]
+  in
+  let raw_right =
+    [
+      (pk_a, message_a, sig_a);
+      (pk_c, message_c, sign_msg ~slot:9l sk_c message_c);
+    ]
+  in
+  let pairs_left, agg_left = aggregate_batch ~log_inv_rate raw_left in
+  let pairs_right, agg_right = aggregate_batch ~log_inv_rate raw_right in
+  let children = [(pairs_left, agg_left); (pairs_right, agg_right)] in
+  let pairs_combined, agg_combined =
+    match Bindings.octez_lean_multisig_aggregate children [] log_inv_rate with
     | Ok r -> r
     | Error err ->
         Alcotest.failf "recursive aggregate (overlapping) failed: %s" err
   in
   Alcotest.(check int)
-    "overlapping recursive: combined pubkeys deduped to 3"
+    "overlapping recursive: combined pairs deduped to 3"
     3
-    (Array.length pks_combined) ;
-  let pks_combined_list = Array.to_list pks_combined in
+    (Array.length pairs_combined) ;
+  let pairs_combined_list = Array.to_list pairs_combined in
   (match
      Bindings.octez_lean_multisig_verify_aggregate
-       pks_combined_list
+       pairs_combined_list
        agg_combined
-       message
    with
   | Ok () -> ()
   | Error err -> Alcotest.failf "verify recursive (overlapping) failed: %s" err) ;
   Lwt.return_unit
 
-(* Soundness: a valid aggregate over `message` must not verify against a
-   different message. *)
+(* Soundness: a valid aggregate over a specific (pubkey, message) pair
+   list must not verify if any one of the messages is replaced. *)
 let test_verify_aggregate_wrong_message () =
   Bindings.octez_lean_multisig_setup_prover () ;
   let log_inv_rate = 2 in
-  let message = generate_random_bytes message_size in
   let raw =
-    [make_raw_xmss ~slot:3l ~message; make_raw_xmss ~slot:7l ~message]
+    [
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:7l ~message:(generate_random_bytes message_size);
+    ]
   in
-  let pks, agg = aggregate_batch ~message ~log_inv_rate raw in
+  let pairs, agg = aggregate_batch ~log_inv_rate raw in
+  (* Mutate the first pair's message; the proof commits to the original
+     message hash, so verification must reject. *)
   let wrong_message = generate_random_bytes message_size in
-  if Bytes.equal wrong_message message then
-    Alcotest.failf "wrong_message accidentally equals message" ;
-  if Bindings.octez_lean_multisig_verify_aggregate_b pks agg wrong_message then
+  let tampered =
+    match pairs with
+    | [] -> Alcotest.failf "empty pairs"
+    | (pk, msg) :: rest ->
+        if Bytes.equal wrong_message msg then
+          Alcotest.failf "wrong_message accidentally equals original" ;
+        (pk, wrong_message) :: rest
+  in
+  if Bindings.octez_lean_multisig_verify_aggregate_b tampered agg then
     Alcotest.failf "verify_aggregate_b accepted a wrong message" ;
-  (match
-     Bindings.octez_lean_multisig_verify_aggregate pks agg wrong_message
-   with
+  (match Bindings.octez_lean_multisig_verify_aggregate tampered agg with
   | Ok () -> Alcotest.failf "verify_aggregate accepted a wrong message"
   | Error _ -> ()) ;
   Lwt.return_unit
 
 (* Soundness: a valid aggregate over one set of signers must not verify
-   against an unrelated set of pubkeys. We aggregate two disjoint
-   batches and cross-verify (proof from batch A, pubkeys from batch B). *)
+   against an unrelated set of pairs. We aggregate two disjoint
+   batches and cross-verify (proof from batch A, pairs from batch B). *)
 let test_verify_aggregate_wrong_pubkeys () =
   Bindings.octez_lean_multisig_setup_prover () ;
   let log_inv_rate = 2 in
-  let message = generate_random_bytes message_size in
   let raw_a =
-    [make_raw_xmss ~slot:3l ~message; make_raw_xmss ~slot:5l ~message]
+    [
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:5l ~message:(generate_random_bytes message_size);
+    ]
   in
   let raw_b =
-    [make_raw_xmss ~slot:7l ~message; make_raw_xmss ~slot:11l ~message]
+    [
+      make_raw_xmss ~slot:7l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:11l ~message:(generate_random_bytes message_size);
+    ]
   in
-  let _pks_a, agg_a = aggregate_batch ~message ~log_inv_rate raw_a in
-  let pks_b, _agg_b = aggregate_batch ~message ~log_inv_rate raw_b in
-  if Bindings.octez_lean_multisig_verify_aggregate_b pks_b agg_a message then
-    Alcotest.failf "verify_aggregate_b accepted an unrelated pubkey set" ;
-  (match Bindings.octez_lean_multisig_verify_aggregate pks_b agg_a message with
-  | Ok () -> Alcotest.failf "verify_aggregate accepted an unrelated pubkey set"
+  let _pairs_a, agg_a = aggregate_batch ~log_inv_rate raw_a in
+  let pairs_b, _agg_b = aggregate_batch ~log_inv_rate raw_b in
+  if Bindings.octez_lean_multisig_verify_aggregate_b pairs_b agg_a then
+    Alcotest.failf "verify_aggregate_b accepted an unrelated pair set" ;
+  (match Bindings.octez_lean_multisig_verify_aggregate pairs_b agg_a with
+  | Ok () -> Alcotest.failf "verify_aggregate accepted an unrelated pair set"
   | Error _ -> ()) ;
   Lwt.return_unit
 
@@ -655,11 +677,13 @@ let test_verify_aggregate_wrong_pubkeys () =
 let test_aggregated_proof_tampered_bytes () =
   Bindings.octez_lean_multisig_setup_prover () ;
   let log_inv_rate = 2 in
-  let message = generate_random_bytes message_size in
   let raw =
-    [make_raw_xmss ~slot:3l ~message; make_raw_xmss ~slot:7l ~message]
+    [
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:7l ~message:(generate_random_bytes message_size);
+    ]
   in
-  let pks, agg = aggregate_batch ~message ~log_inv_rate raw in
+  let pairs, agg = aggregate_batch ~log_inv_rate raw in
   let bytes = Bindings.octez_lean_multisig_aggregated_proof_to_bytes agg in
   let tampered = Bytes.copy bytes in
   let mid = Bytes.length tampered / 2 in
@@ -667,6 +691,6 @@ let test_aggregated_proof_tampered_bytes () =
   (match Bindings.octez_lean_multisig_aggregated_proof_of_bytes tampered with
   | Error _ -> ()
   | Ok agg' ->
-      if Bindings.octez_lean_multisig_verify_aggregate_b pks agg' message then
+      if Bindings.octez_lean_multisig_verify_aggregate_b pairs agg' then
         Alcotest.failf "tampered proof verified successfully") ;
   Lwt.return_unit
