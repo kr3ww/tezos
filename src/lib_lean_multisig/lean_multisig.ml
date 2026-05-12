@@ -23,7 +23,7 @@ let secret_key_size = seed_size + 4 + 4
 
 let public_key_size = 31
 
-let signature_size = 2322
+let signature_size = 2329
 
 (* === XMSS Signature Scheme === *)
 
@@ -39,11 +39,11 @@ let sign_opt ~slot secret_key message =
 let sign ~slot secret_key message =
   octez_lean_multisig_sign secret_key message slot
 
-let verify_b ~slot public_key message signature =
-  octez_lean_multisig_verify_b public_key message slot signature
+let verify_b public_key message signature =
+  octez_lean_multisig_verify_b public_key message signature
 
-let verify ~slot public_key message signature =
-  octez_lean_multisig_verify public_key message slot signature
+let verify public_key message signature =
+  octez_lean_multisig_verify public_key message signature
 
 let secret_key_to_bytes sk = octez_lean_multisig_secret_key_to_bytes sk
 
@@ -72,17 +72,17 @@ let setup_prover () = octez_lean_multisig_setup_prover ()
 
 let setup_verifier () = octez_lean_multisig_setup_verifier ()
 
-let aggregate_opt ~children ~raw ~message ~slot ~log_inv_rate =
-  octez_lean_multisig_aggregate_opt children raw message slot log_inv_rate
+let aggregate_opt ~children ~raw ~message ~log_inv_rate =
+  octez_lean_multisig_aggregate_opt children raw message log_inv_rate
 
-let aggregate ~children ~raw ~message ~slot ~log_inv_rate =
-  octez_lean_multisig_aggregate children raw message slot log_inv_rate
+let aggregate ~children ~raw ~message ~log_inv_rate =
+  octez_lean_multisig_aggregate children raw message log_inv_rate
 
-let verify_aggregate_b ~slot pubkeys ~message aggregated_proof =
-  octez_lean_multisig_verify_aggregate_b pubkeys aggregated_proof message slot
+let verify_aggregate_b pubkeys ~message aggregated_proof =
+  octez_lean_multisig_verify_aggregate_b pubkeys aggregated_proof message
 
-let verify_aggregate ~slot pubkeys ~message aggregated_proof =
-  octez_lean_multisig_verify_aggregate pubkeys aggregated_proof message slot
+let verify_aggregate pubkeys ~message aggregated_proof =
+  octez_lean_multisig_verify_aggregate pubkeys aggregated_proof message
 
 let aggregated_proof_to_bytes agg =
   octez_lean_multisig_aggregated_proof_to_bytes agg
