@@ -191,6 +191,20 @@ pub fn message_to_field_elements(bytes: &[u8]) -> Result<[F; MESSAGE_LEN_FE], De
     Ok(out)
 }
 
+/// Inverse of [`message_to_field_elements`]: re-encode 9 KoalaBear field
+/// elements back into the canonical 32-byte message form. Only round-trips
+/// values that originated from a 32-byte input (since `2^256 < P^9`, only
+/// a subset of `[F; 9]` tuples maps back into the byte range; values
+/// outside it would overflow). The aggregator preserves messages
+/// unchanged, so this is safe for messages flowing back through the FFI.
+pub fn message_from_field_elements(msg: &[F; MESSAGE_LEN_FE]) -> [u8; MESSAGE_BYTES_LEN] {
+    let limbs: [u32; MESSAGE_LEN_FE] = std::array::from_fn(|i| msg[i].as_canonical_u32());
+    let v = compose_limbs(&limbs, MESSAGE_BYTES_LEN);
+    let mut out = [0u8; MESSAGE_BYTES_LEN];
+    out.copy_from_slice(&v);
+    out
+}
+
 /// Encode an XMSS public key (Merkle root, 8 F) as 31 canonical bytes.
 pub fn public_key_to_bytes(pk: &XmssPublicKey) -> [u8; PUBLIC_KEY_BYTES_LEN] {
     let limbs: [u32; PUBLIC_KEY_LEN_FE] =
