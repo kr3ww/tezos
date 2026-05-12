@@ -213,7 +213,7 @@ let perform_interpreter_benchmarks snoop proto =
   in
   perform_benchmarks patches snoop benches
 
-let perform_mir_interpreter_benchmarks snoop _proto =
+let perform_mir_interpreter_benchmarks snoop proto =
   (* Patches are applied from top to bottom *)
   let patches =
     [
@@ -252,20 +252,11 @@ let perform_mir_interpreter_benchmarks snoop _proto =
       );
     ]
   in
-  (* let* benches = *)
-  (*   Snoop.( *)
-  (*     list_benchmarks ~mode:All ~tags:[Mir; Interpreter; Proto proto] snoop) *)
-  (* in *)
-  let benches =
-    [
-      (* Provides the [interpreter/amplification_loop_iteration] free variable
-         that the MIR interpreter models depend on for inference. *)
-      "interpreter/amplification_loop";
-      "mir_interpreter/N_IHalt_mir";
-      "mir_interpreter/N_IUnit_mir";
-    ]
+  let* benches =
+    Snoop.(
+      list_benchmarks ~mode:All ~tags:[Mir; Interpreter; Proto proto] snoop)
   in
-  perform_benchmarks patches snoop benches
+  perform_benchmarks patches snoop ("interpreter/amplification_loop" :: benches)
 
 let create_config file (json_opt, parameters) =
   let* dir_nonempty =
