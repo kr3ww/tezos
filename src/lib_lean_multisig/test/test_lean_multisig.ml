@@ -23,16 +23,15 @@ let test_xmss_round_trip () =
     | None -> Alcotest.failf "generate_key_pair_opt failed"
   in
   let message = Bytes.make Lean_multisig.message_size 'm' in
-  let slot = 7l in
   let signature =
-    match Lean_multisig.sign_opt ~slot sk message with
+    match Lean_multisig.sign_opt ~slot:7l sk message with
     | Some s -> s
     | None -> Alcotest.failf "sign_opt failed"
   in
   Alcotest.(check bool)
     "valid signature verifies"
     true
-    (Lean_multisig.verify_b ~slot pk message signature)
+    (Lean_multisig.verify_b pk message signature)
 
 let tests = [("xmss_round_trip", `Quick, test_xmss_round_trip)]
 

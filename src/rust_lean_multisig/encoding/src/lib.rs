@@ -9,8 +9,8 @@
 // canonical KoalaBear field elements:
 //
 // - **Public key**: 8 F (Merkle root) <-> **31** bytes
-// - **Signature**: 599 F (`V*8` chain tips + 7 randomness + `LOG_LIFETIME*8`
-//   Merkle path) <-> **2322** bytes
+// - **Signature**: 601 F (`V*8` chain tips + 7 randomness + `LOG_LIFETIME*8`
+//   Merkle path + 2 slot) <-> **2329** bytes
 // - **Message**: 32 bytes -> 9 F (decode-only — caller chooses the input
 //   integer; the high range above `P^9` is unreachable since
 //   `2^256 < P^9`)
@@ -49,13 +49,14 @@ pub const PUBLIC_KEY_BYTES_LEN: usize = 31;
 
 /// Number of field elements in an XMSS signature: WOTS chain tips
 /// (`V * DIGEST_SIZE = 42 * 8 = 336`), WOTS randomness
-/// (`RANDOMNESS_LEN_FE = 7`), and the Merkle authentication path
-/// (`LOG_LIFETIME * DIGEST_SIZE = 32 * 8 = 256`).
-pub const SIGNATURE_LEN_FE: usize = 599;
+/// (`RANDOMNESS_LEN_FE = 7`), the Merkle authentication path
+/// (`LOG_LIFETIME * DIGEST_SIZE = 32 * 8 = 256`), and the slot
+/// (2 KoalaBear field elements: 16-bit low and high halves).
+pub const SIGNATURE_LEN_FE: usize = 601;
 
 /// Length, in bytes, of an XMSS signature. Equals
-/// `ceil(599 * 31 / 8) = 2322`.
-pub const SIGNATURE_BYTES_LEN: usize = 2322;
+/// `ceil(601 * 31 / 8) = 2329`.
+pub const SIGNATURE_BYTES_LEN: usize = 2329;
 
 /// `DIGEST_SIZE` in the upstream `xmss` crate is `pub(crate)`, so we
 /// pin it here. The compile-time check below catches divergence.
@@ -64,8 +65,9 @@ const DIGEST_SIZE: usize = 8;
 const _: () = assert!(MESSAGE_LEN_FE == xmss::MESSAGE_LEN_FE);
 const _: () = assert!(PUBLIC_KEY_LEN_FE == DIGEST_SIZE);
 const _: () = assert!(SIGNATURE_LEN_FE == xmss::SIG_SIZE_FE);
-const _: () =
-    assert!(SIGNATURE_LEN_FE == V * DIGEST_SIZE + RANDOMNESS_LEN_FE + LOG_LIFETIME * DIGEST_SIZE);
+const _: () = assert!(
+    SIGNATURE_LEN_FE == V * DIGEST_SIZE + RANDOMNESS_LEN_FE + LOG_LIFETIME * DIGEST_SIZE + 2
+);
 
 // ---------------------------------------------------------------------------
 // Errors
@@ -210,8 +212,8 @@ pub fn public_key_from_bytes(bytes: &[u8]) -> Result<XmssPublicKey, DecodeError>
     Ok(XmssPublicKey { merkle_root })
 }
 
-/// Encode an XMSS signature (`chain_tips ++ randomness ++ merkle_proof`,
-/// flattened to 599 F) as 2322 canonical bytes.
+/// Encode an XMSS signature (`chain_tips ++ randomness ++ merkle_proof ++
+/// slot_lo ++ slot_hi`, flattened to 601 F) as 2329 canonical bytes.
 pub fn signature_to_bytes(sig: &XmssSignature) -> [u8; SIGNATURE_BYTES_LEN] {
     let limbs = flatten_signature_to_limbs(sig);
     let v = compose_limbs(&limbs, SIGNATURE_BYTES_LEN);
@@ -220,15 +222,15 @@ pub fn signature_to_bytes(sig: &XmssSignature) -> [u8; SIGNATURE_BYTES_LEN] {
     out
 }
 
-/// Decode 2322 bytes into an XMSS signature. Rejects non-canonical
-/// inputs (integer `>= P^599`) with
-/// [`DecodeError::NonCanonicalEncoding`].
+/// Decode 2329 bytes into an XMSS signature. Rejects non-canonical
+/// inputs (integer `>= P^601`, or a slot limb that does not fit in
+/// 16 bits) with [`DecodeError::NonCanonicalEncoding`].
 pub fn signature_from_bytes(bytes: &[u8]) -> Result<XmssSignature, DecodeError> {
     if bytes.len() != SIGNATURE_BYTES_LEN {
         return Err(DecodeError::InvalidInputLength);
     }
     let limbs = decompose_bytes_canonical(bytes, SIGNATURE_LEN_FE)?;
-    Ok(signature_from_limbs(&limbs))
+    signature_from_limbs(&limbs)
 }
 
 // ---------------------------------------------------------------------------
@@ -254,10 +256,14 @@ fn flatten_signature_to_limbs(sig: &XmssSignature) -> [u32; SIGNATURE_LEN_FE] {
             idx += 1;
         }
     }
+    // Slot as 2 limbs: low 16 bits, high 16 bits. Fits in two KoalaBear FE
+    // (each < 2^31), matching `slot_to_field_elements` in `xmss::wots`.
+    out[idx] = sig.slot & 0xFFFF;
+    out[idx + 1] = (sig.slot >> 16) & 0xFFFF;
     out
 }
 
-fn signature_from_limbs(limbs: &[u32]) -> XmssSignature {
+fn signature_from_limbs(limbs: &[u32]) -> Result<XmssSignature, DecodeError> {
     debug_assert_eq!(limbs.len(), SIGNATURE_LEN_FE);
     let chain_tips: [[F; DIGEST_SIZE]; V] = std::array::from_fn(|i| {
         let base = i * DIGEST_SIZE;
@@ -272,11 +278,21 @@ fn signature_from_limbs(limbs: &[u32]) -> XmssSignature {
             std::array::from_fn(|j| F::new(limbs[base + j]))
         })
         .collect();
-    XmssSignature {
+    let slot_base = proof_base + LOG_LIFETIME * DIGEST_SIZE;
+    let slot_lo = limbs[slot_base];
+    let slot_hi = limbs[slot_base + 1];
+    // Reject non-canonical slot encodings: each half must fit in 16 bits,
+    // matching how the prover splits a u32 slot in `slot_to_field_elements`.
+    if slot_lo > 0xFFFF || slot_hi > 0xFFFF {
+        return Err(DecodeError::NonCanonicalEncoding);
+    }
+    let slot = slot_lo | (slot_hi << 16);
+    Ok(XmssSignature {
         wots_signature: WotsSignature {
             chain_tips,
             randomness,
         },
         merkle_proof,
-    }
+        slot,
+    })
 }
