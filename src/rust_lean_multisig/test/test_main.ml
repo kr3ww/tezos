@@ -15,7 +15,6 @@ let tests =
         ( "Verify invalid signature",
           `Quick,
           Test_bindings.test_verify_invalid_signature );
-        ("Verify invalid slot", `Quick, Test_bindings.test_verify_invalid_slot);
         ("Negative slot", `Quick, Test_bindings.test_negative_slot);
         ( "Validate buffer lengths",
           `Quick,
@@ -36,9 +35,6 @@ let tests =
         ( "Verify aggregate wrong message",
           `Slow,
           Test_bindings.test_verify_aggregate_wrong_message );
-        ( "Verify aggregate wrong slot",
-          `Slow,
-          Test_bindings.test_verify_aggregate_wrong_slot );
         ( "Verify aggregate wrong pubkeys",
           `Slow,
           Test_bindings.test_verify_aggregate_wrong_pubkeys );

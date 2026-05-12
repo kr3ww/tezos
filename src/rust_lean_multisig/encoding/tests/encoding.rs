@@ -119,7 +119,7 @@ fn divmod_by_p_basic() {
 fn compose_limbs_inverse_of_decompose_for_canonical_limbs() {
     // Limbs in [0, P) round trip through bytes only when the byte buffer
     // can hold the full P^N_LIMBS range (i.e., n_bytes * 8 >= n_limbs *
-    // log2(P)). Public key (8 F / 31 B) and signature (599 F / 2322 B)
+    // log2(P)). Public key (8 F / 31 B) and signature (601 F / 2329 B)
     // satisfy this; messages (9 F / 32 B) intentionally do not — message
     // decoding is one-way, since 2^256 < P^9.
     for &(n_limbs, n_bytes) in &[
@@ -227,12 +227,16 @@ fn signature_with_canonical_limbs(seed: u32) -> XmssSignature {
             std::array::from_fn(|j| limb_at(base + j))
         })
         .collect();
+    // A canonical slot fits in 32 bits but is split into two 16-bit
+    // halves on the wire; pick a value that exercises both halves.
+    let slot = seed ^ 0xDEAD_BEEF;
     XmssSignature {
         wots_signature: WotsSignature {
             chain_tips,
             randomness,
         },
         merkle_proof,
+        slot,
     }
 }
 
@@ -240,6 +244,7 @@ fn signatures_equal(a: &XmssSignature, b: &XmssSignature) -> bool {
     a.wots_signature.chain_tips == b.wots_signature.chain_tips
         && a.wots_signature.randomness == b.wots_signature.randomness
         && a.merkle_proof == b.merkle_proof
+        && a.slot == b.slot
 }
 
 #[test]
@@ -252,6 +257,7 @@ fn signature_round_trip_zero() {
             randomness: [F::ZERO; RANDOMNESS_LEN_FE],
         },
         merkle_proof: vec![[F::ZERO; PUBLIC_KEY_LEN_FE]; LOG_LIFETIME],
+        slot: 0,
     };
     let bytes = signature_to_bytes(&zero_sig);
     assert_eq!(bytes, [0u8; SIGNATURE_BYTES_LEN]);
@@ -278,8 +284,8 @@ fn signature_wrong_length_rejected() {
 // Non-canonical encodings: byte buffers whose little-endian integer
 // is >= P^N for the target limb count must be rejected, not silently
 // truncated. All-0xFF buffers are above the canonical range for both
-// the public key (P^8 < 2^248) and the signature (P^599 < 2^18569 <
-// 2^18576).
+// the public key (P^8 < 2^248) and the signature (P^601 < 2^18631 <
+// 2^18632).
 // ---------------------------------------------------------------------------
 
 #[test]
