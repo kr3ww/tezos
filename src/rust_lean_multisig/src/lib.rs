@@ -100,8 +100,9 @@ pub struct PublicKey(XmssPublicKey);
 pub struct Signature(XmssSignature);
 
 /// Aggregated XMSS proof: a recursive zkVM proof that every key in the
-/// associated public-key set produced a valid XMSS signature on the same
-/// message at the same slot.
+/// associated public-key set produced a valid XMSS signature on the same message.
+/// Each signer's slot is bound inside its individual signature, so signers
+/// in the same aggregate may be at different slots.
 #[ocaml::sig]
 pub struct AggregatedProof(AggregatedXMSS);
 
@@ -221,41 +222,33 @@ pub fn octez_lean_multisig_sign_opt(
     Some(Signature(sig).into())
 }
 
-/// Verify an XMSS signature against `pk`, `message`, and `slot`. Returns
-/// `Ok ()` on a valid signature; `Err _` on a bad input or an invalid
-/// signature.
+/// Verify an XMSS signature against `pk` and `message`. The slot the
+/// signer used is read from the signature itself. Returns `Ok ()` on a
+/// valid signature; `Err _` on a bad input or an invalid signature.
 #[ocaml::func]
-#[ocaml::sig("public_key -> bytes -> int32 -> signature -> (unit, string) result")]
+#[ocaml::sig("public_key -> bytes -> signature -> (unit, string) result")]
 pub fn octez_lean_multisig_verify(
     pk: Pointer<PublicKey>,
     message: &[u8],
-    slot: i32,
     sig: Pointer<Signature>,
 ) -> Result<(), String> {
     let msg = decode_message(message)?;
-    if slot < 0 {
-        return Err(format!("Invalid slot: {slot} must be non-negative"));
-    }
-    xmss_verify(&pk.as_ref().0, &msg, &sig.as_ref().0, slot as u32)
+    xmss_verify(&pk.as_ref().0, &msg, &sig.as_ref().0)
         .map_err(|e| format!("Verification failed: {e:?}"))
 }
 
 /// Same as [`octez_lean_multisig_verify`] but collapses every failure
 /// (bad inputs and invalid signatures alike) into `false`.
 #[ocaml::func]
-#[ocaml::sig("public_key -> bytes -> int32 -> signature -> bool")]
+#[ocaml::sig("public_key -> bytes -> signature -> bool")]
 pub fn octez_lean_multisig_verify_b(
     pk: Pointer<PublicKey>,
     message: &[u8],
-    slot: i32,
     sig: Pointer<Signature>,
 ) -> bool {
-    if slot < 0 {
-        return false;
-    }
     match decode_message(message) {
         Err(_) => false,
-        Ok(msg) => xmss_verify(&pk.as_ref().0, &msg, &sig.as_ref().0, slot as u32).is_ok(),
+        Ok(msg) => xmss_verify(&pk.as_ref().0, &msg, &sig.as_ref().0).is_ok(),
     }
 }
 
@@ -371,7 +364,7 @@ pub fn octez_lean_multisig_public_key_of_bytes_opt(bytes: &[u8]) -> Option<Point
         .map(|pk| PublicKey(pk).into())
 }
 
-/// Serialise an XMSS signature into its canonical 2322-byte representation.
+/// Serialise an XMSS signature into its canonical 2329-byte representation.
 #[ocaml::func]
 #[ocaml::sig("signature -> bytes")]
 pub fn octez_lean_multisig_signature_to_bytes(
@@ -380,8 +373,8 @@ pub fn octez_lean_multisig_signature_to_bytes(
     encoding::signature_to_bytes(&sig.as_ref().0)
 }
 
-/// Deserialise an XMSS signature from canonical 2322 bytes. Inputs
-/// whose integer is `>= P^599` are rejected as non-canonical rather
+/// Deserialise an XMSS signature from canonical 2329 bytes. Inputs
+/// whose integer is `>= P^601` are rejected as non-canonical rather
 /// than having their high overflow silently dropped.
 #[ocaml::func]
 #[ocaml::sig("bytes -> (signature, string) result")]
@@ -452,7 +445,6 @@ fn aggregate_inner(
     children: ocaml::List<(ocaml::List<Pointer<PublicKey>>, Pointer<AggregatedProof>)>,
     raw: ocaml::List<(Pointer<PublicKey>, Pointer<Signature>)>,
     msg: &[F; MESSAGE_LEN_FE],
-    slot: i32,
     log_inv_rate: ocaml::Int,
 ) -> (Vec<Pointer<PublicKey>>, Pointer<AggregatedProof>) {
     // Materialise children into owned Vecs in a single pass: `ocaml::List`
@@ -483,84 +475,72 @@ fn aggregate_inner(
         .map(|(pk, sg)| (pk.as_ref().0.clone(), sg.as_ref().0.clone()))
         .collect();
 
-    let (pks, agg) = xmss_aggregate(
-        &children_borrowed,
-        raw_owned,
-        msg,
-        slot as u32,
-        log_inv_rate as usize,
-    );
+    let (pks, agg) = xmss_aggregate(&children_borrowed, raw_owned, msg, log_inv_rate as usize);
     let pk_ptrs: Vec<Pointer<PublicKey>> = pks.into_iter().map(|p| PublicKey(p).into()).collect();
     (pk_ptrs, AggregatedProof(agg).into())
 }
 
 /// Fold `children` (previously-aggregated proofs) with `raw` (fresh single
-/// XMSS signatures) into one aggregated proof. `log_inv_rate` selects the
-/// WHIR rate; smaller means a larger proof and faster verification.
+/// XMSS signatures) into one aggregated proof. Each `raw` signature carries
+/// its own slot, so signers in the same aggregate may be at different
+/// slots. `log_inv_rate` selects the WHIR rate; smaller means a larger
+/// proof and faster verification.
 #[ocaml::func]
 #[ocaml::sig(
-    "(public_key list * aggregated_proof) list -> (public_key * signature) list -> bytes -> int32 -> int -> (public_key array * aggregated_proof, string) result"
+    "(public_key list * aggregated_proof) list -> (public_key * signature) list -> bytes -> int -> (public_key array * aggregated_proof, string) result"
 )]
 pub fn octez_lean_multisig_aggregate(
     children: ocaml::List<(ocaml::List<Pointer<PublicKey>>, Pointer<AggregatedProof>)>,
     raw: ocaml::List<(Pointer<PublicKey>, Pointer<Signature>)>,
     message: &[u8],
-    slot: i32,
     log_inv_rate: ocaml::Int,
 ) -> Result<(Vec<Pointer<PublicKey>>, Pointer<AggregatedProof>), String> {
     let msg = decode_message(message)?;
-    if slot < 0 {
-        return Err(format!("Invalid slot: {slot} must be non-negative"));
-    }
     if log_inv_rate < 0 {
         return Err(format!(
             "Invalid log_inv_rate: {log_inv_rate} must be non-negative"
         ));
     }
-    Ok(aggregate_inner(children, raw, &msg, slot, log_inv_rate))
+    Ok(aggregate_inner(children, raw, &msg, log_inv_rate))
 }
 
 /// Same as [`octez_lean_multisig_aggregate`] but collapses an invalid
-/// message length, negative slot, or negative `log_inv_rate` into [`None`].
+/// message length or negative `log_inv_rate` into [`None`].
 #[ocaml::func]
 #[ocaml::sig(
-    "(public_key list * aggregated_proof) list -> (public_key * signature) list -> bytes -> int32 -> int -> (public_key array * aggregated_proof) option"
+    "(public_key list * aggregated_proof) list -> (public_key * signature) list -> bytes -> int -> (public_key array * aggregated_proof) option"
 )]
 pub fn octez_lean_multisig_aggregate_opt(
     children: ocaml::List<(ocaml::List<Pointer<PublicKey>>, Pointer<AggregatedProof>)>,
     raw: ocaml::List<(Pointer<PublicKey>, Pointer<Signature>)>,
     message: &[u8],
-    slot: i32,
     log_inv_rate: ocaml::Int,
 ) -> Option<(Vec<Pointer<PublicKey>>, Pointer<AggregatedProof>)> {
     let msg = decode_message_opt(message)?;
-    if slot < 0 || log_inv_rate < 0 {
+    if log_inv_rate < 0 {
         return None;
     }
-    Some(aggregate_inner(children, raw, &msg, slot, log_inv_rate))
+    Some(aggregate_inner(children, raw, &msg, log_inv_rate))
 }
 
 /// Check that `agg` proves every key in `pubkeys` produced a valid XMSS
-/// signature on `message` at `slot`. Returns `Ok ()` on a valid aggregate;
-/// `Err _` on a bad input or an invalid aggregate.
+/// signature on `message`. The per-signer slots are bound inside the
+/// proof; the verifier does not need them as input. Returns `Ok ()` on a
+/// valid aggregate; `Err _` on a bad input or an invalid aggregate.
 #[ocaml::func]
-#[ocaml::sig("public_key list -> aggregated_proof -> bytes -> int32 -> (unit, string) result")]
+#[ocaml::sig("public_key list -> aggregated_proof -> bytes -> (unit, string) result")]
 pub fn octez_lean_multisig_verify_aggregate(
     pubkeys: ocaml::List<Pointer<PublicKey>>,
     agg: Pointer<AggregatedProof>,
     message: &[u8],
-    slot: i32,
 ) -> Result<(), String> {
     let msg = decode_message(message)?;
-    if slot < 0 {
-        return Err(format!("Invalid slot: {slot} must be non-negative"));
-    }
     let pk_owned: Vec<XmssPublicKey> = pubkeys
         .into_vec()
         .iter()
         .map(|p| p.as_ref().0.clone())
         .collect();
-    xmss_verify_aggregation(&pk_owned, &agg.as_ref().0, &msg, slot as u32)
+    xmss_verify_aggregation(&pk_owned, &agg.as_ref().0, &msg)
         .map(|_details| ())
         .map_err(|e| format!("Aggregated verification failed: {e:?}"))
 }
@@ -568,16 +548,12 @@ pub fn octez_lean_multisig_verify_aggregate(
 /// Same as [`octez_lean_multisig_verify_aggregate`] but collapses every
 /// failure (bad inputs and invalid aggregates alike) into `false`.
 #[ocaml::func]
-#[ocaml::sig("public_key list -> aggregated_proof -> bytes -> int32 -> bool")]
+#[ocaml::sig("public_key list -> aggregated_proof -> bytes -> bool")]
 pub fn octez_lean_multisig_verify_aggregate_b(
     pubkeys: ocaml::List<Pointer<PublicKey>>,
     agg: Pointer<AggregatedProof>,
     message: &[u8],
-    slot: i32,
 ) -> bool {
-    if slot < 0 {
-        return false;
-    }
     match decode_message(message) {
         Err(_) => false,
         Ok(msg) => {
@@ -586,7 +562,7 @@ pub fn octez_lean_multisig_verify_aggregate_b(
                 .iter()
                 .map(|p| p.as_ref().0.clone())
                 .collect();
-            xmss_verify_aggregation(&pk_owned, &agg.as_ref().0, &msg, slot as u32).is_ok()
+            xmss_verify_aggregation(&pk_owned, &agg.as_ref().0, &msg).is_ok()
         }
     }
 }
