@@ -9,6 +9,8 @@
 //! stays within the configured limit, returning [StackTooDeep] when exceeded.
 
 use std::cell::Cell;
+#[cfg(target_arch = "wasm32")]
+use std::sync::OnceLock;
 
 /// Maximum stack bytes a single MIR operation may consume after entry.
 ///
@@ -30,11 +32,43 @@ pub const MAX_STACK_BYTES: usize = if cfg!(debug_assertions) {
 #[error("recursion limit exceeded")]
 pub struct StackTooDeep;
 
+/// WASM linear-memory stack size, sourced from the same value the linker
+/// uses for -zstack-size. Forwarded from the build environment by
+/// build.rs via the WASM_STACK_SIZE_BYTES variable.
+#[cfg(target_arch = "wasm32")]
+pub const WASM_STACK_SIZE: usize = match usize::from_str_radix(env!("WASM_STACK_SIZE_BYTES"), 10) {
+    Ok(n) => n,
+    Err(_) => panic!("invalid WASM_STACK_SIZE_BYTES"),
+};
+
+/// Minimum bytes of WASM stack to keep free. The absolute backstop in
+/// check_budget refuses to let the stack pointer descend below this margin
+/// from the bottom of the stack region. Catches cases where pre-anchor
+/// consumption is unexpectedly large.
+#[cfg(target_arch = "wasm32")]
+pub const ABSOLUTE_SAFETY_MARGIN: usize = 16 * 1024;
+
 // The thread-local is not strictly required on WASM since the kernel
 // runtime is single-threaded. We keep it because cargo test runs unit
 // tests in parallel, and a shared static would race.
 thread_local! {
     static ENTRY_SP: Cell<usize> = const { Cell::new(0) };
+}
+
+// Records the stack pointer at a known shallow site, used to derive the
+// bottom of the stack region for the absolute backstop. Set once per
+// kernel run.
+#[cfg(target_arch = "wasm32")]
+static TOP_AT_FIRST_ENTRY: OnceLock<usize> = OnceLock::new();
+
+/// External WASM callers (kernel) should call this at their upper boundary
+/// so the recorded value is close to the linker top and the derived
+/// bottom matches the linker layout.
+pub fn init_top() {
+    #[cfg(target_arch = "wasm32")]
+    {
+        TOP_AT_FIRST_ENTRY.get_or_init(current_sp);
+    }
 }
 
 /// Read an approximation of the stack pointer via the address of a local.
@@ -74,11 +108,26 @@ pub fn enter_mir() -> EnterGuard {
 /// When tests invoke MIR recursive helpers directly without going through
 /// a public entry, the check is skipped.
 pub fn check_budget() -> Result<(), StackTooDeep> {
+    let sp = current_sp();
+
+    // Absolute backstop. Derive the bottom of the stack region from the
+    // recorded top and the linker-configured stack size, and refuse to
+    // descend within the safety margin of that bottom even if the
+    // relative budget would still allow it. Skipped when no top has
+    // been recorded so non-kernel callers are unaffected.
+    #[cfg(target_arch = "wasm32")]
+    if let Some(&top) = TOP_AT_FIRST_ENTRY.get() {
+        let bottom = top.saturating_sub(WASM_STACK_SIZE);
+        if sp.saturating_sub(bottom) < ABSOLUTE_SAFETY_MARGIN {
+            return Err(StackTooDeep);
+        }
+    }
+
     let entry = ENTRY_SP.with(Cell::get);
     if entry == 0 {
         return Ok(());
     }
-    if entry.abs_diff(current_sp()) > MAX_STACK_BYTES {
+    if entry.abs_diff(sp) > MAX_STACK_BYTES {
         return Err(StackTooDeep);
     }
     Ok(())

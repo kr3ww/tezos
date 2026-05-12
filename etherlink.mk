@@ -10,6 +10,13 @@ EVM_KERNEL_PREIMAGES=_evm_installer_preimages
 EVM_UNSTRIPPED_KERNEL_PREIMAGES=_evm_unstripped_installer_preimages
 LIB_WASM_RUNTIME_DIR=etherlink/lib_wasm_runtime
 
+# WASM linear-memory stack size in bytes. Set as the linker -zstack-size
+# flag for the kernel build via RUSTFLAGS, and propagated to MIR's
+# build.rs so the absolute stack backstop in stack_budget.rs stays in
+# sync with the link-time stack region.
+export WASM_STACK_SIZE_BYTES ?= 1048576
+export CARGO_TARGET_WASM32_UNKNOWN_UNKNOWN_RUSTFLAGS ?= -C link-arg=-zstack-size=$(WASM_STACK_SIZE_BYTES)
+
 NATIVE_TARGET ?=
 ifneq ($(NATIVE_TARGET),)
 NATIVE_OPT := --target "$(NATIVE_TARGET)"

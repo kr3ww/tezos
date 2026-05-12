@@ -313,13 +313,6 @@ pub fn compute_bip<Host, ChainConfig: ChainConfigTrait>(
 where
     Host: StorageV1 + WithGas,
 {
-    // Anchor the byte budget at the BIP boundary. Only MIR checks the
-    // budget, so the protection fires inside MIR recursion. Intermediate
-    // layers like CRAC and validation sit between the anchor and MIR and
-    // consume budget without observing it. Placing the anchor here means
-    // MIR accounts for those frames when its check runs.
-    let _stack_entry = mir::stack_budget::enter_mir();
-
     let constants: ChainConfig::BlockConstants =
         chain_config.constants(host, &block_in_progress, da_fee_per_byte, coinbase)?;
     let result = compute(
