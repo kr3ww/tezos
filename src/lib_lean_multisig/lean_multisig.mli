@@ -155,10 +155,11 @@ val verify : public_key -> bytes -> signature -> (unit, string) result
 (** {1 XMSS Aggregate Signature Scheme} *)
 
 (** Type of an aggregated XMSS proof: a recursive zkVM proof attesting
-    that every key in an associated public-key set produced a valid XMSS
-    signature on the same message. Each signer's slot is bound inside
-    its individual signature, so signers in the same aggregate may be at
-    different slots. *)
+    that each [(public_key, message)] pair in the aggregate's associated
+    list produced a valid XMSS signature. Each signer's slot is bound
+    inside its individual signature, so signers in the same aggregate
+    may be at different slots; each signer may also sign a distinct
+    message. *)
 type aggregated_proof
 
 (** [aggregated_proof_to_bytes aggregated_proof] serialises the aggregated
@@ -190,57 +191,55 @@ val setup_prover : unit -> unit
     called. *)
 val setup_verifier : unit -> unit
 
-(** [aggregate_opt ~children ~raw ~message ~log_inv_rate] folds
-    previously-aggregated proofs ([children]) and fresh single XMSS
-    signatures ([raw]) into one aggregated proof. Each signature in
-    [raw] carries its own slot, so signers in the same aggregate may be
-    at different slots. [log_inv_rate] selects the WHIR rate (smaller =
-    larger proof, faster verification).
+(** [aggregate_opt ~children ~raw ~log_inv_rate] folds previously-
+    aggregated proofs ([children]) and fresh single XMSS signatures
+    ([raw]) into one aggregated proof. Each [raw] entry is
+    [(public_key, message, signature)]; each [children] entry supplies
+    the [(public_key, message)] pairs the child proof commits to.
+    Signers in the same aggregate may be at different slots and may
+    sign different messages. [log_inv_rate] selects the WHIR rate
+    (smaller = larger proof, faster verification).
 
-    @return [None] if the [message] is not [message_size] long,
+    @return [None] if any [message] is not [message_size] long,
     [log_inv_rate] is negative, or aggregation fails. *)
 val aggregate_opt :
-  children:(public_key list * aggregated_proof) list ->
-  raw:(public_key * signature) list ->
-  message:bytes ->
+  children:((public_key * bytes) list * aggregated_proof) list ->
+  raw:(public_key * bytes * signature) list ->
   log_inv_rate:int ->
-  (public_key array * aggregated_proof) option
+  ((public_key * bytes) array * aggregated_proof) option
 
-(** [aggregate ~children ~raw ~message ~log_inv_rate] folds
-    previously-aggregated proofs ([children]) and fresh single XMSS
-    signatures ([raw]) into one aggregated proof. Each signature in
-    [raw] carries its own slot, so signers in the same aggregate may be
-    at different slots. [log_inv_rate] selects the WHIR rate (smaller =
-    larger proof, faster verification).
+(** [aggregate ~children ~raw ~log_inv_rate] folds previously-aggregated
+    proofs ([children]) and fresh single XMSS signatures ([raw]) into
+    one aggregated proof. Each [raw] entry is
+    [(public_key, message, signature)]; each [children] entry supplies
+    the [(public_key, message)] pairs the child proof commits to.
+    Signers in the same aggregate may be at different slots and may
+    sign different messages. [log_inv_rate] selects the WHIR rate
+    (smaller = larger proof, faster verification).
 
     @return an error string "Invalid message size: expected .., got .."
     or "Invalid log_inv_rate: .. must be non-negative" on bad inputs. *)
 val aggregate :
-  children:(public_key list * aggregated_proof) list ->
-  raw:(public_key * signature) list ->
-  message:bytes ->
+  children:((public_key * bytes) list * aggregated_proof) list ->
+  raw:(public_key * bytes * signature) list ->
   log_inv_rate:int ->
-  (public_key array * aggregated_proof, string) result
+  ((public_key * bytes) array * aggregated_proof, string) result
 
-(** [verify_aggregate_b pubkeys ~message aggregated_proof] checks that
-    [aggregated_proof] proves every key in [pubkeys] produced a valid
-    XMSS signature on [message]. The per-signer slots are bound inside
-    the proof and need not be supplied by the verifier.
+(** [verify_aggregate_b pairs aggregated_proof] checks that
+    [aggregated_proof] proves each [(public_key, message)] pair in
+    [pairs] produced a valid XMSS signature. The per-signer slots are
+    bound inside the proof and need not be supplied by the verifier.
 
     @return [false] if the verification fails for any reason. *)
-val verify_aggregate_b :
-  public_key list -> message:bytes -> aggregated_proof -> bool
+val verify_aggregate_b : (public_key * bytes) list -> aggregated_proof -> bool
 
-(** [verify_aggregate pubkeys ~message aggregated_proof] checks that
-    [aggregated_proof] proves every key in [pubkeys] produced a valid
-    XMSS signature on [message]. The per-signer slots are bound inside
-    the proof and need not be supplied by the verifier.
+(** [verify_aggregate pairs aggregated_proof] checks that
+    [aggregated_proof] proves each [(public_key, message)] pair in
+    [pairs] produced a valid XMSS signature. The per-signer slots are
+    bound inside the proof and need not be supplied by the verifier.
 
     @return an error string "Invalid message size: expected .., got .."
     on bad inputs or "Aggregated verification failed: .." if the proof
     does not verify. *)
 val verify_aggregate :
-  public_key list ->
-  message:bytes ->
-  aggregated_proof ->
-  (unit, string) result
+  (public_key * bytes) list -> aggregated_proof -> (unit, string) result
