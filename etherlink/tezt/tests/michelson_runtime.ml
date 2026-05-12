@@ -4935,6 +4935,232 @@ let test_entrypoints_normalize_types =
       ~error_msg:"Expected %R but got %L") ;
   unit
 
+(* Tests for MIR stack-overflow protection on adversarial Michelson input.
+   See contrib/mir/src/stack_budget.rs for the MAX_DEPTH constant.
+   Each test originates a contract whose AST exceeds MAX_DEPTH on the relevant
+   recursive path. The kernel should surface a structured TcError::StackTooDeep
+   instead of trapping. *)
+
+let write_temp_michelson ~name ~contents =
+  let path = Filename.temp_file name ".tz" in
+  let oc = open_out path in
+  output_string oc contents ;
+  close_out oc ;
+  path
+
+let nested_pair_param_script depth =
+  let buf = Buffer.create 4096 in
+  Buffer.add_string buf "parameter " ;
+  for _ = 1 to depth do
+    Buffer.add_string buf "(pair int "
+  done ;
+  Buffer.add_string buf "int" ;
+  for _ = 1 to depth do
+    Buffer.add_string buf ")"
+  done ;
+  Buffer.add_string buf " ; storage int ; code { CDR ; NIL operation ; PAIR }" ;
+  Buffer.contents buf
+
+let nested_if_code_script depth =
+  (* The outermost IF consumes the parameter bool from CAR. Each inner IF
+     gets its own bool pushed before it so the typechecker stack stays
+     well-formed at every nesting level. *)
+  let buf = Buffer.create 4096 in
+  Buffer.add_string buf "parameter bool ; storage int ; code { CAR ; IF { " ;
+  for _ = 2 to depth do
+    Buffer.add_string buf "PUSH bool True ; IF { "
+  done ;
+  Buffer.add_string buf "PUSH int 0" ;
+  for _ = 1 to depth do
+    Buffer.add_string buf " } { PUSH int 0 }"
+  done ;
+  Buffer.add_string buf " ; NIL operation ; PAIR }" ;
+  Buffer.contents buf
+
+let nested_or_param_script depth =
+  let buf = Buffer.create 4096 in
+  Buffer.add_string buf "parameter " ;
+  for _ = 1 to depth do
+    Buffer.add_string buf "(or int "
+  done ;
+  Buffer.add_string buf "int" ;
+  for _ = 1 to depth do
+    Buffer.add_string buf ")"
+  done ;
+  Buffer.add_string buf " ; storage int ; code { CDR ; NIL operation ; PAIR }" ;
+  Buffer.contents buf
+
+(* Depth comfortably above what the cheapest recursive shape needs to
+   exceed the byte budget. The or type recurses with one frame per level
+   in parse_ty_with_entrypoints, so it needs more levels than pair which
+   adds three frames per level through make_pair. *)
+let over_max_depth = 1000
+
+let contains_substring s needle =
+  let nlen = String.length needle in
+  let slen = String.length s in
+  if nlen = 0 then true
+  else if nlen > slen then false
+  else
+    let rec loop i =
+      if i + nlen > slen then false
+      else if String.sub s i nlen = needle then true
+      else loop (i + 1)
+    in
+    loop 0
+
+let stack_too_deep_marker = "recursion limit exceeded"
+
+let expect_stack_too_deep_origination ~endpoint ~client ~alias ~prg =
+  let process =
+    Client.spawn_originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"0"
+      ~prg
+      ~burn_cap:Tez.one
+      client
+  in
+  let* stderr = Process.check_and_read_stderr ~expect_failure:true process in
+  if not (contains_substring stderr stack_too_deep_marker) then
+    Test.fail
+      "Expected origination error to contain %S, got: %s"
+      stack_too_deep_marker
+      stderr ;
+  unit
+
+let test_stack_overflow_nested_pair_param =
+  register_tezosx_test
+    ~title:"Stack overflow protection on nested pair parameter type"
+    ~tags:["stack_overflow"; "origination"; "typecheck"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint = tezlink_endpoint_from_evm_node sequencer in
+  let path =
+    write_temp_michelson
+      ~name:"deep_pair_param"
+      ~contents:(nested_pair_param_script over_max_depth)
+  in
+  let* () =
+    expect_stack_too_deep_origination
+      ~endpoint
+      ~client
+      ~alias:"deep_pair_param"
+      ~prg:path
+  in
+  let*@ _ = produce_block sequencer in
+  unit
+
+let test_stack_overflow_nested_if_code =
+  register_tezosx_test
+    ~title:"Stack overflow protection on nested IF code"
+    ~tags:["stack_overflow"; "origination"; "typecheck"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint = tezlink_endpoint_from_evm_node sequencer in
+  let path =
+    write_temp_michelson
+      ~name:"deep_if_code"
+      ~contents:(nested_if_code_script over_max_depth)
+  in
+  let* () =
+    expect_stack_too_deep_origination
+      ~endpoint
+      ~client
+      ~alias:"deep_if_code"
+      ~prg:path
+  in
+  let*@ _ = produce_block sequencer in
+  unit
+
+let test_stack_overflow_nested_or_param =
+  register_tezosx_test
+    ~title:"Stack overflow protection on nested or parameter type"
+    ~tags:["stack_overflow"; "origination"; "typecheck"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint = tezlink_endpoint_from_evm_node sequencer in
+  let path =
+    write_temp_michelson
+      ~name:"deep_or_param"
+      ~contents:(nested_or_param_script over_max_depth)
+  in
+  let* () =
+    expect_stack_too_deep_origination
+      ~endpoint
+      ~client
+      ~alias:"deep_or_param"
+      ~prg:path
+  in
+  let*@ _ = produce_block sequencer in
+  unit
+
+(* Contract that EXECs a self-recursive lambda. The diverging EXEC chain is
+   bounded by the thread-local anchor inside the interpreter. *)
+let diverging_lambda_script =
+  "parameter unit ; storage int ; code { DROP ; LAMBDA_REC int int { EXEC } ; \
+   PUSH int 1 ; EXEC ; DROP ; PUSH int 0 ; NIL operation ; PAIR }"
+
+let test_stack_overflow_recursive_lambda =
+  register_tezosx_test
+    ~title:"Stack overflow protection on recursive lambda"
+    ~tags:["stack_overflow"; "execution"; "interpret"]
+    ~bootstrap_accounts:[Constant.bootstrap1]
+  @@ fun {sequencer; client; _} _protocol ->
+  let endpoint = tezlink_endpoint_from_evm_node sequencer in
+  let path =
+    write_temp_michelson
+      ~name:"diverging_lambda"
+      ~contents:diverging_lambda_script
+  in
+  (* The origination itself should succeed (the contract is well-typed);
+     calling it drives the EXEC chain. We accept either an origination-time
+     reject (if simulation runs the code) or a call-time failure as the
+     expected outcome. *)
+  let process =
+    Client.spawn_originate_contract
+      ~endpoint
+      ~amount:Tez.zero
+      ~alias:"diverging_lambda"
+      ~src:Constant.bootstrap1.public_key_hash
+      ~init:"0"
+      ~prg:path
+      ~burn_cap:Tez.one
+      client
+  in
+  let* exit_status = Process.wait process in
+  let* () =
+    match exit_status with
+    | WEXITED 0 ->
+        let*@ _ = produce_block sequencer in
+        let call_proc =
+          Client.spawn_transfer
+            ~endpoint
+            ~amount:Tez.zero
+            ~fee:(Tez.of_mutez_int 100_000)
+            ~gas_limit:1_000_000
+            ~giver:Constant.bootstrap1.alias
+            ~receiver:"diverging_lambda"
+            ~arg:"Unit"
+            ~burn_cap:Tez.one
+            client
+        in
+        let* stderr =
+          Process.check_and_read_stderr ~expect_failure:true call_proc
+        in
+        if not (contains_substring stderr stack_too_deep_marker) then
+          Test.fail
+            "Expected call error to contain %S, got: %s"
+            stack_too_deep_marker
+            stderr ;
+        unit
+    | _ -> unit
+  in
+  let*@ _ = produce_block sequencer in
+  unit
+
 let () =
   test_observer_starts [Alpha] ;
   test_describe_endpoint [Alpha] ;
@@ -5016,4 +5242,8 @@ let () =
   test_big_map_transfer [Alpha] ;
   test_upgrade_kernel_auto_sync [Alpha] ;
   test_entrypoints_originated [Alpha] ;
-  test_entrypoints_normalize_types [Alpha]
+  test_entrypoints_normalize_types [Alpha] ;
+  test_stack_overflow_nested_pair_param [Alpha] ;
+  test_stack_overflow_nested_if_code [Alpha] ;
+  test_stack_overflow_nested_or_param [Alpha] ;
+  test_stack_overflow_recursive_lambda [Alpha]
