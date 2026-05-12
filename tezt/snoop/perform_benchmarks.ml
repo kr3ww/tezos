@@ -258,9 +258,11 @@ let perform_mir_interpreter_benchmarks snoop _proto =
   (* in *)
   let benches =
     [
+      (* Provides the [interpreter/amplification_loop_iteration] free variable
+         that the MIR interpreter models depend on for inference. *)
+      "interpreter/amplification_loop";
       "mir_interpreter/N_IHalt_mir";
-      "mir_interpreter/N_ISet_mem_mir";
-      "mir_interpreter/N_ISet_mem_mir/intercept";
+      "mir_interpreter/N_IUnit_mir";
     ]
   in
   perform_benchmarks patches snoop benches
