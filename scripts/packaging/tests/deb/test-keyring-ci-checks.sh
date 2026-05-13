@@ -13,6 +13,7 @@
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=test-keyring-common.inc.sh
 . "$SCRIPT_DIR/test-keyring-common.inc.sh"
 
 # Bootstrap repository and install keyring
@@ -153,7 +154,7 @@ KEYPARAMS
 GNUPGHOME="$rotation_gnupghome" faketime -f '-2d' \
   gpg --batch --gen-key "$rotation_gnupghome/expired-key-params"
 
-expired_key_id=$(GNUPGHOME="$rotation_gnupghome" gpg --list-keys --with-colons 2>/dev/null | awk -F: '/^pub/ { print $5 }')
+expired_key_id=$(GNUPGHOME="$rotation_gnupghome" gpg --list-keys --with-colons 2> /dev/null | awk -F: '/^pub/ { print $5 }')
 
 # Verify the key is actually expired
 if GNUPGHOME="$rotation_gnupghome" gpg --list-keys 2>&1 | grep -q "expired"; then

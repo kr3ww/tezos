@@ -14,6 +14,7 @@
 set -eu
 
 SCRIPT_DIR="$(cd "$(dirname "$0")" && pwd)"
+# shellcheck source=test-keyring-common.inc.sh
 . "$SCRIPT_DIR/test-keyring-common.inc.sh"
 
 #########################################
