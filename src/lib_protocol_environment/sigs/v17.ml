@@ -9743,6 +9743,95 @@ end
 # 88 "v17.in.ml"
 
 
+  module Xmss : sig
+# 1 "v17/xmss.mli"
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** Tezos - XMSS cryptography *)
+
+module Public_key_hash : sig
+  include S.HASH
+end
+
+module Public_key : sig
+  type t
+
+  val size : int
+
+  val of_bytes_without_validation : bytes -> t option
+
+  include S.B58_DATA with type t := t
+
+  include S.ENCODER with type t := t
+
+  include Compare.S with type t := t
+
+  val hash : t -> Public_key_hash.t
+
+  val pp : Format.formatter -> t -> unit
+end
+
+module Secret_key : sig
+  type t
+
+  val size : int
+
+  val to_public_key : t -> Public_key.t
+
+  include S.B58_DATA with type t := t
+
+  include S.ENCODER with type t := t
+
+  include Compare.S with type t := t
+
+  val pp : Format.formatter -> t -> unit
+end
+
+type t = bytes
+
+type watermark = bytes
+
+val name : string
+
+val size : int
+
+val zero : t
+
+val to_bytes : t -> bytes
+
+val of_bytes_opt : bytes -> t option
+
+include S.B58_DATA with type t := t
+
+include S.ENCODER with type t := t
+
+include Compare.S with type t := t
+
+val pp : Format.formatter -> t -> unit
+
+val sign : slot:int32 -> ?watermark:watermark -> Secret_key.t -> bytes -> t
+
+val check : ?watermark:watermark -> Public_key.t -> t -> bytes -> bool
+
+val generate_key :
+  ?seed:bytes ->
+  slot_start:int32 ->
+  slot_end:int32 ->
+  unit ->
+  Public_key_hash.t * Public_key.t * Secret_key.t
+
+val deterministic_nonce : Secret_key.t -> bytes -> bytes
+
+val deterministic_nonce_hash : Secret_key.t -> bytes -> bytes
+end
+# 90 "v17.in.ml"
+
+
   module Bls : sig
 # 1 "v17/bls.mli"
 (*****************************************************************************)
@@ -9786,7 +9875,7 @@ module Primitive : sig
   val pairing_check : (G1.t * G2.t) list -> bool
 end
 end
-# 90 "v17.in.ml"
+# 92 "v17.in.ml"
 
 
   module Ed25519 : sig
@@ -9820,7 +9909,7 @@ end
 
 include S.SIGNATURE with type watermark := bytes
 end
-# 92 "v17.in.ml"
+# 94 "v17.in.ml"
 
 
   module Secp256k1 : sig
@@ -9854,7 +9943,7 @@ end
 
 include S.SIGNATURE with type watermark := bytes
 end
-# 94 "v17.in.ml"
+# 96 "v17.in.ml"
 
 
   module P256 : sig
@@ -9888,7 +9977,7 @@ end
 
 include S.SIGNATURE with type watermark := bytes
 end
-# 96 "v17.in.ml"
+# 98 "v17.in.ml"
 
 
   module Chain_id : sig
@@ -9920,7 +10009,7 @@ end
 
 include S.HASH
 end
-# 98 "v17.in.ml"
+# 100 "v17.in.ml"
 
 
   module Signature : sig
@@ -9957,6 +10046,7 @@ type public_key_hash =
   | P256 of P256.Public_key_hash.t
   | Bls of Bls.Public_key_hash.t
   | Mldsa44 of Mldsa44.Public_key_hash.t
+  | Xmss of Xmss.Public_key_hash.t
 
 type public_key =
   | Ed25519 of Ed25519.Public_key.t
@@ -9964,6 +10054,7 @@ type public_key =
   | P256 of P256.Public_key.t
   | Bls of Bls.Public_key.t
   | Mldsa44 of Mldsa44.Public_key.t
+  | Xmss of Xmss.Public_key.t
 
 type watermark =
   | Block_header of Chain_id.t
@@ -9977,9 +10068,13 @@ type signature =
   | P256 of P256.t
   | Bls of Bls.t
   | Mldsa44 of Mldsa44.t
+  | Xmss of Xmss.t
   | Unknown of Bytes.t
 
-type prefix = Bls_prefix of Bytes.t | Mldsa44_prefix of Bytes.t
+type prefix =
+  | Bls_prefix of Bytes.t
+  | Mldsa44_prefix of Bytes.t
+  | Xmss_prefix of Bytes.t
 
 include
   S.SPLIT_SIGNATURE
@@ -9993,7 +10088,7 @@ val size : t -> int
 
 val pop_verify : Bls.Public_key.t -> Bytes.t -> bool
 end
-# 100 "v17.in.ml"
+# 102 "v17.in.ml"
 
 
   module Block_hash : sig
@@ -10026,7 +10121,7 @@ end
 (** Blocks hashes / IDs. *)
 include S.HASH
 end
-# 102 "v17.in.ml"
+# 104 "v17.in.ml"
 
 
   module Operation_hash : sig
@@ -10059,7 +10154,7 @@ end
 (** Operations hashes / IDs. *)
 include S.HASH
 end
-# 104 "v17.in.ml"
+# 106 "v17.in.ml"
 
 
   module Operation_list_hash : sig
@@ -10092,7 +10187,7 @@ end
 (** Blocks hashes / IDs. *)
 include S.MERKLE_TREE with type elt = Operation_hash.t
 end
-# 106 "v17.in.ml"
+# 108 "v17.in.ml"
 
 
   module Operation_list_list_hash : sig
@@ -10125,7 +10220,7 @@ end
 (** Blocks hashes / IDs. *)
 include S.MERKLE_TREE with type elt = Operation_list_hash.t
 end
-# 108 "v17.in.ml"
+# 110 "v17.in.ml"
 
 
   module Protocol_hash : sig
@@ -10158,7 +10253,7 @@ end
 (** Protocol hashes / IDs. *)
 include S.HASH
 end
-# 110 "v17.in.ml"
+# 112 "v17.in.ml"
 
 
   module Context_hash : sig
@@ -10211,7 +10306,7 @@ end
 
 type version = Version.t
 end
-# 112 "v17.in.ml"
+# 114 "v17.in.ml"
 
 
   module Account_hash : sig
