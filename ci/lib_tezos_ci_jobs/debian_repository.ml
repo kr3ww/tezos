@@ -118,6 +118,16 @@ let job_build_data_packages =
       [("DISTRIBUTION", "debian"); ("RELEASE", "trixie"); ("TAGS", "gcp")]
     ~target:"zcash"
 
+(* keyring package. Architecture: all, built once. *)
+let job_build_keyring_package =
+  make_package_build_job
+    "oc.build-keyring_package"
+    ~__POS__
+    ~description:"Build the octez-archive-keyring Debian package."
+    ~variables:
+      [("DISTRIBUTION", "debian"); ("RELEASE", "trixie"); ("TAGS", "gcp")]
+    ~target:"keyring"
+
 (* These jobs build the packages in a matrix using the
    build dependencies images *)
 let job_build_debian =
@@ -150,6 +160,7 @@ let make_apt_repo_job ~pipeline_type ~build_job ~distribution ~releases =
     ~needs:
       [
         (Artifacts, job_build_data_packages);
+        (Artifacts, job_build_keyring_package);
         (Artifacts, build_job pipeline_type);
       ]
     ~variables:
@@ -298,6 +309,11 @@ let make_systemd_upgrade_job =
     ~description:"Check the upgrade process in a systemd enabled Docker image."
     ~script:"scripts/packaging/tests/deb/upgrade-systemd-test.sh"
 
+let make_systemd_keyring_test_job =
+  make_systemd_test_job
+    ~description:"Check that the keyring package works for APT authentication."
+    ~script:"scripts/packaging/tests/deb/test-keyring.sh"
+
 let job_install_bin_ubuntu_24_04_systemd =
   Cacio.parameterize @@ fun pipeline_type ->
   make_systemd_install_job
@@ -356,6 +372,51 @@ let job_upgrade_bin_debian_bookworm_systemd =
     ~distribution:"debian"
     ~release:"bookworm"
 
+let job_test_keyring_debian_bookworm =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_systemd_keyring_test_job
+    "oc.test_keyring_debian_bookworm"
+    ~__POS__
+    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~distribution:"debian"
+    ~release:"bookworm"
+
+let job_test_keyring_debian_trixie =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_systemd_keyring_test_job
+    "oc.test_keyring_debian_trixie"
+    ~__POS__
+    ~needs:[(Job, job_apt_repo_debian pipeline_type)]
+    ~distribution:"debian"
+    ~release:"trixie"
+
+let job_test_keyring_ubuntu_22_04 =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_systemd_keyring_test_job
+    "oc.test_keyring_ubuntu_22_04"
+    ~__POS__
+    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~distribution:"ubuntu"
+    ~release:"22.04"
+
+let job_test_keyring_ubuntu_24_04 =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_systemd_keyring_test_job
+    "oc.test_keyring_ubuntu_24_04"
+    ~__POS__
+    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~distribution:"ubuntu"
+    ~release:"24.04"
+
+let job_test_keyring_ubuntu_26_04 =
+  Cacio.parameterize @@ fun pipeline_type ->
+  make_systemd_keyring_test_job
+    "oc.test_keyring_ubuntu_26_04"
+    ~__POS__
+    ~needs:[(Job, job_apt_repo_ubuntu pipeline_type)]
+    ~distribution:"ubuntu"
+    ~release:"26.04"
+
 let () =
   (* In merge pipelines we tests only Debian.
      Ubuntu packages are built and tested in the scheduled pipelines. *)
@@ -367,6 +428,7 @@ let () =
       (Auto, job_install_bin_debian_bookworm Partial);
       (Auto, job_install_bin_debian_bookworm_systemd Partial);
       (Auto, job_upgrade_bin_debian_bookworm_systemd Partial);
+      (Auto, job_test_keyring_debian_bookworm Partial);
     ] ;
   Cacio.register_jobs
     Debian_daily
@@ -385,6 +447,11 @@ let () =
       (Auto, job_install_bin_debian_bookworm Full);
       (Auto, job_install_bin_debian_bookworm_systemd Full);
       (Auto, job_upgrade_bin_debian_bookworm_systemd Full);
+      (Auto, job_test_keyring_debian_bookworm Full);
+      (Auto, job_test_keyring_debian_trixie Full);
+      (Auto, job_test_keyring_ubuntu_22_04 Full);
+      (Auto, job_test_keyring_ubuntu_24_04 Full);
+      (Auto, job_test_keyring_ubuntu_26_04 Full);
     ] ;
   ()
 
