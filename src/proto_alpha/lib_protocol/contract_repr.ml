@@ -58,6 +58,7 @@ let implicit_of_b58data : Base58.data -> Signature.public_key_hash option =
   | P256.Public_key_hash.Data h -> Some (Signature.P256 h)
   | Bls.Public_key_hash.Data h -> Some (Signature.Bls h)
   | Mldsa44.Public_key_hash.Data h -> Some (Signature.Mldsa44 h)
+  | Xmss.Public_key_hash.Data h -> Some (Signature.Xmss h)
   | _ -> None
 
 let originated_of_b58data = function

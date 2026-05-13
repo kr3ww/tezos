@@ -137,7 +137,7 @@ module Contract = struct
     let open Result_syntax in
     function
     | Mldsa44 tz5 -> tzfail (Tz5_cannot_be_a_delegate tz5)
-    | Ed25519 _ | Secp256k1 _ | P256 _ | Bls _ -> return_unit
+    | Ed25519 _ | Secp256k1 _ | P256 _ | Bls _ | Xmss _ -> return_unit
 
   let set_self_delegate c delegate =
     let open Lwt_result_syntax in
