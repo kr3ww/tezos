@@ -22,6 +22,12 @@ let job_build =
     ?cpu:(match arch with Amd64 -> Some Very_high | Arm64 -> None)
     ~storage:Ramfs
     ~image:Tezos_ci_jobs.Ci_images.build
+    ~image_builder_deps:
+      [
+        (match arch with
+        | Amd64 -> Tezos_ci_jobs.Ci_images.builder_amd64
+        | Arm64 -> Tezos_ci_jobs.Ci_images.builder_arm64);
+      ]
     ~stage:(match mode with `test -> Test | `release -> Build)
     ~description:"Build Teztale."
     ~artifacts:
@@ -67,6 +73,7 @@ let job_release_page =
     "release_page"
     ~__POS__
     ~image:Tezos_ci_jobs.Ci_images.release_page
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Publish
     ~description:
       "Update the Teztale release page. If running in a test pipeline, the \

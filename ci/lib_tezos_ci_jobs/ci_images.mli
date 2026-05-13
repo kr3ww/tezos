@@ -10,10 +10,13 @@
     The CI images (build, test, runtime, etc.) are built by the
     [builder_amd64] and [builder_arm64] jobs in the [images] stage.
 
-    Jobs that use CI images depend on the appropriate builder job
-    automatically through the internal image mechanism. Master-tagged
-    images ([build_master], [test_master], [prebuild_master]) are static
-    and do not require a builder dependency. *)
+    Jobs that use CI images must add the appropriate builder as an
+    explicit dependency via
+    [~image_builder_deps:\[Ci_images.builder_amd64\]].
+
+    Master-tagged images ([build_master], [test_master],
+    [prebuild_master]) are static and do not require a builder
+    dependency. *)
 
 (** {2 Builder jobs} *)
 

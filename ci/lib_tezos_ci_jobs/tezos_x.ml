@@ -27,6 +27,7 @@ let job_build_released =
     ~stage:Build
     ~cpu:Very_high
     ~image:Ci_images.build
+    ~image_builder_deps:[Ci_images.builder_amd64]
     ~variables:[("EXECUTABLE_FILES", "script-inputs/tezos-x-executables")]
     ~artifacts:
       (Gitlab_ci.Util.artifacts

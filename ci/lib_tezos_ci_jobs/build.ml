@@ -22,6 +22,7 @@ let build_octez_source =
     ~stage:Test
     ~force:true
     ~image:Ci_images.build
+    ~image_builder_deps:[Ci_images.builder_amd64]
     ~cpu:Very_high
     ~storage:Ramfs
     ~variables:[("DUNE_BUILD_JOBS", "-j 12")]
@@ -53,6 +54,12 @@ let build_job ~__POS__ ~arch ?storage ~executable_files ?(extra = [])
     ?cpu:(match arch with Amd64 -> Some Very_high | _ -> None)
     ?storage
     ~image:Ci_images.build
+    ~image_builder_deps:
+      [
+        (match arch with
+        | Amd64 -> Ci_images.builder_amd64
+        | Arm64 -> Ci_images.builder_arm64);
+      ]
     ~only_if_changed:(Tezos_ci.Changeset.encode Changesets.changeset_octez)
     ~variables:
       (("EXECUTABLE_FILES", executable_files)
@@ -162,6 +169,7 @@ let job_build_layer1_profiling =
        that it can still be built."
     ~stage:Test
     ~image:Ci_images.build
+    ~image_builder_deps:[Ci_images.builder_amd64]
     ~cpu:Very_high
     ~only_if_changed:(Tezos_ci.Changeset.encode Changesets.changeset_octez)
     ~artifacts:
@@ -203,6 +211,12 @@ let job_build_static_linux_released_binaries =
     ?cpu:(match arch with Amd64 -> Some Very_high | _ -> None)
     ~storage:Ramfs
     ~image:Ci_images.build
+    ~image_builder_deps:
+      [
+        (match arch with
+        | Amd64 -> Ci_images.builder_amd64
+        | Arm64 -> Ci_images.builder_arm64);
+      ]
     ~variables:
       [
         ("ARCH", arch_string);
@@ -239,6 +253,12 @@ let job_build_static_linux_experimental_binaries =
     ?cpu:(match arch with Amd64 -> Some Very_high | _ -> None)
     ~storage:Ramfs
     ~image:Ci_images.build
+    ~image_builder_deps:
+      [
+        (match arch with
+        | Amd64 -> Ci_images.builder_amd64
+        | Arm64 -> Ci_images.builder_arm64);
+      ]
     ~variables:
       [
         ("ARCH", arch_string);

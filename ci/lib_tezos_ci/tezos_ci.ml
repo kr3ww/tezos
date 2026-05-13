@@ -950,6 +950,31 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
          would override the image defined in the template."
         name
   | None, _ | _, None -> ()) ;
+  (* Add explicit image builder dependencies. These are builder jobs
+     passed directly (not extracted from Internal images). They are
+     added both as [Artifacts] dependencies (job-level needs) and to
+     [image_builders] (for pipeline-level inclusion via
+     [add_image_builders]).
+
+     Explicit builders are processed before [image_dependencies] so
+     that the resulting [needs:] order matches the order produced by
+     the legacy [Internal] image mechanism. *)
+  let dependencies, image_builders =
+    let add_explicit_builder (dependencies, image_builders) builder =
+      let image_builders = builder :: image_builders in
+      let dependencies =
+        match dependencies with
+        | Staged artifact_dependencies ->
+            Staged (builder :: artifact_dependencies)
+        | Dependent dependencies -> Dependent (Artifacts builder :: dependencies)
+      in
+      (dependencies, image_builders)
+    in
+    List.fold_left
+      add_explicit_builder
+      (dependencies, [])
+      image_builder_deps
+  in
   let dependencies, image_builders =
     ( Fun.flip List.iter image_dependencies @@ function
       | External (Image image_path) ->
@@ -980,28 +1005,7 @@ let job ?(arch : Runner.Arch.t option) ?(after_script = []) ?allow_failure
           in
           (dependencies, image_builders)
     in
-    List.fold_left add_builder (dependencies, []) image_dependencies
-  in
-  (* Add explicit image builder dependencies. These are builder jobs
-     passed directly (not extracted from Internal images). They are
-     added both as [Artifacts] dependencies (job-level needs) and to
-     [image_builders] (for pipeline-level inclusion via
-     [add_image_builders]). *)
-  let dependencies, image_builders =
-    let add_explicit_builder (dependencies, image_builders) builder =
-      let image_builders = builder :: image_builders in
-      let dependencies =
-        match dependencies with
-        | Staged artifact_dependencies ->
-            Staged (builder :: artifact_dependencies)
-        | Dependent dependencies -> Dependent (Artifacts builder :: dependencies)
-      in
-      (dependencies, image_builders)
-    in
-    List.fold_left
-      add_explicit_builder
-      (dependencies, image_builders)
-      image_builder_deps
+    List.fold_left add_builder (dependencies, image_builders) image_dependencies
   in
   let needs, dependencies = resolve_dependencies name dependencies in
   let variables =

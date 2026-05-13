@@ -18,6 +18,7 @@ let job_build =
     ~stage:Build
     ~description:"Build the Release-page executable."
     ~image:Tezos_ci_jobs.Ci_images.release_page
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~name:"release_page_exe"
@@ -36,6 +37,7 @@ let job_build_tezt =
     ~stage:Build
     ~description:"Build the Release-page Tezt executable."
     ~image:Tezos_ci_jobs.Ci_images.release_page
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~name:"release_page_tezt_exe"

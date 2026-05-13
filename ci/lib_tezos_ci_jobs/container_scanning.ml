@@ -51,6 +51,7 @@ let job_container_scanning_slack_notification image : tezos_job =
     ~dependencies:(Dependent [Artifacts (job_container_scanning image)])
     ~stage:Stages.test
     ~image:Ci_images.monitoring
+    ~image_builder_deps:[Ci_images.builder_amd64]
     [
       ". ./scripts/ci/container_scanning_slack_notification.sh "
       ^ image_ref image;

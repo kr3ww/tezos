@@ -52,6 +52,7 @@ let job_release_page =
     "release_page"
     ~__POS__
     ~image:Tezos_ci_jobs.Ci_images.release_page
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Publish
     ~description:
       "Update the Grafazos release page. If running in a test pipeline, the \

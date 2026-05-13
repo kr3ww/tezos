@@ -34,11 +34,16 @@ let make_job_docker ~__POS__ ~name ~description ~scripts contents mode arch =
       }
     ~arch
     ~image:Tezos_ci.Images_external.docker
+    ~image_builder_deps:
+      [
+        (match arch with
+        | Amd64 -> Ci_images.builder_amd64
+        | Arm64 -> Ci_images.builder_arm64);
+      ]
     ~image_dependencies:
       (match contents with
-      | `experimental_with_evm ->
-          [Ci_images.runtime; Tezos_ci.Images.rust_toolchain]
-      | `released | `experimental -> [Ci_images.runtime])
+      | `experimental_with_evm -> [Tezos_ci.Images.rust_toolchain]
+      | `released | `experimental -> [])
     ~services:[{name = "docker:${DOCKER_VERSION}-dind"}]
     ~variables:
       [

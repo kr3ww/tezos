@@ -128,6 +128,7 @@ let jobs : tezos_job list =
            (List.map (fun job -> Artifacts job) job_list_container_scanning))
       ~stage:Stages.test
       ~image:Ci_images.monitoring
+      ~image_builder_deps:[Ci_images.builder_amd64]
       ~artifacts:
         (artifacts
            ~reports:

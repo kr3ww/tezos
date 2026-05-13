@@ -5,33 +5,50 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-(* This module re-exports CI image definitions from [Tezos_ci.Images.CI].
+(* CI image builder jobs and image definitions.
 
-   New code should use [Ci_images.x] instead of [Tezos_ci.Images.CI.x]
-   or [Images.CI.x]. The definitions remain in [Tezos_ci.Images.CI] for
-   now because [cacio] depends on [tezos_ci] but cannot depend on
-   [tezos_ci_jobs]. *)
+   The CI images (build, test, runtime, etc.) are built by the
+   [builder_amd64] and [builder_arm64] jobs in the [images] stage.
+
+   Images are defined as external (just image paths). Jobs that use
+   CI images must add the appropriate builder as an explicit dependency
+   via [~image_builder_deps:[Ci_images.builder_amd64]]. *)
+
+(** {1 Builder jobs} *)
 
 let builder_amd64 = Tezos_ci.Images.CI.job_docker_ci Amd64 ()
 
 let builder_arm64 = Tezos_ci.Images.CI.job_docker_ci Arm64 ~storage:Ramfs ()
 
-let runtime = Tezos_ci.Images.CI.runtime
+(** {1 CI images} *)
 
-let monitoring = Tezos_ci.Images.CI.monitoring
+let mk_ci_image name =
+  Tezos_ci.Image.mk_external
+    ~image_path:("${ci_image_name}/" ^ name ^ ":${ci_image_tag}")
 
-let prebuild = Tezos_ci.Images.CI.prebuild
+let runtime = mk_ci_image "runtime"
 
-let build = Tezos_ci.Images.CI.build
+let monitoring = mk_ci_image "monitoring"
 
-let test = Tezos_ci.Images.CI.test
+let prebuild = mk_ci_image "prebuild"
 
-let e2etest = Tezos_ci.Images.CI.e2etest
+let build = mk_ci_image "build"
 
-let release_page = Tezos_ci.Images.CI.release_page
+let test = mk_ci_image "test"
 
-let prebuild_master = Tezos_ci.Images.CI.prebuild_master
+let e2etest = mk_ci_image "e2etest"
 
-let build_master = Tezos_ci.Images.CI.build_master
+let release_page = mk_ci_image "release-page"
 
-let test_master = Tezos_ci.Images.CI.test_master
+(** {1 Master-tagged images (static, no builder dependency needed)} *)
+
+let mk_ci_image_master name =
+  Tezos_ci.Image.mk_external
+    ~image_path:
+      ("${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/" ^ name ^ ":amd64--master")
+
+let prebuild_master = mk_ci_image_master "prebuild"
+
+let build_master = mk_ci_image_master "build"
+
+let test_master = mk_ci_image_master "test"

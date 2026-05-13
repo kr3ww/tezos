@@ -100,6 +100,7 @@ let job_odoc =
     "odoc"
     ~__POS__
     ~image:Tezos_ci_jobs.Ci_images.test
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Build
     ~description:
       ("Build the documentation of our OCaml libraries (make -C docs " ^ target
@@ -122,6 +123,7 @@ let job_manuals =
     "manuals"
     ~__POS__
     ~image:Tezos_ci_jobs.Ci_images.test
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Build
     ~description:
       "Build the command-line interface manuals (man pages) of Octez \
@@ -150,6 +152,7 @@ let job_docgen =
     "docgen"
     ~__POS__
     ~image:Tezos_ci_jobs.Ci_images.test
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Build
     ~description:
       "Build various generated reference material. This includes the RPC, P2P \
@@ -177,6 +180,7 @@ let job_build_all =
     "build_all"
     ~__POS__
     ~image:Tezos_ci_jobs.Ci_images.test
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Build
     ~description:"Build the RSTs. Include material from previous build jobs."
     ~only_if_changed:Files.odoc
@@ -207,6 +211,7 @@ let job_linkcheck =
     "linkcheck"
     ~__POS__
     ~image:Tezos_ci_jobs.Ci_images.test
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Test
     ~description:"Check links in the documentation."
     ~only_if_changed:Files.odoc
@@ -232,6 +237,7 @@ let job_publish =
     "publish"
     ~__POS__
     ~image:Tezos_ci_jobs.Ci_images.test
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Publish
     ~description:"Publish the documentation to octez.com/docs."
     ~needs:[(Artifacts, job_build_all `full)]

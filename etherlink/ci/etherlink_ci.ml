@@ -66,7 +66,12 @@ let job_docker_build =
   let arch_string = Runner.Arch.show_uniform arch in
   CI.job
     ("docker:" ^ arch_string)
-    ~image_dependencies:[Tezos_ci_jobs.Ci_images.runtime]
+    ~image_builder_deps:
+      [
+        (match arch with
+        | Amd64 -> Tezos_ci_jobs.Ci_images.builder_amd64
+        | Arm64 -> Tezos_ci_jobs.Ci_images.builder_arm64);
+      ]
     ~__POS__
     ~stage:Build
     ~image:Images_external.docker
@@ -102,6 +107,12 @@ let job_build_evm_node_static =
       | Release, _ | Test, Arm64 -> Some Ramfs
       | Test, Amd64 -> None)
     ~image:Tezos_ci_jobs.Ci_images.build
+    ~image_builder_deps:
+      [
+        (match arch with
+        | Amd64 -> Tezos_ci_jobs.Ci_images.builder_amd64
+        | Arm64 -> Tezos_ci_jobs.Ci_images.builder_arm64);
+      ]
     ~only_if_changed:Files.(node @ sdks)
     ~artifacts:
       (Gitlab_ci.Util.artifacts
@@ -142,6 +153,7 @@ let job_lint_wasm_runtime =
     ~stage:Test
     ~description:"Run the linter on lib_wasm_runtime."
     ~image:Tezos_ci_jobs.Ci_images.build
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~only_if_changed:Files.lib_wasm_runtime_rust
     ~cargo_cache:true
     ~sccache:(Cacio.sccache ())
@@ -160,6 +172,7 @@ let job_lint_solidity_artifacts =
     ~stage:Test
     ~description:"Check committed bytecode are up to date."
     ~image:Tezos_ci_jobs.Ci_images.e2etest
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~only_if_changed:
       [
         "etherlink/kernel_latest/revm/contracts/predeployed/*.sol";
@@ -182,6 +195,7 @@ let job_unit_tests =
     ~stage:Test
     ~description:"Etherlink unit tests."
     ~image:Tezos_ci_jobs.Ci_images.build
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~only_if_changed:Files.(node @ sdks)
     ~artifacts:
       (Gitlab_ci.Util.artifacts
@@ -261,6 +275,7 @@ let job_mir_unit =
     ~__POS__
     ~description:"Run unit tests for MIR."
     ~image:Tezos_ci_jobs.Ci_images.test
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Test
     ~only_if_changed:Files.mir
     ~cargo_cache:true
@@ -272,6 +287,7 @@ let job_mir_tzt =
     ~__POS__
     ~description:"Run MIR's tzt_runner on the tzt reference test suite."
     ~image:Tezos_ci_jobs.Ci_images.test
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~stage:Test
     ~only_if_changed:Files.(mir @ tzt)
     ~cargo_cache:true
@@ -288,6 +304,7 @@ let job_build_tezt =
     ~stage:Build
     ~description:"Build the Etherlink Tezt executable."
     ~image:Tezos_ci_jobs.Ci_images.build
+    ~image_builder_deps:[Tezos_ci_jobs.Ci_images.builder_amd64]
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~name:"etherlink_tezt_exe"

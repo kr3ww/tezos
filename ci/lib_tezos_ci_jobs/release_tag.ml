@@ -203,6 +203,7 @@ let job_release_page =
     "publish:release-page"
     ~__POS__
     ~image:Ci_images.release_page
+    ~image_builder_deps:[Ci_images.builder_amd64]
     ~stage:Publish
     ~description:
       "A job to update the Octez release page. If running in a test pipleine, \
@@ -233,6 +234,7 @@ let job_opam_release =
     "opam:release"
     ~__POS__
     ~image:Ci_images.prebuild
+    ~image_builder_deps:[Ci_images.builder_amd64]
     ~stage:Publish
     ~description:
       "Update opam package descriptions on tezos/tezos opam-repository fork.\n\n\
@@ -252,6 +254,7 @@ let job_dispatch_call =
     "dispatch-call"
     ~__POS__
     ~image:Ci_images.prebuild
+    ~image_builder_deps:[Ci_images.builder_amd64]
     ~stage:Publish
     ~description:
       "A job release that triggers pipelines from other repositories after a \
@@ -462,6 +465,7 @@ let job_release_page_packaging_revision =
     "publish:release-page-packaging-revision"
     ~__POS__
     ~image:Ci_images.release_page
+    ~image_builder_deps:[Ci_images.builder_amd64]
     ~stage:Publish
     ~description:
       "A job to update the Octez release page for a packaging revision. \
