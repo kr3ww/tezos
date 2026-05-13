@@ -373,6 +373,10 @@ pub fn kernel<Host>(host: &mut Host)
 where
     Host: tezos_smart_rollup_host::runtime::Runtime,
 {
+    // Record the stack pointer near the WASM entry so the MIR absolute
+    // backstop can derive the bottom of the stack region.
+    mir::stack_budget::init_top();
+
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
 
     let reboot_counter = host

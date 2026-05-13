@@ -31,6 +31,7 @@ use crate::irrefutable_match::irrefutable_match;
 use crate::lexer::Prim;
 use crate::serializer::DecodeError;
 use crate::stack::*;
+use crate::stack_budget::{check_budget, enter_mir, StackTooDeep};
 use crate::typechecker::{typecheck_contract_address, typecheck_value, TcError};
 
 /// Errors possible during interpretation.
@@ -81,6 +82,9 @@ pub enum InterpretError<'a> {
     /// Stack index was out of bounds when it shouldn't have been.
     #[error(transparent)]
     StackOob(#[from] StackOob),
+    /// Recursion depth limit was reached during interpretation.
+    #[error(transparent)]
+    StackTooDeep(#[from] StackTooDeep),
 }
 
 impl<'a> From<OutOfGas> for InterpretError<'a> {
@@ -138,6 +142,7 @@ impl<'a> ContractScript<'a> {
         storage_in: &Micheline<'a>,
     ) -> Result<(impl Iterator<Item = OperationInfo<'a>>, TypedValue<'a>), ContractInterpretError<'a>>
     {
+        let _entry = enter_mir();
         let wrapped_parameter = self.wrap_parameter(arena, parameter, entrypoint, ctx)?;
         let mut storage = self.typecheck_storage(ctx, storage_in)?;
         let mut started_with_map_ids = vec![];
@@ -247,6 +252,7 @@ impl<'a> Instruction<'a> {
         arena: &'a Arena<Micheline<'a>>,
         stack: &mut IStack<'a>,
     ) -> Result<(), InterpretError<'a>> {
+        let _entry = enter_mir();
         interpret_one(self, ctx, arena, stack)
     }
 }
@@ -277,6 +283,7 @@ fn interpret_one<'a>(
     arena: &'a Arena<Micheline<'a>>,
     stack: &mut IStack<'a>,
 ) -> Result<(), InterpretError<'a>> {
+    check_budget()?;
     use Instruction as I;
     use TypedValue as V;
 

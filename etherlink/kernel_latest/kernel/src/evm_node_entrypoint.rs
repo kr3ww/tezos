@@ -87,6 +87,10 @@ pub fn single_tx_execution_fn<Host>(host: &mut Host)
 where
     Host: tezos_smart_rollup_host::runtime::Runtime,
 {
+    // Record the stack pointer near the WASM entry so the MIR absolute
+    // backstop can derive the bottom of the stack region.
+    mir::stack_budget::init_top();
+
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
     let tx_input = match sub_block::read_single_tx_execution_input(&mut host) {
         Ok(Some(input)) => input,
@@ -130,6 +134,10 @@ pub fn assemble_block_fn<Host>(host: &mut Host)
 where
     Host: tezos_smart_rollup_host::runtime::Runtime,
 {
+    // Record the stack pointer near the WASM entry so the MIR absolute
+    // backstop can derive the bottom of the stack region.
+    mir::stack_budget::init_top();
+
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
     let assemble_block_input = match sub_block::read_assemble_block_input(&mut host) {
         Ok(Some(input)) => input,
@@ -162,6 +170,10 @@ pub fn tezosx_simulate_fn<Host>(host: &mut Host)
 where
     Host: tezos_smart_rollup_host::runtime::Runtime,
 {
+    // Record the stack pointer near the WASM entry so the MIR absolute
+    // backstop can derive the bottom of the stack region.
+    mir::stack_budget::init_top();
+
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
     let input = match host.store_read_all(&TEZOSX_SIMULATION_INPUT) {
         Ok(bytes) => bytes,
@@ -410,6 +422,10 @@ pub fn tezosx_michelson_entrypoints_fn<Host>(host: &mut Host)
 where
     Host: tezos_smart_rollup_host::runtime::Runtime,
 {
+    // Record the stack pointer near the WASM entry so the MIR absolute
+    // backstop can derive the bottom of the stack region.
+    mir::stack_budget::init_top();
+
     let mut host: KernelHost<Host, &mut Host> = KernelHost::init(host);
     let input = match host.store_read_all(&TEZOSX_ENTRYPOINTS_INPUT) {
         Ok(bytes) => bytes,

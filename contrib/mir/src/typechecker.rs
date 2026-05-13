@@ -35,6 +35,7 @@ use crate::gas::{self, tc_cost, Gas, OutOfGas};
 use crate::irrefutable_match::irrefutable_match;
 use crate::lexer::Prim;
 use crate::stack::*;
+use crate::stack_budget::{check_budget, enter_mir, StackTooDeep};
 
 /// Typechecker error type.
 #[derive(Debug, PartialEq, Eq, Clone, thiserror::Error)]
@@ -179,6 +180,9 @@ pub enum TcError {
     /// Stack index was out of bounds when it shouldn't have been.
     #[error(transparent)]
     StackOob(#[from] StackOob),
+    /// Recursion depth limit was reached during typechecking.
+    #[error(transparent)]
+    StackTooDeep(#[from] StackTooDeep),
 }
 
 impl From<TryFromBigIntError<()>> for TcError {
@@ -307,6 +311,7 @@ impl<'arena> MichelineContractScript<&'_ Micheline<'arena>> {
         allow_lazy_storage_in_storage: bool,
         typecheck_views: bool,
     ) -> Result<ContractScript<'arena>, TcError> {
+        let _entry = enter_mir();
         let MichelineContractScript {
             parameter_ty,
             storage_ty,
@@ -384,6 +389,7 @@ impl<'a> Micheline<'a> {
         ctx: &mut impl TypecheckingCtx<'a>,
         value_type: &Micheline<'a>,
     ) -> Result<TypedValue<'a>, TcError> {
+        let _entry = enter_mir();
         let ty = parse_ty(ctx.gas(), value_type)?;
         typecheck_value(self, ctx, &ty)
     }
@@ -401,6 +407,7 @@ impl<'a> Micheline<'a> {
         self_type: Option<&Micheline<'a>>,
         stack: &[Micheline<'a>],
     ) -> Result<Instruction<'a>, TcError> {
+        let _entry = enter_mir();
         let entrypoints = self_type
             .map(|ty| {
                 let (entrypoints, _, ty) = parse_parameter_ty_with_entrypoints(gas, ty)?;
@@ -419,12 +426,14 @@ impl<'a> Micheline<'a> {
 
     /// Parse `Micheline` as a type. Validates the type.
     pub fn parse_ty(&self, gas: &mut Gas) -> Result<Type, TcError> {
+        let _entry = enter_mir();
         parse_ty(gas, self)
     }
 
     /// Interpreting `Micheline` as a contract parameter type, collect its
     /// entrypoints into [Entrypoints].
     pub fn get_entrypoints(&self, gas: &mut Gas) -> Result<Entrypoints, TcError> {
+        let _entry = enter_mir();
         let (entrypoints, _, _) = parse_parameter_ty_with_entrypoints(gas, self)?;
         Ok(entrypoints)
     }
@@ -511,6 +520,7 @@ fn parse_ty_with_entrypoints<'a>(
 ) -> Result<Type, TcError> {
     use Micheline::*;
     use Prim::*;
+    check_budget()?;
     gas.consume(gas::tc_cost::PARSE_TYPE_STEP)?;
     fn make_pair<'a>(
         gas: &mut Gas,
@@ -767,6 +777,7 @@ pub(crate) fn typecheck_instruction<'a>(
     use Instruction as I;
     use NoMatchingOverloadReason as NMOR;
     use Type as T;
+    check_budget()?;
 
     let stack = opt_stack.access_mut(TcError::FailNotInTail)?;
 
@@ -2497,6 +2508,7 @@ pub fn typecheck_value<'a>(
     ctx: &mut impl TypecheckingCtx<'a>,
     t: &Type,
 ) -> Result<TypedValue<'a>, TcError> {
+    check_budget()?;
     use Micheline as V;
     use Type as T;
     use TypedValue as TV;

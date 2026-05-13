@@ -141,6 +141,7 @@ pub mod lexer;
 pub mod parser;
 pub mod serializer;
 pub mod stack;
+pub mod stack_budget;
 mod syntax;
 pub mod typechecker;
 pub mod tzt;
