@@ -1752,9 +1752,8 @@ module Images = struct
       ~image_path
       ()
 
+  (* @deprecated Prefer [Tezos_ci_jobs.Ci_images] for new code. *)
   module CI = struct
-    (* The job that builds the CI images.
-       This job is automatically included in any pipeline that uses any of these images. *)
     let job_docker_ci arch ?storage () =
       let variables =
         Some
@@ -1766,7 +1765,6 @@ module Images = struct
       let retry =
         match arch with
         | Amd64 -> None
-        (* We're currently seeing flakiness in the arm64 jobs *)
         | Arm64 ->
             Some {Gitlab_ci.Types.max = 1; when_ = [Runner_system_failure]}
       in
@@ -1794,17 +1792,11 @@ module Images = struct
         ~image_path
         ()
 
-    (* To use static images from the protected registry. *)
     let mk_ci_image_master name =
       Image.mk_external
         ~image_path:
           ("${GCP_PROTECTED_REGISTRY}/tezos/tezos/ci/" ^ name ^ ":amd64--master")
 
-    (* Reuse the same image_builder job [job_docker_ci] for all
-       the below images, since they're all produced in that same job.
-
-       Depending on any of these images ensures that the job
-       [job_docker_ci] is included exactly once in the pipeline. *)
     let runtime =
       mk_ci_image ~image_path:"${ci_image_name}/runtime:${ci_image_tag}"
 
@@ -1824,7 +1816,6 @@ module Images = struct
     let release_page =
       mk_ci_image ~image_path:"${ci_image_name}/release-page:${ci_image_tag}"
 
-    (* Corresponding CI images from the protected registry using the [master] tags. We only define those used in [sanity] jobs. *)
     let prebuild_master = mk_ci_image_master "prebuild"
 
     let build_master = mk_ci_image_master "build"

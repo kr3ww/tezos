@@ -247,9 +247,17 @@ module Image : sig
   (** A registered Docker image in which a job can execute. *)
   type t
 
-  (* FIXME do not expose this builder.
-     Requires non-trivial refactoring as used in some jobs.
-     Check via [git grep -B3 "mk_external" ci/lib_tezos_ci_jobs] *)
+  (** Register an internal image of the given [image_path] built by
+      [image_builder_amd64] (and optionally [image_builder_arm64]).
+
+      Jobs that use internal images automatically include the
+      corresponding builder job(s) in the pipeline. *)
+  val mk_internal :
+    ?image_builder_arm64:tezos_job ->
+    image_builder_amd64:tezos_job ->
+    image_path:string ->
+    unit ->
+    t
 
   (** Register an external image of the given [image_path]. *)
   val mk_external : image_path:string -> t
@@ -570,6 +578,7 @@ module Images : sig
 
   val trivy : Image.t
 
+  (** @deprecated Prefer {!Tezos_ci_jobs.Ci_images} for new code. *)
   module CI : sig
     val job_docker_ci :
       Runner.Arch.t -> ?storage:Runner.Storage.t -> unit -> tezos_job

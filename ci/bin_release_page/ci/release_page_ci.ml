@@ -5,8 +5,6 @@
 (*                                                                           *)
 (*****************************************************************************)
 
-open Tezos_ci
-
 module CI = Cacio.Make (struct
   let name = "release_page"
 
@@ -19,7 +17,7 @@ let job_build =
     ~__POS__
     ~stage:Build
     ~description:"Build the Release-page executable."
-    ~image:Images.CI.release_page
+    ~image:Tezos_ci_jobs.Ci_images.release_page
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~name:"release_page_exe"
@@ -37,7 +35,7 @@ let job_build_tezt =
     ~__POS__
     ~stage:Build
     ~description:"Build the Release-page Tezt executable."
-    ~image:Images.CI.release_page
+    ~image:Tezos_ci_jobs.Ci_images.release_page
     ~artifacts:
       (Gitlab_ci.Util.artifacts
          ~name:"release_page_tezt_exe"
