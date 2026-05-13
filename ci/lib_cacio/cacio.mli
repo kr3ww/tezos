@@ -226,6 +226,7 @@ module type COMPONENT_API = sig
     ?retry:Gitlab_ci.Types.retry ->
     ?timeout:Gitlab_ci.Types.time_interval ->
     ?image_dependencies:Tezos_ci.Image.t list ->
+    ?image_builder_deps:Tezos_ci.tezos_job list ->
     ?services:Gitlab_ci.Types.service list ->
     ?id_tokens:Gitlab_ci.Types.id_tokens ->
     ?script:string list ->

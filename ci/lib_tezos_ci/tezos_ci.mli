@@ -355,6 +355,13 @@ val enc_git_strategy : git_strategy -> string
       with an internal image as input.  A run-time error will be thrown
       if this list includes an external image.
 
+    - [image_builder_deps] is a list of builder jobs that this job
+      depends on explicitly. Unlike [image_dependencies] which extracts
+      builders from {!Internal} images, this parameter takes builder
+      jobs directly. Each builder is added as an [Artifacts] dependency
+      (job-level [needs:]) and to the pipeline's image builder set
+      (ensuring the builder job is included in the pipeline).
+
     - If both a [template] and an [image] are provided, then a
       run-time error is raised to prevent overriding the image defined
       in the GitLab template.
@@ -400,6 +407,7 @@ val job :
   ?interruptible:bool ->
   ?dependencies:dependencies ->
   ?image_dependencies:Image.t list ->
+  ?image_builder_deps:tezos_job list ->
   ?services:Gitlab_ci.Types.service list ->
   ?variables:Gitlab_ci.Types.variables ->
   ?rules:Gitlab_ci.Types.job_rule list ->
@@ -512,6 +520,7 @@ val job_docker_authenticated :
   ?rules:Gitlab_ci.Types.job_rule list ->
   ?dependencies:dependencies ->
   ?image_dependencies:Image.t list ->
+  ?image_builder_deps:tezos_job list ->
   ?arch:Runner.Arch.t ->
   ?storage:Runner.Storage.t ->
   ?tag:Runner.Tag.t ->

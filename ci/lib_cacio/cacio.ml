@@ -217,6 +217,7 @@ type job = {
   retry : Gitlab_ci.Types.retry option;
   timeout : Gitlab_ci.Types.time_interval option;
   image_dependencies : Tezos_ci.Image.t list;
+  image_builder_deps : Tezos_ci.tezos_job list;
   services : Gitlab_ci.Types.service list option;
   id_tokens : Gitlab_ci.Types.id_tokens option;
 }
@@ -583,6 +584,7 @@ let convert_graph ?(interruptible_pipeline = true)
                     retry;
                     timeout;
                     image_dependencies;
+                    image_builder_deps;
                     services;
                     id_tokens;
                   };
@@ -690,6 +692,7 @@ let convert_graph ?(interruptible_pipeline = true)
                 ?tag
                 ?image
                 ~image_dependencies
+                ~image_builder_deps
                 ~dependencies:(Dependent dependencies)
                 ?parallel
                 ?rules
@@ -778,6 +781,7 @@ module type COMPONENT_API = sig
     ?retry:Gitlab_ci.Types.retry ->
     ?timeout:Gitlab_ci.Types.time_interval ->
     ?image_dependencies:Tezos_ci.Image.t list ->
+    ?image_builder_deps:Tezos_ci.tezos_job list ->
     ?services:Gitlab_ci.Types.service list ->
     ?id_tokens:Gitlab_ci.Types.id_tokens ->
     ?script:string list ->
@@ -989,8 +993,8 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       ?(force_if_label = []) ?(needs = []) ?(needs_legacy = []) ?parallel
       ?variables ?artifacts ?cache ?(cargo_cache = false) ?sccache
       ?(dune_cache = false) ?(disable_datadog = false) ?allow_failure ?retry
-      ?timeout ?(image_dependencies = []) ?services ?id_tokens ?(script = [])
-      name =
+      ?timeout ?(image_dependencies = []) ?(image_builder_deps = []) ?services
+      ?id_tokens ?(script = []) name =
     let name = make_name name in
     declared_jobs := String_map.add name source_location !declared_jobs ;
     (* Check that no dependency is in an ulterior stage. *)
@@ -1040,6 +1044,7 @@ module Make (Component : COMPONENT) : COMPONENT_API = struct
       retry;
       timeout;
       image_dependencies;
+      image_builder_deps;
       services;
       id_tokens;
     }
