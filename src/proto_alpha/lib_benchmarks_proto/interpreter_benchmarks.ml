@@ -682,6 +682,13 @@ let make_simple_benchmark : type bef_top bef res_top res.
 
 let benchmark ?(benchmark_type = Time) ?amplification ?intercept ?more_tags
     ?salt ?check ~name ~kinstr_and_stack_sampler () =
+  (* Intercept Time benchmarks are amplified by default: see
+     [benchmark_with_fixed_stack]. *)
+  let amplification =
+    match (amplification, intercept, benchmark_type) with
+    | None, Some true, Time -> Some 100
+    | amplification, _, _ -> amplification
+  in
   let bench =
     make_benchmark
       ?amplification
@@ -716,6 +723,14 @@ let benchmark ?(benchmark_type = Time) ?amplification ?intercept ?more_tags
 
 let time_alloc_benchmark ?amplification ?intercept ?more_tags ?salt ?check ~name
     ~kinstr_and_stack_sampler () =
+  (* Random-stack / sole-provider benchmarks (no [~intercept:true]) are
+     amplified by default — they are the only place [_const] can come from
+     when no separate intercept variant is registered. *)
+  let amplification =
+    match (amplification, intercept) with
+    | None, (None | Some false) -> Some 100
+    | _ -> amplification
+  in
   benchmark
     ~benchmark_type:Time
     ?amplification
@@ -778,6 +793,12 @@ let benchmark_with_stack_sampler ?(benchmark_type = Time) ?amplification
 
 let benchmark_with_fixed_stack ?(benchmark_type = Time) ?amplification
     ?intercept ?more_tags ?salt ?check ~name ~stack_type ~stack ~kinstr () =
+  (* Intercept time benchmarks are amplified by default *)
+  let amplification =
+    match (amplification, intercept, benchmark_type) with
+    | None, Some true, Time -> Some 100
+    | amplification, _, _ -> amplification
+  in
   benchmark_with_stack_sampler
     ?amplification
     ?intercept
@@ -793,6 +814,14 @@ let benchmark_with_fixed_stack ?(benchmark_type = Time) ?amplification
 
 let time_alloc_benchmark_with_fixed_stack ?amplification ?intercept ?more_tags
     ?salt ?check ~name ~stack_type ~stack ~kinstr () =
+  (* As in [time_alloc_benchmark]: when this is the sole benchmark (no
+     [~intercept:true]), it must provide [_const] from a single fixed
+     stack, so amplify by default. *)
+  let amplification =
+    match (amplification, intercept) with
+    | None, (None | Some false) -> Some 100
+    | _ -> amplification
+  in
   benchmark_with_fixed_stack
     ~benchmark_type:Time
     ?amplification
@@ -852,6 +881,15 @@ let simple_benchmark_with_stack_sampler ?(benchmark_type = Time) ?amplification
 let simple_time_alloc_benchmark_with_stack_sampler ?amplification
     ?intercept_stack ?(alloc_intercept = true) ?salt ?more_tags ?check ~name
     ~stack_type ~kinstr ~stack_sampler () =
+  (* When there is no separate intercept benchmark, the random-stack variant
+     is the sole provider of the [_const] free variable. Amplify it by
+     default so [Timer_latency] (~600 ns per Time.measure) doesn't drown
+     the small per-instruction residual. *)
+  let amplification =
+    match (amplification, intercept_stack) with
+    | None, None -> Some 100
+    | _ -> amplification
+  in
   simple_benchmark_with_stack_sampler
     ~benchmark_type:Time
     ?amplification
@@ -940,6 +978,14 @@ let simple_benchmark ?(benchmark_type = Time) ?amplification ?intercept_stack
 
 let simple_time_alloc_benchmark ?amplification ?intercept_stack ?more_tags ?salt
     ?check ~name ~stack_type ~kinstr () =
+  (* See [simple_time_alloc_benchmark_with_stack_sampler] for the rationale:
+     when there's no intercept variant, the random-stack benchmark is the
+     sole provider of the [_const], so amplify it by default. *)
+  let amplification =
+    match (amplification, intercept_stack) with
+    | None, None -> Some 100
+    | _ -> amplification
+  in
   simple_benchmark
     ~benchmark_type:Time
     ?amplification
@@ -3342,6 +3388,7 @@ module Registration_section = struct
       benchmark
         ~name:Interpreter_workload.N_ICompare
         ~salt:"_intercepts"
+        ~amplification:100
         ~kinstr_and_stack_sampler:(fun cfg rng_state ->
           (* Sample from values whose [size_of_comparable_value] is 1. *)
           (* [unit] and [bool] are excluded since they are relatively quick. *)
