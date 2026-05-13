@@ -183,11 +183,17 @@ for release in $RELEASES; do             # unstable, 22_04, 24_04 ...
 
   gpg_sign_release "$TARGETDIR/dists/${release}"
 
-  # Verify GPG signatures against the exported public key
+  # Verify GPG signatures against the exported public key.
+  # When dual-signing, require at least 2 valid signatures per file.
+  if [ "$GPG_DUAL_SIGNING" = "true" ]; then
+    expected_sigs=2
+  else
+    expected_sigs=1
+  fi
   # Clearsigned files (e.g. InRelease) embed both data and signature, data is not needed for verification
-  ./scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/InRelease" "" "$TARGETDIR/octez.asc" "InRelease signature"
+  ./scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/InRelease" "" "$TARGETDIR/octez.asc" "InRelease signature" "$expected_sigs"
   # Detached signatures (e.g. Release.gpg) require both the sig file and the data file.
-  ./scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/Release.gpg" "$TARGETDIR/dists/${release}/Release" "$TARGETDIR/octez.asc" "Release.gpg signature"
+  ./scripts/ci/verify_gpg_signature.sh "$TARGETDIR/dists/${release}/Release.gpg" "$TARGETDIR/dists/${release}/Release" "$TARGETDIR/octez.asc" "Release.gpg signature" "$expected_sigs"
 
   # back to base
   cd "$oldPWD"

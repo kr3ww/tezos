@@ -72,6 +72,38 @@ sudo curl -fsSL "$REPO/$DISTRO/octez.asc" |
 echo "deb [signed-by=/etc/apt/keyrings/octez-dev.gpg] $REPO/$DISTRO $RELEASE main" |
   sudo tee /etc/apt/sources.list.d/octez-next.list
 apt-get update
+
+# Verify dual-signature on the next APT repository
+echo "=== Verifying dual-signed APT repository ==="
+_verify_dir=$(mktemp -d)
+curl -fsSL "$REPO/$DISTRO/dists/$RELEASE/Release" -o "$_verify_dir/Release"
+curl -fsSL "$REPO/$DISTRO/dists/$RELEASE/Release.gpg" -o "$_verify_dir/Release.gpg"
+curl -fsSL "$REPO/$DISTRO/dists/$RELEASE/InRelease" -o "$_verify_dir/InRelease"
+curl -fsSL "$REPO/$DISTRO/octez.asc" -o "$_verify_dir/octez.asc"
+_verify_gnupghome=$(mktemp -d)
+GNUPGHOME="$_verify_gnupghome" gpg --import "$_verify_dir/octez.asc" 2> /dev/null
+
+# Verify Release.gpg (detached)
+_gpg_out=$(GNUPGHOME="$_verify_gnupghome" gpg --verify "$_verify_dir/Release.gpg" "$_verify_dir/Release" 2>&1) || true
+echo "$_gpg_out"
+_sig_count=$(echo "$_gpg_out" | grep -c "Good signature" || true)
+if [ "$_sig_count" -lt 2 ]; then
+  echo "FAIL: Release.gpg has $_sig_count signature(s), expected at least 2" >&2
+  exit 1
+fi
+echo "PASS: Release.gpg has $_sig_count valid signatures"
+
+# Verify InRelease (clearsigned)
+_gpg_out=$(GNUPGHOME="$_verify_gnupghome" gpg --verify "$_verify_dir/InRelease" 2>&1) || true
+echo "$_gpg_out"
+_sig_count=$(echo "$_gpg_out" | grep -c "Good signature" || true)
+if [ "$_sig_count" -lt 2 ]; then
+  echo "FAIL: InRelease has $_sig_count signature(s), expected at least 2" >&2
+  exit 1
+fi
+echo "PASS: InRelease has $_sig_count valid signatures"
+rm -rf "$_verify_dir" "$_verify_gnupghome"
+
 apt-get install -y octez-archive-keyring
 sudo sed -i "s|signed-by=/etc/apt/keyrings/octez-dev.gpg|signed-by=/usr/share/keyrings/octez-archive-keyring.gpg|" \
   /etc/apt/sources.list.d/octez-next.list
