@@ -760,6 +760,117 @@ let ir_model instr_or_cont =
       | N_KMap_exit_body -> (nlogm_model, update_alloc_model) |> m2 name
       | N_KLog -> (const1_model, const1_model) |> m2 name)
 
+(* OCaml-interpreter continuations don't correspond to any physical step
+   in MIR. The synthesized [ir_model] for every [Cont_name] returns the
+   literal [0]: no free variable, no contribution to the aggregated cost
+   expression. The per-instruction constants are then the only "constant
+   per step" terms left in the MIR model, so LASSO doesn't zero them out
+   to favour a single absorbing variable. The model name stays attached
+   to the original continuation so [model_with_conv] still matches the
+   trace entry. *)
+let mir_ir_model instr_or_cont =
+  let open Interpreter_workload in
+  let name = name_of_instr_or_cont instr_or_cont in
+  match instr_or_cont with
+  | Instr_name _ -> ir_model instr_or_cont
+  | Cont_name cont -> (
+      let synth_name = ns (name ^ "_synthesized") in
+      let alloc_name = ns (name ^ "_alloc") in
+      let model_name = ns name in
+      let zero_arity_0 the_name =
+        let module M = struct
+          type arg_type = unit
+
+          let name = the_name
+
+          let takes_saturation_reprs = false
+
+          module Def (X : Costlang.S) = struct
+            open X
+
+            type model_type = size
+
+            let arity = Model.arity_0
+
+            let model = int 0
+          end
+        end in
+        (module M : Model.Model_impl with type arg_type = unit)
+      in
+      let zero_arity_1 the_name =
+        let module M = struct
+          type arg_type = int * unit
+
+          let name = the_name
+
+          let takes_saturation_reprs = false
+
+          module Def (X : Costlang.S) = struct
+            open X
+
+            type model_type = size -> size
+
+            let arity = Model.arity_1
+
+            let model = lam ~name:"size" @@ fun (_ : size repr) -> int 0
+          end
+        end in
+        (module M : Model.Model_impl with type arg_type = int * unit)
+      in
+      let zero_arity_2 the_name =
+        let module M = struct
+          type arg_type = int * (int * unit)
+
+          let name = the_name
+
+          let takes_saturation_reprs = false
+
+          module Def (X : Costlang.S) = struct
+            open X
+
+            type model_type = size -> size -> size
+
+            let arity = Model.arity_2
+
+            let model =
+              lam ~name:"size1" @@ fun (_ : size repr) ->
+              lam ~name:"size2" @@ fun (_ : size repr) -> int 0
+          end
+        end in
+        (module M : Model.Model_impl with type arg_type = int * (int * unit))
+      in
+      let mk_arity0 () =
+        TimeAllocModel
+          {
+            name = synth_name;
+            time = zero_arity_0 model_name;
+            alloc = zero_arity_0 alloc_name;
+          }
+      in
+      let mk_arity1 () =
+        TimeAllocModel
+          {
+            name = synth_name;
+            time = zero_arity_1 model_name;
+            alloc = zero_arity_1 alloc_name;
+          }
+      in
+      let mk_arity2 () =
+        TimeAllocModel
+          {
+            name = synth_name;
+            time = zero_arity_2 model_name;
+            alloc = zero_arity_2 alloc_name;
+          }
+      in
+      match cont with
+      | N_KNil | N_KCons | N_KReturn | N_KView_exit | N_KMap_head | N_KUndip
+      | N_KLoop_in | N_KLoop_in_left | N_KIter_empty | N_KIter_nonempty
+      | N_KList_exit_body | N_KLog ->
+          mk_arity0 ()
+      | N_KMap_enter_body -> mk_arity1 ()
+      | N_KList_enter_body | N_KMap_exit_body -> mk_arity2 ())
+
 module SynthesizeTimeAlloc : Model.Binary_operation = struct
   module Def (X : Costlang.S) = struct
     let op time alloc = X.(max time alloc)
@@ -796,8 +907,12 @@ let amplification_loop_model =
        ~coeff:amplification_loop_iteration)
 
 (* The following model stitches together the per-instruction models and
-   adds a term corresponding to the amplification (if needed). *)
-let interpreter_model ?amplification pack_model sub_model =
+   adds a term corresponding to the amplification (if needed). When [~mir]
+   is set, continuation entries in the trace are looked up via
+   [mir_ir_model] instead of [ir_model], which redirects their free
+   variables to [N_IHalt_const]/[N_IHalt_alloc_const]. *)
+let interpreter_model ?amplification ?(mir = false) pack_model sub_model =
+  let ir_model_fn = if mir then mir_ir_model else ir_model in
   Model.make_aggregated
     ~model:(fun trace ->
       let module Def (X : Costlang.S) = struct
@@ -817,7 +932,7 @@ let interpreter_model ?amplification pack_model sub_model =
           List.fold_left
             (fun (acc : X.size X.repr) instr_trace ->
               let name = instr_trace.Interpreter_workload.name in
-              let (Model.Model model) = pack_model (ir_model name) in
+              let (Model.Model model) = pack_model (ir_model_fn name) in
               let (module Applied_instr) =
                 Model.apply (model_with_conv name model) instr_trace
               in
@@ -831,9 +946,10 @@ let interpreter_model ?amplification pack_model sub_model =
 
 type benchmark_type = Registration_helpers.benchmark_type = Time | Alloc
 
-let make_time_model ?amplification instr_name =
-  let ir_model = ir_model instr_name in
-  [("interpreter", interpreter_model ?amplification pack_time_model ir_model)]
+let make_time_model ?(mir = false) ?amplification instr_name =
+  let ir_model = if mir then mir_ir_model instr_name else ir_model instr_name in
+  let local_name = if mir then "mir_interpreter" else "interpreter" in
+  [(local_name, interpreter_model ~mir ?amplification pack_time_model ir_model)]
 
 let make_alloc_model instr_name =
   let ir_model = ir_model instr_name in
@@ -852,8 +968,4 @@ let make_time_alloc_codegen_model instr_name =
   pack_time_alloc_model (ir_model instr_name)
 
 let make_mir_model ?amplification instr_name =
-  let ir_model = ir_model instr_name in
-  [
-    ( "mir_interpreter",
-      interpreter_model ?amplification pack_time_model ir_model );
-  ]
+  make_time_model ~mir:true ?amplification instr_name
