@@ -534,13 +534,10 @@ let make_mir_benchmark :
             Format.eprintf "%s@." e ;
             assert false
       in
-      (* [mir_interpret_one] mutates both the stack and the context,
-         so when amplification is requested we pre-build one (stack,
-         ctx) pair per iteration.  Only the interpretation loop (and
-         the cloning of the stack) is timed. *)
-      let mir_clone_and_interpret mir_ctxt mir_instr mir_stack =
-        let s = Octez_mir.Mir_gen.mir_stack_clone mir_stack in
-        match Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr s with
+      let mir_interpret_one_or_fail mir_ctxt mir_instr mir_stack =
+        match
+          Octez_mir.Mir_gen.mir_interpret_one mir_ctxt mir_instr mir_stack
+        with
         | Ok () -> ()
         | Error msg ->
             Stdlib.failwith
@@ -548,26 +545,28 @@ let make_mir_benchmark :
                  "MIR interpreter failed with error message %S"
                  msg)
       in
-      let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
-      let closure =
+      let measure =
         match amplification with
         | None ->
-            fun () -> mir_clone_and_interpret mir_ctxt mir_instr master_stack
+            fun () ->
+              let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
+              let mir_stack = Octez_mir.Mir_gen.mir_stack_clone master_stack in
+              Tezos_benchmark.Measure.Time.measure (fun () ->
+                  mir_interpret_one_or_fail mir_ctxt mir_instr mir_stack)
         | Some amplification_factor ->
             assert (amplification_factor > 0) ;
-            let mir_stacks_and_ctxs =
-              Array.init amplification_factor (fun _ ->
-                  let s = Octez_mir.Mir_gen.mir_stack_clone master_stack in
-                  let c = Octez_mir.Mir_gen.mir_ctx_default () in
-                  (s, c))
-            in
             fun () ->
-              for i = 0 to amplification_factor - 1 do
-                let s_master, c = mir_stacks_and_ctxs.(i) in
-                mir_clone_and_interpret c mir_instr s_master
-              done
+              let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
+              let mir_stacks =
+                Array.init amplification_factor (fun _ ->
+                    Octez_mir.Mir_gen.mir_stack_clone master_stack)
+              in
+              Tezos_benchmark.Measure.Time.measure (fun () ->
+                  for i = 0 to amplification_factor - 1 do
+                    mir_interpret_one_or_fail mir_ctxt mir_instr mir_stacks.(i)
+                  done)
       in
-      Generator.Plain {workload; closure}
+      Generator.Calculated {workload; measure}
 
     let create_benchmarks ~rng_state ~bench_num (config : config) =
       check () ;
