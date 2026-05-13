@@ -211,6 +211,8 @@ fetch_public_key_from_bucket() {
     key_latest=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${gen_1}") || return 1
     key_prev=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${gen_2}") || return 1
 
+    GPG_PUBLIC_KEY_1="${key_latest}"
+    GPG_PUBLIC_KEY_2="${key_prev}"
     GPG_PUBLIC_KEY="${key_latest}
 ${key_prev}"
     echo "Merged public keys from generations ${gen_1} and ${gen_2}." >&2
@@ -218,11 +220,13 @@ ${key_prev}"
   elif [ -n "${gen_1}" ]; then
     echo "WARNING: Only one generation in bucket." >&2
     GPG_PUBLIC_KEY=$(fetch_gcs_object "${token}" "${bucket}" "${object}" "${gen_1}") || return 1
+    GPG_PUBLIC_KEY_1="${GPG_PUBLIC_KEY}"
 
   else
     # Versioning may be disabled — fetch the live object directly
     echo "WARNING: No generations listed (versioning may be disabled) — fetching live object." >&2
     GPG_PUBLIC_KEY=$(fetch_gcs_object "${token}" "${bucket}" "${object}") || return 1
+    GPG_PUBLIC_KEY_1="${GPG_PUBLIC_KEY}"
   fi
 
   return 0
@@ -420,6 +424,8 @@ export GPG_KEY_ID_BIS=""
 export GPG_PASSPHRASE=""
 export GPG_PASSPHRASE_BIS=""
 export GPG_PUBLIC_KEY=""
+export GPG_PUBLIC_KEY_1=""
+export GPG_PUBLIC_KEY_2=""
 export GPG_DUAL_SIGNING="false"
 
 ##############################################
@@ -496,11 +502,23 @@ else
 
   GPG_KEY_ID="24EA481996EB8138"
   GPG_PASSPHRASE="07cde771b39a4ed394864baa46126b"
-  GPG_PUBLIC_KEY=$(cat "./scripts/packaging/package-signing-key.asc")
 
-  # Import test key into GPG keyring
+  # Import primary test key into GPG keyring
   base64 -d < ./scripts/packaging/test_repo_private.key | gpg --batch --import -- 2> /dev/null
   echo "Test key imported into GPG keyring." >&2
+
+  # Import second test key for dual-signing (simulates key rotation)
+  GPG_KEY_ID_BIS="166DD7F354AB5BBC"
+  GPG_PASSPHRASE_BIS="test-rotation-key-2025"
+  base64 -d < ./scripts/packaging/test_repo_private_key_2.key | gpg --batch --import -- 2> /dev/null
+  echo "Test key 2 imported into GPG keyring (dual-signing enabled)." >&2
+  GPG_DUAL_SIGNING="true"
+
+  # Export individual public keys for the keyring build, and merge for octez.asc
+  GPG_PUBLIC_KEY_1=$(cat "./scripts/packaging/package-signing-key.asc")
+  GPG_PUBLIC_KEY_2=$(cat "./scripts/packaging/package-signing-key-2.asc")
+  GPG_PUBLIC_KEY="${GPG_PUBLIC_KEY_1}
+${GPG_PUBLIC_KEY_2}"
 fi
 
 ##############################################
@@ -519,6 +537,8 @@ export GPG_KEY_ID_BIS
 export GPG_PASSPHRASE
 export GPG_PASSPHRASE_BIS
 export GPG_PUBLIC_KEY
+export GPG_PUBLIC_KEY_1
+export GPG_PUBLIC_KEY_2
 export GPG_DUAL_SIGNING
 
 echo "GPG keys configured (dual_signing=${GPG_DUAL_SIGNING})." >&2

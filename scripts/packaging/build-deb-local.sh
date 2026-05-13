@@ -60,8 +60,16 @@ zcash() {
 
 }
 
+keyring() {
+  # gnupg is needed by the Makefile to build .gpg keyrings from .asc files
+  apt-get update -qq && apt-get install -y -qq gnupg
+  # Delegate to the CI build script which handles both production (GCP)
+  # and test key injection, changelog update, and dpkg-buildpackage.
+  ./scripts/ci/build-keyring-deb.sh
+}
+
 usage() {
-  echo "Usage: $0 (binaries|zcash) [--dev]"
+  echo "Usage: $0 (binaries|zcash|keyring) [--dev]"
   exit 2
 }
 
@@ -155,7 +163,6 @@ debchange --changelog scripts/packaging/octez/debian/changelog \
   --newversion "$DEBVERSION" "$DEBCHANGELOG"
 debchange --changelog scripts/packaging/octez-data/debian/changelog \
   --newversion "1.0.0" "Sapling params"
-
 TARGET=all
 
 while [ $# -gt 0 ]; do
@@ -166,6 +173,10 @@ while [ $# -gt 0 ]; do
     ;;
   "zcash")
     TARGET=zcash
+    shift
+    ;;
+  "keyring")
+    TARGET=keyring
     shift
     ;;
   "--dev")
@@ -192,10 +203,15 @@ case ${TARGET} in
   echo "Building data packages only"
   zcash
   ;;
+"keyring")
+  echo "Building keyring package only"
+  keyring
+  ;;
 "all")
-  echo "Building binary and data packages"
+  echo "Building binary, data and keyring packages"
   packages
   zcash
+  keyring
   ;;
 esac
 
