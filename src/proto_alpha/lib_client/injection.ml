@@ -724,6 +724,10 @@ let signature_size_of_algo : Signature.algo -> int = function
       (* ML-DSA-44 signatures in operations are encoded with 2 extra bytes: a
          [ff] prefix and a tag [04]. *)
       Signature.Mldsa44.size + 2
+  | Xmss ->
+      (* XMSS signatures in operations are encoded with 2 extra bytes: a [ff]
+         prefix and a tag [05]. *)
+      Signature.Xmss.size + 2
 
 (* This value is used as a safety guard for gas limit. *)
 let default_safety_guard = Gas.Arith.(integral_of_int_exn 100)
@@ -1617,6 +1621,7 @@ let inject_manager_operation cctxt ~chain ~block ?successor_level ?branch
     | P256 _ -> P256
     | Bls _ -> Bls
     | Mldsa44 _ -> Mldsa44
+    | Xmss _ -> Xmss
   in
   match key with
   | None when not (has_reveal operations) -> (
