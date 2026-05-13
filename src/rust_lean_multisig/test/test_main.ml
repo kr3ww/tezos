@@ -41,6 +41,19 @@ let tests =
         ( "Aggregated proof tampered bytes",
           `Slow,
           Test_bindings.test_aggregated_proof_tampered_bytes );
+        ( "Aggregate intra-raw dedup",
+          `Slow,
+          Test_bindings.test_aggregate_intra_raw_dedup );
+        ( "Verify aggregate unsorted pairs",
+          `Slow,
+          Test_bindings.test_verify_aggregate_unsorted_pairs );
+        ("Aggregate opt paths", `Slow, Test_bindings.test_aggregate_opt_paths);
+        ( "Aggregate empty input",
+          `Slow,
+          Test_bindings.test_aggregate_empty_input );
+        ( "Verify aggregate pair list modifications",
+          `Slow,
+          Test_bindings.test_verify_aggregate_pair_list_modifications );
       ] );
   ]
 
