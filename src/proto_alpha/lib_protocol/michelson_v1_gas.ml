@@ -304,7 +304,7 @@ module Cost_of = struct
 
     let view = atomic_step_cost cost_N_IView
 
-    type algo = Ed25519 | Secp256k1 | P256 | Bls | Mldsa44
+    type algo = Ed25519 | Secp256k1 | P256 | Bls | Mldsa44 | Xmss
 
     let algo_of_public_key (pkey : Signature.public_key) =
       match pkey with
@@ -313,6 +313,7 @@ module Cost_of = struct
       | P256 _ -> P256
       | Bls _ -> Bls
       | Mldsa44 _ -> Mldsa44
+      | Xmss _ -> Xmss
 
     let algo_of_public_key_hash (pkh : Implicit_account_repr.t) =
       (* FIXME-PA: probably irrelevant for tzx, would need a new cost function *)
@@ -322,6 +323,7 @@ module Cost_of = struct
       | P256 _ -> P256
       | Bls _ -> Bls
       | Mldsa44 _ -> Mldsa44
+      | Xmss _ -> Xmss
 
     let check_signature_on_algo algo length =
       match algo with
@@ -330,6 +332,7 @@ module Cost_of = struct
       | P256 -> cost_N_ICheck_signature_p256 length
       | Bls -> cost_N_ICheck_signature_bls length
       | Mldsa44 -> cost_N_ICheck_signature_mldsa44 length
+      | Xmss -> cost_N_ICheck_signature_xmss length
 
     let check_signature pkey b =
       check_signature_on_algo (algo_of_public_key pkey) (Bytes.length b)
