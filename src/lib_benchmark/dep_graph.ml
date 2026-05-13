@@ -356,16 +356,41 @@ end = struct
         Fv_map.empty
         solved_list
     in
-    (* Sort the benchmarks in the order of the numbers of dependencies.
-       If ambiguous, the one with the least dependencies is chosen.
+    (* Sort the benchmarks first by the number of substantive dependencies
+       (fewer wins), then by the number of provided variables (fewer wins).
+       [amplification_loop_iteration] is filtered out before counting: it
+       is an incidental per-iteration accounting term added by amplified
+       models, so it shouldn't penalise amplified benchmarks against
+       non-amplified peers in the comparison.
+
+       The secondary [provides] key picks intercept-style benchmarks over
+       their random-stack counterparts when both can provide the same
+       constant: applying the zero-size workload eliminates the
+       coefficient term, so the intercept variant's [provides] is
+       strictly smaller than the random-stack variant's, and we want the
+       intercept benchmark to own the constant.
     *)
     let providers_map : providers_map =
+      let is_amplification_loop_iter fv =
+        Namespace.basename (Free_variable.to_namespace fv)
+        = "amplification_loop_iteration"
+      in
+      let substantive s =
+        Fv_set.filter (fun fv -> not (is_amplification_loop_iter fv)) s
+      in
       Fv_map.map
         (fun solved_list ->
           let compare a b =
-            Int.compare
-              (Fv_set.cardinal a.dependencies)
-              (Fv_set.cardinal b.dependencies)
+            match
+              Int.compare
+                (Fv_set.cardinal (substantive a.dependencies))
+                (Fv_set.cardinal (substantive b.dependencies))
+            with
+            | 0 ->
+                Int.compare
+                  (Fv_set.cardinal (substantive a.provides))
+                  (Fv_set.cardinal (substantive b.provides))
+            | n -> n
           in
           List.sort compare solved_list)
         providers_map
