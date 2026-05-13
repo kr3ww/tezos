@@ -671,6 +671,172 @@ let test_verify_aggregate_wrong_pubkeys () =
   | Error _ -> ()) ;
   Lwt.return_unit
 
+(* Dedup invariant: aggregating a `raw` list with an exact duplicate
+   `(pk, message)` entry must collapse it. Upstream sorts then
+   `dedup_by(merkle_root_eq && message_eq)`. Reusing the same
+   `XmssSignature` for the duplicate is safe (XMSS is stateful, so
+   re-signing at the same slot would not be) and matches the upstream
+   dedup contract. *)
+let test_aggregate_intra_raw_dedup () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let log_inv_rate = 2 in
+  let message_a = generate_random_bytes message_size in
+  let message_b = generate_random_bytes message_size in
+  let message_c = generate_random_bytes message_size in
+  let sk_a, pk_a = make_signer ~slot:5l in
+  let sk_b, pk_b = make_signer ~slot:7l in
+  let sk_c, pk_c = make_signer ~slot:9l in
+  let sig_a = sign_msg ~slot:5l sk_a message_a in
+  let sig_b = sign_msg ~slot:7l sk_b message_b in
+  let sig_c = sign_msg ~slot:9l sk_c message_c in
+  let raw =
+    [
+      (pk_a, message_a, sig_a);
+      (pk_b, message_b, sig_b);
+      (pk_c, message_c, sig_c);
+      (pk_a, message_a, sig_a) (* duplicate of the first entry *);
+    ]
+  in
+  let pairs, agg = aggregate_batch ~log_inv_rate raw in
+  Alcotest.(check int)
+    "duplicate (pk, message) deduped to 3 unique pairs"
+    3
+    (List.length pairs) ;
+  Alcotest.(check bool)
+    "deduped aggregate verifies"
+    true
+    (Bindings.octez_lean_multisig_verify_aggregate_b pairs agg) ;
+  Lwt.return_unit
+
+(* Sortedness invariant on the verify side: upstream's
+   `xmss_verify_aggregation` early-rejects with `InvalidProof` when
+   `!pairs.is_sorted()`. The aggregator returns sorted pairs; reversing
+   that list (n>=2 with distinct elements) is necessarily not sorted in
+   upstream's order, regardless of how that order is defined. The FFI
+   must surface this rejection. *)
+let test_verify_aggregate_unsorted_pairs () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let log_inv_rate = 2 in
+  let raw =
+    [
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:5l ~message:(generate_random_bytes message_size);
+    ]
+  in
+  let pairs, agg = aggregate_batch ~log_inv_rate raw in
+  Alcotest.(check int) "two pairs to reverse" 2 (List.length pairs) ;
+  let unsorted = List.rev pairs in
+  if Bindings.octez_lean_multisig_verify_aggregate_b unsorted agg then
+    Alcotest.failf "verify_aggregate_b accepted unsorted pairs" ;
+  (match Bindings.octez_lean_multisig_verify_aggregate unsorted agg with
+  | Ok () -> Alcotest.failf "verify_aggregate accepted unsorted pairs"
+  | Error _ -> ()) ;
+  Lwt.return_unit
+
+(* `aggregate_opt` parallel surface: happy path returns Some and
+   verifies; negative `log_inv_rate` and a bad message length each
+   return None (mirroring the Result form's error paths). Catches drift
+   between the two surfaces, which currently duplicate their decoding
+   glue. *)
+let test_aggregate_opt_paths () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let log_inv_rate = 2 in
+  let raw =
+    [
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:5l ~message:(generate_random_bytes message_size);
+    ]
+  in
+  let pairs, agg =
+    match Bindings.octez_lean_multisig_aggregate_opt [] raw log_inv_rate with
+    | Some r -> r
+    | None -> Alcotest.failf "aggregate_opt returned None on valid input"
+  in
+  Alcotest.(check bool)
+    "aggregate_opt result verifies"
+    true
+    (Bindings.octez_lean_multisig_verify_aggregate_b (Array.to_list pairs) agg) ;
+  if Bindings.octez_lean_multisig_aggregate_opt [] raw (-1) |> Option.is_some
+  then
+    Alcotest.failf
+      "aggregate_opt should have returned None (negative log_inv_rate)" ;
+  let sk, pk = make_signer ~slot:7l in
+  let message = generate_random_bytes message_size in
+  let signature = sign_msg ~slot:7l sk message in
+  let invalid_message = generate_random_bytes (message_size + 1) in
+  if
+    Bindings.octez_lean_multisig_aggregate_opt
+      []
+      [(pk, invalid_message, signature)]
+      log_inv_rate
+    |> Option.is_some
+  then
+    Alcotest.failf "aggregate_opt should have returned None (bad message size)" ;
+  Lwt.return_unit
+
+(* Empty-input contract: aggregating zero signers with zero children
+   has no documented behaviour upstream. Expected here: the FFI
+   surfaces the empty input as `None` (and the Result form as `Err`).
+   If upstream returns a degenerate `Some _`, this test fails so the
+   contract gets pinned down explicitly. A panic would also fail the
+   test, which is the right outcome. *)
+let test_aggregate_empty_input () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let log_inv_rate = 2 in
+  match Bindings.octez_lean_multisig_aggregate_opt [] [] log_inv_rate with
+  | None -> Lwt.return_unit
+  | Some _ ->
+      Alcotest.failf
+        "aggregate_opt accepted empty input; pin down the produced shape \
+         before treating this as acceptable"
+
+(* Soundness against pair-list modifications: a valid aggregate must
+   reject verification against any structurally modified pair list.
+   Tested shapes: truncation (drop last), extension (append fresh
+   signer), and single-pubkey swap (keep msg, replace pk). The
+   rejection cause may be sortedness or content — both are acceptable
+   evidence; the OCaml side cannot independently sort by upstream's
+   internal `[F; 8]` order. *)
+let test_verify_aggregate_pair_list_modifications () =
+  Bindings.octez_lean_multisig_setup_prover () ;
+  let log_inv_rate = 2 in
+  let raw =
+    [
+      make_raw_xmss ~slot:3l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:5l ~message:(generate_random_bytes message_size);
+      make_raw_xmss ~slot:7l ~message:(generate_random_bytes message_size);
+    ]
+  in
+  let pairs, agg = aggregate_batch ~log_inv_rate raw in
+  Alcotest.(check int) "three signers expected" 3 (List.length pairs) ;
+  if not (Bindings.octez_lean_multisig_verify_aggregate_b pairs agg) then
+    Alcotest.failf "baseline aggregate failed to verify" ;
+  let must_reject label modified =
+    if Bindings.octez_lean_multisig_verify_aggregate_b modified agg then
+      Alcotest.failf "verify_aggregate_b accepted %s" label ;
+    match Bindings.octez_lean_multisig_verify_aggregate modified agg with
+    | Ok () -> Alcotest.failf "verify_aggregate accepted %s" label
+    | Error _ -> ()
+  in
+  let truncated =
+    match List.rev pairs with
+    | [] -> Alcotest.failf "empty pairs"
+    | _last :: rest -> List.rev rest
+  in
+  must_reject "truncated pair list" truncated ;
+  let extra_pk, extra_message, _extra_sig =
+    make_raw_xmss ~slot:11l ~message:(generate_random_bytes message_size)
+  in
+  must_reject "extended pair list" (pairs @ [(extra_pk, extra_message)]) ;
+  let _other_sk, other_pk = make_signer ~slot:13l in
+  let swapped =
+    match pairs with
+    | (_pk, msg) :: rest -> (other_pk, msg) :: rest
+    | [] -> Alcotest.failf "empty pairs"
+  in
+  must_reject "single-pubkey swap" swapped ;
+  Lwt.return_unit
+
 (* Soundness: tampering with a serialised aggregate by flipping a byte
    must lead to rejection — either at deserialisation (postcard/lz4
    detects corruption) or at the subsequent `verify_aggregate`. *)
