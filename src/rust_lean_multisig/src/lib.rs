@@ -489,6 +489,16 @@ fn aggregate_inner(
     // keep the `&[(pk, msg)]` slices alive across the `xmss_aggregate`
     // call.
     let children_vec = children.into_vec();
+    let raw_vec = raw.into_vec();
+    if children_vec.is_empty() && raw_vec.is_empty() {
+        // Upstream `xmss_aggregate` hashes the (pubkey, message) pair set
+        // via `poseidon_compress_slice`, which panics on an empty slice;
+        // reject the empty case at the FFI boundary instead. We check
+        // after `into_vec` because `ocaml::List::is_empty` returns false
+        // for incoming lists (it compares the enum variant against a
+        // freshly built `Raw(UNIT)`, which never matches a rooted value).
+        return Err("aggregate requires at least one signer or child proof".to_string());
+    }
     let mut owned_pairs: Vec<Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE])>> =
         Vec::with_capacity(children_vec.len());
     let mut aggs: Vec<AggregatedXMSS> = Vec::with_capacity(children_vec.len());
@@ -508,8 +518,7 @@ fn aggregate_inner(
             .map(|(p, a)| (p.as_slice(), a))
             .collect();
 
-    let raw_owned: Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE], XmssSignature)> = raw
-        .into_vec()
+    let raw_owned: Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE], XmssSignature)> = raw_vec
         .iter()
         .map(|(pk, msg, sg)| {
             let m = decode_message(msg)?;
@@ -585,6 +594,13 @@ pub fn octez_lean_multisig_aggregate_opt(
         return None;
     }
     let children_vec = children.into_vec();
+    let raw_vec = raw.into_vec();
+    if children_vec.is_empty() && raw_vec.is_empty() {
+        // Same upstream-panic guard as in the non-`_opt` variant; see the
+        // sibling function for details (including why we check after
+        // `into_vec` rather than via `ocaml::List::is_empty`).
+        return None;
+    }
     let mut owned_pairs: Vec<Vec<(XmssPublicKey, [F; MESSAGE_LEN_FE])>> =
         Vec::with_capacity(children_vec.len());
     let mut aggs: Vec<AggregatedXMSS> = Vec::with_capacity(children_vec.len());
@@ -604,8 +620,7 @@ pub fn octez_lean_multisig_aggregate_opt(
             .map(|(p, a)| (p.as_slice(), a))
             .collect();
 
-    let raw_owned: Option<Vec<_>> = raw
-        .into_vec()
+    let raw_owned: Option<Vec<_>> = raw_vec
         .iter()
         .map(|(pk, msg, sg)| {
             decode_message_opt(msg).map(|m| (pk.as_ref().0.clone(), m, sg.as_ref().0.clone()))
