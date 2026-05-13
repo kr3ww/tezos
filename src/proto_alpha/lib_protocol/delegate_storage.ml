@@ -139,7 +139,7 @@ module Contract = struct
         (* FIXME-PA *)
         match Implicit_account_repr.Forbidden.to_pkh delegate with
         | Mldsa44 tz5 -> tzfail (Tz5_cannot_be_a_delegate tz5)
-        | Ed25519 _ | Secp256k1 _ | P256 _ | Bls _ -> return_unit
+        | Ed25519 _ | Secp256k1 _ | P256 _ | Bls _ | Xmss _ -> return_unit
       else return_unit
 
   let set_self_delegate c delegate =
