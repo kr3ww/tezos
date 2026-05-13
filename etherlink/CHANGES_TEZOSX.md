@@ -81,6 +81,10 @@
   not found". (!21474)
 - MIR: harden the Michelson runtime — internal aborts now surface as
   structured errors. (!21866)
+- Guard MIR against WASM stack overflow. Recursive paths in the
+  typechecker and interpreter return `StackTooDeep` when consumption
+  since the public entry exceeds a byte budget, or when the stack
+  pointer approaches the bottom of the linear-memory stack region (!21892).
 
 ## Version 0.3 (d2a6743ebef523c88c986c21311307a4251e67e4)
 
