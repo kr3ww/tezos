@@ -175,6 +175,11 @@ let random_tz5 =
   (Mldsa44 (Signature.Mldsa44.Public_key_hash.of_string_exn str)
     : public_key_hash)
 
+let random_tz6 =
+  let open QCheck2.Gen in
+  let+ str = string_size (pure Signature.Xmss.Public_key_hash.size) in
+  (Xmss (Signature.Xmss.Public_key_hash.of_string_exn str) : public_key_hash)
+
 let random_pkh =
   let open QCheck2.Gen in
   let* algo = gen_algo in
@@ -184,6 +189,7 @@ let random_pkh =
   | P256 -> random_tz3
   | Bls -> random_tz4
   | Mldsa44 -> random_tz5
+  | Xmss -> random_tz6
 
 let random_pk =
   let open QCheck2.Gen in
@@ -213,6 +219,9 @@ let random_signature =
   | Some Mldsa44 ->
       let+ str = string_size (pure Signature.Mldsa44.size) in
       (Mldsa44 (Signature.Mldsa44.of_string_exn str) : Signature.t)
+  | Some Xmss ->
+      let+ str = string_size (pure Signature.Xmss.size) in
+      (Xmss (Bytes.unsafe_of_string str) : Signature.t)
 
 let random_signature =
   let open QCheck2.Gen in
