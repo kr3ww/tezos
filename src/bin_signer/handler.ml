@@ -101,7 +101,8 @@ module High_watermark = struct
             (* Slot is not part of the signed payload when
                signing with a tz4 address *)
             1 + 4 + 32 + 1
-        | Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ -> 1 + 4 + 32 + 1 + 2
+        | Ed25519 _ | Secp256k1 _ | P256 _ | Mldsa44 _ | Xmss _ ->
+            1 + 4 + 32 + 1 + 2
       in
       let level = Bytes.get_int32_be bytes level_offset in
       let round = Bytes.get_int32_be bytes (level_offset + 4) in
@@ -189,44 +190,56 @@ module High_watermark = struct
     let open Lwt_result_syntax in
     let mark art name get_level_and_round =
       let file = name ^ "_high_watermark" in
-      cctxt#with_lock @@ fun () ->
-      let* all = cctxt#load file ~default:[] encoding in
       if Bytes.length bytes < 9 then
         failwith "byte sequence too short to be %s %s" art name
       else
         let hash = Tezos_crypto.Blake2B.hash_bytes [bytes] in
         let chain_id = Chain_id.of_bytes_exn (Bytes.sub bytes 1 4) in
-        let* level, round_opt = get_level_and_round () in
-        let* o =
-          match
-            Option.bind
-              (List.assoc_opt ~equal:Chain_id.equal chain_id all)
-              (List.assoc_opt
-                 ~equal:Tezos_crypto.Signature.Public_key_hash.equal
-                 pkh)
-          with
-          | None -> return_none
-          | Some mark -> check_mark name mark level round_opt hash
+        (* Phase 1: check HWM and return cached signature or cleared level. *)
+        let* phase1 =
+          cctxt#with_lock @@ fun () ->
+          let* all = cctxt#load file ~default:[] encoding in
+          let* level, round_opt = get_level_and_round () in
+          let* cached =
+            match
+              Option.bind
+                (List.assoc_opt ~equal:Chain_id.equal chain_id all)
+                (List.assoc_opt
+                   ~equal:Tezos_crypto.Signature.Public_key_hash.equal
+                   pkh)
+            with
+            | None -> return_none
+            | Some mark -> check_mark name mark level round_opt hash
+          in
+          return (cached, level, round_opt)
         in
-        match o with
-        | Some signature -> return signature
-        | None ->
+        match phase1 with
+        | Some signature, _, _ -> return signature
+        | None, level, round_opt ->
+            (* Phase 2: sign outside the lock so XMSS slot management can
+               acquire it without deadlocking. *)
             let* signature = sign bytes in
-            let rec update = function
-              | [] ->
-                  [
-                    (chain_id, [(pkh, (level, round_opt, hash, Some signature))]);
-                  ]
-              | (e_chain_id, marks) :: rest ->
-                  if chain_id = e_chain_id then
-                    let marks =
-                      (pkh, (level, round_opt, hash, Some signature))
-                      :: List.filter (fun (pkh', _) -> pkh <> pkh') marks
-                    in
-                    (e_chain_id, marks) :: rest
-                  else (e_chain_id, marks) :: update rest
+            (* Phase 3: persist HWM with the obtained signature. *)
+            let* () =
+              cctxt#with_lock @@ fun () ->
+              let* all = cctxt#load file ~default:[] encoding in
+              let rec update = function
+                | [] ->
+                    [
+                      ( chain_id,
+                        [(pkh, (level, round_opt, hash, Some signature))] );
+                    ]
+                | (e_chain_id, marks) :: rest ->
+                    if chain_id = e_chain_id then
+                      let marks =
+                        (pkh, (level, round_opt, hash, Some signature))
+                        :: List.filter (fun (pkh', _) -> pkh <> pkh') marks
+                      in
+                      (e_chain_id, marks) :: rest
+                    else (e_chain_id, marks) :: update rest
+              in
+              cctxt#write file (update all) encoding
             in
-            let* () = cctxt#write file (update all) encoding in
             return signature
     in
     if Bytes.length bytes = 0 then sign bytes

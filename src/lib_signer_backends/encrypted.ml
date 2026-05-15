@@ -36,6 +36,8 @@ type Tezos_crypto.Base58.data += Encrypted_bls12_381 of Bytes.t
 
 type Tezos_crypto.Base58.data += Encrypted_mldsa44 of Bytes.t
 
+type Tezos_crypto.Base58.data += Encrypted_xmss of Bytes.t
+
 type encrypted_sk = Encrypted_sk of Signature.algo
 
 type decrypted_sk = Decrypted_sk of Signature.Secret_key.t
@@ -68,6 +70,8 @@ module Raw = struct
     | Encrypted_sk Signature.Mldsa44 ->
         Tezos_crypto.Crypto_box.tag_length
         + Octez_ml_dsa.Ml_dsa_44.(signing_key_size + verification_key_size)
+    | Encrypted_sk Signature.Xmss ->
+        Tezos_crypto.Crypto_box.tag_length + Signature.Xmss.Secret_key.size
 
   let pbkdf ~salt ~password =
     Pbkdf.SHA512.pbkdf2 ~count:32768 ~dk_len:32l ~salt ~password
@@ -96,6 +100,10 @@ module Raw = struct
       | Decrypted_sk (Mldsa44 sk) ->
           Data_encoding.Binary.to_bytes_exn
             Signature.Mldsa44.Secret_key.encoding
+            sk
+      | Decrypted_sk (Xmss (sk, _)) ->
+          Data_encoding.Binary.to_bytes_exn
+            Signature.Xmss.Secret_key.encoding
             sk
     in
     Bytes.cat salt (Tezos_crypto.Crypto_box.Secretbox.secretbox key msg nonce)
@@ -174,6 +182,19 @@ module Raw = struct
             failwith
               "Corrupted wallet, deciphered key is not a valid ML-DSA-44 \
                secret key")
+    | Some bytes, Encrypted_sk Signature.Xmss -> (
+        match
+          Data_encoding.Binary.of_bytes_opt
+            Signature.Xmss.Secret_key.encoding
+            bytes
+        with
+        | Some sk ->
+            return_some
+              (Decrypted_sk
+                 (Xmss (sk, 0l) : Tezos_crypto.Signature.Secret_key.t))
+        | None ->
+            failwith
+              "Corrupted wallet, deciphered key is not a valid XMSS secret key")
 end
 
 module Encodings = struct
@@ -253,13 +274,27 @@ module Encodings = struct
         if String.length buf <> length then None else Some (Bytes.of_string buf))
       ~wrap:(fun sk -> Encrypted_mldsa44 sk)
 
+  let xmss =
+    let length =
+      Signature.Xmss.Secret_key.size + Tezos_crypto.Crypto_box.tag_length
+      + Raw.salt_len
+    in
+    Tezos_crypto.Base58.register_encoding
+      ~prefix:Tezos_crypto.Base58.Prefix.xmss_encrypted_secret_key
+      ~length
+      ~to_raw:(fun sk -> Bytes.to_string sk)
+      ~of_raw:(fun buf ->
+        if String.length buf <> length then None else Some (Bytes.of_string buf))
+      ~wrap:(fun sk -> Encrypted_xmss sk)
+
   let () =
     Tezos_crypto.Base58.check_encoded_prefix ed25519 "edesk" 88 ;
     Tezos_crypto.Base58.check_encoded_prefix secp256k1 "spesk" 88 ;
     Tezos_crypto.Base58.check_encoded_prefix p256 "p2esk" 88 ;
     Tezos_crypto.Base58.check_encoded_prefix bls12_381 "BLesk" 88 ;
     Tezos_crypto.Base58.check_encoded_prefix secp256k1_scalar "seesk" 93 ;
-    Tezos_crypto.Base58.check_encoded_prefix mldsa44 "mdesk" 5332
+    Tezos_crypto.Base58.check_encoded_prefix mldsa44 "mdesk" 5332 ;
+    Tezos_crypto.Base58.check_encoded_prefix xmss "xmesk" 124
 end
 
 (* we cache the password in this list to avoid
@@ -346,6 +381,8 @@ let decrypt_payload cctxt ?name encrypted_sk =
         return (Encrypted_sk Signature.Bls, encrypted_sk)
     | Some (Encrypted_mldsa44 encrypted_sk) ->
         return (Encrypted_sk Signature.Mldsa44, encrypted_sk)
+    | Some (Encrypted_xmss encrypted_sk) ->
+        return (Encrypted_sk Signature.Xmss, encrypted_sk)
     | _ -> failwith "Not a Base58Check-encoded encrypted key"
   in
   let* o = noninteractive_decrypt_loop algo ~encrypted_sk !passwords in
@@ -413,6 +450,7 @@ let common_encrypt sk password =
     | Decrypted_sk (P256 _) -> Encodings.p256
     | Decrypted_sk (Bls _) -> Encodings.bls12_381
     | Decrypted_sk (Mldsa44 _) -> Encodings.mldsa44
+    | Decrypted_sk (Xmss _) -> Encodings.xmss
   in
   Tezos_crypto.Base58.simple_encode encoding payload
 
@@ -552,6 +590,25 @@ struct
   let sign ?version ?watermark sk_uri buf =
     let open Lwt_result_syntax in
     let* sk = decrypt C.cctxt sk_uri in
+    (* For XMSS keys, Client_keys.sign always embeds the pre-claimed slot as
+       the [xmss_slot] query parameter before calling the backend.  A missing
+       or unparseable slot indicates a corrupted xmss_slots wallet file. *)
+    let* sk =
+      match (sk : secret_key) with
+      | Xmss (xmsk, _) -> (
+          match
+            Option.bind
+              (Uri.get_query_param (sk_uri :> Uri.t) "xmss_slot")
+              Int32.of_string_opt
+          with
+          | None ->
+              failwith
+                "Corrupted XMSS signing state: slot counter missing or \
+                 invalid. The xmss_slots wallet file may be corrupted or \
+                 missing."
+          | Some slot -> return (Xmss (xmsk, slot) : secret_key))
+      | other -> return other
+    in
     match version with
     | Some Tezos_crypto.Signature.Version_0 -> (
         match Tezos_crypto.Signature.V0.Of_V_latest.secret_key sk with
