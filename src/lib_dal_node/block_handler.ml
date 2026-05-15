@@ -963,4 +963,21 @@ let new_finalized_head ctxt cctxt l1_crawler finalized_block_hash ~launch_time
   in
   let end_time = Unix.gettimeofday () in
   Dal_metrics.per_level_processing_time (end_time -. launch_time) ;
+  let*! () =
+    (* Periodically log the in-memory cache sizes, for observability of
+       caches whose footprint can dominate the node's memory usage. *)
+    if Int32.rem level 30l = 0l then
+      let store = Node_context.get_store ctxt in
+      let s = Store.cache_sizes store in
+      Event.emit_cache_sizes
+        ~level
+        ~shards_mem_slots:s.shards_mem_slots
+        ~shards_mem_total_shards:s.shards_mem_total_shards
+        ~traps_levels:s.traps_levels
+        ~traps_total_payloads:s.traps_total_payloads
+        ~statuses:s.statuses
+        ~finalized_commitments_levels:s.finalized_commitments_levels
+        ~not_yet_published:s.not_yet_published
+    else Lwt.return_unit
+  in
   return_unit

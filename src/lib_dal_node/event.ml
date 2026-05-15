@@ -1412,6 +1412,27 @@ open struct
       ("status", Data_encoding.string)
       ("min_level", Data_encoding.string)
       ("max_level", Data_encoding.string)
+
+  let cache_sizes =
+    declare_8
+      ~section
+      ~name:"cache_sizes"
+      ~msg:
+        "DAL node in-memory cache sizes at level {level}: \
+         shards_mem={shards_mem_slots} slots ({shards_mem_total_shards} shards \
+         total); traps={traps_levels} levels ({traps_total_payloads} payloads \
+         total); statuses={statuses}; \
+         finalized_commitments={finalized_commitments_levels} levels; \
+         not_yet_published={not_yet_published}"
+      ~level:Notice
+      ("level", Data_encoding.int32)
+      ("shards_mem_slots", Data_encoding.int31)
+      ("shards_mem_total_shards", Data_encoding.int31)
+      ("traps_levels", Data_encoding.int31)
+      ("traps_total_payloads", Data_encoding.int31)
+      ("statuses", Data_encoding.int31)
+      ("finalized_commitments_levels", Data_encoding.int31)
+      ("not_yet_published", Data_encoding.int31)
 end
 
 (* DAL node event emission functions *)
@@ -1817,3 +1838,17 @@ let emit_publish_crosses_migration ~published_level ~migration_level
   emit
     publish_crosses_migration
     (published_level, migration_level, attested_level)
+
+let emit_cache_sizes ~level ~shards_mem_slots ~shards_mem_total_shards
+    ~traps_levels ~traps_total_payloads ~statuses ~finalized_commitments_levels
+    ~not_yet_published =
+  emit
+    cache_sizes
+    ( level,
+      shards_mem_slots,
+      shards_mem_total_shards,
+      traps_levels,
+      traps_total_payloads,
+      statuses,
+      finalized_commitments_levels,
+      not_yet_published )
