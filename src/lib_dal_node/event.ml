@@ -1342,7 +1342,7 @@ open struct
     declare_2
       ~section
       ~name:"publication_failed"
-      ~msg:"Publication at level {block_level} failed with error: {error}"
+      ~msg:"Publication at level {block_level} failed:@,{error}"
       ~level:Warning
       ("block_level", Data_encoding.int32)
       ~pp2:Error_monad.pp_print_trace

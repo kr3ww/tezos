@@ -4380,7 +4380,7 @@ let force_operation_injection =
     rex
       ~opts:[`Dotall]
       "Fatal error:\n\
-      \  Command failed: Asynchronous injection failed with:\n\
+      \  Command failed: Asynchronous injection failed\n\
       \                  Error while validating injected operation.*"
   in
   let* () = Process.check_error ~msg:injection_error_rex p in

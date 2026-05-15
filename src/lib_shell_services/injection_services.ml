@@ -79,7 +79,7 @@ let () =
     ~id:"async_injection_failed"
     ~title:"Asynchronous injection failed"
     ~description:"The asynchronous injection failed."
-    ~pp:(fun ppf () -> Format.fprintf ppf "Asynchronous injection failed with:")
+    ~pp:(fun ppf () -> Format.fprintf ppf "Asynchronous injection failed")
     unit
     (function Async_injection_failed -> Some () | _ -> None)
     (function () -> Async_injection_failed)
