@@ -156,6 +156,15 @@ module Secret_key = struct
 
   let to_public_key (_sk, pk) = pk
 
+  (* lean_multisig serialises the secret key as:
+       20-byte seed || 4-byte slot_start (LE) || 4-byte slot_end (LE)
+     Expose these so callers can perform slot-exhaustion checks. *)
+  let slot_start (sk, _pk) =
+    Bytes.get_int32_le (Lean_multisig.secret_key_to_bytes sk) 20
+
+  let slot_end (sk, _pk) =
+    Bytes.get_int32_le (Lean_multisig.secret_key_to_bytes sk) 24
+
   type Base58.data += Data of t
 
   let b58check_encoding =

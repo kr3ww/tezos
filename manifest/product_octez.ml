@@ -7681,8 +7681,13 @@ let hash = Protocol.hash
   module Secp256k1 = Tezos_crypto.Signature.Secp256k1%s
   include Tezos_crypto.Signature.V%d|}
                  (if env_version <= 15 then ""
-                  else {|
-module Mldsa44 = Tezos_crypto.Signature.Mldsa44|})
+                  else if env_version <= 16 then
+                    {|
+module Mldsa44 = Tezos_crypto.Signature.Mldsa44|}
+                  else
+                    {|
+module Mldsa44 = Tezos_crypto.Signature.Mldsa44
+module Xmss = Tezos_crypto.Signature.Xmss|})
                  (signature_version_number ~env_version));
           ]
     in

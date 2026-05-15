@@ -1050,21 +1050,23 @@ let hardcoded_msg = Bytes.of_string "Cheers"
 
 let hardcoded_sig =
   (* precompute signatures *)
-  let ed, secp, p, bls, mldsa44, xmss =
+  let ed, secp, p, bls, mldsa44 =
     ( sign (hardcoded_sk Ed25519) hardcoded_msg,
       sign (hardcoded_sk Secp256k1) hardcoded_msg,
       sign (hardcoded_sk P256) hardcoded_msg,
       sign (hardcoded_sk Bls) hardcoded_msg,
-      sign (hardcoded_sk Mldsa44) hardcoded_msg,
-      sign (hardcoded_sk Xmss) hardcoded_msg )
+      sign (hardcoded_sk Mldsa44) hardcoded_msg )
   in
+  (* XMSS signing requires grinding (up to 2^16 attempts) — defer until
+     first use to avoid slow module initialisation. *)
+  let xmss = lazy (sign (hardcoded_sk Xmss) hardcoded_msg) in
   function
   | Ed25519 -> ed
   | Secp256k1 -> secp
   | P256 -> p
   | Bls -> bls
   | Mldsa44 -> mldsa44
-  | Xmss -> xmss
+  | Xmss -> Lazy.force xmss
 
 let fast_fake_sign ?watermark:_ (sk : Secret_key.t) _msg =
   let algo =
