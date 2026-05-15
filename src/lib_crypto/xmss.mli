@@ -40,6 +40,12 @@ module Secret_key : sig
 
   val to_public_key : t -> Public_key.t
 
+  (** First usable signing slot, as stored in the key material. *)
+  val slot_start : t -> int32
+
+  (** Last usable signing slot (inclusive), as stored in the key material. *)
+  val slot_end : t -> int32
+
   include S.B58_DATA with type t := t
 
   include S.ENCODER with type t := t

@@ -41,8 +41,23 @@ let description =
    where <public_key> is the public key in Base58."
 
 let secret_key sk_uri =
-  Lwt.return
-    (Signature.Secret_key.of_b58check (Uri.path (sk_uri : sk_uri :> Uri.t)))
+  let open Lwt_result_syntax in
+  let uri = (sk_uri : sk_uri :> Uri.t) in
+  let* sk = Lwt.return (Signature.Secret_key.of_b58check (Uri.path uri)) in
+  (* For XMSS keys, Client_keys.sign always embeds the pre-claimed slot as
+     the [xmss_slot] query parameter before calling the backend.  A missing
+     or unparseable slot indicates a corrupted xmss_slots wallet file. *)
+  match (sk : secret_key) with
+  | Xmss (xmsk, _) -> (
+      match
+        Option.bind (Uri.get_query_param uri "xmss_slot") Int32.of_string_opt
+      with
+      | None ->
+          failwith
+            "Corrupted XMSS signing state: slot counter missing or invalid. \
+             The xmss_slots wallet file may be corrupted or missing."
+      | Some slot -> return (Xmss (xmsk, slot) : secret_key))
+  | other -> return other
 
 let make_sk sk =
   Client_keys.make_sk_uri
