@@ -461,6 +461,11 @@ module Shards_cache = struct
 
   let remove cache slot_id =
     Lwt_result_syntax.return @@ Slot_map.remove cache slot_id
+
+  let length cache = Slot_map.length cache
+
+  let total_shards cache =
+    Slot_map.fold (fun _ shards acc -> acc + Int_map.cardinal shards) cache 0
 end
 
 (*
@@ -547,6 +552,10 @@ module Shards = struct
     match source_target st slot_id with
     | `Cache c -> Cache.count_values c slot_id
     | `Disk d -> Disk.count_values d slot_id
+
+  let cache_length {cache; _} = Cache.length cache
+
+  let cache_total_shards {cache; _} = Cache.total_shards cache
 
   let remove {disk; cache} slot_id =
     let open Lwt_result_syntax in
@@ -688,6 +697,8 @@ module Slot_id_cache = struct
       |> Option.filter_map (Fun.flip get_opt slot_index)
 
   let fold = Levels.fold
+
+  let length t = Levels.length t
 end
 
 module Traps = struct
@@ -762,12 +773,26 @@ module Traps = struct
             res @ acc)
           m
           []
+
+  let length t = Level_map.length t
+
+  let total_payloads t =
+    Level_map.fold
+      (fun _ slot_map acc ->
+        Slot_index_map.fold
+          (fun _ shard_map acc -> acc + Shard_index_map.cardinal shard_map)
+          slot_map
+          acc)
+      t
+      0
 end
 
 module Statuses_cache = struct
   type t = Types.header_status Slot_map.t
 
   let init = Slot_map.create
+
+  let length t = Slot_map.length t
 
   let add_status t status (slot_id : Types.slot_id) =
     Slot_map.replace t slot_id status
@@ -971,6 +996,28 @@ let shards {shards; _} = shards
 let skip_list_cells t = t.skip_list_cells_store
 
 let statuses_cache {statuses_cache; _} = statuses_cache
+
+type cache_sizes = {
+  shards_mem_slots : int;
+  shards_mem_total_shards : int;
+  traps_levels : int;
+  traps_total_payloads : int;
+  statuses : int;
+  finalized_commitments_levels : int;
+  not_yet_published : int;
+}
+
+let cache_sizes t =
+  {
+    shards_mem_slots = Shards.cache_length t.shards;
+    shards_mem_total_shards = Shards.cache_total_shards t.shards;
+    traps_levels = Traps.length t.traps;
+    traps_total_payloads = Traps.total_payloads t.traps;
+    statuses = Statuses_cache.length t.statuses_cache;
+    finalized_commitments_levels = Slot_id_cache.length t.finalized_commitments;
+    not_yet_published =
+      Commitment_indexed_cache.length t.not_yet_published_cache;
+  }
 
 let resize_caches t proto_parameters =
   let number_of_slots = proto_parameters.Types.number_of_slots in

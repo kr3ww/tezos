@@ -229,6 +229,27 @@ val skip_list_cells : t -> Dal_store_sqlite3.Skip_list_cells.t
     [t]. *)
 val statuses_cache : t -> Statuses_cache.t
 
+(** Sizes of the in-memory caches held by the store. Useful for observability
+    of long-lived caches that can dominate the node's memory footprint. *)
+type cache_sizes = {
+  shards_mem_slots : int;
+      (** Number of slot ids held in the in-memory shards cache. *)
+  shards_mem_total_shards : int;
+      (** Aggregate number of shards across all entries of the in-memory shards
+          cache. *)
+  traps_levels : int;  (** Number of levels held in the traps cache. *)
+  traps_total_payloads : int;
+      (** Aggregate number of (slot, shard) payloads stored in the traps cache. *)
+  statuses : int;  (** Number of slot ids held in the statuses cache. *)
+  finalized_commitments_levels : int;
+      (** Number of levels held in the finalized commitments cache. *)
+  not_yet_published : int;
+      (** Number of entries held in the not-yet-published cache. *)
+}
+
+(** [cache_sizes t] returns the current sizes of in-memory caches. *)
+val cache_sizes : t -> cache_sizes
+
 (** [resize_caches t proto_parameters] resizes in-memory caches whose capacity
     depends on DAL protocol parameters. Existing entries are preserved when
     the capacity increases.
