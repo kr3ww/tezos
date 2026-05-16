@@ -39,6 +39,13 @@ let pp_pkh_list fmt l =
     fmt
     l
 
+(* Print an error trace as a flat, indented list (newest first). Each error
+   appears once on its own line, indented by two spaces. Avoids the duplicated
+   top error and the literal "trace:" / "," artefacts produced by
+   [Error_monad.pp_print_trace]. *)
+let pp_trace_flat fmt trace =
+  List.iter (Format.fprintf fmt "\n  %a" Error_monad.pp) trace
+
 (* DAL node event definitions *)
 
 open struct
@@ -1342,10 +1349,10 @@ open struct
     declare_2
       ~section
       ~name:"publication_failed"
-      ~msg:"Publication at level {block_level} failed:@,{error}"
+      ~msg:"Publication at level {block_level} failed:{error}"
       ~level:Warning
       ("block_level", Data_encoding.int32)
-      ~pp2:Error_monad.pp_print_trace
+      ~pp2:pp_trace_flat
       ("error", Error_monad.trace_encoding)
 
   let cryptobox_registered =
