@@ -83,6 +83,9 @@ val monitoring : bool
 (** Equivalent to [Cli.keep_alive]. *)
 val keep_alive : bool
 
+(** Equivalent to [Cli.keep_running]. *)
+val keep_running : bool
+
 (** Equivalent to [Cli.vms]. *)
 val vms : int option
 

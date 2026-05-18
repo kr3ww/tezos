@@ -58,6 +58,7 @@ type configuration = {
   attestation_lags : int list option;
   traps_fraction : Q.t option;
   stresstest : Stresstest.t option;
+  tzel : Tzel_helpers.tzel_configuration option;
 }
 
 type bootstrap = {
@@ -84,6 +85,7 @@ type t = {
   observers : Dal_node_helpers.observer list;
   archivers : Dal_node_helpers.archiver list;
   etherlink : Etherlink_helpers.etherlink option;
+  tzel : Tzel_helpers.tzel_setup option;
   stresstesters : Stresstest.stresstester list;
   echo_rollups : Echo_rollup.operator list;
   time_between_blocks : int;
@@ -338,10 +340,16 @@ let init_public_network cloud (configuration : configuration)
                 ~disable_shard_validation
             in
             let* () =
-              Dal_node.init_config
-                ~expected_pow:26.
-                ~bootstrap_profile:true
-                dal_node
+              (* DAL profile choice: bootstrap and operator are mutually
+                 exclusive ("a bootstrap node cannot be an attester /
+                 operator / observer"). For --tzel we need operator slot 0
+                 so configure-tzel-kernel.sh can POST configure-bridge +
+                 configure-verifier; everywhere else we keep the original
+                 bootstrap profile. *)
+              if Option.is_some configuration.tzel then
+                Dal_node.init_config ~expected_pow:26. ~operator_profiles:[0] dal_node
+              else
+                Dal_node.init_config ~expected_pow:26. ~bootstrap_profile:true dal_node
             in
             let* () =
               Dal_node_helpers.may_copy_dal_node_identity_file
@@ -823,10 +831,10 @@ let init_sandbox_and_activate_protocol cloud (configuration : configuration)
     | None -> Lwt.return_unit
     | Some dal_bootstrap_node ->
         let* () =
-          Dal_node.init_config
-            ~expected_pow:0.
-            ~bootstrap_profile:true
-            dal_bootstrap_node
+          if Option.is_some configuration.tzel then
+            Dal_node.init_config ~expected_pow:0. ~operator_profiles:[0] dal_bootstrap_node
+          else
+            Dal_node.init_config ~expected_pow:0. ~bootstrap_profile:true dal_bootstrap_node
         in
         let otel = Cloud.open_telemetry_endpoint cloud in
         let* () =
@@ -1099,6 +1107,43 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       etherlink_batching_operator_keys
       etherlink_configuration
   in
+  let* tzel =
+    match configuration.tzel with
+    | None -> Lwt.return_none
+    | Some cfg ->
+        let* operator_agent =
+          next_agent ~name:(Agent_kind.name_of Tzel_operator)
+        in
+        let* proving_service_agent =
+          next_agent ~name:(Agent_kind.name_of Tzel_proving_service)
+        in
+        let* wallet_daemon_agent =
+          next_agent ~name:(Agent_kind.name_of Tzel_wallet_daemon)
+        in
+        let* setup =
+          match bootstrap.node with
+          | None ->
+              Test.fail
+                "[tzel] --tzel requires a local bootstrap L1 node. On public \
+                 networks (e.g. shadownet) the default is --no-bootstrap; \
+                 pass --bootstrap and a --snapshot (e.g. file:/path or a \
+                 teztnets URL) so the orchestrator syncs an L1 node we can \
+                 drive."
+          | Some bootstrap_node ->
+              Tzel_helpers.init_tzel
+                ~cloud
+                ~operator_agent
+                ~proving_service_agent
+                ~wallet_daemon_agent
+                ~client:bootstrap.client
+                ~node:bootstrap_node
+                ~dal_node:bootstrap.dal_node
+                ~fundraiser:configuration.fundraiser
+                ~network:configuration.network
+                cfg
+        in
+        Lwt.return_some setup
+  in
   let* stresstesters =
     Stresstest.init_stresstesters
       ?seed:
@@ -1179,6 +1224,7 @@ let init ~(configuration : configuration) etherlink_configuration cloud
       archivers;
       echo_rollups;
       etherlink;
+      tzel;
       stresstesters;
       time_between_blocks;
       parameters;
@@ -1478,6 +1524,21 @@ let register (module Cli : Scenarios_cli.Dal) =
             }
       else None
     in
+    let tzel =
+      if tzel then
+        Some
+          Tzel_helpers.
+            {
+              bridge_ticketer = None;
+              rollup_address = tzel_rollup_address;
+              dal_fee = 1;
+              operator_bearer_token = None;
+              source_alias = "operator";
+              state_file = tzel_state_file;
+              smoke_test = tzel_smoke_test;
+            }
+      else None
+    in
     let external_rpc = Cli.node_external_rpc_server in
     let network_health_monitoring = Cli.enable_network_health_monitoring in
     let daily_logs_destination =
@@ -1527,6 +1588,7 @@ let register (module Cli : Scenarios_cli.Dal) =
         traps_fraction;
         publish_slots_regularly;
         stresstest;
+        tzel;
       }
     in
     (t, etherlink)
@@ -1581,6 +1643,9 @@ let register (module Cli : Scenarios_cli.Dal) =
                                Echo_rollup_dal_observer {operator; slot_index})
                              configuration.dal_node_producers))
             else []);
+           (if configuration.tzel <> None then
+              [Tzel_operator; Tzel_proving_service; Tzel_wallet_daemon]
+            else []);
            (match configuration.stresstest with
            | None -> []
            | Some Stresstest.{tps; _} ->
@@ -1633,6 +1698,8 @@ let register (module Cli : Scenarios_cli.Dal) =
         | Etherlink_operator -> default_vm_configuration ~name
         | Etherlink_producer _ -> default_vm_configuration ~name
         | Reverse_proxy -> default_vm_configuration ~name
+        | Tzel_operator | Tzel_proving_service | Tzel_wallet_daemon ->
+            default_vm_configuration ~name
         | Stresstest _ -> default_vm_configuration ~name)
       vms
     |> return
@@ -1671,7 +1738,21 @@ let register (module Cli : Scenarios_cli.Dal) =
       @ Option.fold
           ~none:[]
           ~some:(fun x -> [x])
-          configuration.bootstrap_dal_node_identity_file)
+          configuration.bootstrap_dal_node_identity_file
+      @ (* Push the tzel state file (and the persisted operator PQ
+           wallet sibling) to the proxy orchestrator if they exist —
+           Cloud.register's proxy_files scps each path to the same
+           location on the proxy VM. init_tzel then loads from that
+           same path. The reverse direction (state.json generated on
+           the proxy → back to user's laptop) is a manual step today
+           via gcloud compute scp; see tzel-cloud-recipes.md §2. *)
+        (match Cli.tzel_state_file with
+        | None -> []
+        | Some path ->
+            (if Sys.file_exists path then [path] else [])
+            @
+            let sibling = path ^ ".operator-wallet.json" in
+            if Sys.file_exists sibling then [sibling] else []))
     ~proxy_args:
       (match configuration.fundraiser with
       | None -> []
@@ -1716,5 +1797,36 @@ let register (module Cli : Scenarios_cli.Dal) =
           endpoint ;
       let* t = init ~configuration etherlink_configuration cloud next_agent in
       Lwt.wakeup resolver_endpoint t.some_node_rpc_endpoint ;
+      (* Track C: if the tzel stack is up, emit the info block
+         unconditionally (deploy mode: lists URLs + how to install the
+         daemon locally). Drive the 6-op flow only under
+         --tzel-smoke-test, which is what guarantees a cloud-side
+         wallet-daemon was actually spawned. The flow runs
+         asynchronously so the scenario's main metrics loop keeps
+         ticking — a long shield/unshield does not block baker
+         monitoring. *)
+      let* () =
+        match t.tzel with
+        | None -> Lwt.return_unit
+        | Some setup ->
+            let* () =
+              Tzel_helpers.emit_temple_info_block setup ~client:t.bootstrap.client
+            in
+            (match setup.Tzel_helpers.wallet_daemon with
+            | None -> ()
+            | Some _ ->
+                Lwt.async (fun () ->
+                    Lwt.catch
+                      (fun () ->
+                        Tzel_helpers.run_bridge_flow
+                          setup
+                          ~client:t.bootstrap.client)
+                      (fun exn ->
+                        Log.error
+                          "[tzel flow] aborted with exception: %s"
+                          (Printexc.to_string exn) ;
+                        Lwt.return_unit))) ;
+            Lwt.return_unit
+      in
       toplog "Starting main loop" ;
       loop t (t.first_level + 1))

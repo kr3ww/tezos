@@ -430,6 +430,21 @@ let keep_alive =
        This option can be used to inspect VMs state at the end of a scenrio."
     (Option.value ~default:false config.keep_alive)
 
+let keep_running =
+  Clap.flag
+    ~section
+    ~set_long:"keep-running"
+    ~description:
+      "If set, the orchestrator exits without tearing anything down — \
+       agent containers / VMs and their daemons are left running. Use to \
+       deploy a long-lived stack (e.g. shadownet operator) and walk away. \
+       Stop later via `docker kill teztcloud-<TEZT_CLOUD>-*` (localhost) or \
+       by destroying the GCP VMs (cloud / proxy). Independent of \
+       --keep-alive: --keep-running short-circuits shutdown completely; \
+       --keep-alive blocks for stdin then runs the normal teardown. The \
+       two should not be combined."
+    false
+
 let project_id =
   let from_cli =
     Clap.optional_string
