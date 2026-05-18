@@ -64,7 +64,12 @@ module P2p_limits = struct
 
   let incoming_message_queue_size = None
 
-  let outgoing_message_queue_size = None
+  (* Bounded so that a single slow peer cannot accumulate an unbounded number
+     of pending serialized broadcasts. Without this, a reconstruction burst
+     (Amplificator broadcasting 512 shards to every mesh peer) plus one stalled
+     peer pumps memory by the size of the per-peer backlog. 8 MB matches the
+     octez-node default. *)
+  let outgoing_message_queue_size = Some (1 lsl 23) (* 8 MB *)
 
   let max_known_points =
     Some (400 * dal_amplification_factor, 300 * dal_amplification_factor)
