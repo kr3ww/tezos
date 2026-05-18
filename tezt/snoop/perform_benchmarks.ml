@@ -213,7 +213,7 @@ let perform_interpreter_benchmarks snoop proto =
   in
   perform_benchmarks patches snoop benches
 
-let perform_mir_interpreter_benchmarks snoop proto =
+let perform_mir_interpreter_benchmarks snoop _proto =
   (* Patches are applied from top to bottom *)
   let patches =
     [
@@ -252,9 +252,48 @@ let perform_mir_interpreter_benchmarks snoop proto =
       );
     ]
   in
-  let* benches =
-    Snoop.(
-      list_benchmarks ~mode:All ~tags:[Mir; Interpreter; Proto proto] snoop)
+  (* let* benches = *)
+  (*   Snoop.( *)
+  (*     list_benchmarks ~mode:All ~tags:[Mir; Interpreter; Proto proto] snoop) *)
+  (* in *)
+  let benches =
+    [
+      (* Provides the [interpreter/amplification_loop_iteration] free variable
+         that the MIR interpreter models depend on for inference. *)
+      "interpreter/amplification_loop";
+      "mir_interpreter/N_IHalt_mir";
+      "mir_interpreter/N_IDrop_mir";
+      "mir_interpreter/N_IBig_map_get_and_update_mir";
+      "mir_interpreter/N_IBig_map_get_and_update_mir/intercept";
+      "mir_interpreter/N_IBig_map_get_mir";
+      "mir_interpreter/N_IBig_map_get_mir/intercept";
+      "mir_interpreter/N_IBig_map_mem_mir";
+      "mir_interpreter/N_IBig_map_mem_mir/intercept";
+      "mir_interpreter/N_IBig_map_update_mir";
+      "mir_interpreter/N_IBig_map_update_mir/intercept";
+      "mir_interpreter/N_ICar_mir";
+      "mir_interpreter/N_ICdr_mir";
+      "mir_interpreter/N_IMap_get_and_update_mir";
+      "mir_interpreter/N_IMap_get_and_update_mir/intercept";
+      "mir_interpreter/N_IMap_get_mir";
+      "mir_interpreter/N_IMap_get_mir/intercept";
+      "mir_interpreter/N_IMap_iter_mir";
+      "mir_interpreter/N_IMap_iter_mir/intercept";
+      "mir_interpreter/N_IMap_map_mir";
+      "mir_interpreter/N_IMap_map_mir/intercept";
+      "mir_interpreter/N_IMap_mem_mir";
+      "mir_interpreter/N_IMap_mem_mir/intercept";
+      "mir_interpreter/N_IMap_size_mir";
+      "mir_interpreter/N_IMap_update_mir";
+      "mir_interpreter/N_IMap_update_mir/intercept";
+      "mir_interpreter/N_ISet_iter_mir";
+      "mir_interpreter/N_ISet_iter_mir/intercept";
+      "mir_interpreter/N_ISet_mem_mir";
+      "mir_interpreter/N_ISet_mem_mir/intercept";
+      "mir_interpreter/N_ISet_size_mir";
+      "mir_interpreter/N_ISet_update_mir";
+      "mir_interpreter/N_ISet_update_mir/intercept";
+    ]
   in
   perform_benchmarks patches snoop ("interpreter/amplification_loop" :: benches)
 
