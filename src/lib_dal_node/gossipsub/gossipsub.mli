@@ -111,6 +111,22 @@ module Transport_layer : sig
       active connections are closed. *)
   val shutdown : t -> unit Lwt.t
 
+  (** Aggregate P2P pipe occupancy across all active connections. *)
+  type queue_sizes_aggregate = {
+    peers : int;  (** Number of connections sampled. *)
+    read_total : int;  (** Sum of reader pipe lengths across all peers. *)
+    read_max : int;  (** Highest reader pipe length observed for any peer. *)
+    write_total : int;  (** Sum of writer pipe lengths across all peers. *)
+    write_max : int;  (** Highest writer pipe length observed for any peer. *)
+    peers_above_threshold : int;
+        (** Number of peers whose reader or writer pipe exceeds [threshold]. *)
+  }
+
+  (** [aggregate_queue_sizes ?threshold t] folds over all active connections
+      and computes the aggregate {!queue_sizes_aggregate}. [threshold]
+      defaults to 1000. *)
+  val aggregate_queue_sizes : ?threshold:int -> t -> queue_sizes_aggregate
+
   (** [activate ?additional_points t] activates the given transport layer [t]. It
       is a wrapper on top of {!P2p.activate}. If some [additional_points] are
       given, they are added to [t]'s known points. *)

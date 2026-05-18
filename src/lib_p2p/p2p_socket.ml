@@ -867,6 +867,15 @@ let remote_metadata {conn; _} = conn.info.remote_metadata
 
 let private_node {conn; _} = conn.info.private_node
 
+(** Per-connection P2P pipe occupancy, in number of pending items. *)
+type queue_sizes = {read_messages : int; write_messages : int}
+
+let queue_sizes {reader; writer; _} =
+  {
+    read_messages = Lwt_pipe.Maybe_bounded.length reader.Reader.messages;
+    write_messages = Lwt_pipe.Maybe_bounded.length writer.Writer.messages;
+  }
+
 let accept ?incoming_message_queue_size ?outgoing_message_queue_size
     ?binary_chunks_size ~canceler conn encoding =
   let open Lwt_result_syntax in

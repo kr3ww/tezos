@@ -333,6 +333,8 @@ module Real = struct
 
   let connection_stat _net conn = P2p_conn.stat conn
 
+  let connection_queue_sizes _net conn = P2p_conn.queue_sizes conn
+
   let global_stat {connect_handler; _} () =
     P2p_connect_handler.stat connect_handler
 
@@ -539,6 +541,8 @@ type ('msg, 'peer_meta, 'conn_meta) t = {
   connection_remote_metadata :
     ('msg, 'peer_meta, 'conn_meta) connection -> 'conn_meta;
   connection_stat : ('msg, 'peer_meta, 'conn_meta) connection -> P2p_stat.t;
+  connection_queue_sizes :
+    ('msg, 'peer_meta, 'conn_meta) connection -> P2p_socket.queue_sizes;
   global_stat : unit -> P2p_stat.t;
   get_peer_metadata : P2p_peer.Id.t -> 'peer_meta;
   set_peer_metadata : P2p_peer.Id.t -> 'peer_meta -> unit;
@@ -652,6 +656,7 @@ let create ?fd_pool ~config ~limits ?received_msg_hook ?sent_msg_hook
       connection_local_metadata = Real.connection_local_metadata net;
       connection_remote_metadata = Real.connection_remote_metadata net;
       connection_stat = Real.connection_stat net;
+      connection_queue_sizes = Real.connection_queue_sizes net;
       global_stat = Real.global_stat net;
       get_peer_metadata = Real.get_peer_metadata net;
       set_peer_metadata = Real.set_peer_metadata net;
@@ -700,6 +705,8 @@ let faked_network (msg_cfg : 'msg P2p_params.message_config) peer_cfg
     connection_local_metadata = (fun _ -> faked_metadata);
     connection_remote_metadata = (fun _ -> faked_metadata);
     connection_stat = (fun _ -> Fake.empty_stat);
+    connection_queue_sizes =
+      (fun _ -> P2p_socket.{read_messages = 0; write_messages = 0});
     global_stat = (fun () -> Fake.empty_stat);
     get_peer_metadata = (fun _ -> peer_cfg.P2p_params.peer_meta_initial ());
     set_peer_metadata = (fun _ _ -> ());
@@ -744,6 +751,8 @@ let connection_local_metadata net = net.connection_local_metadata
 let connection_remote_metadata net = net.connection_remote_metadata
 
 let connection_stat net = net.connection_stat
+
+let connection_queue_sizes net = net.connection_queue_sizes
 
 let global_stat net = net.global_stat ()
 

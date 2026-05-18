@@ -199,6 +199,16 @@ val read_now : ('msg, 'meta) t -> (int * 'msg) tzresult option
     [conn]. *)
 val stat : ('msg, 'meta) t -> P2p_stat.t
 
+(** Per-connection P2P pipe occupancy. [read_messages] is the number of
+    decoded messages buffered on the reader side waiting to be consumed.
+    [write_messages] is the number of encoded message-batches buffered on
+    the writer side waiting to be sent. *)
+type queue_sizes = {read_messages : int; write_messages : int}
+
+(** [queue_sizes t] returns the current sizes of the reader and writer
+    pipes of the connection. *)
+val queue_sizes : ('msg, 'meta) t -> queue_sizes
+
 (** Stores a reason for which it will be closed in a near future. *)
 val add_closing_reason :
   reason:P2p_disconnection_reason.t -> ('msg, 'meta) t -> unit
