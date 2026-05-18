@@ -481,6 +481,7 @@ module Reader = struct
     conn : 'meta authenticated_connection;
     encoding : 'msg Data_encoding.t;
     messages : (int * 'msg) tzresult Lwt_pipe.Maybe_bounded.t;
+    peak_messages : int ref;
     mutable stream : Data_encoding.Binary_stream.t option;
   }
 
@@ -489,6 +490,7 @@ module Reader = struct
     conn : 'meta authenticated_connection;
     encoding : 'msg Data_encoding.t;
     messages : (int * 'msg) tzresult Lwt_pipe.Maybe_bounded.t;
+    peak_messages : int ref;
   }
 
   module Name = struct
@@ -517,7 +519,16 @@ module Reader = struct
   type ('msg, _) t = {
     worker : worker;
     messages : (int * 'msg) tzresult Lwt_pipe.Maybe_bounded.t;
+    peak_messages : int ref;
+        (* Highest pipe length observed since last read. Shared with the inner
+           state so push sites can update it without going through the worker.
+           Read-and-reset semantics: external observers reset this when
+           sampling, to capture transient bursts between samples. *)
   }
+
+  let update_peak ~peak_messages pipe =
+    let l = Lwt_pipe.Maybe_bounded.length pipe in
+    if l > !peak_messages then peak_messages := l
 
   let read_message (st : _ inner_state) =
     let rec loop status =
@@ -566,6 +577,7 @@ module Reader = struct
             let*! () =
               Lwt_pipe.Maybe_bounded.push st.messages (Ok (size, msg))
             in
+            update_peak ~peak_messages:st.peak_messages st.messages ;
             return_some stream)
       in
       match r with
@@ -576,9 +588,11 @@ module Reader = struct
           Lwt_pipe.Maybe_bounded.close st.messages ;
           tzfail No_stream
 
-    let on_launch _w _peer_id (Types.P {canceler; conn; encoding; messages}) =
+    let on_launch _w _peer_id
+        (Types.P {canceler; conn; encoding; messages; peak_messages}) =
       Lwt_result_syntax.return
-        (Types.S {canceler; conn; encoding; messages; stream = None})
+        (Types.S
+           {canceler; conn; encoding; messages; peak_messages; stream = None})
 
     let on_error (type a b) w _st (req : (a, b) P2p_workers.loop) (errs : b) :
         [`Shutdown | `Continue] tzresult Lwt.t =
@@ -622,6 +636,7 @@ module Reader = struct
     Lwt_canceler.on_cancel canceler (fun () ->
         Lwt_pipe.Maybe_bounded.close messages ;
         Lwt.return_unit) ;
+    let peak_messages = ref 0 in
     let table =
       Worker.create_table
         (Callback
@@ -632,10 +647,10 @@ module Reader = struct
       Worker.launch
         table
         conn.info.peer_id
-        (P {canceler; conn; encoding; messages})
+        (P {canceler; conn; encoding; messages; peak_messages})
         (module Handlers)
     in
-    return {worker; messages}
+    return {worker; messages; peak_messages}
 
   let shutdown st =
     let st = Worker.state_opt st.worker in
@@ -656,6 +671,7 @@ module Writer = struct
     conn : 'meta authenticated_connection;
     messages :
       (Bytes.t list * unit tzresult Lwt.u option) Lwt_pipe.Maybe_bounded.t;
+    peak_messages : int ref;
   }
 
   type ('msg, 'meta) inner_parameters = {
@@ -663,6 +679,7 @@ module Writer = struct
     conn : 'meta authenticated_connection;
     messages :
       (Bytes.t list * unit tzresult Lwt.u option) Lwt_pipe.Maybe_bounded.t;
+    peak_messages : int ref;
   }
 
   module Name = struct
@@ -694,7 +711,12 @@ module Writer = struct
       (bytes trace * unit tzresult Lwt.u option) Lwt_pipe.Maybe_bounded.t;
     encoding : 'msg Data_encoding.t;
     binary_chunks_size : int; (* in bytes *)
+    peak_messages : int ref;
   }
+
+  let update_peak ~peak_messages pipe =
+    let l = Lwt_pipe.Maybe_bounded.length pipe in
+    if l > !peak_messages then peak_messages := l
 
   let send_message (st : _ inner_state) buf =
     let open Lwt_result_syntax in
@@ -753,8 +775,10 @@ module Writer = struct
             wakener ;
           fail err
 
-    let on_launch _w _peer_id (Types.P {canceler; conn; messages}) =
-      Lwt_result_syntax.return (Types.S {canceler; conn; messages})
+    let on_launch _w _peer_id
+        (Types.P {canceler; conn; messages; peak_messages}) =
+      Lwt_result_syntax.return
+        (Types.S {canceler; conn; messages; peak_messages})
 
     let on_error (type a b) w _st (req : (a, b) P2p_workers.loop) (errs : b) :
         [`Shutdown | `Continue] tzresult Lwt.t =
@@ -828,14 +852,15 @@ module Writer = struct
            (fun () ->
              Lwt_syntax.return @@ Worker.Any_request (Loop, {scope = None})))
     in
+    let peak_messages = ref 0 in
     let* worker =
       Worker.launch
         table
         conn.info.peer_id
-        (P {canceler; conn; messages})
+        (P {canceler; conn; messages; peak_messages})
         (module Handlers)
     in
-    return {worker; messages; encoding; binary_chunks_size}
+    return {worker; messages; encoding; binary_chunks_size; peak_messages}
 
   let shutdown st =
     let st = Worker.state_opt st.worker in
@@ -867,14 +892,29 @@ let remote_metadata {conn; _} = conn.info.remote_metadata
 
 let private_node {conn; _} = conn.info.private_node
 
-(** Per-connection P2P pipe occupancy, in number of pending items. *)
-type queue_sizes = {read_messages : int; write_messages : int}
+(** Per-connection P2P pipe occupancy, in number of pending items.
+    [read_messages] / [write_messages] are the current pipe lengths.
+    [read_peak] / [write_peak] are the highest pipe lengths observed
+    since the last call to {!queue_sizes} (the peaks are read and reset
+    by this function). *)
+type queue_sizes = {
+  read_messages : int;
+  write_messages : int;
+  read_peak : int;
+  write_peak : int;
+}
 
 let queue_sizes {reader; writer; _} =
-  {
-    read_messages = Lwt_pipe.Maybe_bounded.length reader.Reader.messages;
-    write_messages = Lwt_pipe.Maybe_bounded.length writer.Writer.messages;
-  }
+  let read_messages = Lwt_pipe.Maybe_bounded.length reader.Reader.messages in
+  let write_messages = Lwt_pipe.Maybe_bounded.length writer.Writer.messages in
+  let read_peak = !(reader.Reader.peak_messages) in
+  let write_peak = !(writer.Writer.peak_messages) in
+  (* Read-and-reset: the next sample reports the peak observed in the
+     interval starting now. We seed it with the current length so we don't
+     report a transient zero between push moments. *)
+  reader.Reader.peak_messages := read_messages ;
+  writer.Writer.peak_messages := write_messages ;
+  {read_messages; write_messages; read_peak; write_peak}
 
 let accept ?incoming_message_queue_size ?outgoing_message_queue_size
     ?binary_chunks_size ~canceler conn encoding =
@@ -956,6 +996,7 @@ let write {writer; _} msg =
   catch_closed_pipe (fun () ->
       let*? buf = Writer.encode_message writer msg in
       let*! () = Lwt_pipe.Maybe_bounded.push writer.messages (buf, None) in
+      Writer.update_peak ~peak_messages:writer.peak_messages writer.messages ;
       return_unit)
 
 let write_sync {writer; _} msg =
@@ -966,6 +1007,7 @@ let write_sync {writer; _} msg =
       let*! () =
         Lwt_pipe.Maybe_bounded.push writer.messages (buf, Some wakener)
       in
+      Writer.update_peak ~peak_messages:writer.peak_messages writer.messages ;
       waiter)
 
 let encode {writer : ('msg, _) Writer.t; _} msg =
@@ -973,7 +1015,10 @@ let encode {writer : ('msg, _) Writer.t; _} msg =
 
 let write_encoded_now {writer; _} buf =
   let open Result_syntax in
-  try Ok (Lwt_pipe.Maybe_bounded.push_now writer.messages (buf, None))
+  try
+    let r = Ok (Lwt_pipe.Maybe_bounded.push_now writer.messages (buf, None)) in
+    Writer.update_peak ~peak_messages:writer.peak_messages writer.messages ;
+    r
   with Lwt_pipe.Closed -> tzfail P2p_errors.Connection_closed
 
 let write_now t msg =
@@ -995,6 +1040,7 @@ let raw_write_sync {writer; _} bytes =
       let* () =
         Lwt_pipe.Maybe_bounded.push writer.messages (bytes, Some wakener)
       in
+      Writer.update_peak ~peak_messages:writer.peak_messages writer.messages ;
       waiter)
 
 let read {reader; _} =

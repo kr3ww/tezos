@@ -199,14 +199,23 @@ val read_now : ('msg, 'meta) t -> (int * 'msg) tzresult option
     [conn]. *)
 val stat : ('msg, 'meta) t -> P2p_stat.t
 
-(** Per-connection P2P pipe occupancy. [read_messages] is the number of
-    decoded messages buffered on the reader side waiting to be consumed.
-    [write_messages] is the number of encoded message-batches buffered on
-    the writer side waiting to be sent. *)
-type queue_sizes = {read_messages : int; write_messages : int}
+(** Per-connection P2P pipe occupancy.
 
-(** [queue_sizes t] returns the current sizes of the reader and writer
-    pipes of the connection. *)
+    [read_messages] / [write_messages] are the instantaneous pipe lengths
+    at the moment of the call. [read_peak] / [write_peak] are the highest
+    pipe lengths observed since the previous call to {!queue_sizes}; the
+    peaks are read and reset by every call, so successive samples
+    partition time into windows. *)
+type queue_sizes = {
+  read_messages : int;
+  write_messages : int;
+  read_peak : int;
+  write_peak : int;
+}
+
+(** [queue_sizes t] returns the current and peak pipe lengths of the
+    connection. Calling this function resets the peak counters; the next
+    call reports peaks observed in the interval since this one. *)
 val queue_sizes : ('msg, 'meta) t -> queue_sizes
 
 (** Stores a reason for which it will be closed in a near future. *)

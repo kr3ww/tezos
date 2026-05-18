@@ -1002,11 +1002,12 @@ let new_finalized_head ctxt cctxt l1_crawler finalized_block_hash ~launch_time
       Event.emit_p2p_queue_sizes
         ~level
         ~peers:a.peers
-        ~read_total:a.read_total
         ~read_max:a.read_max
-        ~write_total:a.write_total
-        ~write_max:a.write_max
-        ~peers_above_1000:a.peers_above_threshold
+        ~read_peak_max:a.read_peak_max
+        ~read_peak_total:a.read_peak_total
+        ~write_peak_max:a.write_peak_max
+        ~write_peak_total:a.write_peak_total
+        ~peers_above_threshold:a.peers_above_threshold
     else Lwt.return_unit
   in
   return_unit
