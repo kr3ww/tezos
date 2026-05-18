@@ -58,7 +58,12 @@ module P2p_limits = struct
 
   let read_queue_size = None
 
-  let write_queue_size = None
+  (* Bounded together with [outgoing_message_queue_size]. The scheduler-level
+     write queue holds encrypted chunks waiting to be flushed to the socket.
+     Without a bound, slow peers cause chunk allocations from
+     [Crypto.write_chunk] (p2p_socket.ml:86) to accumulate, which heaptrack
+     identifies as the top peak-memory consumer on a DAL observer workload. *)
+  let write_queue_size = Some (1 lsl 23) (* 8 MB *)
 
   let incoming_app_message_queue_size = None
 
