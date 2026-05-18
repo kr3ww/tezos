@@ -242,7 +242,10 @@ let perform_mir_interpreter_benchmarks snoop _proto =
         fun (json, parameters) ->
           let json = Option.value ~default:interpreter_benchmark_config json in
           let json =
-            json.%{["sampler"; "int_size"; "max"]} <- Ezjsonm.int 10000
+            json.%{["sampler"; "int_size"; "max"]} <- Ezjsonm.int 100
+          in
+          let json =
+            json.%{["sampler"; "int_size"; "min"]} <- Ezjsonm.int 100
           in
           return (Some json, parameters) );
       (* This patch must come at the end to make sure each alloc benchmark has only
