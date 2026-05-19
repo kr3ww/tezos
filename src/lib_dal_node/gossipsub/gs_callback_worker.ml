@@ -166,7 +166,39 @@ module P2p_callback_worker = struct
     in
     Lwt_result_syntax.return r
 
-  let on_launch (_self : self) _ (P2P_types.P {gs_worker; p2p_layer}) :
+  (* Number of additional sender fibers spawned alongside the worker's own
+     loop. The worker framework dispatches one request at a time; adding N
+     fibers gives us N + 1 concurrent processors competing for items from
+     the shared output stream. A slow peer (whose [P2p.send] blocks on a
+     bounded writer pipe) occupies at most one fiber; the others keep
+     draining the stream, preventing head-of-line blocking on broadcasts
+     to fast peers.
+
+     Per-peer message ordering is not strictly preserved when multiple
+     fibers race to push to the same peer's writer pipe; DAL message
+     types (shards, IHAVE/IWANT/GRAFT/PRUNE) are designed to tolerate
+     reordering. *)
+  let additional_sender_fibers = 8
+
+  let sender_fiber self =
+    let open Lwt_syntax in
+    let (S state) = P2p_worker.state self in
+    let rec loop () =
+      let* p2p_output = Worker.Stream.pop state.output_stream in
+      let* (_ : (unit, _) result) =
+        Lwt.catch
+          (fun () -> handle_p2p_output self p2p_output)
+          (fun exn ->
+            Format.eprintf
+              "Warning: exception in p2p output sender fiber: %s@."
+              (Printexc.to_string exn) ;
+            Lwt_result_syntax.return_unit)
+      in
+      loop ()
+    in
+    loop ()
+
+  let on_launch (self : self) _ (P2P_types.P {gs_worker; p2p_layer}) :
       (P2P_types.state, launch_error) result Lwt.t =
     (* Only log sending of GS control messages  *)
     let log_sending_message = function
@@ -175,6 +207,13 @@ module P2p_callback_worker = struct
     in
     let output_stream = Worker.p2p_output_stream gs_worker in
     let state = {gs_worker; p2p_layer; log_sending_message; output_stream} in
+    (* Spawn additional sender fibers competing for the shared output stream.
+       Lwt.async detaches them from the worker's lifecycle: they keep running
+       until the process exits. If the worker is ever shutdown gracefully,
+       these will simply suspend on Stream.pop forever. *)
+    for _ = 1 to additional_sender_fibers do
+      Lwt.async (fun () -> sender_fiber self)
+    done ;
     Lwt.return_ok (P2P_types.S state)
 
   let on_request : type res err.
