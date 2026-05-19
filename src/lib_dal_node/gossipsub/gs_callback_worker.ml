@@ -114,10 +114,14 @@ module P2p_callback_worker = struct
           (Printexc.to_string exn))
     |> return
 
-  (* P2P worker main loop *)
-  let handle_p2p_output self p2p_output =
+  (* Body of the p2p output handler, parameterised by state. This is the
+     work done per item popped from the output stream. Extracted so it
+     can be invoked from both [on_request] (which has [self]) and the
+     additional [sender_fiber]s spawned in [on_launch] (which only have
+     the state value, because [P2p_worker.state self] is not valid until
+     [on_launch] returns). *)
+  let handle_p2p_output_for_state (type a) (state : a p2p_state) p2p_output =
     let open Lwt_syntax in
-    let (S state) = P2p_worker.state self in
     let* r =
       match p2p_output with
       | Worker.Out_message {to_peer; p2p_message} -> (
@@ -166,6 +170,11 @@ module P2p_callback_worker = struct
     in
     Lwt_result_syntax.return r
 
+  (* P2P worker main loop *)
+  let handle_p2p_output self p2p_output =
+    let (S state) = P2p_worker.state self in
+    handle_p2p_output_for_state state p2p_output
+
   (* Number of additional sender fibers spawned alongside the worker's own
      loop. The worker framework dispatches one request at a time; adding N
      fibers gives us N + 1 concurrent processors competing for items from
@@ -180,14 +189,13 @@ module P2p_callback_worker = struct
      reordering. *)
   let additional_sender_fibers = 8
 
-  let sender_fiber self =
+  let sender_fiber (type a) (state : a p2p_state) =
     let open Lwt_syntax in
-    let (S state) = P2p_worker.state self in
     let rec loop () =
       let* p2p_output = Worker.Stream.pop state.output_stream in
       let* (_ : (unit, _) result) =
         Lwt.catch
-          (fun () -> handle_p2p_output self p2p_output)
+          (fun () -> handle_p2p_output_for_state state p2p_output)
           (fun exn ->
             Format.eprintf
               "Warning: exception in p2p output sender fiber: %s@."
@@ -198,7 +206,7 @@ module P2p_callback_worker = struct
     in
     loop ()
 
-  let on_launch (self : self) _ (P2P_types.P {gs_worker; p2p_layer}) :
+  let on_launch (_self : self) _ (P2P_types.P {gs_worker; p2p_layer}) :
       (P2P_types.state, launch_error) result Lwt.t =
     (* Only log sending of GS control messages  *)
     let log_sending_message = function
@@ -209,10 +217,11 @@ module P2p_callback_worker = struct
     let state = {gs_worker; p2p_layer; log_sending_message; output_stream} in
     (* Spawn additional sender fibers competing for the shared output stream.
        Lwt.async detaches them from the worker's lifecycle: they keep running
-       until the process exits. If the worker is ever shutdown gracefully,
-       these will simply suspend on Stream.pop forever. *)
+       until the process exits. The fibers take the state value directly
+       rather than [P2p_worker.state self], because the latter is only valid
+       after [on_launch] returns. *)
     for _ = 1 to additional_sender_fibers do
-      Lwt.async (fun () -> sender_fiber self)
+      Lwt.async (fun () -> sender_fiber state)
     done ;
     Lwt.return_ok (P2P_types.S state)
 
