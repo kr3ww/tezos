@@ -262,9 +262,14 @@ end
     Tunables (constants below) were chosen to be conservative on first
     pass; they may need to be adjusted after observing testnet behavior. *)
 module Peer_scorer = struct
-  (* Number of pending items in a peer's writer or reader queue at or
-     above which a sample is counted as "saturated". *)
-  let saturation_threshold = 1000
+  (* Highest [write_peak] (items in the writer pipe) observed over one
+     1-second sampling interval, at or above which a sample is counted
+     as "saturated". 1000 was the initial value but observation on
+     ushuaianet showed [write_peak] rarely exceeding 640 -- the scorer
+     would never fire. Lowered to 300 so the natural high end of normal
+     bursty traffic just barely doesn't trigger, while sustained
+     queueing on a slow peer will. May need further tuning. *)
+  let saturation_threshold = 300
 
   (* Seconds between samples. *)
   let sample_interval_s = 1.0
