@@ -896,15 +896,19 @@ let private_node {conn; _} = conn.info.private_node
     [read_messages] / [write_messages] are the current pipe lengths.
     [read_peak] / [write_peak] are the highest pipe lengths observed
     since the last call to {!queue_sizes} (the peaks are read and reset
-    by this function). *)
+    by this function). [sched_write] is the current number of byte-chunks
+    pending in the underlying I/O scheduler's write queue -- the layer
+    *below* the writer pipe. Bytes accumulate there when the application
+    pushes to the writer pipe faster than the OS socket can drain. *)
 type queue_sizes = {
   read_messages : int;
   write_messages : int;
   read_peak : int;
   write_peak : int;
+  sched_write : int;
 }
 
-let queue_sizes {reader; writer; _} =
+let queue_sizes {conn; reader; writer; _} =
   let read_messages = Lwt_pipe.Maybe_bounded.length reader.Reader.messages in
   let write_messages = Lwt_pipe.Maybe_bounded.length writer.Writer.messages in
   let read_peak = !(reader.Reader.peak_messages) in
@@ -914,7 +918,8 @@ let queue_sizes {reader; writer; _} =
      report a transient zero between push moments. *)
   reader.Reader.peak_messages := read_messages ;
   writer.Writer.peak_messages := write_messages ;
-  {read_messages; write_messages; read_peak; write_peak}
+  let sched_write = P2p_io_scheduler.write_queue_length conn.scheduled_conn in
+  {read_messages; write_messages; read_peak; write_peak; sched_write}
 
 let accept ?incoming_message_queue_size ?outgoing_message_queue_size
     ?binary_chunks_size ~canceler conn encoding =

@@ -262,13 +262,17 @@ end
     Tunables (constants below) were chosen to be conservative on first
     pass; they may need to be adjusted after observing testnet behavior. *)
 module Peer_scorer = struct
-  (* Highest [write_peak] (items in the writer pipe) observed over one
-     1-second sampling interval, at or above which a sample is counted
-     as "saturated". 1000 was the initial value but observation on
-     ushuaianet showed [write_peak] rarely exceeding 640 -- the scorer
-     would never fire. Lowered to 300 so the natural high end of normal
-     bursty traffic just barely doesn't trigger, while sustained
-     queueing on a slow peer will. May need further tuning. *)
+  (* A sample is counted as "saturated" when EITHER the writer pipe peak
+     OR the I/O scheduler write queue depth exceeds this threshold.
+
+     The writer pipe (counted in messages) and the scheduler queue
+     (counted in byte-chunks) live at adjacent layers: messages pushed to
+     the writer pipe are eventually serialised into encrypted chunks
+     that go to the scheduler queue. On a slow peer the scheduler queue
+     is the layer that accumulates -- the writer pipe drains into it
+     promptly. Threshold value 300 was chosen after observing that
+     normal bursty traffic produces writer-pipe peaks up to ~640 items;
+     300 catches sustained queueing on either layer. *)
   let saturation_threshold = 300
 
   (* Seconds between samples. *)
@@ -332,19 +336,24 @@ module Peer_scorer = struct
       let seen = Stdlib.Hashtbl.create 100 in
       P2p.iter_connections p2p_layer (fun peer_id conn ->
           Stdlib.Hashtbl.replace seen peer_id () ;
-          (* [connection_queue_sizes] also reads and resets the per-pipe
-             peak counter, so [write_peak] reports the highest queue
-             length observed since the previous sample (typically ~1 s
-             ago). We use the peak rather than the instantaneous length:
-             without queue bounds, a burst can fill the queue to many
-             thousands of items and drain within milliseconds, which a
-             1-Hz sampler would otherwise miss. *)
+          (* [connection_queue_sizes] reports two signals:
+             - [write_peak]: highest writer-pipe length since the last
+               sample (read-and-reset). Captures bursts that drained
+               within the 1-second sampling window.
+             - [sched_write]: current depth of the underlying I/O
+               scheduler queue. This is the layer that accumulates on a
+               slow peer: the writer pipe drains into it promptly, but
+               the OS socket can't flush fast enough.
+             We take [max] of the two as the saturation signal. *)
           let s = P2p.connection_queue_sizes p2p_layer conn in
-          let saturated = s.P2p_socket.write_peak >= saturation_threshold in
+          let saturation_signal =
+            max s.P2p_socket.write_peak s.P2p_socket.sched_write
+          in
+          let saturated = saturation_signal >= saturation_threshold in
           let state = get_or_create peer_id in
           if saturated then state.near_cap_count <- state.near_cap_count + 1 ;
           state.total_samples <- state.total_samples + 1 ;
-          state.last_write_peak <- max state.last_write_peak s.write_peak ;
+          state.last_write_peak <- max state.last_write_peak saturation_signal ;
           if state.total_samples >= window_size then (
             let fraction =
               float_of_int state.near_cap_count

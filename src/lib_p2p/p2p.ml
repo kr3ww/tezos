@@ -708,7 +708,13 @@ let faked_network (msg_cfg : 'msg P2p_params.message_config) peer_cfg
     connection_queue_sizes =
       (fun _ ->
         P2p_socket.
-          {read_messages = 0; write_messages = 0; read_peak = 0; write_peak = 0});
+          {
+            read_messages = 0;
+            write_messages = 0;
+            read_peak = 0;
+            write_peak = 0;
+            sched_write = 0;
+          });
     global_stat = (fun () -> Fake.empty_stat);
     get_peer_metadata = (fun _ -> peer_cfg.P2p_params.peer_meta_initial ());
     set_peer_metadata = (fun _ _ -> ());

@@ -28,13 +28,15 @@ let peer_app_score =
     ~name:"peer_app_score"
     ~msg:
       "P5 score for peer {peer}: {score} (saturation {saturation_fraction}, \
-       max write_peak {max_write_peak} items, over the last sampling window)"
+       max saturation_signal {max_saturation_signal} items, over the last \
+       sampling window). saturation_signal = max(writer pipe peak, I/O \
+       scheduler queue depth)."
     ~level:Notice
     ~pp1:P2p_peer.Id.pp
     ("peer", P2p_peer.Id.encoding)
     ("score", Data_encoding.float)
     ("saturation_fraction", Data_encoding.float)
-    ("max_write_peak", Data_encoding.int31)
+    ("max_saturation_signal", Data_encoding.int31)
 
 let message_notified_to_app =
   declare_1

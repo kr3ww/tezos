@@ -81,6 +81,13 @@ val to_readable : connection -> P2p_buffer_reader.readable
     [conn]. *)
 val stat : connection -> P2p_stat.t
 
+(** [write_queue_length conn] is the current number of byte-chunks
+    pending in the scheduler's write queue for [conn]. Bytes accumulate
+    here when the application tries to send faster than the underlying
+    TCP socket can drain. Useful as a saturation signal for slow peers
+    when the queue is unbounded. *)
+val write_queue_length : connection -> int
+
 (** [global_stat sched] is a snapshot of [sched]'s bandwidth usage
     (sum of [stat conn] for each [conn] in [sched]). *)
 val global_stat : t -> P2p_stat.t

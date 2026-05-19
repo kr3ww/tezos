@@ -205,12 +205,19 @@ val stat : ('msg, 'meta) t -> P2p_stat.t
     at the moment of the call. [read_peak] / [write_peak] are the highest
     pipe lengths observed since the previous call to {!queue_sizes}; the
     peaks are read and reset by every call, so successive samples
-    partition time into windows. *)
+    partition time into windows.
+
+    [sched_write] is the current number of byte-chunks pending in the
+    underlying I/O scheduler's write queue (one layer below the writer
+    pipe). Bytes accumulate there when the application pushes to the
+    writer pipe faster than the OS socket can drain on a slow peer; this
+    field is the right saturation signal in that case. *)
 type queue_sizes = {
   read_messages : int;
   write_messages : int;
   read_peak : int;
   write_peak : int;
+  sched_write : int;
 }
 
 (** [queue_sizes t] returns the current and peak pipe lengths of the
