@@ -234,7 +234,13 @@ let event ~verbose =
       | Publish_message {message = _; message_id; topic} ->
           emit publish_message (topic, message_id)
       | Join topic -> emit join topic
-      | Leave topic -> emit leave topic)
+      | Leave topic -> emit leave topic
+      | Set_application_score _ ->
+          (* The DAL node samples queue saturation and issues these events
+             frequently; logging each one would be very noisy. The new
+             score per peer is exposed via the dal.peer_app_scores event
+             instead. *)
+          Lwt.return_unit)
   | P2P_input event -> (
       match event with
       | New_connection {peer; direct; trusted; bootstrap} ->

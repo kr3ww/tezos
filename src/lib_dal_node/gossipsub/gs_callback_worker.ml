@@ -248,6 +248,121 @@ module P2p_callback_worker = struct
   let on_completion _ _ _ _ = Lwt.return_unit
 end
 
+(** Application-specific peer scoring (gossipsub P5).
+
+    Samples the per-peer writer queue length periodically; a peer whose
+    queue is consistently above [saturation_threshold] receives a negative
+    application score, which (combined with [app_specific_weight = 10] and
+    [publish_threshold = 0]) excludes it from our publishes.
+
+    The mechanism is fail-soft: a peer that briefly saturates gets a small
+    negative score and quickly recovers as the score is decayed by
+    gossipsub's heartbeat. Only sustained saturation results in exclusion.
+
+    Tunables (constants below) were chosen to be conservative on first
+    pass; they may need to be adjusted after observing testnet behavior. *)
+module Peer_scorer = struct
+  (* Number of pending items in a peer's writer or reader queue at or
+     above which a sample is counted as "saturated". *)
+  let saturation_threshold = 1000
+
+  (* Seconds between samples. *)
+  let sample_interval_s = 1.0
+
+  (* Number of samples per scoring window. A score is submitted to the
+     gossipsub worker once per window. *)
+  let window_size = 30
+
+  (* Multiplier applied to the saturation fraction to obtain the score
+     submitted to gossipsub. With [app_specific_weight = 10], a fully
+     saturated peer (fraction = 1.0) contributes -1000 to its total
+     peer score, well below [publish_threshold = 0]. *)
+  let score_weight = 100.0
+
+  type peer_state = {mutable near_cap_count : int; mutable total_samples : int}
+
+  (* [run ~gs_worker ~p2p_layer] starts the scoring loop. Detached;
+     intended to be launched once at node startup. *)
+  let run ~gs_worker ~p2p_layer =
+    let states : (P2p_peer.Id.t, peer_state) Stdlib.Hashtbl.t =
+      Stdlib.Hashtbl.create 100
+    in
+    let get_or_create peer_id =
+      match Stdlib.Hashtbl.find_opt states peer_id with
+      | Some s -> s
+      | None ->
+          let s = {near_cap_count = 0; total_samples = 0} in
+          Stdlib.Hashtbl.add states peer_id s ;
+          s
+    in
+    (* Same construction as [Gs_transport_connection.peer_of_connection],
+       inlined here to avoid a module dependency cycle. *)
+    let peer_of_connection conn =
+      let open Types.P2P.Metadata.Connection in
+      let {P2p_connection.Info.peer_id; id_point; remote_metadata; _} =
+        P2p.connection_info p2p_layer conn
+      in
+      let default_port =
+        Transport_layer_default_parameters.P2p_config.listening_port
+      in
+      let addr =
+        Option.value remote_metadata.advertised_net_addr ~default:(fst id_point)
+      in
+      let port =
+        Option.value remote_metadata.advertised_net_port ~default:default_port
+      in
+      Types.Peer.{peer_id; maybe_reachable_point = (addr, port)}
+    in
+    let sample () =
+      let seen = Stdlib.Hashtbl.create 100 in
+      P2p.iter_connections p2p_layer (fun peer_id conn ->
+          Stdlib.Hashtbl.replace seen peer_id () ;
+          let s = P2p.connection_queue_sizes p2p_layer conn in
+          let saturated =
+            s.P2p_socket.write_messages >= saturation_threshold
+            || s.P2p_socket.read_messages >= saturation_threshold
+          in
+          let state = get_or_create peer_id in
+          if saturated then state.near_cap_count <- state.near_cap_count + 1 ;
+          state.total_samples <- state.total_samples + 1 ;
+          if state.total_samples >= window_size then (
+            let fraction =
+              float_of_int state.near_cap_count
+              /. float_of_int state.total_samples
+            in
+            let score = -.score_weight *. fraction in
+            let gs_peer = peer_of_connection conn in
+            Worker.app_input
+              gs_worker
+              (Set_application_score {peer = gs_peer; score}) ;
+            state.near_cap_count <- 0 ;
+            state.total_samples <- 0)) ;
+      (* Drop entries for peers that are no longer connected, to bound
+         the hashtable. *)
+      Stdlib.Hashtbl.filter_map_inplace
+        (fun peer_id state ->
+          if Stdlib.Hashtbl.mem seen peer_id then Some state else None)
+        states
+    in
+    let rec loop () =
+      let open Lwt_syntax in
+      let* () = Lwt_unix.sleep sample_interval_s in
+      let* () =
+        Lwt.catch
+          (fun () ->
+            sample () ;
+            Lwt.return_unit)
+          (fun exn ->
+            Format.eprintf
+              "Warning: exception in peer scorer: %s@."
+              (Printexc.to_string exn) ;
+            Lwt.return_unit)
+      in
+      loop ()
+    in
+    Lwt.async (fun () -> loop ())
+end
+
 type t = P2p_callback_worker.p2p_worker
 
 let create gs_worker p2p_layer =
@@ -259,10 +374,16 @@ let create gs_worker p2p_layer =
              (P2p_callback_worker.P2p_worker.Any_request
                 (Loop, {P2p_callback_worker.P2p_worker.scope = None}))))
   in
-  P2p_callback_worker.P2p_worker.launch
-    table
-    "P2P_gs_worker"
-    (P2p_callback_worker.P2P_types.P {gs_worker; p2p_layer})
-    (module P2p_callback_worker)
+  let worker =
+    P2p_callback_worker.P2p_worker.launch
+      table
+      "P2P_gs_worker"
+      (P2p_callback_worker.P2P_types.P {gs_worker; p2p_layer})
+      (module P2p_callback_worker)
+  in
+  (* Start the peer scorer alongside the worker. It feeds per-peer
+     application scores back to the gossipsub worker via app_input. *)
+  Peer_scorer.run ~gs_worker ~p2p_layer ;
+  worker
 
 let shutdown = P2p_callback_worker.P2p_worker.shutdown
