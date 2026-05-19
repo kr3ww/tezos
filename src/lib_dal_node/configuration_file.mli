@@ -97,6 +97,9 @@ type t = {
           The default is [Enabled{time_interval=100}]. *)
   publish_slots_regularly : publish_slots_regularly option;
   profiling : Tezos_profiler.Profiler.profiling_config option;
+  keep_slots : bool;
+      (** If [true], slots associated with the operator profile are not removed
+          from the store by garbage collection. *)
 }
 
 (** [default] is the default configuration. *)

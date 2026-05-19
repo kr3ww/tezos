@@ -25,6 +25,22 @@
 
 module Profiler = (val Profiler.wrap Dal_profiler.dal_profiler)
 
+(* Returns a predicate [is_operator_slot] that is [true] for slot indices
+   associated with the operator profile, when the node was configured with
+   [keep_slots = true]. When [keep_slots] is false, or the profile does not
+   contain any operator role, the predicate is always [false]. *)
+let make_keep_operator_slot ctxt =
+  let config = Node_context.get_config ctxt in
+  if not config.Configuration_file.keep_slots then fun _ -> false
+  else
+    match
+      Profile_manager.get_profiles @@ Node_context.get_profile_ctxt ctxt
+    with
+    | Controller profile ->
+        fun slot_index ->
+          Controller_profiles.is_operator_slot slot_index profile
+    | Bootstrap -> fun _ -> false
+
 (* This function removes from the store the given slot and its
    shards. In case of error, this function emits a warning instead
    of failing. *)
@@ -124,12 +140,15 @@ let remove_old_level_stored_data proto_parameters ctxt current_level =
         else return_unit
       in
       let number_of_slots = proto_parameters.Types.number_of_slots in
+      let keep_operator_slot = make_keep_operator_slot ctxt in
       List.iter_es
         (fun slot_index ->
-          let slot_id : Types.slot_id =
-            {slot_level = oldest_level; slot_index}
-          in
-          remove_slots_and_shards store slot_id)
+          if keep_operator_slot slot_index then return_unit
+          else
+            let slot_id : Types.slot_id =
+              {slot_level = oldest_level; slot_index}
+            in
+            remove_slots_and_shards store slot_id)
         (WithExceptions.List.init ~loc:__LOC__ number_of_slots Fun.id)
 
 (* [attestation_lag] levels after the publication of a commitment,
@@ -156,36 +175,39 @@ let remove_unattested_slots_and_shards ~prev_prev_proto_parameters
      published [lag] levels before the [attested_level] and which are not
      attested. For that, we check the stored slot status for slots attested at
      earlier lags. *)
+  let keep_operator_slot = make_keep_operator_slot ctxt in
   let remove_if_not_attested lag =
     let published_level = Int32.(sub attested_level (of_int lag)) in
     (* Do not try to remove slot that will never be stored. *)
     if published_level >= first_seen_level then
       List.iter_es
         (fun slot_index ->
-          let slot_id : Types.slot_id =
-            {slot_level = published_level; slot_index}
-          in
-          let*! status_result = Slot_manager.get_slot_status ~slot_id ctxt in
-          match status_result with
-          | Ok (`Attested _) -> return_unit
-          | Ok `Unattested ->
-              (* Slot exists but not attested, safe to delete *)
-              remove_slots_and_shards store slot_id
-          | Ok `Unpublished | Error `Not_found ->
-              (* Slot was never published/stored, nothing to clean up *)
-              return_unit
-          | Ok `Waiting_attestation ->
-              tzfail
-                (Errors.Unexpected_slot_status
-                   {published_level; slot_id; status = `Waiting_attestation})
-          | Error (`Other error) ->
-              let*! () =
-                Event.emit_slot_header_status_storage_error
-                  ~published_level
-                  ~slot_index
-                  ~error
-              in
-              return_unit)
+          if keep_operator_slot slot_index then return_unit
+          else
+            let slot_id : Types.slot_id =
+              {slot_level = published_level; slot_index}
+            in
+            let*! status_result = Slot_manager.get_slot_status ~slot_id ctxt in
+            match status_result with
+            | Ok (`Attested _) -> return_unit
+            | Ok `Unattested ->
+                (* Slot exists but not attested, safe to delete *)
+                remove_slots_and_shards store slot_id
+            | Ok `Unpublished | Error `Not_found ->
+                (* Slot was never published/stored, nothing to clean up *)
+                return_unit
+            | Ok `Waiting_attestation ->
+                tzfail
+                  (Errors.Unexpected_slot_status
+                     {published_level; slot_id; status = `Waiting_attestation})
+            | Error (`Other error) ->
+                let*! () =
+                  Event.emit_slot_header_status_storage_error
+                    ~published_level
+                    ~slot_index
+                    ~error
+                in
+                return_unit)
         (0 -- (number_of_slots - 1))
     else return_unit
   in

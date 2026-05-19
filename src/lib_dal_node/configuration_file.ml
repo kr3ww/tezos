@@ -131,6 +131,7 @@ type t = {
   batching_configuration : batching_configuration;
   publish_slots_regularly : publish_slots_regularly option;
   profiling : Tezos_profiler.Profiler.profiling_config option;
+  keep_slots : bool;
 }
 
 let default_data_dir = Filename.concat (Sys.getenv "HOME") ".tezos-dal-node"
@@ -211,6 +212,7 @@ let default =
     batching_configuration = default_batching_configuration;
     publish_slots_regularly = None;
     profiling = None;
+    keep_slots = false;
   }
 
 let uri_encoding : Uri.t Data_encoding.t =
@@ -259,6 +261,7 @@ let encoding : t Data_encoding.t =
            batching_configuration;
            publish_slots_regularly;
            profiling;
+           keep_slots;
          }
        ->
       ( ( ( data_dir,
@@ -283,7 +286,8 @@ let encoding : t Data_encoding.t =
         ( banned_addrs,
           batching_configuration,
           publish_slots_regularly,
-          profiling ) ))
+          profiling,
+          keep_slots ) ))
     (fun ( ( ( data_dir,
                rpc_addr,
                listen_addr,
@@ -306,7 +310,8 @@ let encoding : t Data_encoding.t =
            ( banned_addrs,
              batching_configuration,
              publish_slots_regularly,
-             profiling ) )
+             profiling,
+             keep_slots ) )
        ->
       {
         data_dir;
@@ -334,6 +339,7 @@ let encoding : t Data_encoding.t =
         batching_configuration;
         publish_slots_regularly;
         profiling;
+        keep_slots;
       })
     (merge_objs
        (merge_objs
@@ -447,7 +453,7 @@ let encoding : t Data_encoding.t =
                    ~description:"Disable amplification"
                    bool
                    default.disable_amplification))))
-       (obj4
+       (obj5
           (dft
              "banned_addrs"
              ~description:
@@ -469,7 +475,14 @@ let encoding : t Data_encoding.t =
           (opt
              "profiling"
              ~description:"Configuration of profiling output"
-             Tezos_profiler.Profiler.profiling_config_encoding)))
+             Tezos_profiler.Profiler.profiling_config_encoding)
+          (dft
+             "keep_slots"
+             ~description:
+               "Keep in storage the slots associated with the operator \
+                profile, even past the GC retention period."
+             bool
+             default.keep_slots)))
 
 type error += DAL_node_unable_to_write_configuration_file of string
 

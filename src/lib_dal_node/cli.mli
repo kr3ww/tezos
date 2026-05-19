@@ -106,6 +106,10 @@ module Term : sig
   (** Disable amplification. Default value is false. *)
   val disable_amplification_switch : switch
 
+  (** Keep slots associated with the operator profile in the store, even past
+      the GC retention period. Default value is false. *)
+  val keep_slots_switch : switch
+
   (** A list of IP addresses to ban at startup. *)
   val banned_addrs_arg : P2p_addr.t list arg
 
@@ -157,6 +161,7 @@ module Action : sig
     ?ignore_topics:Signature.public_key_hash list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
     ?publish_slots_regularly:Configuration_file.publish_slots_regularly ->
+    ?keep_slots:bool ->
     unit ->
     (unit, Error_monad.tztrace) result Lwt.t
 
@@ -185,6 +190,7 @@ module Action : sig
     ?disable_amplification:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
+    ?keep_slots:bool ->
     unit ->
     (unit, Error_monad.tztrace) result Lwt.t
 
@@ -213,6 +219,7 @@ module Action : sig
     ?disable_amplification:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
+    ?keep_slots:bool ->
     unit ->
     (unit, Error_monad.tztrace) result Lwt.t
 
@@ -241,6 +248,7 @@ module Action : sig
     ?disable_amplification:bool ->
     ?banned_addrs:P2p_addr.t list ->
     ?batching_configuration:Configuration_file.batching_configuration ->
+    ?keep_slots:bool ->
     unit ->
     (unit, Error_monad.tztrace) result Lwt.t
 

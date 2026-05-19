@@ -66,7 +66,8 @@ let override_conf ?data_dir ?rpc_addr ?expected_pow ?listen_addr ?public_addr
     ?service_namespace ?telemetry_env ?experimental_features
     ?fetch_trusted_setup ?(verbose = false) ?(ignore_l1_config_peers = false)
     ?(disable_amplification = false) ?(banned_addrs = [])
-    ?batching_configuration ?publish_slots_regularly configuration =
+    ?batching_configuration ?publish_slots_regularly ?(keep_slots = false)
+    configuration =
   let profile =
     match profile with
     | None -> configuration.Configuration_file.profile
@@ -124,6 +125,7 @@ let override_conf ?data_dir ?rpc_addr ?expected_pow ?listen_addr ?public_addr
         ~none:configuration.publish_slots_regularly
         ~some:Option.some
         publish_slots_regularly;
+    keep_slots = configuration.keep_slots || keep_slots;
   }
 
 let profile ?attesters ?operators ?observers ?(bootstrap = false) () =
@@ -636,6 +638,15 @@ module Term = struct
 
   let disable_amplification = switch_to_cmdliner disable_amplification_switch
 
+  let keep_slots_switch =
+    make_switch
+      ~doc:
+        "If set, slots associated with the operator profile are not removed \
+         from the store by garbage collection. Default value is false."
+      "keep-slots"
+
+  let keep_slots = switch_to_cmdliner keep_slots_switch
+
   let banned_addrs_arg =
     make_arg_list
       ~doc:
@@ -782,7 +793,8 @@ module Run = struct
        banned_addrs
        ignore_topics
        batching_configuration
-       publish_slots_regularly ->
+       publish_slots_regularly
+       keep_slots ->
     let open Lwt_result_syntax in
     let data_dir =
       Option.value ~default:Configuration_file.default.data_dir data_dir
@@ -818,6 +830,7 @@ module Run = struct
         ?banned_addrs
         ?batching_configuration
         ?publish_slots_regularly
+        ~keep_slots
     in
     let* () =
       if env_disable_shard_validation && not disable_shard_validation then
@@ -891,7 +904,8 @@ module Run = struct
        $ history_mode $ service_name $ service_namespace $ telemetry_env
        $ fetch_trusted_setup $ disable_shard_validation $ verbose
        $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
-       $ ignore_topics $ batching_configuration $ publish_slots_regularly))
+       $ ignore_topics $ batching_configuration $ publish_slots_regularly
+       $ keep_slots))
 
   let cmd = Cmdliner.Cmd.v info term
 end
@@ -931,7 +945,8 @@ module Config = struct
        ignore_l1_config_peers
        disable_amplification
        banned_addrs
-       batching_configuration ->
+       batching_configuration
+       keep_slots ->
     let open Lwt_result_syntax in
     let data_dir =
       Option.value ~default:Configuration_file.default.data_dir data_dir
@@ -964,6 +979,7 @@ module Config = struct
         ~disable_amplification
         ?banned_addrs
         ?batching_configuration
+        ~keep_slots
     in
     action ~config_file ~configuration_override
 
@@ -978,7 +994,7 @@ module Config = struct
        $ operator_profile $ observer_profile $ bootstrap_profile $ peers
        $ history_mode $ service_name $ service_namespace $ fetch_trusted_setup
        $ verbose $ ignore_l1_config_peers $ disable_amplification $ banned_addrs
-       $ batching_configuration))
+       $ batching_configuration $ keep_slots))
 
   let print_trace ~error_trace =
     Format.eprintf "Failure: %a" Error_monad.pp_print_trace error_trace ;
@@ -1346,7 +1362,7 @@ module Action = struct
       ?(disable_shard_validation = false) ?(verbose = false)
       ?(ignore_l1_config_peers = false) ?(disable_amplification = false)
       ?banned_addrs ?ignore_topics ?batching_configuration
-      ?publish_slots_regularly () =
+      ?publish_slots_regularly ?(keep_slots = false) () =
     Run.action
       data_dir
       config_file
@@ -1376,6 +1392,7 @@ module Action = struct
       ignore_topics
       batching_configuration
       publish_slots_regularly
+      keep_slots
 
   let mk_config_action action =
    fun ?data_dir
@@ -1402,6 +1419,7 @@ module Action = struct
        ?(disable_amplification = false)
        ?banned_addrs
        ?batching_configuration
+       ?(keep_slots = false)
        () ->
     action
       data_dir
@@ -1428,6 +1446,7 @@ module Action = struct
       disable_amplification
       banned_addrs
       batching_configuration
+      keep_slots
 
   let config_init = mk_config_action Config.Init.action
 
