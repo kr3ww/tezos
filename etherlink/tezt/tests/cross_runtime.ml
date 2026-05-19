@@ -10592,6 +10592,89 @@ let test_crac_evm_to_tez_high_gas =
   Log.debug ~prefix "Verify EVM bridge counter (incremented before+after CRAC)" ;
   EvmCrossRuntimeRunnerTez.check_storage ~expected_counter:2 evm_bridge
 
+(* EVM recurses close to the 1024 call limit; at the deepest frame it
+   invokes a Michelson recursive lambda. The transaction must fail with
+   OOG in EVM or in Michelson without trapping the kernel. *)
+let test_crac_evm_deep_recurse_then_michelson_oog =
+  Setup.register_test
+    ~__FILE__
+    ~rpc_server:Evm_node.Resto
+    ~title:
+      "CRAC: deep EVM recursion then Michelson diverging lambda returns OOG"
+    ~time_between_blocks:Nothing
+    ~tags:["tezosx"; "tezos"; "crac"; "stack_overflow"; "oog"]
+    ~kernel:Latest
+    ~with_runtimes:Tezosx_runtime.[Tezos]
+    ~enable_dal:false
+    ~tez_bootstrap_accounts:Evm_node.tez_default_bootstrap_accounts
+  @@
+  fun ({
+         sc_rollup_address;
+         sc_rollup_node;
+         client;
+         l1_contracts;
+         sequencer;
+         evm_version;
+         _;
+       } :
+        Tezt_etherlink.Setup.sequencer_setup)
+      protocol
+    ->
+  let sender = Eth_account.bootstrap_accounts.(0) in
+  let source = Constant.bootstrap5 in
+  let prefix = "CRAC" in
+  Log.debug ~prefix "Originate diverging_lambda Michelson contract" ;
+  let* _lambda_hex, lambda_kt1 =
+    TezContract.originate_contract_via_delayed_inbox
+      ~sc_rollup_address
+      ~sc_rollup_node
+      ~client
+      ~l1_contracts
+      ~sequencer
+      ~source
+      ~counter:1
+      ~script_name:["mini_scenarios"; "diverging_lambda"]
+      ~init_storage_data:"0"
+      protocol
+  in
+  Log.debug ~prefix "Deploy DeepRecurseThenMichelson EVM contract" ;
+  let* contract_addr =
+    EvmContract.deploy_solidity_contract
+      ~evm_version
+      ~sequencer
+      ~sender
+      ~nonce:0
+      ~contract:Solidity_contracts.deep_recurse_then_michelson
+      ()
+  in
+  Log.debug ~prefix "Initialize with Michelson contract address" ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:1
+      ~value:Wei.zero
+      ~address:contract_addr
+      ~abi_signature:"initialize(string)"
+      ~arguments:[lambda_kt1]
+      ()
+  in
+  Log.debug ~prefix "Call recurse(1023) with block gas limit, expect tx failure" ;
+  let* _ =
+    EvmContract.craft_and_send_transaction
+      ~sequencer
+      ~sender
+      ~nonce:2
+      ~value:Wei.zero
+      ~address:contract_addr
+      ~abi_signature:"recurse(uint256)"
+      ~arguments:["1023"]
+      ~gas:30_000_000
+      ~expected_status:false
+      ()
+  in
+  unit
+
 let () =
   test_crac_evm_to_tez [Alpha] ;
   test_crac_evm_multiple_independent_crossings [Alpha] ;
@@ -10701,4 +10784,5 @@ let () =
   test_crac_collect_result_nested_independent_slots [Alpha] ;
   test_crac_collect_result_large_payload_oog [Alpha] ;
   test_crac_tezosx_caller_balance_stays_zero [Alpha] ;
-  test_crac_evm_to_tez_high_gas [Alpha]
+  test_crac_evm_to_tez_high_gas [Alpha] ;
+  test_crac_evm_deep_recurse_then_michelson_oog [Alpha]
