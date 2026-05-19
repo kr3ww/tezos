@@ -403,9 +403,17 @@ let create gs_worker p2p_layer =
       (P2p_callback_worker.P2P_types.P {gs_worker; p2p_layer})
       (module P2p_callback_worker)
   in
-  (* Start the peer scorer alongside the worker. It feeds per-peer
-     application scores back to the gossipsub worker via app_input. *)
-  Peer_scorer.run ~gs_worker ~p2p_layer ;
+  (* TEMPORARILY DISABLED: the peer scorer below is disabled while we
+     diagnose why attestations still fail on this branch even though the
+     scorer mostly submits score = 0 (no peer's max_write_peak ever
+     exceeded the saturation threshold in the test run). If attestations
+     now work with the scorer disabled, the scorer itself is the
+     regression cause and we need to investigate it (perhaps the
+     [Set_application_score] handling in the gossipsub library has a
+     subtle effect we missed). If attestations still fail, the
+     regression is in some other change on this branch and we need to
+     bisect further. *)
+  let _ = Peer_scorer.run in
   worker
 
 let shutdown = P2p_callback_worker.P2p_worker.shutdown
