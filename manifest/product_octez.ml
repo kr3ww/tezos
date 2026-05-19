@@ -1975,7 +1975,7 @@ let octez_base_unix =
 (* Alcotezt process isolation library - defined here after octez_base/octez_base_unix
    to avoid dependency cycles. Tests that need process isolation with tzresult support
    should depend on this library. *)
-let alcotezt_process =
+(* let alcotezt_process =
   octez_lib
     "alcotezt-process"
     ~path:"tezt/lib_alcotezt_process"
@@ -1990,7 +1990,7 @@ let alcotezt_process =
         octez_error_monad |> open_;
         lwt_unix;
         lwt_eio;
-      ]
+      ] *)
 
 let octez_lib_upnp =
   public_lib
@@ -2756,45 +2756,27 @@ let _octez_workers_tests =
       ]
 
 let octez_bees =
-  let (PPX {preprocess; preprocessor_deps}) = ppx_profiler in
   octez_lib
     "tezos-bees"
-    ~path:"src/lib_bees"
+    ~path:"src/lib_bees/src"
     ~synopsis:"Parallel worker library"
-    ~preprocess
-    ~preprocessor_deps
-    ~deps:
-      [
-        octez_base |> open_ ~m:"TzPervasives" |> open_;
-        octez_stdlib_unix |> open_;
-        octez_profiler_backends;
-        octez_profiler_complex_backends;
-        saturn;
-      ]
+    ~dune:
+      Dune.
+        [
+          [
+            S "env";
+            [S "_"; [S "flags"; [S ":standard"; S "-alert"; S "-deprecated"]]];
+          ];
+        ]
+    ~deps:[saturn; eio; lwt; unix; eio_main; lwt_eio; lwt_canceler]
 
-let _octez_bees_tests =
-  tezt
-    [
-      "mocked_worker";
-      "test_bees_unit";
-      "test_bees_unit_eio";
-      "test_bees_task_worker";
-      "test_bees_lwt_async";
-    ]
-    ~path:"src/lib_bees/test"
-    ~opam:"octez-libs"
-    ~deps:
-      [
-        octez_stdlib |> open_;
-        octez_stdlib_unix |> open_;
-        octez_base |> open_ |> open_ ~m:"TzPervasives"
-        |> open_ ~m:"Worker_types";
-        octez_bees |> open_;
-        octez_test_helpers |> open_;
-        octez_base_test_helpers |> open_;
-        alcotezt;
-        alcotezt_process;
-      ]
+let octez_bees_backends =
+  octez_lib
+    "tezos-bees_backends"
+    ~path:"src/lib_bees/src/backends"
+    ~synopsis:"Parallel worker library - ready-made backends"
+    ~wrapped:false
+    ~deps:[octez_bees; lwt; data_encoding]
 
 let octez_merkle_proof_encoding =
   octez_lib
@@ -4815,6 +4797,7 @@ let octez_shell =
         octez_validation |> open_;
         octez_version |> open_;
         octez_dal_config |> open_;
+        octez_bees_backends;
         lwt_exit;
         octez_bees;
       ]
@@ -5863,6 +5846,7 @@ let octez_dal_node_lib =
         octez_crawler |> open_;
         octez_profiler |> open_;
         octez_profiler_complex_backends |> open_;
+        octez_bees_backends;
         octez_tar |> open_;
         camlzip;
       ]
@@ -9975,6 +9959,7 @@ let _tezt_eio_benchmarks =
         octez_profiler_backends;
         octez_crypto;
         octez_bees;
+        octez_bees_backends;
         octez_client_base_unix;
       ]
 

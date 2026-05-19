@@ -36,9 +36,7 @@ let sleep d = Eio.Time.sleep (get_env ())#clock d
 
 let emit_event =
   let emit_event = emit_event "test_bees_unit_eio" in
-  fun req ->
-    Tezos_bees.Hive.async_lwt (Tezos_bees.Hive.get_default ()) (fun () ->
-        emit_event req)
+  fun req -> Tezos_bees.Hive.async_lwt (fun () -> emit_event req)
 
 let create_handlers (type a) ?on_completion ?on_close ?(slow = false) () =
   (module struct
