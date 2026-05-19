@@ -149,11 +149,15 @@ module Define (Services : Protocol_machinery.PROTOCOL_SERVICES) = struct
     let cctx = Services.wrap_full ctxt in
     Services.dal_shards_of cctx level
 
+  let dal_commitments_of ctxt hash =
+    let cctx = Services.wrap_full ctxt in
+    Services.dal_commitments_of_block cctx hash
+
   let () =
     Protocol_hash.Table.add
       live_block_machine
       Services.hash
-      (rights_of, get_applied_block, dal_shards_of)
+      (rights_of, get_applied_block, dal_shards_of, dal_commitments_of)
 
   let rec pack_by_slot i e = function
     | ((i', l) as x) :: t ->
@@ -403,8 +407,11 @@ module Loops (Archiver : Archiver.S) = struct
                                       current_protocol)
                               in
                               Lwt.return ((fun _ _ _ _ _ -> return_unit), None)
-                          | Some (rights_of, get_applied_block, dal_shards_of)
-                            ->
+                          | Some
+                              ( rights_of,
+                                get_applied_block,
+                                dal_shards_of,
+                                dal_commitments_of ) ->
                               let recorder cctx level hash header reception_time
                                   =
                                 let* (( _block_info,
@@ -435,6 +442,15 @@ module Loops (Archiver : Archiver.S) = struct
                                       cctx
                                       ~level
                                       preattestations
+                                in
+                                let* commitments =
+                                  dal_commitments_of cctx hash
+                                in
+                                let () =
+                                  if not (List.is_empty commitments) then
+                                    Archiver.add_dal_commitments
+                                      ~level
+                                      commitments
                                 in
                                 let () = Archiver.add_block ~level block_data in
                                 return_unit

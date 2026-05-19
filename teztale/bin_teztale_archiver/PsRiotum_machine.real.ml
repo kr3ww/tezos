@@ -236,6 +236,8 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
             Protocol.Alpha_context.Round.to_int32 round
         | _ -> assert false)
 
+  let dal_commitments_of_block _cctxt _hash = return_nil
+
   let consensus_ops_info_of_block cctxt hash =
     let* ops =
       Block_services.Operations.operations_in_pass

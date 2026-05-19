@@ -47,6 +47,8 @@ module Mutex : sig
   val dal_shard_assignments : Lwt_mutex.t
 
   val dal_attested_slots : Lwt_mutex.t
+
+  val dal_published_commitments : Lwt_mutex.t
 end
 
 val create_tables : string list
@@ -150,6 +152,15 @@ val insert_dal_attested_slot :
     * Tezos_crypto.Signature.public_key_hash
     * int
     * int,
+    unit,
+    [`Zero] )
+  Caqti_request.t
+
+val insert_dal_published_commitment :
+  ( int32
+    * int
+    * Tezos_crypto.Signature.public_key_hash
+    * Tezos_crypto.Hashed.Operation_hash.t,
     unit,
     [`Zero] )
   Caqti_request.t

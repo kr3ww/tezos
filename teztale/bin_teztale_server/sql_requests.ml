@@ -150,6 +150,16 @@ let create_dal_attested_slots =
   \  FOREIGN KEY (delegate) REFERENCES delegates(id),\n\
   \  UNIQUE (operation, delegate, slot_index, attestation_lag))"
 
+let create_dal_published_commitments =
+  "CREATE TABLE IF NOT EXISTS dal_published_commitments(\n\
+  \  id $(PRIMARY_INCREMENTING_INT) PRIMARY KEY,\n\
+  \  published_level INTEGER NOT NULL,\n\
+  \  slot_index INTEGER NOT NULL,\n\
+  \  publisher $(SMALL_PRIMARY_INCREMENTING_INT_REF) NOT NULL,\n\
+  \  operation_hash BYTES NOT NULL,\n\
+  \  FOREIGN KEY (publisher) REFERENCES delegates(id),\n\
+  \  UNIQUE (published_level, slot_index, publisher))"
+
 module Mutex = struct
   let delegates = Lwt_mutex.create ()
 
@@ -176,6 +186,8 @@ module Mutex = struct
   let dal_shard_assignments = Lwt_mutex.create ()
 
   let dal_attested_slots = Lwt_mutex.create ()
+
+  let dal_published_commitments = Lwt_mutex.create ()
 end
 
 let create_aggregated_operations_operation_idx =
@@ -218,6 +230,10 @@ let create_dal_attested_slots_operation_idx =
   "CREATE INDEX IF NOT EXISTS dal_attested_slots_operation_idx ON \
    dal_attested_slots(operation)"
 
+let create_dal_published_commitments_published_level_idx =
+  "CREATE INDEX IF NOT EXISTS dal_published_commitments_published_level_idx ON \
+   dal_published_commitments(published_level)"
+
 let create_tables =
   [
     create_delegates;
@@ -233,6 +249,7 @@ let create_tables =
     create_missing_blocks;
     create_dal_shard_assignments;
     create_dal_attested_slots;
+    create_dal_published_commitments;
     create_aggregated_operations_operation_idx;
     create_endorsing_rights_level_idx;
     create_blocks_level_idx;
@@ -244,6 +261,7 @@ let create_tables =
     create_missing_blocks_level_idx;
     create_dal_shard_assignments_endorsing_right_idx;
     create_dal_attested_slots_operation_idx;
+    create_dal_published_commitments_published_level_idx;
   ]
 
 let alter_blocks =
@@ -512,6 +530,22 @@ let insert_dal_attested_slot =
      FROM operations, delegates\n\
      WHERE operations.hash = $1\n\
      AND delegates.address = $2\n\
+     ON CONFLICT DO NOTHING"
+
+let insert_dal_published_commitment =
+  Caqti_request.Infix.(
+    Caqti_type.(
+      t4
+        (* $1 published_level *) int32
+        (* $2 slot_index *) int
+        (* $3 publisher *) Type.public_key_hash
+        (* $4 operation_hash *) Type.operation_hash
+      ->. unit))
+    "INSERT INTO dal_published_commitments (published_level, slot_index, \
+     publisher, operation_hash)\n\
+     SELECT $1, $2, delegates.id, $4\n\
+     FROM delegates\n\
+     WHERE delegates.address = $3\n\
      ON CONFLICT DO NOTHING"
 
 let maybe_with_metrics (c : Config.t) (name : string) (f : unit -> 'a Lwt.t) =

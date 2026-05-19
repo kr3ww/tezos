@@ -474,6 +474,54 @@ module Services : Protocol_machinery.PROTOCOL_SERVICES = struct
           header.hash,
           Some header.shell.predecessor ),
         cycle_info )
+
+  let extract_dal_commitments_from_contents hash protocol_data =
+    match protocol_data with
+    | Protocol.Alpha_context.Operation_data
+        {contents = Single (Manager_operation {source; operation; _}); _} -> (
+        match operation with
+        | Dal_publish_commitment {slot_index; _} ->
+            [
+              Data.Dal.
+                {
+                  slot_index =
+                    Protocol.Alpha_context.Dal.Slot_index.to_int slot_index;
+                  publisher =
+                    Tezos_crypto.Signature.Of_V2.public_key_hash source;
+                  operation_hash = hash;
+                };
+            ]
+        | _ -> [])
+    | Protocol.Alpha_context.Operation_data
+        {contents = Cons (Manager_operation {source; operation; _}, _); _} -> (
+        match operation with
+        | Dal_publish_commitment {slot_index; _} ->
+            [
+              Data.Dal.
+                {
+                  slot_index =
+                    Protocol.Alpha_context.Dal.Slot_index.to_int slot_index;
+                  publisher =
+                    Tezos_crypto.Signature.Of_V2.public_key_hash source;
+                  operation_hash = hash;
+                };
+            ]
+        | _ -> [])
+    | _ -> []
+
+  let dal_commitments_of_block cctxt hash =
+    let* ops =
+      Block_services.Operations.operations_in_pass
+        cctxt
+        ~chain:cctxt#chain
+        ~block:(`Hash (hash, 0))
+        3
+    in
+    return
+    @@ List.concat_map
+         (fun Block_services.{hash; protocol_data; _} ->
+           extract_dal_commitments_from_contents hash protocol_data)
+         ops
 end
 
 module M = General_archiver.Define (Services)

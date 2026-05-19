@@ -55,6 +55,11 @@ module type PROTOCOL_SERVICES = sig
   val consensus_ops_info_of_block :
     wrap_full -> Block_hash.t -> Consensus_ops.block_op list tzresult Lwt.t
 
+  val dal_commitments_of_block :
+    wrap_full ->
+    Block_hash.t ->
+    Data.Dal.published_commitment list tzresult Lwt.t
+
   val get_block_info :
     wrap_full ->
     Int32.t ->
