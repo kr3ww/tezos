@@ -191,6 +191,11 @@ fn build_crac_receipt(
         use mir::{
             ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
         };
+        // Synthetic, RFC-mandated event payload: a fixed `string` type
+        // primitive and a kernel-controlled CRAC id. Built after the
+        // operation gas has been finalized upstream — this is receipt
+        // assembly, not user-attributable execution, so no Micheline
+        // serde gas is charged here.
         let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS)
             .encode()
             .map_err(|e| {
@@ -317,6 +322,11 @@ fn build_failed_crac_receipt(
         use mir::{
             ast::annotations::NO_ANNS, ast::micheline::Micheline, ast::Entrypoint, lexer,
         };
+        // Synthetic, RFC-mandated event payload: a fixed `string` type
+        // primitive and a kernel-controlled CRAC id. Built after the
+        // operation gas has been finalized upstream — this is receipt
+        // assembly, not user-attributable execution, so no Micheline
+        // serde gas is charged here.
         let ty = Micheline::App(lexer::Prim::string, &[], NO_ANNS)
             .encode()
             .map_err(|e| {
@@ -747,6 +757,17 @@ where
 /// write.
 const STORAGE_WRITE_BASE_MILLIGAS: u64 = 2_000;
 
+/// Cost of Micheline-encoding the EVM address as the forwarder's
+/// initial storage (a single `String` leaf). Computed from L1
+/// `cost_ENCODING_MICHELINE_bytes` = `max(10, 33 * size)`:
+///
+///   - 33: per-byte encode cost (L1 mirror).
+///   - 42: EVM native address max bytes (UTF-8 `"0x" + 40 hex chars`).
+///   - 5:  Micheline `String` overhead (1-byte tag + 4-byte length prefix).
+///
+/// The `max 10` floor is dominated by `33 * 47` here, so it is omitted.
+const ALIAS_FORWARDER_STORAGE_ENCODE_MILLIGAS: u64 = 33 * (42 + 5);
+
 impl RuntimeInterface for TezosRuntime {
     fn ensure_alias<Host>(
         &self,
@@ -834,6 +855,7 @@ impl RuntimeInterface for TezosRuntime {
                 "Failed to decode forwarder code from hex: {e}"
             ))
         })?;
+        consume(ALIAS_FORWARDER_STORAGE_ENCODE_MILLIGAS)?;
         let storage =
             alias_forwarder::forwarder_storage(native_address).map_err(|e| {
                 TezosXRuntimeError::Custom(format!(

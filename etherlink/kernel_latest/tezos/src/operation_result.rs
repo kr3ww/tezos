@@ -273,6 +273,8 @@ pub enum ApplyOperationError {
     PastError(Vec<u8>),
     #[error("Block abort: {0}")]
     BlockAbort(String),
+    #[error("Gas exhaustion")]
+    OutOfGas,
 }
 
 #[derive(Error, Debug, PartialEq, Eq)]
