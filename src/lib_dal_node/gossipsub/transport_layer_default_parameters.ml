@@ -62,8 +62,14 @@ module P2p_limits = struct
      write queue holds encrypted chunks waiting to be flushed to the socket.
      Without a bound, slow peers cause chunk allocations from
      [Crypto.write_chunk] (p2p_socket.ml:86) to accumulate, which heaptrack
-     identifies as the top peak-memory consumer on a DAL observer workload. *)
-  let write_queue_size = Some (1 lsl 23) (* 8 MB *)
+     identifies as the top peak-memory consumer on a DAL observer workload.
+
+     16 MB chosen empirically: an 8 MB bound prevented OOM but caused
+     persistent head-of-line blocking on heavy-observer peers (one peer
+     constantly at cap), which delayed broadcasts to other peers and led to
+     unattested slots. 16 MB gives the slow peer more drain time before
+     producer blocks, while keeping per-peer worst-case memory modest. *)
+  let write_queue_size = Some (1 lsl 24) (* 16 MB *)
 
   let incoming_app_message_queue_size = None
 
@@ -72,9 +78,10 @@ module P2p_limits = struct
   (* Bounded so that a single slow peer cannot accumulate an unbounded number
      of pending serialized broadcasts. Without this, a reconstruction burst
      (Amplificator broadcasting 512 shards to every mesh peer) plus one stalled
-     peer pumps memory by the size of the per-peer backlog. 8 MB matches the
-     octez-node default. *)
-  let outgoing_message_queue_size = Some (1 lsl 23) (* 8 MB *)
+     peer pumps memory by the size of the per-peer backlog.
+     See the comment on [write_queue_size] for why 16 MB instead of the
+     octez-node default of 8 MB. *)
+  let outgoing_message_queue_size = Some (1 lsl 24) (* 16 MB *)
 
   let max_known_points =
     Some (400 * dal_amplification_factor, 300 * dal_amplification_factor)
