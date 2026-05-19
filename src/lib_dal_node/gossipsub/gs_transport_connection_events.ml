@@ -21,6 +21,20 @@ let no_connection_for_peer =
     ~pp1:P2p_peer.Id.pp
     ("peer", P2p_peer.Id.encoding)
 
+let peer_app_score =
+  declare_3
+    ~section
+    ~prefix_name_with_section:true
+    ~name:"peer_app_score"
+    ~msg:
+      "P5 score for peer {peer}: {score} (saturation {saturation_fraction}, \
+       over the last sampling window)"
+    ~level:Notice
+    ~pp1:P2p_peer.Id.pp
+    ("peer", P2p_peer.Id.encoding)
+    ("score", Data_encoding.float)
+    ("saturation_fraction", Data_encoding.float)
+
 let message_notified_to_app =
   declare_1
     ~section

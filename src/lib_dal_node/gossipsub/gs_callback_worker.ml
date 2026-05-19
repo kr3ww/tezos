@@ -335,6 +335,10 @@ module Peer_scorer = struct
             Worker.app_input
               gs_worker
               (Set_application_score {peer = gs_peer; score}) ;
+            Lwt.dont_wait
+              (fun () ->
+                Events.(emit peer_app_score (peer_id, score, fraction)))
+              (fun _ -> ()) ;
             state.near_cap_count <- 0 ;
             state.total_samples <- 0)) ;
       (* Drop entries for peers that are no longer connected, to bound
