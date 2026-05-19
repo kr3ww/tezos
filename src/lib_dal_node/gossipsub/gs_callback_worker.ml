@@ -176,18 +176,18 @@ module P2p_callback_worker = struct
     handle_p2p_output_for_state state p2p_output
 
   (* Number of additional sender fibers spawned alongside the worker's own
-     loop. The worker framework dispatches one request at a time; adding N
-     fibers gives us N + 1 concurrent processors competing for items from
-     the shared output stream. A slow peer (whose [P2p.send] blocks on a
-     bounded writer pipe) occupies at most one fiber; the others keep
-     draining the stream, preventing head-of-line blocking on broadcasts
-     to fast peers.
+     loop. Adding N fibers gives N + 1 concurrent consumers of the shared
+     output stream.
 
-     Per-peer message ordering is not strictly preserved when multiple
-     fibers race to push to the same peer's writer pipe; DAL message
-     types (shards, IHAVE/IWANT/GRAFT/PRUNE) are designed to tolerate
-     reordering. *)
-  let additional_sender_fibers = 8
+     TEMPORARILY DISABLED (set to 0): the underlying [Lwt_stream] backing
+     [Worker.Stream] is not designed for multiple concurrent consumers
+     (calls to [Lwt_stream.get] from several fibers are unsafe and can
+     silently drop items). Slot-attestation regression observed on this
+     branch is consistent with that failure mode. To re-enable parallel
+     broadcasting, we need either:
+       - a multi-consumer-safe queue at the gossipsub library level, or
+       - a single dispatcher fiber that fans out items to a worker pool. *)
+  let additional_sender_fibers = 0
 
   let sender_fiber (type a) (state : a p2p_state) =
     let open Lwt_syntax in
