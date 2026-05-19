@@ -279,7 +279,15 @@ module Peer_scorer = struct
      peer score, well below [publish_threshold = 0]. *)
   let score_weight = 100.0
 
-  type peer_state = {mutable near_cap_count : int; mutable total_samples : int}
+  type peer_state = {
+    mutable near_cap_count : int;
+    mutable total_samples : int;
+    mutable last_write_peak : int;
+        (* Highest [write_peak] seen for this peer across the samples in the
+           current window. Reset with the other counters. Reported in the
+           [peer_app_score] event so we can observe whether the scorer is
+           firing on the right signal. *)
+  }
 
   (* [run ~gs_worker ~p2p_layer] starts the scoring loop. Detached;
      intended to be launched once at node startup. *)
@@ -291,7 +299,9 @@ module Peer_scorer = struct
       match Stdlib.Hashtbl.find_opt states peer_id with
       | Some s -> s
       | None ->
-          let s = {near_cap_count = 0; total_samples = 0} in
+          let s =
+            {near_cap_count = 0; total_samples = 0; last_write_peak = 0}
+          in
           Stdlib.Hashtbl.add states peer_id s ;
           s
     in
@@ -317,14 +327,19 @@ module Peer_scorer = struct
       let seen = Stdlib.Hashtbl.create 100 in
       P2p.iter_connections p2p_layer (fun peer_id conn ->
           Stdlib.Hashtbl.replace seen peer_id () ;
+          (* [connection_queue_sizes] also reads and resets the per-pipe
+             peak counter, so [write_peak] reports the highest queue
+             length observed since the previous sample (typically ~1 s
+             ago). We use the peak rather than the instantaneous length:
+             without queue bounds, a burst can fill the queue to many
+             thousands of items and drain within milliseconds, which a
+             1-Hz sampler would otherwise miss. *)
           let s = P2p.connection_queue_sizes p2p_layer conn in
-          let saturated =
-            s.P2p_socket.write_messages >= saturation_threshold
-            || s.P2p_socket.read_messages >= saturation_threshold
-          in
+          let saturated = s.P2p_socket.write_peak >= saturation_threshold in
           let state = get_or_create peer_id in
           if saturated then state.near_cap_count <- state.near_cap_count + 1 ;
           state.total_samples <- state.total_samples + 1 ;
+          state.last_write_peak <- max state.last_write_peak s.write_peak ;
           if state.total_samples >= window_size then (
             let fraction =
               float_of_int state.near_cap_count
@@ -332,15 +347,18 @@ module Peer_scorer = struct
             in
             let score = -.score_weight *. fraction in
             let gs_peer = peer_of_connection conn in
+            let max_write_peak = state.last_write_peak in
             Worker.app_input
               gs_worker
               (Set_application_score {peer = gs_peer; score}) ;
             Lwt.dont_wait
               (fun () ->
-                Events.(emit peer_app_score (peer_id, score, fraction)))
+                Events.(
+                  emit peer_app_score (peer_id, score, fraction, max_write_peak)))
               (fun _ -> ()) ;
             state.near_cap_count <- 0 ;
-            state.total_samples <- 0)) ;
+            state.total_samples <- 0 ;
+            state.last_write_peak <- 0)) ;
       (* Drop entries for peers that are no longer connected, to bound
          the hashtable. *)
       Stdlib.Hashtbl.filter_map_inplace

@@ -22,18 +22,19 @@ let no_connection_for_peer =
     ("peer", P2p_peer.Id.encoding)
 
 let peer_app_score =
-  declare_3
+  declare_4
     ~section
     ~prefix_name_with_section:true
     ~name:"peer_app_score"
     ~msg:
       "P5 score for peer {peer}: {score} (saturation {saturation_fraction}, \
-       over the last sampling window)"
+       max write_peak {max_write_peak} items, over the last sampling window)"
     ~level:Notice
     ~pp1:P2p_peer.Id.pp
     ("peer", P2p_peer.Id.encoding)
     ("score", Data_encoding.float)
     ("saturation_fraction", Data_encoding.float)
+    ("max_write_peak", Data_encoding.int31)
 
 let message_notified_to_app =
   declare_1
