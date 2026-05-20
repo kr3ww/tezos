@@ -228,7 +228,7 @@ fn classify_and_charge_crac_response(
     response: http::Response<Vec<u8>>,
     target_runtime: RuntimeId,
     gas: &mut Gas,
-    _base_fee_per_gas: u64,
+    base_fee_per_gas: u64,
 ) -> Result<Vec<u8>, CustomPrecompileError> {
     let callee_gas = response
         .headers()
@@ -248,14 +248,14 @@ fn classify_and_charge_crac_response(
                 *gas,
             ));
         }
-        // TODO(L2-1340): handle the storage cost delegated by the callee.
-        let storage_cost = parse_u64_opt(response.headers(), X_TEZOS_STORAGE_COST)
-            .map_err(|e| CustomPrecompileError::Revert(e.to_string(), *gas))?;
-        if let Some(v) = storage_cost {
-            return Err(CustomPrecompileError::Abort(CustomPrecompileAbort::Crac(
-                format!("{X_TEZOS_STORAGE_COST} not yet supported on the EVM caller (got {v})")
-            )));
-        }
+        let delegated_storage_cost_mutez =
+            parse_u64_opt(response.headers(), X_TEZOS_STORAGE_COST)
+                .map_err(|e| CustomPrecompileError::Revert(e.to_string(), *gas))?;
+        charge_delegated_storage_cost(
+            gas,
+            delegated_storage_cost_mutez,
+            base_fee_per_gas,
+        )?;
         Ok(response.into_body())
     } else if response.status().is_client_error() {
         Err(CustomPrecompileError::Revert(
@@ -275,6 +275,34 @@ fn classify_and_charge_crac_response(
             ),
         )))
     }
+}
+
+/// Charge the EVM caller for a storage cost delegated by a callee
+/// runtime. `None` and `Some(0)` are no-ops (no delegation, nothing
+/// to charge). For `Some(v)` with `v > 0`, deducts `floor(v /
+/// base_fee_per_gas)` from `gas`.
+///
+/// `base_fee_per_gas == 0` with `Some(v > 0)` is impossible on
+/// production blocks (EIP-1559 invariant) but possible on test
+/// harnesses with `BlockEnv::default()`. Silent division-by-zero
+/// would be a security hazard; the call reverts explicitly in that
+/// case.
+fn charge_delegated_storage_cost(
+    gas: &mut Gas,
+    cost_mutez: Option<u64>,
+    base_fee_per_gas: u64,
+) -> Result<(), CustomPrecompileError> {
+    let Some(v) = cost_mutez else { return Ok(()) };
+    if v == 0 {
+        return Ok(());
+    }
+    if base_fee_per_gas == 0 {
+        return Err(CustomPrecompileError::Revert(
+            "storage cost: cannot convert to gas, base_fee_per_gas is zero".into(),
+            *gas,
+        ));
+    }
+    charge(gas, v / base_fee_per_gas)
 }
 
 /// Core logic for the `originOf` selector, extracted for unit-testability.
@@ -2471,29 +2499,111 @@ mod tests {
     }
 
     #[test]
-    fn test_classify_and_charge_crac_response_rejects_storage_cost_header() {
-        let response = http::Response::builder()
-            .status(http::status::StatusCode::OK)
-            .header(X_TEZOS_GAS_CONSUMED, "1000")
-            .header(X_TEZOS_STORAGE_COST, "42")
-            .body(vec![])
-            .unwrap();
-        let mut gas = Gas::new(u64::MAX);
-        let result = super::classify_and_charge_crac_response(
-            response,
-            RuntimeId::Tezos,
-            &mut gas,
-            1_000_000,
+    fn test_charge_delegated_storage_cost_charges_g2_floor() {
+        // cost = 1000 mutez, base_fee = 100 → floor(1000 / 100) = 10.
+        let gas_limit = 1_000_000u64;
+        let mut gas = Gas::new(gas_limit);
+        charge_delegated_storage_cost(&mut gas, Some(1000), 100).expect("should succeed");
+        assert_eq!(
+            gas.remaining(),
+            gas_limit - 10,
+            "expected exactly 10 gas units deducted for storage cost"
         );
+    }
+
+    #[test]
+    fn test_charge_delegated_storage_cost_none_no_charge() {
+        // No delegation → no charge.
+        let gas_limit = 1_000_000u64;
+        let mut gas = Gas::new(gas_limit);
+        charge_delegated_storage_cost(&mut gas, None, 100).expect("should succeed");
+        assert_eq!(
+            gas.remaining(),
+            gas_limit,
+            "no delegation must not deduct any gas"
+        );
+    }
+
+    #[test]
+    fn test_charge_delegated_storage_cost_some_zero_no_charge() {
+        // cost = 0 → no storage charge.
+        let gas_limit = 1_000_000u64;
+        let mut gas = Gas::new(gas_limit);
+        charge_delegated_storage_cost(&mut gas, Some(0), 100).expect("should succeed");
+        assert_eq!(
+            gas.remaining(),
+            gas_limit,
+            "zero storage cost must not deduct any gas"
+        );
+    }
+
+    #[test]
+    fn test_charge_delegated_storage_cost_below_base_fee_floors_to_zero() {
+        // cost = 99, base_fee = 100 → floor(99 / 100) = 0, no deduction.
+        let gas_limit = 1_000_000u64;
+        let mut gas = Gas::new(gas_limit);
+        charge_delegated_storage_cost(&mut gas, Some(99), 100).expect("should succeed");
+        assert_eq!(
+            gas.remaining(),
+            gas_limit,
+            "storage cost below base_fee floors to zero gas deduction"
+        );
+    }
+
+    #[test]
+    fn test_charge_delegated_storage_cost_exact_base_fee_charges_one() {
+        // cost = 100, base_fee = 100 → 1.
+        let gas_limit = 1_000_000u64;
+        let mut gas = Gas::new(gas_limit);
+        charge_delegated_storage_cost(&mut gas, Some(100), 100).expect("should succeed");
+        assert_eq!(
+            gas.remaining(),
+            gas_limit - 1,
+            "cost == base_fee should deduct exactly 1 gas"
+        );
+    }
+
+    #[test]
+    fn test_charge_delegated_storage_cost_reverts_on_zero_base_fee_with_cost() {
+        // cost > 0 with base_fee == 0 must revert explicitly.
+        let mut gas = Gas::new(1_000_000);
+        let result = charge_delegated_storage_cost(&mut gas, Some(42), 0);
         assert!(
             matches!(
                 result,
-                Err(CustomPrecompileError::Abort(CustomPrecompileAbort::Crac(ref msg)))
-                if msg.contains("X-Tezos-Storage-Cost")
-                    && msg.contains("not yet supported")
-                    && msg.contains("42")
+                Err(CustomPrecompileError::Revert(ref msg, _))
+                if msg.contains("storage cost")
+                    && msg.contains("base_fee_per_gas is zero")
             ),
-            "expected Revert with storage-cost not-yet-supported message, got: {result:?}"
+            "expected Revert with base-fee-zero message, got: {result:?}"
+        );
+    }
+
+    #[test]
+    fn test_charge_delegated_storage_cost_zero_cost_with_zero_base_fee_no_revert() {
+        // cost == 0 + base_fee == 0 → division skipped, no revert, no charge.
+        let gas_limit = 1_000_000u64;
+        let mut gas = Gas::new(gas_limit);
+        charge_delegated_storage_cost(&mut gas, Some(0), 0)
+            .expect("zero cost with zero base_fee must not revert");
+        assert_eq!(
+            gas.remaining(),
+            gas_limit,
+            "zero storage cost must not deduct any gas even when base_fee is zero"
+        );
+    }
+
+    #[test]
+    fn test_charge_delegated_storage_cost_none_with_zero_base_fee_no_revert() {
+        // None + base_fee == 0 → division skipped, no revert, no charge.
+        let gas_limit = 1_000_000u64;
+        let mut gas = Gas::new(gas_limit);
+        charge_delegated_storage_cost(&mut gas, None, 0)
+            .expect("no delegation with zero base_fee must not revert");
+        assert_eq!(
+            gas.remaining(),
+            gas_limit,
+            "no delegation must not deduct any gas even when base_fee is zero"
         );
     }
 }
