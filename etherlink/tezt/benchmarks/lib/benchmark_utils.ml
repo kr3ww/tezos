@@ -22,6 +22,8 @@ type parameters = {
   mutable accounts : int option;
   mutable contracts : int option;
   mutable timeout : float;
+  mutable batch_size : int;
+  mutable check_success : bool;
   mutable spp : int;
   mutable width : int;
   mutable height : int;
@@ -37,6 +39,8 @@ let parameters =
     accounts = None;
     contracts = None;
     timeout = 2.0;
+    batch_size = 5;
+    check_success = false;
     spp = 2;
     width = 64;
     height = 48;
@@ -55,6 +59,10 @@ module type PARAMETERS = sig
   val contracts : int option
 
   val timeout : float
+
+  val batch_size : int
+
+  val check_success : bool
 
   val spp : int
 
@@ -144,6 +152,25 @@ module Parameters () : PARAMETERS = struct
          dropped"
       parameters.timeout
 
+  let batch_size =
+    Clap.default_int
+      ~section
+      ~long:"batch-size"
+      ~placeholder:"nb"
+      ~description:
+        "Number of operations packed in each Tezlink batch (used by Michelson \
+         benchmarks)"
+      parameters.batch_size
+
+  let check_success =
+    Clap.flag
+      ~section
+      ~set_long:"check-success"
+      false
+      ~description:
+        "Verify that every applied operation has status `applied` (Michelson \
+         benchmarks). Adds one RPC per visited block."
+
   let spp =
     Clap.default_int
       ~section
@@ -187,6 +214,8 @@ module Parameters () : PARAMETERS = struct
     parameters.accounts <- accounts ;
     parameters.contracts <- contracts ;
     parameters.timeout <- timeout ;
+    parameters.batch_size <- batch_size ;
+    parameters.check_success <- check_success ;
     parameters.spp <- spp ;
     parameters.width <- width ;
     parameters.height <- height ;
