@@ -992,4 +992,22 @@ let new_finalized_head ctxt cctxt l1_crawler finalized_block_hash ~launch_time
         ~not_yet_published:s.not_yet_published
     else Lwt.return_unit
   in
+  let*! () =
+    (* Periodically log per-peer P2P pipe occupancy. Useful to detect when
+       incoming or outgoing message queues grow unbounded (e.g. when a peer
+       sends faster than the consumer can process). *)
+    if Int32.rem level 30l = 0l then
+      let transport_layer = Node_context.get_transport_layer ctxt in
+      let a = Gossipsub.Transport_layer.aggregate_queue_sizes transport_layer in
+      Event.emit_p2p_queue_sizes
+        ~level
+        ~peers:a.peers
+        ~read_peak_max:a.read_peak_max
+        ~write_peak_max:a.write_peak_max
+        ~write_peak_total:a.write_peak_total
+        ~sched_write_max:a.sched_write_max
+        ~sched_write_total:a.sched_write_total
+        ~peers_above_threshold:a.peers_above_threshold
+    else Lwt.return_unit
+  in
   return_unit

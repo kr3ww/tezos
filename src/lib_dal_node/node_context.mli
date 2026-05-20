@@ -178,6 +178,10 @@ val get_store : t -> Store.t
 (** [get_gs_worker ctxt] returns the Gossipsub worker state. *)
 val get_gs_worker : t -> Gossipsub.Worker.t
 
+(** [get_transport_layer ctxt] returns the underlying transport (P2P)
+    layer used by the DAL node. *)
+val get_transport_layer : t -> Gossipsub.Transport_layer.t
+
 (** [get_attestation_ops_cache ctxt] returns the attestation operations cache. *)
 val get_attestation_ops_cache : t -> Attestation_ops_cache.t
 

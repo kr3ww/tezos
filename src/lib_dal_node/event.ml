@@ -1456,6 +1456,26 @@ open struct
       ("statuses", Data_encoding.int31)
       ("finalized_commitments_levels", Data_encoding.int31)
       ("not_yet_published", Data_encoding.int31)
+
+  let p2p_queue_sizes =
+    declare_8
+      ~section
+      ~name:"p2p_queue_sizes"
+      ~msg:
+        "DAL node P2P pipe occupancy at level {level}: {peers} peers; read \
+         peak_max={read_peak_max}; write peak_max={write_peak_max} \
+         peak_total={write_peak_total}; sched_write max={sched_write_max} \
+         total={sched_write_total}; \
+         peers_above_threshold={peers_above_threshold}"
+      ~level:Notice
+      ("level", Data_encoding.int32)
+      ("peers", Data_encoding.int31)
+      ("read_peak_max", Data_encoding.int31)
+      ("write_peak_max", Data_encoding.int31)
+      ("write_peak_total", Data_encoding.int31)
+      ("sched_write_max", Data_encoding.int31)
+      ("sched_write_total", Data_encoding.int31)
+      ("peers_above_threshold", Data_encoding.int31)
 end
 
 (* DAL node event emission functions *)
@@ -1883,3 +1903,17 @@ let emit_cache_sizes ~level ~shards_mem_slots ~shards_mem_total_shards
       statuses,
       finalized_commitments_levels,
       not_yet_published )
+
+let emit_p2p_queue_sizes ~level ~peers ~read_peak_max ~write_peak_max
+    ~write_peak_total ~sched_write_max ~sched_write_total ~peers_above_threshold
+    =
+  emit
+    p2p_queue_sizes
+    ( level,
+      peers,
+      read_peak_max,
+      write_peak_max,
+      write_peak_total,
+      sched_write_max,
+      sched_write_total,
+      peers_above_threshold )
