@@ -1200,6 +1200,22 @@ pub(crate) fn store_write_all_metered(
     Ok(())
 }
 
+/// Metered wrapper around [`StorageV1::store_write`]: charges gas for
+/// a single write of `bytes.len()` payload, then performs the partial
+/// write at `at_offset`.
+#[allow(dead_code)]
+pub(crate) fn store_write_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    path: &impl Path,
+    bytes: &[u8],
+    at_offset: usize,
+) -> Result<(), MeteredStorageError> {
+    consume_storage_write_milligas(operation_gas, 1, bytes.len() as u64)?;
+    host.store_write(path, bytes, at_offset)?;
+    Ok(())
+}
+
 /// Metered wrapper around [`StorageV1::store_delete`]: charges the
 /// per-write fixed overhead (no payload bytes), then performs the
 /// delete.

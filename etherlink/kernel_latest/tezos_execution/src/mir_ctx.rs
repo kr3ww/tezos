@@ -12,8 +12,8 @@ use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
 use crate::{
-    consume_storage_write_milligas, store_bin_metered, store_delete_metered,
-    store_write_all_metered, MeteredStorageError,
+    store_bin_metered, store_delete_metered, store_write_all_metered,
+    store_write_metered, MeteredStorageError,
 };
 use mir::parser::Parser;
 use mir::typechecker::{MichelineContractScript, MichelineView};
@@ -890,9 +890,8 @@ impl BigMapKeys {
     ) -> Result<(), LazyStorageError> {
         let path = keys_of_big_map(context, id)?;
         let size = host.store_value_size(&path).unwrap_or(0usize);
-        let key_bytes = key.as_ref();
-        consume_storage_write_milligas(operation_gas, 1, key_bytes.len() as u64)?;
-        host.store_write(&path, key_bytes, size)?;
+        store_write_metered(operation_gas, host, &path, key.as_ref(), size)
+            .map_err(metered_to_lazy)?;
         Ok(())
     }
 
