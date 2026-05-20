@@ -1105,6 +1105,12 @@ impl From<RuntimeError> for MeteredStorageError {
     }
 }
 
+impl From<tezos_smart_rollup_host::path::PathError> for MeteredStorageError {
+    fn from(e: tezos_smart_rollup_host::path::PathError) -> Self {
+        Self::Storage(tezos_storage::error::Error::from(e))
+    }
+}
+
 /// Metered wrapper around [`tezos_storage::store_bin`]: serializes
 /// `value`, charges gas for a single write of the serialized payload,
 /// then performs the write.
