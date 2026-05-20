@@ -1482,6 +1482,8 @@ struct
           convert_error
           (Mempool.add_valid_operation ?conflict_handler mempool op)
 
+      (* TODO/FIXME: this is dead code. It could be removed as soon as the
+         environment updater will be updated. *)
       let add_operation ?check_signature ?conflict_handler info mempool op :
           (t * add_result, add_error) result Lwt.t =
         let open Lwt_syntax in
