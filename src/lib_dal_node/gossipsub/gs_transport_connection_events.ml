@@ -21,6 +21,35 @@ let no_connection_for_peer =
     ~pp1:P2p_peer.Id.pp
     ("peer", P2p_peer.Id.encoding)
 
+let peer_app_score =
+  declare_4
+    ~section
+    ~prefix_name_with_section:true
+    ~name:"peer_app_score"
+    ~msg:
+      "P5 score for peer {peer}: {score} (saturation {saturation_fraction}, \
+       max saturation_signal {max_saturation_signal} items, over the last \
+       sampling window). saturation_signal = max(writer pipe peak, I/O \
+       scheduler queue depth)."
+    ~level:Notice
+    ~pp1:P2p_peer.Id.pp
+    ("peer", P2p_peer.Id.encoding)
+    ("score", Data_encoding.float)
+    ("saturation_fraction", Data_encoding.float)
+    ("max_saturation_signal", Data_encoding.int31)
+
+(* Logged at Warning level when the peer scorer's sampling fiber catches
+   an exception. The loop continues after logging, but the persistent
+   record in the daily log makes silent crashes investigable. *)
+let peer_scorer_exception =
+  declare_1
+    ~section
+    ~prefix_name_with_section:true
+    ~name:"peer_scorer_exception"
+    ~msg:"Peer scorer caught exception: {exn}"
+    ~level:Warning
+    ("exn", Data_encoding.string)
+
 let message_notified_to_app =
   declare_1
     ~section

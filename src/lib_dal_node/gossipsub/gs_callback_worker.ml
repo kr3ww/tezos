@@ -114,10 +114,9 @@ module P2p_callback_worker = struct
           (Printexc.to_string exn))
     |> return
 
-  (* P2P worker main loop *)
-  let handle_p2p_output self p2p_output =
+  (* Body of the p2p output handler, parameterised by state. *)
+  let handle_p2p_output_for_state (type a) (state : a p2p_state) p2p_output =
     let open Lwt_syntax in
-    let (S state) = P2p_worker.state self in
     let* r =
       match p2p_output with
       | Worker.Out_message {to_peer; p2p_message} -> (
@@ -166,6 +165,11 @@ module P2p_callback_worker = struct
     in
     Lwt_result_syntax.return r
 
+  (* P2P worker main loop *)
+  let handle_p2p_output self p2p_output =
+    let (S state) = P2p_worker.state self in
+    handle_p2p_output_for_state state p2p_output
+
   let on_launch (_self : self) _ (P2P_types.P {gs_worker; p2p_layer}) :
       (P2P_types.state, launch_error) result Lwt.t =
     (* Only log sending of GS control messages  *)
@@ -200,6 +204,184 @@ module P2p_callback_worker = struct
   let on_completion _ _ _ _ = Lwt.return_unit
 end
 
+(** Application-specific peer scoring (gossipsub P5).
+
+    Samples the per-peer writer queue length periodically; a peer whose
+    queue is consistently above [saturation_threshold] receives a negative
+    application score, which (combined with [app_specific_weight = 10] and
+    [publish_threshold = 0]) excludes it from our publishes.
+
+    The mechanism is fail-soft: a peer that briefly saturates gets a small
+    negative score and quickly recovers as the score is decayed by
+    gossipsub's heartbeat. Only sustained saturation results in exclusion.
+
+    Tunables (constants below) were chosen to be conservative on first
+    pass; they may need to be adjusted after observing testnet behavior. *)
+module Peer_scorer = struct
+  (* A sample is counted as "saturated" when EITHER the writer pipe peak
+     OR the I/O scheduler write queue depth exceeds this threshold.
+
+     The writer pipe (counted in messages) and the scheduler queue
+     (counted in byte-chunks) live at adjacent layers: messages pushed to
+     the writer pipe are eventually serialised into encrypted chunks
+     that go to the scheduler queue. On a slow peer the scheduler queue
+     is the layer that accumulates -- the writer pipe drains into it
+     promptly. Threshold value 300 was chosen after observing that
+     normal bursty traffic produces writer-pipe peaks up to ~640 items;
+     300 catches sustained queueing on either layer. *)
+  let saturation_threshold = 300
+
+  (* Seconds between samples. *)
+  let sample_interval_s = 1.0
+
+  (* Number of samples per scoring window. A score is submitted to the
+     gossipsub worker once per window. *)
+  let window_size = 30
+
+  (* Multiplier applied to the saturation fraction to obtain the score
+     submitted to gossipsub. The resulting [application_score] is
+     multiplied by [app_specific_weight = 10] in the gossipsub score
+     formula:
+
+       total_score = min(topic_score_cap, topic_scores) + p5 + p7
+
+     With [topic_score_cap = 3600], a peer that's been in mesh a while
+     accumulates up to +3600 positive contribution from P1
+     (time-in-mesh) and P2 (first-message-deliveries) -- enough to
+     mask a modest negative app score. To push the total below zero
+     (the threshold at which the heartbeat prunes a peer from mesh,
+     see [maintain_topic_mesh] in gossipsub_automaton.ml around the
+     "Drop all peers with negative score" comment), we need:
+
+       score_weight x fraction x app_specific_weight  >  topic_score_cap
+
+     With [score_weight = 1000]:
+       - 100% saturation -> p5 = -10000, total <= -6400 (pruned)
+       - 50%  saturation -> p5 = -5000,  total <= -1400 (pruned)
+       - 30%  saturation -> p5 = -3000,  total <= +600  (not pruned)
+
+     This catches sustained-saturation peers within one window without
+     false-positive-pruning peers that only briefly saturate. *)
+  let score_weight = 1000.0
+
+  type peer_state = {
+    mutable near_cap_count : int;
+    mutable total_samples : int;
+    mutable last_write_peak : int;
+        (* Highest [write_peak] seen for this peer across the samples in the
+           current window. Reset with the other counters. Reported in the
+           [peer_app_score] event so we can observe whether the scorer is
+           firing on the right signal. *)
+  }
+
+  (* [run ~gs_worker ~p2p_layer] starts the scoring loop. Detached;
+     intended to be launched once at node startup. *)
+  let run ~gs_worker ~p2p_layer =
+    let states : (P2p_peer.Id.t, peer_state) Stdlib.Hashtbl.t =
+      Stdlib.Hashtbl.create 100
+    in
+    let get_or_create peer_id =
+      match Stdlib.Hashtbl.find_opt states peer_id with
+      | Some s -> s
+      | None ->
+          let s =
+            {near_cap_count = 0; total_samples = 0; last_write_peak = 0}
+          in
+          Stdlib.Hashtbl.add states peer_id s ;
+          s
+    in
+    (* Same construction as [Gs_transport_connection.peer_of_connection],
+       inlined here to avoid a module dependency cycle. *)
+    let peer_of_connection conn =
+      let open Types.P2P.Metadata.Connection in
+      let {P2p_connection.Info.peer_id; id_point; remote_metadata; _} =
+        P2p.connection_info p2p_layer conn
+      in
+      let default_port =
+        Transport_layer_default_parameters.P2p_config.listening_port
+      in
+      let addr =
+        Option.value remote_metadata.advertised_net_addr ~default:(fst id_point)
+      in
+      let port =
+        Option.value remote_metadata.advertised_net_port ~default:default_port
+      in
+      Types.Peer.{peer_id; maybe_reachable_point = (addr, port)}
+    in
+    let sample () =
+      let seen = Stdlib.Hashtbl.create 100 in
+      P2p.iter_connections p2p_layer (fun peer_id conn ->
+          Stdlib.Hashtbl.replace seen peer_id () ;
+          (* [connection_queue_sizes] reports two signals:
+             - [write_peak]: highest writer-pipe length since the last
+               sample (read-and-reset). Captures bursts that drained
+               within the 1-second sampling window.
+             - [sched_write]: current depth of the underlying I/O
+               scheduler queue. This is the layer that accumulates on a
+               slow peer: the writer pipe drains into it promptly, but
+               the OS socket can't flush fast enough.
+             We take [max] of the two as the saturation signal. *)
+          let s = P2p.connection_queue_sizes p2p_layer conn in
+          let saturation_signal =
+            max s.P2p_socket.write_peak s.P2p_socket.sched_write
+          in
+          let saturated = saturation_signal >= saturation_threshold in
+          let state = get_or_create peer_id in
+          if saturated then state.near_cap_count <- state.near_cap_count + 1 ;
+          state.total_samples <- state.total_samples + 1 ;
+          state.last_write_peak <- max state.last_write_peak saturation_signal ;
+          if state.total_samples >= window_size then (
+            let fraction =
+              float_of_int state.near_cap_count
+              /. float_of_int state.total_samples
+            in
+            let score = -.score_weight *. fraction in
+            let gs_peer = peer_of_connection conn in
+            let max_write_peak = state.last_write_peak in
+            Worker.app_input
+              gs_worker
+              (Set_application_score {peer = gs_peer; score}) ;
+            Lwt.dont_wait
+              (fun () ->
+                Events.(
+                  emit peer_app_score (peer_id, score, fraction, max_write_peak)))
+              (fun _ -> ()) ;
+            state.near_cap_count <- 0 ;
+            state.total_samples <- 0 ;
+            state.last_write_peak <- 0)) ;
+      (* Drop entries for peers that are no longer connected, to bound
+         the hashtable. *)
+      Stdlib.Hashtbl.filter_map_inplace
+        (fun peer_id state ->
+          if Stdlib.Hashtbl.mem seen peer_id then Some state else None)
+        states
+    in
+    let rec loop () =
+      let open Lwt_syntax in
+      (* Each iteration is wrapped in its own Lwt.catch so that an
+         exception in any of [Lwt_unix.sleep], [sample], or even the
+         exception-emit path itself cannot kill the loop. Previously a
+         silent crash here disabled scoring while the rest of the node
+         carried on running, masking the failure. *)
+      let* () =
+        Lwt.catch
+          (fun () ->
+            let* () = Lwt_unix.sleep sample_interval_s in
+            sample () ;
+            Lwt.return_unit)
+          (fun exn ->
+            Lwt.catch
+              (fun () ->
+                Events.(emit peer_scorer_exception (Printexc.to_string exn)))
+              (fun _ ->
+                (* Even the emit failed; do nothing rather than die. *)
+                Lwt.return_unit))
+      in
+      loop ()
+    in
+    Lwt.async (fun () -> loop ())
+end
+
 type t = P2p_callback_worker.p2p_worker
 
 let create gs_worker p2p_layer =
@@ -211,10 +393,16 @@ let create gs_worker p2p_layer =
              (P2p_callback_worker.P2p_worker.Any_request
                 (Loop, {P2p_callback_worker.P2p_worker.scope = None}))))
   in
-  P2p_callback_worker.P2p_worker.launch
-    table
-    "P2P_gs_worker"
-    (P2p_callback_worker.P2P_types.P {gs_worker; p2p_layer})
-    (module P2p_callback_worker)
+  let worker =
+    P2p_callback_worker.P2p_worker.launch
+      table
+      "P2P_gs_worker"
+      (P2p_callback_worker.P2P_types.P {gs_worker; p2p_layer})
+      (module P2p_callback_worker)
+  in
+  (* Start the peer scorer alongside the worker. It feeds per-peer
+     application scores back to the gossipsub worker via app_input. *)
+  Peer_scorer.run ~gs_worker ~p2p_layer ;
+  worker
 
 let shutdown = P2p_callback_worker.P2p_worker.shutdown
