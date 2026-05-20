@@ -218,6 +218,13 @@ val connection_stat :
   ('msg, 'peer_meta, 'conn_meta) connection ->
   P2p_stat.t
 
+(** Returns the current reader and writer pipe lengths of a connection.
+    Useful for observability of per-peer P2P queue occupancy. *)
+val connection_queue_sizes :
+  ('msg, 'peer_meta, 'conn_meta) net ->
+  ('msg, 'peer_meta, 'conn_meta) connection ->
+  P2p_socket.queue_sizes
+
 (** Returns the network version that will be used for this connection.
    This network version is the best version compatible with the versions
    supported by ours and the remote peer. *)

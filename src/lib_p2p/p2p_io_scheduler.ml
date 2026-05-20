@@ -717,6 +717,9 @@ let stat {read_conn; write_conn; _} =
   and ws = Moving_average.stat write_conn.counter in
   convert ~rs ~ws
 
+let write_queue_length connection =
+  Lwt_pipe.Maybe_bounded.length connection.write_queue
+
 let add_closing_reason ~reason t = P2p_fd.add_closing_reason ~reason t.fd
 
 (* [close conn] prevents further data to be pushed to the remote peer
