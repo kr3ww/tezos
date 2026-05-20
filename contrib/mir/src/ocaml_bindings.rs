@@ -35,11 +35,11 @@ use typed_arena::Arena;
 
 use std::rc::Rc;
 
-use crate::ast::{Instruction, Micheline};
+use crate::ast::{Instruction, Micheline, TypedValue};
 use crate::context::Ctx;
 use crate::gas::Gas;
 use crate::parser::Parser;
-use crate::stack::{FailingTypeStack, IStack, Stack, TypeStack};
+use crate::stack::{FailingTypeStack, IStack, Stack, TopIsFirst, TypeStack};
 use crate::typechecker::{self, parse_ty, typecheck_value};
 
 // ---------------------------------------------------------------------------
@@ -137,6 +137,31 @@ pub fn mir_stack_clone(src: Pointer<StackHandle>) -> Pointer<StackHandle> {
     Pointer::alloc_custom(StackHandle {
         arena: Rc::clone(&src.arena),
         stack: src.stack.clone(),
+        types: src.types.clone(),
+    })
+}
+
+/// Like [`mir_stack_clone`], but each top-level `Rc<TypedValue>` in the
+/// returned stack has refcount = 1: the inner `TypedValue` is deep-cloned.
+/// Children that are themselves `Rc<Self>` (e.g. set/map keys, pair fields)
+/// stay shared via [`Rc::clone`] — only the wrapper that the interpreter
+/// `Rc::make_mut`s on is unshared.
+///
+/// Used by benchmarks to amortise stack setup across amplification
+/// iterations without triggering a copy-on-write deep-clone of containers
+/// (Set/Map/BigMap) inside the timed region: production code paths
+/// typically own their stack values, so the make_mut should be a no-op.
+#[ocaml::func]
+#[ocaml::sig("stack_handle -> stack_handle")]
+pub fn mir_stack_clone_unique(src: Pointer<StackHandle>) -> Pointer<StackHandle> {
+    let src = src.as_ref();
+    let new_stack: Stack<Rc<TypedValue<'static>>> = TopIsFirst::from_iter(
+        src.stack.iter().map(|v| Rc::new((**v).clone())),
+    )
+    .0;
+    Pointer::alloc_custom(StackHandle {
+        arena: Rc::clone(&src.arena),
+        stack: new_stack,
         types: src.types.clone(),
     })
 }

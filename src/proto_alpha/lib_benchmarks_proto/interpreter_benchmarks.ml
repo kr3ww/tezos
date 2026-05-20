@@ -473,6 +473,26 @@ let make_mir_benchmark :
     let models =
       Interpreter_model.make_mir_model ?amplification (Instr_name name)
 
+    (* The Michelson collection ops below call [Rc::make_mut] on the top of
+       the MIR stack inside the timed region. If the amplification stacks
+       share their top-level [Rc<TypedValue>] with the master (as cheap
+       [mir_stack_clone] arranges), every iteration deep-clones the
+       container — that artifact dominates timings and shows up as a
+       polynomial-in-[m] term the [n*log m] model can't fit.
+
+       For these benches we deep-clone once at setup with
+       [mir_stack_clone_unique] so [make_mut] sees refcount = 1 and the
+       interpret call only measures the actual [O(log m)] update. Other
+       instructions keep [mir_stack_clone] so master's containers stay
+       cache-hot across samples. *)
+    let mir_clone_stack =
+      let open Interpreter_workload in
+      match name with
+      | N_ISet_update | N_IMap_update | N_IBig_map_update
+      | N_IMap_get_and_update | N_IBig_map_get_and_update ->
+          Octez_mir.Mir_gen.mir_stack_clone_unique
+      | _ -> Octez_mir.Mir_gen.mir_stack_clone
+
     let info, name =
       info_and_name
         ~benchmark_type:Time
@@ -550,7 +570,7 @@ let make_mir_benchmark :
         | None ->
             fun () ->
               let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
-              let mir_stack = Octez_mir.Mir_gen.mir_stack_clone master_stack in
+              let mir_stack = mir_clone_stack master_stack in
               Tezos_benchmark.Measure.Time.measure (fun () ->
                   mir_interpret_one_or_fail mir_ctxt mir_instr mir_stack)
         | Some amplification_factor ->
@@ -559,7 +579,7 @@ let make_mir_benchmark :
               let mir_ctxt = Octez_mir.Mir_gen.mir_ctx_default () in
               let mir_stacks =
                 Array.init amplification_factor (fun _ ->
-                    Octez_mir.Mir_gen.mir_stack_clone master_stack)
+                    mir_clone_stack master_stack)
               in
               Tezos_benchmark.Measure.Time.measure (fun () ->
                   for i = 0 to amplification_factor - 1 do
