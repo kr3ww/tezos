@@ -44,8 +44,7 @@ module Normal = struct
   module Registry = struct
     type t = Api.registry
 
-    let hash registry =
-      Ok (Api.octez_riscv_durable_in_memory_registry_hash registry)
+    let hash registry = Api.octez_riscv_durable_in_memory_registry_hash registry
 
     let size registry =
       Ok (Api.octez_riscv_durable_in_memory_registry_size registry)
@@ -116,7 +115,7 @@ module Prove = struct
   module Registry = struct
     type t = Api.registry_prove
 
-    let hash t = Ok (Api.octez_riscv_durable_in_memory_prove_registry_hash t)
+    let hash t = Api.octez_riscv_durable_in_memory_prove_registry_hash t
 
     let size t = Ok (Api.octez_riscv_durable_in_memory_prove_registry_size t)
 
@@ -211,10 +210,13 @@ let raise_on_verification_argument r =
     a [verification_error], with no [invalid_argument] arm.  An
     [Error] on either of them is therefore unconditionally a proof
     mismatch — translate it directly into
-    {!Verification_failed}. *)
-let raise_on_verification r =
-  match r with
-  | Ok v -> Ok v
+    {!Verification_failed}, returning the Ok payload unwrapped so
+    callers see a plain [bytes] / [int64] matching the {!REGISTRY}
+    signature ([hash] is infallible; [size] keeps the [Result]
+    wrapping at the call site below for consistency with the
+    interface's other ops). *)
+let raise_and_extract_verification = function
+  | Ok v -> v
   | Error v -> raise (Verification_failed (convert_verification v))
 
 module Verify = struct
@@ -223,11 +225,12 @@ module Verify = struct
 
     let hash t =
       Api.octez_riscv_durable_in_memory_verify_registry_hash t
-      |> raise_on_verification
+      |> raise_and_extract_verification
 
     let size t =
-      Api.octez_riscv_durable_in_memory_verify_registry_size t
-      |> raise_on_verification
+      Ok
+        (Api.octez_riscv_durable_in_memory_verify_registry_size t
+        |> raise_and_extract_verification)
 
     let resize t n =
       Api.octez_riscv_durable_in_memory_verify_registry_resize t n
