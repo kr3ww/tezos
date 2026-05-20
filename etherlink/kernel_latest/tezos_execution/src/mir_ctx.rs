@@ -11,6 +11,10 @@ use crate::account_storage::{
 use crate::address::OriginationNonce;
 use crate::context::{big_maps::*, Context};
 use crate::get_contract_entrypoint;
+use crate::{
+    consume_storage_write_milligas, store_bin_metered, store_delete_metered,
+    store_write_all_metered, MeteredStorageError,
+};
 use mir::parser::Parser;
 use mir::typechecker::{MichelineContractScript, MichelineView};
 use mir::{
@@ -31,7 +35,7 @@ use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
-use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
+use tezos_storage::{read_nom_value, read_optional_nom_value};
 use tezos_tezlink::enc_wrappers::BlockNumber;
 use tezos_tezlink::lazy_storage_diff::{
     Alloc, BigMapDiff, Copy, LazyStorageDiff, LazyStorageDiffList, StorageDiff, Update,
@@ -703,8 +707,8 @@ impl<Host: StorageV1, C: Context> TcCtx<'_, Host, C> {
             let next_id_path = next_id_path(self.context)?;
             let id: BigMapId =
                 read_nom_value(self.host, &next_id_path).unwrap_or(0.into());
-            store_bin(&id.succ(), self.host, &next_id_path)
-                .map_err(storage_error_to_lazy)?;
+            store_bin_metered(self.operation_gas, &id.succ(), self.host, &next_id_path)
+                .map_err(metered_to_lazy)?;
             Ok(id)
         }
     }
@@ -725,6 +729,33 @@ fn remove_big_map<Host: StorageV1, C: Context>(
 
     // Removing the content of the big_map
     BigMapKeys::remove_keys_in_storage(host, context, id)?;
+
+    Ok(())
+}
+
+/// Metered counterpart of [`remove_big_map`].
+///
+/// Charges gas for every durable-store write/delete performed during
+/// big_map removal. Used by `<TcCtx as LazyStorage>::big_map_remove`,
+/// where operation gas is available. The unmetered [`remove_big_map`]
+/// is kept for the batch-end cleanup of temporary big_maps in
+/// [`clear_temporary_big_maps`], which runs outside any operation
+/// gas context — metering that path is tracked separately under
+/// L2-435.
+fn remove_big_map_metered<Host: StorageV1, C: Context>(
+    operation_gas: &mut crate::gas::TezlinkOperationGas,
+    host: &mut Host,
+    context: &C,
+    id: &BigMapId,
+) -> Result<(), LazyStorageError> {
+    let key_type_path = key_type_path(context, id)?;
+    store_delete_metered(operation_gas, host, &key_type_path).map_err(metered_to_lazy)?;
+
+    let value_type_path = value_type_path(context, id)?;
+    store_delete_metered(operation_gas, host, &value_type_path)
+        .map_err(metered_to_lazy)?;
+
+    BigMapKeys::remove_keys_in_storage_metered(operation_gas, host, context, id)?;
 
     Ok(())
 }
@@ -762,6 +793,17 @@ fn storage_error_to_lazy(e: tezos_storage::error::Error) -> LazyStorageError {
     LazyStorageError::BinWriteError(std::rc::Rc::new(
         tezos_data_encoding::enc::BinError::custom(e.to_string()),
     ))
+}
+
+/// Map a [`MeteredStorageError`] from a metered durable-store helper
+/// to the [`LazyStorageError`] expected by the `LazyStorage` trait.
+fn metered_to_lazy(e: MeteredStorageError) -> LazyStorageError {
+    match e {
+        MeteredStorageError::OutOfGas => {
+            LazyStorageError::OutOfGasError(mir::gas::OutOfGas)
+        }
+        MeteredStorageError::Storage(s) => storage_error_to_lazy(s),
+    }
 }
 
 /// Computes the hash of a big_map key (TypedValue), used for storage path
@@ -807,32 +849,6 @@ impl BigMapKeys {
         read_nom_value(host, &path).unwrap_or(BigMapKeys { keys: vec![] })
     }
 
-    fn add_key<C: Context>(
-        host: &mut impl StorageV1,
-        context: &C,
-        id: &BigMapId,
-        key: &ScriptExprHash,
-    ) -> Result<(), LazyStorageError> {
-        let path = keys_of_big_map(context, id)?;
-        let size = host.store_value_size(&path).unwrap_or(0usize);
-        host.store_write(&path, key.as_ref(), size)?;
-        Ok(())
-    }
-
-    fn remove_key<C: Context>(
-        host: &mut impl StorageV1,
-        context: &C,
-        id: &BigMapId,
-        key: &ScriptExprHash,
-    ) -> Result<(), LazyStorageError> {
-        let path = keys_of_big_map(context, id)?;
-        let mut big_map_keys: Self = read_nom_value(host, &path)
-            .map_err(|e| LazyStorageError::NomReadError(e.to_string()))?;
-        big_map_keys.keys.retain(|elt| elt != key);
-        store_bin(&big_map_keys, host, &path).map_err(storage_error_to_lazy)?;
-        Ok(())
-    }
-
     fn remove_keys_in_storage<C: Context>(
         host: &mut impl StorageV1,
         context: &C,
@@ -860,7 +876,82 @@ impl BigMapKeys {
         Ok(())
     }
 
-    fn copy_keys_in_storage<C: Context>(
+    /// Metered counterpart of `BigMapKeys::add_key`.
+    ///
+    /// Appends `key` to the big_map's keys-list blob via a partial
+    /// `store_write` at the current end offset. Charges gas for one
+    /// durable-store write of `key.len()` payload bytes.
+    fn add_key_metered<C: Context>(
+        operation_gas: &mut crate::gas::TezlinkOperationGas,
+        host: &mut impl StorageV1,
+        context: &C,
+        id: &BigMapId,
+        key: &ScriptExprHash,
+    ) -> Result<(), LazyStorageError> {
+        let path = keys_of_big_map(context, id)?;
+        let size = host.store_value_size(&path).unwrap_or(0usize);
+        let key_bytes = key.as_ref();
+        consume_storage_write_milligas(operation_gas, 1, key_bytes.len() as u64)?;
+        host.store_write(&path, key_bytes, size)?;
+        Ok(())
+    }
+
+    /// Metered counterpart of `BigMapKeys::remove_key`.
+    ///
+    /// Rewrites the keys-list blob with `key` filtered out. Charges
+    /// gas for the resulting `store_write_all` of the serialized
+    /// keys list.
+    fn remove_key_metered<C: Context>(
+        operation_gas: &mut crate::gas::TezlinkOperationGas,
+        host: &mut impl StorageV1,
+        context: &C,
+        id: &BigMapId,
+        key: &ScriptExprHash,
+    ) -> Result<(), LazyStorageError> {
+        let path = keys_of_big_map(context, id)?;
+        let mut big_map_keys: Self = read_nom_value(host, &path)
+            .map_err(|e| LazyStorageError::NomReadError(e.to_string()))?;
+        big_map_keys.keys.retain(|elt| elt != key);
+        store_bin_metered(operation_gas, &big_map_keys, host, &path)
+            .map_err(metered_to_lazy)?;
+        Ok(())
+    }
+
+    /// Metered counterpart of [`BigMapKeys::remove_keys_in_storage`].
+    ///
+    /// Deletes every value entry of the big_map and finally the
+    /// keys-list blob itself. Charges gas for each individual
+    /// `store_delete`.
+    fn remove_keys_in_storage_metered<C: Context>(
+        operation_gas: &mut crate::gas::TezlinkOperationGas,
+        host: &mut impl StorageV1,
+        context: &C,
+        id: &BigMapId,
+    ) -> Result<(), LazyStorageError> {
+        let path = keys_of_big_map(context, id)?;
+        let big_map_keys_opt: Option<Self> = read_optional_nom_value(host, &path)
+            .map_err(|e| LazyStorageError::NomReadError(e.to_string()))?;
+        let big_map_keys = match big_map_keys_opt {
+            Some(big_map_keys) => big_map_keys,
+            None => return Ok(()),
+        };
+        for key in big_map_keys.keys {
+            let value_path = value_path(context, id, &key)?;
+            store_delete_metered(operation_gas, host, &value_path)
+                .map_err(metered_to_lazy)?;
+        }
+        store_delete_metered(operation_gas, host, &path).map_err(metered_to_lazy)?;
+        Ok(())
+    }
+
+    /// Metered counterpart of `BigMapKeys::copy_keys_in_storage`.
+    ///
+    /// For each key in the source big_map, copies its value to the
+    /// destination via `store_read_all` + `store_write_all`, then
+    /// writes the keys-list blob at the destination. Charges gas for
+    /// each per-key write and for the final keys-list write.
+    fn copy_keys_in_storage_metered<C: Context>(
+        operation_gas: &mut crate::gas::TezlinkOperationGas,
         host: &mut impl StorageV1,
         context: &C,
         source: &BigMapId,
@@ -871,24 +962,20 @@ impl BigMapKeys {
             .map_err(|e| LazyStorageError::NomReadError(e.to_string()))?;
         let big_map_keys = match big_map_keys_opt {
             Some(big_map_keys) => big_map_keys,
-            None => {
-                // If the big_map keys doesn't exist, no need to try
-                // the copy we can just return instantly
-                return Ok(());
-            }
+            None => return Ok(()),
         };
 
         for key in &big_map_keys.keys {
             let source_value_path = value_path(context, source, key)?;
             let dest_value_path = value_path(context, dest, key)?;
-
-            // Copy the value at from source path to dest path
             let value = host.store_read_all(&source_value_path)?;
-            host.store_write_all(&dest_value_path, &value)?;
+            store_write_all_metered(operation_gas, host, &dest_value_path, &value)
+                .map_err(metered_to_lazy)?;
         }
 
         let dest_path = keys_of_big_map(context, dest)?;
-        store_bin(&big_map_keys, host, &dest_path).map_err(storage_error_to_lazy)?;
+        store_bin_metered(operation_gas, &big_map_keys, host, &dest_path)
+            .map_err(metered_to_lazy)?;
 
         Ok(())
     }
@@ -943,8 +1030,15 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         match value {
             None => {
                 if self.host.store_has(&value_path)?.is_some() {
-                    self.host.store_delete(&value_path)?;
-                    BigMapKeys::remove_key(self.host, self.context, id, &key_hashed)?;
+                    store_delete_metered(self.operation_gas, self.host, &value_path)
+                        .map_err(metered_to_lazy)?;
+                    BigMapKeys::remove_key_metered(
+                        self.operation_gas,
+                        self.host,
+                        self.context,
+                        id,
+                        &key_hashed,
+                    )?;
                 }
 
                 // Write the update in the big_map_diff
@@ -958,10 +1052,22 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
                     .encode()?;
                 if self.host.store_has(&value_path)?.is_none() {
                     // We should write the key in the list only if it's an add in the big_map not an update
-                    BigMapKeys::add_key(self.host, self.context, id, &key_hashed)?;
+                    BigMapKeys::add_key_metered(
+                        self.operation_gas,
+                        self.host,
+                        self.context,
+                        id,
+                        &key_hashed,
+                    )?;
                 }
 
-                self.host.store_write_all(&value_path, &encoded)?;
+                store_write_all_metered(
+                    self.operation_gas,
+                    self.host,
+                    &value_path,
+                    &encoded,
+                )
+                .map_err(metered_to_lazy)?;
 
                 // Write the update in the big_map_diff
                 self.big_map_diff_update(
@@ -991,10 +1097,20 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         let value_type_encoded = value_type
             .into_micheline_optimized_legacy(&arena, self.gas())?
             .encode()?;
-        self.host
-            .store_write_all(&value_type_path, &value_type_encoded)?;
-        self.host
-            .store_write_all(&key_type_path, &key_type_encoded)?;
+        store_write_all_metered(
+            self.operation_gas,
+            self.host,
+            &value_type_path,
+            &value_type_encoded,
+        )
+        .map_err(metered_to_lazy)?;
+        store_write_all_metered(
+            self.operation_gas,
+            self.host,
+            &key_type_path,
+            &key_type_encoded,
+        )
+        .map_err(metered_to_lazy)?;
 
         // Write in the diff that there was an allocation
         self.big_map_diff_alloc(id.value.clone(), key_type_encoded, value_type_encoded);
@@ -1014,7 +1130,13 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
 
         // Copy the key type to the destination
         let key_type = self.host.store_read_all(&src_key_type_path)?;
-        self.host.store_write_all(&dest_key_type_path, &key_type)?;
+        store_write_all_metered(
+            self.operation_gas,
+            self.host,
+            &dest_key_type_path,
+            &key_type,
+        )
+        .map_err(metered_to_lazy)?;
 
         // Retrieve the path of the value_type
         let src_value_type_path = value_type_path(self.context, id)?;
@@ -1022,11 +1144,22 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
 
         // Copy the value type to the destination
         let value_type = self.host.store_read_all(&src_value_type_path)?;
-        self.host
-            .store_write_all(&dest_value_type_path, &value_type)?;
+        store_write_all_metered(
+            self.operation_gas,
+            self.host,
+            &dest_value_type_path,
+            &value_type,
+        )
+        .map_err(metered_to_lazy)?;
 
         // Copy the content of the big_map
-        BigMapKeys::copy_keys_in_storage(self.host, self.context, id, &dest_id)?;
+        BigMapKeys::copy_keys_in_storage_metered(
+            self.operation_gas,
+            self.host,
+            self.context,
+            id,
+            &dest_id,
+        )?;
 
         // Write in the diff that there was a copy
         self.big_map_diff_copy(dest_id.value.clone(), id.value.clone());
@@ -1034,7 +1167,7 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
     }
 
     fn big_map_remove(&mut self, id: &BigMapId) -> Result<(), LazyStorageError> {
-        remove_big_map(self.host, self.context, id)?;
+        remove_big_map_metered(self.operation_gas, self.host, self.context, id)?;
 
         // Write in the diff that there was a remove
         self.big_map_diff_remove(id.value.clone());
