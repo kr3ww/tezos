@@ -786,6 +786,7 @@ opam:all_7:
     - package:
       - octez-rustzcash-deps
       - octez-rust-tezos-context
+      - octez-rust-lean-multisig
       - octez-rust-deps
       - octez-rollup-node-rust-deps
       - octez-riscv-nds-memory-api
@@ -796,6 +797,7 @@ opam:all_7:
       - octez-lwt-domain
       - octez-libcrux-ml-dsa
       - octez-lib-upnp-args
+      - octez-lean-multisig
       - octez-internal-libs
       - octez-igd-next
       - octez-distributed-internal

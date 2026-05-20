@@ -1,0 +1,51 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: 2026 Nomadic Labs <contact@nomadic-labs.com>      *)
+(*                                                                           *)
+(*****************************************************************************)
+
+let tests =
+  [
+    ( "Bindings",
+      [
+        ("Generate key pair", `Quick, Test_bindings.test_key_gen);
+        ("Sign message", `Quick, Test_bindings.test_sign);
+        ("Verify signature", `Quick, Test_bindings.test_verify);
+        ( "Verify invalid signature",
+          `Quick,
+          Test_bindings.test_verify_invalid_signature );
+        ("Verify invalid slot", `Quick, Test_bindings.test_verify_invalid_slot);
+        ("Negative slot", `Quick, Test_bindings.test_negative_slot);
+        ( "Validate buffer lengths",
+          `Quick,
+          Test_bindings.test_invalid_buffer_lengths );
+        ( "Reject non-canonical encoding",
+          `Quick,
+          Test_bindings.test_non_canonical_encoding );
+        ("Aggregate round-trip", `Slow, Test_bindings.test_aggregate_round_trip);
+        ( "Aggregate recursive disjoint",
+          `Slow,
+          Test_bindings.test_aggregate_recursive_disjoint );
+        ( "Aggregate recursive mixed",
+          `Slow,
+          Test_bindings.test_aggregate_recursive_mixed );
+        ( "Aggregate recursive overlapping",
+          `Slow,
+          Test_bindings.test_aggregate_recursive_overlapping );
+        ( "Verify aggregate wrong message",
+          `Slow,
+          Test_bindings.test_verify_aggregate_wrong_message );
+        ( "Verify aggregate wrong slot",
+          `Slow,
+          Test_bindings.test_verify_aggregate_wrong_slot );
+        ( "Verify aggregate wrong pubkeys",
+          `Slow,
+          Test_bindings.test_verify_aggregate_wrong_pubkeys );
+        ( "Aggregated proof tampered bytes",
+          `Slow,
+          Test_bindings.test_aggregated_proof_tampered_bytes );
+      ] );
+  ]
+
+let () = Alcotest_lwt.run ~__FILE__ "leanMultisig FFI" tests |> Lwt_main.run
