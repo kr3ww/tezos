@@ -28,6 +28,8 @@ use tezos_evm_logging::{log, Level::*};
 use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
+use tezos_smart_rollup_host::path::Path;
+use tezos_smart_rollup_host::runtime::RuntimeError;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -1043,6 +1045,154 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
         .encode()
         .map_err(|e| OriginationError::MichelineSerializationError(e.to_string()))?;
     Ok((storage, lazy_storage_diff))
+}
+
+/// Per-write fixed overhead for a single durable-store write
+/// (independent of payload size): path resolution, PVM host call
+/// boundary, journal bookkeeping.
+///
+/// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
+pub(crate) const STORAGE_WRITE_BASE_MILLIGAS: u64 = 2_000;
+
+/// Per-byte cost for a durable-store write, applied to the payload
+/// size of each write.
+///
+/// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
+pub(crate) const STORAGE_WRITE_PER_BYTE_MILLIGAS: u64 = 400;
+
+/// Charge gas for a sequence of `count` durable-store writes whose
+/// combined payload is `payload_bytes`.
+///
+/// Mirrors L1's `Storage_costs.write_access`. Callers that perform
+/// durable writes outside MIR's instrumented code paths must route
+/// them through this helper (directly or via one of the
+/// `store_*_metered` wrappers below) so the operation gas counter
+/// — and therefore `consumed_milligas` in the receipt — reflects
+/// the actual cost of the writes.
+pub(crate) fn consume_storage_write_milligas(
+    operation_gas: &mut TezlinkOperationGas,
+    count: u64,
+    payload_bytes: u64,
+) -> Result<(), mir::gas::OutOfGas> {
+    let cost = STORAGE_WRITE_BASE_MILLIGAS
+        .saturating_mul(count)
+        .saturating_add(STORAGE_WRITE_PER_BYTE_MILLIGAS.saturating_mul(payload_bytes));
+    operation_gas.cast_and_consume_milligas(cost)
+}
+
+/// Error returned by metered durable-store write wrappers.
+///
+/// Two failure modes are kept distinct so callers can map gas
+/// exhaustion to their operation-specific `OutOfGas` variant and
+/// propagate the underlying storage error otherwise.
+#[derive(Debug, thiserror::Error)]
+pub enum MeteredStorageError {
+    #[error("Out of gas while charging durable-store write")]
+    OutOfGas,
+    #[error(transparent)]
+    Storage(#[from] tezos_storage::error::Error),
+}
+
+impl From<mir::gas::OutOfGas> for MeteredStorageError {
+    fn from(_: mir::gas::OutOfGas) -> Self {
+        Self::OutOfGas
+    }
+}
+
+impl From<RuntimeError> for MeteredStorageError {
+    fn from(e: RuntimeError) -> Self {
+        Self::Storage(tezos_storage::error::Error::Runtime(e))
+    }
+}
+
+/// Metered wrapper around [`tezos_storage::store_bin`]: serializes
+/// `value`, charges gas for a single write of the serialized payload,
+/// then performs the write.
+#[allow(dead_code)]
+pub(crate) fn store_bin_metered<V: BinWriter>(
+    operation_gas: &mut TezlinkOperationGas,
+    value: &V,
+    host: &mut impl StorageV1,
+    path: &impl Path,
+) -> Result<(), MeteredStorageError> {
+    let mut buffer = vec![];
+    value.bin_write(&mut buffer).map_err(|e| {
+        MeteredStorageError::Storage(tezos_storage::error::Error::BinWriteError(format!(
+            "{e}"
+        )))
+    })?;
+    store_write_all_metered(operation_gas, host, path, &buffer)
+}
+
+/// Metered wrapper around [`StorageV1::store_write_all`]: charges gas
+/// for a single write of `bytes.len()` payload, then performs the
+/// write.
+#[allow(dead_code)]
+pub(crate) fn store_write_all_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    path: &impl Path,
+    bytes: &[u8],
+) -> Result<(), MeteredStorageError> {
+    consume_storage_write_milligas(operation_gas, 1, bytes.len() as u64)?;
+    host.store_write_all(path, bytes)?;
+    Ok(())
+}
+
+/// Metered wrapper around [`StorageV1::store_delete`]: charges the
+/// per-write fixed overhead (no payload bytes), then performs the
+/// delete.
+#[allow(dead_code)]
+pub(crate) fn store_delete_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    path: &impl Path,
+) -> Result<(), MeteredStorageError> {
+    consume_storage_write_milligas(operation_gas, 1, 0)?;
+    host.store_delete(path)?;
+    Ok(())
+}
+
+/// Metered wrapper around [`StorageV1::store_move`].
+///
+/// **Currently unused.** Journal callers
+/// (`tezosx-journal/src/michelson_journal.rs`) use `store_move` on
+/// *subtrees*, not on single values. `store_value_size` only works
+/// on values, so reading the payload size of a subtree before the
+/// move is not possible with the SDK as it stands. A billing
+/// strategy for subtree moves (recursive enumeration,
+/// caller-provided size, or a flat base charge accepting the
+/// underbill) is pending — see L2-435. Once settled, this wrapper
+/// will be wired in. The current body covers only the single-value
+/// case.
+#[allow(dead_code)]
+pub(crate) fn store_move_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    from_path: &impl Path,
+    to_path: &impl Path,
+) -> Result<(), MeteredStorageError> {
+    let size = host.store_value_size(from_path)? as u64;
+    consume_storage_write_milligas(operation_gas, 1, size)?;
+    host.store_move(from_path, to_path)?;
+    Ok(())
+}
+
+/// Metered wrapper around [`StorageV1::store_copy`].
+///
+/// **Currently unused** — same subtree-vs-value caveat as
+/// [`store_move_metered`]. See L2-435.
+#[allow(dead_code)]
+pub(crate) fn store_copy_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    from_path: &impl Path,
+    to_path: &impl Path,
+) -> Result<(), MeteredStorageError> {
+    let size = host.store_value_size(from_path)? as u64;
+    consume_storage_write_milligas(operation_gas, 1, size)?;
+    host.store_copy(from_path, to_path)?;
+    Ok(())
 }
 
 /// Originate a contract: install its code and initial storage, run
