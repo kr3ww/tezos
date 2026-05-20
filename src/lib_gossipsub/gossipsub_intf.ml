@@ -1200,6 +1200,10 @@ module type WORKER = sig
     | Publish_message of message_with_header
     | Join of GS.Topic.t
     | Leave of GS.Topic.t
+    | Set_application_score of {peer : GS.Peer.t; score : float}
+        (** Update the application-specific score (P5) of [peer]. This score
+            is added to the other peer-score components and influences which
+            peers we publish to, gossip with, and keep in mesh. *)
 
   (** A peer's origin is either another peer (i.e. advertised via PX), or none
       if it is trusted. *)
