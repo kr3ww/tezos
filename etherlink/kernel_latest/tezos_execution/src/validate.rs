@@ -340,13 +340,34 @@ where
         }
     }
 
-    source_account
-        .set_balance(host, &source_balance)
-        .map_err(|_| ValidityError::FailedToUpdateBalance)?;
+    // Charge the fee debit + counter increment to the first
+    // operation's gas counter, matching L1's `take_fees`
+    // (`apply.ml:2108-2127`) which carries the carbonated writes
+    // inside the per-operation `consumed_gas` (measured
+    // `since:ctxt_before_op`).
+    let validated_count = validated_operations.len();
+    let take_fees_gas = &mut validated_operations
+        .first_mut()
+        .ok_or(ValidityError::EmptyBatch)?
+        .gas;
 
     source_account
-        .increment_counter(host, validated_operations.len())
-        .map_err(|_| ValidityError::FailedToIncrementCounter)?;
+        .set_balance_metered(take_fees_gas, host, &source_balance)
+        .map_err(|e| match e {
+            crate::MeteredStorageError::OutOfGas => ValidityError::OutOfGas,
+            crate::MeteredStorageError::Storage(_) => {
+                ValidityError::FailedToUpdateBalance
+            }
+        })?;
+
+    source_account
+        .increment_counter_metered(take_fees_gas, host, validated_count)
+        .map_err(|e| match e {
+            crate::MeteredStorageError::OutOfGas => ValidityError::OutOfGas,
+            crate::MeteredStorageError::Storage(_) => {
+                ValidityError::FailedToIncrementCounter
+            }
+        })?;
 
     let mut source_public_key = Vec::new();
     pk.bin_write(&mut source_public_key)

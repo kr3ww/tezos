@@ -18,7 +18,7 @@ use tezos_tezlink::operation_result::{
 };
 
 use crate::account_storage::TezlinkAccount;
-use crate::burn_tez;
+use crate::{burn_tez, TezlinkOperationGas};
 
 // Values from src/proto_023_PtSeouLo/lib_parameters/default_parameters.ml.
 pub const COST_PER_BYTES: u64 = 250;
@@ -28,6 +28,7 @@ pub const ORIGINATION_SIZE: u64 = 257;
 /// returns the associated balance updates.
 fn burn_storage_fee<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     nb_consumed_bytes: &Zarith,
 ) -> Result<Vec<BalanceUpdate>, ApplyOperationError> {
@@ -42,7 +43,7 @@ fn burn_storage_fee<Host: StorageV1>(
     if to_burn.is_zero() {
         return Ok(vec![]);
     }
-    burn_tez(host, payer, &to_burn).map_err(|err| match err {
+    burn_tez(host, operation_gas, payer, &to_burn).map_err(|err| match err {
         TransferError::BalanceTooLow(btl) => {
             ApplyOperationError::CannotPayStorageFee(btl)
         }
@@ -86,13 +87,19 @@ fn compute_storage_balance_updates(
 /// operations.
 pub fn burn_manager_storage_fees<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     receipt: &mut OperationResultSum,
 ) -> Result<(), ApplyOperationError> {
     match receipt {
         OperationResultSum::Reveal(op) => {
             if matches!(op.result, ContentResult::Applied(_)) {
-                burn_internals(host, payer, &mut op.internal_operation_results)?;
+                burn_internals(
+                    host,
+                    operation_gas,
+                    payer,
+                    &mut op.internal_operation_results,
+                )?;
             }
             Ok(())
         }
@@ -100,17 +107,27 @@ pub fn burn_manager_storage_fees<Host: StorageV1>(
             if let ContentResult::Applied(TransferTarget::ToContrat(success)) =
                 &mut op.result
             {
-                let updates = burn_for_transfer(host, payer, success)?;
+                let updates = burn_for_transfer(host, operation_gas, payer, success)?;
                 success.balance_updates = updates;
-                burn_internals(host, payer, &mut op.internal_operation_results)?;
+                burn_internals(
+                    host,
+                    operation_gas,
+                    payer,
+                    &mut op.internal_operation_results,
+                )?;
             }
             Ok(())
         }
         OperationResultSum::Origination(op) => {
             if let ContentResult::Applied(success) = &mut op.result {
-                let updates = burn_for_origination(host, payer, success)?;
+                let updates = burn_for_origination(host, operation_gas, payer, success)?;
                 success.balance_updates = updates;
-                burn_internals(host, payer, &mut op.internal_operation_results)?;
+                burn_internals(
+                    host,
+                    operation_gas,
+                    payer,
+                    &mut op.internal_operation_results,
+                )?;
             }
             Ok(())
         }
@@ -121,6 +138,7 @@ pub fn burn_manager_storage_fees<Host: StorageV1>(
 /// each of its successful internal operations allocated.
 fn burn_internals<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     internals: &mut Vec<InternalOperationSum>,
 ) -> Result<(), ApplyOperationError> {
@@ -133,13 +151,15 @@ fn burn_internals<Host: StorageV1>(
                     if let ContentResult::Applied(TransferTarget::ToContrat(success)) =
                         &mut inner.result
                     {
-                        let updates = burn_for_transfer(host, payer, success)?;
+                        let updates =
+                            burn_for_transfer(host, operation_gas, payer, success)?;
                         success.balance_updates = updates;
                     }
                 }
                 InternalOperationSum::Origination(inner) => {
                     if let ContentResult::Applied(success) = &mut inner.result {
-                        let updates = burn_for_origination(host, payer, success)?;
+                        let updates =
+                            burn_for_origination(host, operation_gas, payer, success)?;
                         success.balance_updates = updates;
                     }
                 }
@@ -157,13 +177,20 @@ fn burn_internals<Host: StorageV1>(
 /// transfer freshly allocates the destination.
 fn burn_for_transfer<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     success: &TransferSuccess,
 ) -> Result<Vec<BalanceUpdate>, ApplyOperationError> {
-    let mut updates = burn_storage_fee(host, payer, &success.paid_storage_size_diff)?;
+    let mut updates =
+        burn_storage_fee(host, operation_gas, payer, &success.paid_storage_size_diff)?;
     updates.extend(success.balance_updates.iter().cloned());
     if success.allocated_destination_contract {
-        updates.extend(burn_storage_fee(host, payer, &ORIGINATION_SIZE.into())?);
+        updates.extend(burn_storage_fee(
+            host,
+            operation_gas,
+            payer,
+            &ORIGINATION_SIZE.into(),
+        )?);
     }
     Ok(updates)
 }
@@ -173,11 +200,18 @@ fn burn_for_transfer<Host: StorageV1>(
 /// contract slot itself.
 fn burn_for_origination<Host: StorageV1>(
     host: &mut Host,
+    operation_gas: &mut TezlinkOperationGas,
     payer: &impl TezlinkAccount,
     success: &OriginationSuccess,
 ) -> Result<Vec<BalanceUpdate>, ApplyOperationError> {
-    let mut updates = burn_storage_fee(host, payer, &success.paid_storage_size_diff)?;
-    updates.extend(burn_storage_fee(host, payer, &ORIGINATION_SIZE.into())?);
+    let mut updates =
+        burn_storage_fee(host, operation_gas, payer, &success.paid_storage_size_diff)?;
+    updates.extend(burn_storage_fee(
+        host,
+        operation_gas,
+        payer,
+        &ORIGINATION_SIZE.into(),
+    )?);
     updates.extend(success.balance_updates.iter().cloned());
     Ok(updates)
 }
@@ -242,7 +276,8 @@ mod tests {
         let initial_balance = 50_u64;
         let payer = init_payer(&mut host, initial_balance);
 
-        let updates = burn_storage_fee(&mut host, &payer, &0.into())
+        let mut gas = TezlinkOperationGas::default();
+        let updates = burn_storage_fee(&mut host, &mut gas, &payer, &0.into())
             .expect("zero-byte burn cannot fail");
 
         assert!(updates.is_empty(), "zero-byte burn must emit no updates");
@@ -263,8 +298,10 @@ mod tests {
         let nb_consumed_bytes = 10_u64;
         let payer = init_payer(&mut host, initial_balance);
 
-        let updates = burn_storage_fee(&mut host, &payer, &nb_consumed_bytes.into())
-            .expect("non-zero burn against funded payer must succeed");
+        let mut gas = TezlinkOperationGas::default();
+        let updates =
+            burn_storage_fee(&mut host, &mut gas, &payer, &nb_consumed_bytes.into())
+                .expect("non-zero burn against funded payer must succeed");
 
         let expected_to_burn = nb_consumed_bytes * COST_PER_BYTES;
         assert_eq!(updates.len(), 2, "expected exactly two balance updates");
@@ -290,8 +327,10 @@ mod tests {
         let nb_consumed_bytes = 10_u64;
         let payer = init_payer(&mut host, initial_balance);
 
-        let err = burn_storage_fee(&mut host, &payer, &nb_consumed_bytes.into())
-            .expect_err("burn must fail when payer is insolvent");
+        let mut gas = TezlinkOperationGas::default();
+        let err =
+            burn_storage_fee(&mut host, &mut gas, &payer, &nb_consumed_bytes.into())
+                .expect_err("burn must fail when payer is insolvent");
 
         match err {
             ApplyOperationError::CannotPayStorageFee(b) => {
@@ -324,7 +363,8 @@ mod tests {
             }),
             internal_operation_results: vec![],
         });
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
         assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
     }
 
@@ -341,7 +381,8 @@ mod tests {
             ..Default::default()
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
 
         let burn = 10 * COST_PER_BYTES;
         assert_eq!(
@@ -381,7 +422,8 @@ mod tests {
         let mut host = MockKernelHost::default();
         let payer = init_payer(&mut host, 1_000);
         let mut receipt = applied_transfer(TransferSuccess::default());
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
         assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
         let OperationResultSum::Transfer(op) = &receipt else {
             panic!("expected Transfer receipt");
@@ -404,7 +446,8 @@ mod tests {
             result: ContentResult::Failed(ApplyOperationErrors { errors: vec![] }),
             internal_operation_results: vec![],
         });
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
         assert_eq!(payer.balance(&host).unwrap(), 1_000_u64.into());
     }
 
@@ -419,7 +462,8 @@ mod tests {
             paid_storage_size_diff: 10_u64.into(),
             ..Default::default()
         });
-        let err = burn_manager_storage_fees(&mut host, &payer, &mut receipt)
+        let mut gas = TezlinkOperationGas::default();
+        let err = burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt)
             .expect_err("burn must fail when payer is insolvent");
 
         assert_eq!(
@@ -460,7 +504,8 @@ mod tests {
             internal_operation_results: vec![internal],
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
 
         let burn = 4 * COST_PER_BYTES;
         assert_eq!(payer.balance(&host).unwrap(), (100_000 - burn).into());
@@ -508,7 +553,8 @@ mod tests {
         let payer = init_payer(&mut host, 1_000_000);
         let mut receipt = applied_origination(origination_success(38));
 
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
 
         let variable = 38 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
@@ -556,7 +602,8 @@ mod tests {
         let payer = init_payer(&mut host, 1_000_000);
         let mut receipt = applied_origination(origination_success(0));
 
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
 
         assert_eq!(
             payer.balance(&host).unwrap(),
@@ -600,7 +647,8 @@ mod tests {
         let payer = init_payer(&mut host, 10_000);
         let mut receipt = applied_origination(origination_success(38));
 
-        let err = burn_manager_storage_fees(&mut host, &payer, &mut receipt)
+        let mut gas = TezlinkOperationGas::default();
+        let err = burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt)
             .expect_err("slot burn must fail when payer is insolvent");
 
         assert_eq!(
@@ -655,7 +703,8 @@ mod tests {
             internal_operation_results: vec![internal],
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
 
         let variable = 10 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
@@ -722,7 +771,8 @@ mod tests {
             ..Default::default()
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
 
         assert_eq!(
             payer.balance(&host).unwrap(),
@@ -766,7 +816,8 @@ mod tests {
             ..Default::default()
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
 
         let variable = 10 * COST_PER_BYTES;
         let total = variable + SLOT_BURN;
@@ -824,7 +875,8 @@ mod tests {
             ..Default::default()
         });
 
-        let err = burn_manager_storage_fees(&mut host, &payer, &mut receipt)
+        let mut gas = TezlinkOperationGas::default();
+        let err = burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt)
             .expect_err("slot burn must fail when payer is insolvent");
 
         assert_eq!(
@@ -881,7 +933,8 @@ mod tests {
             internal_operation_results: vec![internal],
         });
 
-        burn_manager_storage_fees(&mut host, &payer, &mut receipt).unwrap();
+        let mut gas = TezlinkOperationGas::default();
+        burn_manager_storage_fees(&mut host, &mut gas, &payer, &mut receipt).unwrap();
 
         assert_eq!(
             payer.balance(&host).unwrap(),

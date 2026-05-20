@@ -34,8 +34,8 @@ use tezosx_journal::TezosXJournal;
 
 use crate::account_storage::TezlinkAccount;
 use crate::mir_ctx::{
-    HasContractAccount, HasCrossRuntime, HasHost, HasOperationGas, HasOriginLookup,
-    HasSourcePublicKey,
+    HasContractAccount, HasCrossRuntime, HasHost, HasHostAndOperationGas,
+    HasOperationGas, HasOriginLookup, HasSourcePublicKey,
 };
 
 /// Errors from CRAC-capable operations. The two variants have fundamentally
@@ -201,6 +201,7 @@ pub(crate) fn execute_enshrined_contract<'a, Host>(
               + HasHost<Host>
               + HasContractAccount
               + HasOperationGas
+              + HasHostAndOperationGas<Host>
               + HasSourcePublicKey
               + HasOriginLookup
               + HasCrossRuntime<Host>),
@@ -344,6 +345,13 @@ const TEZOSX_GATEWAY_PER_BYTE_MILLIGAS: u64 = 300;
 
 /// Surcharge when amount > 0 (balance reset after value transfer).
 /// Equivalent to SSTORE non-zero→zero (5,000 EVM gas × 100).
+///
+/// Retained for test bounds only: the production path now routes
+/// the balance reset through `set_balance_metered`, which charges
+/// the unified storage-write envelope. The test using this constant
+/// (`gateway_value_transfer_charges_surcharge_for_nonzero_balance`)
+/// is pending a re-baseline against the new charge — see L2-435.
+#[cfg(test)]
 const VALUE_TRANSFER_SURCHARGE_MILLIGAS: u64 = 500_000;
 
 /// Per user-supplied header validation in %call: byte-level prefix
@@ -1105,6 +1113,7 @@ fn dispatch_crac_call<'a, Host>(
               + HasHost<Host>
               + HasContractAccount
               + HasOperationGas
+              + HasHostAndOperationGas<Host>
               + HasSourcePublicKey
               + HasOriginLookup
               + HasCrossRuntime<Host>),
@@ -1142,13 +1151,21 @@ where
             .map_err(|_| TransferError::FailedToApplyBalanceChanges)?
     };
     if !current.0.is_zero() {
-        ctx.operation_gas()
-            .cast_and_consume_milligas(VALUE_TRANSFER_SURCHARGE_MILLIGAS)
-            .map_err(TransferError::OutOfGas)?;
-        let host = ctx.host();
+        // The hand-rolled `VALUE_TRANSFER_SURCHARGE_MILLIGAS` constant
+        // is gone — `set_balance_metered` charges the standard
+        // `base + per_byte * payload` envelope for the balance write,
+        // matching every other durable write in the runtime (L2-435).
+        let (host, operation_gas) = ctx.host_and_operation_gas();
         account
-            .set_balance(host, &0u64.into())
-            .map_err(|_| TransferError::FailedToApplyBalanceChanges)?;
+            .set_balance_metered(operation_gas, host, &0u64.into())
+            .map_err(|e| match e {
+                crate::MeteredStorageError::OutOfGas => {
+                    TransferError::OutOfGas(mir::gas::OutOfGas)
+                }
+                crate::MeteredStorageError::Storage(_) => {
+                    TransferError::FailedToApplyBalanceChanges
+                }
+            })?;
     }
     Ok(response_body)
 }
