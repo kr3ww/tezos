@@ -18,8 +18,10 @@ use tezos_data_encoding::{
     types::{Narith, Zarith},
 };
 use tezos_evm_logging::{log, Level::*};
+#[cfg(test)]
+use tezos_execution::account_storage::TezosOriginatedAccount;
 use tezos_execution::{
-    account_storage::{TezlinkAccount, TezosOriginatedAccount},
+    account_storage::TezlinkAccount,
     context::Context,
     cross_runtime_transfer,
     enshrined_contracts::CracError,
@@ -74,8 +76,8 @@ pub(crate) use tezos_execution::NULL_PKH;
 
 use crate::{
     account::{
-        get_origin_at, get_tezos_account_info_or_init, narith_to_u256, set_origin_at,
-        set_tezos_account_info,
+        get_origin_at_metered, get_tezos_account_info_or_init, narith_to_u256,
+        set_origin_at_metered, set_tezos_account_info, store_has_metered,
     },
     context::TezosRuntimeContext,
 };
@@ -809,34 +811,15 @@ where
     }
 }
 
-// --- Alias generation gas constants (milligas) ---
-//
 // Alias generation runs inside an existing CRAC frame whose outer
-// transaction already paid the manager-operation envelope. Branch 3
-// (full materialization) is metered end-to-end through
-// `originate_contract`'s receipt (`consumed_milligas`), including the
-// classification write — `originate_contract` writes the origin
-// itself when given `Origin::Alias`. Branch 2 (legacy patch-only)
-// performs a single classification write outside any receipt and
-// hand-rolls its gas envelope below. Computational steps (the BLAKE2b
-// digest, base58 encoding, alias_info parsing) are absorbed by the
-// surrounding gas budget and are not charged separately.
-//
-// TODO https://linear.app/tezos/issue/L2-435/durable-storage-readwrites-induces-gas-costs
-// `originate_contract`'s receipt currently underreports gas: the
-// kernel does not charge gas envelopes for durable-store writes,
-// unlike L1's carbonated storage layer. Once L2-435 lands and the
-// storage primitives meter every read/write, every alias branch
-// inherits correct accounting automatically — and the
-// `STORAGE_WRITE_BASE_MILLIGAS` charge in branch 2 should fold into
-// the same uniform helper.
-
-/// Fixed overhead for a single durable-store write (independent of
-/// payload size): path resolution, PVM host call boundary, journal
-/// bookkeeping. Used in branch 2 for the standalone classification
-/// write.
-const STORAGE_WRITE_BASE_MILLIGAS: u64 = 2_000;
-
+// transaction already paid the manager-operation envelope. Durable
+// reads and writes are charged through the metered wrappers in
+// `account.rs`, which apply the canonical per-byte cost formulas
+// exposed by `tezos_execution` (`storage_read_cost_milligas` /
+// `storage_write_cost_milligas`). Branch 3 (full materialization)
+// remains metered end-to-end through `originate_contract`'s receipt.
+// Computational steps (the BLAKE2b digest, base58 encoding,
+// `alias_info` parsing) are absorbed by the surrounding gas budget.
 impl RuntimeInterface for TezosRuntime {
     fn ensure_alias<Host>(
         &self,
@@ -890,9 +873,11 @@ impl RuntimeInterface for TezosRuntime {
         let account = context.originated_from_kt1(&kt1)?;
         let account_path = account.path().clone();
 
-        // Branch 1: already classified as alias. Returning early
-        // preserves the gas budget and performs no durable writes.
-        match get_origin_at(host, &account_path)? {
+        // Branch 1: already classified as alias. Read the
+        // classification through the metered wrapper so the lookup
+        // contributes its byte-accurate read cost even when the call
+        // returns early without writes.
+        match get_origin_at_metered(host, &account_path, &mut remaining)? {
             Some(Origin::Alias(_)) => {
                 return Ok((kt1_str, remaining));
             }
@@ -906,13 +891,28 @@ impl RuntimeInterface for TezosRuntime {
 
         // Branch 2: a forwarder is already deployed but the
         // classification path is empty. Write the classification only
-        // and skip the redeploy. The patch costs one durable write.
-        if account.exists(host).map_err(|e| {
-            TezosXRuntimeError::Custom(format!("Failed to check alias existence: {e}"))
-        })? {
-            consume(&mut remaining, STORAGE_WRITE_BASE_MILLIGAS)?;
+        // and skip the redeploy. The patch costs one metered durable
+        // read (existence check) and one metered durable write.
+        //
+        // Mirrors the enshrined-contract short-circuit in
+        // `TezosOriginatedAccount::exists`: enshrined contracts always
+        // exist (synthetic code), so they skip the durable lookup —
+        // and therefore the read charge.
+        let exists = if tezos_execution::enshrined_contracts::is_enshrined(&kt1) {
+            true
+        } else {
+            let exists_path = tezos_execution::context::code::code_path(&account)
+                .map_err(|e| {
+                    TezosXRuntimeError::Custom(format!(
+                        "Failed to derive code path: {e:?}"
+                    ))
+                })?;
+            store_has_metered(host, &exists_path, &mut remaining)?
+                == Some(tezos_smart_rollup_host::runtime::ValueType::Value)
+        };
+        if exists {
             let new_origin = Origin::Alias(alias_info);
-            set_origin_at(host, &account_path, &new_origin)?;
+            set_origin_at_metered(host, &account_path, &new_origin, &mut remaining)?;
             return Ok((kt1_str, remaining));
         }
 
@@ -1555,15 +1555,16 @@ mod tests {
             .unwrap();
 
         assert_eq!(first.0, second.0);
-        // The no-op branch performs no durable writes, so its metered
-        // cost is zero — only the first call pays for the storage init
-        // (via the `originate_contract` receipt) and the classification
-        // write.
+        // The no-op branch performs no durable writes — only the
+        // classification read — while the first call pays for the
+        // full forwarder origination via `originate_contract`. The
+        // ratio between the two reflects roughly an order of
+        // magnitude.
         let first_consumed = 1_000_000 - first.1;
         let second_consumed = 500_000 - second.1;
         assert!(
-            second_consumed < first_consumed / 10,
-            "second call must be vastly cheaper than the first (first {first_consumed}, second {second_consumed})"
+            second_consumed * 5 < first_consumed,
+            "second call must be substantially cheaper than the first (first {first_consumed}, second {second_consumed})"
         );
     }
 

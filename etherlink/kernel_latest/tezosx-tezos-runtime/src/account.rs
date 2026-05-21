@@ -16,7 +16,7 @@ use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::{
     path::{concat, OwnedPath, RefPath},
-    runtime::RuntimeError,
+    runtime::{RuntimeError, ValueType},
 };
 use tezosx_interfaces::{Origin, TezosXRuntimeError};
 
@@ -204,6 +204,72 @@ pub fn set_origin_at(
         TezosXRuntimeError::ConversionError(format!("encoding Origin failed: {e}"))
     })?;
     Ok(host.store_write(&path, &buf, 0)?)
+}
+
+/// Metered counterpart of [`get_origin_at`]. Charges one durable-store
+/// read whose payload is the bytes-at-path (zero on `PathNotFound`)
+/// against the caller's `remaining` milligas budget before performing
+/// the read. Mirrors the byte-accurate envelope applied by the metered
+/// wrappers in `tezos_execution`.
+pub fn get_origin_at_metered(
+    host: &impl StorageV1,
+    account_path: &OwnedPath,
+    remaining: &mut u64,
+) -> Result<Option<Origin>, TezosXRuntimeError> {
+    let path = concat(account_path, &ORIGIN_PATH)?;
+    let payload_bytes = match host.store_value_size(&path) {
+        Ok(n) => n as u64,
+        Err(RuntimeError::PathNotFound) => 0,
+        Err(err) => return Err(TezosXRuntimeError::Runtime(err)),
+    };
+    consume_storage_milligas(
+        remaining,
+        tezos_execution::storage_read_cost_milligas(payload_bytes),
+    )?;
+    get_origin_at(host, account_path)
+}
+
+/// Metered counterpart of [`set_origin_at`]. Encodes the origin to
+/// learn the payload size, charges one durable-store write against the
+/// caller's `remaining` milligas budget, then performs the write.
+pub fn set_origin_at_metered(
+    host: &mut impl StorageV1,
+    account_path: &OwnedPath,
+    origin: &Origin,
+    remaining: &mut u64,
+) -> Result<(), TezosXRuntimeError> {
+    let path = concat(account_path, &ORIGIN_PATH)?;
+    let mut buf = Vec::new();
+    origin.bin_write(&mut buf).map_err(|e| {
+        TezosXRuntimeError::ConversionError(format!("encoding Origin failed: {e}"))
+    })?;
+    consume_storage_milligas(
+        remaining,
+        tezos_execution::storage_write_cost_milligas(buf.len() as u64),
+    )?;
+    Ok(host.store_write(&path, &buf, 0)?)
+}
+
+/// Metered counterpart of [`StorageV1::store_has`] used by the alias
+/// materialization path to check forwarder existence. Charges the
+/// per-read base only (no payload bytes transferred).
+pub fn store_has_metered(
+    host: &impl StorageV1,
+    path: &impl tezos_smart_rollup_host::path::Path,
+    remaining: &mut u64,
+) -> Result<Option<ValueType>, TezosXRuntimeError> {
+    consume_storage_milligas(remaining, tezos_execution::storage_read_cost_milligas(0))?;
+    Ok(host.store_has(path)?)
+}
+
+fn consume_storage_milligas(
+    remaining: &mut u64,
+    cost: u64,
+) -> Result<(), TezosXRuntimeError> {
+    *remaining = remaining
+        .checked_sub(cost)
+        .ok_or_else(|| TezosXRuntimeError::Custom("Out of gas".to_string()))?;
+    Ok(())
 }
 
 /// Read the classification record for an implicit account. Returns

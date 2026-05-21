@@ -1215,6 +1215,22 @@ pub(crate) const STORAGE_READ_BASE_MILLIGAS: u64 = 2_000;
 /// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
 pub(crate) const STORAGE_READ_PER_BYTE_MILLIGAS: u64 = 200;
 
+/// Cost of a single durable-store write of `payload_bytes`, in
+/// milligas. Public counterpart of [`consume_storage_write_milligas`]
+/// for callers outside `tezos_execution` that maintain their own gas
+/// counter (e.g. alias materialization in `tezosx-tezos-runtime`).
+pub fn storage_write_cost_milligas(payload_bytes: u64) -> u64 {
+    STORAGE_WRITE_BASE_MILLIGAS
+        .saturating_add(STORAGE_WRITE_PER_BYTE_MILLIGAS.saturating_mul(payload_bytes))
+}
+
+/// Cost of a single durable-store read of `payload_bytes`, in
+/// milligas. Public counterpart of [`consume_storage_read_milligas`].
+pub fn storage_read_cost_milligas(payload_bytes: u64) -> u64 {
+    STORAGE_READ_BASE_MILLIGAS
+        .saturating_add(STORAGE_READ_PER_BYTE_MILLIGAS.saturating_mul(payload_bytes))
+}
+
 /// Charge gas for a sequence of `count` durable-store writes whose
 /// combined payload is `payload_bytes`.
 ///
