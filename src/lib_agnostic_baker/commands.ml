@@ -381,6 +381,7 @@ module Dal = struct
             ?banned_addrs
             ?batching_configuration
             ?publish_slots_regularly
+            ?keep_slots:(Some false)
             ())
     in
     let mk_config_command ~prefix:p ~desc action =
@@ -468,6 +469,7 @@ module Dal = struct
             ?disable_amplification:(Some disable_amplification)
             ?banned_addrs
             ?batching_configuration
+            ?keep_slots:(Some false)
             ())
     in
     let config_init =
