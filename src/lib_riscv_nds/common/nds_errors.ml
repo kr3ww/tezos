@@ -138,3 +138,5 @@ let () =
     Data_encoding.(obj1 (req "error" verification_argument_error_encoding))
     (function Verification_argument_error e -> Some e | _ -> None)
     (fun e -> Verification_argument_error e)
+
+exception Verification_failed of verification_error

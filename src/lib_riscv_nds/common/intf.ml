@@ -230,27 +230,32 @@ module type PROVE = sig
   val produce_proof : Registry.t -> Proof.t
 end
 
-(** Verify mode: registry + database + verify entry point, with errors
-    instantiated to {!Nds_errors.verification_argument_error} so that
-    proof-mismatch failures can be reported in addition to the usual
-    invalid-argument errors.
+(** Verify mode: registry + database + verify entry point.
 
     In verify mode, operations are replayed against a proof to confirm
-    they produce the expected state transition. *)
+    they produce the expected state transition.  Operations expose the
+    same {!Nds_errors.invalid_argument_error} return type as {!NORMAL}
+    — proof-mismatch failures are signalled out-of-band by raising
+    {!Nds_errors.Verification_failed}, so a Verify backend can be
+    passed directly to [Nds.wrap] alongside Normal backends without
+    an adapter.  Consumers catch the exception at a known boundary
+    (typically the kernel-step replay's [Lwt.catch] frame) to reject
+    a malformed proof. *)
 module type VERIFY = sig
   type proof
 
   module Registry :
     REGISTRY
-      with type invalid_argument_error := Nds_errors.verification_argument_error
+      with type invalid_argument_error := Nds_errors.invalid_argument_error
 
   module Database :
     DATABASE
       with type registry := Registry.t
-       and type invalid_argument_error := Nds_errors.verification_argument_error
+       and type invalid_argument_error := Nds_errors.invalid_argument_error
 
   (** [start_verify proof] creates a verify-mode registry that replays
       operations against [proof] to validate the recorded state
-      transition. *)
+      transition.  Mismatches raise {!Nds_errors.Verification_failed}
+      from the operation that first hits the divergence. *)
   val start_verify : proof -> Registry.t
 end
