@@ -29,7 +29,7 @@ use tezos_evm_runtime::safe_storage::SafeStorage;
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup::types::PublicKey;
 use tezos_smart_rollup_host::path::Path;
-use tezos_smart_rollup_host::runtime::RuntimeError;
+use tezos_smart_rollup_host::runtime::{RuntimeError, ValueType};
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_tezlink::lazy_storage_diff::LazyStorageDiffList;
 use tezos_tezlink::operation::{
@@ -1155,6 +1155,29 @@ pub(crate) const STORAGE_WRITE_BASE_MILLIGAS: u64 = 2_000;
 /// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
 pub(crate) const STORAGE_WRITE_PER_BYTE_MILLIGAS: u64 = 400;
 
+/// Per-read fixed overhead for a single durable-store read
+/// (independent of payload size): path resolution, PVM host call
+/// boundary, plus the upfront `store_value_size` lookup used to learn
+/// the payload bytes before charging.
+///
+/// Mirrors the role of L1's `read_access` base term
+/// (`Storage_costs.read_access` in `proto_alpha`). The L1 formula also
+/// includes a `5_000·path_len` component which is omitted here: PVM
+/// durable-storage path resolution has a different cost shape than
+/// Irmin trie traversal, so a port without benchmarks would be
+/// arbitrary. Track this with the same TODO as the write side; if
+/// future benchmarks justify a path-length term, it lands in both
+/// helpers together.
+///
+/// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
+pub(crate) const STORAGE_READ_BASE_MILLIGAS: u64 = 2_000;
+
+/// Per-byte cost for a durable-store read, applied to the payload
+/// size of each read.
+///
+/// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
+pub(crate) const STORAGE_READ_PER_BYTE_MILLIGAS: u64 = 200;
+
 /// Charge gas for a sequence of `count` durable-store writes whose
 /// combined payload is `payload_bytes`.
 ///
@@ -1322,6 +1345,129 @@ fn subtree_aware_value_size(
     match host.store_value_size(path) {
         Ok(n) => Ok(n as u64),
         Err(RuntimeError::PathNotFound) => Ok(0),
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Charge gas for a sequence of `count` durable-store reads whose
+/// combined payload is `payload_bytes`.
+///
+/// Mirrors L1's `Storage_costs.read_access` (base + per-byte). Callers
+/// must route durable reads through this helper (directly or via one
+/// of the `store_*_metered` / `read_*_metered` wrappers below) so the
+/// operation gas counter — and therefore `consumed_milligas` in the
+/// receipt — reflects the actual cost of the reads.
+pub(crate) fn consume_storage_read_milligas(
+    operation_gas: &mut TezlinkOperationGas,
+    count: u64,
+    payload_bytes: u64,
+) -> Result<(), mir::gas::OutOfGas> {
+    let cost = STORAGE_READ_BASE_MILLIGAS
+        .saturating_mul(count)
+        .saturating_add(STORAGE_READ_PER_BYTE_MILLIGAS.saturating_mul(payload_bytes));
+    operation_gas.cast_and_consume_milligas(cost)
+}
+
+/// Metered wrapper around [`StorageV1::store_has`]: charges the
+/// per-read fixed overhead (no payload bytes), then performs the
+/// existence check.
+#[allow(dead_code)]
+pub(crate) fn store_has_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &impl StorageV1,
+    path: &impl Path,
+) -> Result<Option<ValueType>, MeteredStorageError> {
+    consume_storage_read_milligas(operation_gas, 1, 0)?;
+    Ok(host.store_has(path)?)
+}
+
+/// Metered wrapper around [`StorageV1::store_read_all`].
+///
+/// Charges *before* the payload read by first calling
+/// [`StorageV1::store_value_size`] to learn the byte count, so an
+/// over-budget read aborts without transferring the payload. Mirrors
+/// L1's `read_access` semantics (cost known and consumed before the
+/// access). The extra `store_value_size` host call is folded into
+/// [`STORAGE_READ_BASE_MILLIGAS`].
+///
+/// Errors with `PathNotFound` propagate from `store_value_size` and
+/// match the error the underlying `store_read_all` would have
+/// produced.
+#[allow(dead_code)]
+pub(crate) fn store_read_all_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &impl StorageV1,
+    path: &impl Path,
+) -> Result<Vec<u8>, MeteredStorageError> {
+    let size = host.store_value_size(path)?;
+    consume_storage_read_milligas(operation_gas, 1, size as u64)?;
+    Ok(host.store_read_all(path)?)
+}
+
+/// Metered counterpart of [`StorageV1::store_read_all`] that
+/// distinguishes a missing path (`Ok(None)`) from an empty value
+/// (`Ok(Some(vec![]))`).
+///
+/// Charges per-read base regardless of presence (the lookup itself
+/// has a cost). When present, also charges per-byte for the payload.
+#[allow(dead_code)]
+pub(crate) fn store_read_all_metered_optional(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &impl StorageV1,
+    path: &impl Path,
+) -> Result<Option<Vec<u8>>, MeteredStorageError> {
+    match host.store_value_size(path) {
+        Ok(size) => {
+            consume_storage_read_milligas(operation_gas, 1, size as u64)?;
+            Ok(Some(host.store_read_all(path)?))
+        }
+        Err(RuntimeError::PathNotFound) => {
+            consume_storage_read_milligas(operation_gas, 1, 0)?;
+            Ok(None)
+        }
+        Err(e) => Err(e.into()),
+    }
+}
+
+/// Metered counterpart of [`tezos_storage::read_nom_value`]: charges
+/// one durable read sized by `store_value_size`, performs the read,
+/// then decodes the payload with `NomReader`.
+#[allow(dead_code)]
+pub(crate) fn read_nom_value_metered<
+    T: for<'a> tezos_data_encoding::nom::NomReader<'a>,
+>(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &impl StorageV1,
+    path: &impl Path,
+) -> Result<T, MeteredStorageError> {
+    let size = host.store_value_size(path)?;
+    consume_storage_read_milligas(operation_gas, 1, size as u64)?;
+    Ok(tezos_storage::read_nom_value(host, path)?)
+}
+
+/// Metered counterpart of [`tezos_storage::read_optional_nom_value`].
+///
+/// Charges one durable read regardless of presence: a missing path
+/// still costs a base lookup (matching L1, which charges `read_access`
+/// for the lookup attempt). When present, also charges per-byte for
+/// the payload, then decodes.
+#[allow(dead_code)]
+pub(crate) fn read_optional_nom_value_metered<
+    T: for<'a> tezos_data_encoding::nom::NomReader<'a>,
+>(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &impl StorageV1,
+    path: &impl Path,
+) -> Result<Option<T>, MeteredStorageError> {
+    match host.store_value_size(path) {
+        Ok(size) => {
+            consume_storage_read_milligas(operation_gas, 1, size as u64)?;
+            Ok(Some(tezos_storage::read_nom_value(host, path)?))
+        }
+        Err(RuntimeError::PathNotFound) => {
+            consume_storage_read_milligas(operation_gas, 1, 0)?;
+            Ok(None)
+        }
         Err(e) => Err(e.into()),
     }
 }
