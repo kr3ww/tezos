@@ -518,6 +518,64 @@ mod tests {
     }
 
     #[test]
+    #[should_panic(expected = "metered read disagrees")]
+    fn metered_balance_round_trip_matches_unmetered() {
+        // Regression: the unmetered `balance` / `set_balance` overrides
+        // on `tezosx-tezos-runtime::TezosImplicitAccount` read and
+        // write the `TezosAccountInfo` RLP blob at `/info`, but the
+        // `*_metered` defaults inherited from `TezlinkAccount` use the
+        // separate-path layout (`<account>/balance`) — so a metered
+        // credit lands at a dead path and is silently lost.
+        use crate::account::{get_tezos_account_info, TezosImplicitAccount};
+        use tezos_crypto_rs::public_key_hash::PublicKeyHash;
+        use tezos_data_encoding::types::Narith;
+        use tezos_evm_runtime::runtime::MockKernelHost;
+        use tezos_execution::account_storage::TezlinkAccount;
+        use tezos_execution::TezlinkOperationGas;
+
+        let mut host = MockKernelHost::default();
+        let pkh =
+            PublicKeyHash::from_b58check("tz1KqTpEZ7Yob7QbPE4Hy4Wo8fHG8LhKxZSx").unwrap();
+        let path = crate::account::path_to_tezos_account(&pkh).unwrap();
+        let account = TezosImplicitAccount {
+            pkh: pkh.clone(),
+            path,
+        };
+
+        // Seed an initial balance via the unmetered path (which writes
+        // the RLP blob at `/info`).
+        let initial: Narith = 100u64.into();
+        account.set_balance(&mut host, &initial).unwrap();
+
+        // The metered read must observe the same balance as the
+        // unmetered one. Without the override, it reads `/info/balance`
+        // (empty) and returns 0.
+        let mut gas = TezlinkOperationGas::start_milligas(1_000_000).unwrap();
+        let metered = account.balance_metered(&mut gas, &host).unwrap();
+        assert_eq!(
+            metered, initial,
+            "metered read disagrees with unmetered: {metered:?} vs {initial:?}"
+        );
+
+        // Credit via the metered path, then read back via the
+        // unmetered one. The credited amount must persist in the RLP
+        // blob at `/info`.
+        let credited: Narith = 250u64.into();
+        account
+            .set_balance_metered(&mut gas, &mut host, &credited)
+            .unwrap();
+        let after = account.balance(&host).unwrap();
+        assert_eq!(
+            after, credited,
+            "metered write lost: unmetered read sees {after:?}, expected {credited:?}"
+        );
+
+        // And the RLP blob's balance field reflects the credit.
+        let info = get_tezos_account_info(&host, &pkh).unwrap().unwrap();
+        assert_eq!(crate::account::u256_to_narith(&info.balance), credited);
+    }
+
+    #[test]
     fn set_manager_public_key_marks_native_on_first_reveal() {
         use crate::account::{get_origin_for_implicit, TezosImplicitAccount};
         use tezos_crypto_rs::{public_key::PublicKey, public_key_hash::PublicKeyHash};
