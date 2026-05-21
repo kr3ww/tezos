@@ -48,8 +48,13 @@ val move_database :
 (** [clear t db_index] removes all entries from database [db_index]. *)
 val clear : t -> int64 -> (unit, Nds_errors.invalid_argument_error) result
 
-(** [registry_hash t] returns the Merkle root hash of the registry. *)
-val registry_hash : t -> (bytes, Nds_errors.invalid_argument_error) result
+(** [registry_hash t] returns the Merkle root hash of the registry.
+    Infallible for every backend: Normal/Prove return [bytes]
+    directly from the Rust binding; Verify converts its
+    [verification_error] result by raising
+    {!Nds_errors.Verification_failed}, so the dispatcher's return
+    type stays [bytes]. *)
+val registry_hash : t -> bytes
 
 (** [exists t ~db_index ~key] checks whether [key] exists in database
     [db_index]. *)

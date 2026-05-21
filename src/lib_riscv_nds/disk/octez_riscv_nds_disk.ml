@@ -48,8 +48,7 @@ module Normal = struct
   module Registry = struct
     type t = Api.registry
 
-    let hash registry =
-      Ok (Api.octez_riscv_durable_on_disk_registry_hash registry)
+    let hash registry = Api.octez_riscv_durable_on_disk_registry_hash registry
 
     let size registry =
       Ok (Api.octez_riscv_durable_on_disk_registry_size registry)
@@ -126,7 +125,7 @@ module Prove = struct
   module Registry = struct
     type t = Api.registry_prove
 
-    let hash t = Ok (Api.octez_riscv_durable_on_disk_prove_registry_hash t)
+    let hash t = Api.octez_riscv_durable_on_disk_prove_registry_hash t
 
     let size t = Ok (Api.octez_riscv_durable_on_disk_prove_registry_size t)
 
@@ -209,9 +208,12 @@ let raise_on_verification_argument r =
           raise (Verification_failed (convert_verification v)))
     r
 
-let raise_on_verification r =
-  match r with
-  | Ok v -> Ok v
+(** The [registry_hash] / [registry_size] FFI primitives return only
+    a [verification_error].  Translate the Error path into
+    {!Verification_failed} and unwrap the Ok payload so [hash]
+    returns plain [bytes] matching the {!REGISTRY} signature. *)
+let raise_and_extract_verification = function
+  | Ok v -> v
   | Error v -> raise (Verification_failed (convert_verification v))
 
 module Verify = struct
@@ -220,11 +222,12 @@ module Verify = struct
 
     let hash t =
       Api.octez_riscv_durable_on_disk_verify_registry_hash t
-      |> raise_on_verification
+      |> raise_and_extract_verification
 
     let size t =
-      Api.octez_riscv_durable_on_disk_verify_registry_size t
-      |> raise_on_verification
+      Ok
+        (Api.octez_riscv_durable_on_disk_verify_registry_size t
+        |> raise_and_extract_verification)
 
     let resize t n =
       Api.octez_riscv_durable_on_disk_verify_registry_resize t n

@@ -61,8 +61,13 @@ module type REGISTRY = sig
   type invalid_argument_error
 
   (** [hash registry] computes the Merkle root hash of [registry],
-      derived from the root hashes of all its databases. *)
-  val hash : t -> (bytes, invalid_argument_error) result
+      derived from the root hashes of all its databases.  Infallible
+      at the FFI boundary for every implemented mode (Normal/Prove
+      return [bytes] directly from the Rust binding; Verify converts
+      its [verification_error] return through
+      {!Nds_errors.Verification_failed} so the result type stays
+      [bytes]). *)
+  val hash : t -> bytes
 
   (** [size registry] returns the number of databases currently held in
       [registry]. *)
