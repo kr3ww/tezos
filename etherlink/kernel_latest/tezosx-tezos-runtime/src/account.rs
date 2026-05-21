@@ -12,6 +12,10 @@ use tezos_ethereum::rlp_helpers::{
 use tezos_execution::account_storage::{
     Manager, TezlinkAccount, TezosImplicitAccount as TezosImplicitAccountTrait,
 };
+use tezos_execution::{
+    storage_read_cost_milligas, storage_write_cost_milligas, MeteredStorageError,
+    TezlinkOperationGas,
+};
 use tezos_protocol::contract::Contract;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_smart_rollup_host::{
@@ -165,6 +169,67 @@ pub fn set_tezos_account_info(
     Ok(host.store_write(&path, value, 0)?)
 }
 
+/// Metered counterpart of [`get_tezos_account_info`]. Charges one
+/// durable-store read against the operation gas tracker — sized by
+/// the bytes at `/info` (zero on `PathNotFound`) — before performing
+/// the read.
+pub fn get_tezos_account_info_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &impl StorageV1,
+    pub_key_hash: &PublicKeyHash,
+) -> Result<Option<TezosAccountInfo>, MeteredStorageError> {
+    let path = path_to_tezos_account(pub_key_hash)
+        .map_err(|_| MeteredStorageError::from(RuntimeError::PathNotFound))?;
+    let payload_bytes = match host.store_value_size(&path) {
+        Ok(n) => n as u64,
+        Err(RuntimeError::PathNotFound) => 0,
+        Err(err) => return Err(err.into()),
+    };
+    operation_gas.cast_and_consume_milligas(storage_read_cost_milligas(payload_bytes))?;
+    match host.store_read_all(&path) {
+        Ok(bytes) => {
+            let info = TezosAccountInfo::decode(&Rlp::new(&bytes)).map_err(|_| {
+                MeteredStorageError::Storage(tezos_storage::error::Error::Runtime(
+                    RuntimeError::DecodingError,
+                ))
+            })?;
+            Ok(Some(info))
+        }
+        Err(RuntimeError::PathNotFound) => Ok(None),
+        Err(err) => Err(err.into()),
+    }
+}
+
+/// Metered counterpart of [`get_tezos_account_info_or_init`].
+pub fn get_tezos_account_info_or_init_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    pub_key_hash: &PublicKeyHash,
+) -> Result<TezosAccountInfo, MeteredStorageError> {
+    Ok(
+        get_tezos_account_info_metered(operation_gas, host, pub_key_hash)?
+            .unwrap_or_default(),
+    )
+}
+
+/// Metered counterpart of [`set_tezos_account_info`]. Charges one
+/// durable-store write against the operation gas tracker — sized by
+/// the encoded payload — before performing the write.
+pub fn set_tezos_account_info_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    pub_key_hash: &PublicKeyHash,
+    info: TezosAccountInfo,
+) -> Result<(), MeteredStorageError> {
+    let path = path_to_tezos_account(pub_key_hash)
+        .map_err(|_| MeteredStorageError::from(RuntimeError::PathNotFound))?;
+    let value = info.rlp_bytes();
+    operation_gas
+        .cast_and_consume_milligas(storage_write_cost_milligas(value.len() as u64))?;
+    host.store_write(&path, &value, 0)?;
+    Ok(())
+}
+
 /// Read the classification record stored at the origin path under the
 /// given account path. The same shape applies to implicit and to
 /// originated KT1 accounts: the classification sits next to whatever
@@ -293,6 +358,28 @@ pub fn set_origin_for_implicit(
     set_origin_at(host, &prefix, origin)
 }
 
+/// Metered counterpart of [`set_origin_for_implicit`].
+pub fn set_origin_for_implicit_metered(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    pub_key_hash: &PublicKeyHash,
+    origin: &Origin,
+) -> Result<(), MeteredStorageError> {
+    let prefix = path_to_implicit_account_prefix(pub_key_hash)
+        .map_err(|_| MeteredStorageError::from(RuntimeError::PathNotFound))?;
+    let path = concat(&prefix, &ORIGIN_PATH)?;
+    let mut buf = Vec::new();
+    origin.bin_write(&mut buf).map_err(|e| {
+        MeteredStorageError::Storage(tezos_storage::error::Error::BinWriteError(format!(
+            "{e}"
+        )))
+    })?;
+    operation_gas
+        .cast_and_consume_milligas(storage_write_cost_milligas(buf.len() as u64))?;
+    host.store_write(&path, &buf, 0)?;
+    Ok(())
+}
+
 pub struct TezosImplicitAccount {
     pub(crate) pkh: PublicKeyHash,
     pub(crate) path: OwnedPath,
@@ -329,6 +416,33 @@ impl TezlinkAccount for TezosImplicitAccount {
             .map_err(|e| tezos_storage::error::Error::TcError(format!("{e}")))?;
         set_tezos_account_info(host, &self.pkh, info)
             .map_err(|e| tezos_storage::error::Error::TcError(format!("{e}")))
+    }
+
+    fn balance_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Narith, MeteredStorageError> {
+        match get_tezos_account_info_metered(operation_gas, host, &self.pkh)? {
+            Some(info) => Ok(u256_to_narith(&info.balance)),
+            None => Ok(Narith::from(0u64)),
+        }
+    }
+
+    fn set_balance_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &mut impl StorageV1,
+        balance: &Narith,
+    ) -> Result<(), MeteredStorageError> {
+        let mut info =
+            get_tezos_account_info_or_init_metered(operation_gas, host, &self.pkh)?;
+        info.balance = narith_to_u256(balance).map_err(|e| {
+            MeteredStorageError::Storage(tezos_storage::error::Error::TcError(format!(
+                "{e}"
+            )))
+        })?;
+        set_tezos_account_info_metered(operation_gas, host, &self.pkh, info)
     }
 }
 
@@ -415,6 +529,83 @@ impl TezosImplicitAccountTrait for TezosImplicitAccount {
             Ok(None) => Ok(false),
             Err(e) => Err(tezos_storage::error::Error::NomReadError(format!("{e}"))),
         }
+    }
+
+    fn counter_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Narith, MeteredStorageError> {
+        match get_tezos_account_info_metered(operation_gas, host, &self.pkh)? {
+            Some(info) => Ok(Narith::from(info.nonce)),
+            None => Ok(Narith::from(0u64)),
+        }
+    }
+
+    fn set_counter_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &mut impl StorageV1,
+        counter: &Narith,
+    ) -> Result<(), MeteredStorageError> {
+        let mut info =
+            get_tezos_account_info_or_init_metered(operation_gas, host, &self.pkh)?;
+        info.nonce = counter.0.clone().try_into().map_err(|e| {
+            MeteredStorageError::Storage(tezos_storage::error::Error::NomReadError(
+                format!("{e}"),
+            ))
+        })?;
+        set_tezos_account_info_metered(operation_gas, host, &self.pkh, info)
+    }
+
+    fn manager_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Manager, MeteredStorageError> {
+        let info = get_tezos_account_info_metered(operation_gas, host, &self.pkh)?;
+        Ok(match info {
+            Some(info) => match info.pub_key {
+                Some(pk) => Manager::Revealed(pk),
+                None => Manager::NotRevealed(self.pkh.clone()),
+            },
+            None => Manager::NotRevealed(self.pkh.clone()),
+        })
+    }
+
+    fn set_manager_pk_hash_internal_metered(
+        &self,
+        _operation_gas: &mut TezlinkOperationGas,
+        _host: &mut impl StorageV1,
+        _public_key_hash: &PublicKeyHash,
+    ) -> Result<(), MeteredStorageError> {
+        // Mirrors the unmetered no-op override above: TezosX stores the
+        // manager state inside the `/info` RLP blob, set alongside the
+        // public key by `set_manager_public_key_metered`.
+        Ok(())
+    }
+
+    fn set_manager_public_key_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &mut impl StorageV1,
+        public_key: &tezos_smart_rollup::types::PublicKey,
+    ) -> Result<(), MeteredStorageError> {
+        let mut info =
+            get_tezos_account_info_or_init_metered(operation_gas, host, &self.pkh)?;
+        info.pub_key = Some(public_key.clone());
+        set_tezos_account_info_metered(operation_gas, host, &self.pkh, info)?;
+        // Reveal is the sole writer here, and the protocol rejects a
+        // second reveal on the same account. Write unconditionally.
+        set_origin_for_implicit_metered(operation_gas, host, &self.pkh, &Origin::Native)
+    }
+
+    fn allocated_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<bool, MeteredStorageError> {
+        Ok(get_tezos_account_info_metered(operation_gas, host, &self.pkh)?.is_some())
     }
 }
 
@@ -518,7 +709,6 @@ mod tests {
     }
 
     #[test]
-    #[should_panic(expected = "metered read disagrees")]
     fn metered_balance_round_trip_matches_unmetered() {
         // Regression: the unmetered `balance` / `set_balance` overrides
         // on `tezosx-tezos-runtime::TezosImplicitAccount` read and
