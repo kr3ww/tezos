@@ -173,8 +173,11 @@ where
 {
     log!(Debug, "Applying a reveal operation");
     let manager = source_account
-        .manager(tc_ctx.host)
-        .map_err(|_| RevealError::UnretrievableManager)?;
+        .manager_metered(tc_ctx.operation_gas, tc_ctx.host)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => RevealError::OutOfGas,
+            MeteredStorageError::Storage(_) => RevealError::UnretrievableManager,
+        })?;
 
     let expected_hash = match manager {
         Manager::Revealed(pk) => return Err(RevealError::PreviouslyRevealedKey(pk)),
@@ -280,8 +283,13 @@ fn credit_destination_without_debiting_sender(
         });
     }
     let receiver_balance = receiver_account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchDestinationBalance)?
+        .balance_metered(operation_gas, host)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => TransferError::OutOfGas(mir::gas::OutOfGas),
+            MeteredStorageError::Storage(_) => {
+                TransferError::FailedToFetchDestinationBalance
+            }
+        })?
         .0;
     let new_receiver_balance = (&receiver_balance + &amount.0).into();
     receiver_account
@@ -323,8 +331,11 @@ fn burn_tez(
     amount: &num_bigint::BigUint,
 ) -> Result<Narith, TransferError> {
     let balance = account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
+        .balance_metered(operation_gas, host)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => TransferError::OutOfGas(mir::gas::OutOfGas),
+            MeteredStorageError::Storage(_) => TransferError::FailedToFetchSenderBalance,
+        })?;
     let new_balance = match balance.0.checked_sub(amount) {
         None => {
             return Err(TransferError::BalanceTooLow(BalanceTooLow {
@@ -698,8 +709,15 @@ where
             // — a user-controllable block-abort handle. Mirrors Tezos's
             // `Contract.Non_existing_contract`.
             if !dest_account
-                .exists(tc_ctx.host)
-                .map_err(|_| TransferError::FailedToFetchDestinationAccount)?
+                .exists_metered(tc_ctx.operation_gas, tc_ctx.host)
+                .map_err(|e| match e {
+                    MeteredStorageError::OutOfGas => {
+                        TransferError::OutOfGas(mir::gas::OutOfGas)
+                    }
+                    MeteredStorageError::Storage(_) => {
+                        TransferError::FailedToFetchDestinationAccount
+                    }
+                })?
             {
                 return Err(TransferError::ContractDoesNotExist(Contract::Originated(
                     kt1.clone(),
@@ -723,13 +741,32 @@ where
                 )?
             };
             let code = dest_account
-                .code(tc_ctx.host)
-                .map_err(|_| TransferError::FailedToFetchContractCode)?;
+                .code_metered(tc_ctx.operation_gas, tc_ctx.host)
+                .map_err(|e| match e {
+                    MeteredStorageError::OutOfGas => {
+                        TransferError::OutOfGas(mir::gas::OutOfGas)
+                    }
+                    MeteredStorageError::Storage(_) => {
+                        TransferError::FailedToFetchContractCode
+                    }
+                })?;
             let storage = dest_account
-                .storage(tc_ctx.host)
-                .map_err(|_| TransferError::FailedToFetchContractStorage)?;
-            let exec_ctx =
-                ExecCtx::create(tc_ctx.host, sender_account, &dest_account, amount)?;
+                .storage_metered(tc_ctx.operation_gas, tc_ctx.host)
+                .map_err(|e| match e {
+                    MeteredStorageError::OutOfGas => {
+                        TransferError::OutOfGas(mir::gas::OutOfGas)
+                    }
+                    MeteredStorageError::Storage(_) => {
+                        TransferError::FailedToFetchContractStorage
+                    }
+                })?;
+            let exec_ctx = ExecCtx::create(
+                tc_ctx.operation_gas,
+                tc_ctx.host,
+                sender_account,
+                &dest_account,
+                amount,
+            )?;
 
             let (internal_operations, new_storage): (Vec<OperationInfo<'a>>, Vec<u8>) = {
                 let mut ctx = Ctx {
@@ -1597,9 +1634,17 @@ fn apply_balance_changes<Host>(
 where
     Host: StorageV1,
 {
-    let giver_balance = giver_account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
+    let giver_balance =
+        giver_account
+            .balance_metered(operation_gas, host)
+            .map_err(|e| match e {
+                MeteredStorageError::OutOfGas => {
+                    TransferError::OutOfGas(mir::gas::OutOfGas)
+                }
+                MeteredStorageError::Storage(_) => {
+                    TransferError::FailedToFetchSenderBalance
+                }
+            })?;
     let new_giver_balance = match giver_balance.0.checked_sub(amount) {
         None => {
             return Err(TransferError::BalanceTooLow(BalanceTooLow {
@@ -1617,8 +1662,13 @@ where
             MeteredStorageError::Storage(_) => TransferError::FailedToApplyBalanceChanges,
         })?;
     let receiver_balance = receiver_account
-        .balance(host)
-        .map_err(|_| TransferError::FailedToFetchDestinationBalance)?
+        .balance_metered(operation_gas, host)
+        .map_err(|e| match e {
+            MeteredStorageError::OutOfGas => TransferError::OutOfGas(mir::gas::OutOfGas),
+            MeteredStorageError::Storage(_) => {
+                TransferError::FailedToFetchDestinationBalance
+            }
+        })?
         .0;
     let new_receiver_balance = (&receiver_balance + amount).into();
     receiver_account

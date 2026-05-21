@@ -1144,18 +1144,22 @@ where
     // Skip both the durable write and the value-transfer surcharge
     // when the balance is already zero — no state change will occur.
     let account = ctx.contract_account().clone();
-    let current = {
-        let host = ctx.host();
-        account
-            .balance(host)
-            .map_err(|_| TransferError::FailedToApplyBalanceChanges)?
-    };
+    let (host, operation_gas) = ctx.host_and_operation_gas();
+    let current = account
+        .balance_metered(operation_gas, host)
+        .map_err(|e| match e {
+            crate::MeteredStorageError::OutOfGas => {
+                TransferError::OutOfGas(mir::gas::OutOfGas)
+            }
+            crate::MeteredStorageError::Storage(_) => {
+                TransferError::FailedToApplyBalanceChanges
+            }
+        })?;
     if !current.0.is_zero() {
         // The hand-rolled `VALUE_TRANSFER_SURCHARGE_MILLIGAS` constant
         // is gone — `set_balance_metered` charges the standard
         // `base + per_byte * payload` envelope for the balance write,
         // matching every other durable write in the runtime (L2-435).
-        let (host, operation_gas) = ctx.host_and_operation_gas();
         account
             .set_balance_metered(operation_gas, host, &0u64.into())
             .map_err(|e| match e {

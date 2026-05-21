@@ -105,6 +105,7 @@ fn address_from_contract(contract: Contract) -> AddressHash {
 
 impl ExecCtx {
     pub fn create(
+        operation_gas: &mut crate::TezlinkOperationGas,
         host: &mut impl StorageV1,
         sender_account: &impl TezlinkAccount,
         dest_account: &impl TezosOriginatedAccount,
@@ -118,8 +119,15 @@ impl ExecCtx {
         )?;
         let self_address = address_from_contract(dest_account.contract());
         let balance = dest_account
-            .balance(host)
-            .map_err(|_| TransferError::FailedToFetchSenderBalance)?;
+            .balance_metered(operation_gas, host)
+            .map_err(|e| match e {
+                crate::MeteredStorageError::OutOfGas => {
+                    TransferError::OutOfGas(mir::gas::OutOfGas)
+                }
+                crate::MeteredStorageError::Storage(_) => {
+                    TransferError::FailedToFetchSenderBalance
+                }
+            })?;
         let balance = balance.0.try_into().map_err(
             |err: num_bigint::TryFromBigIntError<num_bigint::BigUint>| {
                 TransferError::MirAmountToNarithError(err.to_string())
@@ -303,8 +311,15 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> CtxTrait<'
         //   `VIEW addr "name"; IF_NONE { ... }`
         // against a possibly-missing KT1.
         if !account
-            .exists(self.tc_ctx.host)
-            .map_err(|e| LookupViewError::HostError(e.to_string()))?
+            .exists_metered(self.tc_ctx.operation_gas, self.tc_ctx.host)
+            .map_err(|e| match e {
+                crate::MeteredStorageError::OutOfGas => {
+                    LookupViewError::OutOfGas(mir::gas::OutOfGas)
+                }
+                crate::MeteredStorageError::Storage(e) => {
+                    LookupViewError::HostError(e.to_string())
+                }
+            })?
         {
             return Ok(None);
         }
@@ -313,8 +328,15 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> CtxTrait<'
         // I/O on a known contract and must surface as an error rather
         // than impersonate "view not found".
         let serialized_script = account
-            .code(self.tc_ctx.host)
-            .map_err(|e| LookupViewError::HostError(e.to_string()))?;
+            .code_metered(self.tc_ctx.operation_gas, self.tc_ctx.host)
+            .map_err(|e| match e {
+                crate::MeteredStorageError::OutOfGas => {
+                    LookupViewError::OutOfGas(mir::gas::OutOfGas)
+                }
+                crate::MeteredStorageError::Storage(e) => {
+                    LookupViewError::HostError(e.to_string())
+                }
+            })?;
         match serialized_script {
             Code::Code(serialized_script) => {
                 let decoded = Micheline::decode_raw(arena, &serialized_script)?;
@@ -333,11 +355,25 @@ impl<'a, Host: StorageV1, C: Context, R: tezosx_interfaces::Registry> CtxTrait<'
                     code: view.code.clone(),
                 };
                 let storage = account
-                    .storage(self.tc_ctx.host)
-                    .map_err(|e| LookupViewError::HostError(e.to_string()))?;
+                    .storage_metered(self.tc_ctx.operation_gas, self.tc_ctx.host)
+                    .map_err(|e| match e {
+                        crate::MeteredStorageError::OutOfGas => {
+                            LookupViewError::OutOfGas(mir::gas::OutOfGas)
+                        }
+                        crate::MeteredStorageError::Storage(e) => {
+                            LookupViewError::HostError(e.to_string())
+                        }
+                    })?;
                 let balance = account
-                    .balance(self.tc_ctx.host)
-                    .map_err(|e| LookupViewError::HostError(e.to_string()))?;
+                    .balance_metered(self.tc_ctx.operation_gas, self.tc_ctx.host)
+                    .map_err(|e| match e {
+                        crate::MeteredStorageError::OutOfGas => {
+                            LookupViewError::OutOfGas(mir::gas::OutOfGas)
+                        }
+                        crate::MeteredStorageError::Storage(e) => {
+                            LookupViewError::HostError(e.to_string())
+                        }
+                    })?;
                 let balance: i64 = balance
                     .0
                     .try_into()
