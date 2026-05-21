@@ -381,6 +381,97 @@ impl MichelsonJournal {
         }
         Ok(())
     }
+
+    /// Metered counterpart of [`Self::checkpoint`]. Performs the
+    /// snapshot via the caller-supplied `metered_copy` closure, which
+    /// must charge gas before the host call. Lives here (rather than
+    /// in `tezos_execution`) because the snapshot path is internal to
+    /// the journal; the closure is the dependency-cycle-safe way to
+    /// route through `store_copy_metered` from a caller that owns the
+    /// operation gas counter.
+    pub fn checkpoint_with<Host, F, E>(
+        &mut self,
+        host: &mut Host,
+        from_path: &OwnedPath,
+        metered_copy: F,
+    ) -> Result<usize, E>
+    where
+        Host: StorageV1,
+        F: FnOnce(&mut Host, &OwnedPath, &OwnedPath) -> Result<(), E>,
+        E: From<RuntimeError>,
+    {
+        let new_index = self.snapshots.len();
+        let snapshot_path = indexed_path(new_index, from_path)?;
+        metered_copy(host, from_path, &snapshot_path)?;
+        self.snapshots.push(Snapshot {
+            snapshot_path,
+            from_path: from_path.clone(),
+        });
+        Ok(new_index)
+    }
+
+    /// Metered counterpart of [`Self::checkpoint_commit`]. Each
+    /// drained snapshot is deleted via the caller-supplied
+    /// `metered_delete` closure (typically a wrapper around
+    /// `store_delete_metered`).
+    pub fn checkpoint_commit_with<Host, F, E>(
+        &mut self,
+        host: &mut Host,
+        checkpoint_index: usize,
+        mut metered_delete: F,
+    ) -> Result<(), E>
+    where
+        Host: StorageV1,
+        F: FnMut(&mut Host, &OwnedPath) -> Result<(), E>,
+    {
+        let start = (checkpoint_index + 1).min(self.snapshots.len());
+        for snapshot in self.snapshots.drain(start..) {
+            metered_delete(host, &snapshot.snapshot_path)?;
+        }
+        Ok(())
+    }
+
+    /// Metered counterpart of [`Self::checkpoint_revert`]. Drained
+    /// snapshots and the final restore are dispatched through a single
+    /// `metered_op` closure (variant indicates delete vs move). One
+    /// closure rather than two so the caller can hold a single mutable
+    /// borrow on its gas counter across both operations.
+    pub fn checkpoint_revert_with<Host, F, E>(
+        &mut self,
+        host: &mut Host,
+        checkpoint_index: usize,
+        mut metered_op: F,
+    ) -> Result<(), E>
+    where
+        Host: StorageV1,
+        F: FnMut(&mut Host, SubtreeOp<'_>) -> Result<(), E>,
+    {
+        let start = (checkpoint_index + 1).min(self.snapshots.len());
+        for snapshot in self.snapshots.drain(start..) {
+            metered_op(host, SubtreeOp::Delete(&snapshot.snapshot_path))?;
+        }
+        if let Some(snapshot) = self.snapshots.pop() {
+            metered_op(
+                host,
+                SubtreeOp::Move {
+                    from: &snapshot.snapshot_path,
+                    to: &snapshot.from_path,
+                },
+            )?;
+        }
+        Ok(())
+    }
+}
+
+/// Subtree storage operation dispatched by
+/// [`MichelsonJournal::checkpoint_revert_with`] to its caller-supplied
+/// metering closure.
+pub enum SubtreeOp<'a> {
+    Delete(&'a OwnedPath),
+    Move {
+        from: &'a OwnedPath,
+        to: &'a OwnedPath,
+    },
 }
 
 #[cfg(test)]

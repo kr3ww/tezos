@@ -917,6 +917,38 @@ fn gw<E: ToString>(e: E) -> TransferError {
     TransferError::GatewayError(e.to_string())
 }
 
+/// Map a [`MeteredStorageError`] from a journal/CRAC storage write
+/// into a [`CracTransferError`]. OOG surfaces as `TransferError::OutOfGas`;
+/// other storage failures keep the gateway-error envelope so they
+/// remain visible at the CRAC boundary.
+fn metered_to_crac(e: MeteredStorageError) -> CracTransferError {
+    let err = match e {
+        MeteredStorageError::OutOfGas => TransferError::OutOfGas(mir::gas::OutOfGas),
+        MeteredStorageError::Storage(s) => gw(s),
+    };
+    CracTransferError::from(err)
+}
+
+/// Dispatch a journal-supplied [`SubtreeOp`] to the matching metered
+/// host wrapper. Used by [`cross_runtime_transfer`] to bill the
+/// `store_delete` / `store_move` calls that
+/// [`MichelsonJournal::checkpoint_revert_with`] performs during
+/// snapshot drain and restore.
+fn metered_subtree_op(
+    operation_gas: &mut TezlinkOperationGas,
+    host: &mut impl StorageV1,
+    op: tezosx_journal::SubtreeOp<'_>,
+) -> Result<(), MeteredStorageError> {
+    match op {
+        tezosx_journal::SubtreeOp::Delete(p) => {
+            store_delete_metered(operation_gas, host, p)
+        }
+        tezosx_journal::SubtreeOp::Move { from, to } => {
+            store_move_metered(operation_gas, host, from, to)
+        }
+    }
+}
+
 /// Result of a cross-runtime transfer, carrying both the transfer
 /// outcome and any internal operation receipts produced during
 /// Michelson execution (e.g. sub-transfers, originations, events).
@@ -979,8 +1011,10 @@ where
     let world_state = tc_ctx.context.path();
     let checkpoint_index = journal
         .michelson
-        .checkpoint(tc_ctx.host, &world_state)
-        .map_err(|e| CracTransferError::from(gw(e)))?;
+        .checkpoint_with(tc_ctx.host, &world_state, |h, from, to| {
+            store_copy_metered(tc_ctx.operation_gas, h, from, to)
+        })
+        .map_err(metered_to_crac)?;
 
     let mut internal_receipts = Vec::new();
     match transfer(
@@ -1011,8 +1045,10 @@ where
                 // promote: discard the snapshot, keep changes
                 journal
                     .michelson
-                    .checkpoint_commit(tc_ctx.host, checkpoint_index)
-                    .map_err(|e| CracTransferError::from(gw(e)))?;
+                    .checkpoint_commit_with(tc_ctx.host, checkpoint_index, |h, p| {
+                        store_delete_metered(tc_ctx.operation_gas, h, p)
+                    })
+                    .map_err(metered_to_crac)?;
                 Ok(CrossRuntimeTransferResult {
                     target: success.into(),
                     internal_receipts,
@@ -1021,8 +1057,10 @@ where
                 // revert: restore the snapshot
                 journal
                     .michelson
-                    .checkpoint_revert(tc_ctx.host, checkpoint_index)
-                    .map_err(|e| CracTransferError::from(gw(e)))?;
+                    .checkpoint_revert_with(tc_ctx.host, checkpoint_index, |h, op| {
+                        metered_subtree_op(tc_ctx.operation_gas, h, op)
+                    })
+                    .map_err(metered_to_crac)?;
                 internal_receipts
                     .iter_mut()
                     .for_each(InternalOperationSum::transform_result_backtrack);
@@ -1042,8 +1080,10 @@ where
         Err(e) => {
             journal
                 .michelson
-                .checkpoint_revert(tc_ctx.host, checkpoint_index)
-                .map_err(|e| CracTransferError::from(gw(e)))?;
+                .checkpoint_revert_with(tc_ctx.host, checkpoint_index, |h, op| {
+                    metered_subtree_op(tc_ctx.operation_gas, h, op)
+                })
+                .map_err(metered_to_crac)?;
             internal_receipts
                 .iter_mut()
                 .for_each(InternalOperationSum::transform_result_backtrack);
@@ -1232,24 +1272,19 @@ pub(crate) fn store_delete_metered(
 
 /// Metered wrapper around [`StorageV1::store_move`].
 ///
-/// **Currently unused.** Journal callers
-/// (`tezosx-journal/src/michelson_journal.rs`) use `store_move` on
-/// *subtrees*, not on single values. `store_value_size` only works
-/// on values, so reading the payload size of a subtree before the
-/// move is not possible with the SDK as it stands. A billing
-/// strategy for subtree moves (recursive enumeration,
-/// caller-provided size, or a flat base charge accepting the
-/// underbill) is pending — see L2-435. Once settled, this wrapper
-/// will be wired in. The current body covers only the single-value
-/// case.
-#[allow(dead_code)]
+/// Charges one durable-write envelope. For value paths the charge
+/// scales with the value size returned by `store_value_size`. For
+/// subtree paths — where `store_value_size` returns
+/// [`RuntimeError::PathNotFound`] because the path holds no leaf
+/// value — falls back to size=0 (flat per-write base charge,
+/// accepting the underbill). See L2-435 for the design rationale.
 pub(crate) fn store_move_metered(
     operation_gas: &mut TezlinkOperationGas,
     host: &mut impl StorageV1,
     from_path: &impl Path,
     to_path: &impl Path,
 ) -> Result<(), MeteredStorageError> {
-    let size = host.store_value_size(from_path)? as u64;
+    let size = subtree_aware_value_size(host, from_path)?;
     consume_storage_write_milligas(operation_gas, 1, size)?;
     host.store_move(from_path, to_path)?;
     Ok(())
@@ -1257,19 +1292,38 @@ pub(crate) fn store_move_metered(
 
 /// Metered wrapper around [`StorageV1::store_copy`].
 ///
-/// **Currently unused** — same subtree-vs-value caveat as
-/// [`store_move_metered`]. See L2-435.
-#[allow(dead_code)]
+/// Same subtree-aware sizing policy as [`store_move_metered`]: byte-
+/// accurate on value paths, flat base charge on subtree paths. See
+/// L2-435.
 pub(crate) fn store_copy_metered(
     operation_gas: &mut TezlinkOperationGas,
     host: &mut impl StorageV1,
     from_path: &impl Path,
     to_path: &impl Path,
 ) -> Result<(), MeteredStorageError> {
-    let size = host.store_value_size(from_path)? as u64;
+    let size = subtree_aware_value_size(host, from_path)?;
     consume_storage_write_milligas(operation_gas, 1, size)?;
     host.store_copy(from_path, to_path)?;
     Ok(())
+}
+
+/// Read the value size at `path`, returning `0` when the path
+/// resolves to a subtree (no leaf value) instead of a value.
+///
+/// The SDK signals "no value at path" with
+/// [`RuntimeError::PathNotFound`], the same error it raises for a
+/// truly missing path. The wrappers above treat that as a subtree
+/// hit and charge the flat per-write base only — this under-bills a
+/// subtree move/copy proportional to its bytes. See L2-435.
+fn subtree_aware_value_size(
+    host: &impl StorageV1,
+    path: &impl Path,
+) -> Result<u64, MeteredStorageError> {
+    match host.store_value_size(path) {
+        Ok(n) => Ok(n as u64),
+        Err(RuntimeError::PathNotFound) => Ok(0),
+        Err(e) => Err(e.into()),
+    }
 }
 
 /// Originate a contract: install its code and initial storage, run
