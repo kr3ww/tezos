@@ -26,7 +26,9 @@ use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::{read_nom_value, read_optional_nom_value, store_bin};
 
 use crate::{
-    store_bin_metered, store_write_all_metered, MeteredStorageError, TezlinkOperationGas,
+    read_nom_value_metered, read_optional_nom_value_metered, store_bin_metered,
+    store_has_metered, store_read_all_metered, store_write_all_metered,
+    MeteredStorageError, TezlinkOperationGas,
 };
 
 // This enum is inspired of `src/proto_alpha/lib_protocol/manager_repr.ml`
@@ -100,17 +102,28 @@ pub trait TezlinkAccount {
         store_bin_metered(operation_gas, balance, host, &path)
     }
 
-    /// Metered counterpart of [`TezlinkAccount::add_balance`]: the
-    /// underlying balance write is charged through `set_balance_metered`.
-    /// The balance *read* is not charged here (the L2-435 audit covers
-    /// the write side only — read-side metering is tracked separately).
+    /// Metered counterpart of [`TezlinkAccount::balance`]: charges
+    /// the operation gas counter for one durable read before
+    /// performing it.
+    fn balance_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Narith, MeteredStorageError> {
+        let path = context::account::balance_path(self)?;
+        Ok(read_optional_nom_value_metered(operation_gas, host, &path)?
+            .unwrap_or(0_u64.into()))
+    }
+
+    /// Metered counterpart of [`TezlinkAccount::add_balance`]: both
+    /// the balance read and the subsequent write are charged.
     fn add_balance_metered(
         &self,
         operation_gas: &mut TezlinkOperationGas,
         host: &mut impl StorageV1,
         amount: u64,
     ) -> Result<(), MeteredStorageError> {
-        let current = self.balance(host)?;
+        let current = self.balance_metered(operation_gas, host)?;
         self.set_balance_metered(operation_gas, host, &Narith(current.0 + amount))
     }
 }
@@ -263,7 +276,7 @@ pub trait TezosImplicitAccount: TezlinkAccount + Sized {
         host: &mut impl StorageV1,
         validated_operations_count: usize,
     ) -> Result<(), MeteredStorageError> {
-        let current = self.counter(host)?.0;
+        let current = self.counter_metered(operation_gas, host)?.0;
         self.set_counter_metered(
             operation_gas,
             host,
@@ -323,7 +336,7 @@ pub trait TezosImplicitAccount: TezlinkAccount + Sized {
         operation_gas: &mut TezlinkOperationGas,
         host: &mut impl StorageV1,
     ) -> Result<bool, MeteredStorageError> {
-        if self.allocated(host)? {
+        if self.allocated_metered(operation_gas, host)? {
             return Ok(true);
         }
         self.set_balance_metered(operation_gas, host, &0_u64.into())?;
@@ -331,6 +344,37 @@ pub trait TezosImplicitAccount: TezlinkAccount + Sized {
         self.set_counter_metered(operation_gas, host, &0u64.into())?;
         self.set_manager_public_key_hash_metered(operation_gas, host)?;
         Ok(false)
+    }
+
+    /// Metered counterpart of [`TezosImplicitAccount::counter`].
+    fn counter_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Narith, MeteredStorageError> {
+        let path = context::account::counter_path(self)?;
+        Ok(read_optional_nom_value_metered(operation_gas, host, &path)?
+            .unwrap_or(0_u64.into()))
+    }
+
+    /// Metered counterpart of [`TezosImplicitAccount::manager`].
+    fn manager_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Manager, MeteredStorageError> {
+        let path = context::account::manager_path(self)?;
+        read_nom_value_metered(operation_gas, host, &path)
+    }
+
+    /// Metered counterpart of [`TezosImplicitAccount::allocated`].
+    fn allocated_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<bool, MeteredStorageError> {
+        let path = context::account::balance_path(self)?;
+        Ok(Some(ValueType::Value) == store_has_metered(operation_gas, host, &path)?)
     }
 
     // Below this comment is multiple functions useful for validate an operation
@@ -537,6 +581,98 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
         self.update_storage_space(host)
     }
 
+    /// Metered counterpart of [`TezosOriginatedAccount::code`]. The
+    /// enshrined branch short-circuits without any durable read, so no
+    /// gas is charged for it.
+    fn code_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Code, MeteredStorageError> {
+        match enshrined_contracts::from_kt1(self.kt1()) {
+            Some(c) => Ok(Code::Enshrined(c)),
+            None => {
+                let code_path = context::code::code_path(self)?;
+                let code = store_read_all_metered(operation_gas, host, &code_path)?;
+                Ok(Code::Code(code))
+            }
+        }
+    }
+
+    /// Metered counterpart of [`TezosOriginatedAccount::exists`]. The
+    /// enshrined branch returns `true` without any durable read.
+    fn exists_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<bool, MeteredStorageError> {
+        if enshrined_contracts::is_enshrined(self.kt1()) {
+            return Ok(true);
+        }
+        let code_path = context::code::code_path(self)?;
+        Ok(Some(ValueType::Value) == store_has_metered(operation_gas, host, &code_path)?)
+    }
+
+    /// Metered counterpart of [`TezosOriginatedAccount::storage`].
+    fn storage_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Vec<u8>, MeteredStorageError> {
+        if enshrined_contracts::is_enshrined(self.kt1()) {
+            return Ok(vec![]);
+        }
+        let storage_path = context::code::storage_path(self)?;
+        store_read_all_metered(operation_gas, host, &storage_path)
+    }
+
+    /// Metered counterpart of [`TezosOriginatedAccount::code_size`].
+    fn code_size_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Zarith, MeteredStorageError> {
+        let path = context::code::code_size_path(self)?;
+        let n: Narith = read_nom_value_metered(operation_gas, host, &path)?;
+        Ok(n.into())
+    }
+
+    /// Metered counterpart of [`TezosOriginatedAccount::storage_size`].
+    fn storage_size_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Narith, MeteredStorageError> {
+        let path = context::code::storage_size_path(self)?;
+        let len: Option<Narith> =
+            read_optional_nom_value_metered(operation_gas, host, &path)?;
+        Ok(len.unwrap_or(Narith::from(0u64)))
+    }
+
+    /// Metered counterpart of [`TezosOriginatedAccount::used_bytes`].
+    fn used_bytes_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Zarith, MeteredStorageError> {
+        let path = context::code::used_bytes_path(self)?;
+        let value: Option<Zarith> =
+            read_optional_nom_value_metered(operation_gas, host, &path)?;
+        Ok(value.unwrap_or(Zarith::from(0u64)))
+    }
+
+    /// Metered counterpart of [`TezosOriginatedAccount::paid_bytes`].
+    fn paid_bytes_metered(
+        &self,
+        operation_gas: &mut TezlinkOperationGas,
+        host: &impl StorageV1,
+    ) -> Result<Zarith, MeteredStorageError> {
+        let path = context::code::paid_bytes_path(self)?;
+        let value: Option<Zarith> =
+            read_optional_nom_value_metered(operation_gas, host, &path)?;
+        Ok(value.unwrap_or(Zarith::from(0u64)))
+    }
+
     /// Metered counterpart of [`TezosOriginatedAccount::set_code_size`].
     fn set_code_size_metered(
         &self,
@@ -636,15 +772,15 @@ pub trait TezosOriginatedAccount: TezlinkAccount + Clone + Sized {
                 allocated_bytes: 0.into(),
             });
         }
-        let code_size = self.code_size(host)?;
-        let storage_size: Zarith = self.storage_size(host)?.into();
+        let code_size = self.code_size_metered(operation_gas, host)?;
+        let storage_size: Zarith = self.storage_size_metered(operation_gas, host)?.into();
         let lazy_storage_size = 0u64;
 
         let used_bytes = Zarith(code_size.0 + storage_size.0 + lazy_storage_size);
 
         self.set_used_bytes_metered(operation_gas, host, &used_bytes)?;
 
-        let already_paid = self.paid_bytes(host)?;
+        let already_paid = self.paid_bytes_metered(operation_gas, host)?;
         let allocated_bytes = if used_bytes.0 > already_paid.0 {
             self.set_paid_bytes_metered(operation_gas, host, &used_bytes)?;
             Zarith(&used_bytes.0 - &already_paid.0)
