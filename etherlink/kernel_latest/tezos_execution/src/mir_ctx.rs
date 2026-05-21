@@ -32,7 +32,6 @@ use tezos_data_encoding::enc::BinWriter;
 use tezos_data_encoding::nom::NomReader;
 use tezos_data_encoding::types::{Narith, Zarith};
 use tezos_protocol::contract::Contract;
-use tezos_smart_rollup::host::RuntimeError;
 use tezos_smart_rollup::types::Timestamp;
 use tezos_smart_rollup_host::storage::StorageV1;
 use tezos_storage::{read_nom_value, read_optional_nom_value};
@@ -167,20 +166,28 @@ impl<'a, Host: StorageV1, C: Context> TypecheckingCtx<'a> for TcCtx<'a, Host, C>
         let key_type_path = key_type_path(self.context, id)?;
         let value_type_path = value_type_path(self.context, id)?;
 
-        let encoded_key_type = match self.host.store_read_all(&key_type_path) {
-            Ok(key_type) => Ok(key_type),
-            Err(RuntimeError::PathNotFound) => return Ok(None),
-            Err(err) => Err(err),
-        }?;
+        let Some(encoded_key_type) = crate::store_read_all_metered_optional(
+            self.operation_gas,
+            self.host,
+            &key_type_path,
+        )
+        .map_err(metered_to_lazy)?
+        else {
+            return Ok(None);
+        };
 
         let key_type =
             Micheline::decode_raw(&arena, &encoded_key_type)?.parse_ty(self.gas())?;
 
-        let encoded_value_type = match self.host.store_read_all(&value_type_path) {
-            Ok(key_type) => Ok(key_type),
-            Err(RuntimeError::PathNotFound) => return Ok(None),
-            Err(err) => Err(err),
-        }?;
+        let Some(encoded_value_type) = crate::store_read_all_metered_optional(
+            self.operation_gas,
+            self.host,
+            &value_type_path,
+        )
+        .map_err(metered_to_lazy)?
+        else {
+            return Ok(None);
+        };
         let value_type =
             Micheline::decode_raw(&arena, &encoded_value_type)?.parse_ty(self.gas())?;
 
@@ -1003,7 +1010,9 @@ impl BigMapKeys {
         for key in &big_map_keys.keys {
             let source_value_path = value_path(context, source, key)?;
             let dest_value_path = value_path(context, dest, key)?;
-            let value = host.store_read_all(&source_value_path)?;
+            let value =
+                crate::store_read_all_metered(operation_gas, host, &source_value_path)
+                    .map_err(metered_to_lazy)?;
             store_write_all_metered(operation_gas, host, &dest_value_path, &value)
                 .map_err(metered_to_lazy)?;
         }
@@ -1025,15 +1034,25 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
     ) -> Result<Option<TypedValue<'a>>, LazyStorageError> {
         let value_path =
             value_path(self.context, id, &hash_key(key.clone(), self.gas())?)?;
-        if self.host.store_has(&value_path)?.is_none() {
+        if crate::store_has_metered(self.operation_gas, self.host, &value_path)
+            .map_err(metered_to_lazy)?
+            .is_none()
+        {
             return Ok(None);
         }
 
         let value_type_path = value_type_path(self.context, id)?;
-        let encoded_value_type = self.host.store_read_all(&value_type_path)?;
+        let encoded_value_type = crate::store_read_all_metered(
+            self.operation_gas,
+            self.host,
+            &value_type_path,
+        )
+        .map_err(metered_to_lazy)?;
         let value_type = Micheline::decode_raw(arena, &encoded_value_type)?;
 
-        let encoded_value = self.host.store_read_all(&value_path)?;
+        let encoded_value =
+            crate::store_read_all_metered(self.operation_gas, self.host, &value_path)
+                .map_err(metered_to_lazy)?;
         let value = Micheline::decode_raw(arena, &encoded_value)?;
         Ok(Some(value.typecheck_value(self, &value_type)?))
     }
@@ -1044,7 +1063,11 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         key: &TypedValue,
     ) -> Result<bool, LazyStorageError> {
         let path = value_path(self.context, id, &hash_key(key.clone(), self.gas())?)?;
-        Ok(self.host.store_has(&path)?.is_some())
+        Ok(
+            crate::store_has_metered(self.operation_gas, self.host, &path)
+                .map_err(metered_to_lazy)?
+                .is_some(),
+        )
     }
 
     fn big_map_update(
@@ -1064,7 +1087,10 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         let value_path = value_path(self.context, id, &key_hashed)?;
         match value {
             None => {
-                if self.host.store_has(&value_path)?.is_some() {
+                if crate::store_has_metered(self.operation_gas, self.host, &value_path)
+                    .map_err(metered_to_lazy)?
+                    .is_some()
+                {
                     store_delete_metered(self.operation_gas, self.host, &value_path)
                         .map_err(metered_to_lazy)?;
                     BigMapKeys::remove_key_metered(
@@ -1085,7 +1111,10 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
                 let encoded = v
                     .into_micheline_optimized_legacy(&arena, self.gas())?
                     .encode()?;
-                if self.host.store_has(&value_path)?.is_none() {
+                if crate::store_has_metered(self.operation_gas, self.host, &value_path)
+                    .map_err(metered_to_lazy)?
+                    .is_none()
+                {
                     // We should write the key in the list only if it's an add in the big_map not an update
                     BigMapKeys::add_key_metered(
                         self.operation_gas,
@@ -1164,7 +1193,12 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         let dest_key_type_path = key_type_path(self.context, &dest_id)?;
 
         // Copy the key type to the destination
-        let key_type = self.host.store_read_all(&src_key_type_path)?;
+        let key_type = crate::store_read_all_metered(
+            self.operation_gas,
+            self.host,
+            &src_key_type_path,
+        )
+        .map_err(metered_to_lazy)?;
         store_write_all_metered(
             self.operation_gas,
             self.host,
@@ -1178,7 +1212,12 @@ impl<'a, Host: StorageV1, C: Context> LazyStorage<'a> for TcCtx<'a, Host, C> {
         let dest_value_type_path = value_type_path(self.context, &dest_id)?;
 
         // Copy the value type to the destination
-        let value_type = self.host.store_read_all(&src_value_type_path)?;
+        let value_type = crate::store_read_all_metered(
+            self.operation_gas,
+            self.host,
+            &src_value_type_path,
+        )
+        .map_err(metered_to_lazy)?;
         store_write_all_metered(
             self.operation_gas,
             self.host,
