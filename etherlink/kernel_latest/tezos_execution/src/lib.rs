@@ -1183,14 +1183,25 @@ fn handle_storage_with_big_maps<'a, Host: StorageV1, C: Context>(
 /// (independent of payload size): path resolution, PVM host call
 /// boundary, journal bookkeeping.
 ///
+/// Interim value aligned with L1's `Storage_costs.write_access`
+/// (`200_000` base, in `storage_costs.ml`). Tezos X targets gas that
+/// reflects actual kernel resource consumption, not L1 parity, but the
+/// L1 magnitude is a more defensible interim than the EVM-derived
+/// placeholders that preceded it. The true value comes from kernel
+/// benchmarks.
+///
 /// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
-pub(crate) const STORAGE_WRITE_BASE_MILLIGAS: u64 = 2_000;
+pub(crate) const STORAGE_WRITE_BASE_MILLIGAS: u64 = 200_000;
 
 /// Per-byte cost for a durable-store write, applied to the payload
 /// size of each write.
 ///
+/// Interim value matches L1's `4 × written_bytes` term in
+/// `Storage_costs.write_access`. Will be replaced by a benchmarked
+/// constant once kernel I/O is profiled.
+///
 /// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
-pub(crate) const STORAGE_WRITE_PER_BYTE_MILLIGAS: u64 = 400;
+pub(crate) const STORAGE_WRITE_PER_BYTE_MILLIGAS: u64 = 4;
 
 /// Per-read fixed overhead for a single durable-store read
 /// (independent of payload size): path resolution, PVM host call
@@ -1207,13 +1218,17 @@ pub(crate) const STORAGE_WRITE_PER_BYTE_MILLIGAS: u64 = 400;
 /// helpers together.
 ///
 /// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
-pub(crate) const STORAGE_READ_BASE_MILLIGAS: u64 = 2_000;
+pub(crate) const STORAGE_READ_BASE_MILLIGAS: u64 = 200_000;
 
 /// Per-byte cost for a durable-store read, applied to the payload
 /// size of each read.
 ///
+/// Interim value matches L1's `2 × read_bytes` term in
+/// `Storage_costs.read_access`. Will be replaced by a benchmarked
+/// constant once kernel I/O is profiled.
+///
 /// TODO(L2-1165): replace with a benchmarked value from `octez-snoop`.
-pub(crate) const STORAGE_READ_PER_BYTE_MILLIGAS: u64 = 200;
+pub(crate) const STORAGE_READ_PER_BYTE_MILLIGAS: u64 = 2;
 
 /// Cost of a single durable-store write of `payload_bytes`, in
 /// milligas. Public counterpart of [`consume_storage_write_milligas`]
