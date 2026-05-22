@@ -3133,7 +3133,7 @@ mod tests {
         )
         .expect("Public key creation should have succeed");
 
-        let operation = make_reveal_operation(15, 1, 1000, 5, source.clone());
+        let operation = make_reveal_operation(15, 1, 10_000, 5, source.clone());
 
         let processed = validate_and_apply_operation(
             &mut host,
@@ -3750,7 +3750,7 @@ mod tests {
         let operation = make_transfer_operation(
             15,
             1,
-            1040,
+            10_000,
             5,
             src.clone(),
             30_u64.into(),
@@ -3887,7 +3887,7 @@ mod tests {
         let operation = make_transfer_operation(
             15,
             1,
-            1040,
+            10_000,
             5,
             src.clone(),
             30_u64.into(),
@@ -3951,7 +3951,7 @@ mod tests {
         let operation = make_transfer_operation(
             15,
             1,
-            1040,
+            10_000,
             5,
             src.clone(),
             30_u64.into(),
@@ -4297,7 +4297,7 @@ mod tests {
         let operation = make_transfer_operation(
             15,
             1,
-            1040,
+            10_000,
             5,
             src.clone(),
             30_u64.into(),
@@ -4960,7 +4960,7 @@ mod tests {
         let operation = make_origination_operation(
             fee,
             1,
-            1040,
+            10_000,
             5,
             src.clone(),
             smart_contract_balance,
@@ -5585,7 +5585,7 @@ mod tests {
         let operation = make_origination_operation(
             fee,
             1,
-            1040,
+            10_000,
             5,
             src.clone(),
             smart_contract_balance,
@@ -6606,7 +6606,7 @@ mod tests {
         let operation = make_transfer_operation(
             15,
             2,
-            1110,
+            10_000,
             5,
             src.clone(),
             0.into(),
@@ -6714,7 +6714,7 @@ mod tests {
         let operation = make_transfer_operation(
             15,
             4,
-            3000,
+            10_000,
             5,
             src,
             0.into(),
@@ -7336,7 +7336,7 @@ mod tests {
         let operation = make_transfer_operation(
             0,
             1,
-            21040,
+            100_000,
             5,
             tz1.clone(),
             0.into(),
@@ -8395,7 +8395,7 @@ mod tests {
         );
 
         // Gas limit that comfortably covers all scenarios except OOG.
-        const AMPLE_GAS: u64 = 21_150;
+        const AMPLE_GAS: u64 = 100_000;
 
         // Helper: build, validate and apply an operation with given content
         // and gas limit. Reads the counter from durable storage each time
@@ -8504,11 +8504,10 @@ mod tests {
         );
 
         // ── Scenario 3: Out-of-gas ──────────────────────────────────
-        // 200 gas = 200_000 milligas. Validation consumes
-        // manager_operation (100k) + check_signature (~65k) ≈ 165k,
-        // leaving ~35k milligas — not enough to interpret the
-        // chapo script.
-        let oog_gas_limit: u64 = 200;
+        // Gas limit picked just above validation cost (manager_operation,
+        // check_signature, and metered storage reads), leaving only a small
+        // residue — not enough to interpret the chapo script.
+        let oog_gas_limit: u64 = 1_000;
         let oog = run(&mut host, chapo_transfer(&addrs_ok), oog_gas_limit);
         assert_eq!(oog.len(), 1);
         assert!(
