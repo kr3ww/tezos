@@ -1116,13 +1116,13 @@ let octez_bls12_381_polynomial =
     ~synopsis:
       "Polynomials over BLS12-381 finite field - Temporary vendored version of \
        Octez"
-    ~c_library_flags:["-Wall"; "-Wextra"; ":standard"]
+    ~c_library_flags:["-Wall"; "-Wextra"; ":standard"; "-fopenmp"]
     ~preprocess:(pps ppx_repr)
     ~deps:[bls12_381; ppx_repr; bigstringaf]
     ~foreign_stubs:
       {
         language = C;
-        flags = [];
+        flags = [S "-fopenmp"];
         include_dirs = [];
         names =
           [
