@@ -28,9 +28,9 @@ ENV BLST_PORTABLE=yes
 
 # hadolint ignore=SC2046,DL4006
 RUN opam install --yes \
-        # We must tell Opam to assume external dependencies are installed because it is not able to
-        # correctly detect and/or install Cargo and Rust compiler packages using the system package
-        # manager.
+        # We must tell Opam to assume external dependencies are installed
+        # because it is not able to correctly detect and/or install Cargo
+        # and Rust compiler packages using the system package manager.
         --assume-depexts \
         $(opam list --all --short | grep -v ocaml-option-) \
     # Pin Tezt to its development version.
