@@ -3169,7 +3169,7 @@ mod tests {
                     },
                 ],
                 result: ContentResult::Applied(RevealSuccess {
-                    consumed_milligas: 197913_u64.into(),
+                    consumed_milligas: 1169103_u64.into(),
                 }),
                 internal_operation_results: vec![],
             }),
@@ -3352,7 +3352,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 2186815_u64.into(),
+                        consumed_milligas: 3768637_u64.into(),
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: false,
@@ -3451,7 +3451,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 2186815_u64.into(),
+                        consumed_milligas: 3768637_u64.into(),
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: false,
@@ -3566,7 +3566,7 @@ mod tests {
                             balance_updates: vec![],
                             ticket_receipt: vec![],
                             originated_contracts: vec![],
-                            consumed_milligas: 220361_u64.into(),
+                            consumed_milligas: 2776343_u64.into(),
                             storage_size: 69_u64.into(), // code (67) + unit (2)
                             paid_storage_size_diff: 0_u64.into(), // unit unchanged
                             allocated_destination_contract: false,
@@ -3607,7 +3607,7 @@ mod tests {
                                     ],
                                     ticket_receipt: vec![],
                                     originated_contracts: vec![],
-                                    consumed_milligas: 2_121_900_u64.into(),
+                                    consumed_milligas: 3_900_138_u64.into(),
                                     storage_size: 0_u64.into(),
                                     paid_storage_size_diff: 0_u64.into(),
                                     allocated_destination_contract: false,
@@ -3831,7 +3831,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 216333_u64.into(),
+                        consumed_milligas: 2772315_u64.into(),
                         storage_size: 44_u64.into(), // code (33) + "Hello world" (11)
                         paid_storage_size_diff: 4_u64.into(), // "Hello world" (11) − "initial" (7)
                         allocated_destination_contract: false,
@@ -4024,7 +4024,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 215333_u64.into(),
+                        consumed_milligas: 2772305_u64.into(),
                         storage_size: 44_u64.into(), // code (33) + "Hello world" (11)
                         paid_storage_size_diff: 4_u64.into(), // "Hello world" (11) − "initial" (7)
                         allocated_destination_contract: false,
@@ -4137,7 +4137,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 2_204_415_u64.into(),
+                        consumed_milligas: 4_368_753_u64.into(),
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: true,
@@ -4246,7 +4246,7 @@ mod tests {
                         ],
                         ticket_receipt: vec![],
                         originated_contracts: vec![],
-                        consumed_milligas: 2_202_415_u64.into(),
+                        consumed_milligas: 4_368_733_u64.into(),
                         storage_size: 0_u64.into(),
                         paid_storage_size_diff: 0_u64.into(),
                         allocated_destination_contract: true,
@@ -4592,7 +4592,7 @@ mod tests {
                         },
                     ],
                     result: ContentResult::Applied(RevealSuccess {
-                        consumed_milligas: 201391_u64.into(),
+                        consumed_milligas: 1172581_u64.into(),
                     }),
                     internal_operation_results: vec![],
                 }),
@@ -4633,7 +4633,7 @@ mod tests {
                             ],
                             ticket_receipt: vec![],
                             originated_contracts: vec![],
-                            consumed_milligas: 2111200_u64.into(),
+                            consumed_milligas: 3100012_u64.into(),
                             storage_size: 0_u64.into(),
                             paid_storage_size_diff: 0_u64.into(),
                             allocated_destination_contract: false,
@@ -4679,7 +4679,7 @@ mod tests {
                             ],
                             ticket_receipt: vec![],
                             originated_contracts: vec![],
-                            consumed_milligas: 2111200_u64.into(),
+                            consumed_milligas: 3100012_u64.into(),
                             storage_size: 0_u64.into(),
                             paid_storage_size_diff: 0_u64.into(),
                             allocated_destination_contract: false,
@@ -5056,7 +5056,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_kt1.clone(),
                     }],
-                    consumed_milligas: 225127_u64.into(),
+                    consumed_milligas: 3372139_u64.into(),
                     storage_size: 38u64.into(),
                     paid_storage_size_diff: 38u64.into(),
                     lazy_storage_diff: None,
@@ -5661,7 +5661,7 @@ mod tests {
                         originated_contracts: vec![Originated {
                             contract: expected_kt1.clone(),
                         }],
-                        consumed_milligas: 224_127_u64.into(),
+                        consumed_milligas: 3_372_129_u64.into(),
                         storage_size: 38_u64.into(),
                         paid_storage_size_diff: 38_u64.into(),
                         lazy_storage_diff: None,
@@ -5850,7 +5850,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address.clone(),
                     }],
-                    consumed_milligas: 155200_u64.into(),
+                    consumed_milligas: 3700390_u64.into(),
                     storage_size: 30_u64.into(),
                     paid_storage_size_diff: 30_u64.into(),
                     lazy_storage_diff: None,
@@ -6047,7 +6047,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address_3,
                     },],
-                    consumed_milligas: 155000_u64.into(),
+                    consumed_milligas: 3700388_u64.into(),
                     storage_size: 33_u64.into(),
                     paid_storage_size_diff: 33_u64.into(),
                     lazy_storage_diff: None,
@@ -6101,7 +6101,7 @@ mod tests {
                     originated_contracts: vec![Originated {
                         contract: expected_address_2,
                     }],
-                    consumed_milligas: 141250_u64.into(),
+                    consumed_milligas: 2700400_u64.into(),
                     storage_size: 30_u64.into(),
                     paid_storage_size_diff: 30_u64.into(),
                     lazy_storage_diff: None,
@@ -6242,7 +6242,7 @@ mod tests {
                         },
                     ],
                     result: ContentResult::BackTracked(backtrack_result(RevealSuccess {
-                        consumed_milligas: 207293_u64.into(),
+                        consumed_milligas: 1177691_u64.into(),
                     })),
                     internal_operation_results: vec![],
                 }),
@@ -6306,7 +6306,7 @@ mod tests {
                             originated_contracts: vec![Originated {
                                 contract: expected_kt1_1.clone(),
                             }],
-                            consumed_milligas: 144700_u64.into(),
+                            consumed_milligas: 2702662_u64.into(),
                             storage_size: 30.into(),
                             paid_storage_size_diff: 30.into(),
                             lazy_storage_diff: None,
@@ -6374,7 +6374,7 @@ mod tests {
                             originated_contracts: vec![Originated {
                                 contract: expected_kt1_2.clone(),
                             }],
-                            consumed_milligas: 144700_u64.into(),
+                            consumed_milligas: 2702662_u64.into(),
                             storage_size: 30.into(),
                             paid_storage_size_diff: 30.into(),
                             lazy_storage_diff: None,
