@@ -1158,7 +1158,7 @@ mod tests {
         assert_eq!(Manager::NotRevealed(src), manager);
 
         // Reveal bootstrap 1 manager
-        let reveal = make_reveal_operation(1, 1, 500, 0, bootstrap);
+        let reveal = make_reveal_operation(1, 1, 10_000, 0, bootstrap);
 
         store_blueprints::<_, MichelsonChainConfig>(
             &mut host,
@@ -1410,7 +1410,7 @@ mod tests {
         .expect("Public key creation should have succeed");
 
         // Reveal bootstrap 1 manager
-        let reveal = make_reveal_operation(1, 1, 500, 0, boostrap1.clone());
+        let reveal = make_reveal_operation(1, 1, 10_000, 0, boostrap1.clone());
 
         // Bootstrap 1 will transfer 35 mutez to bootstrap 2
 
@@ -1432,7 +1432,7 @@ mod tests {
         let transfer = make_transaction_operation(
             1,
             2,
-            3000,
+            10_000,
             0,
             boostrap1,
             35_u64.into(),
@@ -1538,7 +1538,7 @@ mod tests {
         let origination = make_origination_operation(
             1,
             1,
-            1000,
+            100_000,
             0,
             boostrap1.clone(),
             35_u64.into(),
@@ -1554,7 +1554,7 @@ mod tests {
         let call = make_transaction_operation(
             1,
             2,
-            1000,
+            100_000,
             0,
             boostrap1,
             0.into(),

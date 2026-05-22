@@ -1317,7 +1317,7 @@ mod tests {
 
     fn test_context() -> CrossRuntimeContext {
         CrossRuntimeContext {
-            gas_limit: 1_000_000,
+            gas_limit: 100_000_000,
             timestamp: U256::from(0),
             block_number: U256::from(0),
         }
@@ -1348,7 +1348,7 @@ mod tests {
                 evm_alias_info("0x1234567890abcdef1234567890abcdef12345678"),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .expect("ensure_alias should succeed");
 
@@ -1375,7 +1375,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .expect("ensure_alias should succeed");
 
@@ -1413,7 +1413,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .expect("ensure_alias should succeed");
 
@@ -1443,7 +1443,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .expect("ensure_alias should succeed");
 
@@ -1469,7 +1469,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .unwrap();
         let alias2 = runtime
@@ -1480,7 +1480,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .unwrap();
 
@@ -1501,7 +1501,7 @@ mod tests {
                 evm_alias_info("0x1111111111111111111111111111111111111111"),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .unwrap();
         let alias2 = runtime
@@ -1512,7 +1512,7 @@ mod tests {
                 evm_alias_info("0x2222222222222222222222222222222222222222"),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .unwrap();
 
@@ -1538,7 +1538,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .unwrap();
 
@@ -1550,7 +1550,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                500_000,
+                50_000_000,
             )
             .unwrap();
 
@@ -1560,8 +1560,8 @@ mod tests {
         // full forwarder origination via `originate_contract`. The
         // ratio between the two reflects roughly an order of
         // magnitude.
-        let first_consumed = 1_000_000 - first.1;
-        let second_consumed = 500_000 - second.1;
+        let first_consumed = 100_000_000 - first.1;
+        let second_consumed = 50_000_000 - second.1;
         assert!(
             second_consumed * 5 < first_consumed,
             "second call must be substantially cheaper than the first (first {first_consumed}, second {second_consumed})"
@@ -1592,7 +1592,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .unwrap();
 
@@ -1618,7 +1618,7 @@ mod tests {
                 evm_alias_info(evm_address),
                 None,
                 test_context(),
-                1_000_000,
+                100_000_000,
             )
             .unwrap();
 
@@ -1657,7 +1657,7 @@ mod tests {
             evm_alias_info(evm_address),
             None,
             test_context(),
-            1_000_000,
+            100_000_000,
         );
         assert!(res.is_err());
     }
