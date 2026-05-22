@@ -97,6 +97,56 @@ module Transport_layer = struct
 
   let shutdown p2p = P2p.shutdown p2p
 
+  type queue_sizes_aggregate = {
+    peers : int;
+    read_total : int;
+    read_max : int;
+    write_total : int;
+    write_max : int;
+    read_peak_total : int;
+    read_peak_max : int;
+    write_peak_total : int;
+    write_peak_max : int;
+    peers_above_threshold : int;
+  }
+
+  let aggregate_queue_sizes ?(threshold = 1000) p2p =
+    P2p.fold_connections
+      p2p
+      ~init:
+        {
+          peers = 0;
+          read_total = 0;
+          read_max = 0;
+          write_total = 0;
+          write_max = 0;
+          read_peak_total = 0;
+          read_peak_max = 0;
+          write_peak_total = 0;
+          write_peak_max = 0;
+          peers_above_threshold = 0;
+        }
+      ~f:(fun _peer_id conn acc ->
+        let s = P2p.connection_queue_sizes p2p conn in
+        let r = s.P2p_socket.read_messages in
+        let w = s.P2p_socket.write_messages in
+        let rp = s.P2p_socket.read_peak in
+        let wp = s.P2p_socket.write_peak in
+        {
+          peers = acc.peers + 1;
+          read_total = acc.read_total + r;
+          read_max = max acc.read_max r;
+          write_total = acc.write_total + w;
+          write_max = max acc.write_max w;
+          read_peak_total = acc.read_peak_total + rp;
+          read_peak_max = max acc.read_peak_max rp;
+          write_peak_total = acc.write_peak_total + wp;
+          write_peak_max = max acc.write_peak_max wp;
+          peers_above_threshold =
+            (acc.peers_above_threshold
+            + if rp > threshold || wp > threshold then 1 else 0);
+        })
+
   let connect p2p ?timeout point =
     let open Lwt_result_syntax in
     match P2p.connect_handler p2p with

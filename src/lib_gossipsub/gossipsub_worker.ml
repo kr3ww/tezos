@@ -206,6 +206,7 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
     | Publish_message of message_with_header
     | Join of Topic.t
     | Leave of Topic.t
+    | Set_application_score of {peer : Peer.t; score : float}
 
   type peer_origin = PX of Peer.t | Trusted
 
@@ -760,6 +761,11 @@ module Make (C : Gossipsub_intf.WORKER_CONFIGURATION) :
     | Leave topic ->
         GS.leave {topic} gossip_state
         |> update_gossip_state state |> handle_leave topic
+    | Set_application_score {peer; score} ->
+        let gossip_state, (_ : [`Set_application_score] GS.output) =
+          GS.set_application_score {peer; score} gossip_state
+        in
+        {state with gossip_state}
 
   let handle_batch (state, GS.Batch_result batch) =
     List.fold_left

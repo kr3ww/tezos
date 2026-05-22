@@ -388,6 +388,8 @@ let write_bootstrap t =
 
 let stat t = P2p_socket.stat t.conn
 
+let queue_sizes t = P2p_socket.queue_sizes t.conn
+
 let info t = P2p_socket.info t.conn
 
 let local_metadata t = P2p_socket.local_metadata t.conn

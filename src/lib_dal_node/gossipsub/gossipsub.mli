@@ -111,6 +111,36 @@ module Transport_layer : sig
       active connections are closed. *)
   val shutdown : t -> unit Lwt.t
 
+  (** Aggregate P2P pipe occupancy across all active connections. The
+      [*_peak_*] fields report peaks observed since the previous call to
+      {!aggregate_queue_sizes} (or since connection start, for the first
+      call) -- they capture transient bursts that would be missed by
+      sampling instantaneous lengths alone. *)
+  type queue_sizes_aggregate = {
+    peers : int;  (** Number of connections sampled. *)
+    read_total : int;  (** Sum of instantaneous reader pipe lengths. *)
+    read_max : int;  (** Highest instantaneous reader pipe length. *)
+    write_total : int;  (** Sum of instantaneous writer pipe lengths. *)
+    write_max : int;  (** Highest instantaneous writer pipe length. *)
+    read_peak_total : int;
+        (** Sum of per-peer reader peaks since last sample. *)
+    read_peak_max : int;
+        (** Highest per-peer reader peak observed since last sample. *)
+    write_peak_total : int;
+        (** Sum of per-peer writer peaks since last sample. *)
+    write_peak_max : int;
+        (** Highest per-peer writer peak observed since last sample. *)
+    peers_above_threshold : int;
+        (** Number of peers whose reader or writer peak exceeded [threshold]
+            since last sample. *)
+  }
+
+  (** [aggregate_queue_sizes ?threshold t] folds over all active connections
+      and computes the aggregate {!queue_sizes_aggregate}. Calling this
+      function resets the per-connection peak counters. [threshold]
+      defaults to 1000. *)
+  val aggregate_queue_sizes : ?threshold:int -> t -> queue_sizes_aggregate
+
   (** [activate ?additional_points t] activates the given transport layer [t]. It
       is a wrapper on top of {!P2p.activate}. If some [additional_points] are
       given, they are added to [t]'s known points. *)
