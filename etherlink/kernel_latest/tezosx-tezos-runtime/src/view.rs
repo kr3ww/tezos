@@ -140,19 +140,6 @@ where
         ))
     })?;
 
-    // Read the destination's balance once (before `tc_ctx` takes a
-    // mutable borrow on `host`) and feed it straight into
-    // `ExecCtx.balance` so MIR's `BALANCE` opcode sees the contract
-    // balance. `lookup_view_storage_balance` below re-reads balance
-    // internally; the extra storage read is the price of keeping this
-    // ctx initialized in one shot rather than patching a placeholder.
-    let balance_narith = dest_account.balance(host).map_err(|e| {
-        TezosXRuntimeError::Custom(format!("failed to read destination balance: {e:?}"))
-    })?;
-    let balance: i64 = balance_narith.0.try_into().map_err(|_| {
-        TezosXRuntimeError::BadRequest("destination balance overflows i64".into())
-    })?;
-
     let source_pkh = PublicKeyHash::from_b58check(NULL_PKH).map_err(|e| {
         TezosXRuntimeError::ConversionError(format!("failed to parse null address: {e}"))
     })?;
@@ -216,13 +203,16 @@ where
     };
 
     // ExecCtx carries what MIR's VIEW semantics expect: self = dest,
-    // sender = caller alias, amount = 0 (checked above), balance =
-    // destination balance just read.
+    // sender = caller alias, amount = 0 (checked above). `balance` is
+    // seeded to 0 here and overwritten with the metered read returned by
+    // `lookup_view_storage_balance` below, before any interpretation runs
+    // (typechecking does not read `exec_ctx.balance`; only the `BALANCE`
+    // opcode does, at interpret time).
     let exec_ctx = ExecCtx {
         sender: AddressHash::Kt1(hdrs.sender.clone()),
         amount: 0,
         self_address: AddressHash::Kt1(destination_kt1.clone()),
-        balance,
+        balance: 0,
         contract_account: TezlinkOriginatedAccount {
             path: dest_account.path().clone(),
             kt1: dest_account.kt1().clone(),
@@ -244,7 +234,7 @@ where
     // [`TezosRuntime::serve`], burning the caller's entire gas budget on
     // what is otherwise a catchable revert.
     let mir_result: Result<Vec<u8>, TezosXRuntimeError> = (|| {
-        let (view, storage_ty_mich, storage_bytes, _) = mir_ctx
+        let (view, storage_ty_mich, storage_bytes, balance) = mir_ctx
             .lookup_view_storage_balance(&destination_kt1, &view_name, &parser.arena)
             .map_err(|e| {
                 TezosXRuntimeError::Custom(format!(
@@ -256,6 +246,12 @@ where
                     "view {view_name:?} not found on contract {destination_kt1:?}"
                 ))
             })?;
+
+        // Seed the destination balance into `exec_ctx` so MIR's `BALANCE`
+        // opcode observes the contract's balance during interpretation. The
+        // read was already performed (and metered) inside
+        // `lookup_view_storage_balance`, so this assignment is gas-free.
+        mir_ctx.exec_ctx.balance = balance;
 
         // Type parsing runs on types declared by the target contract — an
         // attacker-controllable surface. Route OOG here as OutOfGas so
