@@ -199,6 +199,32 @@ val read_now : ('msg, 'meta) t -> (int * 'msg) tzresult option
     [conn]. *)
 val stat : ('msg, 'meta) t -> P2p_stat.t
 
+(** Per-connection P2P pipe occupancy.
+
+    [read_messages] / [write_messages] are the instantaneous pipe lengths
+    at the moment of the call. [read_peak] / [write_peak] are the highest
+    pipe lengths observed since the previous call to {!queue_sizes}; the
+    peaks are read and reset by every call, so successive samples
+    partition time into windows.
+
+    [sched_write] is the current number of byte-chunks pending in the
+    underlying I/O scheduler's write queue (one layer below the writer
+    pipe). Bytes accumulate there when the application pushes to the
+    writer pipe faster than the OS socket can drain on a slow peer; this
+    field is the right saturation signal in that case. *)
+type queue_sizes = {
+  read_messages : int;
+  write_messages : int;
+  read_peak : int;
+  write_peak : int;
+  sched_write : int;
+}
+
+(** [queue_sizes t] returns the current and peak pipe lengths of the
+    connection. Calling this function resets the peak counters; the next
+    call reports peaks observed in the interval since this one. *)
+val queue_sizes : ('msg, 'meta) t -> queue_sizes
+
 (** Stores a reason for which it will be closed in a near future. *)
 val add_closing_reason :
   reason:P2p_disconnection_reason.t -> ('msg, 'meta) t -> unit

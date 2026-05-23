@@ -88,6 +88,10 @@ val remote_metadata : ('msg, 'peer, 'conn) t -> 'conn
 (** [stat t] is a snapshot of current bandwidth usage for [t]. *)
 val stat : ('msg, 'peer, 'conn) t -> P2p_stat.t
 
+(** [queue_sizes t] returns the current reader and writer pipe lengths
+    of the underlying P2P socket. *)
+val queue_sizes : ('msg, 'peer, 'conn) t -> P2p_socket.queue_sizes
+
 (** [wait_reader_closed t] is a promise that resolves when the TCP
     read side of [t] fails. *)
 val wait_reader_closed : ('msg, 'peer, 'conn) t -> unit Lwt.t

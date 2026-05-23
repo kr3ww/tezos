@@ -275,6 +275,8 @@ let get_store ctxt = ctxt.store
 
 let get_gs_worker ctxt = ctxt.gs_worker
 
+let get_transport_layer ctxt = ctxt.transport_layer
+
 let get_attestation_ops_cache ctxt = ctxt.attestation_ops_cache
 
 let get_ongoing_amplifications ctxt = ctxt.ongoing_amplifications
