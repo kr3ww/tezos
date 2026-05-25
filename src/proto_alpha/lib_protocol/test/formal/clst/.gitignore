@@ -1,0 +1,11 @@
+theories/*.vo
+theories/*.vok
+theories/*.vos
+theories/*.glob
+theories/.*.aux
+.coqdeps.d
+.lia.cache
+.nia.cache
+.Makefile.coq.d
+Makefile.coq
+Makefile.coq.conf

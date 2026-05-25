@@ -1,0 +1,4 @@
+(executable
+ (name test_validation_model)
+ (modules test_validation_model)
+ (libraries validation_model validation_shims qcheck-core qcheck-alcotest alcotest))

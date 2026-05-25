@@ -6812,6 +6812,10 @@ end = struct
             ("test_token", true);
             ("test_native_contracts", N.(number >= 025));
             ("test_clst", N.(number >= 025));
+            ("test_token_model_conformance", N.(number >= 026));
+            ("test_token_model_conformance_pbt", N.(number >= 026));
+            ("test_validation_conformance", N.(number >= 026));
+            ("test_clst_conformance", N.(number >= 026));
           ]
           |> conditional_list
         in

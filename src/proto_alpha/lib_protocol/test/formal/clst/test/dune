@@ -1,0 +1,58 @@
+(executable
+ (name test_clst_model)
+ (modules test_clst_model)
+ (libraries clst_model qcheck-core qcheck-core.runner))
+
+; Conformance test: compares CLSTModel rate formulas against the protocol
+; (Staking_pseudotoken_repr.mul_ratio, Tez_repr.mul_ratio). TC1–TC7 all pass.
+(executable
+ (name test_clst_conformance)
+ (modules test_clst_conformance)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  clst_model
+  alcotest)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha))
+
+; Integration tests: CLSTModel predictions vs live contract via block baking.
+; TC8–TC10: deposit/redeem flows verified against extracted Rocq model.
+; Pattern reference for future formal project integration tests.
+(executable
+ (name test_clst_integration)
+ (modules test_clst_integration)
+ (libraries
+  tezt.core
+  bls12-381.archive
+  tezt
+  octez-libs.base
+  octez-rust-deps
+  octez-protocol-alpha-libs.client
+  tezos-protocol-alpha.protocol
+  tezos-protocol-alpha.parameters
+  octez-protocol-alpha-libs.test-helpers
+  octez-libs.base-test-helpers
+  octez-protocol-alpha-libs.plugin
+  clst_model)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezt_core
+  -open Tezt_core.Base
+  -open Tezos_base.TzPervasives
+  -open Tezos_client_alpha
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers
+  -open Tezos_base_test_helpers
+  -open Tezos_protocol_plugin_alpha))

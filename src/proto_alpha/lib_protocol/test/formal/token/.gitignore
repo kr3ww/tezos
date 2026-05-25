@@ -1,0 +1,13 @@
+theories/*.vo
+theories/*.vok
+theories/*.vos
+theories/*.glob
+theories/.*.aux
+.Makefile.coq.d
+Makefile.coq
+Makefile.coq.conf
+.lia.cache
+.nia.cache
+# Root-level stale extraction artefacts (use extraction/ instead)
+/TokenTypes.ml
+/TokenTypes.mli

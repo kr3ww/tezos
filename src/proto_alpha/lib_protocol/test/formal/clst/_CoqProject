@@ -1,0 +1,10 @@
+-Q theories CLSTSpec
+theories/CLSTSpec.v
+theories/CLSTModel.v
+theories/CLSTTypes.v
+theories/CLSTProofs.v
+theories/CLSTFA2_1.v
+theories/CLSTConsistency.v
+theories/CLSTExtraction.v
+theories/CLSTRefinement.v
+theories/CLSTModelExtraction.v
