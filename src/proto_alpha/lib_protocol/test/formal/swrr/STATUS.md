@@ -13,11 +13,9 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-Post cont. 46 forward-merge rebase + Phase 6.1 v0 OCaml conformance harness
-GREEN, HEAD is `d22554eec0` on top of master `23802d1074`.  Branch resquashed
-51 → 9 commits (5 older buckets + 4 cont. 28-45 buckets) then rebased over
-1320 master commits with only 2 conflicts.  Four Rocq theories compile
-end-to-end:
+Post cont. 47 OCaml conformance Phase 6.2 GREEN (TC_C1 v1 full
+extracted-model round-trip diff), HEAD is `b15b15b5ac` on top of master
+`23802d1074`.  Four Rocq theories compile end-to-end:
 
 | Theory | LoC | Role |
 |---|---|---|
@@ -59,15 +57,16 @@ Empirical validation of the research-grade content:
 - Working-tree screen `at_most_one_stage1_screen.ml`: backs the Phase
   11 single-state surface.
 
-**Apparatus**: v0.1.0-draft.  Conformance harness Phase 6.1 v0 LIVE
-(`test_swrr_proto_conformance.exe` GREEN, 2 tests run, 0.025s):
+**Apparatus**: v0.1.0-draft.  Conformance harness Phase 6.1 v0 + 6.2
+LIVE (`test_swrr_proto_conformance.exe` GREEN, 3 tests run, 0.027s):
 
 - **TC_S1** — pure model smoke: extracted `SwrrModel.precompute_cycle`
   on a single-delegate input, asserts P4 conservation (every position
   selected by delegate 0).
-- **TC_C1** — first live-chain SWRR exercise: 3-delegate genesis,
-  `Context.init_with_constants_n` with `swrr_new_baker_lottery_enable
-  = true`, bake `consensus_rights_delay + 1` cycle ends to fire
+- **TC_C1 v0** — first live-chain SWRR exercise: 3-delegate genesis
+  via `Context.init_with_constants_n` (equal bootstrap balances) with
+  `swrr_new_baker_lottery_enable = true`, bake
+  `consensus_rights_delay + 1` cycle ends to fire
   `Swrr_sampler.select_bakers_at_cycle_end`, read
   `Storage.Stake.Selected_bakers` for the precomputed cycle, assert
   shape invariants:
@@ -75,9 +74,29 @@ Empirical validation of the research-grade content:
   (ii) length = `blocks_per_cycle`,
   (iii) every entry's `consensus_pk.delegate` is known to
        `Storage.Delegates`.
-  Full extracted-model round-trip diff deferred to TC_C1 v1 (Phase 6.2,
-  requires reading the stake snapshot proto fed into SWRR and mapping
-  pkh ↔ model id).
+- **TC_C1 v1** (Phase 6.2) — full extracted-model round-trip diff
+  against the proto's `Selected_bakers`.  Genesis with distinct
+  bootstrap balances `[1M; 2M; 4M]` tez via direct
+  `Account.generate_accounts` + `Account.make_bootstrap_accounts
+  ~bootstrap_balances` + `Default_parameters.parameters_of_constants`
+  + `Block.genesis_with_parameters`.  Targets `Cycle_repr.root` (the
+  unique SWRR fire with provably-zero priors — runs as the first
+  iteration of `init_first_cycles` before `SWRR_credit` storage has
+  been populated, so the model state is built with `d_credit = 0` for
+  every delegate, no `SWRR_credit.find` needed).  The
+  `Selected_distribution_for_cycle 0` payload is RESORTED descending
+  by pkh to recover the proto's `init_credit_list` iteration order
+  (storage stores it sorted-desc-by-stake; see
+  `selected_distribution_storage.ml:70`).  Position-by-position diff
+  on all `blocks_per_cycle = 12` entries; on mismatch reports the
+  first divergence position with both pkhs.  GREEN.
+
+  Tie-break caveat: model uses `default_int_order = (<)` on static
+  ids; proto uses the stateful "first in current credit_list" order.
+  With distinct stakes and R = 12 (`constants_test` default) ties are
+  empirically absent, but the diff is sensitive to ties when they
+  occur — surface ready to extend with longer R / multi-cycle once
+  ties are characterised.
 
 ## Trust root
 
@@ -148,9 +167,11 @@ logic, no simulation proof needed).
 
 ## Test intensity
 
-- Alcotest scenarios: 0
+- Alcotest scenarios: 3 (`test_swrr_proto_conformance.exe`: TC_S1
+  pure model + TC_C1 v0 live shape + TC_C1 v1 full round-trip)
 - Conformance Tezt tests: 0
-- Total step-level projection checks: 0
+- Total step-level projection checks: 12 (TC_C1 v1
+  position-by-position diff on `blocks_per_cycle = 12`)
 - Model-only liveness applications: 0
 
 ## Known gates
@@ -193,9 +214,23 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
   consecutive wins possible only when `s_i > S0/(2D)`; tighter analysis
   using both W1 and W2 constraints plus stake constraints might close
   partially.  Would drop Hypothesis surface 2 → 1 valid.
-- **Conformance harness** — wire first live `Block.alpha_context` round
-  trip (currently the test/ stub only calls `lib_protocol` symbols
-  sufficient to satisfy CONFORMANCE_POLICY's policy hook).
+- **Conformance harness coverage extension** — TC_C1 v0 (shape) +
+  v1 (round-trip diff at `Cycle_repr.root` with zero priors) are
+  GREEN.  Open extensions:
+    - **TC_C1 v2 — multi-cycle round-trip**: bake through several
+      cycle-ends and replay the cycle-N round-trip from the credit
+      state observed at cycle-N's fire moment.  Requires either an
+      instrumentation hook in `swrr_sampler.ml` that captures the
+      pre-fire `SWRR_credit` snapshot per target cycle, OR a
+      per-cycle replay scheme where we re-run earlier cycles in the
+      model to derive the priors deterministically (no proto instr).
+    - **TC_C2 — multi-cycle stability**: assert across cycle
+      transitions that the algebraic invariants (Σc = 0 at cycle
+      boundaries, etc.) hold round-trip.
+    - **Larger R + denser-tie genesis**: extend to a configuration
+      where empirical ties occur, characterise the tie-break
+      mismatch surface, then wire the proto's stateful tie-break
+      into a model-side oracle so round-trip survives.
 - **Monolith-native generator** — extend to cover Tier 1–3 from
   `findings/UNCOVERED_EDGE_CASES.md`.
 - **First lens-3 divergence audit walk** on `Swrr_sampler` (Phase 7).
@@ -212,6 +247,72 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 47 (2026-05-25) — Phase 6.2 TC_C1 v1 full extracted-model round-trip GREEN
+
+Working-tree change (no commit yet per SWRR no-push directive).
+
+**Single file changed**: `test/test_swrr_proto_conformance.ml` (~150
+LoC appended).  Adds `tc_c1_v1_full_round_trip` Alcotest case
+alongside the existing TC_S1 + TC_C1 v0.  No `.v` / no manifest / no
+proto edits.
+
+**Approach** (final, after iteration):
+- Genesis with distinct bootstrap balances `[1M; 2M; 4M]` tez via
+  direct `Account.generate_accounts` + `Account.make_bootstrap_accounts
+  ~bootstrap_balances` + `Default_parameters.parameters_of_constants`
+  + `Block.genesis_with_parameters` (inlines what
+  `Context.init_with_constants_n` does, minus the lack of a
+  `?bootstrap_balances` knob on that overload).
+- `target_cycle = Cycle_repr.root` (cycle 0): the unique SWRR fire
+  with provably-zero priors.  Lifting this to higher cycles requires
+  capturing pre-fire `SWRR_credit` state, deferred to TC_C1 v2 (see
+  §Open follow-ups).
+- Read `Selected_distribution_for_cycle 0` from genesis context (no
+  baking), then RESORT descending by pkh to recover the proto's
+  `init_credit_list` iteration order — the storage stores it
+  sorted-desc-by-stake.
+- Build model state with `d_credit = Z.zero` for every delegate.
+- Run extracted `SwrrModel.precompute_cycle`.
+- Read `Selected_bakers 0` from genesis context, diff
+  position-by-position on all `blocks_per_cycle = 12` entries.
+
+**Iteration log** (3 attempts):
+1. **First draft** failed at position 0 of 12 with proto picking
+   `tz3ibsRf6jsd6ib...` (mid stake 733M) vs model picking `tz3SXW...`
+   (max stake 1.47G).  Root cause: read `SWRR_credit` at
+   `target_cycle = consensus_rights_delay + 1` (matching v0's
+   target), which gave POST-init priors contaminated by
+   `init_first_cycles`'s sequential cycle-0..crd fires.
+2. **Diagnosis** via diagnostic dump showed the priors at read time
+   were `[0: +366653G; 1: -1100003G; 2: +733349G]` — clearly
+   non-zero.  At the moment SWRR fired for cycle (crd+1), the
+   priors were different (post-cycle-0 state, not post-cycle-crd).
+3. **Fix**: target `Cycle_repr.root` (cycle 0).  Cycle 0's fire is
+   the FIRST call inside `init_first_cycles`, so priors at fire
+   time are PROVABLY zero with no read needed.  Also independently
+   discovered that `Selected_distribution_for_cycle` is
+   sorted-desc-by-stake (not by-pkh as I'd initially assumed), so
+   added a pkh-resort step to recover `init_credit_list` order.
+   GREEN.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+3 tests run, 0.027s, all GREEN.  `dune build` of the test exe
+clean (only macOS-ld warnings unrelated to test).
+
+**Tie-break caveat documented**: model uses
+`default_int_order = (<)` for tie-break; proto uses stateful
+"first in current credit_list" order.  These disagree only when
+the algorithm hits a tie at some tick.  With `[1M; 2M; 4M]` tez
+balances + R = 12 (`constants_test` default), ticks are tie-free
+empirically.  TC_C1 v2 + denser-tie configurations will need to
+characterise this.
+
+**Net state**:
+- HEAD: `b15b15b5ac` on master `23802d1074`.  No new commit.
+- TC_C1 v0 untouched (still GREEN — equal balances + shape-only).
+- TC_C1 v1 GREEN — distinct balances + full position-by-position
+  diff at cycle 0.
 
 ### cont. 46 (2026-05-25) — forward-merge rebase + Phase 6.1 v0 OCaml conformance GREEN
 

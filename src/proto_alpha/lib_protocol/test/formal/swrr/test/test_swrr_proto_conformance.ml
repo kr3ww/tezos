@@ -30,12 +30,54 @@ test_swrr_proto_conformance.exe
                 (ii) its length equals [blocks_per_cycle], and
                 (iii) every entry references a delegate that is known to
                      [Storage.Delegates].
-              The full round-trip diff against the extracted SwrrModel is
-              deferred to TC_C1 v1 (Phase 6.2 — requires reading the stake
-              snapshot proto fed into SWRR and mapping pkh ↔ model id). *)
+              (Equal bootstrap balances — exercises the proto's stateful
+              tie-break path; intentionally a shape-only check.)
+
+      TC_C1 v1 — full extracted-model round-trip diff.  Uses three
+              bootstrap delegates with DISTINCT balances (1M / 2M / 4M
+              tez) so the staking-weight distribution is non-flat, then
+              reads from the GENESIS context (no baking) at
+              [target_cycle = Cycle_repr.root]:
+                - [Storage.Stake.Selected_distribution_for_cycle 0] —
+                  the active (pkh, stake) pairs, stored sorted
+                  DESCENDING BY STAKE.
+                - [Storage.Stake.Selected_bakers 0] — the proto's
+                  precomputed baker sequence.
+              Cycle 0 is the unique SWRR fire with PROVABLY ZERO priors
+              (it's the first call inside [init_first_cycles], before
+              any [SWRR_credit] storage has been populated), so no
+              [SWRR_credit] read is needed — the model state is built
+              with [d_credit = 0] for all delegates.
+              The (pkh, stake) pairs are RESORTED descending by pkh to
+              recover the proto's [init_credit_list] iteration order
+              (= [get_stakes]' fold of
+              [Active_delegates_with_minimal_stake] sorted ascending by
+              pkh, then cons-accumulated to DESC by pkh, then
+              reverse-reversed through the two intermediate folds).
+              The extracted [SwrrModel.precompute_cycle] is then run on
+              the same state and diffed position-by-position against
+              [Selected_bakers].
+              Known limitation: the model's tie-break uses
+              [default_int_order = (<)] on the static id; the proto's
+              tie-break is stateful "first in the current credit_list"
+              order.  If a tick has equal max credits across multiple
+              delegates the two tie-break orders may disagree.  Under
+              distinct stakes and R = 12 (the [constants_test] default),
+              ties are empirically absent; the first divergence
+              position is reported so a tie-break mismatch is locally
+              diagnosable when it surfaces in larger configurations. *)
 
 open Protocol
 module FA = Environment.FallbackArray
+
+(** Bridge a single [Environment.Error_monad.tzresult Lwt.t] storage call
+    into a top-level [tzresult Lwt.t] so it composes inside
+    [Lwt_result_syntax] alongside [Context]/[Block] test-helpers. *)
+let lift_proto (x : 'a Environment.Error_monad.tzresult Lwt.t) :
+    'a tzresult Lwt.t =
+  let open Lwt_result_syntax in
+  let*! r = x in
+  Lwt.return (Environment.wrap_tzresult r)
 
 (* The [lib_protocol] symbol requirement is satisfied by the type-only
    reference below: the compiler resolves [Swrr_sampler.get_baker] when
@@ -168,6 +210,179 @@ let tc_c1_three_delegate_swrr_shape () =
         Error_monad.pp_print_trace trace
 
 (* =========================================================================
+   TC_C1 v1 — full extracted-model round-trip diff
+   ========================================================================= *)
+
+(** Distinct bootstrap balances (mutez) for the three TC_C1 v1 delegates.
+    Geometric ratio 1:2:4 makes the staking-weight distribution non-flat;
+    the absolute scale (~1M tez each) keeps all delegates well above the
+    minimal-stake threshold so the active delegate set stays at 3. *)
+let tc_c1_v1_bootstrap_balances : int64 list =
+  [1_000_000_000_000L; 2_000_000_000_000L; 4_000_000_000_000L]
+
+let tc_c1_v1_full_round_trip () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    (* Genesis: 3 bootstrap delegates with the explicit balance vector.
+       Replicates the [Context.init_with_constants_n] internals so we can
+       inject the [?bootstrap_balances] knob that the cycle-aware
+       [init_with_constants_*] overloads don't expose. *)
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants = block.constants in
+    (* Read the genesis [target_cycle = 0] precomputation: [init_first_cycles]
+       fires SWRR sequentially for cycles 0 .. consensus_rights_delay at
+       init, and cycle 0's fire is the unique one with empty
+       [SWRR_credit] storage — i.e., all priors are PROVABLY zero, with
+       no need to read [SWRR_credit] (which would otherwise show the
+       post-init state, contaminated by cycles 1..crd's later fires). *)
+    let target_cycle = Cycle_repr.root in
+    let* alpha_ctxt =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+    (* Read [Selected_distribution_for_cycle]: the (pkh, stake) pairs
+       active for [target_cycle].  NOTE: this list is stored sorted
+       DESCENDING BY STAKE (see [selected_distribution_storage.ml:70]),
+       NOT in the proto's [init_credit_list] iteration order — the
+       resort happens below. *)
+    let* dist_opt =
+      lift_proto
+        (Storage.Stake.Selected_distribution_for_cycle.find
+           raw_ctxt target_cycle)
+    in
+    let distribution =
+      match dist_opt with
+      | Some d -> d
+      | None ->
+          Alcotest.failf
+            "TC_C1 v1: Selected_distribution_for_cycle missing for cycle %a"
+            Cycle_repr.pp target_cycle
+    in
+    let n_delegates = List.length distribution in
+    Alcotest.(check int)
+      "TC_C1 v1: 3 active delegates in stake distribution"
+      3 n_delegates ;
+    (* Reconstruct the proto's [init_credit_list] iteration order.
+       Walking [selected_distribution_storage.ml]:
+         - [get_stakes] folds over [Active_delegates_with_minimal_stake]
+           sorted ascending by pkh and cons-accumulates → returns
+           [stakes] sorted DESCENDING by pkh.
+         - [delegate_sampler.ml] then reverse-folds into [stakes_pk]
+           (sorted ASC by pkh).
+         - [swrr_sampler.ml]'s [init_credit_list] is another reverse →
+           sorted DESC by pkh, i.e. equal to [stakes].
+       [Selected_distribution_for_cycle] STORES the same elements but
+       re-sorted descending by stake (see
+       [selected_distribution_storage.ml:70]), so we resort by pkh
+       here to recover the algorithmic ordering. *)
+    let init_credit_list_order =
+      List.sort
+        (fun (a, _) (b, _) ->
+          Signature.Public_key_hash.compare b a)
+        distribution
+    in
+    (* Build the model state in init_credit_list order.  Priors are
+       provably zero for [target_cycle = root] (see [target_cycle]
+       comment above). *)
+    let state, id_to_pkh =
+      let state_rev, pkh_rev, _ =
+        List.fold_left
+          (fun (state_acc, pkh_acc, i) (pkh, stake) ->
+            let st_entry =
+              SwrrModel.mk_delegate_state
+                ~id:i
+                ~stake:(Z.of_int64 (Stake_repr.staking_weight stake))
+                ~credit:Z.zero
+            in
+            (st_entry :: state_acc, pkh :: pkh_acc, i + 1))
+          ([], [], 0)
+          init_credit_list_order
+      in
+      (List.rev state_rev, Array.of_list (List.rev pkh_rev))
+    in
+    (* Run the extracted [SwrrModel.precompute_cycle] on the snapshot.
+       The [order] oracle defaults to [(<)] on int ids — see the file
+       header for the tie-break limitation note. *)
+    let r = Z.of_int32 constants.blocks_per_cycle in
+    let cfg = SwrrModel.make_config ~r () in
+    let model_selected, _final_state =
+      SwrrModel.precompute_cycle cfg state
+    in
+    (* Read the proto's precomputed [Selected_bakers]. *)
+    let* sb_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt target_cycle)
+    in
+    let selected_bakers =
+      match sb_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C1 v1: Selected_bakers missing for cycle %a"
+            Cycle_repr.pp target_cycle
+    in
+    let r_int = Int32.to_int constants.blocks_per_cycle in
+    Alcotest.(check int)
+      "TC_C1 v1: model selected length"
+      r_int
+      (List.length model_selected) ;
+    Alcotest.(check int)
+      "TC_C1 v1: proto Selected_bakers length"
+      r_int
+      (FA.length selected_bakers) ;
+    (* Position-by-position diff.  Report the first divergence with
+       enough detail to triage tie-break vs other causes. *)
+    let model_arr = Array.of_list model_selected in
+    let mismatch = ref None in
+    let i = ref 0 in
+    while !mismatch = None && !i < r_int do
+      let proto_pkh =
+        (FA.get selected_bakers !i : Raw_context.consensus_pk).delegate
+      in
+      let model_id = model_arr.(!i) in
+      let model_pkh = id_to_pkh.(model_id) in
+      if not (Signature.Public_key_hash.equal proto_pkh model_pkh) then
+        mismatch := Some (!i, proto_pkh, model_id, model_pkh) ;
+      incr i
+    done ;
+    (match !mismatch with
+    | None -> ()
+    | Some (pos, proto_pkh, model_id, model_pkh) ->
+        Alcotest.failf
+          "TC_C1 v1: divergence at position %d/%d:@\n\
+          \  proto Selected_bakers[%d].delegate = %a@\n\
+          \  extracted SwrrModel selected[%d] = id %d @<-> %a@\n\
+          \  (id <-> pkh map = Selected_distribution_for_cycle order;@\n\
+          \   model tie-break = default_int_order; suspect tie if proto@\n\
+          \   credits are equal at this tick)"
+          pos r_int
+          pos Signature.Public_key_hash.pp proto_pkh
+          pos model_id Signature.Public_key_hash.pp model_pkh) ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C1 v1: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
    Suite
    ========================================================================= *)
 
@@ -177,6 +392,10 @@ let tests =
       tc_s1_single_delegate_precompute;
     Alcotest.test_case "TC_C1: 3-delegate live SWRR shape" `Slow
       tc_c1_three_delegate_swrr_shape;
+    Alcotest.test_case
+      "TC_C1 v1: 3-delegate extracted-model round-trip diff"
+      `Slow
+      tc_c1_v1_full_round_trip;
   ]
 
 let () =
