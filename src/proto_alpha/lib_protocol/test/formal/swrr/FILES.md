@@ -82,7 +82,7 @@ Total: 4729 Rocq LoC across 4 theories (post cont. 45 dead-code audit removing 1
 |---|---|---|
 | `test_helpers/coverage_probe.ml` | 181 | 7-dim eq-class probe (delegate_count, round, stake_distribution_shape, prior_credit_bucket, selection_event, tie_present, cycle_offset) |
 | `test_helpers/swrr_machine.ml` | 190 | Step ADT + SymbolicMachine + ValidationMachine + projection + assert_conformance |
-| `test/test_swrr_proto_conformance.ml` | 72 | Phase-5 Alcotest skeleton; one trivial test hitting `Block.alpha_context` to satisfy CONFORMANCE_POLICY (CMBT chain item 4 remains [ ] — live round trip is Phase 6+ work) |
+| `test/test_swrr_proto_conformance.ml` | 642 | Phase 6.1–6.3 conformance harness: TC_S1 pure model + TC_C1 v0 3-delegate live shape + TC_C1 v1 single-cycle full round-trip diff (genesis cycle 0, 12 positions) + TC_C1 v2 multi-cycle round-trip diff (cycles {0..crd}, 36 positions, priors chained via model self-replay).  CMBT chain item 4 GREEN. |
 
 ## Experiments (`experiments/a2_sweep/`)
 
