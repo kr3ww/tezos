@@ -131,6 +131,46 @@ fn build_http_request(
     })
 }
 
+/// CairoVM verification backend (PoC milestone 1 — STUB).
+///
+/// The CairoVM runtime is a *service* runtime (D9 option C): stateless STARK
+/// proof verification, reached by host `cairovm`, with no account/alias/value.
+/// Milestone 2 replaces this stub with the enshrined Stwo verifier
+/// (`tzel-verifier`): `verify(program_hash, public_io, proof) -> accept`.
+///
+/// Stub semantics: a proof body is "valid" iff non-empty. This is enough to
+/// prove the EVM -> gateway -> cairovm route returns an accept/reject verdict
+/// end-to-end (the D9 wiring); it does NOT yet check a real proof.
+fn cairovm_verify_stub(proof_body: &[u8]) -> bool {
+    !proof_body.is_empty()
+}
+
+/// CairoVM service-host decision (D9 option C), pure & testable.
+///
+/// Returns:
+/// - `None`          => not a `cairovm` call; fall through to the runtime gateway.
+/// - `Some(Ok(v))`   => accept, with verdict bytes `v` (the `call` ABI response).
+/// - `Some(Err(r))`  => reject with reason `r` (caller maps to a precompile Revert).
+///
+/// A verification call carries no value and is sender-independent; the proof
+/// rides inline in the call body (FR-019 default).
+fn cairovm_service_verdict(
+    host: Option<&str>,
+    value_is_zero: bool,
+    proof_body: &[u8],
+) -> Option<Result<Vec<u8>, String>> {
+    if host != Some("cairovm") {
+        return None;
+    }
+    if !value_is_zero {
+        return Some(Err("cairovm: verification carries no value".into()));
+    }
+    if !cairovm_verify_stub(proof_body) {
+        return Some(Err("cairovm: proof rejected".into()));
+    }
+    Some(Ok(vec![1u8])) // verdict: accept (0x01)
+}
+
 /// Classify a CRAC HTTP response, charge gas, and return the body on success.
 ///
 /// Gas is charged on a best-effort basis for all statuses, on block
@@ -735,6 +775,32 @@ where
                 &mut gas,
             )?;
 
+            // --- CairoVM service-host branch (D9 option C) ---------------
+            // A `cairovm` target is a stateless verification *service*, not a
+            // value-bearing `RuntimeId`. Handle it inline, BEFORE the
+            // `from_host` resolution below (which rejects unknown hosts and
+            // is exactly what blocked reaching `cairovm` per the audit).
+            // No alias, no value, no registry round-trip.
+            if let Some(verdict) = cairovm_service_verdict(
+                request.uri().host(),
+                inputs.value.get().is_zero(),
+                &call.body,
+            ) {
+                charge_payload(&mut gas, call.body.len())?;
+                return match verdict {
+                    Ok(response) => {
+                        let output: Vec<u8> = (response,).abi_encode_params();
+                        Ok(InterpreterResult {
+                            result: InstructionResult::Return,
+                            gas,
+                            output: output.into(),
+                        })
+                    }
+                    Err(reason) => Err(CustomPrecompileError::Revert(reason, gas)),
+                };
+            }
+            // -------------------------------------------------------------
+
             let target_runtime = request
                 .uri()
                 .host()
@@ -877,6 +943,33 @@ mod tests {
     use tezos_protocol::contract::Contract;
 
     use super::*;
+
+    #[test]
+    fn test_cairovm_service_verdict_routing_and_verdict() {
+        // a `cairovm` call with a non-empty (stub-valid) proof body -> accept (0x01)
+        assert_eq!(
+            cairovm_service_verdict(Some("cairovm"), true, &[1, 2, 3]),
+            Some(Ok(vec![1u8]))
+        );
+        // empty proof body -> reject
+        assert!(matches!(
+            cairovm_service_verdict(Some("cairovm"), true, &[]),
+            Some(Err(_))
+        ));
+        // verification must carry no value -> reject when value != 0
+        assert!(matches!(
+            cairovm_service_verdict(Some("cairovm"), false, &[1, 2, 3]),
+            Some(Err(_))
+        ));
+        // non-cairovm hosts are NOT handled here (fall through to the gateway) —
+        // the pre-branch behaviour for account runtimes is unchanged.
+        assert_eq!(cairovm_service_verdict(Some("tezos"), true, &[1]), None);
+        assert_eq!(cairovm_service_verdict(Some("ethereum"), true, &[1]), None);
+        assert_eq!(cairovm_service_verdict(None, true, &[1]), None);
+        // and the closed RuntimeId set still excludes cairovm (why the service
+        // branch sits BEFORE from_host).
+        assert_eq!(RuntimeId::from_host("cairovm"), None);
+    }
 
     #[test]
     fn test_build_http_request_get() {
