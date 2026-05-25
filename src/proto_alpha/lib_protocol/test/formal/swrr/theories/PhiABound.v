@@ -1030,4 +1030,430 @@ Proof.
   apply Z.abs_le; split; lia.
 Qed.
 
+(* =========================================================================
+   § B ≤ 0 reachable-state programme — infrastructure (Helpers 1+2).
+
+   Goal.  Close [sigma_csq_sublevel_set] by proving a structural
+   reachable-state Lemma about the cross-term B = [sum_cross_cs].
+   Per the project's investigation (see project_swrr_phia_session.md
+   §P3 investigation), the obstruction to pure-algebraic closure
+   reduces precisely to the conditional anti-correlation claim:
+
+       In reachable states with high Σc², B ≤ 0.
+
+   The two Hypotheses [sigma_csq_sublevel_set] (this file) and
+   [alpha_alpha_caseA_combinatorial_narrow] (SwrrSpec.v) are
+   mathematically equivalent — both capture the same win-count
+   integrality content.  But the B-form is structurally simpler to
+   reason about and is the natural target for Lyapunov / amortized /
+   probabilistic techniques.
+
+   Helpers established below:
+
+     H1.  [tick_sum_cross_cs_delta]
+            Per-tick algebra: B(st') = B(st) + Σs² − S0·s_w.
+            Axiom-free.  ~40 LoC.
+
+     H2.  [sum_cross_cs_nemkovych]  (STATED, proof deferred)
+            Nemkovych form from clean genesis:
+              B(state_at_step n st_entry) = n·Σs² − S0·W(n)
+            where W(n) = stake-weighted total wins.
+            Reduces B ≤ 0 ⟺ W ≥ W_expected (a one-sided P1-style claim).
+
+   Closure target (for future work — RESEARCH-GRADE):
+
+     Lemma sum_cross_cs_nonpos_high_csq :
+       forall st_entry st,
+         is_valid_cycle_entry order st_entry ->
+         clean_genesis_at st_entry ->
+         reachable_in_cycle order st_entry st ->
+         2 * sum_csquared st >= total_stake st_entry * total_stake st_entry ->
+         sum_cross_cs st <= 0.
+
+   Algebraic derivation from the closure target to [sigma_csq_sublevel_set]
+   (axiom-free modulo the target):
+
+     Δ(Σc²) = 2·B + Σs² − 2·S0·(c_w + s_w) + S0²        [sum_csquared_post_tick_decomp]
+            ≤ 0  + Σs² − 2·S0·(c_w + s_w) + S0²         [target: B ≤ 0]
+            ≤ Σs² − 2·S0·(S0/2 + Σs²/(2·S0)) + S0²      [needs c_w+s_w ≥ S0/2+Σs²/(2·S0)]
+            = 0                                          [arithmetic]
+
+   The remaining gap (winner CIed-credit floor ≥ S0/2 + Σs²/(2·S0))
+   is approximately 2·S0/3 under max_stake_third (Σs² ≤ S0²/3).
+   Current floors: winner-pos gives 0; max-CIed gives S0/D.  For D = 2
+   we get S0/2, just shy; for D ≥ 3 the gap remains.  Closure of the
+   complete chain requires either B ≤ 0 with an additional concentration
+   floor, or a stronger B bound (e.g., 2·B ≤ −Σs²) that collapses the
+   floor requirement to S0/2 (achievable for D = 2). *)
+
+(** H1.a — B after credit_increment: cross-term gains Σs².
+    Algebra: Σ (c_d + s_d)·s_d = Σ c_d·s_d + Σ s_d². *)
+Lemma sum_cross_cs_credit_increment : forall st,
+  sum_cross_cs (credit_increment st)
+    = sum_cross_cs st + sum_sq_stakes st.
+Proof.
+  induction st as [|d rest IH].
+  - reflexivity.
+  - unfold credit_increment. cbn [map].
+    fold (credit_increment rest).
+    rewrite sum_cross_cs_cons. cbn [d_credit d_stake].
+    rewrite IH.
+    rewrite sum_cross_cs_cons, sum_sq_stakes_cons.
+    ring.
+Qed.
+
+(** H1.b — B after deducting S0 from winner: drops by S0·s_w.
+    Only credit changes; stake unchanged.  Mirrors
+    [sum_csquared_deduct_winner]. *)
+Lemma sum_cross_cs_deduct_winner :
+  forall (l : list delegate_state) (winner : delegate) (S0 : Z)
+         (d_w : delegate_state),
+  NoDup (map d_id l) ->
+  In d_w l ->
+  d_id d_w = winner ->
+  sum_cross_cs (map (fun d => if Nat.eqb (d_id d) winner
+                              then mkDelegateState (d_id d) (d_stake d) (d_credit d - S0)
+                              else d) l)
+  = sum_cross_cs l - S0 * d_stake d_w.
+Proof.
+  induction l as [|d rest IH]; intros winner S0 d_w Hnd Hin Hid; cbn in Hin.
+  - exfalso. exact Hin.
+  - cbn in Hnd. apply NoDup_cons_iff in Hnd.
+    destruct Hnd as [Hnotin Hnd_rest].
+    destruct Hin as [Heq|Hin].
+    + (* d = d_w: head case. *)
+      assert (Hdid_eq : Nat.eqb (d_id d) winner = true).
+      { rewrite Nat.eqb_eq. rewrite <- Hid. rewrite Heq. reflexivity. }
+      cbn [map]. rewrite Hdid_eq.
+      assert (Hnotin' : ~ In winner (map d_id rest)).
+      { rewrite <- Hid. rewrite <- Heq. exact Hnotin. }
+      rewrite (map_deduct_no_winner rest winner S0 Hnotin').
+      rewrite !sum_cross_cs_cons. cbn [d_credit d_stake]. rewrite Heq. lia.
+    + (* d_w ∈ rest: recursive. *)
+      assert (Hdid_neq : Nat.eqb (d_id d) winner = false).
+      { apply Nat.eqb_neq. intros He.
+        apply Hnotin. rewrite He. rewrite <- Hid.
+        apply in_map. exact Hin. }
+      cbn [map]. rewrite Hdid_neq.
+      rewrite !sum_cross_cs_cons.
+      rewrite (IH winner S0 d_w Hnd_rest Hin Hid). lia.
+Qed.
+
+(** H1 (main) — Per-tick B update: B(st') = B(st) + Σs² − S0·s_w
+    where d_w is the unique delegate in [st] winning the tick.
+    Axiom-free.  Composes [sum_cross_cs_credit_increment] and
+    [sum_cross_cs_deduct_winner]; matches [sum_csquared_post_tick_decomp]'s
+    structure. *)
+Lemma tick_sum_cross_cs_delta : forall st w st',
+  wf_state st ->
+  tick order st = Some (w, st') ->
+  exists d_w, In d_w st /\ d_id d_w = w /\
+    sum_cross_cs st' = sum_cross_cs st + sum_sq_stakes st
+                       - total_stake st * d_stake d_w.
+Proof.
+  intros st w st' Hwf Htick.
+  unfold tick in Htick.
+  destruct (pick_winner order (credit_increment st)) as [winner|] eqn:Hpw;
+    [|discriminate].
+  pose proof (pick_winner_in_ids _ _ _ Hpw) as Hwin_in_inc.
+  rewrite credit_increment_d_ids in Hwin_in_inc.
+  apply in_map_iff in Hwin_in_inc.
+  destruct Hwin_in_inc as [d_w_orig [Hd_w_orig_id Hd_w_orig_in]].
+  injection Htick as <- <-.
+  exists d_w_orig.
+  split; [exact Hd_w_orig_in|].
+  split; [exact Hd_w_orig_id|].
+  set (d_w_inc := mkDelegateState (d_id d_w_orig) (d_stake d_w_orig)
+                                  (d_credit d_w_orig + d_stake d_w_orig)).
+  assert (Hd_w_inc_in : In d_w_inc (credit_increment st)).
+  { unfold d_w_inc, credit_increment. apply in_map_iff.
+    exists d_w_orig. split; [reflexivity|exact Hd_w_orig_in]. }
+  assert (Hd_w_inc_id : d_id d_w_inc = winner)
+    by (unfold d_w_inc; cbn; exact Hd_w_orig_id).
+  destruct Hwf as [_ [Hnd _]].
+  assert (Hnd_inc : NoDup (map d_id (credit_increment st)))
+    by (rewrite credit_increment_d_ids; exact Hnd).
+  set (S0 := total_stake (credit_increment st)).
+  pose proof (sum_cross_cs_deduct_winner (credit_increment st) winner S0 d_w_inc
+                Hnd_inc Hd_w_inc_in Hd_w_inc_id) as Hdeduct.
+  unfold d_w_inc in Hdeduct. cbn [d_stake] in Hdeduct.
+  rewrite Hdeduct.
+  rewrite sum_cross_cs_credit_increment.
+  pose proof (credit_increment_total_stake st) as Hci_ts.
+  unfold S0. rewrite Hci_ts.
+  ring.
+Qed.
+
+(** H2.a — Σ s² unchanged by credit_increment (stakes not modified). *)
+Lemma sum_sq_stakes_credit_increment : forall st,
+  sum_sq_stakes (credit_increment st) = sum_sq_stakes st.
+Proof.
+  induction st as [|d rest IH].
+  - reflexivity.
+  - unfold credit_increment. cbn [map].
+    fold (credit_increment rest).
+    rewrite !sum_sq_stakes_cons. cbn [d_stake]. lia.
+Qed.
+
+(** H2.b — Σ s² unchanged by winner-deduction (only credit changes; stake
+    on the winner mkDelegateState matches its original d_stake). *)
+Lemma sum_sq_stakes_deduct_winner :
+  forall (l : list delegate_state) (winner : delegate) (S0 : Z),
+  sum_sq_stakes (map (fun d => if Nat.eqb (d_id d) winner
+                               then mkDelegateState (d_id d) (d_stake d) (d_credit d - S0)
+                               else d) l)
+  = sum_sq_stakes l.
+Proof.
+  induction l as [|d rest IH]; intros winner S0; cbn [map].
+  - reflexivity.
+  - rewrite !sum_sq_stakes_cons.
+    destruct (Nat.eqb (d_id d) winner); cbn [d_stake]; rewrite IH; lia.
+Qed.
+
+(** H2.c — Σ s² preserved across a tick. *)
+Lemma tick_preserves_sum_sq_stakes : forall st w st',
+  tick order st = Some (w, st') ->
+  sum_sq_stakes st' = sum_sq_stakes st.
+Proof.
+  intros st w st' Htick. unfold tick in Htick.
+  destruct (pick_winner order (credit_increment st)) as [winner|];
+    [|discriminate].
+  injection Htick as <- <-.
+  rewrite sum_sq_stakes_deduct_winner.
+  apply sum_sq_stakes_credit_increment.
+Qed.
+
+(** H2.d — Σ s² preserved across n ticks (= state_at_step). *)
+Lemma state_at_step_preserves_sum_sq_stakes : forall n st,
+  wf_state st ->
+  sum_sq_stakes (state_at_step order n st) = sum_sq_stakes st.
+Proof.
+  induction n as [|k IH]; intros st Hwf; [reflexivity|].
+  cbn [state_at_step].
+  destruct (tick order st) as [[w st']|] eqn:Htick.
+  - assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+    rewrite (IH st' Hwf').
+    eapply tick_preserves_sum_sq_stakes; eauto.
+  - exfalso. destruct (tick_some_on_wf order _ Hwf) as [w' [st'' Hsome]].
+    rewrite Htick in Hsome. discriminate.
+Qed.
+
+(** H2.e — Clean-genesis: B = 0 when all credits are 0. *)
+Lemma sum_cross_cs_clean_genesis : forall st,
+  (forall d, In d st -> d_credit d = 0) ->
+  sum_cross_cs st = 0.
+Proof.
+  induction st as [|d rest IH]; intros Hclean; [reflexivity|].
+  rewrite sum_cross_cs_cons.
+  rewrite (Hclean d (or_introl eq_refl)).
+  rewrite IH; [lia|].
+  intros d' Hd'. apply Hclean. right. exact Hd'.
+Qed.
+
+(** Stake-weighted total wins after n ticks starting at [st].  Recursion
+    matches [state_at_step]'s leftmost-tick form: at each step, add the
+    winner's stake (looked up in the current state, which is preserved by
+    tick) and recurse on the post-tick state. *)
+Fixpoint stake_weighted_wins (n : nat) (st : state) : Z :=
+  match n with
+  | O => 0
+  | S k =>
+      match tick order st with
+      | None => 0
+      | Some (w, st') => lookup_stake st w + stake_weighted_wins k st'
+      end
+  end.
+
+(** H2 (general) — B at state_at_step n decomposes algebraically as the
+    entry's B plus n·Σs² minus S0·(stake-weighted wins).  Axiom-free.
+    Strengthened induction over arbitrary [st] (not just clean genesis)
+    so the per-step recursion threads through the post-tick state cleanly. *)
+Lemma sum_cross_cs_state_at_step_general : forall n st,
+  wf_state st ->
+  sum_cross_cs (state_at_step order n st)
+  = sum_cross_cs st
+    + Z.of_nat n * sum_sq_stakes st
+    - total_stake st * stake_weighted_wins n st.
+Proof.
+  induction n as [|k IH]; intros st Hwf.
+  - cbn [state_at_step stake_weighted_wins]. lia.
+  - cbn [state_at_step stake_weighted_wins].
+    destruct (tick order st) as [[w st']|] eqn:Htick.
+    + assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+      pose proof (IH st' Hwf') as IHst'.
+      pose proof (tick_sum_cross_cs_delta st w st' Hwf Htick) as
+        [d_w [Hd_w_in [Hd_w_id Hb_step]]].
+      pose proof (tick_preserves_sum_sq_stakes _ _ _ Htick) as Hsq_pres.
+      pose proof (tick_preserves_total_stake _ _ _ _ Htick) as Hts_pres.
+      pose proof (lookup_stake_eq st w d_w Hwf Hd_w_in Hd_w_id) as Hlk_eq.
+      rewrite IHst'.
+      rewrite Hb_step, Hsq_pres, Hts_pres, Hlk_eq.
+      rewrite Nat2Z.inj_succ. lia.
+    + exfalso. destruct (tick_some_on_wf order _ Hwf) as [w' [st'' Hsome]].
+      rewrite Htick in Hsome. discriminate.
+Qed.
+
+(** H2 (clean-genesis specialization) — Nemkovych form of B from clean
+    genesis: B(state_at_step n) = n·Σs² − S0·W(n) where W = stake-weighted
+    wins.  This is the unblocker for the B ≤ 0 closure programme:
+    B ≤ 0 ⟺ W(n) ≥ n·Σs²/S0, i.e., a stake-weighted lower bound on
+    total wins.  Equivalent to Σ s_d · δ_d ≥ 0 where δ_d = k_d(n) − n·s_d/S0. *)
+Lemma sum_cross_cs_nemkovych : forall st_entry n,
+  wf_state st_entry ->
+  (forall d, In d st_entry -> d_credit d = 0) ->
+  sum_cross_cs (state_at_step order n st_entry)
+  = Z.of_nat n * sum_sq_stakes st_entry
+    - total_stake st_entry * stake_weighted_wins n st_entry.
+(* Closure-path recap.  Helpers H1+H2 above provide the algebraic
+   infrastructure to attack [sigma_csq_sublevel_set] via the structural
+   reachable-state claim [sum_cross_cs_nonpos_high_csq].  The remaining
+   research-grade content is the proof of that claim — a one-sided
+   directional version of P1 (stake-weighted total wins ≥ stake-weighted
+   expected), equivalently `Σ s_d · δ_d ≥ 0` on reachable states.  Two
+   proof strategies sketched in project_swrr_phia_session.md §B ≤ 0
+   sketch:
+
+     (A) Stake-weighted P1: prove `W(n) ≥ n·Σs²/S0` directly from the
+         credit_bound + Nemkovych chain via a directional refinement
+         of the existing |c_d| < S0 bound.
+
+     (B) Joint induction on (Σc², B): per-tick subcase analysis on
+         winner stake vs Σs²/S0.  The case where a low-stake delegate
+         wins despite high Σc² is the load-bearing structural claim
+         (anti-concentration ⟹ Σc² drops).
+
+   Once [sum_cross_cs_nonpos_high_csq] is in hand, [sigma_csq_sublevel_set]
+   closes via [sum_csquared_post_tick_decomp] + the winner CIed-credit
+   floor S0/2 + Σs²/(2·S0) (under [max_stake_third_bound]).  See the
+   intro comment of this section for the full algebraic derivation. *)
+
+Proof.
+  intros st_entry n Hwf Hclean.
+  rewrite (sum_cross_cs_state_at_step_general n st_entry Hwf).
+  rewrite (sum_cross_cs_clean_genesis st_entry Hclean). lia.
+Qed.
+
+(** =========================================================================
+    § Per-delegate infrastructure on [stake_weighted_wins]
+
+    Pure axiom-free helpers connecting [stake_weighted_wins] (a Fixpoint
+    over n ticks) with per-delegate win counts via
+    [count_occ ... (winners_at order n st) i].  Stands on its own;
+    consumers can name k_d(n) explicitly, thread per-delegate Nemkovych
+    under clean genesis, and rewrite [stake_weighted_wins] into the
+    natural "sum over winners of looked-up stake" form.
+
+    History.  These helpers were originally introduced as scaffolding
+    for a cumulative "stake-weighted P1" Hypothesis stating
+    S0 · W(n) ≥ n · Σs² on every reachable state from clean genesis.
+    That Hypothesis was empirically REFUTED in a 2026-05-23 adversarial
+    sweep (10783 violations across distinct-stake compositions in
+    S0 ∈ [3, 30], D ∈ [2, 6]; minimal counterexample S0=15,
+    s=(1,2,3,4,5), n=4 under identity-order tiebreak, where W(4) = 14
+    so S0·W(4) = 210 < 220 = n·Σs²).  The structural fact about B is a
+    MAGNITUDE bound (|B| ≤ √2·S0² by Cauchy–Schwarz on the existing
+    Σc² ≤ 2·S0² empirical bound), not a directional one — the
+    cumulative inequality oscillates around 0 with transient deficits.
+    See [experiments/a2_sweep/stake_weighted_p1_screen.ml] for the
+    screening harness.
+
+    The helpers themselves are axiom-free and stand on their own merit;
+    future consumers (cycle-level rephrasings, asymptotic statements,
+    alternative Lyapunov candidates) can reuse them.
+    ========================================================================= *)
+
+(** A1.1 — Per-delegate win count.  Sugar for
+    [count_occ Nat.eq_dec (winners_at order n st) i], lifted to Z so that
+    stake-weighted sums type-check uniformly with the existing [Z]-valued
+    [stake_weighted_wins]. *)
+Definition win_count (n : nat) (st : state) (i : delegate) : Z :=
+  Z.of_nat (count_occ Nat.eq_dec (winners_at order n st) i).
+
+Lemma win_count_nonneg : forall n st i,
+  0 <= win_count n st i.
+Proof. intros. unfold win_count. lia. Qed.
+
+(** A1.2 — [lookup_stake] is invariant across n ticks (each tick preserves
+    every delegate's stake; iterate). *)
+Lemma lookup_stake_state_at_step : forall n st i,
+  wf_state st ->
+  lookup_stake (state_at_step order n st) i = lookup_stake st i.
+Proof.
+  induction n as [|k IH]; intros st i Hwf; [reflexivity|].
+  cbn [state_at_step].
+  destruct (tick order st) as [[w st']|] eqn:Htick.
+  - assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+    rewrite (IH st' i Hwf').
+    eapply lookup_stake_tick; eauto.
+  - exfalso. destruct (tick_some_on_wf order _ Hwf) as [w' [st'' Hsome]].
+    rewrite Htick in Hsome. discriminate.
+Qed.
+
+(** A1.3 — Per-delegate credit-evolution under clean genesis.  Specialises
+    [nemkovych_structural_relation] using c_d(entry) = 0; rewrites
+    lookups in terms of the entry record's fields.  Closed-form:
+
+        c_d(state_at_step n st_entry) = n · s_d − k_d(n) · S0
+
+    where k_d(n) = [win_count n st_entry (d_id d)] and S0 = total_stake. *)
+Lemma lookup_credit_state_at_step_clean :
+  forall n st_entry d,
+  wf_state st_entry ->
+  In d st_entry ->
+  (forall d', In d' st_entry -> d_credit d' = 0) ->
+  lookup_credit (state_at_step order n st_entry) (d_id d)
+  = Z.of_nat n * d_stake d
+    - win_count n st_entry (d_id d) * total_stake st_entry.
+Proof.
+  intros n st_entry d Hwf Hin Hclean.
+  pose proof (nemkovych_structural_relation order n st_entry (d_id d) Hwf) as Hnem.
+  rewrite (lookup_credit_eq _ _ _ Hwf Hin eq_refl) in Hnem.
+  rewrite (lookup_stake_eq _ _ _ Hwf Hin eq_refl) in Hnem.
+  rewrite (Hclean d Hin) in Hnem.
+  unfold win_count. lia.
+Qed.
+
+(** A1.4 — Pointwise extensionality for stake-weighted folds: if two
+    states agree on [lookup_stake] everywhere, the fold over any winners
+    list is the same.  Used to thread [lookup_stake_tick] through the
+    inductive step of [stake_weighted_wins_via_lookup]. *)
+Lemma fold_right_lookup_stake_ext : forall (ws : list delegate) (st1 st2 : state),
+  (forall i, lookup_stake st1 i = lookup_stake st2 i) ->
+  fold_right (fun w acc => lookup_stake st1 w + acc) 0 ws
+  = fold_right (fun w acc => lookup_stake st2 w + acc) 0 ws.
+Proof.
+  induction ws as [|w rest IH]; intros st1 st2 Hext; [reflexivity|].
+  cbn [fold_right]. rewrite (Hext w). f_equal. apply IH; auto.
+Qed.
+
+(** A1.5 — [stake_weighted_wins] coincides with the natural "sum over
+    winners of looked-up stake (in the entry state)" form.
+
+    The Fixpoint definition threads stake-lookups through the per-tick
+    successor state ([lookup_stake st w + stake_weighted_wins k st']);
+    this lemma absorbs that into the cleaner closed form
+
+        W(n) = Σ_{w ∈ winners_at n st_entry} lookup_stake st_entry w
+
+    using [lookup_stake_tick] to make the looked-up state immaterial. *)
+Lemma stake_weighted_wins_via_lookup : forall n st,
+  wf_state st ->
+  stake_weighted_wins n st
+  = fold_right (fun w acc => lookup_stake st w + acc) 0 (winners_at order n st).
+Proof.
+  induction n as [|k IH]; intros st Hwf; [reflexivity|].
+  cbn [stake_weighted_wins winners_at].
+  destruct (tick order st) as [[w st']|] eqn:Htick.
+  - assert (Hwf' : wf_state st') by (eapply tick_preserves_wf; eauto).
+    assert (Hrec : stake_weighted_wins k st'
+                   = fold_right (fun w' acc => lookup_stake st w' + acc)
+                                0 (winners_at order k st')).
+    { rewrite (IH st' Hwf').
+      apply fold_right_lookup_stake_ext.
+      intros i. eapply lookup_stake_tick; eauto. }
+    cbn [fold_right]. lia.
+  - exfalso. destruct (tick_some_on_wf order _ Hwf) as [w' [st'' Hsome]].
+    rewrite Htick in Hsome. discriminate.
+Qed.
+
 End PhiABound.

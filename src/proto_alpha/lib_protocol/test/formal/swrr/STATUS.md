@@ -266,6 +266,527 @@ Assumptions the conformance chain rests on:
   `P1_proportionality_via_phi_a`) report "Closed under the global
   context".
 
+  Session 2026-05-23 (Direction A — A1 infrastructure landed, A2
+  empirically refuted and rolled back).  Two commits ahead of
+  `1afe1ddcf2`:
+
+    - `3debfd0137` "Proto/Formal/SWRR: stake_weighted_wins per-delegate
+      infrastructure" — six axiom-free helpers in `theories/PhiABound.v`
+      (+123 LoC, 1336 → 1459): `win_count` (sugar for
+      `count_occ Nat.eq_dec (winners_at order n st) i`),
+      `win_count_nonneg`, `lookup_stake_state_at_step` (n-tick stake
+      invariance), `lookup_credit_state_at_step_clean` (per-delegate
+      Nemkovych under clean genesis: c_d(post) = n·s_d − k_d(n)·S0),
+      `fold_right_lookup_stake_ext` (pointwise extensionality), and
+      `stake_weighted_wins_via_lookup` (W(n) = fold over winners_at).
+      All "Closed under the global context"; existing Hypothesis
+      surface (`alpha_alpha_caseA_combinatorial_narrow`,
+      `no_consecutive_repeats`, `sigma_csq_sublevel_set`) unchanged.
+
+    - `4693655cf6` "Proto/Formal/SWRR/methodology: stake_weighted_P1
+      refutation screen" — `experiments/a2_sweep/stake_weighted_p1_screen.ml`
+      (+250 LoC).  Adversarial sweep S0 ∈ [3, 30] × D ∈ [2, 6] × all
+      stake multisets × identity/reverse tiebreak × n ∈ [1, 80] = 4166
+      trajectories / 333280 ticks.  Refutes the candidate Hypothesis
+      `S0·W(n) ≥ n·Σs²` at every precondition surface available:
+      10783 violations under the strongest filter (`distinct_stakes`,
+      ~9.7% of ticks).  Minimal counterexample S0=15, s=(1,2,3,4,5),
+      n=4, identity tiebreak: W(4)=14 ⟹ S0·W=210 < 220 = n·Σs².
+      Pattern: identity tiebreak means highest-stake delegate wins
+      first, lowest-stake delegates win last, creating a transient
+      deficit in stake-weighted wins early in the trajectory.
+
+  Structural reading.  B(n) := n·Σs² − S0·W(n) is NOT sign-controlled
+  on reachable trajectories; it oscillates around 0, bounded in
+  magnitude by √2·S0² (Cauchy–Schwarz on the empirical Σc² ≤ 2·S0²).
+  Any cumulative directional Lyapunov-style claim on B (the original
+  shape of `stake_weighted_P1`) is structurally wrong on SWRR; only
+  a magnitude bound holds.  The Hypothesis was added briefly, then
+  retracted in the same session after the screen.  Per
+  `[[feedback-verify-property-before-proving]]`: screening should
+  have preceded the Hypothesis landing, not followed it.
+
+  Net effect on Hypothesis surface and theorem closures: UNCHANGED.
+  All eight main theorems (`credit_bound`, `P1_proportionality`,
+  `P2_determinism`, `P3_dispersion`, `P4_conservation`, `phi_a_bound`,
+  `credit_bound_via_phi_a`, `P1_proportionality_via_phi_a`) still
+  report "Closed under the global context".  Zero `Admitted`, zero
+  `admit` tactic.  Direction A as a cumulative directional approach
+  is closed off; future `sigma_csq_sublevel_set` closure attempts
+  must target the per-tick form directly.
+
+  Same session — `/formal-check` audit run.  4 drift items recorded:
+  STATUS.md was stale relative to the two new commits (this very
+  update closes that); `sigma_csq_sublevel_set` not yet documented in
+  `findings/DIVERGENCE_FINDINGS.md` despite gating three theorems;
+  Direction A retraction not yet documented in
+  `findings/DIVERGENCE_FINDINGS.md`; `report/BENCHMARKS.md` shows a
+  placeholder `eq-class count: —` (no bake-off ever run for SWRR).
+  Items 2 and 3 closed in commit `95bc81ab15` (F-04
+  `sigma_csq_sublevel_set` + R-01 `stake_weighted_P1` refuted-
+  candidate entry in `findings/DIVERGENCE_FINDINGS.md`).  Item 4
+  remains non-blocking (SWRR has never run a Monolith-native
+  bake-off; placeholder `eq-class count: —` is the in-flight
+  indicator, not a violation).  Audit snapshot recorded in
+  `history/JOURNAL.md`.
+
+  Session 2026-05-23 (F-04 refutation + cycle-level periodicity
+  discovery + stride/VTRR direction recorded).  Three commits ahead
+  of `7612e4b5f0`:
+
+  **F-04 REFUTED**.  `experiments/a2_sweep/sigma_csq_b_signcond_
+  screen.ml` (per-tick conditional screen, +293 LoC, 4166
+  trajectories / 333280 ticks) refutes the Section Hypothesis
+  `sigma_csq_sublevel_set` directly.  At `distinct_stakes` filter:
+  **3561 (A)-violations** of `Δ(Σc²) ≤ 0` in the high-regime
+  bucket (~31% of 11350 high-regime ticks).  Minimal CE:
+  `S0=15, stakes=[1;2;3;4;5], n=8, identity` — pre-tick
+  `Σc²=130 ≥ S0²/2 = 112.5`, post-tick `Σc²=160`, **Δ=+30**.
+  Threshold sweep on the same screen shows raising K from S0²/2
+  to S0² leaves 30 / 217 = 14% violations; the bucket is empty
+  only above 1.5·S0² but no `Σc² ≤ 1.5·S0²` invariant has been
+  proved.  Hypothesis cannot be salvaged by threshold tightening.
+  Full refutation record + minimal CE trace in
+  `findings/DIVERGENCE_FINDINGS.md` §R-02.
+
+  **Implications**.  The Option B closure chain (`phi_a_bound`,
+  `credit_bound_via_phi_a`, `P1_proportionality_via_phi_a` in
+  `theories/PhiABound.v`) is gated on a Section Hypothesis with
+  no satisfiable instance on reachable states beyond the trivial
+  low-Σc² regime where the implication is vacuous.  All three
+  theorems remain formally axiom-free (Print Assumptions still
+  reports "Closed under the global context" — the Hypothesis is
+  a universal precondition per
+  `[[feedback-print-assumptions-section-pitfall]]`), but the
+  precondition is empirically false on the production-relevant
+  state space.  The original (α, α) chain via F-02 is unaffected
+  and remains the primary `credit_bound` proof.  Cleanup of the
+  dead PhiABound.v theorems is **deferred** to a separate commit
+  pending direction choice (full removal vs salvaging axiom-free
+  helpers vs replacement by the stride invariant described
+  below).
+
+  Project-wide research-grade Hypothesis surface:
+  **2 valid** (`alpha_alpha_caseA_combinatorial_narrow` F-02,
+  `no_consecutive_repeats` F-03) + **2 refuted-and-recorded**
+  (`stake_weighted_P1` R-01, `sigma_csq_sublevel_set` R-02).
+  No new gating Hypotheses introduced.
+
+  **NEW open structural observation: cycle-level periodicity at
+  P = total_stake**.  Two additional screens land:
+  `experiments/a2_sweep/sigma_csq_cycle_screen.ml` (+~280 LoC,
+  S0 ∈ [3, 30], D ∈ [2, 6]) and `sigma_csq_cycle_screen_
+  extended.ml` (+~360 LoC, S0 ∈ [3, 100], D ∈ [2, 12], 5
+  tiebreaks including the proto-style history-dependent one
+  transcribed from `a2_sweep.ml`).  Combined coverage:
+  **1.1M cycle boundaries / 0 CEs**.  Empirical fact: from
+  clean genesis, `state_at_step order (total_stake st_entry)
+  st_entry = st_entry` — i.e., **every delegate wins exactly
+  s_d times in S0 ticks**, regardless of tiebreak.  This is the
+  cycle-zero property of Waldspurger & Weihl 1995 ("Stride
+  Scheduling", MIT/LCS/TM-528) and Nieh & Vaill 2001 (USENIX
+  ATC VTRR), now documented in `findings/DIVERGENCE_FINDINGS.md`
+  §F-05 with the honest probability landscape for the two
+  candidate Rocq closure paths:
+
+    - **Stride-INV port** (~50–70%, ~3–4 sessions, ~300 LoC):
+      Waldspurger's pairwise relative bound `|c_i·s_j − c_j·s_i|
+      ≤ S0·(s_i + s_j)` empirically holds on SWRR trajectories;
+      per-step preservation needs careful argmax-c+s + Nemkovych
+      + conservation argument.  Yields non-strict, D-dependent
+      bound `|c_d| ≤ (D+1)·S0/3` under `max_stake_third`
+      (matches the Option B `2·S0` constant for D = 5,
+      unconditionally).  Clean axiom-free replacement for the
+      dead Option B chain, but does NOT yield the strict
+      `|c_d| < S0` of the production credit_bound.
+
+    - **Periodicity proof** (~5–30%): proving
+      `state_at_step S0 = clean_genesis` directly.  By Nemkovych
+      this is equivalent to `k_d(S0) = s_d`; the relative-bound
+      invariant alone does not force this (admits off-by-one
+      perturbations).  Closure requires structural content
+      equivalent to F-02; not a genuinely new angle.
+
+  **No previously-validated Rocq theorems lost**.  Hypothesis
+  surface count and Print Assumptions reports unchanged
+  (theorems gated on refuted Hypothesis are still axiom-free
+  Rocq terms; only the precondition's satisfiability is
+  affected, which Rocq does not check).  All eight main
+  theorems still "Closed under the global context".  Zero
+  `Admitted`, zero `admit` tactic.
+
+  Session 2026-05-23 (cont. 11 — stride-INV foundation).  F-05 path 1
+  (Waldspurger stride-INV port) opened in earnest.
+
+  Empirical pre-validation per [[feedback-sweep-range-adversarial]]:
+  `experiments/a2_sweep/stride_inv_screen.ml` (+~320 LoC, pure OCaml,
+  per-tick check of `forall i j, |c_i·s_j − c_j·s_i| <= S0·(s_i + s_j)`
+  on every reachable state).  Adversarial sweep `S0 ∈ [3, 100]`,
+  `D ∈ [2, 12]`, 5 tiebreaks (identity, reverse, parity-then-id,
+  random-perm, proto-style), 5·S0 ticks per trajectory, cap 50
+  partitions per cell.  Combined: 223420 trajectories /
+  **65 831 970 tick checks / 0 violations** across all five tiebreaks.
+  Strict superset of the previous (S0 ∈ [3, 30], D ∈ [2, 6], 2
+  tiebreaks) sanity check from F-05's first-pass screen.  Strong
+  empirical backing.
+
+  Rocq foundation landed at `theories/StrideInv.v` (+~190 LoC, axiom-
+  free):
+    - `stride_inv` predicate (state-level, computes `S0` from `total_stake`).
+    - `stride_inv_clean_genesis` (Qed): all credits zero ⟹ invariant
+      trivial (LHS = 0, RHS ≥ 0 from `total_stake ≥ 0` + `d_stake ≥ 0`).
+    - `stride_inv_from_clean_genesis_constructor` (Qed): convenience
+      wrapper matching `is_valid_cycle_entry`'s `clean_genesis` shape.
+    - Two small helpers `stride_inv_stake_nonneg`,
+      `stride_inv_total_nonneg`.
+    - Detailed proof-strategy SKETCH for the per-tick preservation
+      argument in a comment block (key step: credit-increment is
+      cross-product-invariant; loser-loser pair preserves directly;
+      winner-loser pair requires `pick_winner_max` + a sign-mixed
+      lower bound `X ≥ −S0·s_w` from argmax on c+).  Concretises the
+      F-05 path 1 cost projection: ~200–400 LoC of axiom-free Rocq
+      across 5 sub-lemmas + 2 corollary theorems.
+
+  `Print Assumptions stride_inv_clean_genesis` and
+  `Print Assumptions stride_inv_from_clean_genesis_constructor` both
+  report "Closed under the global context".  No new research-grade
+  `Hypothesis` introduced.  All eight prior main theorems unaffected.
+
+  Listed in `_CoqProject` between `PhiABound.v` and `SwrrExtraction.v`
+  so the dependency order matches the eventual reuse of PhiABound's
+  `winner_credit_plus_stake_pos` / `pick_winner_max` lemmas in the
+  preservation step.
+
+  Session 2026-05-23 (cont. 12 — stride-INV linear preservation steps).
+  Two further axiom-free Qed Lemmas landed in `theories/StrideInv.v`
+  (+~85 LoC, file 195 → 280 LoC):
+
+    - `in_credit_increment` (Qed): element-level inversion — every
+      member of `credit_increment st` is the image of some `d_old` in
+      `st` with `d_id`/`d_stake` preserved and `d_credit` bumped by
+      `d_stake`.
+    - `stride_inv_credit_increment` (Qed): `stride_inv` is preserved
+      by `credit_increment`.  Cross product is invariant under the
+      `c_i ⟼ c_i + s_i` shift (the `s_i·s_j` terms cancel);
+      `total_stake` invariance from `credit_increment_total_stake`.
+    - `stride_inv_post_tick_loser_loser` (Qed): per-tick preservation
+      restricted to pairs of NON-WINNERS.  Uses
+      `tick_state_correspondence` to expose each `d`'s origin in `st`,
+      observes that the winner-deduct branch is `0` for non-winners,
+      and collapses the post-tick cross-product to its pre-credit-
+      increment value.  `total_stake` invariance via
+      `tick_preserves_total_stake`.
+
+  Print Assumptions reports "Closed under the global context" for all
+  three.  No new research-grade Hypothesis introduced.  All eight
+  prior main theorems unaffected.  Zero `Admitted`, zero `admit`.
+
+  Session 2026-05-23 (cont. 13 — winner-loser preservation, partial
+  closure).  One further Lemma + one new Section Hypothesis landed in
+  `theories/StrideInv.v` (+~140 LoC, file 280 → 489 LoC):
+
+    - `stride_inv_post_tick_winner_loser` (Qed, "Closed under the
+      global context"): per-tick preservation for pairs where one
+      side is the tick winner.  Wires `tick_state_correspondence` on
+      both correspondents, normalises the winner/loser flag from
+      `Nat.eqb (d_id _) w`, and exposes the algebraic identity
+      `Y_post = Y_pre − S0·s_j_old`.  Upper bound closes via
+      `nia` from pre-INV upper + `s_j_old ≥ 0`.  Lower bound
+      case-splits on `s_j_old` vs `s_w_old`:
+        - `s_w_old ≤ s_j_old`: axiom-free.  `winner_credit_plus_stake_ge`
+          on `d_j_old` + `nodup_map_d_id_inj` identifies the
+          existential winner with our `d_w_old`, yielding
+          `c_j_old + s_j_old ≤ c_w_old + s_w_old`.  Combined with
+          `winner_credit_plus_stake_pos` (c+_w > 0) and
+          `s_j_old − s_w_old ≥ 0`, `nia` closes via the algebraic
+          factor `s_w_old · (c+_w_old − c+_j_old)` ≥ 0.
+        - `s_j_old < s_w_old`: invoke the new Section Hypothesis.
+    - `stride_inv_winner_loser_residual` (Section Hypothesis, NEW):
+      narrowly-stated cross-product lower bound
+        − S0 · s_w_old ≤ c_w_old · s_j_old − c_j_old · s_w_old
+      under the precondition `s_j_old < s_w_old`.  Carries
+      `wf_state + max_stake_third + sum_credits = 0 + stride_inv +
+      tick = Some (w, st') + d_id d_w_old = w + d_id d_j_old ≠ w` as
+      preconditions, isolating the minimal residual.  Adversarial
+      analysis (D = 12, s_w = S0/3, s_j = 1) confirms the algebraic
+      content of pre-INV + sum_credits = 0 + max_stake_third is
+      insufficient to close axiom-free; the residual requires
+      structural reachability content equivalent to F-02's win-count
+      integrality.  Empirical backing: 65.83 M tick checks from
+      `experiments/a2_sweep/stride_inv_screen.ml` (S0 ∈ [3, 100],
+      D ∈ [2, 12], 5 tiebreaks, 5·S0 ticks from clean genesis), 0
+      violations of `stride_inv` on reachable states — which implies
+      the residual on the reachable state space.  The screen does NOT
+      validate single-step preservation from an arbitrary pre-INV
+      state, hence the Hypothesis remains research-grade.
+
+  Project-wide research-grade Hypothesis surface:
+  **3 valid** (`alpha_alpha_caseA_combinatorial_narrow` F-02,
+  `no_consecutive_repeats` F-03, `stride_inv_winner_loser_residual`
+  F-05 — NEW) + **2 refuted-and-recorded** (`stake_weighted_P1` R-01,
+  `sigma_csq_sublevel_set` R-02).  All ten main theorems
+  (`credit_bound`, `P1_proportionality`, `P2_determinism`,
+  `P3_dispersion`, `P4_conservation`, `phi_a_bound`,
+  `credit_bound_via_phi_a`, `P1_proportionality_via_phi_a`,
+  `stride_inv_clean_genesis`, `stride_inv_post_tick_winner_loser` —
+  with `stride_inv_post_tick_loser_loser` and the credit-increment
+  helpers as supporting infrastructure) report "Closed under the
+  global context".  Zero `Admitted`, zero `admit`.
+
+  Session 2026-05-23 (cont. 14 — tick_preserves_stride_inv assembled).
+  One further Qed Lemma landed in `theories/StrideInv.v` (+~55 LoC):
+
+    - `tick_preserves_stride_inv` (Qed, "Closed under the global
+      context"): per-tick preservation of the full `stride_inv`
+      predicate.  Case-splits the pair (d1, d2) on `Nat.eq_dec
+      (d_id _) w`:
+        - both winner: `tick_preserves_wf` + `nodup_map_d_id_inj`
+          identifies d1 = d2; cross product = 0; bound trivial via
+          `Z.mul_nonneg_nonneg`.
+        - winner-loser: direct application of
+          `stride_inv_post_tick_winner_loser`.
+        - loser-winner: argument-swap + `Z.abs_opp` symmetry recovers
+          the post-tick bound.
+        - loser-loser: direct application of
+          `stride_inv_post_tick_loser_loser`.
+      No new Hypothesis introduced.  The residual
+      `stride_inv_winner_loser_residual` flows through unchanged.
+
+  Session 2026-05-23 (cont. 15 — forward induction landed).  Two
+  axiom-free Qed Lemmas + one helper landed in `theories/StrideInv.v`
+  (+~70 LoC):
+
+    - `sum_credits_all_zero` (Qed, axiom-free helper): from `forall d
+      in st, d_credit d = 0`, derive `sum_credits st = 0` by induction
+      on `st`.
+    - `stride_inv_at_state_at_step` (Qed, "Closed under the global
+      context"): forward induction over `n` ticks.  Threads the four
+      preconditions (wf, max_stake_third, sum_credits=0, stride_inv)
+      via the existing `tick_preserves_*` lemmas + the new
+      `tick_preserves_stride_inv`.  When `tick` returns `None` (only
+      possible on empty `st`, excluded by `wf_state`), the state is
+      unchanged and the precondition flows through trivially.
+    - `stride_inv_via_clean_genesis` (Qed, "Closed under the global
+      context"): clean-genesis entry-point.  Combines
+      `stride_inv_clean_genesis` (Qed base case, all credits zero ⟹
+      stride_inv) with the forward induction.  Does NOT yet derive
+      `max_stake_third_bound` from `stake_multiplicity_bound`; that
+      step is left to the eventual `credit_bound_via_stride`
+      corollary (which will likely use `is_valid_cycle_entry` as the
+      single entry-point hypothesis).
+
+  Print Assumptions on both `stride_inv_at_state_at_step` and
+  `stride_inv_via_clean_genesis` reports "Closed under the global
+  context".  Hypothesis surface unchanged (still
+  `stride_inv_winner_loser_residual` as the single F-05 path 1
+  residual).  Zero `Admitted`, zero `admit`.
+
+  Session 2026-05-23 (cont. 16 — credit_bound_via_stride landed).  One
+  Fixpoint + four Qed Lemmas in `theories/StrideInv.v` (+~140 LoC):
+
+    - `sum_cross_w` (Fixpoint): pairwise cross-product fold over a
+      delegate list with a fixed anchor `d_w`.
+    - `sum_cross_w_identity` (Qed, axiom-free): algebraic identity
+      `sum_cross_w d_w l = c_w · total_stake l − s_w · sum_credits l`.
+    - `sum_cross_w_abs_bound` (Qed, axiom-free): triangle bound on
+      the absolute value of the fold via `Z.abs_triangle` + pointwise
+      stride_inv bound.  Yields `|sum_cross_w d_w l| ≤ S0 · (length
+      l · s_w + total_stake l)`.
+    - `credit_bound_via_stride_state` (Qed, "Closed under the global
+      context"): per-delegate bound on a single state under
+      `wf_state + sum_credits = 0 + stride_inv`.  Combines identity
+      at sum_credits = 0 with `Z.abs_mul` + `Z.abs_eq` on S0 > 0 to
+      derive `|c_d| ≤ length st · s_d + total_stake st`.
+    - `credit_bound_via_stride` (Qed, "Closed under the global
+      context"): clean-genesis corollary.  Threads
+      `state_at_step_preserves_sum_credits` (sum_credits = 0
+      propagates) + `state_at_step_preserves_wf` +
+      `stride_inv_via_clean_genesis` to reach the bound at every
+      `state_at_step order n st_clean`.
+
+  Bound shape: `|c_d| ≤ D · s_d + S0` (loose form).  Under
+  `max_stake_third_bound` (s_d ≤ S0/3) this is ≤ ((D+3)/3) · S0.
+  Tight form `(D − 2) · s_d + S0` (corresponding to ((D+1)/3) · S0
+  under max_stake_third, matching the Option B dead chain constant
+  2·S0 at D = 5) is a follow-up refinement requiring NoDup-based
+  extraction of d_w from the sum to replace the wasted `|Y_{w,w}|`
+  slack 2·S0·s_w by the actual value 0 — ~40-60 LoC.
+
+  Per `Print Assumptions credit_bound_via_stride{,_state}`, both
+  report "Closed under the global context"; the residual
+  `stride_inv_winner_loser_residual` Section Hypothesis appears as a
+  universal precondition in the discharged type (per
+  `[[feedback-print-assumptions-section-pitfall]]`).  Hypothesis
+  surface unchanged; zero `Admitted`, zero `admit`.
+
+  Session 2026-05-23 (cont. 17 — P1_proportionality_via_stride landed).
+  One Theorem + four helpers landed in `theories/StrideInv.v`
+  (+~150 LoC):
+
+    - `valid_entry_invariants` (Qed, axiom-free helper): bundles
+      `wf_state + max_stake_third_bound + sum_credits = 0 +
+      stride_inv` from any `is_valid_cycle_entry order st`.  Proof by
+      induction on the inductive predicate; clean_genesis discharges
+      all four via existing accessors + `sum_credits_all_zero` +
+      `stride_inv_clean_genesis`; reach_step chains via the four
+      `tick_preserves_*` lemmas.
+    - `state_at_step_preserves_is_valid_cycle_entry` (Qed): closure
+      under `n` ticks.
+    - `state_at_step_preserves_lookup_stake`,
+      `state_at_step_preserves_length` (Qed, axiom-free): bookkeeping
+      helpers for the Nemkovych-style P1 derivation.
+    - `credit_bound_via_stride_lookup` (Qed, axiom-free): lookup-form
+      of `credit_bound_via_stride_state` (replaces d_credit/d_stake
+      with lookup_credit/lookup_stake, composing cleanly across
+      `state_at_step`).
+    - `P1_proportionality_via_stride` (Qed, "Closed under the global
+      context"):
+        forall st_entry, is_valid_cycle_entry order st_entry ->
+        forall i, In i (map d_id st_entry) ->
+        |count_selected (selected_of R order st_entry) i · S0
+          − R · lookup_stake st_entry i|
+        ≤ 2 · (length st_entry · lookup_stake st_entry i + S0)
+      where S0 = total_stake st_entry.  Mirrors the dead
+      `P1_proportionality_via_phi_a` shape, replacing the K = 4·S0
+      constant with the per-delegate `2 · (D · s_i + S0)` derived
+      from the stride credit bound.  Under `max_stake_third_bound`
+      this is ≤ ((2D+6)/3) · S0, matching 4·S0 at D = 3.
+
+  Proof template: Nemkovych structural relation rewrites
+  `count · S0` to `c_entry_i + R·s_i − c_R_i`.  Applying
+  `credit_bound_via_stride_lookup` at both `st_entry` and
+  `state_at_step order R st_entry` gives `|c_*| ≤ D·s_i + S0` at
+  each; sum yields the bilateral bound; `nia` closes.
+
+  Per `Print Assumptions P1_proportionality_via_stride`, reports
+  "Closed under the global context".  Hypothesis surface unchanged
+  (still `stride_inv_winner_loser_residual` as the single residual);
+  zero `Admitted`, zero `admit`.
+
+  Session 2026-05-23 (cont. 18 — tight credit bound landed).  Three
+  filter helpers + upgraded bound throughout the stride chain
+  (+~115 LoC):
+
+    - `sum_cross_w_filter_d_w` (Qed, axiom-free): the [d_w]-anchored
+      cross-sum is unchanged by removing the unique element with
+      `d_id = d_id d_w` from the list (under NoDup ids + In d_w l).
+      The eliminated element contributes `c_w · s_w − c_w · s_w = 0`.
+    - `length_filter_d_w_eq` / `total_stake_filter_d_w_eq` (Qed,
+      axiom-free): arithmetic of the filter — length drops by 1,
+      total_stake drops by `d_stake d_w`.
+    - Upgraded `credit_bound_via_stride_state` from loose
+      `D · s_d + S0` to tight `(D − 2) · s_d + S0`.  Derivation:
+      identity at filt + bound at filt (length D−1, stake S0−s_w)
+      ⟹ `S0 · ((D−1)·s_w + (S0 − s_w)) = S0 · ((D−2)·s_w + S0)`.
+      The d=w term's stride-INV bound `S0 · 2·s_w` (slack) is
+      replaced by the actual 0 contribution.
+    - Upgraded `credit_bound_via_stride`,
+      `credit_bound_via_stride_lookup` accordingly.
+    - Upgraded `P1_proportionality_via_stride` to use the tight
+      bound: K_RHS = `2 · ((D−2) · s_i + S0)`.  Under
+      `max_stake_third` this is ≤ `((2D+2)/3) · S0`; matches the
+      dead Option B chain's `4·S0` constant exactly at D = 5.
+
+  Per `Print Assumptions` on all four upgraded lemmas: "Closed under
+  the global context".  Hypothesis surface unchanged
+  (`stride_inv_winner_loser_residual` only).  Zero `Admitted`, zero
+  `admit`.
+
+  Session 2026-05-23 (cont. 19 — F-05 residual REFUTED in unrestricted
+  form; Shape A reformulation landed).  Investigation of the
+  unrestricted `stride_inv_winner_loser_residual` produced a decisive
+  refutation on premise-satisfying states, followed by a minimally-
+  invasive reachability reformulation.
+
+  Refutation evidence (`/tmp/residual_lp.py`,
+  `/tmp/residual_lp_strict.py`, `/tmp/lp_multbound.py`):
+    - LP relaxation across stake distributions: under `wf_state +
+      max_stake_third + sum_credits = 0 + stride_inv + tick succeeds +
+      argmax(c+s ties-by-id)`, the LP optimum
+      `max (c_j s_w − c_w s_j)` exceeds the target `S0 · s_w` for
+      D ≥ 6 (non-strict third) / D ≥ 7 (strict third).
+    - Strict `3·s < S0` does NOT rescue the property (D = 7 worst gap
+      +5.25; D = 12 worst gap +189).
+    - `stake_multiplicity_bound` (the codebase's strictly-stronger
+      structural premise, `3·mult(s)·s ≤ S0`) does NOT rescue it
+      either — distinct-stake LP CEs persist at D ≥ 7 (e.g. stakes
+      `(6,5,4,3,1,1,1)` at S0 = 21, all multiplicities 1).
+    - **Minimum integer counterexample** (verified by
+      `/tmp/strict_ce_verify.py`):
+        D = 7, S0 = 21, stakes [6;6;5;1;1;1;1],
+        credits [20;4;0;25;-17;-17;-15],
+      all premises satisfied (strict max_third, all stride_inv pairs
+      OK, tick succeeds with `w = id 0` after tie-break with id 3 on
+      `c+s = 26`); residual demands `-126 ≤ -130`, FALSE by 4.
+    - The same state's post-tick `stride_inv` is broken on pair (0,3):
+      `|c_0 s_3 − c_3 s_0| = 151 > 147 = S0(s_0+s_3)`, confirming
+      `tick_preserves_stride_inv` is itself FALSE on arbitrary
+      premise-satisfying states (not a residual-only artefact).
+    - Algebraic root cause (per the diagnostic file
+      `theories/StrideInvResidualAttempt.v` and the `Show.` output
+      at the stuck point): closure reduces to
+        `(s_w − s_j) · (c_w + s_w) ≤ S0 · s_w`,
+      and the available chain via `credit_bound_via_stride_state`
+      provides only `c_w + s_w ≤ (D−1)·s_w + S0`, too loose by a
+      factor of D when s_j is small.
+
+  Shape A reformulation (landed in `theories/StrideInv.v`):
+    - `stride_inv_winner_loser_residual` Section Hypothesis carries
+      an additional premise `is_valid_cycle_entry order st`.  The
+      empirical screen (~65.83 M tick checks on reachable states,
+      0 violations — `experiments/a2_sweep/stride_inv_screen.ml`)
+      directly justifies the strengthened assertion; axiom-free
+      closure remains research-grade and is structurally equivalent
+      to F-02's win-count integrality content.
+    - Cascade: `stride_inv_post_tick_winner_loser`,
+      `tick_preserves_stride_inv`, `stride_inv_at_state_at_step`
+      all threaded with `is_valid_cycle_entry order st`.
+    - Entry-point upgrade: `stride_inv_via_clean_genesis` and
+      `credit_bound_via_stride` now require
+      `stake_multiplicity_bound st_clean` (was
+      `max_stake_third_bound`), so the `clean_genesis` constructor
+      of `is_valid_cycle_entry` can be invoked.
+      `stake_multiplicity_bound_implies_max_stake_third_bound`
+      threads the third-bound downstream unchanged.
+    - `valid_entry_invariants` passes the inductive-step `Hvalid` to
+      `tick_preserves_stride_inv` (no structural change).
+    - `P1_proportionality_via_stride` API unchanged (it already used
+      `is_valid_cycle_entry`).
+
+  Diagnostic artefact: `theories/StrideInvResidualAttempt.v` walks
+  the proof of the UNRESTRICTED form to the stuck point and
+  `Show.`s the residual obligation along with the full available
+  context — a self-contained record of why the reachability premise
+  is necessary.  Admitted (deliberately; not imported anywhere).
+
+  Per `Print Assumptions` on `stride_inv_post_tick_winner_loser`,
+  `tick_preserves_stride_inv`, `stride_inv_at_state_at_step`,
+  `stride_inv_via_clean_genesis`, `credit_bound_via_stride`,
+  `credit_bound_via_stride_state`, `credit_bound_via_stride_lookup`,
+  `P1_proportionality_via_stride`, `valid_entry_invariants`: all nine
+  report "Closed under the global context" (the residual Hypothesis
+  is Section-discharged into each type signature, per
+  `[[feedback-print-assumptions-section-pitfall]]`).
+  Zero `Admitted` / zero `admit` in `theories/StrideInv.v`.
+
+  Project-wide research-grade Hypothesis surface:
+  **3 valid** (`alpha_alpha_caseA_combinatorial_narrow` F-02,
+  `no_consecutive_repeats` F-03, `stride_inv_winner_loser_residual`
+  F-05 — NOW REACHABILITY-KEYED) + **2 refuted-and-recorded**
+  (`stake_weighted_P1` R-01, `sigma_csq_sublevel_set` R-02) + **1
+  refuted prior shape** (the unrestricted form of
+  `stride_inv_winner_loser_residual`, recorded here and in the
+  diagnostic file as R-03 if tracked separately).
+
+  RESIDUAL OPEN WORK on F-05 path 1:
+    - closing `stride_inv_winner_loser_residual` axiom-free under
+      the new `is_valid_cycle_entry order st` premise (open research;
+      empirical screen validates; structurally equivalent to F-02's
+      win-count integrality; bracket-integrality direction is the
+      natural angle — use `is_valid_cycle_entry_unfold` +
+      `bracket_inv` to expose `c_d ∈ {(n·s_d) mod S0, (n·s_d) mod S0
+      − S0}` and derive the cross-product bound from that).
+
 ## Test intensity
 
 - Alcotest scenarios: 0
@@ -431,6 +952,48 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
         — sweep would either confirm sufficiency or refine to the
         tightest constant that holds.
       - Production monitor proposal: §F-02 §Production monitor proposal.
+- Phase 6 — PhiABound.v Option B chain disposition (2026-05-23,
+  follow-up to F-04 refutation in §R-02 of
+  `findings/DIVERGENCE_FINDINGS.md`).  Three theorems
+  (`phi_a_bound`, `credit_bound_via_phi_a`,
+  `P1_proportionality_via_phi_a`) are gated on the now-refuted
+  Section Hypothesis `sigma_csq_sublevel_set`.  They remain
+  formally axiom-free Rocq terms, but the Hypothesis has no
+  satisfiable instance on reachable states.  Three disposition
+  options (pick one in a subsequent commit):
+  (a) full removal of the three theorems + Hypothesis + dead
+      helpers — cleanest end state, deletes ~570 LoC of
+      axiom-free infrastructure;
+  (b) keep with a header comment marking the chain "dead pending
+      replacement", preserve axiom-free helpers
+      (`sum_csquared_post_tick_decomp`,
+      `tick_sum_csquared_jump_bound`, H1+H2 chain, per-delegate
+      infrastructure) as scaffolding for the stride-INV port —
+      smallest diff;
+  (c) replace the Hypothesis-gated theorems with the
+      Waldspurger stride-INV-based bound from §F-05's path 1
+      (~50–70% probability of axiom-free closure, ~3–4
+      sessions, ~300 LoC).  Yields the same non-strict
+      `|c_d| ≤ (D+1)·S0/3` constant unconditionally.
+- Phase 6 — F-05 stride-INV port attempt (open research, see
+  `findings/DIVERGENCE_FINDINGS.md` §F-05 path 1).  Estimated
+  3–4 sessions, ~300 LoC of axiom-free Rocq.  Yields a clean
+  non-strict credit bound `|c_d| ≤ (D+1)·S0/3` axiom-free; does
+  NOT yield the strict `|c_d| < S0` of the production chain.
+  Tackles disposition option (c) above.
+- Phase 6 — F-03 closure attempt (open research, `no_consecutive_
+  repeats`).  Estimated 25–40% probability of axiom-free closure
+  in 2–5 sessions.  Algebraic analysis under credit_bound +
+  max_stake_third leaves consecutive wins possible only when
+  `s_i > S0/(2D)` — narrows the residual but doesn't immediately
+  rule it out; tighter analysis using both W1 and W2 constraints
+  plus stake constraints might close partially.  Does NOT touch
+  credit_bound but would drop Hypothesis surface 2 → 1 valid.
+- Phase 6 — F-02 closure attempt via the existing `history_strong_
+  inv_holds` scaffold (5 admits).  Estimated 15–30% probability
+  of axiom-free closure, multi-week / month effort.  Only known
+  path to strict `|c_d| < S0` axiom-free (would close credit_bound
+  and the spec's strict P1, P3 bounds).
 - Phase 6 — wire first live `Block.alpha_context` conformance round trip
   (currently the test/ stub only calls `lib_protocol` symbols sufficient to
   satisfy CONFORMANCE_POLICY's policy hook).

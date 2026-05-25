@@ -44,3 +44,8 @@ experiments/a2_sweep/min_win_freq_sweep
 experiments/a2_sweep/argmax_c_freq_sweep
 experiments/a2_sweep/lyapunov_screen
 experiments/a2_sweep/lyapunov_boundedness_screen
+experiments/a2_sweep/sigma_csq_b_signcond_screen
+experiments/a2_sweep/sigma_csq_cycle_screen
+experiments/a2_sweep/sigma_csq_cycle_screen_extended
+experiments/a2_sweep/stride_inv_screen
+experiments/a2_sweep/stake_weighted_p1_screen

@@ -13,6 +13,8 @@ framework per `policy/DIVERGENCE_POLICY.md` and the apparatus's
 | Closed (verified — no action) | 0 |
 | Out-of-scope | 0 |
 | Open (conjecture — empirically validated) | 2 |
+| Open (structural observation) | 1 |
+| Refuted candidate (recorded, not adopted) | 2 |
 | Pending | 0 |
 
 ## Findings
@@ -381,6 +383,283 @@ operationally.
   Baseline alert rate is zero under current mainnet stake
   distribution.
 
+### F-04 — Σc² sub-level-set monotonicity reachability conjecture
+
+- **Module**: `theories/PhiABound.v` `sigma_csq_sublevel_set` (declared
+  as a Section `Hypothesis`).  Gates the Option B parallel proof
+  chain: `phi_a_bound`, `credit_bound_via_phi_a`, and
+  `P1_proportionality_via_phi_a` are axiom-free modulo this single
+  Hypothesis (see `STATUS.md §Current version` 2026-05-23 PhiABound
+  Option B closure entry).
+- **Scenario goal**: Σc² has a sub-level-set monotonicity property
+  in the high-energy regime.  Per-tick statement: **if the pre-tick
+  state has `2·Σc² ≥ S0²` and satisfies `wf_state` + `max_stake_
+  third_bound` + `sum_credits = 0`, then `Δ(Σc²) ≤ 0` on that
+  tick**.  Combined with the unconditional jump bound
+  `Σc²(post) ≤ 2·Σc²(pre) + 3·S0²` (`tick_sum_csquared_jump_bound`,
+  axiom-free) this gives a global invariant `Σc² ≤ 4·S0²` on all
+  reachable states from any valid cycle entry.
+- **Path**: Empirical screen
+  `experiments/a2_sweep/lyapunov_boundedness_screen.ml` (~340 LoC,
+  520K scenarios × ~1200 ticks each = 624M ticks total) tabulates
+  `Σc²/S0²` distribution across the screened parameter range.  The
+  bucket `[0.50, 0.75)·S0²` shows avg-Δ = −34 (monotone decrease in
+  this regime); the bucket `[2.00, ∞)·S0²` is EMPTY across all
+  observed ticks.  Four Lyapunov candidates pass the sign test on
+  this screen (Σc², Σ|c|, Φ_A itself, Σs·|c|); Σc² has the cleanest
+  sub-level-set structure, motivating its choice for the formal
+  closure path.
+- **Impact**: INFO.  The Hypothesis gates the Option B proof chain
+  (parallel to the F-02 W1/W2-narrowed `alpha_alpha_caseA_
+  combinatorial_narrow` path).  Both chains yield the same |c_d|
+  bound (≤ 2·S0); Option B trades strictness for a structurally
+  simpler residual.  Production-deployment-blocking only if the
+  Σc² bound itself is empirically violated, which the 624M-tick
+  screen rules out on the tested distributions.
+- **Lens-1 reach**: 624M ticks across `S0 ∈ [10, 150]`, `D ∈ [4, 8]`,
+  identity + reverse tie-break orders, all distinct-stake partitions
+  capped at 1000 per (S0, D) cell.  Zero observed violations of
+  `Σc² ≤ 4·S0²`.  The bucket-distribution data (sub-level-set
+  monotonicity in `[0.50, 0.75)·S0²`) is the structural evidence;
+  the bucket-emptiness data (`Σc² ≥ 2·S0²` never observed) is the
+  outcome evidence.
+- **Lens-3 enumeration**: §4.y PhiABound — Σc² Lyapunov analysis →
+  sub-level-set monotonicity → per-tick high-energy decrease.
+- **Lens-2 composition**: Mathematically equivalent on the
+  clean-genesis domain to the F-02 (α, α) case-A reachability
+  content via the structural-reachability bridge: both encode the
+  same win-count integrality + credit-stake anti-correlation that
+  the algebraic axioms cannot derive.  The 2026-05-23 closure
+  attempt from `wf_state + max_stake_third_bound + sum_credits = 0`
+  alone (documented in PhiABound.v's comment block preceding the
+  Hypothesis) showed the algebraic gap is ~14× loose via Cauchy–
+  Schwarz on B = Σ c_d·s_d; reachable-state structural content
+  (max_c concentration ≈ S0, credit-stake anti-correlation
+  `B < 0` in high-Σc² states) is required.  Closing either F-02
+  or F-04 effectively closes the other.
+- **Status**: **REFUTED 2026-05-23** — `experiments/a2_sweep/
+  sigma_csq_b_signcond_screen.ml` (per-tick conditional sweep,
+  4166 trajectories / 333280 ticks, S0 ∈ [3, 30], D ∈ [2, 6],
+  identity + reverse tiebreaks) finds 3561 (A)-violations at
+  the `distinct_stakes` filter (~31% of 11350 high-regime ticks).
+  Minimal CE: `S0=15, stakes=[1;2;3;4;5], n=8, identity` —
+  pre-tick `Σc²=130` (≥ S0²/2 = 112.5), post-tick `Σc²=160`,
+  Δ=+30.  Hand-verified via 8-tick trace from clean genesis.
+  Threshold sweep on the same screen: raising the threshold to
+  `Σc² ≥ S0²` still leaves 30 / 217 = ~14% violations; only
+  the bucket `Σc² ≥ 1.5·S0²` is empirically empty, but no
+  separate `Σc² ≤ 1.5·S0²` invariant has been proved (max
+  observed `Σc²/S0² = 1.287`).  Hypothesis cannot be salvaged
+  by threshold tightening at this precondition surface.  See
+  §R-02 below for the full refutation record.
+
+  **Implications for the project**.  The Option B closure chain
+  (`phi_a_bound`, `credit_bound_via_phi_a`,
+  `P1_proportionality_via_phi_a` in `theories/PhiABound.v`) is
+  gated on a Section Hypothesis with no satisfiable instance on
+  reachable states beyond the trivial low-`Σc²` regime where the
+  implication is vacuous.  All three theorems remain formally
+  axiom-free (the Hypothesis is a universal precondition per
+  `[[feedback-print-assumptions-section-pitfall]]`), but the
+  precondition is empirically false on the production-relevant
+  state space.  The original (α, α) chain via F-02
+  `alpha_alpha_caseA_combinatorial_narrow` is unaffected and
+  remains the primary `credit_bound` proof.  Project-wide
+  research-grade Hypothesis surface drops from 3 to 2 valid
+  (`alpha_alpha_caseA_combinatorial_narrow`,
+  `no_consecutive_repeats`) plus 1 refuted (this Hypothesis,
+  recorded in §R-02).  Cleanup of the dead PhiABound.v theorems
+  is deferred to a separate commit pending direction choice
+  (full removal vs salvaging axiom-free helpers vs replacing
+  with the stride/VTRR scheme described in §F-05).
+
+  Why the existing empirical evidence didn't catch this:
+  `lyapunov_boundedness_screen.ml` (624M ticks) measured **avg-Δ
+  per Σc²/S0² bucket**, not **per-tick max-Δ**.  The cited
+  `[0.50, 0.75)·S0²` bucket avg-Δ = −34 was an average, not a
+  uniform ∀-tick bound.  A `∀-tick` Hypothesis is refuted by a
+  single CE; averages can mask that.  The closing-attempt
+  comment block in PhiABound.v at lines 540–583 actually
+  predicted this in May — it noted that closing the Hypothesis
+  would require either `max_c ≈ S0` (concentration) or `B < 0`
+  (anti-correlation) on reachable states, neither derivable
+  from `wf_state + max_stake_third + sum_credits = 0` alone.
+  The screen this morning made the structural-content gap
+  explicit by surfacing CEs.
+
+#### Why a Hypothesis and not a proof
+
+The algebraic per-tick decomposition (`sum_csquared_post_tick_decomp`,
+axiom-free)
+
+    Δ(Σc²) = 2·B + Σs² − 2·S0·(c_w + s_w) + S0²
+
+with the loosest AM-GM bound `2·B ≤ Σc² + Σs²`, the wf-state bound
+`Σs² ≤ S0²`, and `winner_credit_plus_stake_pos` (c_w + s_w > 0) gives
+
+    Δ ≤ Σc² + 2·Σs² + S0²  ≤  Σc² + 3·S0².
+
+To get `Δ ≤ 0` in the regime `Σc² ≥ S0²/2`, the gap is
+
+    c_w + s_w  ≥  S0/2 + Σs²/(2·S0).
+
+Under `max_stake_third_bound` (Σs² ≤ S0²/3), this is `c_w + s_w ≥
+2·S0/3 ≈ 0.667·S0`.  Current floors: `winner_credit_plus_stake_pos`
+gives 0; the max-CIed floor (≈ S0/D) gives `S0/2` only at `D = 2`.
+For `D ≥ 3` the gap remains.  Closing it requires structural
+content equivalent to F-02's `(α, α)` case-A combinatorial fact
+(win-count integrality, credit-stake anti-correlation).
+
+#### Forward strategies
+
+- **Per-tick floor closure.**  Prove a concentration floor
+  `c_w + s_w ≥ 2·S0/3` on the argmax-c+s winner in reachable
+  high-Σc² states.  Estimated 200–400 LoC if a uniform-D Lyapunov
+  / pigeonhole argument closes; otherwise reduces to F-02-style
+  bracket multi-case analysis.
+- **Bridge to F-02.**  Establish formally that F-02 and F-04 are
+  equivalent on the clean-genesis domain, then close whichever has
+  the more tractable structural form.  The 2026-05-23 closure
+  attempt argued the equivalence informally via Cauchy–Schwarz;
+  formalising it would tighten the audit doc to a single residual.
+- **Production monitor.**  Same shape as F-02 / F-03 monitors:
+  observe `Σc²/S0²` on the live SWRR selected sequence;
+  baseline alert rate is zero under current mainnet stake
+  distribution.
+
+### F-05 — Cycle-level periodicity at P = total_stake (open structural observation)
+
+- **Module**: SWRR `tick` / `state_at_step` dynamics; observation, not
+  yet formally stated as a Rocq theorem.  Discovered 2026-05-23 while
+  empirically screening cycle-level Lyapunov candidates as a follow-up
+  to the F-04 refutation (R-02).
+- **Scenario goal**: cycle-level structural property that, if formalised,
+  would close a non-strict variant of `credit_bound` axiom-free (no
+  research-grade Section Hypothesis), and that is the unique structural
+  fact distinguishing SWRR-style proportional-share schedulers from
+  generic credit-tracking lotteries.
+- **Empirical statement** (verified across 1.1M cycle boundaries / 5
+  tiebreaks / 0 CEs):
+
+  **From clean genesis, the SWRR algorithm is periodic with period
+  exactly `P = total_stake st_entry`**, i.e.
+  `state_at_step order S0 st_entry = st_entry` whenever
+  `clean_genesis_at st_entry`.  Equivalently: every delegate `d`
+  wins exactly `s_d` times in `S0` consecutive ticks from clean
+  genesis, regardless of the tiebreak `order` (provided it is a
+  consistent total ordering on the delegate ids).
+
+- **Path**: deterministic empirical observation by running `tick` from
+  clean genesis under multiple tiebreaks.  See `experiments/a2_sweep/
+  sigma_csq_cycle_screen.ml` (S0 ∈ [3, 30], D ∈ [2, 6], 4166
+  trajectories, 1500 ticks each = ~6.2M total ticks across 5 period
+  candidates) and `experiments/a2_sweep/sigma_csq_cycle_screen_
+  extended.ml` (S0 ∈ [3, 100], D ∈ [2, 12], 50 randomly-sampled
+  partitions per cell, 5 tiebreak orderings including the
+  history-dependent `proto-style` transcribed from
+  `experiments/a2_sweep/a2_sweep.ml`, 5*S0 ticks per trajectory).
+
+  Combined coverage: **1.1M cycle boundaries checked / 0 violations**.
+
+- **Impact**: INFO (open structural observation; not gating any current
+  proof chain).  Potential to provide a new axiom-free non-strict
+  credit bound (~50–70% probability per agent assessment) but cannot
+  on its own derive the strict `|c_d| < S0` content of the production
+  `credit_bound` chain.
+- **Lens-1 reach**: 1.1M cycle boundaries across 5 tiebreaks
+  (identity, reverse, parity-then-id, random-perm, proto-style
+  history-dependent), S0 up to 100, D up to 12.  Proto-style is
+  particularly important: it confirms the property is a feature of
+  the algorithm, not just an artifact of the spec's static-totalisation
+  abstraction.  The spec ↔ proto bridge is not at risk for this
+  property.
+- **Lens-3 enumeration**: PhiABound — cycle-level / amortized Lyapunov.
+- **Lens-2 composition (literature)**: this is essentially the
+  cycle-zero property of **Waldspurger & Weihl 1995** ("Stride
+  Scheduling", MIT/LCS/TM-528) and **Nieh & Vaill 2001** ("VTRR:
+  Virtual-Time Round-Robin", USENIX ATC) which explicitly states
+  "At the end of the cycle, every counter is zero, meaning that
+  for each client A, the number of quanta received during the
+  cycle is exactly S_A."  The Waldspurger paper proves the
+  **pairwise relative error bound** `|k_i·t_j − k_j·t_i| ≤ t_i + t_j`,
+  but the absolute single-client lag is explicitly `O(n_c)`, not
+  strict.  No prior Coq / Lean / Isabelle / F* formalization of
+  stride scheduling has been found; SWRR would be the first.
+- **Status**: **open structural observation** with two formal
+  closure-candidate paths, both research-grade:
+
+  1. **Stride-INV port (~50–70%, ~3–4 sessions)**: in SWRR
+     coordinates the Waldspurger pairwise invariant becomes
+     `INV(st) := ∀ i j ∈ st, |c_i·s_j − c_j·s_i| ≤ S0·(s_i + s_j)`.
+     Empirically holds on SWRR trajectories (sanity-checked at
+     S0 ∈ [3, 30], D ∈ [2, 6], identity + reverse / 0 CEs).
+     Per-step preservation requires a careful argmax-c+s argument
+     plus Nemkovych + conservation — estimated 200–400 LoC of
+     axiom-free Rocq.  Yields the non-strict, D-dependent bound
+     `|c_d| ≤ (D−2)·s_d + S0`; under `max_stake_third` this is
+     `≤ (D+1)·S0/3` (for D = 5: `≤ 2·S0`, matching the dead
+     Option B chain's `credit_bound_via_phi_a` constant).
+     Effectively a clean axiom-free replacement for the
+     R-02-refuted Option B chain.
+
+  2. **Periodicity proof (~5–15% direct; ~15–30% with auxiliary
+     content)**: prove
+     `state_at_step order (Z.to_nat (total_stake st_entry)) st_entry
+     = st_entry` under `clean_genesis_at`.  By Nemkovych
+     `c_d(S0) = S0·(s_d − k_d(S0))`, this is equivalent to
+     `k_d(S0) = s_d` for all d, which under the relative-bound
+     invariant + sum constraint is satisfied by both the desired
+     `δ_d = 0` and by off-by-one perturbations like `δ_i = 1,
+     δ_j = -1` (`|δ_i·s_j − δ_j·s_i| = s_i + s_j ≤ s_i + s_j` ✓).
+     Empirically the off-by-one perturbations DON'T occur (k_d
+     hits s_d exactly), but the relative invariant alone doesn't
+     force this — additional structural content equivalent to F-02
+     is required.
+
+  Neither closure path yields the **strict** `|c_d| < S0`
+  unconditionally; the strict bound (load-bearing for the spec's
+  `credit_bound` Lemma 3.1) still requires F-02 content.
+
+- **What this observation does NOT do**:
+  - Does NOT bypass F-02 closure.  The Rocq sketch on 2026-05-23
+    confirmed: a `swrr_periodicity` Lemma proved via the simple
+    `credit_bound + Nemkovych at n = S0` route inherits F-02
+    transitively.  A genuinely independent closure path would
+    need to prove periodicity without using `credit_bound` first.
+  - Does NOT provide the strict credit bound needed by the spec
+    theorems (P1, P2, P3, P4).  Best available bound from
+    stride-INV is `(D+1)·S0/3`, far looser than `< S0` strict.
+- **Production monitor proposal**: same shape as F-02 / F-03
+  monitors — observe `state_at_step S0` on live SWRR selected
+  sequences; baseline alert rate is zero under current mainnet
+  stake distribution (the property is a structural feature, not
+  a stake-distribution-dependent one).
+- **Cross-references**:
+  - Refutation that motivated this observation: §R-02 above
+    (F-04 per-tick form empirically false)
+  - Original gating Hypothesis F-02 still primary for strict bound
+  - Literature: Waldspurger & Weihl 1995 (MIT/LCS/TM-528); Nieh
+    & Vaill 2001 (USENIX ATC)
+
+- **Path 1 progress (2026-05-23 cont. 11)**:
+  - Adversarial screen at
+    `experiments/a2_sweep/stride_inv_screen.ml` extended the F-05
+    first-pass sanity check to S0 ∈ [3, 100], D ∈ [2, 12], 5
+    tiebreaks (incl. proto-style), per-tick check, 5·S0 ticks per
+    trajectory.  Combined coverage: 223420 trajectories /
+    **65 831 970 tick checks / 0 violations**.  Strict superset of
+    the earlier (S0 ∈ [3, 30], D ∈ [2, 6], 2 tiebreaks) screen.
+  - Rocq foundation at `theories/StrideInv.v` (~190 LoC, axiom-free):
+    `stride_inv` predicate, `stride_inv_clean_genesis` (Qed),
+    `stride_inv_from_clean_genesis_constructor` (Qed), plus 2 small
+    helpers.  Detailed proof-strategy comment block lays out the
+    per-tick preservation argument: credit-increment is cross-
+    product-invariant, loser-loser pair preserves directly, winner-
+    loser pair requires `pick_winner_max` + a sign-mixed lower
+    bound `X ≥ −S0·s_w` from argmax on (c+s); upper bound is
+    automatic from pre-INV.  Estimated 200–400 LoC across 5 sub-
+    lemmas + 2 corollary theorems to land the full F-05 path 1.
+
 ## Out-of-scope clusters
 
 <!-- Findings that belong to a different formal project's scope.
@@ -394,3 +673,213 @@ subsystem (delegate set + stake snapshot management).
 -->
 
 _(none yet)_
+
+## Refuted candidate properties
+
+Candidate Hypotheses that were proposed during proof-engineering,
+screened empirically, and refuted before adoption.  Recorded here so
+future Claude sessions don't re-propose the same shape without
+re-deriving the obstruction.  Per
+`[[feedback-verify-property-before-proving]]` discipline: screening
+must precede Hypothesis landing whenever the algebraic shape is
+uncertain.
+
+### R-01 — `stake_weighted_P1` (cumulative directional B ≤ 0)
+
+- **Module**: `theories/PhiABound.v` (briefly added, then rolled
+  back in the same session 2026-05-23).
+- **Candidate Hypothesis (REFUTED)**:
+
+  ```
+  Hypothesis stake_weighted_P1 :
+    forall st_entry n,
+      wf_state st_entry ->
+      max_stake_third_bound st_entry ->
+      (forall d, In d st_entry -> d_credit d = 0) ->
+      total_stake st_entry * stake_weighted_wins n st_entry
+      >= Z.of_nat n * sum_sq_stakes st_entry.
+  ```
+
+  Reading: `S0 · W(n) ≥ n · Σs²` on every reachable state from
+  clean genesis under `max_stake_third_bound`, where
+  `W(n) = stake_weighted_wins order n st_entry` (sum of winner
+  stakes over `n` ticks).
+- **Motivation at the time**: equivalent via `sum_cross_cs_nemkovych`
+  to `B(state_at_step n st_entry) ≤ 0`, i.e., the cumulative form
+  of the per-tick `sigma_csq_sublevel_set` (F-04).  If true, it
+  would have provided a parallel closure path for the Σc² Lyapunov
+  programme by stake-weighting the existing P1 bound.
+- **Screening setup**:
+  `experiments/a2_sweep/stake_weighted_p1_screen.ml` (250 LoC,
+  pure OCaml — no extracted-model dependency).  Adversarial sweep
+  `S0 ∈ [3, 30]` × `D ∈ [2, 6]` × all stake multisets summing to
+  S0 × {identity, reverse} tiebreak × `n ∈ [1, 80]`.  Total 4166
+  trajectories / 333280 ticks.
+- **Result — refuted at every available precondition surface**:
+
+  | Precondition | Partitions pass | Violations / 333280 ticks |
+  |---|---|---|
+  | `max_stake_third_bound` | 2083 | 172707 (~52%) |
+  | `stake_multiplicity_bound` | 475 | 37307 (~22%) |
+  | `distinct_stakes` | 137 | **10783 (~9.7%)** |
+
+  Minimal counterexample at the strongest precondition:
+  `S0 = 15`, `s = (1, 2, 3, 4, 5)`, `n = 4`, identity tiebreak.
+  Trace from clean genesis `c = (0, 0, 0, 0, 0)`:
+
+  ```
+  tick 1:  CI → c = (1, 2, 3, 4, 5);   argmax = d_4 (s=5);  deduct: c = (1, 2, 3, 4, -10)
+  tick 2:  CI → c = (2, 4, 6, 8, -5);  argmax = d_3 (s=4);  deduct: c = (2, 4, 6, -7, -5)
+  tick 3:  CI → c = (3, 6, 9, -3, 0);  argmax = d_2 (s=3);  deduct: c = (3, 6, -6, -3, 0)
+  tick 4:  CI → c = (4, 8, -3, 1, 5);  argmax = d_1 (s=2);  deduct: c = (4, -7, -3, 1, 5)
+  ```
+
+  Winners are `d_4, d_3, d_2, d_1` (descending-stake order under
+  identity tiebreak from clean genesis).  `W(4) = 5 + 4 + 3 + 2 =
+  14`, so `S0·W(4) = 210 < 220 = n·Σs²` (gap 10).  The
+  lowest-stake delegate `d_0` (s=1) has not yet won by tick 4,
+  creating the transient stake-weighted deficit.  By tick 5 `d_0`
+  wins and the gap narrows but does not close uniformly.
+- **Structural reading**: B(n) := n·Σs² − S0·W(n) is NOT
+  sign-controlled on reachable trajectories.  It oscillates around
+  0, bounded in MAGNITUDE by `√2·S0²` (Cauchy–Schwarz on the
+  empirical Σc² ≤ 2·S0² bound from F-04's screen).  Any cumulative
+  directional Lyapunov-style claim on B is structurally wrong on
+  SWRR; only a magnitude bound holds.
+- **Why this matters for F-04**: rules out a tempting closure
+  path for `sigma_csq_sublevel_set`.  Future closure attempts
+  must NOT route through "prove cumulative B ≤ 0".  Either attack
+  the per-tick form directly (the F-04 statement itself) or find
+  a different structural invariant.  Magnitude-bound formulations
+  (e.g., `|B(n)| ≤ √2·S0²`) are EMPIRICALLY supported but do not
+  by themselves close `sigma_csq_sublevel_set` since the per-tick
+  decomposition needs sign-information on B, not magnitude.
+- **Disposition**: rolled back in commits
+  - `3debfd0137` Proto/Formal/SWRR: stake_weighted_wins per-delegate
+    infrastructure (the A1 helpers retained — they're axiom-free
+    and independently useful).
+  - `4693655cf6` Proto/Formal/SWRR/methodology: stake_weighted_P1
+    refutation screen (the screener kept as evidence artifact).
+- **Lesson captured**: this entry exists because the Hypothesis
+  was added BEFORE the screen, in violation of
+  `[[feedback-verify-property-before-proving]]`.  Future Direction-A-
+  shaped proposals (cumulative cross-term bounds with sign control)
+  must be screened before being committed as Section Hypotheses.
+
+### R-02 — `sigma_csq_sublevel_set` (per-tick Σc² monotonicity in high regime)
+
+- **Module**: `theories/PhiABound.v` Section Hypothesis
+  `sigma_csq_sublevel_set` (originally landed 2026-05-23 PhiABound
+  Option B; declared as the per-tick form to bypass the cumulative
+  R-01 obstruction; empirically refuted same week 2026-05-23 by
+  the per-tick screen).
+- **Candidate Hypothesis (REFUTED)**:
+
+  ```
+  Hypothesis sigma_csq_sublevel_set :
+    forall (st : state) (w : delegate) (st' : state),
+      wf_state st ->
+      max_stake_third_bound st ->
+      sum_credits st = 0 ->
+      2 * sum_csquared st >= total_stake st * total_stake st ->
+      tick order st = Some (w, st') ->
+      sum_csquared st' <= sum_csquared st.
+  ```
+
+  Reading: at any reachable state with `Σc² ≥ S0²/2`, the next
+  tick does not increase `Σc²`.
+- **Motivation at the time**: deemed structurally simpler than the
+  F-02 `alpha_alpha_caseA_combinatorial_narrow` Hypothesis (per-tick
+  conditional vs h-1 inversion + 4-way combinatorial), and
+  empirically supported by the `lyapunov_boundedness_screen.ml`
+  bucket-distribution data (avg-Δ = −34 in `[0.50, 0.75)·S0²`,
+  bucket `[2.00, ∞)·S0²` empty).  Provided the only known
+  axiom-free-modulo-this-Hypothesis derivation of the Option B
+  chain (`phi_a_bound ≤ 4·S0`, `credit_bound_via_phi_a |c_d| ≤
+  2·S0`, `P1_proportionality_via_phi_a K=4`).
+- **Screening setup**:
+  `experiments/a2_sweep/sigma_csq_b_signcond_screen.ml` (293 LoC,
+  pure OCaml).  Adversarial sweep S0 ∈ [3, 30] × D ∈ [2, 6] ×
+  all stake multisets × identity/reverse tiebreak × n ∈ [1, 80] =
+  4166 trajectories / 333280 ticks.  Two independent signals at
+  every reachable pre-tick state where `2·Σc² ≥ S0²`:
+  (A) F-04 itself — does `Δ(Σc²) ≤ 0` hold?
+  (B) In-file closure-target intermediary — does `B(st) ≤ 0` hold?
+- **Result — refuted at every available precondition surface**:
+
+  | Precondition | High-regime ticks | (A) F-04 viol Δ>0 | (B) B>0 viol |
+  |---|---|---|---|
+  | `max_stake_third` | 223709 | 79440 (~36%) | 125064 (~56%) |
+  | `multiplicity_bound` | 48736 | 17628 (~36%) | 25227 (~52%) |
+  | `distinct_stakes` | 11350 | **3561 (~31%)** | 6006 (~53%) |
+
+  Minimal CE at the strongest precondition (`distinct_stakes`):
+  `S0=15, stakes=[1;2;3;4;5], n=8, identity tiebreak`.  Trace
+  from clean genesis:
+
+  ```
+  tick 1:  CI → c = (1, 2, 3, 4, 5);   winner d_4;  c = (1, 2, 3, 4, -10)
+  tick 2:  CI → c = (2, 4, 6, 8, -5);  winner d_3;  c = (2, 4, 6, -7, -5)
+  tick 3:  CI → c = (3, 6, 9, -3, 0);  winner d_2;  c = (3, 6, -6, -3, 0)
+  tick 4:  CI → c = (4, 8, -3, 1, 5);  winner d_1;  c = (4, -7, -3, 1, 5)
+  tick 5:  CI → c = (5, -5, 0, 5, 10); winner d_4;  c = (5, -5, 0, 5, -5)
+  tick 6:  CI → c = (6, -3, 3, 9, 0);  winner d_3;  c = (6, -3, 3, -6, 0)
+  tick 7:  CI → c = (7, -1, 6, -2, 5); winner d_0;  c = (-8, -1, 6, -2, 5)
+  ```
+
+  At pre-tick-8 state `c = (-8, -1, 6, -2, 5)` (Σc² = 130 ≥ 112.5
+  = S0²/2 ✓, B = +25), tick 8 fires: CI → `c = (-7, 1, 9, 2, 10)`,
+  winner d_4 (max CIed = 10), deduct → `c = (-7, 1, 9, 2, -5)`,
+  Σc²(post) = 49 + 1 + 81 + 4 + 25 = 160.  **Δ = +30**, refuting
+  the Hypothesis.
+
+  Threshold sweep (same screen, distinct_stakes filter, max Σc²
+  observed `1082` ⟹ `Σc²/S0² = 1.287`):
+
+  | Threshold K | High ticks | (A) viol | (B) viol |
+  |---|---|---|---|
+  | `Σc² ≥ 0.50 · S0²` (current) | 11350 | 3561 (~31%) | 6006 |
+  | `Σc² ≥ 0.75 · S0²` | 909 | 86 (~9.5%) | 646 |
+  | `Σc² ≥ 1.00 · S0²` | 217 | 30 (~14%) | 152 |
+  | `Σc² ≥ 1.50 · S0²` | 0 | 0 | 0 |
+  | `Σc² ≥ 2.00 · S0²` | 0 | 0 | 0 |
+
+  Raising the threshold does not salvage F-04: violations persist
+  at every threshold up to `Σc² ≥ S0²`.  The bucket becomes empty
+  only at `K ≥ 1.5·S0²` but no separate `Σc² ≤ 1.5·S0²` invariant
+  is available (max observed `Σc²/S0² = 1.287`).
+- **Structural reading**: the algebraic per-tick decomposition
+  `Δ(Σc²) = 2·B + Σs² − 2·S0·(c_w + s_w) + S0²`
+  (axiom-free, `sum_csquared_post_tick_decomp` in PhiABound.v)
+  needs **either** `B ≤ 0` (anti-correlation) **or** a
+  concentration floor `c_w + s_w ≥ 2·S0/3` to give `Δ ≤ 0` under
+  `max_stake_third`.  The screen's (B) signal shows the per-tick
+  conditional `B ≤ 0 ⟸ 2·Σc² ≥ S0²` is empirically false (6006
+  CEs at distinct_stakes).  The concentration floor under
+  averaging alone gives only `c_w + s_w ≥ S0/D`, insufficient for
+  D ≥ 3.  Closing F-04 requires structural content beyond
+  `wf_state + max_stake_third + sum_credits = 0` — equivalent to
+  the win-count integrality / credit-stake anti-correlation
+  content of F-02.  The earlier informal claim that F-04 was a
+  "structurally simpler relocation" of F-02's content was
+  empirically falsified at this screen.
+- **Why this matters for F-04**: definitive refutation.  Future
+  closure attempts on `Σc²` Lyapunov should NOT route through
+  per-tick monotonicity at this threshold.  The cycle-level
+  framing is recorded as the open structural observation §F-05
+  (state returns to clean genesis at `state_at_step S0` from
+  clean-genesis entries — Waldspurger stride scheduling
+  literature) with its own honest probability landscape.
+- **Disposition**: Section Hypothesis remains in
+  `theories/PhiABound.v` pending direction choice for the dead
+  Option B chain (full removal vs salvaging axiom-free helpers
+  vs replacement by the stride invariant in §F-05).  Header
+  comment block in PhiABound.v will be updated in the same
+  follow-up commit.
+- **Lesson captured**: avg-Δ in a Σc²/S0² bucket is NOT a
+  sufficient signal for a `∀-tick` monotonicity Hypothesis — the
+  Hypothesis statement is a universal claim, and even one CE
+  refutes it.  Per-tick max-Δ (or `∃-tick` violation count) is
+  the right empirical signal for `∀-tick` Hypotheses, and must
+  be added to the screening template before any future
+  Hypothesis of this shape is landed.

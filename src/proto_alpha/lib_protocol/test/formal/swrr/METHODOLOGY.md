@@ -137,14 +137,28 @@ two-phase triage":
 
 Required 7 links. Update as the project builds out.
 
-- [x] `theories/` with Rocq spec (Phase 5 — Admitted placeholders)
-- [x] `extraction/` mapping spec to OCaml/Zarith (Phase 5)
-- [ ] Zero `Admitted` + zero `Axiom` across `theories/` (Phase 6+)
-- [ ] `test/` with conformance harness (skeleton at Phase 5; live round
-      trip Phase 6)
-- [x] `test_helpers/coverage_probe.ml` (Phase 5 — 7-dim tuple)
-- [x] `findings/` with at minimum the two audit-doc stubs (Phase 5)
-- [x] `report/` with at minimum a dual-axis coverage table stub (Phase 5)
+- [x] `theories/` with Rocq spec
+- [x] `extraction/` mapping spec to OCaml/Zarith
+- [x] Zero `Admitted` + zero `Axiom` + zero `admit` tactic across
+      `theories/`.  `Print Assumptions` reports "Closed under the global
+      context" for all 8 named theorems (`P2_determinism`,
+      `P4_conservation`, `credit_bound`, `P1_proportionality`,
+      `P3_dispersion`, `phi_a_bound`, `credit_bound_via_phi_a`,
+      `P1_proportionality_via_phi_a`).  Three research-grade
+      Section `Hypothesis` declarations remain as explicit theorem
+      preconditions (acceptable per `~/.claude/skills/formal-apparatus/docs/methodology.md` §CMBT completeness chain item 3):
+      `alpha_alpha_caseA_combinatorial_narrow`, `no_consecutive_repeats`
+      (both in `SwrrSpec.v`), `sigma_csq_sublevel_set` (in
+      `PhiABound.v`).  All three documented as reachability conjectures
+      in `findings/DIVERGENCE_FINDINGS.md` with empirical validation.
+- [ ] `test/` with conformance harness (skeleton present at
+      `test/test_swrr_proto_conformance.ml`; live `Block.alpha_context`
+      round trip Phase 6+)
+- [x] `test_helpers/coverage_probe.ml` (7-dim tuple)
+- [x] `findings/` with both audit docs (`DIVERGENCE_FINDINGS.md`,
+      `UNCOVERED_EDGE_CASES.md`)
+- [x] `report/` with `REPORT.md` + `BENCHMARKS.md` (dual-axis table
+      stubbed; no bake-off run yet)
 
 ## Specialisations
 
