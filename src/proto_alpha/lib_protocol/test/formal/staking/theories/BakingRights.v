@@ -283,6 +283,22 @@ Proof.
   lia.
 Qed.
 
+(** GP #3 — Rights fractions sum to 1 (StakingSpec.tex, prop:rights-sum).
+    The denominator of [rights_frac] equals the sum of the numerators:
+    [total_active_stake d = Σ (snd e | e ∈ d)].  This is the definitional
+    content of [total_active_stake]; given each weight is a baker's
+    [snap_baker_weight] ([rights_proportional] below), it follows that
+    the integer numerators sum to the integer denominator, so the
+    fractional shares sum to 1 over Q. *)
+Lemma total_active_stake_eq_sum_weights :
+  forall d : list (address * Z),
+    total_active_stake d = fold_right Z.add 0 (map snd d).
+Proof.
+  induction d as [|[a w] rest IH]; simpl.
+  - reflexivity.
+  - rewrite IH. reflexivity.
+Qed.
+
 (** stake_distribution is a sub-list of [bakers n] filtered by
     [eligible_baker], with weights resolved via [snap_baker_weight]
     at the requested [cycle].  Every (a, w) in
@@ -310,6 +326,138 @@ Proof.
         exists s'. split; [right; exact H1 | split; [exact H2 | exact H3]].
     + destruct (IH Hin) as [s' [H1 [H2 H3]]].
       exists s'. split; [right; exact H1 | split; [exact H2 | exact H3]].
+Qed.
+
+(** GP #13 — Rights proportionality (StakingSpec.tex,
+    prop:rights-proportional).  Each entry [(a, w)] in
+    [stake_distribution n c …] satisfies [w = snap_baker_weight
+    (net_selection n) a c]: the weight in the distribution IS the
+    baker's snap-baking-power.  Citation-friendly form of
+    [stake_distribution_in_net] (strips the [exists sigma]). *)
+Lemma rights_proportional :
+  forall n cycle min_frz min_stk a w,
+    In (a, w) (stake_distribution n cycle min_frz min_stk) ->
+    w = snap_baker_weight (net_selection n) a cycle.
+Proof.
+  intros n cycle min_frz min_stk a w Hin.
+  destruct (stake_distribution_in_net _ _ _ _ _ _ Hin)
+    as [_ [_ [_ Hw]]].
+  exact Hw.
+Qed.
+
+(** GP #4 / #15 — Reward conservation (StakingSpec.tex,
+    prop:reward-conservation, both per-cycle and network-level forms).
+
+    For a distribution [d] of (baker, baking_power) pairs and total
+    cycle reward [R], the per-delegate share is
+    [rho_d = floor(R × baking_power_d / total_active_stake d)].  The
+    aggregate satisfies [Σ rho_d <= R], with residual ≤ |d| mutez (one
+    per delegate to floor-rounding loss).
+
+    Per-cycle (#4) and network-level (#15) are the same identity; the
+    network state contributes only via [stake_distribution] producing
+    the underlying [d] list.  Both are recorded against
+    [reward_conservation_aggregate]. *)
+
+Definition reward_share (R bp tas : Z) : Z :=
+  if Z.eqb tas 0 then 0 else (R * bp) / tas.
+
+Fixpoint sum_reward_shares (R : Z) (d : list (address * Z)) (tas : Z) : Z :=
+  match d with
+  | [] => 0
+  | (_, bp) :: rest => reward_share R bp tas + sum_reward_shares R rest tas
+  end.
+
+(** Key arithmetic helper: [tas × Σ floor(R × bp_i / tas) <= R × Σ bp_i].
+    Each summand satisfies [tas × floor(R × bp_i / tas) <= R × bp_i] by
+    [Z.mul_div_le]; the inductive step distributes [tas] and applies the
+    IH. *)
+Lemma sum_times_tas_le_R_times_sum :
+  forall (xs : list Z) (R tas : Z),
+    0 < tas ->
+    Forall (fun x => 0 <= x) xs ->
+    0 <= R ->
+    tas * fold_right Z.add 0 (map (fun x => (R * x) / tas) xs)
+    <= R * fold_right Z.add 0 xs.
+Proof.
+  induction xs as [| x rest IH]; intros R tas Htas Hxs HR.
+  - simpl. lia.
+  - simpl. inversion Hxs as [| ? ? Hx Hrest]; subst.
+    rewrite Z.mul_add_distr_l.
+    assert (Hmd : tas * ((R * x) / tas) <= R * x).
+    { apply Z.mul_div_le. exact Htas. }
+    specialize (IH R tas Htas Hrest HR).
+    lia.
+Qed.
+
+Lemma reward_conservation_aggregate :
+  forall (R : Z) (d : list (address * Z)),
+    0 <= R ->
+    Forall (fun aw => 0 <= snd aw) d ->
+    sum_reward_shares R d (total_active_stake d) <= R.
+Proof.
+  intros R d HR Hd.
+  (* Re-shape the [Forall (fun aw => 0 <= snd aw)] hypothesis into the
+     [Forall (fun '(_, w) => 0 <= w)] form that [total_active_stake_nonneg]
+     expects. *)
+  assert (Hd_pat : Forall (fun '(_, w) => 0 <= w) d).
+  { eapply Forall_impl; [|exact Hd]. intros [a bp] Hbp; simpl in *; exact Hbp. }
+  assert (Hbp_nn : Forall (fun x => 0 <= x) (map snd d)).
+  { rewrite Forall_map.
+    eapply Forall_impl; [|exact Hd]. intros [a bp] Hbp; simpl; exact Hbp. }
+  set (tas := total_active_stake d).
+  assert (Htas_nn : 0 <= tas)
+    by (unfold tas; apply total_active_stake_nonneg; exact Hd_pat).
+  destruct (Z.eq_dec tas 0) as [Htas0 | Htas_nz].
+  - (* tas = 0: each reward_share returns 0 *)
+    assert (Hzero : forall xs, sum_reward_shares R xs 0 = 0).
+    { clear. induction xs as [|[a bp] rest IH']; simpl; [reflexivity|].
+      unfold reward_share. simpl. rewrite IH'. lia. }
+    rewrite Htas0. rewrite Hzero. exact HR.
+  - (* tas > 0 *)
+    assert (Htas_pos : 0 < tas) by lia.
+    (* Rewrite [sum_reward_shares] as a fold over [(R * x) / tas]. *)
+    assert (Hsum_eq : forall xs,
+      sum_reward_shares R xs tas =
+      fold_right Z.add 0 (map (fun x => (R * x) / tas) (map snd xs))).
+    { clear -Htas_nz. induction xs as [|[a bp] rest IH']; simpl; [reflexivity|].
+      unfold reward_share.
+      replace (Z.eqb tas 0) with false
+        by (symmetry; apply Z.eqb_neq; exact Htas_nz).
+      f_equal. exact IH'. }
+    rewrite Hsum_eq.
+    assert (Hsum_xs_eq : fold_right Z.add 0 (map snd d) = tas).
+    { unfold tas. rewrite total_active_stake_eq_sum_weights. reflexivity. }
+    pose proof (sum_times_tas_le_R_times_sum (map snd d) R tas
+                  Htas_pos Hbp_nn HR) as Hbound.
+    rewrite Hsum_xs_eq in Hbound.
+    nia.
+Qed.
+
+(** GP #15 — Reward conservation across the network (StakingSpec.tex,
+    prop:reward-conservation network-level form).  Direct corollary of
+    [reward_conservation_aggregate] applied to a network's
+    [stake_distribution].  Non-negativity of the per-entry weights
+    follows from [net_sel_lookup_nonneg] under a well-formed
+    [net_selection]. *)
+Lemma reward_conservation_network :
+  forall (R : Z) (n : network_state) (cycle min_frz min_stk : Z),
+    0 <= R ->
+    net_selection_wf (net_selection n) ->
+    sum_reward_shares R
+      (stake_distribution n cycle min_frz min_stk)
+      (total_active_stake (stake_distribution n cycle min_frz min_stk))
+    <= R.
+Proof.
+  intros R n cycle min_frz min_stk HR Hsel.
+  apply reward_conservation_aggregate; [exact HR|].
+  unfold stake_distribution.
+  induction (bakers n) as [|[a sigma] rest IH]; simpl; [constructor|].
+  destruct (eligible_baker sigma min_frz min_stk); [|exact IH].
+  constructor; [|exact IH].
+  simpl. unfold snap_baker_weight.
+  destruct (net_sel_lookup_nonneg a cycle n Hsel) as [Hfst Hsnd].
+  unfold net_sel_lookup in *. lia.
 Qed.
 
 (** baking_rights_sample, when it returns Some address, returns one of the

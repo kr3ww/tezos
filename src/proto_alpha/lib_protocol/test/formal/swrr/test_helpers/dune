@@ -1,0 +1,17 @@
+; Shared helpers for SWRR formal tests.
+;
+; Provides Coverage_probe (eq-class instrument), SymbolicMachine
+; (extracted Rocq model driver), and ValidationMachine (live proto
+; driver, Phase-5 stub).  Consumed by test/ executables.
+;
+; The ValidationMachine ships as a compile-only stub at Phase 5; the
+; Phase-6 wiring pulls in tezos-protocol-alpha.protocol + test-helpers.
+(library
+ (name swrr_test_helpers)
+ (wrapped false)
+ (libraries
+  swrr_model
+  zarith)
+ (flags
+  (:standard
+   -w -26-27-32-33-39)))

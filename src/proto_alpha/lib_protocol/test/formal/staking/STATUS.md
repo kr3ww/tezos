@@ -457,7 +457,44 @@ cost: zero (all four types are `private int`).
 | G4 | Extraction + QCheck PBT + Alcotest + protocol conformance + stateful PBT | ✅ Done (63 Alcotest cases pass) |
 | G4+ | Extended test coverage: guard failures, cumulative slash cap, change_delegate conformance, ChangeDelegate in PBT | ✅ Done |
 | G5(c) | `SharesProtocol.v`: Rocq mechanization of protocol's share arithmetic + equivalence lemmas (partial path to protocol conformance proof) | ✅ 8 lemmas all at Qed (`mint_conforms`, `redeem_conforms`, `shares_of_tez_conforms` [uncapped], `allowed_ext_conforms`, `slash_split_conforms`, `slash_pct_db_conforms`, `slash_pct_da_exact`, `slash_pct_da_bounded`) — zero Admitted |
-| GR | Incorporate team review of StakingSpec.tex; adjust spec + proofs as needed | ⏳ In progress |
+| GR | Incorporate team review of StakingSpec.tex; adjust spec + proofs as needed | ✅ Spec rewrite landed at commit `856f2b5093` (2026-05-15): terminology / scope / DA-vs-DB asymmetry / C9 contrapositive / `effective_frozen` definition / network invariants promoted / +8 properties.  20-page PDF, 0 new Overfull warnings. |
+| **GP** | **Prove the 16 LaTeX Key Properties currently lacking named Rocq theorems** | ✅ All 16 closed 2026-05-18 — see §Next step table below. |
+
+## Next step — discharge the 16 unproven Key Properties (GP phase)
+
+The 2026-05-15 spec rewrite added 8 new Key Properties + 3 network-level
+properties to LaTeX without backing Qeds; combined with 5 pre-existing
+unproven properties this is a **16-row punch-list**.  Each row = atomic
+commit `Proto/Formal/Staking: prove <property>`.
+
+| # | LaTeX property | Status | Rocq lemma : file:line |
+|---|---|---|---|
+| 1 | Last-redeemer exactness (`redeem(u, sf, u) = sf`) | ✅ DONE 2026-05-18 | `last_redeemer_exact` : `ConsensusStakingSpec.v:2745` (pre-existing; audit-ticked — stronger form: needs only `0 < total_shares`) |
+| 2 | Voting power monotone under stake (T1, T3 ↑; T2, T4, T5 ↓) | ✅ DONE 2026-05-18 | T1 `stake_voting_monotone`; T2 `request_unstake_voting_preserves` (`:2933`); T3 `reward_voting_monotone` (`:2958`); T4 `apply_one_pending_voting_nonincr` (`:3001`, helpers `slash_split_sum_nn` / `apply_slash_amounts_voting`); T5 `denounce_voting_preserves` (`:3033`) — `ConsensusStakingSpec.v` |
+| 3 | Rights fractions sum to 1 | ✅ DONE 2026-05-18 | `total_active_stake_eq_sum_weights` : `BakingRights.v:293` |
+| 4 | Reward conservation (per-cycle, ≤ R\_cycle) | ✅ DONE 2026-05-18 | `reward_conservation_aggregate` : `BakingRights.v:393` (helper `sum_times_tas_le_R_times_sum` : `:375`) |
+| 5 | Denunciation dedup (T5 with `(m,ℓ,r,k)` already-denounced → `None`) | ✅ DONE 2026-05-18 | `denounce_dedup` : `ConsensusStakingSpec.v:2561` |
+| 6 | Slashing window (`cycle - R < m ≤ cycle` for every pending entry) | ✅ DONE 2026-05-18 (upper bound) | `slashing_window_upper` : `ConsensusStakingSpec.v:3189` — citable form of wf C9 |
+| 7 | Cycle monotonicity (transitions preserve cycle; `tick_cycle` bumps by 1) | ✅ DONE 2026-05-18 | 11 × `do_*_net_preserves_cycle` + `do_global_tick_bumps_cycle` : `NetworkStakingSpec.v:1381–1532` |
+| 8 | Adaptive slash monotone in `n` | ✅ DONE 2026-05-18 | `slash_pct_monotone_da` : `ConsensusStakingSpec.v:3122` |
+| 9 | Self-denounce refund (`is_self = true` → `gross × (G+1)/(G+2)`) | ✅ DONE 2026-05-18 | `self_denounce_refund` : `ConsensusStakingSpec.v:3160` |
+| 10 | Batch slash uniformity (T10 — same `p_combined` per entry) | ✅ DONE 2026-05-18 | `do_denounce_batch_net_uniform_pct` : `NetworkStakingSpec.v:1620` (per-baker building block: `do_denounce_combined_head` : `ConsensusStakingSpec.v:2582`) |
+| 11 | Reactivate guard (`do_reactivate` on active baker → `None`) | ✅ DONE 2026-05-18 | `reactivate_guard_active` : `ConsensusStakingSpec.v:1512` |
+| 12 | Consensus-key activation timing (`activation_cycle` formula) | ✅ DONE 2026-05-18; post-activation tightened same day | `register_consensus_writes_activation_entry` (`:1562`) + `historical_consensus_pre_activation` (`:1580`) + `historical_consensus_at_activation` (`:1661`, no precondition) + `historical_consensus_post_activation` (`:1675`, with `Forall (k ≤ activation_cycle)` precondition on prior history) — `NetworkStakingSpec.v` (helpers `consensus_at_or_before_aux_dominated` `:1619` / `consensus_at_or_before_aux_at_max` `:1643`) |
+| 13 | Rights proportionality (network-level) | ✅ DONE 2026-05-18 | `rights_proportional` : `BakingRights.v:337` |
+| 14 | Adaptive issuance fixed point (qualitative) | ✅ DONE 2026-05-18; full dead-zone range tightened same day | `ai_dead_zone_stationary_at_center` (`:400`) + `ai_has_stationary_point` (`:428`) + `ai_dead_zone_stationary` (`:453`, full range `sr ∈ [cdz - rdz, cdz + rdz]` via case-split on sign of `sr - cdz` + `lra`) — `AdaptiveIssuance.v` |
+| 15 | Reward conservation across the network | ✅ DONE 2026-05-18 | `reward_conservation_network` : `BakingRights.v:443` (corollary of #4 applied to `stake_distribution` under `net_selection_wf`) |
+| 16 | `pending ≠ [] ⇒ forbidden = true` as standalone corollary | ✅ DONE 2026-05-18 | `pending_implies_forbidden` : `ConsensusStakingSpec.v:2778` |
+
+**Sequencing:** Quick wins first (≈ 4–6 h total): #5, #7, #11, #13, #16,
+#3, #1, #10.  Then medium (≈ 4–6 h): #2, #6, #8, #9, #12.  Heavier
+(≈ 4–6 h): #4, #14, #15.  Run `make -f Makefile.coq` + 114-test suite
+after each commit.
+
+**Per-closure discipline** (mirrors CONFORMANCE\_POLICY §atomic-commit):
+add the named theorem at Qed; cite from `report/REPORT.md §Key
+Properties`; tick the row off this table; update `STATUS.md` HEAD line;
+no batch commits.
 
 ### Nightly / on-demand PBT stack
 

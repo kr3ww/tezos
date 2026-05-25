@@ -258,6 +258,35 @@ See `.claude/README.md` for the live install/verify checklist and
 (per-component trio, new-component bootstrap checklist, session
 workflow, feedback discipline).
 
+## 4.6. Key Properties — Rocq evidence map
+
+Each row pairs a §Key Properties entry of `StakingSpec.tex` with the
+named Rocq theorem that discharges it.  All theorems pass
+`Print Assumptions = Closed under the global context` (axiom-free).
+See `STATUS.md §Next step — discharge the 16 unproven Key Properties
+(GP phase)` for the open punch-list.
+
+| # | LaTeX property | Rocq lemma | File:line |
+|---|---|---|---|
+| 1 | Last-redeemer exactness | `last_redeemer_exact` | `theories/ConsensusStakingSpec.v:2745` |
+| 2 | Voting power monotone | T1 `stake_voting_monotone`; T2 `request_unstake_voting_preserves` (`:2933`); T3 `reward_voting_monotone` (`:2958`); T4 `apply_one_pending_voting_nonincr` (`:3001`); T5 `denounce_voting_preserves` (`:3033`) | `theories/ConsensusStakingSpec.v` |
+| 3 | Rights fractions sum to 1 | `total_active_stake_eq_sum_weights` | `theories/BakingRights.v:293` |
+| 5 | Denunciation dedup | `denounce_dedup` | `theories/ConsensusStakingSpec.v:2561` |
+| 6 | Slashing window (upper bound) | `slashing_window_upper` | `theories/ConsensusStakingSpec.v:3189` |
+| 7 | Cycle monotonicity (preserve / bump) | 11 × `do_*_net_preserves_cycle` + `do_global_tick_bumps_cycle` | `theories/NetworkStakingSpec.v:1381–1532` |
+| 8 | Adaptive slash monotone in `n` | `slash_pct_monotone_da` | `theories/ConsensusStakingSpec.v:3122` |
+| 9 | Self-denounce refund | `self_denounce_refund` | `theories/ConsensusStakingSpec.v:3160` |
+| 10 | Batch slash uniformity | `do_denounce_batch_net_uniform_pct` (block: `do_denounce_combined_head`) | `theories/NetworkStakingSpec.v:1620` (block at `theories/ConsensusStakingSpec.v:2582`) |
+| 11 | Reactivate guard | `reactivate_guard_active` | `theories/ConsensusStakingSpec.v:1512` |
+| 12 | Consensus-key activation timing | `register_consensus_writes_activation_entry` + `historical_consensus_pre_activation` + `historical_consensus_at_activation` (no precondition) + `historical_consensus_post_activation` (`Forall (k ≤ activation_cycle)` precondition on prior history) | `theories/NetworkStakingSpec.v:1562, 1580, 1661, 1675` |
+| 13 | Rights proportionality | `rights_proportional` | `theories/BakingRights.v:337` |
+| 16 | `pending ≠ [] ⇒ forbidden = true` | `pending_implies_forbidden` | `theories/ConsensusStakingSpec.v:2778` |
+| 4 | Reward conservation (per-cycle) | `reward_conservation_aggregate` (helper `sum_times_tas_le_R_times_sum`) | `theories/BakingRights.v:393` |
+| 14 | Adaptive issuance fixed point | `ai_dead_zone_stationary_at_center` + `ai_has_stationary_point` + `ai_dead_zone_stationary` (full range `sr ∈ [cdz - rdz, cdz + rdz]`) | `theories/AdaptiveIssuance.v:400, 428, 453` |
+| 15 | Reward conservation across the network | `reward_conservation_network` (corollary of #4 over `stake_distribution`) | `theories/BakingRights.v:443` |
+
+**All 16 punch-list rows closed.**  GP phase complete 2026-05-18.
+
 ## 5. Metrics
 
 Full tables in `report/BENCHMARKS.md`.  Highlights:

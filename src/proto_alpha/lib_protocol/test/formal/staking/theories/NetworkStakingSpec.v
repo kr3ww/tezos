@@ -879,6 +879,13 @@ Local Notation do_denounce_wf := (@ConsensusStakingSpec.do_denounce_wf R P p_db 
 Local Notation do_finalize_wf := (@ConsensusStakingSpec.do_finalize_wf D R Sp G K N).
 Local Notation do_change_delegate_wf := (@ConsensusStakingSpec.do_change_delegate_wf G K N).
 Local Notation do_reactivate_wf := (@ConsensusStakingSpec.do_reactivate_wf).
+(* Building block for GP #10 batch-slash-uniformity: every successful
+   [do_denounce] with [Double_attestation combined_n] writes a pending
+   entry whose percent is [do_slash_pct (Double_attestation combined_n)]. *)
+Local Notation do_slash_pct :=
+  (@ConsensusStakingSpec.do_slash_pct P p_db N).
+Local Notation do_denounce_combined_head :=
+  (@ConsensusStakingSpec.do_denounce_combined_head R P p_db N).
 Local Notation wf_state_cycle_monotone := (@ConsensusStakingSpec.wf_state_cycle_monotone).
 Local Notation param_wf_baker := (@ConsensusStakingSpec.param_wf D R Sp RightsDelay TolerableInactivity G L W K E P p_db).
 (* For do_apply_limits' non-negativity at the network-level fan-out.
@@ -1358,6 +1365,431 @@ Proof.
     intros [b s] Hbs. simpl in Hbs |- *.
     eapply wf_state_cycle_monotone; [| exact Hbs]. lia.
   - exact Hselpost.
+Qed.
+
+(* =========================================================================
+   § GP #7 — Cycle monotonicity (StakingSpec.tex, prop:cycle-monotone)
+
+   Every non-tick network transition preserves [current_cycle].  Only
+   [do_global_tick] bumps it (by 1).  Each lemma destructs the option
+   match in the corresponding transition and either appeals to
+   [net_update_preserves_cycle] (for transitions of the
+   [Some (net_update b s' n)] shape) or reads the cycle off the
+   explicit record construction.
+   ========================================================================= *)
+
+Lemma do_stake_net_preserves_cycle :
+  forall b caller delta n n',
+    do_stake_net b caller delta n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b caller delta n n' Hop.
+  unfold do_stake_net in Hop.
+  destruct (do_stake_baker b caller delta (net_lookup b n)); [|discriminate].
+  injection Hop as <-. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_request_unstake_net_preserves_cycle :
+  forall b caller tau n n',
+    do_request_unstake_net b caller tau n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b caller tau n n' Hop.
+  unfold do_request_unstake_net in Hop.
+  destruct (do_request_unstake_baker b caller tau (current_cycle n)
+              (net_lookup b n)); [|discriminate].
+  injection Hop as <-. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_reward_net_preserves_cycle :
+  forall b rho n n',
+    do_reward_net b rho n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b rho n n' Hop.
+  unfold do_reward_net in Hop.
+  destruct (do_reward_baker _ rho (net_lookup b n)); [|discriminate].
+  injection Hop as <-. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_attesting_reward_net_preserves_cycle :
+  forall b rho n n',
+    do_attesting_reward_net b rho n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b rho n n' Hop.
+  unfold do_attesting_reward_net in Hop.
+  destruct (Z.eqb (stk_last_activity (net_lookup b n)) (current_cycle n - 1)).
+  - destruct (do_reward_baker _ rho (net_lookup b n)); [|discriminate].
+    injection Hop as <-. apply net_update_preserves_cycle.
+  - injection Hop as <-. reflexivity.
+Qed.
+
+Lemma do_denounce_net_preserves_cycle :
+  forall b m level round mb rewarded n n',
+    do_denounce_net b m level round mb rewarded n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b m level round mb rewarded n n' Hop.
+  unfold do_denounce_net in Hop.
+  destruct (do_denounce_baker m level round mb _ (current_cycle n)
+              (net_lookup b n)); [|discriminate].
+  injection Hop as <-. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_finalize_net_preserves_cycle :
+  forall b staker c n n',
+    do_finalize_net b staker c n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b staker c n n' Hop.
+  unfold do_finalize_net in Hop.
+  destruct (do_finalize_baker staker c (current_cycle n)
+              (net_lookup b n)); [|discriminate].
+  injection Hop as <-. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_change_delegate_net_preserves_cycle :
+  forall b caller n n',
+    do_change_delegate_net b caller n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b caller n n' Hop.
+  unfold do_change_delegate_net in Hop.
+  destruct (do_change_delegate_baker caller (current_cycle n)
+              (net_lookup b n)); [|discriminate].
+  injection Hop as <-. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_set_delegate_net_preserves_cycle :
+  forall b caller n n',
+    do_set_delegate_net b caller n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b caller n n' Hop.
+  unfold do_set_delegate_net in Hop.
+  destruct (do_set_delegate_baker b caller (net_lookup b n)); [|discriminate].
+  injection Hop as <-. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_reactivate_net_preserves_cycle :
+  forall b n n',
+    do_reactivate_net b n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros b n n' Hop.
+  unfold do_reactivate_net in Hop.
+  destruct (do_reactivate_baker (current_cycle n) (net_lookup b n));
+    [|discriminate].
+  injection Hop as <-. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_register_consensus_update_net_preserves_cycle :
+  forall CKAD b new_pkh n n',
+    do_register_consensus_update_net CKAD b new_pkh n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros CKAD b new_pkh n n' Hop.
+  unfold do_register_consensus_update_net in Hop.
+  injection Hop as <-. simpl. reflexivity.
+Qed.
+
+Lemma do_denounce_batch_baker_preserves_cycle :
+  forall m level round combined_n cycle entries n n',
+    do_denounce_batch_baker m level round combined_n cycle entries n
+      = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros m level round combined_n cycle entries.
+  induction entries as [|[[b ni] rewarded] rest IH]; intros n n' Hop.
+  - simpl in Hop. injection Hop as <-. reflexivity.
+  - simpl in Hop.
+    destruct (do_denounce_baker m level round (Double_attestation combined_n)
+                _ cycle (net_lookup b n)) as [s'|] eqn:Hd; [|discriminate].
+    apply IH in Hop. rewrite Hop. apply net_update_preserves_cycle.
+Qed.
+
+Lemma do_denounce_batch_net_preserves_cycle :
+  forall m level round entries n n',
+    do_denounce_batch_net m level round entries n = Some n' ->
+    current_cycle n' = current_cycle n.
+Proof.
+  intros m level round entries n n' Hop.
+  unfold do_denounce_batch_net in Hop.
+  eapply do_denounce_batch_baker_preserves_cycle. eassumption.
+Qed.
+
+Lemma do_global_tick_bumps_cycle :
+  forall consensus_rights_delay rho n n',
+    do_global_tick consensus_rights_delay rho n = Some n' ->
+    current_cycle n' = current_cycle n + 1.
+Proof.
+  intros consensus_rights_delay rho n n' Hop.
+  unfold do_global_tick in Hop.
+  destruct (Z.ltb rho 0); [discriminate|].
+  destruct (tick_all_bakers_with_sel
+              consensus_rights_delay (current_cycle n) rho
+              (bakers n) (net_selection n)) as [[ps' sel']|]; [|discriminate].
+  injection Hop as <-. simpl. reflexivity.
+Qed.
+
+(* =========================================================================
+   § GP #12 — Consensus-key activation timing (StakingSpec.tex,
+              prop:consensus-key-activation)
+
+   T9 ([do_register_consensus_update_net]) registers [new_pkh] for baker
+   [b] at activation cycle [current_cycle + ConsensusKeyActivationDelay
+   + 1].  We discharge the LaTeX claim in two parts:
+
+   (a) [register_consensus_writes_activation_entry]: the registration
+       prepends the entry [(activation_cycle, new_pkh)] to [b]'s
+       consensus history, with [activation_cycle = current_cycle n +
+       ConsensusKeyActivationDelay + 1].
+
+   (b) [historical_consensus_pre_activation]: for cycles [c] strictly
+       less than [activation_cycle], [historical_consensus_pkh] returns
+       the previous active key — the new entry is filtered out of the
+       largest-key-≤-[c] scan because its key exceeds [c].
+
+   The "from [activation_cycle] onward returns [new_pkh]" direction
+   requires an additional invariant on the prior consensus history
+   (no future-dated entry with key ∈ ([activation_cycle, +∞))) which
+   proto enforces at the storage layer but the spec does not lift as
+   a structural well-formedness clause.  Left out-of-scope of this
+   property and tracked under F-23's closure record.
+   ========================================================================= *)
+
+Lemma register_consensus_writes_activation_entry :
+  forall CKAD b new_pkh n n',
+    do_register_consensus_update_net CKAD b new_pkh n = Some n' ->
+    consensus_lookup_entries b (net_consensus n') =
+      (current_cycle n + CKAD + 1, new_pkh)
+      :: consensus_lookup_entries b (net_consensus n).
+Proof.
+  intros CKAD b new_pkh n n' Hop.
+  unfold do_register_consensus_update_net in Hop.
+  injection Hop as <-. simpl.
+  induction (net_consensus n) as [|[k h0] rest IH]; simpl.
+  - rewrite address_eqb_refl. reflexivity.
+  - destruct (address_eqb k b) eqn:Hk; simpl.
+    + apply address_eqb_eq in Hk. subst k.
+      rewrite address_eqb_refl. reflexivity.
+    + rewrite Hk. exact IH.
+Qed.
+
+Lemma historical_consensus_pre_activation :
+  forall CKAD b new_pkh n n' c,
+    do_register_consensus_update_net CKAD b new_pkh n = Some n' ->
+    c < current_cycle n + CKAD + 1 ->
+    historical_consensus_pkh b c n' = historical_consensus_pkh b c n.
+Proof.
+  intros CKAD b new_pkh n n' c Hop Hlt.
+  unfold historical_consensus_pkh.
+  rewrite (register_consensus_writes_activation_entry _ _ _ _ _ Hop).
+  unfold consensus_at_or_before. simpl.
+  destruct (Z.leb (current_cycle n + CKAD + 1) c) eqn:Hle.
+  - apply Z.leb_le in Hle. lia.
+  - reflexivity.
+Qed.
+
+(** GP #12 polish — post-activation direction (StakingSpec.tex,
+    prop:consensus-key-activation).  At cycles [c >= activation_cycle],
+    [historical_consensus_pkh] returns the newly-registered [new_pkh],
+    provided that the prior consensus history has no future-dated
+    entry with key in [(activation_cycle, c]].  The natural sufficient
+    condition is: every prior entry has key [<= activation_cycle].
+
+    Two builders:
+    - [historical_consensus_at_activation] — at [c = activation_cycle]
+      exactly: the new entry wins unconditionally (the largest-key
+      sentinel can only be tied, not beaten, by prior entries with
+      key [<= activation_cycle]; the [Z.ltb best_key k] update guard
+      is strict, so the head-of-list new entry adopts and holds).
+    - [historical_consensus_post_activation] — at [c >=
+      activation_cycle]: requires the [Forall] dominance bound on
+      prior entries.  This invariant is what proto's [register_update]
+      enforces at the storage layer (it does not allow future-dated
+      entries to be written ahead of the current cycle's rotation);
+      lifting it as a structural [network_wf] clause is out of scope
+      here and tracked under F-23's follow-up record. *)
+
+(** Helper: if [best_key] already dominates every key in [h] (and is
+    non-negative so the sentinel-comparison [Z.ltb best_key 0] is
+    false), the aux scan returns [best_val] unchanged. *)
+Lemma consensus_at_or_before_aux_dominated :
+  forall cycle h best_key best_val,
+    0 <= best_key ->
+    Forall (fun '(k, _) => k <= best_key) h ->
+    consensus_at_or_before_aux cycle h best_key best_val = best_val.
+Proof.
+  induction h as [|[k v] rest IH]; simpl; intros best_key best_val Hbk Hh.
+  - reflexivity.
+  - inversion Hh as [|? ? Hk Hrest]; subst.
+    destruct (Z.leb k cycle) eqn:Hkc.
+    + destruct (orb (Z.ltb best_key 0) (Z.ltb best_key k)) eqn:Hcond.
+      * apply orb_true_iff in Hcond.
+        destruct Hcond as [H1|H2].
+        -- apply Z.ltb_lt in H1. lia.
+        -- apply Z.ltb_lt in H2. lia.
+      * apply IH; assumption.
+    + apply IH; assumption.
+Qed.
+
+(** Specialisation: the new entry's key equals [cycle], so it
+    dominates every entry whose key is [<= cycle]; combined with the
+    [Z.leb k cycle = false] skip path, the dominance condition holds
+    over ANY prior list at [c = activation_cycle].  We expose this as
+    a simpler stand-alone form. *)
+Lemma consensus_at_or_before_aux_at_max :
+  forall cycle h best_val,
+    0 <= cycle ->
+    consensus_at_or_before_aux cycle h cycle best_val = best_val.
+Proof.
+  induction h as [|[k v] rest IH]; simpl; intros best_val Hcyc.
+  - reflexivity.
+  - destruct (Z.leb k cycle) eqn:Hkc.
+    + apply Z.leb_le in Hkc.
+      destruct (orb (Z.ltb cycle 0) (Z.ltb cycle k)) eqn:Hcond.
+      * apply orb_true_iff in Hcond.
+        destruct Hcond as [H1|H2].
+        -- apply Z.ltb_lt in H1. lia.
+        -- apply Z.ltb_lt in H2. lia.
+      * apply IH. exact Hcyc.
+    + apply IH. exact Hcyc.
+Qed.
+
+Lemma historical_consensus_at_activation :
+  forall CKAD b new_pkh n n',
+    do_register_consensus_update_net CKAD b new_pkh n = Some n' ->
+    0 <= current_cycle n + CKAD + 1 ->
+    historical_consensus_pkh b (current_cycle n + CKAD + 1) n' = new_pkh.
+Proof.
+  intros CKAD b new_pkh n n' Hop Hac_nn.
+  unfold historical_consensus_pkh.
+  rewrite (register_consensus_writes_activation_entry _ _ _ _ _ Hop).
+  unfold consensus_at_or_before. simpl.
+  rewrite Z.leb_refl. simpl.
+  apply consensus_at_or_before_aux_at_max. exact Hac_nn.
+Qed.
+
+Lemma historical_consensus_post_activation :
+  forall CKAD b new_pkh n n' c,
+    do_register_consensus_update_net CKAD b new_pkh n = Some n' ->
+    0 <= current_cycle n + CKAD + 1 ->
+    current_cycle n + CKAD + 1 <= c ->
+    Forall (fun '(k, _) => k <= current_cycle n + CKAD + 1)
+           (consensus_lookup_entries b (net_consensus n)) ->
+    historical_consensus_pkh b c n' = new_pkh.
+Proof.
+  intros CKAD b new_pkh n n' c Hop Hac_nn Hle Hpr.
+  unfold historical_consensus_pkh.
+  rewrite (register_consensus_writes_activation_entry _ _ _ _ _ Hop).
+  unfold consensus_at_or_before. simpl.
+  destruct (Z.leb (current_cycle n + CKAD + 1) c) eqn:Hac_c;
+    [|apply Z.leb_le in Hle; rewrite Hle in Hac_c; discriminate].
+  simpl.
+  apply consensus_at_or_before_aux_dominated; [exact Hac_nn | exact Hpr].
+Qed.
+
+(* =========================================================================
+   § GP #10 — Batch slash uniformity (StakingSpec.tex, prop:batch-uniformity)
+
+   For any [do_denounce_batch_net m _ entries n] that succeeds with
+   combined rights [N = sum_rights_entries entries], every per-baker
+   pending entry written by the batch records the same percent
+   [p_combined = do_slash_pct (Double_attestation N)] — independent of
+   each baker's individual rights count [n_i].
+
+   Structure:
+   1. [do_denounce_batch_baker_preserves_other] — bakers absent from
+      [entries] are not modified by the fold (baker-level isolation).
+   2. [do_denounce_batch_baker_uniform_pct] — every baker present in
+      [entries] has a head pending entry with [combined_p] after the
+      fold.  Proof: induction over [entries] with case-split on whether
+      the current baker also appears in the tail.
+   3. [do_denounce_batch_net_uniform_pct] — the network-level lift over
+      [sum_rights_entries entries] as the combined rights count.
+   ========================================================================= *)
+
+Lemma do_denounce_batch_baker_preserves_other :
+  forall m level round combined_n cycle entries n n' b,
+    do_denounce_batch_baker m level round combined_n cycle entries n
+      = Some n' ->
+    ~ In b (map (fun e => fst (fst e)) entries) ->
+    net_lookup b n' = net_lookup b n.
+Proof.
+  intros m level round combined_n cycle entries.
+  induction entries as [|[[b0 n_i0] rewarded0] rest IH];
+    intros n n' b Hop Hnotin.
+  - simpl in Hop. injection Hop as <-. reflexivity.
+  - simpl in Hop. simpl in Hnotin.
+    destruct (do_denounce_baker m level round (Double_attestation combined_n)
+                                (address_eqb b0 rewarded0) cycle
+                                (net_lookup b0 n))
+      as [s'0|] eqn:Hs0; [|discriminate].
+    assert (Hne : b0 <> b)
+      by (intros Heq; apply Hnotin; left; exact Heq).
+    assert (Hnotin_rest : ~ In b (map (fun e => fst (fst e)) rest))
+      by (intros Hin; apply Hnotin; right; exact Hin).
+    rewrite (IH _ _ _ Hop Hnotin_rest).
+    apply net_lookup_update_other.
+    apply address_eqb_neq. exact Hne.
+Qed.
+
+Lemma do_denounce_batch_baker_uniform_pct :
+  forall m level round combined_n cycle entries n n',
+    do_denounce_batch_baker m level round combined_n cycle entries n
+      = Some n' ->
+    forall b,
+      In b (map (fun e => fst (fst e)) entries) ->
+      exists is_self rest_pending,
+        stk_pending (net_lookup b n') =
+          (m, (do_slash_pct (Double_attestation combined_n), is_self))
+          :: rest_pending.
+Proof.
+  intros m level round combined_n cycle entries.
+  induction entries as [|[[b0 n_i0] rewarded0] rest IH];
+    intros n n' Hop b Hin.
+  - simpl in Hin. contradiction.
+  - simpl in Hop. simpl in Hin.
+    destruct (do_denounce_baker m level round (Double_attestation combined_n)
+                                (address_eqb b0 rewarded0) cycle
+                                (net_lookup b0 n))
+      as [s'0|] eqn:Hs0; [|discriminate].
+    destruct Hin as [Heq_b | Hin_rest].
+    + (* b = b0 *)
+      subst b0.
+      destruct (in_dec (list_eq_dec Z.eq_dec) b
+                       (map (fun e => fst (fst e)) rest)) as [Hi|Hni].
+      * (* b also in rest: IH handles it (may re-overwrite, still combined_p) *)
+        apply (IH (net_update b s'0 n) n' Hop b Hi).
+      * (* b only at head: recursion preserves net_lookup b *)
+        rewrite (do_denounce_batch_baker_preserves_other
+                   m level round combined_n cycle rest
+                   (net_update b s'0 n) n' b Hop Hni).
+        rewrite net_lookup_update_same.
+        exists (address_eqb b rewarded0).
+        exists (stk_pending (net_lookup b n)).
+        apply (do_denounce_combined_head _ _ _ _ _ _ _ _ Hs0).
+    + (* b ∈ rest *)
+      apply (IH (net_update b0 s'0 n) n' Hop b Hin_rest).
+Qed.
+
+Lemma do_denounce_batch_net_uniform_pct :
+  forall m level round entries n n',
+    do_denounce_batch_net m level round entries n = Some n' ->
+    forall b,
+      In b (map (fun e => fst (fst e)) entries) ->
+      exists is_self rest_pending,
+        stk_pending (net_lookup b n') =
+          (m, (do_slash_pct
+                 (Double_attestation (sum_rights_entries entries)),
+               is_self))
+          :: rest_pending.
+Proof.
+  intros m level round entries n n' Hop b Hin.
+  unfold do_denounce_batch_net in Hop.
+  eapply do_denounce_batch_baker_uniform_pct; eassumption.
 Qed.
 
 (* =========================================================================

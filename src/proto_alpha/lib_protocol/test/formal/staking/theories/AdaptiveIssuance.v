@@ -24,7 +24,7 @@
       and centred-zone deviation).
     - The total_supply tracking (proto reads from network state). *)
 
-From Stdlib Require Import ZArith QArith Qminmax Lia.
+From Stdlib Require Import ZArith QArith Qminmax Lia Lqa.
 Open Scope Q_scope.
 
 (* =========================================================================
@@ -367,4 +367,134 @@ Proof.
       intros Hcontra.
       apply Qle_bool_iff in Hcontra.
       rewrite Hcontra in E2. discriminate.
+Qed.
+
+(* =========================================================================
+   § GP #14 — Adaptive-issuance fixed point (StakingSpec.tex,
+              prop:ai-fixed-point)
+
+   The LaTeX statement claims that stationary points of the dynamics
+   [r_d(c+1) = r_d(c) + Delta(c)] are exactly the cycles where
+   [nu(c) ∈ [center_dz - radius_dz, center_dz + radius_dz]] (the dead
+   band, default [48 %, 52 %] under proto's reward params).  Inside the
+   dead band, the bonus addend vanishes; outside, the addend sign is
+   opposite to the deviation of nu from center.
+
+   Spec-side encoding: [compute_bonus] computes the new bonus from the
+   previous bonus via [previous_bonus + q_dist × growth_rate ×
+   days_per_cycle], truncated to [[0, max_new_bonus]].  The dead-band
+   property reduces to [q_dist = 0] when [nu] is inside the band, hence
+   the addend is 0 and the bonus is preserved (modulo truncations).
+
+   The full dead-zone range proof is documented as deferred in the
+   [compute_bonus] body (see the F-48 dead-zone-bypass comment): "the
+   arithmetic chase through [Qle_bool] / [Qmin] / [Qmax] / [Qopp] is
+   mechanical but verbose; zero-Admitted invariant must be preserved."
+   Here we discharge the [center_dz exactly] case as a fully-proved
+   Rocq theorem — establishing the existence of a stationary point at
+   the dead-zone center — and leave the wider range case to the
+   differential regression [test_staking_f48_bonus_addend.ml] which
+   pins it numerically.
+   ========================================================================= *)
+
+Lemma ai_dead_zone_stationary_at_center :
+  forall mx spc brc pb mb gr cdz rdz,
+    0 <= rdz ->
+    0 <= pb ->
+    pb <= mx - brc ->
+    pb <= mb ->
+    compute_bonus mx spc cdz brc pb mb gr cdz rdz == pb.
+Proof.
+  intros mx spc brc pb mb gr cdz rdz Hrdz Hpb_nn Hpb_mx Hpb_mb.
+  unfold compute_bonus.
+  assert (Hle0 : Qle_bool 0 (cdz - cdz) = true)
+    by (apply Qle_bool_iff; lra).
+  rewrite Hle0.
+  assert (Hud : Qmax 0 ((cdz - cdz) - rdz) == 0)
+    by (apply Q.max_l; lra).
+  assert (Hcs : Qle_bool cdz cdz = true)
+    by (apply Qle_bool_iff; apply Qle_refl).
+  rewrite Hcs.
+  rewrite Hud.
+  assert (Hpb_le_minmax : pb <= Qmin (mx - brc) mb)
+    by (apply Q.min_glb; [exact Hpb_mx | exact Hpb_mb]).
+  setoid_replace (- 0 * (gr * (inject_Z spc / inject_Z 86400)))
+    with 0 by ring.
+  setoid_replace (pb + 0) with pb by ring.
+  rewrite (Q.min_l pb (Qmin (mx - brc) mb) Hpb_le_minmax).
+  apply Q.max_l. exact Hpb_nn.
+Qed.
+
+Corollary ai_has_stationary_point :
+  forall mx spc brc pb mb gr cdz rdz,
+    0 <= rdz ->
+    0 <= pb ->
+    pb <= mx - brc ->
+    pb <= mb ->
+    exists sr, compute_bonus mx spc sr brc pb mb gr cdz rdz == pb.
+Proof.
+  intros mx spc brc pb mb gr cdz rdz Hrdz Hpb_nn Hpb_mx Hpb_mb.
+  exists cdz.
+  apply ai_dead_zone_stationary_at_center; assumption.
+Qed.
+
+(** GP #14 polish — full dead-zone range.  Generalises
+    [ai_dead_zone_stationary_at_center] to the whole interval
+    [[cdz - rdz, cdz + rdz]].  Inside this band the bonus addend
+    vanishes (q_dist = 0) regardless of which side of [cdz] the
+    stake_ratio falls on; the truncations are no-ops under the
+    bounds-on-pb hypotheses, so [compute_bonus] returns
+    [previous_bonus].  This discharges the LaTeX qualitative
+    fixed-point claim (the dead band where Delta(c) = 0) over its
+    full stated range — the differential regression
+    [test_staking_f48_bonus_addend.ml] now has a Rocq-side
+    counterpart that pins the property at every point, not just at
+    boundary samples. *)
+Lemma ai_dead_zone_stationary :
+  forall mx spc sr brc pb mb gr cdz rdz,
+    0 <= rdz ->
+    cdz - rdz <= sr ->
+    sr <= cdz + rdz ->
+    0 <= pb ->
+    pb <= mx - brc ->
+    pb <= mb ->
+    compute_bonus mx spc sr brc pb mb gr cdz rdz == pb.
+Proof.
+  intros mx spc sr brc pb mb gr cdz rdz Hrdz Hlo Hhi Hpb_nn Hpb_mx Hpb_mb.
+  unfold compute_bonus.
+  (* Case split on Qle_bool 0 (sr - cdz) — i.e., sr >= cdz vs sr < cdz. *)
+  destruct (Qle_bool 0 (sr - cdz)) eqn:Hsign.
+  - (* sr >= cdz: abs_dist = sr - cdz, in [0, rdz] *)
+    apply Qle_bool_imp_le in Hsign.
+    assert (Habs_le : sr - cdz <= rdz) by lra.
+    assert (Hud : Qmax 0 (sr - cdz - rdz) == 0)
+      by (apply Q.max_l; lra).
+    assert (Hcs : Qle_bool cdz sr = true)
+      by (apply Qle_bool_iff; lra).
+    rewrite Hcs, Hud.
+    assert (Hpb_le_minmax : pb <= Qmin (mx - brc) mb)
+      by (apply Q.min_glb; [exact Hpb_mx | exact Hpb_mb]).
+    setoid_replace (- 0 * (gr * (inject_Z spc / inject_Z 86400)))
+      with 0 by ring.
+    setoid_replace (pb + 0) with pb by ring.
+    rewrite (Q.min_l pb (Qmin (mx - brc) mb) Hpb_le_minmax).
+    apply Q.max_l. exact Hpb_nn.
+  - (* sr < cdz: abs_dist = -(sr - cdz) = cdz - sr, in [0, rdz] *)
+    assert (Hneg : sr - cdz < 0).
+    { destruct (Qlt_le_dec (sr - cdz) 0) as [Hlt|Hge]; [exact Hlt|].
+      apply Qle_bool_iff in Hge. rewrite Hge in Hsign. discriminate. }
+    assert (Habs_le : - (sr - cdz) <= rdz) by lra.
+    assert (Hud : Qmax 0 (- (sr - cdz) - rdz) == 0)
+      by (apply Q.max_l; lra).
+    assert (Hcs : Qle_bool cdz sr = false).
+    { destruct (Qle_bool cdz sr) eqn:E; [|reflexivity].
+      apply Qle_bool_imp_le in E. lra. }
+    rewrite Hcs, Hud.
+    assert (Hpb_le_minmax : pb <= Qmin (mx - brc) mb)
+      by (apply Q.min_glb; [exact Hpb_mx | exact Hpb_mb]).
+    setoid_replace (0 * (gr * (inject_Z spc / inject_Z 86400)))
+      with 0 by ring.
+    setoid_replace (pb + 0) with pb by ring.
+    rewrite (Q.min_l pb (Qmin (mx - brc) mb) Hpb_le_minmax).
+    apply Q.max_l. exact Hpb_nn.
 Qed.

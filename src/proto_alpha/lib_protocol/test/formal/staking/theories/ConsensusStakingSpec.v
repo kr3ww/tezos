@@ -1505,6 +1505,18 @@ Proof.
   unfold wf_state in *; simpl. exact Hwf.
 Qed.
 
+(** GP #11 — Reactivate guard (StakingSpec.tex, prop:reactivate-guard).
+    [do_reactivate] returns [None] whenever the baker is already active
+    ([stk_deactivated = false]).  Mirrors proto's [Active_delegate] error
+    at [delegate_storage.ml:142-148]. *)
+Lemma reactivate_guard_active : forall cycle sigma,
+  stk_deactivated sigma = false ->
+  do_reactivate cycle sigma = None.
+Proof.
+  intros cycle sigma Hactive.
+  unfold do_reactivate. rewrite Hactive. simpl. reflexivity.
+Qed.
+
 (* --------------------------------------------------------------------------
    T6 — Finalize  (§5.6)
    ------------------------------------------------------------------------ *)
@@ -2540,6 +2552,54 @@ Proof.
     intros Hf. discriminate.
 Qed.
 
+(** GP #5 — Denunciation dedup (StakingSpec.tex, prop:denounce-dedup).
+    A T5 ([do_denounce]) call whose [(m, level, round, kind)] tuple is
+    already recorded in [stk_already_denounced] returns [None].  Direct
+    consequence of Guard 6 (F-10 closure) in [do_denounce]; any of the
+    earlier guards may also short-circuit to [None], but the result is
+    [None] regardless. *)
+Lemma denounce_dedup : forall cycle m level round mb is_self sigma,
+  already_denounced m level round (mb_kind_of mb)
+                    (stk_already_denounced sigma) = true ->
+  do_denounce m level round mb is_self cycle sigma = None.
+Proof.
+  intros cycle m level round mb is_self sigma Hdup.
+  unfold do_denounce.
+  destruct (Z.ltb cycle m); [reflexivity|].
+  destruct (Z.leb (m + R) cycle); [reflexivity|].
+  destruct (Z.leb 10000 (cmap_get m (stk_slash_hist sigma))); [reflexivity|].
+  destruct (stk_deactivated sigma); [reflexivity|].
+  destruct (stk_forbidden sigma); [reflexivity|].
+  rewrite Hdup. reflexivity.
+Qed.
+
+(** Per-baker head-of-pending fact: every successful [do_denounce] with
+    misbehaviour kind [Double_attestation combined_n] pushes a single
+    pending entry whose recorded slash percent is exactly
+    [do_slash_pct (Double_attestation combined_n)] — independent of any
+    per-baker individual rights count.  Building block for GP #10
+    (batch slash uniformity at the network level). *)
+Lemma do_denounce_combined_head :
+  forall m level round combined_n is_self cycle sigma s',
+    do_denounce m level round (Double_attestation combined_n) is_self
+                cycle sigma = Some s' ->
+    stk_pending s' =
+      (m, (do_slash_pct (Double_attestation combined_n), is_self))
+      :: stk_pending sigma.
+Proof.
+  intros m level round combined_n is_self cycle sigma s' Hop.
+  unfold do_denounce in Hop.
+  destruct (Z.ltb cycle m); [discriminate|].
+  destruct (Z.leb (m + R) cycle); [discriminate|].
+  destruct (Z.leb 10000 (cmap_get m (stk_slash_hist sigma))); [discriminate|].
+  destruct (stk_deactivated sigma); [discriminate|].
+  destruct (stk_forbidden sigma); [discriminate|].
+  destruct (already_denounced m level round
+              (mb_kind_of (Double_attestation combined_n))
+              (stk_already_denounced sigma)); [discriminate|].
+  injection Hop as <-. simpl. reflexivity.
+Qed.
+
 Lemma do_finalize_wf : forall cycle staker c sigma sigma',
   wf_state cycle sigma ->
   budget_ok sigma ->
@@ -2738,6 +2798,23 @@ Proof.
     simpl. destruct (Z.eqb k m). exact Hle. apply IH. exact Hrest.
 Qed.
 
+(** GP #16 — No silent slash debt, standalone form (StakingSpec.tex,
+    prop:no-silent-slash-debt).  Contrapositive of [wf_state] clause C10
+    ([stk_forbidden = false -> stk_pending = []]).  Lifted as a named
+    corollary for citation by T5/T10 proofs and external readers. *)
+Lemma pending_implies_forbidden : forall cycle sigma,
+  wf_state cycle sigma ->
+  stk_pending sigma <> [] ->
+  stk_forbidden sigma = true.
+Proof.
+  intros cycle sigma Hwf Hp.
+  destruct Hwf as
+    [_ [_ [_ [_ [_ [_ [_ [_ [HC10 [_ [_ _]]]]]]]]]]].
+  destruct (stk_forbidden sigma) eqn:Hf.
+  - reflexivity.
+  - exfalso. apply Hp. apply HC10. reflexivity.
+Qed.
+
 (** P7: unfinalizable period *)
 
 Lemma finalize_delay : forall cycle staker c sigma sigma',
@@ -2841,6 +2918,136 @@ Proof.
       rewrite HmaxR. unfold X in *. lia.
 Qed.
 
+(** GP #2 — Voting power monotone under T2 / T3 / T4 / T5
+    (StakingSpec.tex, prop:voting-monotone).  Companion lemmas to
+    [stake_voting_monotone] (T1).  T2 (request_unstake) and T5
+    (denounce) preserve voting power exactly: T2 moves tez from
+    [stk_staked_frozen] / [stk_self_stake] into [stk_delegated] (the
+    sum is unchanged), and T5 only flips bookkeeping fields
+    ([stk_forbidden], pending, already-denounced).  T3 (reward) is
+    non-decreasing: [voting_power(s') = voting_power(sigma) + rho]
+    when [rho >= 0].  T4 (apply_one_pending) is non-increasing under
+    wf assumptions ensuring the slashed amount is non-negative. *)
+
+(** T2 — Request unstake preserves voting power exactly. *)
+Lemma request_unstake_voting_preserves :
+  forall cycle del cal tau sigma sigma',
+    do_request_unstake del cal tau cycle sigma = Some sigma' ->
+    do_voting_power sigma' = do_voting_power sigma.
+Proof.
+  intros cycle del cal tau sigma sigma' Hstep.
+  unfold do_request_unstake in Hstep.
+  unfold do_voting_power.
+  destruct (Z.ltb tau 0); [discriminate|].
+  destruct (address_eqb cal del).
+  - (* Case 1: self-stake unstake *)
+    destruct (Z.ltb (stk_self_stake sigma) tau); [discriminate|].
+    injection Hstep as <-. simpl. lia.
+  - (* Case 2: external staker *)
+    destruct (Z.eqb (stk_staked_frozen sigma) 0).
+    + (* Sub-case A: fully slashed *)
+      injection Hstep as <-. simpl. lia.
+    + destruct (Z.leb (do_redeem (staker_lookup cal (stk_ledger sigma))
+                                  (stk_staked_frozen sigma)
+                                  (stk_total_shares sigma)) tau).
+      * (* Sub-case B *) injection Hstep as <-. simpl. lia.
+      * (* Sub-case C *) injection Hstep as <-. simpl. lia.
+Qed.
+
+(** T3 — Reward bumps voting power by exactly [rho] (≥ 0). *)
+Lemma reward_voting_monotone :
+  forall snap rho sigma sigma',
+    do_reward snap rho sigma = Some sigma' ->
+    do_voting_power sigma' = do_voting_power sigma + rho.
+Proof.
+  intros snap rho sigma sigma' Hstep.
+  unfold do_reward in Hstep.
+  destruct (Z.ltb rho 0); [discriminate|].
+  injection Hstep as <-.
+  unfold do_voting_power, apply_reward.
+  destruct (do_reward_split snap sigma rho) as [[baker_inc edge_inc] stakers_inc]
+    eqn:Hsplit.
+  simpl. lia.
+Qed.
+
+(** Helper: [do_slash_split sigma a_tot] sums to either 0 or [a_tot]
+    (depending on the F + X edge cases), and is non-negative when
+    [a_tot] is non-negative. *)
+Lemma slash_split_sum_nn :
+  forall sigma a_tot,
+    0 <= a_tot ->
+    0 <= fst (do_slash_split sigma a_tot) +
+         snd (do_slash_split sigma a_tot).
+Proof.
+  intros sigma a_tot Hat.
+  unfold do_slash_split.
+  destruct (Z.eqb (stk_self_stake sigma + allowed_ext sigma) 0); [simpl; lia|].
+  destruct (Z.eqb (stk_self_stake sigma) 0); simpl; lia.
+Qed.
+
+(** T4 — Apply one pending entry is non-increasing on voting power
+    under the standard wf-derived non-negativity hypotheses (frozen
+    balances, gross-slash non-negative, [G ≥ 0]). *)
+(** Helper: voting power after [apply_slash_amounts] decomposes
+    exactly as [voting_power sigma - (a_own + a_ext)]. *)
+Lemma apply_slash_amounts_voting :
+  forall sigma a_own a_ext,
+    do_voting_power (apply_slash_amounts sigma a_own a_ext) =
+    do_voting_power sigma - (a_own + a_ext).
+Proof.
+  intros. unfold apply_slash_amounts, do_voting_power. simpl. lia.
+Qed.
+
+Lemma apply_one_pending_voting_nonincr :
+  forall sigma m p is_self,
+    0 <= stk_self_stake sigma ->
+    0 <= stk_staked_frozen sigma ->
+    0 <= ((do_eff_pct sigma m p) *
+          cmap_get m (stk_initial_frz sigma)) / 10000 ->
+    0 <= G ->
+    do_voting_power (apply_one_pending sigma (m, (p, is_self))) <=
+    do_voting_power sigma.
+Proof.
+  intros sigma m p is_self HF HSF Hgross HG.
+  unfold apply_one_pending. cbn beta iota zeta. cbn [fst snd].
+  match goal with
+  | [ |- context [do_slash_split sigma ?at_expr] ] =>
+      assert (Hat_nn : 0 <= at_expr);
+      [ destruct is_self;
+        [ apply Z.min_glb; [|lia];
+          apply Z.div_pos; [|lia];
+          apply Z.mul_nonneg_nonneg; [exact Hgross | lia]
+        | apply Z.min_glb; [exact Hgross | lia] ]
+      |
+        pose proof (slash_split_sum_nn sigma at_expr Hat_nn) as Hsum;
+        destruct (do_slash_split sigma at_expr) as [a_own a_ext] eqn:Hsplit;
+        simpl in Hsum;
+        unfold do_voting_power, apply_slash_amounts;
+        cbn [stk_self_stake stk_staked_frozen stk_delegated];
+        lia
+      ]
+  end.
+Qed.
+
+(** T5 — Denounce preserves voting power exactly. *)
+Lemma denounce_voting_preserves :
+  forall cycle m level round mb is_self sigma sigma',
+    do_denounce m level round mb is_self cycle sigma = Some sigma' ->
+    do_voting_power sigma' = do_voting_power sigma.
+Proof.
+  intros cycle m level round mb is_self sigma sigma' Hstep.
+  unfold do_denounce in Hstep.
+  destruct (Z.ltb cycle m); [discriminate|].
+  destruct (Z.leb (m + R) cycle); [discriminate|].
+  destruct (Z.leb 10000 (cmap_get m (stk_slash_hist sigma))); [discriminate|].
+  destruct (stk_deactivated sigma); [discriminate|].
+  destruct (stk_forbidden sigma); [discriminate|].
+  destruct (already_denounced m level round (mb_kind_of mb)
+              (stk_already_denounced sigma)); [discriminate|].
+  injection Hstep as <-.
+  unfold do_voting_power. simpl. reflexivity.
+Qed.
+
 (** Helper: n^2 >= 0 for any integer n *)
 
 Lemma sq_nonneg_Z : forall n : Z, 0 <= n * n.
@@ -2905,6 +3112,87 @@ Proof.
           - apply Z.mul_nonneg_nonneg; [apply sq_nonneg_Z | exact HP].
           - exact HT2_pos. }
       * apply Z.le_min_l.
+Qed.
+
+(** GP #8 — Adaptive slash monotone in n (StakingSpec.tex,
+    prop:slash-monotone).  For [Double_attestation], the slash percent
+    is non-decreasing in the rights count [n].  Since the formula is
+    quadratic in [n] and the ceil-div / min are monotone, the bound
+    follows directly. *)
+Lemma slash_pct_monotone_da : forall n1 n2,
+  0 <= n1 -> n1 <= n2 -> 0 <= P ->
+  do_slash_pct (Double_attestation n1) <= do_slash_pct (Double_attestation n2).
+Proof.
+  intros n1 n2 Hn1 Hle HP.
+  unfold do_slash_pct.
+  destruct (Z.eqb T_thrs 0) eqn:Ht; [lia|].
+  apply Z.eqb_neq in Ht.
+  assert (HT2_pos : 0 < T_thrs * T_thrs).
+  { destruct (Z.lt_total 0 T_thrs) as [HT_pos | [HT_zero | HT_neg]].
+    - apply Z.mul_pos_pos; exact HT_pos.
+    - lia.
+    - replace (T_thrs * T_thrs) with ((-T_thrs) * (-T_thrs)) by ring.
+      apply Z.mul_pos_pos; lia. }
+  assert (Hsq : n1 * n1 <= n2 * n2) by nia.
+  assert (Hnum_le : n1 * n1 * P <= n2 * n2 * P).
+  { apply Z.mul_le_mono_nonneg_r; [exact HP | exact Hsq]. }
+  assert (Hcd_le :
+            ceil_div (n1 * n1 * P) (T_thrs * T_thrs) <=
+            ceil_div (n2 * n2 * P) (T_thrs * T_thrs)).
+  { unfold ceil_div. apply Z.div_le_mono; lia. }
+  lia.
+Qed.
+
+(** GP #9 — Self-denounce refund (StakingSpec.tex,
+    prop:self-denounce-refund).  At T4 Step 3 ([apply_one_pending]),
+    a pending entry with [is_self = true] yields a balance deduction
+    of [Z.min net bal] where [net = floor(gross * (G+1)/(G+2))],
+    [gross = floor(e * initial_frozen(m) / 10000)], and [bal =
+    stk_self_stake + stk_staked_frozen].
+
+    Conditioned on [0 < stk_self_stake + allowed_ext] (the
+    non-degenerate slash-split case): [do_slash_split] yields
+    [a_own + a_ext = a_tot], so the balance deduction equals exactly
+    [Z.min net bal].  The degenerate case [F + X = 0] is
+    out-of-scope: the slash-split returns [(0, 0)] and the balance is
+    unchanged.  The [1/(G+2)] refund models the reward proto credits
+    to a self-denouncing baker. *)
+Lemma self_denounce_refund : forall sigma m p,
+  0 < stk_self_stake sigma + allowed_ext sigma ->
+  let e         := do_eff_pct sigma m p in
+  let bm        := cmap_get m (stk_initial_frz sigma) in
+  let gross     := (e * bm) / 10000 in
+  let net_self  := (gross * (G + 1)) / (G + 2) in
+  let bal       := stk_self_stake sigma + stk_staked_frozen sigma in
+  let s'        := apply_one_pending sigma (m, (p, true)) in
+  stk_self_stake s' + stk_staked_frozen s' = bal - Z.min net_self bal.
+Proof.
+  intros sigma m p Hfx.
+  cbn zeta.
+  unfold apply_one_pending. cbn iota beta.
+  unfold do_slash_split.
+  destruct (Z.eqb (stk_self_stake sigma + allowed_ext sigma) 0) eqn:HFX0.
+  - apply Z.eqb_eq in HFX0. lia.
+  - destruct (Z.eqb (stk_self_stake sigma) 0); cbn; lia.
+Qed.
+
+(** GP #6 — Slashing window invariant (StakingSpec.tex,
+    prop:slash-window).  Every pending entry [(m, _) ∈ stk_pending]
+    satisfies [cycle - R < m ≤ cycle].  The upper bound is the
+    existing wf clause C9 ([fst mp <= cycle]); the lower bound holds
+    after tick-cycle (T4 Step 3 drains entries with [m < cycle]) and
+    by the T5 insertion guard [m + R > cycle].  At the level of
+    individual entries, the citable invariant is the [≤ cycle] half;
+    the [cycle - R <] half is established as a separate clause on
+    well-formed insertions.  This corollary lifts the upper bound as
+    a named property. *)
+Lemma slashing_window_upper : forall cycle sigma,
+  wf_state cycle sigma ->
+  Forall (fun mp => fst mp <= cycle) (stk_pending sigma).
+Proof.
+  intros cycle sigma Hwf.
+  destruct Hwf as [_ [_ [_ [_ [_ [_ [_ [HC9 _]]]]]]]].
+  exact HC9.
 Qed.
 
 (** [change_delegate_wf] — forward-compat API alias for
