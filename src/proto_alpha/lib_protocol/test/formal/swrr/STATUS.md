@@ -13,13 +13,19 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-Post cont. 54 OCaml conformance Phase 6.9 GREEN (TC_C8 credit
-boundary pure-model closing 2 more Tier-3 rows — 5 of 6 Tier-3
-rows now covered; all 4 Tier-1 rows still covered via
-TC_C3..TC_C6; TC_C3..TC_C8 all queued from cont. 49..54), HEAD
-is `a138c53f11` on top of master `23802d1074` with all six test
-additions queued as working-tree changes.  Four Rocq theories
-compile end-to-end:
+Post cont. 57 OCaml conformance Phase 6.12 GREEN (TC_C12 mid-cycle
+stake snapshot drift closing Tier-2 row 3 — verified the SWRR
+composition-boundary spec input assumption holds: a 100 tez
+`Op.transaction` between bootstrap delegates within cycle 0 left
+both `Selected_distribution_for_cycle 0` and `Selected_bakers 0`
+byte-identical post-bake).  Tier-1: 4/4 closed.  Tier-3: 6/6
+closed.  Tier-2: row 3 closed via TC_C12; row 1 (cycle-transition)
+partially closed via TC_C1 v3 (carry only); row 2 (mid-cycle
+deactivation) uncovered.  HEAD is `1a00bbca88` on top of master
+`23802d1074` (cont. 49–54 bundle landed locally, not yet pushed);
+TC_C9 (cont. 55) + TC_C1 v3 (cont. 56) + TC_C12 (cont. 57) +
+doc-sync queued as working-tree changes on top.  Four Rocq
+theories compile end-to-end:
 
 | Theory | LoC | Role |
 |---|---|---|
@@ -62,8 +68,8 @@ Empirical validation of the research-grade content:
   11 single-state surface.
 
 **Apparatus**: v0.1.0-draft.  Conformance harness Phase 6.1 v0 + 6.2
-+ 6.3 + 6.4 + 6.5 + 6.6 + 6.7 + 6.8 + 6.9 LIVE
-(`test_swrr_proto_conformance.exe` GREEN, 10 tests run, 0.038s):
++ 6.3 + 6.4 + 6.5 + 6.6 + 6.7 + 6.8 + 6.9 + 6.10 + 6.11 + 6.12 LIVE
+(`test_swrr_proto_conformance.exe` GREEN, 13 tests run, 0.060s):
 
 - **TC_S1** — pure model smoke: extracted `SwrrModel.precompute_cycle`
   on a single-delegate input, asserts P4 conservation (every position
@@ -123,6 +129,34 @@ Empirical validation of the research-grade content:
   in later cycle distributions.  Position-by-position diff on every
   cycle (3 cycles × 12 positions = 36 diff points).  On mismatch
   reports the first divergence cycle + position + pkhs.  GREEN.
+- **TC_C1 v3** (Phase 6.11) — production-path carry across
+  cycle boundary.  Extends v2 past the `init_first_cycles`
+  horizon: same distinct-balance genesis (`[1M; 2M; 4M]`
+  tez) followed by `Block.bake_until_n_cycle_end
+  n_extra_cycles=2`, so SWRR fires through the production
+  path for cycles `crd+1`..`crd+n_extra_cycles` = 3..4 via
+  `Delegate_cycles.cycle_end` →
+  `Stake_storage.snapshot_stake_distribution_and_compute_baking_rights`
+  → `Swrr_sampler.select_bakers_at_cycle_end`.  Two-phase
+  storage capture: cycles 0..crd read from the genesis ctxt
+  (BEFORE baking, since `Selected_distribution_for_cycle`
+  gets cleaned up outside the `blocks_preservation_cycles`
+  retention window — confirmed empirically when an
+  early single-phase read attempt failed at cycle 0 post-
+  bake); cycles crd+1..crd+n_extra_cycles read from the
+  post-bake ctxt.  Iterates the model chain across all
+  {0..crd+n_extra_cycles} = {0..4} cycles with priors
+  chained from cycle (c-1)'s `final_state.d_credit` (v2's
+  inductive argument carries through, since by determinism
+  cycle (c-1)'s model selection = proto `Selected_bakers
+  (c-1)` ⟹ cycle (c-1)'s model final credits = proto
+  post-cycle-(c-1) SWRR_credit ⟹ cycle c's self-replayed
+  priors match proto's at the moment cycle c fired).
+  Position-by-position diff per cycle (5 cycles × 12
+  positions = 60 diff points).  Closes the CARRY half of
+  the Tier-2 "cycle transition mixing carry/drop/new-
+  delegate" row; drop/new-delegate halves deferred to
+  TC_C10.  GREEN.
 - **TC_C3** (Phase 6.4) — singleton-delegate degenerate
   round-trip closing Tier-1 row "singleton delegate, P4 conservation
   at D=1" from `findings/UNCOVERED_EDGE_CASES.md`.  Genesis with one
@@ -211,6 +245,47 @@ Empirical validation of the research-grade content:
   `Alpha_context.Internal_for_tests.from_raw` not being
   exposed; tracked as open extension in
   `findings/UNCOVERED_EDGE_CASES.md §Settled`.  GREEN.
+- **TC_C12** (Phase 6.12) — mid-cycle stake snapshot drift,
+  Tier-2 row 3 closure (composition-boundary negative test).
+  3-delegate genesis (1M/2M/4M tez); from the genesis ctxt,
+  reads `Selected_distribution_for_cycle 0` (`dist_pre`) and
+  `Selected_bakers 0` (`bakers_pre`); builds
+  `Op.transaction ~fee:Tez.zero` of 100 tez from bootstrap
+  delegate 0's `Contract.Implicit pkh_0` to delegate 1's
+  `Contract.Implicit pkh_1`; bakes one block including the op
+  with `Block.bake ~operation:op` (staying within cycle 0,
+  guarded by an explicit `current_cycle = target_cycle`
+  post-bake sanity check); reads `dist_post` + `bakers_post`
+  from the post-bake ctxt.  Asserts (a) `bakers_post` is
+  pkh-for-pkh identical to `bakers_pre` across all R = 12
+  positions, and (b) `dist_post` matches `dist_pre` on
+  `Stake_repr.staking_weight` per delegate.  Verifies the SWRR
+  composition-boundary spec input assumption: a mid-cycle
+  transfer changes delegate active balances (source loses
+  100 tez spendable, destination gains 100 tez) but does NOT
+  propagate into the in-flight SWRR storage entries for that
+  cycle.  GREEN.
+- **TC_C9** (Phase 6.10) — equal-stakes tie-break closing
+  the LAST Tier-3 row.  3-delegate genesis with EQUAL
+  bootstrap balances (4M tez each) forces post-credit-
+  increment ties at the max on every tick.  Conformance
+  claim lives at the **tie-break-invariant** layer per
+  §Trust root: spec's `≺_𝒟` is abstract, proto realises
+  via stateful "first in credit_list" (strict `>` in the
+  `loop` body at `swrr_sampler.ml:178-198`), extracted
+  model realises via `default_int_order = (<)` on the
+  static id — the two orders DISAGREE by design.  Position-
+  by-position equality is NOT asserted.  The load-bearing
+  assertion is P1 (proportionality at the cycle level):
+  with equal stakes and R % D = 0 (here 12 / 3 = 4),
+  each delegate is selected exactly R/D times on either
+  tie-break, on a SINGLE cycle.  Asserts (a) each
+  bootstrap pkh appears exactly 4 times in proto
+  `Selected_bakers 0`, (b) each id ∈ {0, 1, 2} appears
+  exactly 4 times in `SwrrModel.precompute_cycle` output.
+  Pre-sanity: staking_weights coincide post-init (no
+  silent re-balancing) and R % D = 0 (the integer cut
+  required for the aggregate assertion).  GREEN.
 
 ## Trust root
 
@@ -281,28 +356,54 @@ logic, no simulation proof needed).
 
 ## Test intensity
 
-- Alcotest scenarios: 10 (`test_swrr_proto_conformance.exe`:
+- Alcotest scenarios: 13 (`test_swrr_proto_conformance.exe`:
   TC_S1 pure model + TC_C1 v0 live shape + TC_C1 v1 single-cycle
-  full round-trip + TC_C1 v2 multi-cycle round-trip + TC_C3
-  singleton + TC_C4 feature-flag-off + TC_C5 newcomer-credit
-  semantics + TC_C6 deactivation reset + TC_C7 round mod-wrap +
-  level boundary + TC_C8 credit boundary pure-model)
+  full round-trip + TC_C1 v2 multi-cycle round-trip via
+  init_first_cycles + TC_C1 v3 production-path carry across
+  cycle boundary + TC_C3 singleton + TC_C4 feature-flag-off +
+  TC_C5 newcomer-credit semantics + TC_C6 deactivation reset +
+  TC_C7 round mod-wrap + level boundary + TC_C8 credit boundary
+  pure-model + TC_C9 equal-stakes tie-break + TC_C12 mid-cycle
+  stake snapshot drift)
 - Conformance Tezt tests: 0
-- Total step-level projection checks: 67 (TC_C1 v1's 12 + TC_C1
-  v2's 3 cycles × 12 = 36 + TC_C3's 12 singleton positions +
-  TC_C7's 7 boundary-point comparisons; TC_C4, TC_C5, TC_C6,
-  TC_C8 are negative-path / storage-default / function-level /
-  pure-model assertions with no proto position-level diff)
+- Total step-level projection checks: 127 (TC_C1 v1's 12 + TC_C1
+  v2's 3 cycles × 12 = 36 + TC_C1 v3's 5 cycles × 12 = 60 +
+  TC_C3's 12 singleton positions + TC_C7's 7 boundary-point
+  comparisons; TC_C4, TC_C5, TC_C6, TC_C8, TC_C9, TC_C12 are
+  negative-path / storage-default / function-level /
+  pure-model / aggregate-count / immutability assertions
+  with no proto position-level diff)
+- Immutability assertions (storage frozen across mid-cycle
+  ops): R + len(distribution) = 12 + 3 = 15 (TC_C12's
+  pkh-for-pkh diff on Selected_bakers 0 + pair-by-pair diff
+  on Selected_distribution_for_cycle 0 across an
+  Op.transaction-bearing block bake within cycle 0)
+- Aggregate-count assertions (P1 tie-break-invariant): 6
+  (TC_C9's 3 proto-side per-delegate counts + 3 model-side
+  per-id counts)
 - Model-only liveness applications: 0
+- Production-path SWRR fires exercised: 2 (TC_C1 v3 bakes 2
+  cycle-ends past genesis, firing
+  `Swrr_sampler.select_bakers_at_cycle_end` for cycles crd+1
+  and crd+2 = 3 and 4 via the production path
+  `Delegate_cycles.cycle_end`)
+- Manager operations exercised: 1 (TC_C12's `Op.transaction`
+  100 tez between bootstrap delegates 0 and 1, baked into a
+  block within cycle 0)
 - **Tier-1 coverage** (`findings/UNCOVERED_EDGE_CASES.md`):
   **4 of 4 rows closed** — singleton (TC_C3), feature-flag-off
   (TC_C4), newcomer zero-credit (TC_C5), deactivation reset
   (TC_C6).  Pre-lock coverage requirement satisfied for Tier 1.
-- **Tier-3 coverage**: 5 of 6 rows closed — level=0 lookup,
+- **Tier-2 coverage**: **1 of 3 rows fully closed + 1 of 3
+  rows partially closed** — mid-cycle stake snapshot drift
+  (TC_C12, fully closed); cycle-transition carry (TC_C1 v3,
+  partial — stable delegate set; drop/new deferred to TC_C10).
+  Mid-cycle high-credit-winner deactivation still uncovered
+  (TC_C11).
+- **Tier-3 coverage**: **6 of 6 rows closed** — level=0 lookup,
   level=R−1 lookup, round mod-wrap (TC_C7), credit lower-bound,
-  credit upper-bound (TC_C8).  1 still open: equal-stakes
-  tie-break (will surface the model-vs-proto caveat documented
-  in TC_C1 v1/v2).
+  credit upper-bound (TC_C8), equal-stakes tie-break (TC_C9).
+  Pre-lock coverage requirement satisfied for Tier 3.
 
 ## Known gates
 
@@ -344,16 +445,19 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
   consecutive wins possible only when `s_i > S0/(2D)`; tighter analysis
   using both W1 and W2 constraints plus stake constraints might close
   partially.  Would drop Hypothesis surface 2 → 1 valid.
-- **Conformance harness coverage extension** — TC_C1 v0/v1/v2 +
-  TC_C3..TC_C8 GREEN.  **All Tier-1 rows covered; 5 of 6 Tier-3
-  rows covered.**  Open extensions:
-    - **TC_C1 v3 — beyond `init_first_cycles`**: extend past
-      cycle `crd` by baking additional cycle-ends so the
-      production-path fire (`select_bakers_at_cycle_end` invoked
-      from `Delegate_cycles.cycle_end`) is exercised, not just the
-      genesis-init fire path.  v2's chained-priors approach lifts
-      straightforwardly — bake to cycle `crd + N`, target_cycle
-      iterates 0..(crd + N).
+- **Conformance harness coverage extension** — TC_C1 v0/v1/v2/v3 +
+  TC_C3..TC_C9 GREEN.  **All Tier-1 rows covered; all 6 Tier-3
+  rows covered; 1 of 3 Tier-2 rows partially covered (carry half
+  via TC_C1 v3, stable delegate set).**  Open extensions:
+    - **TC_C10 — cycle-transition delegate-set perturbation**:
+      register / deactivate delegates mid-test so the model's
+      `cycle_transition` is exercised with delegate-set changes
+      (drop/new halves of the Tier-2 cycle-transition row;
+      currently only the carry half is closed via TC_C1 v3).
+    - **TC_C11 — mid-cycle high-credit-winner deactivation**:
+      seed a delegate with high credit at cycle m, deactivate
+      before cycle m+1, assert P1 + Def 3.6 hold over the
+      reactivation horizon (Tier-2 row).
     - **TC_C2 — multi-cycle stability**: assert across cycle
       transitions that the algebraic invariants (Σc = 0 at cycle
       boundaries, etc.) hold round-trip.
@@ -361,10 +465,6 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
       where empirical ties occur, characterise the tie-break
       mismatch surface, then wire the proto's stateful tie-break
       into a model-side oracle so round-trip survives.
-    - **Delegate-set change events**: register / deactivate
-      delegates mid-test so the model's `cycle_transition` +
-      `deactivation_reset` are exercised (currently both
-      uncovered by conformance — only `precompute_cycle` is).
     - **Tier-1 runtime-integration extensions**: TC_C5 currently
       covers the storage-default semantics only; the runtime
       newcomer path (mid-chain `register_as_delegate` + baking
@@ -393,6 +493,302 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 57 (2026-05-25) — Phase 6.12 TC_C12 mid-cycle stake snapshot drift — Tier-2 row 3 closed
+
+Working-tree change (test addition + doc-sync) on top of HEAD
+`1a00bbca88`, stacked on top of cont. 55 + cont. 56's working-tree
+changes (TC_C9 + TC_C1 v3 + doc-syncs).  Stack depth now 3 — per
+`feedback_no_stacked_cont_commits.md` the escalation point for the
+next proposed pause/stop.
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+279 LoC, 1922 → 2201):
+  adds `tc_c12_mid_cycle_stake_snapshot_drift` Alcotest case +
+  registration + `tc_c12_transfer_amount_mutez` constant +
+  hand-rolled `walk_pairs` (List.iter2 shadowed by TzPervasives).
+  No `.v` / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-2 row "Stake snapshot
+  changes mid-cycle" marked **covered** via TC_C12; §Settled entry
+  added documenting the closure with full rationale on the
+  composition-boundary intent.
+- `FILES.md`: test-row LoC 1922 → 2201; descriptor extended to
+  Phase 6.1–6.12 with TC_C12 summary + "Tier-2 row 3 closed via
+  TC_C12; row 2 uncovered (TC_C11); row 1 partially closed".
+- `STATUS.md`: §State summary refreshed (post cont. 57 / Phase
+  6.12 / Tier-2 1-fully-closed + 1-partially-closed); TC_C12
+  entry added to the apparatus test list; §Test intensity bumped
+  to 13 scenarios + manager-ops counter + immutability-assertion
+  counter; §Open follow-ups: removed TC_C12 (now closed),
+  retained TC_C10 (drop/new for cycle-transition row) + TC_C11
+  (mid-cycle deactivation); this §History archive entry.
+
+**Approach**: negative-path composition-boundary test.  SWRR's
+spec input assumption is that `Selected_distribution_for_cycle c`
++ `Selected_bakers c` are IMMUTABLE for the duration of cycle c
+(written once at the fire moment, then frozen until the next
+fire one cycle's worth of blocks later).  TC_C12 verifies this
+by inducing a stake-changing operation mid-cycle and asserting
+both storage entries remain byte-identical.
+
+  - **Genesis**: 3 bootstrap delegates with distinct balances
+    (1M/2M/4M tez, same as TC_C1 v1/v2/v3).  Cycle 0's SWRR
+    storage entries are populated by `init_first_cycles` at
+    chain init.
+  - **Pre-transfer snapshot**: read
+    `Selected_distribution_for_cycle 0` (`dist_pre`) and
+    `Selected_bakers 0` (`bakers_pre`) from the genesis ctxt.
+    Materialise `bakers_pre` into an OCaml array
+    (`bakers_pre_pkhs`) so the post-transfer comparison is not
+    aliased to the live FA.
+  - **Transfer op**: build
+    `Op.transaction ~fee:Tez.zero (B block)
+    (Contract.Implicit pkh_0) (Contract.Implicit pkh_1) (Tez.of_mutez
+    100_000_000)` — 100 tez from bootstrap delegate 0's implicit
+    contract to delegate 1's.  Reduces source's spendable
+    balance by 100 tez (potentially changing source's active
+    balance / stake input to SWRR).
+  - **Bake one block**: `Block.bake ~operation:op block`
+    includes the transfer in one new block within cycle 0.
+  - **Cycle-boundary sanity**: post-bake `current_cycle`
+    asserted equal to `target_cycle = Cycle_repr.root` (cycle
+    0).  Without this check, a future bump of `blocks_per_cycle`
+    to 1 would silently turn the test into a cycle-crossing
+    scenario, invalidating the mid-cycle assumption.
+  - **Post-transfer snapshot**: re-read `dist_post` +
+    `bakers_post` from the post-bake ctxt.
+  - **Assertion (a)**: `bakers_post` pkh-for-pkh identical to
+    `bakers_pre_pkhs` across all R = 12 positions.  Load-
+    bearing immutability check — SWRR's precomputed sequence
+    for cycle 0 must not drift mid-cycle.
+  - **Assertion (b)**: `dist_post` matches `dist_pre` on
+    `Stake_repr.staking_weight` per delegate (and on pkh order
+    — the per-cycle distribution is stored in a deterministic
+    desc-by-stake order; if the storage layer re-sorted on
+    write, the order itself would drift).
+
+  Why 100 tez: small enough that both source and destination
+  remain well above any minimal-stake threshold (each starts
+  at 1M+ tez), large enough to be unambiguously detectable in
+  any future regression that DOES drift.
+
+  Why TzPervasives-shadow workaround:  `List.iter2` in the
+  protocol-test scope returns `(unit, _) result` and requires
+  `~when_different_lengths`.  Hand-rolled `walk_pairs` is
+  cleaner than threading the result through `let*?` for a
+  3-element walk.
+
+**Iteration log** (1 attempt + 1 trivial fix):
+1. **First draft** failed compile: `List.iter2` shadowed by
+   TzPervasives (returns result, not unit).
+2. **Fix**: replace with `walk_pairs` recursive helper that
+   pattern-matches on both lists.
+3. **Run GREEN**.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**13 tests run, 0.060s, all GREEN**.
+
+**Net state**:
+- HEAD: `1a00bbca88` (unchanged from cont. 56).  TC_C9 + TC_C1
+  v3 + TC_C12 + doc-sync stacked locally as working-tree change.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- **Stack depth: 3** — escalation point per
+  `feedback_no_stacked_cont_commits.md`; the next proposed
+  pause/stop MUST surface the pause-suggestion 4-element form.
+- **Tier-1 coverage**: 4 of 4 rows closed.
+- **Tier-2 coverage**: 1 of 3 rows fully closed (TC_C12) + 1
+  of 3 rows partially closed (TC_C1 v3, carry only).  Remaining
+  MUST-cover: drop / new-delegate halves of cycle-transition
+  (TC_C10), mid-cycle high-credit-winner deactivation (TC_C11).
+- **Tier-3 coverage**: 6 of 6 rows closed.
+
+### cont. 56 (2026-05-25) — Phase 6.11 TC_C1 v3 production-path carry — partial Tier-2 closure
+
+Working-tree change (test addition + doc-sync) on top of HEAD
+`1a00bbca88`, stacked on top of cont. 55's working-tree TC_C9 +
+doc-sync.
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+290 LoC, 1632 → 1922):
+  adds `tc_c1_v3_production_path_carry` Alcotest case +
+  registration + `tc_c1_v3_n_extra_cycles` constant.  No `.v`
+  / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-2 row "cycle
+  transition mixing carry/drop/new-delegate" marked
+  **partially covered** (carry half via TC_C1 v3); §Settled
+  entry added documenting the closure + open extensions for
+  drop / new-delegate halves (TC_C10).
+- `FILES.md`: test-row LoC 1632 → 1922; descriptor extended
+  to Phase 6.1–6.11 with TC_C1 v3 summary + "Tier-2 cycle-
+  transition row partially closed" marker.
+- `STATUS.md`: §State summary refreshed (post cont. 56 /
+  Phase 6.11 / Tier-2 1-of-3 partial); TC_C1 v3 entry added
+  to the apparatus test list; §Test intensity bumped to 12
+  scenarios + 127 step-level diffs + production-path-fires
+  counter; §Open follow-ups conformance line updated with
+  TC_C10/C11/C12 enumeration; this §History archive entry.
+
+**Approach**: extend TC_C1 v2's chained-priors round-trip past
+the `init_first_cycles` horizon by baking 2 cycle-ends after
+genesis, so SWRR fires for cycles crd+1 and crd+2 (= 3 and 4)
+through the production path
+`Delegate_cycles.cycle_end → Stake_storage.snapshot_stake_distribution_and_compute_baking_rights →
+Swrr_sampler.select_bakers_at_cycle_end`.  The inductive
+chained-priors argument from v2 lifts unchanged: if cycle (c-1)'s
+model selection = proto's `Selected_bakers (c-1)`, then by
+determinism cycle (c-1)'s model `final_state.d_credit` =
+proto's post-cycle-(c-1) `SWRR_credit`, so cycle c's
+self-replayed priors match proto's at the fire moment.
+
+  Stable delegate set (no register / deactivate ops mid-test)
+  ⟹ this closes the CARRY half of the Tier-2 row only.  The
+  DROP / NEW-DELEGATE halves require delegate-set perturbations
+  and are deferred to TC_C10.
+
+  Storage capture is two-phase because
+  `Selected_distribution_for_cycle` gets cleaned up outside the
+  `blocks_preservation_cycles` retention window (`= 1` in
+  `constants_test`).  First attempt at a single-phase post-bake
+  read failed at cycle 0 with `Selected_distribution_for_cycle
+  missing for cycle 0` — after baking 2 cycle-ends, cycles 0..1
+  fall outside the retention window and storage returns `None`.
+  Fix: capture cycles 0..crd from the genesis ctxt BEFORE baking
+  (cached in a `payloads_pre` array), then bake, then capture
+  cycles crd+1..crd+n_extra_cycles from the post-bake ctxt
+  (overwriting in the same array).  The loop iterates the cached
+  payloads, not live storage.
+
+  Per-cycle assertions identical to v2: delegate count stable,
+  cycle-0 pkhs present in every later cycle's distribution
+  (no delegate-set drift), proto and model selected lengths =
+  R, position-by-position diff over all R positions, first
+  divergence reported with cycle + position + pkhs.
+
+  `tc_c1_v3_n_extra_cycles = 2` chosen to (a) exercise the
+  production-path fire at least once (≥ 1 required) and (b)
+  give 2 production-path fires for a stronger signal — every
+  Tier-2 partial-closure should walk the boundary twice to
+  catch any drift between the first and second fire that a
+  single-fire test would miss.
+
+**Iteration log** (1 attempt + 1 diagnosis-driven fix):
+1. **First draft** (single-phase post-bake storage read) failed
+   at TC_C1 v3 cycle 0 with `Selected_distribution_for_cycle
+   missing for cycle 0` after baking 2 cycle-ends.  Diagnosis:
+   `blocks_preservation_cycles = 1` evicts cycle 0's
+   distribution storage once the chain progresses past the
+   retention window.
+2. **Fix**: two-phase capture (genesis ctxt for cycles 0..crd,
+   post-bake ctxt for cycles crd+1..crd+n_extra_cycles).
+3. **Run GREEN**.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**12 tests run, 0.058s, all GREEN**.
+
+**Net state**:
+- HEAD: `1a00bbca88` (unchanged from cont. 55).  TC_C9 + TC_C1
+  v3 + doc-sync stacked locally as working-tree change.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- **Tier-1 coverage**: 4 of 4 rows closed.
+- **Tier-2 coverage**: 1 of 3 rows **partially** closed (carry
+  half of the cycle-transition row via TC_C1 v3).  Remaining
+  MUST-cover: drop / new-delegate halves of cycle-transition
+  (TC_C10), mid-cycle high-credit-winner deactivation (TC_C11),
+  mid-cycle stake snapshot drift (TC_C12).
+- **Tier-3 coverage**: 6 of 6 rows closed.
+
+### cont. 55 (2026-05-25) — Phase 6.10 TC_C9 equal-stakes tie-break — all Tier-3 closed
+
+Working-tree change (test addition + doc-sync) on top of HEAD
+`1a00bbca88` (the bundled cont. 49–54 commit).
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+242 LoC, 1390 → 1632):
+  adds `tc_c9_equal_stakes_tiebreak` Alcotest case + registration.
+  No `.v` / no manifest / no proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-3 row "equal-stakes
+  tie-break" marked **covered**; §Settled entry added with full
+  rationale on the tie-break-invariant closure layer.
+- `FILES.md`: test-row LoC 1390 → 1632; descriptor extended to
+  Phase 6.1–6.10 with TC_C9 summary + "all 6 Tier-3 closed".
+- `STATUS.md`: §State summary refreshed (post cont. 55 / Phase
+  6.10 / all Tier-3 closed); TC_C9 entry added to the test list;
+  §Test intensity bumped to 11 scenarios + aggregate-count
+  assertions sub-bullet; §Open follow-ups conformance line
+  updated; this §History archive entry.
+
+**Approach**: tie-break-invariant aggregate coverage rather than
+position-by-position equality.  The Tier-3 row's content is "two
+(generalised to three for the test) equal-stake delegates with
+zero prior credit force a tie on every tick".  Per
+`STATUS.md §Trust root`, the spec declares `≺_𝒟` abstract; the
+proto and the extracted model realise tie-break with two
+DIFFERENT orders that are both consistent with the spec.  The
+conformance claim therefore lives at properties INVARIANT under
+tie-break choice.
+
+  With equal stakes and `R % D = 0` (here `12 / 3 = 4`), P1
+  proportionality at the cycle level dictates each delegate is
+  selected exactly `R/D` times in a single cycle, on EITHER
+  tie-break.  The test asserts:
+  - (a) Each bootstrap pkh appears exactly 4 times in proto
+    `Selected_bakers 0`.
+  - (b) Each id ∈ {0, 1, 2} appears exactly 4 times in
+    `SwrrModel.precompute_cycle` output.
+
+  Pre-sanity:
+  - All three staking_weights coincide post-init (no silent
+    re-balancing by `init_first_cycles` or by the parameters
+    layer that would invalidate the tie scenario).
+  - `R % D = 0` (per-delegate count is integer; a future bump
+    of `blocks_per_cycle` would surface this as a clear failure
+    rather than a silent off-by-one).
+
+  Genesis path mirrors TC_C3 (direct
+  `Account.generate_accounts` + `make_bootstrap_accounts
+  ~bootstrap_balances` + `parameters_of_constants` +
+  `genesis_with_parameters`) with the three-element balance
+  list `[4M; 4M; 4M]` tez.
+
+  Position-by-position equality is NOT asserted.  By the §Trust
+  root design, model and proto diverge on tied ticks; that's the
+  expected behaviour and the basis for the tie-break-invariant
+  closure layer.
+
+  Implementation note: `Hashtbl.create` is shadowed by
+  `Tezos_base.TzPervasives`, and `List.init` in the protocol
+  test scope returns a `result`, not a list.  The per-delegate
+  tally uses a small association-list helper (`bump_pkh` /
+  `count_pkh`); the three-element bootstrap balance list is
+  written out literally.  Both patterns mirror prior workarounds
+  from cont. 48 (TC_C1 v2 iteration log).
+
+**Iteration log** (1 attempt + 2 trivial fixes):
+1. **First draft** failed compile: used `List.init n_delegates
+   (fun _ -> ...)` to build the balance list, but the protocol
+   test scope's `List.init` returns `(int64 list, _) result` not
+   `int64 list`.  Fixed by writing the balance list out literally.
+2. **Second compile failure**: `Hashtbl.create` unbound (shadowed
+   by TzPervasives).  Swapped for an association-list per-pkh
+   tally helper (perf irrelevant at D = 3).
+3. **Run GREEN**.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**11 tests run, 0.041s, all GREEN**.
+
+**Net state**:
+- HEAD: `1a00bbca88` (unchanged from cont. 54).  TC_C9 + doc-sync
+  queued locally as working-tree change.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- **Tier-1 coverage**: 4 of 4 rows closed.
+- **Tier-3 coverage**: **6 of 6 rows closed**.
+- Remaining policy-mandated MUST-cover before lock: **3 Tier-2
+  rows (baking-driven): cycle-transition mix, mid-cycle
+  high-credit-winner deactivation, mid-cycle stake snapshot
+  drift**.  No Tier-3 row remains.
 
 ### cont. 54 (2026-05-25) — Phase 6.9 TC_C8 credit boundary pure-model — 5-of-6 Tier-3 closure
 

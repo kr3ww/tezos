@@ -1,7 +1,7 @@
 # SWRR formal — FILES
 
 Per-file inventory of the project. Update at every structural change.
-Last refresh: 2026-05-25 (cont. 44 — DeltaInv Phase 11 doc-sync).
+Last refresh: 2026-05-25 (cont. 57 — TC_C12 mid-cycle stake snapshot drift, Tier-2 row 3 closed).
 
 ## Directory layout
 
@@ -82,7 +82,7 @@ Total: 4729 Rocq LoC across 4 theories (post cont. 45 dead-code audit removing 1
 |---|---|---|
 | `test_helpers/coverage_probe.ml` | 181 | 7-dim eq-class probe (delegate_count, round, stake_distribution_shape, prior_credit_bucket, selection_event, tie_present, cycle_offset) |
 | `test_helpers/swrr_machine.ml` | 190 | Step ADT + SymbolicMachine + ValidationMachine + projection + assert_conformance |
-| `test/test_swrr_proto_conformance.ml` | 1390 | Phase 6.1–6.9 conformance harness: TC_S1 pure model + TC_C1 v0 3-delegate live shape + TC_C1 v1 single-cycle full round-trip + TC_C1 v2 multi-cycle round-trip + TC_C3 singleton (Tier-1) + TC_C4 feature flag = false guard (Tier-1) + TC_C5 newcomer zero-credit (Tier-1) + TC_C6 deactivation reset (Tier-1) + TC_C7 get_baker round mod-wrap + level boundary (Tier-3, 7 boundary points) + TC_C8 credit boundary pure-model coverage (Tier-3, 3 sub-scenarios at S−1 / −(S−1) / mixed verifying length, valid-ids, conservation).  All Tier-1 closed; 5 of 6 Tier-3 closed.  CMBT chain item 4 GREEN. |
+| `test/test_swrr_proto_conformance.ml` | 2201 | Phase 6.1–6.12 conformance harness: TC_S1 pure model + TC_C1 v0/v1/v2/v3 (3-delegate shape / single-cycle round-trip / multi-cycle via init_first_cycles / production-path carry across cycle boundary) + TC_C3 singleton (Tier-1) + TC_C4 feature flag (Tier-1) + TC_C5 newcomer zero-credit (Tier-1) + TC_C6 deactivation reset (Tier-1) + TC_C7 get_baker round mod-wrap + level boundary (Tier-3, 7 boundary points) + TC_C8 credit boundary pure-model (Tier-3, 3 sub-scenarios) + TC_C9 equal-stakes tie-break (Tier-3, P1 tie-break-invariant) + TC_C12 mid-cycle stake snapshot drift (Tier-2 row 3, composition-boundary negative test via Op.transaction between bootstrap delegates within cycle 0).  All Tier-1 closed; all 6 Tier-3 closed.  Tier-2: row 3 (snapshot drift) closed via TC_C12; row 1 (cycle-transition) partially closed (carry half via TC_C1 v3, drop/new deferred to TC_C10); row 2 (mid-cycle deactivation) uncovered (TC_C11).  CMBT chain item 4 GREEN. |
 
 ## Experiments (`experiments/a2_sweep/`)
 

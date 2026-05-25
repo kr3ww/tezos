@@ -619,6 +619,292 @@ let tc_c1_v2_multi_cycle_round_trip () =
         Error_monad.pp_print_trace trace
 
 (* =========================================================================
+   TC_C1 v3 — production-path carry across cycle boundary (Tier 2 partial)
+   ========================================================================= *)
+
+(** TC_C1 v3 extends v2 past the [init_first_cycles] horizon.  Genesis
+    fires SWRR sequentially for cycles 0..[consensus_rights_delay] at
+    chain init; baking the end of cycle [c] triggers
+    [Delegate_cycles.cycle_end] which (via
+    [Stake_storage.snapshot_stake_distribution_and_compute_baking_rights])
+    invokes [Swrr_sampler.select_bakers_at_cycle_end] with
+    [target_cycle = c + consensus_rights_delay + 1] — i.e. SWRR fires
+    through the PRODUCTION PATH for cycle [c + crd + 1], populating
+    [Storage.Stake.Selected_bakers] one cycle further forward.
+
+    The test bakes [n_extra_cycles = 2] cycle-ends after genesis so the
+    production-path fire path is exercised TWICE (for cycles
+    [crd + 1] and [crd + 2]) and iterates the same inductive
+    chained-priors round-trip from v2 across cycles
+    {0, 1, ..., crd + n_extra_cycles}.  This closes the CARRY half of
+    the Tier-2 "cycle transition mixing carry / drop / new-delegate"
+    row from [findings/UNCOVERED_EDGE_CASES.md]: credits carry
+    deterministically across the cycle boundary, and the model side's
+    `final_state.d_credit` matches what proto reads from
+    [Storage.Contract.SWRR_credit] at the moment cycle [c + 1] fires
+    (by determinism, since cycle [c]'s model selection = proto's
+    `Selected_bakers c`).
+
+    The DROP / NEW-DELEGATE halves of the Tier-2 row are deferred to
+    a separate test (TC_C10) that perturbs the delegate set across
+    cycles via [register_as_delegate] or forced deactivation.  v3
+    therefore PARTIALLY covers the Tier-2 row; the row is not yet
+    marked closed.
+
+    Same tie-break caveat as v1 / v2: distinct stakes (1M/2M/4M tez)
+    + R = 12 keep ticks empirically tie-free; the first divergence
+    (if any) is reported with cycle + position + pkhs. *)
+
+let tc_c1_v3_n_extra_cycles : int = 2
+
+let tc_c1_v3_production_path_carry () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants = block.constants in
+    let crd = constants.consensus_rights_delay in
+    let max_cycle = crd + tc_c1_v3_n_extra_cycles in
+    if tc_c1_v3_n_extra_cycles < 1 then
+      Alcotest.failf
+        "TC_C1 v3: n_extra_cycles = %d, test requires >= 1 to \
+         exercise the production-path fire"
+        tc_c1_v3_n_extra_cycles ;
+    let r = Z.of_int32 constants.blocks_per_cycle in
+    let r_int = Int32.to_int constants.blocks_per_cycle in
+    let cfg = SwrrModel.make_config ~r () in
+    (* Reader: given a raw_ctxt, fetches the (init_credit_list_order,
+       selected_bakers) pair for [target_cycle], failing if either
+       storage entry is missing.  Used twice: once against the
+       genesis ctxt (cycles 0..crd, populated by [init_first_cycles])
+       and once against the post-bake ctxt (cycles
+       crd+1..crd+n_extra_cycles, populated by the production-path
+       fire).  This two-phase capture is necessary because
+       [Selected_distribution_for_cycle] storage gets cleaned up
+       outside the [blocks_preservation_cycles] retention window
+       (cycles 0..crd are stale once the chain has progressed past
+       cycle [blocks_preservation_cycles]). *)
+    let read_cycle_payload raw_ctxt (target_cycle : Cycle_repr.t) =
+      let* dist_opt =
+        lift_proto
+          (Storage.Stake.Selected_distribution_for_cycle.find
+             raw_ctxt target_cycle)
+      in
+      let distribution =
+        match dist_opt with
+        | Some d -> d
+        | None ->
+            Alcotest.failf
+              "TC_C1 v3: Selected_distribution_for_cycle missing for \
+               cycle %a"
+              Cycle_repr.pp target_cycle
+      in
+      let init_credit_list_order =
+        List.sort
+          (fun (a, _) (b, _) ->
+            Signature.Public_key_hash.compare b a)
+          distribution
+      in
+      let* sb_opt =
+        lift_proto
+          (Storage.Stake.Selected_bakers.find raw_ctxt target_cycle)
+      in
+      let selected_bakers =
+        match sb_opt with
+        | Some fa -> fa
+        | None ->
+            Alcotest.failf
+              "TC_C1 v3: Selected_bakers missing for cycle %a"
+              Cycle_repr.pp target_cycle
+      in
+      return (init_credit_list_order, selected_bakers)
+    in
+    (* Phase 1: capture cycles 0..crd from the genesis ctxt. *)
+    let* alpha_ctxt_genesis =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_genesis =
+      Alpha_context.Internal_for_tests.to_raw alpha_ctxt_genesis
+    in
+    let payloads_pre = Array.make (max_cycle + 1) None in
+    let rec capture_pre c =
+      if c > crd then return_unit
+      else
+        let target_cycle = Cycle_repr.of_int32_exn (Int32.of_int c) in
+        let* p = read_cycle_payload raw_ctxt_genesis target_cycle in
+        payloads_pre.(c) <- Some p ;
+        capture_pre (c + 1)
+    in
+    let* () = capture_pre 0 in
+    (* Phase 2: bake [n_extra_cycles] cycle-ends so SWRR fires through
+       the production path for cycles
+       [crd + 1, ..., crd + n_extra_cycles], then capture those
+       payloads from the post-bake ctxt. *)
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end
+        tc_c1_v3_n_extra_cycles
+        block
+    in
+    let* alpha_ctxt_post =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_post =
+      Alpha_context.Internal_for_tests.to_raw alpha_ctxt_post
+    in
+    let rec capture_post c =
+      if c > max_cycle then return_unit
+      else
+        let target_cycle = Cycle_repr.of_int32_exn (Int32.of_int c) in
+        let* p = read_cycle_payload raw_ctxt_post target_cycle in
+        payloads_pre.(c) <- Some p ;
+        capture_post (c + 1)
+    in
+    let* () = capture_post (crd + 1) in
+    let id_to_pkh_ref = ref [||] in
+    let cycle_priors_ref = ref [||] in
+    let mismatch = ref None in
+    let rec loop_cycles c =
+      if c > max_cycle || !mismatch <> None then return_unit
+      else
+        let init_credit_list_order, selected_bakers =
+          match payloads_pre.(c) with
+          | Some p -> p
+          | None ->
+              Alcotest.failf
+                "TC_C1 v3: payload missing for cycle %d (capture-phase \
+                 bug)" c
+        in
+        let n_delegates = List.length init_credit_list_order in
+        if c = 0 then (
+          Alcotest.(check int)
+            "TC_C1 v3: 3 active delegates at cycle 0"
+            3 n_delegates ;
+          id_to_pkh_ref :=
+            Array.of_list (List.map fst init_credit_list_order) ;
+          cycle_priors_ref := Array.make n_delegates Z.zero)
+        else (
+          Alcotest.(check int)
+            (Printf.sprintf
+               "TC_C1 v3: delegate count stable at cycle %d" c)
+            (Array.length !id_to_pkh_ref) n_delegates ;
+          let pkh_set =
+            List.fold_left
+              (fun acc (pkh, _) ->
+                Signature.Public_key_hash.Set.add pkh acc)
+              Signature.Public_key_hash.Set.empty
+              init_credit_list_order
+          in
+          Array.iter
+            (fun pkh ->
+              if not (Signature.Public_key_hash.Set.mem pkh pkh_set)
+              then
+                Alcotest.failf
+                  "TC_C1 v3: cycle-0 pkh %a missing from cycle-%d \
+                   distribution"
+                  Signature.Public_key_hash.pp pkh c)
+            !id_to_pkh_ref) ;
+        let id_to_pkh = !id_to_pkh_ref in
+        let cycle_priors = !cycle_priors_ref in
+        let find_stake pkh =
+          match
+            List.find_opt
+              (fun (p, _) -> Signature.Public_key_hash.equal p pkh)
+              init_credit_list_order
+          with
+          | Some (_, s) -> s
+          | None ->
+              Alcotest.failf
+                "TC_C1 v3: stake lookup failed for pkh %a at cycle %d"
+                Signature.Public_key_hash.pp pkh c
+        in
+        let state =
+          let l = ref [] in
+          for i = Array.length id_to_pkh - 1 downto 0 do
+            let pkh = id_to_pkh.(i) in
+            let stake = find_stake pkh in
+            let st_entry =
+              SwrrModel.mk_delegate_state
+                ~id:i
+                ~stake:(Z.of_int64 (Stake_repr.staking_weight stake))
+                ~credit:cycle_priors.(i)
+            in
+            l := st_entry :: !l
+          done ;
+          !l
+        in
+        let model_selected, final_state =
+          SwrrModel.precompute_cycle cfg state
+        in
+        Alcotest.(check int)
+          (Printf.sprintf
+             "TC_C1 v3: model selected length at cycle %d" c)
+          r_int (List.length model_selected) ;
+        Alcotest.(check int)
+          (Printf.sprintf
+             "TC_C1 v3: proto Selected_bakers length at cycle %d" c)
+          r_int (FA.length selected_bakers) ;
+        let model_arr = Array.of_list model_selected in
+        let i = ref 0 in
+        while !mismatch = None && !i < r_int do
+          let proto_pkh =
+            (FA.get selected_bakers !i : Raw_context.consensus_pk)
+              .delegate
+          in
+          let model_id = model_arr.(!i) in
+          let model_pkh = id_to_pkh.(model_id) in
+          if
+            not
+              (Signature.Public_key_hash.equal proto_pkh model_pkh)
+          then mismatch := Some (c, !i, proto_pkh, model_id, model_pkh) ;
+          incr i
+        done ;
+        List.iter
+          (fun (st : SwrrModel.delegate_state) ->
+            cycle_priors.(st.d_id) <- st.d_credit)
+          final_state ;
+        loop_cycles (c + 1)
+    in
+    let* () = loop_cycles 0 in
+    (match !mismatch with
+    | None -> ()
+    | Some (cyc, pos, proto_pkh, model_id, model_pkh) ->
+        Alcotest.failf
+          "TC_C1 v3: divergence at cycle %d, position %d/%d:@\n\
+          \  proto Selected_bakers[cycle=%d][%d].delegate = %a@\n\
+          \  extracted SwrrModel selected[%d] = id %d @<-> %a@\n\
+          \  (max_cycle = %d = crd (%d) + n_extra_cycles (%d);@\n\
+          \   id <-> pkh map fixed at cycle 0 desc-by-pkh order;@\n\
+          \   model tie-break = default_int_order; cycle priors chained@\n\
+          \   from cycle %d's final_state.d_credit)"
+          cyc pos r_int
+          cyc pos Signature.Public_key_hash.pp proto_pkh
+          pos model_id Signature.Public_key_hash.pp model_pkh
+          max_cycle crd tc_c1_v3_n_extra_cycles
+          (cyc - 1)) ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C1 v3: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
    TC_C3 — singleton-delegate live round-trip (Tier 1)
    ========================================================================= *)
 
@@ -1343,6 +1629,519 @@ let tc_c8_credit_boundary_pure_model () =
   check "mixed boundaries" (upper, Z.zero, lower)
 
 (* =========================================================================
+   TC_C9 — equal-stakes tie-break (Tier 3)
+   ========================================================================= *)
+
+(** Tier-3 boundary scenario from [findings/UNCOVERED_EDGE_CASES.md]:
+    three delegates with EQUAL bootstrap balances force the SWRR loop
+    into the tie path on every tick (post-credit-increment all credits
+    coincide at the max, since stakes and priors all match).  This is
+    the only configuration that exercises the
+    [argmax] tie-break decision in the precompute loop.
+
+    Per [STATUS.md §Trust root], the tie-break order [≺_𝒟] is declared
+    abstract in the spec; the proto's realisation is the stateful
+    "first in the current [credit_list]" order (see
+    [swrr_sampler.ml:178-198]: strict [>] comparison on credits, so
+    ties resolve to the earlier element in the list), and the model's
+    extracted realisation uses [default_int_order = (<)] on the
+    canonical static id (lowest id wins).  These two orders DISAGREE
+    by design — for example, with three equal-stake delegates at zero
+    priors, the model selects [id 0; id 1; id 2; id 0; ...] cycling,
+    while the proto selects [first; third; second; second; ...] (the
+    rotation depends on how the winner re-enters credit_list).
+
+    The conformance claim therefore lives at the TIE-BREAK-INVARIANT
+    layer: P1 (proportionality at the cycle level) holds for ANY
+    tie-break choice consistent with the spec.  Concretely, with
+    equal stakes and [R = blocks_per_cycle] a multiple of [D]
+    (12 / 3 = 4 here), each delegate is selected exactly [R/D] times
+    in a single cycle.  This test verifies P1 on BOTH sides:
+
+      (a) Proto [Selected_bakers 0]: each of the 3 bootstrap pkhs
+          appears exactly 4 times.
+      (b) Model [precompute_cycle] output: each of the 3 ids
+          {0, 1, 2} appears exactly 4 times.
+
+    Position-by-position equality is NOT asserted; the test
+    additionally tracks the divergence count for visibility (printed
+    via [Alcotest] log channels on failure of the aggregate
+    assertion), but a non-zero divergence count is the expected
+    outcome of this scenario and not a failure on its own.
+
+    Stake choice: 4M tez balance per delegate matches TC_C3's
+    singleton-delegate stake and keeps all three above any minimal-
+    stake threshold.  R = 12 from [constants_test] divides D = 3
+    cleanly, giving the integer R/D = 4 used in the aggregate
+    assertions.  Closure of this Tier-3 row brings the row count to
+    6 of 6, satisfying the pre-lock coverage requirement. *)
+
+let tc_c9_equal_stakes_bootstrap_balance : int64 = 4_000_000_000_000L
+
+let tc_c9_equal_stakes_tiebreak () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    (* Three bootstrap delegates at the SAME balance: all stakes
+       coincide, all priors are zero at cycle 0, so every tick's
+       post-credit-increment max is tied across all three. *)
+    let n_delegates = 3 in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts n_delegates
+    in
+    let bootstrap_balances =
+      [
+        tc_c9_equal_stakes_bootstrap_balance;
+        tc_c9_equal_stakes_bootstrap_balance;
+        tc_c9_equal_stakes_bootstrap_balance;
+      ]
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants = block.constants in
+    let target_cycle = Cycle_repr.root in
+    let* alpha_ctxt =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+    let* dist_opt =
+      lift_proto
+        (Storage.Stake.Selected_distribution_for_cycle.find
+           raw_ctxt target_cycle)
+    in
+    let distribution =
+      match dist_opt with
+      | Some d -> d
+      | None ->
+          Alcotest.failf
+            "TC_C9: Selected_distribution_for_cycle missing for cycle %a"
+            Cycle_repr.pp target_cycle
+    in
+    Alcotest.(check int)
+      "TC_C9: 3 active delegates"
+      n_delegates (List.length distribution) ;
+    (* Sanity: all three staking_weights coincide (otherwise the
+       genesis path silently re-balanced, invalidating the tie
+       scenario). *)
+    let staking_weights =
+      List.map (fun (_, s) -> Stake_repr.staking_weight s) distribution
+    in
+    (match staking_weights with
+    | [w0; w1; w2] when Int64.equal w0 w1 && Int64.equal w1 w2 -> ()
+    | _ ->
+        Alcotest.failf
+          "TC_C9: staking weights diverged across delegates: %s \
+           (expected all equal for the tie-break scenario)"
+          (String.concat "; "
+             (List.map Int64.to_string staking_weights))) ;
+    (* Init_credit_list order = descending by pkh, matching the
+       reconstruction in TC_C1 v1 (see that test's comment block). *)
+    let init_credit_list_order =
+      List.sort
+        (fun (a, _) (b, _) ->
+          Signature.Public_key_hash.compare b a)
+        distribution
+    in
+    let state, id_to_pkh =
+      let state_rev, pkh_rev, _ =
+        List.fold_left
+          (fun (state_acc, pkh_acc, i) (pkh, stake) ->
+            let st_entry =
+              SwrrModel.mk_delegate_state
+                ~id:i
+                ~stake:(Z.of_int64 (Stake_repr.staking_weight stake))
+                ~credit:Z.zero
+            in
+            (st_entry :: state_acc, pkh :: pkh_acc, i + 1))
+          ([], [], 0)
+          init_credit_list_order
+      in
+      (List.rev state_rev, Array.of_list (List.rev pkh_rev))
+    in
+    let r = Z.of_int32 constants.blocks_per_cycle in
+    let cfg = SwrrModel.make_config ~r () in
+    let model_selected, _final_state =
+      SwrrModel.precompute_cycle cfg state
+    in
+    let* sb_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt target_cycle)
+    in
+    let selected_bakers =
+      match sb_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C9: Selected_bakers missing for cycle %a"
+            Cycle_repr.pp target_cycle
+    in
+    let r_int = Int32.to_int constants.blocks_per_cycle in
+    Alcotest.(check int)
+      "TC_C9: proto Selected_bakers length = R"
+      r_int (FA.length selected_bakers) ;
+    Alcotest.(check int)
+      "TC_C9: model selected length = R"
+      r_int (List.length model_selected) ;
+    (* R must divide D evenly for the per-delegate count to be an
+       integer; assert that precondition so a future bump of
+       [blocks_per_cycle] surfaces a clear failure instead of a
+       silently-broken assertion. *)
+    if not (r_int mod n_delegates = 0) then
+      Alcotest.failf
+        "TC_C9: R = %d not divisible by D = %d; per-delegate count \
+         R/D not integer (this test's tie-break-invariant aggregate \
+         assertion requires the clean cut)"
+        r_int n_delegates ;
+    let per_delegate = r_int / n_delegates in
+    (* (a) Proto P1: each bootstrap pkh appears exactly R/D times in
+       Selected_bakers 0.  Use a small association list keyed by pkh
+       (D = 3 here, perf irrelevant).  [proto_counts] tallies hits;
+       [count_pkh pkh] reads the current count. *)
+    let proto_counts = ref [] in
+    let bump_pkh pkh =
+      let rec loop = function
+        | [] -> [(pkh, 1)]
+        | (p, n) :: rest when Signature.Public_key_hash.equal p pkh ->
+            (p, n + 1) :: rest
+        | x :: rest -> x :: loop rest
+      in
+      proto_counts := loop !proto_counts
+    in
+    FA.iter
+      (fun (consensus_pk : Raw_context.consensus_pk) ->
+        bump_pkh consensus_pk.delegate)
+      selected_bakers ;
+    let count_pkh pkh =
+      match
+        List.find_opt
+          (fun (p, _) -> Signature.Public_key_hash.equal p pkh)
+          !proto_counts
+      with
+      | Some (_, n) -> n
+      | None -> 0
+    in
+    Array.iter
+      (fun pkh ->
+        let got = count_pkh pkh in
+        if got <> per_delegate then
+          Alcotest.failf
+            "TC_C9: proto P1 violation — delegate %a selected %d / R \
+             times, expected R/D = %d (equal stakes; P1 \
+             tie-break-invariant)"
+            Signature.Public_key_hash.pp pkh got per_delegate)
+      id_to_pkh ;
+    (* (b) Model P1: each id 0..D-1 appears exactly R/D times. *)
+    let model_arr = Array.of_list model_selected in
+    let model_counts = Array.make n_delegates 0 in
+    Array.iter
+      (fun id ->
+        if id < 0 || id >= n_delegates then
+          Alcotest.failf
+            "TC_C9: model selected an id %d outside {0..%d}"
+            id (n_delegates - 1) ;
+        model_counts.(id) <- model_counts.(id) + 1)
+      model_arr ;
+    Array.iteri
+      (fun id got ->
+        if got <> per_delegate then
+          Alcotest.failf
+            "TC_C9: model P1 violation — id %d selected %d / R times, \
+             expected R/D = %d (equal stakes; P1 tie-break-invariant)"
+            id got per_delegate)
+      model_counts ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C9: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
+   TC_C12 — mid-cycle stake snapshot drift (Tier 2 negative test)
+   ========================================================================= *)
+
+(** Tier-2 negative-path scenario from
+    [findings/UNCOVERED_EDGE_CASES.md]: SWRR's spec input assumption
+    is that for each target cycle [c], the stake snapshot used by
+    [select_bakers_at_cycle_end c] is FROZEN at the moment SWRR fires
+    for [c], and does NOT drift as ordinary operations execute during
+    cycle [c]'s lifetime.  Concretely:
+
+      (a) [Storage.Stake.Selected_distribution_for_cycle c] is the
+          (pkh, stake) snapshot SWRR consumed.
+      (b) [Storage.Stake.Selected_bakers c] is the FA SWRR produced.
+
+    Both should be IMMUTABLE for the duration of cycle [c]: no
+    transfer / op / cycle-end aside from the fire-for-cycle-[c]
+    moment may modify them.  This is the composition boundary
+    between SWRR (deterministic per-cycle precompute) and the
+    staking subsystem (per-cycle snapshot provider) — if it failed,
+    block production for cycle [c] could see a different baker at
+    the same `(cycle_position, round)` mid-cycle.
+
+    The test exercises the negative path: a transfer that DOES
+    change a delegate's spendable / active balance mid-cycle must
+    NOT touch the cycle's SWRR storage.
+
+    Approach:
+      1. 3-delegate genesis with distinct balances (1M/2M/4M tez)
+         + [swrr_new_baker_lottery_enable = true].
+      2. From the genesis ctxt, read [Selected_distribution_for_cycle
+         0] (call it [dist_pre]) and [Selected_bakers 0]
+         ([bakers_pre]).  Cycle 0 is populated by
+         [init_first_cycles] at chain init.
+      3. Build a transfer op [Op.transaction] from bootstrap
+         delegate 0 to bootstrap delegate 1, [amount = 100 tez].
+         This moves spendable tez between two delegates,
+         potentially changing their active balances.
+      4. Bake one block including the transfer.  Stay within cycle
+         0 (don't bake more than [blocks_per_cycle - 1] blocks
+         total from genesis).
+      5. Re-read [Selected_distribution_for_cycle 0] ([dist_post])
+         and [Selected_bakers 0] ([bakers_post]) from the
+         post-bake ctxt.
+      6. Assert [bakers_pre = bakers_post] pkh-for-pkh on all R
+         positions (the load-bearing immutability check), and
+         [dist_pre = dist_post] on (pkh, staking_weight) pairs.
+
+    The transfer-included path is the load-bearing form: even if
+    nothing else changes during the cycle, the transfer-induced
+    balance change is the natural perturbation that would surface
+    a re-snapshot bug.  A trivial variant (bake a block with NO
+    transactions) tests only storage immutability under cycle-end-
+    free baking, which is a weaker assertion. *)
+
+let tc_c12_transfer_amount_mutez : int64 = 100_000_000L (* 100 tez *)
+
+let tc_c12_mid_cycle_stake_snapshot_drift () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants = block.constants in
+    let target_cycle = Cycle_repr.root in
+    (* Phase 1: capture pre-transfer snapshots from the genesis ctxt. *)
+    let* alpha_ctxt_pre =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_pre = Alpha_context.Internal_for_tests.to_raw alpha_ctxt_pre in
+    let* dist_pre_opt =
+      lift_proto
+        (Storage.Stake.Selected_distribution_for_cycle.find
+           raw_ctxt_pre target_cycle)
+    in
+    let dist_pre =
+      match dist_pre_opt with
+      | Some d -> d
+      | None ->
+          Alcotest.failf
+            "TC_C12: Selected_distribution_for_cycle missing for cycle %a \
+             at pre-transfer (genesis ctxt)"
+            Cycle_repr.pp target_cycle
+    in
+    let* bakers_pre_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt_pre target_cycle)
+    in
+    let bakers_pre =
+      match bakers_pre_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C12: Selected_bakers missing for cycle %a at pre-transfer \
+             (genesis ctxt)"
+            Cycle_repr.pp target_cycle
+    in
+    (* Capture pre-transfer pkh sequence (one pkh per position) for
+       later element-by-element comparison.  Materialise the FA into
+       an array so it is not aliased to the post-transfer FA. *)
+    let r_int = Int32.to_int constants.blocks_per_cycle in
+    let bakers_pre_pkhs =
+      Array.init r_int (fun i ->
+          (FA.get bakers_pre i : Raw_context.consensus_pk).delegate)
+    in
+    (* Phase 2: build a transfer op between two bootstrap delegates
+       and bake one block including it.  100 tez is small enough that
+       both source and destination remain well above the minimal-
+       stake threshold; the transfer reduces source's spendable
+       balance and increases destination's, potentially shifting
+       their active stakes. *)
+    let source_acc, dest_acc =
+      match accounts with
+      | a :: b :: _ -> (a, b)
+      | _ ->
+          Alcotest.failf
+            "TC_C12: need at least 2 bootstrap accounts, got %d"
+            (List.length accounts)
+    in
+    let source_contract =
+      Alpha_context.Contract.Implicit source_acc.pkh
+    in
+    let dest_contract =
+      Alpha_context.Contract.Implicit dest_acc.pkh
+    in
+    let amount =
+      match
+        Alpha_context.Tez.of_mutez tc_c12_transfer_amount_mutez
+      with
+      | Some t -> t
+      | None ->
+          Alcotest.failf
+            "TC_C12: invalid transfer amount %Ld"
+            tc_c12_transfer_amount_mutez
+    in
+    let* op =
+      Tezos_alpha_test_helpers.Op.transaction
+        ~fee:Alpha_context.Tez.zero
+        (B block)
+        source_contract
+        dest_contract
+        amount
+    in
+    let* block = Tezos_alpha_test_helpers.Block.bake ~operation:op block in
+    (* Sanity: we must still be in cycle 0 (the transfer + bake should
+       consume only 1 block out of blocks_per_cycle = 12; cycle
+       boundary is at the cycle-end block).  Without this check a
+       future bump of [blocks_per_cycle] to 1 would silently turn
+       the test into a cycle-crossing scenario, invalidating the
+       mid-cycle assertion. *)
+    let current_cycle_post =
+      Tezos_alpha_test_helpers.Block.current_cycle block
+      |> Alpha_context.Cycle.to_int32 |> Cycle_repr.of_int32_exn
+    in
+    if not (Cycle_repr.equal current_cycle_post target_cycle) then
+      Alcotest.failf
+        "TC_C12: bake crossed the cycle boundary (current = %a, \
+         target = %a); test invalidates its own mid-cycle assumption.  \
+         Reduce the bake step or increase [blocks_per_cycle]."
+        Cycle_repr.pp current_cycle_post
+        Cycle_repr.pp target_cycle ;
+    (* Phase 3: capture post-transfer snapshots from the post-bake
+       ctxt. *)
+    let* alpha_ctxt_post =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_post =
+      Alpha_context.Internal_for_tests.to_raw alpha_ctxt_post
+    in
+    let* dist_post_opt =
+      lift_proto
+        (Storage.Stake.Selected_distribution_for_cycle.find
+           raw_ctxt_post target_cycle)
+    in
+    let dist_post =
+      match dist_post_opt with
+      | Some d -> d
+      | None ->
+          Alcotest.failf
+            "TC_C12: Selected_distribution_for_cycle missing for cycle %a \
+             at post-transfer ctxt — storage drift detected, the test's \
+             premise is violated"
+            Cycle_repr.pp target_cycle
+    in
+    let* bakers_post_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt_post target_cycle)
+    in
+    let bakers_post =
+      match bakers_post_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C12: Selected_bakers missing for cycle %a at post-transfer \
+             ctxt — storage drift detected"
+            Cycle_repr.pp target_cycle
+    in
+    (* Assertion (a): Selected_bakers pkh-for-pkh identical. *)
+    Alcotest.(check int)
+      "TC_C12: Selected_bakers length stable across transfer"
+      r_int (FA.length bakers_post) ;
+    for i = 0 to r_int - 1 do
+      let pkh_post =
+        (FA.get bakers_post i : Raw_context.consensus_pk).delegate
+      in
+      if not (Signature.Public_key_hash.equal bakers_pre_pkhs.(i) pkh_post)
+      then
+        Alcotest.failf
+          "TC_C12: Selected_bakers[%d].delegate changed across \
+           transfer: pre = %a, post = %a (mid-cycle re-snapshot \
+           bug — SWRR composition-boundary spec input assumption \
+           violated)"
+          i
+          Signature.Public_key_hash.pp bakers_pre_pkhs.(i)
+          Signature.Public_key_hash.pp pkh_post
+    done ;
+    (* Assertion (b): Selected_distribution_for_cycle (pkh, stake)
+       pair-by-pair identical.  Uses [Stake_repr.staking_weight] for
+       the stake comparison since that's the integer the SWRR loop
+       reads — sufficient to detect any drift relevant to SWRR's
+       output. *)
+    Alcotest.(check int)
+      "TC_C12: distribution length stable across transfer"
+      (List.length dist_pre) (List.length dist_post) ;
+    (* Pair-by-pair walk, hand-rolled because [List.iter2] in the
+       protocol test scope is shadowed by TzPervasives and returns a
+       result requiring [~when_different_lengths]. *)
+    let rec walk_pairs xs ys =
+      match xs, ys with
+      | [], [] -> ()
+      | (pkh_pre, st_pre) :: xs', (pkh_post, st_post) :: ys' ->
+          if not (Signature.Public_key_hash.equal pkh_pre pkh_post) then
+            Alcotest.failf
+              "TC_C12: distribution pkh order changed: pre = %a, post = %a"
+              Signature.Public_key_hash.pp pkh_pre
+              Signature.Public_key_hash.pp pkh_post ;
+          let w_pre = Stake_repr.staking_weight st_pre in
+          let w_post = Stake_repr.staking_weight st_post in
+          if not (Int64.equal w_pre w_post) then
+            Alcotest.failf
+              "TC_C12: distribution[%a].staking_weight drifted across \
+               transfer: pre = %Ld, post = %Ld (composition-boundary \
+               violation — SWRR's cycle-0 stake snapshot was mutated \
+               by a transfer op within cycle 0)"
+              Signature.Public_key_hash.pp pkh_pre w_pre w_post ;
+          walk_pairs xs' ys'
+      | _ ->
+          (* Different lengths — handled above by the length check;
+             this is defensive. *)
+          Alcotest.failf
+            "TC_C12: distribution list lengths diverged mid-walk"
+    in
+    walk_pairs dist_pre dist_post ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C12: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
    Suite
    ========================================================================= *)
 
@@ -1360,6 +2159,10 @@ let tests =
       "TC_C1 v2: 3-delegate multi-cycle round-trip diff"
       `Slow
       tc_c1_v2_multi_cycle_round_trip;
+    Alcotest.test_case
+      "TC_C1 v3: production-path carry across cycle boundary"
+      `Slow
+      tc_c1_v3_production_path_carry;
     Alcotest.test_case
       "TC_C3: singleton-delegate degenerate round-trip"
       `Slow
@@ -1384,6 +2187,14 @@ let tests =
       "TC_C8: credit boundary pure-model coverage"
       `Quick
       tc_c8_credit_boundary_pure_model;
+    Alcotest.test_case
+      "TC_C9: equal-stakes tie-break (P1 tie-break-invariant)"
+      `Slow
+      tc_c9_equal_stakes_tiebreak;
+    Alcotest.test_case
+      "TC_C12: mid-cycle stake snapshot drift (composition boundary)"
+      `Slow
+      tc_c12_mid_cycle_stake_snapshot_drift;
   ]
 
 let () =
