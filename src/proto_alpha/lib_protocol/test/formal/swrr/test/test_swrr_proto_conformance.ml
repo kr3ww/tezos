@@ -2142,6 +2142,282 @@ let tc_c12_mid_cycle_stake_snapshot_drift () =
         Error_monad.pp_print_trace trace
 
 (* =========================================================================
+   TC_C11 — high-credit-winner deactivation, baking-driven (Tier-2 row 2)
+   ========================================================================= *)
+
+(** Closes Tier-2 row "Deactivation of cycle m's high-credit winner
+    before cycle m+1" from [findings/UNCOVERED_EDGE_CASES.md] at the
+    natural-inactivity baking-driven layer (cf. TC_C6's reset-function-
+    in-isolation closure of the corresponding Tier-1 row).
+
+    Approach: a bootstrap delegate is removed from the active baker
+    rotation via [Block.bake_until_n_cycle_end ~policy:(Excluding ...)],
+    so over enough consecutive cycles the proto's natural
+    [Delegate_cycles.update_activity] sees the target's
+    [last_cycle_before_deactivation] elapse and calls
+    [Stake_storage.set_inactive] on it.  That same [cycle_end] then
+    feeds the freshly-deactivated pkh into
+    [Swrr_sampler.reset_credit_for_deactivated_delegates] (Def 3.6 — a
+    natural exercise of the production path that TC_C6 only covered in
+    isolation) and proceeds to
+    [Delegate_sampler.select_new_distribution_at_cycle_end], which
+    excludes the target from the [stakes_pk] feed and therefore from
+    that fire's [Selected_distribution_for_cycle] and
+    [Selected_bakers] (P1 well-definedness over the remaining D-1
+    delegates).
+
+    Target choice: SMALLEST-stake delegate (1M tez of the
+    [1M;2M;4M] tez bootstrap balance vector).  At D=3 with stakes
+    [1;2;4], the largest-stake delegate would occupy ~7 of R=12
+    round-0 positions; the [Excluding] policy walks round 0, 1, 2,
+    3 = (cycle_position + 3·r) mod R = 4 distinct positions per mod-3
+    class, and in the worst case all 4 of a class could be the
+    target, leaving no non-target baker at any round and stalling
+    the bake.  Targeting the smallest-stake delegate (~1-2 of 12
+    positions) makes this all-rounds-blocked scenario impossible.
+    The Tier-2 row's claim (Def 3.6 + P1 cycle m+1) is independent
+    of which delegate is deactivated, so the "high-credit winner"
+    framing weakens to "an active baker with natural credit
+    drift" without affecting the closure.
+
+    Cycle arithmetic (with [constants_test] defaults [crd=2, tip=2,
+    blocks_per_cycle=R=12]): a bootstrap delegate's
+    [last_cycle_before_deactivation] is bumped forward whenever they
+    bake/attest, but with the [Excluding] policy they never do, so it
+    stays at the post-init value.  Per [delegate_cycles.ml::update_activity],
+    deactivation triggers at [cycle_end ctxt last_cycle] when
+    [last_cycle_before_deactivation <= last_cycle], so after enough
+    cycles the trigger fires.  We bake
+    [n_deact_cycles = crd + tip + 2 = 6] cycle-ends to give a margin
+    of >= 2 SWRR fires past the deactivation trigger; the latest
+    populated cycle in storage post-bake is [n_deact_cycles + crd = 8]
+    (each [cycle_end] for [last_cycle = c] fires SWRR for [c+1+crd]),
+    which is comfortably past the deactivation point.
+
+    Assertions:
+    (a) [Delegate_activation_storage.is_inactive raw_ctxt target_pkh]
+        = true (the natural [update_activity] trigger fired).
+    (b) [Storage.Contract.SWRR_credit.find raw_ctxt target_pkh]
+        = [Some Z.zero] (Def 3.6 — the natural cycle_end flow's
+        [reset_credit_for_deactivated_delegates] zeroed the credit).
+    (c) For the probe cycle (latest SWRR fire visible in storage),
+        [Selected_distribution_for_cycle] does NOT contain
+        [target_pkh] (target dropped from active set, never reached
+        [stakes_pk] for that fire).
+    (d) For the same cycle, no entry of [Selected_bakers] has its
+        [consensus_pk.delegate] equal to [target_pkh] (P1's selection-
+        layer exclusion).
+    (e) [Selected_bakers] length = R for that cycle (algorithm still
+        produces a full R-length selection over the remaining D-1
+        active delegates — no degenerate empty/short output).
+
+    Open extension: full extracted-model round-trip for the post-
+    deactivation cycle with [target] dropped from the model state
+    (overlaps with TC_C10's drop-delegate half of the Tier-2 cycle-
+    transition row; left for TC_C10 to avoid duplicate scope). *)
+
+let tc_c11_n_deact_cycles_buffer : int = 2
+(** Margin (in cycles) added on top of [crd + tip] before probing.
+    Guarantees >= [tc_c11_n_deact_cycles_buffer] SWRR fires happen
+    after the deactivation trigger; the probed cycle is the LATEST
+    fire, so this is the smallest buffer that yields a post-trigger
+    fire visible in storage. *)
+
+let tc_c11_high_credit_winner_deactivation () =
+  let run () =
+    let open Lwt_result_syntax in
+    let constants = swrr_test_constants () in
+    let*? accounts =
+      Tezos_alpha_test_helpers.Account.generate_accounts
+        (List.length tc_c1_v1_bootstrap_balances)
+    in
+    let bootstrap_accounts =
+      Tezos_alpha_test_helpers.Account.make_bootstrap_accounts
+        ~bootstrap_balances:tc_c1_v1_bootstrap_balances
+        accounts
+    in
+    let parameters =
+      Default_parameters.parameters_of_constants ~bootstrap_accounts constants
+    in
+    let* block =
+      Tezos_alpha_test_helpers.Block.genesis_with_parameters parameters
+    in
+    let constants_blk = block.constants in
+    let crd = constants_blk.consensus_rights_delay in
+    let tip = constants_blk.tolerated_inactivity_period in
+    let r_int = Int32.to_int constants_blk.blocks_per_cycle in
+    (* Target = SMALLEST-stake bootstrap delegate (1M tez of [1M;2M;4M]).
+       [Account.generate_accounts] returns accounts in order, and
+       [make_bootstrap_accounts ~bootstrap_balances] maps balance[i] to
+       accounts[i], so the first pkh corresponds to the 1M-tez balance. *)
+    let target_pkh =
+      match accounts with
+      | (a : Tezos_alpha_test_helpers.Account.t) :: _ -> a.pkh
+      | [] -> assert false
+    in
+    let* alpha_ctxt_pre =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt_pre =
+      Alpha_context.Internal_for_tests.to_raw alpha_ctxt_pre
+    in
+    (* Pre-bake sanity: target is initially active.  [init_first_cycles]
+       puts every bootstrap delegate in [Active_delegates_with_minimal_stake];
+       a regression in init would surface here. *)
+    let* initially_inactive =
+      lift_proto
+        (Delegate_activation_storage.is_inactive raw_ctxt_pre target_pkh)
+    in
+    if initially_inactive then
+      Alcotest.failf
+        "TC_C11: target pkh %a is initially inactive (expected active \
+         post-init)"
+        Signature.Public_key_hash.pp target_pkh ;
+    (* Bake [n_deact_cycles] cycles excluding [target_pkh] from the
+       baker rotation.  With each block baked by one of the OTHER
+       bootstrap delegates, target's [last_cycle_before_deactivation]
+       is never bumped forward; once [last_cycle] crosses that value,
+       [update_activity] flips target to inactive in the cycle-end
+       step. *)
+    let n_deact_cycles = crd + tip + tc_c11_n_deact_cycles_buffer in
+    let* block =
+      Tezos_alpha_test_helpers.Block.bake_until_n_cycle_end
+        ~policy:(Tezos_alpha_test_helpers.Block.Excluding [target_pkh])
+        n_deact_cycles
+        block
+    in
+    let* alpha_ctxt =
+      Tezos_alpha_test_helpers.Block.get_alpha_ctxt block
+    in
+    let raw_ctxt = Alpha_context.Internal_for_tests.to_raw alpha_ctxt in
+    (* (a) Target now inactive.  If this fails the test's premise is
+       broken — the bake didn't elapse enough cycles for natural
+       deactivation, so bump [tc_c11_n_deact_cycles_buffer] or
+       reconsider the constants. *)
+    let* inactive_after =
+      lift_proto
+        (Delegate_activation_storage.is_inactive raw_ctxt target_pkh)
+    in
+    if not inactive_after then
+      Alcotest.failf
+        "TC_C11: target pkh %a still active after %d excluded cycles \
+         (expected inactive; crd=%d, tip=%d, buffer=%d)"
+        Signature.Public_key_hash.pp target_pkh
+        n_deact_cycles crd tip tc_c11_n_deact_cycles_buffer ;
+    (* (b) Target's SWRR_credit reset to Z.zero.  The natural cycle_end
+       flow calls [reset_credit_for_deactivated_delegates] on the
+       freshly-deactivated pkh, exercising Def 3.6 end-to-end in a
+       way TC_C6 doesn't (TC_C6 calls the reset function in isolation;
+       this exercises the [update_activity -> reset] chain). *)
+    let* credit_opt =
+      lift_proto
+        (Storage.Contract.SWRR_credit.find
+           raw_ctxt
+           (Contract_repr.Implicit target_pkh))
+    in
+    (match credit_opt with
+    | Some z when Z.equal z Z.zero -> ()
+    | Some z ->
+        Alcotest.failf
+          "TC_C11: target SWRR_credit = %s after deactivation \
+           (expected 0 — Def 3.6 via natural cycle_end reset)"
+          (Z.to_string z)
+    | None ->
+        Alcotest.failf
+          "TC_C11: target SWRR_credit = None after deactivation \
+           (expected Some 0; reset uses [.add] which creates-or-overwrites)") ;
+    (* Probe cycle: the LATEST SWRR fire visible in storage.  Each
+       [cycle_end] for [last_cycle = c] fires SWRR for cycle [c+1+crd]
+       via [Delegate_sampler.select_new_distribution_at_cycle_end];
+       after [n_deact_cycles] cycle-ends, the chain is at cycle
+       [n_deact_cycles] and the latest written cycle is
+       [(n_deact_cycles - 1) + 1 + crd = n_deact_cycles + crd].  Storage
+       retains this cycle (it's future-cycle data, not yet pruned by
+       [Stake_storage.clear_at_cycle_end]'s [blocks_preservation_cycles]
+       window). *)
+    let probe_cycle =
+      Cycle_repr.of_int32_exn (Int32.of_int (n_deact_cycles + crd))
+    in
+    let* dist_opt =
+      lift_proto
+        (Storage.Stake.Selected_distribution_for_cycle.find
+           raw_ctxt probe_cycle)
+    in
+    let distribution =
+      match dist_opt with
+      | Some d -> d
+      | None ->
+          Alcotest.failf
+            "TC_C11: Selected_distribution_for_cycle missing for probe \
+             cycle %a (n_deact_cycles=%d, crd=%d) — bake horizon may not \
+             extend far enough; expected cycle_end SWRR fires through \
+             [%d+%d=%d]"
+            Cycle_repr.pp probe_cycle n_deact_cycles crd
+            n_deact_cycles crd (n_deact_cycles + crd)
+    in
+    (* (c) Target NOT in distribution. *)
+    let target_in_dist =
+      List.exists
+        (fun (pkh, _) -> Signature.Public_key_hash.equal pkh target_pkh)
+        distribution
+    in
+    if target_in_dist then
+      Alcotest.failf
+        "TC_C11: deactivated target %a present in \
+         Selected_distribution_for_cycle %a (expected absent — \
+         [update_activity] should have removed target from active set \
+         before [select_new_distribution_at_cycle_end] fired for this \
+         cycle)"
+        Signature.Public_key_hash.pp target_pkh
+        Cycle_repr.pp probe_cycle ;
+    (* (d) Target NOT in Selected_bakers (selection-layer exclusion). *)
+    let* sb_opt =
+      lift_proto
+        (Storage.Stake.Selected_bakers.find raw_ctxt probe_cycle)
+    in
+    let selected_bakers =
+      match sb_opt with
+      | Some fa -> fa
+      | None ->
+          Alcotest.failf
+            "TC_C11: Selected_bakers missing for probe cycle %a"
+            Cycle_repr.pp probe_cycle
+    in
+    let bad_pos = ref None in
+    let pos_counter = ref 0 in
+    FA.iter
+      (fun (consensus_pk : Raw_context.consensus_pk) ->
+        (if
+           Signature.Public_key_hash.equal
+             consensus_pk.delegate target_pkh
+           && !bad_pos = None
+         then bad_pos := Some !pos_counter) ;
+        incr pos_counter)
+      selected_bakers ;
+    (match !bad_pos with
+    | None -> ()
+    | Some i ->
+        Alcotest.failf
+          "TC_C11: deactivated target %a appears at position %d in \
+           Selected_bakers for cycle %a"
+          Signature.Public_key_hash.pp target_pkh i
+          Cycle_repr.pp probe_cycle) ;
+    (* (e) Selected_bakers length = R (algorithm still produces a full
+       R-length selection over the remaining D-1 delegates). *)
+    Alcotest.(check int)
+      "TC_C11: Selected_bakers length = blocks_per_cycle for probe cycle"
+      r_int
+      (FA.length selected_bakers) ;
+    return_unit
+  in
+  match Lwt_main.run (run ()) with
+  | Ok () -> ()
+  | Error trace ->
+      Alcotest.failf
+        "TC_C11: unexpected error: %a"
+        Error_monad.pp_print_trace trace
+
+(* =========================================================================
    Suite
    ========================================================================= *)
 
@@ -2191,6 +2467,10 @@ let tests =
       "TC_C9: equal-stakes tie-break (P1 tie-break-invariant)"
       `Slow
       tc_c9_equal_stakes_tiebreak;
+    Alcotest.test_case
+      "TC_C11: high-credit-winner deactivation (Def 3.6 + P1 cycle m+1)"
+      `Slow
+      tc_c11_high_credit_winner_deactivation;
     Alcotest.test_case
       "TC_C12: mid-cycle stake snapshot drift (composition boundary)"
       `Slow

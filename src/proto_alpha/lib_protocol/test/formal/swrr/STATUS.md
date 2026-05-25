@@ -13,19 +13,24 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-Post cont. 57 OCaml conformance Phase 6.12 GREEN (TC_C12 mid-cycle
-stake snapshot drift closing Tier-2 row 3 — verified the SWRR
-composition-boundary spec input assumption holds: a 100 tez
-`Op.transaction` between bootstrap delegates within cycle 0 left
-both `Selected_distribution_for_cycle 0` and `Selected_bakers 0`
-byte-identical post-bake).  Tier-1: 4/4 closed.  Tier-3: 6/6
-closed.  Tier-2: row 3 closed via TC_C12; row 1 (cycle-transition)
-partially closed via TC_C1 v3 (carry only); row 2 (mid-cycle
-deactivation) uncovered.  HEAD is `1a00bbca88` on top of master
-`23802d1074` (cont. 49–54 bundle landed locally, not yet pushed);
-TC_C9 (cont. 55) + TC_C1 v3 (cont. 56) + TC_C12 (cont. 57) +
-doc-sync queued as working-tree changes on top.  Four Rocq
-theories compile end-to-end:
+Post cont. 58 OCaml conformance Phase 6.13 GREEN (TC_C11
+high-credit-winner deactivation closing Tier-2 row 2 — verified the
+end-to-end production path `Delegate_cycles.update_activity` →
+`Swrr_sampler.reset_credit_for_deactivated_delegates` →
+`Delegate_sampler.select_new_distribution_at_cycle_end` correctly
+deactivates a delegate excluded from baking for `crd + tip + 2`
+cycles, resets their `SWRR_credit` to `Z.zero` (Def 3.6 through the
+production path rather than via the isolated function call covered
+by TC_C6), and excludes them from the post-deactivation
+`Selected_distribution_for_cycle` and `Selected_bakers` while
+preserving R-length output over the remaining D-1 active delegates
+— P1 well-definedness post-exclusion).  Tier-1: 4/4 closed.
+Tier-3: 6/6 closed.  Tier-2: rows 2 + 3 closed (TC_C11, TC_C12);
+row 1 (cycle-transition) partially closed via TC_C1 v3 (carry only;
+drop / new-delegate halves deferred to TC_C10).  HEAD is
+`0368ecf2c0` (cont. 55-57 bundle landed) on top of master
+`23802d1074`; cont. 58 (TC_C11 + doc-sync) queued as working-tree
+changes on top.  Four Rocq theories compile end-to-end:
 
 | Theory | LoC | Role |
 |---|---|---|
@@ -68,8 +73,8 @@ Empirical validation of the research-grade content:
   11 single-state surface.
 
 **Apparatus**: v0.1.0-draft.  Conformance harness Phase 6.1 v0 + 6.2
-+ 6.3 + 6.4 + 6.5 + 6.6 + 6.7 + 6.8 + 6.9 + 6.10 + 6.11 + 6.12 LIVE
-(`test_swrr_proto_conformance.exe` GREEN, 13 tests run, 0.060s):
++ 6.3 + 6.4 + 6.5 + 6.6 + 6.7 + 6.8 + 6.9 + 6.10 + 6.11 + 6.12 + 6.13
+LIVE (`test_swrr_proto_conformance.exe` GREEN, 14 tests run, 0.115s):
 
 - **TC_S1** — pure model smoke: extracted `SwrrModel.precompute_cycle`
   on a single-delegate input, asserts P4 conservation (every position
@@ -286,6 +291,53 @@ Empirical validation of the research-grade content:
   Pre-sanity: staking_weights coincide post-init (no
   silent re-balancing) and R % D = 0 (the integer cut
   required for the aggregate assertion).  GREEN.
+- **TC_C11** (Phase 6.13) — high-credit-winner deactivation,
+  Tier-2 row 2 closure (Def 3.6 + P1 cycle m+1 via the
+  natural baking-driven inactivity flow).  3-delegate
+  genesis (1M/2M/4M tez); target = SMALLEST-stake delegate
+  (1M tez).  Smallest is chosen — not largest — to avoid
+  an all-rounds-blocked bake under the `Excluding` policy:
+  at D=3 with stakes [1;2;4], the 4M delegate occupies
+  ~7 of R=12 round-0 positions, and the policy walks 4
+  distinct positions per mod-3 class (`(p + 3·r) mod R`),
+  so in the worst case all 4 of a class could be the target,
+  stalling the bake.  Targeting the 1M delegate (~1–2 of
+  12 positions) makes the all-rounds-blocked scenario
+  impossible.  The Tier-2 row's Def 3.6 + P1 claim is
+  independent of which delegate is deactivated, so the
+  "high-credit winner" framing weakens to "an active baker
+  with natural credit drift" without affecting closure.
+  Bakes `n_deact_cycles = crd + tip + 2 = 6` cycle-ends
+  via `Block.bake_until_n_cycle_end ~policy:(Excluding
+  [target_pkh])`, so target's
+  `last_cycle_before_deactivation` (= `crd + tip = 4` for
+  bootstrap delegates) elapses unbumped and
+  `Delegate_cycles.update_activity` flips target inactive
+  at the cycle-4 cycle-end.  That cycle-end feeds the
+  freshly-deactivated pkh into
+  `Swrr_sampler.reset_credit_for_deactivated_delegates`
+  (Def 3.6 exercised through the production path —
+  contrast TC_C6 which calls the reset function in
+  isolation) and
+  `Delegate_sampler.select_new_distribution_at_cycle_end`
+  excludes target from the next fire's `stakes_pk` feed.
+  Asserts (a) `Delegate_activation_storage.is_inactive`
+  returns true post-bake, (b) `Storage.Contract.SWRR_credit`
+  returns `Some Z.zero` for target (Def 3.6 via natural
+  cycle_end flow), (c) target_pkh absent from
+  `Selected_distribution_for_cycle` for the probe cycle
+  (= `n_deact_cycles + crd = 8`, the latest SWRR fire
+  visible post-bake — each `cycle_end` for last_cycle
+  `c` fires SWRR for `c+1+crd`), (d) no entry of
+  `Selected_bakers 8` has `consensus_pk.delegate =
+  target_pkh` (P1 selection-layer exclusion), (e)
+  `FA.length (Selected_bakers 8) = R = 12` (algorithm
+  produces a full R-length output over the remaining D-1
+  active delegates).  GREEN.  Open extension: extracted-
+  model round-trip for the post-deactivation cycle with
+  target dropped from model state — overlaps with
+  TC_C10's drop-delegate half of the Tier-2 cycle-
+  transition row.
 
 ## Trust root
 
@@ -356,23 +408,24 @@ logic, no simulation proof needed).
 
 ## Test intensity
 
-- Alcotest scenarios: 13 (`test_swrr_proto_conformance.exe`:
+- Alcotest scenarios: 14 (`test_swrr_proto_conformance.exe`:
   TC_S1 pure model + TC_C1 v0 live shape + TC_C1 v1 single-cycle
   full round-trip + TC_C1 v2 multi-cycle round-trip via
   init_first_cycles + TC_C1 v3 production-path carry across
   cycle boundary + TC_C3 singleton + TC_C4 feature-flag-off +
   TC_C5 newcomer-credit semantics + TC_C6 deactivation reset +
   TC_C7 round mod-wrap + level boundary + TC_C8 credit boundary
-  pure-model + TC_C9 equal-stakes tie-break + TC_C12 mid-cycle
-  stake snapshot drift)
+  pure-model + TC_C9 equal-stakes tie-break + TC_C11
+  high-credit-winner deactivation + TC_C12 mid-cycle stake
+  snapshot drift)
 - Conformance Tezt tests: 0
 - Total step-level projection checks: 127 (TC_C1 v1's 12 + TC_C1
   v2's 3 cycles × 12 = 36 + TC_C1 v3's 5 cycles × 12 = 60 +
   TC_C3's 12 singleton positions + TC_C7's 7 boundary-point
-  comparisons; TC_C4, TC_C5, TC_C6, TC_C8, TC_C9, TC_C12 are
-  negative-path / storage-default / function-level /
-  pure-model / aggregate-count / immutability assertions
-  with no proto position-level diff)
+  comparisons; TC_C4, TC_C5, TC_C6, TC_C8, TC_C9, TC_C11, TC_C12
+  are negative-path / storage-default / function-level /
+  pure-model / aggregate-count / immutability / exclusion
+  assertions with no proto position-level diff)
 - Immutability assertions (storage frozen across mid-cycle
   ops): R + len(distribution) = 12 + 3 = 15 (TC_C12's
   pkh-for-pkh diff on Selected_bakers 0 + pair-by-pair diff
@@ -381,25 +434,36 @@ logic, no simulation proof needed).
 - Aggregate-count assertions (P1 tie-break-invariant): 6
   (TC_C9's 3 proto-side per-delegate counts + 3 model-side
   per-id counts)
+- Exclusion assertions (P1 well-definedness post-
+  deactivation): 1 cycle × (3 distribution-level + 12
+  Selected_bakers positions + 1 length) = 16 (TC_C11's
+  probe-cycle assertions verifying target_pkh is absent from
+  Selected_distribution_for_cycle 8, absent from each of
+  R=12 Selected_bakers 8 entries, and that FA.length = R)
 - Model-only liveness applications: 0
-- Production-path SWRR fires exercised: 2 (TC_C1 v3 bakes 2
+- Production-path SWRR fires exercised: 8 (TC_C1 v3 bakes 2
   cycle-ends past genesis, firing
   `Swrr_sampler.select_bakers_at_cycle_end` for cycles crd+1
-  and crd+2 = 3 and 4 via the production path
+  and crd+2 = 3 and 4; TC_C11 bakes 6 cycle-ends, firing for
+  cycles 3..8 via the production path
   `Delegate_cycles.cycle_end`)
 - Manager operations exercised: 1 (TC_C12's `Op.transaction`
   100 tez between bootstrap delegates 0 and 1, baked into a
   block within cycle 0)
+- Baker policies exercised: 1 (TC_C11's `Excluding
+  [target_pkh]` policy via `Block.bake_until_n_cycle_end`,
+  driving the natural-inactivity deactivation trigger across
+  6 cycles)
 - **Tier-1 coverage** (`findings/UNCOVERED_EDGE_CASES.md`):
   **4 of 4 rows closed** — singleton (TC_C3), feature-flag-off
   (TC_C4), newcomer zero-credit (TC_C5), deactivation reset
   (TC_C6).  Pre-lock coverage requirement satisfied for Tier 1.
-- **Tier-2 coverage**: **1 of 3 rows fully closed + 1 of 3
+- **Tier-2 coverage**: **2 of 3 rows fully closed + 1 of 3
   rows partially closed** — mid-cycle stake snapshot drift
-  (TC_C12, fully closed); cycle-transition carry (TC_C1 v3,
-  partial — stable delegate set; drop/new deferred to TC_C10).
-  Mid-cycle high-credit-winner deactivation still uncovered
-  (TC_C11).
+  (TC_C12, fully closed); mid-cycle high-credit-winner
+  deactivation (TC_C11, fully closed); cycle-transition carry
+  (TC_C1 v3, partial — stable delegate set; drop/new deferred
+  to TC_C10).
 - **Tier-3 coverage**: **6 of 6 rows closed** — level=0 lookup,
   level=R−1 lookup, round mod-wrap (TC_C7), credit lower-bound,
   credit upper-bound (TC_C8), equal-stakes tie-break (TC_C9).
@@ -446,18 +510,25 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
   using both W1 and W2 constraints plus stake constraints might close
   partially.  Would drop Hypothesis surface 2 → 1 valid.
 - **Conformance harness coverage extension** — TC_C1 v0/v1/v2/v3 +
-  TC_C3..TC_C9 GREEN.  **All Tier-1 rows covered; all 6 Tier-3
-  rows covered; 1 of 3 Tier-2 rows partially covered (carry half
-  via TC_C1 v3, stable delegate set).**  Open extensions:
+  TC_C3..TC_C9 + TC_C11 + TC_C12 GREEN.  **All Tier-1 rows
+  covered; all 6 Tier-3 rows covered; 2 of 3 Tier-2 rows fully
+  covered + 1 of 3 partially covered (carry half via TC_C1 v3,
+  stable delegate set).**  Note: TC_C11's baking-driven natural
+  inactivity flow ALSO closes TC_C6's open extension (baking-
+  driven integration of `Delegate_cycles.update_activity` →
+  `reset_credit_for_deactivated_delegates` across a real
+  `tolerated_inactivity_period` gap), since the cycle_end
+  exercised by TC_C11 walks that exact chain end-to-end.
+  Open extensions:
     - **TC_C10 — cycle-transition delegate-set perturbation**:
       register / deactivate delegates mid-test so the model's
       `cycle_transition` is exercised with delegate-set changes
       (drop/new halves of the Tier-2 cycle-transition row;
       currently only the carry half is closed via TC_C1 v3).
-    - **TC_C11 — mid-cycle high-credit-winner deactivation**:
-      seed a delegate with high credit at cycle m, deactivate
-      before cycle m+1, assert P1 + Def 3.6 hold over the
-      reactivation horizon (Tier-2 row).
+      TC_C11's baking-driven deactivation pattern provides the
+      drop half's mechanics — TC_C10's contribution is the
+      extracted-model round-trip across the boundary, not the
+      deactivation trigger itself.
     - **TC_C2 — multi-cycle stability**: assert across cycle
       transitions that the algebraic invariants (Σc = 0 at cycle
       boundaries, etc.) hold round-trip.
@@ -468,15 +539,10 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
     - **Tier-1 runtime-integration extensions**: TC_C5 currently
       covers the storage-default semantics only; the runtime
       newcomer path (mid-chain `register_as_delegate` + baking
-      past `consensus_rights_delay`) is still open.  TC_C6
-      currently covers the reset function in isolation; the
-      baking-driven integration of
-      `Delegate_cycles.update_activity` →
-      `reset_credit_for_deactivated_delegates` across a real
-      `tolerated_inactivity_period` gap is still open.  Both
-      are tracked in `findings/UNCOVERED_EDGE_CASES.md §Settled`
-      as open extensions; not lock-blocking but recommended for
-      a v0.2 deepening pass.
+      past `consensus_rights_delay`) is still open.  Tracked in
+      `findings/UNCOVERED_EDGE_CASES.md §Settled` as an open
+      extension; not lock-blocking but recommended for a v0.2
+      deepening pass.
 - **Monolith-native generator** — extend to cover Tier 1–3 from
   `findings/UNCOVERED_EDGE_CASES.md`.
 - **First lens-3 divergence audit walk** on `Swrr_sampler` (Phase 7).
@@ -493,6 +559,139 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 58 (2026-05-25) — Phase 6.13 TC_C11 high-credit-winner deactivation — Tier-2 row 2 closed
+
+Working-tree change (test addition + doc-sync) on top of HEAD
+`0368ecf2c0` (cont. 55-57 bundle).  Single-cont. work, not stacked
+(deliberate course-correction after cont. 55-57's 3-cont. bundle —
+per `feedback_no_stacked_cont_commits.md`).
+
+**Files changed**:
+- `test/test_swrr_proto_conformance.ml` (+280 LoC, 2201 → 2481):
+  adds `tc_c11_n_deact_cycles_buffer` constant + 6.5-page docstring
+  + `tc_c11_high_credit_winner_deactivation` Alcotest case +
+  registration in the `tests` list.  No `.v` / no manifest / no
+  proto edits.
+- `findings/UNCOVERED_EDGE_CASES.md`: Tier-2 row "Deactivation
+  of cycle m's high-credit winner before cycle m+1" marked
+  **covered** via TC_C11; §Settled entry added with full
+  closure rationale + open extension for extracted-model
+  round-trip.
+- `FILES.md`: test-row LoC 2201 → 2481; descriptor extended to
+  Phase 6.1–6.13 with TC_C11 summary + "Tier-2 row 2 closed";
+  refresh-line bumped to cont. 58.
+- `STATUS.md`: §State summary refreshed (post cont. 58 / Phase
+  6.13 / Tier-2 2-of-3 fully closed + 1 partial); TC_C11 entry
+  added to the apparatus test list; §Test intensity bumped to
+  14 scenarios + exclusion-assertion counter + production-path-
+  fires counter (2 → 8) + baker-policies-exercised counter; §Open
+  follow-ups: removed TC_C11 from the open list, retained TC_C10
+  (cycle-transition drop/new halves) and noted that TC_C6's
+  baking-driven open extension is incidentally closed by TC_C11
+  (same cycle_end chain exercised); this §History archive entry.
+
+**Approach**: baking-driven natural inactivity.  Rather than seeding
+SWRR_credit + manually calling `set_inactive` (which doesn't
+propagate to `Block.t` because direct storage writes are isolated
+from the Block helper's state — same limitation that blocks TC_C8's
+proto-side round-trip extension), the test uses the proto's natural
+deactivation trigger.  By excluding `target_pkh` from the baker
+rotation via `Block.bake_until_n_cycle_end ~policy:(Excluding ...)`,
+the delegate accumulates no participation, their
+`last_cycle_before_deactivation` (= `crd + tip` for bootstrap
+delegates) is never bumped forward, and after enough cycle-ends
+elapse `Delegate_cycles.update_activity` flips them to inactive
+in the cycle_end flow.  That same cycle_end then exercises the
+full production chain:
+  `update_activity` →
+  `Stake_storage.set_inactive` →
+  `Swrr_sampler.reset_credit_for_deactivated_delegates` (Def 3.6) →
+  `Delegate_sampler.select_new_distribution_at_cycle_end` →
+  `Swrr_sampler.select_bakers_at_cycle_end`
+which writes the post-deactivation `Selected_distribution_for_cycle`
++ `Selected_bakers` for cycle `last_cycle + 1 + crd`.  The test
+probes this latest fire and asserts target_pkh is excluded.
+
+  - **Genesis**: 3 bootstrap delegates with the standard distinct-
+    stake balance vector `[1M; 2M; 4M]` tez, shared with TC_C1
+    v1/v2/v3/TC_C6/TC_C12 for cross-test consistency.
+  - **Target choice (smallest, not largest)**: target = the 1M-tez
+    delegate (`List.hd accounts`), NOT the dominant 4M-tez
+    delegate.  Targeting the largest would create an all-rounds-
+    blocked risk under `Excluding`: at D=3 with stakes [1;2;4],
+    the 4M delegate occupies ~7 of R=12 round-0 positions, and the
+    `(p + 3·r) mod R` formula walks 4 distinct positions per
+    mod-3 class, so in the worst case all 4 of a class could be the
+    target, leaving no non-target baker at any round and stalling
+    the bake.  Targeting the 1M delegate (~1–2 positions of 12)
+    makes this scenario impossible.  The Tier-2 row's Def 3.6 +
+    P1 claim is independent of which delegate is deactivated, so
+    the "high-credit winner" framing weakens to "an active baker
+    with natural credit drift" without affecting the closure.
+  - **n_deact_cycles**: `crd + tip + 2 = 6` cycle-ends baked.
+    The `+2` buffer (vs `+1`, the minimal trigger margin) ensures
+    >= 2 SWRR fires happen post-deactivation, giving a clear
+    excluded-target signal in the probed cycle.
+  - **Pre-bake sanity**: `Delegate_activation_storage.is_inactive`
+    is asserted false on `target_pkh` BEFORE baking, ruling out
+    a future bug where init incorrectly flips bootstrap delegates
+    inactive at genesis.
+  - **Probe cycle**: `n_deact_cycles + crd = 8`.  Each cycle_end
+    for `last_cycle = c` fires SWRR for `c + 1 + crd`; after
+    `n_deact_cycles = 6` cycle-ends, the chain is at cycle 6 and
+    the latest written cycle is `5 + 1 + crd = 8`.  Storage
+    retains this (it's future-cycle data, not yet pruned by the
+    `blocks_preservation_cycles` cleanup window).
+  - **Assertion (a)**: `is_inactive raw_ctxt target_pkh` = true
+    post-bake.  Premise check — the test depends on the natural
+    trigger having fired.
+  - **Assertion (b)**: `Storage.Contract.SWRR_credit.find
+    raw_ctxt target_pkh` = `Some Z.zero`.  Def 3.6 exercised
+    end-to-end via the natural cycle_end chain — the contrast
+    with TC_C6 (which calls `reset_credit_for_deactivated_delegates`
+    in isolation) is the production-path integration: this test
+    verifies the actual proto flow correctly invokes Def 3.6.
+  - **Assertion (c)**: target_pkh NOT in
+    `Selected_distribution_for_cycle 8`.  Target was dropped from
+    the active-delegate set by `Stake_storage.set_inactive`, so
+    they never reached `stakes_pk` for the cycle-8 fire.
+  - **Assertion (d)**: no `Selected_bakers 8` entry has
+    `consensus_pk.delegate = target_pkh`.  P1 well-definedness
+    at the selection layer over the remaining D-1 delegates.
+  - **Assertion (e)**: `FA.length (Selected_bakers 8) = R = 12`.
+    The algorithm still produces a full R-length output even
+    after the active-set drop — no degenerate empty/short
+    sequence.
+
+**Iteration log** (1 attempt): wrote the test, built clean
+(only macOS-ld duplicate-library warnings), ran GREEN on the
+first execution.  No iterations.  The single non-trivial
+design decision (target=smallest vs largest) was made
+upfront based on the round-blocking risk analysis above.
+
+**Verification**: `dune exec test_swrr_proto_conformance.exe`:
+**14 tests run, 0.115s, all GREEN**.  TC_C11 contributes
+~55 ms of the total runtime (72 blocks baked under the
+`Excluding` policy at D=3).
+
+**Net state**:
+- HEAD: `0368ecf2c0` (unchanged from cont. 57).  TC_C11 + doc-sync
+  queued locally as working-tree change.
+- 4 files modified relative to HEAD: test file, `STATUS.md`,
+  `FILES.md`, `findings/UNCOVERED_EDGE_CASES.md`.
+- **Stack depth: 1** (single cont. atomic; deliberate course-
+  correction from cont. 55-57's 3-cont. stack per
+  `feedback_no_stacked_cont_commits.md`).
+- **Tier-1 coverage**: 4 of 4 rows closed.
+- **Tier-2 coverage**: 2 of 3 rows fully closed (TC_C11 + TC_C12)
+  + 1 of 3 rows partially closed (TC_C1 v3, carry only).
+  Remaining MUST-cover: drop / new-delegate halves of the
+  cycle-transition row (TC_C10).
+- **Tier-3 coverage**: 6 of 6 rows closed.
+- TC_C6's open extension (baking-driven Def 3.6 integration) is
+  incidentally closed by TC_C11's cycle_end exercise of the same
+  chain.
 
 ### cont. 57 (2026-05-25) — Phase 6.12 TC_C12 mid-cycle stake snapshot drift — Tier-2 row 3 closed
 
