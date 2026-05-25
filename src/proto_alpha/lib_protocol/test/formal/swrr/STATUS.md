@@ -13,9 +13,11 @@ cycle m+1 with a credit advantage. The conformance target is `Swrr_sampler`
 
 ## State summary
 
-Post cont. 45 dead-code audit + STATUS reorganization, HEAD is
-`d61838ab25` + working-tree cleanup (−1173 LoC across SwrrSpec.v + DeltaInv.v).
-Four Rocq theories compile end-to-end:
+Post cont. 46 forward-merge rebase + Phase 6.1 v0 OCaml conformance harness
+GREEN, HEAD is `d22554eec0` on top of master `23802d1074`.  Branch resquashed
+51 → 9 commits (5 older buckets + 4 cont. 28-45 buckets) then rebased over
+1320 master commits with only 2 conflicts.  Four Rocq theories compile
+end-to-end:
 
 | Theory | LoC | Role |
 |---|---|---|
@@ -57,8 +59,25 @@ Empirical validation of the research-grade content:
 - Working-tree screen `at_most_one_stage1_screen.ml`: backs the Phase
   11 single-state surface.
 
-**Apparatus**: v0.1.0-draft.  Conformance harness scaffolding IN PROGRESS
-(no live `Block.alpha_context` round-trip yet).
+**Apparatus**: v0.1.0-draft.  Conformance harness Phase 6.1 v0 LIVE
+(`test_swrr_proto_conformance.exe` GREEN, 2 tests run, 0.025s):
+
+- **TC_S1** — pure model smoke: extracted `SwrrModel.precompute_cycle`
+  on a single-delegate input, asserts P4 conservation (every position
+  selected by delegate 0).
+- **TC_C1** — first live-chain SWRR exercise: 3-delegate genesis,
+  `Context.init_with_constants_n` with `swrr_new_baker_lottery_enable
+  = true`, bake `consensus_rights_delay + 1` cycle ends to fire
+  `Swrr_sampler.select_bakers_at_cycle_end`, read
+  `Storage.Stake.Selected_bakers` for the precomputed cycle, assert
+  shape invariants:
+  (i) FallbackArray exists in storage,
+  (ii) length = `blocks_per_cycle`,
+  (iii) every entry's `consensus_pk.delegate` is known to
+       `Storage.Delegates`.
+  Full extracted-model round-trip diff deferred to TC_C1 v1 (Phase 6.2,
+  requires reading the stake snapshot proto fed into SWRR and mapping
+  pkh ↔ model id).
 
 ## Trust root
 
@@ -193,6 +212,48 @@ Per `policy/CONFORMANCE_POLICY.md` v3.
 Brief, commit-anchored chronology of substantive work.  For full details,
 consult the relevant commit message + `findings/DIVERGENCE_FINDINGS.md`
 + `history/JOURNAL.md`.
+
+### cont. 46 (2026-05-25) — forward-merge rebase + Phase 6.1 v0 OCaml conformance GREEN
+
+Strategy decision (this session): unblock OCaml conformance (cont. 46
+Phase 6.1 v0 BLOCKED on manifest drift in cont. 45) via forward-merge
+rebase rather than workaround.
+
+**Squash + push + rebase**:
+- 37 cont. 28-45 commits squashed → 4 (`read-tree --reset -u` approach,
+  cumulative diff hash verified identical).
+- Pushed (`4c9de3aac0..01df59fff1`).
+- Older 47 commits squashed → 5 thematic buckets (B0 formal-experiments
+  base, B1 Staking foundation + apparatus + SWRRSpec.tex, B2 SWRR Phase
+  5 + Staking GP, B3 SWRR Phase 6 step 1+2 cascade, B4 PhiABound buildup).
+- Combined 9 squashed commits, pushed.
+- Rebased over 1320 master commits: only 2 conflicts
+  (B0 file location `proto_025_PsGXQmSv` → `proto_025_PsUshuai` rename;
+  B1 manifest API `~c_library_flags:["-lc++"]` → `~with_cpp_stdlib:true`).
+- Pushed post-rebase (`28b7da4a32..d22554eec0` force-with-lease).
+- 119/120 of our `proto_025_PsUshuai` test/integration files were
+  content-identical to master (the rebase resolved cleanly because
+  the bulk of the "drift" was just paths matching master).
+
+**Phase 6.1 v0 landing**:
+- Test file `test/test_swrr_proto_conformance.ml` (~190 LoC) updated
+  for master's current API (5 fixes):
+  - `Swrr_sampler.get_baker` return type annotation
+  - `Environment.Error_monad.tzresult` qualification
+  - `Cycle_repr.of_int32_exn` for `Alpha_context.Cycle → Cycle_repr`
+  - `Environment.FallbackArray` (protocol-env, not `Tezos_stdlib`)
+  - `Environment.wrap_tzresult` to bridge protocol-env Storage calls
+    into top-level `tzresult` (so they compose with `Context` / `Block`
+    helpers).
+- TC_S1 (pure model) + TC_C1 (3-delegate live SWRR shape) both PASS.
+- `dune exec test_swrr_proto_conformance.exe`: 2 tests run, 0.025s.
+- First live `Block.alpha_context` round-trip in SWRR.
+
+**Net state**:
+- HEAD: `d22554eec0` on master `23802d1074`.  9 commits ahead of
+  master, 0 behind.
+- SWRR Rocq 4 theories GREEN post-rebase.  Staking Rocq theories
+  GREEN post-rebase.  Manifest clean.
 
 ### cont. 45 (2026-05-25) — dead-code audit + STATUS reorganization
 

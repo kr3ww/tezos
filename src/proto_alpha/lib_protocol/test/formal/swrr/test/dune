@@ -1,11 +1,12 @@
 ; =========================================================================
 ; CONFORMANCE TESTS — every executable in this directory compares the
 ; extracted certified SwrrModel against live lib_protocol symbols
-; (Swrr_sampler.*).  See CONFORMANCE_POLICY.md for the rule enforced by
-; /formal-check.
+; (Swrr_sampler.*, Storage.Stake.Selected_bakers, Storage.Delegates).
+; See CONFORMANCE_POLICY.md for the rule enforced by /formal-check.
 ;
-; Phase 5 ships test_swrr_proto_conformance only as a scaffold; the
-; Phase-6 push wires Block.alpha_context-driven tests.
+; Phase 6.1 wires Block.alpha_context-driven live-chain SWRR exercise
+; (TC_C1: 3-delegate shape check).  Phase 6.2 will add the stake-snapshot
+; extraction + extracted-model diff (TC_C1 v1).
 ; =========================================================================
 
 (executable
@@ -13,10 +14,12 @@
  (modules test_swrr_proto_conformance)
  (libraries
   octez-libs.base
+  octez-libs.stdlib
   bls12-381.archive
   octez-rust-deps
   tezos-protocol-alpha.protocol
   tezos-protocol-alpha.parameters
+  octez-protocol-alpha-libs.test-helpers
   swrr_model
   alcotest)
  (link_flags

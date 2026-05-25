@@ -9,6 +9,22 @@ Format: `YYYY-MM-DD — Duration: Xh — Topic: <one phrase> — Outcome:
 ## Sessions (newest-first)
 
 ```
+2026-05-25 (cont. 46) — Duration: ~3h — Topic: forward-merge rebase + Phase 6.1 v0 OCaml conformance harness GREEN — Outcome: GREEN.
+
+Started: branch +37 ahead of origin, Phase 6.1 BLOCKED on manifest drift (cont. 45 surface diagnosis: Nds_on_disk constructor missing + proto_025_PsUshuai TEZOS_PROTOCOL missing).  Diagnosis refined this session: root cause is our branch was ~686 (later: 1320) commits behind master + accidentally added `RustDep Nds_on_disk` to product_octez.ml in cont. 28 era (b0c13bf0ce, Staking docs audit collateral); also auto-pulled in 162 proto_025_PsUshuai test/integration files in 7525422adb (Findings 7j-7o session).  Investigation: 119 of 120 proto_025_PsUshuai/test/integration files are content-identical to master (the bulk of the "drift" is just master content carried forward).
+
+Strategy adopted: full forward-merge rebase rather than workaround.  Sub-tasks: (1) squash 37 cont. 28-45 commits → 4 via read-tree --reset -u + commit per bucket; cumulative diff hash verified identical pre/post squash; force-with-lease push (4c9de3aac0 → 01df59fff1).  (2) squash 47 older commits → 5 thematic buckets (B0 formal-experiments base, B1 Staking foundation + apparatus + SWRRSpec.tex, B2 SWRR Phase 5 + Staking GP, B3 SWRR Phase 6 step 1+2 cascade, B4 PhiABound buildup); combined with 4 cont. squashed = 9; force-with-lease push (01df59fff1 → 28b7da4a32).  (3) rebase 9 commits over 1320 master commits — only 2 conflicts: B0 file location proto_025_PsGXQmSv → proto_025_PsUshuai rename (resolved: accept new path), B1 manifest API ~c_library_flags:["-lc++"] → ~with_cpp_stdlib:true (resolved: take master's version).  (4) push post-rebase (28b7da4a32 → d22554eec0).
+
+Phase 6.1 v0 (TC_C1 — 3-delegate live SWRR shape) drafted in cont. 46 working tree (~190 LoC).  5 API fixes needed against master's current state: Swrr_sampler.get_baker return type, Environment.Error_monad.tzresult qualification, Cycle_repr.of_int32_exn for Alpha_context.Cycle → Cycle_repr conversion, Environment.FallbackArray (protocol-env not stdlib), Environment.wrap_tzresult to bridge protocol-env Storage calls into top-level tzresult.  All landed in single edit cycle.
+
+dune build src/proto_alpha/lib_protocol/test/formal/swrr/test/test_swrr_proto_conformance.exe: GREEN.  dune exec: 2 tests run, 0.025s, all PASS.  TC_S1 (pure model precompute conservation) + TC_C1 (3-delegate live-chain SWRR shape — FallbackArray length = blocks_per_cycle + every consensus_pk.delegate known to Storage.Delegates).  This is the first live Block.alpha_context round-trip in SWRR conformance.
+
+Build verification: make -C manifest check clean; make -f Makefile.coq GREEN for both SWRR (SwrrSpec + SwrrInfra + DeltaInv + SwrrExtraction) and Staking theories.
+
+Lessons captured: read-tree --reset -u + commit is the cleanest non-interactive squash technique (cumulative diff hash verifiable); content-identical drift bulk is auto-resolvable by git rebase; protocol-env vs top-level tzresult mismatch is the dominant Phase 6.1 v0 API hazard.
+
+Net state at session close: HEAD d22554eec0 on master 23802d1074, +9 commits ahead, 0 behind.  Working tree has TC_C1 v0 + dune deps + STATUS + JOURNAL updates ready for commit.
+
 2026-05-23 (cont. 12) — Duration: ~0.5h — Topic: F-05 stride-INV linear preservation steps — credit_increment + loser-loser cases — Outcome: GREEN (two further axiom-free Qed Lemmas, all "Closed under the global context").
 
 Continuation of cont. 11.  User confirmed proceeding with the easy linear cases (credit_increment + loser-loser) before pausing for fresh session ahead of the winner-loser research-grade step.  Both close trivially in <10 min of proof engineering:
