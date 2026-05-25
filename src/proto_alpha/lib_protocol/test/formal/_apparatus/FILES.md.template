@@ -1,0 +1,62 @@
+# {Project} formal — FILES
+
+Per-file inventory of the project. Update at every structural change.
+
+## Directory layout
+
+```
+{project}/
+├── README.md
+├── AGENT_PREAMBLE.md
+├── STATUS.md
+├── FILES.md
+├── METHODOLOGY.md
+├── COVERAGE_INSTRUCTIONS.md
+├── {Project}Spec.tex             # LaTeX source of truth
+├── {Project}Spec.pdf             # rendered (gitignored)
+├── theories/
+│   ├── {Project}Spec.v           # Rocq spec
+│   └── ...
+├── extraction/
+│   └── {Project}Extraction.v     # Rocq → OCaml/Zarith config
+├── test/
+│   ├── dune
+│   ├── test_{project}_pbt.ml
+│   └── test_{project}_proto_conformance.ml
+├── test_helpers/
+│   ├── coverage_probe.ml         # Hashtbl-backed eq-class probe
+│   └── {project}_machine.ml
+├── policy/                       # 5 normative policies (verbatim from _apparatus)
+├── findings/
+│   ├── DIVERGENCE_FINDINGS.md
+│   └── UNCOVERED_EDGE_CASES.md
+├── report/
+│   ├── REPORT.md
+│   └── BENCHMARKS.md
+└── history/
+    └── JOURNAL.md
+```
+
+## Rocq theories
+
+| File | Lines | Purpose |
+|---|---|---|
+| `theories/{Project}Spec.v` | TBD | Layer-1 abstract relational spec |
+| _(add rows as theories grow)_ | | |
+
+## OCaml test code
+
+| File | Lines | Purpose |
+|---|---|---|
+| `test_helpers/coverage_probe.ml` | TBD | Eq-class probe instrument (MANDATORY first artifact) |
+| `test_helpers/{project}_machine.ml` | TBD | Symbolic + validation machine wrapper |
+| `test/test_{project}_pbt.ml` | TBD | PBT entry point (QCheck2 quick) |
+| `test/test_{project}_proto_conformance.ml` | TBD | Alcotest conformance against `Block.alpha_context` |
+
+## Policies
+
+The 5 policies live under `policy/` as verbatim copies of the apparatus's policies (BENCHMARK / CONFORMANCE / DIVERGENCE / SESSION / PBT_STACK). Project may add `policy_overrides.md` with rationale per override.
+
+## Scripts
+
+<!-- TODO: list any project-specific scripts (e.g., bake-off runners, analyzers). -->

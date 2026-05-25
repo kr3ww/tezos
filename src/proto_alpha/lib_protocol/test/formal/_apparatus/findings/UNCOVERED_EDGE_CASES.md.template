@@ -1,0 +1,48 @@
+# {Project} — Uncovered edge cases
+
+Catalogue of scenarios NOT currently in the conformance coverage. Used by `/coverage-next` and apparatus retrofit checks.
+
+## Tier discipline
+
+Tiers ranked by priority. Tier 1 = most critical / most likely to surface real divergences.
+
+| Tier | Category | Lock-eligibility |
+|---|---|---|
+| 1 | Operations that touch trust-root assumptions | MUST be covered before lock |
+| 2 | Operations that compose with multiple state transitions | MUST be covered before lock |
+| 3 | Boundary values (zero, max, off-by-one) | MUST be covered before lock |
+| 4 | Multi-actor scenarios | SHOULD be covered before lock |
+| 5 | Rare but reachable paths | MAY remain uncovered with rationale |
+| 6 | Documentation-grade edge cases (UI / convention) | MAY remain uncovered with rationale |
+
+## Tier 1
+
+<!-- TODO: scenarios that touch the project's trust root. -->
+
+| Scenario | Property | Status | Coverage path |
+|---|---|---|---|
+| _(none)_ | — | — | — |
+
+## Tier 2
+
+<!-- TODO: composition scenarios. -->
+
+## Tier 3
+
+<!-- TODO: boundary values. -->
+
+## Tier 4
+
+<!-- TODO: multi-actor scenarios. -->
+
+## Tier 5
+
+<!-- TODO: rare paths. -->
+
+## Tier 6
+
+<!-- TODO: doc-grade edges. -->
+
+## Settled
+
+<!-- Move scenarios here once covered (with regression-test pointer + JOURNAL date). -->

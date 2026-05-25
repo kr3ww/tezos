@@ -1,0 +1,2 @@
+  1K tests run so far (  1/s overall,  14/s now) (fuel = 50).
+{"tool":"Monolith-native","iter":1310,"time_s":900.563,"scen_per_s":1.45,"divergences":0,"eq_classes":396,"step_budget":50}

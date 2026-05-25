@@ -1,0 +1,65 @@
+════════════════════════════════════════
+[matrix] 2026-05-11T10:40:08+02:00 DURATION BAND: 300s — 6 rows
+════════════════════════════════════════
+[matrix] 2026-05-11T10:40:08+02:00 START label=bam duration_s=300 mode=budget
+[matrix] 2026-05-11T10:45:10+02:00 DONE  label=bam duration_s=300 measured=301s iter=436 stability=null eq_classes=251 divergences=0
+[matrix] 2026-05-11T10:45:10+02:00 START label=qcheck duration_s=300 mode=budget
+[matrix] 2026-05-11T10:50:11+02:00 DONE  label=qcheck duration_s=300 measured=300s iter=446 stability=null eq_classes=257 divergences=0
+[matrix] 2026-05-11T10:50:11+02:00 START label=monolith duration_s=300 mode=budget
+[matrix] 2026-05-11T10:55:12+02:00 DONE  label=monolith duration_s=300 measured=300s iter=433 stability=null eq_classes=250 divergences=0
+[matrix] 2026-05-11T10:55:12+02:00 START label=monolith-afl-seeded duration_s=300 mode=afl
+[matrix] 2026-05-11T11:00:30+02:00 DONE  label=monolith-afl-seeded duration_s=300 measured=317s iter=466 stability=98.21 eq_classes=null divergences=null
+[matrix] 2026-05-11T11:00:30+02:00 START label=monolith-afl-unseeded duration_s=300 mode=afl
+[matrix] 2026-05-11T11:05:49+02:00 DONE  label=monolith-afl-unseeded duration_s=300 measured=319s iter=477 stability=91.61 eq_classes=null divergences=null
+[matrix] 2026-05-11T11:05:49+02:00 START label=crowbar duration_s=300 mode=afl
+[matrix] 2026-05-11T11:11:00+02:00 DONE  label=crowbar duration_s=300 measured=311s iter=463 stability=98.34 eq_classes=null divergences=null
+[matrix] 2026-05-11T11:11:00+02:00 DURATION BAND 300s COMPLETE
+════════════════════════════════════════
+[matrix] 2026-05-11T11:11:00+02:00 DURATION BAND: 900s — 6 rows
+════════════════════════════════════════
+[matrix] 2026-05-11T11:11:00+02:00 START label=bam duration_s=900 mode=budget
+[matrix] 2026-05-11T11:26:01+02:00 DONE  label=bam duration_s=900 measured=900s iter=1566 stability=null eq_classes=314 divergences=0
+[matrix] 2026-05-11T11:26:01+02:00 START label=qcheck duration_s=900 mode=budget
+[matrix] 2026-05-11T11:41:02+02:00 DONE  label=qcheck duration_s=900 measured=900s iter=1585 stability=null eq_classes=346 divergences=0
+[matrix] 2026-05-11T11:41:02+02:00 START label=monolith duration_s=900 mode=budget
+[matrix] 2026-05-11T11:56:03+02:00 DONE  label=monolith duration_s=900 measured=901s iter=1451 stability=null eq_classes=299 divergences=0
+[matrix] 2026-05-11T11:56:03+02:00 START label=monolith-afl-seeded duration_s=900 mode=afl
+[matrix] 2026-05-11T12:11:19+02:00 DONE  label=monolith-afl-seeded duration_s=900 measured=916s iter=1136 stability=98.09 eq_classes=null divergences=null
+[matrix] 2026-05-11T12:11:19+02:00 START label=monolith-afl-unseeded duration_s=900 mode=afl
+[matrix] 2026-05-11T12:26:41+02:00 DONE  label=monolith-afl-unseeded duration_s=900 measured=921s iter=1368 stability=91.32 eq_classes=null divergences=null
+[matrix] 2026-05-11T12:26:41+02:00 START label=crowbar duration_s=900 mode=afl
+[matrix] 2026-05-11T12:41:50+02:00 DONE  label=crowbar duration_s=900 measured=909s iter=1761 stability=98.34 eq_classes=null divergences=null
+[matrix] 2026-05-11T12:41:50+02:00 DURATION BAND 900s COMPLETE
+════════════════════════════════════════
+[matrix] 2026-05-11T12:41:50+02:00 DURATION BAND: 1800s — 6 rows
+════════════════════════════════════════
+[matrix] 2026-05-11T12:41:50+02:00 START label=bam duration_s=1800 mode=budget
+[matrix] 2026-05-11T13:11:51+02:00 DONE  label=bam duration_s=1800 measured=1801s iter=3192 stability=null eq_classes=362 divergences=0
+[matrix] 2026-05-11T13:11:51+02:00 START label=qcheck duration_s=1800 mode=budget
+[matrix] 2026-05-11T13:41:51+02:00 DONE  label=qcheck duration_s=1800 measured=1800s iter=3174 stability=null eq_classes=372 divergences=0
+[matrix] 2026-05-11T13:41:51+02:00 START label=monolith duration_s=1800 mode=budget
+[matrix] 2026-05-11T14:11:52+02:00 DONE  label=monolith duration_s=1800 measured=1801s iter=2673 stability=null eq_classes=359 divergences=0
+[matrix] 2026-05-11T14:11:52+02:00 START label=monolith-afl-seeded duration_s=1800 mode=afl
+[matrix] 2026-05-11T14:42:06+02:00 DONE  label=monolith-afl-seeded duration_s=1800 measured=1814s iter=2304 stability=98.08 eq_classes=null divergences=null
+[matrix] 2026-05-11T14:42:06+02:00 START label=monolith-afl-unseeded duration_s=1800 mode=afl
+[matrix] 2026-05-11T15:12:19+02:00 DONE  label=monolith-afl-unseeded duration_s=1800 measured=1813s iter=2394 stability=90.04 eq_classes=null divergences=null
+[matrix] 2026-05-11T15:12:19+02:00 START label=crowbar duration_s=1800 mode=afl
+[matrix] 2026-05-11T15:42:31+02:00 DONE  label=crowbar duration_s=1800 measured=1812s iter=3066 stability=98.34 eq_classes=null divergences=null
+[matrix] 2026-05-11T15:42:31+02:00 DURATION BAND 1800s COMPLETE
+════════════════════════════════════════
+[matrix] 2026-05-11T15:42:31+02:00 DURATION BAND: 3600s — 6 rows
+════════════════════════════════════════
+[matrix] 2026-05-11T15:42:31+02:00 START label=bam duration_s=3600 mode=budget
+[matrix] 2026-05-11T16:42:32+02:00 DONE  label=bam duration_s=3600 measured=3601s iter=6003 stability=null eq_classes=395 divergences=0
+[matrix] 2026-05-11T16:42:32+02:00 START label=qcheck duration_s=3600 mode=budget
+[matrix] 2026-05-11T17:42:33+02:00 DONE  label=qcheck duration_s=3600 measured=3601s iter=4862 stability=null eq_classes=410 divergences=0
+[matrix] 2026-05-11T17:42:33+02:00 START label=monolith duration_s=3600 mode=budget
+[matrix] 2026-05-11T18:42:34+02:00 DONE  label=monolith duration_s=3600 measured=3600s iter=5099 stability=null eq_classes=399 divergences=0
+[matrix] 2026-05-11T18:42:34+02:00 START label=monolith-afl-seeded duration_s=3600 mode=afl
+[matrix] 2026-05-11T19:58:10+02:00 DONE  label=monolith-afl-seeded duration_s=3600 measured=4535s iter=2521 stability=98.08 eq_classes=null divergences=null
+[matrix] 2026-05-11T19:58:10+02:00 START label=monolith-afl-unseeded duration_s=3600 mode=afl
+[matrix] 2026-05-11T20:58:24+02:00 DONE  label=monolith-afl-unseeded duration_s=3600 measured=3613s iter=3628 stability=89.57 eq_classes=null divergences=null
+[matrix] 2026-05-11T20:58:24+02:00 START label=crowbar duration_s=3600 mode=afl
+[matrix] 2026-05-11T21:58:33+02:00 DONE  label=crowbar duration_s=3600 measured=3609s iter=7013 stability=98.33 eq_classes=null divergences=null
+[matrix] 2026-05-11T21:58:33+02:00 DURATION BAND 3600s COMPLETE
+[matrix] 2026-05-11T21:58:33+02:00 ALL ROWS DONE — ledger at /home/zaynah.guest/tezos/src/proto_alpha/lib_protocol/test/formal/staking/coverage/bakeoff_2026Q2/ledger.jsonl

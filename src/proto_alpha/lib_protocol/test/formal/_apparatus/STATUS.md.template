@@ -1,0 +1,56 @@
+# {Project} formal — STATUS
+
+<!-- Fill at /formal-init Phase 5. Update after every commit relevant to project progression. -->
+
+## Project in one paragraph
+
+<!-- TODO: one paragraph from the Phase 2 Q&A scope summary. Mention which proto module is the conformance target. -->
+
+## Trust root
+
+<!-- TODO: list assumptions the conformance chain rests on. E.g., "bootstrap baker count = 7", "staking_safe_minimum_mutez = 100 G", "extracted model identifies F-NN via stk_already_denounced state". -->
+
+## Current version
+
+- **Apparatus**: v0.1.0-draft (or LOCKED version once apparatus locks)
+- **This project**: v0.1 (DRAFT)
+- **Architecture**: {3-layer | 4-layer}
+- **Built at**: YYYY-MM-DD
+
+## Test intensity
+
+<!-- Update after every test-count change. -->
+
+- Alcotest scenarios: 0
+- Conformance Tezt tests: 0
+- Total step-level projection checks: 0
+- Model-only liveness applications: 0
+
+## Known gates
+
+Per `policy/CONFORMANCE_POLICY.md` v3 §Gate lifecycle. An empty table means no active workarounds.
+
+| Gate | File:line | Finding | Remove when |
+|---|---|---|---|
+| _(none)_ | — | — | — |
+
+## Open findings
+
+Per `policy/CONFORMANCE_POLICY.md` v3.
+
+| Finding | Status | Sub-status | Regression |
+|---|---|---|---|
+| _(none)_ | — | — | — |
+
+## Open follow-ups
+
+<!-- Optional section: items deferred to a future version of this project. Cross-reference apparatus-level deferrals at ~/.claude/skills/formal-apparatus/STATUS.md when applicable. -->
+
+## Last bake-off
+
+<!-- Updated by /formal-check after every Monolith-native run. -->
+
+- Last run: (none yet)
+- Eq-classes: —
+- Source coverage %: —
+- Stale relative to last generator update: —

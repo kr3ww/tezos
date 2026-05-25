@@ -1,0 +1,1801 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{mathtools}
+\usepackage{geometry}
+\usepackage{hyperref}
+\usepackage{booktabs}
+\usepackage{microtype}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{float}
+
+\geometry{margin=2.5cm}
+
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{lemma}{Lemma}[section]
+\newtheorem{proposition}{Proposition}[section]
+\newtheorem{property}{Property}[section]
+
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}[section]
+
+%% Math shorthands
+\newcommand{\Z}{\mathbb{Z}}
+\newcommand{\B}{\mathbb{B}}
+\newcommand{\floor}[1]{\left\lfloor #1 \right\rfloor}
+\newcommand{\ceil}[1]{\left\lceil #1 \right\rceil}
+\newcommand{\opt}[1]{\mathsf{option}\;#1}
+\newcommand{\some}[1]{\mathsf{Some}(#1)}
+\newcommand{\none}{\mathsf{None}}
+\newcommand{\addr}{\mathsf{address}}
+\newcommand{\true}{\mathsf{true}}
+\newcommand{\false}{\mathsf{false}}
+\newcommand{\wf}{\mathsf{wf\_state}}
+\newcommand{\aext}{\mathsf{allowed\_ext}}
+
+\title{\textbf{Consensus Staking — Formal Specification}\\[0.5em]
+  \large Tezos adaptive staking mechanism}
+\author{}
+\date{}
+
+\begin{document}
+\sloppy
+\maketitle
+\tableofcontents
+\newpage
+
+%% ============================================================
+\section{Introduction}
+%% ============================================================
+
+This document is the machine-readable \emph{paper specification} for the
+Tezos adaptive consensus staking mechanism, initiated and refined along
+its mechanisation in Rocq.
+
+The mechanism allows external delegators to contribute tez to a baker's
+frozen stake via a \emph{staking share} accounting system.  The number of
+\emph{shares} held by a staker represents a proportional claim on the
+delegate's external frozen balance.  Block rewards raise the exchange rate
+(tez per share) without minting new shares; slashing lowers the rate.
+
+Two baker-configurable parameters govern how much external staking is
+accepted and how rewards and penalties are split:
+\begin{itemize}
+  \item $K$ (\texttt{limit\_of\_staking\_over\_baking\_millionth}): caps
+    the allowed external frozen balance relative to the baker's own stake.
+    Setting $K = 0$ refuses all external staking.
+  \item $E$ (\texttt{edge\_of\_baking\_over\_staking\_billionth}): the
+    baker's commission rate on stakers' share of rewards.
+\end{itemize}
+A protocol-wide constant $G$
+(\texttt{adaptive\_issuance\_global\_limit\_of\_staking\_over\_baking})
+provides an overarching cap that constrains $K$ from above.
+
+The slashing sub-system is split along two misbehaviour axes with
+asymmetric penalty regimes:
+\begin{itemize}[noitemsep,topsep=0pt]
+  \item \textbf{Double-attestation} (and double-preattestation) slashing
+    is \emph{adaptive}: the penalty scales quadratically with the
+    fraction of committee slots controlled by the denounced delegates,
+    reaching the maximum $P$ exactly at the one-third safety threshold.
+  \item \textbf{Double-baking} slashing is a \emph{fixed} flat rate
+    $p_{db}$, independent of the size of the offence.
+\end{itemize}
+Slashing is \emph{deferred} — evidence accumulates within a misbehaviour
+cycle and the financial penalty is applied at the boundary of the
+following cycle.  A denounced delegate is \emph{forbidden} from
+participating in consensus immediately, independently of the deferred
+penalty.  Slashing applies to both the active frozen balance and the
+per-cycle withdrawal buckets that are still within the slashable window.
+
+\paragraph{Scope of the per-baker view.}
+Each baker is paired with $N \ge 0$ external co-stakers.  Per staker,
+the spec tracks fine-grained state: share balance in
+$\sigma.\mathsf{ledger}$, delegation registration in
+$\sigma.\mathsf{delegated\_set}$, and per-staker unstake-request
+entries in $\sigma.\mathsf{queue}$.  A staker is bound to at most
+one delegate at a time.  Changing delegate is captured fully by T7
+(see §T7 for the explicit semantics of the OLD-delegate unstake
+window and the subsequent re-staking with NEW).
+
+\paragraph{Scope of the delegation accounting.}\label{sec:scope-delegation}
+Spendable balances of stakers and pure delegators are not modelled
+per-address: they live in a separate per-account balance / token
+layer.  The staking spec sees their aggregate via the scalar
+$\sigma.\mathsf{delegated}$ — the weighted sum (divided by $W$) of
+stakers' spendable, pure delegators' spendable, and unstaked-frozen
+tez within the unstake window.  This is a clean abstraction boundary:
+\begin{itemize}[noitemsep,topsep=0pt]
+  \item \emph{What is tracked per-address}: shares, delegation set
+    membership, individual unstake-request entries.
+  \item \emph{What is tracked in aggregate}: $\sigma.\mathsf{delegated}$
+    — mutated by every transition that moves tez across the
+    spendable/frozen boundary (T1, T2, T3, T6).
+  \item \emph{What is delegated to the token layer}: per-address
+    spendable balances.  Any composition with that layer must, on
+    every spendable transfer that crosses a delegation, bump
+    $\sigma.\mathsf{delegated}$ at the affected baker(s).  This is an
+    interface obligation, not an unmodelled drift.
+\end{itemize}
+
+\paragraph{Network with several active bakers.}\label{sec:network}
+The protocol manages \emph{several} active bakers in parallel.  Each
+baker has their own staking state $\sigma_b$; the external-stakers
+semantics in \autoref{sec:state}--\autoref{sec:transitions} apply to
+each baker independently.  At the staking layer, the
+external-stakers logics are isolated per baker: a transition addressed
+to baker $b$ mutates $\sigma_b$ only; states of other bakers
+$\sigma_{b'}$ ($b' \ne b$) are unchanged.
+
+The network state $\mathcal{N}$ aggregates per-baker states with
+shared cycle-indexed state:
+\begin{align*}
+  \mathcal{N}.\mathsf{bakers}    &: \mathsf{Map}\,\mathsf{address}\,\mathsf{staking\_state}\\
+  \mathcal{N}.\mathsf{cycle}     &: \Z \quad\text{(network clock)}\\
+  \mathcal{N}.\mathsf{selection} &: \mathsf{Map}\,\mathsf{address}\,(\Z \to \Z \times \Z)
+    \quad\text{(per-baker cycle-indexed snap pair)}\\
+  \mathcal{N}.\mathsf{consensus} &: \mathsf{Map}\,\mathsf{address}\,
+    \mathsf{list}(\Z \times \mathsf{address})
+    \quad\text{(per-baker consensus history; see §T9)}
+\end{align*}
+and per-baker transitions
+\begin{align*}
+  \mathsf{do\_T_i^{net}}(b, \dots, \mathcal{N}) &=
+    \begin{cases}
+      \some{\mathcal{N}[b \mapsto \sigma']}
+        & \text{if } \mathsf{do\_T_i}(\dots, \mathcal{N}.\mathsf{bakers}[b]) = \some{\sigma'}\\
+      \none & \text{otherwise.}
+    \end{cases}
+\end{align*}
+Per-baker well-foundness lifts:
+$\mathsf{network\_wf}(\mathcal{N}) \;\equiv\;
+   0 \le \mathcal{N}.\mathsf{cycle} \wedge
+   (\forall b.\,\mathsf{wf\_state}(\mathcal{N}.\mathsf{cycle},\,
+                                    \mathcal{N}.\mathsf{bakers}[b]))
+   \wedge \mathsf{selection\_wf}(\mathcal{N}.\mathsf{selection})$.
+The $\mathsf{consensus}$ field is structural (no wf clause) — its
+shape is preserved by every transition by construction.
+
+%% ============================================================
+\section{Parameters and Types}
+%% ============================================================
+
+\begin{definition}[Protocol parameters]
+\label{def:params}
+The specification is parametric over the following constants.
+
+\medskip
+\noindent\textbf{Timing:}
+\begin{align*}
+  D &: \Z_{\ge 0} \quad \texttt{consensus\_rights\_delay}\\
+  R &: \Z_{\ge 0} \quad \texttt{max\_slashing\_period}\\
+  S &: \Z_{\ge 0} \quad \texttt{slashable\_deposits\_period}
+\end{align*}
+The \emph{unfinalizable period} is $D + R$ cycles.
+
+\medskip
+\noindent\textbf{Staking limits (protocol-wide):}
+\begin{align*}
+  G &: \Z_{\ge 0} \quad
+    \texttt{adaptive\_issuance\_global\_limit\_of\_staking\_over\_baking}\\
+  L &: \Z_{\ge 0} \quad
+    \texttt{limit\_of\_delegation\_over\_baking}\\
+  W &: \Z_{\ge 1} \quad
+    \texttt{edge\_of\_staking\_over\_delegation}
+\end{align*}
+$L$ caps the delegated balance at $\mathsf{self\_stake} \times L$.
+$W$ is the discount factor applied to delegated tez when computing baking
+rights: $\mathsf{weighted\_delegated} = \lfloor\mathsf{effective\_delegated} / W\rfloor$.
+
+\medskip
+\noindent\textbf{Baker-configurable parameters} (fixed per delegation period):
+\begin{align*}
+  K &\in \Z_{\ge 0} \quad
+    \texttt{limit\_of\_staking\_over\_baking\_millionth}\\
+  E &\in [0, 10^9] \quad
+    \texttt{edge\_of\_baking\_over\_staking\_billionth}
+\end{align*}
+
+\medskip
+\noindent\textbf{Slashing:}
+\begin{align*}
+  P      &\in (0, 10000] \quad \texttt{max\_slashing\_per\_block}
+           \quad\text{(double-attestation cap; 10000 = 100\% at 0.01\%)}\\
+  p_{db} &\in (0, 10000] \quad \texttt{double\_baking\_slash\_percentage}
+           \quad\text{(fixed, currently $5\% = 500$)}\\
+  N      &: \Z_{\ge 0} \quad \texttt{attestation\_committee\_size}
+           \quad\text{(currently $7000$)}
+\end{align*}
+The \emph{one-third threshold} used in the quadratic formula is the
+derived constant $T = 1 + \lfloor (N - 1) / 3 \rfloor$, evaluated at
+the default $\mathsf{max\_slashing\_threshold} = 1/3$.
+\end{definition}
+
+\begin{remark}[Delegate parameter activation delay]
+The operation \texttt{set\_delegate\_parameters} changes $K$ and $E$ with
+a 5-cycle activation delay before the new values take effect.  The spec
+treats $K$ and $E$ as already-active constants; this window is not modelled.
+\end{remark}
+
+\begin{definition}[Effective staking limit]
+\label{def:keff}
+\[
+  K_{\mathit{eff}} = \min(G \times 10^6,\; K)
+\]
+This is the effective limit in millionths: the baker's parameter $K$ is
+capped by the protocol-wide constant $G$.
+\end{definition}
+
+\begin{definition}[Allowed external frozen balance]
+\label{def:aext}
+Given a state $\sigma$:
+\[
+  \aext(\sigma) =
+  \min\!\left(
+    \sigma.\mathsf{staked\_frozen},\;
+    \left\lfloor\frac{\sigma.\mathsf{self\_stake} \times K_{\mathit{eff}}}{10^6}\right\rfloor
+  \right)
+\]
+This is the portion of the external frozen balance that participates in
+reward and slash allocation.  If $K_{\mathit{eff}} = 0$ then
+$\aext(\sigma) = 0$ regardless of how much has been staked.  If
+$\sigma.\mathsf{staked\_frozen} \le \sigma.\mathsf{self\_stake} \times
+K_{\mathit{eff}} / 10^6$ (within limit), then $\aext(\sigma) =
+\sigma.\mathsf{staked\_frozen}$.
+\end{definition}
+
+\begin{definition}[Effective frozen stake]
+\label{def:eff-frozen}
+The \emph{effective frozen stake} is the cap-bounded portion of total
+frozen stake (own + admissible external) that contributes to baking
+rights and reward / slash allocation:
+\[
+  \mathsf{effective\_frozen}(\sigma)
+  \;=\;
+  \sigma.\mathsf{self\_stake} + \aext(\sigma).
+\]
+The over-staked tez $\sigma.\mathsf{staked\_frozen} - \aext(\sigma)$
+stay physically in the external frozen balance but are reclassified
+as delegated for rights and reward purposes
+(see Definition~\ref{def:apply-limits}).
+\end{definition}
+
+\begin{definition}[Primitive types]
+$\addr$ is an opaque type of account addresses.  $\Z$ is used for all tez
+and share amounts (non-negative at runtime).  $\B = \{\true, \false\}$.
+Percentages are integers in $[0, 10000]$ (0.01\% precision; 10000 = 100\%).
+\end{definition}
+
+\begin{definition}[Share ledger]
+A \emph{share ledger} $\ell : \addr \to \Z$ has finite support.
+$\mathsf{ledger\_sum}(\ell) = \sum_a \ell(a)$.
+\end{definition}
+
+\begin{definition}[Unstake request]
+A triple $(\mathit{staker} : \addr,\; \mathit{cyc} : \Z,\; \mathit{tez} : \Z)$
+recording a pending withdrawal created at cycle $\mathit{cyc}$, claiming
+$\mathit{tez}$ mutez from the frozen withdrawal bucket of that cycle.
+\end{definition}
+
+%% ============================================================
+\section{State}\label{sec:state}
+%% ============================================================
+
+\begin{definition}[Staking state]
+\label{def:state}
+A \emph{staking state} is a record $\sigma$:
+
+\medskip
+\noindent\textbf{Staking balances:}
+\begin{align*}
+  \sigma.\mathsf{staked\_frozen}  &: \Z \quad
+    \text{external stakers' active frozen tez}\\
+  \sigma.\mathsf{total\_shares}   &: \Z \quad
+    \text{total outstanding shares (external stakers only)}\\
+  \sigma.\mathsf{self\_stake}     &: \Z \quad
+    \text{delegate's own frozen tez (\texttt{own\_frozen}, including}\\
+    &\phantom{{}: \Z \quad}
+    \text{accumulated commission earned via \texttt{baker\_edge})}\\
+  \sigma.\mathsf{delegated}       &: \Z \quad
+    \text{aggregate weighted-delegated balance (stakers' spendable +}\\
+    &\phantom{{}: \Z \quad}
+    \text{pure delegators + unstaked-frozen, all $\div W$);}\\
+    &\phantom{{}: \Z \quad}
+    \text{decreases on $\mathsf{stake}$ ($\delta / W$ moved to frozen),}\\
+    &\phantom{{}: \Z \quad}
+    \text{grows on reward ($\mathsf{to\_spendable}/W$ credit)}\\
+  \sigma.\mathsf{min\_delegated\_in\_cycle} &: \Z \quad
+    \text{within-cycle minimum of $\sigma.\mathsf{delegated}$;}\\
+    &\phantom{{}: \Z \quad}
+    \text{reset to $\sigma.\mathsf{delegated}$ at every}\\
+    &\phantom{{}: \Z \quad}
+    \text{$\mathsf{tick\_baker\_cycle\_end}$; updated via $\min$ on}\\
+    &\phantom{{}: \Z \quad}
+    \text{operations that decrease $\sigma.\mathsf{delegated}$}\\
+    &\phantom{{}: \Z \quad}
+    \text{(currently $\mathsf{stake}$)}\\
+  \sigma.\mathsf{ledger}          &: \addr \to \Z \quad
+    \text{per-staker share balances}
+\end{align*}
+
+\noindent\textbf{Withdrawal queue:}
+\begin{align*}
+  \sigma.\mathsf{queue}            &: \mathsf{list}(\addr \times \Z \times \Z)
+    \quad\text{(staker, creation\_cycle, original\_tez)}\\
+  \sigma.\mathsf{unstaked\_frozen} &: \Z \to \Z \quad
+    \text{per-cycle withdrawal buckets (slashable)}
+\end{align*}
+
+\noindent\textbf{Protocol clock:}
+\begin{align*}
+  \sigma.\mathsf{cycle}           &: \Z\\
+  \sigma.\mathsf{initial\_frozen} &: \Z \to \Z \quad
+    \text{snapshot of } \sigma.\mathsf{self\_stake} + \sigma.\mathsf{staked\_frozen}
+    \text{ at start of each cycle}
+\end{align*}
+
+\noindent\textbf{Slashing:}
+\begin{align*}
+  \sigma.\mathsf{forbidden}      &: \B\\
+  \sigma.\mathsf{pending}        &:
+    \mathsf{list}(\Z \times ([0,10000] \times \B))\\
+  &\phantom{:\;}
+    \text{pending (misbehaviour\_cycle, (slash\_pct, is\_self\_denounce));
+      0.01\%-units}\\
+  \sigma.\mathsf{slash\_history} &: \Z \to [0,10000]
+    \quad\text{cumulative slash \% (0.01\%-units) per misbehaviour cycle}
+\end{align*}
+
+\noindent\textbf{Activity / deactivation:}
+\begin{align*}
+  \sigma.\mathsf{last\_activity} &: \Z
+    \quad\text{last cycle where baker participated in consensus}\\
+  \sigma.\mathsf{deactivated}    &: \B
+    \quad\text{set after $\mathsf{TolerableInactivity}$ cycles of silence}
+\end{align*}
+
+\noindent\textbf{Delegation set:}
+\begin{align*}
+  \sigma.\mathsf{delegated\_set} &: \mathsf{list}(\addr)
+    \quad\text{addresses currently delegating to the baker}
+\end{align*}
+\noindent
+Gates the external case of $\mathsf{stake}$ (see §T1):
+$\mathit{caller} \in \sigma.\mathsf{delegated\_set}$ is required.
+Populated by $\mathsf{set\_delegate}$ (T8), emptied of $\mathit{caller}$
+by $\mathsf{change\_delegate}$ (T7).
+\end{definition}
+
+\begin{definition}[Well-formed state]
+\label{def:wf}
+$\wf(\sigma)$ holds when:
+\begin{enumerate}[label=\textbf{C\arabic*}]
+  \item $\sigma.\mathsf{staked\_frozen} \ge 0$
+  \item $\sigma.\mathsf{total\_shares} \ge 0$
+  \item $\sigma.\mathsf{self\_stake} \ge 0$ \hfill(C3)
+  \item $\sigma.\mathsf{ledger}$ is non-negative
+  \item $\mathsf{ledger\_sum}(\sigma.\mathsf{ledger}) = \sigma.\mathsf{total\_shares}$
+    \hfill(share supply conservation)
+  \item $\forall c.\;\sigma.\mathsf{unstaked\_frozen}(c) \ge 0$
+  \item $\forall (\_, \mathit{cyc}, \mathit{tez}) \in \sigma.\mathsf{queue}.\;
+        0 \le \mathit{tez} \;\wedge\; 0 \le \mathit{cyc} \le \sigma.\mathsf{cycle}$
+  \item $\forall (m, (\_, \_)) \in \sigma.\mathsf{pending}.\; m \le \sigma.\mathsf{cycle}$
+  \item $\sigma.\mathsf{pending} \ne [] \;\Rightarrow\; \sigma.\mathsf{forbidden} = \true$
+    \hfill(no silent slash debt: any unsettled denunciation forbids the baker)
+  \item $\sigma.\mathsf{delegated} \ge 0$
+  \item $0 \le \sigma.\mathsf{min\_delegated\_in\_cycle} \le \sigma.\mathsf{delegated}$
+    \hfill(C12)
+\end{enumerate}
+\end{definition}
+
+\begin{definition}[Initial state]
+All fields zero/false/empty.  Satisfies $\wf$.
+\end{definition}
+
+\begin{definition}[Protocol-level state]
+\label{def:proto-state}
+The adaptive issuance mechanism depends on protocol-wide quantities not
+specific to one delegate.  We write $\Pi$ for this global record:
+\begin{align*}
+  \Pi.\mathsf{total\_supply}  &: \Z_{\ge 0}
+    \quad\text{total mutez in circulation}\\
+  \Pi.\mathsf{total\_frozen}       &: \Z_{\ge 0}
+    \quad\text{aggregate frozen stake
+      ($\sum_d \mathsf{self\_stake}_d + \mathsf{staked\_frozen}_d$)}\\
+  \Pi.\mathsf{total\_active\_stake} &: \Z \to \Z_{\ge 0}
+    \quad\text{aggregate baking power at cycle $c$ snapshot}\\
+    &\phantom{: \Z \to \Z_{\ge 0}\quad}
+    \text{($\sum_d \mathsf{baking\_power}(\sigma_d)$ at end of cycle $c$)}\\
+  \Pi.\mathsf{dynamic\_rate}       &: \mathbb{Q}
+    \quad\text{current dynamic issuance rate (initially $0$)}
+\end{align*}
+The per-delegate cycle reward $\rho_d$ in T4 is derived from $\Pi$ by
+Definitions~\ref{def:issuance-rate} and~\ref{def:baking-rights}.
+\end{definition}
+
+%% ============================================================
+\section{Helper Functions}
+%% ============================================================
+
+\begin{definition}[Share minting]
+\label{def:mint}
+$\mathsf{mint}(\delta, L, S)$ with $\delta, L, S \ge 0$:
+\[
+  \mathsf{mint}(\delta, L, S) =
+  \begin{cases}
+    \delta & \text{if } S = 0 \quad\text{(boot: 1:1 rate)}\\
+    \floor{\dfrac{\delta \cdot S}{L}} & \text{otherwise}
+  \end{cases}
+\]
+$L$ is the external frozen balance ($\sigma.\mathsf{staked\_frozen}$); $S$
+is the total share supply.  When $S = 0$ and $L > 0$ (delegate has
+self-staked but no external staker has yet deposited), the first external
+staker still receives $\delta$ shares at a 1:1 rate.
+\end{definition}
+
+\begin{definition}[Share redemption — tez amount]
+\label{def:redeem}
+$\mathsf{redeem}(u, L, S)$ with $u, L, S \ge 0$:
+\[
+  \mathsf{redeem}(u, L, S) =
+  \begin{cases}
+    0 & \text{if } S = 0\\
+    \floor{\dfrac{u \cdot L}{S}} & \text{otherwise}
+  \end{cases}
+\]
+Floor rounding ensures the returned tez does not exceed the staker's proportional
+share (rounding \emph{disadvantages} the unstaker).
+For $u = S$ (last redeemer): $\mathsf{redeem}(S, L, S) = \floor{L} = L$
+since $L \in \Z$, clearing the external balance exactly.
+\end{definition}
+
+\begin{definition}[Baking stake — apply limits]
+\label{def:apply-limits}
+$\mathsf{apply\_limits}(\sigma)$ computes the effective stake used for
+baking rights and reward distribution.
+
+Let $F = \sigma.\mathsf{self\_stake}$,
+$A = \aext(\sigma)$,
+$\mathit{os} = \sigma.\mathsf{staked\_frozen} - A$ (over-staked tez).
+
+\begin{enumerate}
+  \item \textbf{Over-staked tez count as delegated:}
+    \[
+      d_1 = \sigma.\mathsf{delegated} + \mathit{os}
+    \]
+  \item \textbf{Over-delegated tez don't count:}
+    \[
+      d_{\mathit{eff}} = \min\!\left(d_1,\; F \cdot L\right)
+    \]
+  \item \textbf{Discount delegated tez:}
+    \[
+      \mathsf{weighted\_del} = \floor{d_{\mathit{eff}} / W}
+    \]
+  \item \textbf{Effective frozen stake} (Definition~\ref{def:eff-frozen}):
+    \[
+      \mathsf{frozen} = F + A = \mathsf{effective\_frozen}(\sigma)
+    \]
+\end{enumerate}
+
+Returns $(\mathsf{frozen},\; \mathsf{weighted\_del})$.
+\end{definition}
+
+\begin{remark}
+$\mathsf{apply\_limits}$ is evaluated at cycle end for rights computation
+and at reward distribution time.  The over-staked portion $\mathit{os}$
+stays physically in $\sigma.\mathsf{staked\_frozen}$; the reclassification
+is for rights and rewards only.
+\end{remark}
+
+\begin{definition}[Baking power]
+\label{def:baking-power}
+Let $(\mathsf{frozen}, \mathsf{wdel}) = \mathsf{apply\_limits}(\sigma)$.
+\[
+  \mathsf{baking\_power}(\sigma)
+  \;=\; \mathsf{frozen} + \mathsf{wdel}
+\]
+This is the effective stake used for rights assignment and reward allocation.
+Over-staked and over-delegated tez are excluded (they do not raise baking
+power).
+\end{definition}
+
+\begin{definition}[Voting power]
+\label{def:voting-power}
+\[
+  \mathsf{voting\_power}(\sigma)
+  = \sigma.\mathsf{self\_stake}
+  + \sigma.\mathsf{staked\_frozen}
+  + \sigma.\mathsf{delegated}
+\]
+Unlike baking power (Definition~\ref{def:baking-power}), voting power uses
+the \emph{full} delegated balance: overdelegated tez beyond
+$L \times \sigma.\mathsf{self\_stake}$ is excluded from baking rights but
+still counts toward the delegate's voting weight.
+\end{definition}
+
+\begin{definition}[Reward split]
+\label{def:reward-split}
+Given per-block reward $\rho \ge 0$ and state $\sigma$:
+
+\paragraph{Level 1 — spendable vs.\ frozen.}
+Let $(\mathsf{frozen}, \mathsf{wdel})$ be the snap pair: read from the
+network-level $\mathsf{net\_selection}$ at key $\sigma.\mathsf{cycle}$;
+written at $(\mathsf{cycle} + 1) + \mathsf{ConsensusRightsDelay}$ by
+$\mathsf{tick\_all\_bakers\_with\_sel}$ at the cycle-end boundary.
+The snap pair is $\mathsf{snap\_value}(\sigma)$, which is
+$\mathsf{apply\_limits}$ (Definition~\ref{def:apply-limits}) with
+$\sigma.\mathsf{snap\_min}$ substituted for $\sigma.\mathsf{delegated}$:
+\begin{align*}
+  A           &= \aext(\sigma)\\
+  d_1         &= \sigma.\mathsf{snap\_min} +
+                 (\sigma.\mathsf{staked\_frozen} - A)\\
+  d_{\mathit{eff}} &= \min(d_1,\; \sigma.\mathsf{self\_stake} \cdot L)\\
+  \mathsf{frozen} &= \sigma.\mathsf{self\_stake} + A\\
+  \mathsf{wdel}   &= \floor{d_{\mathit{eff}} / W}
+\end{align*}
+$\sigma.\mathsf{snap\_min}$ is the cycle-end-archived value of
+$\sigma.\mathsf{min\_delegated\_in\_cycle}$ (set in
+$\mathsf{tick\_baker\_cycle\_end}$ before the per-cycle reset).
+Let $\mathit{total} = \mathsf{frozen} + \mathsf{wdel}$.
+
+\begin{itemize}
+  \item If $\mathit{total} = 0$: $\rho$ goes entirely to baker spendable
+    (out of scope); $\mathsf{to\_frozen} = 0$.
+  \item Otherwise:
+    \begin{align*}
+      \mathsf{to\_spendable} &= \floor{\dfrac{\rho \cdot \mathsf{wdel}}{\mathit{total}}}\\
+      \mathsf{to\_frozen}    &= \rho - \mathsf{to\_spendable}
+    \end{align*}
+\end{itemize}
+
+The baker's weighted-delegated balance is tracked via
+$\sigma.\mathsf{delegated}$, which grows by
+$\mathsf{to\_spendable} / W$ where
+$W = \mathsf{edge\_of\_staking\_over\_delegation}$.  Update:
+$\sigma.\mathsf{delegated} \mathrel{+}= \mathsf{to\_spendable} / W$
+in the $\mathsf{apply\_reward}$ definition below.
+
+\paragraph{Level 2 — frozen split between baker and stakers.}
+Let $\delta = \mathsf{to\_frozen}$,
+$F = \sigma.\mathsf{self\_stake}$, $A = \aext(\sigma)$.
+
+\begin{itemize}
+  \item If $F = 0$ and $A = 0$: $\delta$ goes to baker spendable (out of scope).
+    $\mathsf{baker\_inc} = \mathsf{stakers\_inc} = \mathsf{edge\_inc} = 0$.
+\end{itemize}
+
+\noindent\textbf{Normal case} ($F + A > 0$):
+\begin{align*}
+  \mathsf{baker\_inc}    &= \ceil{\dfrac{\delta \cdot F}{F + A}}\\
+  \mathsf{stakers\_part} &= \delta - \mathsf{baker\_inc}\\
+  \mathsf{edge\_inc}     &= \ceil{\dfrac{\mathsf{stakers\_part} \cdot E}{10^9}}
+    \quad\longrightarrow\quad \sigma.\mathsf{self\_stake} \mathrel{+}=
+      \mathsf{baker\_inc} + \mathsf{edge\_inc}\\
+  \mathsf{stakers\_inc}  &= \mathsf{stakers\_part} - \mathsf{edge\_inc}
+    \quad\longrightarrow\quad \sigma.\mathsf{staked\_frozen} \mathrel{+}= \mathsf{stakers\_inc}
+\end{align*}
+\end{definition}
+
+\begin{remark}
+Both $\mathsf{baker\_inc}$ (the baker's proportional share of the
+frozen pot) and $\mathsf{edge\_inc}$ (the baker's commission on
+stakers' frozen reward) credit the same field
+$\sigma.\mathsf{self\_stake}$: accumulated commission and
+proportional baker stake live in a single own-frozen bucket and are
+slashed together.
+\end{remark}
+
+\begin{definition}[Slash split]
+\label{def:slash-split}
+Given penalty $A \ge 0$ and state $\sigma$, let
+$F = \sigma.\mathsf{self\_stake}$ and $X = \aext(\sigma)$.
+
+\medskip
+\noindent\textbf{Special cases:}
+\begin{itemize}
+  \item $F = 0$ and $X = 0$: $A_{\mathit{own}} = 0$,
+    $A_{\mathit{ext}} = 0$ (nothing to slash; $A$ is clamped to 0 before
+    this function is called).
+  \item $F = 0$: $A_{\mathit{own}} = 0$, $A_{\mathit{ext}} = A$.
+\end{itemize}
+
+\noindent\textbf{Normal case} ($F > 0$):
+\[
+  A_{\mathit{own}} = \min\!\left(F,\; \ceil{\dfrac{A \cdot F}{F + X}}\right)
+  \qquad
+  A_{\mathit{ext}} = A - A_{\mathit{own}}
+\]
+\begin{itemize}
+  \item $\sigma.\mathsf{self\_stake} \mathrel{-}= A_{\mathit{own}}$
+    \hfill(includes accumulated baker-edge commission)
+  \item $\sigma.\mathsf{staked\_frozen} \mathrel{-}= A_{\mathit{ext}}$
+\end{itemize}
+Both $A_{\mathit{own}} \le F$ and $A_{\mathit{ext}} \le \sigma.\mathsf{staked\_frozen}$
+are guaranteed.
+\end{definition}
+
+\begin{remark}
+Rounding is \texttt{`Towards\_baker}: the baker pays at most their
+proportional share; stakers absorb the rounding residual.  Symmetrically,
+for reward distribution the rounding is \texttt{`Towards\_stakers}.
+\end{remark}
+
+\begin{definition}[Effective slash percentage]
+\label{def:eff-pct}
+\[
+  \mathsf{eff\_pct}(\sigma, m, p)
+  = \min(10000,\;\sigma.\mathsf{slash\_history}(m) + p)
+    - \sigma.\mathsf{slash\_history}(m)
+\]
+Total slashing per misbehaviour cycle is capped at $100\%$ (= 10000 at
+0.01\% precision).
+\end{definition}
+
+\begin{definition}[Finalization payout]
+\label{def:finalize-payout}
+Slashes are applied per-request to the stored tez amount $t$.
+A slash $(m, e) \in \sigma.\mathsf{slash\_history}$ is \emph{applicable} to a
+request at cycle $c$ when:
+\[
+  c - 1 \;\le\; m \;\le\; c + S
+\]
+(The lower bound $c - 1$ excludes slashes applied before the request existed;
+the upper bound $c + S$ is the slashable-deposits window.)
+
+\medskip
+\noindent The payout deducts each applicable slash from the original stored amount,
+using ceiling rounding:
+\[
+  \mathsf{payout}(\sigma, t, c)
+  \;=\;
+  \max\!\left(0,\;
+    t - \sum_{\substack{(m, e) \in \sigma.\mathsf{slash\_history} \\ c - 1 \;\le\; m \;\le\; c + S}}
+    \left\lceil \dfrac{t \cdot e}{10000} \right\rceil
+  \right)
+\]
+Each deduction uses the \emph{original} $t$, not the running remainder.
+\end{definition}
+
+\begin{definition}[Misbehaviour]
+\label{def:misbehaviour}
+A \emph{misbehaviour} is one of:
+\[
+  \mathsf{mb} \;::=\;
+    \mathsf{Double\_baking}
+    \;\mid\;
+    \mathsf{Double\_attestation}(n)
+    \;\mid\;
+    \mathsf{Double\_preattestation}(n)
+\]
+where $n : \Z_{\ge 0}$ is the number of double-{(pre)}attested
+committee slots in the block evidence.
+
+The two attestation-axis constructors share an identical
+$\mathsf{slash\_pct}$ formula (see Definition~\ref{def:slash-pct})
+but are kept structurally distinct to mirror the protocol's
+3-kind misbehaviour ADT.
+\end{definition}
+
+\begin{definition}[Adaptive slash percentage]
+\label{def:slash-pct}
+$\mathsf{slash\_pct}(\mathsf{mb})$ returns the slash percentage for one
+block of evidence:
+\[
+  \mathsf{slash\_pct}(\mathsf{mb}) =
+  \begin{cases}
+    p_{db} & \text{if } \mathsf{mb} = \mathsf{Double\_baking}\\[4pt]
+    \min\!\left(P,\;
+      \left\lceil\dfrac{n^2 \cdot P}{T^2}\right\rceil\right)
+    & \text{if } \mathsf{mb} \in \{\mathsf{Double\_attestation}(n),\,
+                                    \mathsf{Double\_preattestation}(n)\}
+  \end{cases}
+\]
+where $T = 1 + \lfloor (N-1)/3 \rfloor$.
+
+\medskip
+\noindent The formula is quadratic in the fraction $n/T$: slash reaches $P$
+exactly when $n = T$ (one-third of committee slots double-attested, the
+safety-breaking threshold), and scales below $P$ for smaller attacks.
+
+\medskip
+\noindent\textbf{Rounding direction.}
+The formula uses \emph{ceiling} integer division
+$\lceil n^2 \cdot P / T^2 \rceil$ at 0.01\% precision.
+\end{definition}
+
+%% ============================================================
+\section{Transitions}\label{sec:transitions}
+%% ============================================================
+
+%% ------------------------------------------------------------
+\subsection{T1 — Stake}
+
+\begin{definition}[Stake]
+$\mathsf{stake}(\mathit{caller}, \delta)$ with $\delta \ge 0$.
+
+\textbf{Guard (both cases):}
+$\sigma.\mathsf{forbidden} = \false$
+\quad (the delegate is not currently forbidden from consensus
+participation).
+
+Once a delegate has been denounced and entered the forbidden set, no
+new stake may be added (neither self-stake nor external) until
+condition~2 of $\mathsf{tick\_cycle}$ Step~4 has lifted the forbidden
+flag.
+
+\paragraph{Case 1: delegate self-stake} ($\mathit{caller} = \mathit{delegate}$)
+
+Let $d' = \max(0, \sigma.\mathsf{delegated} - \lfloor \delta / W \rfloor)$.
+\begin{align*}
+  \sigma' = \sigma\bigl[
+    &\mathsf{self\_stake} \mathrel{+}= \delta,\;
+    \mathsf{delegated} := d',\\
+    &\mathsf{min\_delegated\_in\_cycle}
+      := \min(\sigma.\mathsf{min\_delegated\_in\_cycle},\, d')
+  \bigr]
+\end{align*}
+$\mathsf{staked\_frozen}$ is not affected: it tracks only external
+stakers' frozen balance, while the baker's own frozen tez is tracked
+in $\mathsf{self\_stake}$.  The $\delta$ tez moved from spendable to
+frozen reduces the delegate's own raw delegation by $\delta$, which
+shrinks $\mathsf{weighted\_delegated} = \lfloor \mathsf{raw\_delegated}
+/ W \rfloor$ by $\lfloor \delta / W \rfloor$.  $\max$ clamps the rare
+case where the spec under-tracked delegated below the decrement.
+
+\paragraph{Case 2: external staker} ($\mathit{caller} \ne \mathit{delegate}$)
+
+\textbf{Guards:}
+\begin{itemize}[noitemsep,topsep=0pt]
+  \item $K > 0$ \hfill (baker accepts external staking)
+  \item $\mathit{caller} \in \sigma.\mathsf{delegated\_set}$
+    \hfill (caller currently delegates — cf.\ T8)
+  \item $\neg(\sigma.\mathsf{staked\_frozen} = 0 \wedge \sigma.\mathsf{total\_shares} > 0)$
+    \hfill (C14: fully-slashed rejection)
+\end{itemize}
+
+\noindent
+The third guard rejects staking onto a fully-slashed delegate: when
+all external frozen tez has been slashed away but outstanding shares
+remain, no new external stake is accepted until the share supply is
+wound down to zero.
+
+\medskip
+Let $p = \mathsf{mint}(\delta,\;\sigma.\mathsf{staked\_frozen},\;\sigma.\mathsf{total\_shares})$
+and $d' = \max(0, \sigma.\mathsf{delegated} - \lfloor \delta / W \rfloor)$.
+\begin{align*}
+  \sigma' = \sigma\bigl[
+    &\mathsf{staked\_frozen}          \mathrel{+}= \delta,\;
+    \mathsf{total\_shares}           \mathrel{+}= p,\;
+    \mathsf{ledger}(\mathit{caller}) \mathrel{+}= p,\\
+    &\mathsf{delegated} := d',\;
+    \mathsf{min\_delegated\_in\_cycle}
+      := \min(\sigma.\mathsf{min\_delegated\_in\_cycle},\, d')
+  \bigr]
+\end{align*}
+External stakers' spendable balance (raw delegation) is reduced by
+$\delta$ when funding the stake, so $\mathsf{weighted\_delegated}$
+shrinks by $\lfloor \delta / W \rfloor$ — same accounting as Case 1.
+\end{definition}
+
+\begin{remark}
+Share minting uses $\sigma.\mathsf{staked\_frozen}$ as the rate denominator
+(not $\aext$).  The limit $K$ gates admission but does not distort the
+minting rate for admitted stakes.  The fully-slashed guard above
+(C14) is strict: well-formedness C6 does \emph{not} exclude
+$\sigma.\mathsf{staked\_frozen} = 0 \wedge \sigma.\mathsf{total\_shares} > 0$
+— slashing can drive $\mathsf{staked\_frozen}$ to zero while shares
+remain outstanding — so T1's external case must explicitly reject this
+state.
+\end{remark}
+
+%% ------------------------------------------------------------
+\subsection{T2 — Request Unstake}
+
+\begin{definition}[Request unstake]
+$\mathsf{request\_unstake}(\mathit{caller}, \tau)$ with $\tau \ge 0$.
+
+\paragraph{Case 1: delegate} ($\mathit{caller} = \mathit{delegate}$)
+
+\textbf{Guard:} $\tau \le \sigma.\mathsf{self\_stake}$.
+\[
+  \sigma' = \sigma\bigl[
+    \mathsf{self\_stake} \mathrel{-}= \tau,\quad
+    \mathsf{unstaked\_frozen}(\sigma.\mathsf{cycle}) \mathrel{+}= \tau,\quad
+    \mathsf{delegated} \mathrel{+}= \tau,\quad
+    \mathsf{queue} \mathrel{::}= (\mathit{delegate},\;\sigma.\mathsf{cycle},\;\tau)
+  \bigr]
+\]
+The delegate's \texttt{own\_frozen} decreases; $\mathsf{staked\_frozen}$ is
+not affected.  No shares are involved.  The unstaked tez are routed into the
+$\mathsf{delegated}$ aggregate during the unstake window (cancelled at T6
+Finalize).
+
+\paragraph{Case 2: external staker} ($\mathit{caller} \ne \mathit{delegate}$)
+
+Let $L = \sigma.\mathsf{staked\_frozen}$, $S = \sigma.\mathsf{total\_shares}$.
+
+\medskip
+\noindent\textbf{Sub-case A — fully slashed} ($L = 0$): all shares are
+burned, a zero-tez request is recorded.
+Let $u = \sigma.\mathsf{ledger}(\mathit{caller})$:
+\begin{align*}
+  \sigma' = \sigma\bigl[
+    &\mathsf{ledger}(\mathit{caller}) \mathrel{-}= u,\;
+    \mathsf{total\_shares} \mathrel{-}= u,\\
+    &\mathsf{queue} \mathrel{::}= (\mathit{caller},\;\sigma.\mathsf{cycle},\;0)
+  \bigr]
+\end{align*}
+
+\noindent\textbf{Sub-case B — unstake everything}
+($\tau \ge \mathsf{redeem}(\sigma.\mathsf{ledger}(\mathit{caller}),\;L,\;S)$):
+all shares are burned.
+\[
+  u = \sigma.\mathsf{ledger}(\mathit{caller}),\quad
+  t = \mathsf{redeem}(u,\;L,\;S)
+\]
+
+\noindent\textbf{Sub-case C — partial unstake} (otherwise):
+shares are derived from the requested tez~$\tau$:
+\begin{align*}
+  u_0 &= \min\!\left(\left\lceil\dfrac{\tau \cdot S}{L}\right\rceil,\;
+         \sigma.\mathsf{ledger}(\mathit{caller})\right) \\
+  t   &= \mathsf{redeem}(u_0,\;L,\;S) \\
+  (u, t) &=
+    \begin{cases}
+      (u_0 - 1,\; \mathsf{redeem}(u_0 - 1,\;L,\;S)) & \text{if } t > \tau \\
+      (u_0,\; t) & \text{otherwise}
+    \end{cases}
+\end{align*}
+
+\noindent\textbf{Sub-cases B and C} share the same state update:
+\begin{align*}
+  \sigma' = \sigma\bigl[
+    &\mathsf{ledger}(\mathit{caller}) \mathrel{-}= u,\;
+     \mathsf{total\_shares} \mathrel{-}= u,\;
+     \mathsf{staked\_frozen} \mathrel{-}= t,\\
+    &\mathsf{unstaked\_frozen}(\sigma.\mathsf{cycle}) \mathrel{+}= t,\;
+     \mathsf{delegated} \mathrel{+}= t,\\
+    &\mathsf{queue} \mathrel{::}= (\mathit{caller},\;\sigma.\mathsf{cycle},\;t)
+  \bigr]
+\end{align*}
+Sub-case A (fully slashed) leaves $\mathsf{delegated}$ unchanged: the
+zero-tez request records no contribution to the unstake window.  Sub-cases
+B and C bump $\mathsf{delegated}$ by the unstaked tez $t$, cancelled at T6
+Finalize.
+\end{definition}
+
+\begin{remark}
+Sub-case C derives the share count from the requested tez $\tau$ by rounding
+\emph{up} ($\lceil\tau S / L\rceil$) then applying a $-1$ correction if the
+floor-rounded tez back would exceed $\tau$.  This ensures $t \le \tau$
+always.  Sub-case B short-circuits to burn all remaining shares when $\tau$
+covers the full holding, avoiding rounding edge-cases on the last redeemer.
+\end{remark}
+
+%% ------------------------------------------------------------
+\subsection{T3 — Reward}
+
+\begin{definition}[Reward]
+\label{def:reward}
+$\mathsf{reward}(\rho)$ with $\rho \ge 0$.
+
+Apply the reward split (Definition~\ref{def:reward-split}) for per-block reward $\rho$.
+Level~1 produces $\mathsf{to\_spendable}$ and $\mathsf{to\_frozen} =
+\rho - \mathsf{to\_spendable}$; Level~2 splits $\mathsf{to\_frozen}$
+into $\mathsf{baker\_inc}$ / $\mathsf{edge\_inc}$ / $\mathsf{stakers\_inc}$.
+\begin{align*}
+  \sigma' = \sigma\bigl[
+    &\mathsf{self\_stake}
+       \mathrel{+}= \mathsf{baker\_inc} + \mathsf{edge\_inc},\;
+    \mathsf{staked\_frozen} \mathrel{+}= \mathsf{stakers\_inc},\\
+    &\mathsf{delegated} \mathrel{+}= \mathsf{to\_spendable} / W,\;
+    \mathsf{last\_activity} := \mathcal{N}.\mathsf{cycle}
+  \bigr]
+\end{align*}
+where $W = \mathsf{edge\_of\_staking\_over\_delegation}$.  The frozen
+balance increases by $\mathsf{to\_frozen}$; the weighted-delegated
+balance grows by $\mathsf{to\_spendable} / W$.
+
+\paragraph{Activity bump.}
+At the network-level wrapper $\mathsf{do\_reward\_net}$, the
+proposer's $\mathsf{last\_activity}$ is bumped to
+$\mathcal{N}.\mathsf{cycle}$.  Combined with the cycle-end
+deactivation gate at $\mathsf{tick\_cycle}$ Step~4, only bakers who
+fail to propose any block within $\mathsf{TolerableInactivity}$
+cycles auto-deactivate.
+
+\noindent
+\emph{Activity model.}  The spec credits activity on proposal only
+(not on attestation): a baker who only attests and never proposes
+auto-deactivates after $\mathsf{TolerableInactivity}$ cycles.  This is
+a strict-by-design choice for the staking layer; consensus participation
+beyond proposal is the concern of the consensus / rights layer.
+\end{definition}
+
+\subsection{T3' — Cycle-end Attesting Reward}
+
+\begin{definition}[Attesting reward with participation gate]
+\label{def:attesting-reward}
+$\mathsf{attesting\_reward}(b, \rho)$ at network state $\mathcal{N}$
+is the cycle-end attestation reward for baker $b$.  It is paid iff
+$b$ participated in the cycle that just ended; otherwise the reward
+is forfeited.
+
+\textbf{Gate:}
+\[
+  b.\mathsf{last\_activity} \;=\; \mathcal{N}.\mathsf{cycle} - 1
+\]
+i.e.\ $b$ proposed at least one block in the cycle that just ended,
+under the proposer-bump activity model of T3
+(Definition~\ref{def:reward}).
+\[
+  \mathsf{attesting\_reward}(b, \rho)(\mathcal{N})
+  \;=\;
+  \begin{cases}
+    \mathsf{reward}(\rho)(b)(\mathcal{N})
+    & \text{if } b.\mathsf{last\_activity} = \mathcal{N}.\mathsf{cycle} - 1\\
+    \mathcal{N}
+    & \text{otherwise}
+  \end{cases}
+\]
+Unlike T3 ($\mathsf{reward}$), this transition does NOT bump
+$b.\mathsf{last\_activity}$: the cycle-end credit is conditioned on
+prior activity but is not itself an activity signal.
+\end{definition}
+
+%% ------------------------------------------------------------
+\subsection{T4 — Tick Cycle}
+
+\begin{definition}[Tick cycle]
+\label{def:tick}
+$\mathsf{tick\_cycle}(\rho)$ with $\rho \ge 0$ the per-block reward for this cycle
+(computed by Definition~\ref{def:issuance-rate}).
+
+\paragraph{Step 1 — Reward.} Apply $\mathsf{reward}(\rho)$ to get $\sigma_1$.
+
+\paragraph{Step 2 — Snapshots.}
+\[
+  \sigma_2 = \sigma_1\bigl[
+    \mathsf{initial\_frozen}(\sigma.\mathsf{cycle} + D - 1)
+    := \sigma_1.\mathsf{self\_stake} + \sigma_1.\mathsf{staked\_frozen}
+  \bigr]
+\]
+$\mathsf{initial\_frozen}(\sigma.\mathsf{cycle} + D - 1)$ records the penalty
+base for misbehaviour in cycle $\sigma.\mathsf{cycle} + D - 1$.  The offset
+$D - 1 = \mathsf{crd} + 1$ matches the protocol: baking rights for cycle $c$
+are assigned at the start of cycle $c - \mathsf{crd} - 1 = c - (D - 1)$, so
+the initial-frozen snapshot recorded during $\mathsf{tick\_cycle}$ at cycle
+$m$ covers the cycle $m + D - 1$ whose rights were just committed.
+
+At the protocol level, the baking-rights snapshot is also recorded:
+\[
+  \Pi.\mathsf{total\_active\_stake}(\sigma.\mathsf{cycle} + D - 1)
+  \;:=\; \sum_{d'}\mathsf{baking\_power}(\sigma_{d'})
+\]
+(This is a protocol-wide operation; $\sigma_2$ is unchanged by it.
+It determines baking rights for cycle $\sigma.\mathsf{cycle} + D - 1$,
+per Definition~\ref{def:baking-rights}.)
+
+\paragraph{Step 3 — Apply pending denunciations.}
+For each $(m, (p, \mathsf{is\_self})) \in \sigma_2.\mathsf{pending}$ with
+$m < \sigma_2.\mathsf{cycle}$, applied in chronological order of $m$.
+Let
+\[
+  e = \mathsf{eff\_pct}(\sigma_2, m, p),
+  \quad
+  B = \sigma_2.\mathsf{initial\_frozen}(m),
+  \quad
+  \mathsf{gross} = \lfloor e \cdot B / 10000 \rfloor.
+\]
+The net deduction depends on $\mathsf{is\_self}$ — when true, the
+self-denouncer recovers $1/(\mathsf{G}+2)$ of the slash as reward,
+so only $\mathsf{burn\_only} = \lfloor \mathsf{gross} \cdot
+(\mathsf{G}+1) / (\mathsf{G}+2) \rfloor$ is deducted from frozen:
+\[
+  \mathsf{net} =
+  \begin{cases}
+    \lfloor \mathsf{gross} \cdot (\mathsf{G}+1) / (\mathsf{G}+2) \rfloor
+      & \text{if } \mathsf{is\_self} = \true \\
+    \mathsf{gross} & \text{otherwise}
+  \end{cases}
+\]
+\[
+  A = \min\!\left(
+    \mathsf{net},\;
+    \sigma_2.\mathsf{self\_stake} + \sigma_2.\mathsf{staked\_frozen}
+  \right).
+\]
+
+Apply the slash split (Definition~\ref{def:slash-split}) for penalty $A$.
+
+For each slashable cycle $c \in [m - S,\; m + 1]$,
+let $B_c = \sigma_2.\mathsf{unstaked\_frozen}(c)$:
+\[
+  \sigma_2.\mathsf{unstaked\_frozen}(c)
+  \;\mathrel{:=}\;
+  B_c - \left\lfloor\frac{e \cdot B_c}{10000}\right\rfloor
+\]
+(Since $e \le 10000$, $\lfloor e \cdot B_c / 10000\rfloor \le B_c$, so the
+result is non-negative.)
+
+Update $\sigma_2.\mathsf{slash\_history}(m) \mathrel{+}= e$.
+Remove applied entries from $\sigma_2.\mathsf{pending}$.
+
+\paragraph{Step 4 — Advance cycle; conditionally unforbid and
+auto-deactivate; reset min-delegated tracker.}
+The snapshot in Step~2 is taken \emph{after} applicable pending slashes
+have been drained, stores the limit-capped value
+$\sigma_1.\mathsf{self\_stake} + \mathsf{allowed\_ext}(\sigma_1)$ at
+index $\sigma_1.\mathsf{cycle} + \mathsf{RightsDelay} - 1$, and the
+unforbid comparison below reads at $\sigma'.\mathsf{cycle}$.
+The min-delegated tracker is reset at cycle end —
+$\sigma'.\mathsf{min\_delegated\_in\_cycle} := \sigma'.\mathsf{delegated}$
+— so that the just-finished cycle's snap captures its observed
+minimum, then the new cycle starts measuring afresh from the current
+delegated balance.
+\[
+  \sigma' = \sigma_2\bigl[
+    \mathsf{cycle} \mathrel{+}= 1,\quad
+    \mathsf{min\_delegated\_in\_cycle} := \sigma_2.\mathsf{delegated}
+  \bigr]
+\]
+Set $\sigma'.\mathsf{forbidden} := \false$ if \emph{both} conditions hold:
+\begin{enumerate}
+  \item $\sigma'.\mathsf{pending} = []$ \quad (all deferred slashes have been applied), and
+  \item $\sigma'.\mathsf{self\_stake} + \sigma'.\mathsf{staked\_frozen}
+        \;\ge\; \sigma'.\mathsf{initial\_frozen}(\sigma'.\mathsf{cycle})$\\
+        (frozen stake has recovered to the level committed when baking rights
+        for the current cycle were assigned, i.e.\ the post-slash snapshot
+        recorded $\mathsf{RightsDelay} - 1$ ticks ago).
+\end{enumerate}
+
+\paragraph{Activity tracking and auto-deactivation.}
+At the entry of Step~3, if $\sigma.\mathsf{forbidden} = \false$ and
+$\sigma.\mathsf{deactivated} = \false$, set
+$\sigma_2.\mathsf{last\_activity} := \sigma.\mathsf{cycle}$.  At the
+end of Step~4, set $\sigma'.\mathsf{deactivated} := \true$ if either
+$\sigma_2.\mathsf{deactivated}$ is already $\true$ or the silence gap
+exceeds the tolerance threshold:
+\[
+  \sigma'.\mathsf{cycle} - \sigma'.\mathsf{last\_activity}
+  \;>\; \mathsf{TolerableInactivity}.
+\]
+A deactivated baker is excluded from future rights selections and
+cannot issue new $\mathsf{denounce}$ or $\mathsf{self\_stake}$
+operations (T1 and T5 guards).
+\end{definition}
+
+\begin{remark}
+Condition~2 of the unforbid check prevents a baker whose stake was
+slashed below its committed level from resuming consensus
+participation without restoring the deficit.  A forbidden baker can
+lift the period early by staking additional tez --- incrementing
+$\sigma.\mathsf{self\_stake}$ via T1 --- to satisfy condition~2
+before all pending slashes have been applied.
+\end{remark}
+
+%% ------------------------------------------------------------
+\subsection{T5 — Denounce}
+
+\begin{definition}[Denounce]
+$\mathsf{denounce}(m,\; \ell,\; r,\; \mathsf{mb},\; \mathsf{is\_self})$
+with $\ell, r \in \Z$ a (level, round) pair identifying the
+misbehaviour evidence,
+$\mathsf{mb} : \mathsf{misbehaviour}$
+(Definition~\ref{def:misbehaviour}) and
+$\mathsf{is\_self} : \B$.
+
+The $\mathsf{is\_self}$ flag indicates whether the denouncer's
+\emph{rewarded} address (the recipient of the
+$1/(\mathsf{G}+2)$ slash reward) coincides with the misbehaving
+delegate.  The network wrapper sets it via
+$\mathsf{address\_eqb}(b, \mathit{rewarded})$ (see
+\autoref{sec:network}).  The flag is carried into the pending entry
+and consumed at $\mathsf{tick\_cycle}$'s Step 3 (apply pending) —
+when true, the net frozen deduction collapses from the full slash to
+$\mathsf{burn\_only}$, refunding $1/(\mathsf{G}+2)$ of the gross
+deduction to the self-denouncer.
+
+Let $p = \mathsf{slash\_pct}(\mathsf{mb})$
+(Definition~\ref{def:slash-pct}) and
+$k = \mathsf{kind\_of}(\mathsf{mb})$ (the tag-only kind:
+$\mathsf{DK\_db}$, $\mathsf{DK\_da}$, or $\mathsf{DK\_dp}$).
+
+\textbf{Guard:}
+\begin{enumerate}
+  \item $m \le \sigma.\mathsf{cycle}$
+  \item $m + R > \sigma.\mathsf{cycle}$ \quad (within slashing window)
+  \item $\sigma.\mathsf{slash\_history}(m) < 10000$ \quad (not already
+        fully slashed; 10000 = 100\% at 0.01\%)
+  \item $\sigma.\mathsf{deactivated} = \false$ \quad (a deactivated
+        baker has zero baking rights at $m$, so the double-baking
+        evidence could not have been produced)
+  \item $\sigma.\mathsf{forbidden} = \false$ \quad (a forbidden baker
+        cannot produce fresh fork-blocks, so no valid new
+        double-baking evidence can be constructed against them until
+        $\mathsf{tick\_cycle}$'s unforbid fires)
+  \item $(m, \ell, r, k) \notin \sigma.\mathsf{already\_denounced}$
+        \quad (per-(level, round, kind) dedup: the same misbehaviour
+        evidence cannot be applied twice on the same baker)
+\end{enumerate}
+\[
+  \sigma' = \sigma\bigl[
+    \mathsf{forbidden} := \true,\quad
+    \mathsf{pending} \mathrel{::}= (m,\; (p,\; \mathsf{is\_self})),\quad
+    \mathsf{already\_denounced} \mathrel{::}= (m, \ell, r, k)
+  \bigr]
+\]
+\end{definition}
+
+\subsection{T5b --- Reactivate}
+
+\begin{definition}[Reactivate]
+$\mathsf{reactivate}()$ succeeds only when the baker is currently
+deactivated; if the baker is active
+($\sigma.\mathsf{deactivated} = \false$), the call rejects with
+$\mathsf{None}$.
+\[
+  \mathsf{reactivate}(\sigma) =
+  \begin{cases}
+    \mathsf{None} &
+      \text{if } \sigma.\mathsf{deactivated} = \false \\[4pt]
+    \mathsf{Some}\ \sigma\bigl[
+      \mathsf{deactivated} := \false,\ %
+      \mathsf{last\_activity} := \sigma.\mathsf{cycle}
+    \bigr] &
+      \text{otherwise}
+  \end{cases}
+\]
+\end{definition}
+
+\begin{remark}
+Reactivation takes effect immediately on the record, but the
+restored delegate only enters the rights distribution
+$\mathsf{RightsDelay}$ ticks later.  Any scenario that relies on
+baker rights post-reactivation must include enough
+$\mathsf{tick\_cycle}$ operations after $\mathsf{reactivate}$ for the
+rights selection to refresh.
+\end{remark}
+
+\begin{remark}
+Multiple denunciations for the same misbehaviour cycle accumulate in
+$\mathsf{pending}$; their combined effect is capped at $100\%$ via
+$\mathsf{eff\_pct}$ at application time.
+
+\medskip
+\noindent\textbf{Denunciation timing.}
+A denunciation for misbehaviour cycle $m$ is \emph{applied} in
+$\mathsf{tick\_cycle}$ at the first cycle tick where
+$m < \sigma.\mathsf{cycle}$, i.e.\ one cycle after the misbehaviour (since
+denunciations arrive within the current cycle $m$).  Denunciations for
+$m = \sigma.\mathsf{cycle}$ stay in $\mathsf{pending}$ until the next tick.
+This is reflected by the guard $m < \sigma_2.\mathsf{cycle}$ in T4 Step~3.
+\end{remark}
+
+%% ------------------------------------------------------------
+\subsection{T6 — Finalize}
+
+\begin{definition}[Finalize]
+$\mathsf{finalize}(\mathit{staker},\; c)$.
+
+\textbf{Guard:}
+\begin{enumerate}
+  \item $(\mathit{staker}, c, t) \in \sigma.\mathsf{queue}$ for some $t$
+  \item $c + D + R \le \sigma.\mathsf{cycle}$
+\end{enumerate}
+
+Let $\mathit{pay} = \mathsf{payout}(\sigma, t, c)$.
+\[
+  \sigma' = \sigma\bigl[
+    \mathsf{queue} := \sigma.\mathsf{queue} \setminus \{(\mathit{staker}, c, t)\},\quad
+    \mathsf{unstaked\_frozen}(c) \mathrel{-}= \mathit{pay},\quad
+    \mathsf{delegated} := \max(0,\; \sigma.\mathsf{delegated} - t)
+  \bigr]
+\]
+The $\mathsf{delegated}$ field is decremented by the original
+queue-entry amount $t$ (not $\mathit{pay}$), preserving the
+zero-residue invariant: each Request Unstake / Finalize pair makes a
+matched bump and decrement on $\mathsf{delegated}$.  Slashes between
+T2 and T6 do not modify $\mathsf{delegated}$ in the spec (lazy
+strategy, see~\S Slashing); the transient over-count resolves at T6.
+\end{definition}
+
+%% ------------------------------------------------------------
+\subsection{T7 — Change Delegate}
+
+\begin{definition}[Change delegate]
+$\mathsf{change\_delegate}(\mathit{staker})$ with
+$\mathit{staker} \ne \mathit{delegate}$.
+
+All sub-cases update the delegation set by removing $\mathit{staker}$:
+$\sigma'.\mathsf{delegated\_set} =
+ \sigma.\mathsf{delegated\_set} \setminus \{\mathit{staker}\}$
+(idempotent if $\mathit{staker}$ was absent).
+
+Changing delegate otherwise triggers an implicit full unstake of all
+shares held by $\mathit{staker}$ with the current delegate.  Let
+$u = \sigma.\mathsf{ledger}(\mathit{staker})$,
+$L = \sigma.\mathsf{staked\_frozen}$,
+$S = \sigma.\mathsf{total\_shares}$.
+
+\paragraph{Sub-case Z — zero balance} ($u = 0$):
+pure no-op except for the delegation-set update; no queue entry, no
+shares burned, no tez moved.
+
+\paragraph{Sub-case A — fully slashed} ($u > 0 \wedge L = 0$):
+identical to T2 Sub-case~A (burn $u$ shares; zero-tez request).
+
+\paragraph{Sub-case B — otherwise} ($u > 0 \wedge L > 0$):
+$t = \mathsf{redeem}(u, L, S)$;
+state update identical to T2 Sub-case~B.
+\end{definition}
+
+\begin{remark}[Cross-delegate semantics]
+\label{rem:cross-delegate}
+Frozen stake does \emph{not} migrate atomically from OLD to NEW on a
+change of delegate.  Writing $\mathit{hold}$ for the tez value of the
+staker's full holding with OLD, the sequence is:
+\begin{enumerate}[noitemsep,topsep=0pt]
+  \item $\mathsf{change\_delegate}$ triggers an implicit full unstake
+    on OLD's state (equivalent to
+    $\mathsf{request\_unstake}(\mathit{staker}, \tau)$ with
+    $\tau \ge \mathit{hold}$, Sub-case~B of T2): all of
+    $\mathit{staker}$'s shares with OLD are burned and the
+    corresponding tez moves into OLD's
+    $\mathsf{unstaked\_frozen}(\sigma_{\mathit{old}}.\mathsf{cycle})$.
+  \item During the unstake window of $D + R$ cycles, the unstaked
+    tez remains delegated to and slashable by OLD.  The staker
+    cannot stake with any delegate — old or new — during this
+    window.
+  \item After $D + R$ cycles, the staker calls $\mathsf{finalize}$
+    (T6) on OLD's state and the post-slash residual tez returns to
+    their spendable balance.
+  \item Only then can the staker call $\mathsf{set\_delegate}(\mathit{new})$
+    (T8) followed by $\mathsf{stake}(\delta)$ (T1) on NEW's state to
+    re-stake with the new delegate.
+\end{enumerate}
+The cross-delegate guard (no concurrent stake with NEW during the
+unstake window) is a T1 guard at NEW's side: T1 requires
+$\mathit{staker} \in \sigma_{\mathit{new}}.\mathsf{delegated\_set}$,
+which T8 cannot have populated yet because the staker is still
+registered on the unstake queue at OLD.
+\end{remark}
+
+\paragraph{Delegator-balance shift.}
+A change-of-delegate also debits the caller's spendable balance from
+the OLD delegate's $\mathsf{delegated}$ aggregate and credits the NEW
+delegate's.  The spendable side is delegated to the token layer per
+\autoref{sec:scope-delegation}: the token layer must, on this
+spendable transfer, decrement $\sigma_{\mathit{old}}.\mathsf{delegated}$
+and increment $\sigma_{\mathit{new}}.\mathsf{delegated}$ by the
+shifted amount divided by $W$.  The staked-share side is captured by
+the implicit unstake above; the spendable side is its companion
+update on the token layer.
+
+%% ------------------------------------------------------------
+\subsection{T8 — Set Delegate}
+
+\begin{definition}[Set delegate]
+$\mathsf{set\_delegate}(\mathit{staker})$ with
+$\mathit{staker} \ne \mathit{delegate}$.
+
+Registers $\mathit{staker}$ as a delegator of the baker.  Idempotent:
+if $\mathit{staker}$ is already in the set, the state is unchanged.
+
+\textbf{Guards:}
+\begin{itemize}[noitemsep,topsep=0pt]
+  \item $\mathit{staker} \ne \mathit{delegate}$ \hfill (baker is not a
+    delegator of itself)
+  \item $\neg(\sigma.\mathsf{staked\_frozen} = 0 \wedge
+            \sigma.\mathsf{total\_shares} > 0)$
+    \hfill (C14: no delegation to a fully-slashed baker)
+\end{itemize}
+
+\textbf{State update:}
+\[
+  \sigma' = \sigma\bigl[
+    \mathsf{delegated\_set} :=
+      \sigma.\mathsf{delegated\_set} \cup \{\mathit{staker}\}
+  \bigr]
+\]
+No tez movement at the spec level (registration only).
+\end{definition}
+
+\begin{remark}
+T8 is the multi-staker counterpart to T7: T8 admits a delegator; T7
+evicts one.  The ledger grows only via T1's external case after a
+preceding T8; T8 alone mints no shares.
+
+C14 is re-stated as a guard here because a fully-slashed baker has
+$\mathsf{allowed\_ext} = 0$ and accepts no new stake — a fresh
+delegation would strand the delegator in a permanent zero-cap state.
+The guard rejects upfront rather than deferring the surprise to T1.
+\end{remark}
+
+\paragraph{Delegator-balance accounting.}
+Binding a delegator to a baker also moves the caller's spendable
+balance into the new baker's $\mathsf{delegated}$ aggregate (and
+out of any previous baker's).  Per \autoref{sec:scope-delegation},
+the per-address spendable side lives on the token layer; the
+$\sigma.\mathsf{delegated}$ aggregate is the staking spec's
+interface to it.  The token layer's spendable transfer must, on every
+$\mathsf{set\_delegate}$, credit
+$\sigma_{\mathit{new}}.\mathsf{delegated}$ (and debit any previous
+$\sigma_{\mathit{old}}.\mathsf{delegated}$) by the caller's spendable
+balance divided by $W$.
+
+%% ------------------------------------------------------------
+\subsection{T9 — Register Consensus Update}
+
+\begin{definition}[Network-level consensus history]
+At the network level, $\mathcal{N}$ is extended with a per-baker
+\emph{consensus history} map encoding both past activations and
+future-pending registrations of each delegate's consensus key:
+\[
+  \mathcal{N}.\mathsf{consensus} :
+    \mathsf{address} \to \mathsf{list}(\Z \times \mathsf{address})
+\]
+For baker $b$ and cycle $c$, the active consensus public-key hash is:
+\[
+  \mathsf{historical\_consensus\_pkh}(b, c, \mathcal{N})
+  \;=\;
+  \begin{cases}
+    v & \text{if } (k, v) \in \mathcal{N}.\mathsf{consensus}(b)
+        \text{ with $k$ the largest such with } k \le c \\
+    b & \text{otherwise (default: delegate is its own consensus key)}
+  \end{cases}
+\]
+\end{definition}
+
+\begin{definition}[Register consensus update]
+$\mathsf{register\_consensus\_update}(b,\; \mathit{new\_pkh})$ at network
+state $\mathcal{N}$ writes a pending entry into $b$'s consensus history
+keyed at the activation cycle:
+\[
+  \mathsf{activation} \;=\;
+  \mathcal{N}.\mathsf{cycle} + \mathsf{ConsensusKeyActivationDelay} + 1
+\]
+\[
+  \mathcal{N}'.\mathsf{consensus}(b) \;:=\;
+  (\mathsf{activation},\; \mathit{new\_pkh}) \mathrel{::}
+  \mathcal{N}.\mathsf{consensus}(b)
+\]
+All other components of $\mathcal{N}$ are unchanged.  The pending
+entry takes effect at $\mathsf{activation}$ by virtue of
+$\mathsf{historical\_consensus\_pkh}$'s ``largest-key-$\le$-cycle''
+lookup.
+\end{definition}
+
+\begin{remark}
+T9 unifies pending and active consensus keys in a single
+$\mathsf{consensus}$ map: future cycles' lookups return the new key
+automatically as the cycle counter advances.  Slashing correctness
+in the presence of rotation is preserved by
+$\mathsf{historical\_consensus\_pkh}(b, m, \mathcal{N})$: a
+denunciation construction can use it to resolve evidence's signing
+pkh back to the misbehaving delegate at the misbehaviour cycle $m$,
+even after the consensus key has rotated.
+\end{remark}
+
+%% ------------------------------------------------------------
+\subsection{T10 — Batched Denunciation}
+
+\begin{definition}[Batched denunciation]
+$\mathsf{denounce\_batch}(m,\; \mathit{entries})$ at network state
+$\mathcal{N}$, where $\mathit{entries} : \mathsf{list}(\mathsf{address}
+\times \Z \times \mathsf{address})$ is a list of denunciation triples
+$(b_i,\; n_i,\; \mathit{rewarded}_i)$ co-denounced for the same
+$(\mathsf{level}, \mathsf{round}, \mathsf{kind})$ at misbehaviour
+cycle $m$.
+
+Compute the combined attesting rights $N = \sum_i n_i$ and the
+combined slash percent
+\[
+  p_{\mathsf{combined}} \;=\;
+  \mathsf{slash\_pct}(\mathsf{Double\_attestation}\,N).
+\]
+Then for each entry $(b_i,\; n_i,\; \mathit{rewarded}_i)$, fold the
+per-baker denunciation transition $\mathsf{denounce}(m,\;
+\mathsf{Double\_attestation}\,N,\; \mathsf{address\_eqb}(b_i,\;
+\mathit{rewarded}_i))$ on $b_i$'s state — every denounced baker thus
+records a pending entry with the SAME combined percent
+$p_{\mathsf{combined}}$, not their individual $n_i$-derived
+percent.
+
+Atomic semantics: if any per-baker denunciation guard fails (e.g.\
+already-fully-slashed, deactivated, or already-forbidden), the entire
+batch returns $\mathsf{None}$ and $\mathcal{N}$ is unchanged.
+\end{definition}
+
+\begin{property}[Fragmentation deterrent]
+\label{prop:fragmentation-deterrent}
+For any list of non-negative attesting-rights counts
+$[n_1, \ldots, n_k]$:
+\[
+  \left(\sum_{i=1}^{k} n_i\right)^{\!2} \;\ge\; \sum_{i=1}^{k} n_i^2
+\]
+with equality iff at most one $n_i$ is nonzero.
+\end{property}
+
+\noindent
+This inequality is the formal property backing T10's safety
+guarantee: the combined-quadratic slash percent
+$\mathsf{slash\_pct}(\mathsf{Double\_attestation}\,N)$ strictly
+dominates the sum of individual fragmented percents
+$\sum_i \mathsf{slash\_pct}(\mathsf{Double\_attestation}\,n_i)$ when
+the rights are split, modulo ceiling rounding.  A scenario
+fragmenting attestation rights across $k$ delegates faces a strictly
+higher combined slash than would be implied by computing each
+delegate's slash independently — closing the
+right-fragmentation evasion attack class.
+
+%% ============================================================
+\section{Key Properties}
+%% ============================================================
+
+\begin{property}[Wf preservation]
+Every transition preserves $\wf$.
+\end{property}
+
+\begin{property}[Share supply conservation]
+$\mathsf{ledger\_sum}(\sigma.\mathsf{ledger}) = \sigma.\mathsf{total\_shares}$
+is invariant (C6).
+\end{property}
+
+\begin{property}[Rate monotonicity under reward]
+If $\sigma.\mathsf{total\_shares} > 0$ and $\mathsf{stakers\_inc} \ge 0$ then:
+\[
+  \frac{\sigma'.\mathsf{staked\_frozen}}{\sigma'.\mathsf{total\_shares}}
+  \;\ge\;
+  \frac{\sigma.\mathsf{staked\_frozen}}{\sigma.\mathsf{total\_shares}}
+\]
+The exchange rate is non-decreasing under reward because $\mathsf{stakers\_inc}
+\ge 0$: Level~2 of the reward split ensures $\mathsf{edge\_inc} \le
+\mathsf{stakers\_part}$.  Level~1 ($\mathsf{to\_spendable}$) does not affect
+$\mathsf{staked\_frozen}$ or $\mathsf{total\_shares}$.
+\end{property}
+
+\begin{property}[Rate anti-monotonicity under slash]
+After a denunciation is applied in \textsf{tick\_cycle}, $\mathsf{staked\_frozen}$
+decreases by $A_{\mathit{ext}}$ and $\mathsf{total\_shares}$ is unchanged,
+so the exchange rate is non-increasing.
+\end{property}
+
+\begin{property}[Last-redeemer exactness]
+If $u = \sigma.\mathsf{total\_shares} > 0$ and $\sigma.\mathsf{staked\_frozen} > 0$,
+then $\mathsf{redeem}(u, \sigma.\mathsf{staked\_frozen}, u) = \sigma.\mathsf{staked\_frozen}$.
+\end{property}
+
+\begin{property}[Slash accumulation cap]
+$\sigma.\mathsf{slash\_history}(m) \le 10000$ for all $m$, invariant
+(= 100\% at 0.01\% precision).
+\end{property}
+
+\begin{property}[Unfinalizable period]
+No withdrawal $(\_, c, \_)$ can be finalised while
+$\sigma.\mathsf{cycle} < c + D + R$.
+\end{property}
+
+\begin{property}[Baking power vs.\ voting power]
+\[
+  \mathsf{baking\_power}(\sigma) \;\le\; \mathsf{voting\_power}(\sigma)
+\]
+(Definition~\ref{def:baking-power} and Definition~\ref{def:voting-power}.)
+Overdelegated tez beyond $L \times \sigma.\mathsf{self\_stake}$ and the
+discount factor $W$ reduce baking power below voting power, but every tez
+contributing to baking power also contributes to voting power.
+\end{property}
+
+\begin{property}[Voting power monotone under stake]
+$\mathsf{voting\_power}$ is non-decreasing under T1 (stake) and T3 (reward),
+and non-increasing under T2 (unstake), T4 slash-step, and T5 (denounce
+application).
+\end{property}
+
+\begin{property}[Slash percentage bound]
+For all $\mathsf{mb} : \mathsf{misbehaviour}$:
+\[
+  0 < \mathsf{slash\_pct}(\mathsf{mb}) \;\le\; P \;\le\; 10000
+\]
+For $\mathsf{Double\_baking}$: $\mathsf{slash\_pct} = p_{db} \le 10000$ by
+assumption on $p_{db}$.  For $\mathsf{Double\_attestation}(n)$: the $\min$
+with $P$ and $P \le 10000$ give the bound.  Consequently every entry $(m, p)$
+added to $\mathsf{pending}$ satisfies $p \le 10000$ (= 100\% at 0.01\%),
+consistent with C9.
+\end{property}
+
+\begin{property}[Rights fractions sum to 1]
+If $\Pi.\mathsf{total\_active\_stake}(c) > 0$:
+\[
+  \sum_{d} \mathsf{rights\_frac}(d,\;c) \;=\; 1
+\]
+By definition:
+$\mathsf{rights\_frac}(d, c)
+= \mathsf{baking\_power}(\sigma_d, c) /
+  \Pi.\mathsf{total\_active\_stake}(c)$
+and the denominator equals $\sum_d \mathsf{baking\_power}(\sigma_d, c)$.
+\end{property}
+
+\begin{property}[Reward conservation]
+Up to integer rounding:
+\[
+  \sum_{d} \rho_d \;\approx\; R_{\mathit{cycle}}(c + D + 1)
+\]
+Exactly: $\sum_d \rho_d \le R_{\mathit{cycle}}(c + D + 1)$, with the
+difference bounded by the number of active delegates (at most $1$ mutez
+per delegate lost to floor rounding of rights fractions).
+\end{property}
+
+\begin{property}[T7 preserves wf]
+$\mathsf{change\_delegate}$ preserves $\wf$.  In particular, C6
+(share-supply conservation) holds because the shares burned equal the
+decrease in $\mathsf{ledger}(\mathit{staker})$, and the tez moved from
+$\mathsf{staked\_frozen}$ to $\mathsf{unstaked\_frozen}$ preserves C7.
+\end{property}
+
+\begin{property}[No silent slash debt]
+\label{prop:pending-forbidden}
+$\sigma.\mathsf{pending} \ne [] \;\Rightarrow\; \sigma.\mathsf{forbidden} = \true$
+(C9).  T5 ($\mathsf{denounce}$) sets $\mathsf{forbidden}$ in the same
+atomic step that appends to $\mathsf{pending}$; T4 Step~4 lifts
+$\mathsf{forbidden}$ only when $\mathsf{pending} = []$.
+\end{property}
+
+\begin{property}[Denunciation dedup]
+\label{prop:denounce-dedup}
+A T5 ($\mathsf{denounce}$) call with $(m, \ell, r, k)$ already in
+$\sigma.\mathsf{already\_denounced}$ returns $\mathsf{None}$.  No two
+denunciations for the same misbehaviour evidence can be applied to
+the same baker.
+\end{property}
+
+\begin{property}[Slashing window]
+\label{prop:slash-window}
+Every pending entry $(m, \_) \in \sigma.\mathsf{pending}$ satisfies
+$\sigma.\mathsf{cycle} - R \;<\; m \;\le\; \sigma.\mathsf{cycle}$.
+No denunciation older than $R$ cycles persists unapplied: T5's guard
+$m + R > \sigma.\mathsf{cycle}$ enforces the upper bound on age at
+insertion, and T4 Step~3 drains all entries with $m < \sigma.\mathsf{cycle}$
+at every tick.
+\end{property}
+
+\begin{property}[Cycle monotonicity]
+\label{prop:cycle-monotone}
+Every transition $T \in \{\mathsf{stake},\, \mathsf{request\_unstake},\,
+\mathsf{reward},\, \mathsf{denounce},\, \mathsf{finalize},\,
+\mathsf{change\_delegate},\, \mathsf{set\_delegate},\,
+\mathsf{reactivate}\}$ preserves $\sigma.\mathsf{cycle}$.  Only
+$\mathsf{tick\_cycle}$ bumps it, and by exactly $1$.
+\end{property}
+
+\begin{property}[Adaptive slash monotonicity]
+\label{prop:slash-monotone}
+For $0 \le n_1 \le n_2$:
+\[
+  \mathsf{slash\_pct}(\mathsf{Double\_attestation}\,n_1)
+  \;\le\;
+  \mathsf{slash\_pct}(\mathsf{Double\_attestation}\,n_2).
+\]
+Larger fractions of committee slots double-attested incur weakly
+larger slash percentages, with equality only on the cap $P$.  The
+same holds for $\mathsf{Double\_preattestation}$.
+\end{property}
+
+\begin{property}[Self-denounce refund]
+\label{prop:self-denounce-refund}
+At T4 Step~3, applying a pending entry $(m, (p, \mathsf{is\_self}))$
+with $\mathsf{is\_self} = \true$ deducts
+$\mathsf{net} = \lfloor \mathsf{gross} \cdot (G+1)/(G+2) \rfloor$
+from frozen balance, where
+$\mathsf{gross} = \lfloor e \cdot \sigma.\mathsf{initial\_frozen}(m) / 10000 \rfloor$.
+With $\mathsf{is\_self} = \false$, $\mathsf{net} = \mathsf{gross}$.
+The $1/(G+2)$ refund models the reward that proto would credit to a
+self-denouncing baker.
+\end{property}
+
+\begin{property}[Batch slash uniformity]
+\label{prop:batch-uniformity}
+For any $\mathsf{denounce\_batch}(m, \mathit{entries})$ with combined
+rights $N = \sum_i n_i$, every per-baker pending entry written in the
+batch records the same $p_{\mathsf{combined}} =
+\mathsf{slash\_pct}(\mathsf{Double\_attestation}\,N)$.
+\end{property}
+
+\begin{property}[Reactivate guard]
+\label{prop:reactivate-guard}
+$\mathsf{reactivate}(\sigma) = \mathsf{None}$ whenever
+$\sigma.\mathsf{deactivated} = \false$ (reactivation on an already-active
+baker is rejected).
+\end{property}
+
+\begin{property}[Consensus-key activation timing]
+\label{prop:consensus-key-activation}
+A T9 ($\mathsf{register\_consensus\_update}$) call at network state
+$\mathcal{N}$ with new pkh $v$ for baker $b$ takes effect at cycle
+$\mathcal{N}.\mathsf{cycle} + \mathsf{ConsensusKeyActivationDelay} + 1$
+exactly: for all cycles $c$ strictly less, $\mathsf{historical\_consensus\_pkh}(b, c, \mathcal{N}')$
+returns the previous active key; from that cycle onward, it returns $v$.
+\end{property}
+
+%% ============================================================
+\subsection{Network-level invariants}\label{sec:network-invariants}
+%% ============================================================
+
+These properties hold of the network state $\mathcal{N}$ as a whole.
+
+\begin{property}[Rights proportionality]
+\label{prop:rights-proportional}
+For every active delegate $d$ at cycle $c$:
+\[
+  \mathsf{rights\_frac}(d, c)
+  \;=\;
+  \frac{\mathsf{baking\_power}(\sigma_d, c)}{\Pi.\mathsf{total\_active\_stake}(c)}
+\]
+i.e.\ each baker's rights are exactly proportional to their effective
+baking power, with the denominator the aggregate over all active
+delegates.  Consequently $\sum_d \mathsf{rights\_frac}(d, c) = 1$
+(redundant with the earlier ``Rights fractions sum to 1'' property
+when restated for emphasis).
+\end{property}
+
+\begin{property}[Adaptive issuance fixed point]
+\label{prop:ai-fixed-point}
+Let $r(c) = \mathsf{clamp}(r_s(\nu(c)) + r_d(c), r_{\min}, r_{\max})$
+(Definition~\ref{def:issuance-rate}).  Within the unclamped interior:
+\begin{itemize}[noitemsep,topsep=0pt]
+  \item Stationary points of the dynamics
+    $r_d(c+1) = r_d(c) + \Delta(c)$ are exactly the cycles at which
+    $\nu(c) \in [48\%, 52\%]$ (the dead band where $\Delta(c) = 0$).
+  \item Outside the dead band, $\Delta(c)$ pushes $r_d$ in the direction
+    that drives $\nu$ back toward $50\%$: when $\nu < 48\%$ the rate
+    rises (incentivising staking, raising $\nu$); when $\nu > 52\%$
+    the rate falls (disincentivising staking, lowering $\nu$).
+\end{itemize}
+Under steady protocol-wide stake and supply, the dynamics converge to
+a fixed point inside the dead band.  The full convergence statement
+also depends on the static curve $r_s$ and the clamp; the property
+above captures the qualitative invariant.
+\end{property}
+
+\begin{property}[Reward conservation across the network]
+\label{prop:reward-conservation}
+For every cycle $c$, the sum of per-delegate rewards distributed in
+cycle $c + D + 1$ satisfies:
+\[
+  \sum_{d} \rho_d
+  \;\le\;
+  R_{\mathit{cycle}}(c + D + 1)
+\]
+with the residual bounded by the number of active delegates (at most
+$1$ mutez per delegate lost to floor rounding of rights fractions).
+This is the network-level counterpart to the earlier per-cycle
+property; here we state it explicitly across $\mathcal{N}$.
+\end{property}
+
+%% ============================================================
+\section{Adaptive Issuance Rate}
+%% ============================================================
+
+\begin{definition}[Staked ratio]
+\label{def:staked-ratio}
+At cycle $c$, the \emph{staked ratio} is the fraction of total supply that is
+frozen as active stake, measured two cycles ahead (matching the rights delay):
+\[
+  \nu(c) \;=\;
+  \frac{\Pi.\mathsf{total\_frozen}(c + 1 + D)}{\Pi.\mathsf{total\_supply}(c)}
+\]
+where $D = \texttt{consensus\_rights\_delay}$.  The numerator uses the frozen
+stake snapshot $D+1$ cycles in the future because baking rights assigned at
+cycle $c$ are exercised starting at cycle $c + D + 1$.
+\end{definition}
+
+\begin{definition}[Static issuance rate]
+\label{def:static-rate}
+\[
+  r_s(\nu) \;=\; \frac{1}{1600} \cdot \frac{1}{\nu^2}
+  \quad (\nu > 0)
+\]
+This approximates a Dutch-auction mechanism: the rate decreases as the staked
+ratio increases, incentivising staking when $\nu$ is low and disincentivising
+it when $\nu$ is high.
+\end{definition}
+
+\begin{definition}[Dynamic issuance rate]
+\label{def:dynamic-rate}
+The dynamic component $r_d$ responds to deviation from the target ratio
+$\nu^* = 50\%$:
+
+\medskip
+\noindent Let $\Delta(c)$ be the per-cycle adjustment:
+\begin{itemize}
+  \item If $\nu(c) < 48\%$: $\Delta(c) > 0$ (rate increases to encourage staking).
+  \item If $\nu(c) > 52\%$: $\Delta(c) < 0$ (rate decreases to discourage staking).
+  \item If $48\% \le \nu(c) \le 52\%$: $\Delta(c) = 0$ (no adjustment).
+\end{itemize}
+The magnitude of $\Delta$ is proportional to the distance from the target,
+at a growth rate of $0.01$ percentage points per day per $1\%$ deviation.
+
+\[
+  r_d(c+1) \;=\; r_d(c) + \Delta(c), \qquad r_d(0) = 0
+\]
+\end{definition}
+
+\begin{definition}[Total issuance rate and per-block reward]
+\label{def:issuance-rate}
+The total rate is the sum of static and dynamic components, clamped to
+protocol bounds $[r_{\min}, r_{\max}]$:
+\[
+  r(c) \;=\; \mathsf{clamp}\!\left(r_s(\nu(c)) + r_d(c),\; r_{\min},\; r_{\max}\right)
+\]
+
+\noindent\textbf{Bounds:}
+\begin{itemize}
+  \item \emph{Initial period} (first $\approx 1$ month after activation):
+    $r_{\min} = 4.5\%$, $r_{\max} = 5.5\%$.
+  \item \emph{Steady state} (after $\approx 6$-month transition):
+    $r_{\min} = 0.25\%$, $r_{\max} = 10\%$.
+  \item The adaptive maximum further tightens $r_{\max}$: at $\nu \ge 50\%$
+    it is $1\%$; at $\nu \le 5\%$ it is $10\%$, with a smooth quadratic
+    curve between.
+\end{itemize}
+
+\noindent The per-block reward fed to $\mathsf{tick\_cycle}$ is:
+\[
+  \rho(c) \;=\; \Pi.\mathsf{total\_supply}(c) \cdot r(c) \;/\; \mathsf{blocks\_per\_cycle}
+\]
+(rounded to mutez in the implementation).
+\end{definition}
+
+\begin{definition}[Baking rights and per-delegate reward]
+\label{def:baking-rights}
+At the end of cycle $c$, the protocol records the baking-rights snapshot
+(T4 Step~2).  Rights govern which delegates bake which blocks in cycle
+$c + D + 1$.
+
+\medskip
+\noindent\textbf{Rights fraction.}
+\[
+  \mathsf{rights\_frac}(d,\;c)
+  \;=\;
+  \frac{\mathsf{baking\_power}(\sigma_d,\;c)}
+       {\Pi.\mathsf{total\_active\_stake}(c)}
+\]
+The denominator is $\Pi.\mathsf{total\_active\_stake}(c)
+= \sum_{d'} \mathsf{baking\_power}(\sigma_{d'},\;c)$, the aggregate
+baking power of all active delegates at end of cycle $c$.
+
+\medskip
+\noindent\textbf{Total cycle rewards.}
+Let $R_{\mathit{cycle}}(c) = \Pi.\mathsf{total\_supply}(c) \cdot r(c)$
+denote the total protocol rewards distributed in cycle $c$ (the per-block
+reward $\rho(c)$ times $\mathsf{blocks\_per\_cycle}$).
+
+\medskip
+\noindent\textbf{Per-delegate reward.}
+Delegate $d$'s share of the rewards for cycle $c + D + 1$ is:
+\[
+  \rho_d
+  \;=\;
+  R_{\mathit{cycle}}(c + D + 1)
+  \;\times\;
+  \mathsf{rights\_frac}(d,\;c)
+\]
+This $\rho_d$ is the argument to $\mathsf{tick\_cycle}(\rho_d)$ in the
+per-delegate model.  Level~1 of the reward split
+(Definition~\ref{def:reward-split}) then decomposes $\rho_d$ between the
+baker's spendable balance and the frozen stake.
+\end{definition}
+
+\begin{remark}
+The adaptive issuance rate and baking rights are protocol-wide: they
+depend on aggregate quantities ($\Pi.\mathsf{total\_frozen}$,
+$\Pi.\mathsf{total\_supply}$, $\Pi.\mathsf{total\_active\_stake}$) not
+available in the per-delegate state $\sigma$.  In the per-delegate
+specification, $\rho_d$ is supplied as an external input to
+$\mathsf{tick\_cycle}$; the formulas above serve as the contract
+between the global protocol and the per-delegate staking model.
+\end{remark}
+
+\end{document}

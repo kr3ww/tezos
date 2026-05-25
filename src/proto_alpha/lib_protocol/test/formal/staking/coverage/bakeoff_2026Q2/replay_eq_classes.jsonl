@@ -1,0 +1,12 @@
+{"tool": "Monolith-AFL (corpus replay)", "iter": 27, "time_s": 15.275, "divergences": 0, "eq_classes": 72, "label": "monolith-afl-seeded", "duration_s": 300, "row": "row_monolith-afl-seeded_300s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 78, "time_s": 43.47, "divergences": 0, "eq_classes": 77, "label": "monolith-afl-seeded", "duration_s": 900, "row": "row_monolith-afl-seeded_900s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 166, "time_s": 99.029, "divergences": 0, "eq_classes": 148, "label": "monolith-afl-seeded", "duration_s": 1800, "row": "row_monolith-afl-seeded_1800s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 181, "time_s": 107.681, "divergences": 0, "eq_classes": 151, "label": "monolith-afl-seeded", "duration_s": 3600, "row": "row_monolith-afl-seeded_3600s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 28, "time_s": 15.474, "divergences": 0, "eq_classes": 62, "label": "monolith-afl-unseeded", "duration_s": 300, "row": "row_monolith-afl-unseeded_300s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 94, "time_s": 53.553, "divergences": 0, "eq_classes": 87, "label": "monolith-afl-unseeded", "duration_s": 900, "row": "row_monolith-afl-unseeded_900s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 171, "time_s": 101.614, "divergences": 0, "eq_classes": 129, "label": "monolith-afl-unseeded", "duration_s": 1800, "row": "row_monolith-afl-unseeded_1800s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 262, "time_s": 159.167, "divergences": 0, "eq_classes": 129, "label": "monolith-afl-unseeded", "duration_s": 3600, "row": "row_monolith-afl-unseeded_3600s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 3, "time_s": 1.683, "divergences": 0, "eq_classes": 16, "label": "crowbar", "duration_s": 300, "row": "row_crowbar_300s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 7, "time_s": 4.23, "divergences": 0, "eq_classes": 45, "label": "crowbar", "duration_s": 900, "row": "row_crowbar_900s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 8, "time_s": 4.8, "divergences": 0, "eq_classes": 52, "label": "crowbar", "duration_s": 1800, "row": "row_crowbar_1800s"}
+{"tool": "Monolith-AFL (corpus replay)", "iter": 8, "time_s": 4.638, "divergences": 0, "eq_classes": 46, "label": "crowbar", "duration_s": 3600, "row": "row_crowbar_3600s"}

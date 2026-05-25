@@ -1,0 +1,53 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: {YEAR} {HOLDER}                                   *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** {Project}Extraction — Rocq → OCaml extraction configuration
+
+    Extracts the {Project}Spec.v + {Project}Model.v theories to OCaml,
+    using Zarith for arbitrary-precision integers and rationals.
+
+    See ~/.claude/skills/formal-apparatus/memory/feedback_rocq_extraction.md
+    for the canonical recipe and known pitfalls:
+    - ExtrOcamlZInt broken in standalone dune
+    - sum/result inversion needs explicit handling
+    - ExtrOcamlBasic must not be re-overridden
+    - Z.div requires `Extract Inlined Constant Z.div => "(/)"`
+*)
+
+From Coq Require Import Extraction.
+From Coq Require Import ExtrOcamlBasic.
+From Coq Require Import ZArith.
+
+(* TODO: From <Project> Require Import {Project}Spec {Project}Model. *)
+
+(* Map Coq Z to OCaml Zarith.Z.t *)
+Extract Inlined Constant Z.add    => "Z.add".
+Extract Inlined Constant Z.sub    => "Z.sub".
+Extract Inlined Constant Z.mul    => "Z.mul".
+Extract Inlined Constant Z.div    => "Z.div".
+Extract Inlined Constant Z.modulo => "Z.rem".
+Extract Inlined Constant Z.eqb    => "Z.equal".
+Extract Inlined Constant Z.ltb    => "Z.lt".
+Extract Inlined Constant Z.leb    => "Z.leq".
+Extract Inlined Constant Z.gtb    => "Z.gt".
+Extract Inlined Constant Z.geb    => "Z.geq".
+Extract Inlined Constant Z.opp    => "Z.neg".
+Extract Inlined Constant Z.abs    => "Z.abs".
+Extract Inlined Constant Z.min    => "Z.min".
+Extract Inlined Constant Z.max    => "Z.max".
+
+Extract Inductive Z =>
+  "Z.t" [ "Z.zero" "(fun n -> n)" "(fun n -> Z.neg n)" ].
+
+(* TODO: project-specific extraction directives.
+
+   Example extraction call:
+
+   Extraction "extraction/{Project}Model.ml"
+     {Project}Model.run
+     {Project}Spec.valid.
+*)

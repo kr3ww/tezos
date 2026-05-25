@@ -1,0 +1,36 @@
+; Shared helpers for staking formal tests.
+;
+; Provides SymbolicMachine, ConcreteMachine, ValidationMachine, the
+; step-generator, differential scenarios, and the coverage probe.
+; Links `tezos-protocol-alpha.protocol` because the concrete side of
+; the machines uses Block.bake and Context.*.
+;
+; Consumed by:
+;   - test/            (conformance executables — fine to use the
+;                       proto_alpha-linked parts)
+;   - model_checks/    (legacy model-only executables — use only the
+;                       pure-model exports, e.g. SymbolicMachine)
+;
+; See CONFORMANCE_POLICY.md for the rule enforced by /formal-check.
+
+(library
+ (name staking_test_helpers)
+ (wrapped false)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  tezos-protocol-alpha.parameters
+  octez-protocol-alpha-libs.test-helpers
+  staking_model
+  qcheck-core
+  qcheck-alcotest
+  alcotest
+  lwt.unix)
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))

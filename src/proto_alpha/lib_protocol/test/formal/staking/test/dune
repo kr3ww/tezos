@@ -1,0 +1,66 @@
+; =========================================================================
+; CONFORMANCE TESTS — every executable in this directory compares the
+; extracted certified model against live `lib_protocol` symbols
+; (Block.*, Context.*, Tez.*, Staking_pseudotoken_repr.*, etc.).
+; See CONFORMANCE_POLICY.md for the rule enforced by /formal-check.
+; =========================================================================
+
+; Protocol conformance: extracted StakingModel vs proto_alpha arithmetic.
+; TC_P1–TC_P5: pseudotoken mint/redeem (Staking_pseudotoken_repr.mul_ratio,
+;              Tez_repr.mul_ratio) and slash formula (Percentage.mul_q_bounded).
+; TC_P6–TC_P10: multi-step scenarios (stake→reward→unstake,
+;              denounce→tick→slash, cumulative slash cap, change_delegate).
+(executable
+ (name test_staking_proto_conformance)
+ (modules test_staking_proto_conformance)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  tezos-protocol-alpha.parameters
+  staking_model
+  alcotest)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters))
+
+; Stateful PBT: ValidationMachine conformance (lockstep model vs Block.bake).
+; - validation_conformance: 200 × 15 steps; model = proto after every step.
+; - differential_biased:    100 × 15 steps, boundary-biased generator.
+; - differential_fixed_*:   10 hand-crafted scenarios.
+; The sym_no_crash model-liveness case moved to model_checks/.
+(executable
+ (name test_staking_pbt)
+ (modules test_staking_pbt)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Mandate A.1 — same 3-suite body as test_staking_pbt, bound to
+; params_pdb100 (p_db = 100 %).  Unlocks Tier-1 fully-slashed edges.
+(executable
+ (name test_staking_pbt_pdb100)
+ (modules test_staking_pbt_pdb100)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))

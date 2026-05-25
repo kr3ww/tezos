@@ -1,0 +1,5 @@
+  1K tests run so far (  1/s overall,  14/s now) (fuel = 50).
+  2K tests run so far (  1/s overall,   7/s now) (fuel = 50).
+  3K tests run so far (  1/s overall,   4/s now) (fuel = 50).
+  4K tests run so far (  1/s overall,   3/s now) (fuel = 50).
+{"tool":"Monolith-native","iter":4592,"time_s":3600.479,"scen_per_s":1.28,"divergences":0,"eq_classes":524,"step_budget":50}

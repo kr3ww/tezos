@@ -1,0 +1,323 @@
+% SWRRSpec.tex --- LaTeX source of truth for the SWRR formal specification
+% Bootstrapped from ~/.claude/skills/formal-apparatus/ at Phase 3 (LaTeX elicitation).
+% Co-evolves with theories/SwrrSpec.v pre-lock; LaTeX is canonical post-lock.
+
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage{lmodern}
+\usepackage{amsmath, amssymb, amsthm, mathtools}
+\usepackage{stmaryrd}
+\usepackage{xcolor}
+\usepackage{hyperref}
+\usepackage{cleveref}
+
+% cleveref name overrides — needed because lemma/notation/remark share counters
+\crefname{lemma}{Lemma}{Lemmas}
+\Crefname{lemma}{Lemma}{Lemmas}
+\crefname{notation}{Notation}{Notations}
+\Crefname{notation}{Notation}{Notations}
+\crefname{remark}{Remark}{Remarks}
+\Crefname{remark}{Remark}{Remarks}
+
+% Standard formal-paper theorem environments
+\theoremstyle{definition}
+\newtheorem{definition}{Definition}[section]
+\newtheorem{notation}{Notation}[section]
+\theoremstyle{plain}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{remark}
+\newtheorem{remark}{Remark}[section]
+
+% Project-specific macros
+\newcommand{\Delegates}{\mathcal{D}}
+\newcommand{\stake}[1]{s_{#1}}
+\newcommand{\credit}[1]{c_{#1}}
+\newcommand{\totalstake}{S}
+\newcommand{\bpc}{R}                       % blocks per cycle (Nemkovych's R)
+\newcommand{\Selected}{\mathit{selected}}
+\DeclareMathOperator*{\argmax}{arg\,max}
+\newcommand{\proto}{\texttt{proto\_alpha}}
+\newcommand{\sampler}{\texttt{Swrr\_sampler}}
+\newcommand{\level}{\ell}
+\newcommand{\rd}{r}
+\newcommand{\shift}{3}
+
+\title{SWRR\\
+       \large A Formal Specification of Stake-Weighted Round-Robin Leader Selection}
+\author{Tezos Formal Methods}
+\date{\today}
+
+\begin{document}
+
+\maketitle
+
+\section{Overview}
+\label{sec:overview}
+
+\subsection*{What is specified}
+SWRR is a deterministic, stake-proportional leader-selection mechanism that
+assigns exactly one delegate to every $(\level, \rd)$ pair within a cycle. Per
+cycle, a round-$0$ baker sequence is computed once; deeper rounds derive their
+baker from this sequence by a cyclic shift of $\shift$ positions per round.
+Per-delegate credits persist across cycles, so a delegate whose actual
+allocation in cycle $m$ falls short of its stake-proportional share enters
+cycle $m{+}1$ with a credit advantage that compensates the shortfall.
+
+\subsection*{Why}
+The classical alias method that SWRR replaces samples each $(\level, \rd)$
+pair independently from a per-cycle random seed. This gives
+stake-proportional fairness only \emph{in expectation}: short-term variance is
+unbounded, the seed is itself an attack surface (VDF, commit-reveal,
+grinding), and under-served delegates in cycle $m$ receive no compensation in
+cycle $m{+}1$. SWRR achieves \emph{deterministic} stake-proportionality with
+a bounded per-cycle error, no seed dependency for selection, and natural
+cross-cycle compensation. See Nemkovych~\cite{nemkovych2025} for the full
+motivation and Reynouard~\cite{reynouard2025} for the variance-reducing
+allocation primitives that are siblings to SWRR.
+
+\subsection*{Scope}
+\begin{itemize}
+  \item \textbf{In scope:} the SWRR round-$0$ precomputation
+    (\cref{def:precompute}); the $(\level + \shift \rd) \bmod \bpc$ derivation
+    for deeper rounds (\emph{non-consuming with fixed shift-$\shift$}, the
+    mode chosen by \proto, \cref{def:lookup}); per-cycle stake snapshots and
+    their consumption; cross-cycle credit persistence
+    (\cref{def:cycle-transition}); deactivation-driven credit resets
+    (\cref{def:deact-reset}).
+  \item \textbf{Composition boundary:} delegate set membership and
+    per-delegate stake snapshots are managed by the staking subsystem. They
+    enter SWRR as input values; this specification does not re-axiomatise
+    them.
+\end{itemize}
+
+\section{Notation}
+\label{sec:notation}
+
+\begin{notation}[Delegate state]
+\label{not:delegate}
+$\Delegates$ denotes the set of delegates; $n = |\Delegates|$. For each
+delegate $i \in \Delegates$:
+\begin{itemize}
+  \item $\stake{i} \in \mathbb{Z}_{\ge 0}$ is the (integer) stake of $i$ in
+    the current cycle.
+  \item $\credit{i} \in \mathbb{Z}$ is the SWRR credit of $i$. Credits may be
+    negative (immediately after a win, the winner's credit is reduced by
+    $\totalstake$).
+\end{itemize}
+$\totalstake = \sum_{i \in \Delegates} \stake{i}$ is the total stake. We
+require $\totalstake > 0$; the algorithm is undefined for a fully unstaked
+delegate set.
+\end{notation}
+
+\begin{notation}[Cycle geometry]
+\label{not:cycle}
+$\bpc$ denotes the cycle length in blocks (\emph{blocks per cycle}; $\bpc =
+10800$ in mainnet \proto). A cycle is a sequence of $\bpc$ levels indexed
+$0, \dots, \bpc - 1$; for a level $\level$ within a cycle we write $\level
+\in \{0, 1, \dots, \bpc - 1\}$. Rounds are nonnegative integers; $\rd \in
+\mathbb{N}$. The constant $\shift$ is the per-round shift offset, justified
+in~\cref{rem:shift3}.
+\end{notation}
+
+\begin{notation}[Selected sequence]
+\label{not:selected}
+$\Selected : \{0, 1, \dots, \bpc - 1\} \to \Delegates$ is the per-cycle
+round-$0$ baker sequence produced by the precomputation
+of~\cref{def:precompute}. For $i \in \Delegates$ we write
+\[
+  \Selected_i \;\triangleq\; \big| \{ \level \in \{0, \dots, \bpc - 1\} : \Selected(\level) = i \} \big|
+\]
+for the count of round-$0$ slots assigned to $i$.
+\end{notation}
+
+\begin{notation}[Delegate order]
+\label{not:order}
+$\prec_{\Delegates}$ is a fixed total order on $\Delegates$ used for
+deterministic tie-breaking in~\cref{def:ties}. It is independent of the
+cycle and of any credit state.
+\end{notation}
+
+\section{Operational semantics}
+\label{sec:semantics}
+
+\subsection{Per-cycle precomputation (round-$0$ sequence)}
+
+\begin{definition}[SWRR tick]
+\label{def:tick}
+Given $(\stake{}, \credit{})$ at the start of a tick, the SWRR tick produces
+a winner $i^*$ and an updated credit vector $\credit{}'$ in two phases.
+First, the \emph{credit-increment phase}:
+\[
+  \credit{i}^{+} \;\triangleq\; \credit{i} + \stake{i}
+  \qquad \text{for every } i \in \Delegates.
+\]
+Second, the \emph{select-and-deduct phase}:
+\begin{align*}
+  i^* \;&=\; \min_{\prec_{\Delegates}} \Big\{\, i \in \Delegates \;:\; \credit{i}^{+} = \max_{j \in \Delegates} \credit{j}^{+} \,\Big\}, \\[2pt]
+  \credit{i^*}' \;&=\; \credit{i^*}^{+} - \totalstake, \\[2pt]
+  \credit{j}' \;&=\; \credit{j}^{+} \qquad \text{for } j \ne i^*.
+\end{align*}
+The first equation embeds the deterministic tie-breaking of~\cref{def:ties}:
+when several delegates attain the maximum credit, the $\prec_{\Delegates}$-minimum
+one is selected.
+\end{definition}
+
+\begin{definition}[Tie-breaking]
+\label{def:ties}
+If $\{i \in \Delegates : \credit{i}^{+} = \max_j \credit{j}^{+}\}$ contains
+more than one delegate, the tick selects its $\prec_{\Delegates}$-minimum
+element.
+\end{definition}
+
+\begin{definition}[Round-$0$ precomputation]
+\label{def:precompute}
+The cycle's round-$0$ sequence $\Selected$ is produced by iterating
+\cref{def:tick} $\bpc$ times starting from the inherited credit vector
+$\credit{}^{[0]}$:
+\[
+  \Selected(\level) \;=\; i^*(\level), \qquad
+  \credit{}^{[\level + 1]} \;=\; \text{tick}(\stake{}, \credit{}^{[\level]}).\credit{}',
+  \qquad \level = 0, 1, \dots, \bpc - 1.
+\]
+The final credit vector $\credit{}^{[\bpc]}$ is persisted as the inherited
+credits for the next cycle (\cref{def:cycle-transition}).
+\end{definition}
+
+\subsection{Deeper-round derivation (non-consuming, shift-$\shift$)}
+
+\begin{definition}[Round-$\rd$ lookup]
+\label{def:lookup}
+For $\rd \in \mathbb{N}$, the baker at $(\level, \rd)$ is
+\[
+  \mathrm{baker}(\level, \rd) \;\triangleq\; \Selected\big((\level + \shift \cdot \rd) \bmod \bpc\big).
+\]
+\end{definition}
+
+\begin{remark}[Choice of shift offset]
+\label{rem:shift3}
+A shift of $1$ or $2$ would let a baker controlling level $n$ round $1$ and
+level $n{+}1$ round $0$ steer the chain by refusing to extend a valid
+round-$0$ block at level $n$, producing round $1$ instead. Tenderbake
+finalises a block once two further blocks are appended on top, so any shift
+$\ge 3$ guarantees that round-$\rd$ assignments depend only on finalised
+history. See~\cite[\S2.3]{nemkovych2025}.
+\end{remark}
+
+\subsection{Cross-cycle state}
+
+\begin{definition}[Cycle transition]
+\label{def:cycle-transition}
+At the end of cycle $m$, with persisted credits
+$\credit{}^{[m, \text{final}]}$ and incoming-cycle delegate set
+$\Delegates^{[m+1]}$ and stakes $\stake{}^{[m+1]}$, the initial credit vector
+for cycle $m{+}1$ is:
+\[
+  \credit{i}^{[m+1, \text{init}]} \;=\;
+  \begin{cases}
+    \credit{i}^{[m, \text{final}]} & \text{if } i \in \Delegates^{[m]} \cap \Delegates^{[m+1]}, \\
+    0                              & \text{if } i \in \Delegates^{[m+1]} \setminus \Delegates^{[m]}.
+  \end{cases}
+\]
+Delegates in $\Delegates^{[m]} \setminus \Delegates^{[m+1]}$ are dropped (their
+credits are discarded). The cycle-$m{+}1$ precomputation then runs
+\cref{def:precompute} on
+$(\stake{}^{[m+1]}, \credit{}^{[m+1, \text{init}]}, \totalstake^{[m+1]})$.
+\end{definition}
+
+\begin{definition}[Deactivation reset]
+\label{def:deact-reset}
+A delegate $i$ deactivated at the end of cycle $m$ has $\credit{i}$ reset to
+$0$ before cycle $m{+}1$. A previously deactivated delegate that reactivates
+re-enters with $\credit{i} = 0$, indistinguishable in credit space from a new
+delegate.
+\end{definition}
+
+\subsection{Invariant}
+
+\begin{lemma}[Credit bound]
+\label[lemma]{lem:credit-bound}
+At every tick within a cycle, $\credit{i} \in (-\totalstake, \totalstake)$
+for every $i \in \Delegates$, provided the inherited credits satisfy the
+bound. In particular, immediately after a tick the winner's credit lies in
+$[-\totalstake + \stake{i^*}, \stake{i^*})$ and every loser's credit increases
+by exactly $\stake{j}$ from the previous tick.
+\end{lemma}
+
+\Cref{lem:credit-bound} is the cycle-invariant relied on by
+\cref{thm:proportionality}; its proof is by induction on the tick index.
+
+\section{Properties}
+\label{sec:properties}
+
+The following four properties are proved against the operational semantics of
+\cref{sec:semantics}.
+
+\begin{theorem}[P1: Exact proportionality]
+\label{thm:proportionality}
+Fix a cycle with stakes $\stake{}$, inherited credits $\credit{}$ satisfying
+the bound of \cref{lem:credit-bound}, and total stake $\totalstake > 0$.
+Then for every delegate $i \in \Delegates$,
+\[
+  \left| \Selected_i \;-\; \frac{\bpc \cdot \stake{i}}{\totalstake} \right| \;\le\; 1.
+\]
+\end{theorem}
+
+\begin{theorem}[P2: Determinism]
+\label{thm:determinism}
+The sequence $\Selected$ is a pure function of the cycle inputs
+$(\stake{}, \credit{}, \prec_{\Delegates})$. No random seed or external
+non-determinism influences $\Selected$. In particular, two invocations of the
+precomputation on inputs $(\stake{}, \credit{})$ and
+$(\stake{}', \credit{}')$ produce identical sequences whenever
+$\stake{} = \stake{}'$ and $\credit{} = \credit{}'$.
+\end{theorem}
+
+\begin{theorem}[P3: Temporal dispersion]
+\label{thm:dispersion}
+For all $\level \in \{0, 1, \dots, \bpc - 2\}$, if
+$\Selected(\level) = \Selected(\level + 1) = i$, then $\stake{i} \ge \totalstake / 3$.
+\end{theorem}
+
+\begin{theorem}[P4: Conservation]
+\label{thm:conservation}
+$\sum_{i \in \Delegates} \Selected_i = \bpc$.
+\end{theorem}
+
+\begin{remark}[Predictability is implied by P2]
+\label{rem:predictability}
+\Cref{thm:determinism} entails \emph{public predictability}: any external
+observer with access to $(\stake{}, \credit{}, \prec_{\Delegates})$ can
+compute $\Selected$ and, via~\cref{def:lookup}, the baker at any
+$(\level, \rd)$. No additional theorem is needed.
+\end{remark}
+
+\begin{thebibliography}{9}
+\bibitem{nemkovych2025}
+O.~Nemkovych.
+\emph{Weighted Rights Allocation for L1 (SWRR / MinVAlloc / LowVAlloc / SSSA):
+Design Document}.
+Nomadic Labs / Universit\'e Paris Cit\'e, September 2025.
+
+\bibitem{swrragora2026}
+\emph{Leader Selection in the New Protocol: From Alias Sampling to
+Deterministic Weighted Scheduling (SWRR)}.
+Tezos Agora post (draft), 2026.
+
+\bibitem{reynouard2025}
+P.~Reynouard.
+\emph{Variance-reducing allocation primitives (MinVAlloc, LowVAlloc) for
+proof-of-stake leader selection}.
+Working note, 2025.
+
+\bibitem{tenderbake2022}
+N.~Astefanoaei, P.~Hong, J.~Lasalle, A.~Ranchal-Pedrosa, S.~Tucci-Piergiovanni.
+\emph{Tenderbake: A Solution to the Block-Finality Problem in Tezos}.
+Tezos Foundation, 2022.
+\end{thebibliography}
+
+\end{document}

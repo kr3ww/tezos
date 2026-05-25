@@ -1,0 +1,56 @@
+# {Project} formal — METHODOLOGY
+
+Per-project methodology document. Specialises the apparatus-level methodology in `~/.claude/skills/formal-apparatus/docs/methodology.md` for this project's specifics.
+
+## Architecture
+
+<!-- TODO: state 3-layer or 4-layer + rationale. If 4-layer, identify which layer each theory file belongs to. -->
+
+## Spec source-of-truth
+
+The authoritative specification is `{Project}Spec.tex` (LaTeX). The PDF rendered from it is the canonical artefact for external reviewers. Rocq theories under `theories/` are the implementation that backs the LaTeX; any pre-lock spec change MUST be reflected in both sides via the LaTeX-Rocq reconciliation pass.
+
+## Conformance shape
+
+<!-- TODO: describe how the project's harness produces the differential between extracted model and live `proto_alpha`. Typical pattern: `SymbolicMachine` runs the model, `ValidationMachine` runs the live protocol, projector functions extract comparable fields. -->
+
+## Testing strategy
+
+The project applies the apparatus's dual-axis coverage policy:
+
+- **Domain axis**: `test_helpers/coverage_probe.ml` instruments every PBT scenario with an eq-class tuple. Eq-class count over time tracks domain saturation.
+- **Source axis**: `bisect_ppx` (when feasible) instruments the test harness. Per-file coverage % reported.
+
+PBT layer:
+- Quick tests: QCheck2, runs in dev / Tezt-default budget
+- Long runs: Monolith-native, 5-min smoke on generator update + optional full duration
+
+Hand-written conformance:
+- Alcotest under `test/regressions/` for specific findings
+
+## Trust root
+
+<!-- TODO: enumerate assumptions. -->
+
+## Failure triage
+
+Two-phase per `policy/CONFORMANCE_POLICY.md` §"Conformance test fails — two-phase triage":
+
+- Phase 1 (harness-bug triage, autonomous)
+- Phase 2 (spec-vs-proto classification, user-gated)
+
+## CMBT completeness chain status
+
+Required 7 links. Update as the project builds out.
+
+- [ ] `theories/` with Rocq spec
+- [ ] `extraction/` mapping spec to OCaml/Zarith
+- [ ] Zero `Admitted` + zero `Axiom` across `theories/`
+- [ ] `test/` with conformance harness
+- [ ] `test_helpers/coverage_probe.ml`
+- [ ] `findings/` with at minimum the two audit-doc stubs
+- [ ] `report/` with at minimum a dual-axis coverage table
+
+## Specialisations
+
+<!-- TODO: any project-specific deviations from apparatus defaults. Each must have a rationale entry in policy_overrides.md. -->

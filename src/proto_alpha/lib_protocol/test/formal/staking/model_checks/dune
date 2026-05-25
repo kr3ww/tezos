@@ -1,0 +1,63 @@
+; =========================================================================
+; MODEL-CHECK TESTS — these executables exercise only the extracted
+; certified model (StakingModel.*) and/or the SymbolicMachine harness.
+; They MUST NOT call lib_protocol symbols (Block.*, Context.*, Tez.*,
+; Staking_pseudotoken_repr.*, Percentage.*).  See CONFORMANCE_POLICY.md:
+; per-file enforcement is done by /formal-check Step 2b.
+;
+; New files are not accepted here — every new test lands in test/ as a
+; conformance test.  This directory exists for historical continuity.
+; =========================================================================
+
+; Hand-computed arithmetic checks against StakingModel (legacy
+; test_staking_conformance.ml — now correctly labelled as a model check).
+(executable
+ (name test_staking_model_arithmetic)
+ (modules test_staking_model_arithmetic)
+ (libraries staking_model alcotest)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp)))
+
+; QCheck2 property tests on StakingModel in isolation (legacy
+; test_staking_model.ml).
+(executable
+ (name test_staking_model_properties)
+ (modules test_staking_model_properties)
+ (libraries staking_model qcheck-core qcheck-alcotest alcotest)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp)))
+
+; Monolith stateless fuzzing of StakingModel arithmetic (legacy
+; test_staking_monolith.ml).
+(executable
+ (name test_staking_model_monolith)
+ (modules test_staking_model_monolith)
+ (libraries staking_model monolith)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp)))
+
+; Monolith stateful probe over SymbolicMachine with a wf_check
+; runtime assertion (legacy test_staking_monolith_sym.ml).
+(executable
+ (name test_staking_model_invariant_probe)
+ (modules test_staking_model_invariant_probe)
+ (libraries staking_model staking_test_helpers monolith)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp)))
+
+; QCheck2 liveness probe: SymbolicMachine.apply_step never raises over
+; 50 000 × 20 scenarios (split out of test_staking_pbt.ml on 2026-04-21
+; because this case is model-only — the other cases in that file are
+; real conformance and stayed in test/).
+(executable
+ (name test_staking_sym_liveness)
+ (modules test_staking_sym_liveness)
+ (libraries staking_model staking_test_helpers qcheck-core qcheck-alcotest
+  alcotest)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp)))

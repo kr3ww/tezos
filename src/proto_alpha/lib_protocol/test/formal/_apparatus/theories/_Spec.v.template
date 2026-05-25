@@ -1,0 +1,66 @@
+(*****************************************************************************)
+(*                                                                           *)
+(* SPDX-License-Identifier: MIT                                              *)
+(* SPDX-FileCopyrightText: {YEAR} {HOLDER}                                   *)
+(*                                                                           *)
+(*****************************************************************************)
+
+(** {Project}Spec — Layer-1 abstract relational specification
+
+    Source of truth: {Project}Spec.tex (LaTeX). This file implements the
+    LaTeX specification as a Rocq mathematical model.
+
+    Co-evolves with the LaTeX pre-lock. Post-lock, LaTeX changes precede
+    Rocq changes; LaTeX-Rocq reconciliation pass is mandatory before
+    version lock.
+*)
+
+From Coq Require Import
+  Arith List ZArith Lia
+  String.
+
+From Coq Require Import Setoid Morphisms.
+
+(* TODO: open Z scope and import any project-wide notations *)
+
+(* ============================================================= *)
+(* §2 Notation (cross-reference §sec:notation in the LaTeX)      *)
+(* ============================================================= *)
+
+(* TODO: types matching the LaTeX §Notation section.
+   Examples:
+
+   Definition agent_id := nat.
+
+   Record state := mkState {
+     ...
+   }.
+*)
+
+(* ============================================================= *)
+(* §3 Operational semantics (cross-reference §sec:semantics)     *)
+(* ============================================================= *)
+
+(* TODO: transition relation / functions. Match the LaTeX
+   §Operational semantics section.
+*)
+
+(* ============================================================= *)
+(* §4 Properties (cross-reference §sec:properties)               *)
+(* ============================================================= *)
+
+(* TODO: theorem signatures matching the LaTeX §Properties theorems.
+   Pre-lock reconciliation pass MUST verify these signatures
+   correspond bit-for-bit to the LaTeX statements.
+
+   Example:
+
+   Theorem soundness : forall s a, valid s -> P s a.
+   Proof. Admitted. (* prove before lock; zero Admitted at lock *)
+*)
+
+(* ============================================================= *)
+(* §5 Refinement (cross-reference §sec:refinement)               *)
+(* ============================================================= *)
+
+(* TODO: refinement relation to proto_alpha types. *)

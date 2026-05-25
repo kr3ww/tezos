@@ -1,0 +1,340 @@
+; =========================================================================
+; LEVEL A BAKE-OFF — same conformance property (extracted model vs live
+; Staking_pseudotoken_repr.mul_ratio) run through 4 PBT frameworks.
+; Used to pick the highest-coverage / best-throughput tool for nightly
+; before writing component-level stateful PBT.  See BENCHMARKS.md §S1.
+; =========================================================================
+
+; QCheck2 version — current default.
+(executable
+ (name test_shares_arith_qcheck)
+ (modules test_shares_arith_qcheck)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  staking_model
+  qcheck-core
+  qcheck-alcotest
+  alcotest
+  unix)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha))
+
+; Monolith version — coverage-guided (AFL-aware).
+(executable
+ (name test_shares_arith_monolith)
+ (modules test_shares_arith_monolith)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  staking_model
+  monolith)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha))
+
+; Crowbar version — pure-function fuzzer.
+(executable
+ (name test_shares_arith_crowbar)
+ (modules test_shares_arith_crowbar)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  staking_model
+  crowbar)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha))
+
+; bam version — Tezos-standard PBT with shrinkers.
+(executable
+ (name test_shares_arith_bam)
+ (modules test_shares_arith_bam)
+ (libraries
+  octez-libs.base
+  bls12-381.archive
+  octez-rust-deps
+  tezos-protocol-alpha.protocol
+  staking_model
+  bam
+  unix)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha))
+
+; ==========================================================================
+; Level B (stateful) bake-off — 4 tools × ValidationMachine conformance.
+; Each executable embeds the shared [Bakeoff_stateful] harness.
+; Invoke with optional args:   <exe> [budget_s] [step_budget]
+; default 60s budget, 15 steps/scenario.
+; ==========================================================================
+
+(executable
+ (name stateful_qcheck)
+ (modules stateful_qcheck bakeoff_stateful)
+ (libraries staking_test_helpers qcheck-core)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Mandate C.1 variant — QCheck2 driver at p_db=100 with DenounceCurrent.
+(executable
+ (name stateful_qcheck_pdb100)
+ (modules stateful_qcheck_pdb100 bakeoff_stateful)
+ (libraries staking_test_helpers qcheck-core)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+(executable
+ (name stateful_bam)
+ (modules stateful_bam bakeoff_stateful)
+ (libraries staking_test_helpers bam)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Mandate C.1 — bam bakeoff variant at p_db=100 with DenounceCurrent
+; in the decoder, targeting the fully-slashed edge tuple.
+(executable
+ (name stateful_bam_pdb100)
+ (modules stateful_bam_pdb100 bakeoff_stateful)
+ (libraries staking_test_helpers bam)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Mandate C.2 — cycle-boundary-biased decoder (TickCycle 40%).
+(executable
+ (name stateful_bam_c2)
+ (modules stateful_bam_c2 bakeoff_stateful)
+ (libraries staking_test_helpers bam)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+(executable
+ (name stateful_qcheck_c2)
+ (modules stateful_qcheck_c2 bakeoff_stateful)
+ (libraries staking_test_helpers qcheck-core)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+(executable
+ (name stateful_monolith_c2)
+ (modules stateful_monolith_c2 bakeoff_stateful)
+ (libraries staking_test_helpers monolith)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+
+; Mandate C.multi-staker — 12-way decoder that picks random staker idx
+; for ExternalStake/Unstake/ChangeDelegate/SetDelegate.  Targets
+; Tier-2 ledger≥2 non-zero stakers tuple.  Post-A.3.
+(executable
+ (name stateful_bam_multi)
+ (modules stateful_bam_multi bakeoff_stateful)
+ (libraries staking_test_helpers bam)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+(executable
+ (name stateful_qcheck_multi)
+ (modules stateful_qcheck_multi bakeoff_stateful)
+ (libraries staking_test_helpers qcheck-core)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+(executable
+ (name stateful_monolith_multi)
+ (modules stateful_monolith_multi bakeoff_stateful)
+ (libraries staking_test_helpers monolith)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+
+; Mandate C.5 — baker_edge=E (max) fixture.
+(executable
+ (name stateful_bam_edge_max)
+ (modules stateful_bam_edge_max bakeoff_stateful)
+ (libraries staking_test_helpers bam)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+(executable
+ (name stateful_qcheck_edge_max)
+ (modules stateful_qcheck_edge_max bakeoff_stateful)
+ (libraries staking_test_helpers qcheck-core)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+(executable
+ (name stateful_monolith_edge_max)
+ (modules stateful_monolith_edge_max bakeoff_stateful)
+ (libraries staking_test_helpers monolith)
+ (link_flags (:standard) (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags (:standard) -open Tezos_base.TzPervasives -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters -open Tezos_alpha_test_helpers))
+
+(executable
+ (name stateful_monolith)
+ (modules stateful_monolith bakeoff_stateful)
+ (libraries staking_test_helpers monolith)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Mandate C.1 variant — Monolith (random mode) at p_db=100 with DenounceCurrent.
+(executable
+ (name stateful_monolith_pdb100)
+ (modules stateful_monolith_pdb100 bakeoff_stateful)
+ (libraries staking_test_helpers monolith)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+(executable
+ (name stateful_crowbar)
+ (modules stateful_crowbar bakeoff_stateful)
+ (libraries staking_test_helpers crowbar)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; AFL-coverage-guided Monolith variant (Level B).  Requires
+; afl-persistent in the switch and afl-fuzz binary at runtime.  On
+; macOS, [sudo afl-system-config] must be run once per boot before
+; invoking afl-fuzz.
+(executable
+ (name stateful_monolith_afl)
+ (modules stateful_monolith_afl bakeoff_stateful)
+ (libraries staking_test_helpers afl-persistent)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Non-persistent (fork-exec) AFL variant: same bitmap, no persistent
+; loop.  Each AFL input gets a fresh fork-server child running main()
+; once and exiting.  Lower throughput, much higher stability — used
+; for the bakeoff matrix.
+(executable
+ (name stateful_monolith_afl_forkexec)
+ (modules stateful_monolith_afl_forkexec bakeoff_stateful)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Tier-5 spike: Monolith native driver using declared primitives +
+; [Monolith.main] (vs. the hand-byte-decoder used by
+; stateful_monolith_afl_forkexec).  Each step constructor is a
+; typed primitive; Monolith maps AFL bytes to primitives via its
+; type-driven generator framework.  Compile-check only; matrix-
+; extension run is gated on a successful smoke-run.
+(executable
+ (name stateful_monolith_native)
+ (modules stateful_monolith_native bakeoff_stateful)
+ (libraries staking_test_helpers monolith)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Replay an AFL corpus directory through the shared probe harness to
+; get a comparable eq_classes count for the AFL-guided run (AFL's own
+; "paths" metric is not directly comparable to the 9-dimensional
+; domain probe used by other drivers).
+(executable
+ (name replay_afl_corpus)
+ (modules replay_afl_corpus bakeoff_stateful)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))

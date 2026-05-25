@@ -1,0 +1,67 @@
+# Agent preamble — {project} formal component
+
+Mandatory first read for any AI coding agent (Claude or otherwise) tasked with work inside `src/proto_alpha/lib_protocol/test/formal/{project}/`.
+
+**Read `~/.claude/skills/formal-apparatus/SKILL.md` first** for the apparatus-level conventions: session workflow, sub-commands, context-management, coverage policy. This file then covers {project}-specific constraints.
+
+## Project in one paragraph
+
+<!-- TODO: from /formal-init Phase 2 Q&A. -->
+
+## Mandatory reading, in this order
+
+1. `policy/CONFORMANCE_POLICY.md` — §"The one rule", §"Tool discipline", §"Failure triage"
+2. `METHODOLOGY.md` — §"Conformance shape", §"Testing Strategy"
+3. `STATUS.md` — §"Trust root", §"Known gates", §"Known findings"
+4. `report/BENCHMARKS.md` — §"Tool choice", §"S2 — Level B stateful bake-off" (if exists)
+5. `test_helpers/{project}_machine.ml` — types, env, `SymbolicMachine`, `ValidationMachine`
+6. `test_helpers/coverage_probe.ml` — eq-class probe instrument
+7. `findings/UNCOVERED_EDGE_CASES.md` — catalogue of scenarios NOT in current coverage
+8. `COVERAGE_INSTRUCTIONS.md` — task templates to strengthen coverage
+
+Read all eight before writing code. Budget ~25 minutes.
+
+## Hard constraints
+
+### Policy
+
+- Every new `.ml` executable under `test/` must call at least one `lib_protocol` symbol in its body. `policy/CONFORMANCE_POLICY.md` §"What counts as a `lib_protocol` symbol" enumerates the qualifying list.
+- New PBT tests use **QCheck2** (quick) or **Monolith-native** (long), per `policy/PBT_STACK.md`. No other PBT libraries (no bam, no Crowbar, no AFL on stateful workloads).
+- Hand-written Alcotest is ALLOWED only under `test/regressions/` and only tied to a specific Finding (`policy/CONFORMANCE_POLICY.md` §"Tool discipline Exception"). Every regression file starts with a comment linking to the Finding it reproduces.
+
+### Assertions
+
+- **Strict integer equality** on projected fields. No tolerance, no rounding slack.
+- For stateful tests, assert **after every step**, not only at the end.
+
+### Failure handling
+
+When a conformance test in `test/` fails:
+
+- Do NOT install a gate without classification
+- Do NOT modify the spec without classification
+- Phase 1 (harness-bug triage) is autonomous — follow `policy/CONFORMANCE_POLICY.md` §"Conformance test fails — two-phase triage".
+- Phase 2 (spec-vs-proto classification) is user-gated. Fill the Finding template, present it, stop. Wait for classification (`a`, `a'`, `b`, `c`, or `UNCLASSIFIED`) before any further action.
+
+### Scope discipline
+
+- Do not touch `.v` files under `theories/` unless the task is explicitly about a spec change. Fixture changes, generator changes, new tests, and documentation edits do not require spec changes.
+- Keep each commit to a single concern.
+
+### Reporting
+
+- Update `STATUS.md` §"Test intensity" when test counts change.
+- Update `report/BENCHMARKS.md` when eq-class numbers change.
+- Append a one-line session entry to `history/JOURNAL.md` (Date / Duration / Topic / Outcome).
+
+### LaTeX source-of-truth
+
+Per apparatus policy: pre-lock, LaTeX and Rocq co-evolve. Post-lock, every spec change goes into `{Project}Spec.tex` FIRST; Rocq follows.
+
+Pre-lock reconciliation pass mandatory: side-by-side diff of LaTeX statements vs Rocq theorem signatures. Drift blocks lock.
+
+## Known audit gaps
+
+<!-- TODO: fill from /formal-init Phase 6 or first divergence audit walk. -->
+
+See `findings/UNCOVERED_EDGE_CASES.md` for the full catalogue.

@@ -1,0 +1,15 @@
+-R theories StakingSpec
+theories/StakingTypes.v
+theories/Shares.v
+theories/ConsensusStakingSpec.v
+theories/ConsensusStakingModel.v
+theories/ConsensusStakingRefinement.v
+theories/SharesProtocol.v
+theories/StakingModelExtraction.v
+theories/NetworkStakingSpec.v
+theories/NetworkStakingModel.v
+theories/NetworkStakingRefinement.v
+theories/RewardFormula.v
+theories/AdaptiveIssuance.v
+theories/AdaptiveIssuanceConforms.v
+theories/BakingRights.v

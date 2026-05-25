@@ -1,0 +1,764 @@
+; =========================================================================
+; REGRESSION TESTS — hand-written fixtures pinning specific Findings from
+; project_staking_differential_findings.md.  Permitted as an explicit
+; exception to the "PBT-only for new conformance" rule (see
+; ../../CONFORMANCE_POLICY.md §Exception).
+;
+; Each file starts with a comment linking to the relevant Finding.
+; UNCLASSIFIED Findings are expected to fail (red) until the user
+; classifies them and the fix lands.
+; =========================================================================
+
+; Finding 4 — spec unforbids baker earlier than proto after slash.
+; Status: UNCLASSIFIED — test stays red until classified.
+(executable
+ (name test_staking_finding_4)
+ (modules test_staking_finding_4)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Mandate B.1 (S3) — finalize after cross-cutting slash.
+; GREEN expected.  On RED: file a new Finding per CONFORMANCE_POLICY.md.
+(executable
+ (name test_staking_b1_slash_crossing_unstake)
+ (modules test_staking_b1_slash_crossing_unstake)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Mandate A.2 — ChangeDelegate graduation to ValidationMachine.
+; GREEN expected.  Standing test backing the Phase-1 claim-must-cite
+; rule for the spec's [do_change_delegate] proto-behaviour assertion.
+(executable
+ (name test_staking_a2_change_delegate_conformance)
+ (modules test_staking_a2_change_delegate_conformance)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Phase-2 reproducer for the ChangeDelegate → ExternalStake edge
+; discovered during Mandate A.2.  Status: RED pending user
+; classification.  Test passes (asserts Ok = true) ONLY when the
+; divergence persists as claimed; if run completes Ok, something
+; deeper has changed.
+(executable
+ (name test_staking_a2_post_changedelegate_externalstake)
+ (modules test_staking_a2_post_changedelegate_externalstake)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding 5 — `do_reactivate` guard missing on active baker.
+; Status: CLOSED 2026-04-22 as (a) spec wrong; spec tightened in same
+; commit that adds this regression.  Test reproduces the rejection of
+; Reactivate-on-active-baker and would go RED if the guard regresses.
+(executable
+ (name test_staking_finding_5_reactivate_active)
+ (modules test_staking_finding_5_reactivate_active)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Mandate B.5 (S14) — Denounce on deactivated baker.
+; Expected RED (scenario must error).  Pins both Guard 4 (model) and
+; proto's deactivated-baker no-rights rejection.
+(executable
+ (name test_staking_b5_denounce_deactivated)
+ (modules test_staking_b5_denounce_deactivated)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S1 — 100%-slash + ChangeDelegate + re-stake + full unstake.
+; UNCOVERED_EDGE_CASES.md §S1 (Tier 1, P1).  GREEN expected.
+; On RED: likely (a)/(a') divergence on the I18 orphan-shares boundary
+; — file a Finding per CONFORMANCE_POLICY.md §Phase 2.
+(executable
+ (name test_staking_s1_slash_changedelegate_restake)
+ (modules test_staking_s1_slash_changedelegate_restake)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S3 — Finalize a matured unstake request after the pool is fully slashed.
+; UNCOVERED_EDGE_CASES.md §S3 (Tier 1, P0).  GREEN expected — full-slash
+; variant of B.1, pinning the [sf → 0] corner of the slash-history-aware
+; finalize-payout path.  On RED: likely (a)/(a') divergence — file a
+; Finding per CONFORMANCE_POLICY.md §Phase 2.
+(executable
+ (name test_staking_s3_finalize_after_full_slash)
+ (modules test_staking_s3_finalize_after_full_slash)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S2 — Reward distribution on a fully-slashed pool (orphan-shares state).
+; UNCOVERED_EDGE_CASES.md §S2 (Tier 1, P2).  GREEN expected — pins
+; lockstep on the orphan-shares state across multiple TickCycle
+; boundaries (per-block reward + per-cycle-end reward + tick_pool_cycle
+; _end paths against [sf = 0 ∧ ts > 0]).  On RED: likely (a)/(a')
+; divergence on the do_reward path under orphan-shares.
+(executable
+ (name test_staking_s2_reward_on_fully_slashed)
+ (modules test_staking_s2_reward_on_fully_slashed)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S4 — ExternalUnstake by a staker with orphan shares.
+; UNCOVERED_EDGE_CASES.md §S4 (Tier 1, P2).  GREEN expected — pins
+; do_request_unstake Sub-case A (u > 0 ∧ L = 0): burn u shares, queue
+; zero-tez request.  Symmetric with proto's [staking_storage.request_
+; unstake] under [staked_frozen = 0].
+(executable
+ (name test_staking_s4_unstake_orphan_shares)
+ (modules test_staking_s4_unstake_orphan_shares)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S5 — ExternalStake into a fully-slashed pool.
+; UNCOVERED_EDGE_CASES.md §S5 (Tier 1, P2).  RED-by-design symmetric
+; rejection test (do_stake C14 guard rejects [sf = 0 ∧ ts > 0]).
+; Wraps the whole run in try/Ok/Error and asserts NOT Ok.  GREEN means
+; either spec C14 guard regressed or proto silently relaxed
+; [Cannot_stake_on_fully_slashed_delegate] — investigate.
+(executable
+ (name test_staking_s5_stake_into_orphan_shares)
+ (modules test_staking_s5_stake_into_orphan_shares)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S10 — Denounce fired late in a cycle (snapshot-window alignment).
+; UNCOVERED_EDGE_CASES.md §S10 (Tier 3, P2).  GREEN expected — pins
+; lockstep when Denounce lands LATE in cycle K (multiple operations
+; between TickCycle and Denounce).  Caveat: the harness's per-operation
+; bake granularity doesn't allow pixel-perfect last-block alignment.
+(executable
+ (name test_staking_s10_denounce_last_block)
+ (modules test_staking_s10_denounce_last_block)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S11 — ExternalStake at cycle boundary + Denounce for that cycle.
+; UNCOVERED_EDGE_CASES.md §S11 (Tier 3, P2).  GREEN expected — pins
+; lockstep when stake and Denounce fire in the SAME cycle (whether
+; the in-cycle stake is captured in initial_frz used by the slash).
+(executable
+ (name test_staking_s11_stake_at_boundary_denounce)
+ (modules test_staking_s11_stake_at_boundary_denounce)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S12 — Pending slash with [snd mp = 0] at the boundary.
+; UNCOVERED_EDGE_CASES.md §S12 (Tier 3, P2).  GREEN expected — pins
+; the apply_one_pending path's no-op behaviour at the [snd mp = 0]
+; boundary, exercised via custom test_constants_pdb0 fixture
+; (`percentage_of_frozen_deposits_slashed_per_double_baking =
+; Percentage.p0`).
+(executable
+ (name test_staking_s12_pending_zero_pct)
+ (modules test_staking_s12_pending_zero_pct)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S13 — Slash-history accumulation across cycles.
+; UNCOVERED_EDGE_CASES.md §S13 (Tier 4, P2).  GREEN expected — three
+; Denounces across three distinct misbehaviour cycles drive
+; slash_hist to 3 entries; lockstep ✓.  Limitation: "beyond cap"
+; (slash_hist[m] > 100 for same m) requires harness extension; deferred.
+(executable
+ (name test_staking_s13_slash_history_accumulation)
+ (modules test_staking_s13_slash_history_accumulation)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S15 — ExternalStake under per-delegate staking cap = 0.
+; UNCOVERED_EDGE_CASES.md §S15 (Tier 5, P3).  RED-by-design symmetric
+; rejection test: spec's [do_stake] Case 2 [Z.eqb K 0] guard rejects;
+; proto's apply.ml [Staking_to_delegate_that_refuses_external_staking]
+; rejects when [limit_of_staking_over_baking_millionth = 0].  Two
+; assertions (spec direct + proto via build).  Closes UNCOVERED §S15
+; (session 58, 2026-05-06).
+(executable
+ (name test_staking_s15_zero_staking_cap)
+ (modules test_staking_s15_zero_staking_cap)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S19 — Reward injection followed by Denounce in the same cycle.
+; UNCOVERED_EDGE_CASES.md §S19 (Tier 6, P3).  GREEN expected — pins
+; lockstep across reward × slash apply-order under
+; test_constants_with_issuance_and_attestations.
+(executable
+ (name test_staking_s19_reward_then_denounce)
+ (modules test_staking_s19_reward_then_denounce)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S17 — Double-attestation denunciation, end-to-end lockstep.
+; UNCOVERED_EDGE_CASES.md §S17 (Tier 5, P3).  GREEN expected — exercises
+; the full Op.double_attestation harness path: builds two competing
+; attestations from baker_0 on conflicting forks, packages them as the
+; double_attestation_evidence op, bakes a denunciation block, and
+; verifies lockstep on slash_pct_da at the empirical n (baker_0's actual
+; slot count at the misbehaviour level).  Companion to TC_P5-max in
+; test_staking_proto_conformance.ml which pins the n=N formula endpoint
+; without chain bake.  Group B harness extension (DenounceAttestation
+; step variant + Op.double_attestation wiring) landed in same commit.
+(executable
+ (name test_staking_s17_denounce_attestation)
+ (modules test_staking_s17_denounce_attestation)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S18 — Reward with baker_edge at maximum (E = 10^9 billionths).
+; UNCOVERED_EDGE_CASES.md §S18 (Tier 6, P3).  GREEN expected — pins
+; [do_reward_split]'s [edge_inc / stakers_part] arithmetic against
+; proto's [Shared_stake.compute_reward_distrib]'s [to_baker_from_edge
+; _over_stakers] ceil-rounding under non-zero issuance.  Reachable
+; after Group A harness extension (session 58, 2026-05-06).
+(executable
+ (name test_staking_s18_max_edge_reward)
+ (modules test_staking_s18_max_edge_reward)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S6 — Pro-rata slash across two external stakers.
+; UNCOVERED_EDGE_CASES.md §S6 (Tier 2, P3).  GREEN expected — pins
+; per-staker pseudotoken-share attribution under a Denounce when
+; multiple external stakers hold distinct balances in the same pool.
+; Reachable after Finding 7n closure (scenario builder cycle-frame
+; lift, 2026-05-07).
+(executable
+ (name test_staking_s6_multi_staker_slash)
+ (modules test_staking_s6_multi_staker_slash)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S9 — Dust + whale staker under slash.
+; UNCOVERED_EDGE_CASES.md §S9 (Tier 2, P3).  GREEN expected — pins
+; share-vs-tez rounding at a 1B-vs-1 mutez stake-size ratio crossing
+; a Denounce.  Reachable after Finding 7n closure.
+(executable
+ (name test_staking_s9_dust_and_whale)
+ (modules test_staking_s9_dust_and_whale)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S7 — Two stakers; staker 1 ChangeDelegates after slash; staker 0
+; last-redeemer Finalize.
+; UNCOVERED_EDGE_CASES.md §S7 (Tier 2, P3).  GREEN expected — pins
+; P5 (last-redeemer exactness) over a multi-staker pool that has
+; been perturbed by both a slash AND a per-staker T7 exit.
+; Reachable after Finding 7n + 7o closures (cycle-frame fix +
+; baker_0 slot-share floor lift, 2026-05-07).
+(executable
+ (name test_staking_s7_change_delegate_after_slash)
+ (modules test_staking_s7_change_delegate_after_slash)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; S1-multi — 100%-slash + ChangeDelegate + re-delegate to a DIFFERENT
+; baker.  Phase 6.1 multi-baker harness companion to the per-pool
+; same-baker S1 above.  GREEN expected.
+(executable
+ (name test_staking_s1_multi_different_baker)
+ (modules test_staking_s1_multi_different_baker)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Phase 6.4 — characterisation of multi-baker lockstep under non-zero
+; block-issuance rewards.  GREEN if Phase 6.3 strict lockstep is
+; robust against reward accrual; RED if baker_1 drifts (in which case
+; this becomes a documented Finding pointing at Phase 6.5).
+(executable
+ (name test_staking_phase64_reward_observation)
+ (modules test_staking_phase64_reward_observation)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Phase 6.6.2.a smoke test — validates [per_block_baker_reward_for]
+; helper computes 0 under zero issuance and > 0 under non-zero
+; issuance.  Sets up the OCaml glue between RewardFormula.v and the
+; harness ahead of Phase 6.6.2.b's auto-injection in
+; ValidationMachine.apply_step.
+(executable
+ (name test_staking_phase662_reward_helper)
+ (modules test_staking_phase662_reward_helper)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Phase 6.6.4 smoke test — exercises [BakingRights] eligibility
+; filter, cumulative-CDF sampler, and verifies the spec's
+; stake_distribution against proto's 3-baker validation env.
+(executable
+ (name test_staking_phase664_baking_rights)
+ (modules test_staking_phase664_baking_rights)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-17 (lens-1 top-5) — `BakingRights.eligible_baker` now
+; checks `stk_forbidden`.  Pure-spec exercises plus a differential
+; that drives a DenounceAttestation, asserts proto + spec agree
+; baker_0 is excluded from baking eligibility.  GREEN expected.
+(executable
+ (name test_staking_f17_forbidden_baker_eligibility)
+ (modules test_staking_f17_forbidden_baker_eligibility)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-30 (lens-1 top-5) — `BakingRights.stake_distribution` now
+; takes a cycle and resolves per-baker weight via the `net_selection`
+; snap (= proto's `Selected_distribution_for_cycle`), no longer the
+; live pool state.  Pure-spec exercises pinning the snap-as-source-of-
+; truth + pool-mutation-invariance properties, plus a differential
+; comparing spec's snap weight against proto's `stake_for_cycle`.
+; GREEN expected.
+(executable
+ (name test_staking_f30_baking_rights_snap_source)
+ (modules test_staking_f30_baking_rights_snap_source)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-48 (lens-1 second-pass top-5) — AI bonus addend
+; (dead-zone deviation).  compute_bonus added to
+; theories/AdaptiveIssuance.v as a pure formula mirroring proto's
+; adaptive_issuance_storage::compute_bonus.  Path-2 simplification:
+; previous_bonus threaded by caller; spec doesn't track state.
+; GREEN expected.
+(executable
+ (name test_staking_f48_bonus_addend)
+ (modules test_staking_f48_bonus_addend)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-43 (lens-1 second-pass top-5) — per-block bonus
+; reward to block_producer.  Already closed by Phase 6.6.6 +
+; Phase 7 (per-pot split); this regression PINS the bonus formula
+; against proto's [bonus_per_slot * slots_attested].
+; Verification-absorption pattern per DIVERGENCE_POLICY.  GREEN expected.
+(executable
+ (name test_staking_f43_bonus_reward)
+ (modules test_staking_f43_bonus_reward)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-42 (lens-1 second-pass top-5) — cycle-end attestation
+; reward with participation gate.  do_attesting_reward_net at
+; NetworkStakingSpec mirrors proto's distribute_attesting_rewards:
+; gate passes iff baker proposed last cycle (= stk_last_activity =
+; current_cycle - 1); credits reward without activity bump on pass,
+; returns network unchanged on fail.  GREEN expected.
+(executable
+ (name test_staking_f42_attesting_reward_gate)
+ (modules test_staking_f42_attesting_reward_gate)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-44 (lens-1 second-pass top-5) — `stk_last_activity`
+; bumps on participation (proposer-only, Path 2 simpler closure).
+; do_reward_net at NetworkStakingSpec sets stk_last_activity :=
+; current_cycle on the proposer's pool, mirroring proto's
+; record_baking_activity_and_pay_rewards_and_fees.  GREEN expected.
+(executable
+ (name test_staking_f44_activity_tracking)
+ (modules test_staking_f44_activity_tracking)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-09 cosmetic-axis (lens-1 second-pass top-5) —
+; `misbehaviour` ADT extended with `Double_preattestation Z`
+; mirroring proto's `Misbehaviour_repr.kind` (3 constructors).
+; do_slash_pct uses identical formula to Double_attestation.
+; F-09 DAL axis is deferred to the DAL formal project (cross-cuts
+; F-46) per DIVERGENCE_POLICY §Status enum.  GREEN expected.
+(executable
+ (name test_staking_f09_double_preattestation)
+ (modules test_staking_f09_double_preattestation)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-11 (lens-1 top-5) — multi-delegate slash-percentage
+; aggregation modelled via T9 batched denunciation transition
+; `do_denounce_batch_net`.  All co-denounced bakers share one
+; combined-quadratic percent, preserving proto's fragmentation
+; deterrent at the spec level.  GREEN expected.
+(executable
+ (name test_staking_f11_batched_denunciation)
+ (modules test_staking_f11_batched_denunciation)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Findings F-22 + F-23 (lens-1 top-5; paired closure) — consensus
+; key rotation modelled via per-baker `net_consensus` history map +
+; new transition `do_register_consensus_update_net` + helper
+; `historical_consensus_pkh`.  Pure-spec exercises pinning the
+; activation timing formula (`current + delay + 1`) and the
+; largest-key-≤-cycle lookup semantics matching proto's
+; `active_pubkey_for_cycle`.  GREEN expected.
+(executable
+ (name test_staking_f22_f23_consensus_key_rotation)
+ (modules test_staking_f22_f23_consensus_key_rotation)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-12 (lens-1 top-5) — denunciation reward / `rewarded`
+; modelled.  `do_denounce` takes `is_self : bool`; pending entry
+; widened from `(cycle, slash_pct)` to `(cycle, (slash_pct, is_self))`;
+; `apply_one_pending` switches deduction from full-slash to burn-only
+; under self-denounce.  Pure-spec exercises pinning the burn-only
+; formula and the recovery delta vs non-self denouncer.  GREEN
+; expected.
+(executable
+ (name test_staking_f12_self_denounce_reward_recovery)
+ (modules test_staking_f12_self_denounce_reward_recovery)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-39 (gate fix-before-step-2) — `do_request_unstake` doesn't
+; bump `stk_delegated`; proto's
+; `Unstaked_frozen_deposits_storage.credit_only_call_from_token` calls
+; `add_delegated_stake` for every credit (and symmetrically
+; `remove_delegated_stake` at finalize / slash time).  Closure
+; (Path-2', 2026-05-08): bump on request_unstake (Cases 1/2B/2C; 2A
+; unchanged at amount=0 mirroring proto's tez_to_unstake=0
+; short-circuit), cancel on finalize by `ureq_tez` (NOT `pay`) to
+; preserve proto's zero-residue invariant.  Pure-spec exercises pin
+; bump + zero-residue cancellation across all four sub-cases plus the
+; `Z.max 0` floor.  GREEN expected.
+(executable
+ (name test_staking_f39_request_unstake_delegated_bump)
+ (modules test_staking_f39_request_unstake_delegated_bump)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-10 (gate fix-before-step-2) — `Already_denounced` per-(level,
+; round, kind) dedup.  Closure: extended `staking_state` with
+; `stk_already_denounced : list (cycle × level × round × kind)`;
+; `do_denounce` takes new `level` + `round` params and Guard 6' rejects
+; duplicate denunciations against the same coordinates.  Pure-spec
+; exercises pin the dedup property + key disambiguation by round and
+; kind.  GREEN expected.
+(executable
+ (name test_staking_f10_already_denounced_dedup)
+ (modules test_staking_f10_already_denounced_dedup)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
+
+; Finding F-05 (gate fix-before-step-2) — `request_unstake` atomic
+; add+finalize semantics.  Closure (harness-side fix preferred):
+; extended `SymbolicMachine.apply_step_pool` SelfUnstake / ExternalUnstake
+; handlers to first finalize the caller's matured queue entries (via
+; `do_finalize`) before calling `do_request_unstake`, mirroring proto's
+; `Unstake_requests_storage.finalize_and_add` atomic semantics.  Pure-spec
+; exercises pin: pre-finalize clears matured queue entry; bucket
+; arithmetic across the sequence.  GREEN expected.
+(executable
+ (name test_staking_f05_atomic_finalize)
+ (modules test_staking_f05_atomic_finalize)
+ (libraries staking_test_helpers)
+ (link_flags
+  (:standard)
+  (:include %{workspace_root}/macos-link-flags.sexp))
+ (flags
+  (:standard)
+  -open Tezos_base.TzPervasives
+  -open Tezos_protocol_alpha
+  -open Tezos_protocol_alpha_parameters
+  -open Tezos_alpha_test_helpers))
